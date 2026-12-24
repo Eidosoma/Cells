@@ -15,12 +15,17 @@ for the optional, statically-gated extensions to ``cells.execution.cuda_fused``:
   discrete integer-molecule Poisson midpoint stepper with stateless counter-based
   SplitMix64 hazard channels, exact secant-reservoir detailed balance, warp-parallel
   deterministic min-index reduction, and exact FMA-immune EFT ledger closure.
+- **Hook D (``kernels/poisson_stream.cuh``):** Optional zero-heap streaming
+  Poisson refresh queue (``<= 20`` streams, ``408 B/cell``), Lewis-Shedler thinning
+  hook with monotonicity and support-bound auditing, reversible bidirectional
+  mark-switch policy, and deterministic imposed direction-tape replay reading
+  persistent per-device global lookup tables via ``__ldg``.
 
 ===============================================================================
 C++ Device Function ABI Contracts (``namespace cells_cuda_fused``)
 ===============================================================================
 
-All three parallel CUDA headers include ``"common.cuh"`` (which includes the
+All four parallel CUDA headers include ``"common.cuh"`` (which includes the
 generated ``"fused_graph.cuh"``) and compile out completely via ``if constexpr``
 when their compile-time feature switches are ``0`` (guaranteeing 0-ULP invariance
 on disabled graphs).
@@ -135,6 +140,21 @@ Required structs and device functions:
     bath work into ``disc_exchange`` + ``view_additional_bath_pJ``, and all port
     molar deltas into ``correction[port]`` (matching ``channel_heat_physical`` with
     zero double-counting).
+
+5. Hook D Contract — ``kernels/poisson_stream.cuh``
+---------------------------------------------------
+Compile-time constants & tiny ``__constant__`` arrays emitted in ``fused_graph.cuh``
+(large lookup tables live in persistent per-device read-only global memory via ``__ldg``):
+  - ``constexpr int HAS_SWITCH_RINGS`` (0 or 1), ``MAX_RING_SITES``,
+    ``REFRESH_STREAMS_PER_SHAFT``, ``N_THINNED_CHANNELS``
+  - ``constexpr uint32_t REFRESH_PRNG_CH_BASE``
+  - ``constexpr double RING_LOCAL_SUPPORT_LIMIT``, ``RING_REVERSE_SUPPORT_LIMIT``,
+    ``RING_ENTRY_BOUND_RATE``, ``RING_EXIT_BOUND_RATE``
+  - ``__constant__ double c_refresh_rate[N_SHAFTS]``, ``c_inv_refresh_rate[N_SHAFTS]``,
+    ``__constant__ int8_t c_init_ring_states[N_SHAFTS]``,
+    ``__constant__ uint8_t c_thinned_ch_mask[...]`` (``[1]`` sentinels when disabled)
+  - Read-only global buffers indexed via ``switch_table_index(shaft, n_sites, state, dir,
+    MAX_RING_SITES)``: ``d_ring_weight``, ``d_switch_rate``, ``d_switch_log``.
 """
 
 from __future__ import annotations
@@ -3131,9 +3151,924 @@ def step_hybrid_discrete_jump_cpu(
     )
 
 
+# ---------------------------------------------------------------------------
+# Hook D: Switch Rings, Streaming Poisson Refresh Queue, Thinning & Direction Tapes
+# ---------------------------------------------------------------------------
+
+MAX_REFRESH_STREAMS = 20
+_VALID_REFRESH_STREAMS_PER_SHAFT = (0, 1, 2, 4)
+
+
+def switch_table_index(
+    shaft: int,
+    n_sites: int,
+    state: int,
+    direction: int,
+    max_ring_sites: int,
+) -> int:
+    """Flat C-contiguous index into ``[n_shafts, max_ring_sites+1, 2, 2]`` tables."""
+    return (
+        ((int(shaft) * (int(max_ring_sites) + 1) + int(n_sites)) * 2 + int(state)) * 2
+        + int(direction)
+    )
+
+
+def _switch_ring_tables_sha256(
+    ring_weight_table: np.ndarray,
+    switch_rate_table: np.ndarray,
+    switch_log_table: np.ndarray,
+) -> str:
+    """Compute canonical combined SHA-256 over all three Hook D lookup tables."""
+    h = hashlib.sha256()
+    h.update(f"ring_weight={array_sha256(ring_weight_table)};".encode("utf-8"))
+    h.update(f"switch_rate={array_sha256(switch_rate_table)};".encode("utf-8"))
+    h.update(f"switch_log={array_sha256(switch_log_table)};".encode("utf-8"))
+    return h.hexdigest()
+
+
+@dataclass(frozen=True)
+class SwitchRingSpec:
+    """Cooperative multi-state motor switch rings, streaming Poisson refresh & thinning."""
+
+    n_shafts: int
+    max_ring_sites: int
+    refresh_streams_per_shaft: int
+    refresh_rates_s: np.ndarray                # float64 [n_shafts]
+    ring_weight_table: np.ndarray              # float64 [n_shafts, max_ring_sites+1, 2, 2]
+    switch_rate_table: np.ndarray              # float64 [n_shafts, max_ring_sites+1, 2, 2]
+    switch_log_table: np.ndarray               # float64 [n_shafts, max_ring_sites+1, 2, 2]
+    tables_sha256: str = ""
+    entry_bound_rate_s: float = 0.0
+    exit_bound_rate_s: float = 0.0
+    thinned_channel_mask: np.ndarray | None = None  # uint8 [n_ring_channels]
+    local_support_limit: float = 0.400
+    reverse_support_limit: float = 1.0e5
+    refresh_prng_channel_base: int = 0
+    initial_ring_states: tuple[int, ...] = (0, 0, 0, 0, 0)
+
+    def __post_init__(self) -> None:
+        for fname in (
+            "refresh_rates_s",
+            "ring_weight_table",
+            "switch_rate_table",
+            "switch_log_table",
+        ):
+            val = getattr(self, fname)
+            if not isinstance(val, np.ndarray):
+                object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.float64))
+            elif val.dtype == np.float64 and not val.flags["C_CONTIGUOUS"]:
+                object.__setattr__(self, fname, np.ascontiguousarray(val))
+
+        if self.thinned_channel_mask is not None:
+            tm = self.thinned_channel_mask
+            if not isinstance(tm, np.ndarray):
+                object.__setattr__(
+                    self, "thinned_channel_mask", np.ascontiguousarray(tm, dtype=np.uint8)
+                )
+            elif tm.dtype == np.uint8 and not tm.flags["C_CONTIGUOUS"]:
+                object.__setattr__(self, "thinned_channel_mask", np.ascontiguousarray(tm))
+
+        if (
+            self.tables_sha256 == ""
+            and isinstance(self.ring_weight_table, np.ndarray)
+            and isinstance(self.switch_rate_table, np.ndarray)
+            and isinstance(self.switch_log_table, np.ndarray)
+            and self.ring_weight_table.dtype == np.float64
+            and self.switch_rate_table.dtype == np.float64
+            and self.switch_log_table.dtype == np.float64
+        ):
+            object.__setattr__(
+                self,
+                "tables_sha256",
+                _switch_ring_tables_sha256(
+                    self.ring_weight_table,
+                    self.switch_rate_table,
+                    self.switch_log_table,
+                ),
+            )
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        n_shafts: int,
+        max_ring_sites: int,
+        refresh_streams_per_shaft: int,
+        refresh_rates_s: np.ndarray | Sequence[float],
+        ring_weight_table: np.ndarray | Sequence[Any],
+        switch_rate_table: np.ndarray | Sequence[Any],
+        switch_log_table: np.ndarray | Sequence[Any],
+        entry_bound_rate_s: float,
+        exit_bound_rate_s: float,
+        thinned_channel_mask: np.ndarray | Sequence[int] | None = None,
+        local_support_limit: float = 0.400,
+        reverse_support_limit: float = 1.0e5,
+        refresh_prng_channel_base: int = 0,
+        initial_ring_states: Sequence[int] | None = None,
+    ) -> SwitchRingSpec:
+        """Factory normalizing tables to contiguous float64 and computing ``tables_sha256``."""
+        rr = np.ascontiguousarray(refresh_rates_s, dtype=np.float64)
+        rw = np.ascontiguousarray(ring_weight_table, dtype=np.float64)
+        sr = np.ascontiguousarray(switch_rate_table, dtype=np.float64)
+        sl = np.ascontiguousarray(switch_log_table, dtype=np.float64)
+        tm = (
+            None
+            if thinned_channel_mask is None
+            else np.ascontiguousarray(thinned_channel_mask, dtype=np.uint8)
+        )
+        ns = int(n_shafts)
+        init_st = (
+            tuple(0 for _ in range(ns))
+            if initial_ring_states is None
+            else tuple(int(s) for s in initial_ring_states)
+        )
+        return cls(
+            n_shafts=ns,
+            max_ring_sites=int(max_ring_sites),
+            refresh_streams_per_shaft=int(refresh_streams_per_shaft),
+            refresh_rates_s=rr,
+            ring_weight_table=rw,
+            switch_rate_table=sr,
+            switch_log_table=sl,
+            tables_sha256=_switch_ring_tables_sha256(rw, sr, sl),
+            entry_bound_rate_s=float(entry_bound_rate_s),
+            exit_bound_rate_s=float(exit_bound_rate_s),
+            thinned_channel_mask=tm,
+            local_support_limit=float(local_support_limit),
+            reverse_support_limit=float(reverse_support_limit),
+            refresh_prng_channel_base=int(refresh_prng_channel_base),
+            initial_ring_states=init_st,
+        )
+
+    @property
+    def nbytes(self) -> int:
+        """Total device read-only global memory bytes for all three lookup tables."""
+        return int(
+            self.ring_weight_table.nbytes
+            + self.switch_rate_table.nbytes
+            + self.switch_log_table.nbytes
+        )
+
+    @property
+    def total_refresh_streams(self) -> int:
+        return int(self.n_shafts) * int(self.refresh_streams_per_shaft)
+
+    def verify(self, n_shafts: int, n_jump_channels: int = 0) -> tuple[str, ...]:
+        """Statically validate Hook D switch-ring tables, ceilings, refresh queue, and PRNG base."""
+        errors: list[str] = []
+
+        ns_arg_ok = _is_strict_int(n_shafts) and int(n_shafts) >= 1
+        ns_ok = _is_strict_int(self.n_shafts) and int(self.n_shafts) >= 1
+        if not ns_ok:
+            errors.append(f"SwitchRingSpec.n_shafts must be an integer >= 1, got {self.n_shafts!r}")
+        elif ns_arg_ok and int(self.n_shafts) != int(n_shafts):
+            errors.append(
+                f"SwitchRingSpec.n_shafts={int(self.n_shafts)} != IR n_shafts={int(n_shafts)}"
+            )
+        ns = int(self.n_shafts) if ns_ok else 0
+
+        ms_ok = _is_strict_int(self.max_ring_sites) and int(self.max_ring_sites) >= 0
+        if not ms_ok:
+            errors.append(
+                f"SwitchRingSpec.max_ring_sites must be a non-negative integer, "
+                f"got {self.max_ring_sites!r}"
+            )
+        ms = int(self.max_ring_sites) if ms_ok else 0
+
+        mref_ok = _is_strict_int(self.refresh_streams_per_shaft) and int(
+            self.refresh_streams_per_shaft
+        ) in _VALID_REFRESH_STREAMS_PER_SHAFT
+        if not mref_ok:
+            errors.append(
+                f"SwitchRingSpec.refresh_streams_per_shaft must be in "
+                f"{_VALID_REFRESH_STREAMS_PER_SHAFT}, got {self.refresh_streams_per_shaft!r}"
+            )
+        mref = int(self.refresh_streams_per_shaft) if mref_ok else 0
+
+        total_streams = ns * mref
+        if ns_ok and mref_ok and total_streams > MAX_REFRESH_STREAMS:
+            errors.append(
+                f"Total refresh streams n_shafts * refresh_streams_per_shaft = {total_streams} "
+                f"exceeds MAX_REFRESH_STREAMS={MAX_REFRESH_STREAMS}"
+            )
+
+        # Validate refresh_rates_s
+        if not isinstance(self.refresh_rates_s, np.ndarray):
+            errors.append("SwitchRingSpec.refresh_rates_s must be a float64 ndarray")
+        else:
+            if self.refresh_rates_s.dtype != np.float64:
+                errors.append(
+                    f"SwitchRingSpec.refresh_rates_s dtype must be float64, "
+                    f"got {self.refresh_rates_s.dtype}"
+                )
+            elif ns_ok and self.refresh_rates_s.shape != (ns,):
+                errors.append(
+                    f"SwitchRingSpec.refresh_rates_s shape {self.refresh_rates_s.shape} != ({ns},)"
+                )
+            elif not np.all(np.isfinite(self.refresh_rates_s)):
+                errors.append("SwitchRingSpec.refresh_rates_s contains non-finite values")
+            elif mref_ok and mref > 0 and not np.all(self.refresh_rates_s > 0.0):
+                errors.append(
+                    "SwitchRingSpec.refresh_rates_s must be strictly positive when "
+                    "refresh_streams_per_shaft > 0"
+                )
+            elif not np.all(self.refresh_rates_s >= 0.0):
+                errors.append("SwitchRingSpec.refresh_rates_s must be non-negative")
+
+        # Validate the three [n_shafts, max_ring_sites+1, 2, 2] float64 tables
+        exp_tbl_shape = (ns, ms + 1, 2, 2)
+        tables_f64_ok = True
+        rate_tbl_ok = False
+        for tname in ("ring_weight_table", "switch_rate_table", "switch_log_table"):
+            tarr = getattr(self, tname)
+            if not isinstance(tarr, np.ndarray):
+                errors.append(f"SwitchRingSpec.{tname} must be a float64 ndarray")
+                tables_f64_ok = False
+                continue
+            if tarr.dtype != np.float64:
+                errors.append(f"SwitchRingSpec.{tname} dtype must be float64, got {tarr.dtype}")
+                tables_f64_ok = False
+                continue
+            if ns_ok and ms_ok and tarr.shape != exp_tbl_shape:
+                errors.append(
+                    f"SwitchRingSpec.{tname} shape {tarr.shape} != expected {exp_tbl_shape}"
+                )
+                continue
+            if tarr.size > 0 and not np.all(np.isfinite(tarr)):
+                errors.append(f"SwitchRingSpec.{tname} contains non-finite (NaN/inf) values")
+                continue
+            if tname == "switch_rate_table":
+                if tarr.size > 0 and not np.all(tarr >= 0.0):
+                    errors.append("SwitchRingSpec.switch_rate_table must be non-negative")
+                else:
+                    rate_tbl_ok = True
+            elif tname == "ring_weight_table":
+                if tarr.size > 0 and not np.all(tarr >= 0.0):
+                    errors.append("SwitchRingSpec.ring_weight_table must be non-negative")
+
+        if tables_f64_ok:
+            actual_sha = _switch_ring_tables_sha256(
+                self.ring_weight_table,
+                self.switch_rate_table,
+                self.switch_log_table,
+            )
+            if self.tables_sha256.lower() != actual_sha:
+                errors.append(
+                    f"SwitchRingSpec.tables_sha256 mismatch: recorded {self.tables_sha256!r} != "
+                    f"computed {actual_sha!r}"
+                )
+
+        # Validate entry & exit ceilings against switch_rate_table
+        entry_ok = (
+            _is_real_number(self.entry_bound_rate_s)
+            and math.isfinite(float(self.entry_bound_rate_s))
+            and float(self.entry_bound_rate_s) > 0.0
+        )
+        if not entry_ok:
+            errors.append(
+                f"SwitchRingSpec.entry_bound_rate_s must be finite and > 0.0, "
+                f"got {self.entry_bound_rate_s!r}"
+            )
+        exit_ok = (
+            _is_real_number(self.exit_bound_rate_s)
+            and math.isfinite(float(self.exit_bound_rate_s))
+            and float(self.exit_bound_rate_s) > 0.0
+        )
+        if not exit_ok:
+            errors.append(
+                f"SwitchRingSpec.exit_bound_rate_s must be finite and > 0.0, "
+                f"got {self.exit_bound_rate_s!r}"
+            )
+        if (
+            rate_tbl_ok
+            and self.switch_rate_table.ndim == 4
+            and self.switch_rate_table.shape[-1] == 2
+        ):
+            max_entry = float(np.max(self.switch_rate_table[..., 0]))
+            max_exit = float(np.max(self.switch_rate_table[..., 1]))
+            if entry_ok and float(self.entry_bound_rate_s) < max_entry:
+                errors.append(
+                    f"SwitchRingSpec.entry_bound_rate_s={float(self.entry_bound_rate_s)!r} "
+                    f"is below max(switch_rate_table[..., 0])={max_entry!r}"
+                )
+            if exit_ok and float(self.exit_bound_rate_s) < max_exit:
+                errors.append(
+                    f"SwitchRingSpec.exit_bound_rate_s={float(self.exit_bound_rate_s)!r} "
+                    f"is below max(switch_rate_table[..., 1])={max_exit!r}"
+                )
+
+        # Validate optional thinned_channel_mask
+        if self.thinned_channel_mask is not None:
+            tm = self.thinned_channel_mask
+            if not isinstance(tm, np.ndarray) or tm.ndim != 1 or tm.dtype != np.uint8:
+                errors.append(
+                    "SwitchRingSpec.thinned_channel_mask must be a 1D uint8 ndarray or None"
+                )
+            elif tm.size == 0:
+                errors.append("SwitchRingSpec.thinned_channel_mask must be non-empty when set")
+            elif not np.all((tm == 0) | (tm == 1)):
+                errors.append("SwitchRingSpec.thinned_channel_mask entries must be in {0, 1}")
+
+        # Validate support limits
+        if not (
+            _is_real_number(self.local_support_limit)
+            and math.isfinite(float(self.local_support_limit))
+            and float(self.local_support_limit) > 0.0
+        ):
+            errors.append(
+                f"SwitchRingSpec.local_support_limit must be finite and > 0.0, "
+                f"got {self.local_support_limit!r}"
+            )
+        if not (
+            _is_real_number(self.reverse_support_limit)
+            and math.isfinite(float(self.reverse_support_limit))
+            and float(self.reverse_support_limit) > 0.0
+        ):
+            errors.append(
+                f"SwitchRingSpec.reverse_support_limit must be finite and > 0.0, "
+                f"got {self.reverse_support_limit!r}"
+            )
+
+        # Validate PRNG counter channel separation against Hook C jump channels
+        if not _is_strict_int(self.refresh_prng_channel_base) or int(
+            self.refresh_prng_channel_base
+        ) < 0:
+            errors.append(
+                f"SwitchRingSpec.refresh_prng_channel_base must be a non-negative integer, "
+                f"got {self.refresh_prng_channel_base!r}"
+            )
+        else:
+            ch_base = int(self.refresh_prng_channel_base)
+            if _is_strict_int(n_jump_channels) and int(n_jump_channels) > 0:
+                if ch_base < int(n_jump_channels):
+                    errors.append(
+                        f"SwitchRingSpec.refresh_prng_channel_base={ch_base} must be >= "
+                        f"Hook C n_jump_channels={int(n_jump_channels)} to avoid PRNG collision"
+                    )
+            if ns_ok and mref_ok and ch_base + 2 * total_streams > 0x100000000:
+                errors.append(
+                    "SwitchRingSpec.refresh_prng_channel_base + 2 * total_refresh_streams "
+                    "exceeds uint32 channel space"
+                )
+
+        # Validate initial_ring_states
+        if not isinstance(self.initial_ring_states, (tuple, list)):
+            errors.append("SwitchRingSpec.initial_ring_states must be a tuple of ints in {0, 1}")
+        else:
+            if ns_ok and len(self.initial_ring_states) != ns:
+                errors.append(
+                    f"SwitchRingSpec.initial_ring_states length {len(self.initial_ring_states)} "
+                    f"!= n_shafts ({ns})"
+                )
+            for idx_s, st_v in enumerate(self.initial_ring_states):
+                if not _is_strict_int(st_v) or int(st_v) not in (0, 1):
+                    errors.append(
+                        f"SwitchRingSpec.initial_ring_states[{idx_s}]={st_v!r} must be 0 or 1"
+                    )
+
+        return tuple(errors)
+
+    def to_dict(
+        self,
+        *,
+        sidecar_dir: Path | str | None = None,
+        save_external: bool = True,
+        table_prefix: str = "switch_rings",
+    ) -> dict[str, Any]:
+        """Serialize to JSON-compatible dict, writing lookup tables as ``.npy`` sidecars."""
+        rw_ref = serialize_table_ref(
+            self.ring_weight_table,
+            name=f"{table_prefix}_ring_weight",
+            sidecar_dir=sidecar_dir,
+            save_external=save_external,
+        )
+        sr_ref = serialize_table_ref(
+            self.switch_rate_table,
+            name=f"{table_prefix}_switch_rate",
+            sidecar_dir=sidecar_dir,
+            save_external=save_external,
+        )
+        sl_ref = serialize_table_ref(
+            self.switch_log_table,
+            name=f"{table_prefix}_switch_log",
+            sidecar_dir=sidecar_dir,
+            save_external=save_external,
+        )
+        return {
+            "n_shafts": int(self.n_shafts),
+            "max_ring_sites": int(self.max_ring_sites),
+            "refresh_streams_per_shaft": int(self.refresh_streams_per_shaft),
+            "refresh_rates_s": self.refresh_rates_s.tolist(),
+            "ring_weight_table": rw_ref,
+            "switch_rate_table": sr_ref,
+            "switch_log_table": sl_ref,
+            "tables_sha256": str(self.tables_sha256),
+            "entry_bound_rate_s": float(self.entry_bound_rate_s),
+            "exit_bound_rate_s": float(self.exit_bound_rate_s),
+            "thinned_channel_mask": (
+                None if self.thinned_channel_mask is None else self.thinned_channel_mask.tolist()
+            ),
+            "local_support_limit": float(self.local_support_limit),
+            "reverse_support_limit": float(self.reverse_support_limit),
+            "refresh_prng_channel_base": int(self.refresh_prng_channel_base),
+            "initial_ring_states": [int(s) for s in self.initial_ring_states],
+        }
+
+    @classmethod
+    def from_dict(
+        cls,
+        payload: Mapping[str, Any],
+        *,
+        sidecar_dir: Path | str | None = None,
+    ) -> SwitchRingSpec:
+        """Deserialize from ``to_dict`` payload and verify combined ``tables_sha256``."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("SwitchRingSpec payload must be a mapping")
+        rw = load_table_ref(
+            payload["ring_weight_table"],
+            sidecar_dir=sidecar_dir,
+            expected_dtype=np.float64,
+        )
+        sr = load_table_ref(
+            payload["switch_rate_table"],
+            sidecar_dir=sidecar_dir,
+            expected_dtype=np.float64,
+        )
+        sl = load_table_ref(
+            payload["switch_log_table"],
+            sidecar_dir=sidecar_dir,
+            expected_dtype=np.float64,
+        )
+        computed_sha = _switch_ring_tables_sha256(rw, sr, sl)
+        rec_sha = str(payload.get("tables_sha256", ""))
+        if rec_sha and rec_sha.lower() != computed_sha:
+            raise ValueError(
+                f"SwitchRingSpec tables_sha256 {rec_sha!r} disagrees with "
+                f"verified table SHA-256 {computed_sha!r}"
+            )
+        tm_raw = payload.get("thinned_channel_mask")
+        tm_arr = None if tm_raw is None else np.ascontiguousarray(tm_raw, dtype=np.uint8)
+        ns = int(payload["n_shafts"])
+        init_raw = payload.get("initial_ring_states")
+        init_st = (
+            tuple(0 for _ in range(ns))
+            if init_raw is None
+            else tuple(int(s) for s in init_raw)
+        )
+        return cls(
+            n_shafts=ns,
+            max_ring_sites=int(payload["max_ring_sites"]),
+            refresh_streams_per_shaft=int(payload["refresh_streams_per_shaft"]),
+            refresh_rates_s=np.ascontiguousarray(payload["refresh_rates_s"], dtype=np.float64),
+            ring_weight_table=rw,
+            switch_rate_table=sr,
+            switch_log_table=sl,
+            tables_sha256=computed_sha,
+            entry_bound_rate_s=float(payload["entry_bound_rate_s"]),
+            exit_bound_rate_s=float(payload["exit_bound_rate_s"]),
+            thinned_channel_mask=tm_arr,
+            local_support_limit=float(payload.get("local_support_limit", 0.400)),
+            reverse_support_limit=float(payload.get("reverse_support_limit", 1.0e5)),
+            refresh_prng_channel_base=int(payload.get("refresh_prng_channel_base", 0)),
+            initial_ring_states=init_st,
+        )
+
+
+def _validate_direction_tape_1d(tape: Any, label: str = "direction_tape") -> np.ndarray:
+    """Strictly validate one per-cell direction tape as 1D int32 with tokens in ``{-1, 0, +1}``."""
+    if isinstance(tape, np.ndarray):
+        if tape.dtype.kind not in ("i", "u"):
+            raise ValueError(
+                f"{label} must have integer dtype (rejecting bool/float), got {tape.dtype!r}"
+            )
+        if tape.ndim != 1:
+            raise ValueError(f"{label} must be 1D, got shape {tape.shape}")
+        if tape.size > 0:
+            bad = (tape != -1) & (tape != 0) & (tape != 1)
+            if np.any(bad):
+                bad_val = tape[np.flatnonzero(bad)[0]].item()
+                raise ValueError(
+                    f"{label} tokens must lie strictly in {{-1, 0, +1}}, got {bad_val!r}"
+                )
+        return np.ascontiguousarray(tape, dtype=np.int32)
+    if isinstance(tape, (str, bytes)) or not isinstance(tape, Sequence):
+        raise ValueError(
+            f"{label} must be a 1D integer array or sequence, got {type(tape).__name__}"
+        )
+    vals: list[int] = []
+    for idx, v in enumerate(tape):
+        if not _is_strict_int(v):
+            raise ValueError(
+                f"{label}[{idx}] must be a non-bool integer in {{-1, 0, +1}}, got {v!r}"
+            )
+        iv = int(v)
+        if iv not in (-1, 0, 1):
+            raise ValueError(
+                f"{label}[{idx}] must lie strictly in {{-1, 0, +1}}, got {iv!r}"
+            )
+        vals.append(iv)
+    return np.ascontiguousarray(vals, dtype=np.int32)
+
+
+@dataclass(frozen=True)
+class DirectionTapeBundle:
+    """Tagged per-cell signed mark-direction replay tape with values strictly in ``{-1, 0, +1}``."""
+
+    tapes: tuple[np.ndarray, ...]
+    bound_rate_s: float
+    exit_bound_rate_s: float | None = None
+    n_shafts: int = 5
+
+    def __post_init__(self) -> None:
+        if isinstance(self.tapes, (str, bytes)) or not isinstance(self.tapes, Sequence):
+            raise ValueError("DirectionTapeBundle.tapes must be a non-empty sequence of 1D arrays")
+        if len(self.tapes) == 0:
+            raise ValueError("DirectionTapeBundle.tapes must be non-empty")
+        clean = tuple(
+            _validate_direction_tape_1d(t, label=f"DirectionTapeBundle.tapes[{i}]")
+            for i, t in enumerate(self.tapes)
+        )
+        object.__setattr__(self, "tapes", clean)
+
+        if not _is_real_number(self.bound_rate_s) or not (
+            math.isfinite(float(self.bound_rate_s)) and float(self.bound_rate_s) > 0.0
+        ):
+            raise ValueError(
+                f"DirectionTapeBundle.bound_rate_s must be finite and > 0.0, "
+                f"got {self.bound_rate_s!r}"
+            )
+        object.__setattr__(self, "bound_rate_s", float(self.bound_rate_s))
+
+        if self.exit_bound_rate_s is not None:
+            if not _is_real_number(self.exit_bound_rate_s) or not (
+                math.isfinite(float(self.exit_bound_rate_s)) and float(self.exit_bound_rate_s) > 0.0
+            ):
+                raise ValueError(
+                    f"DirectionTapeBundle.exit_bound_rate_s must be finite and > 0.0 or None, "
+                    f"got {self.exit_bound_rate_s!r}"
+                )
+            object.__setattr__(self, "exit_bound_rate_s", float(self.exit_bound_rate_s))
+
+        if not _is_strict_int(self.n_shafts) or int(self.n_shafts) < 1:
+            raise ValueError(
+                f"DirectionTapeBundle.n_shafts must be an integer >= 1, got {self.n_shafts!r}"
+            )
+        object.__setattr__(self, "n_shafts", int(self.n_shafts))
+
+    def __len__(self) -> int:
+        return len(self.tapes)
+
+    def select(self, indices: Sequence[int] | np.ndarray) -> DirectionTapeBundle:
+        """Return a new tagged ``DirectionTapeBundle`` sliced along batch ``indices``."""
+        idx = np.asarray(indices, dtype=np.int64)
+        return DirectionTapeBundle(
+            tapes=tuple(self.tapes[int(i)] for i in idx),
+            bound_rate_s=self.bound_rate_s,
+            exit_bound_rate_s=self.exit_bound_rate_s,
+            n_shafts=self.n_shafts,
+        )
+
+    @classmethod
+    def concat(cls, bundles: Sequence[DirectionTapeBundle]) -> DirectionTapeBundle:
+        """Concatenate tagged ``DirectionTapeBundle`` objects requiring matching bounds/n_shafts."""
+        if not bundles:
+            raise ValueError("DirectionTapeBundle.concat requires at least one bundle")
+        b0 = bundles[0]
+        for idx, b in enumerate(bundles[1:], start=1):
+            if float(b.bound_rate_s) != float(b0.bound_rate_s):
+                raise ValueError(
+                    f"Contradictory bound_rate_s across concatenated direction tapes: "
+                    f"bundles[0]={b0.bound_rate_s!r} vs bundles[{idx}]={b.bound_rate_s!r}"
+                )
+            if b.exit_bound_rate_s != b0.exit_bound_rate_s:
+                raise ValueError(
+                    f"Contradictory exit_bound_rate_s across concatenated direction tapes: "
+                    f"bundles[0]={b0.exit_bound_rate_s!r} vs bundles[{idx}]={b.exit_bound_rate_s!r}"
+                )
+            if int(b.n_shafts) != int(b0.n_shafts):
+                raise ValueError(
+                    f"Contradictory n_shafts across concatenated direction tapes: "
+                    f"bundles[0]={b0.n_shafts} vs bundles[{idx}]={b.n_shafts}"
+                )
+        return cls(
+            tapes=tuple(t for b in bundles for t in b.tapes),
+            bound_rate_s=b0.bound_rate_s,
+            exit_bound_rate_s=b0.exit_bound_rate_s,
+            n_shafts=b0.n_shafts,
+        )
+
+
+class StreamingRefreshQueueCpu:
+    """CPU reference matching ``poisson_stream.cuh::StreamingRefreshQueue`` bit-for-bit."""
+
+    def __init__(
+        self,
+        key64: int,
+        n_shafts: int,
+        streams_per_shaft: int,
+        refresh_rates_s: np.ndarray | Sequence[float],
+        channel_base: int = 0,
+        salt: int = 0,
+    ) -> None:
+        ns = int(n_shafts)
+        mref = int(streams_per_shaft)
+        if ns < 0 or mref < 0:
+            raise ValueError(f"n_shafts={ns} and streams_per_shaft={mref} must be non-negative")
+        total = ns * mref
+        if total > MAX_REFRESH_STREAMS:
+            raise ValueError(
+                f"Total refresh streams {total} exceeds MAX_REFRESH_STREAMS={MAX_REFRESH_STREAMS}"
+            )
+        ch_base = int(channel_base)
+        if ch_base < 0 or ch_base + 2 * total > 0x100000000:
+            raise ValueError(f"Invalid refresh channel_base={ch_base} for {total} streams")
+
+        self.key64 = int(key64) & _MASK64
+        self.n_shafts = ns
+        self.streams_per_shaft = mref
+        self.channel_base = ch_base
+        self.salt = int(salt) & _MASK64
+        self.n_active = total
+
+        rates = np.asarray(refresh_rates_s, dtype=np.float64)
+        if total > 0:
+            if rates.shape != (ns,) or not np.all(np.isfinite(rates)) or not np.all(rates > 0.0):
+                raise ValueError(
+                    f"refresh_rates_s must be finite positive float64 shape ({ns},), got {rates!r}"
+                )
+            self.inv_refresh_rate = np.ascontiguousarray(1.0 / rates, dtype=np.float64)
+        else:
+            self.inv_refresh_rate = np.zeros(max(ns, 1), dtype=np.float64)
+
+        self.next_time = [math.inf] * MAX_REFRESH_STREAMS
+        self.next_draw = [0.0] * MAX_REFRESH_STREAMS
+        self.next_ord = [0] * MAX_REFRESH_STREAMS
+
+        for s in range(total):
+            j = s // mref
+            inv_r = float(self.inv_refresh_rate[j])
+            ch_time = ch_base + 2 * s
+            ch_draw = ch_time + 1
+            thresh = splitmix64_exp_threshold(self.key64, ch_time, 0, self.salt)
+            t0 = thresh * inv_r
+            u0 = splitmix64_u01(self.key64, ch_draw, 0, self.salt)
+            if not (math.isfinite(t0) and t0 >= 0.0 and math.isfinite(u0) and 0.0 < u0 < 1.0):
+                raise ValueError(f"Invalid initial refresh draw on stream {s}: t0={t0}, u0={u0}")
+            self.next_ord[s] = 0
+            self.next_time[s] = t0
+            self.next_draw[s] = u0
+
+    def peek_next(self) -> tuple[float, int]:
+        """Return ``(t_min, s_min)`` minimizing ``(next_time[s], s)`` strictly."""
+        if self.n_active <= 0:
+            return math.inf, -1
+        best_t = self.next_time[0]
+        best_s = 0
+        for s in range(1, self.n_active):
+            ts = self.next_time[s]
+            if ts < best_t:
+                best_t = ts
+                best_s = s
+        return best_t, best_s
+
+    def consume_and_advance(self, s: int) -> None:
+        """Advance stream ``s`` to ordinal ``next_ord[s] + 1``."""
+        if s < 0 or s >= self.n_active:
+            raise ValueError(f"Stream index {s} out of active range [0, {self.n_active})")
+        if self.next_ord[s] == 0xFFFFFFFF:
+            raise ValueError(f"Stream {s} ordinal overflow")
+        j = s // self.streams_per_shaft
+        inv_r = float(self.inv_refresh_rate[j])
+        ord_next = self.next_ord[s] + 1
+        ch_time = self.channel_base + 2 * s
+        ch_draw = ch_time + 1
+        thresh = splitmix64_exp_threshold(self.key64, ch_time, ord_next, self.salt)
+        dt = thresh * inv_r
+        t_next = self.next_time[s] + dt
+        u_next = splitmix64_u01(self.key64, ch_draw, ord_next, self.salt)
+        if not (
+            math.isfinite(t_next)
+            and t_next >= self.next_time[s]
+            and math.isfinite(u_next)
+            and 0.0 < u_next < 1.0
+        ):
+            raise ValueError(f"Invalid refresh advance on stream {s}: t_next={t_next}, u={u_next}")
+        self.next_ord[s] = ord_next
+        self.next_time[s] = t_next
+        self.next_draw[s] = u_next
+
+    def pop_next(self) -> tuple[float, int, float, int]:
+        """Pop the earliest ``(time, stream, uniform_draw, ordinal)`` and advance that stream."""
+        t_min, s_min = self.peek_next()
+        if s_min < 0:
+            return math.inf, -1, 0.0, 0
+        u_cur = self.next_draw[s_min]
+        o_cur = self.next_ord[s_min]
+        self.consume_and_advance(s_min)
+        return t_min, s_min, u_cur, o_cur
+
+
+@dataclass
+class ThinningTrackerCpu:
+    """CPU reference matching ``poisson_stream.cuh::ThinningTracker``."""
+
+    last_thinned_time: float = 0.0
+    thinned_count: int = 0
+    max_local_ratio: float = 0.0
+    max_reverse_ratio: float = 0.0
+
+
+def thinning_offer_cpu(
+    trk: ThinningTrackerCpu,
+    t_prop: float,
+    ch_id: int,
+    local_rate: float,
+    upper_bound: float,
+    reverse_rate: float,
+    draw_u01: float,
+    local_limit: float,
+    reverse_limit: float,
+    *,
+    log_out: list[tuple[float, int, float]] | None = None,
+    max_log: int = 0,
+) -> tuple[bool, bool, int, bool]:
+    """CPU reference matching ``poisson_stream.cuh::thinning_offer``.
+
+    Returns ``(ok, accepted, err_code, overflowed)``.
+    """
+    _ = ch_id
+    tp = float(t_prop)
+    if not (
+        math.isfinite(tp)
+        and math.isfinite(trk.last_thinned_time)
+        and tp >= trk.last_thinned_time
+    ):
+        return False, False, ERR_THINNED_TIME_NONMONOTONIC, False
+    ub = float(upper_bound)
+    lr = float(local_rate)
+    rr = float(reverse_rate)
+    ll = float(local_limit)
+    rl = float(reverse_limit)
+    u = float(draw_u01)
+    if not (
+        math.isfinite(ub)
+        and ub > 0.0
+        and math.isfinite(lr)
+        and 0.0 <= lr <= ub
+        and math.isfinite(rr)
+        and rr >= 0.0
+        and math.isfinite(ll)
+        and ll >= 0.0
+        and math.isfinite(rl)
+        and rl >= 0.0
+        and math.isfinite(u)
+        and 0.0 <= u <= 1.0
+    ):
+        return False, False, ERR_SUPPORT_BOUND_VIOLATION, False
+    local_ratio = lr / ub
+    reverse_ratio = rr / ub
+    if not (
+        math.isfinite(local_ratio)
+        and math.isfinite(reverse_ratio)
+        and local_ratio <= ll
+        and reverse_ratio <= rl
+    ):
+        return False, False, ERR_SUPPORT_BOUND_VIOLATION, False
+
+    trk.last_thinned_time = tp
+    if local_ratio > trk.max_local_ratio:
+        trk.max_local_ratio = local_ratio
+    if reverse_ratio > trk.max_reverse_ratio:
+        trk.max_reverse_ratio = reverse_ratio
+    accepted = (u * ub) < lr
+    trk.thinned_count += 1
+    overflowed = False
+    if log_out is not None and max_log > 0:
+        if len(log_out) < max_log:
+            log_out.append((tp, int(ch_id), local_ratio))
+        else:
+            overflowed = True
+    return True, accepted, 0, overflowed
+
+
+def eval_reversible_mark_switch_cpu(
+    spec: SwitchRingSpec,
+    shaft: int,
+    n_sites: int,
+    ring_state: int,
+    mark_token: int,
+    mark_draw: float,
+    *,
+    entry_bound_rate_s: float | None = None,
+    exit_bound_rate_s: float | None = None,
+    kb_t_pJ: float = _DEFAULT_KB_PJ,
+) -> tuple[bool, bool, int, int, float, int]:
+    """CPU reference matching ``poisson_stream.cuh::eval_reversible_mark_switch`` bit-for-bit.
+
+    Returns ``(ok, did_switch, new_state, recorded_dir_token, transition_heat_pJ, err_code)``.
+    """
+    sh = int(shaft)
+    tok = int(mark_token)
+    ns = int(n_sites)
+    st = int(ring_state)
+    eb = float(spec.entry_bound_rate_s if entry_bound_rate_s is None else entry_bound_rate_s)
+    xb = float(spec.exit_bound_rate_s if exit_bound_rate_s is None else exit_bound_rate_s)
+    dr = float(mark_draw)
+    kbt = float(kb_t_pJ)
+
+    if sh < 0 or sh >= spec.n_shafts or tok == 0:
+        return False, False, st, 0, 0.0, 12
+    if (
+        spec.max_ring_sites < 0
+        or ns < 0
+        or ns > spec.max_ring_sites
+        or st not in (0, 1)
+        or not (math.isfinite(dr) and 0.0 <= dr <= 1.0)
+        or not (math.isfinite(kbt) and kbt > 0.0)
+    ):
+        return False, False, st, 0, 0.0, 22
+
+    dir_idx = 0 if tok > 0 else 1
+    bound = eb if dir_idx == 0 else xb
+    if not (math.isfinite(bound) and bound > 0.0):
+        return False, False, st, 0, 0.0, 22
+
+    rate = float(spec.switch_rate_table[sh, ns, st, dir_idx])
+    if not (math.isfinite(rate) and 0.0 <= rate <= bound):
+        return False, False, st, 0, 0.0, 22
+
+    eligible = (dir_idx == 0 and st == 0) or (dir_idx == 1 and st == 1)
+    if eligible and ((dr * bound) < rate):
+        log_q = float(spec.switch_log_table[sh, ns, st, dir_idx])
+        if not math.isfinite(log_q):
+            return False, False, st, 0, 0.0, 22
+        heat = (-kbt) * log_q
+        if not math.isfinite(heat):
+            return False, False, st, 0, 0.0, 22
+        new_st = 1 if dir_idx == 0 else 0
+        rec_tok = 1 if dir_idx == 0 else -1
+        return True, True, new_st, rec_tok, heat, 0
+    return True, False, st, 0, 0.0, 0
+
+
+def eval_imposed_direction_tape_cpu(
+    direction_tape: np.ndarray | Sequence[int],
+    mark_idx: int,
+    spec: SwitchRingSpec,
+    shaft: int,
+    n_sites: int,
+    ring_state: int,
+    *,
+    kb_t_pJ: float = _DEFAULT_KB_PJ,
+) -> tuple[bool, bool, int, float, int]:
+    """CPU reference matching ``poisson_stream.cuh::eval_imposed_direction_tape`` bit-for-bit.
+
+    Returns ``(ok, did_switch, new_state, transition_heat_pJ, err_code)``.
+    """
+    sh = int(shaft)
+    mi = int(mark_idx)
+    ns = int(n_sites)
+    st = int(ring_state)
+    kbt = float(kb_t_pJ)
+
+    if direction_tape is None or mi < 0 or mi >= len(direction_tape) or st not in (0, 1):
+        return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+    if sh < 0 or sh >= spec.n_shafts:
+        return False, False, st, 0.0, 12
+    if (
+        spec.max_ring_sites < 0
+        or ns < 0
+        or ns > spec.max_ring_sites
+        or not (math.isfinite(kbt) and kbt > 0.0)
+    ):
+        return False, False, st, 0.0, 22
+
+    raw_tok = direction_tape[mi]
+    if not _is_strict_int(raw_tok):
+        return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+    dir_tok = int(raw_tok)
+    if dir_tok == 0:
+        return True, False, st, 0.0, 0
+    if dir_tok not in (1, -1):
+        return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+    if (dir_tok == 1 and st != 0) or (dir_tok == -1 and st != 1):
+        return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+
+    dir_idx = 0 if dir_tok == 1 else 1
+    log_q = float(spec.switch_log_table[sh, ns, st, dir_idx])
+    if not math.isfinite(log_q):
+        return False, False, st, 0.0, 22
+    heat = (-kbt) * log_q
+    if not math.isfinite(heat):
+        return False, False, st, 0.0, 22
+    new_st = 1 if dir_tok == 1 else 0
+    return True, True, new_st, heat, 0
+
+
 __all__ = [
     "CoupledActivityFallbackMode",
     "CoupledActivityLutSpec",
+    "DirectionTapeBundle",
     "DiscreteJumpSpec",
     "DiscreteJumpStepResult",
     "ERR_DIRECTION_TAPE_INVALID",
@@ -3148,16 +4083,22 @@ __all__ = [
     "HOST_ERR_SMEM_EXCEEDED",
     "INLINE_TABLE_MAX_FLOATS",
     "IonReadoutMode",
+    "MAX_REFRESH_STREAMS",
     "PivotPoint",
     "StokesPivotSpec",
+    "StreamingRefreshQueueCpu",
+    "SwitchRingSpec",
+    "ThinningTrackerCpu",
     "array_sha256",
     "assemble_stokes_pivot_system",
     "cholesky_solve_5x5",
     "eval_coupled_activity_fallback",
     "eval_coupled_activity_lut",
-    "eval_poly3d_horner",
-    "eval_split_ion_readout",
+    "eval_imposed_direction_tape_cpu",
     "eval_jump_channel_propensity",
+    "eval_poly3d_horner",
+    "eval_reversible_mark_switch_cpu",
+    "eval_split_ion_readout",
     "load_table_ref",
     "mean_log_scalar",
     "quaternions_from_heading_tangent",
@@ -3170,5 +4111,7 @@ __all__ = [
     "step_hybrid_discrete_jump_cpu",
     "stokes_pivot_kick",
     "stokes_pivot_travel",
+    "switch_table_index",
+    "thinning_offer_cpu",
     "verify_ion_readout_params",
 ]

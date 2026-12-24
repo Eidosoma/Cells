@@ -51,7 +51,7 @@ constexpr double INF_D = 1e308;
 constexpr double TWO_PI_D = 6.283185307179586476925286766559;
 constexpr double PI_D = 3.1415926535897932384626433832795;
 
-// Unified device error codes (1..23 baseline unchanged; 24..29 Hooks A-C).
+// Unified device error codes (1..23 baseline unchanged; 24..29 Hooks A-D).
 constexpr int ERR_LUT_OUT_OF_DOMAIN         = 24;
 constexpr int ERR_PIVOT_SOLVE_FAILED        = 25;
 constexpr int ERR_JUMP_STEP_FAILED          = 26;
@@ -165,6 +165,7 @@ __device__ __forceinline__ double philox_u01(uint32_t u0, uint32_t u1) {
 
 struct PhiloxTapeParams {
     double bound_rate_s;
+    double exit_bound_rate_s;
     double mean_cw_duration_s;
     double mean_turn_angle_rad;
     double turn_angle_spread_rad;

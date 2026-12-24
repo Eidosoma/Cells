@@ -15,17 +15,18 @@ L4) and Hopper (`SM 9.0`, GH200) GPUs.
 | Module | Responsibility |
 | --- | --- |
 | `toolchain.py` | Dynamic CUDA discovery (`CELLS_CUDA_ROOT`, `CUDA_HOME`, `CUDA_PATH`, `sys.prefix` wheel bundles, `/usr/local/cuda*`, `PATH`), SM 8.9 / SM 9.0 architecture profiling, NVCC shared-library compilation (`--fmad=false`/`true`, `-ffp-contract=off`, non-double-counted `--ptxas-options=-v` parsing), and optional in-process NVRTC PTX compilation. |
-| `hooks.py` | Neutral Hook A–C IR specifications (`IonReadoutMode`, `CoupledActivityFallbackMode`, `CoupledActivityLutSpec`, `StokesPivotSpec`, `DiscreteJumpSpec`), canonical binary `.npy` sidecar serialization & SHA-256 tamper verification, static validators, unified error codes (`24..29`, `-12..-14`), and independent CPU reference evaluators (3D Horner, analytic pair / exact `3^K` contact patch, 5×5 Cholesky Newton, `SO(3)` Rodrigues / Shepperd quaternion / geodesic parallel transport, SplitMix64, and hybrid discrete-jump midpoint stepper). |
-| `graph_ir.py` | Immutable, JSON-serializable `FusedGraphIR` (with optional `coupled_activity_lut`, `stokes_pivot`, `discrete_jumps` hooks and `.npy` sidecar I/O), static finiteness/bounds/charge/inventory/consistency verification, fluent parameter transforms, runtime `WorldFieldParams`, 16-knot piecewise degree-5 barycentric `ChebyshevPolicyTable`, unified 4-tier `RecordingPolicy`, counter-based Philox-4x32-10 tape specification & fail-closed CPU generator, SM-wave-aligned L2/VRAM chunking (accounting for Hook A global LUT and Hook C per-cell SoA state), multi-GPU shard planning, and independent CPU auditing (`audit_batch` with `mode='study'|'quick'`, Hook B mechanical power closure, + cancelling-fault `verify_planted_fault`). |
-| `codegen.py` | Single fused CUDA C++17 graph emitter (`render_graph_header` / atomic `emit_graph_header`) with sanitized comment tokens, IEEE-754 hex constant tables, compiled sparse charge and active-cycle evaluators, straight-line non-site reaction blocks, pre-folded covalent site hypercube tables with per-site cofactor rate sums, deterministic CSR gather tables, Hook A–C `constexpr` & compact `__constant__` tables (`[1]` sentinels when disabled; never embeds Hook A LUT float payloads as C++ text), and strict `<= 52 KiB` `__constant__` budget enforcement. |
-| `kernels/common.cuh` | FMA-immune two-word Kahan EFT (`__dadd_rn`/`__dsub_rn`), degree-6 `log1p(u)` cached-log primitives, Philox-4x32-10 PRNG, buffered proton capacitor, sentinel-safe warm-start multi-shaft rotary motor solver, 3D kinematics with zero-overhead EBCO Hook B shape storage, runtime `WorldFieldParams`, fail-closed `ChebyshevLookup`, unified device error codes `1..29`, and secant `ChannelHeat` (thread & warp). |
+| `hooks.py` | Neutral Hook A–D IR specifications (`IonReadoutMode`, `CoupledActivityFallbackMode`, `CoupledActivityLutSpec`, `StokesPivotSpec`, `DiscreteJumpSpec`, `SwitchRingSpec`, `DirectionTapeBundle`), canonical binary `.npy` sidecar serialization & SHA-256 tamper verification, static validators, unified error codes (`24..29`, `-12..-14`), and independent CPU reference evaluators (3D Horner, analytic pair / exact `3^K` contact patch, 5×5 Cholesky Newton, `SO(3)` Rodrigues / Shepperd quaternion / geodesic parallel transport, SplitMix64, hybrid discrete-jump midpoint stepper, `StreamingRefreshQueueCpu`, Lewis–Shedler thinning, and reversible switch / direction-tape replay). |
+| `graph_ir.py` | Immutable, JSON-serializable `FusedGraphIR` (with optional `coupled_activity_lut`, `stokes_pivot`, `discrete_jumps`, `switch_rings` hooks and `.npy` sidecar I/O), `PolicyMode` (`0..5`, adding `REVERSIBLE_MARK_SWITCH = 4` and `IMPOSED_DIRECTION_TAPE = 5`), static finiteness/bounds/charge/inventory/consistency verification, fluent parameter transforms, runtime `WorldFieldParams`, 16-knot piecewise degree-5 barycentric `ChebyshevPolicyTable`, unified 4-tier `RecordingPolicy`, counter-based Philox-4x32-10 tape specification & fail-closed CPU generator (unidirectional and optional reversible entry+exit `exit_bound_rate_s`), SM-wave-aligned L2/VRAM chunking (accounting for Hook A global LUT, Hook C SoA state, and Hook D read-only tables + `StreamingRefreshQueue`), multi-GPU shard planning, and independent CPU auditing (`audit_batch` with `mode='study'|'quick'`, Hook B mechanical power closure, Hook D switch-ring work/heat closure, + cancelling-fault `verify_planted_fault`). |
+| `codegen.py` | Single fused CUDA C++17 graph emitter (`render_graph_header` / atomic `emit_graph_header`) with sanitized comment tokens, IEEE-754 hex constant tables, compiled sparse charge and active-cycle evaluators, straight-line non-site reaction blocks, pre-folded covalent site hypercube tables with per-site cofactor rate sums, deterministic CSR gather tables, Hook A–D `constexpr` & compact `__constant__` tables (`[1]` sentinels when disabled; never embeds Hook A LUT or Hook D lookup-table float payloads as C++ text), and strict `<= 52 KiB` `__constant__` budget enforcement. |
+| `kernels/common.cuh` | FMA-immune two-word Kahan EFT (`__dadd_rn`/`__dsub_rn`), degree-6 `log1p(u)` cached-log primitives, Philox-4x32-10 PRNG (`PhiloxTapeParams` with optional `exit_bound_rate_s`), buffered proton capacitor, sentinel-safe warm-start multi-shaft rotary motor solver, 3D kinematics with zero-overhead EBCO Hook B shape storage, runtime `WorldFieldParams`, fail-closed `ChebyshevLookup`, unified device error codes `1..29`, and secant `ChannelHeat` (thread & warp). |
 | `kernels/lut_hook.cuh` | Hook A: L2-cached read-only (`__ldg`) 3D tensor-product nested-Horner polynomial coupled-activity lookup, `__noinline__` analytic pair & exact `3^K` contact-patch fallbacks, and split electrical-logistic + bound-fraction membrane-ion readout (`ION_READOUT_MODE == 1`). |
 | `kernels/hydro_5x5.cuh` | Hook B: 5×5 symmetric SPD Schur-complement assembly, unrolled register-resident 5×5 Cholesky-damped interior Newton solver (`stokes_pivot_solve`), `SO(3)` Rodrigues rigid-body kinematics with exact small-angle Taylor series and viscoelastic shear update (`stokes_pivot_travel`), and geodesic tangent parallel transport (`stokes_pivot_kick`). |
 | `kernels/discrete_jump.cuh` | Hook C: Hybrid continuous-ODE + discrete integer-molecule Poisson midpoint stepper with stateless SplitMix64 counter-addressed hazard channels, exact secant-reservoir detailed balance, deterministic tie-broken `warp_argmin`, coalesced SoA / warp-SMEM state management, and bounded forensic jump logs. |
+| `kernels/poisson_stream.cuh` | Hook D: Zero-heap `StreamingRefreshQueue` (`408 B/cell`, up to `20` streams with ascending `(time, stream)` tie-breaking), Lewis–Shedler thinning `thinning_offer` + `ThinningTracker` support/monotonicity guards (`27`, `28`), read-only `__ldg` lookup helpers, reversible bidirectional mark-switch (`eval_reversible_mark_switch`), and imposed signed direction-tape replay (`eval_imposed_direction_tape`, `29`). |
 | `kernels/chem_graph_thread.cuh` | Coalesced SoA thread-per-cell chemical evaluator with zero large local stack arrays, Hook A coupled-activity & split ion readout wiring, Hook C continuous site-pair omission (`CONT_SITE_PAIRS_ACTIVE`), and algebraic 8-op fused pair kernel when individual site extents are not tracked. |
 | `kernels/chem_graph_warp.cuh` | 32-lane SMEM-resident zero-atomic chemical evaluator parallelizing all non-site reactions, 3-lane parallel Hook A LUT lookups, site write/erase pairs (or Hook C omission shrinking `WarpChemSmem::pair_net` to `[1]`), reductions, and chemical heat across the warp. |
-| `kernels/swimmer_driver.cu` | RAII-guarded batched single-step RHS kernels, direct Hook A/B GPU probe kernels (`cells_cf_probe_coupled_lut`, `cells_cf_probe_stokes_pivot`), persistent read-only device table upload/free (`cells_cf_upload_readonly_f64`, `cells_cf_free_readonly`), fail-closed on-GPU Philox-4x32-10 tape generation, full multi-step integrators with statically-gated Hook A–C wiring and `ACCUM_PHASES` (retaining `2^3 = 8` template instantiations), dynamic SMEM opt-in guard (`HOST_ERR_SMEM_EXCEEDED = -13`), thread-local `cudaGraph_t` capture, and separate CUDA-event timings. |
-| `engine.py` | Atomic header-body-hashed `.so` cache (zero NVCC recompile when only Hook A LUT coefficient values change), thread-safe per-device `CudaDeviceInfo` and persistent `_DeviceReadOnlyTables` caching with `close()` / context-manager lifecycle, pre-launch clock & shape validation, dynamic SM-aware auto-dispatch (`min(1024, 16 * sm_count)`), SM-wave-aligned chunking, unified 4-tier recording API (including Hook B viz channels `-20..-23` and bounded Hook C `max_jump_log`), `probe_coupled_lut` / `probe_stokes_pivot`, `decode_cuda_error`, fixed-motor-history Chebyshev calibration, and `MultiGpuFusedEngine`. |
+| `kernels/swimmer_driver.cu` | RAII-guarded batched single-step RHS kernels, direct Hook A/B/D GPU probe kernels (`cells_cf_probe_coupled_lut`, `cells_cf_probe_stokes_pivot`, `cells_cf_probe_refresh_queue`, `cells_cf_probe_switch_rings`), persistent read-only device table upload/free (`cells_cf_upload_readonly_f64`, `cells_cf_free_readonly`), fail-closed on-GPU Philox-4x32-10 tape generation (unidirectional & reversible entry+exit), full multi-step integrators with statically-gated Hook A–D wiring and `ACCUM_PHASES` (retaining `2^3 = 8` template instantiations), dynamic SMEM opt-in guard (`HOST_ERR_SMEM_EXCEEDED = -13`), thread-local `cudaGraph_t` capture, and separate CUDA-event timings. |
+| `engine.py` | Atomic header-body-hashed `.so` cache (zero NVCC recompile when only Hook A LUT or Hook D switch-ring table float values change), thread-safe per-device `CudaDeviceInfo` and persistent `_DeviceReadOnlyTables` caching with `close()` / context-manager lifecycle, pre-launch clock/shape/bound/direction-tape validation (`resolve_proposal_bounds`), dynamic SM-aware auto-dispatch (`min(1024, 16 * sm_count)`), SM-wave-aligned chunking & `_slice_direction_tapes`, unified 4-tier recording API (including Hook B viz channels `-20..-23`, Hook C `max_jump_log`, and Hook D `record_direction_tape` / `max_thinned_log`), GPU probes (`probe_coupled_lut`, `probe_stokes_pivot`, `probe_refresh_queue`, `probe_switch_rings`), `decode_cuda_error`, fixed-motor-history Chebyshev calibration, and `MultiGpuFusedEngine`. |
 
 ## Dual-Dispatch Architecture
 
@@ -161,15 +162,15 @@ implement the neutral 4-tier recording contract (`RecordingPolicy`,
   explicitly marks omitted checks under `mode="quick"`, and is timed separately
   from GPU runs.
 
-## Composable Physics Hooks (Hooks A, B, and C)
+## Composable Physics Hooks (Hooks A, B, C, and D)
 
-All three physics hooks are optional `FusedGraphIR` fields (defaulting to `None`)
+All four physics hooks are optional `FusedGraphIR` fields (defaulting to `None`)
 compiled via `if constexpr` flags (`HAS_COUPLED_LUT`, `ION_READOUT_MODE`,
-`HAS_STOKES_PIVOT`, `HAS_DISCRETE_JUMPS`, `JUMP_REPLACES_SITE_PAIRS`) with
-empty-base-class storage mixins so disabled graphs retain **0-ULP bitwise parity**,
-zero struct growth, and zero register/spill regression. The template dispatch
-space remains strictly `2^3 = 8` instantiations (`TRACK_EXTENTS × FAST_LOG ×
-ACCUM_PHASES`).
+`HAS_STOKES_PIVOT`, `HAS_DISCRETE_JUMPS`, `JUMP_REPLACES_SITE_PAIRS`,
+`HAS_SWITCH_RINGS`, `HAS_ACTIVE_REFRESH_QUEUE`) with empty-base-class storage
+mixins so disabled graphs retain **0-ULP bitwise parity**, zero struct growth,
+and zero register/spill regression. The template dispatch space remains strictly
+`2^3 = 8` instantiations (`TRACK_EXTENTS × FAST_LOG × ACCUM_PHASES`).
 
 ### Hook A: Coupled-Activity 3D Polynomial LUT & Split Ion Readout
 
@@ -240,6 +241,64 @@ ACCUM_PHASES`).
   histories (`max_jump_log`) return `BatchResult.jump_logs` with explicit
   `metadata["jump_log_overflow"]` and summary `BatchResult.final_jump_stats`.
 
+### Hook D: Streaming Poisson Refresh Queue, Thinning, Reversible Mark-Switch & Imposed Direction-Tape Replay
+
+- **Specification (`SwitchRingSpec`, `DirectionTapeBundle`, `PolicyMode` `4..5`):**
+  - Attaches as `FusedGraphIR.switch_rings: SwitchRingSpec | None = None`, with
+    `PolicyMode.REVERSIBLE_MARK_SWITCH = 4` (`"reversible_mark_switch"`,
+    `"reversible_switch"`) and `PolicyMode.IMPOSED_DIRECTION_TAPE = 5`
+    (`"imposed_direction_tape"`, `"direction_tape"`).
+  - Lookup tables (`ring_weight_table`, `switch_rate_table`, `switch_log_table`,
+    each `[n_shafts, max_ring_sites + 1, 2, 2]`, `~26.72 KiB` total for
+    `5 × 57 × 2 × 2`) are stored as SHA-256-verified `.npy` sidecars and uploaded
+    once per `(FusedCudaEngine, device_id)` into persistent read-only global
+    memory accessed via `__ldg` (never emitted into `__constant__` or header
+    text). Total `__constant__` usage stays strictly `<= 52 KiB` even with
+    Hooks A + B + C + D all enabled simultaneously, and changing only table float
+    values at fixed `(n_shafts, max_ring_sites)` hits the `.so` cache with zero
+    NVCC recompilation while updating `ir.sha256`.
+  - When Hook C is also enabled, `SwitchRingSpec.verify()` requires
+    `refresh_prng_channel_base >= discrete_jumps.n_jump_channels` so SplitMix64
+    counter streams remain strictly disjoint.
+- **Zero-Heap `StreamingRefreshQueue` (`408 B/cell`) & Lewis–Shedler Thinning:**
+  - `StreamingRefreshQueue` maintains up to `MAX_REFRESH_STREAMS = 20` active
+    streams (`n_shafts * refresh_streams_per_shaft <= 20`, `m ∈ {0, 1, 2, 4}`)
+    using stateless SplitMix64 inter-arrival thresholds and uniform draws,
+    popping in strict ascending `(time, stream)` order — bitwise identical to
+    pre-generating and sorting all arrivals at any horizon with zero overflow.
+  - `thinning_offer` tracks `last_thinned_time` (`ERR_THINNED_TIME_NONMONOTONIC = 27`),
+    `thinned_count`, `max_local_ratio`, and `max_reverse_ratio`, failing closed
+    with `ERR_SUPPORT_BOUND_VIOLATION = 28` if either ratio exceeds
+    `(local_support_limit, reverse_support_limit)`. Bounded forensic thinning logs
+    (`max_thinned_log`) return `BatchResult.thinned_logs` plus
+    `metadata["thinned_log_overflow"]`.
+- **Reversible Mark-Switch, Thermodynamic Accounting & Tagged Bounds:**
+  - `PhiloxTapeSpec` and `PrecomputedTapes` gain backward-compatible optional
+    `exit_bound_rate_s: float | None = None`; when set, Philox generates
+    independent entry (`token > 0`, rate `bound_rate_s`) and exit (`token < 0`,
+    rate `exit_bound_rate_s`) marks sorted deterministically by `(time, shaft, token)`.
+  - `resolve_proposal_bounds` enforces entry/exit dominance
+    (`entry_bound >= max(switch_rate_table[..., 0])`,
+    `exit_bound >= max(switch_rate_table[..., 1])`), refuses contradictory
+    `bound_rate_s` / `exit_bound_rate_s` across `precomputed_tapes`,
+    `direction_tape`, `tape_spec`, and explicit kwargs (including unidirectional
+    `None` vs reversible `float`), and refuses untagged raw `direction_tape`
+    without explicit bounds.
+  - Accepted ring switches book exact conformational transition heat
+    `-kb_pJ * log_q` and conformational free-energy delta `+kb_pJ * log_q` into
+    FMA-immune Kahan accumulators (`BatchResult.final_switch_heat_pJ`,
+    `BatchResult.final_switch_dG_pJ`), verified to `< 1e-14 pJ` in
+    `FusedGraphIR.audit_batch(mode="study")`.
+- **Imposed Direction-Tape Replay (`PolicyMode.IMPOSED_DIRECTION_TAPE`):**
+  - Donor runs with `record_direction_tape=True` return a tagged
+    `DirectionTapeBundle` (`tapes`, `bound_rate_s`, `exit_bound_rate_s`, `n_shafts`)
+    supporting `.select()` and `.concat()` across L2 chunking and
+    `MultiGpuFusedEngine` shards.
+  - Followers reject non-integer dtypes (bool/float/NaN), tokens outside
+    `{-1, 0, +1}`, invalid state transitions (`ERR_DIRECTION_TAPE_INVALID = 29`),
+    and per-cell length mismatches against marks (host pre-check or
+    `HOST_ERR_DIRECTION_TAPE_LENGTH = -12` after GPU Philox Pass-1).
+
 ### Unified Hook Error Codes (`decode_cuda_error`)
 
 | Code | Name | Meaning |
@@ -247,9 +306,9 @@ ACCUM_PHASES`).
 | `24` | `ERR_LUT_OUT_OF_DOMAIN` | Hook A LUT query outside `[domain_min, domain_max]` under `FAIL_CLOSED` (or non-finite evaluation). |
 | `25` | `ERR_PIVOT_SOLVE_FAILED` | Hook B 5×5 Cholesky/Newton solver failed convergence, SPD, force/torque, power, or heat closure. |
 | `26` | `ERR_JUMP_STEP_FAILED` | Hook C midpoint fixed-point refinement, non-negative copy guard, or hazard-overshoot check failed. |
-| `27` | `ERR_THINNED_TIME_NONMONOTONIC` | Reserved: non-monotonic thinned proposal timestamp. |
-| `28` | `ERR_SUPPORT_BOUND_VIOLATION` | Reserved: thinning local/reverse support-ratio bound exceeded. |
-| `29` | `ERR_DIRECTION_TAPE_INVALID` | Reserved: invalid imposed direction-tape token or transition. |
-| `-12` | `HOST_ERR_DIRECTION_TAPE_LENGTH` | Reserved: imposed direction-tape length mismatch. |
+| `27` | `ERR_THINNED_TIME_NONMONOTONIC` | Hook D non-monotonic thinned proposal timestamp (`t < last_thinned_time` or non-finite). |
+| `28` | `ERR_SUPPORT_BOUND_VIOLATION` | Hook D thinning local or reverse support-ratio bound exceeded (or invalid rate/bound). |
+| `29` | `ERR_DIRECTION_TAPE_INVALID` | Hook D invalid imposed direction-tape token (`∉ {-1, 0, +1}`) or illegal transition for current ring state. |
+| `-12` | `HOST_ERR_DIRECTION_TAPE_LENGTH` | Hook D missing imposed direction tape or per-cell length mismatch against mark counts. |
 | `-13` | `HOST_ERR_SMEM_EXCEEDED` | Warp kernel `sizeof(WarpSwimSmem)` exceeded `prop.sharedMemPerBlockOptin`. |
-| `-14` | `HOST_ERR_DEVICE_TABLE_MISSING` | Required persistent read-only device table pointer was null/missing. |
+| `-14` | `HOST_ERR_DEVICE_TABLE_MISSING` | Required persistent read-only device table pointer (Hook A LUT or Hook D switch-ring tables) was null/missing. |

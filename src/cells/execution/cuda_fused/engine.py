@@ -63,6 +63,8 @@ from .graph_ir import (
 )
 from .hooks import (
     HOOK_ERROR_MESSAGES,
+    DirectionTapeBundle,
+    _validate_direction_tape_1d,
 )
 from .toolchain import (
     CudaToolchain,
@@ -454,6 +456,11 @@ class _DeviceReadOnlyTables:
     coupled_lut_ptr: int = 0
     coupled_lut_sha256: str = ""
     coupled_lut_nbytes: int = 0
+    ring_weight_ptr: int = 0
+    switch_rate_ptr: int = 0
+    switch_log_ptr: int = 0
+    switch_rings_sha256: str = ""
+    switch_rings_nbytes: int = 0
 
 
 @dataclass
@@ -486,6 +493,10 @@ class BatchResult:
     final_pivot_aux: np.ndarray | None = None
     final_jump_stats: np.ndarray | None = None
     jump_logs: list[np.ndarray] | None = None
+    direction_tape: DirectionTapeBundle | None = None
+    final_switch_stats: np.ndarray | None = None
+    final_ring_states: np.ndarray | None = None
+    thinned_logs: list[np.ndarray] | None = None
     recording_tier: str = "study"
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -500,6 +511,18 @@ class BatchResult:
         if self.final_pivot_aux is None:
             return None
         return self.final_pivot_aux[:, 3]
+
+    @property
+    def final_switch_heat_pJ(self) -> np.ndarray | None:
+        if self.final_switch_stats is None:
+            return None
+        return self.final_switch_stats[:, 0]
+
+    @property
+    def final_switch_dG_pJ(self) -> np.ndarray | None:
+        if self.final_switch_stats is None:
+            return None
+        return self.final_switch_stats[:, 1]
 
 
 def _slice_tables_for_indices(
@@ -529,6 +552,8 @@ PrecomputedTapeInput = (
     | tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray]
 )
 
+DirectionTapeInput = DirectionTapeBundle | Mapping[str, Any] | Sequence[np.ndarray]
+
 
 def _validate_optional_bound_value(value: Any, label: str) -> float:
     if isinstance(value, (bool, np.bool_)) or not isinstance(
@@ -556,13 +581,37 @@ def _extract_tape_bound_rate(precomputed_tapes: Any) -> float | None:
     return None
 
 
+def _extract_tape_exit_bound_rate(precomputed_tapes: Any) -> tuple[bool, float | None]:
+    """Return ``(has_exit_tag, exit_bound_rate_s)`` for precomputed motor-event tapes."""
+    if isinstance(precomputed_tapes, PrecomputedTapes):
+        ex = precomputed_tapes.exit_bound_rate_s
+        if ex is None:
+            return True, None
+        return True, _validate_optional_bound_value(ex, "precomputed_tapes['exit_bound_rate_s']")
+    if isinstance(precomputed_tapes, Mapping):
+        if "exit_bound_rate_s" not in precomputed_tapes:
+            return False, None
+        ex = precomputed_tapes["exit_bound_rate_s"]
+        if ex is None:
+            return True, None
+        return True, _validate_optional_bound_value(ex, "precomputed_tapes['exit_bound_rate_s']")
+    return False, None
+
+
 def _unpack_precomputed_tapes(
     precomputed_tapes: Any,
-) -> tuple[Any, Any, Any, Any, float | None]:
-    """Unpack ``PrecomputedTapes``, mapping dict, or raw 4-tuple into arrays + optional bound."""
+) -> tuple[Any, Any, Any, Any, float | None, float | None]:
+    """Unpack ``PrecomputedTapes``, mapping dict, or raw 4-tuple into arrays + optional bounds."""
     if isinstance(precomputed_tapes, PrecomputedTapes):
         bound = _validate_optional_bound_value(
             precomputed_tapes.bound_rate_s, "precomputed_tapes['bound_rate_s']"
+        )
+        ex = (
+            None
+            if precomputed_tapes.exit_bound_rate_s is None
+            else _validate_optional_bound_value(
+                precomputed_tapes.exit_bound_rate_s, "precomputed_tapes['exit_bound_rate_s']"
+            )
         )
         return (
             precomputed_tapes.headings,
@@ -570,6 +619,7 @@ def _unpack_precomputed_tapes(
             precomputed_tapes.kicks,
             precomputed_tapes.noise,
             bound,
+            ex,
         )
     if isinstance(precomputed_tapes, Mapping):
         required = ("headings", "marks", "kicks", "noise")
@@ -580,12 +630,14 @@ def _unpack_precomputed_tapes(
                 f"expected {required!r} (plus 'bound_rate_s')"
             )
         bound = _extract_tape_bound_rate(precomputed_tapes)
+        _, ex = _extract_tape_exit_bound_rate(precomputed_tapes)
         return (
             precomputed_tapes["headings"],
             precomputed_tapes["marks"],
             precomputed_tapes["kicks"],
             precomputed_tapes["noise"],
             bound,
+            ex,
         )
     if (
         isinstance(precomputed_tapes, Sequence)
@@ -593,7 +645,7 @@ def _unpack_precomputed_tapes(
         and len(precomputed_tapes) == 4
     ):
         h_in, m_in, k_in, n_in = precomputed_tapes
-        return h_in, m_in, k_in, n_in, None
+        return h_in, m_in, k_in, n_in, None, None
     raise ValueError(
         "precomputed_tapes must be a PrecomputedTapes bundle, a mapping with keys "
         "('headings', 'marks', 'kicks', 'noise', optional 'bound_rate_s'), or a 4-tuple "
@@ -608,14 +660,132 @@ def _slice_precomputed_tapes(
     """Slice precomputed event tapes cleanly along an arbitrary index array."""
     if precomputed_tapes is None:
         return None
-    h_all, m_all, k_all, n_all, bound = _unpack_precomputed_tapes(precomputed_tapes)
+    h_all, m_all, k_all, n_all, bound, ex_bound = _unpack_precomputed_tapes(precomputed_tapes)
     h_sub = np.ascontiguousarray(np.asarray(h_all, dtype=np.float64)[indices], dtype=np.float64)
     m_sub = [m_all[int(i)] for i in indices]
     k_sub = np.ascontiguousarray(np.asarray(k_all, dtype=np.float64)[indices], dtype=np.float64)
     n_sub = np.ascontiguousarray(np.asarray(n_all, dtype=np.float64)[indices], dtype=np.float64)
     if bound is not None:
-        return PrecomputedTapes(h_sub, m_sub, k_sub, n_sub, bound_rate_s=bound)
+        return PrecomputedTapes(
+            h_sub, m_sub, k_sub, n_sub, bound_rate_s=bound, exit_bound_rate_s=ex_bound
+        )
     return h_sub, m_sub, k_sub, n_sub
+
+
+def _unpack_direction_tape(
+    direction_tape: Any,
+    *,
+    batch_size: int | None = None,
+) -> tuple[list[np.ndarray], float | None, bool, float | None, int | None]:
+    """Unpack and strictly validate a ``DirectionTapeBundle``, mapping, or raw sequence.
+
+    Returns ``(tapes_list, bound_rate_s, has_exit_tag, exit_bound_rate_s, n_shafts)``.
+    Every per-cell tape is validated as a 1D integer array (rejecting bool/float/NaN)
+    with entries strictly in ``{-1, 0, +1}``.
+    """
+    if isinstance(direction_tape, DirectionTapeBundle):
+        tapes_raw: Sequence[Any] = direction_tape.tapes
+        bound: float | None = _validate_optional_bound_value(
+            direction_tape.bound_rate_s, "direction_tape.bound_rate_s"
+        )
+        has_exit = True
+        ex: float | None = (
+            None
+            if direction_tape.exit_bound_rate_s is None
+            else _validate_optional_bound_value(
+                direction_tape.exit_bound_rate_s, "direction_tape.exit_bound_rate_s"
+            )
+        )
+        n_shafts: int | None = int(direction_tape.n_shafts)
+    elif isinstance(direction_tape, Mapping):
+        if "tapes" not in direction_tape:
+            raise ValueError("direction_tape mapping missing required key 'tapes'")
+        tapes_raw = direction_tape["tapes"]
+        if (
+            "bound_rate_s" in direction_tape
+            and direction_tape["bound_rate_s"] is not None
+        ):
+            bound = _validate_optional_bound_value(
+                direction_tape["bound_rate_s"], "direction_tape['bound_rate_s']"
+            )
+        else:
+            bound = None
+        if "exit_bound_rate_s" in direction_tape:
+            has_exit = True
+            ex_raw = direction_tape["exit_bound_rate_s"]
+            ex = (
+                None
+                if ex_raw is None
+                else _validate_optional_bound_value(
+                    ex_raw, "direction_tape['exit_bound_rate_s']"
+                )
+            )
+        else:
+            has_exit = False
+            ex = None
+        if "n_shafts" in direction_tape and direction_tape["n_shafts"] is not None:
+            ns_val = direction_tape["n_shafts"]
+            if isinstance(ns_val, (bool, np.bool_)) or not isinstance(ns_val, (int, np.integer)):
+                raise ValueError(
+                    f"direction_tape['n_shafts'] must be a positive integer, got {ns_val!r}"
+                )
+            n_shafts = int(ns_val)
+            if n_shafts <= 0:
+                raise ValueError(
+                    f"direction_tape['n_shafts'] must be > 0, got {ns_val!r}"
+                )
+        else:
+            n_shafts = None
+    elif (
+        isinstance(direction_tape, Sequence)
+        and not isinstance(direction_tape, (str, bytes))
+    ):
+        tapes_raw = direction_tape
+        bound = None
+        has_exit = False
+        ex = None
+        n_shafts = None
+    else:
+        raise ValueError(
+            "direction_tape must be a DirectionTapeBundle, a mapping with key 'tapes', "
+            "or a sequence of per-cell 1D integer arrays"
+        )
+
+    if not isinstance(tapes_raw, Sequence) or isinstance(tapes_raw, (str, bytes)):
+        raise ValueError("direction_tape tapes must be a sequence of per-cell 1D arrays")
+    if len(tapes_raw) == 0:
+        raise ValueError("direction_tape must be non-empty")
+    if batch_size is not None and len(tapes_raw) != int(batch_size):
+        raise ValueError(
+            f"direction_tape length {len(tapes_raw)} != batch size {int(batch_size)}"
+        )
+
+    validated = [
+        _validate_direction_tape_1d(arr, f"direction_tape[{idx}]")
+        for idx, arr in enumerate(tapes_raw)
+    ]
+    return validated, bound, has_exit, ex, n_shafts
+
+
+def _slice_direction_tapes(
+    direction_tape: DirectionTapeInput | None,
+    indices: np.ndarray,
+) -> DirectionTapeBundle | list[np.ndarray] | None:
+    """Slice per-cell direction tapes cleanly along an arbitrary index array."""
+    if direction_tape is None:
+        return None
+    if isinstance(direction_tape, DirectionTapeBundle):
+        return direction_tape.select(indices)
+    tapes_list, bound, has_exit, ex, n_shafts = _unpack_direction_tape(direction_tape)
+    sub = [tapes_list[int(i)] for i in indices]
+    if bound is not None:
+        return DirectionTapeBundle(
+            tapes=tuple(sub),
+            bound_rate_s=bound,
+            exit_bound_rate_s=ex if has_exit else None,
+            n_shafts=5 if n_shafts is None else n_shafts,
+        )
+    return sub
 
 
 def _partition_indices(
@@ -701,7 +871,24 @@ def _reassemble_results(
         meta["switch_events_overflow"] = True
     if any(bool(p.metadata.get("jump_log_overflow", False)) for p in parts):
         meta["jump_log_overflow"] = True
+    if any(bool(p.metadata.get("thinned_log_overflow", False)) for p in parts):
+        meta["thinned_log_overflow"] = True
     meta["n_parts"] = len(parts)
+
+    reassembled_dir_tape: DirectionTapeBundle | None = None
+    if parts[0].direction_tape is not None:
+        dt0 = parts[0].direction_tape
+        out_tapes: list[np.ndarray] = [np.empty(0, dtype=np.int32)] * total_B
+        for p, idx in zip(parts, index_groups, strict=True):
+            assert p.direction_tape is not None
+            for local_i, global_i in enumerate(idx.tolist()):
+                out_tapes[global_i] = p.direction_tape.tapes[local_i]
+        reassembled_dir_tape = DirectionTapeBundle(
+            tapes=tuple(out_tapes),
+            bound_rate_s=dt0.bound_rate_s,
+            exit_bound_rate_s=dt0.exit_bound_rate_s,
+            n_shafts=dt0.n_shafts,
+        )
 
     return BatchResult(
         final_view=place_arr(lambda p: p.final_view),
@@ -730,6 +917,10 @@ def _reassemble_results(
         final_pivot_aux=place_arr(lambda p: p.final_pivot_aux),
         final_jump_stats=place_arr(lambda p: p.final_jump_stats),
         jump_logs=place_list(lambda p: p.jump_logs),
+        direction_tape=reassembled_dir_tape,
+        final_switch_stats=place_arr(lambda p: p.final_switch_stats),
+        final_ring_states=place_arr(lambda p: p.final_ring_states),
+        thinned_logs=place_list(lambda p: p.thinned_logs),
         recording_tier=parts[0].recording_tier,
         metadata=meta,
     )
@@ -932,6 +1123,192 @@ def resolve_proposal_bound_rate(
     return eff_bound
 
 
+def resolve_proposal_bounds(
+    ir: FusedGraphIR,
+    pol_arr: np.ndarray,
+    *,
+    tape_spec: PhiloxTapeSpec | None = None,
+    proposal_bound_rate_s: float | None = None,
+    exit_bound_rate_s: float | None = None,
+    precomputed_tapes: Any | None = None,
+    direction_tape: DirectionTapeInput | None = None,
+    imposed_arr: np.ndarray | None = None,
+    chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
+) -> tuple[float, float | None]:
+    """Resolve authoritative ``(entry_bound_rate_s, exit_bound_rate_s)`` across all sources.
+
+    Fails closed (``ValueError``) on:
+    - ``PolicyMode.REVERSIBLE_MARK_SWITCH`` or ``IMPOSED_DIRECTION_TAPE`` without
+      ``ir.switch_rings``,
+    - missing ``direction_tape`` when any cell uses ``IMPOSED_DIRECTION_TAPE``,
+    - untagged ``precomputed_tapes`` or untagged raw ``direction_tape`` without
+      explicit ``proposal_bound_rate_s`` / ``tape_spec``,
+    - contradictory ``bound_rate_s`` or ``exit_bound_rate_s`` (including
+      unidirectional ``None`` vs reversible ``float``) across ``precomputed_tapes``,
+      ``direction_tape``, ``tape_spec``, and explicit kwargs,
+    - reversible entry/exit ceilings below ``max(switch_rate_table[..., 0/1])``,
+    - reversible ``exit_bound_rate_s`` paired with baseline unidirectional policies.
+    """
+    uses_rev_switch = bool(np.any(pol_arr == int(PolicyMode.REVERSIBLE_MARK_SWITCH)))
+    uses_dir_tape = bool(np.any(pol_arr == int(PolicyMode.IMPOSED_DIRECTION_TAPE)))
+    uses_baseline_pol = bool(
+        np.any(
+            (pol_arr == int(PolicyMode.CLOSED_LOOP))
+            | (pol_arr == int(PolicyMode.FIXED_BASELINE))
+            | (pol_arr == int(PolicyMode.IMPOSED_SCHEDULE))
+            | (pol_arr == int(PolicyMode.CHEBYSHEV_LOOKUP))
+        )
+    )
+    if (uses_rev_switch or uses_dir_tape) and ir.switch_rings is None:
+        raise ValueError(
+            "PolicyMode.REVERSIBLE_MARK_SWITCH / IMPOSED_DIRECTION_TAPE requires "
+            "FusedGraphIR.switch_rings to be enabled"
+        )
+    if uses_dir_tape and direction_tape is None:
+        raise ValueError("PolicyMode.IMPOSED_DIRECTION_TAPE requires a direction_tape bundle")
+    if direction_tape is not None and ir.switch_rings is None:
+        raise ValueError("direction_tape requires FusedGraphIR.switch_rings to be enabled")
+
+    dt_entry: float | None = None
+    dt_has_exit = False
+    dt_exit: float | None = None
+    if direction_tape is not None:
+        _, dt_entry, dt_has_exit, dt_exit, dt_n_shafts = _unpack_direction_tape(direction_tape)
+        if dt_n_shafts is not None and dt_n_shafts != ir.n_shafts:
+            raise ValueError(
+                f"direction_tape.n_shafts={dt_n_shafts} != ir.n_shafts={ir.n_shafts}"
+            )
+        if dt_entry is None and proposal_bound_rate_s is None and tape_spec is None:
+            raise ValueError(
+                "Refusing untagged direction_tape without 'bound_rate_s': pass a tagged "
+                "DirectionTapeBundle or provide explicit proposal_bound_rate_s / tape_spec"
+            )
+
+    # Delegate entry bound resolution to resolve_proposal_bound_rate (preserving
+    # backward-compatibility for callers & tests).
+    entry_arg_for_base = proposal_bound_rate_s
+    if (
+        entry_arg_for_base is None
+        and precomputed_tapes is None
+        and tape_spec is None
+    ):
+        if dt_entry is not None:
+            entry_arg_for_base = dt_entry
+        elif uses_rev_switch and ir.switch_rings is not None:
+            default_entry = float(ir.switch_rings.entry_bound_rate_s)
+            if bool(
+                np.any(
+                    (pol_arr == int(PolicyMode.CLOSED_LOOP))
+                    | (pol_arr == int(PolicyMode.FIXED_BASELINE))
+                )
+            ):
+                default_entry = max(
+                    default_entry,
+                    default_motor_bound_rate(ir.motor.base_entry, ir.motor.bias),
+                )
+            entry_arg_for_base = default_entry
+
+    eff_entry = resolve_proposal_bound_rate(
+        ir,
+        pol_arr,
+        tape_spec=tape_spec,
+        proposal_bound_rate_s=entry_arg_for_base,
+        precomputed_tapes=precomputed_tapes,
+        imposed_arr=imposed_arr,
+        chebyshev_tables=chebyshev_tables,
+    )
+    if dt_entry is not None and dt_entry != eff_entry:
+        raise ValueError(
+            f"Contradictory direction_tape['bound_rate_s']={dt_entry!r} and "
+            f"resolved proposal_bound_rate_s={eff_entry!r}"
+        )
+
+    # Resolve exit_bound_rate_s across all authoritative sources
+    exit_sources: list[tuple[str, float | None]] = []
+    if precomputed_tapes is not None:
+        pt_has_ex, pt_ex = _extract_tape_exit_bound_rate(precomputed_tapes)
+        if pt_has_ex:
+            exit_sources.append(("precomputed_tapes['exit_bound_rate_s']", pt_ex))
+    if direction_tape is not None and dt_has_exit:
+        exit_sources.append(("direction_tape['exit_bound_rate_s']", dt_exit))
+    if tape_spec is not None:
+        ts_ex = (
+            None
+            if tape_spec.exit_bound_rate_s is None
+            else _validate_optional_bound_value(
+                tape_spec.exit_bound_rate_s, "tape_spec.exit_bound_rate_s"
+            )
+        )
+        exit_sources.append(("tape_spec.exit_bound_rate_s", ts_ex))
+    if exit_bound_rate_s is not None:
+        ex_val = _validate_optional_bound_value(exit_bound_rate_s, "exit_bound_rate_s")
+        exit_sources.append(("exit_bound_rate_s", ex_val))
+
+    if exit_sources:
+        first_name, eff_exit = exit_sources[0]
+        for other_name, other_val in exit_sources[1:]:
+            if other_val != eff_exit:
+                raise ValueError(
+                    f"Contradictory {first_name}={eff_exit!r} and {other_name}={other_val!r}"
+                )
+    elif uses_rev_switch:
+        assert ir.switch_rings is not None
+        eff_exit = float(ir.switch_rings.exit_bound_rate_s)
+    else:
+        eff_exit = None
+
+    if (
+        direction_tape is not None
+        and not dt_has_exit
+        and eff_exit is not None
+        and exit_bound_rate_s is None
+        and (tape_spec is None or tape_spec.exit_bound_rate_s is None)
+    ):
+        raise ValueError(
+            "Refusing untagged direction_tape without explicit exit_bound_rate_s for "
+            "reversible mark stream"
+        )
+
+    if eff_exit is not None and uses_baseline_pol:
+        raise ValueError(
+            "Reversible exit_bound_rate_s cannot be combined with unidirectional baseline "
+            "policies (CLOSED_LOOP / FIXED_BASELINE / IMPOSED_SCHEDULE / CHEBYSHEV_LOOKUP)"
+        )
+
+    if ir.switch_rings is not None:
+        sr = ir.switch_rings
+        max_entry_rate = float(np.max(sr.switch_rate_table[:, :, :, 0]))
+        max_exit_rate = float(np.max(sr.switch_rate_table[:, :, :, 1]))
+        if uses_rev_switch:
+            if eff_entry < max_entry_rate:
+                raise ValueError(
+                    f"Motor proposal_bound_rate_s={eff_entry!r} s^-1 is below "
+                    f"switch_rate_table entry max={max_entry_rate!r} s^-1"
+                )
+            if eff_exit is None:
+                raise ValueError(
+                    "PolicyMode.REVERSIBLE_MARK_SWITCH requires a positive exit_bound_rate_s"
+                )
+            if eff_exit < max_exit_rate:
+                raise ValueError(
+                    f"Motor exit_bound_rate_s={eff_exit!r} s^-1 is below "
+                    f"switch_rate_table exit max={max_exit_rate!r} s^-1"
+                )
+        elif uses_dir_tape and eff_exit is not None:
+            if eff_entry < max_entry_rate:
+                raise ValueError(
+                    f"Motor proposal_bound_rate_s={eff_entry!r} s^-1 is below "
+                    f"switch_rate_table entry max={max_entry_rate!r} s^-1"
+                )
+            if eff_exit < max_exit_rate:
+                raise ValueError(
+                    f"Motor exit_bound_rate_s={eff_exit!r} s^-1 is below "
+                    f"switch_rate_table exit max={max_exit_rate!r} s^-1"
+                )
+
+    return eff_entry, eff_exit
+
+
 def _resolve_run_recording(
     *,
     recording_policy: RecordingPolicy | None,
@@ -1103,11 +1480,16 @@ class FusedCudaEngine:
             )
         self.device_info = self._get_cached_device_info(self.device_id)
         self.auto_warp_max_batch = self.effective_auto_warp_max_batch(self.device_id)
-        if (
+        if self._has_device_tables():
+            self._ensure_device_tables(self.device_id)
+
+    def _has_device_tables(self) -> bool:
+        has_lut = (
             self.ir.coupled_activity_lut is not None
             and self.ir.coupled_activity_lut.coeffs is not None
-        ):
-            self._ensure_device_tables(self.device_id)
+        )
+        has_rings = self.ir.switch_rings is not None
+        return has_lut or has_rings
 
     def _build(self) -> tuple[Path, float, str, PtxasDiagnostics]:
         header_src = render_graph_header(self.ir)
@@ -1159,6 +1541,8 @@ class FusedCudaEngine:
     def _bind_abi(self) -> None:
         dp = ct.POINTER(ct.c_double)
         ip = ct.POINTER(ct.c_int)
+        i32p = ct.POINTER(ct.c_int32)
+        u32p = ct.POINTER(ct.c_uint32)
         u8p = ct.POINTER(ct.c_uint8)
         u64p = ct.POINTER(ct.c_uint64)
         llp = ct.POINTER(ct.c_longlong)
@@ -1172,7 +1556,7 @@ class FusedCudaEngine:
         self.dll.cells_cf_generate_tapes.argtypes = [
             ct.c_int, ct.c_int, ct.c_int, ct.c_double,
             ct.c_double, ct.c_double, ct.c_double, ct.c_double,
-            ct.c_double, ct.c_double, ct.c_double, ct.c_int,
+            ct.c_double, ct.c_double, ct.c_double, ct.c_double, ct.c_int,
             u64p, dp, dp, dp, ip, ct.c_int, dp, dp,
         ]
         self.dll.cells_cf_generate_tapes.restype = ct.c_int
@@ -1194,6 +1578,20 @@ class FusedCudaEngine:
             ct.c_int, ct.c_int, ip, dp, dp, dp, dp, ip,
         ]
         self.dll.cells_cf_probe_stokes_pivot.restype = ct.c_int
+
+        self.dll.cells_cf_probe_refresh_queue.argtypes = [
+            ct.c_int, ct.c_int, ct.c_uint64, ct.c_uint64,
+            dp, ip, dp, u32p, ip,
+        ]
+        self.dll.cells_cf_probe_refresh_queue.restype = ct.c_int
+
+        self.dll.cells_cf_probe_switch_rings.argtypes = [
+            ct.c_int, ct.c_int, ct.c_uint64, ct.c_uint64,
+            ip, ip, ip, ip, dp,
+            ct.c_double, ct.c_double,
+            ip, ip, i32p, dp, ip,
+        ]
+        self.dll.cells_cf_probe_switch_rings.restype = ct.c_int
 
         self.dll.cells_cf_eval_rhs_batch.argtypes = [
             ct.c_int, ct.c_int, ct.c_int,
@@ -1221,46 +1619,126 @@ class FusedCudaEngine:
             dp, dp, dp, dp, dp, dp, dp, ip, dp,
             # Hooks A, B, C optional arguments
             ct.c_uint64, dp, dp, ct.c_int, dp, ip, ip, dp,
+            # Hook D optional arguments
+            ct.c_double, ct.c_uint64, ct.c_uint64, ct.c_uint64,
+            i32p, ip, i32p, ct.c_int,
+            ct.c_int, dp, u32p, ip, dp, ip,
         ]
         self.dll.cells_cf_run_trajectories_batch.restype = ct.c_int
 
     def _ensure_device_tables(self, device_id: int) -> _DeviceReadOnlyTables:
         """Ensure per-device persistent read-only global tables are resident on ``device_id``.
 
-        Thread-safe and idempotent; always called before CUDA Graph capture or
-        single-step RHS/probe launches so no device allocation occurs during capture.
+        Uploads Hook A coupled-activity LUT coefficients and/or Hook D switch-ring
+        lookup tables (``ring_weight_table``, ``switch_rate_table``, ``switch_log_table``)
+        into read-only global memory (L2-cached via ``__ldg``). Thread-safe and
+        idempotent; always called before CUDA Graph capture or probe launches so
+        no device allocation occurs during capture.
         """
         dev = int(device_id)
         with self._dev_lock:
             if self._closed:
                 raise CudaExecutionError("FusedCudaEngine has been closed")
             lut = self.ir.coupled_activity_lut
-            if lut is None or lut.coeffs is None:
+            need_lut = lut is not None and lut.coeffs is not None
+            rings = self.ir.switch_rings
+            need_rings = rings is not None
+            if not need_lut and not need_rings:
                 return _DeviceReadOnlyTables(device_id=dev)
+
             cached = self._device_tables.get(dev)
-            if (
+            lut_ok = (not need_lut) or (
                 cached is not None
                 and cached.coupled_lut_ptr != 0
+                and lut is not None
                 and cached.coupled_lut_sha256 == lut.coeffs_sha256
-            ):
-                return cached
-            if cached is not None and cached.coupled_lut_ptr != 0:
-                self.dll.cells_cf_free_readonly(dev, ct.c_uint64(cached.coupled_lut_ptr))
-            flat = np.ascontiguousarray(lut.coeffs, dtype=np.float64).ravel()
-            ptr_out = ct.c_uint64(0)
-            rc = self.dll.cells_cf_upload_readonly_f64(
-                dev, _ptr(flat), ct.c_size_t(flat.size), ct.byref(ptr_out)
             )
-            if rc != 0:
-                raise CudaExecutionError(
-                    f"cells_cf_upload_readonly_f64(device={dev}) failed with rc={rc}: "
-                    f"{decode_cuda_error(rc)}"
+            rings_ok = (not need_rings) or (
+                cached is not None
+                and cached.ring_weight_ptr != 0
+                and cached.switch_rate_ptr != 0
+                and cached.switch_log_ptr != 0
+                and rings is not None
+                and cached.switch_rings_sha256 == rings.tables_sha256
+            )
+            if cached is not None and lut_ok and rings_ok:
+                return cached
+
+            def _upload_f64(arr: np.ndarray) -> tuple[int, int]:
+                flat = np.ascontiguousarray(arr, dtype=np.float64).ravel()
+                ptr_out = ct.c_uint64(0)
+                rc = self.dll.cells_cf_upload_readonly_f64(
+                    dev, _ptr(flat), ct.c_size_t(flat.size), ct.byref(ptr_out)
                 )
+                if rc != 0:
+                    raise CudaExecutionError(
+                        f"cells_cf_upload_readonly_f64(device={dev}) failed with rc={rc}: "
+                        f"{decode_cuda_error(rc)}"
+                    )
+                return int(ptr_out.value), int(flat.nbytes)
+
+            def _free_ptrs(ptrs: Sequence[int]) -> None:
+                for p in ptrs:
+                    if p != 0:
+                        try:
+                            self.dll.cells_cf_free_readonly(dev, ct.c_uint64(p))
+                        except Exception:
+                            pass
+
+            newly_alloc: list[int] = []
+            old_to_free: list[int] = []
+            try:
+                lut_ptr = cached.coupled_lut_ptr if (cached is not None and lut_ok) else 0
+                lut_sha = cached.coupled_lut_sha256 if (cached is not None and lut_ok) else ""
+                lut_nb = cached.coupled_lut_nbytes if (cached is not None and lut_ok) else 0
+                if need_lut and not lut_ok:
+                    assert lut is not None and lut.coeffs is not None
+                    if cached is not None and cached.coupled_lut_ptr != 0:
+                        old_to_free.append(cached.coupled_lut_ptr)
+                    lut_ptr, lut_nb = _upload_f64(lut.coeffs)
+                    newly_alloc.append(lut_ptr)
+                    lut_sha = lut.coeffs_sha256
+
+                rw_ptr = cached.ring_weight_ptr if (cached is not None and rings_ok) else 0
+                sr_ptr = cached.switch_rate_ptr if (cached is not None and rings_ok) else 0
+                sl_ptr = cached.switch_log_ptr if (cached is not None and rings_ok) else 0
+                rings_sha = cached.switch_rings_sha256 if (cached is not None and rings_ok) else ""
+                rings_nb = cached.switch_rings_nbytes if (cached is not None and rings_ok) else 0
+                if need_rings and not rings_ok:
+                    assert rings is not None
+                    if cached is not None:
+                        old_to_free.extend(
+                            p
+                            for p in (
+                                cached.ring_weight_ptr,
+                                cached.switch_rate_ptr,
+                                cached.switch_log_ptr,
+                            )
+                            if p != 0
+                        )
+                    rw_ptr, nb0 = _upload_f64(rings.ring_weight_table)
+                    newly_alloc.append(rw_ptr)
+                    sr_ptr, nb1 = _upload_f64(rings.switch_rate_table)
+                    newly_alloc.append(sr_ptr)
+                    sl_ptr, nb2 = _upload_f64(rings.switch_log_table)
+                    newly_alloc.append(sl_ptr)
+                    rings_sha = rings.tables_sha256
+                    rings_nb = nb0 + nb1 + nb2
+            except Exception:
+                _free_ptrs(newly_alloc)
+                raise
+
+            _free_ptrs(old_to_free)
             tbl = _DeviceReadOnlyTables(
                 device_id=dev,
-                coupled_lut_ptr=int(ptr_out.value),
-                coupled_lut_sha256=lut.coeffs_sha256,
-                coupled_lut_nbytes=int(flat.nbytes),
+                coupled_lut_ptr=lut_ptr,
+                coupled_lut_sha256=lut_sha,
+                coupled_lut_nbytes=lut_nb,
+                ring_weight_ptr=rw_ptr,
+                switch_rate_ptr=sr_ptr,
+                switch_log_ptr=sl_ptr,
+                switch_rings_sha256=rings_sha,
+                switch_rings_nbytes=rings_nb,
             )
             self._device_tables[dev] = tbl
             return tbl
@@ -1276,11 +1754,18 @@ class FusedCudaEngine:
             dll = getattr(self, "dll", None)
             tables = getattr(self, "_device_tables", {})
             for dev_id, tbl in list(tables.items()):
-                if dll is not None and tbl.coupled_lut_ptr != 0:
-                    try:
-                        dll.cells_cf_free_readonly(int(dev_id), ct.c_uint64(tbl.coupled_lut_ptr))
-                    except Exception:
-                        pass
+                if dll is not None:
+                    for ptr_val in (
+                        tbl.coupled_lut_ptr,
+                        tbl.ring_weight_ptr,
+                        tbl.switch_rate_ptr,
+                        tbl.switch_log_ptr,
+                    ):
+                        if ptr_val != 0:
+                            try:
+                                dll.cells_cf_free_readonly(int(dev_id), ct.c_uint64(ptr_val))
+                            except Exception:
+                                pass
             tables.clear()
             self._closed = True
 
@@ -1376,6 +1861,8 @@ class FusedCudaEngine:
         precomputed_tapes: PrecomputedTapeInput | None,
         tape_spec: PhiloxTapeSpec | None,
         proposal_bound_rate_s: float | None = None,
+        exit_bound_rate_s: float | None = None,
+        direction_tape: DirectionTapeInput | None = None,
         allow_per_cell_bath_override: bool = False,
     ) -> tuple[
         WorldFieldParams,
@@ -1386,6 +1873,8 @@ class FusedCudaEngine:
         np.ndarray | None,
         np.ndarray | None,
         float,
+        float | None,
+        list[np.ndarray] | None,
     ]:
         # 1. levels (validated early so world/bath resolution can check consistency)
         levels_arr: np.ndarray | None = None
@@ -1499,11 +1988,12 @@ class FusedCudaEngine:
                 "PolicyMode.CHEBYSHEV_LOOKUP with multiple tables requires explicit table_ids"
             )
 
-        # 6. precomputed_tapes, tape_spec & authoritative motor proposal-rate bound
+        # 6. precomputed_tapes, direction_tape, tape_spec & authoritative motor bounds
         if tape_spec is not None:
             self._validate_tape_spec(tape_spec)
+        pre_marks_lens: list[int] | None = None
         if precomputed_tapes is not None:
-            h_in, m_in, k_in, n_in, _ = _unpack_precomputed_tapes(precomputed_tapes)
+            h_in, m_in, k_in, n_in, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
             h_arr = np.asarray(h_in, dtype=np.float64)
             k_arr = np.asarray(k_in, dtype=np.float64)
             n_arr = np.asarray(n_in, dtype=np.float64)
@@ -1516,31 +2006,60 @@ class FusedCudaEngine:
             if len(m_in) != B:
                 raise ValueError(f"precomputed marks_list length {len(m_in)} != {B}")
             tot_m = 0
+            pre_marks_lens = []
             for b_idx, mb in enumerate(m_in):
                 ma = np.asarray(mb, dtype=np.float64)
                 if ma.size == 0:
+                    pre_marks_lens.append(0)
                     continue
                 if ma.ndim != 2 or ma.shape[1] != 7 or not np.all(np.isfinite(ma)):
                     raise ValueError(
                         f"precomputed marks_list[{b_idx}] must have shape (N, 7) with finite values"
                     )
                 tot_m += int(ma.shape[0])
+                pre_marks_lens.append(int(ma.shape[0]))
                 if tot_m > _INT32_MAX:
                     raise ValueError(
                         f"Total precomputed marks ({tot_m}) exceed int32 indexing limit"
                     )
 
-        eff_proposal_bound = resolve_proposal_bound_rate(
+        dir_tape_list: list[np.ndarray] | None = None
+        if direction_tape is not None:
+            dir_tape_list, _, _, _, _ = _unpack_direction_tape(direction_tape, batch_size=B)
+            if pre_marks_lens is not None:
+                for b_idx, (dt_b, exp_len) in enumerate(
+                    zip(dir_tape_list, pre_marks_lens, strict=True)
+                ):
+                    if int(dt_b.shape[0]) != exp_len:
+                        raise ValueError(
+                            f"direction_tape[{b_idx}] length {int(dt_b.shape[0])} != "
+                            f"precomputed marks[{b_idx}] length {exp_len}"
+                        )
+
+        eff_proposal_bound, eff_exit_bound = resolve_proposal_bounds(
             self.ir,
             pol_arr,
             tape_spec=tape_spec,
             proposal_bound_rate_s=proposal_bound_rate_s,
+            exit_bound_rate_s=exit_bound_rate_s,
             precomputed_tapes=precomputed_tapes,
+            direction_tape=direction_tape,
             imposed_arr=imposed_arr,
             chebyshev_tables=chebyshev_tables,
         )
 
-        return wspec, bath_arr, sx, sd, imposed_arr, levels_arr, tids_arr, eff_proposal_bound
+        return (
+            wspec,
+            bath_arr,
+            sx,
+            sd,
+            imposed_arr,
+            levels_arr,
+            tids_arr,
+            eff_proposal_bound,
+            eff_exit_bound,
+            dir_tape_list,
+        )
 
     def eval_rhs(
         self,
@@ -1689,6 +2208,128 @@ class FusedCudaEngine:
         }
         return fields, status
 
+    def probe_refresh_queue(
+        self,
+        n_events: int,
+        key64: int,
+        *,
+        salt: int = 0,
+        device_id: int | None = None,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, int]:
+        """Directly evaluate Hook D ``StreamingRefreshQueue`` on GPU for ``n_events`` pops."""
+        if isinstance(n_events, (bool, np.bool_)) or not isinstance(n_events, (int, np.integer)):
+            raise ValueError(f"n_events must be a positive integer, got {n_events!r}")
+        ne = int(n_events)
+        if ne <= 0:
+            raise ValueError(f"n_events must be > 0, got {n_events!r}")
+        dev = self.device_id if device_id is None else int(device_id)
+        times = np.empty(ne, dtype=np.float64)
+        streams = np.empty(ne, dtype=np.int32)
+        draws = np.empty(ne, dtype=np.float64)
+        ords = np.empty(ne, dtype=np.uint32)
+        status = np.zeros(1, dtype=np.int32)
+        rc = self.dll.cells_cf_probe_refresh_queue(
+            dev,
+            ne,
+            ct.c_uint64(int(key64)),
+            ct.c_uint64(int(salt)),
+            _ptr(times),
+            _ptr(streams, ct.c_int),
+            _ptr(draws),
+            _ptr(ords, ct.c_uint32),
+            _ptr(status, ct.c_int),
+        )
+        if rc != 0:
+            raise CudaExecutionError(
+                f"cells_cf_probe_refresh_queue failed with rc={rc}: {decode_cuda_error(rc)}"
+            )
+        return times, streams, draws, ords, int(status[0])
+
+    def probe_switch_rings(
+        self,
+        shaft: Sequence[int] | np.ndarray,
+        n_sites: Sequence[int] | np.ndarray,
+        ring_state: Sequence[int] | np.ndarray,
+        token: Sequence[int] | np.ndarray,
+        draw: Sequence[float] | np.ndarray,
+        *,
+        entry_bound_rate_s: float | None = None,
+        exit_bound_rate_s: float | None = None,
+        device_id: int | None = None,
+    ) -> tuple[dict[str, np.ndarray], np.ndarray]:
+        """Directly evaluate Hook D ``eval_reversible_mark_switch`` on GPU over ``N`` queries."""
+        sh_arr = np.ascontiguousarray(shaft, dtype=np.int32)
+        ns_arr = np.ascontiguousarray(n_sites, dtype=np.int32)
+        st_arr = np.ascontiguousarray(ring_state, dtype=np.int32)
+        tk_arr = np.ascontiguousarray(token, dtype=np.int32)
+        dr_arr = np.ascontiguousarray(draw, dtype=np.float64)
+        if sh_arr.ndim != 1 or sh_arr.shape[0] <= 0:
+            raise ValueError(f"shaft must be a non-empty 1D array, got {sh_arr.shape}")
+        N = int(sh_arr.shape[0])
+        for nm, arr in (
+            ("n_sites", ns_arr),
+            ("ring_state", st_arr),
+            ("token", tk_arr),
+            ("draw", dr_arr),
+        ):
+            if arr.shape != (N,):
+                raise ValueError(f"{nm} shape {arr.shape} != ({N},)")
+        if entry_bound_rate_s is None:
+            eb = (
+                float(self.ir.switch_rings.entry_bound_rate_s)
+                if self.ir.switch_rings is not None
+                else 1.0
+            )
+        else:
+            eb = _validate_optional_bound_value(entry_bound_rate_s, "entry_bound_rate_s")
+        if exit_bound_rate_s is None:
+            xb = (
+                float(self.ir.switch_rings.exit_bound_rate_s)
+                if self.ir.switch_rings is not None
+                else 1.0
+            )
+        else:
+            xb = _validate_optional_bound_value(exit_bound_rate_s, "exit_bound_rate_s")
+
+        dev = self.device_id if device_id is None else int(device_id)
+        tbl = self._ensure_device_tables(dev)
+        did = np.empty(N, dtype=np.int32)
+        new_st = np.empty(N, dtype=np.int32)
+        rec_dir = np.empty(N, dtype=np.int32)
+        heat_pJ = np.empty(N, dtype=np.float64)
+        status = np.empty(N, dtype=np.int32)
+        rc = self.dll.cells_cf_probe_switch_rings(
+            dev,
+            N,
+            ct.c_uint64(tbl.switch_rate_ptr),
+            ct.c_uint64(tbl.switch_log_ptr),
+            _ptr(sh_arr, ct.c_int),
+            _ptr(ns_arr, ct.c_int),
+            _ptr(st_arr, ct.c_int),
+            _ptr(tk_arr, ct.c_int),
+            _ptr(dr_arr),
+            float(eb),
+            float(xb),
+            _ptr(did, ct.c_int),
+            _ptr(new_st, ct.c_int),
+            _ptr(rec_dir, ct.c_int32),
+            _ptr(heat_pJ),
+            _ptr(status, ct.c_int),
+        )
+        if rc != 0:
+            raise CudaExecutionError(
+                f"cells_cf_probe_switch_rings failed with rc={rc}: {decode_cuda_error(rc)}"
+            )
+        return (
+            {
+                "did_switch": did,
+                "new_state": new_st,
+                "recorded_dir": rec_dir,
+                "heat_pJ": heat_pJ,
+            },
+            status,
+        )
+
     def generate_tapes_gpu(
         self,
         keys: Sequence[int] | np.ndarray,
@@ -1724,12 +2365,16 @@ class FusedCudaEngine:
         ms1 = ct.c_double(0.0)
 
         # Pass 1: count marks + generate headings/kicks/noise
+        exit_bound_c = (
+            0.0 if tape_spec.exit_bound_rate_s is None else float(tape_spec.exit_bound_rate_s)
+        )
         rc = self.dll.cells_cf_generate_tapes(
             dev,
             B,
             n_issues,
             horizon,
             tape_spec.bound_rate_s,
+            exit_bound_c,
             tape_spec.mean_cw_duration_s,
             tape_spec.mean_turn_angle_rad,
             tape_spec.turn_angle_spread_rad,
@@ -1766,6 +2411,7 @@ class FusedCudaEngine:
                 n_issues,
                 horizon,
                 tape_spec.bound_rate_s,
+                exit_bound_c,
                 tape_spec.mean_cw_duration_s,
                 tape_spec.mean_turn_angle_rad,
                 tape_spec.turn_angle_spread_rad,
@@ -1795,6 +2441,7 @@ class FusedCudaEngine:
             kicks,
             noise,
             bound_rate_s=float(tape_spec.bound_rate_s),
+            exit_bound_rate_s=tape_spec.exit_bound_rate_s,
             kernel_ms=float(ms1.value + ms2.value),
         )
 
@@ -1819,6 +2466,10 @@ class FusedCudaEngine:
         precomputed_tapes: PrecomputedTapeInput | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
         proposal_bound_rate_s: float | None = None,
+        exit_bound_rate_s: float | None = None,
+        direction_tape: DirectionTapeInput | None = None,
+        record_direction_tape: bool = False,
+        max_thinned_log: int = 0,
         record_events: bool | None = None,
         kernel_mode: int | str = "auto",
         track_extents: bool | None = None,
@@ -1906,6 +2557,8 @@ class FusedCudaEngine:
             levels_arr,
             tids_arr,
             eff_proposal_bound,
+            eff_exit_bound,
+            dir_tape_list,
         ) = self._validate_inputs(
             B=B,
             n_issues=n_issues,
@@ -1923,6 +2576,8 @@ class FusedCudaEngine:
             precomputed_tapes=precomputed_tapes,
             tape_spec=tape_spec,
             proposal_bound_rate_s=proposal_bound_rate_s,
+            exit_bound_rate_s=exit_bound_rate_s,
+            direction_tape=direction_tape,
             allow_per_cell_bath_override=_allow_per_cell_bath_override,
         )
 
@@ -1966,7 +2621,7 @@ class FusedCudaEngine:
             if not np.all(tan_norms > 1.0e-12):
                 raise ValueError("initial_tangents rows must have strictly positive norm")
             if precomputed_tapes is not None:
-                h_pre, _, _, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
+                h_pre, _, _, _, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
                 h_arr_chk = np.asarray(h_pre, dtype=np.float64)
                 h_unit = h_arr_chk / np.linalg.norm(h_arr_chk, axis=1, keepdims=True)
                 proj = np.sum(init_tan_arr * h_unit, axis=1, keepdims=True) * h_unit
@@ -1988,6 +2643,25 @@ class FusedCudaEngine:
                 "max_jump_log > 0 requires FusedGraphIR.discrete_jumps to be enabled"
             )
 
+        eff_record_dir_tape = bool(record_direction_tape)
+        if eff_record_dir_tape and self.ir.switch_rings is None:
+            raise ValueError(
+                "record_direction_tape=True requires FusedGraphIR.switch_rings to be enabled"
+            )
+        if isinstance(max_thinned_log, (bool, np.bool_)) or not isinstance(
+            max_thinned_log, (int, np.integer)
+        ):
+            raise ValueError(
+                f"max_thinned_log must be a non-negative integer, got {max_thinned_log!r}"
+            )
+        eff_max_thinned_log = int(max_thinned_log)
+        if eff_max_thinned_log < 0:
+            raise ValueError(f"max_thinned_log must be >= 0, got {eff_max_thinned_log!r}")
+        if eff_max_thinned_log > 0 and self.ir.switch_rings is None:
+            raise ValueError(
+                "max_thinned_log > 0 requires FusedGraphIR.switch_rings to be enabled"
+            )
+
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
         dev = self.device_id if device_id is None else int(device_id)
         dev_info = self._get_cached_device_info(dev)
@@ -1998,7 +2672,7 @@ class FusedCudaEngine:
         l2_bytes = dev_info.l2_cache_bytes or self.tc.arch_profile.l2_cache_bytes
         est_marks_per_cell: int | None = None
         if precomputed_tapes is not None:
-            _, marks_in, _, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
+            _, marks_in, _, _, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
             tot_pre = sum(len(m) for m in marks_in)
             est_marks_per_cell = int(math.ceil(1.1 * tot_pre / max(B, 1)))
         fixed_vram_bytes = 0
@@ -2024,6 +2698,13 @@ class FusedCudaEngine:
             int(self.ir.discrete_jumps.n_jump_species)
             if self.ir.discrete_jumps is not None
             else 0
+        )
+        switch_ring_bytes = (
+            int(self.ir.switch_rings.nbytes) if self.ir.switch_rings is not None else 0
+        )
+        has_refresh_q = bool(
+            self.ir.switch_rings is not None
+            and self.ir.switch_rings.refresh_streams_per_shaft > 0
         )
 
         chunk_plan = plan_l2_batch_chunk(
@@ -2052,13 +2733,19 @@ class FusedCudaEngine:
             has_imposed=imposed_arr is not None,
             has_levels=levels_arr is not None,
             proposal_bound_rate_s=eff_proposal_bound,
+            exit_bound_rate_s=eff_exit_bound,
             marks_per_cell=est_marks_per_cell,
             fixed_vram_bytes=fixed_vram_bytes,
             coupled_lut_bytes=coupled_lut_bytes,
+            switch_ring_bytes=switch_ring_bytes,
             n_jump_channels=n_jump_ch,
             n_jump_species=n_jump_sp,
             max_jump_log=eff_max_jump_log,
+            max_thinned_log=eff_max_thinned_log,
             has_stokes_pivot=self.ir.stokes_pivot is not None,
+            has_switch_rings=self.ir.switch_rings is not None,
+            has_refresh_queue=has_refresh_q,
+            has_direction_tape=(dir_tape_list is not None or eff_record_dir_tape),
             kernel_mode=km,
         )
         if max_batch_chunk is None:
@@ -2079,6 +2766,7 @@ class FusedCudaEngine:
                     chebyshev_tables, tids_arr, idx, pol_arr=pol_arr
                 )
                 sub_tapes = _slice_precomputed_tapes(precomputed_tapes, idx)
+                sub_dir_tape = _slice_direction_tapes(direction_tape, idx)
                 parts.append(
                     self.run_trajectories(
                         keys=keys_arr[idx],
@@ -2099,6 +2787,10 @@ class FusedCudaEngine:
                         precomputed_tapes=sub_tapes,
                         tape_spec=tape_spec,
                         proposal_bound_rate_s=proposal_bound_rate_s,
+                        exit_bound_rate_s=exit_bound_rate_s,
+                        direction_tape=sub_dir_tape,
+                        record_direction_tape=eff_record_dir_tape,
+                        max_thinned_log=eff_max_thinned_log,
                         record_events=eff_record_events,
                         kernel_mode=km,
                         track_extents=eff_track_extents,
@@ -2135,7 +2827,7 @@ class FusedCudaEngine:
         total_marks = 0
 
         if precomputed_tapes is not None:
-            headings, marks_list, kicks, noise, _ = _unpack_precomputed_tapes(precomputed_tapes)
+            headings, marks_list, kicks, noise, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
             headings = np.ascontiguousarray(headings, dtype=np.float64)
             kicks = np.ascontiguousarray(kicks, dtype=np.float64)
             noise = np.ascontiguousarray(noise, dtype=np.float64)
@@ -2154,13 +2846,18 @@ class FusedCudaEngine:
         else:
             tspec = tape_spec or PhiloxTapeSpec(
                 bound_rate_s=eff_proposal_bound,
+                exit_bound_rate_s=eff_exit_bound,
                 n_shafts=self.ir.n_shafts,
             )
             self._validate_tape_spec(tspec)
-            if eff_record_events:
-                headings, marks_list, kicks, noise, _ = self.generate_tapes_gpu(
+            if eff_record_events or eff_record_dir_tape:
+                tapes_gen = self.generate_tapes_gpu(
                     keys_arr, seconds, tspec, device_id=dev
                 )
+                headings = tapes_gen.headings
+                marks_list = tapes_gen.marks
+                kicks = tapes_gen.kicks
+                noise = tapes_gen.noise
                 offsets = np.zeros(B + 1, dtype=np.int32)
                 for b, m_b in enumerate(marks_list):
                     offsets[b + 1] = offsets[b] + len(m_b)
@@ -2186,6 +2883,21 @@ class FusedCudaEngine:
                     ],
                     dtype=np.float64,
                 )
+
+        # Flatten direction_tape CSR input (if supplied)
+        dir_tape_flat: np.ndarray | None = None
+        dir_tape_offsets: np.ndarray | None = None
+        if dir_tape_list is not None:
+            dir_tape_offsets = np.zeros(B + 1, dtype=np.int32)
+            for b, dt_b in enumerate(dir_tape_list):
+                dir_tape_offsets[b + 1] = dir_tape_offsets[b] + int(dt_b.shape[0])
+            tot_dt = int(dir_tape_offsets[-1])
+            non_empty_dt = [d for d in dir_tape_list if d.size > 0]
+            dir_tape_flat = (
+                np.ascontiguousarray(np.concatenate(non_empty_dt), dtype=np.int32)
+                if tot_dt > 0
+                else np.zeros(1, dtype=np.int32)
+            )
 
         has_levels = (
             np.ones(B, dtype=np.int32)
@@ -2300,10 +3012,33 @@ class FusedCudaEngine:
             jump_log_counts = np.zeros(B, dtype=np.int32)
             jump_log_overflow = np.zeros(B, dtype=np.int32)
 
+        final_switch_stats = (
+            np.empty((B, 5), dtype=np.float64) if self.ir.switch_rings is not None else None
+        )
+        final_ring_states = (
+            np.empty((B, self.ir.n_shafts), dtype=np.int32)
+            if self.ir.switch_rings is not None
+            else None
+        )
+        dir_tape_out_flat: np.ndarray | None = None
+        max_dir_tape_out = 0
+        if eff_record_dir_tape:
+            max_dir_tape_out = max(total_marks, 1)
+            dir_tape_out_flat = np.zeros(max_dir_tape_out, dtype=np.int32)
+
+        thinned_log_buf: np.ndarray | None = None
+        thinned_log_counts: np.ndarray | None = None
+        thinned_log_overflow: np.ndarray | None = None
+        if self.ir.switch_rings is not None and eff_max_thinned_log > 0:
+            thinned_log_buf = np.empty((B, eff_max_thinned_log, 3), dtype=np.float64)
+            thinned_log_counts = np.zeros(B, dtype=np.uint32)
+            thinned_log_overflow = np.zeros(B, dtype=np.int32)
+
         # Ensure per-device persistent read-only tables are resident BEFORE CUDA Graph capture
         dev_tables = self._ensure_device_tables(dev)
 
         fast_log = 0 if exact_log else 1
+        exit_bound_c = 0.0 if eff_exit_bound is None else float(eff_exit_bound)
         rc = self.dll.cells_cf_run_trajectories_batch(
             dev,
             B,
@@ -2383,6 +3118,20 @@ class FusedCudaEngine:
             _ptr(jump_log_counts, ct.c_int),
             _ptr(jump_log_overflow, ct.c_int),
             _ptr(final_jump_stats),
+            exit_bound_c,
+            ct.c_uint64(dev_tables.ring_weight_ptr),
+            ct.c_uint64(dev_tables.switch_rate_ptr),
+            ct.c_uint64(dev_tables.switch_log_ptr),
+            _ptr(dir_tape_flat, ct.c_int32),
+            _ptr(dir_tape_offsets, ct.c_int),
+            _ptr(dir_tape_out_flat, ct.c_int32),
+            int(max_dir_tape_out),
+            int(eff_max_thinned_log),
+            _ptr(thinned_log_buf),
+            _ptr(thinned_log_counts, ct.c_uint32),
+            _ptr(thinned_log_overflow, ct.c_int),
+            _ptr(final_switch_stats),
+            _ptr(final_ring_states, ct.c_int),
         )
         wall_ms = (time.perf_counter() - t_outer0) * 1000.0
         if rc == -5:
@@ -2391,6 +3140,11 @@ class FusedCudaEngine:
             )
         if rc == -6:
             raise ValueError("GPU Philox total_marks exceeded int32 indexing limit")
+        if rc == -12:
+            raise ValueError(
+                f"Direction tape length mismatch against motor mark stream "
+                f"(rc={rc}: {decode_cuda_error(rc)})"
+            )
         if rc != 0:
             raise CudaExecutionError(
                 f"cells_cf_run_trajectories_batch failed with rc={rc}: {decode_cuda_error(rc)}"
@@ -2433,6 +3187,34 @@ class FusedCudaEngine:
                 for b in range(B)
             ]
 
+        recorded_dir_bundle: DirectionTapeBundle | None = None
+        if dir_tape_out_flat is not None and offsets is not None:
+            per_cell_dt = tuple(
+                dir_tape_out_flat[int(offsets[b]) : int(offsets[b + 1])].copy()
+                if int(offsets[b + 1]) > int(offsets[b])
+                else np.empty(0, dtype=np.int32)
+                for b in range(B)
+            )
+            recorded_dir_bundle = DirectionTapeBundle(
+                tapes=per_cell_dt,
+                bound_rate_s=float(eff_proposal_bound),
+                exit_bound_rate_s=eff_exit_bound,
+                n_shafts=self.ir.n_shafts,
+            )
+
+        thinned_logs: list[np.ndarray] | None = None
+        thinned_overflow = False
+        if (
+            thinned_log_buf is not None
+            and thinned_log_counts is not None
+            and thinned_log_overflow is not None
+        ):
+            thinned_overflow = bool(np.any(thinned_log_overflow != 0))
+            thinned_logs = [
+                thinned_log_buf[b, : min(int(thinned_log_counts[b]), eff_max_thinned_log)].copy()
+                for b in range(B)
+            ]
+
         unmeasured_fields: tuple[str, ...] = (
             ()
             if eff_track_extents
@@ -2449,11 +3231,13 @@ class FusedCudaEngine:
             "accumulate_rotor_phases": bool(eff_accum_phases),
             "record_command_schedules": bool(eff_record_cmd_schedules),
             "proposal_bound_rate_s": float(eff_proposal_bound),
+            "exit_bound_rate_s": eff_exit_bound,
             "vram_bytes_per_cell": int(chunk_plan.vram_bytes_per_cell),
             "viz_stride": eff_viz_stride if eff_viz_stride > 0 else None,
             "viz_hz": (_FRAME_HZ / eff_viz_stride) if eff_viz_stride > 0 else None,
             "switch_events_overflow": sw_overflow,
             "jump_log_overflow": jump_overflow,
+            "thinned_log_overflow": thinned_overflow,
             "kernel_mode": "thread" if km == 0 else "warp",
             "auto_warp_max_batch": int(eff_auto_warp),
             "device_id": dev,
@@ -2494,6 +3278,10 @@ class FusedCudaEngine:
             final_pivot_aux=final_pivot_aux,
             final_jump_stats=final_jump_stats,
             jump_logs=jump_logs,
+            direction_tape=recorded_dir_bundle,
+            final_switch_stats=final_switch_stats,
+            final_ring_states=final_ring_states,
+            thinned_logs=thinned_logs,
             recording_tier=resolved_tier,
             metadata=meta,
         )
@@ -2559,16 +3347,18 @@ def _assemble_key_tapes(
         return None
     headings = np.empty((len(flat_keys), 3), dtype=np.float64)
     marks_list: list[np.ndarray] = []
-    first_h, _, first_az, first_ns, _ = _unpack_precomputed_tapes(
+    first_h, _, first_az, first_ns, _, _ = _unpack_precomputed_tapes(
         next(iter(precomputed_key_tapes.values()))
     )
     _ = first_h
     kicks = np.empty((len(flat_keys), np.asarray(first_az).shape[0]), dtype=np.float64)
     noise = np.empty((len(flat_keys), np.asarray(first_ns).shape[0]), dtype=np.float64)
     common_bound: float | None = None
+    common_exit_set = False
+    common_exit: float | None = None
     saw_untagged = False
     for idx, k in enumerate(flat_keys):
-        h_k, m_k, az_k, ns_k, b_k = _unpack_precomputed_tapes(precomputed_key_tapes[k])
+        h_k, m_k, az_k, ns_k, b_k, ex_k = _unpack_precomputed_tapes(precomputed_key_tapes[k])
         if b_k is None:
             saw_untagged = True
             if common_bound is not None:
@@ -2589,12 +3379,27 @@ def _assemble_key_tapes(
                     f"Contradictory bound_rate_s across precomputed_key_tapes: "
                     f"{common_bound!r} vs key {k!r}={b_k!r}"
                 )
+            if not common_exit_set:
+                common_exit = ex_k
+                common_exit_set = True
+            elif ex_k != common_exit:
+                raise ValueError(
+                    f"Contradictory exit_bound_rate_s across precomputed_key_tapes: "
+                    f"{common_exit!r} vs key {k!r}={ex_k!r}"
+                )
         headings[idx] = h_k
         marks_list.append(m_k)
         kicks[idx] = az_k
         noise[idx] = ns_k
     if common_bound is not None:
-        return PrecomputedTapes(headings, marks_list, kicks, noise, bound_rate_s=common_bound)
+        return PrecomputedTapes(
+            headings,
+            marks_list,
+            kicks,
+            noise,
+            bound_rate_s=common_bound,
+            exit_bound_rate_s=common_exit,
+        )
     return headings, marks_list, kicks, noise
 
 
@@ -2806,10 +3611,7 @@ class MultiGpuFusedEngine:
             self.auto_warp_max_batch_by_device[dev_id] = (
                 self.primary.effective_auto_warp_max_batch(dev_id)
             )
-            if (
-                self.primary.ir.coupled_activity_lut is not None
-                and self.primary.ir.coupled_activity_lut.coeffs is not None
-            ):
+            if self.primary._has_device_tables():
                 self.primary._ensure_device_tables(dev_id)
 
     def close(self) -> None:
@@ -2835,6 +3637,10 @@ class MultiGpuFusedEngine:
         table_ids: Sequence[int] | np.ndarray | None = None,
         precomputed_tapes: PrecomputedTapeInput | None = None,
         proposal_bound_rate_s: float | None = None,
+        exit_bound_rate_s: float | None = None,
+        direction_tape: DirectionTapeInput | None = None,
+        record_direction_tape: bool = False,
+        max_thinned_log: int = 0,
         record_command_schedules: bool | None = None,
         initial_tangents: np.ndarray | None = None,
         **kwargs,
@@ -2842,8 +3648,9 @@ class MultiGpuFusedEngine:
         """Shard a batch deterministically across ``self.devices`` via ``cudaSetDevice``.
 
         Preserves key/table locality across shards, slices & remaps ``chebyshev_tables``
-        locally per shard, slices ``precomputed_tapes`` cleanly, reassembles outputs in
-        exact original row order, and reports true outer whole-call ``wall_ms``.
+        locally per shard, slices ``precomputed_tapes`` and ``direction_tape`` cleanly,
+        reassembles outputs in exact original row order, and reports true outer whole-call
+        ``wall_ms``.
         """
         t_outer0 = time.perf_counter()
         keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
@@ -2870,6 +3677,10 @@ class MultiGpuFusedEngine:
                 table_ids=table_ids,
                 precomputed_tapes=precomputed_tapes,
                 proposal_bound_rate_s=proposal_bound_rate_s,
+                exit_bound_rate_s=exit_bound_rate_s,
+                direction_tape=direction_tape,
+                record_direction_tape=record_direction_tape,
+                max_thinned_log=max_thinned_log,
                 record_command_schedules=record_command_schedules,
                 initial_tangents=initial_tangents,
                 device_id=self.devices[0],
@@ -2893,14 +3704,14 @@ class MultiGpuFusedEngine:
             if init_tan_arr.shape != (B, 3):
                 raise ValueError(f"initial_tangents shape {init_tan_arr.shape} != ({B}, 3)")
 
-        # Validate global shapes, clocks, world/bath, & proposal bound once up front
+        # Validate global shapes, clocks, world/bath, & proposal/exit bounds once up front
         n_issues, n_frames, _, _, _ = validate_clocks(
             kwargs.get("seconds", 25.0),
             kwargs.get("physics", 1),
             kwargs.get("bath", 1),
             kwargs.get("chemistry", 2),
         )
-        _, bath_arr, _, _, imposed_arr, levels_arr, _, _ = self.primary._validate_inputs(
+        _, bath_arr, _, _, imposed_arr, levels_arr, _, _, _, _ = self.primary._validate_inputs(
             B=B,
             n_issues=n_issues,
             n_frames=n_frames,
@@ -2917,14 +3728,13 @@ class MultiGpuFusedEngine:
             precomputed_tapes=precomputed_tapes,
             tape_spec=kwargs.get("tape_spec"),
             proposal_bound_rate_s=proposal_bound_rate_s,
+            exit_bound_rate_s=exit_bound_rate_s,
+            direction_tape=direction_tape,
             allow_per_cell_bath_override=bool(kwargs.get("_allow_per_cell_bath_override", False)),
         )
 
         # Pre-warm per-device read-only tables on every target shard GPU before concurrent capture
-        if (
-            self.primary.ir.coupled_activity_lut is not None
-            and self.primary.ir.coupled_activity_lut.coeffs is not None
-        ):
+        if self.primary._has_device_tables():
             for si in range(len(index_groups)):
                 self.primary._ensure_device_tables(self.devices[si])
 
@@ -2933,6 +3743,7 @@ class MultiGpuFusedEngine:
                 chebyshev_tables, tids_arr, idx, pol_arr=pol_arr
             )
             sub_tapes = _slice_precomputed_tapes(precomputed_tapes, idx)
+            sub_dir_tape = _slice_direction_tapes(direction_tape, idx)
             return self.primary.run_trajectories(
                 keys=keys_arr[idx],
                 signs=signs_arr[idx],
@@ -2945,6 +3756,10 @@ class MultiGpuFusedEngine:
                 table_ids=sub_tids,
                 precomputed_tapes=sub_tapes,
                 proposal_bound_rate_s=proposal_bound_rate_s,
+                exit_bound_rate_s=exit_bound_rate_s,
+                direction_tape=sub_dir_tape,
+                record_direction_tape=record_direction_tape,
+                max_thinned_log=max_thinned_log,
                 record_command_schedules=record_command_schedules,
                 initial_tangents=init_tan_arr[idx] if init_tan_arr is not None else None,
                 device_id=dev_id,

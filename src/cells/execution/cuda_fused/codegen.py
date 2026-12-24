@@ -40,6 +40,7 @@ from .hooks import (
     CoupledActivityLutSpec,
     DiscreteJumpSpec,
     StokesPivotSpec,
+    SwitchRingSpec,
     verify_ion_readout_params,
 )
 
@@ -167,8 +168,9 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     lut = ir.coupled_activity_lut
     pivot = ir.stokes_pivot
     dj = ir.discrete_jumps
+    sw = ir.switch_rings
 
-    # Defensive Hook A/B/C consistency checks before codegen
+    # Defensive Hook A/B/C/D consistency checks before codegen
     ion_errs = verify_ion_readout_params(
         ion_readout_mode=sig.ion_readout_mode,
         elec_ref=sig.ion_readout_elec_ref,
@@ -230,12 +232,22 @@ def render_graph_header(ir: FusedGraphIR) -> str:
                 raise ValueError(
                     f"Codegen refused Hook C {_aname} exceeding int8_t range [-128, 127]"
                 )
+    if sw is not None:
+        if not isinstance(sw, SwitchRingSpec):
+            raise ValueError("Codegen refused non-SwitchRingSpec switch_rings")
+        sw_errs = sw.verify(
+            ir.n_shafts,
+            n_jump_channels=(dj.n_jump_channels if dj is not None else 0),
+        )
+        if sw_errs:
+            raise ValueError(f"Codegen refused invalid Hook D switch_rings: {sw_errs}")
 
     has_coupled_lut = 1 if lut is not None else 0
     ion_readout_mode = int(sig.ion_readout_mode)
     has_stokes_pivot = 1 if pivot is not None else 0
     has_discrete_jumps = 1 if dj is not None else 0
     jump_replaces_site_pairs = 1 if (dj is not None and dj.replaces_continuous_site_pairs) else 0
+    has_switch_rings = 1 if sw is not None else 0
 
     n_pairs = ir.n_pairs
     n_classes = ir.n_classes
@@ -361,6 +373,7 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         ("HAS_STOKES_PIVOT", has_stokes_pivot),
         ("HAS_DISCRETE_JUMPS", has_discrete_jumps),
         ("JUMP_REPLACES_SITE_PAIRS", jump_replaces_site_pairs),
+        ("HAS_SWITCH_RINGS", has_switch_rings),
     ):
         w(f"constexpr int {cname} = {flag};")
 
@@ -447,6 +460,28 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         ("QUANTUM_UM", dj.molecule_quantum_uM if dj else 0.0),
         ("JUMP_MIDPOINT_TOL_S", dj.midpoint_tol_s if dj else 1.0e-14),
         ("JUMP_HAZARD_OVERSHOOT_TOL", dj.hazard_overshoot_tol if dj else 1.0e-12),
+    ):
+        w(f"constexpr double {cname} = {_hex(val)};")
+
+    # Hook D compile-time scalars (NEVER embed ring_weight/switch_rate/switch_log tables as text!)
+    n_thinned_ch = (
+        int(sw.thinned_channel_mask.size)
+        if (sw is not None and sw.thinned_channel_mask is not None)
+        else 0
+    )
+    for cname, val in (
+        ("MAX_RING_SITES", int(sw.max_ring_sites) if sw else 0),
+        ("REFRESH_STREAMS_PER_SHAFT", int(sw.refresh_streams_per_shaft) if sw else 0),
+        ("N_THINNED_CHANNELS", n_thinned_ch),
+    ):
+        w(f"constexpr int {cname} = {val};")
+    prng_base = int(sw.refresh_prng_channel_base) if sw else 0
+    w(f"constexpr uint32_t REFRESH_PRNG_CH_BASE = {prng_base}u;")
+    for cname, val in (
+        ("RING_LOCAL_SUPPORT_LIMIT", sw.local_support_limit if sw else 0.400),
+        ("RING_REVERSE_SUPPORT_LIMIT", sw.reverse_support_limit if sw else 1.0e5),
+        ("RING_ENTRY_BOUND_RATE", sw.entry_bound_rate_s if sw else 0.0),
+        ("RING_EXIT_BOUND_RATE", sw.exit_bound_rate_s if sw else 0.0),
     ):
         w(f"constexpr double {cname} = {_hex(val)};")
 
@@ -656,6 +691,27 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         emit_const("c_jump_rate_const", empty_f64, "double")
         emit_const("c_jump_grp_cls", empty_i8, "int8_t")
         emit_const("c_jump_grp_shift", np.zeros((1, max(n_classes, 1)), dtype=np.float64), "double")
+
+    # Hook D tiny constant scalars/masks ([1] sentinels when disabled; large lookup
+    # tables ring_weight / switch_rate / switch_log live in read-only global __ldg!)
+    empty_i8_d = np.zeros(0, dtype=np.int8)
+    empty_u8_d = np.zeros(0, dtype=np.uint8)
+    if sw is not None:
+        rr = sw.refresh_rates_s
+        inv_rr = np.where(rr > 0.0, 1.0 / np.where(rr > 0.0, rr, 1.0), 0.0)
+        emit_const("c_refresh_rate", rr, "double")
+        emit_const("c_inv_refresh_rate", inv_rr, "double")
+        emit_const("c_init_ring_states", np.array(sw.initial_ring_states, dtype=np.int8), "int8_t")
+        emit_const(
+            "c_thinned_ch_mask",
+            sw.thinned_channel_mask if sw.thinned_channel_mask is not None else empty_u8_d,
+            "uint8_t",
+        )
+    else:
+        emit_const("c_refresh_rate", empty_f64, "double")
+        emit_const("c_inv_refresh_rate", empty_f64, "double")
+        emit_const("c_init_ring_states", empty_i8_d, "int8_t")
+        emit_const("c_thinned_ch_mask", empty_u8_d, "uint8_t")
     w("")
 
     # Class offsets/counts as compile-time constexpr arrays for full loop unrolling

@@ -27,6 +27,7 @@ from cells.execution.cuda_fused import (
     HOST_ERR_DIRECTION_TAPE_LENGTH,
     HOST_ERR_SMEM_EXCEEDED,
     MAX_CONSTANT_BYTES,
+    MAX_REFRESH_STREAMS,
     SCHEMA_VERSION,
     VIEW_ROW,
     ChebyshevPolicyTable,
@@ -35,6 +36,7 @@ from cells.execution.cuda_fused import (
     CudaDeviceInfo,
     CudaExecutionError,
     CudaToolchainError,
+    DirectionTapeBundle,
     DiscreteJumpSpec,
     FusedCudaEngine,
     FusedGraphIR,
@@ -47,6 +49,9 @@ from cells.execution.cuda_fused import (
     PtxasDiagnostics,
     RecordingPolicy,
     StokesPivotSpec,
+    StreamingRefreshQueueCpu,
+    SwitchRingSpec,
+    ThinningTrackerCpu,
     WorldFieldMode,
     WorldFieldParams,
     arch_profile_for,
@@ -59,8 +64,10 @@ from cells.execution.cuda_fused import (
     discover_cuda_candidates,
     emit_graph_header,
     eval_coupled_activity_lut,
+    eval_imposed_direction_tape_cpu,
     eval_jump_channel_propensity,
     eval_poly3d_horner,
+    eval_reversible_mark_switch_cpu,
     eval_split_ion_readout,
     generate_tapes_philox_cpu,
     has_cuda_gpu,
@@ -75,19 +82,23 @@ from cells.execution.cuda_fused import (
     render_graph_header,
     resolve_kernel_mode,
     resolve_proposal_bound_rate,
+    resolve_proposal_bounds,
     resolve_recording_policy,
     resolve_viz_channel_layout,
     resolve_world_and_bath,
     solve_stokes_pivot,
+    splitmix64_exp_threshold,
     splitmix64_u01,
     step_hybrid_discrete_jump_cpu,
     stokes_pivot_kick,
     stokes_pivot_travel,
+    thinning_offer_cpu,
     validate_clocks,
 )
 from cells.execution.cuda_fused.engine import (
     _build_cache_header_bytes,
     _partition_indices,
+    _slice_direction_tapes,
     _slice_tables_for_indices,
 )
 
@@ -1061,7 +1072,7 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
 
             def _run_traj(dev, b_sz, _world, _ni, _h, _st, _et, _ch, km, *rest) -> int:
                 traj_launches.append((int(dev), int(b_sz), int(km)))
-                err_ptr = rest[-10]
+                err_ptr = rest[-24]
                 ct.memset(err_ptr, 0, int(b_sz) * ct.sizeof(ct.c_int))
                 return 0
 
@@ -1076,6 +1087,8 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
             self.cells_cf_free_readonly = _FakeFn(lambda *args: 0)
             self.cells_cf_probe_coupled_lut = _FakeFn(lambda *args: 0)
             self.cells_cf_probe_stokes_pivot = _FakeFn(lambda *args: 0)
+            self.cells_cf_probe_refresh_queue = _FakeFn(lambda *args: 0)
+            self.cells_cf_probe_switch_rings = _FakeFn(lambda *args: 0)
             self.cells_cf_eval_rhs_batch = _FakeFn(_eval_rhs)
             self.cells_cf_run_trajectories_batch = _FakeFn(_run_traj)
 
@@ -2022,6 +2035,378 @@ def test_hooks_a_b_c_cpu_reference_primitives() -> None:
     assert math.isfinite(res_step.disc_signal_pJ)
 
 
+def _make_hook_d_ir(
+    base_ir: FusedGraphIR,
+    *,
+    max_ring_sites: int = 16,
+    refresh_streams_per_shaft: int = 2,
+    entry_bound: float = 6.0,
+    exit_bound: float = 6.0,
+    prng_base: int = 0,
+    rate_shift: float = 0.0,
+    local_support_limit: float = 0.400,
+    reverse_support_limit: float = 1.0e5,
+    initial_ring_states: tuple[int, ...] = (0, 0, 0, 0, 0),
+    ring_weight_scale: float = 0.1,
+) -> FusedGraphIR:
+    n_s = base_ir.n_shafts
+    rw = np.full((n_s, max_ring_sites + 1, 2, 2), ring_weight_scale, dtype=np.float64)
+    sr = np.zeros((n_s, max_ring_sites + 1, 2, 2), dtype=np.float64)
+    sl = np.zeros((n_s, max_ring_sites + 1, 2, 2), dtype=np.float64)
+    for n in range(max_ring_sites + 1):
+        frac = n / float(max(max_ring_sites, 1))
+        kf = 0.8 + 3.2 * frac + rate_shift
+        kr = 4.2 - 3.2 * frac + rate_shift
+        sr[:, n, 0, 0] = kf
+        sr[:, n, 1, 1] = kr
+        sl[:, n, 0, 0] = math.log(kr / kf)
+        sl[:, n, 1, 1] = math.log(kf / kr)
+    rings = SwitchRingSpec.create(
+        n_shafts=n_s,
+        max_ring_sites=max_ring_sites,
+        refresh_streams_per_shaft=refresh_streams_per_shaft,
+        refresh_rates_s=np.full(n_s, 2.0, dtype=np.float64),
+        ring_weight_table=rw,
+        switch_rate_table=sr,
+        switch_log_table=sl,
+        entry_bound_rate_s=entry_bound,
+        exit_bound_rate_s=exit_bound,
+        thinned_channel_mask=np.ones(15, dtype=np.uint8),
+        local_support_limit=local_support_limit,
+        reverse_support_limit=reverse_support_limit,
+        refresh_prng_channel_base=prng_base,
+        initial_ring_states=initial_ring_states,
+    )
+    return replace(base_ir, switch_rings=rings)._rehash()
+
+
+def test_hook_d_spec_tapes_bounds_codegen_and_audit(tmp_path: Path) -> None:
+    base = build_minimal_swimmer_ir(include_site_classes=True)
+    ir_d = _make_hook_d_ir(base, max_ring_sites=56, refresh_streams_per_shaft=4)
+    ir_abc = _make_hook_c_ir(_make_hook_b_ir(_make_hook_a_ir(base), viscoelastic=True))
+    assert ir_abc.discrete_jumps is not None
+    ir_abcd = _make_hook_d_ir(
+        ir_abc,
+        max_ring_sites=56,
+        refresh_streams_per_shaft=4,
+        prng_base=ir_abc.discrete_jumps.n_jump_channels,
+    )
+    assert ir_d.verify().ok, ir_d.verify().errors
+    assert ir_abcd.verify().ok, ir_abcd.verify().errors
+    assert ir_d.switch_rings is not None
+    assert ir_d.switch_rings.nbytes == 3 * 5 * 57 * 2 * 2 * 8
+
+    # PolicyMode Hook D parsing
+    assert parse_policy_mode("reversible_mark_switch") == PolicyMode.REVERSIBLE_MARK_SWITCH
+    assert parse_policy_mode("reversible_switch") == PolicyMode.REVERSIBLE_MARK_SWITCH
+    assert parse_policy_mode(4) == PolicyMode.REVERSIBLE_MARK_SWITCH
+    assert parse_policy_mode("imposed_direction_tape") == PolicyMode.IMPOSED_DIRECTION_TAPE
+    assert parse_policy_mode("direction_tape") == PolicyMode.IMPOSED_DIRECTION_TAPE
+    assert parse_policy_mode(5) == PolicyMode.IMPOSED_DIRECTION_TAPE
+
+    # Refusals on malformed SwitchRingSpec
+    sr_ok = ir_d.switch_rings
+    for bad_spec in (
+        replace(sr_ok, refresh_streams_per_shaft=3),
+        replace(sr_ok, refresh_rates_s=np.zeros(5, dtype=np.float64)),
+        replace(sr_ok, entry_bound_rate_s=1.0),
+        replace(sr_ok, exit_bound_rate_s=1.0),
+        replace(sr_ok, initial_ring_states=(0, 0, 2, 0, 0)),
+        replace(sr_ok, tables_sha256="0" * 64),
+    ):
+        assert not replace(base, switch_rings=bad_spec).verify().ok
+    # Overlapping Hook C + Hook D PRNG channel range fails closed
+    bad_prng_overlap = _make_hook_d_ir(ir_abc, max_ring_sites=16, prng_base=0)
+    assert not bad_prng_overlap.verify().ok
+
+    # JSON + .npy sidecar round-trip for combined A+B+C+D and tamper refusal
+    jpath = tmp_path / "hook_abcd.json"
+    ir_abcd.export_json(jpath, save_external_tables=True)
+    reloaded = FusedGraphIR.load_json(jpath)
+    assert reloaded.verify().ok
+    assert reloaded.sha256 == ir_abcd.sha256
+    assert reloaded.switch_rings is not None and ir_abcd.switch_rings is not None
+    assert np.array_equal(
+        reloaded.switch_rings.switch_rate_table, ir_abcd.switch_rings.switch_rate_table
+    )
+    assert np.array_equal(
+        reloaded.switch_rings.switch_log_table, ir_abcd.switch_rings.switch_log_table
+    )
+    sr_sidecars = sorted(tmp_path.glob("*switch_rings_switch_rate*.npy"))
+    assert sr_sidecars, "Expected .npy sidecar for Hook D switch_rate_table"
+    tampered = np.load(sr_sidecars[0])
+    tampered.flat[0] += 0.25
+    np.save(sr_sidecars[0], tampered)
+    with pytest.raises(ValueError, match="SHA-256"):
+        FusedGraphIR.load_json(jpath)
+
+    # DirectionTapeBundle validation, .select(), .concat(), and refusals
+    dt0 = DirectionTapeBundle(
+        tapes=(np.array([1, 0, -1], dtype=np.int32), np.array([0, 1], dtype=np.int32)),
+        bound_rate_s=6.0,
+        exit_bound_rate_s=5.0,
+        n_shafts=5,
+    )
+    assert len(dt0) == 2
+    dt_sel = dt0.select([1, 0])
+    assert np.array_equal(dt_sel.tapes[0], dt0.tapes[1])
+    assert dt_sel.bound_rate_s == 6.0 and dt_sel.exit_bound_rate_s == 5.0
+    dt_cat = DirectionTapeBundle.concat([dt0.select([0]), dt0.select([1])])
+    assert np.array_equal(dt_cat.tapes[0], dt0.tapes[0])
+    assert np.array_equal(dt_cat.tapes[1], dt0.tapes[1])
+    sliced_dt = _slice_direction_tapes(dt0, np.array([1], dtype=np.int64))
+    assert isinstance(sliced_dt, DirectionTapeBundle) and sliced_dt.exit_bound_rate_s == 5.0
+
+    with pytest.raises(ValueError):
+        DirectionTapeBundle.concat([dt0, replace(dt0, exit_bound_rate_s=None)])
+    for bad_arr in (
+        np.array([True, False], dtype=np.bool_),
+        np.array([1.0, 0.0], dtype=np.float64),
+        np.array([math.nan], dtype=np.float64),
+        np.array([2, 0], dtype=np.int32),
+        np.array([[-1, 1]], dtype=np.int32),
+    ):
+        with pytest.raises(ValueError):
+            DirectionTapeBundle(tapes=(bad_arr,), bound_rate_s=6.0)
+
+    # Reversible PhiloxTapeSpec & PrecomputedTapes CPU generation + .select()/.concat()
+    ts_rev = PhiloxTapeSpec(bound_rate_s=6.0, exit_bound_rate_s=5.5, n_shafts=5)
+    tapes_rev = generate_tapes_philox_cpu([11, 22, 33], seconds=0.5, spec=ts_rev)
+    assert tapes_rev.bound_rate_s == 6.0 and tapes_rev.exit_bound_rate_s == 5.5
+    tapes_sub = tapes_rev.select([2, 0])
+    assert tapes_sub.exit_bound_rate_s == 5.5
+    tapes_re = PrecomputedTapes.concat([tapes_rev.select([0]), tapes_rev.select([1, 2])])
+    assert tapes_re.exit_bound_rate_s == 5.5
+    with pytest.raises(ValueError):
+        PrecomputedTapes.concat([tapes_rev, generate_tapes_philox_cpu([11], seconds=0.5)])
+    has_pos = any(np.any(m[:, 2] > 0.0) for m in tapes_rev.marks)
+    has_neg = any(np.any(m[:, 2] < 0.0) for m in tapes_rev.marks)
+    assert has_pos and has_neg
+    for mb in tapes_rev.marks:
+        order = [(float(r[0]), int(r[1]), int(r[2])) for r in mb]
+        assert order == sorted(order)
+
+    # resolve_proposal_bounds fail-closed matrix
+    pol_rev = np.array([int(PolicyMode.REVERSIBLE_MARK_SWITCH)] * 2, dtype=np.int32)
+    pol_dir = np.array([int(PolicyMode.IMPOSED_DIRECTION_TAPE)] * 2, dtype=np.int32)
+    pol_cl = np.array([int(PolicyMode.CLOSED_LOOP)] * 2, dtype=np.int32)
+
+    assert resolve_proposal_bounds(ir_d, pol_rev) == (6.0, 6.0)
+    assert resolve_proposal_bounds(ir_d, pol_dir, direction_tape=dt0) == (6.0, 5.0)
+    # Missing switch_rings refused
+    with pytest.raises(ValueError, match="switch_rings"):
+        resolve_proposal_bounds(base, pol_rev)
+    with pytest.raises(ValueError, match="switch_rings"):
+        resolve_proposal_bounds(base, pol_dir, direction_tape=dt0)
+    # Missing direction_tape for IMPOSED_DIRECTION_TAPE refused
+    with pytest.raises(ValueError, match="direction_tape"):
+        resolve_proposal_bounds(ir_d, pol_dir)
+    # Untagged raw direction_tape without explicit bounds refused
+    raw_dt = [np.array([1, 0], dtype=np.int32), np.array([0], dtype=np.int32)]
+    with pytest.raises(ValueError, match="untagged direction_tape"):
+        resolve_proposal_bounds(ir_d, pol_dir, direction_tape=raw_dt)
+    # Contradictory entry or exit bounds refused
+    with pytest.raises(ValueError, match="Contradictory"):
+        resolve_proposal_bounds(ir_d, pol_dir, direction_tape=dt0, proposal_bound_rate_s=7.0)
+    with pytest.raises(ValueError, match="Contradictory"):
+        resolve_proposal_bounds(ir_d, pol_dir, direction_tape=dt0, exit_bound_rate_s=7.0)
+    with pytest.raises(ValueError, match="Contradictory"):
+        resolve_proposal_bounds(
+            ir_d, pol_dir, direction_tape=dt0, precomputed_tapes=tapes_rev.select([0, 1])
+        )
+    with pytest.raises(ValueError, match="Contradictory"):
+        resolve_proposal_bounds(
+            ir_d,
+            pol_rev,
+            tape_spec=PhiloxTapeSpec(bound_rate_s=6.0, exit_bound_rate_s=None),
+            exit_bound_rate_s=6.0,
+        )
+    # Undersized entry or exit ceiling refused
+    with pytest.raises(ValueError, match="below switch_rate_table"):
+        resolve_proposal_bounds(ir_d, pol_rev, proposal_bound_rate_s=2.0, exit_bound_rate_s=6.0)
+    with pytest.raises(ValueError, match="below switch_rate_table"):
+        resolve_proposal_bounds(ir_d, pol_rev, proposal_bound_rate_s=6.0, exit_bound_rate_s=2.0)
+    # Reversible exit_bound_rate_s mixed with baseline paired-exit policy refused
+    with pytest.raises(ValueError, match="unidirectional"):
+        resolve_proposal_bounds(ir_d, pol_cl, exit_bound_rate_s=6.0)
+
+    # Codegen checks: disabled baseline, Hook D standalone, combined A+B+C+D <= 52 KiB,
+    # zero raw lookup tables in header, and .so cache hit when ONLY table floats change!
+    hdr_base = render_graph_header(base)
+    assert "constexpr int HAS_SWITCH_RINGS = 0;" in hdr_base
+    assert "constexpr int REFRESH_STREAMS_PER_SHAFT = 0;" in hdr_base
+    ir_d_shifted = _make_hook_d_ir(
+        base, max_ring_sites=56, refresh_streams_per_shaft=4, rate_shift=0.1
+    )
+    assert ir_d_shifted.sha256 != ir_d.sha256
+    hdr_d1 = render_graph_header(ir_d)
+    hdr_d2 = render_graph_header(ir_d_shifted)
+    assert "constexpr int HAS_SWITCH_RINGS = 1;" in hdr_d1
+    assert "constexpr int MAX_RING_SITES = 56;" in hdr_d1
+    assert "constexpr int REFRESH_STREAMS_PER_SHAFT = 4;" in hdr_d1
+    assert "c_ring_weight" not in hdr_d1 and "c_switch_rate" not in hdr_d1
+    assert _build_cache_header_bytes(hdr_d1) == _build_cache_header_bytes(hdr_d2)
+
+    hdr_abcd = render_graph_header(ir_abcd)
+    m_cb = re.search(r"total_constant_bytes=(\d+)", hdr_abcd)
+    assert m_cb is not None and int(m_cb.group(1)) <= MAX_CONSTANT_BYTES
+
+    # plan_l2_batch_chunk accounts for switch_ring_bytes + 408 B StreamingRefreshQueue
+    p0 = plan_l2_batch_chunk(
+        base.n_internal, base.n_ports, base.n_pools, base.n_cycles,
+        base.n_reactions, base.n_shafts, 64,
+    )
+    p_d = plan_l2_batch_chunk(
+        base.n_internal, base.n_ports, base.n_pools, base.n_cycles,
+        base.n_reactions, base.n_shafts, 64,
+        exit_bound_rate_s=6.0,
+        switch_ring_bytes=ir_d.switch_rings.nbytes,
+        has_switch_rings=True,
+        has_refresh_queue=True,
+        has_direction_tape=True,
+        max_thinned_log=32,
+    )
+    assert p_d.vram_bytes_per_cell > p0.vram_bytes_per_cell + 408
+
+    # audit_batch Hook D switch-ring energy closure + planted fault refusal
+    sx = ir_d.signal0.copy()
+    sd = ir_d.start_delta.copy()
+    fv = np.zeros((1, len(VIEW_ROW)), dtype=np.float64)
+    fv[0, VIEW_ROW["voltage_mV"]] = ir_d.capacitor.v0 * 1000.0
+    fv[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+    fv[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(sx))
+    ok_sw = ir_d.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], None,
+        mode="quick", view_row=VIEW_ROW,
+        switch_heat_pJ=np.array([0.05]),
+        switch_dG_pJ=np.array([-0.05]),
+    )
+    assert ok_sw.passed and ok_sw.max_switch_work_pJ == pytest.approx(0.0, abs=1e-15)
+    bad_sw = ir_d.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], None,
+        mode="quick", view_row=VIEW_ROW,
+        switch_heat_pJ=np.array([0.05 + 1e-6]),
+        switch_dG_pJ=np.array([-0.05]),
+    )
+    assert not bad_sw.passed and bad_sw.max_switch_work_pJ is not None
+    assert bad_sw.max_switch_work_pJ >= 1e-6 - 1e-15
+    unmeas_sw = ir_d.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], None, mode="quick", view_row=VIEW_ROW
+    )
+    assert unmeas_sw.passed and "switch_ring_heat_pJ" in unmeas_sw.unmeasured_checks
+
+
+def test_hook_d_cpu_reference_primitives() -> None:
+    # 1. Bit-exact 10,000-event check across 20 streams vs pre-generated (time, stream) sorted list
+    n_shafts = 5
+    m_per_shaft = 4
+    n_active = n_shafts * m_per_shaft
+    assert n_active == MAX_REFRESH_STREAMS
+    rates = np.array([1.5, 2.0, 2.5, 3.0, 3.5], dtype=np.float64)
+    key64 = 0xCAFEBABE12345678
+    ch_base = 1024
+    salt = 0x517CC1B727220A95
+    n_events = 10_000
+
+    q = StreamingRefreshQueueCpu(
+        key64=key64,
+        n_shafts=n_shafts,
+        streams_per_shaft=m_per_shaft,
+        refresh_rates_s=rates,
+        channel_base=ch_base,
+        salt=salt,
+    )
+    q_times = np.empty(n_events, dtype=np.float64)
+    q_streams = np.empty(n_events, dtype=np.int32)
+    q_draws = np.empty(n_events, dtype=np.float64)
+    q_ords = np.empty(n_events, dtype=np.uint32)
+    for i in range(n_events):
+        t_ev, s_ev, u_ev, o_ev = q.pop_next()
+        q_times[i] = t_ev
+        q_streams[i] = s_ev
+        q_draws[i] = u_ev
+        q_ords[i] = o_ev
+
+    # Pre-generate each stream independently up to slightly beyond the max observed time, then sort
+    t_cut = float(q_times[-1])
+    inv_rates = 1.0 / rates
+    ref_events: list[tuple[float, int, float, int]] = []
+    for s in range(n_active):
+        inv_r = float(inv_rates[s // m_per_shaft])
+        t_acc = 0.0
+        ord_i = 0
+        while True:
+            dt = splitmix64_exp_threshold(key64, ch_base + 2 * s, ord_i, salt) * inv_r
+            t_acc += dt
+            u_i = splitmix64_u01(key64, ch_base + 2 * s + 1, ord_i, salt)
+            ref_events.append((t_acc, s, u_i, ord_i))
+            if t_acc > t_cut:
+                break
+            ord_i += 1
+    ref_events.sort(key=lambda item: (item[0], item[1]))
+    ref_slice = ref_events[:n_events]
+    assert np.array_equal(q_times, np.array([e[0] for e in ref_slice], dtype=np.float64))
+    assert np.array_equal(q_streams, np.array([e[1] for e in ref_slice], dtype=np.int32))
+    assert np.array_equal(q_draws, np.array([e[2] for e in ref_slice], dtype=np.float64))
+    assert np.array_equal(q_ords, np.array([e[3] for e in ref_slice], dtype=np.uint32))
+
+    # 2. Lewis-Shedler thinning_offer_cpu: monotonicity (err 27), support bounds (err 28), log
+    tr = ThinningTrackerCpu()
+    log_buf: list[tuple[float, int, float]] = []
+    ok, acc, err, ov = thinning_offer_cpu(
+        tr, 0.1, 0, 0.2, 2.0, 0.2, 0.05, 0.4, 1.0e5, log_out=log_buf, max_log=1
+    )
+    assert ok and acc and err == 0 and not ov and len(log_buf) == 1
+    # Monotonicity violation -> err 27
+    ok_m, _, err_m, _ = thinning_offer_cpu(tr, 0.05, 0, 0.2, 2.0, 0.2, 0.5, 0.4, 1.0e5)
+    assert not ok_m and err_m == ERR_THINNED_TIME_NONMONOTONIC
+    # Local support violation -> err 28
+    ok_l, _, err_l, _ = thinning_offer_cpu(tr, 0.2, 0, 1.0, 2.0, 0.2, 0.5, 0.4, 1.0e5)
+    assert not ok_l and err_l == ERR_SUPPORT_BOUND_VIOLATION
+    # Reverse support violation -> err 28 (reverse_ratio = reverse_rate / upper_bound > 1e5)
+    ok_r, _, err_r, _ = thinning_offer_cpu(tr, 0.2, 0, 0.1, 2.0, 3.0e5, 0.5, 0.4, 1.0e5)
+    assert not ok_r and err_r == ERR_SUPPORT_BOUND_VIOLATION
+
+    # 3. Reversible mark-switch & imposed direction-tape CPU references (cycle heat == 0, err 29)
+    base = build_minimal_swimmer_ir(include_site_classes=True)
+    ir_d = _make_hook_d_ir(base, max_ring_sites=16, refresh_streams_per_shaft=2)
+    assert ir_d.switch_rings is not None
+    sr = ir_d.switch_rings
+    kb_pJ = ir_d.capacitor.kb_pJ
+
+    ok_e, sw_e, st1, rec_e, q_e, err_e = eval_reversible_mark_switch_cpu(
+        sr, 0, 8, 0, +1, 0.01, entry_bound_rate_s=6.0, exit_bound_rate_s=6.0, kb_t_pJ=kb_pJ
+    )
+    assert ok_e and sw_e and st1 == 1 and rec_e == 1 and err_e == 0
+    ok_x, sw_x, st0, rec_x, q_x, err_x = eval_reversible_mark_switch_cpu(
+        sr, 0, 8, 1, -1, 0.01, entry_bound_rate_s=6.0, exit_bound_rate_s=6.0, kb_t_pJ=kb_pJ
+    )
+    assert ok_x and sw_x and st0 == 0 and rec_x == -1 and err_x == 0
+    assert (q_e + q_x) == pytest.approx(0.0, abs=1e-18)
+
+    # Ceiling violation -> err 22
+    ok_b, _, _, _, _, err_b = eval_reversible_mark_switch_cpu(
+        sr, 0, 8, 0, +1, 0.01, entry_bound_rate_s=0.5, exit_bound_rate_s=6.0, kb_t_pJ=kb_pJ
+    )
+    assert not ok_b and err_b == 22
+
+    # Imposed direction-tape replays donor cycle bit-for-bit & refuses invalid transition (err 29)
+    tape_seq = np.array([rec_e, rec_x], dtype=np.int32)
+    ok_i0, sw_i0, st_i1, qi0, err_i0 = eval_imposed_direction_tape_cpu(
+        tape_seq, 0, sr, 0, 8, 0, kb_t_pJ=kb_pJ
+    )
+    ok_i1, sw_i1, st_i0, qi1, err_i1 = eval_imposed_direction_tape_cpu(
+        tape_seq, 1, sr, 0, 8, st_i1, kb_t_pJ=kb_pJ
+    )
+    assert ok_i0 and sw_i0 and st_i1 == 1 and qi0 == q_e and err_i0 == 0
+    assert ok_i1 and sw_i1 and st_i0 == 0 and qi1 == q_x and err_i1 == 0
+    # Replaying +1 while already in state 1 fails closed with ERR_DIRECTION_TAPE_INVALID = 29
+    ok_bad, _, _, _, err_bad = eval_imposed_direction_tape_cpu(
+        np.array([1], dtype=np.int32), 0, sr, 0, 8, 1, kb_t_pJ=kb_pJ
+    )
+    assert not ok_bad and err_bad == ERR_DIRECTION_TAPE_INVALID
+
+
 # ============================================================================
 # Real L4 CUDA compile & execution tests (auto-skipped on CPU-only hosts)
 # ============================================================================
@@ -2934,3 +3319,264 @@ def test_cuda_l4_hooks_a_b_c_parity(tmp_path: Path) -> None:
             assert aud_abc.max_world_pJ < 1e-14
             assert aud_abc.max_mechanical_work_pJ is not None
             assert aud_abc.max_mechanical_work_pJ < 1e-13
+
+
+@pytest.mark.skipif(
+    not _has_cuda_l4(),
+    reason="Requires CUDA toolkit + NVIDIA GPU",
+)
+def test_cuda_l4_hook_d_parity(tmp_path: Path) -> None:
+    cache = tmp_path / "cuda_hook_d_cache"
+    base = build_minimal_swimmer_ir(name="hook_d_base", include_site_classes=True)
+    world_const = WorldFieldParams.constant_bath(18.5)
+    keys = [101, 202, 303, 404, 505, 606, 707, 808]
+
+    # 1. GPU StreamingRefreshQueue bit-exact 10,000-event parity across 20 streams + switch probe
+    ir_d = _make_hook_d_ir(base, max_ring_sites=56, refresh_streams_per_shaft=4)
+    assert ir_d.switch_rings is not None
+    with FusedCudaEngine(ir_d, default_world=world_const, fmad=True, cache_dir=cache) as eng_d:
+        n_ev = 10_000
+        key64 = 0x123456789ABCDEF0
+        salt = 0x517CC1B727220A95
+        gt, gs, gd, go, gst = eng_d.probe_refresh_queue(n_ev, key64, salt=salt)
+        assert gst == 0
+        q_cpu = StreamingRefreshQueueCpu(
+            key64=key64,
+            n_shafts=ir_d.n_shafts,
+            streams_per_shaft=ir_d.switch_rings.refresh_streams_per_shaft,
+            refresh_rates_s=ir_d.switch_rings.refresh_rates_s,
+            channel_base=ir_d.switch_rings.refresh_prng_channel_base,
+            salt=salt,
+        )
+        ct_arr = np.empty(n_ev, dtype=np.float64)
+        cs_arr = np.empty(n_ev, dtype=np.int32)
+        cd_arr = np.empty(n_ev, dtype=np.float64)
+        co_arr = np.empty(n_ev, dtype=np.uint32)
+        for i in range(n_ev):
+            ct_arr[i], cs_arr[i], cd_arr[i], co_arr[i] = q_cpu.pop_next()
+        assert np.array_equal(gt, ct_arr)
+        assert np.array_equal(gs, cs_arr)
+        assert np.array_equal(gd, cd_arr)
+        assert np.array_equal(go, co_arr)
+
+        # Direct probe_switch_rings parity vs CPU
+        rng = np.random.default_rng(42)
+        n_q = 256
+        q_sh = rng.integers(0, 5, size=n_q, dtype=np.int32)
+        q_ns = rng.integers(0, 57, size=n_q, dtype=np.int32)
+        q_st = rng.integers(0, 2, size=n_q, dtype=np.int32)
+        q_tk = np.where(rng.integers(0, 2, size=n_q) == 0, 1, -1).astype(np.int32)
+        q_dr = rng.uniform(0.0, 1.0, size=n_q)
+        g_sw, g_st = eng_d.probe_switch_rings(q_sh, q_ns, q_st, q_tk, q_dr)
+        assert np.all(g_st == 0)
+        for i in range(n_q):
+            ok_c, did_c, nst_c, rdir_c, h_c, err_c = eval_reversible_mark_switch_cpu(
+                ir_d.switch_rings,
+                int(q_sh[i]),
+                int(q_ns[i]),
+                int(q_st[i]),
+                int(q_tk[i]),
+                float(q_dr[i]),
+                entry_bound_rate_s=ir_d.switch_rings.entry_bound_rate_s,
+                exit_bound_rate_s=ir_d.switch_rings.exit_bound_rate_s,
+                kb_t_pJ=ir_d.capacitor.kb_pJ,
+            )
+            assert ok_c and err_c == 0
+            assert int(g_sw["did_switch"][i]) == int(did_c)
+            assert int(g_sw["new_state"][i]) == nst_c
+            assert int(g_sw["recorded_dir"][i]) == rdir_c
+            assert g_sw["heat_pJ"][i] == pytest.approx(h_c, rel=1e-14, abs=1e-18)
+
+        # 2. Reversible GPU vs CPU Philox tape generation parity
+        ts_rev = PhiloxTapeSpec(bound_rate_s=6.0, exit_bound_rate_s=6.0, n_shafts=5)
+        tapes_gpu = eng_d.generate_tapes_gpu(keys, seconds=0.25, tape_spec=ts_rev)
+        tapes_cpu = generate_tapes_philox_cpu(keys, seconds=0.25, spec=ts_rev)
+        assert tapes_gpu.exit_bound_rate_s == 6.0
+        assert np.allclose(tapes_gpu.headings, tapes_cpu.headings, rtol=0.0, atol=1e-14)
+        for mg, mc in zip(tapes_gpu.marks, tapes_cpu.marks, strict=True):
+            assert mg.shape == mc.shape
+            if mg.size > 0:
+                assert np.allclose(mg, mc, rtol=0.0, atol=1e-14)
+
+        # 3. REVERSIBLE_MARK_SWITCH donor run (thread vs warp < 1e-13, study audit < 1e-14 pJ)
+        r_don_th = eng_d.run_trajectories(
+            keys=keys,
+            signs=[0] * len(keys),
+            policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * len(keys),
+            world=world_const,
+            seconds=0.25,
+            tier="study",
+            precomputed_tapes=tapes_gpu,
+            record_direction_tape=True,
+            max_thinned_log=32,
+            kernel_mode="thread",
+        )
+        r_don_wp = eng_d.run_trajectories(
+            keys=keys,
+            signs=[0] * len(keys),
+            policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * len(keys),
+            world=world_const,
+            seconds=0.25,
+            tier="study",
+            precomputed_tapes=tapes_gpu,
+            record_direction_tape=True,
+            max_thinned_log=32,
+            kernel_mode="warp",
+        )
+        assert r_don_th.direction_tape is not None and r_don_wp.direction_tape is not None
+        assert r_don_th.final_switch_stats is not None and r_don_th.final_ring_states is not None
+        assert np.allclose(r_don_th.final_view, r_don_wp.final_view, rtol=1e-13, atol=1e-13)
+        assert np.array_equal(r_don_th.final_ring_states, r_don_wp.final_ring_states)
+        for dt_t, dt_w in zip(
+            r_don_th.direction_tape.tapes, r_don_wp.direction_tape.tapes, strict=True
+        ):
+            assert np.array_equal(dt_t, dt_w)
+        aud_d = ir_d.audit_batch(
+            ir_d.signal0,
+            ir_d.start_delta,
+            r_don_th.final_view,
+            r_don_th.final_delta,
+            r_don_th.final_x,
+            r_don_th.final_extents,
+            final_cycles=r_don_th.final_cycles,
+            mode="study",
+            view_row=VIEW_ROW,
+            switch_heat_pJ=r_don_th.final_switch_heat_pJ,
+            switch_dG_pJ=r_don_th.final_switch_dG_pJ,
+        )
+        assert aud_d.passed and aud_d.max_world_pJ < 1e-14
+        assert aud_d.max_switch_work_pJ is not None and aud_d.max_switch_work_pJ < 1e-14
+
+        # 4. IMPOSED_DIRECTION_TAPE donor->follower bit-exact replay (single, chunked, 4-shard)
+        r_fol_single = eng_d.run_trajectories(
+            keys=keys,
+            signs=[0] * len(keys),
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * len(keys),
+            world=world_const,
+            seconds=0.25,
+            tier="study",
+            precomputed_tapes=tapes_gpu,
+            direction_tape=r_don_th.direction_tape,
+            kernel_mode="warp",
+        )
+        r_fol_chunked = eng_d.run_trajectories(
+            keys=keys,
+            signs=[0] * len(keys),
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * len(keys),
+            world=world_const,
+            seconds=0.25,
+            tier="study",
+            precomputed_tapes=tapes_gpu,
+            direction_tape=r_don_th.direction_tape,
+            max_batch_chunk=3,
+            kernel_mode="warp",
+        )
+        assert r_fol_single.final_ring_states is not None
+        assert r_fol_chunked.final_ring_states is not None
+        assert np.array_equal(r_fol_single.final_ring_states, r_don_wp.final_ring_states)
+        assert np.array_equal(r_fol_chunked.final_ring_states, r_don_wp.final_ring_states)
+        assert np.array_equal(r_fol_single.final_view, r_don_wp.final_view)
+        assert np.array_equal(r_fol_chunked.final_view, r_don_wp.final_view)
+
+        # Length mismatch on GPU Philox fails closed with -12 (HOST_ERR_DIRECTION_TAPE_LENGTH)
+        bad_len_dt = DirectionTapeBundle(
+            tapes=tuple(np.zeros(1, dtype=np.int32) for _ in keys),
+            bound_rate_s=6.0,
+            exit_bound_rate_s=6.0,
+            n_shafts=5,
+        )
+        with pytest.raises(ValueError, match="-12|mismatch"):
+            eng_d.run_trajectories(
+                keys=keys,
+                signs=[0] * len(keys),
+                policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * len(keys),
+                world=world_const,
+                seconds=0.25,
+                tier="endpoint",
+                record_events=False,
+                direction_tape=bad_len_dt,
+            )
+
+    with MultiGpuFusedEngine(
+        ir_d,
+        devices=(0, 0, 0, 0),
+        allow_duplicate_devices=True,
+        default_world=world_const,
+        fmad=True,
+        cache_dir=cache,
+    ) as multi4_d:
+        r_fol_multi = multi4_d.run_trajectories(
+            keys=keys,
+            signs=[0] * len(keys),
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * len(keys),
+            world=world_const,
+            seconds=0.25,
+            tier="study",
+            precomputed_tapes=tapes_gpu,
+            direction_tape=r_don_th.direction_tape,
+            use_cuda_graph=True,
+            kernel_mode="warp",
+        )
+        assert r_fol_multi.final_ring_states is not None
+        assert np.array_equal(r_fol_multi.final_ring_states, r_don_wp.final_ring_states)
+        assert np.array_equal(r_fol_multi.final_view, r_don_wp.final_view)
+
+    # 5. Thinning support-bound violation fails closed with ERR_SUPPORT_BOUND_VIOLATION = 28
+    ir_d_bad_sup = _make_hook_d_ir(
+        base, max_ring_sites=16, refresh_streams_per_shaft=2, local_support_limit=0.01
+    )
+    with FusedCudaEngine(ir_d_bad_sup, default_world=world_const, fmad=True, cache_dir=cache) as eb:
+        with pytest.raises(CudaExecutionError, match=str(ERR_SUPPORT_BOUND_VIOLATION)):
+            eb.run_trajectories(
+                keys=keys[:2],
+                signs=[0, 0],
+                policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 2,
+                world=world_const,
+                seconds=0.5,
+                tier="endpoint",
+                record_events=False,
+            )
+
+    # 6. Combined Hooks A + B + C + D ALL enabled simultaneously
+    ir_abc = _make_hook_c_ir(_make_hook_b_ir(_make_hook_a_ir(base), viscoelastic=True))
+    assert ir_abc.discrete_jumps is not None
+    ir_abcd = _make_hook_d_ir(
+        ir_abc,
+        max_ring_sites=56,
+        refresh_streams_per_shaft=4,
+        prng_base=ir_abc.discrete_jumps.n_jump_channels,
+    )
+    with FusedCudaEngine(ir_abcd, default_world=world_const, fmad=True, cache_dir=cache) as e_all:
+        for kmode in ("thread", "warp"):
+            r_all = e_all.run_trajectories(
+                keys=keys[:4],
+                signs=[0] * 4,
+                policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const,
+                seconds=0.125,
+                tier="study",
+                record_direction_tape=True,
+                max_jump_log=32,
+                max_thinned_log=32,
+                kernel_mode=kmode,
+            )
+            aud_all = ir_abcd.audit_batch(
+                ir_abcd.signal0,
+                ir_abcd.start_delta,
+                r_all.final_view,
+                r_all.final_delta,
+                r_all.final_x,
+                r_all.final_extents,
+                final_cycles=r_all.final_cycles,
+                mode="study",
+                view_row=VIEW_ROW,
+                hinge_heat_pJ=r_all.final_hinge_heat_pJ,
+                elastic_storage_pJ=r_all.final_elastic_storage_pJ,
+                switch_heat_pJ=r_all.final_switch_heat_pJ,
+                switch_dG_pJ=r_all.final_switch_dG_pJ,
+            )
+            assert aud_all.passed and aud_all.max_world_pJ < 1e-14
+            assert aud_all.max_mechanical_work_pJ is not None
+            assert aud_all.max_mechanical_work_pJ < 1e-13
+            assert aud_all.max_switch_work_pJ is not None
+            assert aud_all.max_switch_work_pJ < 1e-14
