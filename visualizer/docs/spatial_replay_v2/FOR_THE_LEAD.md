@@ -3649,3 +3649,51 @@ Everything is under `visualizer/`; no file the gate watches changes.
 - The scopes of the flagellar motor and of the field's exchange say "on CPU", where D550 admits a GPU under the flag.
 - `docs/CURRENT_PLAN.md` still lists the coupled membrane as the next milestone; `docs/FEATURE_REQUESTS.md` stands at D542; `AGENTS.md`
   gives the tiers as 318, 204 and 96 files, where `tests/test_tiers.json` has 319, 216 and 112.
+
+### The twenty-seventh head: quality levels for the picture, 24 December 2026
+
+One push over the twenty-sixth head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`; no file the gate
+watches changes, and no made file of data does.
+
+**What it holds.**
+
+- **Three quality levels** for the Machines and Cell views: Standard, High and Film. Standard is the picture as it was, to the last
+  number. The page begins there, looks at the machine once it is idle, and goes to High on any graphics card that serves; it goes on to Film
+  by itself only where the card's own timer shows a frame at High in under 3.5 ms. It stays at Standard on a phone, in a browser without a
+  graphics card, and where a program drives the browser, so that every check that stood goes on reading the picture it read.
+- **What a level may change is surfaces, light and shadow, never what is said**: places, sizes, numbers of things, how clear a clear part is
+  and what a colour stands for are the same at all three. On the shelves: light from one side, soft shadows, richer surfaces, rounder
+  shapes, planks of a darker slate. In the Cell view: a faint haze with distance, a look and no model of a liquid, there alone; it is off
+  while any flux, status colour or saved run shows, and the page says that it is scenery.
+- **A switch, "Graphics"**, beside the look's: Auto, Standard, High, Film. In a window under 1600 by 900, or beside a panel, it folds into one
+  button under the bar. What is chosen by hand holds, with a note where the picture moves slowly.
+- **Slow is told by the card's own time for a frame** where the browser gives it, not by the time between frames alone, which a busy processor
+  spoils.
+- **An error thrown in a frame no longer stops the page's frames for good.**
+- `docs/FLUX_AND_LOOK.md`, section 13, holds all of it with what was measured; `schema/MACHINE_SHAPES.md`, "Drawn finer", a finer grid of the
+  machines' shapes, which is code only: no release carries one.
+
+**Who decided what.** The owner asked that the page find a good graphics card and draw richer on it, with a quiet feeling of being in a liquid,
+and approved the shelves as they stand in the preview for this build. The levels' parts and thresholds, and when the page takes Film by
+itself, are the viewer lane's.
+
+**How it was checked.**
+
+- **The Node release set at `9d4d73098`**, from which this head differs in this note alone: 1,263 rows in 91 files, 1,262 passed, none failed,
+  1 not run (it needs a folder of a real run's output). Five of them ran on an unpacked copy of the packed November runs, as for the last head.
+- **The whole browser release set at `5abefdbc6`**, from which this head differs in documents alone: 130 scenarios (`look-quality`
+  is new, 26 rows), 3,735 of 3,735 checks, all on the graphics card, in seven runs. The run before it, at `0df637e78`, passed 128 of 130: the switch was too wide at 1280 by 720, covered the loupe's name
+  with the way out of it, and reached over the strip of stages. That is mended, and a row holds it.
+- **The site's check on a preview** staged at `5abefdbc6`: 272 of 272 passed, on the graphics card; the store and the site's root were as before it.
+- **Looked at** in light and dark, at five window sizes, for four species, on the live preview too.
+
+**What is not level, said plainly.**
+
+- **In the Cell view the three levels hardly differ.** High adds the haze and finer pixels, Film more pixels still; none of the shelves' light,
+  shadows or surfaces reaches the cell yet. The owner saw it on *E. coli* and the planarian. It is being looked into, for a later head.
+- **No ordinary laptop has been measured.** The thresholds of the card's own time rest on one strong server card that ran at a tenth of its clock.
+- **Film is only subtly better than High**, at two to four times the card's time.
+- **At Standard, contact shade misses most of the opened nucleus's envelope**, and Standard's own look rule still goes by the time between frames.
+  Both were so before and are left, for Standard is not to change.
+- **No switch stands beside a panel in windows 761 to 1099 pixels wide**; closing the panel brings it back. At 960 by 700 with the strip of
+  stages one name gives way to it.
