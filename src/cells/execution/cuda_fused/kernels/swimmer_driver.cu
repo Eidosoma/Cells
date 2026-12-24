@@ -426,6 +426,7 @@ __global__ void k_rhs_warp(
 struct CellAux {
     SwimmerBody m;
     double g;
+    double bath_g;
     double fluctuation;
     double body_mid, body_mid_e;
     double signal_mid, signal_mid_e;
@@ -444,6 +445,7 @@ struct CellAux {
 struct DeviceBatch {
     int B;
     WorldFieldParams world;
+    double proposal_bound_rate_s;
     // Coalesced SoA hot state [dim * B]
     double* x;          // [MOL * B]
     double* xc;         // [MOL * B]
@@ -621,6 +623,7 @@ __device__ __noinline__ int process_event_device(
     CellAux &aux,
     const double* __restrict__ r,
     const double* __restrict__ command,
+    double proposal_bound_rate_s,
     double* __restrict__ e,
     double* __restrict__ sw_events_b = nullptr,
     int* __restrict__ sw_count_b = nullptr,
@@ -629,7 +632,11 @@ __device__ __noinline__ int process_event_device(
     const int j = static_cast<int>(r[1]);
     const int token = static_cast<int>(r[2]);
     if (j < 0 || j >= N_SHAFTS || token == 0) return 12;
-    const double bound = base_entry / bias;
+    const double bound = proposal_bound_rate_s;
+    if (!(bound > 0.0 && isfinite(bound))) return 22;
+    if (!(command[j] >= 0.0 && isfinite(command[j])) || (token > 0 && command[j] > bound)) {
+        return 22;
+    }
     const bool ready = (aux.m.cw == 0) && (aux.m.remaining <= 1.0e-12);
     if (e) {
         Local l{};
@@ -662,7 +669,7 @@ __device__ __noinline__ int process_event_device(
     const bool enter = (token > 0) && (aux.m.active[j] == 0) && (r[3] < command[j] / bound);
     const int turns_before = aux.m.turns;
     double angle_out = r[5];
-    const bool changed = aux.m.bundle_mark(r, enter && ready, angle_out);
+    const bool changed = aux.m.bundle_mark(r, enter && ready, angle_out, bound);
     if (token > 0 && enter != changed) return 13;
     if (changed && sw_events_b && sw_count_b) {
         const int idx = *sw_count_b;
@@ -734,7 +741,18 @@ __global__ void k_init_cells(
 
     CellAux aux;
     aux.m.init(headings[b * 3 + 0], headings[b * 3 + 1], headings[b * 3 + 2]);
-    aux.g = bath_uM[b] * 0.001;
+    aux.sign = signs[b];
+    aux.policy = policies[b];
+    aux.table_idx = table_ids[b];
+    aux.has_levels = has_levels[b];
+    aux.bath_g = bath_uM[b] * 0.001;
+    if (aux.sign == 0 && aux.has_levels && db.levels) {
+        aux.g = db.levels[static_cast<size_t>(b) * db.n_frames + 0] * 0.001;
+    } else if (db.world.field_mode == FIELD_MODE_CONSTANT) {
+        aux.g = aux.bath_g;
+    } else {
+        aux.g = world_field_uM(db.world, 0.0, 0.0, 0.0, 0.0, 0.0, aux.sign) * 0.001;
+    }
     aux.fluctuation = 0.0;
     aux.body_mid = aux.body_mid_e = 0.0;
     aux.signal_mid = aux.signal_mid_e = 0.0;
@@ -744,11 +762,7 @@ __global__ void k_init_cells(
     aux.shaft_cw = -1;
     aux.mark = 0;
     aux.tick = 0;
-    aux.sign = signs[b];
-    aux.policy = policies[b];
-    aux.table_idx = table_ids[b];
-    aux.has_levels = has_levels[b];
-    aux.err_code = 0;
+    aux.err_code = (aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23;
 
     observe_into_v(ConstSoA(x_s), ConstSoA(delta_s), aux, v_s);
     db.aux[b] = aux;
@@ -1163,6 +1177,7 @@ __global__ void k_advance_issues_thread(
                             ConstSoA(x), ConstSoA(delta), aux,
                             marks_b + aux.mark * EVENT_COLUMNS,
                             cmd,
+                            db.proposal_bound_rate_s,
                             events_b ? (events_b + aux.mark * event_COUNT) : nullptr,
                             sw_ev, sw_cnt, db.max_switch_events
                         );
@@ -1175,7 +1190,9 @@ __global__ void k_advance_issues_thread(
                     if (aux.err_code == 0 && t == edge && (ti % exchange_ticks == 0)) {
                         if (forced_uM > 0.0) {
                             aux.g = forced_uM * 0.001;
-                        } else if (aux.sign != 0) {
+                        } else if (db.world.field_mode == FIELD_MODE_CONSTANT) {
+                            aux.g = aux.bath_g;
+                        } else {
                             aux.g = world_field_uM(
                                 db.world, aux.m.x[0], aux.m.h[0], v[view_speed_um_s],
                                 exch_dt, edge, aux.sign
@@ -1676,6 +1693,7 @@ __global__ void k_advance_issues_warp(
                                 s.x, s.delta, s.aux,
                                 marks_b + s.aux.mark * EVENT_COLUMNS,
                                 s.cmd,
+                                db.proposal_bound_rate_s,
                                 events_b ? (events_b + s.aux.mark * event_COUNT) : nullptr,
                                 sw_ev, sw_cnt, db.max_switch_events
                             );
@@ -1685,7 +1703,9 @@ __global__ void k_advance_issues_warp(
                         if (s.aux.err_code == 0 && t == edge && (ti % exchange_ticks == 0)) {
                             if (forced_uM > 0.0) {
                                 s.aux.g = forced_uM * 0.001;
-                            } else if (s.aux.sign != 0) {
+                            } else if (db.world.field_mode == FIELD_MODE_CONSTANT) {
+                                s.aux.g = s.aux.bath_g;
+                            } else {
                                 s.aux.g = world_field_uM(
                                     db.world, s.aux.m.x[0], s.aux.m.h[0], s.v[view_speed_um_s],
                                     exch_dt, edge, s.aux.sign
@@ -2149,6 +2169,7 @@ extern "C" int cells_cf_run_trajectories_batch(
     const uint64_t* h_philox_keys,    // [B] or nullptr
     const double* h_philox_params,    // [7] or nullptr
     int max_marks_per_shaft,
+    double proposal_bound_rate_s,     // authoritative motor proposal-rate bound (s^-1)
     // Chebyshev lookup tables (nullable if n_tables == 0)
     int n_tables,
     const double* h_n_grid,       // [16]
@@ -2200,6 +2221,23 @@ extern "C" int cells_cf_run_trajectories_batch(
     if (max_switch_events < 0 || (max_switch_events > 0 && (!h_switch_events_out || !h_switch_counts_out))) {
         return -9;
     }
+    if (!(proposal_bound_rate_s > 0.0 && isfinite(proposal_bound_rate_s))) {
+        return -11;
+    }
+    if (use_gpu_philox && h_philox_params) {
+        if (fabs(h_philox_params[0] - proposal_bound_rate_s) >
+            1.0e-12 * fmax(1.0, proposal_bound_rate_s)) {
+            return -11;
+        }
+    }
+    const int fm = static_cast<int>(llround(h_world_params[0]));
+    if (fm != FIELD_MODE_GAUSSIAN_PLUME && fm != FIELD_MODE_LOGISTIC_SLOPE &&
+        fm != FIELD_MODE_CONSTANT) {
+        return -10;
+    }
+    if (!(h_world_params[9] > 0.0 && isfinite(h_world_params[9]))) {
+        return -10;
+    }
     if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
     const int n_frames = 2 * n_issues;
     const int n_viz_frames = (viz_stride > 0) ? ((n_frames / viz_stride) + 1) : 0;
@@ -2217,7 +2255,7 @@ extern "C" int cells_cf_run_trajectories_batch(
 
     DeviceBatch db{};
     db.B = B;
-    db.world.is_slope = (h_world_params[0] != 0.0) ? 1 : 0;
+    db.world.field_mode = fm;
     db.world.offset   = h_world_params[1];
     db.world.scale    = h_world_params[2];
     db.world.velocity = h_world_params[3];
@@ -2227,6 +2265,7 @@ extern "C" int cells_cf_run_trajectories_batch(
     db.world.floor    = h_world_params[7];
     db.world.amp      = h_world_params[8];
     db.world.base     = h_world_params[9];
+    db.proposal_bound_rate_s = proposal_bound_rate_s;
     db.n_kicks = n_issues;
     db.n_issues = n_issues;
     db.n_frames = n_frames;

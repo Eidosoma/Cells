@@ -175,6 +175,10 @@ __device__ __noinline__ bool eval_derivative_warp(
             }
         }
 
+        static_assert(
+            !POWER_BINDING_ENABLED || BINDING_EXPONENT == 1 || BINDING_EXPONENT == 2,
+            "Unsupported BINDING_EXPONENT (must be 1 or 2 when POWER_BINDING_ENABLED)"
+        );
         if constexpr (POWER_BINDING_ENABLED && IDX_BINDING_REG >= 0) {
             const double u = sm.y[IDX_BINDING_REG] * INV_BINDING_REF;
             sm.binding = (BINDING_EXPONENT == 1) ? u : (u * u);

@@ -49,6 +49,7 @@ from .graph_ir import (
     PhiloxTapeSpec,
     PolicyMode,
     RecordingPolicy,
+    WorldFieldMode,
     WorldFieldParams,
     build_chebyshev_grid,
     parse_policy_mode,
@@ -349,8 +350,8 @@ class BatchResult:
     final_heat: np.ndarray            # [B, 3]
     final_low: np.ndarray             # [B]
     events: list[np.ndarray] | None   # list of [nmarks_b, event_COUNT] or None
-    proposed: np.ndarray              # [B, n_issues + 1, n_shafts]
-    applied: np.ndarray               # [B, n_issues + 1, n_shafts]
+    proposed: np.ndarray | None       # [B, n_issues + 1, n_shafts] or None
+    applied: np.ndarray | None        # [B, n_issues + 1, n_shafts] or None
     frames_low: np.ndarray | None     # [B, 2*n_issues + 1] or None
     frames_view: np.ndarray | None
     frames_delta: np.ndarray | None
@@ -517,6 +518,195 @@ def _reassemble_results(
     )
 
 
+def resolve_world_and_bath(
+    *,
+    batch_size: int,
+    world: WorldFieldParams | None,
+    default_world: WorldFieldParams,
+    bath_uM: np.ndarray | float | None,
+    signs: np.ndarray,
+    levels: np.ndarray | None = None,
+    has_explicit_default_world: bool = False,
+    allow_per_cell_bath_override: bool = False,
+) -> tuple[WorldFieldParams, np.ndarray]:
+    """Resolve effective ``WorldFieldParams`` and launch ``bath_uM`` once on host.
+
+    Fails closed (``ValueError``) on contradictory ``world`` vs ``bath_uM`` / ``levels``
+    declarations rather than silently substituting a default bath concentration.
+    """
+    B = int(batch_size)
+    if signs.shape != (B,):
+        raise ValueError(f"signs shape {signs.shape} != ({B},)")
+    if not np.all((signs == -1) | (signs == 0) | (signs == 1)):
+        raise ValueError(f"signs entries must be in {{-1, 0, 1}}, got {np.unique(signs).tolist()}")
+
+    if levels is not None and np.any(signs != 0):
+        raise ValueError("Forced levels array is only valid when all signs == 0")
+
+    explicit_bath_arr: np.ndarray | None = None
+    if bath_uM is not None:
+        if np.ndim(bath_uM) == 0:
+            if isinstance(bath_uM, (bool, np.bool_)):
+                raise ValueError(f"bath_uM must be finite and positive, got {bath_uM!r}")
+            bv = float(bath_uM)
+            if not (math.isfinite(bv) and bv > 0.0):
+                raise ValueError(f"bath_uM must be finite and positive, got {bath_uM!r}")
+            explicit_bath_arr = np.full(B, bv, dtype=np.float64)
+        else:
+            explicit_bath_arr = np.ascontiguousarray(bath_uM, dtype=np.float64)
+            if explicit_bath_arr.shape != (B,):
+                raise ValueError(f"bath_uM shape {explicit_bath_arr.shape} != ({B},)")
+            if not (np.all(np.isfinite(explicit_bath_arr)) and np.all(explicit_bath_arr > 0.0)):
+                raise ValueError("bath_uM must be finite and strictly positive")
+
+    enforce_world = (world is not None) or (
+        has_explicit_default_world and not allow_per_cell_bath_override
+    )
+    if enforce_world:
+        wspec = default_world if world is None else world
+        world_init = np.array(
+            [wspec.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, int(s)) for s in signs],
+            dtype=np.float64,
+        )
+        if levels is not None:
+            if (
+                world is not None
+                and wspec.field_mode == WorldFieldMode.CONSTANT
+                and not np.allclose(levels, wspec.base, rtol=0.0, atol=1.0e-12)
+            ):
+                raise ValueError(
+                    f"Contradictory constant world base={wspec.base!r} uM and forced levels array"
+                )
+            lvl0 = np.ascontiguousarray(levels[:, 0], dtype=np.float64)
+            if explicit_bath_arr is not None and not np.allclose(
+                explicit_bath_arr, lvl0, rtol=0.0, atol=1.0e-12
+            ):
+                raise ValueError(
+                    "Contradictory bath_uM and levels[:, 0] initial concentrations"
+                )
+            return wspec, lvl0
+        if explicit_bath_arr is not None:
+            mismatch = np.flatnonzero(np.abs(explicit_bath_arr - world_init) > 1.0e-12)
+            if mismatch.size > 0:
+                idx0 = int(mismatch[0])
+                assert wspec.field_mode is not None
+                raise ValueError(
+                    f"Contradictory bath_uM={float(explicit_bath_arr[idx0])!r} uM and "
+                    f"world field initial value {float(world_init[idx0])!r} uM for "
+                    f"world={wspec.name!r} (mode={wspec.field_mode.name}, sign={int(signs[idx0])})"
+                )
+            return wspec, explicit_bath_arr
+        return wspec, world_init
+
+    # Caller did not pass an explicit world (and engine has no explicit default_world, or
+    # calibration explicitly requested a per-cell constant-bath sweep).
+    if explicit_bath_arr is None:
+        wspec = default_world
+        if levels is not None:
+            return wspec, np.ascontiguousarray(levels[:, 0], dtype=np.float64)
+        world_init = np.array(
+            [wspec.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, int(s)) for s in signs],
+            dtype=np.float64,
+        )
+        return wspec, world_init
+
+    if levels is not None and not np.allclose(
+        explicit_bath_arr, levels[:, 0], rtol=0.0, atol=1.0e-12
+    ):
+        raise ValueError("Contradictory bath_uM and levels[:, 0] initial concentrations")
+
+    if np.all(explicit_bath_arr == explicit_bath_arr[0]):
+        wspec = WorldFieldParams.constant_bath(float(explicit_bath_arr[0]))
+        return wspec, explicit_bath_arr
+
+    if np.any(signs != 0):
+        raise ValueError(
+            "Per-cell varying bath_uM without an explicit spatial world requires all signs == 0"
+        )
+    wspec = WorldFieldParams.constant_bath(float(explicit_bath_arr[0]))
+    return wspec, explicit_bath_arr
+
+
+def resolve_proposal_bound_rate(
+    ir: FusedGraphIR,
+    pol_arr: np.ndarray,
+    *,
+    tape_spec: PhiloxTapeSpec | None = None,
+    proposal_bound_rate_s: float | None = None,
+    imposed_arr: np.ndarray | None = None,
+    chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
+) -> float:
+    """Resolve and validate the single authoritative motor proposal-rate thinning bound (s^-1).
+
+    Ensures proposal generation, switch acceptance denominator, and event diagnostics
+    always share one validated positive bound that dominates all active motor commands.
+    """
+    graph_bound = float(ir.motor.base_entry / ir.motor.bias)
+    if tape_spec is not None and proposal_bound_rate_s is not None:
+        if isinstance(proposal_bound_rate_s, (bool, np.bool_)):
+            raise ValueError(
+                "proposal_bound_rate_s must be a finite positive float, "
+                f"got {proposal_bound_rate_s!r}"
+            )
+        pbr = float(proposal_bound_rate_s)
+        if not math.isfinite(pbr) or pbr <= 0.0:
+            raise ValueError(
+                f"proposal_bound_rate_s must be finite and positive, got {proposal_bound_rate_s!r}"
+            )
+        if not math.isclose(
+            float(tape_spec.bound_rate_s), pbr, rel_tol=1.0e-12, abs_tol=1.0e-12
+        ):
+            raise ValueError(
+                f"Contradictory tape_spec.bound_rate_s={tape_spec.bound_rate_s!r} and "
+                f"proposal_bound_rate_s={proposal_bound_rate_s!r}"
+            )
+        eff_bound = pbr
+    elif proposal_bound_rate_s is not None:
+        if isinstance(proposal_bound_rate_s, (bool, np.bool_)):
+            raise ValueError(
+                "proposal_bound_rate_s must be a finite positive float, "
+                f"got {proposal_bound_rate_s!r}"
+            )
+        eff_bound = float(proposal_bound_rate_s)
+    elif tape_spec is not None:
+        eff_bound = float(tape_spec.bound_rate_s)
+    else:
+        eff_bound = graph_bound
+
+    if not (math.isfinite(eff_bound) and eff_bound > 0.0):
+        raise ValueError(
+            f"Motor proposal_bound_rate_s must be finite and strictly positive, got {eff_bound!r}"
+        )
+
+    uses_model_cmd = bool(
+        np.any(
+            (pol_arr == int(PolicyMode.CLOSED_LOOP))
+            | (pol_arr == int(PolicyMode.FIXED_BASELINE))
+        )
+    )
+    if uses_model_cmd and eff_bound < graph_bound - 1.0e-12:
+        raise ValueError(
+            f"Motor proposal_bound_rate_s={eff_bound!r} s^-1 is below the graph motor "
+            f"command ceiling base_entry/bias={graph_bound!r} s^-1"
+        )
+    if imposed_arr is not None and np.any(pol_arr == int(PolicyMode.IMPOSED_SCHEDULE)):
+        imp_rows = imposed_arr[pol_arr == int(PolicyMode.IMPOSED_SCHEDULE)]
+        max_imp = float(np.max(imp_rows)) if imp_rows.size > 0 else 0.0
+        if max_imp > eff_bound + 1.0e-12:
+            raise ValueError(
+                f"Imposed motor command rate {max_imp!r} s^-1 exceeds "
+                f"proposal_bound_rate_s={eff_bound!r} s^-1"
+            )
+    if chebyshev_tables and np.any(pol_arr == int(PolicyMode.CHEBYSHEV_LOOKUP)):
+        for idx, tbl in enumerate(chebyshev_tables):
+            if float(tbl.upper) > eff_bound + 1.0e-12:
+                raise ValueError(
+                    f"chebyshev_tables[{idx}].upper={float(tbl.upper)!r} s^-1 exceeds "
+                    f"proposal_bound_rate_s={eff_bound!r} s^-1"
+                )
+    return eff_bound
+
+
 def _resolve_run_recording(
     *,
     recording_policy: RecordingPolicy | None,
@@ -533,11 +723,12 @@ def _resolve_run_recording(
     record_frames: bool | None,
     record_events: bool | None,
     record_exposure_frames: bool | None,
-) -> tuple[RecordingPolicy | None, str, bool, bool, bool, bool, bool, bool]:
+    record_command_schedules: bool | None = None,
+) -> tuple[RecordingPolicy | None, str, bool, bool, bool, bool, bool, bool, bool]:
     """Resolve 4-tier RecordingPolicy alongside legacy boolean flags, failing closed on conflict.
 
     Returns ``(policy, resolved_tier, track_extents, record_frames, record_events,
-    record_exposure_frames, accum_phases, capture_switches)``.
+    record_exposure_frames, accum_phases, capture_switches, record_command_schedules)``.
     """
     explicit_policy = any(
         v is not None
@@ -559,8 +750,21 @@ def _resolve_run_recording(
         eff_frames = False if record_frames is None else bool(record_frames)
         eff_events = True if record_events is None else bool(record_events)
         eff_exp_frames = True if record_exposure_frames is None else bool(record_exposure_frames)
+        eff_cmd_sched = (
+            eff_frames if record_command_schedules is None else bool(record_command_schedules)
+        )
         inferred_tier = "forensic" if eff_frames else ("study" if eff_track else "endpoint")
-        return None, inferred_tier, eff_track, eff_frames, eff_events, eff_exp_frames, False, False
+        return (
+            None,
+            inferred_tier,
+            eff_track,
+            eff_frames,
+            eff_events,
+            eff_exp_frames,
+            False,
+            False,
+            eff_cmd_sched,
+        )
 
     pol = resolve_recording_policy(
         recording_policy,
@@ -602,9 +806,24 @@ def _resolve_run_recording(
         if record_exposure_frames is None
         else bool(record_exposure_frames)
     )
+    eff_cmd_sched = (
+        (pol.tier == "forensic")
+        if record_command_schedules is None
+        else bool(record_command_schedules)
+    )
     eff_accum = bool(pol.accumulate_rotor_phases)
     eff_switches = bool(pol.tier == "viz" and pol.capture_discrete_events)
-    return pol, pol.tier, eff_track, eff_frames, eff_events, eff_exp_frames, eff_accum, eff_switches
+    return (
+        pol,
+        pol.tier,
+        eff_track,
+        eff_frames,
+        eff_events,
+        eff_exp_frames,
+        eff_accum,
+        eff_switches,
+        eff_cmd_sched,
+    )
 
 
 class FusedCudaEngine:
@@ -626,6 +845,7 @@ class FusedCudaEngine:
         if not report.ok:
             raise ValueError(f"Refusing to build CUDA engine for invalid IR: {report.errors}")
         self.ir = ir
+        self._has_explicit_default_world = default_world is not None
         self.default_world = default_world or WorldFieldParams.constant_bath(18.5)
         self.fmad = bool(fmad)
         self.maxrregcount = maxrregcount
@@ -733,8 +953,8 @@ class FusedCudaEngine:
             # initial conditions & per-trajectory inputs
             dp, dp, dp, dp, ip, ip, ip, ip,
             ct.c_int, dp, ip, dp, dp, dp, dp,
-            # Philox
-            ct.c_int, u64p, dp, ct.c_int,
+            # Philox & authoritative motor proposal-rate bound
+            ct.c_int, u64p, dp, ct.c_int, ct.c_double,
             # Chebyshev tables
             ct.c_int, dp, dp, dp, dp, dp, u8p, ct.c_double,
             # outputs (events, proposed, applied, frames, viz, switches, rotor phases, finals)
@@ -790,7 +1010,9 @@ class FusedCudaEngine:
         B: int,
         n_issues: int,
         n_frames: int,
-        bath_uM: np.ndarray | float,
+        world: WorldFieldParams | None,
+        bath_uM: np.ndarray | float | None,
+        signs_arr: np.ndarray,
         seed_x: np.ndarray | None,
         seed_delta: np.ndarray | None,
         pol_arr: np.ndarray,
@@ -800,28 +1022,41 @@ class FusedCudaEngine:
         table_ids: Sequence[int] | np.ndarray | None,
         precomputed_tapes: tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None,
         tape_spec: PhiloxTapeSpec | None,
+        proposal_bound_rate_s: float | None = None,
+        allow_per_cell_bath_override: bool = False,
     ) -> tuple[
+        WorldFieldParams,
         np.ndarray,
         np.ndarray,
         np.ndarray,
         np.ndarray | None,
         np.ndarray | None,
         np.ndarray | None,
+        float,
     ]:
-        # 1. bath_uM
-        if np.ndim(bath_uM) == 0:
-            bv = float(bath_uM)
-            if not (math.isfinite(bv) and bv > 0.0):
-                raise ValueError(f"bath_uM must be finite and positive, got {bath_uM!r}")
-            bath_arr = np.full(B, bv, dtype=np.float64)
-        else:
-            bath_arr = np.ascontiguousarray(bath_uM, dtype=np.float64)
-            if bath_arr.shape != (B,):
-                raise ValueError(f"bath_uM shape {bath_arr.shape} != ({B},)")
-            if not (np.all(np.isfinite(bath_arr)) and np.all(bath_arr > 0.0)):
-                raise ValueError("bath_uM must be finite and strictly positive")
+        # 1. levels (validated early so world/bath resolution can check consistency)
+        levels_arr: np.ndarray | None = None
+        if levels is not None:
+            levels_arr = np.ascontiguousarray(levels, dtype=np.float64)
+            exp_lvl = (B, n_frames)
+            if levels_arr.shape != exp_lvl:
+                raise ValueError(f"levels shape {levels_arr.shape} != expected {exp_lvl}")
+            if not (np.all(np.isfinite(levels_arr)) and np.all(levels_arr > 0.0)):
+                raise ValueError("levels must be finite and strictly positive")
 
-        # 2. seed_x / seed_delta
+        # 2. Resolve world field & initial bath concentration once authoritatively
+        wspec, bath_arr = resolve_world_and_bath(
+            batch_size=B,
+            world=world,
+            default_world=self.default_world,
+            bath_uM=bath_uM,
+            signs=signs_arr,
+            levels=levels_arr,
+            has_explicit_default_world=self._has_explicit_default_world,
+            allow_per_cell_bath_override=allow_per_cell_bath_override,
+        )
+
+        # 3. seed_x / seed_delta
         sx = (
             self.ir.signal0.copy()
             if seed_x is None
@@ -839,7 +1074,7 @@ class FusedCudaEngine:
         if sd.shape != (self.ir.n_pools,) or not np.all(np.isfinite(sd)):
             raise ValueError(f"seed_delta must have shape ({self.ir.n_pools},) with finite values")
 
-        # 3. imposed
+        # 4. imposed
         imposed_arr: np.ndarray | None = None
         if imposed is not None:
             imposed_arr = np.ascontiguousarray(imposed, dtype=np.float64)
@@ -852,16 +1087,6 @@ class FusedCudaEngine:
             raise ValueError(
                 "PolicyMode.IMPOSED_SCHEDULE requires an imposed command schedule array"
             )
-
-        # 4. levels
-        levels_arr: np.ndarray | None = None
-        if levels is not None:
-            levels_arr = np.ascontiguousarray(levels, dtype=np.float64)
-            exp_lvl = (B, n_frames)
-            if levels_arr.shape != exp_lvl:
-                raise ValueError(f"levels shape {levels_arr.shape} != expected {exp_lvl}")
-            if not (np.all(np.isfinite(levels_arr)) and np.all(levels_arr > 0.0)):
-                raise ValueError("levels must be finite and strictly positive")
 
         # 5. chebyshev_tables & table_ids
         need_lookup = bool(np.any(pol_arr == int(PolicyMode.CHEBYSHEV_LOOKUP)))
@@ -921,7 +1146,9 @@ class FusedCudaEngine:
                 "PolicyMode.CHEBYSHEV_LOOKUP with multiple tables requires explicit table_ids"
             )
 
-        # 6. precomputed_tapes or tape_spec
+        # 6. precomputed_tapes, tape_spec & authoritative motor proposal-rate bound
+        if tape_spec is not None:
+            self._validate_tape_spec(tape_spec)
         if precomputed_tapes is not None:
             if len(precomputed_tapes) != 4:
                 raise ValueError(
@@ -953,10 +1180,17 @@ class FusedCudaEngine:
                     raise ValueError(
                         f"Total precomputed marks ({tot_m}) exceed int32 indexing limit"
                     )
-        elif tape_spec is not None:
-            self._validate_tape_spec(tape_spec)
 
-        return bath_arr, sx, sd, imposed_arr, levels_arr, tids_arr
+        eff_proposal_bound = resolve_proposal_bound_rate(
+            self.ir,
+            pol_arr,
+            tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
+            imposed_arr=imposed_arr,
+            chebyshev_tables=chebyshev_tables,
+        )
+
+        return wspec, bath_arr, sx, sd, imposed_arr, levels_arr, tids_arr, eff_proposal_bound
 
     def eval_rhs(
         self,
@@ -1019,7 +1253,10 @@ class FusedCudaEngine:
     ) -> tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray, float]:
         """Generate deterministic Philox-4x32-10 headings, marks, kicks, and noise on GPU."""
         if tape_spec is None:
-            tape_spec = PhiloxTapeSpec(n_shafts=self.ir.n_shafts)
+            tape_spec = PhiloxTapeSpec(
+                bound_rate_s=self.ir.motor.base_entry / self.ir.motor.bias,
+                n_shafts=self.ir.n_shafts,
+            )
         self._validate_tape_spec(tape_spec)
         n_issues, _, _, _, _ = validate_clocks(seconds)
         keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
@@ -1114,7 +1351,7 @@ class FusedCudaEngine:
         physics: int = 1,
         bath: int = 1,
         chemistry: int = 2,
-        bath_uM: np.ndarray | float = 18.5,
+        bath_uM: np.ndarray | float | None = None,
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         imposed: np.ndarray | None = None,
@@ -1125,6 +1362,7 @@ class FusedCudaEngine:
             tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None
         ) = None,
         tape_spec: PhiloxTapeSpec | None = None,
+        proposal_bound_rate_s: float | None = None,
         record_events: bool | None = None,
         kernel_mode: int | str = "auto",
         track_extents: bool | None = None,
@@ -1134,6 +1372,7 @@ class FusedCudaEngine:
         threads_per_block: int = 64,
         record_frames: bool | None = None,
         record_exposure_frames: bool | None = None,
+        record_command_schedules: bool | None = None,
         recording_policy: RecordingPolicy | None = None,
         tier: str | None = None,
         recording: str | None = None,
@@ -1147,6 +1386,7 @@ class FusedCudaEngine:
         max_switch_events: int | None = None,
         max_batch_chunk: int | None = None,
         device_id: int | None = None,
+        _allow_per_cell_bath_override: bool = False,
     ) -> BatchResult:
         """Run a batch of B independent coupled trajectories on GPU."""
         t_outer0 = time.perf_counter()
@@ -1165,6 +1405,7 @@ class FusedCudaEngine:
             eff_record_exp_frames,
             eff_accum_phases,
             eff_capture_switches,
+            eff_record_cmd_schedules,
         ) = _resolve_run_recording(
             recording_policy=recording_policy,
             tier=tier,
@@ -1180,6 +1421,7 @@ class FusedCudaEngine:
             record_frames=record_frames,
             record_events=record_events,
             record_exposure_frames=record_exposure_frames,
+            record_command_schedules=record_command_schedules,
         )
 
         keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
@@ -1197,11 +1439,22 @@ class FusedCudaEngine:
         if pol_arr.shape != (B,):
             raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
 
-        bath_arr, sx, sd, imposed_arr, levels_arr, tids_arr = self._validate_inputs(
+        (
+            wspec,
+            bath_arr,
+            sx,
+            sd,
+            imposed_arr,
+            levels_arr,
+            tids_arr,
+            eff_proposal_bound,
+        ) = self._validate_inputs(
             B=B,
             n_issues=n_issues,
             n_frames=n_frames,
+            world=world,
             bath_uM=bath_uM,
+            signs_arr=signs_arr,
             seed_x=seed_x,
             seed_delta=seed_delta,
             pol_arr=pol_arr,
@@ -1211,9 +1464,11 @@ class FusedCudaEngine:
             table_ids=table_ids,
             precomputed_tapes=precomputed_tapes,
             tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
+            allow_per_cell_bath_override=_allow_per_cell_bath_override,
         )
 
-        # Resolve decimated viz layout before chunking (fail closed on bad viz channels/hz)
+        # Resolve decimated viz layout & switch capacity before chunking (fail closed on bad args)
         eff_viz_stride = 0
         viz_ch_names: tuple[str, ...] | None = None
         viz_col_ids: np.ndarray | None = None
@@ -1222,34 +1477,71 @@ class FusedCudaEngine:
             eff_viz_stride, viz_ch_names, viz_col_ids, viz_times_s = resolve_viz_channel_layout(
                 pol_obj, self.ir.n_shafts, n_frames
             )
+        n_viz_ch = len(viz_ch_names) if viz_ch_names is not None else 0
 
-        wspec = self.default_world if world is None else world
+        eff_max_sw = 0
+        if eff_capture_switches:
+            eff_max_sw = (
+                int(max_switch_events)
+                if max_switch_events is not None
+                else max(
+                    64,
+                    int(math.ceil(float(seconds) * self.ir.n_shafts * eff_proposal_bound)),
+                )
+            )
+            if eff_max_sw <= 0:
+                raise ValueError(f"max_switch_events must be positive, got {eff_max_sw!r}")
+
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
         dev = self.device_id if device_id is None else int(device_id)
         dev_info = self.device_info if dev == self.device_id else self.get_device_info(dev)
         km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=self.auto_warp_max_batch)
 
-        # SM-wave-aligned L2/VRAM-aware batch chunking in thread-per-cell mode
+        # Duration- & recording-tier-aware L2/VRAM batch chunking
         l2_bytes = dev_info.l2_cache_bytes or self.tc.arch_profile.l2_cache_bytes
+        est_marks_per_cell: int | None = None
+        if precomputed_tapes is not None:
+            tot_pre = sum(len(m) for m in precomputed_tapes[1])
+            est_marks_per_cell = int(math.ceil(1.1 * tot_pre / max(B, 1)))
+        fixed_vram_bytes = 0
+        if chebyshev_tables and np.any(pol_arr == int(PolicyMode.CHEBYSHEV_LOOKUP)):
+            n_tab_est = len(chebyshev_tables)
+            fixed_vram_bytes = (
+                n_tab_est * (2 * 16 * 8 + 1) * (n_issues + 1) * self.ir.n_shafts + 38 * 8
+            )
+
+        chunk_plan = plan_l2_batch_chunk(
+            self.ir.n_internal,
+            self.ir.n_ports,
+            self.ir.n_pools,
+            self.ir.n_cycles,
+            self.ir.n_reactions,
+            self.ir.n_shafts,
+            B,
+            l2_cache_bytes=l2_bytes,
+            track_extents=eff_track_extents,
+            sm_count=dev_info.sm_count or 58,
+            threads_per_block=int(threads_per_block),
+            total_global_mem_bytes=dev_info.total_global_mem_bytes,
+            n_issues=n_issues,
+            n_frames=n_frames,
+            record_frames=eff_record_frames,
+            record_events=eff_record_events,
+            record_exposure_frames=eff_record_exp_frames,
+            record_command_schedules=eff_record_cmd_schedules,
+            viz_stride=eff_viz_stride,
+            n_viz_channels=n_viz_ch,
+            max_switch_events=eff_max_sw,
+            accumulate_rotor_phases=eff_accum_phases,
+            has_imposed=imposed_arr is not None,
+            has_levels=levels_arr is not None,
+            proposal_bound_rate_s=eff_proposal_bound,
+            marks_per_cell=est_marks_per_cell,
+            fixed_vram_bytes=fixed_vram_bytes,
+            kernel_mode=km,
+        )
         if max_batch_chunk is None:
-            if km == 0:
-                chunk_plan = plan_l2_batch_chunk(
-                    self.ir.n_internal,
-                    self.ir.n_ports,
-                    self.ir.n_pools,
-                    self.ir.n_cycles,
-                    self.ir.n_reactions,
-                    self.ir.n_shafts,
-                    B,
-                    l2_cache_bytes=l2_bytes,
-                    track_extents=eff_track_extents,
-                    sm_count=dev_info.sm_count or 58,
-                    threads_per_block=int(threads_per_block),
-                    total_global_mem_bytes=dev_info.total_global_mem_bytes,
-                )
-                eff_chunk = chunk_plan.chunk_size
-            else:
-                eff_chunk = 0
+            eff_chunk = chunk_plan.chunk_size if chunk_plan.n_chunks > 1 else 0
         else:
             eff_chunk = int(max_batch_chunk)
             if eff_chunk < 0:
@@ -1271,12 +1563,12 @@ class FusedCudaEngine:
                         keys=keys_arr[idx],
                         signs=signs_arr[idx],
                         policies=pol_arr[idx],
-                        world=wspec,
+                        world=world,
                         seconds=seconds,
                         physics=physics,
                         bath=bath,
                         chemistry=chemistry,
-                        bath_uM=bath_arr[idx],
+                        bath_uM=bath_arr[idx] if bath_uM is not None else None,
                         seed_x=sx,
                         seed_delta=sd,
                         imposed=imposed_arr[idx] if imposed_arr is not None else None,
@@ -1285,6 +1577,7 @@ class FusedCudaEngine:
                         table_ids=sub_tids,
                         precomputed_tapes=sub_tapes,
                         tape_spec=tape_spec,
+                        proposal_bound_rate_s=proposal_bound_rate_s,
                         record_events=eff_record_events,
                         kernel_mode=km,
                         track_extents=eff_track_extents,
@@ -1294,10 +1587,12 @@ class FusedCudaEngine:
                         threads_per_block=threads_per_block,
                         record_frames=eff_record_frames,
                         record_exposure_frames=eff_record_exp_frames,
+                        record_command_schedules=eff_record_cmd_schedules,
                         recording_policy=pol_obj,
                         max_switch_events=max_switch_events,
                         max_batch_chunk=0,
                         device_id=dev,
+                        _allow_per_cell_bath_override=_allow_per_cell_bath_override,
                     )
                 )
             outer_wall_ms = (time.perf_counter() - t_outer0) * 1000.0
@@ -1335,7 +1630,7 @@ class FusedCudaEngine:
             )
         else:
             tspec = tape_spec or PhiloxTapeSpec(
-                bound_rate_s=self.ir.motor.base_entry / self.ir.motor.bias,
+                bound_rate_s=eff_proposal_bound,
                 n_shafts=self.ir.n_shafts,
             )
             self._validate_tape_spec(tspec)
@@ -1358,7 +1653,7 @@ class FusedCudaEngine:
                 max_marks_per_shaft = tspec.max_marks_per_shaft
                 philox_params_arr = np.array(
                     [
-                        tspec.bound_rate_s,
+                        eff_proposal_bound,
                         tspec.mean_cw_duration_s,
                         tspec.mean_turn_angle_rad,
                         tspec.turn_angle_spread_rad,
@@ -1417,8 +1712,16 @@ class FusedCudaEngine:
             if (eff_record_events and not use_gpu_philox)
             else None
         )
-        proposed = np.empty((B, n_issues + 1, self.ir.n_shafts), dtype=np.float64)
-        applied = np.empty((B, n_issues + 1, self.ir.n_shafts), dtype=np.float64)
+        proposed = (
+            np.empty((B, n_issues + 1, self.ir.n_shafts), dtype=np.float64)
+            if eff_record_cmd_schedules
+            else None
+        )
+        applied = (
+            np.empty((B, n_issues + 1, self.ir.n_shafts), dtype=np.float64)
+            if eff_record_cmd_schedules
+            else None
+        )
         frames_low = (
             np.empty((B, n_frames + 1), dtype=np.float64) if eff_record_exp_frames else None
         )
@@ -1447,22 +1750,13 @@ class FusedCudaEngine:
         else:
             frames_view = frames_delta = frames_x = frames_cycles = frames_extents = None
 
-        n_viz_ch = len(viz_ch_names) if viz_ch_names is not None else 0
         viz_frames: np.ndarray | None = None
         if eff_viz_stride > 0 and viz_times_s is not None:
             viz_frames = np.empty((B, len(viz_times_s), n_viz_ch), dtype=np.float64)
 
-        eff_max_sw = 0
         sw_events_buf: np.ndarray | None = None
         sw_counts_buf: np.ndarray | None = None
         if eff_capture_switches:
-            eff_max_sw = (
-                int(max_switch_events)
-                if max_switch_events is not None
-                else max(64, int(math.ceil(float(seconds) * self.ir.n_shafts * 12.0)))
-            )
-            if eff_max_sw <= 0:
-                raise ValueError(f"max_switch_events must be positive, got {eff_max_sw!r}")
             sw_events_buf = np.empty((B, eff_max_sw, 4), dtype=np.float64)
             sw_counts_buf = np.zeros(B, dtype=np.int32)
 
@@ -1511,6 +1805,7 @@ class FusedCudaEngine:
             _ptr(keys_arr if use_gpu_philox else None, ct.c_uint64),
             _ptr(philox_params_arr),
             int(max_marks_per_shaft),
+            float(eff_proposal_bound),
             n_tables,
             _ptr(n_grid),
             _ptr(n_nodes),
@@ -1586,6 +1881,9 @@ class FusedCudaEngine:
             "checks_enabled": bool(eff_track_extents),
             "unmeasured_fields": unmeasured_fields,
             "accumulate_rotor_phases": bool(eff_accum_phases),
+            "record_command_schedules": bool(eff_record_cmd_schedules),
+            "proposal_bound_rate_s": float(eff_proposal_bound),
+            "vram_bytes_per_cell": int(chunk_plan.vram_bytes_per_cell),
             "viz_stride": eff_viz_stride if eff_viz_stride > 0 else None,
             "viz_hz": (_FRAME_HZ / eff_viz_stride) if eff_viz_stride > 0 else None,
             "switch_events_overflow": sw_overflow,
@@ -1640,6 +1938,7 @@ class FusedCudaEngine:
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
+        proposal_bound_rate_s: float | None = None,
         precomputed_key_tapes: (
             dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
         ) = None,
@@ -1671,6 +1970,7 @@ class FusedCudaEngine:
             seed_x=seed_x,
             seed_delta=seed_delta,
             tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
             precomputed_key_tapes=precomputed_key_tapes,
             flat_donors=flat_donors,
             extra_levels_per_key=extra_levels_per_key,
@@ -1714,6 +2014,7 @@ def _calibrate_chebyshev_fixed_donor(
     seed_x: np.ndarray | None,
     seed_delta: np.ndarray | None,
     tape_spec: PhiloxTapeSpec | None,
+    proposal_bound_rate_s: float | None,
     precomputed_key_tapes: (
         dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
     ),
@@ -1763,13 +2064,15 @@ def _calibrate_chebyshev_fixed_donor(
             keys=missing_keys,
             signs=[0] * len(missing_keys),
             policies=[PolicyMode.CLOSED_LOOP] * len(missing_keys),
+            world=WorldFieldParams.constant_bath(center_uM),
             seconds=seconds,
-            bath_uM=center_uM,
             seed_x=seed_x,
             seed_delta=seed_delta,
             precomputed_tapes=_assemble_key_tapes(missing_keys, precomputed_key_tapes),
             tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
             record_events=False,
+            record_command_schedules=True,
             kernel_mode=kernel_mode,
             track_extents=False,
             exact_log=exact_log,
@@ -1777,6 +2080,7 @@ def _calibrate_chebyshev_fixed_donor(
             issues_per_node=issues_per_node,
             **extra_run_kwargs,
         )
+        assert res_donors.proposed is not None
         for idx, k in enumerate(missing_keys):
             donor_proposed[k] = res_donors.proposed[idx].copy()
 
@@ -1812,14 +2116,18 @@ def _calibrate_chebyshev_fixed_donor(
         imposed=branch_imposed,
         precomputed_tapes=_assemble_key_tapes(branch_keys, precomputed_key_tapes),
         tape_spec=tape_spec,
+        proposal_bound_rate_s=proposal_bound_rate_s,
         record_events=False,
+        record_command_schedules=True,
         kernel_mode=kernel_mode,
         track_extents=False,
         exact_log=exact_log,
         use_cuda_graph=use_cuda_graph,
         issues_per_node=issues_per_node,
+        _allow_per_cell_bath_override=True,
         **extra_run_kwargs,
     )
+    assert res_branches.proposed is not None
 
     bound = (ir.motor.base_entry / ir.motor.bias) if upper is None else float(upper)
     tables: list[ChebyshevPolicyTable] = []
@@ -1898,7 +2206,8 @@ class MultiGpuFusedEngine:
         keys: Sequence[int] | np.ndarray,
         signs: Sequence[int] | np.ndarray,
         policies: Sequence[int | str | PolicyMode] | np.ndarray,
-        bath_uM: np.ndarray | float = 18.5,
+        world: WorldFieldParams | None = None,
+        bath_uM: np.ndarray | float | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
         chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
@@ -1906,6 +2215,8 @@ class MultiGpuFusedEngine:
         precomputed_tapes: (
             tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None
         ) = None,
+        proposal_bound_rate_s: float | None = None,
+        record_command_schedules: bool | None = None,
         **kwargs,
     ) -> BatchResult:
         """Shard a batch deterministically across ``self.devices`` via ``cudaSetDevice``.
@@ -1931,12 +2242,15 @@ class MultiGpuFusedEngine:
                 keys=keys_arr,
                 signs=signs,
                 policies=policies,
+                world=world,
                 bath_uM=bath_uM,
                 imposed=imposed,
                 levels=levels,
                 chebyshev_tables=chebyshev_tables,
                 table_ids=table_ids,
                 precomputed_tapes=precomputed_tapes,
+                proposal_bound_rate_s=proposal_bound_rate_s,
+                record_command_schedules=record_command_schedules,
                 device_id=self.devices[0],
                 **kwargs,
             )
@@ -1950,27 +2264,23 @@ class MultiGpuFusedEngine:
         )
         if pol_arr.shape != (B,):
             raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
-        if np.ndim(bath_uM) == 0:
-            bath_arr = np.full(B, float(bath_uM), dtype=np.float64)
-        else:
-            bath_arr = np.ascontiguousarray(bath_uM, dtype=np.float64)
-            if bath_arr.shape != (B,):
-                raise ValueError(f"bath_uM shape {bath_arr.shape} != ({B},)")
         if tids_arr is not None and tids_arr.shape != (B,):
             raise ValueError(f"table_ids shape {tids_arr.shape} != ({B},)")
 
-        # Validate global shapes & clocks once up front so failures raise cleanly
+        # Validate global shapes, clocks, world/bath, & proposal bound once up front
         n_issues, n_frames, _, _, _ = validate_clocks(
             kwargs.get("seconds", 25.0),
             kwargs.get("physics", 1),
             kwargs.get("bath", 1),
             kwargs.get("chemistry", 2),
         )
-        _, _, _, imposed_arr, levels_arr, _ = self.primary._validate_inputs(
+        _, bath_arr, _, _, imposed_arr, levels_arr, _, _ = self.primary._validate_inputs(
             B=B,
             n_issues=n_issues,
             n_frames=n_frames,
-            bath_uM=bath_arr,
+            world=world,
+            bath_uM=bath_uM,
+            signs_arr=signs_arr,
             seed_x=kwargs.get("seed_x"),
             seed_delta=kwargs.get("seed_delta"),
             pol_arr=pol_arr,
@@ -1980,6 +2290,8 @@ class MultiGpuFusedEngine:
             table_ids=tids_arr,
             precomputed_tapes=precomputed_tapes,
             tape_spec=kwargs.get("tape_spec"),
+            proposal_bound_rate_s=proposal_bound_rate_s,
+            allow_per_cell_bath_override=bool(kwargs.get("_allow_per_cell_bath_override", False)),
         )
 
         def _worker(dev_id: int, idx: np.ndarray) -> BatchResult:
@@ -1991,12 +2303,15 @@ class MultiGpuFusedEngine:
                 keys=keys_arr[idx],
                 signs=signs_arr[idx],
                 policies=pol_arr[idx],
-                bath_uM=bath_arr[idx],
+                world=world,
+                bath_uM=bath_arr[idx] if bath_uM is not None else None,
                 imposed=imposed_arr[idx] if imposed_arr is not None else None,
                 levels=levels_arr[idx] if levels_arr is not None else None,
                 chebyshev_tables=sub_tables,
                 table_ids=sub_tids,
                 precomputed_tapes=sub_tapes,
+                proposal_bound_rate_s=proposal_bound_rate_s,
+                record_command_schedules=record_command_schedules,
                 device_id=dev_id,
                 **kwargs,
             )
@@ -2023,6 +2338,7 @@ class MultiGpuFusedEngine:
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
+        proposal_bound_rate_s: float | None = None,
         precomputed_key_tapes: (
             dict[int, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] | None
         ) = None,
@@ -2045,6 +2361,7 @@ class MultiGpuFusedEngine:
             seed_x=seed_x,
             seed_delta=seed_delta,
             tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
             precomputed_key_tapes=precomputed_key_tapes,
             flat_donors=flat_donors,
             extra_levels_per_key=extra_levels_per_key,

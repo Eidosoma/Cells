@@ -779,11 +779,11 @@ struct SwimmerBody {
         free_time += dt - arc;
     }
 
-    __device__ __forceinline__ bool switch_shaft(const double *m) {
+    __device__ __forceinline__ bool switch_shaft(const double *m, double proposal_bound) {
         const int shaft = static_cast<int>(m[1]);
         const int token = static_cast<int>(m[2]);
         const int before = cw;
-        if (token > 0 && active[shaft] == 0 && m[3] < hazard / (base_entry / bias)) {
+        if (token > 0 && active[shaft] == 0 && m[3] < hazard / proposal_bound) {
             active[shaft] = token;
             cw++;
             entries++;
@@ -795,9 +795,9 @@ struct SwimmerBody {
         return before != cw;
     }
 
-    __device__ __forceinline__ bool apply_mark(const double *m) {
+    __device__ __forceinline__ bool apply_mark(const double *m, double proposal_bound) {
         const int before = cw;
-        const bool changed = switch_shaft(m);
+        const bool changed = switch_shaft(m, proposal_bound);
         if (before == 0 && cw > 0 && remaining <= 1.0e-12) {
             turns++;
             tangent = perpendicular(h, m[6]);
@@ -807,8 +807,10 @@ struct SwimmerBody {
         return changed;
     }
 
-    __device__ __forceinline__ bool bundle_mark(const double *r, bool start, double &angle_out) {
-        if constexpr (!BUNDLE_ENABLED) return apply_mark(r);
+    __device__ __forceinline__ bool bundle_mark(
+        const double *r, bool start, double &angle_out, double proposal_bound
+    ) {
+        if constexpr (!BUNDLE_ENABLED) return apply_mark(r, proposal_bound);
         const double dt = r[0] - bundle_time;
         bundle_time = r[0];
         double mean = 0.0;
@@ -820,14 +822,14 @@ struct SwimmerBody {
             disruption[k] += (double(is_cw) - disruption[k]) * (-expm1(-dt / tau));
             mean += INV_SHAFTS * disruption[k];
         }
-        if (!start) return apply_mark(r);
+        if (!start) return apply_mark(r, proposal_bound);
         const double d = 0.5 * (mean + disruption[static_cast<int>(r[1])]);
         angle_out = r[5] + angle_gain * d * sin(r[5]);
         double adjusted[7];
         #pragma unroll
         for (int k = 0; k < 7; ++k) adjusted[k] = r[k];
         adjusted[5] = angle_out;
-        return apply_mark(adjusted);
+        return apply_mark(adjusted, proposal_bound);
     }
 };
 
@@ -850,8 +852,12 @@ __device__ __forceinline__ void compute_proposals(XArr x, double* __restrict__ o
 }
 
 // Runtime environmental field parameters (passed in kernel args -> zero recompile per world).
+constexpr int FIELD_MODE_GAUSSIAN_PLUME = 0;
+constexpr int FIELD_MODE_LOGISTIC_SLOPE = 1;
+constexpr int FIELD_MODE_CONSTANT = 2;
+
 struct WorldFieldParams {
-    int is_slope;
+    int field_mode; // 0=gaussian_plume, 1=logistic_slope, 2=constant
     double offset;
     double scale;
     double velocity;
@@ -867,17 +873,18 @@ __device__ __forceinline__ double world_field_uM(
     const WorldFieldParams &w,
     double x0, double hx0, double speed, double exchange_dt, double edge_s, int sign
 ) {
+    if (w.field_mode == FIELD_MODE_CONSTANT) return w.base;
     if (sign == 0) return w.base;
     const double loc = x0 + 0.5 * exchange_dt * hx0 * speed;
     const double dist = w.offset + sign * loc;
-    if (w.is_slope != 0) {
-        return 5.0 + 27.0 / (1.0 + exp(-dist / (64.0 * w.scale)));
-    } else {
-        const double tm = edge_s + 0.5 * exchange_dt;
-        const double width = sqrt(w.sigma * w.sigma + 2.0 * w.diff * tm);
-        const double dq = (dist - (w.c0 + w.velocity * tm)) / width;
-        return w.floor + w.amp * exp(-0.5 * dq * dq) / width;
+    if (w.field_mode == FIELD_MODE_LOGISTIC_SLOPE) {
+        const double span = 2.0 * (w.base - w.floor);
+        return w.floor + span / (1.0 + exp(-dist / (64.0 * w.scale)));
     }
+    const double tm = edge_s + 0.5 * exchange_dt;
+    const double width = sqrt(w.sigma * w.sigma + 2.0 * w.diff * tm);
+    const double dq = (dist - (w.c0 + w.velocity * tm)) / width;
+    return w.floor + w.amp * exp(-0.5 * dq * dq) / width;
 }
 
 // GPU-resident 16-knot piecewise degree-5 barycentric Chebyshev lookup table
