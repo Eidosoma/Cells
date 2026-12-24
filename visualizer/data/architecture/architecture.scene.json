@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-23T00:11:45Z",
+  "generated_at": "2026-12-23T14:25:48Z",
   "revision": "d2118347b",
   "revision_date": "2026-12-22",
   "dirty": false,
@@ -4252,16 +4252,16 @@
      },
      {
       "label": "Peroxisome",
-      "value": "an encyclopedia's general range, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
+      "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
       "sources": [
        "wikipedia-peroxisome"
       ]
      },
      {
       "label": "Endoplasmic reticulum",
-      "value": "a review's general figure, not a measurement in one cell type: the reticulum's membrane “is formed into sheets and tubules of roughly 80–100 nm diameter”, and “The sheets are flat, with a bilayer separation of 30–50 nm”, the distance between a sheet's two membranes; the review names no species or cell type there",
+      "value": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy, which leaves out the membrane on each side of it. Ours, not the paper's: with a membrane taken as 5 nm thick on each side, which is this viewer's assumption, a sheet is about 60 nm through",
       "sources": [
-       "perkins2021"
+       "shen2019"
       ]
      },
      {
@@ -4273,16 +4273,9 @@
      },
      {
       "label": "Lipid droplet",
-      "value": "an encyclopedia's general range, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
+      "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
       "sources": [
        "wikipedia-lipid-droplet"
-      ]
-     },
-     {
-      "label": "Autophagosome",
-      "value": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
-      "sources": [
-       "wikipedia-autophagosome"
       ]
      }
     ],
@@ -4357,12 +4350,12 @@
      "class": "permissive",
      "accessed": "2026-11-20"
     },
-    "perkins2021": {
-     "text": "Perkins and Allan (2021) Intertwined and Finely Balanced: Endoplasmic Reticulum Morphology, Dynamics, Function, and Diseases. Cells 10(9):2341. Section 2, “Morphology”: a review's general statement, which names no species or cell type there. Read as Europe PMC full text PMC8472773.",
-     "doi": "10.3390/cells10092341",
-     "licence": "CC BY, as the article states (“distributed under the terms and conditions of the Creative Commons Attribution (CC BY) license”)",
+    "shen2019": {
+     "text": "Shen and others (2019) Calumenin-1 Interacts with Climp63 to Cooperatively Determine the Luminal Width and Distribution of Endoplasmic Reticulum Sheets. iScience 22:70–80. Its Results, on Figs. 1C and 1D. Read as Europe PMC full text PMC6931119.",
+     "doi": "10.1016/j.isci.2019.10.067",
+     "licence": "CC BY 4.0, as the article states",
      "class": "permissive",
-     "accessed": "2026-11-20"
+     "accessed": "2026-12-23"
     },
     "martinezalonso2013": {
      "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
@@ -4374,13 +4367,6 @@
     "wikipedia-lipid-droplet": {
      "text": "Wikipedia, the article “Lipid droplet”, its first section: an encyclopedia's general range, which cites Fujimoto and Parton, Cold Spring Harbor Perspectives in Biology 3(3):a004838, 2011. Read on en.wikipedia.org (the page as last edited on 27 September 2026).",
      "url": "https://en.wikipedia.org/wiki/Lipid_droplet",
-     "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
-     "class": "permissive",
-     "accessed": "2026-11-20"
-    },
-    "wikipedia-autophagosome": {
-     "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
-     "url": "https://en.wikipedia.org/wiki/Autophagosome",
      "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
      "class": "permissive",
      "accessed": "2026-11-20"
@@ -4523,16 +4509,16 @@
       },
       {
        "label": "Peroxisome",
-       "value": "an encyclopedia's general range, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
+       "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “Peroxisomes are small (0.1–1 μm diameter) organelles”",
        "sources": [
         "wikipedia-peroxisome"
        ]
       },
       {
        "label": "Endoplasmic reticulum",
-       "value": "a review's general figure, not a measurement in one cell type: the reticulum's membrane “is formed into sheets and tubules of roughly 80–100 nm diameter”, and “The sheets are flat, with a bilayer separation of 30–50 nm”, the distance between a sheet's two membranes; the review names no species or cell type there",
+       "value": "in U2OS cells, a human bone cancer's cell line, the paper's wild-type control, the space inside the reticulum's sheets is about 50 nm wide, by electron microscopy, which leaves out the membrane on each side of it. Ours, not the paper's: with a membrane taken as 5 nm thick on each side, which is this viewer's assumption, a sheet is about 60 nm through",
        "sources": [
-        "perkins2021"
+        "shen2019"
        ]
       },
       {
@@ -4544,16 +4530,9 @@
       },
       {
        "label": "Lipid droplet",
-       "value": "an encyclopedia's general range, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
+       "value": "an encyclopedia's general range for cells of no named species, not a measurement in one cell type: “the diameter of lipid droplets ranges from 0.1–5 μm in non-adipocyte cells, but increases to over 100 μm in white adipocytes”",
        "sources": [
         "wikipedia-lipid-droplet"
-       ]
-      },
-      {
-       "label": "Autophagosome",
-       "value": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
-       "sources": [
-        "wikipedia-autophagosome"
        ]
       }
      ],
@@ -4746,16 +4725,37 @@
      },
      {
       "label": "Golgi apparatus",
-      "value": "a review's general figure for mammalian cells, not a measurement in one cell type: “In mammalian cells, this organelle consists of a pile of flat, disk-like membranes, the cisternae”; “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”, and the cisternae of a stack are “usually numbering between 3 and 11”",
+      "value": "in the insulin-making beta cells of healthy mice (C57BLKS/J db/+, the paper's comparison for its diabetic ones), by electron microscopy: “thin Golgi cisternae that were organized into long stacks”, “with cisternal lengths greater than 1 μm” and “averaging 6 cisternae per stack”. That is a limit and not a mean the paper gives",
       "sources": [
-       "martinezalonso2013"
+       "boyer2023"
       ]
      },
      {
       "label": "Autophagosome",
-      "value": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
+      "value": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more. Its authors say of their long diameters that “these values may be smaller than those usually observed by EM”, electron microscopy without the light microscope's help that let them find small ones",
       "sources": [
-       "wikipedia-autophagosome"
+       "takahashi2022"
+      ]
+     },
+     {
+      "label": "Mitochondrion",
+      "value": "heart muscle of C57BL/6 mice fed a standard diet, the paper's control group, beside the diabetic mice it studies: broken open while frozen and seen by scanning electron microscopy, its mitochondria were 1.02 ± 0.31 µm long and 0.61 ± 0.19 µm wide (the paper gives them in nanometres). By serial sections put together in three dimensions the same paper gives a greater length, 1.68 ± 0.97 µm",
+      "sources": [
+       "wang2025"
+      ]
+     },
+     {
+      "label": "Centriole",
+      "value": "in the spermatocytes of C57BL/6J mice, the cells that become sperm, by light microscopy of cells swollen to several times their size (expansion microscopy): the older centriole of a pair is on average 444 nm (0.444 µm) long and 194 nm (0.194 µm) wide",
+      "sources": [
+       "takeda2025"
+      ]
+     },
+     {
+      "label": "Clathrin-coated vesicle",
+      "value": "vesicles taken out of a mouse's brain in their clathrin coats, by electron cryomicroscopy of 6114 of them no wider than 80 nm: at the median 75 nm (0.075 µm) by 73.5 nm across, the coat 15 nm thick and the vesicle inside it 40 by 35 nm",
+      "sources": [
+       "farsi2018"
       ]
      }
     ],
@@ -4769,7 +4769,10 @@
       "mitochondria"
      ],
      "shelf": [
-      "autophagosome"
+      "autophagosome",
+      "lysosome",
+      "centriole",
+      "clathrin-coated-vesicle"
      ]
     },
     "capabilities": {}
@@ -4796,19 +4799,40 @@
      "class": "permissive",
      "accessed": "2026-11-20"
     },
-    "martinezalonso2013": {
-     "text": "Martínez-Alonso, Tomás and Martínez-Menárguez (2013) Morpho-Functional Architecture of the Golgi Complex of Neuroendocrine Cells. Frontiers in Endocrinology 4:41. Section “Morphology of the Golgi Ribbon”, on mammalian cells; it cites Weidman and others for the cisternae's diameter and Rambourg and Clermont for their number. Read as Europe PMC full text PMC3610015.",
-     "doi": "10.3389/fendo.2013.00041",
-     "licence": "CC BY, as the article states (“distributed under the terms of the Creative Commons Attribution License”)",
+    "wang2025": {
+     "text": "Wang and others (2025) Mitochondrial ultrastructural pathology in diabetic cardiomyopathy: integrated analysis via scanning electron microscopy and 3D visualization imaging. Cardiovascular Diabetology 24:331. Section “Freeze-fracture SEM observations of mitochondria” and Fig. 6C. Read as Europe PMC full text PMC12345013.",
+     "doi": "10.1186/s12933-025-02884-5",
+     "licence": "CC BY 4.0, as the article states",
      "class": "permissive",
-     "accessed": "2026-11-20"
+     "accessed": "2026-12-23"
     },
-    "wikipedia-autophagosome": {
-     "text": "Wikipedia, the article “Autophagosome”, its first section: an encyclopedia's general range; the sentence that gives it carries no note of its own, and its paragraph cites Mizushima, Ohsumi and Yoshimori, Cell Structure and Function 27(6):421–429, 2002. Read on en.wikipedia.org (the page as last edited on 4 October 2026).",
-     "url": "https://en.wikipedia.org/wiki/Autophagosome",
-     "licence": "CC BY-SA 4.0, share-alike, as the page's footer states (“Text is available under the Creative Commons Attribution-ShareAlike 4.0 License”)",
+    "takahashi2022": {
+     "text": "Takahashi, Saito, Koyama-Honda and Mizushima (2022) Quantitative 3D correlative light and electron microscopy of organelle association during autophagy. Cell Structure and Function 47(2):89–99. Its Results, on Fig. 2B. Read as Europe PMC full text PMC10511054.",
+     "doi": "10.1247/csf.22071",
+     "licence": "CC BY 4.0, as the article states",
      "class": "permissive",
-     "accessed": "2026-11-20"
+     "accessed": "2026-12-23"
+    },
+    "boyer2023": {
+     "text": "Boyer and others (2023) Synchronized proinsulin trafficking reveals delayed Golgi export accompanies β-cell secretory dysfunction in rodent models of hyperglycemia. Scientific Reports 13:5218. Its Results, on Fig. 7A to C. Read as Europe PMC full text PMC10063606.",
+     "doi": "10.1038/s41598-023-32322-z",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "takeda2025": {
+     "text": "Takeda and others (2025) Centrin-POC5 inner scaffold provides distal centriole integrity for sperm flagellar assembly. Science Advances 11(49):eaea4045. Its Results, on Fig. 2B and C. Read as Europe PMC full text PMC12674131.",
+     "doi": "10.1126/sciadv.aea4045",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "farsi2018": {
+     "text": "Farsi and others (2018) Clathrin coat controls synaptic vesicle acidification by blocking vacuolar ATPase activity. eLife 7:e32569. Its Results, on Figure 1D. Read as Europe PMC full text PMC5935483.",
+     "doi": "10.7554/eLife.32569",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     }
    },
    "cell_types": [
@@ -4889,7 +4913,10 @@
        "mitochondria"
       ],
       "shelf": [
-       "autophagosome"
+       "autophagosome",
+       "lysosome",
+       "centriole",
+       "clathrin-coated-vesicle"
       ]
      },
      "capabilities": {},
@@ -4924,16 +4951,37 @@
       },
       {
        "label": "Golgi apparatus",
-       "value": "a review's general figure for mammalian cells, not a measurement in one cell type: “In mammalian cells, this organelle consists of a pile of flat, disk-like membranes, the cisternae”; “The diameter of the cisternae is also cell type-dependent, and is usually 0.5–1 μm”, and the cisternae of a stack are “usually numbering between 3 and 11”",
+       "value": "in the insulin-making beta cells of healthy mice (C57BLKS/J db/+, the paper's comparison for its diabetic ones), by electron microscopy: “thin Golgi cisternae that were organized into long stacks”, “with cisternal lengths greater than 1 μm” and “averaging 6 cisternae per stack”. That is a limit and not a mean the paper gives",
        "sources": [
-        "martinezalonso2013"
+        "boyer2023"
        ]
       },
       {
        "label": "Autophagosome",
-       "value": "an encyclopedia's general range for mammalian cells, not a measurement in one cell type: “An autophagosome is a spherical structure with double layer membranes.” “Yeast autophagosomes are about 500-900 nm, while mammalian autophagosomes are larger (500-1500 nm).” The mammalian range is 0.5–1.5 µm; the sentence carries no reference of its own",
+       "value": "in fibroblasts of mouse embryos starved for 30 minutes, each followed through serial sections by electron microscopy, 79 autophagosomes had long diameters of 221 to 1668 nm, with a median of 389 nm (0.389 µm), and short ones of 189 to 613 nm, with a median of 279 nm (0.279 µm); most were round, and about 30% were longer than wide by half or more. Its authors say of their long diameters that “these values may be smaller than those usually observed by EM”, electron microscopy without the light microscope's help that let them find small ones",
        "sources": [
-        "wikipedia-autophagosome"
+        "takahashi2022"
+       ]
+      },
+      {
+       "label": "Mitochondrion",
+       "value": "heart muscle of C57BL/6 mice fed a standard diet, the paper's control group, beside the diabetic mice it studies: broken open while frozen and seen by scanning electron microscopy, its mitochondria were 1.02 ± 0.31 µm long and 0.61 ± 0.19 µm wide (the paper gives them in nanometres). By serial sections put together in three dimensions the same paper gives a greater length, 1.68 ± 0.97 µm",
+       "sources": [
+        "wang2025"
+       ]
+      },
+      {
+       "label": "Centriole",
+       "value": "in the spermatocytes of C57BL/6J mice, the cells that become sperm, by light microscopy of cells swollen to several times their size (expansion microscopy): the older centriole of a pair is on average 444 nm (0.444 µm) long and 194 nm (0.194 µm) wide",
+       "sources": [
+        "takeda2025"
+       ]
+      },
+      {
+       "label": "Clathrin-coated vesicle",
+       "value": "vesicles taken out of a mouse's brain in their clathrin coats, by electron cryomicroscopy of 6114 of them no wider than 80 nm: at the median 75 nm (0.075 µm) by 73.5 nm across, the coat 15 nm thick and the vesicle inside it 40 by 35 nm",
+       "sources": [
+        "farsi2018"
        ]
       }
      ],
@@ -5955,6 +6003,43 @@
       "sources": [
        "uniprot"
       ]
+     },
+     {
+      "label": "Nucleus",
+      "value": "in the fly's embryo as its fourteenth nuclear cycle begins, one paper gives “the nuclear diameter (4∼8 µm at early cycle 14)”. In the larva, cells whose chromosomes are copied many times over without dividing have larger ones: 11.1 µm across on average in the proventriculus of its gut and 26.8 µm in its salivary glands, by another paper",
+      "sources": [
+       "he2013",
+       "bondarenko2020"
+      ]
+     },
+     {
+      "label": "Endoplasmic reticulum",
+      "value": "in the axons of peripheral nerves of the fly's third-instar larva, by electron microscopy of serial sections: “Tubule outer diameter averaged around 40 nm”, of the network of tubules in every axon the paper could see",
+      "sources": [
+       "yalcin2017"
+      ]
+     },
+     {
+      "label": "Golgi apparatus",
+      "value": "in the photoreceptors of the fly's eye, by electron microscopy of serial sections: “Typical wild-type Golgi stacks in fly photoreceptors are less than 1 μm in length or depth”. That is a limit and not a measured mean; each stack stands apart from the others, dozens in a cell",
+      "sources": [
+       "tago2024"
+      ]
+     },
+     {
+      "label": "Mitochondrion",
+      "value": "in the fly's spermatocytes, the cells that become sperm: in wild-type testes, by electron microscopy, they “had a width of 304 ± 46 nm” (0.304 µm) in one paper; in another's young normal spermatocytes they “formed an elongated structure extending to 1 μm or longer”. The two papers measured one of the two each",
+      "sources": [
+       "li2023",
+       "matsuo2025"
+      ]
+     },
+     {
+      "label": "Centriole",
+      "value": "in S2 cells, a line of the fly's cells grown in a dish, by light microscopy of cells swollen to four times their size (expansion microscopy): the older centriole of a pair “averaged 249 nm in length” (0.249 µm). The paper gives a fly's centrioles as about 200 nm (0.2 µm) long and wide, and no width of its own for the older one",
+      "sources": [
+       "burns2026"
+      ]
      }
     ],
     "parts": {
@@ -5965,6 +6050,9 @@
       "er",
       "golgi",
       "mitochondria"
+     ],
+     "shelf": [
+      "centriole"
      ]
     },
     "capabilities": {}
@@ -5976,6 +6064,55 @@
      "licence": "CC BY 4.0",
      "class": "permissive",
      "accessed": "2026-11-15"
+    },
+    "he2013": {
+     "text": "He and Ma (2013) A spatial point pattern analysis in Drosophila blastoderm embryos evaluating the potential inheritance of transcriptional states. PLoS ONE 8(4):e60876. Its Results, on Figure 3. Read as Europe PMC full text PMC3621909.",
+     "doi": "10.1371/journal.pone.0060876",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "bondarenko2020": {
+     "text": "Bondarenko and Sharakhov (2020) Reorganization of the nuclear architecture in the Drosophila melanogaster Lamin B mutant lacking the CaaX box. Nucleus 11(1):283–298. Its Discussion and Table S2 as the Discussion gives it. Read as Europe PMC full text PMC7529411.",
+     "doi": "10.1080/19491034.2020.1819704",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "yalcin2017": {
+     "text": "Yalçın and others (2017) Modeling of axonal endoplasmic reticulum network by spastic paraplegia proteins. eLife 6:e23882. Its Results, on Figure 7B and C. Read as Europe PMC full text PMC5576921.",
+     "doi": "10.7554/eLife.23882",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "li2023": {
+     "text": "Li and others (2023) Milton assembles large mitochondrial clusters, mitoballs, to sustain spermatogenesis. Proceedings of the National Academy of Sciences 120(34):e2306073120. Its Results, on Fig. 4K and Fig. S4K. Read as Europe PMC full text PMC10450580.",
+     "doi": "10.1073/pnas.2306073120",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "tago2024": {
+     "text": "Tago and others (2024) Golgi clustering by the deficiency of COPI-SNARE in Drosophila photoreceptors. Frontiers in Cell and Developmental Biology 12:1442198. Its Introduction, and its Results, on Figure 4. Read as Europe PMC full text PMC11408282.",
+     "doi": "10.3389/fcell.2024.1442198",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "matsuo2025": {
+     "text": "Matsuo, Yamanaka and Inoue (2025) Marf- and Opa1-Dependent Formation of Mitochondrial Network Structure Is Required for Cell Growth and Subsequent Meiosis in Drosophila Males. International Journal of Molecular Sciences 26(20):9991. Its Results, on Figure 4. Read as Europe PMC full text PMC12562674.",
+     "doi": "10.3390/ijms26209991",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "burns2026": {
+     "text": "Burns and others (2026) Visualizing Drosophila centrioles by expansion microscopy. Journal of Cell Science 139(1):jcs264338. Its Results, on Fig. 2A. Read as Europe PMC full text PMC12863302.",
+     "doi": "10.1242/jcs.264338",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     }
    },
    "cell_types": [
@@ -6054,6 +6191,9 @@
        "er",
        "golgi",
        "mitochondria"
+      ],
+      "shelf": [
+       "centriole"
       ]
      },
      "capabilities": {},
@@ -6070,6 +6210,43 @@
        "value": "of the 49 units of the law inventory, 38 have proteins of the same family in the fly and 3 are built from another family; 2 were not found",
        "sources": [
         "uniprot"
+       ]
+      },
+      {
+       "label": "Nucleus",
+       "value": "in the fly's embryo as its fourteenth nuclear cycle begins, one paper gives “the nuclear diameter (4∼8 µm at early cycle 14)”. In the larva, cells whose chromosomes are copied many times over without dividing have larger ones: 11.1 µm across on average in the proventriculus of its gut and 26.8 µm in its salivary glands, by another paper",
+       "sources": [
+        "he2013",
+        "bondarenko2020"
+       ]
+      },
+      {
+       "label": "Endoplasmic reticulum",
+       "value": "in the axons of peripheral nerves of the fly's third-instar larva, by electron microscopy of serial sections: “Tubule outer diameter averaged around 40 nm”, of the network of tubules in every axon the paper could see",
+       "sources": [
+        "yalcin2017"
+       ]
+      },
+      {
+       "label": "Golgi apparatus",
+       "value": "in the photoreceptors of the fly's eye, by electron microscopy of serial sections: “Typical wild-type Golgi stacks in fly photoreceptors are less than 1 μm in length or depth”. That is a limit and not a measured mean; each stack stands apart from the others, dozens in a cell",
+       "sources": [
+        "tago2024"
+       ]
+      },
+      {
+       "label": "Mitochondrion",
+       "value": "in the fly's spermatocytes, the cells that become sperm: in wild-type testes, by electron microscopy, they “had a width of 304 ± 46 nm” (0.304 µm) in one paper; in another's young normal spermatocytes they “formed an elongated structure extending to 1 μm or longer”. The two papers measured one of the two each",
+       "sources": [
+        "li2023",
+        "matsuo2025"
+       ]
+      },
+      {
+       "label": "Centriole",
+       "value": "in S2 cells, a line of the fly's cells grown in a dish, by light microscopy of cells swollen to four times their size (expansion microscopy): the older centriole of a pair “averaged 249 nm in length” (0.249 µm). The paper gives a fly's centrioles as about 200 nm (0.2 µm) long and wide, and no width of its own for the older one",
+       "sources": [
+        "burns2026"
        ]
       }
      ],
@@ -6342,7 +6519,10 @@
       "sources": [
        "breuer2019"
       ]
-     }
+     },
+     "shelf": [
+      "membrane"
+     ]
     },
     "capabilities": {
      "cap.membrane": {
@@ -6645,7 +6825,10 @@
        "sources": [
         "breuer2019"
        ]
-      }
+      },
+      "shelf": [
+       "membrane"
+      ]
      },
      "capabilities": {
       "cap.membrane": {
@@ -7068,6 +7251,20 @@
        "genbank",
        "uniprot"
       ]
+     },
+     {
+      "label": "Cell membrane's thickness",
+      "value": "5 nm, of the two layers of lipid, in cells of the wild type frozen in ice and seen by electron cryotomography, at the attachment organelle",
+      "sources": [
+       "kawamoto2016"
+      ]
+     },
+     {
+      "label": "Chromosome's reach",
+      "value": "it takes up most of the room in the cell, and there is no defined nucleoid in the middle: so one paper says, which also stained the DNA of fixed cells of strain M129 and measured it",
+      "sources": [
+       "trussart2017"
+      ]
      }
     ],
     "parts": {
@@ -7174,7 +7371,10 @@
        "pdb5mdz"
       ],
       "note": "No entry of the Protein Data Bank for its own ribosome is named in the papers its file rests on: it is drawn at E. coli's measure."
-     }
+     },
+     "shelf": [
+      "membrane"
+     ]
     },
     "capabilities": {
      "cap.membrane": {
@@ -7404,6 +7604,20 @@
      "licence": "CC0 1.0: \"Data files contained in the PDB archive are available under the CC0 1.0 Universal (CC0 1.0) Public Domain Dedication.\" (the wwPDB's usage policies)",
      "class": "permissive",
      "accessed": "2026-11-17"
+    },
+    "trussart2017": {
+     "text": "Trussart and others (2017) Defined chromosome structure in the genome-reduced bacterium Mycoplasma pneumoniae. Nature Communications 8:14665. Its Results, on Fig. 2. Read as Europe PMC full text PMC5344976.",
+     "doi": "10.1038/ncomms14665",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "kawamoto2016": {
+     "text": "Kawamoto and others (2016) Periodicity in Attachment Organelle Revealed by Electron Cryotomography Suggests Conformational Changes in Gliding Mechanism of Mycoplasma pneumoniae. mBio 7(2):e00243-16. Its Results, on Fig. 2A. Read as Europe PMC full text PMC4959525.",
+     "doi": "10.1128/mBio.00243-16",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     }
    },
    "cell_types": [
@@ -7547,7 +7761,10 @@
         "pdb5mdz"
        ],
        "note": "No entry of the Protein Data Bank for its own ribosome is named in the papers its file rests on: it is drawn at E. coli's measure."
-      }
+      },
+      "shelf": [
+       "membrane"
+      ]
      },
      "capabilities": {
       "cap.membrane": {
@@ -7805,6 +8022,20 @@
         "genbank",
         "uniprot"
        ]
+      },
+      {
+       "label": "Cell membrane's thickness",
+       "value": "5 nm, of the two layers of lipid, in cells of the wild type frozen in ice and seen by electron cryotomography, at the attachment organelle",
+       "sources": [
+        "kawamoto2016"
+       ]
+      },
+      {
+       "label": "Chromosome's reach",
+       "value": "it takes up most of the room in the cell, and there is no defined nucleoid in the middle: so one paper says, which also stained the DNA of fixed cells of strain M129 and measured it",
+       "sources": [
+        "trussart2017"
+       ]
       }
      ],
      "loop": null
@@ -8003,6 +8234,13 @@
       "sources": [
        "genbank",
        "uniprot"
+      ]
+     },
+     {
+      "label": "Nucleoid's size",
+      "value": "in cells of strain SM6 growing very slowly at 30 °C (a doubling time of 147 minutes), from where single molecules of the DNA's packing protein HU were seen: a rod with round ends, 1.7 µm long from tip to tip and of 0.18 µm radius, and so 0.36 µm across, fitted to the average of cells 2.3 to 2.5 µm long; after two days without growth, 1.2 µm long and of 0.21 µm radius. The paper names the strain and not which E. coli it was made from",
+      "sources": [
+       "zhu2020"
       ]
      }
     ],
@@ -8237,7 +8475,12 @@
        "pdb7k00",
        "pdb5mdz"
       ]
-     }
+     },
+     "shelf": [
+      "nucleoid",
+      "flagella",
+      "envelope"
+     ]
     },
     "capabilities": {
      "cap.membrane": {
@@ -8438,6 +8681,13 @@
      "licence": "CC0 1.0: \"Data files contained in the PDB archive are available under the CC0 1.0 Universal (CC0 1.0) Public Domain Dedication.\" (the wwPDB's usage policies)",
      "class": "permissive",
      "accessed": "2026-11-17"
+    },
+    "zhu2020": {
+     "text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.",
+     "doi": "10.1128/mBio.00143-20",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     }
    },
    "cell_types": [
@@ -8703,7 +8953,12 @@
         "pdb7k00",
         "pdb5mdz"
        ]
-      }
+      },
+      "shelf": [
+       "nucleoid",
+       "flagella",
+       "envelope"
+      ]
      },
      "capabilities": {
       "cap.membrane": {
@@ -8947,6 +9202,13 @@
         "genbank",
         "uniprot"
        ]
+      },
+      {
+       "label": "Nucleoid's size",
+       "value": "in cells of strain SM6 growing very slowly at 30 °C (a doubling time of 147 minutes), from where single molecules of the DNA's packing protein HU were seen: a rod with round ends, 1.7 µm long from tip to tip and of 0.18 µm radius, and so 0.36 µm across, fitted to the average of cells 2.3 to 2.5 µm long; after two days without growth, 1.2 µm long and of 0.21 µm radius. The paper names the strain and not which E. coli it was made from",
+       "sources": [
+        "zhu2020"
+       ]
       }
      ],
      "loop": null
@@ -9156,6 +9418,42 @@
       "sources": [
        "uniprot"
       ]
+     },
+     {
+      "label": "Nucleus",
+      "value": "the round nuclei of a young leaf's guard cells, the pairs of cells round each of its pores, taken out of the leaf and spread on a slide: “a round nuclear phenotype with a diameter of 4.84 µm”. The nuclei of the leaf's other cells are two to three times larger, by the same paper",
+      "sources": [
+       "pavlova2022"
+      ]
+     },
+     {
+      "label": "Golgi apparatus",
+      "value": "in the plant's wild-type pollen, by electron microscopy of thin sections: its cisternae are about 638 nm (0.638 µm) long at the longest and 293 nm at the shortest, and the whole stack is about 195 nm (0.195 µm) through. In the mutants the paper studies the number of cisternae, 5 or 6, “was not significantly different from that of wild-type”",
+      "sources": [
+       "tan2016"
+      ]
+     },
+     {
+      "label": "Mitochondrion",
+      "value": "in the skin cells of seed leaves two weeks old, by light microscopy: “an average volume of 0.25 µm3”, about nine in ten of them round. Ours, not the paper's: a sphere of that volume is 0.78 µm across",
+      "sources": [
+       "hou2026"
+      ]
+     },
+     {
+      "label": "Guard cell's vacuole",
+      "value": "in the guard cells of the leaf's open pores the vacuole is one compartment that fills much of the cell, 303.5 ± 111.6 µm³ on average when light has opened them, by light microscopy in three dimensions. Ours, not the paper's: a sphere of that volume is 8.3 µm across. The vacuole of the leaf's green inner cells is far larger, and no paper read gives a size of it",
+      "sources": [
+       "mirasole2023"
+      ]
+     },
+     {
+      "label": "Seed's oil body",
+      "value": "in the seeds of wild-type plants, where a lipid droplet is called an oil body: taken out of the seeds and seen by fluorescence microscopy they were 1400 to 1600 nm (1.4 to 1.6 µm) across, in one paper. A second paper gives 500 to 1500 nm (0.5 to 1.5 µm) as typical of such seeds",
+      "sources": [
+       "qiang2020",
+       "ozeri2026"
+      ]
      }
     ],
     "parts": {
@@ -9169,6 +9467,10 @@
       "mitochondria",
       "chloroplasts",
       "vacuole"
+     ],
+     "shelf": [
+      "lipid-droplet",
+      "peroxisome"
      ],
      "organelle_sizes": {
       "chloroplasts": {
@@ -9212,6 +9514,48 @@
      "licence": "CC BY",
      "class": "permissive",
      "accessed": "2026-11-15"
+    },
+    "pavlova2022": {
+     "text": "Pavlova and others (2022) 2D morphometric analysis of Arabidopsis thaliana nuclei reveals characteristic profiles of different cell types and accessions. Chromosome Research 30(1):5–24. Its Results, on Table 1 and Fig. 3A. Read as Europe PMC full text PMC8942920.",
+     "doi": "10.1007/s10577-021-09673-2",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "tan2016": {
+     "text": "Tan and others (2016) Arabidopsis COG Complex Subunits COG3 and COG8 Modulate Golgi Morphology, Vesicle Trafficking Homeostasis and Are Essential for Pollen Tube Growth. PLoS Genetics 12(7):e1006140. Its Results, on Fig. 6. Read as Europe PMC full text PMC4957783.",
+     "doi": "10.1371/journal.pgen.1006140",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "hou2026": {
+     "text": "Hou and others (2026) MDP25-VDAC3 Complex Orchestrates Actin Remodeling and Mitochondrial Dynamics to Modulate Innate Immunity in Arabidopsis. Advanced Science 13(14):e13442. Its Results, on Figure 2C and Figure S4D, and its section 4.11. Read as Europe PMC full text PMC12970276.",
+     "doi": "10.1002/advs.202513442",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "mirasole2023": {
+     "text": "Mirasole and others (2023) Vacuolar control of stomatal opening revealed by 3D imaging of the guard cells. Scientific Reports 13:7647. Its Results, on Fig. 2 and Table S1. Read as Europe PMC full text PMC10175559.",
+     "doi": "10.1038/s41598-023-34273-x",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "qiang2020": {
+     "text": "Qiang and others (2020) Molecular Pharming of the Recombinant Protein hEGF-hEGF Concatenated with Oleosin Using Transgenic Arabidopsis. Genes 11(9):959. Its section 3.3, on Figure 3. Read as Europe PMC full text PMC7564230.",
+     "doi": "10.3390/genes11090959",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
+    },
+    "ozeri2026": {
+     "text": "Ozeri and others (2026) Subcellular localization of C-term-oleosin fused to β-casein reveals unexpected cytoplasmic accumulation in vacuole-targeted arabidopsis seeds. Frontiers in Plant Science 17:1872014. Its text on the wild type's oil bodies. Read as Europe PMC full text PMC13364845.",
+     "doi": "10.3389/fpls.2026.1872014",
+     "licence": "CC BY 4.0, as the article states",
+     "class": "permissive",
+     "accessed": "2026-12-23"
     }
    },
    "cell_types": [
@@ -9296,6 +9640,10 @@
        "chloroplasts",
        "vacuole"
       ],
+      "shelf": [
+       "lipid-droplet",
+       "peroxisome"
+      ],
       "organelle_sizes": {
        "chloroplasts": {
         "count": 100,
@@ -9378,6 +9726,42 @@
        "value": "of the 49 units of the law inventory, 5 have proteins of the same family in the plant; 38 were not found, the gap junctions and the sodium-potassium pump among them",
        "sources": [
         "uniprot"
+       ]
+      },
+      {
+       "label": "Nucleus",
+       "value": "the round nuclei of a young leaf's guard cells, the pairs of cells round each of its pores, taken out of the leaf and spread on a slide: “a round nuclear phenotype with a diameter of 4.84 µm”. The nuclei of the leaf's other cells are two to three times larger, by the same paper",
+       "sources": [
+        "pavlova2022"
+       ]
+      },
+      {
+       "label": "Golgi apparatus",
+       "value": "in the plant's wild-type pollen, by electron microscopy of thin sections: its cisternae are about 638 nm (0.638 µm) long at the longest and 293 nm at the shortest, and the whole stack is about 195 nm (0.195 µm) through. In the mutants the paper studies the number of cisternae, 5 or 6, “was not significantly different from that of wild-type”",
+       "sources": [
+        "tan2016"
+       ]
+      },
+      {
+       "label": "Mitochondrion",
+       "value": "in the skin cells of seed leaves two weeks old, by light microscopy: “an average volume of 0.25 µm3”, about nine in ten of them round. Ours, not the paper's: a sphere of that volume is 0.78 µm across",
+       "sources": [
+        "hou2026"
+       ]
+      },
+      {
+       "label": "Guard cell's vacuole",
+       "value": "in the guard cells of the leaf's open pores the vacuole is one compartment that fills much of the cell, 303.5 ± 111.6 µm³ on average when light has opened them, by light microscopy in three dimensions. Ours, not the paper's: a sphere of that volume is 8.3 µm across. The vacuole of the leaf's green inner cells is far larger, and no paper read gives a size of it",
+       "sources": [
+        "mirasole2023"
+       ]
+      },
+      {
+       "label": "Seed's oil body",
+       "value": "in the seeds of wild-type plants, where a lipid droplet is called an oil body: taken out of the seeds and seen by fluorescence microscopy they were 1400 to 1600 nm (1.4 to 1.6 µm) across, in one paper. A second paper gives 500 to 1500 nm (0.5 to 1.5 µm) as typical of such seeds",
+       "sources": [
+        "qiang2020",
+        "ozeri2026"
        ]
       }
      ],

@@ -191,6 +191,13 @@
      "genbank",
      "uniprot"
     ]
+   },
+   {
+    "label": "Nucleoid's size",
+    "value": "in cells of strain SM6 growing very slowly at 30 °C (a doubling time of 147 minutes), from where single molecules of the DNA's packing protein HU were seen: a rod with round ends, 1.7 µm long from tip to tip and of 0.18 µm radius, and so 0.36 µm across, fitted to the average of cells 2.3 to 2.5 µm long; after two days without growth, 1.2 µm long and of 0.21 µm radius. The paper names the strain and not which E. coli it was made from",
+    "sources": [
+     "zhu2020"
+    ]
    }
   ],
   "parts": {
@@ -424,7 +431,12 @@
      "pdb7k00",
      "pdb5mdz"
     ]
-   }
+   },
+   "shelf": [
+    "nucleoid",
+    "flagella",
+    "envelope"
+   ]
   },
   "capabilities": {
    "cap.membrane": {
@@ -682,6 +694,13 @@
    "licence": "CC0 1.0: \"Data files contained in the PDB archive are available under the CC0 1.0 Universal (CC0 1.0) Public Domain Dedication.\" (the wwPDB's usage policies)",
    "class": "permissive",
    "accessed": "2026-11-17"
+  },
+  "zhu2020": {
+   "text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.",
+   "doi": "10.1128/mBio.00143-20",
+   "licence": "CC BY 4.0, as the article states",
+   "class": "permissive",
+   "accessed": "2026-12-23"
   }
  }
 }

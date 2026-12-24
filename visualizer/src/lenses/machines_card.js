@@ -40,28 +40,31 @@ const chainItem = (chain) => ({ label: chain.label, detail: chain.organism, link
 /**
  * Whose structure a size is of, where it is not of the machine's own organism, or not of what a unit names: the first words of
  * the size, before any number (decided 22 December 2026). A stand-in (a unit's `stand_in`) says that the structure is not of what
- * the unit names, what stands there and why; a species whose machines may take a relative's size (the catalogue's
- * `borrowed_sizes`) adds that it is an approximation for it. `entries` are the words for the entry or the models. Null for the
- * species' own, and where the species' file says whose it is (`whose`).
+ * the unit names, what stands there and why; else the entry and its organism stand first on every bench, and a species whose
+ * machines may take a relative's size (the catalogue's `borrowed_sizes`) adds that it is an approximation for it. Where the
+ * species' file has words of its own on it (`whose`), they follow the size (sizeWords), so that a number in them comes after
+ * the organism too; so it is where the panel says elsewhere what is in hand of the species' own (`ownSaid`: the vault's).
+ * `entries` are the words for the entry or the models. Null for the species' own.
  */
-export function borrowedWords(catalogue, size, { organism = null, species = null, pick = null, entries = `Protein Data Bank entry ${size?.entry}` } = {}) {
-  if (!size?.of || size.whose) return null;
+export function borrowedWords(catalogue, size, { organism = null, species = null, pick = null, ownSaid = false, entries = `Protein Data Bank entry ${size?.entry}` } = {}) {
+  if (!size?.of) return null;
   const elsewhere = organism && !sameOrganism(organism, size.of);
   const says = elsewhere ? catalogue?.raw?.borrowed_sizes?.species?.[species]?.says : null;
   const stand = size.stand_in;
   if (stand) return [`This is not a structure of ${stand.not}. What stands here is ${stand.stands} (${entries}, a structure of ${size.of}), an approximation for this unit.`, stand.why, says].filter(Boolean).join(" ");
-  return says ? `Drawn from ${entries}, ${size.models?.length > 1 ? "each " : ""}a structure of ${elsewhereWords(organism, size.of, pick)}. ${says}${size.own_not_taken ? ` ${size.own_not_taken}.` : ""}` : null;
+  if (!elsewhere) return null;
+  return [`Drawn from ${entries}, ${size.models?.length > 1 ? "each " : ""}a structure of ${size.whose || ownSaid ? size.of : elsewhereWords(organism, size.of, pick)}.`, says, size.own_not_taken ? `${size.own_not_taken}.` : ""].filter(Boolean).join(" ");
 }
 
 /**
  * What a size says, in words, with what it rests on. `organism` is the organism of the species shown: where the
  * structure measured is of another, the words say so, and that none of the species' own is in hand.
  */
-export function sizeWords(catalogue, size, { organism = null, species = null, pick = null } = {}) {
+export function sizeWords(catalogue, size, { organism = null, species = null, pick = null, ownSaid = false } = {}) {
   if (!size) return null;
   if (size.dimension) return size.text;
   const source = size.sources?.map((key) => citeShort(catalogue.source(key))).join(", ");
-  const borrowed = borrowedWords(catalogue, size, { organism, species, pick, ...(size.shape === "ring" ? { entries: size.models?.length === 1 ? `a model, Protein Data Bank entry ${size.entry}` : `${size.models?.length} models of the Protein Data Bank` } : {}) });
+  const borrowed = borrowedWords(catalogue, size, { organism, species, pick, ownSaid, ...(size.shape === "ring" ? { entries: size.models?.length === 1 ? `a model, Protein Data Bank entry ${size.entry}` : `${size.models?.length} models of the Protein Data Bank` } : {}) });
   if (size.shape === "measured") {
     const by = (list) => list.map((n) => Number(n).toFixed(1)).join(" by ");
     return [
@@ -184,10 +187,11 @@ export function describePart(catalogue, species, owner, partId, { scene = catalo
     plain: size.parts.includes(part) ? `One of the ${item.label}'s ${size.parts.length} measured parts.` : `One of the ${size.chains.length} chains of the entry the ${item.label} is measured from.`,
     facts: [
       ...(deposited ? [["Source organism", part.organism]] : protein ? [["Its protein", `${protein[1] || protein[0]}, ${protein[2]} (UniProt ${protein[0]}), as its dossier reads the entry's entity ${part.entity}`]] : []),
+      // Whose structure it is, before any size (the rule of the machine's own panel, borrowedWords).
+      ["Measured from", `Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organismOf(scene, species), size.of, item.entry?.gathered?.pick)}, by the viewer with tools/measure_particle.py${size.stand_in ? `. It is of ${size.stand_in.stands}, not of ${size.stand_in.not}` : ""}`],
       ["How big", `${by(part.across_nm)} nm, the ellipsoid of the same spread as its atoms${part.farthest_nm ? ` (its farthest atoms ${by(part.farthest_nm)} nm)` : ""}`],
       ["Where", `Its centre at ${part.centre_nm.map((n) => Number(n).toFixed(1)).join(", ")} nm from the machine's, in the measure's frame`],
       ...(partsByChains(size) && size.parts.includes(part) ? [["Drawn as", `Its ${size.chains.filter((chain) => partOfChainIn(size, chain) === part).length} chains' ellipsoids, in its colour; the size above is the part's own ellipsoid, of the same spread as all its atoms`]] : []),
-      ["Measured from", `Protein Data Bank entry ${size.entry}, a structure of ${size.whose ? size.of : elsewhereWords(organismOf(scene, species), size.of, item.entry?.gathered?.pick)}, by the viewer with tools/measure_particle.py${size.stand_in ? `. It is of ${size.stand_in.stands}, not of ${size.stand_in.not}` : ""}`],
     ],
     sections: deposited && part.protein ? [{ title: "Protein record", count: false, items: [chainItem(part)] }] : proteins.length ? [{ title: "Its proteins", items: proteins.map(gatheredItem) }] : [],
     doors: [
@@ -588,7 +592,7 @@ function describeVault(catalogue, species, item, scene, level) {
   const perCell = vault.preprint.statements.find((value) => value.id === "per-cell");
   facts.push(["How many", species === vault.reference_portal?.species && perCell ? `${quoted(perCell)}: a prediction the preprint cites from another work, not a measured count.` : "No count in hand for this species"]);
   const own = vault.structure.own;
-  const sizeLine = sizeWords(catalogue, item.size, { organism: null });
+  const sizeLine = sizeWords(catalogue, item.size, { organism: organismOf(scene, species), species, ownSaid: true });
   facts.push(["How big", [vaultSizes(vault, sizeLine, scene), "None of the three is hidden; they differ in what they measure."].join(" ")]);
   if (shapeFact(item, scene, species)) facts.push(shapeFact(item, scene, species));
   if (!own && item.size) {
@@ -628,29 +632,99 @@ function describeVault(catalogue, species, item, scene, level) {
   };
 }
 
+const middleOf = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
+const shortNumber = (value) => Number(value.toPrecision(3));
+const inUm = (value) => `${shortNumber(value)} µm`;
+/** ", the middle of the range" after a number drawn from a range. */
+/** Of two numbers, that the middle is drawn: of a source's range; or, where the two are no range (two papers' that disagree), what `between` says. */
+const ofRange = (values, between = "") => (values.length > 1 ? `, ${between || "the middle of the range"}` : "");
+/** An envelope's whole thickness, in nanometres: its layers and the gaps between them. */
+const throughLayers = (size) => size.layers.reduce((sum, layer) => sum + middleOf(layer.thick_nm), 0);
+const listed = (words) => (words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words[0]);
+
+/**
+ * How each shape of an organelle's size is said (schema/MACHINE_CATALOGUE.md, "Its size"): `drawn`, the panel's sentence on what
+ * is drawn at the source's number; `short`, a few words beside its name; `bars`, its size and how many of the bench's 100 nm bars
+ * it makes; `note`, its line in the List and the text page.
+ */
+const barsIn = (nm) => `${Number((nm / 100).toPrecision(3)).toLocaleString("en-US")} of the bench's bars`;
+const across = {
+  drawn: (size, what) => `Drawn ${inUm(middleOf(size.across_um))} across${ofRange(size.across_um)}${what}.`,
+  short: (size) => inUm(middleOf(size.across_um)),
+  bars: (size) => `${inUm(middleOf(size.across_um))} across, ${barsIn(middleOf(size.across_um) * 1000)}`,
+  note: (size) => `${middleOf(size.across_um)} µm across`,
+};
+/** The middle of a range as the List says it: no more digits than its source could mean. */
+const rounded = (values) => Number(middleOf(values).toPrecision(4));
+const SIZE_WORDS = {
+  // A coated vesicle's source gives its coat and the vesicle inside too, each drawn at it.
+  sphere: { ...across, drawn: (size, what) => (size.coat_nm ? `${across.drawn(size, what).slice(0, -1)}, its coat ${shortNumber(middleOf(size.coat_nm))} nm thick${ofRange(size.coat_nm)} and the vesicle inside it ${shortNumber(middleOf(size.inside_nm))} nm across${ofRange(size.inside_nm)}.` : across.drawn(size, what)) },
+  lens: across,
+  stack: {
+    drawn: (size, what) => `Its widest cisterna is drawn ${inUm(middleOf(size.across_um))} across${ofRange(size.across_um)}${what}${size.tall_um ? `; the stack ${inUm(middleOf(size.tall_um))} tall${ofRange(size.tall_um)}` : ""}${size.cisternae ? `; with ${Math.round(middleOf(size.cisternae))} cisternae${ofRange(size.cisternae, size.between?.cisternae)}` : ""}.`,
+    short: (size) => `cisternae ${inUm(middleOf(size.across_um))}`,
+    bars: across.bars,
+    note: (size) => `its cisternae ${rounded(size.across_um)} µm across`,
+  },
+  capsule: {
+    drawn: (size, what) => (size.width_choice ? `Drawn ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}. How wide it is drawn is ${size.width_choice}.`
+      : `Drawn ${inUm(middleOf(size.across_um))} across${ofRange(size.across_um)}${size.across_um.length > 1 ? "," : ""} and ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}.`),
+    short: (size) => (size.width_choice ? `${inUm(middleOf(size.long_um))} long` : `${shortNumber(middleOf(size.across_um))} by ${inUm(middleOf(size.long_um))}`),
+    bars: (size) => (size.width_choice ? `${inUm(middleOf(size.long_um))} long, ${barsIn(middleOf(size.long_um) * 1000)}; its width is the picture's choice` : `${inUm(middleOf(size.across_um))} across and ${inUm(middleOf(size.long_um))} long, ${barsIn(middleOf(size.across_um) * 1000)} across`),
+    note: (size) => (size.width_choice ? `${rounded(size.long_um)} µm long, its width the picture's choice` : `${rounded(size.across_um)} µm across and ${rounded(size.long_um)} µm long`),
+  },
+  sheet: {
+    drawn: (size, what) => `Its sheets are drawn ${shortNumber(middleOf(size.thick_nm))} nm thick${ofRange(size.thick_nm)}${what}.`,
+    short: (size) => `sheets ${shortNumber(middleOf(size.thick_nm))} nm`,
+    bars: (size) => `a sheet ${shortNumber(middleOf(size.thick_nm))} nm thick`,
+    note: (size) => `its sheets ${middleOf(size.thick_nm)} nm thick`,
+  },
+  tubule: {
+    drawn: (size, what) => `Its tubules are drawn ${shortNumber(middleOf(size.thick_nm))} nm across${ofRange(size.thick_nm)}${what}.`,
+    short: (size) => `tubules ${shortNumber(middleOf(size.thick_nm))} nm`,
+    bars: (size) => `tubules ${shortNumber(middleOf(size.thick_nm))} nm across`,
+    note: (size) => `its tubules ${middleOf(size.thick_nm)} nm across`,
+  },
+  helix: {
+    drawn: (size, what) => `Drawn ${shortNumber(middleOf(size.thick_nm))} nm thick${ofRange(size.thick_nm, size.between?.thick_nm)}${size.thick_nm.length > 1 ? "," : ""} and ${inUm(middleOf(size.long_um))} long${ofRange(size.long_um)}${what}${size.pitch_um ? `, as a ${size.hand ? `${size.hand}-handed ` : ""}helix of ${inUm(middleOf(size.radius_um))} radius${ofRange(size.radius_um)} and ${inUm(middleOf(size.pitch_um))} pitch${ofRange(size.pitch_um)}` : ""}.`,
+    short: (size) => `${shortNumber(middleOf(size.thick_nm))} nm by ${inUm(middleOf(size.long_um))}`,
+    bars: (size) => `${shortNumber(middleOf(size.thick_nm))} nm thick and ${inUm(middleOf(size.long_um))} long, ${barsIn(middleOf(size.long_um) * 1000)} long`,
+    note: (size) => `${middleOf(size.thick_nm)} nm thick and ${middleOf(size.long_um)} µm long`,
+  },
+  layers: {
+    drawn: (size, what) => size.layers.length === 1 ? `Drawn ${shortNumber(middleOf(size.layers[0].thick_nm))} nm thick${ofRange(size.layers[0].thick_nm)}${what}.` : `Drawn at those thicknesses, from the inside out${what}: ${listed(size.layers.map((layer) => `${layer.label}, ${shortNumber(middleOf(layer.thick_nm))} nm${ofRange(layer.thick_nm)}${layer.worked ? " (what is left of the space, by the viewer's own sum)" : ""}`))}.`,
+    short: (size) => `${shortNumber(throughLayers(size))} nm thick`,
+    bars: (size) => `${shortNumber(throughLayers(size))} nm thick`,
+    note: (size) => `${shortNumber(throughLayers(size))} nm thick`,
+  },
+};
+
+/**
+ * Whose size it is, in the few words that fit before a number at a stop, where it is not of the species' own cells: "Dictyostelium's",
+ * or "a general figure"; nothing for its own. `brief` gives a genus by its letter, for a phone.
+ */
+export const sizeOwner = (size, brief = false) => (size?.relative ? `${brief ? size.relative.replace(/^([A-Z])[a-z]+ (?=[a-z]+$)/, "$1. ") : size.relative}'s` : size?.general ? "a general figure" : "");
+const owned = (size, brief, mark, words) => [sizeOwner(size, brief), words].filter(Boolean).join(mark);
+/** An organelle's size in a few words, for its name at a stop: whose it is first, where it is another's. */
+export const sizeShort = (size, brief = false) => (size ? owned(size, brief, ", ", SIZE_WORDS[size.shape].short(size)) : "a card");
+/** An organelle's size in its own unit, whose it is first, then how many of the bench's own etched bars (100 nm, whatever the page's bar reads) it makes. */
+export const sizeInBars = (size, brief = false) => (size ? owned(size, brief, ": ", SIZE_WORDS[size.shape].bars(size)) : "a card: no size in hand");
+
 /**
  * What an organelle's size says, in words: the fact of its species' file whole (which names the cell type and species the
- * paper measured), its source, and the width the shelf draws it at. A range is drawn at its middle, and says so.
+ * paper measured), or, where the size is not of the species' own cell, whose it is before anything else; its source, and what
+ * the shelf draws at it. A range is drawn at its middle, and says so.
  */
 export function organelleSizeWords(catalogue, size) {
   if (!size) return null;
   if (size.dimension) return size.text;
   const source = size.sources?.map((key) => citeShort(catalogue.source(key))).join(", ");
-  const middle = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
-  const range = (values) => (values.length > 1 ? ", the middle of the range" : "");
-  const um = (value) => `${Number(value.toPrecision(3))} µm`;
   // What the number is, where the model takes it as another measure (a sheet's bilayer separation drawn as its thickness).
-  const what = size.what ? `: ${size.what}` : "";
-  const drawn = size.shape === "sphere" || size.shape === "lens" ? `Drawn ${um(middle(size.across_um))} across${range(size.across_um)}${what}.`
-    : size.shape === "sheet" ? `Its sheets are drawn ${Number(middle(size.thick_nm).toPrecision(3))} nm thick${range(size.thick_nm)}${what}.`
-    : size.shape === "stack" ? `Its widest cisterna is drawn ${um(middle(size.across_um))} across${range(size.across_um)}${what}.`
-    : size.width_choice ? `Drawn ${um(middle(size.long_um))} long${range(size.long_um)}${what}. How wide it is drawn is ${size.width_choice}.`
-    : size.shape === "capsule" ? `Drawn ${um(middle(size.across_um))} across${range(size.across_um)}${size.across_um.length > 1 ? "," : ""} and ${um(middle(size.long_um))} long${range(size.long_um)}${what}.`
-    : "";
+  const what = size.what ? `: ${size.what}` : "", drawn = SIZE_WORDS[size.shape].drawn(size, size.held ? "" : what);
   // A size held in the project's files (a paper under a non-commercial licence: the owner's ruling of 20 November 2026): the page says
   // the size drawn and its basis in words, never the paper's numbers or name; a permissive source's measure, where there is one, beside it.
-  if (size.held) return [`Drawn about ${um(middle(size.across_um))} across${size.long_um ? ` and ${um(middle(size.long_um))} long` : ""}, ${size.words}, on a published measurement that the project's files cite and this page does not show.`, size.text ? `What a permissive source says: ${size.text} (${source}).` : "", size.why || ""].filter(Boolean).join(" ");
-  return `${size.text.charAt(0).toUpperCase()}${size.text.slice(1)} (${source}). ${drawn}`.trim();
+  if (size.held) return [`${drawn.replace(/^(Drawn|Its [a-z ]+? (?:is|are) drawn) /, "$1 about ").replace(/\.$/, "")}, ${size.words}, on a published measurement that the project's files cite and this page does not show.`, size.what ? `${size.what.charAt(0).toUpperCase()}${size.what.slice(1)}.` : "", size.text ? `What a permissive source says: ${size.text} (${source}).` : "", size.why || ""].filter(Boolean).join(" ");
+  return `${size.text.charAt(0).toUpperCase()}${size.text.slice(1).replace(/\.$/, "")} (${source}). ${drawn}`.trim();
 }
 
 /**
@@ -675,7 +749,9 @@ function describeOrganelle(catalogue, species, item, scene, { drawn = null } = {
     kind: shelfLabel === "Cell structures" ? "cell structure" : "organelle",
     eyebrow: `${shelfLabel} · ${where}`,
     swatch: item.sized ? SWATCH.organelle : SWATCH.card,
-    chips: [{ label: "Illustration", title: item.sized ? "The Cell view's model of it where there is one, else a simple model of its own, at a size this panel gives with its source (a measurement in one cell type, or a general figure): not a structure, and not a run" : "A card on the shelf: no size in hand, so not to scale; not a structure, and not a run" }, { label: item.size?.estimated ? "Estimated dimensions" : item.sized ? "Drawn to scale" : "No size in hand" }],
+    chips: [{ label: "Illustration", title: item.sized ? "The Cell view's model of it where there is one, else a simple model of its own, at a size this panel gives with its source (a measurement in one cell type, a close relative's, or a general figure): not a structure, and not a run" : "A card on the shelf: no size in hand, so not to scale; not a structure, and not a run" }, { label: item.size?.estimated ? "Estimated dimensions" : item.sized ? "Drawn to scale" : "No size in hand" },
+      // Whose size it is, where it is not of this species' own cells: the panel's words on size begin with the same.
+      ...(item.size?.general ? [{ label: "A general figure", title: `The size is a reference's general figure for ${item.size.general}, not a measurement of this species' cells` }] : item.size?.relative ? [{ label: "A relative's size", title: `The size was measured in ${item.size.relative}, not in this species' cells` }] : [])],
     plain: entry.plain || kind.plain,
     note: observed ? null : records.length ? `What Cells models of it: ${records.map((line) => `${line.label}: ${line.detail}`).join("; ")}.` : "No part of the map stands at it, so nothing is said here of what Cells models of it.",
     facts,
@@ -685,7 +761,7 @@ function describeOrganelle(catalogue, species, item, scene, { drawn = null } = {
     ].filter((section) => section.items.length),
     doors: [...doorsOf(item, scene, species), ...lawDoors(records, scene)],
     sources: [...records.flatMap((line) => line.sources || []), item.size?.held ? { path: `visualizer/${item.size.file}`, where: "the measurement this size rests on, cited and held there" } : null, entry.named?.file ? { path: `visualizer/${entry.named.file}`, where: entry.named.where || "cell.parts" } : null, { path: "visualizer/data/catalogue/catalogue.json", where: "generated by visualizer/tools/build_catalogue.py" }].filter(Boolean),
-    keywords: [kind.plain, group?.label].filter(Boolean).join(" "),
+    keywords: [kind.plain, shelfLabel].filter(Boolean).join(" "),
   };
 }
 
@@ -733,6 +809,8 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   // A dossier that looked for its proteins by family names nothing: its line says what was looked for, labelled so.
   const familyNamed = (said) => family && said?.by === FAMILY;
   if (entry.structures) facts.push(["Reference", `PDB ${entry.size.surface.entry} · biological assembly ${entry.size.surface.assembly}`]);
+  // Whose chains they are, before the span measured (as every other bench's panel: borrowedWords).
+  if (entry.structures) facts.push(["Source organisms", [...new Set(entry.size.chains.map((chain) => chain.organism))].join(" · ")]);
   else if (familyNamed(entry.named)) facts.push(["Looked for, by family", lookedFor(gathered, where, reference)]);
   // A filament on a bench read by family (the planarian's): its atlas's families give it candidates, as the bench's other machines have.
   else if (entry.named?.by === FAMILY && entry.named.families) facts.push(["Candidates by family", entry.named.text]);
@@ -762,7 +840,7 @@ export function describe(catalogue, species, id, { scene = catalogue?.scene, lev
   // Where the size is measured from another entry than the dossier's, the structure that holds these parts is the dossier's, not the one drawn.
   const tiers = TIERS.map(([tier, title]) => ({ title: tier === "part" && pick && item.size ? `Its parts, held by the gathering's pick, entry ${pick.entry}` : title, items: (entry.gathered?.proteins || []).filter((row) => row[3] === tier) }));
   const candidates = family ? gathered.proteins : [];
-  if (entry.structures) facts.push(["Source organisms", [...new Set(entry.size.chains.map((chain) => chain.organism))].join(" · ")]);
+  if (entry.structures); // its organisms are said above
   else if (entry.proteins) facts.push(["Its proteins", `${number(entry.proteins.items.length)} in ${where}'s data carry the mark “${entry.proteins.label}: ${entry.proteins.value}”. ${entry.proteins.by || ""}`.trim()]);
   else if (family) facts.push(["Its proteins", `${number(candidates.length)} of ${where}'s proteins are candidates by their family (InterPro) for parts of ${reference}'s machine: candidates, not the machine's parts${gathered.in_atlas ? "; every one is in the Protein atlas" : ""}`]);
   else if (entry.gathered) facts.push(["Its proteins", `${number(tiers[0].items.length + tiers[1].items.length)} parts and ${number(tiers[2].items.length)} named with it alone, by the Gene Ontology and UniProt (its dossier)${entry.gathered.in_atlas && entry.gathered.proteins.length ? "; every one is in the Protein atlas" : ""}`]);
@@ -879,29 +957,35 @@ function elsewhere(catalogue, species, id, scene) {
  * the view draws the bench and the shelf at, and the stops the view's rail travels between.
  */
 export function shelfNote(shelf) {
-  const middle = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
-  const sizes = shelf.map((item) => {
-    const size = item.size;
-    if (!size) return `${item.label}: a card, no size in hand`;
-    if (size.width_choice) return `${item.label}: ${middle(size.long_um)} µm long, its width the picture's choice`;
-    if (size.across_um && size.long_um) return `${item.label}: ${middle(size.across_um)} µm across and ${middle(size.long_um)} µm long`;
-    if (size.shape === "sheet" && size.dimension) return `${size.dimension} · ${middle(size.thick_nm)} nm`;
-    if (size.shape === "stack") return `${item.label}: its cisternae ${middle(size.across_um)} µm across`;
-    if (size.across_um) return `${item.label}: ${middle(size.across_um)} µm across`;
-    return `${item.label}: its sheets ${middle(size.thick_nm)} nm thick`;
+  const sizes = shelf.map(({ label, size }) => {
+    if (!size) return `${label}: a card, no size in hand`;
+    if (size.dimension) return `${size.dimension} · ${middleOf(size.thick_nm)} nm`;
+    // Whose size it is stands before its number, here as in its panel, where it is not of this species' own cells.
+    return `${label}${size.relative ? ` (measured in ${size.relative})` : size.general ? ` (a general figure for ${size.general})` : ""}: ${SIZE_WORDS[size.shape].note(size)}`;
   });
-  // The small ones (SHELF.small.um at their longest, or less) stand on a plank of their own, with a stop of their own.
-  const small = shelf.filter((item) => longestUm(item.size) !== null && longestUm(item.size) <= SHELF.small.um);
-  const plank = small.length ? ` The small ones (${small.map((item) => item.label).join(", ")}) stand on a plank of their own between the bench and the shelf.` : "";
-  return `On a shelf behind the bench, at the bench's one scale (one unit, ten nanometres): ${sizes.join("; ")}. Each panel says whose cell the size is of, or that it is a general figure.${plank} The view's rail travels from the bench's stop (its bar reads about 100 nm)${small.length ? " by the small items' stop" : ""} to the shelf's (some micrometres), through the powers of ten between, each in the same time.`;
+  // The small ones (SHELF.small.um at their longest, or less) stand on a plank of their own, with a stop of their own; where every
+  // one is small there is one plank, the shelf's, close behind the bench.
+  const small = smallOf(shelf), apart = smallApart(shelf);
+  const plank = apart ? ` The small ones (${small.map((item) => item.label).join(", ")}) stand on a plank of their own between the bench and the shelf.` : "";
+  const rail = apart || !small.length ? `The view's rail travels from the bench's stop (its bar reads about 100 nm)${apart ? " by the small items' stop" : ""} to the shelf's (some micrometres), through the powers of ten between, each in the same time.` : "The shelf stands close behind the bench, and the view's rail travels between the two.";
+  return `On a shelf behind the bench, at the bench's one scale (one unit, ten nanometres): ${sizes.join("; ")}. Each panel says whose cell the size is of.${plank} ${rail}`;
 }
 
-/** An organelle's size at its longest, in micrometres, by what its size states (a sheet's thickness says nothing of its length: null). */
-function longestUm(size) {
-  if (!size?.across_um) return null;
-  if (size.shape === "stack") return null; // a cisterna's width: the ribbon of stacks is wider
-  const middle = (values) => (values.length > 1 ? (values[0] + values[values.length - 1]) / 2 : values[0]);
-  return Math.max(middle(size.across_um), size.long_um ? middle(size.long_um) : 0);
+/** The models that are a patch or a few pieces of a larger thing, smaller than SHELF.small.um as they are drawn, whatever their size says. */
+const PATCHES = new Set(["reticulum-sheets", "layered-envelope", "envelope-section"]);
+
+/** Whether an organelle's size is its whole's. Of a stack in a ribbon it is a cisterna's, of a sheet or a tubule the thickness: how large the whole is drawn is the picture's choice. */
+export const isWhole = (size, illustration) => Boolean(size) && !PATCHES.has(illustration) && Boolean(size.long_um || (size.across_um && (size.shape !== "stack" || illustration === "golgi-stack")));
+
+const smallOf = (shelf) => shelf.filter(({ size, entry }) => isShort(size, entry?.illustration));
+/** Whether the small ones stand on a plank of their own: some are small, and not every one. */
+export const smallApart = (shelf) => smallOf(shelf).length > 0 && smallOf(shelf).length < shelf.length;
+
+/** Whether an organelle stands with the small ones, by its size in words: the view asks the shape itself (isSmall), and the two agree. */
+function isShort(size, illustration) {
+  if (PATCHES.has(illustration)) return Boolean(size);
+  if (!isWhole(size, illustration)) return false;
+  return Math.max(...[size.across_um, size.long_um].filter(Boolean).map(middleOf)) <= SHELF.small.um;
 }
 
 /** The list that stands in where 3D cannot be drawn, and the keyboard's way in: each group with its machines. */
@@ -909,9 +993,10 @@ export function sections(catalogue, species) {
   if (!catalogue) return [];
   const where = speciesLabel(catalogue.scene, species), none = catalogue.noneFound(species);
   const shelf = catalogue.organellesOf(species), shelfGroup = catalogue.groups.find((group) => group.stands === "shelf");
+  const { shelf_label: called = shelfGroup?.label || "Organelles", shelf_plain: said } = catalogue.raw.benches?.[species] || {};
   return [
     // The organelles on the shelf, under their own group: no machines, and first, as the shelf stands above the bench.
-    ...(shelf.length ? [{ label: catalogue.raw.benches?.[species]?.shelf_label || shelfGroup?.label || "Organelles", note: shelfNote(shelf), entities: shelf.map((item) => ({ id: item.id, label: item.label, swatch: item.sized ? SWATCH.organelle : SWATCH.card, keywords: [shelfGroup?.label, item.kind?.plain].filter(Boolean).join(" ") })) }] : []),
+    ...(shelf.length ? [{ label: called, note: [said, shelfNote(shelf)].filter(Boolean).join(" "), entities: shelf.map((item) => ({ id: item.id, label: item.label, swatch: item.sized ? SWATCH.organelle : SWATCH.card, keywords: [called, item.kind?.plain].filter(Boolean).join(" ") })) }] : []),
     ...catalogue.groups
       .map((group) => ({
         label: group.label,

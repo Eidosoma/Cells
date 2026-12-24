@@ -4,7 +4,8 @@
 // nothing touched before the first use and the bound from the browser's estimate; the order packages are let go in across
 // visits (the least lately used, whole, never the one in use); several packages used in turn in one page's life held to
 // one bound; a put refused, a Cache Storage that refuses to open, a kept copy with wrong bytes; what is kept summed, and
-// forgotten. Then through the resolver the page's own `pagePackage` (src/ui/viewer.js) returns, read by the reader's own
+// forgotten; two pages of one browser held to one bound by what the store holds, and a page that waits for another's lock.
+// Then through the resolver the page's own `pagePackage` (src/ui/viewer.js) returns, read by the reader's own
 // array store: on a site's public page whose block names the package, its files are fetched from the store, a data file
 // read twice in a visit is fetched once and a second visit fetches none; on the unlisted page and a local page, and for a
 // package the block gives no entry, nothing is kept and Cache Storage is never opened. Last, About: on a site's public page
@@ -12,8 +13,8 @@
 // other page it has no such part and asks Cache Storage nothing.
 //
 // Each row is planted the faults it must find, here in the file: a keep begun as it is made, and a bound that ignores the
-// estimate; the most lately used package let go first, the one in use let go, and a cache with no record kept; a package
-// not stamped when used again, a count for each package, and a package let go not begun again at its next use; a sum through the page's count (which opens and lets go), and a forgetting that goes on keeping; the page's resolver as it
+// estimate; a lock that holds nobody, records read once, a package off the count before it is gone; the most lately used package let go first, the one in use let go, and a cache with no record kept; a package
+// not stamped when used again, a count for each package, and a package let go not begun again at its next use; a sum through the page's count (which lets go), and a forgetting that goes on keeping; the page's resolver as it
 // was before the keep (`stagedOnly` handing on `kind` and `read` alone); a keep given on every page; `keepsHere` without
 // its public check, and without its block check. A fault inside the keep is planted by putting a method of its exported
 // Ledger or Kept in place for the row, and back after.
@@ -31,8 +32,31 @@ import { FILES_ELEMENT, FILES_FORMAT, readFiles } from "../src/core/files.js";
 import { httpResolver } from "../src/spatial/resolver.js";
 import { ArrayStore, sha256 } from "../src/spatial/arrays.js";
 import { readFileSync } from "node:fs";
-import { KEEP_FORMAT, KEEP_MOST, KEEP_PREFIX, Kept, Ledger, PACKAGE_MOST, ROOM_SHARE, forgetKept, keepStorage, keptNow, packageKeep } from "../src/lenses/spatial_keep.js";
+import { KEEP_FORMAT, KEEP_MOST, KEEP_PREFIX, Kept, LOCK, LOCK_WAIT, Ledger, OLD_PREFIX, PACKAGE_MOST, ROOM_SHARE, forgetKept, keepStorage, keptNow, packageKeep } from "../src/lenses/spatial_keep.js";
 import { AboutPart, KEPT_WORDS, aboutOf } from "../src/ui/about.js";
+
+/**
+ * A lock manager of the test's own, as far as the keep asks one (Web Locks): `request(name, { signal }, held)`, each name
+ * one holder at a time, in the order asked; a signal that aborts before the lock is had takes the asking back.
+ */
+function lockManager() {
+  const last = new Map();
+  return {
+    request(name, { signal } = {}, held) {
+      const before = last.get(name) ?? Promise.resolve();
+      let mine;
+      const taken = new Promise((resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+        before.then(() => (signal?.aborted ? reject(signal.reason) : resolve()));
+      });
+      const done = taken.then(() => (mine = Promise.resolve(held({ name, mode: "exclusive" }))));
+      last.set(name, Promise.allSettled([before, done]));
+      return done;
+    },
+  };
+}
+// Node 24 has Web Locks; an older one is given the test's own, as every browser the viewer runs in has them.
+if (typeof globalThis.navigator?.locks?.request !== "function") Object.defineProperty(globalThis, "navigator", { configurable: true, value: { ...(globalThis.navigator ?? {}), locks: lockManager() } });
 
 // The viewer's element, as the page defines it, with a stand-in for the browser's registry (nothing else of a browser).
 const defined = new Map();
@@ -48,8 +72,8 @@ const bytesOf = (n, seed = 1) => Uint8Array.from({ length: n }, (_, k) => (k * 3
 /**
  * A Cache Storage of the test's own over `store` (name -> Map(address -> { bytes, headers })), shared by every visit made
  * on it: each `match` a fresh answer, as the browser's. `refuse` plants a fault: "open" (a private window), "put" (no room),
- * "keys" (a Cache Storage that will not list), "delete" (a cache the browser will not let go). It counts what was asked of
- * it.
+ * "keys" (a Cache Storage that will not list), "delete" (a cache the browser will not let go), or a function of a file's
+ * address as it is put, true where that one is refused. It counts what was asked of it.
  */
 function cacheStorage(store = new Map(), { refuse = null } = {}) {
   const asked = { keys: 0, open: [], put: 0, match: 0 };
@@ -62,7 +86,7 @@ function cacheStorage(store = new Map(), { refuse = null } = {}) {
       },
       async put(address, response) {
         asked.put += 1;
-        if (refuse === "put" && !String(address).endsWith("/record")) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+        if (!String(address).endsWith("/record") && (refuse === "put" || (typeof refuse === "function" && refuse(String(address))))) throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
         entries.set(String(address), { bytes: new Uint8Array(await response.arrayBuffer()), headers: [...response.headers] });
       },
       async delete(address) {
@@ -128,8 +152,10 @@ async function boundFindings() {
   const untouched = cacheStorage(new Map());
   const idle = packageKeep(H1, { caches: untouched });
   expect(idle.name === `${KEEP_PREFIX}${H1}`, `named ${idle.name}`);
+  await new Promise((resolve) => setTimeout(resolve, 5)); // and not a little later either
   expect(JSON.stringify(untouched.asked) === JSON.stringify({ keys: 0, open: [], put: 0, match: 0 }), `a keep made opens nothing: ${JSON.stringify(untouched.asked)}`);
   expect(packageKeep("not a hash", { caches: untouched }) === null && packageKeep(H1, { caches: null }) === null && packageKeep(H1, { caches: {} }) === null, "no keep for a hash that is none, or with no Cache Storage");
+  expect(packageKeep(H1, { caches: untouched, locks: null }) === null && packageKeep(H1, { caches: untouched, locks: {} }) === null, "no keep where the browser has no Web Locks: its bound could not be held");
   // The bound with no estimate: three packages at the cap.
   expect(KEEP_MOST === 3 * PACKAGE_MOST && PACKAGE_MOST === 268435456, "three packages at the cap of 256 MiB");
   const roomy = packageKeep(H1, { caches: cacheStorage(new Map()) });
@@ -206,7 +232,7 @@ async function orderFindings() {
 
 test("the keep across visits: the least lately opened package let go first and whole, then the next, never the one open; a cache with no record let go (planted: the most lately used let go first; the one in use let go; a cache with no record kept)", async () => {
   assert.deepEqual(await orderFindings(), []);
-  const recordless = await planted(Ledger.prototype, "unread", () => async function () {}, orderFindings);
+  const recordless = await planted(Ledger.prototype, "unread", () => async function () { return true; }, orderFindings);
   assert.deepEqual(recordless, ["a cache with no record let go"], "the planted keeping of a cache with no record is found");
   const newest = await planted(Ledger.prototype, "leastLately", () => function (name) {
     let newest = null;
@@ -312,6 +338,183 @@ test("the keep refused: a put the browser refuses, a Cache Storage that will not
   assert.deepEqual([...new Uint8Array(store2.resources.get("data/a.bin").buffer)], [...right]);
 });
 
+/** The bytes of the files (not the records) a store holds under a prefix: what is there, whatever any page says of it. */
+const heldBytes = (store, prefix = KEEP_PREFIX) => [...store].filter(([name]) => name.startsWith(prefix)).reduce((sum, [, entries]) => sum + [...entries].filter(([address]) => address.includes("/sha256/")).reduce((part, [, found]) => part + found.bytes.byteLength, 0), 0);
+/** The bytes the records of a store say. */
+const saidBytes = (store) => [...store].filter(([name]) => name.startsWith(KEEP_PREFIX)).reduce((sum, [, entries]) => sum + (JSON.parse(new TextDecoder().decode(entries.get("https://keep.invalid/record")?.bytes ?? new TextEncoder().encode("{}"))).bytes ?? NaN), 0);
+
+/**
+ * Files asked for together, kept in one turn: a file that does not fit, and a file the browser refuses, each among others that
+ * are kept. What the store holds against what its record says, as each file is put and after. What is not so.
+ */
+async function togetherFindings() {
+  const { found, expect } = findings();
+  for (const [what, quota, sizes, refused, kept] of [
+    ["all fit", 2000, [300, 200, 100], [], 600],
+    ["one does not fit", 2000, [300, 300, 600, 100], [], 600],
+    ["one is refused", 2000, [300, 200, 100], [1], 400],
+    ["all are refused", 2000, [300, 200, 100], [0, 1, 2], 0],
+  ]) {
+    const store = new Map(), locks = lockManager(), turns = [], short = [];
+    const counting = { request: (...asked) => (turns.push(asked[0]), locks.request(...asked)) };
+    const refuse = (address) => {
+      if (saidBytes(store) < heldBytes(store) + sizes[Number(address.at(-1))]) short.push(address);
+      return refused.includes(Number(address.at(-1)));
+    };
+    const keep = packageKeep(H1, { caches: cacheStorage(store, { refuse }), locks: counting, storage: { estimate: async () => ({ quota, usage: 0 }) } });
+    await keep.get("none"); // begun, so that what is counted is the files' own turns
+    turns.length = 0;
+    await Promise.all(sizes.map((size, k) => keep.put(`f${k}`, bytesOf(size, k).buffer)));
+    expect(turns.length === 1, `${what}: ${sizes.length} files asked for together took ${turns.length} turns`);
+    expect(heldBytes(store) === kept, `${what}: ${heldBytes(store)} bytes of files kept, not ${kept}`);
+    expect(saidBytes(store) === heldBytes(store), `${what}: the record says ${saidBytes(store)}, the files are ${heldBytes(store)}`);
+    expect(!short.length, `${what}: a file put before its record counted it`);
+    const { stored, full } = keep.account();
+    expect(stored === filesIn(store, H1), `${what}: ${stored} said to be stored, ${filesIn(store, H1)} there`);
+    expect(full === (what !== "all fit"), `${what}: ${full ? "nothing more" : "more"} kept after it`);
+  }
+  return found;
+}
+
+test("files asked for together are kept in one turn; where one does not fit or is refused the others stay, and the record says what is there (planted: a turn for each file; the refused not taken off the record; counted after they are put)", async () => {
+  assert.deepEqual(await togetherFindings(), []);
+  const each = await planted(Kept.prototype, "put", (original) => function (...file) {
+    return (this.line = (this.line ?? Promise.resolve()).then(() => original.call(this, ...file)));
+  }, togetherFindings);
+  assert.ok(each.includes("all fit: 3 files asked for together took 3 turns"), `the planted turn for each file is found: ${each}`);
+  const kept = await planted(Ledger.prototype, "write", (original) => async function (name, cache, entry) {
+    if (entry.bytes >= (this.entries.get(name)?.bytes ?? 0)) await original.call(this, name, cache, entry);
+  }, togetherFindings);
+  assert.deepEqual(kept, ["one is refused: the record says 600, the files are 400", "all are refused: the record says 600, the files are 0"], "the planted count of refused files is found");
+  const after = await planted(Ledger.prototype, "write", (original) => function (...record) {
+    if (!this.entries.get(record[0])) return original.call(this, ...record);
+    setTimeout(() => original.call(this, ...record), 2);
+    return undefined;
+  }, togetherFindings);
+  assert.ok(after.includes("all fit: a file put before its record counted it"), `the planted late count is found: ${after}`);
+});
+
+/**
+ * Pages of one browser, open at once: one store, one lock manager, a Cache Storage object and so a count of each page's own.
+ * A review's finding of 23 December 2026, by its own numbers: a bound of 10,000 bytes, two pages that each keep 8,000 bytes
+ * of one package in files of their own; and a package that will not be let go. What is there is read from the store, never
+ * from what a page says. What is not so.
+ */
+async function pagesFindings({ locks = lockManager() } = {}) {
+  const { found, expect } = findings();
+  let clock = 0;
+  const pageOn = (store, options = {}) => { const caches = cacheStorage(store, options); return { caches, keep: (hash) => packageKeep(hash, { caches, storage: { estimate: async () => ({ quota: 20000, usage: heldBytes(store) }) }, locks, now: () => (clock += 1) }) }; };
+  const files = (letter, n = 8) => Array.from({ length: n }, (_, k) => [`${letter}${k}`, bytesOf(1000, k + 1).buffer]);
+  const putAll = (keep, list) => Promise.all(list.map(([digest, buffer]) => keep.put(digest, buffer)));
+  const level = async (store, words) => {
+    const held = heldBytes(store), now = await keptNow({ caches: cacheStorage(store) });
+    expect(held <= 10000, `${words}: ${held} bytes kept, over the bound of 10000`);
+    expect(saidBytes(store) === held && now.bytes === held, `${words}: ${held} bytes kept, and the records say ${saidBytes(store)}`);
+  };
+  // One package, two pages at once, each its own files: together within the bound, and counted.
+  const one = new Map(), [a, b] = [pageOn(one).keep(H1), pageOn(one).keep(H1)];
+  await Promise.all([putAll(a, files("a")), putAll(b, files("b"))]);
+  await level(one, "one package in two pages");
+  expect(heldBytes(one) === 10000, `the bound used: ${heldBytes(one)}`);
+  // The same files in two pages at once: kept once, counted once.
+  const same = new Map();
+  await Promise.all([pageOn(same).keep(H1), pageOn(same).keep(H1)].map((keep) => putAll(keep, files("a", 4))));
+  await level(same, "the same files in two pages");
+  expect(heldBytes(same) === 4000, `the same four files kept once: ${heldBytes(same)}`);
+  // Two packages in two pages, more than the bound together: the one is let go for the other, and the page whose package
+  // went keeps nothing more, so that the two never let go of each other's in turn; its reads go on and find nothing.
+  const two = new Map(), [c, d] = [pageOn(two).keep(H1), pageOn(two).keep(H2)];
+  await putAll(c, files("c"));
+  await putAll(d, files("d"));
+  await level(two, "two packages in two pages");
+  expect(JSON.stringify([filesIn(two, H1), filesIn(two, H2)]) === "[0,8]", `the least lately used let go for the other: ${[filesIn(two, H1), filesIn(two, H2)]}`);
+  await putAll(c, files("e"));
+  await level(two, "the page whose package went, reading on");
+  expect(filesIn(two, H1) === 0 && c.account().full === true && (await c.get("c1")) === undefined, "it keeps nothing more, and finds nothing");
+  expect(filesIn(two, H2) === 8, "the other's stays");
+  // A package the browser will not let go: still counted, never said to be let go, and the put ends.
+  const stuck = new Map([[`${KEEP_PREFIX}${H1}`, new Map([...files("s").map(([digest, buffer]) => [`https://keep.invalid/sha256/${digest}`, { bytes: new Uint8Array(buffer), headers: [["x-cells-bytes", "1000"]] }]), ["https://keep.invalid/record", recordEntry(8000, 0)]])]]);
+  const e = pageOn(stuck, { refuse: "delete" }).keep(H2);
+  await putAll(e, files("e"));
+  await level(stuck, "a package the browser will not let go");
+  expect(filesIn(stuck, H1) === 8 && filesIn(stuck, H2) === 2 && e.account().released.length === 0 && e.account().full, `it stays, counted: ${JSON.stringify([filesIn(stuck, H1), filesIn(stuck, H2), e.account().released])}`);
+  // A file the browser refuses, counted before it was put: taken off again.
+  const refused = new Map(), f = pageOn(refused, { refuse: "put" }).keep(H1);
+  await putAll(f, files("f", 2));
+  await level(refused, "a file the browser refuses");
+  // The keep's first form: its caches let go at the first use; where the browser will not, nothing is kept. Its bytes are in the sum until then.
+  const before = () => new Map([[`${OLD_PREFIX}${H1}`, new Map([["https://keep.invalid/sha256/x", { bytes: bytesOf(9000), headers: [] }], ["https://keep.invalid/record", recordEntry(8000)]])]]);
+  const old = before();
+  expect((await keptNow({ caches: cacheStorage(old) })).bytes === 8000, "the first form's caches are in the sum");
+  await putAll(pageOn(old).keep(H1), files("g", 2));
+  expect(!old.has(`${OLD_PREFIX}${H1}`) && heldBytes(old) === 2000, `the first form's caches let go: ${[...old.keys()]}`);
+  const held = before(), g = pageOn(held, { refuse: "delete" }).keep(H1);
+  await putAll(g, files("g", 2));
+  expect(heldBytes(held) === 0 && g.account().off, "where they will not go, nothing is kept beside them");
+  const all = before(), done = await forgetKept({ caches: cacheStorage(all), locks });
+  expect(all.size === 0 && done.left === 0, "and a forgetting lets them go");
+  return found;
+}
+
+test("two pages of one browser at once: one bound and one count between them, by what the store holds; a package that will not go stays counted; the keep's first form let go (planted: no lock; the records read once in a page's life; a package off the count before it is gone)", async () => {
+  assert.deepEqual(await pagesFindings(), []);
+  assert.deepEqual(await pagesFindings({ locks: globalThis.navigator.locks }), [], "with the platform's own lock");
+  const unlocked = await pagesFindings({ locks: { request: async (name, options, held) => held() } });
+  assert.ok(unlocked.some((words) => words.startsWith("one package in two pages: 16000 bytes kept, over the bound")), `the planted lock that holds nobody is found: ${unlocked}`);
+  const once = await planted(Ledger.prototype, "read", (original) => async function () {
+    if (!this.planted) await original.call(this);
+    this.planted = true;
+  }, pagesFindings);
+  assert.ok(once.some((words) => words.startsWith("one package in two pages: 16000 bytes kept, over the bound")), `the planted count of each page's own is found: ${once}`);
+  const early = await planted(Ledger.prototype, "letGo", () => async function (name) {
+    this.entries.delete(name);
+    this.released.push(name);
+    await this.caches.delete(name).catch(() => false);
+    return true;
+  }, pagesFindings);
+  assert.ok(early.some((words) => words.startsWith("a package the browser will not let go: 16000 bytes kept, over the bound")), `the planted letting go is found: ${early}`);
+});
+
+/** A page whose lock another holds and does not let go: eight files of the package it plays, and a second package begun. What is not so. */
+async function heldFindings() {
+  const { found, expect } = findings();
+  const store = new Map(), locks = lockManager(), caches = cacheStorage(store), wait = 40;
+  let asked = 0;
+  const counted = { request: (...args) => ((asked += 1), locks.request(...args)) };
+  const keep = packageKeep(H1, { caches, locks: counted, wait });
+  await keep.put("a", bytesOf(100).buffer);
+  let free;
+  const other = locks.request(LOCK, {}, () => new Promise((resolve) => (free = resolve)));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  asked = 0;
+  expect((await keep.get("a"))?.byteLength === 100 && asked === 0, "a kept copy is read without the lock");
+  // As the reader does: every file waits for its put. One wait for all of them, by how often the lock is asked for.
+  await Promise.all([...Array.from({ length: 8 }, (_, k) => keep.put(`b${k}`, bytesOf(100, k).buffer)), packageKeep(H2, { caches }).get("x")]);
+  await keep.put("c", bytesOf(100).buffer);
+  await packageKeep(H3, { caches }).put("d", bytesOf(100).buffer);
+  await keep.delete("b1");
+  expect(asked === 1, `the lock asked for once while another page holds it, not once for each file: ${asked}`);
+  expect(keep.account().late === true && filesIn(store, H1) === 1 && !store.has(`${KEEP_PREFIX}${H2}`), "nothing more kept");
+  expect((await keep.get("a"))?.byteLength === 100, "what was kept before is read still");
+  expect(JSON.stringify(await forgetKept({ caches })) === JSON.stringify({ released: [`${KEEP_PREFIX}${H1}`], left: 0 }), "a forgetting is done all the same");
+  free();
+  await other;
+  return found;
+}
+
+test("another page that holds the lock: this one waits for it once, not once for each file, then plays on and keeps nothing more; a forgetting is done all the same (planted: a wait for each)", async () => {
+  assert.deepEqual(await heldFindings(), []);
+  const each = await planted(Ledger.prototype, "locked", (original) => async function (change) {
+    try {
+      return await original.call(this, change);
+    } finally {
+      this.late = false;
+    }
+  }, heldFindings);
+  assert.ok(each.some((words) => /not once for each file: ([2-9]|\d\d)$/.test(words)), `the planted wait for each file is found: ${each}`);
+  assert.ok(LOCK_WAIT >= 1000 && LOCK_WAIT <= 5000, "seconds, not minutes: the reader waits for each file it hands on");
+});
+
 /** A record of the keep's, as a package's cache holds it. */
 const recordEntry = (bytes, opened = 1) => ({ bytes: new TextEncoder().encode(JSON.stringify({ format: KEEP_FORMAT, bytes, opened })), headers: [] });
 
@@ -352,13 +555,13 @@ async function sumFindings() {
   return found;
 }
 
-test("what is kept, summed and forgotten: every package's record summed, no cache opened and nothing let go; then every cache of the keep let go and no other, the open package finding nothing kept, and nothing more kept in the page's life (planted: a sum through the page's count, which opens and lets go; a forgetting that goes on keeping)", async () => {
+test("what is kept, summed and forgotten: every package's record summed, no cache opened and nothing let go; then every cache of the keep let go and no other, the open package finding nothing kept, and nothing more kept in the page's life (planted: a sum through the page's count, which lets go; a forgetting that goes on keeping)", async () => {
   assert.deepEqual(await sumFindings(), []);
   const counted = await planted(Ledger.prototype, "sum", () => async function () {
     if (!(await this.ready())) return null;
     return { bytes: this.total(), packages: this.entries.size };
   }, sumFindings);
-  assert.ok(counted.some((words) => words.startsWith("no cache opened for the sum")) && counted.some((words) => words.startsWith("nothing let go by the sum")), `the planted sum is found: ${counted}`);
+  assert.ok(counted.some((words) => words.startsWith("nothing let go by the sum")), `the planted sum is found: ${counted}`);
   const going = await planted(Ledger.prototype, "forget", () => async function () {
     const released = [];
     for (const name of await this.names()) if (await this.caches.delete(name)) released.push(name);

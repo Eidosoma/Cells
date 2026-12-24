@@ -263,7 +263,10 @@
     "sources": [
      "breuer2019"
     ]
-   }
+   },
+   "shelf": [
+    "membrane"
+   ]
   },
   "capabilities": {
    "cap.membrane": {

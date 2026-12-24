@@ -1063,7 +1063,9 @@ def build_species(c, membrane):
             # The protein molecules of the cell, for its crowd drawn to scale: the paper's estimate, and the share in the
             # membrane by the side the shelves read for each protein (the shelves' checks.membrane).
             "parts": {"membranes": 1, "wall": False, "nucleus": False, "chromosome_kbp": round(c.length / 1000), "ribosomes": 500, "ribosome": RIBOSOME.part("No structure of Syn3A's own ribosome is among its file's sources: it is drawn at E. coli's measure. Gilbert and others 2021 took a ribosome to be about 20 nm across in their model of the cell, and found the ribosomes in their tomograms with a structure of E. coli's ribosome (the entry 5MDZ) as the template.") | {"sources": [*RIBOSOME.part()["sources"], "gilbert2021"]},
-                      "proteins": {"count": membrane["all_estimated_copies"], "membrane": membrane["estimated_copies"], "membrane_from": "the proteins that the species' own shelves place in or on the membrane", "sources": ["breuer2019"]}},
+                      "proteins": {"count": membrane["all_estimated_copies"], "membrane": membrane["estimated_copies"], "membrane_from": "the proteins that the species' own shelves place in or on the membrane", "sources": ["breuer2019"]},
+                      # What the Machines view's shelf of cell structures holds; the Cell view does not read it.
+                      "shelf": ["membrane"]},
             "capabilities": capabilities,
         },
         "capability_sources": capability_sources,

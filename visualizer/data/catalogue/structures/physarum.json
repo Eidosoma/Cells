@@ -350,7 +350,7 @@
         "sources": [
           "secretion"
         ],
-        "no_size": "The archived microscopy study documents secretion at the advancing margin. This shelf has no openly licensed diameter for the illustration."
+        "no_size": "The microscopy study that shows them secreted at the advancing margin is not open, so its figure is not used here. No open paper read gives their size in Physarum, or that of a vesicle of the same kind in another slime mould (looked for in Europe PMC's open-access papers on 23 December 2026). The vesicles that other kinds of cell secrete from differ too widely in size for a general figure to stand for these: it stays a card."
       },
       {
         "id": "endoplasmic-reticulum",
@@ -359,7 +359,13 @@
         "sources": [
           "endomembranes"
         ],
-        "no_size": "The plasmodial anatomy reference identifies the reticulum. Its sheet thickness is unreported here."
+        "illustration": "reticulum-sheets",
+        "size": {
+          "figure": "reticulum-sheet",
+          "shape": "sheet",
+          "thick_nm": [30, 50],
+          "what": "the distance between a sheet's two membranes, taken as the sheet's thickness"
+        }
       },
       {
         "id": "golgi-apparatus",
@@ -368,7 +374,12 @@
         "sources": [
           "endomembranes"
         ],
-        "no_size": "The anatomy reference identifies the Golgi apparatus. A plasmodial cisterna width is unreported here."
+        "illustration": "golgi-stack",
+        "size": {
+          "figure": "golgi-stack",
+          "shape": "stack",
+          "across_um": [1]
+        }
       },
       {
         "id": "plasmodial-vacuole",
@@ -377,7 +388,13 @@
         "sources": [
           "vacuoles"
         ],
-        "no_size": "The cited observation identifies vacuoles. Their diameters are unreported here."
+        "illustration": "vacuole",
+        "size": {
+          "relative": "amoeba-contractile-vacuole",
+          "shape": "sphere",
+          "across_um": [2.7],
+          "what": "one kind of vacuole at its fullest, as a circle of the paper's mean area, by this viewer's own sum"
+        }
       },
       {
         "id": "lysosome",
@@ -386,7 +403,13 @@
         "sources": [
           "secretion"
         ],
-        "no_size": "The microscopy study identifies lysosomes alongside slime vesicles. It gives a diameter only for the vesicles."
+        "illustration": "lysosome",
+        "size": {
+          "relative": "amoeba-postlysosome",
+          "shape": "sphere",
+          "across_um": [1.5],
+          "what": "its last and largest stage"
+        }
       }
     ]
   }
