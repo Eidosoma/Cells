@@ -209,6 +209,7 @@ export function item(entry) {
     h(
       "div",
       { class: "item-head" },
+      entry.token ? h("span", { class: "protein-dot", style: `background: var(--${entry.token})`, "aria-hidden": "true" }) : null,
       itemLabel(entry),
       entry.tag ? h("span", { class: "tag", title: entry.tag_title || "" }, entry.tag) : null
     ),

@@ -107,6 +107,8 @@ const SUITE = [
   { name: "machine-reduced", tool: "check_machine.mjs", args: [pictures], env: { CASE: "reduced", NAME: "machine-reduced" }, minutes: 5 },
   { name: "machine-scale", tool: "check_machine.mjs", args: [pictures], env: { CASE: "scale", NAME: "machine-scale" }, minutes: 10 },
   { name: "input-cell", tool: "check_input.mjs", env: { CHECK_ONLY: "cell" }, minutes: 5 },
+  // A cell filled with its own proteins by kind: the key and the names (src/ui/protein_key.js), at four sizes of window and by touch.
+  { name: "cell-proteins", tool: "check_input.mjs", env: { CHECK_ONLY: "proteins" }, minutes: 8 },
   { name: "cell-ecoli", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "ecoli" }, minutes: 5 },
   { name: "cell-thalecress", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "thalecress" }, minutes: 5 },
   { name: "cell-mouse", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "mouse" }, minutes: 5 },

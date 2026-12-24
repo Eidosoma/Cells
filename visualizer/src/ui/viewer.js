@@ -33,6 +33,7 @@ import { standingBeside } from "../lenses/map_standing.js";
 import { Catalogue } from "../replay/catalogue.js";
 import { chartOf, tableOf, armWords, unitSign } from "../replay/sweep.js";
 import { renderAtlasNav } from "./atlas_nav.js";
+import { nameProtein, renderProteinKey, PROTEIN_KEY_CSS } from "./protein_key.js";
 import { modelSystemOf, modelSystems, switchRows, switchSections } from "../scene/entries.js";
 import { speciesAt, stageFromAddress, writeStage } from "../scene/life_stages.js";
 import { makeEntryLens, entryTab } from "./entry_views.js";
@@ -85,7 +86,7 @@ const GRAPHICS_ROOM = { width: 1600, height: 900, low: 960, bar: 1240 };
 const firstPath = (scene) => Boolean(scene.replays?.runs?.length && !scene.replays.hidden);
 
 const LENSES = [
-  { id: "cell", label: "Scope", short: "Scope", make: (stage, model, labels) => new CellLens(stage, model, labels) },
+  { id: "cell", label: "Scope", short: "Scope", styles: PROTEIN_KEY_CSS, make: (stage, model, labels) => new CellLens(stage, model, labels) },
   // The Machines catalogue (schema/MACHINE_CATALOGUE.md), by species. "present": how it shows a part of another view's that it holds too (a unit with laws).
   { id: "machines", label: "Machines", short: "Machines", needs: (scene) => scene.catalogue?.entries?.length || Object.keys(scene.catalogue?.benches || {}).length, owns: machinesOwn, doorsFor: machinesDoors, textSections: machinesSections, textDescribe: machinesDescribe, present: machinesPresent, styles: MACHINES_CSS, make: (stage, model, labels) => new MachinesLens(stage, model, labels) },
   { id: "proteins", label: "Proteins", short: "Proteins", needs: (scene) => scene.proteins, make: (stage, model, labels) => new ProteinLens(stage, model, labels) },
@@ -142,7 +143,7 @@ class CellsViewer extends HTMLElement {
     this.stage?.dispose();
     this.stage = this.model = this.labels = this.landingView = null;
     this.panelEvidence = null;
-    this.atlasNav = this.speciesList = this.speciesVeil = this.speciesMenu = null;
+    this.atlasNav = this.proteins = this.speciesList = this.speciesVeil = this.speciesMenu = null;
     this.scaleKey = this.widthSeen = this.centredWidth = this.narrowSeen = undefined;
     this.openedCard = this.sweepPicked = this.pressedLabel = null;
     this.shadowRoot.replaceChildren();
@@ -1502,6 +1503,7 @@ class CellsViewer extends HTMLElement {
     this.stamp.textContent = chrome.stamp || this.mapStamp;
     // The protein atlas's trail, search and map of the stack (src/ui/atlas_nav.js), while its own proteins are shown.
     renderAtlasNav(this, this.state.lens === "proteins" ? chrome.nav || null : null);
+    renderProteinKey(this, chrome.proteins || null);
     this.renderSpecies(chrome);
     this.viewCard.hidden = !chrome.view && !chrome.card && !chrome.run;
     // The way back to all experiments, in every view the tab opens from its landing.
@@ -2560,7 +2562,7 @@ class CellsViewer extends HTMLElement {
     // look, LOOK_ROOM above the foot of its box (the switch and its notes), so that the names stand the same
     // whichever look draws the picture, and none runs under a note below the switch.
     const lookBox = look && origin.width > 760 ? this.lookBox.getBoundingClientRect() : null;
-    return [this.switchBox, this.speciesBox, this.indexButton.parentElement, this.legend, this.viewCard, this.viewToggle, this.backButton, this.rail, this.railToggle, this.graphicsToggle, this.panel, this.index, this.timeline, look, graphics, this.atlasNav?.trail, this.atlasNav?.map]
+    return [this.switchBox, this.speciesBox, this.indexButton.parentElement, this.legend, this.viewCard, this.viewToggle, this.backButton, this.rail, this.railToggle, this.graphicsToggle, this.panel, this.index, this.timeline, look, graphics, this.proteins?.toggle, this.proteins?.body, this.atlasNav?.trail, this.atlasNav?.map]
       .filter((element) => element && !element.hidden)
       .map((element) => ({ element, rect: element.getBoundingClientRect(), right: inColumn(element) ? column.right : null }))
       .filter(({ rect }) => rect.width && rect.height)
@@ -2731,9 +2733,11 @@ class CellsViewer extends HTMLElement {
     canvas.addEventListener("pointermove", (event) => {
       if (event.buttons || event.pointerType === "touch") return;
       pending = { x: event.clientX, y: event.clientY };
+      pending.at = { x: event.offsetX, y: event.offsetY };
       requestAnimationFrame(() => {
         if (!pending || canvas !== this.canvas || !this.stage || !this.current) return;
         const hit = this.stage.pick(pending.x, pending.y, this.current.pickRoots);
+        nameProtein(this, hit, pending.at); // a protein of the cell's own, where the picture is filled with them
         pending = null;
         this.current.setHover(hit?.id || null);
         canvas.style.cursor = hit ? "pointer" : "grab";
@@ -2754,6 +2758,7 @@ class CellsViewer extends HTMLElement {
       }
       const hit = this.stage.pick(event.clientX, event.clientY, this.current.pickRoots);
       if (this.current.openOnMap?.(hit?.id)) return;
+      if (event.pointerType === "touch" && nameProtein(this, hit, { x: event.offsetX, y: event.offsetY }, true)) return;
       this.current.picked?.(hit); // where it was pressed: a foot that has a machine is looked at closer there
       this.select(hit?.id || null);
     });
