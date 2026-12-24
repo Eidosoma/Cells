@@ -144,7 +144,7 @@ export function nameProtein(viewer, hit, at, tapped = false) {
 
 export const PROTEIN_KEY_CSS = `
 .protein-dot { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fg) 38%, transparent); }
-.protein-key { position: absolute; top: var(--key-top, 64px); right: max(16px, env(safe-area-inset-right, 0px)); z-index: 1; display: grid; justify-items: end; gap: 6px; width: 228px; }
+.protein-key { position: absolute; top: var(--key-top, 64px); right: max(16px, env(safe-area-inset-right, 0px)); z-index: 1; display: grid; justify-items: end; gap: 6px; width: 242px; }
 .protein-key[hidden], .has-panel .protein-key { display: none; }
 .protein-body { width: 100%; padding: 10px 12px 9px; }
 .protein-title { font-family: var(--font-display); font-size: 14px; font-weight: 600; line-height: 1.3; }
@@ -152,7 +152,7 @@ export const PROTEIN_KEY_CSS = `
 .protein-body ul { display: grid; gap: 3px; margin: 6px 0; font-size: 13px; line-height: 1.35; }
 .protein-row { display: grid; grid-template-columns: 12px 1fr auto; align-items: center; gap: 8px; }
 .protein-row.is-counted { margin-top: 3px; padding-top: 5px; border-top: 1px solid var(--line); }
-.protein-count { font-variant-numeric: tabular-nums; }
+.protein-count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .protein-more { margin-top: 5px; font-size: 12px; color: var(--accent); }
 .protein-toggle { display: none; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; font-weight: 500; }
 .protein-toggle .chevron { transform: rotate(45deg); margin-top: -4px; }
@@ -179,7 +179,9 @@ export const PROTEIN_KEY_CSS = `
 @media (max-width: 760px) {
   .protein-key { display: contents; }
   .protein-toggle { position: absolute; top: var(--key-top, 120px); right: max(16px, env(safe-area-inset-right, 0px)); }
-  .protein-body { position: absolute; top: max(68px, calc(var(--bar-height, 0px) + 8px)); left: max(16px, env(safe-area-inset-left, 0px)); width: 228px; z-index: 3; }
+  .protein-body { position: absolute; top: max(68px, calc(var(--bar-height, 0px) + 8px)); left: max(16px, env(safe-area-inset-left, 0px)); width: min(236px, calc(100% - 154px)); padding: 10px 10px 9px; z-index: 3; }
+  .protein-row { gap: 6px; }
+  .protein-count { white-space: normal; text-align: right; }
   .protein-body .protein-words { display: none; }
   .protein-body .protein-more { min-height: 44px; margin: 0; align-items: center; }
   .has-proteins.proteins-open .view { visibility: hidden; }

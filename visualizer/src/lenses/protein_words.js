@@ -30,7 +30,7 @@ export function proteinKey(lens) {
     title: "Proteins by job",
     lead: "Estimated copies in one cell",
     rows: jobs.map(({ label, token, copies }) => ({ label, token, count: said(Math.round(copies / step) * step) })),
-    ribosomes: { label: "Ribosomes", token: "bio-ribosome", count: `${said(given)}, counted` },
+    ribosomes: { label: "Ribosomes", token: "bio-ribosome", count: `about ${said(given)}, counted` },
     words: `A slice ${Math.round(crowd.depth)} nm deep. Each protein is a plain globule sized from its length, alone and placed by chance. ${kinds.no_estimate} of the ${kinds.of} kinds have no estimate and are left out.${kinds.ribosomal ? " The ribosomes hold their own proteins." : ""}`,
     more: "How they are drawn",
     open: "scale.cell",

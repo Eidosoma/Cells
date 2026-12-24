@@ -256,6 +256,18 @@ test("the crowd of proteins: in the slab under the cut, at the density the file'
   assert.ok(Math.abs(built("syn3a", "real", without("syn3a")).handles.crowd.held - 189) < 5);
 });
 
+/** How many faces a closed shape has, its volume, and how far it reaches from its middle. */
+function measureOf({ index, attributes: { position } }) {
+  const [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+  let volume = 0, reach = 0;
+  for (let at = 0; at < index.count; at += 3) {
+    [a, b, c].forEach((point, k) => point.fromBufferAttribute(position, index.getX(at + k)));
+    volume += a.dot(b.cross(c)) / 6;
+  }
+  for (let at = 0; at < position.count; at++) reach = Math.max(reach, a.fromBufferAttribute(position, at).length());
+  return { faces: index.count / 3, volume, reach };
+}
+
 // 0.6 s, two builds: the placement's own promises, which no picture shows, and that no species is named in the code.
 test("a cell whose file names its proteins by kind: each kind by its copies, sized by its length, apart from one another and from the ribosomes the slab touches", () => {
   // Another species, given kinds that are made up: the same picture, by the same rule.
@@ -287,14 +299,21 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     assert.ok(large.count >= 10 && large.count < parts.ribosomes * 0.3, `${id}: ${large.count} of ${parts.ribosomes}`);
     assert.equal(large.count, crowd.ribosomes.wanted, `${id}: every ribosome found a place`);
     const subunits = ["large", "small"].map((name, index) => {
-      const { axes, across_nm: across, centre_nm: centre } = parts.ribosome[name], position = ribosomes[index].geometry.attributes.position, point = new THREE.Vector3();
-      const own = axes.map((axis) => new THREE.Vector3(...axis));
-      own.forEach((axis, k) => {
-        const along = Array.from({ length: position.count }, (_, vertex) => point.fromBufferAttribute(position, vertex).dot(axis) / nm);
-        assert.ok(Math.abs(Math.max(...along) - Math.min(...along) - across[k]) < 0.01, `${id}: the ${name} subunit along its axis ${k}`);
-      });
-      return { own, half: across.map((value) => value / 2), centre: new THREE.Vector3(...centre) };
+      const { axes, across_nm: across, centre_nm } = parts.ribosome[name], { geometry } = ribosomes[index], point = new THREE.Vector3();
+      const own = axes.map((axis) => new THREE.Vector3(...axis)), half = across.map((value) => value / 2), centre = new THREE.Vector3(...centre_nm);
+      for (const { attributes: { position } } of [geometry, geometry.userData.finer()]) {
+        const points = Array.from({ length: position.count }, (_, vertex) => own.map((axis) => point.fromBufferAttribute(position, vertex).divideScalar(nm).sub(centre).dot(axis)));
+        for (const k of [0, 1, 2]) assert.ok(Math.abs(Math.max(...points.map((at) => at[k])) - Math.min(...points.map((at) => at[k])) - across[k]) < 0.01, `${id}: the ${name} subunit along its axis ${k}`);
+        // Its lumps, at Standard and finer, stay within the room that its neighbours leave them (PROUD_LUMP, parts/proteins.js).
+        assert.ok(points.every((at) => fromEllipsoid(point.set(...at), half) < 0.8), `${id}: the ${name} subunit's lumps`);
+      }
+      return { own, half, centre };
     });
+    // Above Standard each has more faces and is the same thing: its volume, and no farther out than what the places were kept clear for.
+    for (const { geometry } of [...crowd.part.meshes, ...ribosomes]) {
+      const plain = measureOf(geometry), fine = measureOf(geometry.userData.finer());
+      assert.ok(fine.faces >= 4 * plain.faces && Math.abs(fine.volume / plain.volume - 1) < 0.02 && fine.reach < plain.reach * 1.01, `${id}: ${JSON.stringify([plain, fine])}`);
+    }
     // Every protein: its size, in the slab, and clear of the others and of the ribosomes.
     const { marks } = crowd, at = new THREE.Vector3();
     marks.forEach((mark, index) => {
@@ -313,7 +332,7 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     const key = proteinKey(lens), [mesh] = crowd.part.meshes;
     assert.deepEqual(key.rows.map((row) => row.label), parts.proteins.kinds.jobs.map((job) => job.label), id);
     assert.equal(new Set(key.rows.map((row) => row.token)).size, key.rows.length, `${id}: a colour each`);
-    assert.equal(key.ribosomes.count, `${parts.ribosomes.toLocaleString("en-US")}, counted`);
+    assert.equal(key.ribosomes.count, `about ${parts.ribosomes.toLocaleString("en-US")}, counted`);
     mesh.userData.met = 3;
     assert.equal(proteinNamed(lens, { id: null, object: mesh }).name, mesh.userData.marks[3].kind[0], id);
     assert.equal(proteinKey({ ...lens, selected: "scale.cell" }), null);

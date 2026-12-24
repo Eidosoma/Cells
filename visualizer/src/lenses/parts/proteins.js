@@ -68,23 +68,28 @@ const reachOf = (geometry) => {
   return reach;
 };
 
+const GLOBULE = 2, SUBUNIT = 5; // 180 and 720 triangles, at Standard: a protein is about 6 pixels across at the cell's stop
+const FINER = { globule: 6, subunit: 11 }; // 980 and 2,880, above it: the same lumps, with no corner to be seen in the close-up
+/** `geometry`, which says how a level draws the same thing with more faces (`smoother`, cell_levels.js). */
+const finerWith = (geometry, make) => ((geometry.userData.finer = make), geometry);
+
 /** A protein's globule, of the volume of a ball of radius 1. Three of them, so that a crowd is not one shape many times over. */
-export const globules = (detail) => [11, 12, 13].map((seed) => lumpy(seed, detail, { count: 18, high: 0.15, tight: 11, broad: 0.13 }));
-const GLOBULE = 2; // 180 triangles, at Standard: a protein is about 6 pixels across at the cell's stop
+const globule = (seed, detail) => lumpy(seed, detail, { count: 18, high: 0.15, tight: 11, broad: 0.13 });
+export const globules = (detail = GLOBULE) => [11, 12, 13].map((seed) => finerWith(globule(seed, detail), () => globule(seed, FINER.globule)));
 
 /**
  * A ribosome's two subunits as its species' file measures them (cell_structures.js, measuredSubunits), a little uneven so that
  * they do not stand smooth among the proteins: along each of its own three axes each is as wide as the measure to the last digit.
  */
-export function unevenSubunits(shape, scale) {
-  return Object.fromEntries(["large", "small"].map((name, which) => {
-    const part = shape[name], geometry = lumpy(31 + which, 5, { count: 70, high: 0.07, tight: 48, broad: 0.03 });
-    geometry.computeBoundingBox();
-    const { min, max } = geometry.boundingBox, size = max.clone().sub(min), middle = max.clone().add(min).multiplyScalar(-0.5);
-    geometry.translate(...middle.toArray()).scale(...part.across_nm.map((across, axis) => (across * scale) / size.getComponent(axis)));
-    geometry.applyMatrix4(new THREE.Matrix4().makeBasis(...part.axes.map((axis) => new THREE.Vector3(...axis)))).translate(...part.centre_nm.map((value) => value * scale));
-    return [name, geometry];
-  }));
+export const unevenSubunits = (shape, scale, detail = SUBUNIT) =>
+  Object.fromEntries(["large", "small"].map((name, which) => [name, finerWith(subunit(shape[name], 31 + which, scale, detail), () => subunit(shape[name], 31 + which, scale, FINER.subunit))]));
+
+function subunit({ across_nm, axes, centre_nm }, seed, scale, detail) {
+  const geometry = lumpy(seed, detail, { count: 70, high: 0.07, tight: 48, broad: 0.03 });
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox, size = max.clone().sub(min), middle = max.clone().add(min).multiplyScalar(-0.5);
+  geometry.translate(...middle.toArray()).scale(...across_nm.map((across, axis) => (across * scale) / size.getComponent(axis)));
+  return geometry.applyMatrix4(new THREE.Matrix4().makeBasis(...axes.map((axis) => new THREE.Vector3(...axis)))).translate(...centre_nm.map((value) => value * scale));
 }
 
 /** How far a point is from an ellipsoid of these half-widths on its own axes; 0 within it (Eberly, "Distance from a point to an ellipsoid", 2013). */
@@ -212,7 +217,7 @@ export const jobsShow = (lens) => lens.colourBy === "biology" && !lens.flux?.flo
  */
 export function drawProteins(env, ribosomes) {
   const { ctx, parts, nm, slab } = env, { count, membrane = 0, kinds } = parts.proteins;
-  const shapes = globules(GLOBULE), reach = Math.max(...shapes.map(reachOf));
+  const shapes = globules(), reach = Math.max(...shapes.map(reachOf));
   const crowd = proteinsByKind(env, kinds, ribosomes.placed.map((item) => measured(env.ribosome, nm, item)), reach);
   const job = kinds.columns.indexOf("job"), token = jobTokens(kinds);
   const part = ctx.proteins(shapes, crowd.placed.map((mark, index) => ({ ...mark, shape: index % shapes.length, held: index < crowd.inRing, token: token.get(mark.kind[job]) })));

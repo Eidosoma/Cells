@@ -242,6 +242,7 @@ export class CellFinery {
 
   /** A round shape drawn with more faces, as many as its size (seen from `near` times nearer) asks for and the level lets one mesh have; and one that is several joined, rounder. */
   smoother(object, { finer: most, round, joined }, near = 1) {
+    if (object.geometry.userData.finer) return object.geometry.userData.finer(); // its builder's own finer shape (parts/proteins.js)
     const { geometry, isInstancedMesh: many } = object, own = object.matrix.getMaxScaleOnAxis() * (many && object.count ? (object.getMatrixAt(0, COPY), COPY.getMaxScaleOnAxis()) : 1);
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     const times = finerTimes(geometry, many ? object.count : 1, most, round * Math.sqrt(geometry.boundingSphere.radius * own * near));
