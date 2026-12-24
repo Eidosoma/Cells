@@ -616,8 +616,8 @@ are built and taken off whole.
 - **Smoother round shapes**, made as the shelves' are; a small one has fewer segments than a large one, as many as it needs to look round, and what stands in the close-up as many as it needs there.
 - **A cell filled with its own proteins** (Syn3A, drawn to scale) has finer shapes that their builder makes (`src/lenses/parts/proteins.js`): 980 triangles
   for a protein's 180 and 2,880 for a ribosome's subunit's 720, with the same lumps, volume and reach, at the same places. Their colours say a job, so how bright
-  they are made follows the light the cell wears and how near one is (`LIFT`, `src/lenses/cell_dress.js`): as drawn, at Standard, High and Film, at the cell's stop and in the
-  close-up, every two jobs stand as far apart as the palette asks, by any sight. A change of these lights asks for those numbers anew; `tools/check_look.mjs` "quality" reads the colours from the picture.
+  they are made follows the light the cell wears and how near one is (`LIFT`, `src/lenses/cell_dress.js`): as drawn (the middle of many proteins of each job), at Standard, High and Film,
+  at the cell's stop, as near as the camera comes within the cell and in the close-up at its edge, every two jobs stand as far apart as the palette asks, by any sight; one seen through the clear membrane takes its tint. A change of these lights asks for those numbers anew; `tools/check_look.mjs` "quality" reads the colours from the picture.
 - **A deeper ground** (`--ground-deep`, `page.css`), blue-green by day and nearly black by night. It gives way to the liquid's pale one as the
   cell itself does, on the way out to its tissue, its organ and its body, whose thin outlines are read on that. Every word that stands on it without a card has a plate.
 

@@ -200,7 +200,7 @@ const LIFT = { plain: [0.84, 0.8], oneSided: [1.42, 0.95], gel: [0.84, 0.76] };
 function liftOf(lens) {
   const { finery, stage, currentStops } = lens, [far, near] = LIFT[!finery?.row ? "plain" : finery.gel ? "gel" : "oneSided"];
   const [cell, close] = ["cell", "molecule"].map((id) => Math.log(lens.stopView(currentStops.find((stop) => stop.id === id)).distance));
-  return THREE.MathUtils.mapLinear(THREE.MathUtils.clamp(Math.log(stage.rig.distance), close, cell), close, cell, near, far);
+  return near + (far - near) * THREE.MathUtils.clamp((Math.log(stage.rig.distance) - close) / (cell - close), 0, 1) ** 2;
 }
 
 /**
