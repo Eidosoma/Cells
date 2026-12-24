@@ -92,6 +92,7 @@ import CellsProofs.Tissue.RegionalTracer
 import CellsProofs.Tissue.RestrictedLumen
 import CellsProofs.Tissue.TriangulatedMembrane
 import CellsProofs.Tissue.CoupledMembrane
+import CellsProofs.Tissue.MembranePressure
 import CellsProofs.Tissue.VolumeSurfaceExchange
 import CellsProofs.Tissue.WallWash
 import CellsProofs.Tissue.WashUptake
