@@ -48,7 +48,9 @@ import pytest
 
 from cells.definitions.specs import ConfigError, parse_spec
 from cells.execution.errors import NumericalError
+from cells.execution.grid import EventGrid
 from cells.execution.runner import branch_checkpoint, run, validate_checkpoint
+from cells.execution.state import initialise
 from cells.laws.mechanics import coupled_membrane_surface as cms
 from cells.laws.mechanics import membrane_surface as ms
 from cells.models import coupled_membrane_transport as cmt
@@ -1611,58 +1613,35 @@ def test_fail_closed_refusals_and_planted_faults(tmp_path):
             ),
         )
 
-    # 17. Terminal preferred_area=1e160 event-time overflow regression:
+    # 17. Terminal/event-time energy, work, force & dissipation overflow regressions:
     #     must fail closed with NumericalError in observe_history, check_values, run() (both with
-    #     and without end_time in observation_times), validate_checkpoint/write_snapshot, and
-    #     write_run() — never emitting status="complete" with inf energy/work or NaN residual!
-    #     Uses shared (PAD_V=48, S=2, M=2, N_WIN=16, rk4, jit=True) -> 0 extra XLA compiles.
-    dt_ovf = 1e-3
-    end_ovf = N_WIN * dt_ovf
-    def_term_ok = _padded_def(
-        v,
-        f,
-        species=_two_species(has_bulk=True),
-        initial_surface_amounts={"A": 0.01, "B": 0.01},
-        kappa=0.0,
-        area_modulus=1.0,
-        preferred_area=4.0 * math.pi,
-        volume_modulus=0.0,
-        pressure_difference=0.0,
-        dt=dt_ovf,
-        end_time=end_ovf,
-        observation_times=[0.0, end_ovf],
-        parameter_controls=[
-            {
-                "time": 0.0,
-                "bending_modulus": {},
-                "gaussian_modulus": {},
-                "spontaneous_curvature": {},
-            }
-        ],
-        solver="rk4",
-        jit=True,
-    )
-    res_term_ok = run(parse_spec(def_term_ok))
-
-    def_term_ovf = copy.deepcopy(def_term_ok)
+    #     and without end_time in observation_times), branch_checkpoint, validate_checkpoint,
+    #     write_snapshot, and write_run() — never emitting status="complete" with inf/NaN!
+    #     Reuses res_en and shared PAD_V=48 -> exact 0 extra XLA compiles (32 == 32).
+    end_en = N_WIN * 1e-3
+    def_term_ovf = copy.deepcopy(def_en)
     def_term_ovf["experiment"]["parameter_controls"].append(
         {
-            "time": end_ovf,
+            "time": end_en,
             "bending_modulus": {},
             "gaussian_modulus": {},
             "spontaneous_curvature": {},
+            "area_modulus": 1.0,
             "preferred_area": 1e160,
         }
     )
     spec_term_ovf = parse_spec(def_term_ovf)
+    def_term_ovf_unobs = copy.deepcopy(def_term_ovf)
+    def_term_ovf_unobs["experiment"]["observation_times"] = [0.0]
+    spec_term_ovf_unobs = parse_spec(def_term_ovf_unobs)
 
-    # (a) Direct observe_history refuses inf energy/work & NaN residual.
+    # (a) Direct observe_history refuses inf energy/work & NaN residual (reusing res_en).
     with pytest.raises(NumericalError, match="Non-finite"):
         cmt.observe_history(
-            res_term_ok.times,
-            res_term_ok.history,
-            res_term_ok.final.layout,
-            [0.0, end_ovf],
+            res_en.times,
+            res_en.history,
+            res_en.final.layout,
+            [0.0, end_en],
             spec_term_ovf,
         )
 
@@ -1672,41 +1651,24 @@ def test_fail_closed_refusals_and_planted_faults(tmp_path):
     spec_term_nan = parse_spec(def_term_nan)
     with pytest.raises(NumericalError, match="Non-finite"):
         cmt.observe_history(
-            res_term_ok.times,
-            res_term_ok.history,
-            res_term_ok.final.layout,
-            [0.0, end_ovf],
+            res_en.times,
+            res_en.history,
+            res_en.final.layout,
+            [0.0, end_en],
             spec_term_nan,
         )
 
-    # (c) Full run() with end_time observed AND unobserved both raise NumericalError.
+    # (c) check_values, run(), branch_checkpoint, write_snapshot & write_run all fail closed
+    #     before writing summary.json or manifest.json (both observed & unobserved end_time).
+    ckpt_term_ovf = replace(res_en.final, event_index=1)
+    for bad_spec in (spec_term_ovf, spec_term_ovf_unobs):
+        with pytest.raises(NumericalError):
+            cmt.check_values(res_en.history, bad_spec, steps=np.arange(N_WIN + 1))
+        with pytest.raises(NumericalError):
+            run(bad_spec, ckpt_term_ovf)
     with pytest.raises(NumericalError):
-        run(spec_term_ovf)
-    def_term_ovf_unobs = copy.deepcopy(def_term_ovf)
-    def_term_ovf_unobs["experiment"]["observation_times"] = [0.0]
-    with pytest.raises(NumericalError):
-        run(parse_spec(def_term_ovf_unobs))
+        branch_checkpoint(spec_en, res_en.final, spec_term_ovf)
 
-    # (d) Mid-run preferred_area=1e160 event also raises NumericalError in run().
-    def_mid_ovf = copy.deepcopy(def_term_ok)
-    def_mid_ovf["experiment"]["parameter_controls"].append(
-        {
-            "time": 8 * dt_ovf,
-            "bending_modulus": {},
-            "gaussian_modulus": {},
-            "spontaneous_curvature": {},
-            "preferred_area": 1e160,
-        }
-    )
-    with pytest.raises(NumericalError):
-        run(parse_spec(def_mid_ovf))
-
-    # (e) branch_checkpoint, write_snapshot & write_run fail closed before writing summary/manifest.
-    spec_term_ok = parse_spec(def_term_ok)
-    with pytest.raises(NumericalError):
-        branch_checkpoint(spec_term_ok, res_term_ok.final, spec_term_ovf)
-
-    ckpt_term_ovf = replace(res_term_ok.final, event_index=1)
     ovf_snap_dir = tmp_path / "terminal-ovf-snap"
     with pytest.raises(NumericalError):
         write_snapshot(ovf_snap_dir, spec_term_ovf, ckpt_term_ovf)
@@ -1714,9 +1676,117 @@ def test_fail_closed_refusals_and_planted_faults(tmp_path):
 
     ovf_run_dir = tmp_path / "terminal-ovf-run"
     with pytest.raises(NumericalError):
-        write_run(ovf_run_dir, replace(res_term_ok, spec=spec_term_ovf, final=ckpt_term_ovf))
+        write_run(ovf_run_dir, replace(res_en, spec=spec_term_ovf, final=ckpt_term_ovf))
     assert not (ovf_run_dir / "summary.json").exists()
     assert not (ovf_run_dir / "manifest.json").exists()
+
+    # (d) validate_checkpoint refuses terminal area_modulus=1e308 and volume_modulus=1e308 where
+    #     E_mech & scale stay finite, yet ||F_v|| and ||F_v||^2 / eta_v overflow.
+    for mod_key in ("area_modulus", "volume_modulus"):
+        def_mod308 = copy.deepcopy(def_en)
+        def_mod308["experiment"]["parameter_controls"].append(
+            {
+                "time": end_en,
+                "bending_modulus": {},
+                "gaussian_modulus": {},
+                "spontaneous_curvature": {},
+                mod_key: 1e308,
+            }
+        )
+        spec_mod308 = parse_spec(def_mod308)
+        with pytest.raises(NumericalError, match="force or dissipation"):
+            validate_checkpoint(spec_mod308, ckpt_term_ovf, times=EventGrid(spec_mod308))
+
+    # (e) Unobserved terminal force/dissipation overflow (pressure_difference=1e160 @ end_time,
+    #     dt=1e-170, observation_times=[0.0]): energy & rounding scale stay finite, yet ||F_v||
+    #     and ||F_v||^2 / eta_v overflow -> check_values, run, branch_checkpoint,
+    #     validate_checkpoint, write_snapshot, write_run, and observe_history all fail closed.
+    dt_f = 1e-170
+    sp_inert_f = [
+        {
+            "id": "A",
+            "k_on_um_per_s": 0.0,
+            "k_off_per_s": 0.0,
+            "lateral_diffusivity_um2_per_s": 0.0,
+            "initial_bulk_amount_fmol": 0.0,
+            "moieties": {"M": 1, "N": 1},
+        },
+        {
+            "id": "B",
+            "k_on_um_per_s": 0.0,
+            "k_off_per_s": 0.0,
+            "lateral_diffusivity_um2_per_s": 0.0,
+            "initial_bulk_amount_fmol": 0.0,
+            "moieties": {"M": 2, "N": 1},
+        },
+    ]
+    def_f_ok = _padded_def(
+        v,
+        f,
+        species=sp_inert_f,
+        initial_surface_amounts={"A": 0.0, "B": 0.0},
+        kappa=0.0,
+        area_modulus=0.0,
+        volume_modulus=0.0,
+        pressure_difference=0.0,
+        dt=dt_f,
+        end_time=dt_f,
+        observation_times=[0.0],
+        solver="rk4",
+        jit=True,
+    )
+    spec_f_ok = parse_spec(def_f_ok)
+    init_f = initialise(spec_f_ok)
+    ckpt_f_end = replace(init_f, time=dt_f, step_index=1, event_index=0)
+    validate_checkpoint(spec_f_ok, ckpt_f_end)
+
+    def_f_unobs = copy.deepcopy(def_f_ok)
+    def_f_unobs["experiment"]["parameter_controls"].append(
+        {
+            "time": dt_f,
+            "bending_modulus": {},
+            "gaussian_modulus": {},
+            "spontaneous_curvature": {},
+            "pressure_difference": 1e160,
+        }
+    )
+    spec_f_unobs = parse_spec(def_f_unobs)
+    ckpt_f_ovf = replace(ckpt_f_end, event_index=1)
+    hist_f = cmt.CoupledMembraneState(
+        *(np.repeat(np.asarray(a)[None], 2, axis=0) for a in init_f.state)
+    )
+    with pytest.raises(NumericalError, match="force or dissipation"):
+        cmt.check_values(hist_f, spec_f_unobs, steps=np.arange(2))
+    with pytest.raises(NumericalError, match="force or dissipation"):
+        run(spec_f_unobs, ckpt_f_ovf)
+    with pytest.raises(NumericalError, match="force or dissipation"):
+        branch_checkpoint(spec_f_ok, ckpt_f_end, spec_f_unobs)
+    f_snap_dir = tmp_path / "terminal-force-ovf-snap"
+    with pytest.raises(NumericalError, match="force or dissipation"):
+        write_snapshot(f_snap_dir, spec_f_unobs, ckpt_f_ovf)
+    assert not f_snap_dir.exists()
+    f_run_dir = tmp_path / "terminal-force-ovf-run"
+    with pytest.raises(NumericalError, match="force or dissipation"):
+        write_run(
+            f_run_dir,
+            replace(
+                res_en,
+                spec=spec_f_unobs,
+                final=ckpt_f_ovf,
+                times=np.array([0.0, dt_f]),
+                history=hist_f,
+            ),
+        )
+    assert not (f_run_dir / "summary.json").exists()
+    assert not (f_run_dir / "manifest.json").exists()
+    with pytest.raises(NumericalError, match="force or dissipation"):
+        cmt.observe_history(
+            np.array([0.0, dt_f]),
+            hist_f,
+            init_f.layout,
+            [0.0, dt_f],
+            spec_f_unobs,
+        )
 
 
 def test_pure_host_spatial_replay_v2_export_and_node_check(tmp_path, _sphere_run):

@@ -637,14 +637,15 @@ def check_definition(spec):
             "(edge length floor, angle floor/obtuseness, normal conditioning, volume, "
             "Delaunay cotangent positivity, or Gauss-Bonnet)"
         )
-    f0, _, _, f0_mag, _, _, _, _, _ = _total_free_energy_host(
-        state.position,
-        mechanics(state),
-        state.bulk_increment,
-        state.surface_increment,
-        layout,
-        ctopo,
-    )
+    with np.errstate(over="ignore", invalid="ignore"):
+        f0, _, _, f0_mag, _, _, _, _, _ = _total_free_energy_host(
+            state.position,
+            mechanics(state),
+            state.bulk_increment,
+            state.surface_increment,
+            layout,
+            ctopo,
+        )
     if not (math.isfinite(f0) and math.isfinite(f0_mag)):
         raise ConfigError(
             "Initial coupled membrane free energy or rounding magnitude overflows float64"
@@ -714,11 +715,12 @@ def check_steps(spec, steps, controls):
     for change in spec.experiment.changes:
         held = held_parameters(spec, change)
         mech = ms.Mechanics(*(held[k] for k in Control._fields))
-        rate = float(
-            cms.coupled_step_rate_bound_from_geometry(
-                g0, ctopo, mech, layout.friction, n_bulk_tot, n_surf_tot, rt, xp=np
+        with np.errstate(over="ignore", invalid="ignore"):
+            rate = float(
+                cms.coupled_step_rate_bound_from_geometry(
+                    g0, ctopo, mech, layout.friction, n_bulk_tot, n_surf_tot, rt, xp=np
+                )
             )
-        )
         if not np.isfinite(rate) or largest * rate > bound:
             raise ConfigError(
                 f"Step {largest:.6g} s exceeds the coupled {spec.execution.solver} stiffness bound "
@@ -1190,12 +1192,18 @@ def check_values(state, spec, steps=None):
 
     # Right-continuous scheduled control verification at event rows (including terminal end_time):
     # accepted rows and checkpoints retain pre-event parameters/work so restarts never double-count
-    # a jump, so verify finiteness and ledger closure under the active event-time control here too.
+    # a jump, so verify finiteness of energies, ledger closure, forces, and overdamped dissipation
+    # rates under the active event-time control here too.
     if steps is not None and len(spec.experiment.changes) > 1:
         from cells.execution.grid import EventGrid
 
         grid = EventGrid(spec)
         steps_int = np.asarray(steps, dtype=np.int64)
+        is_closed = bool(layout.closed[0])
+        rt = cms.R_PJ_PER_FMOL_K * float(layout.temperature_K[0])
+        eta_safe = np.where(va, layout.friction, 1.0)
+        ctopo_dev = None
+        rt_dev = None
         for change in spec.experiment.changes[1:]:
             ev_step = grid.exact_index(change.time)
             matches = np.flatnonzero(steps_int == ev_step)
@@ -1208,35 +1216,12 @@ def check_values(state, spec, steps=None):
                 stored_mech_i = ms.Mechanics(
                     *(getattr(state, k)[i] for k in CoupledMembraneState._fields[8:16])
                 )
-                if all(
-                    np.array_equal(a, b)
+                ctrl_changed = any(
+                    not np.array_equal(a, b)
                     for a, b in zip(stored_mech_i, active_mech, strict=True)
-                ):
-                    continue
+                )
                 pos_i = state.position[i]
                 with np.errstate(over="ignore", invalid="ignore"):
-                    g_i = ms.geometry(pos_i, ctopo.base, xp=np)
-                    b_old, gs_old, a_old, v_old = ms.energy_terms_from_geometry(
-                        g_i, ctopo.base, stored_mech_i, xp=np
-                    )
-                    e_mech_old = (
-                        float(np.sum(b_old))
-                        + float(np.sum(gs_old))
-                        + float(a_old)
-                        + float(v_old)
-                    )
-                    b_new, gs_new, a_new, v_new = ms.energy_terms_from_geometry(
-                        g_i, ctopo.base, active_mech, xp=np
-                    )
-                    e_mech_new = (
-                        float(np.sum(b_new))
-                        + float(np.sum(gs_new))
-                        + float(a_new)
-                        + float(v_new)
-                    )
-                    e_mech_mag_new = float(
-                        ms.energy_magnitude_from_geometry(g_i, ctopo.base, active_mech, xp=np)
-                    )
                     nb_raw, _ = cms.scaled_add(
                         layout.initial_bulk_amount, state.bulk_increment[i], xp=np
                     )
@@ -1245,70 +1230,123 @@ def check_values(state, spec, steps=None):
                     )
                     nb_ev = np.where(has_bulk, nb_raw, 0.0)
                     ns_ev = np.where(va[None, :], ns_raw, 0.0)
-                    v_bulk_ev = cms.effective_bulk_volume(g_i, ctopo, xp=np)
-                    gc_ev, _, _, gcm_ev = cms.chemical_free_energy_pJ(
-                        nb_ev,
-                        ns_ev,
-                        v_bulk_ev,
-                        g_i.vertex_area,
-                        va,
-                        has_bulk,
-                        layout.species_mu0_rt,
-                        float(layout.temperature_K[0]),
-                        xp=np,
+                if ctrl_changed:
+                    with np.errstate(over="ignore", invalid="ignore"):
+                        g_i = ms.geometry(pos_i, ctopo.base, xp=np)
+                        b_old, gs_old, a_old, v_old = ms.energy_terms_from_geometry(
+                            g_i, ctopo.base, stored_mech_i, xp=np
+                        )
+                        e_mech_old = (
+                            float(np.sum(b_old))
+                            + float(np.sum(gs_old))
+                            + float(a_old)
+                            + float(v_old)
+                        )
+                        b_new, gs_new, a_new, v_new = ms.energy_terms_from_geometry(
+                            g_i, ctopo.base, active_mech, xp=np
+                        )
+                        e_mech_new = (
+                            float(np.sum(b_new))
+                            + float(np.sum(gs_new))
+                            + float(a_new)
+                            + float(v_new)
+                        )
+                        e_mech_mag_new = float(
+                            ms.energy_magnitude_from_geometry(g_i, ctopo.base, active_mech, xp=np)
+                        )
+                        v_bulk_ev = cms.effective_bulk_volume(g_i, ctopo, xp=np)
+                        gc_ev, _, _, gcm_ev = cms.chemical_free_energy_pJ(
+                            nb_ev,
+                            ns_ev,
+                            v_bulk_ev,
+                            g_i.vertex_area,
+                            va,
+                            has_bulk,
+                            layout.species_mu0_rt,
+                            float(layout.temperature_K[0]),
+                            xp=np,
+                        )
+                        total_f_new = e_mech_new + float(gc_ev)
+                        mag_new = e_mech_mag_new + float(gcm_ev)
+                        delta_work = e_mech_new - e_mech_old
+                        work_new = float(work[i]) + delta_work
+                        residual_new = (
+                            total_f_new
+                            + float(diss_mech[i])
+                            + float(diss_chem[i])
+                            - work_new
+                            - f0
+                        )
+                        scale_new = (
+                            abs(f0)
+                            + abs(total_f_new)
+                            + mag_new
+                            + float(diss_mech[i])
+                            + abs(float(diss_chem[i]))
+                            + float(chem_mag_cum[i])
+                            + abs(work_new)
+                        )
+                        rounding_new = (512.0 + STEP_ROUNDING * float(count[i])) * EPS * scale_new
+                        bound_new = float(state.energy_allowance[i, 0]) + rounding_new
+                    if not (
+                        np.all(np.isfinite(b_old))
+                        and np.all(np.isfinite(gs_old))
+                        and math.isfinite(float(a_old))
+                        and math.isfinite(float(v_old))
+                        and math.isfinite(e_mech_old)
+                        and np.all(np.isfinite(b_new))
+                        and np.all(np.isfinite(gs_new))
+                        and math.isfinite(float(a_new))
+                        and math.isfinite(float(v_new))
+                        and math.isfinite(e_mech_new)
+                        and math.isfinite(e_mech_mag_new)
+                        and math.isfinite(float(gc_ev))
+                        and math.isfinite(float(gcm_ev))
+                        and math.isfinite(total_f_new)
+                        and math.isfinite(mag_new)
+                        and math.isfinite(delta_work)
+                        and math.isfinite(work_new)
+                        and math.isfinite(residual_new)
+                        and math.isfinite(scale_new)
+                        and math.isfinite(bound_new)
+                        and abs(residual_new) <= bound_new
+                    ):
+                        raise NumericalError(
+                            "Coupled energy balance F + D_mech + H_chem - W = F0 failed or "
+                            "overflowed under scheduled event-time control"
+                        )
+                    max_energy_res = max(max_energy_res, abs(residual_new))
+                    if bound_new > 0.0:
+                        max_allow_used = max(max_allow_used, abs(residual_new) / bound_new)
+
+                nb_tot_ev = float(np.sum(nb_ev)) if is_closed else 0.0
+                n_surf_tot_ev = np.where(va, np.sum(ns_ev, axis=0), 0.0)
+                with jax.default_device(jax.devices("cpu")[0]):
+                    if ctopo_dev is None:
+                        ctopo_dev = _on_cpu(ctopo)
+                        rt_dev = _on_cpu(np.float64(rt))
+                    f_ev = np.asarray(
+                        _coupled_forces_jit(
+                            _on_cpu(pos_i),
+                            ctopo_dev,
+                            _on_cpu(active_mech),
+                            _on_cpu(np.float64(nb_tot_ev)),
+                            _on_cpu(n_surf_tot_ev),
+                            rt_dev,
+                        )
                     )
-                    total_f_new = e_mech_new + float(gc_ev)
-                    mag_new = e_mech_mag_new + float(gcm_ev)
-                    delta_work = e_mech_new - e_mech_old
-                    work_new = float(work[i]) + delta_work
-                    residual_new = (
-                        total_f_new
-                        + float(diss_mech[i])
-                        + float(diss_chem[i])
-                        - work_new
-                        - f0
-                    )
-                    scale_new = (
-                        abs(f0)
-                        + abs(total_f_new)
-                        + mag_new
-                        + float(diss_mech[i])
-                        + abs(float(diss_chem[i]))
-                        + float(chem_mag_cum[i])
-                        + abs(work_new)
-                    )
-                    rounding_new = (512.0 + STEP_ROUNDING * float(count[i])) * EPS * scale_new
-                    bound_new = float(state.energy_allowance[i, 0]) + rounding_new
+                with np.errstate(over="ignore", invalid="ignore"):
+                    f_ev_norm = np.linalg.norm(f_ev, axis=1)
+                    dd_ev = np.where(va, np.sum(f_ev * f_ev, axis=1) / eta_safe, 0.0)
                 if not (
-                    np.all(np.isfinite(b_old))
-                    and np.all(np.isfinite(gs_old))
-                    and math.isfinite(float(a_old))
-                    and math.isfinite(float(v_old))
-                    and math.isfinite(e_mech_old)
-                    and np.all(np.isfinite(b_new))
-                    and np.all(np.isfinite(gs_new))
-                    and math.isfinite(float(a_new))
-                    and math.isfinite(float(v_new))
-                    and math.isfinite(e_mech_new)
-                    and math.isfinite(e_mech_mag_new)
-                    and math.isfinite(float(gc_ev))
-                    and math.isfinite(float(gcm_ev))
-                    and math.isfinite(total_f_new)
-                    and math.isfinite(mag_new)
-                    and math.isfinite(delta_work)
-                    and math.isfinite(work_new)
-                    and math.isfinite(residual_new)
-                    and math.isfinite(scale_new)
-                    and math.isfinite(bound_new)
-                    and abs(residual_new) <= bound_new
+                    np.all(np.isfinite(f_ev))
+                    and np.all(np.isfinite(f_ev_norm))
+                    and np.all(np.isfinite(dd_ev))
                 ):
                     raise NumericalError(
-                        "Coupled energy balance F + D_mech + H_chem - W = F0 failed or "
-                        "overflowed under scheduled event-time control"
+                        "Non-finite coupled membrane force or dissipation rate under scheduled "
+                        "event-time control; refused without repair"
                     )
-                max_energy_res = max(max_energy_res, abs(residual_new))
-                if bound_new > 0.0:
-                    max_allow_used = max(max_allow_used, abs(residual_new) / bound_new)
 
     return {
         "max_energy_balance_residual_pJ": max_energy_res,
@@ -1423,6 +1461,7 @@ def observe_history(times, history, layout, requested, spec) -> Observations:
     has_bulk = bool(layout.has_bulk[0])
     is_closed = bool(layout.closed[0])
     rt = cms.R_PJ_PER_FMOL_K * float(layout.temperature_K[0])
+    eta_safe = np.where(va, layout.friction, 1.0)
 
     ctopo = coupled_topology(layout)
     initial, _ = initial_values(spec)
@@ -1621,14 +1660,16 @@ def observe_history(times, history, layout, requested, spec) -> Observations:
             )
             with np.errstate(over="ignore", invalid="ignore"):
                 f_norm = np.linalg.norm(f_i, axis=1)
+                dd_i = np.where(va, np.sum(f_i * f_i, axis=1) / eta_safe, 0.0)
             max_f_i = float(np.max(f_norm)) if f_norm.size else 0.0
             if not (
                 np.all(np.isfinite(f_i))
                 and np.all(np.isfinite(f_norm))
                 and math.isfinite(max_f_i)
+                and np.all(np.isfinite(dd_i))
             ):
                 raise NumericalError(
-                    f"Non-finite coupled membrane force at observation time "
+                    f"Non-finite coupled membrane force or dissipation rate at observation time "
                     f"t={float(requested[i]):.17g}; refused without repair"
                 )
             max_force[i] = max_f_i
