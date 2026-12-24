@@ -118,11 +118,20 @@ _SINGLE_THREAD_ENV_VARS: tuple[str, ...] = (
 # Process-local worker state initialized once per spawned CPU worker process.
 _WORKER_CORE: int | None = None
 _WORKER_STATE: Any = None
-_WORKER_PROBE_BARRIER: Any = None
 _SPAWN_ENV_LOCK = threading.Lock()
 _WORKER_STARTUP_TIMEOUT_S = 30.0
 _ENV_UNSET = object()
 _MISSING_ATTR = object()
+
+
+def _touch_cancel_sentinel(cancel_path: str | None) -> None:
+    if not cancel_path:
+        return
+    try:
+        fd = os.open(cancel_path, os.O_CREAT | os.O_WRONLY, 0o600)
+        os.close(fd)
+    except OSError:
+        pass
 
 
 def _reconstruct_audit_failed_error(message: str, report: Any) -> AuditFailedError:
@@ -584,35 +593,143 @@ def _enforce_single_thread_runtime(*, expect_x64: bool = True) -> None:
 
 def _pinned_worker_init(
     core_queue: Any,
-    probe_barrier: Any,
     worker_init: Callable[..., Any] | None,
     worker_initargs: tuple[Any, ...],
     expect_x64: bool = True,
+    init_sync_dir: str | None = None,
 ) -> None:
     """Initialize a spawned CPU worker: 1-thread BLAS/OpenMP, 1-to-1 core affinity, nice 0."""
-    global _WORKER_CORE, _WORKER_STATE, _WORKER_PROBE_BARRIER
-    _enforce_single_thread_runtime(expect_x64=expect_x64)
-    core_id = int(core_queue.get())
-    _WORKER_CORE = core_id
-    _WORKER_PROBE_BARRIER = probe_barrier
-    if hasattr(os, "sched_setaffinity"):
-        os.sched_setaffinity(0, {core_id})
-    if worker_init is not None:
-        _WORKER_STATE = worker_init(*worker_initargs)
-        _enforce_worker_jax_x64_if_loaded(expect_x64=expect_x64)
-    else:
-        _WORKER_STATE = None
+    global _WORKER_CORE, _WORKER_STATE
+    try:
+        _enforce_single_thread_runtime(expect_x64=expect_x64)
+        core_id = int(core_queue.get())
+        _WORKER_CORE = core_id
+        if hasattr(os, "sched_setaffinity"):
+            os.sched_setaffinity(0, {core_id})
+        if worker_init is not None:
+            _WORKER_STATE = worker_init(*worker_initargs)
+            _enforce_worker_jax_x64_if_loaded(expect_x64=expect_x64)
+        else:
+            _WORKER_STATE = None
+    except BaseException as exc:
+        if init_sync_dir:
+            fail_path = os.path.join(init_sync_dir, f"fail.{os.getpid()}")
+            try:
+                with open(fail_path, "w", encoding="utf-8") as fh:
+                    fh.write(f"{type(exc).__name__}: {exc}")
+            except OSError:
+                pass
+        raise
 
 
-def _warmup_worker_task(timeout_s: float) -> int:
-    if _WORKER_PROBE_BARRIER is not None:
-        _WORKER_PROBE_BARRIER.wait(timeout=timeout_s)
+def _wake_process_pool_manager(pool: ProcessPoolExecutor) -> None:
+    """Best-effort wakeup so ProcessPoolExecutor monitors all newly spawned worker sentinels."""
+    wakeup_obj = getattr(pool, "_executor_manager_thread_wakeup", None)
+    wakeup_fn = getattr(wakeup_obj, "wakeup", None)
+    if callable(wakeup_fn):
+        try:
+            wakeup_fn()
+        except Exception:
+            pass
+
+
+def _has_dead_pool_worker(pool: ProcessPoolExecutor) -> bool:
+    """Return True if any worker tracked by ``pool`` has already exited."""
+    procs = getattr(pool, "_processes", None)
+    if not isinstance(procs, Mapping):
+        return False
+    for proc in list(procs.values()):
+        is_alive = getattr(proc, "is_alive", None)
+        if callable(is_alive):
+            try:
+                if not is_alive():
+                    return True
+            except Exception:
+                pass
+    return False
+
+
+def _worker_handshake(sync_dir: str, release_path: str, timeout_s: float) -> None:
+    """Crash-safe all-worker synchronization using filesystem markers (zero POSIX Condition)."""
+    ready_path = os.path.join(sync_dir, f"ready.{os.getpid()}")
+    try:
+        fd = os.open(ready_path, os.O_CREAT | os.O_WRONLY, 0o600)
+        os.close(fd)
+    except OSError:
+        return
+    deadline = time.monotonic() + float(timeout_s)
+    while not os.path.exists(release_path):
+        if time.monotonic() >= deadline or not os.path.isdir(sync_dir):
+            break
+        time.sleep(0.001)
+
+
+def _await_worker_handshake(
+    pool: ProcessPoolExecutor,
+    futures: Sequence[Future[Any]],
+    sync_dir: str,
+    release_path: str,
+    n_workers: int,
+    timeout_s: float,
+) -> str | None:
+    """Wait until all ``n_workers`` distinct PIDs arrive or a worker fails, then release.
+
+    Returns an error detail string if a worker failure marker or premature exit was observed,
+    else ``None``.
+    """
+    _wake_process_pool_manager(pool)
+    deadline = time.monotonic() + float(timeout_s)
+    failure_detail: str | None = None
+    try:
+        while True:
+            if any(f.done() for f in futures):
+                break
+            try:
+                entries = os.listdir(sync_dir)
+            except OSError:
+                break
+            fail_entries = [name for name in entries if name.startswith("fail.")]
+            if fail_entries:
+                try:
+                    with open(os.path.join(sync_dir, fail_entries[0]), encoding="utf-8") as fh:
+                        failure_detail = fh.read().strip() or "worker initializer failed"
+                except OSError:
+                    failure_detail = "worker initializer failed"
+                _wake_process_pool_manager(pool)
+                break
+            if _has_dead_pool_worker(pool):
+                failure_detail = "a spawned CPU worker process exited prematurely"
+                _wake_process_pool_manager(pool)
+                break
+            ready_count = sum(1 for name in entries if name.startswith("ready."))
+            if ready_count >= n_workers:
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                break
+            concurrent.futures.wait(
+                futures,
+                timeout=min(0.002, remaining),
+                return_when=FIRST_COMPLETED,
+            )
+    finally:
+        # Non-blocking O(1) release: never deadlocks even if sibling workers were terminated.
+        _touch_cancel_sentinel(release_path)
+    return failure_detail
+
+
+def _warmup_worker_task(sync_dir: str, release_path: str, timeout_s: float) -> int:
+    _worker_handshake(sync_dir, release_path, timeout_s)
     return os.getpid()
 
 
-def _probe_worker_task(timeout_s: float, verify_jax_x64: bool = False) -> WorkerInfo:
-    if _WORKER_PROBE_BARRIER is not None:
-        _WORKER_PROBE_BARRIER.wait(timeout=timeout_s)
+def _probe_worker_task(
+    sync_dir: str,
+    release_path: str,
+    timeout_s: float,
+    verify_jax_x64: bool = False,
+) -> WorkerInfo:
+    _worker_handshake(sync_dir, release_path, timeout_s)
     affinity = (
         tuple(sorted(int(c) for c in os.sched_getaffinity(0)))
         if hasattr(os, "sched_getaffinity")
@@ -748,9 +865,9 @@ class CpuPoolBackend:
         self._ctx = mp.get_context("spawn")
         self._pool: ProcessPoolExecutor | None = None
         self._core_queue: Any = None
-        self._probe_barrier: Any = None
         self._expect_x64: bool = True
         self._lock = threading.Lock()
+        self._probe_lock = threading.Lock()
 
     @property
     def cpu_ids(self) -> tuple[int, ...]:
@@ -769,6 +886,13 @@ class CpuPoolBackend:
         return self.allocation.reserved_cores
 
     def _ensure_pool(self) -> ProcessPoolExecutor:
+        """Lazily create and eagerly warm all spawned workers under a locked CPU-only env.
+
+        Note: ``os.environ`` is temporarily adjusted under ``_SPAWN_ENV_LOCK`` while workers spawn
+        (so concurrent non-pool threads reading ``os.environ`` during cold startup may briefly
+        observe CPU-only/x64 worker settings) and is always restored in ``finally:``, including
+        on partial multi-worker initialization failure.
+        """
         with self._lock:
             if self._pool is None:
                 if self.n_workers == 0:
@@ -778,9 +902,10 @@ class CpuPoolBackend:
                 core_queue = self._ctx.Queue()
                 for cid in self.worker_cores:
                     core_queue.put(int(cid))
-                probe_barrier = self._ctx.Barrier(self.n_workers)
                 pool: ProcessPoolExecutor | None = None
                 warmup_futs: list[Future[int]] = []
+                sync_dir = tempfile.mkdtemp(prefix="cells-pool-warmup-")
+                release_path = os.path.join(sync_dir, "release")
                 managed_keys = (
                     "JAX_ENABLE_X64",
                     "JAX_PLATFORMS",
@@ -809,37 +934,52 @@ class CpuPoolBackend:
                             initializer=_pinned_worker_init,
                             initargs=(
                                 core_queue,
-                                probe_barrier,
                                 self._worker_init,
                                 self._worker_initargs,
                                 expect_x64,
+                                sync_dir,
                             ),
                         )
-                        # Eagerly spawn & synchronize ALL workers before restoring parent env so
-                        # every child inherits JAX_ENABLE_X64=1 and CPU-only env before importing
-                        # __main__.
+                        # Eagerly spawn & synchronize ALL workers via crash-safe filesystem
+                        # handshake before restoring parent env so every child inherits
+                        # JAX_ENABLE_X64=1 and CPU-only env before importing __main__.
                         warmup_futs = [
-                            pool.submit(_warmup_worker_task, _WORKER_STARTUP_TIMEOUT_S)
+                            pool.submit(
+                                _warmup_worker_task,
+                                sync_dir,
+                                release_path,
+                                _WORKER_STARTUP_TIMEOUT_S,
+                            )
                             for _ in range(self.n_workers)
                         ]
+                        failure_detail = _await_worker_handshake(
+                            pool,
+                            warmup_futs,
+                            sync_dir,
+                            release_path,
+                            self.n_workers,
+                            _WORKER_STARTUP_TIMEOUT_S,
+                        )
+                        if failure_detail is not None:
+                            raise concurrent.futures.process.BrokenProcessPool(
+                                f"CpuPoolBackend worker initialization failed: {failure_detail}"
+                            )
                         for fut in warmup_futs:
                             fut.result(timeout=_WORKER_STARTUP_TIMEOUT_S + 5.0)
                     except BaseException:
-                        try:
-                            probe_barrier.abort()
-                        except Exception:
-                            pass
+                        _touch_cancel_sentinel(release_path)
                         for fut in warmup_futs:
                             fut.cancel()
                         if pool is not None:
                             pool.shutdown(wait=True, cancel_futures=True)
                         try:
+                            core_queue.cancel_join_thread()
                             core_queue.close()
-                            core_queue.join_thread()
                         except Exception:
                             pass
                         raise
                     finally:
+                        shutil.rmtree(sync_dir, ignore_errors=True)
                         for k, orig in saved_env.items():
                             if orig is _ENV_UNSET:
                                 os.environ.pop(k, None)
@@ -847,7 +987,6 @@ class CpuPoolBackend:
                                 os.environ[k] = orig
 
                 self._core_queue = core_queue
-                self._probe_barrier = probe_barrier
                 self._pool = pool
             return self._pool
 
@@ -885,26 +1024,50 @@ class CpuPoolBackend:
         timeout_s: float = 15.0,
         verify_jax_x64: bool = False,
     ) -> WorkerProbeReport:
-        """Probe every live worker concurrently and verify PIDs, core pinning, nice 0, and BLAS."""
+        """Probe every live worker concurrently and verify PIDs, core pinning, nice 0, and BLAS.
+
+        Note: if the parent explicitly opted into ``JAX_ENABLE_X64=0`` and a worker loads JAX in
+        float32, ``all_jax_x64_enabled`` and ``healthy`` both report ``False`` (fail-closed for
+        Cells float64 precision).
+        """
         _require_finite_float(timeout_s, "timeout_s", strictly_positive=True)
         if not isinstance(verify_jax_x64, bool):
             raise ConfigError("verify_jax_x64 must be a boolean")
         pool = self._ensure_pool()
-        futures = [
-            pool.submit(_probe_worker_task, float(timeout_s), verify_jax_x64)
-            for _ in range(self.n_workers)
-        ]
-        try:
-            infos = tuple(f.result(timeout=float(timeout_s) + 5.0) for f in futures)
-        except BaseException:
-            if self._probe_barrier is not None:
-                try:
-                    self._probe_barrier.abort()
-                except Exception:
-                    pass
-            for f in futures:
-                f.cancel()
-            raise
+        with self._probe_lock:
+            sync_dir = tempfile.mkdtemp(prefix="cells-pool-probe-")
+            release_path = os.path.join(sync_dir, "release")
+            futures = [
+                pool.submit(
+                    _probe_worker_task,
+                    sync_dir,
+                    release_path,
+                    float(timeout_s),
+                    verify_jax_x64,
+                )
+                for _ in range(self.n_workers)
+            ]
+            try:
+                failure_detail = _await_worker_handshake(
+                    pool,
+                    futures,
+                    sync_dir,
+                    release_path,
+                    self.n_workers,
+                    float(timeout_s),
+                )
+                if failure_detail is not None:
+                    raise concurrent.futures.process.BrokenProcessPool(
+                        f"CpuPoolBackend worker probe failed: {failure_detail}"
+                    )
+                infos = tuple(f.result(timeout=float(timeout_s) + 5.0) for f in futures)
+            except BaseException:
+                _touch_cancel_sentinel(release_path)
+                for f in futures:
+                    f.cancel()
+                raise
+            finally:
+                shutil.rmtree(sync_dir, ignore_errors=True)
 
         parent_pid = os.getpid()
         pids = {w.pid for w in infos}
@@ -954,7 +1117,6 @@ class CpuPoolBackend:
             core_queue = self._core_queue
             self._pool = None
             self._core_queue = None
-            self._probe_barrier = None
         if pool is not None:
             pool.shutdown(wait=True, cancel_futures=cancel_futures)
         if core_queue is not None:
@@ -1720,16 +1882,6 @@ def _enforce_audit_verdict(result: Any) -> Any:
     return result
 
 
-def _touch_cancel_sentinel(cancel_path: str | None) -> None:
-    if not cancel_path:
-        return
-    try:
-        fd = os.open(cancel_path, os.O_CREAT | os.O_WRONLY, 0o600)
-        os.close(fd)
-    except OSError:
-        pass
-
-
 def _run_timed_task(
     fn: Callable[..., Any],
     args: tuple[Any, ...],
@@ -2118,10 +2270,25 @@ class AsyncPipelineOverlap:
             if release_slot:
                 self._slots.release()
 
+    def _cancel_staged_tasks(self, staged_list: list[_StagedPackTask]) -> None:
+        """Cancel staged dependents cleanly due to user cancellation (never poisoning pipeline)."""
+        for staged in staged_list:
+            seq = staged.handle.sequence_id
+            release_slot = False
+            with self._lock:
+                staged.handle._state.user_cancelled = True
+                self._handles.pop(seq, None)
+                if staged.slot_held:
+                    staged.slot_held = False
+                    release_slot = True
+            staged.gate_future.cancel()
+            if release_slot:
+                self._slots.release()
+
     def _cancel_handle(self, handle: AsyncTaskHandle) -> bool:
         seq = handle.sequence_id
         release_slot = False
-        dependents_to_abort: list[_StagedPackTask] = []
+        dependents_to_cancel: list[_StagedPackTask] = []
         with self._lock:
             staged = self._staged_packs.pop(seq, None)
             if staged is not None:
@@ -2130,16 +2297,13 @@ class AsyncPipelineOverlap:
                 if staged.slot_held:
                     staged.slot_held = False
                     release_slot = True
-                dependents_to_abort = self._pop_dependent_staged_locked(seq)
+                dependents_to_cancel = self._pop_dependent_staged_locked(seq)
         if staged is not None:
             cancelled = staged.gate_future.cancel()
             if release_slot:
                 self._slots.release()
-            if dependents_to_abort:
-                self._abort_staged_tasks(
-                    dependents_to_abort,
-                    concurrent.futures.CancelledError("Prerequisite task was cancelled"),
-                )
+            if dependents_to_cancel:
+                self._cancel_staged_tasks(dependents_to_cancel)
             return cancelled
         cancelled = handle.future.cancel()
         if cancelled:
@@ -2158,7 +2322,7 @@ class AsyncPipelineOverlap:
             if not gate_fut.cancelled():
                 return
             release_slot = False
-            dependents_to_abort: list[_StagedPackTask] = []
+            dependents_to_cancel: list[_StagedPackTask] = []
             with self._lock:
                 staged.handle._state.user_cancelled = True
                 self._handles.pop(seq, None)
@@ -2166,14 +2330,11 @@ class AsyncPipelineOverlap:
                 if popped is not None and popped.slot_held:
                     popped.slot_held = False
                     release_slot = True
-                dependents_to_abort = self._pop_dependent_staged_locked(seq)
+                dependents_to_cancel = self._pop_dependent_staged_locked(seq)
             if release_slot:
                 self._slots.release()
-            if dependents_to_abort:
-                self._abort_staged_tasks(
-                    dependents_to_abort,
-                    concurrent.futures.CancelledError("Prerequisite task was cancelled"),
-                )
+            if dependents_to_cancel:
+                self._cancel_staged_tasks(dependents_to_cancel)
 
         return _on_gate_done
 
@@ -2305,10 +2466,7 @@ class AsyncPipelineOverlap:
             self._slots.release()
 
         if cancelled_dependents:
-            self._abort_staged_tasks(
-                cancelled_dependents,
-                concurrent.futures.CancelledError("Prerequisite task was cancelled"),
-            )
+            self._cancel_staged_tasks(cancelled_dependents)
 
         for staged, exc in failed_promotions:
             self._record_failure(exc, source_handle=staged.handle)
@@ -2388,20 +2546,25 @@ class AsyncPipelineOverlap:
                 if not cancelled:
                     exc = fut.exception()
                 if cancelled:
+                    user_cancel = False
                     with self._lock:
                         if not self._failed_event.is_set() and not self._closing:
                             handle._state.user_cancelled = True
                             self._handles.pop(seq, None)
+                            user_cancel = True
                         else:
                             handle._state.aborted_by_upstream = True
                         self._pool_futures.pop(seq, None)
                         self._active_audits.pop(seq, None)
                         dependents = self._pop_dependent_staged_locked(seq)
                     if dependents:
-                        abort_err = self._get_first_error() or concurrent.futures.CancelledError(
-                            "Prerequisite task was cancelled"
-                        )
-                        self._abort_staged_tasks(dependents, abort_err)
+                        if user_cancel:
+                            self._cancel_staged_tasks(dependents)
+                        else:
+                            abort_err = self._get_first_error() or _PipelineAbortedError(
+                                "Prerequisite task was cancelled"
+                            )
+                            self._abort_staged_tasks(dependents, abort_err)
                     return
                 if isinstance(exc, _PipelineAbortedError):
                     with self._lock:
@@ -2505,6 +2668,12 @@ class AsyncPipelineOverlap:
                 )
             dep_exc = depends_on.future.exception()
             if dep_exc is not None:
+                if (
+                    depends_on._state.user_cancelled
+                    or depends_on._state.aborted_by_upstream
+                    or isinstance(dep_exc, concurrent.futures.CancelledError)
+                ):
+                    raise self._get_first_error() or dep_exc
                 self._record_failure(dep_exc, source_handle=depends_on, observed=True)
                 raise dep_exc
 
@@ -2541,14 +2710,19 @@ class AsyncPipelineOverlap:
                                 )
                             a_exc = a_handle.future.exception()
                             if a_exc is not None:
-                                if not isinstance(a_exc, _PipelineAbortedError):
-                                    if self._first_error is None:
-                                        self._first_error = a_exc
-                                    self._error_observed = True
-                                    self._failed_event.set()
-                                    _touch_cancel_sentinel(
-                                        self._current_cancel_path_if_created_locked()
-                                    )
+                                if (
+                                    a_handle._state.user_cancelled
+                                    or a_handle._state.aborted_by_upstream
+                                    or isinstance(a_exc, concurrent.futures.CancelledError)
+                                ):
+                                    raise self._first_error or a_exc
+                                if self._first_error is None:
+                                    self._first_error = a_exc
+                                self._error_observed = True
+                                self._failed_event.set()
+                                _touch_cancel_sentinel(
+                                    self._current_cancel_path_if_created_locked()
+                                )
                                 raise self._first_error or a_exc
                         else:
                             pending_deps.add(a_seq)
@@ -2560,13 +2734,18 @@ class AsyncPipelineOverlap:
                             )
                         dep_exc = depends_on.future.exception()
                         if dep_exc is not None:
-                            if not isinstance(dep_exc, _PipelineAbortedError):
-                                self._first_error = self._first_error or dep_exc
-                                self._error_observed = True
-                                self._failed_event.set()
-                                _touch_cancel_sentinel(
-                                    self._current_cancel_path_if_created_locked()
-                                )
+                            if (
+                                depends_on._state.user_cancelled
+                                or depends_on._state.aborted_by_upstream
+                                or isinstance(dep_exc, concurrent.futures.CancelledError)
+                            ):
+                                raise self._first_error or dep_exc
+                            self._first_error = self._first_error or dep_exc
+                            self._error_observed = True
+                            self._failed_event.set()
+                            _touch_cancel_sentinel(
+                                self._current_cancel_path_if_created_locked()
+                            )
                             raise self._first_error or dep_exc
                     else:
                         pending_deps.add(depends_on.sequence_id)

@@ -77,12 +77,15 @@ flowchart LR
   `reserved_gpu_cores`, and actual pinned async cores (including process-backed async workers),
   failing closed with `ConfigError` on any overlap or contradictory core arguments.
 - `CpuPoolBackend` creates a `ProcessPoolExecutor` under `mp.get_context("spawn")` while
-  temporarily applying a locked CPU-only spawn environment (`JAX_ENABLE_X64=1` unless parent
-  explicitly opted out without enabling JAX x64, `JAX_PLATFORMS=cpu`, `CUDA_VISIBLE_DEVICES=""`,
-  `JAX_PLATFORM_NAME` cleared, single-threaded BLAS/OpenMP, and `PYTHONDONTWRITEBYTECODE=1`) and
-  synchronizing eager worker startup before restoring parent `os.environ`. Every child therefore
-  inherits x64 and CPU-only isolation before Python imports `__main__`. The module-level worker
-  initializer:
+  temporarily applying a locked CPU-only spawn environment under `_SPAWN_ENV_LOCK`
+  (`JAX_ENABLE_X64=1` unless parent explicitly opted out without enabling JAX x64,
+  `JAX_PLATFORMS=cpu`, `CUDA_VISIBLE_DEVICES=""`, `JAX_PLATFORM_NAME` cleared, single-threaded
+  BLAS/OpenMP, and `PYTHONDONTWRITEBYTECODE=1`) and synchronizing eager worker startup via a
+  crash-safe filesystem handshake (zero `multiprocessing.Barrier`/`Condition`, so partial
+  multi-worker initializer failures never deadlock) before always restoring parent `os.environ` in
+  `finally:`. Concurrent non-pool threads reading `os.environ` during cold startup may briefly
+  observe the CPU-only worker settings until startup finishes. Every child inherits x64 and
+  CPU-only isolation before Python imports `__main__`. The module-level worker initializer:
   1. clamps BLAS/OpenMP environment variables and active `threadpoolctl` pools to `1` thread;
   2. when `jax` is already loaded in the worker, enforces `jax.config.update("jax_enable_x64",
      True)` and verifies a real float64 round-trip (`1.0 + 1e-12 != 1.0`, `0.0` drift), failing
@@ -90,11 +93,13 @@ flowchart LR
   3. pops one dedicated core ID from a spawn-context queue and pins via `os.sched_setaffinity`;
   4. optionally invokes a caller-provided `worker_init(*worker_initargs)` once per worker and
      exposes the resulting state via `get_worker_state()` and `get_worker_core()`.
-- `probe_workers(timeout_s=15.0, verify_jax_x64=False)` synchronizes all workers concurrently
-  through a spawn-context barrier and returns a `WorkerProbeReport` verifying distinct worker PIDs,
-  1-to-1 affinity matching `worker_cores`, `nice == 0`, single-threaded BLAS/OpenMP, reserved core
-  sets, and per-worker `jax_imported` / `jax_x64_enabled` status (`None` when `jax` is not loaded
-  unless `verify_jax_x64=True`).
+- `probe_workers(timeout_s=15.0, verify_jax_x64=False)` synchronizes all workers concurrently via
+  a crash-safe per-probe filesystem handshake and returns a `WorkerProbeReport` verifying distinct
+  worker PIDs, 1-to-1 affinity matching `worker_cores`, `nice == 0`, single-threaded BLAS/OpenMP,
+  reserved core sets, and per-worker `jax_imported` / `jax_x64_enabled` status (`None` when `jax`
+  is not loaded unless `verify_jax_x64=True`). When a parent explicitly opts into
+  `JAX_ENABLE_X64=0` and runs JAX in float32, `all_jax_x64_enabled` and `healthy` both report
+  `False` (fail-closed for Cells float64 precision).
 - `CpuPoolBackend` implements a context manager and idempotent `close()` with deterministic
   queue teardown so worker exceptions leave zero zombie processes or hung queues.
 

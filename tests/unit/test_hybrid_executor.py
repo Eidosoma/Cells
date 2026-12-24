@@ -80,6 +80,13 @@ def _sample_worker_init(scale: float) -> tuple[float, int | None]:
     return (float(scale), get_worker_core())
 
 
+def _partial_fail_worker_init(bad_core: int) -> str:
+    if get_worker_core() == bad_core:
+        time.sleep(0.04)
+        raise RuntimeError("planted_single_worker_init_failure")
+    return "ok"
+
+
 def _read_worker_init_state(_: int) -> tuple[Any, int | None, int]:
     return (get_worker_state(), get_worker_core(), os.getpid())
 
@@ -594,6 +601,33 @@ def test_cpu_pool_spawn_pinning_nice_blas_worker_init_and_clean_teardown(
         f"Top-level import jax x64 subprocess failed (rc={sub_proc.returncode}):\n"
         f"stdout:\n{sub_proc.stdout}\nstderr:\n{sub_proc.stderr}"
     )
+
+    # B1 regression: partial multi-worker initializer failure (1 of N>=2 workers raises inside
+    # worker_init) MUST fail cleanly in < 5s with ZERO deadlock and MUST restore parent os.environ
+    # and release _SPAWN_ENV_LOCK cleanly.
+    n_partial = min(2, len(avail))
+    with monkeypatch.context() as mp_fail:
+        mp_fail.delenv("JAX_ENABLE_X64", raising=False)
+        mp_fail.setenv("CUDA_VISIBLE_DEVICES", "0")
+        mp_fail.setenv("JAX_PLATFORMS", "cuda")
+        mp_fail.setenv("JAX_PLATFORM_NAME", "gpu")
+        t_pf0 = time.perf_counter()
+        partial_pool = CpuPoolBackend(
+            n_workers=n_partial,
+            reserved_per_gpu=0,
+            n_gpus=0,
+            worker_init=_partial_fail_worker_init,
+            worker_initargs=(avail[0],),
+        )
+        with pytest.raises(concurrent.futures.process.BrokenProcessPool):
+            partial_pool.start()
+        dt_pf = time.perf_counter() - t_pf0
+        assert dt_pf < 5.0, f"Partial worker init failure took {dt_pf:.2f}s (expected < 5s)"
+        assert "JAX_ENABLE_X64" not in os.environ
+        assert os.environ.get("CUDA_VISIBLE_DEVICES") == "0"
+        assert os.environ.get("JAX_PLATFORMS") == "cuda"
+        assert os.environ.get("JAX_PLATFORM_NAME") == "gpu"
+        partial_pool.close()
 
 
 # ---------------------------------------------------------------------------
@@ -1648,6 +1682,41 @@ def test_async_pipeline_overlap_thread_and_process_and_fail_closed(
                 assert ran_box == []
             else:
                 assert ran_box == [idx]
+
+        # B2 regression: 2-hop cascading cancellation (hp1.cancel() -> hp2) passed to
+        # submit_gated_pack(hp2, ...) and submit_spatial_replay_write(..., depends_on=hp2) MUST
+        # raise CancelledError cleanly WITHOUT poisoning has_failed or aborting unrelated healthy
+        # queued tasks.
+        unrelated_ran: list[str] = []
+        cascade_replay_dir = tmp_path / "cascade_cancel_replay_pkg"
+        with AsyncPipelineOverlap(max_workers=1, max_in_flight=6, backend="thread") as p_casc:
+            h_busy = p_casc.submit_audit(lambda: (time.sleep(0.05), "ok")[1])
+            h_p1 = p_casc.submit_gated_pack(h_busy, lambda: unrelated_ran.append("p1_bad"))
+            h_p2 = p_casc.submit_gated_pack(h_p1, lambda: unrelated_ran.append("p2_bad"))
+            h_q = p_casc.submit_prep(lambda: unrelated_ran.append("queued_healthy"))
+            assert h_p1.cancel() is True
+            assert h_p2.cancelled() is True
+            with pytest.raises(concurrent.futures.CancelledError):
+                p_casc.submit_gated_pack(h_p2, lambda: unrelated_ran.append("p3_bad"))
+            assert p_casc.has_failed is False
+            with pytest.raises(concurrent.futures.CancelledError):
+                p_casc.submit_spatial_replay_write(
+                    cascade_replay_dir,
+                    depends_on=h_p2,
+                    experiment={},
+                    subjects=[],
+                    runs=[],
+                    provenance={},
+                    created_utc="2026-12-24T00:00:00Z",
+                    licence="MIT",
+                    visibility="private",
+                )
+            assert p_casc.has_failed is False
+            assert not cascade_replay_dir.exists()
+            p_casc.wait(h_q)
+            p_casc.drain()
+            assert p_casc.has_failed is False
+        assert unrelated_ran == ["queued_healthy"]
 
     # Pre-commit abort check in _spatial_replay_write_impl: abort right before publish leaves no
     # target directory and no leftover staging directory.
