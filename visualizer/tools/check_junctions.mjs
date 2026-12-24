@@ -90,7 +90,7 @@ if (gap && CASE === "network") {
   writeFileSync(path.join(criterion, "index.json"), JSON.stringify({ packages: [{ arm: "fixture-figure3-g1", view: "written", sidecar: "criterion.json" }] }));
   python("adapt_run.py", ["--experiment", "gap-junction-criterion", "--root", criterion, "--run", "fixture-figure3-g1", "--overlay", path.join(scene, "overlay.json"), "--out", runs]);
 }
-else note(`the gap-junction fixture is not on this machine (${GAP_FIXTURE}): its part is skipped`);
+if (!gap) note(`the gap-junction fixture is not on this machine (${GAP_FIXTURE}): its part is skipped`);
 // The replication, as the page packages it, in a scene of its own: its list is the page's (the listed experiment and GARD's door).
 const levinRuns = path.join(OUT, `${NAME}-levin`, "runs");
 let levin = false;

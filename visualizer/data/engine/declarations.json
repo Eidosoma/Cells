@@ -823,6 +823,16 @@
    "type": "family"
   },
   {
+   "declared_id": "cells.model.coupled_membrane_transport@1",
+   "doc": null,
+   "id": "cells.model.coupled_membrane_transport@1",
+   "module": "cells.definitions.coupled_membrane_spec",
+   "module_path": "src/cells/definitions/coupled_membrane_spec.py",
+   "next_code": null,
+   "rows": [],
+   "type": "family"
+  },
+  {
    "declared_id": "cells.model.reaction_transport@1",
    "doc": null,
    "id": "cells.model.reaction_transport@1",
@@ -1648,7 +1658,7 @@
     "cells.cycle.ubiquinol_cytochrome_c_proton_cycle@1"
    ],
    "ledgers": null,
-   "line": 5630,
+   "line": 5666,
    "models": [
     "cells.model.resolved_pump_composite@1",
     "cells.model.resolved_pump_tissue@3"
@@ -13199,7 +13209,7 @@
     "field_debit_sync",
     "field_grid_energy"
    ],
-   "line": 3505,
+   "line": 3513,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -14741,7 +14751,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 2460,
+   "line": 3775,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -15132,7 +15142,7 @@
    },
    "signs": {},
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe",
+   "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed",
    "test": null,
    "units": {
     "amount_increment": null,
@@ -18692,5 +18702,5 @@
    }
   }
  ],
- "revision": "d2118347b9ffd88990c0be68a9ae148b63c7031e"
+ "revision": "a50fe008606de940dd27d6e7720cee2426a789fb"
 }

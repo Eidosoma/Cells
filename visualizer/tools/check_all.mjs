@@ -351,8 +351,10 @@ function run(item, attempt = 1) {
         passed: counted ? Number(counted[1]) : null,
         checks: counted ? Number(counted[2]) : null,
         failed: [...text.matchAll(/^FAIL\s+(.*)$/gm)].map((match) => match[1].slice(0, 300)),
-        // A scenario that had nothing at hand to check says so ("skip  why"): it is counted apart, never as a pass.
-        skipped: text.match(/^skip\s+(.*)$/m)?.[1]?.slice(0, 300) || null,
+        // A scenario that had nothing at hand to check says so ("skip  why"), or counts none: it is counted apart, never as a pass.
+        skipped: text.match(/^skip\s+(.*)$/m)?.[1]?.slice(0, 300) || (counted && Number(counted[2]) === 0 ? passedOver(text)[0] ?? "it checked nothing" : null),
+        // And what one that did check passed over, for something it reads was not at hand ("note  ...: its part is skipped").
+        passed_over: passedOver(text),
         font: /own font: arrived/.test(text) ? "arrived" : /own font: not arrived/.test(text) ? "not arrived" : "not said",
         seconds: Math.round((Date.now() - started) / 1000),
         log: path.relative(out, log),
@@ -384,6 +386,11 @@ function bothTimes(first, again) {
   });
 }
 
+/** The notes of a scenario's log that say something was skipped. */
+function passedOver(text) {
+  return [...text.matchAll(/^note\s+(.*\bskipped\b.*)$/gm)].map((match) => match[1].slice(0, 300));
+}
+
 async function worker() {
   for (let item = waiting.shift(); item; item = waiting.shift()) {
     let result = await run(item);
@@ -399,6 +406,7 @@ async function worker() {
     results.set(item.name, result);
     console.log(`${ok ? (result.skipped ? "skip" : "pass") : "FAIL"}  ${item.name}${item.sent ? " (run again alone)" : ""}: ${result.skipped && ok ? result.skipped : result.checks === null ? `no count (exit ${result.exit})` : `${result.passed} of ${result.checks}`}, ${result.seconds} s, font ${result.font}`);
     for (const line of result.failed.slice(0, 5)) console.log(`      ${line}`);
+    if (!result.skipped) for (const line of result.passed_over) console.log(`      passed over: ${line}`);
     if (item.sent) for (const one of result.both) console.log(`      ${one.name}: ${one.beside} ${one.unit} beside others, ${one.alone ?? "not measured"} ${one.alone === null ? "" : `${one.unit} `}alone (${one.op === "<=" ? "at most" : "under"} ${one.bound})`);
   }
 }

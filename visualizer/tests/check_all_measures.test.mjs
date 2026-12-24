@@ -35,6 +35,10 @@ writeFileSync(TOOL, [
   "process.exit(results.every(Boolean) ? 0 : 1);",
   "",
 ].join("\n"));
+// Two more: one that finds nothing at hand and counts no check, and one that passes over a part of its work.
+const BARE = path.join(HOME, "bare_scenario.mjs");
+writeFileSync(BARE, "console.log(`note  the runs are not on this machine: ${process.env.MADE_PART}`);\nconsole.log(`${process.env.MADE_CHECKS} of ${process.env.MADE_CHECKS} checks passed`);\n");
+const bare = (name, part, checks) => ({ name, tool: BARE, env: { MADE_PART: part, MADE_CHECKS: String(checks) }, minutes: 1 });
 const RUNS = path.join(HOME, "runs.txt");
 const made = (name, beside, alone, more = {}) => ({ name, tool: TOOL, env: { MADE_NAME: name, MADE_RUNS: RUNS, MADE_BESIDE: String(beside), MADE_ALONE: String(alone), ...more.env }, minutes: 1, ...(more.alone ? { alone: true } : {}) });
 const SUITE = [
@@ -43,6 +47,8 @@ const SUITE = [
   made("over-beside-over-alone", 12, 12),
   made("fails-beside", 12, 3, { env: { MADE_FAIL: "1" } }),
   made("alone-class-over", 12, 12, { alone: true }),
+  bare("nothing-at-hand", "the check is skipped", 0),
+  bare("part-at-hand", "its part is skipped", 2),
 ];
 writeFileSync(path.join(HOME, "suite.json"), JSON.stringify(SUITE));
 const OUT = path.join(HOME, "out");
@@ -57,8 +63,8 @@ const ok = (item) => item.exit === 0 && item.checks !== null && item.passed === 
 test("the runner ran the made-up suite and wrote its summary, ending in failure where a scenario failed", () => {
   assert.ok(summary, ran.stdout + ran.stderr);
   assert.equal(ran.status, 1, ran.stdout + ran.stderr);
-  assert.match(ran.stdout, /^5 scenarios on /m, ran.stdout);
-  assert.equal(summary.scenarios.length, 5);
+  assert.match(ran.stdout, /^7 scenarios on /m, ran.stdout);
+  assert.equal(summary.scenarios.length, 7);
 });
 
 test("within its bound beside others, a scenario passes there and is not run again", () => {
@@ -151,4 +157,12 @@ test("the spatial check in parts: every section in exactly one part, and the par
   const listed = spawnSync(process.execPath, [path.join(ROOT, "tools", "check_all.mjs"), "--list", "--only", "^spatial", "--out", path.join(HOME, "listed")], { encoding: "utf8" });
   assert.equal(listed.status, 0, listed.stderr);
   assert.deepEqual(listed.stdout.trim().split("\n").map((line) => line.split(/\s+/)[0]), Object.keys(PARTS).map((part) => `spatial-${part}`));
+});
+
+test("a scenario that checked nothing is no pass, and one that passed over a part of its work says so", () => {
+  assert.deepEqual(summary.skipped, ["nothing-at-hand"]);
+  assert.equal(summary.passed, 3, "within-beside, over-beside-within-alone and part-at-hand");
+  assert.match(ran.stdout, /^skip  nothing-at-hand: the runs are not on this machine: the check is skipped/m, ran.stdout);
+  assert.match(ran.stdout, /^pass  part-at-hand: 2 of 2.*\n      passed over: the runs are not on this machine: its part is skipped$/m, ran.stdout);
+  assert.deepEqual(result("part-at-hand").passed_over, ["the runs are not on this machine: its part is skipped"]);
 });
