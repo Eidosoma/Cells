@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-23 UTC (post-D552).
+Last updated: 2026-12-24 UTC (post-D553).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D552; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D553; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-23 (D552)
+## Active tracks as of 2026-12-24 (D553)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,12 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `8a2277c15` (`1ead1ea9a`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (**`75/75` standalone laws & `40/40` operators — 100% coverage** refreshed for D540 moved operator links, plus `ATPSynthaseMachine.lean` clamp proofs, `FieldClock.lean` `10` theorems & `60/60` split-vs-unsplit/compensated checks, `BoxContact.lean` proofs, and `lean/checks/box_contact.py` whose compiled CPU JAX aligned-box sampling fix landed in D546).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 24 December 2026
+
+- **`visualizer` head 25 (`1d5c5e0f7` → `46dd94032`, organelle & bacterial structure shelves plus 23 Dec external review Findings 9, 10, and 11 fixes) landed (D553):**
+  - `48` strictly `visualizer/`-only files (`0` watched files, `0` `src/`, `+0` IDs): converts `16/18` flat shelf cards into 3D shapes at sourced scales, adds bacterial structure shelves, enforces species-first sizing provenance across benches and shelves, fixes cross-tab replay cache accounting under a single Web Lock (Finding 9), borrowed-size species ordering across all benches/shelves (Finding 10), and stale retry error clearing (Finding 11) — closing all `11/11` findings from the 23 December external review (browser `129/129` `3,709/3,709`, Node `1,240/1,240`, L4 preview site check `272/272`, engine-reading Node rows `387/388` against `d2118347b` and `382` pass / `0` fail / `6` skipped against `a50fe0086`).
+  - **[Lane B stack gate](/mnt/workspaces/Cells/gate-viz-h25-20261224/out/gate/gate.log) PASS (`done = 0`, `30.7 min` under lock, exact tree `6dcb64397772`):** `preflight 0`, IDs `12,497 → 12,497` (`+0`), pre-lock `7/7` (`94 s`), `crossrev` **`11/11` identical** (`156 s`), full Tiers 1+2 **`535/535` `0 changed`** (`1,359 s`), warm G1 **`113/113` equal** (`326 s`), cold `0`, privacy `0/0/0/0`.
 
 ## 23 December 2026
 

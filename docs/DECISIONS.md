@@ -3797,6 +3797,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **PASS (`done = 0`, `27.7 min` under lock / `31.9 min` wall, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `a4c8c4c2534d` [tree `f60bb781b2cc`] landed bit-for-bit on `main` `a6236e7cc`):** `preflight` 0, `ruff` 0 (`5` `.py`), IDs `12,484 → 12,497` (`+13` exact additions, `0` missing), pre-lock `8/8` (`198 s`, `cold 0`), `crossrev` **`11/11` identical** (`192 s`, `cold 0`), full Tiers 1+2 **`535/535` `0 changed`** (`527` ran + `8` reused, `1,307 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `164 s`, `cold 0`), privacy scan `0/0/0/0`.
 - **Milestone note:** Completes all five open-source native GPU & hybrid execution workstreams (WS1–WS5) on `main` across D550–D552.
 
+## D553: `visualizer` head 25 (`1d5c5e0f7` → `46dd94032`, organelle & bacterial structure shelves plus 23 Dec external review Findings 9–11 fixes) landed
+
+2026-12-24.
+
+- **`visualizer` head 25 (`origin/visualizer` `1d5c5e0f7eab` → `46dd9403276b`, fast-forward of `ae9052170` with `main` `a50fe0086` merged in; `48` strictly `visualizer/`-only files, `0` watched files, `0` `src/`, `+0` pytest IDs):**
+  - Converts `16/18` remaining flat shelf cards into 3D shapes at sourced scales, adds bacterial structure shelves across the bacterial benches, standardizes shelf sizing provenance (`schema/MACHINE_CATALOGUE.md`), and closes Findings 9, 10, and 11 from the 23 December external review (single Web Lock cross-tab replay cache accounting, species-first borrowed-size ordering across all benches/shelves, and clearing stale error banners on successful shape retry) — closing all `11/11` findings from the 23 December review.
+  - Viewer release checks reported in `visualizer/docs/spatial_replay_v2/FOR_THE_LEAD.md`: browser `129/129` (`3,709/3,709`), Node `1,240/1,240` (`1` skipped needing run folder), L4 preview site check `272/272`, engine-reading Node rows `387` pass / `1` skipped against `d2118347b` and `382` pass / `0` fail / `6` skipped against `a50fe0086`.
+- **Lane B stack gate (`/mnt/workspaces/Cells/gate-viz-h25-20261224/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `30.7 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `46dd9403276b` [tree `6dcb64397772`] landed bit-for-bit on `main` `a50fe0086`):** `preflight` 0, IDs `12,497 → 12,497` (`+0`, `0` missing), pre-lock `7/7` (`94 s`, `cold 0`), `crossrev` **`11/11` identical** (`156 s`, `cold 0`), full Tiers 1+2 **`535/535` `0 changed`** (`528` ran + `7` reused, `1,359 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `326 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
