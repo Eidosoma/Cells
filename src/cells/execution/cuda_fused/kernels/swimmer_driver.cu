@@ -21,7 +21,7 @@
 
 using namespace cells_cuda_fused;
 
-namespace {
+namespace driver_detail {
 
 [[maybe_unused]] constexpr int HOST_ERR_DIRECTION_TAPE_LENGTH = -12;
 constexpr int HOST_ERR_SMEM_EXCEEDED         = -13;
@@ -883,7 +883,7 @@ struct CellJumpAux<1> {
     __device__ __host__ __forceinline__ void init_jump_aux() {
         jump_stats.jump_heat_tot = 0.0;
         jump_stats.jump_heat_err = 0.0;
-        jump_stats.min_jump_heat = std::numeric_limits<double>::infinity();
+        jump_stats.min_jump_heat = JUMP_POS_INF;
         jump_stats.total_jumps = 0u;
         jump_stats.max_sub_iters = 0;
     }
@@ -1251,7 +1251,7 @@ __global__ void k_init_cells(
     v_s[view_minimum_acceptor_mM] = INF_D;
 
     CellAux aux;
-    aux.m.init(
+    const bool body_ok = aux.m.init(
         headings[b * 3 + 0], headings[b * 3 + 1], headings[b * 3 + 2],
         initial_tangents ? (initial_tangents + static_cast<size_t>(b) * 3) : nullptr
     );
@@ -1278,7 +1278,8 @@ __global__ void k_init_cells(
     aux.shaft_cw = -1;
     aux.mark = 0;
     aux.tick = 0;
-    aux.err_code = (aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23;
+    aux.err_code = !body_ok ? ERR_PIVOT_SOLVE_FAILED
+                            : ((aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23);
 
     if constexpr (HAS_DISCRETE_JUMPS != 0) {
         if (db.jump_log_counts) db.jump_log_counts[b] = 0;
@@ -2987,7 +2988,9 @@ void dispatch_advance(
     }
 }
 
-} // namespace
+} // namespace driver_detail
+
+using namespace driver_detail;
 
 // ============================================================================
 // Extern "C" ABI for Python ctypes

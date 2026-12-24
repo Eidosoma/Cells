@@ -819,24 +819,48 @@ struct SwimmerBody : SwimmerPivotStorage<HAS_STOKES_PIVOT> {
     double disruption[N_SHAFTS];
     double bundle_time;
 
-    __device__ __forceinline__ void init(
+    __device__ __forceinline__ bool init(
         double hx, double hy, double hz, const double* __restrict__ t_init = nullptr
     ) {
+        bool ok = true;
         x = {{0.0, 0.0, 0.0}};
         h = {{hx, hy, hz}};
         if constexpr (HAS_STOKES_PIVOT != 0) {
-            const double inv_h = 1.0 / sqrt(dot3(h, h));
-            h[0] *= inv_h; h[1] *= inv_h; h[2] *= inv_h;
-            if (t_init) {
-                Vec3 t0 = {{t_init[0], t_init[1], t_init[2]}};
-                const double proj = dot3(t0, h);
-                t0[0] -= proj * h[0];
-                t0[1] -= proj * h[1];
-                t0[2] -= proj * h[2];
-                const double inv_t = 1.0 / sqrt(dot3(t0, t0));
-                tangent = {{t0[0] * inv_t, t0[1] * inv_t, t0[2] * inv_t}};
+            const double h2 = dot3(h, h);
+            if (!(isfinite(h2) && h2 > 1.0e-24)) {
+                ok = false;
+                h = {{1.0, 0.0, 0.0}};
+                tangent = {{0.0, 1.0, 0.0}};
             } else {
-                tangent = perpendicular(h, 0.0);
+                const double inv_h = 1.0 / sqrt(h2);
+                h[0] *= inv_h; h[1] *= inv_h; h[2] *= inv_h;
+                if (t_init) {
+                    const Vec3 t_raw = {{t_init[0], t_init[1], t_init[2]}};
+                    const double t_raw2 = dot3(t_raw, t_raw);
+                    const double proj = dot3(t_raw, h);
+                    if (!(isfinite(t_raw[0]) && isfinite(t_raw[1]) && isfinite(t_raw[2]) &&
+                          isfinite(t_raw2) && fabs(sqrt(t_raw2) - 1.0) <= 1.0e-6 &&
+                          isfinite(proj) && fabs(proj) <= 1.0e-6)) {
+                        ok = false;
+                        tangent = perpendicular(h, 0.0);
+                    } else {
+                        Vec3 t0 = {{
+                            t_raw[0] - proj * h[0],
+                            t_raw[1] - proj * h[1],
+                            t_raw[2] - proj * h[2]
+                        }};
+                        const double t0_2 = dot3(t0, t0);
+                        if (!(isfinite(t0_2) && t0_2 > 1.0e-12)) {
+                            ok = false;
+                            tangent = perpendicular(h, 0.0);
+                        } else {
+                            const double inv_t = 1.0 / sqrt(t0_2);
+                            tangent = {{t0[0] * inv_t, t0[1] * inv_t, t0[2] * inv_t}};
+                        }
+                    }
+                } else {
+                    tangent = perpendicular(h, 0.0);
+                }
             }
             zero_shape();
         } else {
@@ -848,6 +872,7 @@ struct SwimmerBody : SwimmerPivotStorage<HAS_STOKES_PIVOT> {
         cw = entries = returns = turns = 0;
         remaining = angular = free_time = bundle_time = 0.0;
         hazard = base_entry;
+        return ok;
     }
 
     __device__ __forceinline__ void kick(double az) {

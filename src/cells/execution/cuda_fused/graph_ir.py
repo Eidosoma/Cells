@@ -22,6 +22,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 import time
 from bisect import bisect_left
 from collections.abc import Mapping, Sequence
@@ -1251,6 +1252,27 @@ class PrecomputedTapes(tuple):
             np.ascontiguousarray(np.concatenate([b.noise for b in bundles], axis=0)),
             bound_rate_s=br,
         )
+
+
+def philox_initial_headings(keys: Sequence[int] | np.ndarray) -> np.ndarray:
+    """Compute exact Philox-4x32-10 stream-0 unit initial headings ``[B, 3]`` for ``keys``."""
+    keys_arr = np.asarray(keys, dtype=np.uint64)
+    if keys_arr.ndim != 1 or len(keys_arr) == 0:
+        raise ValueError("keys must be a non-empty 1D sequence")
+    two_pi = 2.0 * math.pi
+    headings = np.empty((len(keys_arr), 3), dtype=np.float64)
+    for b in range(len(keys_arr)):
+        key64 = int(keys_arr[b])
+        k0 = key64 & _MASK32
+        k1 = (key64 >> 32) & _MASK32
+        r0, r1, r2, r3 = philox4x32_10(0, 0, 0, 0, k0, k1)
+        hz = 2.0 * philox_u01(r0, r1) - 1.0
+        rad = math.sqrt(max(0.0, 1.0 - hz * hz))
+        phi = two_pi * philox_u01(r2, r3)
+        headings[b, 0] = rad * math.cos(phi)
+        headings[b, 1] = rad * math.sin(phi)
+        headings[b, 2] = hz
+    return headings
 
 
 def generate_tapes_philox_cpu(
@@ -3028,21 +3050,60 @@ class FusedGraphIR:
                     f"got {type(self.discrete_jumps).__name__}"
                 )
             else:
-                errors.extend(
-                    self.discrete_jumps.verify(
-                        n_internal=self.n_internal,
-                        n_species_total=self.n_species_total,
-                        n_classes=self.n_classes,
-                        n_reactions=self.n_reactions,
-                        reactions=self.reactions,
-                        signal0=self.signal0,
-                        capacitor_ions=self.capacitor.ions,
-                    )
+                dj = self.discrete_jumps
+                dj_errs = dj.verify(
+                    n_internal=self.n_internal,
+                    n_species_total=self.n_species_total,
+                    n_classes=self.n_classes,
+                    n_reactions=self.n_reactions,
+                    reactions=self.reactions,
+                    signal0=self.signal0,
+                    capacitor_ions=self.capacitor.ions,
                 )
+                errors.extend(dj_errs)
+                if not dj_errs:
+                    has_site_pairs = (
+                        self.n_pairs > 0
+                        and sr.write_first >= 0
+                        and sr.write_end > sr.write_first
+                    )
+                    if has_site_pairs and not dj.replaces_continuous_site_pairs:
+                        for ch_i in range(dj.n_jump_channels):
+                            prid = int(dj.parent_rxn_id[ch_i])
+                            if sr.write_first <= prid < sr.write_end:
+                                errors.append(
+                                    f"Hook C discrete_jumps channel {ch_i} references site-pair "
+                                    f"reaction {prid} in [{sr.write_first}, {sr.write_end}) while "
+                                    "replaces_continuous_site_pairs=False"
+                                )
+                    disc_sp_set = {int(s) for s in dj.species_indices}
+                    for r in self.reactions:
+                        if (
+                            dj.replaces_continuous_site_pairs
+                            and has_site_pairs
+                            and sr.write_first <= r.id < sr.write_end
+                        ):
+                            continue
+                        net_nu: dict[int, int] = {}
+                        for sp in r.reactants:
+                            isp = int(sp)
+                            if isp < self.n_internal:
+                                net_nu[isp] = net_nu.get(isp, 0) - 1
+                        for sp in r.products:
+                            isp = int(sp)
+                            if isp < self.n_internal:
+                                net_nu[isp] = net_nu.get(isp, 0) + 1
+                        for sp, dnu in sorted(net_nu.items()):
+                            if dnu != 0 and sp in disc_sp_set:
+                                errors.append(
+                                    f"Hook C discrete_jumps species {sp} is also modified by "
+                                    f"active continuous reaction {r.id} ({r.name}); continuous "
+                                    "ODE deltas would be overwritten by discrete copies*quantum"
+                                )
                 notes.append(
-                    f"Hook C discrete_jumps enabled: {self.discrete_jumps.n_jump_species} species, "
-                    f"{self.discrete_jumps.n_jump_channels} channels, "
-                    f"replaces_site_pairs={self.discrete_jumps.replaces_continuous_site_pairs}."
+                    f"Hook C discrete_jumps enabled: {dj.n_jump_species} species, "
+                    f"{dj.n_jump_channels} channels, "
+                    f"replaces_site_pairs={dj.replaces_continuous_site_pairs}."
                 )
 
         n_active = sum(1 for c in self.cycles if c.active)
@@ -3696,6 +3757,7 @@ class FusedGraphIR:
         *,
         sidecar_dir: Path | str | None = None,
         save_external_tables: bool = True,
+        table_prefix: str | None = None,
     ) -> dict[str, Any]:
         """Serialize the complete IR to a JSON-compatible dictionary."""
         motor_d = asdict(self.motor)
@@ -3758,9 +3820,15 @@ class FusedGraphIR:
             },
         }
         if self.coupled_activity_lut is not None:
+            lut_tname = "coupled_activity_lut_coeffs"
+            if table_prefix is not None:
+                safe_pref = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(table_prefix)).strip("._")
+                if safe_pref:
+                    lut_tname = f"{safe_pref}_coupled_activity_lut_coeffs"
             out["coupled_activity_lut"] = self.coupled_activity_lut.to_dict(
                 sidecar_dir=sidecar_dir,
                 save_external=save_external_tables,
+                table_name=lut_tname,
             )
         if self.stokes_pivot is not None:
             out["stokes_pivot"] = self.stokes_pivot.to_dict()
@@ -3923,6 +3991,7 @@ class FusedGraphIR:
         payload = self.to_dict(
             sidecar_dir=out_p.parent,
             save_external_tables=save_external_tables,
+            table_prefix=out_p.stem,
         )
         out_p.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
         return out_p

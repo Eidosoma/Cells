@@ -2571,6 +2571,11 @@ class DiscreteJumpSpec:
                     errors.append(
                         f"Channel {e}: cofactor_out={cout} lies inside discrete species_indices"
                     )
+                if cin_valid and cout_valid and cin >= 0 and cin == cout:
+                    errors.append(
+                        f"Channel {e}: catalyst cofactor cofactor_in == cofactor_out == {cin} "
+                        "is forbidden (omit net-zero cofactors as -1)"
+                    )
 
                 pr_valid = 0 <= prid < rxn_len and 0 <= prid < n_reactions
                 if not pr_valid:
