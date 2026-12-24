@@ -417,6 +417,8 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
         if (object.isMesh) [plainly, finely] = [plainly + trianglesOf(geometry) * (object.count ?? 1), finely + trianglesOf(object.geometry) * (object.count ?? 1)];
       }
       assert.ok(changed > 30 && beads.material === before.all.find(([object]) => object === beads)[1], `${id}: ${changed} dressed`);
+      // Seen near, in the close-up, the heads of the membrane's lipids are round, not twelve-sided.
+      for (const [object, { material, geometry }] of finery.had) if (object.count > 100 && material.userData.hue === "bioMembrane" && geometry.type === "SphereGeometry") assert.ok(object.geometry.parameters.widthSegments >= 20, `${id}: ${object.count} beads`);
       assert.ok(finely < 3.2 * plainly && finely < 2_600_000, `${id} at ${level}, both sizes: ${finely} triangles where Standard has ${plainly}`);
       // The shaders: the key light's shadow and, at Film, the gel, beside what the look had written there; every piece found its place.
       for (const [plain, worn] of finery.worn) {

@@ -1056,7 +1056,8 @@ export class CellLens {
   redress() {
     this.finery.dress();
     this.dress();
-    this.fades(true); // its outlines' ink goes with the level
+    // Its outlines' ink goes with the level. Where the camera stands is not asked here: as the view opens it has yet to be put at its stop.
+    for (const zone of this.zones) if (zone.fade >= 0) showZone(zone, zone.fade, this.dustFade, this.finery.inkOf(zone));
     this.light();
     this.onChrome?.();
   }

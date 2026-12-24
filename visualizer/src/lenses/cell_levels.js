@@ -33,7 +33,8 @@ import { CUT } from "./cell_layout.js";
  *            shade, reach  how dark contact shade is, and how much farther it reaches than at Standard;
  *            exposure  how much light filmic light lets in;
  *            ground    the ground behind the picture (page.css, --ground-deep): it gives way as the cell does, on the way out to its tissue;
- *            finer     the most triangles one mesh may be drawn with when its round shapes are made smoother (core/finer.js); `round`, the
+ *            finer     the most triangles one mesh may be drawn with when its round shapes are made smoother (core/finer.js), and `beads`
+ *                      one that draws the heads of the membrane's lipids, among which the close-up stands; `round`, the
  *                      most segments round one that is a unit of the cell's frame in radius (a smaller one has fewer, by the square root of its
  *                      size: as far from round on the screen); and `joined`, the most triangles of a part that is several shapes joined into one;
  *            gel       the clear gel of the cell's inside: how much a unit of the cell's frame hides (`thick`), how fast light dies with depth
@@ -47,7 +48,7 @@ import { CUT } from "./cell_layout.js";
 const LIT = {
   light: { light: { sky: 0.42, sun: 3.4, back: 0.55, studio: 0.5 }, dark: { sky: 0.24, sun: 3.2, back: 0.8, studio: 0.42 } },
   shadow: { strength: 0.85, soft: 0.004, lamps: 7, apart: 0.09, map: 1024 },
-  shade: 0.85, reach: 1.5, exposure: 1.12, ground: "deep", finer: 120_000, round: 56, joined: 60_000,
+  shade: 0.85, reach: 1.5, exposure: 1.12, ground: "deep", finer: 120_000, beads: 380_000, round: 56, joined: 60_000,
 };
 const GEL = {
   ...LIT,
@@ -211,7 +212,9 @@ export class CellFinery {
   wear() {
     const { lens, row } = this, wet = makeWetStudio(lens.stage.renderer);
     for (const zone of this.zones) {
-      const own = new Set(zone.parts.flatMap((part) => part.materials));
+      const own = new Set(zone.parts.flatMap((part) => part.materials)), stops = lens.stops?.[zone.mode] ?? [], tall = (id) => stops.find((stop) => stop.id === id)?.size[1] ?? 1;
+      // The close-up is looked at from so much nearer than the cell, and its shapes are as much larger on the screen.
+      const near = zone.name === "molecules" ? tall("cell") / tall("molecule") : 1;
       zone.root.traverse((object) => {
         const plain = object.material;
         if (!plain || this.had.has(object) || Array.isArray(plain) || object.isSprite || object.parent === this.gel?.body || plain.isShaderMaterial || plain.visible === false || plain.wireframe) return;
@@ -222,7 +225,7 @@ export class CellFinery {
         object.material = this.worn.get(plain);
         if (!lit) return;
         const { geometry } = object;
-        if (!this.smooth.has(geometry)) this.smooth.set(geometry, this.smoother(object, row));
+        if (!this.smooth.has(geometry)) this.smooth.set(geometry, this.smoother(object, wearOf(object, plain) === "bead" ? { ...row, finer: row.beads } : row, near));
         object.geometry = this.smooth.get(geometry) ?? geometry;
       });
     }
@@ -237,12 +240,13 @@ export class CellFinery {
     this.had.clear();
   }
 
-  /** A round shape drawn with more faces, as many as its size asks for and the level lets one mesh have; and one that is several joined, rounder. */
-  smoother(object, { finer: most, round, joined }) {
+  /** A round shape drawn with more faces, as many as its size (seen from `near` times nearer) asks for and the level lets one mesh have; and one that is several joined, rounder. */
+  smoother(object, { finer: most, round, joined }, near = 1) {
     const { geometry, isInstancedMesh: many } = object, own = object.matrix.getMaxScaleOnAxis() * (many && object.count ? (object.getMatrixAt(0, COPY), COPY.getMaxScaleOnAxis()) : 1);
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-    const times = finerTimes(geometry, many ? object.count : 1, most, round * Math.sqrt(geometry.boundingSphere.radius * own));
-    return (times ? finer(geometry, times) : null) ?? (many ? null : rounder(geometry, joined));
+    const times = finerTimes(geometry, many ? object.count : 1, most, round * Math.sqrt(geometry.boundingSphere.radius * own * near));
+    // One that its builder turned or squeezed is not made again but rounded as it is; of many copies, only where they are few and large enough to be seen.
+    return (times ? finer(geometry, times) : null) ?? (many && !times ? null : rounder(geometry, many ? most / object.count : joined));
   }
 
   /** A lit part's richer surface: its fade, its colour and its shader's own additions are the plain one's. */

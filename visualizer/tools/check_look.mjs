@@ -847,6 +847,9 @@ try {
     d = await dressed();
     const cellAgain = await atRest();
     check("Standard, pressed in the Cell view: the picture as it was, to the last count in software", !d.row && !d.worn && d.ground === null && same(plainCell.light, cellAgain.light) && same(plainCell.cover, cellAgain.cover) && sameCount(plainCell.lit, cellAgain.lit), JSON.stringify([d, plainCell, cellAgain]));
+    await open("lens=cell&species=xenopus&quality=film");
+    await levelled();
+    check("the frog's egg opens at its cell's stop, dressed", await evaluate(`${V}.current.activeStop === "cell" && Boolean(${V}.current.finery.gel)`), await evaluate(`${V}.current.activeStop`));
     await open("lens=cell&quality=film&liquid=off");
     await levelled();
     d = await dressed();
