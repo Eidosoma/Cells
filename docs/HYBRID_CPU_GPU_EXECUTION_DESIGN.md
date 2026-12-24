@@ -76,15 +76,30 @@ flowchart LR
   `HybridExecutor` are validated for strict pairwise core disjointness across `worker_cores`,
   `reserved_gpu_cores`, and actual pinned async cores (including process-backed async workers),
   failing closed with `ConfigError` on any overlap or contradictory core arguments.
-- `CpuPoolBackend` creates a `ProcessPoolExecutor` under `mp.get_context("spawn")` using a
-  module-level initializer that:
+- `CpuPoolBackend` creates a `ProcessPoolExecutor` under `mp.get_context("spawn")` while
+  temporarily applying a locked CPU-only spawn environment under `_SPAWN_ENV_LOCK`
+  (`JAX_ENABLE_X64=1` unless parent explicitly opted out without enabling JAX x64,
+  `JAX_PLATFORMS=cpu`, `CUDA_VISIBLE_DEVICES=""`, `JAX_PLATFORM_NAME` cleared, single-threaded
+  BLAS/OpenMP, and `PYTHONDONTWRITEBYTECODE=1`) and synchronizing eager worker startup via a
+  crash-safe filesystem handshake (zero `multiprocessing.Barrier`/`Condition`, so partial
+  multi-worker initializer failures never deadlock) before always restoring parent `os.environ` in
+  `finally:`. Concurrent non-pool threads reading `os.environ` during cold startup may briefly
+  observe the CPU-only worker settings until startup finishes. Every child inherits x64 and
+  CPU-only isolation before Python imports `__main__`. The module-level worker initializer:
   1. clamps BLAS/OpenMP environment variables and active `threadpoolctl` pools to `1` thread;
-  2. pops one dedicated core ID from a spawn-context queue and pins via `os.sched_setaffinity`;
-  3. optionally invokes a caller-provided `worker_init(*worker_initargs)` once per worker and
+  2. when `jax` is already loaded in the worker, enforces `jax.config.update("jax_enable_x64",
+     True)` and verifies a real float64 round-trip (`1.0 + 1e-12 != 1.0`, `0.0` drift), failing
+     closed with `RuntimeError` if float64 is unavailable (with zero eager `jax` import otherwise);
+  3. pops one dedicated core ID from a spawn-context queue and pins via `os.sched_setaffinity`;
+  4. optionally invokes a caller-provided `worker_init(*worker_initargs)` once per worker and
      exposes the resulting state via `get_worker_state()` and `get_worker_core()`.
-- `probe_workers()` synchronizes all workers concurrently through a spawn-context barrier and
-  returns a `WorkerProbeReport` verifying distinct worker PIDs, 1-to-1 affinity matching
-  `worker_cores`, `nice == 0`, single-threaded BLAS/OpenMP, and reserved core sets.
+- `probe_workers(timeout_s=15.0, verify_jax_x64=False)` synchronizes all workers concurrently via
+  a crash-safe per-probe filesystem handshake and returns a `WorkerProbeReport` verifying distinct
+  worker PIDs, 1-to-1 affinity matching `worker_cores`, `nice == 0`, single-threaded BLAS/OpenMP,
+  reserved core sets, and per-worker `jax_imported` / `jax_x64_enabled` status (`None` when `jax`
+  is not loaded unless `verify_jax_x64=True`). When a parent explicitly opts into
+  `JAX_ENABLE_X64=0` and runs JAX in float32, `all_jax_x64_enabled` and `healthy` both report
+  `False` (fail-closed for Cells float64 precision).
 - `CpuPoolBackend` implements a context manager and idempotent `close()` with deterministic
   queue teardown so worker exceptions leave zero zombie processes or hung queues.
 
@@ -148,13 +163,19 @@ unreferenced tables. Ambiguous array/sequence types and conflicting `shared_keys
 - **Categories:** `submit_audit`, `submit_prep`, `submit_pack`, `submit_gated_pack`, and passive
   `submit_spatial_replay_write` (which lazily invokes `cells.records.spatial_replay.write` for
   `@3` experiment packages without importing `spatial_replay` eagerly).
-- **Backpressure, audit-gated packaging & fail-fast error propagation:** bounds concurrent tasks via
+- **Backpressure, audit-verdict gating & fail-fast error propagation:** bounds concurrent tasks via
   `max_in_flight`, records `audit_ms`, `prep_ms`, `pack_ms`, `drain_wait_ms`, `submit_wait_ms`, and
-  `overlap_saved_ms`. Any background or batch execution failure immediately signals cancellation so
-  subsequent submissions fail fast, `HybridExecutor` halts remaining chunks, and staged packaging
-  tasks abort so packaging never executes or publishes unverified or post-failure chunks. Any
-  unobserved background exception is always raised on `wait()`, `drain()`, `close()`, or normal
-  `__exit__()` (never swallowed and never double-raised under thread preemption).
+  `overlap_saved_ms`. Audit callbacks returning a failing verdict (`AuditReport`,
+  `ClassAuditReport`, mapping, object with `passed=False`, or bare `False`) immediately fail closed
+  with `AuditFailedError` (carrying `.report`) across inline, thread, and process modes. Any
+  background or batch failure signals both in-process events and a per-generation cross-process
+  cancellation sentinel checked pre-execution and pre-commit (staged atomic rename in
+  `submit_spatial_replay_write`), halting remaining chunks and aborting staged or queued packs with
+  zero published packages. `AsyncTaskHandle.cancel()` and `handle.future.cancel()` synchronize
+  atomically with staged-pack promotion so a cancelled handle never runs and an already-promoted
+  handle honestly returns `False`. Unobserved background exceptions surface on `wait()`, `drain()`,
+  `close()`, or normal `__exit__()` without double-raising the same already-observed upstream
+  error across `wait(h_pack)` + `drain()` or under thread preemption.
 
 ---
 

@@ -45,12 +45,16 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+import uuid
+import weakref
 from collections import deque
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
 
 import numpy as np
@@ -63,6 +67,7 @@ __all__ = [
     "AsyncTaskHandle",
     "AuditCallableProtocol",
     "AuditCheckResult",
+    "AuditFailedError",
     "AuditReport",
     "BatchRunnerProtocol",
     "BenchmarkBreakdown",
@@ -113,7 +118,47 @@ _SINGLE_THREAD_ENV_VARS: tuple[str, ...] = (
 # Process-local worker state initialized once per spawned CPU worker process.
 _WORKER_CORE: int | None = None
 _WORKER_STATE: Any = None
-_WORKER_PROBE_BARRIER: Any = None
+_SPAWN_ENV_LOCK = threading.Lock()
+_WORKER_STARTUP_TIMEOUT_S = 30.0
+_ENV_UNSET = object()
+_MISSING_ATTR = object()
+
+
+def _touch_cancel_sentinel(cancel_path: str | None) -> None:
+    if not cancel_path:
+        return
+    try:
+        fd = os.open(cancel_path, os.O_CREAT | os.O_WRONLY, 0o600)
+        os.close(fd)
+    except OSError:
+        pass
+
+
+def _reconstruct_audit_failed_error(message: str, report: Any) -> AuditFailedError:
+    return AuditFailedError(message, report=report)
+
+
+class AuditFailedError(RuntimeError):
+    """Raised when an audit callback returns a failing verdict (``passed=False``)."""
+
+    def __init__(self, message: str, *, report: Any = None) -> None:
+        super().__init__(message)
+        self.report = report
+
+    def __reduce__(self) -> tuple[Any, tuple[Any, ...]]:
+        report = self.report
+        if report is not None:
+            try:
+                import pickle
+
+                pickle.dumps(report)
+            except Exception:
+                report = repr(report)
+        return (_reconstruct_audit_failed_error, (str(self), report))
+
+
+class _PipelineAbortedError(concurrent.futures.CancelledError):
+    """Internal marker for tasks aborted by an upstream pipeline failure or close."""
 
 
 # ---------------------------------------------------------------------------
@@ -460,14 +505,81 @@ def get_worker_state() -> Any:
     return _WORKER_STATE
 
 
-def _enforce_single_thread_runtime() -> None:
+def _resolve_worker_expect_x64() -> bool:
+    """Return True unless parent explicitly opted into x64=0 without enabling JAX x64."""
+    raw_x64 = os.environ.get("JAX_ENABLE_X64")
+    explicit_opt_out = raw_x64 is not None and raw_x64.strip().lower() in (
+        "0",
+        "false",
+        "no",
+        "off",
+    )
+    jax_mod = sys.modules.get("jax")
+    parent_jax_x64 = False
+    if jax_mod is not None:
+        cfg = getattr(jax_mod, "config", None)
+        read_fn = getattr(cfg, "read", None)
+        if callable(read_fn):
+            try:
+                parent_jax_x64 = bool(read_fn("jax_enable_x64"))
+            except Exception:
+                parent_jax_x64 = False
+    return (not explicit_opt_out) or parent_jax_x64
+
+
+def _check_jax_x64_roundtrip(jax_mod: Any) -> tuple[bool, str]:
+    """Verify effective JAX float64 config AND a precision-sensitive float64 round-trip."""
+    cfg = getattr(jax_mod, "config", None)
+    read_fn = getattr(cfg, "read", None)
+    if not callable(read_fn):
+        return False, "jax.config.read is unavailable"
+    try:
+        enabled = bool(read_fn("jax_enable_x64"))
+    except Exception as exc:
+        return False, f"jax.config.read('jax_enable_x64') raised {type(exc).__name__}: {exc}"
+    if not enabled:
+        return False, "jax.config.read('jax_enable_x64') is False"
+    jnp = getattr(jax_mod, "numpy", None)
+    if jnp is None:
+        import jax.numpy as jnp  # jax is already loaded in sys.modules
+    probe_val = 1.0 + 1e-12
+    arr = jnp.asarray([probe_val], dtype=jnp.float64)
+    arr_np = np.asarray(arr)
+    if str(arr.dtype) != "float64" or arr_np.dtype != np.float64:
+        return False, f"expected float64 dtype, got {arr.dtype}"
+    val_out = float(arr_np[0])
+    drift = abs(val_out - probe_val)
+    if val_out == 1.0 or drift != 0.0:
+        return False, f"float64 precision lost on round-trip (val={val_out!r}, drift={drift!r})"
+    return True, ""
+
+
+def _enforce_worker_jax_x64_if_loaded(*, expect_x64: bool) -> None:
+    """Enforce and verify float64 when JAX is already imported in a spawned CPU worker."""
+    if not expect_x64:
+        return
+    jax_mod = sys.modules.get("jax")
+    if jax_mod is None:
+        return
+    cfg = getattr(jax_mod, "config", None)
+    update_fn = getattr(cfg, "update", None)
+    if callable(update_fn):
+        update_fn("jax_enable_x64", True)
+    ok, reason = _check_jax_x64_roundtrip(jax_mod)
+    if not ok:
+        raise RuntimeError(f"Spawned CPU worker failed float64 (x64) verification: {reason}")
+
+
+def _enforce_single_thread_runtime(*, expect_x64: bool = True) -> None:
     for var in _SINGLE_THREAD_ENV_VARS:
         os.environ[var] = "1"
     os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
     # Preserve float64 precision and CPU-only isolation if a spawned CPU worker unpickles or
     # imports JAX (zero eager JAX import here).
-    os.environ.setdefault("JAX_ENABLE_X64", "1")
+    if expect_x64:
+        os.environ["JAX_ENABLE_X64"] = "1"
     os.environ["JAX_PLATFORMS"] = "cpu"
+    os.environ.pop("JAX_PLATFORM_NAME", None)
     os.environ["CUDA_VISIBLE_DEVICES"] = ""
     sys.dont_write_bytecode = True
     try:
@@ -476,37 +588,166 @@ def _enforce_single_thread_runtime() -> None:
         threadpoolctl.threadpool_limits(limits=1)
     except Exception:
         pass
+    _enforce_worker_jax_x64_if_loaded(expect_x64=expect_x64)
 
 
 def _pinned_worker_init(
     core_queue: Any,
-    probe_barrier: Any,
     worker_init: Callable[..., Any] | None,
     worker_initargs: tuple[Any, ...],
+    expect_x64: bool = True,
+    init_sync_dir: str | None = None,
 ) -> None:
     """Initialize a spawned CPU worker: 1-thread BLAS/OpenMP, 1-to-1 core affinity, nice 0."""
-    global _WORKER_CORE, _WORKER_STATE, _WORKER_PROBE_BARRIER
-    _enforce_single_thread_runtime()
-    core_id = int(core_queue.get())
-    _WORKER_CORE = core_id
-    _WORKER_PROBE_BARRIER = probe_barrier
-    if hasattr(os, "sched_setaffinity"):
-        os.sched_setaffinity(0, {core_id})
-    if worker_init is not None:
-        _WORKER_STATE = worker_init(*worker_initargs)
-    else:
-        _WORKER_STATE = None
+    global _WORKER_CORE, _WORKER_STATE
+    try:
+        _enforce_single_thread_runtime(expect_x64=expect_x64)
+        core_id = int(core_queue.get())
+        _WORKER_CORE = core_id
+        if hasattr(os, "sched_setaffinity"):
+            os.sched_setaffinity(0, {core_id})
+        if worker_init is not None:
+            _WORKER_STATE = worker_init(*worker_initargs)
+            _enforce_worker_jax_x64_if_loaded(expect_x64=expect_x64)
+        else:
+            _WORKER_STATE = None
+    except BaseException as exc:
+        if init_sync_dir:
+            fail_path = os.path.join(init_sync_dir, f"fail.{os.getpid()}")
+            try:
+                with open(fail_path, "w", encoding="utf-8") as fh:
+                    fh.write(f"{type(exc).__name__}: {exc}")
+            except OSError:
+                pass
+        raise
 
 
-def _probe_worker_task(timeout_s: float) -> WorkerInfo:
-    if _WORKER_PROBE_BARRIER is not None:
-        _WORKER_PROBE_BARRIER.wait(timeout=timeout_s)
+def _wake_process_pool_manager(pool: ProcessPoolExecutor) -> None:
+    """Best-effort wakeup so ProcessPoolExecutor monitors all newly spawned worker sentinels."""
+    wakeup_obj = getattr(pool, "_executor_manager_thread_wakeup", None)
+    wakeup_fn = getattr(wakeup_obj, "wakeup", None)
+    if callable(wakeup_fn):
+        try:
+            wakeup_fn()
+        except Exception:
+            pass
+
+
+def _has_dead_pool_worker(pool: ProcessPoolExecutor) -> bool:
+    """Return True if any worker tracked by ``pool`` has already exited."""
+    procs = getattr(pool, "_processes", None)
+    if not isinstance(procs, Mapping):
+        return False
+    for proc in list(procs.values()):
+        is_alive = getattr(proc, "is_alive", None)
+        if callable(is_alive):
+            try:
+                if not is_alive():
+                    return True
+            except Exception:
+                pass
+    return False
+
+
+def _worker_handshake(sync_dir: str, release_path: str, timeout_s: float) -> None:
+    """Crash-safe all-worker synchronization using filesystem markers (zero POSIX Condition)."""
+    ready_path = os.path.join(sync_dir, f"ready.{os.getpid()}")
+    try:
+        fd = os.open(ready_path, os.O_CREAT | os.O_WRONLY, 0o600)
+        os.close(fd)
+    except OSError:
+        return
+    deadline = time.monotonic() + float(timeout_s)
+    while not os.path.exists(release_path):
+        if time.monotonic() >= deadline or not os.path.isdir(sync_dir):
+            break
+        time.sleep(0.001)
+
+
+def _await_worker_handshake(
+    pool: ProcessPoolExecutor,
+    futures: Sequence[Future[Any]],
+    sync_dir: str,
+    release_path: str,
+    n_workers: int,
+    timeout_s: float,
+) -> str | None:
+    """Wait until all ``n_workers`` distinct PIDs arrive or a worker fails, then release.
+
+    Returns an error detail string if a worker failure marker or premature exit was observed,
+    else ``None``.
+    """
+    _wake_process_pool_manager(pool)
+    deadline = time.monotonic() + float(timeout_s)
+    failure_detail: str | None = None
+    try:
+        while True:
+            if any(f.done() for f in futures):
+                break
+            try:
+                entries = os.listdir(sync_dir)
+            except OSError:
+                break
+            fail_entries = [name for name in entries if name.startswith("fail.")]
+            if fail_entries:
+                try:
+                    with open(os.path.join(sync_dir, fail_entries[0]), encoding="utf-8") as fh:
+                        failure_detail = fh.read().strip() or "worker initializer failed"
+                except OSError:
+                    failure_detail = "worker initializer failed"
+                _wake_process_pool_manager(pool)
+                break
+            if _has_dead_pool_worker(pool):
+                failure_detail = "a spawned CPU worker process exited prematurely"
+                _wake_process_pool_manager(pool)
+                break
+            ready_count = sum(1 for name in entries if name.startswith("ready."))
+            if ready_count >= n_workers:
+                break
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                break
+            concurrent.futures.wait(
+                futures,
+                timeout=min(0.002, remaining),
+                return_when=FIRST_COMPLETED,
+            )
+    finally:
+        # Non-blocking O(1) release: never deadlocks even if sibling workers were terminated.
+        _touch_cancel_sentinel(release_path)
+    return failure_detail
+
+
+def _warmup_worker_task(sync_dir: str, release_path: str, timeout_s: float) -> int:
+    _worker_handshake(sync_dir, release_path, timeout_s)
+    return os.getpid()
+
+
+def _probe_worker_task(
+    sync_dir: str,
+    release_path: str,
+    timeout_s: float,
+    verify_jax_x64: bool = False,
+) -> WorkerInfo:
+    _worker_handshake(sync_dir, release_path, timeout_s)
     affinity = (
         tuple(sorted(int(c) for c in os.sched_getaffinity(0)))
         if hasattr(os, "sched_getaffinity")
         else ()
     )
     nice_val = int(os.nice(0)) if hasattr(os, "nice") else 0
+    if verify_jax_x64:
+        import jax
+
+        jax_mod: Any = jax
+    else:
+        jax_mod = sys.modules.get("jax")
+    jax_imported = jax_mod is not None
+    if jax_mod is not None:
+        x64_ok, _ = _check_jax_x64_roundtrip(jax_mod)
+        jax_x64_enabled: bool | None = x64_ok
+    else:
+        jax_x64_enabled = None
     return WorkerInfo(
         pid=os.getpid(),
         core=_WORKER_CORE,
@@ -519,6 +760,8 @@ def _probe_worker_task(timeout_s: float) -> WorkerInfo:
         dont_write_bytecode=bool(
             sys.dont_write_bytecode and os.environ.get("PYTHONDONTWRITEBYTECODE") == "1"
         ),
+        jax_imported=jax_imported,
+        jax_x64_enabled=jax_x64_enabled,
     )
 
 
@@ -547,6 +790,8 @@ class WorkerInfo:
     mkl_threads: str | None
     numexpr_threads: str | None
     dont_write_bytecode: bool
+    jax_imported: bool = False
+    jax_x64_enabled: bool | None = None
 
 
 @dataclass(frozen=True)
@@ -561,6 +806,7 @@ class WorkerProbeReport:
     all_pinned_one_to_one: bool
     all_nice_zero: bool
     all_single_thread_blas: bool
+    all_jax_x64_enabled: bool | None = None
 
     @property
     def reserved_cores(self) -> tuple[int, ...]:
@@ -574,6 +820,7 @@ class WorkerProbeReport:
             and self.all_pinned_one_to_one
             and self.all_nice_zero
             and self.all_single_thread_blas
+            and self.all_jax_x64_enabled is not False
         )
 
 
@@ -618,8 +865,9 @@ class CpuPoolBackend:
         self._ctx = mp.get_context("spawn")
         self._pool: ProcessPoolExecutor | None = None
         self._core_queue: Any = None
-        self._probe_barrier: Any = None
+        self._expect_x64: bool = True
         self._lock = threading.Lock()
+        self._probe_lock = threading.Lock()
 
     @property
     def cpu_ids(self) -> tuple[int, ...]:
@@ -638,27 +886,108 @@ class CpuPoolBackend:
         return self.allocation.reserved_cores
 
     def _ensure_pool(self) -> ProcessPoolExecutor:
+        """Lazily create and eagerly warm all spawned workers under a locked CPU-only env.
+
+        Note: ``os.environ`` is temporarily adjusted under ``_SPAWN_ENV_LOCK`` while workers spawn
+        (so concurrent non-pool threads reading ``os.environ`` during cold startup may briefly
+        observe CPU-only/x64 worker settings) and is always restored in ``finally:``, including
+        on partial multi-worker initialization failure.
+        """
         with self._lock:
             if self._pool is None:
                 if self.n_workers == 0:
                     raise ConfigError("CpuPoolBackend has 0 CPU workers configured")
+                expect_x64 = _resolve_worker_expect_x64()
+                self._expect_x64 = expect_x64
                 core_queue = self._ctx.Queue()
                 for cid in self.worker_cores:
                     core_queue.put(int(cid))
-                probe_barrier = self._ctx.Barrier(self.n_workers)
-                self._core_queue = core_queue
-                self._probe_barrier = probe_barrier
-                self._pool = ProcessPoolExecutor(
-                    max_workers=self.n_workers,
-                    mp_context=self._ctx,
-                    initializer=_pinned_worker_init,
-                    initargs=(
-                        core_queue,
-                        probe_barrier,
-                        self._worker_init,
-                        self._worker_initargs,
-                    ),
+                pool: ProcessPoolExecutor | None = None
+                warmup_futs: list[Future[int]] = []
+                sync_dir = tempfile.mkdtemp(prefix="cells-pool-warmup-")
+                release_path = os.path.join(sync_dir, "release")
+                managed_keys = (
+                    "JAX_ENABLE_X64",
+                    "JAX_PLATFORMS",
+                    "JAX_PLATFORM_NAME",
+                    "CUDA_VISIBLE_DEVICES",
+                    "PYTHONDONTWRITEBYTECODE",
+                    *_SINGLE_THREAD_ENV_VARS,
                 )
+                with _SPAWN_ENV_LOCK:
+                    saved_env: dict[str, Any] = {
+                        k: os.environ.get(k, _ENV_UNSET) for k in managed_keys
+                    }
+                    try:
+                        if expect_x64:
+                            os.environ["JAX_ENABLE_X64"] = "1"
+                        os.environ["JAX_PLATFORMS"] = "cpu"
+                        os.environ.pop("JAX_PLATFORM_NAME", None)
+                        os.environ["CUDA_VISIBLE_DEVICES"] = ""
+                        os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+                        for var in _SINGLE_THREAD_ENV_VARS:
+                            os.environ[var] = "1"
+
+                        pool = ProcessPoolExecutor(
+                            max_workers=self.n_workers,
+                            mp_context=self._ctx,
+                            initializer=_pinned_worker_init,
+                            initargs=(
+                                core_queue,
+                                self._worker_init,
+                                self._worker_initargs,
+                                expect_x64,
+                                sync_dir,
+                            ),
+                        )
+                        # Eagerly spawn & synchronize ALL workers via crash-safe filesystem
+                        # handshake before restoring parent env so every child inherits
+                        # JAX_ENABLE_X64=1 and CPU-only env before importing __main__.
+                        warmup_futs = [
+                            pool.submit(
+                                _warmup_worker_task,
+                                sync_dir,
+                                release_path,
+                                _WORKER_STARTUP_TIMEOUT_S,
+                            )
+                            for _ in range(self.n_workers)
+                        ]
+                        failure_detail = _await_worker_handshake(
+                            pool,
+                            warmup_futs,
+                            sync_dir,
+                            release_path,
+                            self.n_workers,
+                            _WORKER_STARTUP_TIMEOUT_S,
+                        )
+                        if failure_detail is not None:
+                            raise concurrent.futures.process.BrokenProcessPool(
+                                f"CpuPoolBackend worker initialization failed: {failure_detail}"
+                            )
+                        for fut in warmup_futs:
+                            fut.result(timeout=_WORKER_STARTUP_TIMEOUT_S + 5.0)
+                    except BaseException:
+                        _touch_cancel_sentinel(release_path)
+                        for fut in warmup_futs:
+                            fut.cancel()
+                        if pool is not None:
+                            pool.shutdown(wait=True, cancel_futures=True)
+                        try:
+                            core_queue.cancel_join_thread()
+                            core_queue.close()
+                        except Exception:
+                            pass
+                        raise
+                    finally:
+                        shutil.rmtree(sync_dir, ignore_errors=True)
+                        for k, orig in saved_env.items():
+                            if orig is _ENV_UNSET:
+                                os.environ.pop(k, None)
+                            else:
+                                os.environ[k] = orig
+
+                self._core_queue = core_queue
+                self._pool = pool
             return self._pool
 
     def start(self) -> CpuPoolBackend:
@@ -689,22 +1018,56 @@ class CpuPoolBackend:
             raise
         return results
 
-    def probe_workers(self, *, timeout_s: float = 15.0) -> WorkerProbeReport:
-        """Probe every live worker concurrently and verify PIDs, core pinning, nice 0, and BLAS."""
+    def probe_workers(
+        self,
+        *,
+        timeout_s: float = 15.0,
+        verify_jax_x64: bool = False,
+    ) -> WorkerProbeReport:
+        """Probe every live worker concurrently and verify PIDs, core pinning, nice 0, and BLAS.
+
+        Note: if the parent explicitly opted into ``JAX_ENABLE_X64=0`` and a worker loads JAX in
+        float32, ``all_jax_x64_enabled`` and ``healthy`` both report ``False`` (fail-closed for
+        Cells float64 precision).
+        """
         _require_finite_float(timeout_s, "timeout_s", strictly_positive=True)
+        if not isinstance(verify_jax_x64, bool):
+            raise ConfigError("verify_jax_x64 must be a boolean")
         pool = self._ensure_pool()
-        futures = [pool.submit(_probe_worker_task, float(timeout_s)) for _ in range(self.n_workers)]
-        try:
-            infos = tuple(f.result(timeout=float(timeout_s) + 5.0) for f in futures)
-        except BaseException:
-            if self._probe_barrier is not None:
-                try:
-                    self._probe_barrier.abort()
-                except Exception:
-                    pass
-            for f in futures:
-                f.cancel()
-            raise
+        with self._probe_lock:
+            sync_dir = tempfile.mkdtemp(prefix="cells-pool-probe-")
+            release_path = os.path.join(sync_dir, "release")
+            futures = [
+                pool.submit(
+                    _probe_worker_task,
+                    sync_dir,
+                    release_path,
+                    float(timeout_s),
+                    verify_jax_x64,
+                )
+                for _ in range(self.n_workers)
+            ]
+            try:
+                failure_detail = _await_worker_handshake(
+                    pool,
+                    futures,
+                    sync_dir,
+                    release_path,
+                    self.n_workers,
+                    float(timeout_s),
+                )
+                if failure_detail is not None:
+                    raise concurrent.futures.process.BrokenProcessPool(
+                        f"CpuPoolBackend worker probe failed: {failure_detail}"
+                    )
+                infos = tuple(f.result(timeout=float(timeout_s) + 5.0) for f in futures)
+            except BaseException:
+                _touch_cancel_sentinel(release_path)
+                for f in futures:
+                    f.cancel()
+                raise
+            finally:
+                shutil.rmtree(sync_dir, ignore_errors=True)
 
         parent_pid = os.getpid()
         pids = {w.pid for w in infos}
@@ -728,6 +1091,13 @@ class CpuPoolBackend:
             and w.dont_write_bytecode
             for w in infos
         )
+        jax_workers = [w for w in infos if w.jax_imported]
+        if verify_jax_x64:
+            all_jax_x64: bool | None = all(w.jax_x64_enabled is True for w in infos)
+        elif jax_workers:
+            all_jax_x64 = all(w.jax_x64_enabled is True for w in jax_workers)
+        else:
+            all_jax_x64 = None
         return WorkerProbeReport(
             workers=infos,
             worker_cores=self.worker_cores,
@@ -737,6 +1107,7 @@ class CpuPoolBackend:
             all_pinned_one_to_one=all_pinned,
             all_nice_zero=all_nice_zero,
             all_single_thread_blas=all_single_thread,
+            all_jax_x64_enabled=all_jax_x64,
         )
 
     def close(self, *, cancel_futures: bool = False) -> None:
@@ -746,7 +1117,6 @@ class CpuPoolBackend:
             core_queue = self._core_queue
             self._pool = None
             self._core_queue = None
-            self._probe_barrier = None
         if pool is not None:
             pool.shutdown(wait=True, cancel_futures=cancel_futures)
         if core_queue is not None:
@@ -1445,13 +1815,91 @@ def _reassemble_payload(chunks: list[tuple[np.ndarray, Any]], n_total: int) -> A
 # ---------------------------------------------------------------------------
 
 
+def _verdict_is_false(verdict: Any) -> bool:
+    """Return True if ``verdict`` is explicit boolean False (incl. NumPy/JAX 0-d bool)."""
+    if isinstance(verdict, (bool, np.bool_)):
+        return not bool(verdict)
+    if isinstance(verdict, np.ndarray) and verdict.ndim == 0 and verdict.dtype == np.bool_:
+        return not bool(verdict.item())
+    if _is_jax_array(verdict) and verdict.ndim == 0 and np.dtype(verdict.dtype) == np.bool_:
+        return not bool(np.asarray(verdict).item())
+    return False
+
+
+def _format_audit_failure_message(result: Any) -> str:
+    if isinstance(result, AuditReport):
+        parts = [f"Audit failed (mode={result.mode!r})"]
+        if result.failed_checks:
+            parts.append(f"failed_checks={list(result.failed_checks)}")
+        if result.missing_classes:
+            parts.append(f"missing_classes={list(result.missing_classes)}")
+        return ": ".join(parts)
+    if isinstance(result, ClassAuditReport):
+        failed = [k for k, v in result.checks.items() if v.status == "failed"]
+        return (
+            f"Audit failed for class {result.class_name!r} (mode={result.mode!r}): "
+            f"failed_checks={failed}"
+        )
+    if isinstance(result, CancellingFaultSelfCheckReport):
+        return (
+            "Cancelling-fault audit self-check failed "
+            f"(baseline_passed={result.baseline_passed}, "
+            f"cancelling_heat_bath_caught={result.cancelling_heat_bath_caught}, "
+            f"reserve_violation_caught={result.reserve_violation_caught})"
+        )
+    if isinstance(result, AuditCheckResult):
+        return (
+            f"Audit check {result.name!r} failed "
+            f"(value={result.value!r}, threshold={result.threshold!r}, detail={result.detail!r})"
+        )
+    if isinstance(result, Mapping):
+        failed_checks = result.get("failed_checks")
+        if failed_checks:
+            return f"Audit failed (passed=False): failed_checks={failed_checks!r}"
+        return "Audit failed (passed=False)"
+    failed_checks = getattr(result, "failed_checks", None)
+    if failed_checks:
+        return f"Audit failed (passed=False): failed_checks={failed_checks!r}"
+    return "Audit failed (passed=False)"
+
+
+def _enforce_audit_verdict(result: Any) -> Any:
+    """Fail closed with :class:`AuditFailedError` if an audit returned a failing verdict."""
+    if _verdict_is_false(result):
+        raise AuditFailedError(_format_audit_failure_message(result), report=result)
+    if isinstance(result, AuditCheckResult):
+        if result.status == "failed":
+            raise AuditFailedError(_format_audit_failure_message(result), report=result)
+        return result
+    if isinstance(result, Mapping) and "passed" in result:
+        verdict = result["passed"]
+        if not callable(verdict) and _verdict_is_false(verdict):
+            raise AuditFailedError(_format_audit_failure_message(result), report=result)
+        return result
+    verdict = getattr(result, "passed", _MISSING_ATTR)
+    if verdict is not _MISSING_ATTR and not callable(verdict) and _verdict_is_false(verdict):
+        raise AuditFailedError(_format_audit_failure_message(result), report=result)
+    return result
+
+
 def _run_timed_task(
     fn: Callable[..., Any],
     args: tuple[Any, ...],
     kwargs: dict[str, Any],
+    cancel_path: str | None = None,
+    check_audit: bool = False,
 ) -> tuple[Any, float]:
+    if cancel_path is not None and os.path.exists(cancel_path):
+        raise _PipelineAbortedError("AsyncPipelineOverlap aborted")
     t0 = time.perf_counter()
-    res = fn(*args, **kwargs)
+    try:
+        res = fn(*args, **kwargs)
+        if check_audit:
+            _enforce_audit_verdict(res)
+    except BaseException:
+        if cancel_path is not None:
+            _touch_cancel_sentinel(cancel_path)
+        raise
     return res, (time.perf_counter() - t0) * 1000.0
 
 
@@ -1461,15 +1909,62 @@ def _run_timed_task_guarded(
     kwargs: dict[str, Any],
     failed_event: threading.Event,
     error_getter: Callable[[], BaseException | None],
+    check_audit: bool = False,
 ) -> tuple[Any, float]:
     if failed_event.is_set():
         err = error_getter()
         if err is not None:
             raise err
-        raise concurrent.futures.CancelledError("AsyncPipelineOverlap aborted")
+        raise _PipelineAbortedError("AsyncPipelineOverlap aborted")
     t0 = time.perf_counter()
     res = fn(*args, **kwargs)
-    return res, (time.perf_counter() - t0) * 1000.0
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    if check_audit:
+        _enforce_audit_verdict(res)
+    return res, elapsed_ms
+
+
+def _spatial_replay_write_impl(
+    directory: Any,
+    kwargs: dict[str, Any],
+    is_cancelled: Callable[[], bool],
+    make_abort_error: Callable[[], BaseException],
+) -> Any:
+    """Lazy passive spatial_replay.write wrapper with pre-execution and pre-commit abort checks."""
+    from cells.records import spatial_replay
+
+    if is_cancelled():
+        raise make_abort_error()
+
+    target = Path(directory)
+    # Preserve exact RecordingRefused refusal when target already exists or is a symlink.
+    if target.exists() or target.is_symlink():
+        return spatial_replay.write(target, **kwargs)
+
+    stage_dir = target.parent / f".{target.name}.hybrid_stage.{os.getpid()}.{uuid.uuid4().hex[:8]}"
+    created_parents: list[Path] = []
+    try:
+        for parent in reversed(target.parents):
+            if not parent.exists():
+                parent.mkdir()
+                created_parents.append(parent)
+        report = spatial_replay.write(stage_dir, **kwargs)
+        # Pre-commit cancellation check right before publishing target on disk.
+        if is_cancelled():
+            raise make_abort_error()
+        if target.exists() or target.is_symlink():
+            shutil.rmtree(stage_dir, ignore_errors=True)
+            return spatial_replay.write(target, **kwargs)
+        stage_dir.rename(target)
+        return {**report, "folder": target.name}
+    except BaseException:
+        shutil.rmtree(stage_dir, ignore_errors=True)
+        for parent in reversed(created_parents):
+            try:
+                parent.rmdir()
+            except OSError:
+                pass
+        raise
 
 
 def _spatial_replay_write_task(directory: Any, kwargs: dict[str, Any]) -> Any:
@@ -1479,11 +1974,38 @@ def _spatial_replay_write_task(directory: Any, kwargs: dict[str, Any]) -> Any:
     return spatial_replay.write(directory, **kwargs)
 
 
+def _spatial_replay_write_guarded_thread(
+    directory: Any,
+    kwargs: dict[str, Any],
+    failed_event: threading.Event,
+    error_getter: Callable[[], BaseException | None],
+) -> Any:
+    def _make_err() -> BaseException:
+        return error_getter() or _PipelineAbortedError("AsyncPipelineOverlap aborted")
+
+    return _spatial_replay_write_impl(directory, kwargs, failed_event.is_set, _make_err)
+
+
+def _spatial_replay_write_guarded_process(
+    directory: Any,
+    kwargs: dict[str, Any],
+    cancel_path: str | None,
+) -> Any:
+    def _is_cancelled() -> bool:
+        return cancel_path is not None and os.path.exists(cancel_path)
+
+    def _make_err() -> BaseException:
+        return _PipelineAbortedError("AsyncPipelineOverlap aborted")
+
+    return _spatial_replay_write_impl(directory, kwargs, _is_cancelled, _make_err)
+
+
 @dataclass
 class _AsyncHandleState:
     accounted: bool = False
     error_reported: bool = False
     aborted_by_upstream: bool = False
+    user_cancelled: bool = False
     drained: bool = False
     generation: int = 0
 
@@ -1499,6 +2021,27 @@ class AsyncTaskHandle:
         default_factory=_AsyncHandleState, compare=False, repr=False
     )
     _owner_id: int | None = dataclasses.field(default=None, compare=False, repr=False)
+    _owner_ref: weakref.ReferenceType[AsyncPipelineOverlap] | None = dataclasses.field(
+        default=None, compare=False, repr=False
+    )
+
+    def cancel(self) -> bool:
+        """Atomically cancel this task if it has not yet been promoted or started."""
+        owner = self._owner_ref() if self._owner_ref is not None else None
+        if owner is not None:
+            return owner._cancel_handle(self)
+        cancelled = self.future.cancel()
+        if cancelled:
+            self._state.user_cancelled = True
+        return cancelled
+
+    def cancelled(self) -> bool:
+        """Return True if this task was cancelled."""
+        return self.future.cancelled()
+
+    def done(self) -> bool:
+        """Return True if this task has completed or been cancelled."""
+        return self.future.done()
 
 
 @dataclass
@@ -1509,6 +2052,7 @@ class _StagedPackTask:
     args: tuple[Any, ...]
     kwargs: dict[str, Any]
     remaining_deps: set[int]
+    cancel_path: str | None = None
     slot_held: bool = True
 
 
@@ -1544,8 +2088,9 @@ class AsyncPipelineOverlap:
     (``backend="process"``) pinned 1-to-1 on reserved async cores. Enforces atomic bounded
     backpressure (``max_in_flight``) across concurrent submitters, signals background failures
     immediately so subsequent submissions fail fast, stages packaging behind pending audits so
-    packaging never publishes unverified or post-failure chunks, and surfaces any unobserved
-    background exception on :meth:`wait`, :meth:`drain`, :meth:`close`, or ``__exit__``.
+    packaging never publishes unverified or post-failure chunks, enforces failing audit verdicts
+    (``passed=False`` -> :class:`AuditFailedError`), and surfaces any unobserved background
+    exception on :meth:`wait`, :meth:`drain`, :meth:`close`, or ``__exit__``.
     """
 
     def __init__(
@@ -1584,6 +2129,8 @@ class AsyncPipelineOverlap:
         self._worker_initargs = tuple(worker_initargs)
         self._thread_pool: ThreadPoolExecutor | None = None
         self._process_pool: CpuPoolBackend | None = None
+        self._cancel_dir: str | None = None
+        self._cancel_dir_finalizer: weakref.finalize | None = None
         self._init_errors: list[BaseException] = []
         self._init_error_observed: bool = False
         self._slots = threading.BoundedSemaphore(self.max_in_flight)
@@ -1605,6 +2152,32 @@ class AsyncPipelineOverlap:
         self._submit_wait_ms = 0.0
         self._first_error: BaseException | None = None
         self._error_observed: bool = False
+
+    def _cancel_path_locked(self) -> str | None:
+        if self.backend != "process":
+            return None
+        if self._cancel_dir is None:
+            self._cancel_dir = tempfile.mkdtemp(prefix="cells-async-cancel-")
+            self._cancel_dir_finalizer = weakref.finalize(
+                self, shutil.rmtree, self._cancel_dir, True
+            )
+        return os.path.join(self._cancel_dir, f"cancel_gen_{self._generation}")
+
+    def _current_cancel_path_if_created_locked(self) -> str | None:
+        if self._cancel_dir is None:
+            return None
+        return os.path.join(self._cancel_dir, f"cancel_gen_{self._generation}")
+
+    def _cleanup_cancel_dir(self) -> None:
+        with self._lock:
+            cancel_dir = self._cancel_dir
+            finalizer = self._cancel_dir_finalizer
+            self._cancel_dir = None
+            self._cancel_dir_finalizer = None
+        if finalizer is not None:
+            finalizer.detach()
+        if cancel_dir is not None:
+            shutil.rmtree(cancel_dir, ignore_errors=True)
 
     @property
     def has_failed(self) -> bool:
@@ -1638,10 +2211,11 @@ class AsyncPipelineOverlap:
                 continue
             if fut.done() and not fut.cancelled():
                 exc = fut.exception()
-                if exc is not None:
+                if exc is not None and not isinstance(exc, _PipelineAbortedError):
                     self._first_error = exc
                     self._error_observed = bool(handle._state.error_reported)
                     self._failed_event.set()
+                    _touch_cancel_sentinel(self._current_cancel_path_if_created_locked())
                     return exc
         if self._init_errors:
             return self._init_errors[0]
@@ -1660,6 +2234,22 @@ class AsyncPipelineOverlap:
         if err is not None:
             raise err
 
+    def _pop_dependent_staged_locked(self, cancelled_seq: int) -> list[_StagedPackTask]:
+        aborted: list[_StagedPackTask] = []
+        frontier = deque([cancelled_seq])
+        while frontier:
+            dep_seq = frontier.popleft()
+            to_pop = [
+                seq
+                for seq, staged in self._staged_packs.items()
+                if dep_seq in staged.remaining_deps
+            ]
+            for seq in to_pop:
+                staged = self._staged_packs.pop(seq)
+                aborted.append(staged)
+                frontier.append(seq)
+        return aborted
+
     def _abort_staged_tasks(
         self,
         staged_list: list[_StagedPackTask],
@@ -1668,10 +2258,85 @@ class AsyncPipelineOverlap:
         for staged in staged_list:
             staged.handle._state.aborted_by_upstream = True
             if not staged.gate_future.done():
-                staged.gate_future.set_exception(exc)
-            if staged.slot_held:
-                staged.slot_held = False
+                try:
+                    staged.gate_future.set_exception(exc)
+                except concurrent.futures.InvalidStateError:
+                    pass
+            release_slot = False
+            with self._lock:
+                if staged.slot_held:
+                    staged.slot_held = False
+                    release_slot = True
+            if release_slot:
                 self._slots.release()
+
+    def _cancel_staged_tasks(self, staged_list: list[_StagedPackTask]) -> None:
+        """Cancel staged dependents cleanly due to user cancellation (never poisoning pipeline)."""
+        for staged in staged_list:
+            seq = staged.handle.sequence_id
+            release_slot = False
+            with self._lock:
+                staged.handle._state.user_cancelled = True
+                self._handles.pop(seq, None)
+                if staged.slot_held:
+                    staged.slot_held = False
+                    release_slot = True
+            staged.gate_future.cancel()
+            if release_slot:
+                self._slots.release()
+
+    def _cancel_handle(self, handle: AsyncTaskHandle) -> bool:
+        seq = handle.sequence_id
+        release_slot = False
+        dependents_to_cancel: list[_StagedPackTask] = []
+        with self._lock:
+            staged = self._staged_packs.pop(seq, None)
+            if staged is not None:
+                handle._state.user_cancelled = True
+                self._handles.pop(seq, None)
+                if staged.slot_held:
+                    staged.slot_held = False
+                    release_slot = True
+                dependents_to_cancel = self._pop_dependent_staged_locked(seq)
+        if staged is not None:
+            cancelled = staged.gate_future.cancel()
+            if release_slot:
+                self._slots.release()
+            if dependents_to_cancel:
+                self._cancel_staged_tasks(dependents_to_cancel)
+            return cancelled
+        cancelled = handle.future.cancel()
+        if cancelled:
+            with self._lock:
+                handle._state.user_cancelled = True
+                self._handles.pop(seq, None)
+        return cancelled
+
+    def _make_gate_cancel_callback(
+        self,
+        staged: _StagedPackTask,
+    ) -> Callable[[Future[tuple[Any, float]]], None]:
+        seq = staged.handle.sequence_id
+
+        def _on_gate_done(gate_fut: Future[tuple[Any, float]]) -> None:
+            if not gate_fut.cancelled():
+                return
+            release_slot = False
+            dependents_to_cancel: list[_StagedPackTask] = []
+            with self._lock:
+                staged.handle._state.user_cancelled = True
+                self._handles.pop(seq, None)
+                popped = self._staged_packs.pop(seq, None)
+                if popped is not None and popped.slot_held:
+                    popped.slot_held = False
+                    release_slot = True
+                dependents_to_cancel = self._pop_dependent_staged_locked(seq)
+            if release_slot:
+                self._slots.release()
+            if dependents_to_cancel:
+                self._cancel_staged_tasks(dependents_to_cancel)
+
+        return _on_gate_done
 
     def _record_failure(
         self,
@@ -1680,6 +2345,8 @@ class AsyncPipelineOverlap:
         source_handle: AsyncTaskHandle | None = None,
         observed: bool = False,
     ) -> None:
+        if isinstance(exc, _PipelineAbortedError):
+            return
         with self._lock:
             if source_handle is not None and (
                 source_handle._state.drained
@@ -1689,7 +2356,10 @@ class AsyncPipelineOverlap:
             if (
                 not observed
                 and source_handle is not None
-                and source_handle._state.aborted_by_upstream
+                and (
+                    source_handle._state.aborted_by_upstream
+                    or source_handle._state.user_cancelled
+                )
             ):
                 return
             if observed and source_handle is not None:
@@ -1709,10 +2379,12 @@ class AsyncPipelineOverlap:
             ):
                 self._init_error_observed = True
             self._failed_event.set()
+            cancel_path = self._current_cancel_path_if_created_locked()
             queued_futs = [fut for _, fut in self._pool_futures.values()]
             staged_list = list(self._staged_packs.values())
             self._staged_packs.clear()
             callbacks = list(self._error_callbacks)
+        _touch_cancel_sentinel(cancel_path)
         for qfut in queued_futs:
             qfut.cancel()
         self._abort_staged_tasks(staged_list, exc)
@@ -1724,10 +2396,14 @@ class AsyncPipelineOverlap:
 
     def _submit_to_pool_locked(
         self,
+        category: Literal["audit", "prep", "pack"],
         fn: Callable[..., Any],
         args: tuple[Any, ...],
         kwargs: dict[str, Any],
+        *,
+        cancel_path: str | None = None,
     ) -> Future[tuple[Any, float]]:
+        check_audit = category == "audit"
         if self.backend == "thread":
             assert self._thread_pool is not None
             return self._thread_pool.submit(
@@ -1737,13 +2413,17 @@ class AsyncPipelineOverlap:
                 kwargs,
                 self._failed_event,
                 self._get_first_error,
+                check_audit,
             )
         assert self._process_pool is not None
-        return self._process_pool.submit(_run_timed_task, fn, args, kwargs)
+        eff_cancel = cancel_path if cancel_path is not None else self._cancel_path_locked()
+        return self._process_pool.submit(_run_timed_task, fn, args, kwargs, eff_cancel, check_audit)
 
     def _promote_ready_packs(self, completed_seq: int) -> None:
         promoted: list[tuple[_StagedPackTask, Future[tuple[Any, float]]]] = []
         failed_promotions: list[tuple[_StagedPackTask, BaseException]] = []
+        cancelled_dependents: list[_StagedPackTask] = []
+        slots_to_release = 0
         with self._lock:
             if self._failed_event.is_set() or self._closing:
                 return
@@ -1753,14 +2433,40 @@ class AsyncPipelineOverlap:
                 if not staged.remaining_deps:
                     ready_keys.append(seq)
             for seq in sorted(ready_keys):
-                staged = self._staged_packs.pop(seq)
+                staged = self._staged_packs.pop(seq, None)
+                if staged is None:
+                    continue
+                if (
+                    staged.handle._state.user_cancelled
+                    or staged.gate_future.done()
+                    or not staged.gate_future.set_running_or_notify_cancel()
+                ):
+                    staged.handle._state.user_cancelled = True
+                    self._handles.pop(seq, None)
+                    if staged.slot_held:
+                        staged.slot_held = False
+                        slots_to_release += 1
+                    cancelled_dependents.extend(self._pop_dependent_staged_locked(seq))
+                    continue
                 try:
-                    real_fut = self._submit_to_pool_locked(staged.fn, staged.args, staged.kwargs)
+                    real_fut = self._submit_to_pool_locked(
+                        staged.handle.category,
+                        staged.fn,
+                        staged.args,
+                        staged.kwargs,
+                        cancel_path=staged.cancel_path,
+                    )
                 except BaseException as exc:
                     failed_promotions.append((staged, exc))
                 else:
                     self._pool_futures[seq] = (staged.handle, real_fut)
                     promoted.append((staged, real_fut))
+
+        for _ in range(slots_to_release):
+            self._slots.release()
+
+        if cancelled_dependents:
+            self._cancel_staged_tasks(cancelled_dependents)
 
         for staged, exc in failed_promotions:
             self._record_failure(exc, source_handle=staged.handle)
@@ -1778,29 +2484,51 @@ class AsyncPipelineOverlap:
         def _on_staged_done(real_fut: Future[tuple[Any, float]]) -> None:
             try:
                 if real_fut.cancelled():
-                    abort_err = self._get_first_error() or concurrent.futures.CancelledError(
+                    abort_err = self._get_first_error() or _PipelineAbortedError(
                         "AsyncPipelineOverlap pack task cancelled"
                     )
                     staged.handle._state.aborted_by_upstream = True
                     if not staged.gate_future.done():
-                        staged.gate_future.set_exception(abort_err)
+                        try:
+                            staged.gate_future.set_exception(abort_err)
+                        except concurrent.futures.InvalidStateError:
+                            pass
                 else:
                     exc = real_fut.exception()
                     if exc is not None:
-                        self._record_failure(exc, source_handle=staged.handle)
-                        if not staged.gate_future.done():
-                            staged.gate_future.set_exception(exc)
+                        if isinstance(exc, _PipelineAbortedError):
+                            abort_err = self._get_first_error() or exc
+                            staged.handle._state.aborted_by_upstream = True
+                            if not staged.gate_future.done():
+                                try:
+                                    staged.gate_future.set_exception(abort_err)
+                                except concurrent.futures.InvalidStateError:
+                                    pass
+                        else:
+                            self._record_failure(exc, source_handle=staged.handle)
+                            if not staged.gate_future.done():
+                                try:
+                                    staged.gate_future.set_exception(exc)
+                                except concurrent.futures.InvalidStateError:
+                                    pass
                     else:
                         res = real_fut.result()
                         if not staged.gate_future.done():
-                            staged.gate_future.set_result(res)
+                            try:
+                                staged.gate_future.set_result(res)
+                            except concurrent.futures.InvalidStateError:
+                                pass
                 with self._lock:
                     self._pool_futures.pop(seq, None)
                 if not real_fut.cancelled() and real_fut.exception() is None:
                     self._promote_ready_packs(seq)
             finally:
-                if staged.slot_held:
-                    staged.slot_held = False
+                release_slot = False
+                with self._lock:
+                    if staged.slot_held:
+                        staged.slot_held = False
+                        release_slot = True
+                if release_slot:
                     self._slots.release()
 
         return _on_staged_done
@@ -1817,12 +2545,43 @@ class AsyncPipelineOverlap:
                 cancelled = fut.cancelled()
                 if not cancelled:
                     exc = fut.exception()
+                if cancelled:
+                    user_cancel = False
+                    with self._lock:
+                        if not self._failed_event.is_set() and not self._closing:
+                            handle._state.user_cancelled = True
+                            self._handles.pop(seq, None)
+                            user_cancel = True
+                        else:
+                            handle._state.aborted_by_upstream = True
+                        self._pool_futures.pop(seq, None)
+                        self._active_audits.pop(seq, None)
+                        dependents = self._pop_dependent_staged_locked(seq)
+                    if dependents:
+                        if user_cancel:
+                            self._cancel_staged_tasks(dependents)
+                        else:
+                            abort_err = self._get_first_error() or _PipelineAbortedError(
+                                "Prerequisite task was cancelled"
+                            )
+                            self._abort_staged_tasks(dependents, abort_err)
+                    return
+                if isinstance(exc, _PipelineAbortedError):
+                    with self._lock:
+                        handle._state.aborted_by_upstream = True
+                        self._pool_futures.pop(seq, None)
+                        self._active_audits.pop(seq, None)
+                        dependents = self._pop_dependent_staged_locked(seq)
+                    if dependents:
+                        abort_err = self._get_first_error() or exc
+                        self._abort_staged_tasks(dependents, abort_err)
+                    return
                 if exc is not None:
                     self._record_failure(exc, source_handle=handle)
                 with self._lock:
                     self._pool_futures.pop(seq, None)
                     self._active_audits.pop(seq, None)
-                if not cancelled and exc is None:
+                if exc is None:
                     self._promote_ready_packs(seq)
             finally:
                 self._slots.release()
@@ -1909,6 +2668,12 @@ class AsyncPipelineOverlap:
                 )
             dep_exc = depends_on.future.exception()
             if dep_exc is not None:
+                if (
+                    depends_on._state.user_cancelled
+                    or depends_on._state.aborted_by_upstream
+                    or isinstance(dep_exc, concurrent.futures.CancelledError)
+                ):
+                    raise self._get_first_error() or dep_exc
                 self._record_failure(dep_exc, source_handle=depends_on, observed=True)
                 raise dep_exc
 
@@ -1921,6 +2686,8 @@ class AsyncPipelineOverlap:
             with self._lock:
                 self._submit_wait_ms += wait_ms
 
+        staged_task: _StagedPackTask | None = None
+        direct_fut: Future[tuple[Any, float]] | None = None
         try:
             self._raise_if_failed()
             with self._lock:
@@ -1943,11 +2710,20 @@ class AsyncPipelineOverlap:
                                 )
                             a_exc = a_handle.future.exception()
                             if a_exc is not None:
+                                if (
+                                    a_handle._state.user_cancelled
+                                    or a_handle._state.aborted_by_upstream
+                                    or isinstance(a_exc, concurrent.futures.CancelledError)
+                                ):
+                                    raise self._first_error or a_exc
                                 if self._first_error is None:
                                     self._first_error = a_exc
                                 self._error_observed = True
                                 self._failed_event.set()
-                                raise a_exc
+                                _touch_cancel_sentinel(
+                                    self._current_cancel_path_if_created_locked()
+                                )
+                                raise self._first_error or a_exc
                         else:
                             pending_deps.add(a_seq)
                 if depends_on is not None:
@@ -1958,15 +2734,45 @@ class AsyncPipelineOverlap:
                             )
                         dep_exc = depends_on.future.exception()
                         if dep_exc is not None:
+                            if (
+                                depends_on._state.user_cancelled
+                                or depends_on._state.aborted_by_upstream
+                                or isinstance(dep_exc, concurrent.futures.CancelledError)
+                            ):
+                                raise self._first_error or dep_exc
                             self._first_error = self._first_error or dep_exc
                             self._error_observed = True
                             self._failed_event.set()
-                            raise dep_exc
+                            _touch_cancel_sentinel(
+                                self._current_cancel_path_if_created_locked()
+                            )
+                            raise self._first_error or dep_exc
                     else:
                         pending_deps.add(depends_on.sequence_id)
 
+                cancel_path = self._cancel_path_locked() if self.backend == "process" else None
+                exec_fn = fn
+                exec_args = args
+                exec_kwargs = kwargs
+                if fn is _spatial_replay_write_task:
+                    directory_arg, replay_kwargs = args
+                    if self.backend == "thread":
+                        exec_fn = _spatial_replay_write_guarded_thread
+                        exec_args = (
+                            directory_arg,
+                            replay_kwargs,
+                            self._failed_event,
+                            self._get_first_error,
+                        )
+                        exec_kwargs = {}
+                    else:
+                        exec_fn = _spatial_replay_write_guarded_process
+                        exec_args = (directory_arg, replay_kwargs, cancel_path)
+                        exec_kwargs = {}
+
                 seq = self._next_seq
                 self._next_seq += 1
+                owner_ref = weakref.ref(self)
 
                 if pending_deps:
                     gate_fut: Future[tuple[Any, float]] = Future()
@@ -1976,35 +2782,48 @@ class AsyncPipelineOverlap:
                         future=gate_fut,
                         _state=_AsyncHandleState(generation=self._generation),
                         _owner_id=id(self),
+                        _owner_ref=owner_ref,
                     )
-                    self._handles[seq] = handle
-                    self._staged_packs[seq] = _StagedPackTask(
+                    staged_task = _StagedPackTask(
                         handle=handle,
                         gate_future=gate_fut,
-                        fn=fn,
-                        args=args,
-                        kwargs=kwargs,
+                        fn=exec_fn,
+                        args=exec_args,
+                        kwargs=exec_kwargs,
                         remaining_deps=pending_deps,
+                        cancel_path=cancel_path,
                     )
-                    return handle
-
-                fut = self._submit_to_pool_locked(fn, args, kwargs)
-                handle = AsyncTaskHandle(
-                    category=category,
-                    sequence_id=seq,
-                    future=fut,
-                    _state=_AsyncHandleState(generation=self._generation),
-                    _owner_id=id(self),
-                )
-                self._handles[seq] = handle
-                self._pool_futures[seq] = (handle, fut)
-                if category == "audit":
-                    self._active_audits[seq] = handle
+                    self._handles[seq] = handle
+                    self._staged_packs[seq] = staged_task
+                else:
+                    direct_fut = self._submit_to_pool_locked(
+                        category,
+                        exec_fn,
+                        exec_args,
+                        exec_kwargs,
+                        cancel_path=cancel_path,
+                    )
+                    handle = AsyncTaskHandle(
+                        category=category,
+                        sequence_id=seq,
+                        future=direct_fut,
+                        _state=_AsyncHandleState(generation=self._generation),
+                        _owner_id=id(self),
+                        _owner_ref=owner_ref,
+                    )
+                    self._handles[seq] = handle
+                    self._pool_futures[seq] = (handle, direct_fut)
+                    if category == "audit":
+                        self._active_audits[seq] = handle
         except BaseException:
             self._slots.release()
             raise
 
-        fut.add_done_callback(self._make_done_callback(handle))
+        if staged_task is not None:
+            staged_task.gate_future.add_done_callback(self._make_gate_cancel_callback(staged_task))
+            return handle
+        assert direct_fut is not None
+        direct_fut.add_done_callback(self._make_done_callback(handle))
         return handle
 
     def submit(
@@ -2038,10 +2857,20 @@ class AsyncPipelineOverlap:
         """Schedule a packaging task strictly gated on ``audit_handle`` (and all active audits)."""
         return self._submit_internal("pack", fn, args, kwargs, depends_on=audit_handle)
 
-    def submit_spatial_replay_write(self, directory: Any, **write_kwargs: Any) -> AsyncTaskHandle:
+    def submit_spatial_replay_write(
+        self,
+        directory: Any,
+        *,
+        depends_on: AsyncTaskHandle | None = None,
+        **write_kwargs: Any,
+    ) -> AsyncTaskHandle:
         """Schedule passive ``cells.records.spatial_replay.write`` (``@3``) packaging."""
         return self._submit_internal(
-            "pack", _spatial_replay_write_task, (directory, dict(write_kwargs)), {}
+            "pack",
+            _spatial_replay_write_task,
+            (directory, dict(write_kwargs)),
+            {},
+            depends_on=depends_on,
         )
 
     def wait(self, handle: AsyncTaskHandle) -> Any:
@@ -2056,6 +2885,43 @@ class AsyncPipelineOverlap:
         t0 = time.perf_counter()
         try:
             res, elapsed_ms = handle.future.result()
+        except concurrent.futures.CancelledError as exc:
+            wait_ms = 0.0 if already_done else (time.perf_counter() - t0) * 1000.0
+            upstream: BaseException | None = None
+            is_real_failure = False
+            with self._lock:
+                self._drain_wait_ms += wait_ms
+                self._handles.pop(handle.sequence_id, None)
+                if handle._state.user_cancelled or (
+                    handle.future.cancelled() and not self._failed_event.is_set()
+                ):
+                    handle._state.user_cancelled = True
+                    raise
+                if (
+                    isinstance(exc, _PipelineAbortedError)
+                    or handle.future.cancelled()
+                    or handle._state.aborted_by_upstream
+                ):
+                    handle._state.aborted_by_upstream = True
+                    handle._state.error_reported = True
+                    self._check_completed_failures_locked()
+                    upstream = self._first_error or (
+                        self._init_errors[0] if self._init_errors else None
+                    )
+                    if upstream is not None:
+                        if upstream is self._first_error:
+                            self._error_observed = True
+                        else:
+                            self._init_error_observed = True
+                else:
+                    handle._state.error_reported = True
+                    is_real_failure = True
+            if is_real_failure:
+                self._record_failure(exc, source_handle=handle, observed=True)
+                raise
+            if upstream is not None:
+                raise upstream from None
+            raise
         except BaseException as exc:
             wait_ms = 0.0 if already_done else (time.perf_counter() - t0) * 1000.0
             with self._lock:
@@ -2094,15 +2960,48 @@ class AsyncPipelineOverlap:
                     any_waited = True
                 try:
                     _, elapsed_ms = handle.future.result()
+                except concurrent.futures.CancelledError as exc:
+                    record_exc = False
+                    with self._lock:
+                        if handle._state.user_cancelled or (
+                            handle.future.cancelled() and not self._failed_event.is_set()
+                        ):
+                            handle._state.user_cancelled = True
+                        elif (
+                            isinstance(exc, _PipelineAbortedError)
+                            or handle.future.cancelled()
+                            or handle._state.aborted_by_upstream
+                        ):
+                            handle._state.aborted_by_upstream = True
+                        else:
+                            already_observed_first = bool(
+                                self._error_observed and exc is self._first_error
+                            )
+                            if not handle._state.error_reported and not already_observed_first:
+                                handle._state.error_reported = True
+                                if unreported_err is None:
+                                    unreported_err = exc
+                            elif already_observed_first:
+                                handle._state.error_reported = True
+                            record_exc = True
+                    if record_exc:
+                        self._record_failure(exc, source_handle=handle, observed=True)
                 except BaseException as exc:
                     with self._lock:
+                        already_observed_first = bool(
+                            self._error_observed and exc is self._first_error
+                        )
                         if (
                             not handle._state.error_reported
                             and not handle._state.aborted_by_upstream
+                            and not handle._state.user_cancelled
+                            and not already_observed_first
                         ):
                             handle._state.error_reported = True
                             if unreported_err is None:
                                 unreported_err = exc
+                        elif already_observed_first:
+                            handle._state.error_reported = True
                     self._record_failure(exc, source_handle=handle, observed=True)
                 else:
                     with self._lock:
@@ -2177,6 +3076,7 @@ class AsyncPipelineOverlap:
         """Shut down pools cleanly and raise any unobserved background exception."""
         with self._lock:
             abort = bool(cancel_futures or self._failed_event.is_set())
+            cancel_path = self._current_cancel_path_if_created_locked() if abort else None
             staged_to_abort: list[_StagedPackTask] = []
             queued_to_cancel: list[Future[Any]] = []
             if abort:
@@ -2187,9 +3087,10 @@ class AsyncPipelineOverlap:
             pending_handles = sorted(self._handles.values(), key=lambda h: h.sequence_id)
 
         if abort:
+            _touch_cancel_sentinel(cancel_path)
             for qfut in queued_to_cancel:
                 qfut.cancel()
-            abort_err = self._get_first_error() or concurrent.futures.CancelledError(
+            abort_err = self._get_first_error() or _PipelineAbortedError(
                 "AsyncPipelineOverlap closed"
             )
             self._abort_staged_tasks(staged_to_abort, abort_err)
@@ -2198,6 +3099,21 @@ class AsyncPipelineOverlap:
             for handle in pending_handles:
                 try:
                     _, elapsed_ms = handle.future.result()
+                except concurrent.futures.CancelledError as exc:
+                    if handle._state.user_cancelled or (
+                        handle.future.cancelled() and not self._failed_event.is_set()
+                    ):
+                        with self._lock:
+                            handle._state.user_cancelled = True
+                    elif (
+                        isinstance(exc, _PipelineAbortedError)
+                        or handle.future.cancelled()
+                        or handle._state.aborted_by_upstream
+                    ):
+                        with self._lock:
+                            handle._state.aborted_by_upstream = True
+                    else:
+                        self._record_failure(exc, source_handle=handle)
                 except BaseException as exc:
                     self._record_failure(exc, source_handle=handle)
                 else:
@@ -2216,9 +3132,17 @@ class AsyncPipelineOverlap:
             ppool = self._process_pool
             self._thread_pool = None
             self._process_pool = None
+            final_cancel_path = (
+                self._current_cancel_path_if_created_locked()
+                if (cancel_futures or self._failed_event.is_set())
+                else None
+            )
+
+        if final_cancel_path is not None:
+            _touch_cancel_sentinel(final_cancel_path)
 
         if leftover_staged:
-            abort_err = self._get_first_error() or concurrent.futures.CancelledError(
+            abort_err = self._get_first_error() or _PipelineAbortedError(
                 "AsyncPipelineOverlap closed"
             )
             self._abort_staged_tasks(leftover_staged, abort_err)
@@ -2228,6 +3152,7 @@ class AsyncPipelineOverlap:
             tpool.shutdown(wait=True, cancel_futures=shutdown_cancel)
         if ppool is not None:
             ppool.close(cancel_futures=shutdown_cancel)
+        self._cleanup_cancel_dir()
 
         err_to_raise: BaseException | None = None
         seen_handles = {h.sequence_id: h for h in pending_handles}
@@ -2239,8 +3164,10 @@ class AsyncPipelineOverlap:
                     exc = handle.future.exception()
                     if (
                         exc is not None
+                        and not isinstance(exc, _PipelineAbortedError)
                         and not handle._state.error_reported
                         and not handle._state.aborted_by_upstream
+                        and not handle._state.user_cancelled
                     ):
                         handle._state.error_reported = True
                         if self._first_error is None:
@@ -2965,6 +3892,8 @@ class HybridExecutor:
                     dt_a = (time.perf_counter() - ta0) * 1000.0
                     with state_lock:
                         inline_audit_ms += dt_a
+                    _enforce_audit_verdict(a_res)
+                    with state_lock:
                         inline_audit_results.append((order_key, a_res))
             if pack_fn is not None and not cancel_event.is_set():
                 if pipe is not None:
