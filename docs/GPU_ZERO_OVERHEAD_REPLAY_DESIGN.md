@@ -130,15 +130,22 @@ preserve a `RefusalSnapshot` with zero extra VRAM on healthy worlds.
 `replay_selected_worlds` (aliased `replay_hero`) orchestrates:
 
 1. **Pass 1:** Run all `B` worlds with `pass1_policy` (`tier="study"` default, or `"endpoint"`).
-2. **Selection:** Pick hero world IDs/indices explicitly or via `select_heroes(pass1_result)`.
-3. **Pass 2:** Deterministically re-run ONLY the selected hero worlds from their exact initial
-   checkpoints and controls under `pass2_policy` (`tier="viz"` or `"forensic"`).
-4. **Fail-Closed Parity Gate:** `verify_endpoint_parity` compares Pass 2 vs Pass 1 endpoints for
-   every selected hero world (asserting exact key-set match against `expected_worlds` so dropped or
-   unexpected hero IDs fail closed) across every state leaf and checkpoint metadata field (default
-   bitwise `rtol=0.0, atol=0.0`). Any missing/extra hero ID, drift, shape/dtype mismatch, or
-   non-finite value raises `EndpointParityError` (a `NumericalError` / `RuntimeError`) before
-   returning.
+2. **Selection:** Pick hero world IDs explicitly (`selected_worlds`), by 0-based positional index
+   resolved against input iteration order (`hero_indices`, e.g. `list(mapping.keys())[pos]` on an
+   ordered `Mapping`, failing closed on out-of-bounds or ambiguous containers), or via
+   `select_heroes(pass1_result)`.
+3. **Pre-Pass-2 Snapshot & Pass 2:** Immediately capture an independent, read-only deep copy
+   (including wrapper/container type schema and checkpoint metadata) of ONLY the selected Pass 1
+   endpoints BEFORE subsetting or calling Pass 2, then deterministically re-run ONLY the selected
+   hero worlds from their exact initial checkpoints and controls under `pass2_policy` (`tier="viz"`
+   or `"forensic"`).
+4. **Fail-Closed Parity Gate:** `verify_endpoint_parity` compares Pass 2 vs the immutable Pass 1
+   snapshots for every selected hero world (asserting exact key-set match against `expected_worlds`,
+   strict wrapper/container/type structural equality such as refusing `Checkpoint` vs raw state
+   substitutions, checkpoint metadata equality, and bitwise leaf equality at default
+   `rtol=0.0, atol=0.0`). Any missing/extra hero ID, buffer-aliasing drift, structural/type
+   mismatch, shape/dtype mismatch, or non-finite value raises `EndpointParityError` (a
+   `NumericalError` / `RuntimeError`) before returning.
 
 The orchestrator works directly on `BatchSpec` (via `vector_windows`) and accepts a generic
 `runner(ensemble, recording_policy, checkpoints=...)` callback for alternative backends such as
@@ -155,13 +162,18 @@ metadata) in `cells.records.gpu_spatial_replay`.
 `export_gpu_spatial_replay` and `gpu_run_input_from_viz_telemetry` transform finished host NumPy
 arrays into checked `cells.experiment_package@3` bundles (failing closed with `RecordingRefused`
 if a higher-rank `[T, B, M, ...]` telemetry channel lacks an explicit `VizChannelSpec.reduction` or
-`channel_reducers[name]` entry, or if a discrete event references an undeclared entity ID),
-supporting:
+`channel_reducers[name]` entry, if a discrete event references an undeclared entity ID, or if
+recorded discrete events would be discarded without `allow_discard_events=True`), supporting:
 
-- `populations@1` (hundreds to 10,000+ bodies with optional `lifetimes@1`),
+- `populations@1` (hundreds to 10,000+ bodies with optional `lifetimes@1`), propagating per-world,
+  per-frame `validity` masks into EVERY dependent population track (position/pose/direction AND
+  every quantity track), marking partial/failed completion status, recording `masked-invalid-samples`
+  in `detail.recording_reduction`, and summarizing validity/refusals in `evidence.json`,
 - `body_model@1` (`rod_bacterium`, taxon `83333`) with `"simulated"` `phase_attachment@1` tracks
   and body counter-roll composed into unit-norm hemisphere-continuous `rigid_pose` quaternions,
-- `events@1` with compact switch streams and exact transition boundaries,
+- `events@1` with compact switch streams, exact transition boundaries, population-member events
+  (`<domain_id>:<number>`) preserved in population-only exports, and explicit overflow diagnostics
+  (`discrete-event-overflow` in `detail.recording_reduction` and `evidence["discrete_events"]`),
 - `field_rule@1` (analytical fields) and `field_grid@1` / `field_exchange@1` (3-D grids & uptake),
 - Multi-arm `parameters` and `comparisons` (`control`, `sweep`, `models`),
 - Authentic `engine_source()` provenance and real UTC timestamps, validated end-to-end by

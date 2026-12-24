@@ -1542,13 +1542,15 @@ def _iter_vector_windows(
             )
 
 
-def _unpack_discrete_events(ev_host, ids, plan, channel_names):
+def _unpack_discrete_events(ev_host, ids, plan, channel_names, *, dropped=()):
     """Unpack compact device-captured discrete switch arrays into DiscreteSwitchEvent tuples."""
     ev_step, ev_chan, ev_prev, ev_next, ev_count = ev_host
     cap = ev_step.shape[1]
     events = []
     overflow = 0
     for i, wid in enumerate(ids):
+        if i in dropped:
+            continue
         cnt = int(ev_count[i])
         if cnt == 0:
             continue
@@ -1896,7 +1898,9 @@ def _recorded_vector_window_rounds(
         if active_disc_fn is not None:
             ev_host = jax.device_get(next_ev[:5])
             viz_transfer_bytes += sum(int(np.asarray(a).nbytes) for a in ev_host)
-            disc_events, disc_overflow = _unpack_discrete_events(ev_host, ids, plan, disc_names)
+            disc_events, disc_overflow = _unpack_discrete_events(
+                ev_host, ids, plan, disc_names, dropped=dropped
+            )
 
         if tier == "viz":
             v_bufs, v_valid, p_buf, r_buf = viz_out
@@ -1937,6 +1941,10 @@ def _recorded_vector_window_rounds(
                 s_list = [ref_origin + r for r in local_rows]
                 if round_index == 0 and initial_viz_frame is not None:
                     v0_h, p0_h, r0_h, v0_valid = initial_viz_frame
+                    v0_valid = np.asarray(v0_valid, dtype=np.uint8).copy()
+                    for wi in dropped:
+                        if int(first_h[wi]) == 0:
+                            v0_valid[:, wi] = 0
                     t_arr = np.asarray([float(ref_times[0]), *t_list], dtype=np.float64)
                     s_arr = np.asarray([ref_origin, *s_list], dtype=np.int64)
                     vv_arr = np.concatenate([v0_valid, vv_h], axis=0)
@@ -2005,6 +2013,10 @@ def _recorded_vector_window_rounds(
                         s_mat[k_idx, wi] = int(origin[wi]) + r
                 if round_index == 0 and initial_viz_frame is not None:
                     v0_h, p0_h, r0_h, v0_valid = initial_viz_frame
+                    v0_valid = np.asarray(v0_valid, dtype=np.uint8).copy()
+                    for wi in dropped:
+                        if int(first_h[wi]) == 0:
+                            v0_valid[:, wi] = 0
                     t0_row = np.asarray(
                         [float(current.times[wi][0]) for wi in range(len(ids))], dtype=np.float64
                     )[None, :]
@@ -2610,6 +2622,11 @@ def run_vector_windowed(
             last_recording_meta["total_viz_transfer_bytes"] = total_viz_bytes
             last_recording_meta["discrete_event_count"] = total_disc_events
             last_recording_meta["discrete_event_overflow"] = total_disc_overflow
+            if gone:
+                last_recording_meta["refused_world_ids"] = [
+                    w.world_id for w in plan.spec.worlds if w.world_id in gone
+                ]
+                last_recording_meta["refused_world_count"] = len(gone)
             extra_resources["recording"] = last_recording_meta
         extra_resources["total_viz_transfer_bytes"] = total_viz_bytes
         if viz_traj is not None:
