@@ -1064,6 +1064,8 @@ export class CellLens {
 
   /** The cell's dress above Standard put on or taken off as the level and the colours now have it, and the light that goes with it. */
   redress() {
+    // In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them.
+    this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
     this.finery.dress();
     this.dress();
     // Its outlines' ink goes with the level. Where the camera stands is not asked here: as the view opens it has yet to be put at its stop.
