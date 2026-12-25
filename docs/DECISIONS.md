@@ -3974,5 +3974,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Canonical Lane B non-`src/` stack gate (`/mnt/workspaces/Cells/stack-viz-h27-28-clean-20261225/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `17.1 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light` CPU `23`, `SELECT=auto`, `CHECKS=tiers`, exact gated trial commit `3d1e0f2a0f19` [tree `c89b4453c49d`] landed bit-for-bit on `main` `de48f7246`):** `preflight` 0, IDs `12,519 → 12,519` (`+0`, `0` missing), pre-lock guards `7/7` (`96 s`, `cold 0`), `SELECT=auto` tiers **`416/416` `0 changed`** (`409` ran + `7` reused, `1,024 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D564: Lean D556 inventory refresh, membrane pressure work proof & reaction modifier checks (`1c5f9562c` → `786721fbe`) landed
+
+2026-12-25.
+
+- **Lean proofs, checks & inventory refresh (`lean-d556-refresh-20261224` `1c5f9562c5c5` → `786721fbe`, `4` commits, `22` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs; replaces held `498d0c52c`):**
+  - Refreshes D556 operator links and proof/coverage catalog (`lean/COVERAGE.md`, `lean/claims.json`, `lean/registry.json`), adds Lean proofs and independent numerical check harnesses for `CellsProofs/Chemistry/ReactionModifiers.lean`, `CellsProofs/Tissue/CoupledMembrane.lean`, and `CellsProofs/Tissue/MembranePressure.lean` (proving the pressure work identity and verifying both pulse directions across an M2 restart), and records D556 pressure/reaction replays while preserving D552 field results.
+  - All four recent CPU replays reproduced identically on D563 (`9be158d9a`, `/mnt/workspaces/Cells/lean-d563-status-20261225/`).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d556-refresh-20261224/qualification`, `/mnt/workspaces/Cells/lean-d563-status-20261225/ready.log`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`9be158d9a`): **`GO`** (`gate done = 0` on `1c5f9562c5c5`, `371` selected files with `0` changed, empty patch, clean trial merge, `22` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`).
+
+
 
 
