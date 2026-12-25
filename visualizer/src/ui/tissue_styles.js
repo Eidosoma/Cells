@@ -82,12 +82,12 @@ export const tissueCss = `
 .tissue-says li { color: var(--fg); }
 .tissue-says li:first-child { font-weight: 600; }
 .tissue-slots { margin: 8px 0 0; display: grid; gap: 4px; }
-.tissue-slot { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: baseline; font-size: 12.5px; line-height: 1.35; }
+.tissue-slot { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; font-size: 12.5px; line-height: 1.35; }
 .tissue-slot b { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tissue-slot.is-refused span { color: var(--muted); }
-.tissue-slot .tissue-open { grid-column: 2; justify-self: start; font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 4px 0; min-height: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.tissue-slot .tissue-open { flex: 1 0 100%; text-align: left; font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; padding: 4px 0; min-height: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
 .label-tissue-head { font-weight: 600; font-size: 12.5px; color: var(--fg); background: color-mix(in srgb, var(--bg) 82%, transparent); border-radius: 4px; padding: 1px 5px; white-space: nowrap; pointer-events: none; }
-.label-tissue-end { font-size: 11.5px; color: var(--muted); background: color-mix(in srgb, var(--bg) 82%, transparent); border-radius: 4px; padding: 1px 5px; white-space: nowrap; pointer-events: none; }
+.label-tissue-end { font-size: 12px; line-height: 1.35; color: var(--muted); background: color-mix(in srgb, var(--bg) 82%, transparent); border-radius: 4px; padding: 1px 5px; white-space: nowrap; pointer-events: none; }
 .tissue-criterion { margin: 8px 0 0; font-size: 12.5px; }
 .tissue-criterion summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--accent); }
 .tissue-criterion .card-text { overflow-wrap: anywhere; }
@@ -96,7 +96,7 @@ export const tissueCss = `
 .key-tissue-bracket { height: 6px; margin-top: 4px; border: 1.5px solid var(--fg); border-bottom: 0; }
 .key-tissue-refused { height: 10px; border: 1.5px dashed var(--muted); border-radius: 3px; }
 .label-tissue-refused.is-vertical { writing-mode: vertical-rl; padding: 6px 1px; }
-.label-tissue-change { font-size: 11.5px; font-weight: 600; color: var(--bg-raised); background: var(--accent); border-radius: 4px; padding: 1px 6px; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 3px color-mix(in srgb, var(--fg) 30%, transparent); }
+.label-tissue-change { font-size: 12px; font-weight: 600; color: var(--bg-raised); background: var(--accent); border-radius: 4px; padding: 1px 6px; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 3px color-mix(in srgb, var(--fg) 30%, transparent); }
 .key-tissue-bars { height: 12px; background: linear-gradient(to right, var(--tissue-molecule-0) 0 30%, transparent 30% 35%, var(--tissue-molecule-1) 35% 65%, transparent 65% 70%, var(--tissue-molecule-2) 70%); border-radius: 2px; }
 .key-tissue-ring { width: 12px; height: 12px; margin-left: 4px; border: 2.5px solid var(--accent); border-radius: 50%; }
 .tissue-changes { margin: 8px 0 0; font-size: 12.5px; }
@@ -105,23 +105,23 @@ export const tissueCss = `
 .tissue-changes .link-button { text-align: left; font-size: 12px; }
 /* Lying along its place (the runs stacked, on a phone): its words wrap where the window is narrower than the line. */
 .label-tissue-refused:not(.is-vertical) { white-space: normal; max-width: min(92vw, 420px); text-align: center; }
-.label-tissue-refused { font-size: 11.5px; color: var(--muted); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px dashed var(--line); border-radius: 4px; padding: 1px 5px; white-space: nowrap; pointer-events: none; }
-.label-tissue-tick { font-size: 10.5px; color: var(--muted); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; min-width: 16px; text-align: left; } /* the label layer does not place a label under 12 px wide */
-.label-tissue-state { font-size: 11px; font-weight: 600; color: var(--fg); background: var(--bg-raised); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; pointer-events: none; }
+.label-tissue-refused { font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--bg) 82%, transparent); border: 1px dashed var(--line); border-radius: 4px; padding: 1px 5px; white-space: nowrap; pointer-events: none; }
+.label-tissue-tick { font-size: 12px; color: var(--muted); white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; min-width: 16px; text-align: left; } /* the label layer does not place a label under 12 px wide */
+.label-tissue-state { font-size: 12px; font-weight: 600; color: var(--fg); background: var(--bg-raised); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; pointer-events: none; }
 /* The part's caption over its tissues, in full on the first screen (src/lenses/tissue_line.js keeps the room above them for it). */
 .label-tissue-caption { font-size: 12.5px; line-height: 1.4; color: var(--fg); background: color-mix(in srgb, var(--bg) 90%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; white-space: normal; width: max-content; max-width: min(calc(100vw - 32px), 620px); text-align: center; text-wrap: balance; pointer-events: none; }
 /* The model's source on the picture, in few words (experimentCredit): in a column at the tissues' top right, or in a line
    under or over them, where src/lenses/tissue_line.js finds it room; its link is its authors, to the paper. Its full title is
    in the card's sources. */
 .label-tissue-credit { width: max-content; white-space: normal; background: color-mix(in srgb, var(--bg) 90%, transparent); border: 1px solid var(--line); border-radius: 6px; padding: 1px 7px; text-align: center; }
-.label-tissue-credit .experiment-paper { display: block; font-size: 10.5px; line-height: 1.25; text-wrap: balance; }
+.label-tissue-credit .experiment-paper { display: block; font-size: 12px; line-height: 1.25; text-wrap: balance; }
 .label-tissue-credit.is-short { padding: 1px 6px; border-radius: 5px; }
-.label-tissue-credit.is-short .experiment-paper { font-size: 10px; line-height: 12px; }
+.label-tissue-credit.is-short .experiment-paper { line-height: 14px; }
 .label-tissue-credit.is-short .experiment-credit-venue { display: none; }
 .label-tissue-credit .experiment-paper-label { font-size: inherit; }
 .label-tissue-credit .experiment-paper a { display: inline; font-weight: 600; }
 .label-tissue-credit.is-column { padding: 3px 9px; border-radius: 8px; }
-.label-tissue-credit.is-column .experiment-paper { display: grid; gap: 1px; justify-items: center; font-size: 11.5px; line-height: 1.3; }
+.label-tissue-credit.is-column .experiment-paper { display: grid; gap: 1px; justify-items: center; line-height: 1.3; }
 .label-tissue-credit.is-column .experiment-credit-dot { display: none; }
 .label-tissue-credit.is-off { visibility: hidden; }
 .tissue-door-button { margin: 0; color: var(--bg-raised); background: var(--accent); border-color: var(--accent); font-weight: 600; }
@@ -134,11 +134,11 @@ export const tissueCss = `
 .tissue-front { color: var(--muted); font-size: 12px; }
 /* What a newcomer is looking at: the record's own sentences, each with its source. */
 .tissue-intro { margin: 10px 0 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-raised); display: grid; gap: 4px; }
-.tissue-intro-title { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.tissue-intro-title { margin: 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .tissue-intro-first { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--fg); display: flex; gap: 6px; align-items: baseline; }
 .tissue-intro-play { flex: none; width: 0; height: 0; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent var(--accent); translate: 0 1px; }
 .tissue-intro-says { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--fg); }
-.tissue-intro-source { font-size: 11px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.tissue-intro-source { font-size: 12px; color: var(--accent); text-decoration: none; white-space: nowrap; }
 .tissue-intro-source:hover { text-decoration: underline; }
 .tissue-intro-more { font-size: 12.5px; }
 .tissue-intro-more summary { cursor: pointer; min-height: 30px; display: flex; align-items: center; color: var(--accent); }
@@ -147,40 +147,40 @@ export const tissueCss = `
 .tissue-switch-block { margin: 10px 0 0; display: grid; gap: 4px; }
 .tissue-switch { margin: 0; display: grid; gap: 4px; }
 .tissue-switch svg { width: 100%; max-width: 260px; height: auto; display: block; }
-.tissue-switch figcaption { font-size: 11.5px; line-height: 1.4; color: var(--muted); }
-.tissue-switch-band { font-size: 10.5px; font-weight: 600; fill: var(--fg); }
-.tissue-switch-tick { font-size: 9.5px; fill: var(--muted); font-variant-numeric: tabular-nums; }
-.tissue-switch-axis { font-size: 10px; fill: var(--muted); }
+.tissue-switch figcaption { font-size: 12px; line-height: 1.4; color: var(--muted); }
+.tissue-switch-band { font-size: 12px; font-weight: 600; fill: var(--fg); }
+.tissue-switch-tick { font-size: 12px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.tissue-switch-axis { font-size: 12px; fill: var(--muted); }
 /* The walk: each coupling a point to press. */
 .tissue-walk-block { margin: 10px 0 0; display: grid; gap: 4px; justify-items: start; }
 .tissue-walk { margin: 0; display: grid; gap: 4px; }
 .tissue-walk-block { justify-items: stretch; }
 .tissue-walk svg { width: 100%; height: auto; display: block; }
-.tissue-walk figcaption { font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+.tissue-walk figcaption { font-size: 12px; line-height: 1.4; color: var(--muted); }
 .tissue-walk-point { cursor: pointer; }
 .tissue-walk-point:focus-visible { outline: none; }
 .tissue-walk-point:focus-visible circle:last-of-type, .tissue-walk-point:hover circle:last-of-type { stroke-width: 3; }
-.label-tissue-walk-label { background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px 4px; white-space: normal; width: 270px; }
+.label-tissue-walk-label { background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px 4px; white-space: normal; width: 440px; }
 .label-tissue-walk-label .tissue-walk-block { margin: 0; }
 .label-tissue-walk-label .tissue-walk-describe { display: none; }
-.label-tissue-walk-label .tissue-walk figcaption { font-size: 10px; line-height: 1.3; }
-.label-tissue-walk-label .tissue-intro-title { font-size: 10px; }
+.label-tissue-walk-label .tissue-walk figcaption { line-height: 1.3; }
 .label-tissue-switch-label { pointer-events: none; background: color-mix(in srgb, var(--bg) 88%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px 4px; white-space: normal; width: 300px; }
 .label-tissue-switch-label .tissue-switch svg { max-width: 200px; margin: 0 auto; }
-.label-tissue-switch-label figcaption { font-size: 11px; line-height: 1.35; max-height: 2.8em; overflow: hidden; text-align: center; white-space: normal; }
+.label-tissue-switch-label figcaption { font-size: 12px; line-height: 1.35; max-height: 2.8em; overflow: hidden; text-align: center; white-space: normal; }
 /* The tissue's names on the picture (src/lenses/tissue_line.js lays them out so that none meets another or a cell: each
    stands with its middle bottom on its point, as the label layer places it, and no rule here moves it off that). */
 .label-tissue-head .tissue-line, .label-tissue-end .tissue-line, .label-tissue-over .tissue-line { display: block; }
 .label-tissue-head.is-stacked, .label-tissue-end.is-stacked { text-align: center; white-space: normal; width: max-content; }
 .label-tissue-head .is-place { font-size: 13px; }
-.label-tissue-head .is-value { font-size: 10.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.label-tissue-head .is-value { font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .label-tissue-end .is-early, .label-tissue-over .is-early { font-style: italic; }
 .label-tissue-over.is-overlaid { display: grid; }
 .label-tissue-over.is-overlaid > .tissue-line { grid-area: 1 / 1; }
 .label-tissue-head.is-wrap, .label-tissue-end.is-wrap { white-space: normal; width: max-content; }
+.label-tissue-end.is-wrap { padding: 1px 2px; } /* half a phone's width holds its longest words on one line */
 .label-tissue-over { font-size: 12px; line-height: 1.4; color: var(--fg); text-align: center; white-space: normal; width: max-content; padding: 1px 6px; pointer-events: none; }
 /* The key over the tissues: the three dots in a cell, and a bead. */
-.label-tissue-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; width: max-content; font-size: 11.5px; line-height: 1.4; color: var(--muted); white-space: normal; pointer-events: none; padding: 1px 6px; }
+.label-tissue-key { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; width: max-content; font-size: 12px; line-height: 1.4; color: var(--muted); white-space: normal; pointer-events: none; padding: 1px 6px; }
 .label-tissue-key .tissue-key-item { white-space: normal; }
 .tissue-key-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 2px; vertical-align: -1px; }
 .tissue-key-dot.is-bead { width: 8px; height: 8px; box-shadow: 0 0 0 1.5px var(--fg); }
@@ -198,7 +198,7 @@ export const tissueCss = `
 }
 /* The note's question, the line's head line on the picture, with its source as the card gives it. */
 .label-tissue-question { font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--fg); white-space: normal; width: max-content; text-align: left; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--bg) 85%, transparent); pointer-events: auto; }
-.label-tissue-question .tissue-intro-source { font-weight: 400; font-size: 11.5px; color: var(--accent); }
+.label-tissue-question .tissue-intro-source { font-weight: 400; font-size: 12px; color: var(--accent); }
 /* The line's standing on its picture, where the bar's stamp may not show it. */
 .label-tissue-door .tissue-standing { font-size: 12.5px; font-weight: 600; color: var(--fg); background: color-mix(in srgb, var(--bg) 90%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 4px 10px; }
 .label-tissue-door .tissue-door-button { margin: 0; min-height: 32px; padding: 4px 12px; font-size: 12.5px; }
