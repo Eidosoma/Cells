@@ -31,7 +31,7 @@ function context(asked) {
     const group = new THREE.Group();
     return { name, anchor: anchor || null, group, material: standard, points: () => new THREE.PointsMaterial(), lineMaterial: () => new THREE.LineBasicMaterial(), proxyMaterial: () => new THREE.MeshBasicMaterial(), add: (...objects) => group.add(...objects) };
   };
-  return { part, scale: part, known: () => true, neutral: standard, neutralPoints: () => new THREE.PointsMaterial(), neutralLine: (options = {}) => (options.dashed ? new THREE.LineDashedMaterial() : new THREE.LineBasicMaterial()), illustrate() {}, scenery() {}, sprite() {} };
+  return { part, scale: part, proteins: () => ({}), known: () => true, neutral: standard, neutralPoints: () => new THREE.PointsMaterial(), neutralLine: (options = {}) => (options.dashed ? new THREE.LineDashedMaterial() : new THREE.LineBasicMaterial()), illustrate() {}, scenery() {}, sprite() {} };
 }
 
 test("making the layout takes nothing from the stream of chance the parts share", () => {

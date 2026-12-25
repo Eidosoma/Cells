@@ -3,7 +3,7 @@
 // protocol (Node's built-in WebSocket; no extra dependency). Screenshots set state by
 // query parameter and so never touch picking or the camera control; this does.
 //
-//   node tools/check_input.mjs            (CHECK_ONLY=engine|atlas|species|experiments|cell|zoom runs one part;
+//   node tools/check_input.mjs            (CHECK_ONLY=engine|atlas|species|experiments|cell|proteins|zoom runs one part;
 //                                          CHECK_RUNS=DIR serves replays from another folder;
 //                                          CHECK_SCENE=FILE draws another scene file;
 //                                          CHECK_SPECIES=ID runs the cell and zoom parts on that species' cell;
@@ -767,6 +767,132 @@ try {
   }
   took("cell", cellFrom);
 
+  }
+
+  // ---------------------------------------------------------------- a cell's own proteins by kind
+  // The first species whose file names them (schema/SPECIES_SHAPES.md), drawn to scale: the key, the name of one, and what neither may cover or take.
+  if (wants("proteins")) {
+  const proteinsFrom = Date.now();
+  await open(cellView);
+  const kindly = await evaluate(`${VIEWER}.model.raw.species.find((species) => species.cell?.parts?.proteins?.kinds)?.id ?? null`);
+  const toScale = `lens=cell&species=${kindly}&size=real`;
+  // The key, what stands beside it and the shown names, as boxes; and what the page draws of the proteins.
+  const kept = () => evaluate(`(() => {
+    const viewer = ${VIEWER}, root = viewer.shadowRoot, key = root.querySelector(".protein-key"), body = root.querySelector(".protein-body"), toggle = root.querySelector(".protein-toggle"), crowd = viewer.current.cells.real.crowd;
+    const box = (element) => { if (!element || element.hidden || !element.getClientRects().length || getComputedStyle(element).visibility === "hidden" || Number(getComputedStyle(element).opacity) < 0.05) return null; const r = element.getBoundingClientRect(); return r.width && r.height ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null; };
+    const beside = Object.fromEntries([["bar", viewer.bar], ["scale", viewer.rail], ["scale button", viewer.railToggle], ["graphics", viewer.graphicsToggle], ["look", root.querySelector(".look-switch")], ["scale bar", root.querySelector(".scalebar-line")], ["view", viewer.viewCard], ["legend", viewer.legend], ["timeline", viewer.timeline], ["first line", root.querySelector(".intro")], ["caveat", root.querySelector(".caveat")]].map(([name, element]) => [name, box(element)]).filter(([, at]) => at));
+    for (const label of viewer.labels.labels) if (!label.hidden && !label.element.classList.contains("is-off")) { const at = box(label.element); if (at) beside["name " + label.element.textContent] = at; }
+    const mine = [box(toggle), box(body)].filter(Boolean), meets = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const words = body && box(body) ? [...body.querySelectorAll("*")].filter((element) => element.getClientRects().length && [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())) : [];
+    const part = crowd.part, colours = new Set();
+    for (const mesh of part.meshes) for (let at = 0; at < mesh.count; at++) colours.add([0, 1, 2].map((k) => mesh.instanceColor.getComponent(at, k).toFixed(3)).join());
+    return {
+      shown: mine.length > 0, form: key ? key.className.replace("protein-key", "").trim() : null, box: mine, names: Object.keys(beside).filter((name) => name.startsWith("name ")).length,
+      over: Object.keys(beside).filter((name) => mine.some((at) => meets(at, beside[name]))), inside: mine.every((at) => at[0] >= 0 && at[1] >= 0 && at[2] <= innerWidth && at[3] <= innerHeight),
+      rows: body && box(body) ? body.querySelectorAll(".protein-row").length : 0, least: words.length ? Math.min(...words.map((element) => parseFloat(getComputedStyle(element).fontSize))) : null,
+      jobs: crowd.kinds.jobs.length, colours: colours.size, count: part.meshes.reduce((sum, mesh) => sum + mesh.count, 0), selected: viewer.state.selected,
+      name: box(root.querySelector(".protein-name")) && root.querySelector(".protein-name").textContent, nameBox: box(root.querySelector(".protein-name")),
+    };
+  })()`);
+  // A protein in plain view under the picture itself, none of the page's cards over it, and what the file says of it.
+  const inView = () => evaluate(`(() => {
+    const viewer = ${VIEWER}, { crowd } = viewer.current.cells.real, out = viewer.stage.camera.position.clone(), said = crowd.kinds.columns;
+    for (const mesh of crowd.part.meshes) for (const [index, mark] of mesh.userData.marks.entries()) {
+      if (mark.held) continue;
+      viewer.stage.project(mesh.localToWorld(out.copy(mark.position)), out);
+      const x = Math.round(out.x), y = Math.round(out.y), beside = viewer.shadowRoot.elementFromPoint(x, y);
+      if (beside !== viewer.canvas) continue;
+      const hit = viewer.stage.pick(x, y, viewer.current.pickRoots);
+      if (hit?.object === mesh && mesh.userData.met === index) return { x, y, id: hit.id, name: mark.kind[said.indexOf("name")], copies: mark.kind[said.indexOf("copies")] };
+    }
+    return null;
+  })()`);
+  const NAMED = `((box) => (box && !box.hidden ? box.textContent : null))(${VIEWER}.shadowRoot.querySelector(".protein-name"))`;
+  const move = async (x, y) => (await mouse("mouseMoved", x, y, { button: "none", buttons: 0 }), await sleep(350));
+  for (const [width, height, mobile] of [[1280, 720], [1600, 900], [1920, 1080], [390, 844, true]]) {
+    await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: Boolean(mobile) });
+    await open(toScale);
+    await settled();
+    const at = `${width} by ${height}`;
+    let s = await kept();
+    check(`proteins: at ${at} the key stands in the window, over no card, switch or name`, s.shown && s.inside && !s.over.length && s.names > 0, JSON.stringify([s.form, s.box, s.over, s.names]));
+    if (mobile) {
+      await press(".protein-toggle");
+      await settled();
+      s = await kept();
+      check(`proteins: at ${at} its button opens it, inside the window and over no card, switch or name`, s.rows === s.jobs + 1 && s.inside && !s.over.length, JSON.stringify([s.form, s.box, s.over, s.rows]));
+    } else check(`proteins: at ${at} it says every job and the ribosomes without a press`, s.rows === s.jobs + 1, JSON.stringify([s.form, s.rows, s.jobs]));
+    check(`proteins: at ${at} none of its words is under 12 px`, s.least >= 12, String(s.least));
+  }
+  await page("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
+  await open(toScale);
+  await settled();
+  const rest = await kept(), one = await inView();
+  check("proteins: each wears one colour for its job", rest.colours === rest.jobs && rest.count > 100, JSON.stringify([rest.count, rest.colours, rest.jobs]));
+  check("proteins: one can be found under the pointer", Boolean(one), JSON.stringify(one));
+  await move(one.x, one.y);
+  await until(`${NAMED} !== null`, 30);
+  let s = await kept();
+  const named = s.nameBox || [-1, -1, -1, -1];
+  check("proteins: under the pointer it says its own name and its copies, estimated, wholly in the window", s.name?.includes(one.name) && /in one cell, estimated/.test(s.name) && named[0] >= 0 && named[1] >= 0 && named[2] <= 1600 && named[3] <= 900, JSON.stringify([one, s.name, named]));
+  await page("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  await page("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+  const away = await until(`${NAMED} === null`, 30);
+  await move(one.x + 1, one.y);
+  await settled();
+  s = await kept();
+  check("proteins: Escape puts the name away, and it stays away while the pointer rests there", away && s.name === null && s.shown, JSON.stringify([away, s.name, s.shown]));
+  await click(one.x, one.y);
+  await settled();
+  s = await kept();
+  check("proteins: a click on one chooses the part it stands in, as the cut face always did; the key gives way and none is named while they step back", s.selected === one.id && Boolean(one.id) && !s.shown && s.name === null, JSON.stringify([one.id, s.selected, s.shown, s.name]));
+  await clear();
+  await settled();
+  check("proteins: with nothing chosen the key is back", (await kept()).shown);
+  // Colour says one thing at a time.
+  for (const [what, on, off] of [["Colour: Status", `${VIEWER}.current.setColourBy("status")`, `${VIEWER}.current.setColourBy("biology")`], ["a flux", `${VIEWER}.current.setLayer("flux", true)`, `${VIEWER}.current.setLayer("flux", false)`]]) {
+    await evaluate(on);
+    await settled();
+    const other = await kept();
+    await evaluate(off);
+    await settled();
+    const again = await kept();
+    check(`proteins: with ${what} on they are one plain grey, as many as before, and the key is gone; then as they were`, other.colours === 1 && other.count === rest.count && !other.shown && again.colours === rest.colours && again.shown, JSON.stringify([other.colours, other.count, other.shown, again.colours, again.shown]));
+  }
+  // The close-up of the membrane stands among them.
+  await evaluate(`${VIEWER}.current.goToScale("molecule")`);
+  await until(`${VIEWER}.current.activeStop === "molecule"`, 60);
+  await settled();
+  s = await kept();
+  check("proteins: in the close-up of the membrane, which stands among them, the key stands too, over no card, switch or name", s.shown && s.inside && !s.over.length, JSON.stringify([s.form, s.box, s.over]));
+  // By touch, on a phone: a tap names one and chooses nothing; its button chooses; a tap elsewhere puts the name away.
+  await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await page("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await open(toScale);
+  await settled();
+  const tap = async (x, y) => {
+    await page("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await page("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await sleep(500);
+  };
+  const small = await inView();
+  await tap(small.x, small.y);
+  await until(`${NAMED} !== null`, 30);
+  s = await kept();
+  check("proteins: a tap names the one under it, inside the window, and chooses nothing", s.name?.includes(small.name) && s.selected === null && s.nameBox[0] >= 0 && s.nameBox[2] <= 390 && s.nameBox[1] >= 0, JSON.stringify([small, s.name, s.selected, s.nameBox]));
+  await tap(10, 600);
+  s = await kept();
+  check("proteins: a tap elsewhere puts the name away", s.name === null, String(s.name));
+  await tap(small.x, small.y);
+  await until(`${NAMED} !== null`, 30);
+  const within = await middle(".protein-within");
+  check("proteins: the name has a button for the part it stands in, large enough for a finger", Boolean(within) && (await evaluate(`${VIEWER}.shadowRoot.querySelector(".protein-within").getBoundingClientRect().height`)) >= 44);
+  if (within) await tap(within.x, within.y);
+  s = await kept();
+  check("proteins: and that button chooses it", s.selected === small.id && s.name === null, JSON.stringify([s.selected, small.id]));
+  await page("Emulation.setTouchEmulationEnabled", { enabled: false });
+  await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  took("proteins", proteinsFrom);
   }
 
   // ---------------------------------------------------------------- zoom across scales

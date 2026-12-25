@@ -1,0 +1,680 @@
+// The quality levels (src/core/quality.js; docs/FLUX_AND_LOOK.md, "Quality levels"): their rules with made-up facts and
+// frame times, the light and the shadows a level lays over a view, and the grounds it may stand on. No browser and no
+// graphics card: what the levels look like is not tested here.
+//
+//   node --test tests/quality.test.mjs
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import * as THREE from "three";
+import { ROOT } from "../tools/lib/build_page.mjs";
+import { LEVELS, GRADES, GROUNDS, RULES, CHOICES, Quality, ruledOut, pixelsFor, contactFor } from "../src/core/quality.js";
+import { GpuTimer } from "../src/core/gpu_timer.js";
+import { finer, finerTimes } from "../src/core/finer.js";
+import { Look } from "../src/core/look.js";
+import { lookNumbers } from "../src/core/materials.js";
+import { Stage } from "../src/core/stage.js";
+import { LATER } from "../src/core/making.js";
+import { fitShadow, keepSun } from "../src/core/shadow.js";
+import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
+import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
+import { CellLens } from "../src/lenses/cell.js";
+import { showZone } from "../src/lenses/cell_dress.js";
+import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
+
+const text = (file) => readFileSync(path.join(ROOT, file), "utf8");
+
+test("Standard is drawn with the pixels it always was; the levels above it with more, and never with more than a very large window can bear", () => {
+  for (const [ratio, was] of [[undefined, 1], [0.5, 0.5], [1, 1], [1.5, 1.5], [2, 2], [3, 2]]) for (const [w, h] of [[390, 844], [1400, 900], [3840, 2160]]) assert.equal(pixelsFor("standard", ratio, w, h), was);
+  for (const level of LEVELS.slice(1)) {
+    const { least, most, total } = GRADES[level].pixels;
+    assert.equal(pixelsFor(level, 1, 1400, 900), least, level);
+    assert.equal(pixelsFor(level, 4, 390, 844), most, level);
+    const large = pixelsFor(level, 2, 3840, 2160);
+    assert.ok(large >= 1 && large * large * 3840 * 2160 <= Math.max(total, 3840 * 2160) * 1.0001, `${level}: ${large}`);
+  }
+  assert.equal(pixelsFor("no such level", 3, 1400, 900), 2);
+});
+
+test("the grounds: each a little darker than the last in both themes, and the page's words on them read", () => {
+  const css = text("src/page.css"), blocks = css.split("--is-dark:");
+  const light = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((sum, v, at) => sum + v * [0.2126, 0.7152, 0.0722][at], 0);
+  const token = (block, name) => block.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))[1];
+  const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const styles = text("src/ui/styles.js");
+  for (const block of blocks.slice(0, 3)) {
+    let last = [light(token(block, "bg")), light(token(block, "bg-glow"))];
+    const ink = light(token(block, "fg"));
+    for (const name of GROUNDS.slice(1)) {
+      const now = [light(token(block, `ground-${name}`)), light(token(block, `ground-${name}-glow`))];
+      assert.ok(now[0] < last[0] && now[1] < last[1], `${name}: darker than the one before`);
+      for (const ground of now) assert.ok(contrast(ink, ground) >= 4.5, `${name}: ${contrast(ink, ground)}`);
+      assert.match(styles, new RegExp(`data-ground="${name}"\\] \\{ --ground: var\\(--ground-${name}\\)`));
+      last = now;
+    }
+  }
+  // The planks and the bench's floor (machines_levels.js, room): the figure of the bench's scale is written on them in the ink, out of a shadow.
+  for (const { room } of Object.values(MACHINES_LEVELS)) for (const [block, theme] of [[blocks[0], "light"], [blocks[1], "dark"], [blocks[2], "dark"]]) assert.ok(contrast(light(token(block, "fg")), light(room[theme])) >= 4.5, `${theme}: ${contrast(light(token(block, "fg")), light(room[theme]))}`);
+  // The liquid's ground (src/core/liquid.js): the page's words read on it too, and it is lighter above.
+  for (const block of blocks.slice(0, 3)) {
+    const [low, high] = [light(token(block, "ground-liquid")), light(token(block, "ground-liquid-glow"))];
+    assert.ok(high > low && Math.min(contrast(light(token(block, "fg")), low), contrast(light(token(block, "fg")), high)) >= 4.5);
+  }
+  // The Cell view's deep ground: no one ink reads on all of it, so each word on it has a plate, of the page's own ground (24 December 2026: "Generic cell" nearly vanished, notes stood at 2.4).
+  const [, plated, plate] = styles.match(/\.frame\[data-ground="deep"\] :is\(([^{]*)\) \{ --plate: color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\); color: var\(--fg\)/), notes = Number(styles.match(/\n\.look-note \{[^}]*var\(--bg\) (\d+)%/)[1]);
+  for (const word of [".brand", ".label-note", ".hint", ".species-state"]) assert.ok(plated.includes(word), word);
+  for (const block of blocks.slice(0, 3)) {
+    const over = (share, ground) => light(`#${[1, 3, 5].map((at) => Math.round([token(block, "bg"), ground].reduce((sum, hex, own) => sum + parseInt(hex.slice(at, at + 2), 16) * (own ? 1 - share : share), 0)).toString(16).padStart(2, "0")).join("")}`);
+    for (const part of ["", "-mid", "-glow"]) for (const share of [plate, notes, 66]) assert.ok(contrast(light(token(block, "fg")), over(share / 100, token(block, `ground-deep${part}`))) >= 4.5, `deep${part}, a plate of ${share}%`);
+  }
+  assert.match(styles, /\.stage \{ position: absolute; inset: 0; background: radial-gradient\(ellipse 75% 70% at 50% 46%, var\(--bg-glow\), var\(--bg\) 78%\); \}/, "the page's own ground is as it was");
+});
+
+test("the sun's shadow holds the room looked at and what stands between it and the sun, and all that was changed is given back", () => {
+  const sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.set(40, 90, 55);
+  sun.shadow.mapSize.set(2048, 2048);
+  const kept = () => JSON.stringify([sun.castShadow, sun.position, sun.target.position, sun.shadow.mapSize, sun.shadow.bias, sun.shadow.normalBias, sun.shadow.radius, sun.shadow.intensity, sun.shadow.autoUpdate, sun.shadow.camera.left, sun.shadow.camera.far]);
+  const before = kept(), giveBack = keepSun(sun);
+  const region = new THREE.Box3(new THREE.Vector3(-300, 0, -600), new THREE.Vector3(500, 200, -100)), scene = new THREE.Box3(new THREE.Vector3(-1500, -1, -1900), new THREE.Vector3(1500, 1000, 10));
+  const direction = new THREE.Vector3(-1.6, 2.1, 1.95);
+  let freed = 0;
+  sun.shadow.map = { dispose: () => (freed += 1) };
+  const across = fitShadow(sun, { region, scene, direction, map: 4096, soft: 0.003 });
+  assert.equal(freed, 1, "a map of another size is made anew");
+  assert.ok(sun.position.clone().sub(sun.target.position).normalize().distanceTo(direction.clone().normalize()) < 1e-9);
+  // As three.js looks along the light: every corner of the room lies within the picture, every corner of the scene within its depth.
+  const camera = sun.shadow.camera;
+  camera.position.copy(sun.position);
+  camera.lookAt(sun.target.position);
+  camera.updateMatrixWorld(true);
+  const corners = ({ min, max }) => [min.x, max.x].flatMap((x) => [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new THREE.Vector3(x, y, z).project(camera))));
+  for (const at of corners(region)) assert.ok(Math.abs(at.x) <= 1 + 1e-9 && Math.abs(at.y) <= 1 + 1e-9, JSON.stringify(at));
+  for (const at of [...corners(region), ...corners(scene)]) assert.ok(Math.abs(at.z) <= 1 + 1e-9, JSON.stringify(at));
+  assert.ok(across < 1100 && sun.shadow.radius > 10, "no more than the room, with a soft edge");
+  giveBack();
+  assert.equal(kept(), before);
+});
+
+test("the shelves' shadows are laid where the camera rests, fade over a change of place, and are drawn again only when something changes", () => {
+  const sun = new THREE.DirectionalLight(0xffffff, 1.8), sky = new THREE.HemisphereLight(0xffffff, 0x9fb0c0, 1.3);
+  sun.position.set(33, 120, 90);
+  const rig = { target: new THREE.Vector3(0, 0, -40), distance: 186, instant: false };
+  const bounds = { minX: -55, maxX: 55, minZ: -92, maxZ: 10, maxY: 9 }, far = { minX: -1540, maxX: 1540, minZ: -1937, maxZ: -397, maxY: 1000 };
+  const shelf = { root: { visible: false }, layout: { bounds: far }, holders: new Map() };
+  const lens = { root: new THREE.Group(), materials: {}, layout: { bounds }, shelf, stage: { level: "high", sun, sky, rig, camera: { fov: 34 }, width: 1400, height: 900, reducedMotion: false } };
+  const finery = new Finery(lens), row = MACHINES_LEVELS.high;
+  assert.deepEqual([finery.tick(16, true), finery.reach(5000, 186, 0.5), sun.castShadow], [false, 0.5, false], "at Standard it does nothing");
+  finery.wear(row);
+  finery.light({ sun: 1.8, sky: 1.3, dark: false });
+  assert.deepEqual([sun.castShadow, sun.shadow.intensity], [true, 0]);
+  let frames = 0;
+  while (finery.tick(16, true)) assert.ok((frames += 1) < 60);
+  assert.ok(sun.shadow.intensity === row.shadow.strength && frames >= 14, "it fades in, and then asks for no more frames");
+  sun.shadow.needsUpdate = false; // as three.js leaves it once drawn
+  rig.target.x += 3;
+  assert.equal(finery.tick(16, true), false);
+  assert.equal(sun.shadow.needsUpdate, false, "a turn or a small move draws no shadow again");
+  // Out to the shelf: gone on the way, laid over the shelf where the camera comes to rest.
+  Object.assign(rig, { target: new THREE.Vector3(0, 300, -1000), distance: 5091 });
+  shelf.root.visible = true;
+  for (let at = 0; at < 30; at++) finery.tick(16, false);
+  assert.equal(sun.shadow.intensity, 0);
+  frames = 0;
+  while (finery.tick(16, true)) assert.ok((frames += 1) < 60);
+  assert.ok(sun.shadow.intensity === row.shadow.strength && sun.shadow.needsUpdate && sun.shadow.camera.right > 1000);
+  assert.ok(finery.reach(5091, 186, 0.5) > 60 && finery.reach(186, 186, 0.5) === 0.5, "contact shade reaches out with the camera, and at the bench as at Standard");
+  finery.wear(null);
+  assert.deepEqual([sun.castShadow, sun.shadow.mapSize.x, sun.shadow.intensity, sun.position.toArray()], [false, 512, 1, [33, 120, 90]]);
+});
+
+/** A quality with a made-up store and clock. `facts` is what the machine says of itself. */
+function made({ kept = {}, driven = false, at = 1e12, refuses = false } = {}) {
+  const shelf = new Map(Object.entries(kept).map(([key, value]) => [key, JSON.stringify(value)]));
+  const store = () => {
+    if (refuses) throw new Error("the browser keeps nothing");
+    return { getItem: (key) => shelf.get(key) ?? null, setItem: (key, value) => shelf.set(key, value) };
+  };
+  const clock = { at }, quality = new Quality({ store, now: () => clock.at, driven });
+  return { quality, clock, kept: () => JSON.parse(shelf.get("cells-quality") || "null") };
+}
+const CARD = { renderer: "ANGLE (A graphics card)", slow: false, floats: true, samples: 8, touch: false, side: 1080 };
+/** So many frames of the same length; returns how often the page went down. */
+const frames = (quality, milliseconds, count) => Array.from({ length: count }, () => quality.frame(milliseconds)).filter(Boolean).length;
+/** So many windows' frames of the same length, the card telling its own time for each, as a browser with a timer does; returns how often the page went down. */
+const told = (quality, milliseconds, card, windows = 4) => {
+  quality.timer = true;
+  return Array.from({ length: RULES.settle + windows * RULES.window }, () => (quality.drew(card), quality.frame(milliseconds))).filter(Boolean).length;
+};
+
+test("what is ruled out: a browser with no graphics card, one that lacks what is needed, a phone, one that saves data, one a program drives", () => {
+  assert.equal(ruledOut(CARD), null);
+  assert.equal(ruledOut({ ...CARD, renderer: "Apple M1, or similar" }), null);
+  for (const renderer of ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))", "llvmpipe (LLVM 17.0.6, 256 bits)", "Microsoft Basic Render Driver", "GDI Generic"]) assert.equal(ruledOut({ ...CARD, renderer }), "software", renderer);
+  assert.deepEqual([{ slow: true }, { floats: false }, { samples: 2 }, { touch: true, side: 390 }, { saveData: true }, { driven: true }].map((fact) => ruledOut({ ...CARD, ...fact })), ["software", "lacking", "lacking", "phone", "saving", "driven"]);
+  assert.equal(ruledOut({ ...CARD, touch: true, side: 1000 }), null, "a large screen pressed with a finger is no phone");
+});
+
+test("left to the page: Standard first, then High; down at once and for good where frames are slow; up to Film once, and only where the card's own time shows room", () => {
+  // What the thresholds rest on is said in the table and in the document, with the same date; and Film, which takes the card up to 4.6 times High's time, still fits a 60 Hz screen.
+  const [date] = RULES.measured.match(/^\d+ \w+ \d{4}/), section = text("docs/FLUX_AND_LOOK.md").split("## 13. Quality levels")[1];
+  assert.ok(section.includes(`Measured on ${date}`) && 4.6 * RULES.roomMs <= 16.7 && RULES.slowCardMs === 16.7);
+  const { quality, kept, clock } = made();
+  quality.open(null);
+  assert.deepEqual([quality.level, quality.wondering, quality.says()], ["standard", true, null], "the first picture waits for nothing");
+  assert.equal(frames(quality, 200, 200), 0, "nothing is judged at Standard: the look's own rule holds there");
+  quality.meet(CARD);
+  assert.deepEqual([quality.level, quality.says()], ["high", "Drawn at High."]);
+  assert.deepEqual([quality.short(), quality.noted], [["Auto", "High"], false], "on the folded switch");
+  // Frames that keep up say nothing of room to spare: with no word from the card the page stays at High.
+  assert.equal(frames(quality, 16.7, 500), 0);
+  assert.equal(quality.level, "high");
+  for (let at = 0; at < 200; at++) quality.drew(at % 2 ? 0 : NaN); // a timer that answers nothing
+  assert.equal(quality.level, "high");
+  for (let at = 0; at < 200; at++) quality.drew(RULES.roomMs + 1);
+  assert.equal(quality.level, "high", "a card that is nearly full");
+  for (let at = 0; at < RULES.roomFrames; at++) quality.drew(RULES.roomMs / 2);
+  assert.deepEqual([quality.level, quality.climbing, quality.timing], ["film", false, true], "room to spare: up, once; the card is asked on, since what is slow is judged by it");
+  // A hitch decides nothing; a window of slow frames does.
+  frames(quality, 16.7, RULES.settle);
+  for (let at = 0; at < 90; at++) quality.frame(at % 10 ? 16.7 : 400);
+  assert.equal(quality.level, "film");
+  assert.equal(frames(quality, 40, RULES.settle + RULES.window), 1);
+  assert.deepEqual([quality.level, kept().down], ["high", { to: "high", at: clock.at }]);
+  assert.match(quality.says(), /^Drawn at High: this device could not keep the picture moving smoothly at Film\.$/);
+  for (let at = 0; at < 200; at++) quality.drew(1), quality.frame(8);
+  assert.equal(quality.level, "high", "never back up after a step down");
+  assert.equal(frames(quality, 40, 200), 1);
+  assert.equal(quality.level, "standard");
+  assert.equal(frames(quality, 5, 500) + frames(quality, 90, 500), 0, "from there the look's own steps go on");
+  // Seconds a frame: judged by time, not after minutes.
+  const crawl = made().quality;
+  crawl.open();
+  crawl.meet(CARD);
+  assert.equal(frames(crawl, 3000, 6), 1);
+  // The next visit starts where this one came down to, for a while.
+  for (const [days, level] of [[1, "standard"], [RULES.rememberDays + 1, "high"], [-1, "high"]]) {
+    const again = made({ kept: { "cells-quality": kept() }, at: clock.at + days * 86_400_000 }).quality;
+    again.open();
+    again.meet(CARD);
+    assert.equal(again.level, level, `${days} days later`);
+    if (level === "standard") assert.match(again.says(), /on an earlier visit/);
+  }
+});
+
+test("slow frames are the level's fault only where the card's own timer says so: a busy processor, or a card that dozes, brings up no note and no step down", () => {
+  // [the time between frames, the card's own for one, whether the card is what they wait for]
+  const cases = [
+    [16.7, 6, false], // all is well
+    [45, 6, false], // a busy processor: the frames come late, the card is idle most of the time
+    [45, 21, false], // a card that runs slowly because little is asked of it
+    [33.4, 17.5, true], // a card just too slow for a 60 Hz screen: every other frame
+    [45, 40, true],
+    [400, 390, true],
+  ];
+  for (const [gap, card, slow] of cases) {
+    const words = `${gap} ms between frames, ${card} ms of the card's`;
+    const chosen = made().quality, left = made().quality;
+    chosen.open("film");
+    chosen.meet();
+    assert.equal(told(chosen, gap, card), 0, words);
+    assert.deepEqual([chosen.level, chosen.says()], ["film", slow ? "The picture moves slowly at Film on this device." : null], words);
+    left.open();
+    left.meet(CARD);
+    assert.equal(told(left, gap, card, 1), slow ? 1 : 0, words);
+    assert.equal(left.level, slow ? "standard" : "high", words);
+  }
+  // Slow frames show no room to go up either, however idle the card is.
+  const idle = made().quality;
+  idle.open();
+  idle.meet(CARD);
+  told(idle, 45, RULES.roomMs / 4, 6);
+  assert.equal(idle.level, "high");
+  // A timer that answers nothing is waited for a few windows; then, as where there is none, the time between frames decides alone.
+  const mute = made().quality;
+  mute.open();
+  mute.meet(CARD);
+  mute.timer = true;
+  assert.equal(frames(mute, 45, RULES.settle + (RULES.cardWindows - 1) * RULES.window), 0);
+  assert.equal(frames(mute, 45, RULES.window), 1);
+  // A card so slow that a window holds one answer: it is kept, and the next window decides.
+  const crawl = made().quality;
+  crawl.open();
+  crawl.meet(CARD);
+  crawl.timer = true;
+  crawl.frame(2500);
+  let after = 0;
+  for (let at = 0; at < 9 && crawl.level === "high"; at++) {
+    if (at % 3 === 2) crawl.drew(1500);
+    crawl.frame(1600);
+    after += 1;
+  }
+  assert.deepEqual([crawl.level, after <= 8], ["standard", true]);
+});
+
+test("chosen by hand: held whatever the frames take, with a note; kept for the next visit; the address wins and is not kept; a refused store holds it for the page", () => {
+  const { quality, kept } = made();
+  quality.open();
+  quality.meet(CARD);
+  assert.equal(quality.choose("best"), false);
+  quality.choose("film");
+  assert.deepEqual([quality.level, kept().choice, frames(quality, 90, 300), quality.level, quality.says()], ["film", "film", 0, "film", "The picture moves slowly at Film on this device."]);
+  assert.deepEqual([quality.short(), quality.noted], [["Film", "slow"], true]);
+  frames(quality, 12, 100);
+  assert.equal(quality.says(), null, "no longer slow, no longer said");
+  const next = (word, store = kept()) => {
+    const again = made({ kept: { "cells-quality": store } });
+    again.quality.open(word);
+    assert.equal(again.quality.level, "standard", "the first picture is Standard by any choice");
+    assert.equal(again.quality.wondering, again.quality.choice === "auto");
+    again.quality.meet(again.quality.wondering ? CARD : null);
+    return again;
+  };
+  assert.equal(next(null).quality.level, "film");
+  const named = next("standard");
+  assert.deepEqual([named.quality.level, named.kept().choice], ["standard", "film"], "the address's word is not kept");
+  assert.equal(next("no such word").quality.level, "film");
+  assert.equal(next(null, "nonsense").quality.level, "high");
+  // A software browser, or a phone, stays at Standard by itself; a level chosen there by name is drawn.
+  const poor = made().quality;
+  poor.open();
+  poor.meet({ ...CARD, renderer: "SwiftShader" });
+  assert.deepEqual([poor.level, poor.says()], ["standard", "Drawn at Standard: this browser draws without a graphics card."]);
+  poor.choose("high");
+  assert.equal(poor.level, "high");
+  poor.choose("auto");
+  assert.equal(poor.level, "standard");
+  const refused = made({ refuses: true }).quality;
+  refused.open();
+  refused.meet(CARD);
+  assert.deepEqual([refused.choose("film"), refused.level, refused.keep({})], [true, "film", false]);
+  // A lost context: Standard, until a level is chosen again.
+  refused.lost();
+  assert.deepEqual([refused.level, /was lost for a moment/.test(refused.says())], ["standard", true]);
+  refused.choose("high");
+  assert.deepEqual([refused.level, refused.says()], ["high", null]);
+});
+
+test("a browser that a program drives stays at Standard unless its address says otherwise, and every tool that starts one is such a program", () => {
+  const pinned = made({ driven: true, kept: { "cells-quality": { choice: "film" } } }).quality;
+  pinned.open(null);
+  assert.deepEqual([pinned.choice, pinned.wondering], ["auto", false], "it reads no kept choice, and the machine is not looked at");
+  pinned.meet(null);
+  assert.deepEqual([pinned.level, pinned.says()], ["standard", null]);
+  for (const [word, level] of [["high", "high"], ["film", "film"], ["auto", "high"]]) {
+    const asked = made({ driven: true }).quality;
+    asked.open(word);
+    asked.meet(asked.wondering ? CARD : null);
+    assert.equal(asked.level, level, word);
+  }
+  // Chrome says it is driven where it is started headless or with a debugging port of its own choosing (MDN, Navigator.webdriver).
+  const files = ["tools", "tools/lib"].flatMap((folder) => readdirSync(path.join(ROOT, folder)).filter((name) => name.endsWith(".mjs")).map((name) => `${folder}/${name}`));
+  const starts = files.filter((file) => /google-chrome/.test(text(file)) && /spawn\(/.test(text(file)));
+  assert.ok(starts.length >= 15, `${starts.length} tools start a browser`);
+  for (const file of starts) assert.ok(/"--headless=new"/.test(text(file)), `${file} must start its browser headless, or name a level in its address`);
+});
+
+test("every view's table of levels keeps within the budget of its level, and no table offers what Standard is", () => {
+  for (const [view, table] of Object.entries({ machines: MACHINES_LEVELS, cell: CELL_LEVELS })) {
+    assert.deepEqual(Object.keys(table), LEVELS.slice(1), `${view}: what the page says is drawn is what it draws`);
+    for (const [level, row] of Object.entries(table)) {
+      assert.ok(level !== "standard" && LEVELS.includes(level), `${view}: ${level}`);
+      if (row.ceiling) assert.ok(row.ceiling.draws <= GRADES[level].budget.draws && row.ceiling.triangles <= GRADES[level].budget.triangles, `${view} at ${level}`);
+      assert.ok(!row.ground || row.ground === WATER.ground || GROUNDS.includes(row.ground));
+    }
+  }
+  for (const [lower, higher] of [["standard", "high"], ["high", "film"]]) assert.ok(GRADES[higher].contact.samples > GRADES[lower].contact.samples && GRADES[higher].budget.triangles > GRADES[lower].budget.triangles);
+  // The shadows' pictures, of all the sun's lamps together: more at each level, and never more than the card's memory should be asked for (eight bytes a texel).
+  const texels = (level) => GRADES[level].shadow ** 2 * (MACHINES_LEVELS[level]?.shadow.lamps ?? 1);
+  assert.ok(texels("standard") < texels("high") && texels("high") < texels("film") && texels("film") * 8 <= 400e6, String(texels("film")));
+  assert.equal(contactFor("standard", 1, 9999, 9999), 1);
+  assert.equal(contactFor("standard", 0.5, 9999, 9999), 0.5);
+  assert.equal(contactFor("film", 0, 1400, 900), 0, "off stays off");
+});
+
+// ------------------------------------------------------------ the feeling of being in a liquid
+
+test("the haze is what its table says where it says so, nothing before it begins, and nothing at all where there is none", () => {
+  const smooth = ({ near, far }, depth) => {
+    const t = Math.min(1, Math.max(0, (depth - near) / (far - near)));
+    return t * t * (3 - 2 * t); // three.js's fog (fog_fragment)
+  };
+  for (const most of [0.05, 0.2, 0.45, 0.9]) {
+    const haze = hazeBetween(40, 65, most);
+    assert.ok(Math.abs(smooth(haze, 65) - most) < 1e-9 && smooth(haze, 40) === 0 && smooth(haze, 52) < most, String(most));
+  }
+  for (const none of [hazeBetween(40, 65, 0), hazeBetween(65, 40, 0.2), hazeBetween(undefined, undefined, NaN)]) assert.equal(smooth(none, 1e9), 0);
+  assert.equal(liquidOf({ liquid: { on: true } }, "off"), null);
+  assert.equal(liquidOf({ liquid: { on: false } }), null);
+  assert.deepEqual([liquidOf({ liquid: { on: false } }, "on"), liquidOf(undefined, "on")], [{ on: false }, null]);
+  for (const row of Object.values(MACHINES_LEVELS)) assert.equal(liquidOf(row), null, "off on the shelves unless the address asks");
+});
+
+test("the Cell view's dress above Standard: its surfaces over the cell's own, its shadows drawn only when a caster changes, off while a colour says anything else, and taken off whole", () => {
+  const scene = JSON.parse(text("data/architecture/architecture.scene.json")), entities = new Map(scene.entities.map((entity) => [entity.id, entity]));
+  const model = { raw: scene, get: (id) => entities.get(id) || null, ofKind: (kind) => scene.entities.filter((entity) => entity.kind === kind) };
+  const trianglesOf = (geometry) => (geometry.index ? geometry.index.count : geometry.attributes.position.count) / 3;
+  for (const id of ["human", "ecoli", "thalecress"]) {
+    const grounds = [], drawn = [];
+    // A renderer that draws nothing and says what it was asked to.
+    const renderer = { autoClear: true, getContext: () => ({ getExtension: () => ({}) }), getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, setRenderTarget() {}, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, render: (what) => drawn.push(what) };
+    const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 50000), sun = new THREE.DirectionalLight(0xffffff, 1.2), rig = { distance: 1, target: new THREE.Vector3(), limits: {} };
+    sun.position.set(55, 100, 80);
+    const palette = (dark) => ({ dark, bioMembrane: "#3fc7ab", bioCyto: "#8fb8c4" });
+    const stage = { level: "standard", numbers: lookNumbers(), palette: palette(false), scene: new THREE.Scene(), sky: new THREE.HemisphereLight(), sun, camera, rig, renderer, beforeDraw: new Set(), afterRender: new Set(), width: 1500, height: 1000, setGround: (name, depth) => grounds.push([name, depth]) };
+    const lens = Object.assign(Object.create(CellLens.prototype), {
+      active: true, stage, model, labels: null, root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), colourBy: "biology", sizeMode: "schematic", dustFade: 1, runs: new Map(), pictureWeight: 1, fill: new THREE.DirectionalLight(0xffffff, 0.6),
+      capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(), flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, clear() {} }, stagePlayer: { playing: false },
+      species: scene.species.find((species) => species.id === id),
+    });
+    lens.plan();
+    // The painted dots and signs want a canvas: one that draws nothing.
+    const pen = new Proxy({}, { get: (_, name) => (name === "getImageData" ? () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }) : () => ({ width: 1 })), set: () => true }), had = globalThis.document;
+    globalThis.document = { createElement: () => ({ getContext: () => pen }) };
+    try {
+      lens.build();
+    } finally {
+      if (had === undefined) delete globalThis.document;
+      else globalThis.document = had;
+    }
+    for (const zone of lens.zones) zone.fade = 1;
+    rig.distance = lens.stopView(lens.currentStops.find((stop) => stop.id === "cell")).distance;
+    const beads = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshBasicMaterial()); // a mark of the flux layer, whose colour is an amount
+    lens.root.add(beads);
+    // What every mesh is, and the light.
+    const now = () => {
+      const all = [];
+      lens.root.traverse((object) => all.push([object, object.material, object.geometry, object.castShadow, object.receiveShadow, object.visible]));
+      return { all, light: [sun.castShadow, ...sun.position, sun.color.getHex(), ...lens.fill.position], hooks: stage.beforeDraw.size };
+    };
+    const before = now(), finery = new CellFinery(lens), dress = () => (finery.dress(), finery.light()), frame = () => ((drawn.length = 0), stage.beforeDraw.forEach((callback) => callback()), drawn.length);
+    const whole = (what) => {
+      const { all, ...rest } = now(), { all: was, ...had } = before;
+      assert.ok(all.length === was.length && all.every((one, index) => one.every((value, at) => value === was[index][at])), `${id}: ${what}`);
+      assert.deepEqual(rest, had, `${id}: ${what}`);
+    };
+    dress();
+    whole("nothing of it at Standard");
+    assert.deepEqual([finery.worn.size, grounds.at(-1)], [0, [null, 1]]);
+    for (const level of LEVELS.slice(1)) {
+      const { look } = CELL_LEVELS[level], film = Boolean(look.gel);
+      stage.level = level;
+      dress();
+      assert.ok(grounds.at(-1)[0] === "deep" && grounds.at(-1)[1] > 0.99 && finery.row === look && Boolean(finery.gel) === film, `${id}: ${JSON.stringify(grounds.at(-1))}`);
+      let changed = 0, plainly = 0, finely = 0;
+      for (const [object, material, geometry] of before.all) {
+        const zone = lens.zones.find((item) => object === item.root || (object.traverseAncestors((up) => up === item.root && (object.zoneOf = item)), object.zoneOf === item));
+        assert.ok(!object.castShadow && !object.receiveShadow, "nothing of the scene casts or takes a shadow of three.js's own: none can fall on a ground");
+        if (object.material === material) {
+          assert.ok(!object.isMesh || !material.isMeshStandardMaterial || !["cell", "studs", "molecules"].includes(zone?.name) || material.visible === false, `${id}: ${object.type}`);
+          continue;
+        }
+        changed += 1;
+        const worn = object.material;
+        // The same colour, clearness, cut and marks: what a colour or a part says is the same at every level, whatever the view does to it next.
+        assert.ok(["cell", "studs", "molecules"].includes(zone.name) && worn.color === material.color && worn.opacity === material.opacity && worn.transparent === material.transparent && worn.side === material.side && worn.clippingPlanes === material.clippingPlanes && worn.userData.hue === material.userData.hue);
+        if (object.isMesh) [plainly, finely] = [plainly + trianglesOf(geometry) * (object.count ?? 1), finely + trianglesOf(object.geometry) * (object.count ?? 1)];
+      }
+      assert.ok(changed > 30 && beads.material === before.all.find(([object]) => object === beads)[1], `${id}: ${changed} dressed`);
+      // Seen near, in the close-up, the heads of the membrane's lipids are round, not twelve-sided.
+      for (const [object, { material, geometry }] of finery.had) if (object.count > 100 && material.userData.hue === "bioMembrane" && geometry.type === "SphereGeometry") assert.ok(object.geometry.parameters.widthSegments >= 20, `${id}: ${object.count} beads`);
+      assert.ok(finely < 3.2 * plainly && finely < 2_600_000, `${id} at ${level}, both sizes: ${finely} triangles where Standard has ${plainly}`);
+      // The shaders: the key light's shadow and, at Film, the gel, beside what the look had written there; every piece found its place.
+      for (const [plain, worn] of finery.worn) {
+        const shader = { uniforms: {}, ...(plain.isMeshStandardMaterial ? THREE.ShaderLib.physical : THREE.ShaderLib.points) }, { vertexShader, fragmentShader } = shader, own = { uniforms: {}, vertexShader, fragmentShader };
+        Object.assign(shader, own, { uniforms: {} });
+        worn.onBeforeCompile(shader);
+        plain.onBeforeCompile(own);
+        assert.equal(shader.vertexShader, own.vertexShader);
+        assert.equal(/keyLit\(-vViewPosition/.test(shader.fragmentShader) && /directLight\.color \*= keyShade/.test(shader.fragmentShader), Boolean(plain.isMeshStandardMaterial));
+        if (plain.isMeshStandardMaterial) assert.ok(/#if 0\s+diffuseColor\.a = 1\.0;/.test(shader.fragmentShader) && (worn.forceSinglePass || !(plain.userData.base > 0.9)), "a solid part steps back by the shader it has");
+        assert.equal(/gelAt\((-vViewPosition|gelEye\(\))/.test(shader.fragmentShader), film);
+        assert.doesNotMatch(shader.fragmentShader, /\$\{|sin\(dot\(p, vec3\(127\.1/, "whole numbers for the texture's lattice, so that it leaves no lines on a surface that shines");
+        assert.equal(/if \(inner\)/.test(shader.fragmentShader), Boolean(plain.userData.look?.shimmer), "the far side of the cell's wall has no shine of its own");
+      }
+      // Shadows are drawn for the first picture, and again only when what throws one has changed: not for a turn, a fade or a name hovered.
+      const sides = film ? 1 : 0, lamps = look.shadow.lamps;
+      assert.equal(frame(), lamps + sides);
+      camera.position.set(3, 40, 60);
+      finery.casts();
+      assert.equal(frame(), sides, "a turn of the camera");
+      const cast = finery.casting.length, moving = new Set(lens.cells[lens.sizeMode].streams.flatMap((stream) => stream.drops));
+      assert.ok(cast > 5 && !finery.casting.some((object) => moving.has(object)));
+      const part = finery.zone.parts.find((one) => finery.casting.some((object) => one.materials.includes(finery.had.get(object).material)));
+      part.dim = true;
+      finery.casts();
+      assert.ok(finery.casting.length < cast && frame() === lamps + sides, "a part that steps back throws none");
+      part.dim = false;
+      finery.casts();
+      assert.ok(finery.casting.length === cast && frame() === lamps + sides);
+      // Out at the tissue the deep ground gives way to the pale one.
+      const { distance } = rig;
+      rig.distance *= 30;
+      finery.ground();
+      assert.deepEqual(grounds.at(-1), ["deep", lens.levels.tissue ? 0 : 1], id);
+      [lens.change, rig.flight] = [{}, { to: { distance } }];
+      finery.ground();
+      assert.deepEqual(grounds.at(-1), ["deep", 1], "a stage giving way to another: the ground of the cell it goes to, not of the tissue passed on the way");
+      [lens.change, rig.flight] = [null, null];
+      rig.distance = distance;
+      // And its outlines, a pixel wide, have as much more ink as the level's pixels are finer.
+      stage.finerBy = 1.5;
+      for (const zone of lens.zones) {
+        showZone(zone, 1, 1, finery.inkOf(zone));
+        for (const { isLineBasicMaterial, opacity, userData: { base } } of zone.neutrals) assert.equal(opacity, isLineBasicMaterial && !["cell", "studs", "molecules"].includes(zone.name) ? Math.min(1, 1.5 * base) : base, `${id}: ${zone.name}`);
+        showZone(zone, 1);
+      }
+      // While any colour says an amount or a status, or a run plays, it is off, whole; and on again as it was, with nothing made anew.
+      const made = [...finery.worn.values()];
+      for (const [on, off] of [[() => (lens.flux.flowing = true), () => (lens.flux.flowing = false)], [() => (lens.colourBy = "status"), () => (lens.colourBy = "biology")], [() => (lens.machine.open = true), () => (lens.machine.open = false)], [() => (lens.stagePlayer.playing = true), () => (lens.stagePlayer.playing = false)]]) {
+        assert.equal(finery.due, false);
+        on();
+        assert.equal(finery.due, true, String(on));
+        finery.dress();
+        whole(String(on));
+        assert.deepEqual([grounds.at(-1), finery.due], [["liquid", 1], false]);
+        off();
+        assert.equal(finery.due, true);
+        dress();
+        assert.ok(finery.row === look && [...finery.worn.values()].every((material, index) => material === made[index]));
+      }
+      // The other of the two sizes: the gel and the shadows in the cell drawn there.
+      lens.sizeMode = "real";
+      dress();
+      assert.ok(finery.zone.mode === "real" && finery.wall && frame() === lamps + sides);
+      lens.sizeMode = "schematic";
+      dress();
+      stage.palette = palette(!stage.palette.dark);
+      finery.light();
+    }
+    stage.liquidAsked = "off";
+    finery.strip();
+    dress();
+    assert.ok(finery.row && !finery.gel && grounds.at(-1)[0] === null, `${id}: without the feeling of a liquid the light stays`);
+    stage.level = "standard";
+    dress();
+    whole("taken off");
+    assert.deepEqual([finery.worn.size, finery.shade, finery.gel], [0, null, null]);
+  }
+});
+
+test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {
+  const { quality } = made(), calls = [], table = { high: {} };
+  const camera = new THREE.PerspectiveCamera();
+  const stage = Object.assign(Object.create(Stage.prototype), {
+    look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set([(level) => calls.push(level)]), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null,
+    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; }, *making() {} }, numbers: lookNumbers(), afterRender: new Set(),
+    renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; } }, invalidate() {}, facts: () => CARD,
+  });
+  stage.look.onChange(() => stage.applyLook());
+  quality.onChange(() => stage.applyLook());
+  const had = { idle: globalThis.requestIdleCallback, window: globalThis.window };
+  let idle = null;
+  globalThis.requestIdleCallback = (callback) => (idle = callback);
+  globalThis.window = { devicePixelRatio: 1 };
+  try {
+    quality.open();
+    stage.dress({ rich: true });
+    stage.watchLevel(16);
+    assert.equal(idle, null, "a view with Standard alone: the machine is not looked at");
+    stage.dress({ rich: true }, table);
+    stage.watchLevel(16);
+    idle();
+    assert.deepEqual([quality.level, stage.level, stage.waiting, stage.settled], ["high", "standard", "high", false]);
+    // Turned meanwhile: the change waits for the camera to be still.
+    for (let at = 0; at < 40; at++) {
+      camera.position.x += 1;
+      assert.equal(stage.watchLevel(16), true);
+    }
+    assert.equal(stage.level, "standard");
+    let count = 0;
+    while (stage.watchLevel(16)) assert.ok((count += 1) < 40);
+    assert.ok(count >= 10);
+    assert.deepEqual([stage.level, stage.waiting, stage.renderer.ratio, stage.settled, calls], ["high", null, GRADES.high.pixels.least, true, ["high"]]);
+    assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [true, GRADES.high.contact.samples]);
+    // Film reached where the view has no Film: it stays at the highest it has.
+    quality.reach("film");
+    assert.deepEqual([stage.level, stage.waiting], ["high", null]);
+    // Another view, and back: that view opens where it was, without being called back.
+    stage.dress({ rich: false });
+    assert.deepEqual([stage.level, stage.renderer.ratio], ["standard", 1]);
+    assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [false, 12], "Standard's contact shade is what it always was");
+    stage.dress({ rich: true }, table);
+    assert.deepEqual([stage.level, calls.length], ["high", 1]);
+    // What a view makes beforehand is made in pieces, a few in each frame, while the picture that stands is drawn; and the change waits for all of it.
+    const pieces = [], renderer = Object.assign(stage.renderer, { getContext: () => ({ isContextLost: () => false }) }), maker = function* (level) { for (let at = 0; at < 30; at++) yield (pieces.push(level), LATER); };
+    quality.reach("standard");
+    while (stage.watchLevel(16)) assert.ok(renderer);
+    stage.dress({ rich: true }, table, maker);
+    quality.reach("high");
+    for (let at = 0; at < 20; at++) assert.ok(stage.watchLevel(16) && stage.level === "standard" && !stage.settled);
+    camera.position.x += 1;
+    assert.ok(stage.watchLevel(16) && pieces.length === 20, "none while the camera is moved");
+    stage.remake(); // another cell: begun anew
+    for (count = 0; stage.watchLevel(16); ) count += 1;
+    assert.deepEqual([stage.level, count, pieces.length, stage.making], ["high", 30, 50, null]);
+    // Called off in the middle: the view is told, so that it lets go of what was made; and nothing is left to do.
+    quality.reach("standard");
+    while (stage.watchLevel(16)) assert.ok(renderer);
+    quality.reach("high");
+    assert.ok(stage.watchLevel(16) && stage.making);
+    const told = calls.length;
+    quality.reach("standard");
+    assert.deepEqual([stage.watchLevel(16), stage.level, stage.waiting, stage.making, calls.slice(told)], [false, "standard", null, null, ["standard"]]);
+    // A view's own change: made once its pieces are, whether the camera moves or not. One asked for later takes its place, and it can be called back.
+    const changed = [];
+    for (const [first, then] of [["status", "biology"], ["status", null], ["status", undefined]]) {
+      stage.changeWhenMade(() => changed.push(first));
+      for (let at = 0; at < 5; at++) assert.ok((camera.position.x += 1) && stage.watchLevel(16) && !stage.settled);
+      if (then !== undefined) stage.changeWhenMade(then && (() => changed.push(then)));
+      for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 40);
+      assert.ok(stage.settled && !stage.asked);
+    }
+    assert.deepEqual(changed, ["biology", "status"]);
+    stage.dress({ rich: true }, table);
+    quality.reach("high");
+    while (stage.watchLevel(16)) assert.ok(renderer);
+    calls.length = 1;
+    // The plain look is Standard, at once.
+    stage.look.choose("plain");
+    assert.deepEqual([stage.level, calls], ["standard", ["high", "standard"]]);
+    stage.look.choose("rich");
+    stage.rig.instant = true; // transitions off: no wait
+    stage.watchLevel(16);
+    assert.equal(stage.level, "high");
+    // Slow frames while it moves: down in the same frame.
+    quality.reach("high");
+    assert.equal(frames(quality, 60, 60), 1);
+    assert.deepEqual([stage.level, stage.waiting], ["standard", null]);
+  } finally {
+    for (const [key, value] of [["requestIdleCallback", had.idle], ["window", had.window]]) if (value === undefined) delete globalThis[key]; else globalThis[key] = value;
+  }
+});
+
+test("a change of level comes to rest whenever its shaders are ready, at once in the frame that began it or later: a frame asked for within a frame is given", () => {
+  // The page's own frame loop, with a browser that gives a frame only where one is asked for. Until 24 December 2026 a change whose
+  // shaders all stood already ended within its own frame: the old picture stayed on the new one, with no names, until the next touch.
+  for (const [ready, still] of [[true, false], [false, false], [true, true]]) {
+    const { quality } = made(), asked = [], later = [], table = { high: {} }, drawn = [];
+    let covers = 0, laid = 0, clock = 0, compiled = ready;
+    const surface = () => ({ style: {}, getContext: () => ({ drawImage() {} }), setAttribute() {}, remove: () => (covers -= 1), getBoundingClientRect: () => ({}) });
+    const canvas = { width: 10, height: 10, parentNode: {}, ownerDocument: { createElement: surface }, after: () => (covers += 1) };
+    const globals = { requestAnimationFrame: (callback) => asked.push(callback), document: { visibilityState: "visible" }, window: { devicePixelRatio: 1 }, getComputedStyle: () => ({}), setTimeout: (callback, ms) => (later.push({ callback, at: clock + ms }), later.length), clearTimeout: (id) => id && (later[id - 1].callback = null) };
+    const had = Object.fromEntries(Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+    const stage = Object.assign(Object.create(Stage.prototype), {
+      canvas, look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set(), listeners: new Set(), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null, needsRender: false, running: false, last: 0,
+      scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), rig: { instant: false, pointers: new Map(), update: () => false }, reducedMotion: still, width: 1400, height: 900, fit: {}, finish: null, numbers: lookNumbers(), afterRender: new Set([() => (laid = drawn.length)]),
+      decoration: { tick: () => false }, facts: () => CARD, draw() { drawn.push(this.level); },
+      renderer: {
+        getPixelRatio: () => 1, setPixelRatio() {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, info: { programs: [] },
+        // The card says of a mark it was given whether it has come as far; a browser that says so of a shader itself is asked that too.
+        getContext: () => ({ isContextLost: () => false, flush() {}, fenceSync: () => ({}), SYNC_STATUS: 1, SIGNALED: 2, getSyncParameter: () => (compiled ? 2 : 0) }),
+        properties: { get: () => ({ programs: stage.renderer.info.programs }) },
+        compile() { this.info.programs.push({ isReady: () => compiled, getUniforms: () => assert.ok(compiled, "asked before it is there, the page would stand still for it") }); },
+      },
+    });
+    stage.scene.add(new THREE.Mesh());
+    for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+    try {
+      quality.onChange(() => stage.applyLook());
+      quality.open("high");
+      stage.dress({ rich: true }, table);
+      quality.meet(null);
+      for (let step = 0; step < 400; step++) {
+        clock += 16;
+        if (clock > 1000) compiled = true;
+        for (const callback of asked.splice(0)) callback(clock);
+        for (const wait of later) if (wait.callback && wait.at <= clock) [wait.callback, wait.done] = [null, wait.callback()];
+      }
+      const said = JSON.stringify({ ready, still });
+      assert.deepEqual([stage.level, stage.settled, covers, stage.running, stage.needsRender], ["high", true, 0, false, false], said);
+      assert.ok(drawn.at(-1) === "high" && laid === drawn.length, `${said}: the names are laid out over the picture that stands`);
+    } finally {
+      for (const [name, was] of Object.entries(had)) if (was) Object.defineProperty(globalThis, name, was); else delete globalThis[name];
+    }
+  }
+});
+
+test("a finer round shape is the same shape: made by its own parameters, and never one that was changed after it was made", () => {
+  const ball = new THREE.SphereGeometry(0.5, 8, 6);
+  assert.deepEqual([finerTimes(ball, 1), finerTimes(ball, 100, 60_000), finerTimes(ball, 5000), finerTimes(new THREE.BoxGeometry(1, 1, 1)), finerTimes(new THREE.SphereGeometry(1, 128, 64))], [4, 2, 0, 0, 0]);
+  const smooth = finer(ball, 4), at = new THREE.Vector3();
+  assert.equal(smooth.parameters.widthSegments, 32);
+  for (let index = 0; index < smooth.attributes.position.count; index++) assert.ok(Math.abs(at.fromBufferAttribute(smooth.attributes.position, index).length() - 0.5) < 1e-6);
+  for (const changed of [new THREE.SphereGeometry(0.5, 8, 6).scale(2, 1, 1), new THREE.CapsuleGeometry(1, 2, 4, 8).rotateZ(1)]) assert.equal(finer(changed, 2), null);
+  const cut = finer(new THREE.SphereGeometry(1, 36, 20, 1, 4), 2);
+  assert.deepEqual([cut.parameters.phiStart, cut.parameters.phiLength], [1, 4]);
+});
+
+test("the card's own timer: one frame at a time, and a void answer is none", () => {
+  let ready = false, disturbed = false, nanoseconds = 4_000_000;
+  const gl = {
+    QUERY_RESULT_AVAILABLE: 1, QUERY_RESULT: 2, open: 0, made: 0, isContextLost: () => false, getExtension: (name) => (name === "EXT_disjoint_timer_query_webgl2" ? { TIME_ELAPSED_EXT: 3, GPU_DISJOINT_EXT: 4 } : null),
+    createQuery() { this.made += 1; return {}; }, beginQuery() { this.open += 1; }, endQuery() { this.open -= 1; }, deleteQuery() {}, getParameter: () => disturbed, getQueryParameter: (_, what) => (what === 1 ? ready : nanoseconds),
+  };
+  const timer = new GpuTimer(gl), draw = () => (timer.begin(), timer.end());
+  draw();
+  draw();
+  assert.deepEqual([gl.made, gl.open, timer.read()], [1, 0, null], "while one is asked for, no other is");
+  ready = true;
+  assert.equal(timer.read(), 4);
+  draw();
+  disturbed = true;
+  assert.equal(timer.read(), null);
+  assert.equal(new GpuTimer({ getExtension: () => null }).available, false);
+});
+
+test("the switch stands beside the look's, on a view with levels, and says what is drawn", () => {
+  const viewer = text("src/ui/viewer.js");
+  assert.match(viewer, /this\.stage\.quality\.open\(query\.get\("quality"\)\)/);
+  assert.match(viewer, /this\.segmented\("Graphics", CHOICES, quality\.choice, \(word\) => this\.setQuality\(word\)\)/);
+  assert.deepEqual(CHOICES.map(([, name]) => name), ["Auto", "Standard", "High", "Film"]);
+  // Folded (graphicsPlace), its list offers the same four through the same call; the button is named and says what it opens.
+  assert.match(viewer, /CHOICES\.map\(\(\[word, name\]\) => h\("button", \{[^\n]*this\.setQuality\(word\)\)/);
+  assert.match(viewer, /class: "graphics-toggle card"[^\n]*"aria-expanded": "false", "aria-controls": "cells-graphics"/);
+  assert.match(viewer, /this\.graphicsToggle\.setAttribute\("aria-label", `Graphics: /);
+  const styles = text("src/ui/styles.js");
+  for (const rule of [/\.graphics-switch \.seg button \{[^}]*font-size: (\d+)px/, /\.graphics-note \{[^}]*font-size: (\d+)px/]) assert.ok(Number(rule.exec(styles)[1]) >= 12);
+});

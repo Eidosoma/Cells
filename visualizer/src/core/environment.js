@@ -152,3 +152,47 @@ export function makeStudio(renderer) {
     return null;
   }
 }
+
+/**
+ * A darker studio with smaller, brighter lights, for a wet surface to mirror (the organelles above the Standard quality level,
+ * lenses/machines_levels.js): a window to the left, a long strip beside it and one at either side, a low one in front that the
+ * undersides show, a lamp overhead. They give about as much
+ * light in all as `makeStudio`'s do, from less of the room, so that a thin clear coat shows them as bright streaks with dark between, as a
+ * wet thing under lamps does, and a dull surface is as light as it was. The renderer's one, shared. Returns null if it cannot be made.
+ */
+export function makeWetStudio(renderer) {
+  const surroundings = () => {
+    const scene = new THREE.Scene();
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(60, 32, 16), new THREE.MeshBasicMaterial({ side: THREE.BackSide, vertexColors: true }));
+    const position = dome.geometry.attributes.position, colours = [];
+    for (let index = 0; index < position.count; index++) {
+      const t = position.getY(index) / 120 + 0.5;
+      colours.push(0.1 + 0.34 * t, 0.12 + 0.35 * t, 0.17 + 0.37 * t);
+    }
+    dome.geometry.setAttribute("color", new THREE.Float32BufferAttribute(colours, 3));
+    scene.add(dome);
+    // Each: where it stands, how wide and how high it is, and its light.
+    const lights = [
+      [-30, 28, 22, 16, 22, [12.5, 11.9, 11]],
+      [-6, 34, 34, 4, 28, [7, 7, 7]],
+      [-42, 0, -14, 5, 44, [6.5, 6.5, 6.7]],
+      [-4, -20, 38, 46, 3.5, [5, 5.1, 5.4]],
+      [36, 14, 10, 6, 34, [6, 6.8, 8.4]],
+      [0, 46, -6, 24, 24, [3.4, 3.4, 3.4]],
+      [-10, -4, -42, 44, 20, [1.2, 1.1, 1.6]],
+    ];
+    for (const [x, y, z, width, height, power] of lights) {
+      const panel = new THREE.Mesh(new THREE.PlaneGeometry(width, height), new THREE.MeshBasicMaterial({ color: new THREE.Color(...power), side: THREE.DoubleSide }));
+      panel.position.set(x, y, z);
+      panel.lookAt(0, 0, 0);
+      scene.add(panel);
+    }
+    return scene;
+  };
+  try {
+    return prefiltered(renderer, "wet studio", surroundings, 0.012);
+  } catch (error) {
+    console.warn("no darker studio to reflect; continuing with the view's own surroundings", error);
+    return null;
+  }
+}

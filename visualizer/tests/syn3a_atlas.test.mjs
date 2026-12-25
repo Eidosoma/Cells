@@ -154,6 +154,48 @@ test("every fact has a source, and every number drawn has a fact or is called th
   assert.match(cell.note, /round numbers/);
 });
 
+test("the kinds the cell is filled with to scale are the table's own rows with the shelves' sides, and the reader refuses a bad one", () => {
+  const { kinds } = species.cell.parts.proteins, at = Object.fromEntries(COLUMNS.map((name, index) => [name, index])), side = new Map(shelves.proteins.map((row) => [row[0], row[4]]));
+  const ribosomal = rows.filter((row) => row[at.functional_class].endsWith("Translation > Ribosome")), estimated = ribosomal.map((row) => row[at.copies_per_cell]).filter(Boolean).map(Number).sort((a, b) => a - b);
+  const drawn = rows.filter((row) => row[at.copies_per_cell] && !ribosomal.includes(row));
+  // Row for row, in the table's order; the jobs are held by the classes they join, so that a class goes to one job.
+  assert.deepEqual(kinds.rows.map(([name, copies, length, , where]) => [name, copies, length, where]), drawn.map((row) => [row[at.product], Number(row[at.copies_per_cell]), Number(row[at.length]), side.get(row[0])]));
+  const jobOf = new Map();
+  drawn.forEach((row, index) => {
+    const name = row[at.functional_class].split(" > ").slice(0, 2).join(" > ");
+    assert.equal(jobOf.get(name) ?? kinds.rows[index][3], kinds.rows[index][3], `${name}: one job`);
+    jobOf.set(name, kinds.rows[index][3]);
+  });
+  assert.equal(jobOf.get("Metabolism > Membrane Transport"), "transport");
+  // What is left out: the ribosome's own proteins, which the ribosomes hold, and the kinds with no estimate.
+  assert.deepEqual([kinds.of, kinds.no_estimate], [rows.length, rows.filter((row) => !row[at.copies_per_cell]).length]);
+  const median = (estimated[(estimated.length - 1) >> 1] + estimated[estimated.length >> 1]) / 2;
+  assert.deepEqual([kinds.ribosomal.kinds, kinds.ribosomal.estimated, kinds.ribosomal.copies, kinds.ribosomal.median], [ribosomal.length, estimated.length, Math.round(estimated.reduce((sum, copies) => sum + copies, 0)), median]);
+  // The ribosomes counted in the tomograms are the fact's own two numbers for the smaller cell.
+  assert.ok(species.cell.facts.some((fact) => fact.value.includes(`${kinds.ribosomal.counted.join(" or ")} counted in the cell 403 nm across`)));
+  // The reader (tools/lib/species.py; one short run of Python): the block as it is, then each breach.
+  const change = (make) => { const block = structuredClone(kinds); make(block); return block; };
+  const cases = [
+    ["as the file gives it", kinds, /^$/],
+    ["a row cut short", change((block) => block.rows[0].pop()), /rows\[0\] is a name, copies, a length, a job and a side/],
+    ["a kind with no name", change((block) => (block.rows[1][0] = " ")), /rows\[1\] has no name/],
+    ["a kind with no copies", change((block) => (block.rows[2][1] = 0)), /rows\[2\] \(Ribonuclease M5\): its copies are a number above zero/],
+    ["a length that is no whole number", change((block) => (block.rows[2][2] = 180.5)), /its length is a whole number of residues above zero/],
+    ["a job that is not listed", change((block) => (block.rows[2][3] = "cooking")), /'cooking' is not one of its jobs/],
+    ["a side that is not one", change((block) => (block.rows[2][4] = "nearby")), /its side is one of outside, in, inside, not known/],
+    ["more jobs than there are colours", change((block) => block.jobs.push({ id: "sixth", label: "A sixth" })), /up to 5 jobs of different ids, and one called other/],
+    ["a job of no row", change((block) => block.rows.forEach((row) => row[3] === "transport" && (row[3] = "other"))), /names transport, which no row has/],
+    ["kinds that do not add up", change((block) => (block.no_estimate = 26)), /are not the 455 it is of/],
+    ["copies that do not add up", change((block) => (block.rows[2][1] = 5000)), /and the cell's count is 77028/],
+    ["a membrane's copies that do not add up", change((block) => block.rows.forEach((row) => row[4] === "outside" && (row[4] = "inside"))), /and the cell's are 7685/],
+    ["a source that is not the species'", change((block) => (block.sources = ["hearsay"])), /sources names keys of the species' sources/],
+    ["the ribosome's own with a number missing", change((block) => delete block.ribosomal.median), /ribosomal takes all of/],
+  ];
+  const run = spawnSync("python3", ["-c", "import json, sys; sys.path.insert(0, sys.argv[1]); from lib import species as s; asked = json.load(sys.stdin); print(json.dumps([s.kinds_problems(block, asked['proteins'], asked['parts'], asked['sources']) for block in asked['blocks']]))", path.join(ROOT, "tools")], { input: JSON.stringify({ blocks: cases.map(([, block]) => block), proteins: species.cell.parts.proteins, parts: species.cell.parts, sources: species.sources }), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  JSON.parse(run.stdout).forEach((problems, index) => assert.match(problems.join("; "), cases[index][2], cases[index][0]));
+});
+
 test("each of the map's capabilities has a place or is said to be absent, with why", () => {
   const stated = species.cell.capabilities;
   for (const id of Object.keys(stated)) assert.ok(capabilities.includes(id), `${id} is not a capability of the map`);

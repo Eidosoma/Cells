@@ -18,6 +18,8 @@ import * as THREE from "../three.js";
 import { statusToken } from "../core/theme.js";
 import { glyphSprite, soften, enrich, jostle } from "../core/materials.js";
 import { paintedTexture } from "../core/painted.js";
+import { instanced } from "./parts/geometry.js";
+import { jobsShow } from "./parts/proteins.js";
 
 const WHITE = new THREE.Color(0xffffff), BLACK = new THREE.Color(0x000000);
 
@@ -189,6 +191,90 @@ export class Part {
   }
 }
 
+/**
+ * How bright the proteins' own colour is made in each light the cell is seen by (cell_levels.js), at the cell's stop and in the close-up, so
+ * that what is drawn is the key's colour: light adds a little to a ball's lit side, the more the nearer one is, and in the light from
+ * one side its fellows' shadows take more at the cell's stop. Read from the picture: a change of those lights asks for them anew.
+ */
+const LIFT = { plain: [0.84, 0.8], oneSided: [1.42, 0.95], gel: [0.84, 0.76] };
+function liftOf(lens) {
+  const { finery, stage, currentStops } = lens, [far, near] = LIFT[!finery?.row ? "plain" : finery.gel ? "gel" : "oneSided"];
+  const [cell, close] = ["cell", "molecule"].map((id) => Math.log(lens.stopView(currentStops.find((stop) => stop.id === id)).distance));
+  return near + (far - near) * THREE.MathUtils.clamp((Math.log(stage.rig.distance) - close) / (cell - close), 0, 1) ** 2;
+}
+
+/**
+ * A cell's own proteins by kind (parts/proteins.js): no part of the map, so none has a status, and none is ever lit as one. Each
+ * wears its job's colour while colour may say that (jobsShow), and one plain grey when it says anything else; they step back with
+ * every other part when one is chosen. A press on one chooses what it stands in, `within`: the membrane, or the cell's inside.
+ */
+export class ProteinsPart extends Part {
+  constructor(lens, zone, shapes, marks, within) {
+    super(lens, null, zone, null);
+    this.within = within;
+    this.group.userData.unpickable = false;
+    this.group.userData.pick = (hit) => within[hit.object.userData.marks[hit.object.userData.met]?.held ? "held" : "loose"] ?? null;
+    this.worn = this.material({ roughness: 0.55, rim: 0.2 });
+    this.meshes = shapes.map((shape, which) => {
+      const own = marks.filter((mark) => mark.shape === which), mesh = instanced(shape, this.worn, own.map(({ position, turn, radius }) => ({ position, turn, scale: radius })));
+      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(own.length * 3).fill(1), 3);
+      mesh.userData.marks = own;
+      mesh.raycast = (raycaster, hits) => meetsBall(mesh, raycaster, hits);
+      this.add(mesh);
+      return mesh;
+    });
+  }
+
+  colour(palette) {
+    this.palette = palette;
+    this.jobs = jobsShow(this.lens);
+    const plain = new THREE.Color(palette.ghost).lerp(WHITE, palette.dark ? 0.1 : 0.32), tones = new Map();
+    if (this.jobs) this.worn.color.setScalar(liftOf(this.lens));
+    else this.worn.color.copy(plain);
+    this.worn.userData.tint = this.worn.color.clone();
+    this.worn.userData.rim?.uRimColor.value.copy(plain).lerp(WHITE, palette.dark ? 0.35 : 0.65);
+    const toneOf = (token) => tones.get(token) || tones.set(token, new THREE.Color(palette[token.replace(/-(.)/g, (_, letter) => letter.toUpperCase())])).get(token);
+    for (const mesh of this.meshes) {
+      mesh.userData.marks.forEach(({ token }, index) => mesh.setColorAt(index, this.jobs ? toneOf(token) : WHITE));
+      mesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  /** Back with all else while a part, a status or a model group is chosen; what steps back throws no shadow (cell.js, refresh). */
+  stepBack() {
+    const { lens } = this;
+    this.dim = Boolean(lens.isolate || lens.together || (lens.selected && lens.model.get(lens.selected)?.kind === "capability"));
+    this.look(Math.max(0, this.zone.fade), this.dim, false);
+  }
+
+  /** Follow what the page shows now: whether colour says the jobs, and whether they are in the picture at all. Returns whether the key to them comes or goes. */
+  follow() {
+    if (!this.palette) return false;
+    if (jobsShow(this.lens) !== this.jobs) this.colour(this.palette);
+    else if (this.jobs) this.worn.userData.tint.copy(this.worn.color.setScalar(liftOf(this.lens)));
+    this.seen = this.zone.fade > 0.05; // not from so far away that the cell has given way to its sheet
+    const told = this.jobs && this.seen && !this.dim, changed = told !== this.told;
+    this.told = told;
+    return changed;
+  }
+}
+
+/** The nearest of a mesh's balls that a ray meets, in place of three.js's own test of every triangle of every copy; which one is kept on the mesh. */
+function meetsBall(mesh, raycaster, hits) {
+  const ray = raycaster.ray.clone().applyMatrix4(mesh.matrixWorld.clone().invert()), ball = new THREE.Sphere(), at = new THREE.Vector3(), nearest = new THREE.Vector3();
+  let best = Infinity;
+  mesh.userData.met = null;
+  mesh.userData.marks.forEach(({ position, radius }, index) => {
+    ball.set(position, radius);
+    if (!ray.intersectSphere(ball, at)) return;
+    const far = at.distanceToSquared(ray.origin);
+    if (far < best) (best = far), nearest.copy(at), (mesh.userData.met = index);
+  });
+  if (mesh.userData.met === null) return;
+  const point = nearest.applyMatrix4(mesh.matrixWorld), distance = point.distanceTo(raycaster.ray.origin);
+  if (distance >= raycaster.near && distance <= raycaster.far) hits.push({ distance, point, object: mesh, instanceId: mesh.userData.met });
+}
+
 /** A material of scenery, entered in its zone: neutral glass or the page's own ink, with no status. */
 export function neutralOf(zone, material, { opacity = 0.5, colour = "ghost", natural = null } = {}) {
   // `natural` names the colour a piece of scenery has in life (a chloroplast's green). It wears it
@@ -211,6 +297,11 @@ export function cellContext(host, zone) {
       return host.bind(entity && host.absent.has(entity.id) ? null : entity, zone, anchor, entity ? null : name);
     },
     scale: (id, anchor) => host.bind(host.model.get(id), zone, anchor, id),
+    // The cell's proteins by kind (parts/proteins.js). A press on one chooses the part it stands in, where the cell has it.
+    proteins: (shapes, marks) => {
+      const idOf = (name) => { const id = host.capabilityByPart.get(name)?.id; return id && !host.absent.has(id) ? id : null; };
+      return new ProteinsPart(host, zone, shapes, marks, { loose: idOf("cytoplasm"), held: idOf("membrane") });
+    },
     // Whether the scene has a capability drawn at this part (a scene made before a part was added has none).
     known: (name) => host.capabilityByPart.has(name),
     neutral: (options = {}) => {
@@ -263,11 +354,11 @@ export function colourZone(zone, palette, colourBy) {
   }
 }
 
-/** A zone's fade on what it holds: its parts' look, and its scenery's opacity. `dustFade` is the host's, for what is drawn as dots. */
-export function showZone(zone, fade, dustFade = 1) {
+/** A zone's fade on what it holds: its parts' look, and its scenery's opacity. `dustFade` is the host's, for what is drawn as dots, and `ink` for its lines (`inkOf`, cell_levels.js). */
+export function showZone(zone, fade, dustFade = 1, ink = 1) {
   for (const part of zone.parts) part.look(fade, part.dim, part.hot);
   for (const material of zone.neutrals) {
-    material.opacity = material.userData.base * fade * (material.userData.dust ? dustFade : 1);
+    material.opacity = (material.isLineBasicMaterial ? Math.min(1, material.userData.base * ink) : material.userData.base) * fade * (material.userData.dust ? dustFade : 1);
     material.transparent = true;
   }
 }

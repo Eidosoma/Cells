@@ -17,6 +17,9 @@
 //   views     to scale, close to the membrane, the other views, a small species, a phone
 //   motion    decoration: its clock, held from outside, and reduced motion
 //   trial     the readout behind "fps=1"
+//   quality   the quality levels (src/core/quality.js) on the Machines view: Standard for a browser that a program drives,
+//             High by the address, the switch in its two forms, slow frames, a choice kept over a visit, the trays' colours at High;
+//             at 1280 by 720 with a panel open, that no name and no control gives way to the switch
 //   loss      a lost GPU process: every view pictured, the process lost once, every view pictured again
 //   pictures  for looking, not a check: one load, then one picture for each step that the
 //             file named by STEPS lists as JSON, [{ name, run, size: [width, height, pixel ratio], clip: [x, y, width, height] }];
@@ -34,12 +37,13 @@ import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_SCENE } from "./lib/build_page.mjs";
+import { distance, leastDeficient, THRESHOLDS } from "./lib/colour_vision.mjs";
 
 const scenarios = (process.argv[2] || "look").split(",");
 const outDir = process.argv[3] ? path.resolve(process.argv[3]) : null;
-const unknown = scenarios.find((name) => !["look", "switch", "views", "motion", "trial", "loss", "pictures"].includes(name));
+const unknown = scenarios.find((name) => !["look", "switch", "views", "motion", "trial", "quality", "loss", "pictures"].includes(name));
 if (unknown !== undefined) {
-  console.error(`unknown scenario "${unknown}": look, switch, views, motion, trial, loss or pictures`);
+  console.error(`unknown scenario "${unknown}": look, switch, views, motion, trial, quality, loss or pictures`);
   process.exit(2);
 }
 const looking = scenarios.includes("pictures");
@@ -181,7 +185,8 @@ const shot = async (name, clip = null) => {
 // The look as the page itself has it: written to run in the page, so that it can be read in the same breath as a change.
 const STATE = `(() => {
   const v = ${V}, s = v.stage, look = s.look, root = v.shadowRoot, finish = s.finish, lens = v.current;
-  const rows = (box) => [...(box?.querySelectorAll(".seg-row") || [])].map((row) => row.querySelector(".seg-label").textContent + ": " + [...row.querySelectorAll("button")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | "));
+  // (The quality levels' switch stands in the look's box too, and is read by its own scenario.)
+  const rows = (box) => [...(box?.querySelectorAll(".seg-row") || [])].filter((row) => !row.closest(".graphics-switch")).map((row) => row.querySelector(".seg-label").textContent + ": " + [...row.querySelectorAll("button")].map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | "));
   const box = root.querySelector(".look-box");
   return {
     lens: v.state.lens, rich: look.rich, choice: look.choice, held: look.held, step: look.step, drawn: look.drawn(), contact: look.contact,
@@ -680,6 +685,371 @@ try {
     for (const [index, [name]] of walk.entries()) {
       check(`${name} comes back from a lost GPU process as it was`, steady[index] && alike(second[index], third[index]), JSON.stringify([second[index], third[index]]));
     }
+  }
+
+  // First run on 24 December 2026, on a graphics card. A tray's colour is read from a picture of its rim alone, twelve times as large: at the
+  // bench's stop a rim is two pixels high, and mixes with the bench's own tone beside it. In
+  // these pictures the trays take no shadow, for on a small tray the shadow of the one machine on it lies over most of the rim; and there is no
+  // contact shade. Forty points are read, of which the quarter that changed least must keep their colour: a machine stands before some.
+  // They came out 0 to 2 of 255 apart, hence the limit of 3; a sun a tenth stronger makes most of them 4.
+  if (scenario === "quality") {
+    await lessMotion(true); // a change of level then simply stands: nothing here waits for a fade
+    const levelled = async () => {
+      for (let tries = 0; tries < 240 && !(await evaluate(`${S}.settled`)); tries++) await sleep(250);
+      return evaluate(`(() => {
+        const v = ${V}, s = v.stage, root = v.shadowRoot, sun = s.sun, contact = s.finish?.contact, box = root.querySelector(".graphics-pick:not([hidden])") ?? root.querySelector(".graphics-switch"), words = [...(box?.querySelectorAll(".graphics-list button, .seg button") || [])];
+        return {
+          settled: s.settled, level: s.level, reached: s.quality.level, choice: s.quality.choice, out: s.quality.out, driven: s.quality.driven, says: box?.querySelector(".graphics-note:not([hidden])")?.textContent ?? null,
+          row: box ? words.map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | ") : null, folded: Boolean(box?.matches(".graphics-pick")),
+          pixels: s.renderer.getPixelRatio(), sun: sun.castShadow, map: sun.shadow.map?.width ?? 0, lamps: s.scene.children.filter((object) => object.isDirectionalLight && object.castShadow).length, samples: contact?.pass?.gtaoMaterial.defines.SAMPLES ?? null, ground: v.frame.dataset.ground ?? null,
+          address: new URLSearchParams(location.search).get("quality"),
+        };
+      })()`);
+    };
+    /** A level pressed by its word: in the row by the scale bar, or, where the switch is folded, in the list its button opens. */
+    const pressLevel = async (name) => {
+      if (await evaluate(`Boolean(${V}.shadowRoot.querySelector(".graphics-pick:not([hidden])"))`)) {
+        await press(`(root) => root.querySelector(".graphics-toggle")`, "the folded switch");
+        await press(`(root) => [...root.querySelectorAll(".graphics-list:not([hidden]) button")].find((b) => b.textContent === ${JSON.stringify(name)})`, `${name} in its list`);
+      } else await press(button("Graphics", name), `${name} by the scale bar`);
+    };
+    /** The colour of each tray's back rim: forty points of its front face, each tray looked at closely. */
+    const rims = () => evaluate(`(() => {
+      const v = ${V}, s = v.stage, lens = v.current, mesh = lens.trayMeshes[1], gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), out = [];
+      const { camera, width, height } = s, view = camera.view ? { ...camera.view } : null, matrix = mesh.matrixWorld.clone(), at = camera.position.clone(), pixel = new Uint8Array(4), near = 12;
+      const look = (part) => { if (part) camera.setViewOffset(part.fullWidth, part.fullHeight, part.offsetX, part.offsetY, part.width, part.height); else camera.clearViewOffset(); };
+      const spot = (along) => at.set(along, 0.2, 0.5).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld).project(camera);
+      const shade = s.finish?.contact.size || 0;
+      if (shade) s.finish.setContact(0);
+      const shaded = lens.trayMeshes.map((tray) => tray.receiveShadow);
+      for (const tray of lens.trayMeshes) tray.receiveShadow = false;
+      try {
+        for (let index = 0; index < lens.trayBacks.length; index++) {
+          mesh.getMatrixAt(index, matrix);
+          look(view);
+          spot(0);
+          const whole = view?.enabled ? view : { fullWidth: width, fullHeight: height, offsetX: 0, offsetY: 0, width, height };
+          look({ ...whole, offsetX: whole.offsetX + ((at.x + 1) / 2) * whole.width - whole.width / near / 2, offsetY: whole.offsetY + ((1 - at.y) / 2) * whole.height - whole.height / near / 2, width: whole.width / near, height: whole.height / near });
+          s.draw();
+          const along = [];
+          for (let point = 0; point < 40; point++) {
+            spot(-0.45 + (0.9 * point) / 39);
+            if (Math.abs(at.x) > 0.98 || Math.abs(at.y) > 0.98) { along.push(null); continue; }
+            gl.readPixels(Math.round((at.x + 1) / 2 * width * ratio), Math.round((at.y + 1) / 2 * height * ratio), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            along.push([...pixel]);
+          }
+          out.push(along);
+        }
+      } finally { look(view?.enabled ? view : null); lens.trayMeshes.forEach((tray, index) => (tray.receiveShadow = shaded[index])); if (shade) s.finish.setContact(shade); s.draw(); }
+      return out;
+    })()`);
+    await open("lens=machines");
+    const drawnBy = await evaluate(`(() => { const gl = ${V}.stage.renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info"); return String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); })()`);
+    exact = /swiftshader/i.test(drawnBy);
+    let q = await levelled();
+    check("a browser that a program drives, with no word in the address: Standard, and nothing said of it", q.settled && q.driven && q.level === "standard" && q.choice === "auto" && q.out === "driven" && q.says === null && !q.sun && !q.map && q.ground === null && q.samples === 12, JSON.stringify(q));
+    check("the switch stands on the view that has levels, with Auto pressed", q.row === "Auto* | Standard | High | Film", String(q.row));
+    const plain = await atRest(), plainRims = await rims();
+    await shot("quality-standard");
+    for (const [word, name, map, lamps] of [["high", "High", 4096, 1], ["film", "Film", 2048, 8]]) {
+      await pressLevel(name);
+      q = await levelled();
+      check(`${name}, pressed: shadows, a finer picture, its ground`, q.settled && q.level === word && q.choice === word && q.sun && q.map > 0 && q.map <= map && q.lamps === lamps && q.pixels > 1 && q.samples > 12 && q.ground === "slate", JSON.stringify(q));
+      const seen = await rims(), apart = seen.map((along, tray) => {
+        const by = along.map((colour, at) => colour && Math.max(...[0, 1, 2].map((channel) => Math.abs(colour[channel] - plainRims[tray][at][channel])))).filter((value) => value !== null).sort((a, b) => a - b);
+        return by[by.length >> 2] ?? Infinity;
+      });
+      check(`at ${name} a tray's rim, outside a shadow, keeps the legend's colour`, apart.length === plainRims.length && Math.max(...apart) <= 3, JSON.stringify(apart));
+      await shot(`quality-${word}`);
+    }
+    // Chosen by hand it holds, whatever the frames take, and says so: where the card is what they wait for, and not where the processor is.
+    const slowFrames = (milliseconds, count, card) => evaluate(`(() => { const q = ${S}.quality; let down = 0; q.timer = true; for (let i = 0; i < ${count}; i++) { q.drew(${card}); if (q.frame(${milliseconds})) down += 1; } return down; })()`);
+    let down = await slowFrames(90, 120, 6);
+    q = await levelled();
+    check("frames that come late while the card is idle say nothing of the level", down === 0 && q.level === "film" && q.says === null, JSON.stringify([down, q.level, q.says]));
+    down = await slowFrames(90, 60, 80);
+    q = await levelled();
+    check("Film chosen by hand holds where frames are slow, and the page says they are", down === 0 && q.level === "film" && /moves slowly at Film/.test(q.says || ""), JSON.stringify([down, q.level, q.says]));
+    await pressLevel("Standard");
+    q = await levelled();
+    const again = await atRest();
+    check("Standard, pressed: the picture as it was, to the last count in software", q.level === "standard" && !q.sun && q.ground === null && same(plain.light, again.light) && same(plain.cover, again.cover) && sameCount(plain.lit, again.lit), JSON.stringify([q.level, plain, again]));
+
+    // The Cell view in its dress above Standard (lenses/cell_levels.js): put on by a level, off whole while a colour says anything but the kind of
+    // part, and Standard after it the picture it was.
+    await open("lens=cell&species=human&quality=standard");
+    await levelled();
+    const plainCell = await atRest();
+    const dressed = () => evaluate(`(() => {
+      const v = ${V}, s = v.stage, lens = v.current, { finery } = lens;
+      s.draw();
+      return {
+        level: s.level, row: Boolean(finery.row), gel: Boolean(finery.row && finery.gel), worn: [...finery.had.keys()].filter((mesh) => mesh.isMesh).length, casting: finery.row ? finery.casting.length : 0, sun: s.sun.castShadow, fog: Boolean(s.scene.fog),
+        ground: v.frame.dataset.ground ?? null, depth: v.frame.style.getPropertyValue("--ground-depth"), notes: [...v.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" "), flowing: lens.flux.flowing,
+      };
+    })()`);
+    /** The dress is as the colours now ask, and stands: it goes and comes in the view's next frame. */
+    const redressed = async () => {
+      for (let tries = 0; tries < 120 && (await evaluate(`${V}.current.finery.due`)); tries++) await sleep(250);
+      await levelled();
+    };
+    /** The colour drawn at the middle of each mitochondrion left whole, some of them deep under the cut: its hue, in degrees from the one the legend gives it, and how far it is from grey. */
+    const mitochondria = () => evaluate(`(() => {
+      const v = ${V}, s = v.stage, lens = v.current, gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), pixels = new Uint8Array(4 * 25), out = [];
+      s.draw();
+      const told = ([r, g, b]) => { const most = Math.max(r, g, b), apart = most - Math.min(r, g, b); return [60 * (most === r ? (g - b) / apart : most === g ? (b - r) / apart + 2 : (r - g) / apart + 4), apart / most]; };
+      const legend = told(s.palette.bioMito.match(/[0-9a-f]{2}/gi).map((two) => parseInt(two, 16)))[0];
+      for (const zone of lens.zones) if (zone.name === "cell" && lens.shows(zone)) zone.root.traverse((object) => {
+        if (!object.isInstancedMesh || object.material.userData?.hue !== "bioMito" || object.material.userData.look?.texture !== "folds") return;
+        for (let index = 0; index < object.count; index++) {
+          const at = object.matrix.clone();
+          object.getMatrixAt(index, at);
+          const place = s.camera.position.clone().setFromMatrixPosition(at).applyMatrix4(object.matrixWorld).project(s.camera);
+          gl.readPixels(Math.round((place.x + 1) / 2 * s.width * ratio) - 2, Math.round((place.y + 1) / 2 * s.height * ratio) - 2, 5, 5, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          const [hue, colour] = told([0, 1, 2].map((channel) => Array.from({ length: 25 }, (_, k) => pixels[4 * k + channel]).reduce((sum, value) => sum + value) / 25));
+          out.push([Math.round(Math.abs(((hue - legend + 540) % 360) - 180)), +colour.toFixed(2)]);
+        }
+      });
+      return out;
+    })()`);
+    const plainly = await mitochondria();
+    let d;
+    // From one picture to the other the page goes on (24 December 2026: it stood still for 2 s at the first High): what the next one needs is made a little
+    // in each frame, while the one that stands is drawn, whole, and answers. The making is held here at its end, so that a check has time to look; with
+    // transitions off, as they are in a check, there would be none.
+    const instantly = await evaluate(`${S}.rig.instant`);
+    await evaluate(`(${S}.rig.instant = false)`);
+    const held = (on) => evaluate(`(() => { const s = ${S}, own = Object.getPrototypeOf(s).make; s.made = 0; if (${on}) s.make = () => { if (own.call(s)) s.made += 1; return false; }; else delete s.make; s.invalidate(); return true; })()`);
+    const asItStands = () => evaluate(`(() => { const v = ${V}, s = v.stage, lens = v.current; return { level: s.level, waits: s.waiting, settled: s.settled, by: lens.colourBy, asked: lens.colourAsked, covers: v.shadowRoot.querySelectorAll("canvas[aria-hidden]").length, worn: lens.finery.had.size, kits: lens.finery.kits.size, chosen: v.state.selected, geometries: s.renderer.info.memory.geometries, textures: s.renderer.info.memory.textures, drawn: s.renderer.info.render.frame }; })()`);
+    const made = async () => {
+      for (let tries = 0; tries < 240 && !(await evaluate(`${S}.made > 0`)); tries++) await sleep(250);
+      return asItStands();
+    };
+    const label = `(root) => root.querySelector(".labels .label:not(.is-off)[data-label]")`;
+    await held(true);
+    await pressLevel("High");
+    let going = await made();
+    const whole = await atRest();
+    check("High, pressed: while what it needs is made the picture that stands is as it was, to the last count in software", going.level === "standard" && going.waits === "high" && !going.settled && !going.worn && going.kits === 1 && !going.covers && same(plainCell.light, whole.light) && same(plainCell.cover, whole.cover) && sameCount(plainCell.lit, whole.lit), JSON.stringify([going, plainCell, whole]));
+    await press(label, "a name in the picture");
+    const answered = await made();
+    check("and the page answers: a part is chosen in it", Boolean(answered.chosen) && answered.level === "standard" && answered.drawn > going.drawn, JSON.stringify(answered));
+    await evaluate(`${V}.select(null)`);
+    const left = [];
+    for (const again of [false, true]) {
+      if (again) {
+        await held(true);
+        await pressLevel("High");
+        await made();
+      }
+      await pressLevel("Standard");
+      await held(false);
+      await levelled();
+      left.push(await asItStands());
+    }
+    check("called off in the middle, nothing of it is left: called off twice leaves as much as once", left.every((one) => one.settled && !one.kits && !one.worn) && left[0].geometries < going.geometries && left[1].geometries === left[0].geometries && left[1].textures === left[0].textures, JSON.stringify([going, left]));
+    // Everything at once, in the middle of the making: it ends in the picture asked for last, the one it is when they are asked for one by one.
+    await held(true);
+    await pressLevel("High");
+    await press(button("Sizes", "To scale"), "Sizes: To scale");
+    await press(button("Colour", "Status"), "Colour: Status");
+    await held(false);
+    await levelled();
+    d = await dressed();
+    check("High with Status and To scale asked for meanwhile: High, and no dress", d.level === "high" && !d.row && !d.worn && d.ground === "liquid", JSON.stringify(d));
+    await held(true);
+    await press(button("Colour", "Biology"), "Colour: Biology");
+    going = await made();
+    const asked = `[...${V}.shadowRoot.querySelectorAll(".seg-row")].find((row) => row.querySelector(".seg-label")?.textContent === "Colour").querySelector("[aria-pressed=true]").textContent`;
+    check("Biology asked for: the switch says so at once, and the picture has its old colours until the new one is made", going.by === "status" && going.asked === "biology" && !going.worn && (await evaluate(asked)) === "Biology", JSON.stringify(going));
+    await press(button("Colour", "Status"), "Colour: Status, after all");
+    await levelled();
+    going = await asItStands();
+    check("and asked back, nothing is changed", going.settled && going.by === "status" && going.asked === null && !going.worn && (await evaluate(asked)) === "Status", JSON.stringify(going));
+    await press(button("Colour", "Biology"), "Colour: Biology, again");
+    await press(button("Sizes", "Schematic"), "Sizes: Schematic");
+    await held(false);
+    await levelled();
+    const crossed = await atRest();
+    await evaluate(`(${S}.rig.instant = ${instantly})`);
+    await pressLevel("Standard");
+    await levelled();
+    for (const [name, gel] of [["High", false], ["Film", true]]) {
+      await pressLevel(name);
+      await levelled();
+      d = await dressed();
+      if (!gel) {
+        const plainWay = await atRest();
+        check("High reached across Status and the other sizes is the High pressed from Standard", same(crossed.light, plainWay.light) && same(crossed.cover, plainWay.cover) && sameCount(crossed.lit, plainWay.lit), JSON.stringify([crossed, plainWay]));
+      }
+      check(`the Cell view at ${name}: light from one side with shadows inside the cell${gel ? ", its inside a clear gel" : ""}, the deep ground, and the page calls them scenery`, d.level === name.toLowerCase() && d.row && d.gel === gel && d.worn > 60 && d.casting > 20 && !d.sun && !d.fog && d.ground === "deep" && d.depth === "100%" && /the light(,| and) its shadows.* scenery/.test(d.notes) && /the gel/.test(d.notes) === gel, JSON.stringify(d));
+      // Those the plain picture shows by the legend's colour (nothing stands before them) are told by it here too, deep in the gel as well.
+      const now = await mitochondria(), seen = plainly.map(([away], index) => (away < 20 ? index : null)).filter((index) => index !== null);
+      check(`and at ${name} a mitochondrion under the cut is told by the legend's colour as at Standard`, seen.length > 1 && seen.every((index) => now[index][0] < 20 && now[index][1] > 0.5 * plainly[index][1]), JSON.stringify([plainly, now]));
+      await shot(`quality-cell-${name.toLowerCase()}`);
+    }
+    await press(button("Colour", "Status"), "Colour: Status");
+    await redressed();
+    d = await dressed();
+    check("with Colour: Status it is off, whole", !d.row && !d.worn && d.ground === "liquid" && !/its shadows|gel/.test(d.notes), JSON.stringify(d));
+    await press(button("Colour", "Biology"), "Colour: Biology");
+    await redressed();
+    d = await dressed();
+    check("and on again with Biology", d.row && d.gel && d.worn > 60 && d.ground === "deep", JSON.stringify(d));
+    await evaluate(`${V}.current.setLayer("flux", true)`);
+    for (let tries = 0; tries < 120 && !(await evaluate(`${V}.current.flux.flowing`)); tries++) await sleep(250); // the run's file is fetched first
+    await redressed();
+    d = await dressed();
+    check("nor is it worn while any flux shows", d.flowing && !d.row && !d.worn, JSON.stringify(d));
+    await evaluate(`${V}.current.setLayer("flux", false)`);
+    await evaluate(`${V}.current.goToScale("tissue", true)`);
+    await redressed();
+    d = await dressed();
+    check("out at the tissue the deep ground has given way to the pale one, for outlines are thin", d.row && d.ground === "deep" && d.depth === "0%", JSON.stringify(d));
+    await evaluate(`${V}.current.goToScale("cell", true)`);
+    await pressLevel("Standard");
+    await levelled();
+    d = await dressed();
+    const cellAgain = await atRest();
+    check("Standard, pressed in the Cell view: the picture as it was, to the last count in software", !d.row && !d.worn && d.ground === null && same(plainCell.light, cellAgain.light) && same(plainCell.cover, cellAgain.cover) && sameCount(plainCell.lit, cellAgain.lit), JSON.stringify([d, plainCell, cellAgain]));
+    // A cell filled with its own proteins (lenses/parts/proteins.js): the jobs' colours as the levels' lights draw them, at the middle of each protein by the cut.
+    const jobsDrawn = () => evaluate(`(() => {
+      const v = ${V}, s = v.stage, gl = s.renderer.getContext(), ratio = s.renderer.getPixelRatio(), wide = gl.drawingBufferWidth, high = gl.drawingBufferHeight, all = new Uint8Array(4 * wide * high), seen = {};
+      s.draw();
+      gl.readPixels(0, 0, wide, high, gl.RGBA, gl.UNSIGNED_BYTE, all);
+      const { part } = v.current.cells.real.crowd, marks = part.meshes.flatMap((mesh) => mesh.userData.marks.map((mark) => [mesh, mark])).sort((a, b) => b[1].position.y - a[1].position.y);
+      for (const [mesh, mark] of marks.slice(0, marks.length / 2)) {
+        const place = mesh.localToWorld(s.camera.position.clone().copy(mark.position)).project(s.camera), x = Math.round((place.x + 1) / 2 * s.width * ratio), y = Math.round((place.y + 1) / 2 * s.height * ratio);
+        if (x >= 0 && y >= 0 && x < wide && y < high) (seen[mark.token] ??= []).push([...all.subarray(4 * (y * wide + x), 4 * (y * wide + x) + 3)]);
+      }
+      const middle = (list, channel) => list.map((colour) => colour[channel]).sort((a, b) => a - b)[list.length >> 1];
+      return Object.entries(seen).map(([token, list]) => ({ token, key: getComputedStyle(v).getPropertyValue("--" + token).trim(), drawn: "#" + [0, 1, 2].map((channel) => middle(list, channel).toString(16).padStart(2, "0")).join("") }));
+    })()`);
+    for (const level of ["high", "film"]) {
+      await open(`lens=cell&species=syn3a&size=real&quality=${level}`);
+      await levelled();
+      const jobs = await jobsDrawn(), pairs = jobs.flatMap((a, at) => jobs.slice(at + 1).map((b) => [a, b])), least = (apart) => Math.min(...pairs.map(([a, b]) => apart(a.drawn, b.drawn)));
+      const off = Math.max(...jobs.map((job) => distance(job.drawn, job.key))), normal = least(distance), deficient = least(leastDeficient);
+      // The palette's own thresholds, less a tenth: the light adds to some and takes from others.
+      check(`at ${level} the proteins of a cell drawn to scale wear their jobs' colours as the key has them, told apart by any sight as drawn`, jobs.length > 3 && off < 18 && normal > 0.9 * THRESHOLDS.pairNormal && deficient > 0.9 * THRESHOLDS.pairDeficient, JSON.stringify([jobs, [off, normal, deficient].map(Math.round)]));
+      await shot(`quality-proteins-${level}`);
+    }
+    await open("lens=cell&species=xenopus&quality=film");
+    await levelled();
+    check("the frog's egg opens at its cell's stop, dressed", await evaluate(`${V}.current.activeStop === "cell" && Boolean(${V}.current.finery.gel)`), await evaluate(`${V}.current.activeStop`));
+    await open("lens=cell&quality=film&liquid=off");
+    await levelled();
+    d = await dressed();
+    check("liquid=off leaves the light, without the gel and its ground", d.level === "film" && d.row && !d.gel && d.ground === null && /the light(,| and) its shadows/.test(d.notes) && !/gel/.test(d.notes), JSON.stringify(d));
+    await open("lens=machines&quality=high&liquid=on");
+    q = await levelled();
+    await shot("quality-machines-liquid");
+    check("liquid=on puts it on the shelves, where it is off by itself", q.level === "high" && (await evaluate(`Boolean(${S}.scene.fog)`)) && q.ground === "liquid", JSON.stringify(q));
+
+    // At 1280 by 720 with a panel open (24 December 2026: 312 pixels wide over the scale bar, the switch stood over the loupe, whose own
+    // name, with the way to put it back, was let go for it). What is in sight is read with the switch and with it hidden, in one breath: the
+    // names, each with its words, and the controls a press at their middle reaches.
+    const room = (width, height) => page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+    const inSight = () => evaluate(`(() => {
+      const v = ${V}, root = v.shadowRoot, away = document.createElement("style"), one = root.querySelector(".graphics-pick:not([hidden]) .graphics-toggle") ?? root.querySelector(".graphics-switch");
+      away.textContent = ".graphics-pick, .graphics-switch { display: none !important; }";
+      const seen = () => {
+        v.blockedNow = null;
+        v.labels.layout();
+        const names = [...root.querySelectorAll(".labels .label:not(.is-off)")].map((el) => el.textContent.trim());
+        const controls = [...root.querySelectorAll("button, a, input, select, summary")].filter((el) => {
+          const box = el.getBoundingClientRect();
+          return !el.closest(".graphics-pick, .graphics-switch") && box.width > 0 && el.contains(root.elementFromPoint((box.left + box.right) / 2, (box.top + box.bottom) / 2));
+        }).map((el) => el.getAttribute("aria-label") || el.textContent.trim() || el.tagName);
+        return [...names, ...controls];
+      };
+      const shown = Boolean(one?.getClientRects().length), box = one?.getBoundingClientRect(), withIt = seen();
+      root.append(away);
+      const without = seen();
+      away.remove();
+      seen();
+      return { shown, box: box && [box.left, box.top, box.right, box.bottom].map(Math.round), count: without.length, loupe: without.some((words) => /Put it back/.test(words)), gone: without.filter((words) => !withIt.includes(words)), more: withIt.filter((words) => !without.includes(words)) };
+    })()`);
+    await room(1280, 720);
+    await open("lens=machines&quality=high&select=machine:proteasome");
+    await evaluate(`${V}.current.holdLoupe("machine:proteasome@organelle:nucleus")`);
+    const sights = [];
+    for (const query of [null, "lens=cell&quality=high&select=cap.membrane"]) {
+      if (query) await open(query);
+      await levelled();
+      await sleep(500);
+      sights.push(await inSight());
+      await shot(`quality-720-${query ? "cell" : "loupe"}`);
+    }
+    check("at 1280 by 720 with a panel open, the loupe held and in the Cell view: every name and control in sight without the switch is in sight with it", sights[0].loupe && sights.every((sight) => sight.shown && sight.count > 10 && !sight.gone.length && !sight.more.length), JSON.stringify(sights));
+    // In a window as small as this scenario's own the Cell view's names reach up to the bar: there it stands beside the look's switch.
+    await room(1040, 640);
+    await open("lens=cell&quality=high");
+    await levelled();
+    const small = await inSight(), beside = await evaluate(`Boolean(${V}.shadowRoot.querySelector(".look-row .graphics-toggle")?.getClientRects().length)`);
+    await pressLevel("Standard");
+    q = await levelled();
+    await shot("quality-640-cell");
+    check("at 1040 by 640 in the Cell view it stands beside the look's switch, no name or control gives way to it, and it is pressed there", beside && small.shown && small.count > 10 && !small.gone.length && !small.more.length && q.level === "standard" && q.folded, JSON.stringify([beside, small, q.level]));
+    // Its other form: four words side by side, in a wide window with no panel; and the folded one by the keyboard, with its name.
+    await open("lens=machines&quality=high");
+    const forms = [];
+    for (const [width, height, chosen] of [[1280, 720, null], [1600, 900, null], [1600, 900, "machine:proteasome"], [1600, 900, null]]) {
+      await room(width, height);
+      await evaluate(`${V}.select(${JSON.stringify(chosen)}, { fly: false })`);
+      await sleep(400);
+      forms.push((await levelled()).folded ? "folded" : "side by side");
+    }
+    await pressLevel("Standard");
+    q = await levelled();
+    check("a wide window with no panel shows its four words side by side; a smaller one, and one with a panel, fold them", forms.join(", ") === "folded, side by side, folded, side by side" && !q.folded && q.level === "standard", JSON.stringify([forms, q.level]));
+    await room(1280, 720);
+    await sleep(400);
+    const key = async (name, code) => {
+      for (const type of ["keyDown", "keyUp"]) await page("Input.dispatchKeyEvent", { type, key: name, code: name, windowsVirtualKeyCode: code, ...(name === "Enter" && type === "keyDown" ? { text: "\r" } : {}) });
+      await sleep(200);
+    };
+    const folded = () => evaluate(`(() => { const root = ${V}.shadowRoot, b = root.querySelector(".graphics-toggle"); return { held: root.activeElement === b, at: root.activeElement?.textContent ?? null, open: b.getAttribute("aria-expanded"), list: Boolean(root.querySelector("#" + b.getAttribute("aria-controls")).getClientRects().length), name: b.getAttribute("aria-label") }; })()`);
+    await evaluate(`${V}.shadowRoot.querySelector(".graphics-toggle").focus()`);
+    const steps = [];
+    for (const [name, code] of [["Enter", 13], ["Escape", 27], ["Enter", 13], ["Tab", 9], ["Tab", 9], ["Tab", 9], ["Enter", 13]]) {
+      await key(name, code);
+      steps.push(await folded());
+    }
+    q = await levelled();
+    check("folded, it is worked by the keyboard: Enter opens its list, Escape closes it and gives the focus back, and a level is reached by Tab and chosen by Enter", steps[0].open === "true" && steps[0].list && steps[1].open === "false" && !steps[1].list && steps[1].held && steps[5].at === "High" && steps[6].open === "false" && steps[6].held && q.level === "high" && /^Graphics: High\. /.test(steps[6].name), JSON.stringify([steps, q.level]));
+    await room(WIDTH, HEIGHT);
+
+    // The address's word wins, and "auto" there looks at the machine as a visitor's page would.
+    await open("lens=machines&quality=auto");
+    q = await levelled();
+    if (exact) check("quality=auto where no graphics card draws: Standard, and the page says why", q.level === "standard" && q.out === "software" && /without a graphics card/.test(q.says || ""), JSON.stringify(q));
+    else {
+      check("quality=auto on a graphics card: High (or Film, where the card's own timer showed room)", ["high", "film"].includes(q.level) && q.out === null, JSON.stringify(q));
+      note(`the card's own timer: ${await evaluate(`Boolean(${S}.renderer.getContext().getExtension("EXT_disjoint_timer_query_webgl2"))`)}`);
+      const from = q.reached;
+      down = await slowFrames(60, 60, 50);
+      q = await levelled();
+      check("slow frames: one level down, for good, and the page says so", down === 1 && q.reached === (from === "film" ? "high" : "standard") && /could not keep the picture moving smoothly/.test(q.says || ""), JSON.stringify([from, down, q]));
+      await slowFrames(5, 400, 1);
+      q = await levelled();
+      check("fast frames bring nothing back", q.reached === (from === "film" ? "high" : "standard"), q.reached);
+    }
+
+    // A visitor's own browser: it is not driven, so that a choice is kept over a visit.
+    await page("Page.enable"); // without it the line below is taken and never run
+    const { identifier } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false })` });
+    await open("lens=machines&quality=standard");
+    await pressLevel("High");
+    q = await levelled();
+    check("a level pressed takes the address's word out", q.level === "high" && q.address === null, JSON.stringify([q.level, q.address]));
+    await open("lens=machines");
+    q = await levelled();
+    check("the choice is kept for the next visit", !q.driven && q.choice === "high" && q.level === "high", JSON.stringify(q));
+    await open("lens=proteins");
+    check("a view without levels has no switch and is drawn at Standard", await evaluate(`${S}.level === "standard" && ![".graphics-switch", ".graphics-toggle"].some((one) => ${V}.shadowRoot.querySelector(one)?.getClientRects().length) && !${S}.sun.castShadow`));
+    await evaluate(`localStorage.removeItem("cells-quality")`);
+    await page("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   }
 
   if (scenario === "pictures") {

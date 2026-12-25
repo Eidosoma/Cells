@@ -107,6 +107,8 @@ const SUITE = [
   { name: "machine-reduced", tool: "check_machine.mjs", args: [pictures], env: { CASE: "reduced", NAME: "machine-reduced" }, minutes: 5 },
   { name: "machine-scale", tool: "check_machine.mjs", args: [pictures], env: { CASE: "scale", NAME: "machine-scale" }, minutes: 10 },
   { name: "input-cell", tool: "check_input.mjs", env: { CHECK_ONLY: "cell" }, minutes: 5 },
+  // A cell filled with its own proteins by kind: the key and the names (src/ui/protein_key.js), at four sizes of window and by touch.
+  { name: "cell-proteins", tool: "check_input.mjs", env: { CHECK_ONLY: "proteins" }, minutes: 8 },
   { name: "cell-ecoli", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "ecoli" }, minutes: 5 },
   { name: "cell-thalecress", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "thalecress" }, minutes: 5 },
   { name: "cell-mouse", tool: "check_input.mjs", env: { CHECK_ONLY: "cell", CHECK_SPECIES: "mouse" }, minutes: 5 },
@@ -152,6 +154,7 @@ const SUITE = [
   { name: "input-experiments", tool: "check_input.mjs", env: { CHECK_ONLY: "experiments" }, minutes: 2 },
   { name: "input-engine", tool: "check_input.mjs", env: { CHECK_ONLY: "engine" }, minutes: 2 },
   { name: "look-switch", tool: "check_look.mjs", args: ["switch"], minutes: 2 },
+  { name: "look-quality", tool: "check_look.mjs", args: ["quality"], minutes: 4 },
   { name: "look-views", tool: "check_look.mjs", args: ["views"], minutes: 2 },
   // `minutes` only orders the scenarios, the longest first; every scenario has the same limit (--limit, 40 minutes).
   // In software the three walks took 4.7 and 6.2 minutes beside other work (17 November 2026); on the card, 71 s.

@@ -11,6 +11,27 @@ h2, h3, h4, p, ul, dl, dd { margin: 0; }
 ul { padding: 0; list-style: none; }
 
 .stage { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--bg-glow), var(--bg) 78%); }
+/* A darker ground behind the picture, above the Standard quality level (core/quality.js, GROUNDS; the colours in page.css): the
+   words that stand on it without a card of their own take the full ink, so that they read as they did. */
+.frame[data-ground="mist"] { --ground: var(--ground-mist); --ground-glow: var(--ground-mist-glow); }
+.frame[data-ground="slate"] { --ground: var(--ground-slate); --ground-glow: var(--ground-slate-glow); }
+.frame[data-ground="dusk"] { --ground: var(--ground-dusk); --ground-glow: var(--ground-dusk-glow); }
+.frame[data-ground] .stage { background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--ground-glow), var(--ground) 78%); }
+.frame[data-ground="liquid"] { --ground: var(--ground-liquid); --ground-glow: var(--ground-liquid-glow); }
+.frame[data-ground="liquid"] .stage { background: linear-gradient(to bottom, var(--ground-glow), var(--ground)); }
+/* The Cell view's deep ground gives way to the liquid's paler one as the camera leaves the cell (--ground-depth, viewer.js): the thin outlines of an organ and a body are read on that. */
+.frame[data-ground="deep"] .stage {
+  --deep-part: var(--ground-depth, 100%);
+  background: radial-gradient(ellipse 85% 80% at 50% 38%, color-mix(in srgb, var(--ground-deep-glow) var(--deep-part), var(--ground-liquid-glow)), color-mix(in srgb, var(--ground-deep-mid) var(--deep-part), var(--ground-liquid-glow)) 48%, color-mix(in srgb, var(--ground-deep) var(--deep-part), var(--ground-liquid)) 100%);
+}
+.frame[data-ground] :is(.labels, .hint, .caveat, .scalebar) { --muted: var(--fg); }
+/* The bar's words of its own may come to lie over a plank or a shadow on it: they stand on a plate, as a name in the picture does. */
+.frame[data-ground] .bar :is(.species-label, .stamp:not(:empty)) { color: var(--fg); background: color-mix(in srgb, var(--bg) 66%, transparent); padding: 1px 7px; border-radius: 5px; }
+/* On the deep ground no one ink reads everywhere: every word that stands on it without a card has a plate, as a part's name has.
+   The plate reaches out as a shadow, so that no word moves or is measured anew when the ground comes or goes. */
+.frame[data-ground="deep"] :is(.brand, .label-note, .label-layer, .hint, .species-state:not([aria-pressed="true"])) { --plate: color-mix(in srgb, var(--bg) 74%, transparent); color: var(--fg); background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 3px; }
+.frame[data-ground="deep"] .species-state:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--muted); border-radius: 999px; }
+.frame[data-ground="deep"] .look-note { color: var(--fg); }
 canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 
@@ -50,6 +71,7 @@ canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .label-district { font-size: calc(11 * var(--label-px)); color: var(--fg); padding: var(--label-px) calc(7 * var(--label-px)); border-radius: 5px; background: color-mix(in srgb, var(--bg) 58%, transparent); }
 .label-scale { font-family: var(--font-display); font-size: calc(13 * var(--label-px)); font-weight: 600; color: var(--fg); padding: calc(3 * var(--label-px)) calc(9 * var(--label-px)); border-radius: 999px; border: 1px dashed var(--ghost); background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .label-note { font-size: calc(11 * var(--label-px)); color: var(--muted); font-style: italic; pointer-events: none; }
+@media (max-width: 759px) { .label-note { max-width: min(300px, calc(100% - 16px)); white-space: normal; text-wrap: pretty; text-align: center; } }
 
 /* ---------------------------------------------------------------- top bar */
 .bar { position: absolute; inset: 0 0 auto 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
@@ -215,15 +237,44 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); font-size: 12px; color: var(--muted); pointer-events: none; transition: opacity .4s; white-space: nowrap; }
 .hint.is-off { opacity: 0; }
 .rail { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); display: grid; gap: 2px; padding: 6px; }
-.rail button { display: grid; grid-template-columns: 12px auto; align-items: center; gap: 9px; padding: 6px 10px 6px 8px; border-radius: 8px; text-align: left; font-weight: 500; color: var(--muted); }
-.rail button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid currentColor; justify-self: center; }
-.rail button:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
-.rail button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
-.rail button[aria-pressed="true"]::before { background: currentColor; }
+.rail button, .graphics-list button { display: grid; grid-template-columns: 12px auto; align-items: center; gap: 9px; padding: 6px 10px 6px 8px; border-radius: 8px; text-align: left; font-weight: 500; color: var(--muted); }
+.rail button::before, .graphics-list button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 2px solid currentColor; justify-self: center; }
+.rail button:hover, .graphics-list button:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+.rail button[aria-pressed="true"], .graphics-list button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.rail button[aria-pressed="true"]::before, .graphics-list button[aria-pressed="true"]::before { background: currentColor; }
 .rail .rail-title { font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 2px; }
 .has-panel .rail { display: none; }
-/* A view whose rail marks what is chosen (the Machines view's scale) folds it, while a panel is open on a wide window, behind the page's own button, beside the panel. */
-@media (min-width: 761px) { .frame.rail-beside-panel.has-panel .rail-toggle { display: flex; position: absolute; top: 68px; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; } .frame.rail-beside-panel.has-panel .rail-toggle .chevron { transform: rotate(45deg); margin-top: -4px; } .frame.rail-beside-panel.has-panel .rail-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; } .frame.rail-beside-panel.has-panel.rail-open .rail { display: grid; top: 118px; transform: none; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); z-index: 2; } }
+/* On a wide window the page's folded choices stand under the bar at the right, clear of the picture's names, or beside the panel where one
+   is open, at the right of the row the Scale's, then the Graphics' (viewer.js, graphicsPlace); where the two do not fit between the
+   cards on the left and the panel, the second stands under the first. A view whose rail marks what is chosen (the Machines
+   view's scale) folds it, while a panel is open, behind the page's own button. */
+.picks { display: contents; }
+.graphics-pick { position: relative; pointer-events: auto; }
+@media (min-width: 761px) {
+  .picks { display: flex; flex-flow: row-reverse wrap; gap: 8px; position: absolute; z-index: 2; top: max(68px, calc(var(--bar-height, 0px) + 6px)); right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
+  .has-panel .picks { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); max-width: calc(100% - 392px - 292px); }
+  .frame.rail-beside-panel.has-panel .rail-toggle, .graphics-toggle { display: flex; flex: none; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; white-space: nowrap; pointer-events: auto; }
+  .frame.rail-beside-panel.has-panel .rail-toggle .chevron, .graphics-toggle .chevron { transform: rotate(45deg); margin-top: -4px; }
+  .frame.rail-beside-panel.has-panel .rail-toggle.is-open .chevron, .graphics-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; }
+  .frame.rail-beside-panel.has-panel.rail-open .rail { display: grid; top: 118px; transform: none; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); z-index: 2; }
+}
+/* What the page has to say of the level (a picture that moves slowly) is read in the list and as the button's title; a dot marks that there is something. */
+.graphics-toggle.is-noted .graphics-now::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 7px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+/* In a window with less room than a laptop's the button is lower, says the choice alone and bears the dot on its corner. In the Cell view, with
+   no panel, it may stand beside the look's switch (graphicsPlace), its list opening upward; in the narrowest, beside a panel, there is no room for it. */
+.look-row { position: relative; }
+.look-row .graphics-pick { position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); } /* the scale bar's box keeps its width */
+@media (min-width: 761px) and (max-width: 1239px) {
+  .graphics-toggle { position: relative; min-height: 32px; padding: 0 9px; gap: 7px; }
+  .graphics-more { display: none; }
+  .graphics-toggle.is-noted .graphics-now::after { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; }
+  .frame:not(.has-panel) .picks { top: max(64px, calc(var(--bar-height, 0px) + 2px)); }
+}
+@media (min-width: 761px) and (max-width: 1099px) { .has-panel .graphics-pick { display: none; } }
+.graphics-list { position: absolute; top: calc(100% + 6px); right: 0; width: max-content; min-width: 100%; max-width: 230px; display: grid; gap: 2px; padding: 6px; }
+.look-row .graphics-list { top: auto; bottom: calc(100% + 6px); }
+.graphics-list[hidden] { display: none; }
+.graphics-list .graphics-note { padding: 6px 8px 3px; margin-top: 2px; border-top: 1px solid var(--line); text-align: left; }
 /* On a phone the rail folds behind one button that names the level shown (viewer.js); a wide window has no need of it. */
 .rail-toggle, .view-toggle, .view-notice { display: none; }
 
@@ -256,7 +307,12 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .look-box { display: grid; justify-items: end; gap: 4px; margin-bottom: 6px; }
 .look-switch { padding: 3px 3px 3px 10px; pointer-events: auto; }
 .look-switch .seg-row { grid-template-columns: auto 124px; }
-.look-note { max-width: 250px; font-size: 11.5px; line-height: 1.4; text-align: right; color: var(--muted); background: color-mix(in srgb, var(--bg) 78%, transparent); padding: 1px 6px; border-radius: 5px; }
+.graphics-switch { display: grid; gap: 3px; width: min(312px, calc(100vw - 32px)); padding: 3px 3px 3px 10px; pointer-events: auto; }
+.graphics-switch .seg-row { grid-template-columns: auto minmax(0, 1fr); }
+.graphics-switch .seg { grid-template-columns: auto auto auto auto; }
+.graphics-switch .seg button { padding: 4px 5px; font-size: 12px; white-space: nowrap; }
+.graphics-note { padding: 0 7px 3px 0; font-size: 12px; line-height: 1.4; text-align: right; color: var(--muted); }
+.look-note { max-width: 250px; font-size: 12px; line-height: 1.4; text-align: right; color: var(--muted); background: color-mix(in srgb, var(--bg) 78%, transparent); padding: 1px 6px; border-radius: 5px; }
 .fallback { position: absolute; inset: 64px 0 0 0; padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); color: var(--muted); }
 /* The note lies over the whole picture, the panel's place included, and stands after the panel: it lets a press through, so
    that a part's panel and About's can be pressed where no 3D is drawn. Nothing in the note is pressed. */
@@ -745,6 +801,8 @@ cells-trace { display: grid; gap: 4px; }
   .has-panel .scalebar { right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--sheet, 56%) + 8px); }
   .has-panel .scalebar-line, .has-panel .scalebar-text, .has-panel .look-note { display: none; }
   .has-panel .look-box { margin-bottom: 0; }
+  /* A phone's page stays at Standard by itself, and its foot has no room for another switch: a level is asked for in the address. */
+  .graphics-switch, .graphics-pick { display: none; }
   .run-card { width: min(232px, calc(100% - 32px)); max-height: 40%; padding: 8px 10px; gap: 6px; }
   .run-card .run-plain, .run-card .run-class-note, .run-card details, .run-card .eyebrow { display: none; }
   .run-row { padding: 4px 7px; align-content: center; }

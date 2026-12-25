@@ -38,7 +38,14 @@ CELL_KINDS = {
 # `shelf`: organelles the Cell view does not draw and does not read, which stand on the Machines view's shelf alone (schema/MACHINE_CATALOGUE.md, "Organelles").
 PARTS = {"membranes", "wall", "nucleus", "organelles", "chromosome_kbp", "ribosomes", "appendages", "wall_nm", "organelle_sizes", "envelope", "proteins", "ribosome", "shelf"}
 ENVELOPE_KEYS = {"membrane_nm", "wall_nm", "outer_nm", "between_nm", "wall_to_outer_nm", "sources", "read"}  # the envelope's widths (schema/SPECIES_SHAPES.md)
-PROTEIN_KEYS = {"count", "membrane", "sources", "membrane_from"}  # how many protein molecules the cell holds
+PROTEIN_KEYS = {"count", "membrane", "sources", "membrane_from", "kinds"}  # how many protein molecules the cell holds
+# Those molecules by kind, for a cell drawn to scale that is filled with them (schema/SPECIES_SHAPES.md, "The cell's proteins by kind").
+KINDS_KEYS = {"jobs", "columns", "rows", "of", "no_estimate", "ribosomal", "sources"}
+KIND_COLUMNS = ["name", "copies", "length", "job", "side"]
+KIND_SIDES = ("outside", "in", "inside", "not known")
+RIBOSOMAL_KEYS = {"kinds", "estimated", "copies", "median", "counted", "counted_in", "sources"}
+JOBS_COLOURED = 5  # the job "other" beside them, drawn pale
+KINDS_WITHIN = 0.01  # how far the rows' sum may stand from the count: a table's copies are rounded, the count is not
 # A ribosome's measured size and shape, the viewer's own measure of a PDB entry (tools/measure_particle.py; schema/SPECIES_SHAPES.md)
 RIBOSOME_KEYS = {"large", "small", "across_nm", "farthest_nm", "between_nm", "of", "entry", "beside", "measured", "sources", "note"}
 # An appendage: a thread or a hair that stands out from the cell (schema/SPECIES.md, "Appendages are a general part").
@@ -113,6 +120,67 @@ def ribosome_problems(block, sources):
         problems.append(f"{at}.measured says that the measure is the viewer's own, never a value of the database")
     cited = block.get("sources")
     if not (isinstance(cited, list) and cited and all(key in sources for key in cited)):
+        problems.append(f"{at}.sources names keys of the species' sources")
+    return problems
+
+
+def kinds_problems(block, proteins, parts, sources):
+    """What is wrong with a species' `cell.parts.proteins.kinds` (schema/SPECIES_SHAPES.md): its jobs, each row (a name, copies, a
+    length, a job and a side), what the rows leave out, that kinds and copies add up to what the file states, and its sources."""
+    at = "cell.parts.proteins.kinds"
+    if not isinstance(block, dict) or set(block) - KINDS_KEYS or not {"jobs", "columns", "rows", "of", "no_estimate", "sources"} <= set(block):
+        return [f"{at} takes {', '.join(sorted(KINDS_KEYS))}, and only ribosomal may be left out"]
+    problems = []
+    text = lambda value: isinstance(value, str) and bool(value.strip())  # noqa: E731
+    whole = lambda value, least: isinstance(value, int) and not isinstance(value, bool) and value >= least  # noqa: E731
+    cites = lambda item: isinstance(item.get("sources"), list) and item["sources"] and all(key in sources for key in item["sources"])  # noqa: E731
+    jobs = block["jobs"]
+    if not (isinstance(jobs, list) and jobs and all(isinstance(job, dict) and set(job) == {"id", "label"} and text(job["id"]) and text(job["label"]) for job in jobs)):
+        return [f"{at}.jobs is a list of jobs, each {{id, label}}"]
+    ids = [job["id"] for job in jobs]
+    if len(set(ids)) != len(ids) or len([key for key in ids if key != "other"]) > JOBS_COLOURED:
+        problems.append(f"{at}.jobs is up to {JOBS_COLOURED} jobs of different ids, and one called other")
+    if block["columns"] != KIND_COLUMNS:
+        problems.append(f"{at}.columns is {', '.join(KIND_COLUMNS)}")
+    rows = block["rows"]
+    if not (isinstance(rows, list) and rows):
+        return [*problems, f"{at}.rows is a list of kinds"]
+    for index, row in enumerate(rows):
+        if not (isinstance(row, list) and len(row) == len(KIND_COLUMNS)):
+            problems.append(f"{at}.rows[{index}] is a name, copies, a length, a job and a side")
+            continue
+        name, copies, length, job, side = row
+        if not text(name):
+            problems.append(f"{at}.rows[{index}] has no name")
+        if not positive(copies):
+            problems.append(f"{at}.rows[{index}] ({name}): its copies are a number above zero; a kind with no estimate is counted in no_estimate")
+        if not whole(length, 1):
+            problems.append(f"{at}.rows[{index}] ({name}): its length is a whole number of residues above zero")
+        if job not in ids:
+            problems.append(f"{at}.rows[{index}] ({name}): {job!r} is not one of its jobs")
+        if side not in KIND_SIDES:
+            problems.append(f"{at}.rows[{index}] ({name}): its side is one of {', '.join(KIND_SIDES)}")
+    if problems:
+        return problems
+    unused = [key for key in ids if not any(row[3] == key for row in rows)]
+    if unused:
+        problems.append(f"{at}.jobs names {', '.join(unused)}, which no row has")
+    ribosomal = block.get("ribosomal", {"estimated": 0, "copies": 0})
+    if "ribosomal" in block:
+        counted = ribosomal.get("counted") if isinstance(ribosomal, dict) else None
+        if not (isinstance(ribosomal, dict) and set(ribosomal) == RIBOSOMAL_KEYS and whole(ribosomal["kinds"], 1) and whole(ribosomal["estimated"], 1) and ribosomal["estimated"] <= ribosomal["kinds"]
+                and positive(ribosomal["copies"]) and positive(ribosomal["median"]) and isinstance(counted, list) and counted and all(whole(item, 1) for item in counted) and text(ribosomal["counted_in"]) and cites(ribosomal)):
+            return [*problems, f"{at}.ribosomal takes all of {', '.join(sorted(RIBOSOMAL_KEYS))}: how many kinds, how many of them estimated, their copies together and the median, and the ribosomes counted, in what"]
+        if "ribosomes" not in parts:
+            problems.append(f"{at}.ribosomal is for a cell whose ribosomes are counted (cell.parts.ribosomes), which hold them")
+    if not (whole(block["of"], 1) and whole(block["no_estimate"], 0) and len(rows) + ribosomal["estimated"] + block["no_estimate"] == block["of"]):
+        problems.append(f"{at}: its rows ({len(rows)}), the ribosome's estimated kinds ({ribosomal['estimated']}) and those with no estimate ({block['no_estimate']}) are not the {block['of']} it is of")
+    total, held = sum(row[1] for row in rows) + ribosomal["copies"], sum(row[1] for row in rows if row[4] in ("in", "outside"))
+    if positive(proteins.get("count")) and abs(total - proteins["count"]) > KINDS_WITHIN * proteins["count"]:
+        problems.append(f"{at}: its copies come to {round(total)}, and the cell's count is {proteins['count']}")
+    if abs(held - proteins.get("membrane", 0)) > KINDS_WITHIN * max(held, proteins.get("membrane", 0)):
+        problems.append(f"{at}: its copies in or on the membrane come to {round(held)}, and the cell's are {proteins.get('membrane', 0)}")
+    if not cites(block):
         problems.append(f"{at}.sources names keys of the species' sources")
     return problems
 
@@ -532,6 +600,8 @@ class Reader:
             cited = proteins.get("sources")
             if not (isinstance(cited, list) and cited and all(key in sources for key in cited)):
                 problems.append("cell.parts.proteins.sources names keys of the species' sources")
+            if "kinds" in proteins:
+                problems.extend(kinds_problems(proteins["kinds"], proteins, parts, sources))
         ribosome = parts.get("ribosome")
         if ribosome is not None:
             problems.extend(ribosome_problems(ribosome, sources))

@@ -12,6 +12,8 @@
   --bio-signal: #e062a6; --bio-ion: #37b58c; --bio-wound: #e2574c; --bio-cell: #48b9a9; --bio-chloroplast: #7fae35; --bio-golgi: #f2a7b8;
   /* The protein atlas: a generic law, with no protein assigned, is drawn in this grey. */
   --atlas-generic: #8794a2;
+  /* The jobs of a cell's own proteins, drawn to scale by kind (src/lenses/parts/proteins.js): five in the file's order, and the pale rest. */
+  --job-1: #d27f9c; --job-2: #d76924; --job-3: #94c17b; --job-4: #83543d; --job-5: #f8d657; --job-other: #f8f4ea;
   /* The species' own proteins (docs/ATLAS_LOOK.md, decided 16 November 2026): the side of each protein's own membrane,
      and the two ramps "Colour" also offers (how the side is known; essentiality). Checked by tests/palette.test.mjs as
      tokens and by tools/check_shelves.mjs "colours" as drawn: lightness keeps them apart under every kind of
@@ -22,6 +24,9 @@
   /* A magnitude (a replay's voltage): one hue from little to much. Light to dark here, and dark
      to light on a dark page, so "more" always stands out. Both ends stay clear of the page. */
   --seq-0: #6da7ec; --seq-1: #3987e5; --seq-2: #256abf; --seq-3: #184f95; --seq-4: #0d366b;
+  /* The grounds of the quality levels above Standard (src/core/quality.js, GROUNDS): each its edge and its middle. */
+  --ground-mist: #d3dce4; --ground-mist-glow: #eaeff4; --ground-slate: #b3c0cb; --ground-slate-glow: #d2dbe3; --ground-dusk: #8d9dab; --ground-dusk-glow: #b3c0cb; --ground-liquid: #d3e1e6; --ground-liquid-glow: #f2f8f9;
+  --ground-deep: #3f6673; --ground-deep-mid: #6e98a3; --ground-deep-glow: #9fc3c8;
   --is-dark: 0;
   --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -38,10 +43,14 @@
     --bio-mito: #ea7d3f; --bio-protein: #4a90ea; --bio-pump: #7482ee; --bio-fuel: #eeb02a; --bio-water: #58b4ee;
     --bio-signal: #e268ac; --bio-ion: #35ad86; --bio-wound: #e25c52; --bio-cell: #3aa797; --bio-chloroplast: #8dbb45; --bio-golgi: #f4afbf;
     --atlas-generic: #7d8c9c;
+    --job-1: #d27f9c; --job-2: #d76924; --job-3: #94c17b; --job-4: #83543d; --job-5: #f8d657; --job-other: #f8f4ea;
   --own-outside: #efb9e4; --own-in: #7c6cf2; --own-inside: #ef6c1a;
   --own-basis-1: #e5cff6; --own-basis-2: #c79ae5; --own-basis-3: #a469c5;
   --own-mark-1: #f8d0a9; --own-mark-2: #ea9c64; --own-mark-3: #bd6c3a;
     --seq-0: #1c5cab; --seq-1: #2a78d6; --seq-2: #5598e7; --seq-3: #86b6ef; --seq-4: #b7d3f6;
+    --ground-mist: #08111a; --ground-mist-glow: #11222f; --ground-slate: #060c12; --ground-slate-glow: #0d1a25; --ground-dusk: #030608; --ground-dusk-glow: #08111a; --ground-liquid: #08131a; --ground-liquid-glow: #143039;
+  --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039;
+    --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039;
     --is-dark: 1;
     color-scheme: dark;
   }
@@ -56,10 +65,13 @@
   --bio-mito: #ea7d3f; --bio-protein: #4a90ea; --bio-pump: #7482ee; --bio-fuel: #eeb02a; --bio-water: #58b4ee;
   --bio-signal: #e268ac; --bio-ion: #35ad86; --bio-wound: #e25c52; --bio-cell: #3aa797; --bio-chloroplast: #8dbb45; --bio-golgi: #f4afbf;
   --atlas-generic: #7d8c9c;
+  --job-1: #d27f9c; --job-2: #d76924; --job-3: #94c17b; --job-4: #83543d; --job-5: #f8d657; --job-other: #f8f4ea;
   --own-outside: #efb9e4; --own-in: #7c6cf2; --own-inside: #ef6c1a;
   --own-basis-1: #e5cff6; --own-basis-2: #c79ae5; --own-basis-3: #a469c5;
   --own-mark-1: #f8d0a9; --own-mark-2: #ea9c64; --own-mark-3: #bd6c3a;
   --seq-0: #1c5cab; --seq-1: #2a78d6; --seq-2: #5598e7; --seq-3: #86b6ef; --seq-4: #b7d3f6;
+  --ground-mist: #08111a; --ground-mist-glow: #11222f; --ground-slate: #060c12; --ground-slate-glow: #0d1a25; --ground-dusk: #030608; --ground-dusk-glow: #08111a; --ground-liquid: #08131a; --ground-liquid-glow: #143039;
+  --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039;
   --is-dark: 1;
   color-scheme: dark;
 }

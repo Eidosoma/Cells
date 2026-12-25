@@ -462,3 +462,201 @@ refusal. Its repository's own description was read instead.
 6. **May anything move at rest?** The drifting crowd and the shimmer are decoration. They
    stop for reduced motion and while flux shows. Or should the resting cell be still?
 7. **Should water, signals and fuel flow too,** or ions only at first?
+
+## 13. Quality levels
+
+Added on 23 December 2026; the look of the shelves above Standard, and what "slow" rests on, were gone over on 24 December, with pictures
+looked at and frames timed ("What a frame takes", below).
+
+- **Standard** is the picture the page has always drawn, to the last number. A view that lists no levels has it alone.
+- **A level above it changes surfaces, light and shadow, never what is said**: what stands where, how large it is, how
+  many there are, how clear a clear part is and what a colour stands for are the same at every level. At Film the cell's
+  inside is a clear gel: what lies deeper is seen through more of it.
+- The levels are the Rich look's. With the look at Plain a view is drawn at Standard.
+- **The switch has two forms** (`graphicsPlace`, `src/ui/viewer.js`). In a window of 1600 by 900 or more with no panel open, its four words
+  stand side by side over the scale bar. In a smaller window, or beside a panel, it is one button under the bar in the Scale's own style
+  ("Graphics, Auto · High"), beside the Scale's where that one is folded too: four words at the picture's foot stood over names there, and a name that
+  must keep clear of a card is let go. Under 1240 pixels of width it says the choice alone, and from 960 to there it stands beside the look's
+  switch in the Cell view with no panel. Its list holds the four words and the page's note on the level; a dot on the button marks a note
+  that says more than the level's name. Neither is shown on a phone, nor beside a panel in a window under 1100 pixels.
+- `src/core/quality.js` holds what every view shares (the picture's pixels, the shadow map's size, contact shade's
+  samples), the rules by which a level is found, and every threshold in one table, `RULES`; each view's own part
+  stands in a table beside it (`src/lenses/machines_levels.js`, `cell_levels.js`).
+
+### How the level is found
+
+- The first picture is Standard, whatever the machine or the choice, and waits for nothing.
+- Once the page is idle, it looks at the machine. It stays at Standard by itself where the browser draws without a
+  graphics card, lacks what a level needs, asks to save data or is a phone's, and where a program drives the browser.
+  Everything else goes to **High**.
+- **Film** draws the most that three.js 0.170 gives without a pass of our own: more pixels, a sun made of eight lamps with a
+  shadow map each, 24 samples of contact shade, the smoothest shapes. The page goes there by itself once at most, and only where the
+  graphics card's own timer shows room to spare: the time between frames cannot show it. Where the browser has no such
+  timer the page stays at High, and Film is chosen by hand.
+- Where frames are slow while the picture moves **and the graphics card is what they wait for**, the page goes down a level at
+  once, for good, and this browser remembers it for 30 days. Below High, the look's own steps (section 8) go on as before.
+- **What "slow" rests on.** Two things, over the same window of frames: the time between frames, and the card's own time for
+  a frame, read from its timer. The time between frames alone cannot tell a card that is full from a processor that is busy with something else:
+  until 24 December 2026 it was all there was, and the note stood on a card that was idle most of the time. Now the card's own time must be over
+  a 60 Hz screen's 16.7 ms, and at least half of the time between frames: a card asked for little runs slowly to save
+  power, and its frame then takes longer than it need. Where the browser has no such timer, or it answers nothing over three windows, the time
+  between frames decides alone, and there a busy processor can still bring the note up.
+- A level chosen by hand holds whatever the frames take, with a note where they are slow, also on a browser without a
+  graphics card; it is kept for the next visit where the browser keeps anything.
+- A better picture comes while the camera is still: the old picture is laid over the new one and fades in 0.3 s. A touch ends the fade; a
+  flight the page itself flies goes on under it. With less motion asked for, the
+  new one simply stands. What a level adds goes and comes by the same fade where a colour's meaning takes it off (`fadeOver`, `src/core/stage.js`).
+- **What the next picture needs is made before the change**, a little of it in each frame, while the one that stands moves and answers
+  (`changeWhenMade` and `make`, `src/core/stage.js`; the pieces, `src/core/making.js`; the Cell view's own, `making` in `cell_levels.js`): its
+  shapes, its surfaces, the light's pictures, and above all its shaders, a few at a time, each asked after only when the card says that it is done.
+  Until 24 December 2026 all of it was made in the change itself, and the page stood still for up to 2 s. If the cell, the Sizes, the colours or the level
+  change meanwhile the list is begun anew, and what is made already is not made again; called off, it is let go. What was made for High and Film is kept
+  while the view stands above Standard.
+- **Three thresholds rest on measurements**, those of the card's own time; the others are arithmetic and judgement, and no ordinary
+  laptop has been measured. `RULES.measured` says so, and is to be changed with the numbers, their date and place.
+- **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing
+  surface is made and cannot be asked for without a pass of our own, so Film smooths edges by drawing more pixels.
+- **Checks stay at Standard.** Every tool that starts a browser starts it so that the browser says it is driven
+  (`navigator.webdriver`), and such a page is at Standard unless its address says otherwise, whoever holds the graphics card.
+  `tests/quality.test.mjs` holds each tool to that way of starting.
+
+### What a frame takes
+
+Measured on 24 December 2026, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
+frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 40 on 32), and the card
+ran at a tenth of its full clock, 210 of 2,040 MHz, for it was asked for little: these are times of a dozing card. In brackets, the
+time between frames in the same window.
+
+| Level, and the picture's pixels | Shelf | Small organelles | Bench | Cell |
+| --- | --- | --- | --- | --- |
+| Standard, window of 1600 × 913 | 1.9 (27) | 2.9 (26) | 2.1 (26) | 3.7 (47) |
+| High, the same window, 2400 × 1369 | 6.4 (61) | 9.4 (58) | 5.1 (59) | 8.3 (67) |
+| Film, the same window, 3200 × 1826 | 24 (94)¹ | 20 (87)¹ | 19 (90) | 15 (90) |
+| Standard, window of 2560 × 1440 | 2.4 (57)² | 1.2 (47)² | 1.2 (55)² | 5.2 (62)² |
+| High, the same window, 3840 × 2160 | 13 (108) | 18 (111) | 11 (111) | 17 (114) |
+| Film, the same window, 5120 × 2880 | 51 (200) | 44 (200)¹ | 37 (194) | 29 (181) |
+
+¹ The clock had begun to rise (255 to 375 MHz). ² Without contact shade, or on the shelf with half of it: at Standard the look's own rule
+(section 8) still goes by the time between frames alone, and this busy machine had brought it down while the card had next to nothing to do.
+
+With more pictures drawn in each frame, so that the clock rose to 840 to 1,275 MHz, Film took 4.9 to 5.8 ms on the shelves in the smaller window.
+
+What follows from it: the time between frames says nothing of the card here (at Standard the card is idle nine tenths of the time and frames are 26 ms
+apart), and a dozing card's own time says little alone. Hence the two conditions of "slow" above. By the old rule the note stood in every
+row at High and Film on this machine; by the new one in none.
+
+The Cell view's column is from before its look at High and Film, which came later the same day. That was timed with the card near its full
+clock (1,430 to 2,030 MHz), in a window of 1600 × 1000 while the view turned; the middle of the frames, in milliseconds, in both Sizes (Schematic, To scale):
+
+| The Cell view | Standard | High | Film |
+| --- | --- | --- | --- |
+| *E. coli*, before the look | 0.5, 0.6 | 1.0, 1.0 | 2.2, 1.9 |
+| *E. coli*, with it | 0.5, 0.6 | 1.5, 1.4 | 3.4, 3.2 |
+| Planarian, before the look | 0.4, 0.6 | 1.2, 1.2 | 2.5, 2.1 |
+| Planarian, with it | 0.5, 0.6 | 1.8, 1.9 | 3.7, 3.4 |
+
+A picture for which the shadows are drawn anew, when a part is chosen or the Sizes change, takes some 10 ms more, once.
+
+Syn3A drawn to scale, a slice of it filled with 2,106 proteins and 71 ribosomes, draws 5.1 to 5.4 million triangles at High and Film with their finer shape, where
+the plain one gave 1.1 to 1.4. The card near its full clock (1,440 to 2,040 MHz but in two runs, kept there by
+other work between the frames), a window of 1600 × 900, the middle of 80 frames, twice, in milliseconds:
+
+| To scale | High | Film | One redrawing of the shadows, more |
+| --- | --- | --- | --- |
+| Syn3A at its cell's stop, plain shape, then finer | 0.8, 1.2 | 1.5, 2.0 | 0.5 to 1.3, then 1.0 to 2.3 |
+| Syn3A in the close-up, plain shape, then finer | 1.3, 1.5 | 2.9, 3.1 | 0.2 to 0.8, then 0.9 to 1.3 |
+| *E. coli* at its cell's stop, for comparison | 1.5 to 2.1 | 2.9 | 0 to 0.5 |
+
+### The Machines shelves above Standard
+
+- **Planks and floor a tone darker**, slate by day and by night, so that the things on them and their shadows stand out. They are the
+  room and stand for nothing. A tray's colour is the legend's and stays; so does a card's.
+- **Light from one side.** What faces up and what faces the visitor takes as much light from the sun and the sky
+  together as at Standard (worked out, not chosen: `oneSided`), so a tray's colour outside a shadow stays the
+  legend's. All that is added falls from the left. A weak level light from behind brightens the far rims of round things; it
+  meets nothing that faces up or faces the visitor.
+- **Soft shadows**, at half strength at most, on the bench, the trays, the planks, the organelles and the machines. Cards,
+  the scale's line and the blue of a choice take none. A part seen through more than it is seen throws none, and a cut
+  part's shadow is cut with it. At Film the sun is a disc of eight lamps whose light adds up to the one sun's: a shadow is sharp
+  at the foot of a thing and wider the farther it falls.
+- **Contact shade that follows the camera.** At the bench's stop it reaches 5 nm, as at Standard; toward the shelf it
+  grows with the camera's distance, where 5 nm was a quarter of a pixel, and is darker there. A part opened by a corner (the nucleus) is
+  opened by that corner in the contact picture too: at Standard, which is not to change, most of its envelope is missing from
+  that picture and the strands within are shaded onto it.
+- **Richer surfaces for the organelles**, by what each part is: a membrane, what lies inside, small bodies, a thread, a
+  protein body, a droplet of fat (`SURFACES`), and the face of a cut, which is matt. A membrane is wet: a thin clear coat mirrors
+  a darker studio with smaller, brighter lamps (`makeWetStudio`). The gloss is the picture's: no source is read for it, and the legend's note
+  says that light, shadow and gloss stand for nothing.
+- **A surface that is not quite even**, on the organelles: which way each point faces wavers a little, by a few slow waves worked out in
+  code (`src/core/uneven.js`), finer at Film. No point moves, so no size, place or outline changes. It is the picture's own, and the legend's
+  note says so; a droplet of fat is left smooth.
+- **Smoother round shapes**: spheres, rods, rings and turned profiles made again from the same numbers with two to four times
+  the segments, as many as the level lets one mesh have (`src/core/finer.js`). A shape turned or stretched after it was
+  made is left as it is. An organelle joined of several parts cannot be made again so: its own points stay, and a new one is
+  put on each edge between two of them, lifted as the ways they face say the surface curves (`rounder`).
+- **Finer machine shapes**, where the page has them: a chosen machine drawn at Shape takes a copy of the same surfaces
+  on a finer grid once it has come (`schema/MACHINE_SHAPES.md`, "Drawn finer"). Only a release of the site can carry them,
+  and none does yet.
+- **The nucleus's pores stay dots.** Benches do hold a pore's size with its source, but the dots' places are drawn by
+  chance with nothing to keep them apart: as rings of that size, 37% of them would overlap another in the human's
+  nucleus on the shelf, 68% in the mouse's and 73% in the thale cress's. Rings need places of their own first.
+- **Three grounds** to choose from, each darker than the last, in both themes.
+
+### The Cell view above Standard
+
+Added on 24 December 2026 (`CELL_LEVELS` and `CellFinery`, `src/lenses/cell_levels.js`): the cell in another light, laid over the parts as they
+are built and taken off whole.
+
+**At High:**
+
+- **Light from one side**, the left, from above and a little behind the cell as its stop sees it, so that shadows fall toward the
+  eye; a weak light from behind and the right sets off the edges that leaves dark.
+- **Soft shadows inside the cell**, thrown by its solid parts onto its own parts. The key light is one large lamp, taken as seven small ones side by side: a
+  shadow is sharp at the foot of a thing and wider the farther it falls. The seven are one light to every surface, and what
+  differs between them, which of them a place can see, is read from one picture that holds the casters as each lamp sees them
+  (`src/core/key_shade.js`). It is drawn anew only when something that throws a shadow has changed: a part steps back while another is chosen, the
+  Sizes or the species change; never for a turn, a flight or a name pointed at. Nothing outside the cell throws or takes one, so the cell throws none on the ground or its
+  neighbours. Nor do the crowd that jostles, the drops and signals that move, scenery, or what is seen through.
+- **Wet surfaces**, by what each part is (`WEAR`), under the studio the shelves' organelles mirror. The gloss is the picture's: no source is read for it.
+  The inner face of the cell's own wall has none: the lamps mirrored in it showed as white streaks on the cell's far side.
+- **Smoother round shapes**, made as the shelves' are; a small one has fewer segments than a large one, as many as it needs to look round, and what stands in the close-up as many as it needs there.
+- **A cell filled with its own proteins** (Syn3A, drawn to scale) has finer shapes that their builder makes (`src/lenses/parts/proteins.js`): 980 triangles
+  for a protein's 180 and 2,880 for a ribosome's subunit's 720, with the same lumps, volume and reach, at the same places. Their colours say a job, so how bright
+  they are made follows the light the cell wears and how near one is (`LIFT`, `src/lenses/cell_dress.js`): as drawn (the middle of many proteins of each job), at Standard, High and Film,
+  at the cell's stop, as near as the camera comes within the cell and in the close-up at its edge, every two jobs stand as far apart as the palette asks, by any sight; one seen through the clear membrane takes its tint. A change of these lights asks for those numbers anew; `tools/check_look.mjs` "quality" reads the colours from the picture.
+- **A deeper ground** (`--ground-deep`, `page.css`), blue-green by day and nearly black by night. It gives way to the liquid's pale one as the
+  cell itself does, on the way out to its tissue, its organ and its body, whose thin outlines are read on that. Every word that stands on it without a card has a plate.
+
+**At Film, besides:**
+
+- **The cell's inside is a clear gel** (`src/lenses/cell_gel.js`), from its membrane up to the cut. What lies deeper is seen through more of
+  it, takes its tint and lies in less light. A part keeps four fifths of its own hue in it, so that a mitochondrion under the cut is still told by the
+  legend's colour. Before each picture the gel's near and far side are drawn as the camera sees them, and each surface reads from that how much gel lies before it.
+- **Light through what is thin**, and a membrane that shows a trace of the heads of its lipids, as large as those along its cut edge, and is less clear where it is seen aslant.
+- Where a browser cannot hold the gel's two sides (no floating-point pictures), the cell is drawn without the gel, in Film's light.
+
+**It is worn only while every colour in the picture says the kind of part and nothing else.** With "Colour: Status", while any flux shows, while a saved run plays on
+the strip and in a machine's closer view it is off, whole, and the level keeps its pixels, its contact shade and the liquid's pale ground.
+
+No crowd, fluid, concentration or optical property is modelled by any of it, and nothing in it moves. The page says beside the look's switch
+that the light, its shadows and the gel are scenery.
+
+### The feeling of being in a liquid
+
+A look, for the eye alone: no liquid, body or current is modelled, nothing in it moves by itself, and nothing in it has a
+direction. In the **Cell view** it is the gel and the grounds above. (The faint haze that view had for a day gave way to them.) On the **Machines shelves** it is
+one entry, `liquid`, in the view's table (`machines_levels.js`), off unless the address puts it on, and built from three.js's own
+parts with no shader code of ours (`src/core/liquid.js`):
+
+- **A faint haze with distance**, in the liquid's tint. It begins behind what the camera looks at, follows the camera, and at
+  the farthest corner of the shelf is a fifth of the way to its tint and no more. It lies on the organelles alone: a tray's colour is the legend's.
+- **A ground that is lighter above and darker below**, at rest.
+
+### Words in the address
+
+| Word | What it does |
+| --- | --- |
+| `quality=standard`, `high` or `film` | draws the views that have the level at it, whatever this browser kept, and keeps nothing |
+| `quality=auto` | leaves it to the page, also in a browser that a program drives |
+| `liquid=on` or `off` | the feeling of a liquid, on a view drawn above Standard: the haze on the shelves; in the Cell view `off` leaves out the gel and the ground, and keeps the light |
+| `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; where none is named, `slate` on the shelves and the deep one in the Cell view; `plain` the page's own |

@@ -29,6 +29,8 @@ import * as THREE from "../three.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { generatePdSamplePointInitializer } from "three/addons/shaders/PoissonDenoiseShader.js";
+import { asIf, shadersOf } from "./making.js";
 
 // Layers used only while the extra pictures are drawn; no camera looks at them otherwise.
 const SOLIDS = 29, GLOW = 30;
@@ -55,16 +57,23 @@ class StandIns {
     this.byCut = new WeakMap();
   }
 
-  for(material) {
-    const cut = material.clippingPlanes || NO_CUT;
+  /**
+   * `corners`: a part cut by a corner (only what lies beyond all of its planes is taken away: `clipIntersection`, the nucleus's opening)
+   * is cut by that corner here too. Without it such a part is taken away beyond any one plane, so that three quarters of the
+   * nucleus's envelope are missing from the contact picture and what lies within is shaded on it. Standard keeps that, for
+   * its picture is not to change; every level above it asks for the corner (stage.js, applyLook).
+   */
+  for(material, corners = false) {
+    const cut = material.clippingPlanes || NO_CUT, corner = Boolean(corners && material.clippingPlanes && material.clipIntersection);
     let found = this.byCut.get(cut);
     if (!found) this.byCut.set(cut, (found = new Map()));
-    const key = `${material.side}|${material.flatShading ? 1 : 0}`;
+    const key = `${material.side}|${material.flatShading ? 1 : 0}${corner ? "|corner" : ""}`;
     if (!found.has(key)) {
       const made = this.make();
       made.side = material.side;
       made.flatShading = Boolean(material.flatShading);
       made.clippingPlanes = material.clippingPlanes || null;
+      made.clipIntersection = corner;
       found.set(key, made);
     }
     return found.get(key);
@@ -81,13 +90,16 @@ export class Finish {
     // and also how far behind a point a thing may lie and still shade it: what is farther is
     // another part in front, not a part touching. `strength` is how much of the shade is laid
     // over the picture (0 to 1), `power` how much the shade is deepened first (1 is as worked out).
-    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, pass: null, picture: null, sized: "" };
+    // `samples` is how many places round a point are looked at, and how many the smoothing after it takes. `corners`: whether
+    // a part cut by a corner is cut by it here too (StandIns).
+    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, samples: 12, corners: false, pass: null, picture: null, sized: "" };
     // Bloom. Off at 0. `radius` and `floor` are the pass's own: how wide the glow spreads,
     // and how bright a marked thing must be to shine at all.
     // `shared`: draw the marked things over the contact shade's depth where it is on (false draws the solid parts
     // again, the way it was before 16 November 2026; kept so that the two can be measured side by side).
     this.bloom = { strength: 0, radius: 0.55, floor: 0, pass: null, picture: null, sized: "", over: null, overFor: null, shared: true };
     this.sources = new Set();
+    this.spares = new Map(); // the contact pass's shaders for another number of samples, held by a surface of their own (`making`)
     this.facing = new StandIns(() => new THREE.MeshNormalMaterial({ blending: THREE.NoBlending }));
     this.dark = new StandIns(() => new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false }));
     this.swapped = [];
@@ -105,11 +117,13 @@ export class Finish {
   }
 
   /** Contact shade at this size (1, 0.5, or 0 for off), reaching this far in the scene's units. */
-  setContact(size, { reach, strength, power } = {}) {
+  setContact(size, { reach, strength, power, samples, corners } = {}) {
     this.contact.size = size > 0 ? size : 0;
     if (reach !== undefined) this.contact.reach = reach;
     if (strength !== undefined) this.contact.strength = strength;
     if (power !== undefined) this.contact.power = power;
+    if (samples !== undefined) this.contact.samples = samples;
+    if (corners !== undefined) this.contact.corners = corners;
   }
 
   /** Bloom at this strength; 0 switches it off. */
@@ -180,6 +194,7 @@ export class Finish {
       contact.pass = new GTAOPass(scene, camera, width, height);
       contact.pass.setGBuffer(depth, contact.picture.texture); // facing and depth come from the picture drawn here
       contact.pass.output = GTAOPass.OUTPUT.Off; // it lays nothing over anything itself
+      contact.pass.blendMaterial.toneMapped = false; // a shade, no light: one shader, whatever curve the picture has
       contact.pass.updateGtaoMaterial({ distanceExponent: 1.4, distanceFallOff: 1, samples: 12, screenSpaceRadius: false });
       contact.pass.updatePdMaterial({ lumaPhi: 10, normalPhi: 3, radius: 6, radiusExponent: 2, rings: 2, samples: 12 });
       contact.sized = "";
@@ -193,9 +208,36 @@ export class Finish {
     contact.pass.scene = scene;
     contact.pass.camera = camera;
     // What follows the scene's scale is set for each frame: these are plain numbers to the pass, no new shader.
+    // (The number of samples is part of the shader: it is made again only where a quality level asks for another.)
+    if (contact.pass.gtaoMaterial.defines.SAMPLES !== contact.samples) {
+      contact.pass.updateGtaoMaterial({ samples: contact.samples });
+      contact.pass.updatePdMaterial({ samples: contact.samples });
+    }
     contact.pass.updateGtaoMaterial({ radius: contact.reach, thickness: contact.reach, scale: contact.power });
     contact.pass.updatePdMaterial({ depthPhi: 2 * contact.reach }); // the smoothing stays on one surface
     return contact.pass;
+  }
+
+  /**
+   * What contact shade needs at another level, as pieces (core/making.js): its shaders for so many samples, and those for the parts a corner
+   * cuts. Only where it is on already: else it is made with its first picture.
+   */
+  *making(scene, camera, { samples, corners, shadows }) {
+    const { renderer, contact, spares } = this, { pass, picture } = contact;
+    if (!pass || !(contact.size > 0)) return;
+    const solids = [];
+    scene.traverseVisible((object) => object.isMesh && solid(object.material) && solids.push(asIf(object, this.facing.for(object.material, corners))));
+    yield* shadersOf(renderer, solids, { scene: new THREE.Scene(), camera, target: picture, shadows }); // no light falls on them there (`redraw`)
+    const places = { SAMPLE_VECTORS: generatePdSamplePointInitializer(samples, pass.pdRings, pass.pdRadiusExponent) }; // where the smoothing looks, written into its shader
+    for (const [name, own, target, more] of [["shade", pass.gtaoMaterial, pass.gtaoRenderTarget], ["smoothing", pass.pdMaterial, pass.pdRenderTarget, places]]) {
+      const key = `${name} ${samples}`;
+      if (own.defines.SAMPLES === samples || spares.has(key)) continue;
+      const { uniforms, vertexShader, fragmentShader, blending, depthTest, depthWrite } = own, spare = new THREE.ShaderMaterial({ defines: { ...own.defines, SAMPLES: samples, ...more }, vertexShader, fragmentShader, blending, depthTest, depthWrite });
+      spare.uniforms = uniforms; // the pass's own: nothing is drawn with this surface
+      spares.set(key, spare);
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), spare);
+      yield* shadersOf(renderer, [quad], { scene: quad, camera, target, shadows });
+    }
   }
 
   /**
@@ -273,7 +315,7 @@ export class Finish {
     this.ready.contact = this.ready.bloom = false;
     if (this.contact.size > 0) {
       const pass = this.contactPass(scene, camera);
-      this.redraw(scene, camera, this.contact.picture, SOLIDS, (object) => (object.isMesh && solid(object.material) ? this.facing.for(object.material) : null), 0x7777ff, 1);
+      this.redraw(scene, camera, this.contact.picture, SOLIDS, (object) => (object.isMesh && solid(object.material) ? this.facing.for(object.material, this.contact.corners) : null), 0x7777ff, 1);
       pass.render(renderer, null, null);
       this.ready.contact = true;
     }
@@ -286,7 +328,7 @@ export class Finish {
         pass.render(renderer, null, over, 0, false);
       } else {
         const pass = this.bloomPass();
-        this.redraw(scene, camera, this.bloom.picture, GLOW, (object) => (this.shines(object) ? true : object.isMesh && solid(object.material) ? this.dark.for(object.material) : null), 0x000000, 0);
+        this.redraw(scene, camera, this.bloom.picture, GLOW, (object) => (this.shines(object) ? true : object.isMesh && solid(object.material) ? this.dark.for(object.material, this.contact.corners) : null), 0x000000, 0);
         pass.render(renderer, null, this.bloom.picture, 0, false);
       }
       this.ready.bloom = true;
@@ -317,6 +359,7 @@ export class Finish {
 
   dispose() {
     this.contact.pass?.dispose();
+    for (const spare of this.spares.values()) spare.dispose();
     this.contact.picture?.dispose();
     this.contact.picture?.depthTexture?.dispose();
     this.bloom.pass?.dispose();

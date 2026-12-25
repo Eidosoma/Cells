@@ -7,10 +7,17 @@ import { readPalette, watchTheme } from "./theme.js";
 import { Look, Decoration } from "./look.js";
 import { Finish } from "./passes.js";
 import { lookNumbers } from "./materials.js";
+import { Quality, LEVELS, GRADES, GROUNDS, RULES, pixelsFor, contactFor } from "./quality.js";
+import { GpuTimer } from "./gpu_timer.js";
+import { coverOf } from "./cover.js";
+import { asIf, LATER, PIECES_MS, shadersOf } from "./making.js";
 import { drawGuarded } from "./frame_guard.js";
 
 // What a view that asks for nothing gets of the look at rest: nothing (see dress()).
 const FIT = { rich: false, filmic: true, exposure: 1.08, contact: true, reach: 1, shade: 0.6 };
+
+/** The curve that light is brought to the screen by: three.js's neutral one, or none. It is part of every lit surface's shader. */
+export const CURVES = { filmic: THREE.NeutralToneMapping, plain: THREE.NoToneMapping };
 
 /**
  * The least share of the whole window's size a picture is drawn at into the room the page's cards leave (setDrawInto): a
@@ -79,6 +86,22 @@ export class Stage {
     this.decoration = new Decoration({ still: this.reducedMotion });
     this.numbers = lookNumbers();
     this.fit = { ...FIT };
+    // The quality levels (core/quality.js): the level reached, the shown view's own table of them (null for a view
+    // that has Standard alone), and the level its picture is drawn at now.
+    this.quality = new Quality();
+    this.levels = null;
+    this.level = "standard";
+    this.levelListeners = new Set();
+    this.waiting = null; // the level the picture changes to once the view is still and what it needs is made, or null
+    this.asked = null; // a view's own change of its picture, made once what it needs is (`changeWhenMade`), or null
+    this.maker = null; // what the shown view makes beforehand for its picture at a level: a list of pieces (core/making.js)
+    this.making = null; // the pieces under way for the change that waits, or null
+    this.busy = false; // whether the frame before made some of them
+    this.stillFor = 0; // and how long it has been, in milliseconds
+    this.cover = null; // the picture as it stood, fading over the new one (core/cover.js)
+    this.warming = null; // while the new picture's shaders are made ready: how to end the wait
+    this.shownAbove = new WeakSet(); // the views' tables already drawn above Standard in this page
+    this.quality.onChange(() => this.applyLook());
     this.finish = null; // the finishing passes (core/passes.js), made when first asked for
     this.moving = false;
     this.look.onChange(() => this.applyLook());
@@ -103,6 +126,13 @@ export class Stage {
     // surroundings again, each in its own listener; the picture is then drawn again.
     this.onRestored = () => this.invalidate();
     canvas.addEventListener("webglcontextrestored", this.onRestored);
+    // And what holds the page to Standard from then on (core/quality.js): a card that was lost once was asked for too much.
+    this.onLost = () => {
+      this.uncover();
+      this.timer = this.making = null;
+      this.quality.lost();
+    };
+    canvas.addEventListener("webglcontextlost", this.onLost);
     this.resize();
     this.applyPalette();
   }
@@ -161,32 +191,48 @@ export class Stage {
     return () => this.listeners.delete(callback);
   }
 
+  /**
+   * One frame, and the next one asked for where there is to be one. An error thrown in it goes on to the browser as it is, and no frame
+   * follows it by itself; but none runs then, and `running` says so, so that the next `invalidate` (a drag, a press, a new size) draws again.
+   */
   frame(time) {
     if (this.disposed) return;
-    // A frame's timestamp can be a little earlier than the clock read when it was asked for.
-    const gap = time - this.last;
-    const { dt, real } = frameTimes(gap);
-    this.last = time;
-    let animating = this.rig.update(dt);
-    if (document.visibilityState === "visible") {
-      for (const tick of this.listeners) animating = tick(dt, time, real) || animating;
-    }
-    // What moves for decoration only keeps no frame coming by itself: it moves while a view does.
-    if (animating && this.decoration.tick(dt)) this.numbers.time.value = this.decoration.time;
-    if (this.needsRender || animating) {
-      // A frame drawn into a context just lost fails inside three.js; the frames go on, and the restore draws again (core/frame_guard.js).
-      drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
-      for (const callback of this.afterRender) callback();
-      this.needsRender = false;
-      // A device that cannot keep a moving picture smooth gives up part of the rich look. The look is told the
-      // whole time since the frame before, not dt, which stops at a tenth of a second: it judges how slow.
-      if (animating && this.moving) this.look.frame(gap);
-    }
-    this.moving = animating;
-    if (!this.disposed && animating && document.visibilityState === "visible") {
-      this.frameRequest = requestAnimationFrame((next) => this.frame(next));
-    } else {
-      this.running = false;
+    let more = false;
+    try {
+      // A frame's timestamp can be a little earlier than the clock read when it was asked for.
+      const gap = time - this.last;
+      const { dt, real } = frameTimes(gap);
+      this.last = time;
+      const { level } = this;
+      let animating = this.rig.update(dt);
+      if (document.visibilityState === "visible") {
+        for (const tick of this.listeners) animating = tick(dt, time, real) || animating;
+      }
+      // What moves for decoration only keeps no frame coming by itself: it moves while a view does.
+      if (animating && this.decoration.tick(dt)) this.numbers.time.value = this.decoration.time;
+      if (this.needsRender || animating) {
+        // A frame drawn into a context just lost fails inside three.js; the frames go on, and the restore draws again (core/frame_guard.js).
+        // While a new picture's shaders are made ready the old one's copy stands (fadeOver), and nothing is drawn under it.
+        if (!this.warming) drawGuarded(() => (this.timed ? this.timed() : this.draw()), () => this.renderer.getContext().isContextLost());
+        for (const callback of this.afterRender) callback();
+        this.needsRender = false;
+        // A device that cannot keep a moving picture smooth gives up part of the rich look. The look is told the
+        // whole time since the frame before, not dt, which stops at a tenth of a second: it judges how slow.
+        // Above Standard the quality level is judged first; only at Standard does the look give up effects of its own.
+        // A frame that follows on some making of what the next picture needs says nothing of how this one moves.
+        if (animating && this.moving && !this.busy) (this.quality && this.level !== "standard" ? !this.look.held && !this.cover && this.quality.frame(gap) : this.look.frame(gap));
+      }
+      this.moving = animating;
+      animating = this.watchLevel?.(gap) || animating;
+      // A level taken after the draw gave the canvas other pixels and so emptied it: drawn again before the browser shows it, or in the next
+      // frame where the old picture's copy lies over it.
+      if (this.level !== level && !this.warming && !this.cover) drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
+      // A frame asked for within this one, after its picture was drawn (a level taken, the old picture let go), is given too: `invalidate`
+      // asks the browser for none while a frame runs, so it would be owed for good.
+      more = !this.disposed && (animating || this.needsRender) && document.visibilityState === "visible";
+      if (more) this.frameRequest = requestAnimationFrame((next) => this.frame(next));
+    } finally {
+      if (!more) this.running = false;
     }
   }
 
@@ -221,16 +267,295 @@ export class Stage {
    *   exposure  how much light filmic light lets in: a little over 1 keeps the middle tones where they were;
    *   contact   false while nothing solid is near enough for contact shade to show;
    *   reach     how far one part closes another in, in the scene's units; shade  how dark, 0 to 1.
+   * `levels` is the view's own table of what it has above Standard (core/quality.js), or null; and `maker(level)` gives the pieces in which
+   * what its picture at a level needs is made beforehand (core/making.js), where it has any.
    */
-  dress(fit = {}) {
+  dress(fit = {}, levels = null, maker = null) {
     this.fit = { ...FIT, ...fit };
+    if (levels !== this.levels && this.uncover) this.uncover();
+    this.levels = levels;
+    if (maker !== this.maker) this.making = null;
+    this.maker = maker;
+    this.dressing = true; // a view that dresses sees to its own part of a level: it is not called back
     this.look.want(this.fit.rich);
     this.applyLook();
+    this.dressing = false;
+  }
+
+  /** The level the picture is to be drawn at: the one reached, where the view shown has it and the look is Rich; else Standard. */
+  levelNow() {
+    if (!this.look.rich || !this.levels) return "standard";
+    // A view without the level reached is drawn at the highest it has below it.
+    return LEVELS.slice(0, LEVELS.indexOf(this.quality.level) + 1).reverse().find((level) => level === "standard" || this.levels[level]);
+  }
+
+  /**
+   * Brings the picture to its level. Down, where the device could not keep up, at once. Up, and at the visitor's own
+   * choice, once the view is still (`watchLevel`). A view opened is drawn at Standard first, so that it never waits;
+   * one already drawn above it in this page opens there.
+   */
+  applyLevel() {
+    const level = this.levelNow();
+    if (level === this.level) {
+      if (!this.waiting) return;
+      this.waiting = this.making = null; // what was made for the one that waited is not wanted: the view lets go of it
+      if (!this.dressing) for (const callback of this.levelListeners) callback(level);
+      return;
+    }
+    const down = LEVELS.indexOf(level) < LEVELS.indexOf(this.level);
+    const now = this.dressing ? down || this.shownAbove.has(this.levels) : down && (this.quality.choice === "auto" || this.quality.out === "lost" || !this.look.rich);
+    if (now) this.takeLevel(level);
+    else if (this.waiting !== level) {
+      this.waiting = level;
+      this.making = null;
+      this.stillFor = 0;
+      this.invalidate();
+    }
+  }
+
+  /** The level taken: the pixels the picture is drawn with, and the view's own dress (`onLevel`). */
+  takeLevel(level) {
+    this.uncover();
+    this.level = level;
+    this.waiting = this.making = null;
+    if (level !== "standard") this.shownAbove.add(this.levels);
+    this.applyPixels();
+    this.quality.restart();
+    this.look.restart();
+    if (!this.dressing) for (const callback of this.levelListeners) callback(level);
+    this.invalidate();
+  }
+
+  /** Calls back when the level the shown view is drawn at has changed under it. Returns how to stop it. */
+  onLevel(callback) {
+    this.levelListeners.add(callback);
+    return () => this.levelListeners.delete(callback);
+  }
+
+  /**
+   * After each frame: the machine is looked at once the first picture of a view with levels stands and the page is idle; what a change
+   * that waits needs is made, a little in each frame; and the change is made once all of it is there, a level's once the camera has been still
+   * for a while too. Returns whether frames must go on for it.
+   */
+  watchLevel(gap) {
+    this.busy = false;
+    if (this.levels && !this.quality.met && !this.meeting) {
+      this.meeting = true;
+      const idle = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200));
+      idle(() => {
+        this.meeting = false;
+        if (!this.disposed) this.quality.meet(this.quality.wondering ? this.facts() : null);
+      }, { timeout: 3000 });
+    }
+    const { camera, rig } = this, e = camera.projectionMatrix.elements;
+    const place = [...camera.position, ...camera.quaternion, e[0], e[5], e[8], e[9]].join();
+    const still = place === this.place && !rig.pointers?.size;
+    this.place = place;
+    // The first touch ends the fade: the new picture stands. A flight the page itself flies goes on under it.
+    if (!still && this.cover && !rig.flight) this.uncover();
+    if (!this.waiting && !this.asked) return false;
+    if (this.warming) return true; // one change stands before the next is begun
+    this.stillFor = still ? this.stillFor + gap : 0;
+    if (!rig.instant) {
+      if (!still && !this.asked) return true; // while the camera is moved the frames are all its own
+      if (!this.make() || (this.waiting && this.stillFor < RULES.stillMs)) return true;
+    }
+    this.changeOver(still || Boolean(rig.flight));
+    return false;
+  }
+
+  /**
+   * A view's own change of its picture that asks for other surfaces (its colours, say): made once what the new picture needs is, from one picture
+   * to the other. Until then the old one stands, moves and answers. One asked for before gives way to it; null: none is to be made after all.
+   */
+  changeWhenMade(change) {
+    const at = change && this.rig.instant; // transitions off: there is no picture between, and no wait
+    this.asked = at ? null : change;
+    this.making = null;
+    if (at) this.fadeOver(change);
+    else this.invalidate();
+  }
+
+  /** What the next picture needs is another thing now (another cell, another size): its pieces are begun anew. What was made is kept by whoever made it. */
+  remake() {
+    this.making = null;
+  }
+
+  /** What the change that waits needs, a piece or a few of it. Returns whether all of it is made. */
+  make() {
+    let made = false;
+    this.busy = true;
+    this.making ??= this.pieces(this.levelNow());
+    drawGuarded(() => {
+      const until = performance.now() + PIECES_MS;
+      do {
+        const { done, value } = this.making.next();
+        if (done) made = true;
+        if (done || value === LATER) return;
+      } while (performance.now() < until);
+    }, () => this.renderer.getContext().isContextLost());
+    return made;
+  }
+
+  *pieces(level) {
+    if (this.maker) yield* this.maker(level);
+    if (this.finish) yield* this.finish.making(this.scene, this.camera, { samples: GRADES[level].contact.samples, corners: level !== "standard", shadows: this.levels?.[level]?.shadow?.kind });
+  }
+
+  /** Whether the picture stands at the level reached, with nothing on its way (what a check waits for). */
+  get settled() {
+    return this.quality.met && !this.waiting && !this.asked && !this.warming && !this.cover;
+  }
+
+  /** The change that waits, made: the view's own, the level's, or both; from one picture to the other (`fadeOver`), or at once while the visitor moves the camera, which would end a fade anyway. */
+  changeOver(fades = true) {
+    const change = () => {
+      const { asked, waiting } = this;
+      this.asked = this.making = null;
+      asked?.();
+      if (!waiting) return;
+      this.takeLevel(this.levelNow());
+      this.applyLook();
+    };
+    if (fades) this.fadeOver(change, true);
+    else change();
+  }
+
+  /**
+   * From one picture to the other: the old one is drawn and copied over the canvas in one go, `change` made and the new
+   * one's shaders made ready beneath, then the copy fades. Nothing moves for it: camera, places and sizes are the same in both.
+   * With less motion asked for, or transitions off, the new picture simply stands. A copy that is fading already goes on over the new one.
+   * `parted`: the copy is one piece of work and the change the next, so that the page answers between them; should the copy be taken off there
+   * (a touch), the change is not made, and it is the caller's to ask again.
+   */
+  fadeOver(change, parted = false) {
+    const plainly = this.reducedMotion || this.rig.instant, before = this.warming ? null : this.cover;
+    let cover = null;
+    if (!plainly && !this.disposed) {
+      drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
+      cover = coverOf(this.canvas);
+    }
+    const turn = () => {
+      if (cover) this.cover = null;
+      change();
+      if (!cover) return;
+      if (this.cover) this.uncover();
+      this.cover = cover;
+      this.warming = setTimeout(ready, RULES.warmMs);
+      this.warm(() => this.cover === cover && this.warming, ready);
+    };
+    const ready = () => {
+      if (this.cover !== cover || !this.warming) return;
+      clearTimeout(this.warming);
+      this.warming = null;
+      // The next frame draws the new picture; the old one fades over it.
+      const drawn = () => {
+        this.afterRender.delete(drawn);
+        if (this.cover === cover) cover.fade(RULES.fadeMs, () => this.cover === cover && (this.cover = null));
+      };
+      this.afterRender.add(drawn);
+      this.invalidate();
+    };
+    if (cover) cover.before = before;
+    if (!cover || !parted) return turn();
+    this.cover = cover;
+    this.warming = setTimeout(turn, 0);
+  }
+
+  /**
+   * Has the shaders of what is shown made, those that were not made beforehand, and calls back once they stand. (three.js's own `compileAsync`
+   * does this for the whole scene, the views not shown included, and fails where a material is let go while it waits.)
+   */
+  warm(waiting, ready) {
+    const { renderer, scene, camera } = this, shown = [];
+    scene.traverseVisible((object) => {
+      for (const material of [object.material].flat()) if (material) shown.push(asIf(object, material));
+    });
+    const pieces = shadersOf(renderer, shown, { scene, camera });
+    const look = () => {
+      if (!waiting()) return;
+      let left = true;
+      drawGuarded(() => {
+        for (const until = performance.now() + PIECES_MS; left && performance.now() < until; ) {
+          const { done, value } = pieces.next();
+          left = !done;
+          if (value === LATER) break;
+        }
+      }, () => renderer.getContext().isContextLost());
+      if (left) setTimeout(look, 4);
+      else ready();
+    };
+    look();
+  }
+
+  /** The old picture taken off, wherever its change stands. */
+  uncover() {
+    if (this.warming) clearTimeout(this.warming);
+    this.warming = null;
+    for (let { cover } = this; cover; cover = cover.before) cover.drop();
+    this.cover = null;
+    this.invalidate();
+  }
+
+  /** What the browser says of the machine (core/quality.js, ruledOut). Asked once, after the first picture, and only where the page is left to choose. */
+  facts() {
+    const gl = this.renderer.getContext(), names = gl.getExtension("WEBGL_debug_renderer_info");
+    // The browser's own word that WebGL would be slow here: it refuses a surface asked for on that condition.
+    const trial = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+    trial?.getExtension("WEBGL_lose_context")?.loseContext();
+    return {
+      renderer: String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ""),
+      slow: !trial,
+      floats: Boolean(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float")),
+      samples: gl.getParameter(gl.MAX_SAMPLES),
+      touch: matchMedia("(pointer: coarse)").matches,
+      side: Math.min(screen.width, screen.height),
+      saveData: navigator.connection?.saveData === true,
+    };
+  }
+
+  /** One picture, with the card's own time for it asked where that could show room to spare for Film. */
+  timed() {
+    const timer = this.quality.timing && this.level !== "standard" ? (this.timer ??= new GpuTimer(this.renderer.getContext())) : null;
+    if (timer) this.quality.timer = timer.available;
+    const took = timer?.read();
+    if (took) this.quality.drew(took);
+    timer?.begin();
+    try {
+      this.draw();
+    } finally {
+      timer?.end();
+    }
+  }
+
+  /** The picture's own pixels for each of the page's, by its level. */
+  applyPixels() {
+    const ratio = pixelsFor(this.level, window.devicePixelRatio, this.width, this.height);
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+  }
+
+  /**
+   * The ground behind the picture, where a level asks for one (`null`: the page's own), and how much of it there is, for one
+   * that gives way as the camera moves (`depth`, 0 to 1). The address may name another (`groundAsked`, GROUNDS); who draws it
+   * listens (`onGround`: the page, whose colour it is).
+   */
+  setGround(name, depth = 1) {
+    const ground = name && GROUNDS.includes(this.groundAsked) ? this.groundAsked : name, much = Math.round(depth * 100) / 100;
+    if (ground === this.ground && much === this.groundDepth) return;
+    Object.assign(this, { ground, groundDepth: much });
+    this.onGround?.(ground, much);
+  }
+
+  /** How many pixels of the level shown stand where Standard has one, side by side: 1 at Standard. */
+  get finerBy() {
+    const ratio = window.devicePixelRatio;
+    return this.level === "standard" ? 1 : pixelsFor(this.level, ratio, this.width, this.height) / pixelsFor("standard", ratio, this.width, this.height);
   }
 
   /** Bring the renderer, the shared numbers and the passes in line with the look as it now is. */
   applyLook() {
-    const { look, fit, numbers } = this;
+    this.applyLevel?.(); // the levels are the Rich look's: Plain is always Standard
+    const { look, fit, numbers } = this, filmic = look.on("filmic") && fit.filmic;
     numbers.translucency.value = look.on("translucency") ? 1 : 0;
     numbers.texture.value = look.on("texture") ? 1 : 0;
     numbers.shimmer.value = look.on("shimmer") ? 1 : 0;
@@ -238,13 +563,15 @@ export class Stage {
     // Filmic light: highlights roll off instead of clipping (three.js's "neutral" curve, the
     // Khronos one made to keep colours true). A mark whose colour carries a meaning stays out
     // of it by its own material (toneMapped false).
-    const filmic = look.on("filmic") && fit.filmic;
-    this.renderer.toneMapping = filmic ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+    this.renderer.toneMapping = CURVES[filmic ? "filmic" : "plain"];
     this.renderer.toneMappingExposure = filmic ? fit.exposure : 1;
     const size = fit.contact ? look.contact : 0;
     if (size > 0 || this.finish) {
       this.finish ??= new Finish(this.renderer);
-      this.finish.setContact(size, { reach: fit.reach, strength: fit.shade });
+      const { level = "standard" } = this;
+      // The bloom takes its pictures' size from contact shade's, and glows wider or narrower with it: with flux on, Standard's size.
+      const drawn = this.finish.bloom.strength > 0 ? size : contactFor(level, size, this.width, this.height);
+      this.finish.setContact(drawn, { reach: fit.reach, strength: fit.shade, samples: GRADES[level].contact.samples, corners: level !== "standard" });
     }
     this.invalidate();
   }
@@ -257,6 +584,7 @@ export class Stage {
     if (!(strength > 0) && !this.finish) return;
     this.finish ??= new Finish(this.renderer);
     this.finish.setBloom(strength, options);
+    if (this.level && this.level !== "standard") this.applyLook(); // the contact pictures' size, which the bloom shares
     this.invalidate();
   }
 
@@ -273,12 +601,14 @@ export class Stage {
     if (!width || !height) return;
     this.width = width;
     this.height = height;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(pixelsFor(this.level, window.devicePixelRatio, width, height));
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     // A tall, narrow screen needs a wider field of view to keep the subject in frame.
     this.camera.fov = width < height ? 46 : 34;
     this.applyInsets();
+    this.uncover(); // the old picture was of another size
+    if (this.level !== "standard") this.applyLook(); // contact shade's own pictures follow the window above Standard
     this.invalidate();
   }
 
@@ -400,16 +730,20 @@ export class Stage {
 
   dispose() {
     this.disposed = true;
+    this.waiting = this.asked = this.making = this.maker = null;
     cancelAnimationFrame(this.frameRequest);
     this.listeners.clear();
     this.beforeDraw.clear();
     this.afterRender.clear();
     this.paletteListeners.clear();
+    this.levelListeners.clear();
     this.frames?.stop();
     this.stopWatching();
     this.observer.disconnect();
     document.removeEventListener("visibilitychange", this.onVisibility);
     this.canvas.removeEventListener("webglcontextrestored", this.onRestored);
+    this.canvas.removeEventListener("webglcontextlost", this.onLost);
+    this.uncover();
     this.motion.removeEventListener("change", this.onMotion);
     this.finish?.dispose();
     this.rig.dispose();

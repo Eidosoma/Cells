@@ -225,6 +225,31 @@ export async function shapePacks({ shapesDir = DEFAULT_SHAPES, cataloguePath = D
   return { files: packs, map, problems: [] };
 }
 
+// The finer shapes (schema/MACHINE_SHAPES.md, "Drawn finer"): the same surfaces on a finer grid, one file a machine, made by
+// tools/shape_particle.py --finer into a folder of their own. They are the site's alone: the artifact has no room for them
+// (511 files), and they are not in the tree. The site's staging is given the folder (tools/stage_site.mjs, --fine-shapes);
+// the page finds them by the files block that staging writes, and asks for none where no block names it. Returns
+// { files: [{ path, source }], problems: [text] }: each held to the shape it stands for.
+export const FINE_SHAPES = "shapes-fine";
+export const FINE_BUDGET = { triangles: 48_000, bytes: 1_250_000 }; // the tool's (FINER)
+export async function fineShapeFiles({ fineDir, shapesDir = DEFAULT_SHAPES } = {}) {
+  const files = [], problems = [];
+  for (const name of (await readdir(fineDir)).sort()) {
+    const source = path.join(fineDir, name), plain = path.join(shapesDir, name);
+    if (!SHAPE_FILE.test(name) || (await modified(plain)) === null) {
+      problems.push(`${name} is no finer copy of a shape in the tree`);
+      continue;
+    }
+    const text = await readFile(source, "utf8"), [fine, was] = [JSON.parse(text), JSON.parse(await readFile(plain, "utf8"))];
+    const listed = (shape) => JSON.stringify([shape.format, shape.entry, shape.assembly ?? null, shape.frame, shape.parameters.width_nm, shape.parameters.by, shape.meshes.map((mesh) => [mesh.id, mesh.residues])]);
+    const triangles = Math.max(fine.counts.triangles, fine.counts.tones?.triangles ?? 0);
+    if (fine.finer?.of !== name || listed(fine) !== listed(was)) problems.push(`${name} is not the same surfaces as the shape in the tree`);
+    else if (triangles > FINE_BUDGET.triangles || Buffer.byteLength(text) > FINE_BUDGET.bytes) problems.push(`${name} is above the finer budget: ${triangles} triangles, ${Buffer.byteLength(text)} bytes`);
+    else files.push({ path: `${FINE_SHAPES}/${name}`, source });
+  }
+  return { files, problems };
+}
+
 // Each species' bench of the Machines catalogue (schema/MACHINE_CATALOGUE.md): one file a species under
 // data/catalogue/benches/, published beside the page at catalogue/<species>.json and read when that bench is shown; the
 // page carries the catalogue's core (data/catalogue/catalogue.json). Returns { files: [{ path, source }], problems: [] }.

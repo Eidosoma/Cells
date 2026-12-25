@@ -368,6 +368,24 @@ test("the pointer step checks the release, copies its root.html over the pointer
   }
 });
 
+test("the finer shapes are the site's alone: each held to the tree's shape it stands for, an object of the store, and named to the page by the files block", async () => {
+  const { folder, staged, three, site } = await setUp();
+  try {
+    const name = "ecoli.translocon.json", fineShapes = path.join(folder, "fine");
+    const plain = JSON.parse(await readFile(path.join(ROOT, "data", "catalogue", "shapes", name), "utf8")), text = JSON.stringify({ ...plain, finer: { of: name } });
+    await mkdir(fineShapes);
+    await writeFile(path.join(fineShapes, name), text);
+    await stageRelease({ staged, site, id: "v1", date: "2026-11-19", three, fineShapes, log: quiet });
+    const index = await readFile(path.join(site, "r", "v1", "index.html"), "utf8"), address = storeAddress(hashOf(Buffer.from(text)), name);
+    assert.ok(index.includes(`"shapes-fine/${name}":"${hashOf(Buffer.from(text))}"`), "the files block names it");
+    assert.equal(await readFile(inStore(site, address), "utf8"), text);
+    await writeFile(path.join(fineShapes, name), JSON.stringify({ ...plain, finer: { of: name }, meshes: plain.meshes.slice(1) }));
+    await assert.rejects(stageRelease({ staged, site, id: "v2", date: "2026-11-19", three, fineShapes, log: quiet }), /the finer shapes: ecoli\.translocon\.json is not the same surfaces as the shape in the tree/);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
 test("a page, a folder or node_modules other than expected stops the staging, and nothing is written", async () => {
   const cases = [
     // One more occurrence of three.js's address than the module imports (here in the scene's words).

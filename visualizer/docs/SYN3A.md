@@ -9,7 +9,7 @@ note's claims were checked, and how sure each part is. Numbers are as built on
 
 | | |
 | --- | --- |
-| The species file | `data/species/syn3a.json`, in the form `schema/SPECIES.md` fixes (10 KB) |
+| The species file | `data/species/syn3a.json`, in the form `schema/SPECIES.md` fixes (45 KB, more than half of it the proteins by kind that its cell drawn to scale is filled with: `schema/SPECIES_SHAPES.md`) |
 | Its side of the protein atlas | `data/proteins/atlases/syn3a.json`, in the form `schema/SPECIES_ATLAS.md` fixes (38 KB) |
 | The start of its protein catalogue | `data/proteins/syn3a/proteins.tsv` (455 proteins, 110 KB) and its `README.md` |
 | Where each of those proteins sits | `data/proteins/syn3a/shelves.json`, in the form `schema/SPECIES_PROTEINS.md` fixes (105 KB), added on 15 November 2026 |
@@ -94,6 +94,20 @@ Each fact is in `cell.facts` of the species file with its source.
 The drawing's numbers are a sphere 0.4 µm across, one membrane, no wall, no nucleus, a
 chromosome of 543 thousand base pairs and 500 ribosomes. The width and the ribosome count
 are round numbers for the smaller measured cell, and the level's note says so.
+
+**Drawn to scale, a slice of the cell is filled with its own proteins, by kind** (the user, 24
+December 2026; `schema/SPECIES_SHAPES.md` fixes the form, `tools/build_syn3a_atlas.py` makes the
+rows from the tables below). The slice is 10 nm deep under the cut. Of the 455 kinds, 380 have an
+estimate and are none of the ribosome's own: each stands there by its estimated copies (Breuer
+and others 2019), sized from its length and coloured by its job, 2,106 proteins of 302 kinds in
+all, among the 71 ribosomes that the slice touches. Which kinds stand in it, and where, is one
+draw by lot. A protein is a plain globule, alone: the sources read here give neither its shape in
+the cell nor its partners. The 27 kinds with no estimate are left out, and the page says so.
+
+**Its proteins are estimated and its ribosomes counted, and the two do not agree.** The ribosome's
+own proteins are estimated at about 280 copies at the median, where 503 or 684 ribosomes were
+counted in the smaller cell. The picture takes the 500 of the species file, and leaves the
+ribosome's proteins to the ribosomes. The page says so in the cell's panel.
 
 **Two more numbers, cited here only.** The 2022 paper has 93 kinds of membrane protein
 making up roughly 9,000 of the 77,000 protein molecules, and its model takes 187 RNA

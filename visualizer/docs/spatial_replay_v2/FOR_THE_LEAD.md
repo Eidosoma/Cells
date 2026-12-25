@@ -3649,3 +3649,100 @@ Everything is under `visualizer/`; no file the gate watches changes.
 - The scopes of the flagellar motor and of the field's exchange say "on CPU", where D550 admits a GPU under the flag.
 - `docs/CURRENT_PLAN.md` still lists the coupled membrane as the next milestone; `docs/FEATURE_REQUESTS.md` stands at D542; `AGENTS.md`
   gives the tiers as 318, 204 and 96 files, where `tests/test_tiers.json` has 319, 216 and 112.
+
+### The twenty-seventh head: quality levels for the picture, 24 December 2026
+
+One push over the twenty-sixth head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`; no file the gate
+watches changes, and no made file of data does.
+
+**What it holds.**
+
+- **Three quality levels** for the Machines and Cell views: Standard, High and Film. Standard is the picture as it was, to the last
+  number. The page begins there, looks at the machine once it is idle, and goes to High on any graphics card that serves; it goes on to Film
+  by itself only where the card's own timer shows a frame at High in under 3.5 ms. It stays at Standard on a phone, in a browser without a
+  graphics card, and where a program drives the browser, so that every check that stood goes on reading the picture it read.
+- **What a level may change is surfaces, light and shadow, never what is said**: places, sizes, numbers of things, how clear a clear part is
+  and what a colour stands for are the same at all three. On the shelves: light from one side, soft shadows, richer surfaces, rounder
+  shapes, planks of a darker slate. In the Cell view: a faint haze with distance, a look and no model of a liquid, there alone; it is off
+  while any flux, status colour or saved run shows, and the page says that it is scenery.
+- **A switch, "Graphics"**, beside the look's: Auto, Standard, High, Film. In a window under 1600 by 900, or beside a panel, it folds into one
+  button under the bar. What is chosen by hand holds, with a note where the picture moves slowly.
+- **Slow is told by the card's own time for a frame** where the browser gives it, not by the time between frames alone, which a busy processor
+  spoils.
+- **An error thrown in a frame no longer stops the page's frames for good.**
+- `docs/FLUX_AND_LOOK.md`, section 13, holds all of it with what was measured; `schema/MACHINE_SHAPES.md`, "Drawn finer", a finer grid of the
+  machines' shapes, which is code only: no release carries one.
+
+**Who decided what.** The owner asked that the page find a good graphics card and draw richer on it, with a quiet feeling of being in a liquid,
+and approved the shelves as they stand in the preview for this build. The levels' parts and thresholds, and when the page takes Film by
+itself, are the viewer lane's.
+
+**How it was checked.**
+
+- **The Node release set at `29b038afd`**, with main at `a8168eafd` (D555) merged in, from which this head differs in this note alone: 1,263 rows in 91 files, 1,262 passed, none failed,
+  1 not run (it needs a folder of a real run's output). Five of them ran on an unpacked copy of the packed November runs, as for the last head.
+- **The files of rows that read the engine, against that main's own engine** (the fixes of D554 and D555 in it), beside the revision the
+  page's data was read at: 449 rows, 442 passed, none failed, 7 not run; five of those are builds that wait for the next refresh.
+- **The whole browser release set at `5abefdbc6`**, from which this head differs in documents alone: 130 scenarios (`look-quality`
+  is new, 26 rows), 3,735 of 3,735 checks, all on the graphics card, in seven runs. The run before it, at `0df637e78`, passed 128 of 130: the switch was too wide at 1280 by 720, covered the loupe's name
+  with the way out of it, and reached over the strip of stages. That is mended, and a row holds it.
+- **The site's check on a preview** staged at `5abefdbc6`: 272 of 272 passed, on the graphics card; the store and the site's root were as before it.
+- **Looked at** in light and dark, at five window sizes, for four species, on the live preview too.
+
+**What is not level, said plainly.**
+
+- **In the Cell view the three levels hardly differ.** High adds the haze and finer pixels, Film more pixels still; none of the shelves' light,
+  shadows or surfaces reaches the cell yet. The owner saw it on *E. coli* and the planarian. It is being looked into, for a later head.
+- **No ordinary laptop has been measured.** The thresholds of the card's own time rest on one strong server card that ran at a tenth of its clock.
+- **Film is only subtly better than High**, at two to four times the card's time.
+- **At Standard, contact shade misses most of the opened nucleus's envelope**, and Standard's own look rule still goes by the time between frames.
+  Both were so before and are left, for Standard is not to change.
+- **No switch stands beside a panel in windows 761 to 1099 pixels wide**; closing the panel brings it back. At 960 by 700 with the strip of
+  stages one name gives way to it.
+
+### The twenty-eighth head: the Cell view above Standard, and Syn3A filled with its own proteins, 25 December 2026
+
+One push over the twenty-seventh head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`; no file the gate
+watches changes. One made file of data does: `data/architecture/architecture.scene.json`, which carries the species' files, for Syn3A's.
+
+**What it holds.**
+
+- **The Cell view's High and Film are now plainly other pictures than Standard**, for all nine species and in both Sizes. At High: light from one side, soft
+  shadows inside the cell, wet surfaces, a deeper ground. At Film the cell's inside is a clear gel besides: what lies deeper is seen through more of it.
+  The same parts stand at the same places and sizes in the legend's colours; Standard is the same picture to the last number. All of it is scenery and
+  the page says so. It comes off whole with "Colour: Status", while a flux or a saved run shows, and in a machine's closer view. The faint haze of the last head is gone from this view.
+- **Syn3A, drawn to scale, is filled with its own proteins**, in the slice 10 nm deep under the cut that held grey marks: 2,106 of 302 kinds, each
+  kind as many as its estimated copies put there (Breuer and others 2019, CC BY 4.0), sized from its length, coloured by its job, with a key, and a name under
+  the pointer or a tap. The 71 ribosomes that the slice touches stand among them. Any species whose file names its proteins by kind gets this picture; the
+  form is `cell.parts.proteins.kinds` (`schema/SPECIES_SHAPES.md`), made by the species' build tool from the table that was there, and the reader refuses a bad row.
+- **What the page says of it**: that the copies are estimates; that 27 of the 455 kinds have none and are left out; that a protein is drawn as a plain globule,
+  alone and placed by chance; and that the estimates of the ribosome's proteins (about 280 at the median) and the ribosomes counted (503 or 684) do not agree. No status is claimed for any protein.
+- **A change of level no longer holds the page still**: what the next picture needs is made a little in each frame, while the picture that stands moves and answers. The
+  longest stand at the first change to High, in a browser that composes its page on the card, is 0.24 s on the planarian and 0.15 s on *E. coli*, where the last head's was
+  0.70 and 0.28. The better picture stands later for it: 3.8 s after the press on the planarian, where it was 2.4. (One run each, on a busy machine.)
+- On a phone the notes written in the picture wrap where they were cut at the edge.
+- `docs/FLUX_AND_LOOK.md`, section 13, holds the look with what was measured; `docs/SYN3A.md`, the counted slice.
+
+**Who decided what.** The owner found the last head's levels too alike in this view, looked at trials on the live site, took the light and the clear gel, and had
+two things left out: a crowd inside the cell and the cell's shadow on the ground. The owner asked for something of more scientific interest, looked at two trials of the counted
+cell, and left the choice between them to the viewer lane, which took the slice of 10 nm. The colours, the jobs' grouping and the light's numbers are the lane's.
+
+**How it was checked.**
+
+- **The Node release set at `5377ab3e6`**, from which this head differs in this note alone: 1,268 rows in 91 files, 1,267 passed, none failed, 1 not run (it needs a folder of a real run's
+  output). Five of them ran on an unpacked copy of the packed November runs, as for the last head.
+- **The files of rows that read the engine, against main's own engine at `732ab41eb`** (D558), the two merged on trial: 449 rows, 442 passed, none failed, 7 not run; five of those are
+  builds that wait for the next refresh. The page's data stays as read at `a50fe0086`.
+- **The whole browser release set at the same commit**: 131 scenarios (`cell-proteins` is new), 3,776 of 3,777 checks, all on the graphics card. The one miss, "Colour to Status recolours the
+  cell" in `input-cell`, passed in four runs of that scenario after it; the same row missed once in a run for the eighteenth head, and its cause is not known.
+- **The site's check on a preview** staged at the same commit: 272 of 272 passed, on the graphics card; the store and the site's root were as before it.
+- **Looked at** in light and dark, for all nine species, and for three of them on the live preview, where no change of level, colours or Sizes that was tried held the page longer than 0.2 s.
+
+**What is not level, said plainly.**
+
+- **The look costs the card about half as much again as before in this view**: *E. coli* 1.5 ms a frame at High and 3.4 at Film, on one strong server card near its full clock. No ordinary
+  laptop has been measured. When the page takes Film by itself is as it was.
+- **Above Standard, a change of species, or of Sizes in a large cell, still dresses the cell in one go**: 0.5 to 1.3 s were measured on a busy machine. The page's first picture at
+  opening holds it some 2 s, as before this head.
+- **The six job colours pass the palette's own limits with little to spare**, as tokens and as drawn; a protein seen through the clear membrane takes its tint.
+- **What stands in the slice is one draw by lot** from an average cell's estimates. It is no snapshot of a cell and the page does not call it one.

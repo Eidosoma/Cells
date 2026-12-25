@@ -44,6 +44,11 @@ atom, or the shapes would break the budget (--most-triangles, --most-bytes).
     python3 -I tools/shape_particle.py ENTRY.cif.gz --measure MEASURE.json [--by chains|parts] [--width NM] [--out FILE]
     python3 -I tools/shape_particle.py ENTRY.cif.gz [--exclude IDS] [--part NAME=IDS ...]
         [--frame-from PART --frame-to PART] [--ribosome] [--by chains|parts] [--width NM] [--out FILE]
+    python3 -I tools/shape_particle.py ENTRY.cif.gz --measure MEASURE.json --finer SHAPE.json [--grid NM] [--out FILE]
+With --finer the shape file SHAPE.json, made before from the same entry and measure, is made again: the same surfaces at
+the same width, on a grid 0.5 nm apart instead of the width, so that they are drawn smoother. It is no sharper picture of
+the machine: how much of it is told apart is the width's, and the file says so. Its budget is its own (FINER), and it is
+refused where it would not be the same surfaces: another entry, other surfaces, or a volume more than 2% off.
 With --measure the parts, the frame and what was left out are read from the measure's record, as its
 call gave them (since 18 November 2026 every shape file in the tree is made so).
 """
@@ -67,6 +72,7 @@ STANDS_FOR = {"protein": ("CA",), "nucleic": ("P", "C4'")}  # the atom that stan
 NUCLEOTIDES = {"A", "C", "G", "U", "T", "I", "DA", "DC", "DG", "DT", "DU", "DI", "PSU", "5MU", "5MC", "1MA", "2MG", "7MG", "M2G", "OMC", "OMG", "H2U", "4SU"}
 UNIT = 0.01  # nm: the vertices' grid
 WIDTH = {"chains": 1.0, "parts": 1.6}  # nm: the Gaussian's width and the grid, for a chain's surface and for a part's
+FINER = {"grid": 0.5, "triangles": 48000, "bytes": 1250000}  # with --finer: the grid (nm), and the budget of one chosen machine and of its file
 REACH = 3.0  # a Gaussian is spread this many widths out
 SHARE = 0.05  # a surface's piece is kept if it is its largest or holds at least this share of its volume; smaller slivers are dropped
 # The six tetrahedra of a cube, all along the diagonal from corner 0 to corner 6, so that neighbouring cubes meet.
@@ -670,6 +676,47 @@ def from_measure(args):
         args.frame_along = laid.group(1)
 
 
+def finer_of(args):
+    """The shape file that --finer makes again, and its call's options taken from it: its width, and by chains or parts."""
+    if not args.measure:
+        raise SystemExit("--finer takes the measure the shape was made with: give --measure")
+    if args.width or args.by:
+        raise SystemExit("--finer takes the width, and chains or parts, from the shape file: give neither")
+    plain = json.loads(Path(args.finer).read_text(encoding="utf-8"))
+    given = plain.get("parameters") or {}
+    if plain.get("format") != FORMAT or not given.get("width_nm"):
+        raise SystemExit(f"{Path(args.finer).name} is no shape file of this tool; nothing is made")
+    args.width, args.by = given["width_nm"], given["by"]
+    args.grid = args.grid or FINER["grid"]
+    if args.grid >= given["grid_nm"]:
+        raise SystemExit(f"{Path(args.finer).name} is drawn on a grid {given['grid_nm']:g} nm apart already: {args.grid:g} nm is no finer; nothing is made")
+    return plain
+
+
+def the_same(record, plain, args):
+    """The finer shape, held to the one it stands for: the same entry, the same surfaces of the same residues in the same
+    order, each holding the same volume to within 2%. Its file says what it is: smoother, and no sharper."""
+    name = Path(args.finer).name
+    if (record.get("entry"), record.get("assembly")) != (plain.get("entry"), plain.get("assembly")):
+        raise SystemExit(f"{name} is of {plain.get('entry')}, and the entry given is {record.get('entry')}; nothing is made")
+    listed = lambda shape_: [(mesh["id"], mesh["residues"]) for mesh in shape_["meshes"]]  # noqa: E731
+    if listed(record) != listed(plain):
+        raise SystemExit(f"{name}: the finer grid gives other surfaces ({len(record['meshes'])}, not {len(plain['meshes'])}); nothing is made")
+    holds = lambda mesh: held([[v * UNIT for v in mesh["vertices"][n:n + 3]] for n in range(0, len(mesh["vertices"]), 3)],  # noqa: E731
+                              [mesh["triangles"][n:n + 3] for n in range(0, len(mesh["triangles"]), 3)])
+    for fine, was in zip(record["meshes"], plain["meshes"]):
+        one, other = holds(fine), holds(was)
+        if abs(one - other) > 0.02 * other:
+            raise SystemExit(f"{name}: {fine['id']} would hold {one:.1f} nm³, not {other:.1f}; nothing is made")
+    made = {}
+    for key, value in record.items():
+        made[key] = value
+        if key == "parameters":
+            made["finer"] = {"of": name, "grid_nm": plain["parameters"]["grid_nm"], "triangles": plain["counts"]["triangles"],
+                             "note": f"the same surfaces at the same width ({args.width:g} nm), drawn on a finer grid: smoother, and no more of the machine told apart"}
+    return made
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("entry", help="an mmCIF file of a PDB entry, gzipped or not; a biological assembly's file as <id>-assembly1.cif.gz")
@@ -686,14 +733,18 @@ def main():
     parser.add_argument("--by", choices=["chains", "parts"], default=None, help="one surface for each chain, or one solid for each part with its two tones (default: chains; parts with --ribosome)")
     parser.add_argument("--width", type=float, default=None, help=f"the Gaussian's width, in nm (default {WIDTH['chains']} for chains, {WIDTH['parts']} for parts)")
     parser.add_argument("--grid", type=float, default=None, help="the grid's spacing, in nm (default: the width)")
-    parser.add_argument("--most-triangles", type=int, default=12000, help="the budget: refuse where one chosen machine would draw more triangles, as its solids or its tones (default 12,000)")
-    parser.add_argument("--most-bytes", type=int, default=250000, help="the budget: refuse a file above this many bytes (default 250,000)")
+    parser.add_argument("--finer", help="make this shape file again on a finer grid: the same surfaces at the same width, drawn smoother (with --measure; the grid 0.5 nm unless --grid is given)")
+    parser.add_argument("--most-triangles", type=int, default=None, help=f"the budget: refuse where one chosen machine would draw more triangles, as its solids or its tones (default 12,000; {FINER['triangles']:,} with --finer)")
+    parser.add_argument("--most-bytes", type=int, default=None, help=f"the budget: refuse a file above this many bytes (default 250,000; {FINER['bytes']:,} with --finer)")
     args = parser.parse_args()
     args.frame_turn = None  # a frame on the axis that like chains turn about: from a measure's record alone
     if args.measure:
         if args.part or args.exclude or args.frame_from or args.frame_to or args.frame_along or args.ribosome or args.large or args.small:
             raise SystemExit("--measure gives the parts, the frame and what is left out: give none of them besides")
         from_measure(args)
+    plain = finer_of(args) if args.finer else None
+    args.most_triangles = args.most_triangles or (FINER["triangles"] if plain else 12000)
+    args.most_bytes = args.most_bytes or (FINER["bytes"] if plain else 250000)
     args.by = args.by or ("parts" if args.ribosome else "chains")
     args.width = args.width or WIDTH[args.by]
     args.grid = args.grid or args.width
@@ -704,6 +755,8 @@ def main():
     if args.by == "parts" and not args.ribosome and not args.part:
         raise SystemExit("--by parts needs --part, or --ribosome")
     record = shape(args.entry, args)
+    if plain:
+        record = the_same(record, plain, args)
     text = json.dumps(record, separators=(",", ":"), ensure_ascii=False) + "\n"
     if len(text.encode("utf-8")) > args.most_bytes:
         raise SystemExit(f"{Path(args.entry).name}: {len(text.encode('utf-8'))} bytes, above the budget of {args.most_bytes}; nothing is made")

@@ -9,6 +9,7 @@
 import { css } from "./styles.js";
 import { h, barLength, formatDate, svg } from "./dom.js";
 import { focalOf } from "../core/focal.js";
+import { CHOICES } from "../core/quality.js";
 import "./legend.js";
 import "./index.js";
 import { item as listed } from "./panel.js";
@@ -32,6 +33,7 @@ import { standingBeside } from "../lenses/map_standing.js";
 import { Catalogue } from "../replay/catalogue.js";
 import { chartOf, tableOf, armWords, unitSign } from "../replay/sweep.js";
 import { renderAtlasNav } from "./atlas_nav.js";
+import { nameProtein, renderProteinKey, PROTEIN_KEY_CSS } from "./protein_key.js";
 import { modelSystemOf, modelSystems, switchRows, switchSections } from "../scene/entries.js";
 import { speciesAt, stageFromAddress, writeStage } from "../scene/life_stages.js";
 import { makeEntryLens, entryTab } from "./entry_views.js";
@@ -75,13 +77,16 @@ const LARGE_LABELS = new Set(["engine", "cell", "laws", "machines"]);
 // The room the names leave the look's switch and its notes, from the foot of their box up: the switch and two notes
 // as they stand at 1280 by 800 (130 px).
 const LOOK_ROOM = 132;
+// The least window, with no panel open, that shows the choice of a quality level as four words side by side; and
+// the widths between which the Cell view's names reach up into the right corner under the bar (graphicsPlace).
+const GRAPHICS_ROOM = { width: 1600, height: 900, low: 960, bar: 1240 };
 
 // Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
 // exported without that view keeps its runs, hidden, for the cell view's flux.
 const firstPath = (scene) => Boolean(scene.replays?.runs?.length && !scene.replays.hidden);
 
 const LENSES = [
-  { id: "cell", label: "Scope", short: "Scope", make: (stage, model, labels) => new CellLens(stage, model, labels) },
+  { id: "cell", label: "Scope", short: "Scope", styles: PROTEIN_KEY_CSS, make: (stage, model, labels) => new CellLens(stage, model, labels) },
   // The Machines catalogue (schema/MACHINE_CATALOGUE.md), by species. "present": how it shows a part of another view's that it holds too (a unit with laws).
   { id: "machines", label: "Machines", short: "Machines", needs: (scene) => scene.catalogue?.entries?.length || Object.keys(scene.catalogue?.benches || {}).length, owns: machinesOwn, doorsFor: machinesDoors, textSections: machinesSections, textDescribe: machinesDescribe, present: machinesPresent, styles: MACHINES_CSS, make: (stage, model, labels) => new MachinesLens(stage, model, labels) },
   { id: "proteins", label: "Proteins", short: "Proteins", needs: (scene) => scene.proteins, make: (stage, model, labels) => new ProteinLens(stage, model, labels) },
@@ -138,7 +143,7 @@ class CellsViewer extends HTMLElement {
     this.stage?.dispose();
     this.stage = this.model = this.labels = this.landingView = null;
     this.panelEvidence = null;
-    this.atlasNav = this.speciesList = this.speciesVeil = this.speciesMenu = null;
+    this.atlasNav = this.proteins = this.speciesList = this.speciesVeil = this.speciesMenu = null;
     this.scaleKey = this.widthSeen = this.centredWidth = this.narrowSeen = undefined;
     this.openedCard = this.sweepPicked = this.pressedLabel = null;
     this.shadowRoot.replaceChildren();
@@ -182,6 +187,16 @@ class CellsViewer extends HTMLElement {
     this.rail = h("nav", { class: "rail card", id: "cells-rail", hidden: true, "aria-label": "Scale" });
     // On a phone the rail folds behind this button, which names the level shown (styles.js); a wide window does not show it.
     this.railToggle = h("button", { class: "rail-toggle card", type: "button", hidden: true, "aria-expanded": "false", "aria-controls": "cells-rail", onclick: () => this.toggleRail() });
+    // The choice of a quality level, folded: where its four words side by side would cover something (a small window, a panel
+    // open: graphicsPlace), it is one button in the Scale's own style, beside it, and opens a list with what the page says of the
+    // level drawn. Its parts are made once and written in place, so that the keyboard keeps its place when the chrome is drawn again.
+    this.graphicsToggle = h("button", { class: "graphics-toggle card", type: "button", "aria-expanded": "false", "aria-controls": "cells-graphics", onclick: () => this.toggleGraphics() }, h("span", { class: "seg-label" }, "Graphics"), h("span", { class: "graphics-now" }, h("span"), h("span", { class: "graphics-more" })), h("span", { class: "chevron", "aria-hidden": "true" }));
+    this.graphicsList = h("div", { class: "graphics-list card", id: "cells-graphics", role: "group", "aria-label": "Graphics", hidden: true },
+      CHOICES.map(([word, name]) => h("button", { type: "button", dataset: { quality: word }, onclick: () => (this.toggleGraphics(false), this.graphicsToggle.focus({ preventScroll: true }), this.setQuality(word)) }, name)),
+      h("p", { class: "graphics-note" }));
+    this.graphicsPick = h("div", { class: "graphics-pick", hidden: true }, this.graphicsToggle, this.graphicsList);
+    // Left by the keyboard, or by a press elsewhere (listen), the list closes: it lies over the picture.
+    this.graphicsPick.addEventListener("focusout", (event) => event.relatedTarget && !this.graphicsPick.contains(event.relatedTarget) && this.toggleGraphics(false));
     this.viewCard = h("div", { class: "view card", id: "cells-view", hidden: true });
     // In every view the Experiments tab opens from its landing (a run, a part, a model system's view), one control in one
     // place, under the bar at the left, leads back to all experiments; the view's card stands under it (styles.js .has-back).
@@ -217,7 +232,7 @@ class CellsViewer extends HTMLElement {
       this.hint,
       this.caveat,
       this.timeline,
-      this.railToggle,
+      (this.picks = h("div", { class: "picks" }, this.railToggle, this.graphicsPick)), // side by side under the bar on a wide window (styles.js .picks)
       this.rail,
       this.viewToggle,
       this.backButton,
@@ -335,7 +350,10 @@ class CellsViewer extends HTMLElement {
           // and placed again at the next frame, so that none is placed by the width it had.
           this.labels.measure();
           this.stage.invalidate();
-        } else this.fitCard();
+        } else {
+          this.fitCard();
+          if (this.graphicsPlace() !== this.graphicsAt) this.renderLook(); // a window made lower or higher
+        }
       });
       // On a phone the panel is a sheet along the bottom: what stands on its top edge follows its height.
       observe(this.panel, () => this.placeSheet());
@@ -398,6 +416,20 @@ class CellsViewer extends HTMLElement {
     // effect on; "fps=1" shows the frame rate with a switch for each effect, for judging on a device.
     if (this.stage && query.get("look")) this.stage.look.choose(query.get("look"));
     if (this.stage && query.get("fps")) this.stage.look.trial = true;
+    // The quality levels (core/quality.js): "quality=" (auto, standard, high, film) wins over the choice this browser kept;
+    // "ground=" names the ground behind the views drawn above Standard; "liquid=" (on, off) puts the liquid's look
+    // (core/liquid.js) on a view that has it, or takes it off.
+    if (this.stage) {
+      this.stage.onGround = (name, depth = 1) => {
+        if (name && name !== "plain") this.frame.dataset.ground = name;
+        else delete this.frame.dataset.ground;
+        this.frame.style.setProperty("--ground-depth", `${100 * depth}%`); // how much of the deep ground there is (styles.js)
+      };
+      this.stage.groundAsked = query.get("ground");
+      this.stage.liquidAsked = query.get("liquid");
+      this.stage.quality.onChange(() => this.current && this.renderChrome()); // the switch, and what is said beside it
+      this.stage.quality.open(query.get("quality"));
+    }
     // "frames=1": a small readout at the foot of the picture of the frames the device really draws (core/stage.js).
     if (this.stage && query.get("frames")) this.stage.showFrames(this.frame);
     // An unlisted experiment's page opens on its experiment unless the address names another tab.
@@ -1475,6 +1507,7 @@ class CellsViewer extends HTMLElement {
     this.stamp.textContent = chrome.stamp || this.mapStamp;
     // The protein atlas's trail, search and map of the stack (src/ui/atlas_nav.js), while its own proteins are shown.
     renderAtlasNav(this, this.state.lens === "proteins" ? chrome.nav || null : null);
+    renderProteinKey(this, chrome.proteins || null);
     this.renderSpecies(chrome);
     this.viewCard.hidden = !chrome.view && !chrome.card && !chrome.run;
     // The way back to all experiments, in every view the tab opens from its landing.
@@ -1567,14 +1600,7 @@ class CellsViewer extends HTMLElement {
       );
     }
     // The resting look (core/look.js), where the view shown has one: its switch, and what the page says of it.
-    const look = chrome.view?.look;
-    this.lookBox.hidden = !look;
-    if (look) {
-      this.lookBox.replaceChildren(
-        h("div", { class: "look-switch card" }, this.segmented("Look", [["rich", "Rich"], ["plain", "Plain"]], look.active, (value) => this.current.setLook(value))),
-        ...look.notes.map((note) => h("p", { class: "look-note" }, note))
-      );
-    }
+    this.renderLook(chrome.view?.look ?? null);
     this.rail.hidden = this.railToggle.hidden = !chrome.rail;
     this.frame.classList.toggle("rail-beside-panel", Boolean(chrome.rail && chrome.railBesidePanel)); // the rail stays beside an open panel (styles.js)
     if (!chrome.rail) this.toggleRail(false);
@@ -1708,6 +1734,7 @@ class CellsViewer extends HTMLElement {
   toggleRail(force) {
     const open = force ?? !this.state.railOpen, was = this.state.railOpen;
     if (open && this.state.viewOpen && this.clientWidth < 760 && this.frame.classList.contains("card-folds")) this.toggleViewCard(false);
+    if (open) this.toggleGraphics(false);
     this.state.railOpen = open;
     this.frame.classList.toggle("rail-open", open);
     this.railToggle.classList.toggle("is-open", open);
@@ -2422,6 +2449,9 @@ class CellsViewer extends HTMLElement {
     const a = bar.getBoundingClientRect(), b = this.caveat.getBoundingClientRect();
     if (!a.width || !a.height || !b.width || !b.height) return;
     if (a.left < b.right && a.right > b.left && a.bottom > b.top - 6 && a.top < b.bottom) bar.style.bottom = `${Math.ceil(this.getBoundingClientRect().bottom - b.top + 8)}px`;
+    // The folded graphics' button beside the look's switch, outside the bar's box: where it would meet the caveat, it goes under the bar at the top.
+    const pick = this.graphicsPick, c = pick.getBoundingClientRect();
+    if (this.graphicsAt === "look" && pick.parentElement !== this.picks && c.width && c.left < b.right + 6 && c.right > b.left && c.bottom > b.top - 6 && c.top < b.bottom) this.movePick(() => this.picks.append(pick));
   }
 
   segmented(label, options, active, onPick) {
@@ -2437,6 +2467,88 @@ class CellsViewer extends HTMLElement {
     );
   }
 
+  /**
+   * The look's switch over the scale bar, with its few words, and over it, where the view has more than one quality level
+   * (core/quality.js; they are the Rich look's), the choice of one: side by side here, or folded, beside it or under the bar.
+   */
+  renderLook(look = this.lookShown) {
+    this.lookShown = look;
+    const place = (this.graphicsAt = this.graphicsPlace()), graphics = this.graphicsSwitch(place !== "words");
+    const card = look && h("div", { class: "look-switch card" }, this.segmented("Look", [["rich", "Rich"], ["plain", "Plain"]], look.active, (value) => this.current.setLook(value)));
+    this.movePick((pick) => {
+      if (place !== "look" && pick.parentElement !== this.picks) this.picks.append(pick);
+      this.lookBox.hidden = !look && !graphics;
+      this.lookBox.replaceChildren(
+        ...(graphics ? [graphics] : []),
+        ...(look ? [place === "look" ? h("div", { class: "look-row" }, pick, card) : card, ...look.notes.map((note) => h("p", { class: "look-note" }, note))] : [])
+      );
+    });
+  }
+
+  /** Put the folded graphics' button in its place: taken out and put in again, it keeps the keyboard's focus. */
+  movePick(put) {
+    const pick = this.graphicsPick, held = pick.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
+    put(pick);
+    if (held && this.shadowRoot.activeElement !== held) held.focus({ preventScroll: true });
+  }
+
+  /**
+   * Where the choice of a quality level stands. "words": its four words side by side take 312 pixels over the scale bar, which a
+   * window of GRAPHICS_ROOM with no panel has to spare. In a smaller one, or beside a panel, they stood over the picture's names and
+   * the strip of stages, and a name that must keep clear of a card is let go (24 December 2026: the loupe's, with the way out of it):
+   * there it folds, "bar", under the bar. In a window of GRAPHICS_ROOM.low to .bar the Cell view's names reach up to the bar at the
+   * right (in a narrower one they stand on the parts); with no panel it then stands beside the look's switch, "look", whose own room they keep clear of.
+   */
+  graphicsPlace() {
+    const width = this.offsetWidth, panel = this.frame.classList.contains("has-panel");
+    if (width < 760) return "words"; // a phone shows neither form (styles.js)
+    if (!panel && width >= GRAPHICS_ROOM.width && this.offsetHeight >= GRAPHICS_ROOM.height) return "words";
+    return !panel && this.lookShown && width >= GRAPHICS_ROOM.low && width < GRAPHICS_ROOM.bar ? "look" : "bar";
+  }
+
+  /** The choice of a quality level, with what the page says of the one drawn; null where it is folded, and where the view shown has Standard alone. */
+  graphicsSwitch(folded) {
+    const stage = this.stage, shown = Boolean(stage?.levels && stage.look.rich);
+    this.graphicsPick.hidden = !(shown && folded);
+    if (this.graphicsPick.hidden) this.toggleGraphics(false);
+    if (!shown) return null;
+    const { quality } = stage, says = quality.says();
+    if (!folded) return h("div", { class: "graphics-switch card" }, this.segmented("Graphics", CHOICES, quality.choice, (word) => this.setQuality(word)), says ? h("p", { class: "graphics-note" }, says) : null);
+    const [now, more] = quality.short(), [chosen, drawn] = this.graphicsToggle.children[1].children, note = this.graphicsList.lastChild;
+    chosen.textContent = now;
+    drawn.textContent = more && ` · ${more}`;
+    this.graphicsToggle.classList.toggle("is-noted", quality.noted);
+    this.graphicsToggle.title = says ?? "";
+    this.graphicsToggle.setAttribute("aria-label", `Graphics: ${now}. ${says ? `${says} ` : ""}Choose a level`);
+    for (const button of this.graphicsList.querySelectorAll("button")) button.setAttribute("aria-pressed", String(button.dataset.quality === quality.choice));
+    note.textContent = says ?? "";
+    note.hidden = !says;
+    return null;
+  }
+
+  /** Open or close the folded choice of a quality level. Its list lies over the picture for a moment, as the species' does: no name moves for it. */
+  toggleGraphics(force) {
+    const open = force ?? this.graphicsList.hidden;
+    if (open === !this.graphicsList.hidden) return;
+    if (open && this.state.railOpen) this.toggleRail(false); // the two lists open side by side under the bar, one at a time
+    this.graphicsList.hidden = !open;
+    this.graphicsToggle.classList.toggle("is-open", open);
+    this.graphicsToggle.setAttribute("aria-expanded", String(open));
+  }
+
+  /** The visitor's choice of a quality level: kept for the next visit, and the address's own word, which would win over it there, is taken out. */
+  setQuality(word) {
+    this.stage.quality.choose(word);
+    const url = new URL(location.href);
+    if (!url.searchParams.has("quality")) return;
+    url.searchParams.delete("quality");
+    try {
+      history.replaceState(history.state, "", url);
+    } catch {
+      // A page in a frame that keeps its address.
+    }
+  }
+
   /** Panels that labels must not run under, in the viewer's own coordinates. */
   blockedRects() {
     const origin = this.getBoundingClientRect();
@@ -2444,6 +2556,7 @@ class CellsViewer extends HTMLElement {
     // bar (which moves up over the caveat where the two would meet, and on a phone stands on a panel's top edge), and
     // on a phone the folded rail's and view card's buttons.
     const look = this.lookBox.hidden ? null : this.lookBox.querySelector(".look-switch");
+    const graphics = this.lookBox.hidden ? null : this.lookBox.querySelector(".graphics-switch");
     // The cards on the left stand in a column that scrolls, and its scrollbar is drawn beside them, over the names:
     // each of the two is kept clear of as far as the column's own edge.
     const column = this.cardsLeft.getBoundingClientRect();
@@ -2453,13 +2566,14 @@ class CellsViewer extends HTMLElement {
     // look, LOOK_ROOM above the foot of its box (the switch and its notes), so that the names stand the same
     // whichever look draws the picture, and none runs under a note below the switch.
     const lookBox = look && origin.width > 760 ? this.lookBox.getBoundingClientRect() : null;
-    return [this.switchBox, this.speciesBox, this.indexButton.parentElement, this.legend, this.viewCard, this.viewToggle, this.backButton, this.rail, this.railToggle, this.panel, this.index, this.timeline, look, this.atlasNav?.trail, this.atlasNav?.map]
+    return [this.switchBox, this.speciesBox, this.indexButton.parentElement, this.legend, this.viewCard, this.viewToggle, this.backButton, this.rail, this.railToggle, this.graphicsToggle, this.panel, this.index, this.timeline, look, graphics, this.proteins?.toggle, this.proteins?.body, this.atlasNav?.trail, this.atlasNav?.map]
       .filter((element) => element && !element.hidden)
       .map((element) => ({ element, rect: element.getBoundingClientRect(), right: inColumn(element) ? column.right : null }))
       .filter(({ rect }) => rect.width && rect.height)
       .map(({ element, rect, right }) => ({
         left: rect.left - origin.left,
-        top: (element === look && lookBox ? Math.min(rect.top, lookBox.bottom - LOOK_ROOM) : rect.top) - origin.top,
+        // The graphics switch stands on the look's box, and is kept clear of from where it stands with the look's most notes.
+        top: (element === look && lookBox ? Math.min(rect.top, lookBox.bottom - LOOK_ROOM) : element === graphics && lookBox ? Math.min(rect.top, lookBox.bottom - LOOK_ROOM - rect.height - 4) : rect.top) - origin.top,
         right: Math.max(rect.right, right ?? rect.right) - origin.left,
         bottom: (element === look && lookBox ? Math.max(rect.bottom, lookBox.bottom) : rect.bottom) - origin.top,
       }));
@@ -2585,6 +2699,7 @@ class CellsViewer extends HTMLElement {
     this.frame.classList.toggle("has-panel", open);
     if (!open) this.toggleViewCard(false); // the card folds again with the next panel
     if (had !== open && this.clientWidth < 760) this.renderLegend(); // the Flux switch moves to the legend's head, or back
+    if (this.graphicsPlace() !== this.graphicsAt) this.renderLook(); // beside a panel the choice of a quality level folds
     this.placeSheet();
     this.placeFoot();
     if (this.state.lens === "proteins" && this.current?.mounted) renderAtlasNav(this, this.current.chrome().nav || null); // the trail names what is chosen
@@ -2622,15 +2737,19 @@ class CellsViewer extends HTMLElement {
     canvas.addEventListener("pointermove", (event) => {
       if (event.buttons || event.pointerType === "touch") return;
       pending = { x: event.clientX, y: event.clientY };
+      pending.at = { x: event.offsetX, y: event.offsetY };
       requestAnimationFrame(() => {
         if (!pending || canvas !== this.canvas || !this.stage || !this.current) return;
         const hit = this.stage.pick(pending.x, pending.y, this.current.pickRoots);
+        nameProtein(this, hit, pending.at); // a protein of the cell's own, where the picture is filled with them
         pending = null;
         this.current.setHover(hit?.id || null);
         canvas.style.cursor = hit ? "pointer" : "grab";
       });
     });
     canvas.addEventListener("pointerleave", () => this.current?.setHover(null));
+    // A press anywhere but on it closes the folded choice of a quality level.
+    this.shadowRoot.addEventListener("pointerdown", (event) => event.composedPath().includes(this.graphicsPick) || this.toggleGraphics(false), { signal: this.connection.signal });
     canvas.addEventListener("pointerdown", () => this.hint.classList.add("is-off"), { once: true });
     canvas.addEventListener("wheel", () => this.hint.classList.add("is-off"), { once: true, passive: true });
     canvas.addEventListener("pointerup", (event) => {
@@ -2643,6 +2762,7 @@ class CellsViewer extends HTMLElement {
       }
       const hit = this.stage.pick(event.clientX, event.clientY, this.current.pickRoots);
       if (this.current.openOnMap?.(hit?.id)) return;
+      if (event.pointerType === "touch" && nameProtein(this, hit, { x: event.offsetX, y: event.offsetY }, true)) return;
       this.current.picked?.(hit); // where it was pressed: a foot that has a machine is looked at closer there
       this.select(hit?.id || null);
     });
@@ -2680,7 +2800,10 @@ class CellsViewer extends HTMLElement {
     });
     this.shadowRoot.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
-        if (this.state.railOpen) {
+        if (!this.graphicsList.hidden) {
+          this.toggleGraphics(false);
+          this.graphicsToggle.focus({ preventScroll: true });
+        } else if (this.state.railOpen) {
           // The folded rail of a phone closes first, and the focus goes back to its button; so does a view's card opened over a panel.
           this.toggleRail(false);
           this.railToggle.focus({ preventScroll: true });

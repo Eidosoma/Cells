@@ -2,7 +2,7 @@
 // The site's own release of the viewer (docs/HOSTING_AND_API.md, sections 9, 10 and 12), made from the folder staged for
 // the artifact (tools/stage_publish.py), which it only reads. One build, two targets: the artifact's page stays as it is.
 //
-//   node tools/stage_site.mjs --staged out/publish-v49 --site SITE --id v49 (--packages DIR | --no-packages) [--compress [--compress-cache DIR]] [--files LIST] [--date YYYY-MM-DD] [--viewer-commit SHA]
+//   node tools/stage_site.mjs --staged out/publish-v49 --site SITE --id v49 (--packages DIR | --no-packages) [--compress [--compress-cache DIR]] [--files LIST] [--fine-shapes DIR] [--date YYYY-MM-DD] [--viewer-commit SHA]
 //   node tools/stage_site.mjs --site SITE --id v49 --release     the pointer (SITE/index.html) is moved to that release
 //   node tools/stage_site.mjs --site SITE --id v49 --unlisted    the unlisted page's pointer (SITE/.unlisted.html) is moved to it
 //   node tools/stage_site.mjs --site SITE --id v49 --verify      the release held to its release.json, its store objects too
@@ -26,6 +26,8 @@
 //                 catalogue, the cards and their details, the claims, the stills), a file object, its bytes as staged. The
 //                 staging's own upload-N.json files are left out; anything the export does not publish is refused (--files
 //                 LIST, the export's own cells-architecture.files.json, holds the folder to exactly that list).
+//   each finer shape of --fine-shapes DIR (schema/MACHINE_SHAPES.md, "Drawn finer"), a file object the page asks for at
+//                 shapes-fine/<name>, each held to the tree's shape it stands for. The artifact never has them.
 //   each play package of the spatial replay the release carries (section 11), a folder object: with --packages DIR,
 //                 exactly the packages the tracked list names (data/site/packages.json), as tools/make_site_packages.mjs
 //                 made them into DIR, each held first by tools/lib/site_packages.mjs (sitePackages: on the list, public and
@@ -108,7 +110,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
-import { ROOT, SHAPE_PACK, wrap } from "./lib/build_page.mjs";
+import { ROOT, SHAPE_PACK, FINE_SHAPES, fineShapeFiles, wrap } from "./lib/build_page.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { PACKAGES_FOLDER, PACKAGE_CAP_BYTES, PACKAGE_LIST, RELEASE_PACKAGES_CAP_BYTES, readPackageList, sitePackages } from "./lib/site_packages.mjs";
 import { listPackages } from "./serve.mjs";
@@ -1107,7 +1109,7 @@ export async function storeReport({ site, log = console.log }) {
 const megabytes = (bytes) => `${(bytes / 1e6).toFixed(2)} MB`;
 
 /** Stage one release; returns what it wrote. */
-export async function stageRelease({ staged, site, id, compress = false, compressCache = null, files: listPath = null, date = new Date().toISOString().slice(0, 10), three = path.join(ROOT, "node_modules", "three"), fonts = path.join(ROOT, "vendor", "fonts"), share: sharePaths = {}, packages = null, packageList = PACKAGE_LIST, packageCap = PACKAGE_CAP_BYTES, packagesCap = RELEASE_PACKAGES_CAP_BYTES, python = "python3", viewerCommit = null, log = console.log }) {
+export async function stageRelease({ staged, site, id, fineShapes = null, compress = false, compressCache = null, files: listPath = null, date = new Date().toISOString().slice(0, 10), three = path.join(ROOT, "node_modules", "three"), fonts = path.join(ROOT, "vendor", "fonts"), share: sharePaths = {}, packages = null, packageList = PACKAGE_LIST, packageCap = PACKAGE_CAP_BYTES, packagesCap = RELEASE_PACKAGES_CAP_BYTES, python = "python3", viewerCommit = null, log = console.log }) {
   if (!ID.test(id || "")) fail(`a release's id is a short name of small letters, digits, dots and dashes (v49), not ${JSON.stringify(id)}`);
   if (id === STORE) fail(`${STORE} is the name of the site's store (r/${STORE}/, shared by the releases), never a release's id`);
   // The viewer's commit the release records: the checkout's own, or the one a clean tree with no repository was made from.
@@ -1171,6 +1173,10 @@ export async function stageRelease({ staged, site, id, compress = false, compres
   const objects = [threeObject, await fileObject(`${threeAt}/LICENSE`, path.join(three, "LICENSE")), fontsObject];
   const beside_ = [], packed = [];
   for (const name of beside) beside_.push(await fileObject(name, path.join(staged, name)));
+  // The finer shapes, which no export publishes: the site's alone, and named to the page by the files block below.
+  const fine = fineShapes ? await fineShapeFiles({ fineDir: fineShapes }) : null;
+  if (fine?.problems.length) fail(`the finer shapes: ${fine.problems[0]}${fine.problems.length > 1 ? ` (and ${fine.problems.length - 1} more)` : ""}`);
+  for (const file of fine?.files ?? []) beside_.push(await fileObject(file.path, file.source));
   for (const pack of carried ?? []) packed.push(await folderObject(`${PACKAGES_FOLDER}/${pack.id}/`, path.join(packages, pack.id), pack.files));
   objects.push(...beside_, ...packed);
   for (const object of objects) {
@@ -1379,6 +1385,7 @@ export async function stageRelease({ staged, site, id, compress = false, compres
     log(`  fonts: ${rewritten.fonts.count} link to Google Fonts -> ${rewritten.fonts.to} (${rewritten.fonts.asked.map((item) => `${item.family} ${item.weights.join("/")}`).join("; ")})`);
     log(`  the files block: ${Object.keys(filesHere).length} keys in index.html and root.html, ${Object.keys(filesUnlisted).length} in ${UNLISTED_PAGE}`);
     log(`  the site's words: the About words and ${words.views.length} views' names, read from the staged page; the share picture ${SHARE} (${share.width} by ${share.height}, ${share.bytes.length} bytes); root files ${ROOT_FILES.join(", ")} (for --release)`);
+    if (fine) log(`  finer shapes (${FINE_SHAPES}/): ${fine.files.length}`);
     log(carried === null ? "  replay packages: none (--no-packages)" : `  replay packages: ${carried.length ? carried.map((pack) => `${pack.id} (${pack.files.length} files, ${pack.bytes.toLocaleString("en-US")} bytes${pack.listed ? "" : ", carried and not listed"})`).join(", ") : "none, the site's list names none"}, from the site's list; the cap ${packageCap.toLocaleString("en-US")} bytes a package, ${packagesCap.toLocaleString("en-US")} a release`);
     log(`  the pointer is not moved: node tools/stage_site.mjs --site SITE --id ${id} --release`);
     return { target, record, store: { written: fresh.map((object) => object.address), standing: [...distinct.keys()].filter((address) => !wrote.placed.has(address)) } };
@@ -1540,6 +1547,7 @@ if (import.meta.url === `file://${process.argv[1]}` || process.argv[1]?.endsWith
         staged: path.resolve(value("--staged")),
         site: path.resolve(site),
         id: value("--id"),
+        fineShapes: value("--fine-shapes") ? path.resolve(value("--fine-shapes")) : null,
         compress: args.includes("--compress"),
         compressCache: value("--compress-cache") ? path.resolve(value("--compress-cache")) : null,
         files: value("--files") ? path.resolve(value("--files")) : null,

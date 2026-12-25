@@ -784,11 +784,11 @@ try {
     for (let tries = 0; tries < 80 && !(await evaluate(`${V}.current.species?.id === ${JSON.stringify(id)} && Boolean(${V}.current.cells?.real)`)); tries++) await sleep(250);
     await press(".view-note button");
     await sleep(400);
-    drawnSaid.push(await evaluate(`(() => { const v = ${V}, panel = v.shadowRoot.querySelector("cells-panel"); return { id: ${JSON.stringify(id)}, selected: v.state.selected, title: panel.hidden ? null : panel.querySelector("h2")?.textContent, text: panel.hidden ? "" : panel.textContent }; })()`));
+    drawnSaid.push(await evaluate(`(() => { const v = ${V}, panel = v.shadowRoot.querySelector("cells-panel"); return { id: ${JSON.stringify(id)}, selected: v.state.selected, kinds: Boolean(v.current.species.cell.parts.proteins?.kinds), title: panel.hidden ? null : panel.querySelector("h2")?.textContent, text: panel.hidden ? "" : panel.textContent }; })()`));
     await evaluate(`${V}.select(null)`);
     await sleep(200);
   }
-  const fullSaid = (said) => said.selected === "scale.cell" && /As drawn/.test(said.text) && /Schematic/.test(said.text) && /A cell about \S+ \S+ across: /.test(said.text) && (said.id === "ecoli" ? /No crowd of proteins is drawn, since the sources read for its file give no one count\./.test(said.text) : /of its [\d,]+ protein molecules, [\d,]+ stand there\./.test(said.text));
+  const fullSaid = (said) => said.selected === "scale.cell" && /As drawn/.test(said.text) && /Schematic/.test(said.text) && /A cell about \S+ \S+ across: /.test(said.text) && (said.id === "ecoli" ? /No crowd of proteins is drawn, since the sources read for its file give no one count\./.test(said.text) : said.kinds ? /[\d,]+ proteins of [\d,]+ kinds stand there: /.test(said.text) && /Left out/.test(said.text) && /Its proteins by job, estimated/.test(said.text) : /of its [\d,]+ protein molecules, [\d,]+ stand there\./.test(said.text));
   check("the card's link opens the cell's own panel, which says in full what each mode draws: E. coli's missing crowd, and the others' counts", drawnSaid.every(fullSaid), JSON.stringify(drawnSaid.filter((said) => !fullSaid(said)).map((said) => [said.id, said.selected, said.title, said.text.slice(0, 300)])));
   await evaluate(`${V}.current.setSizeMode("schematic")`);
   await size(WIDTH, 800);

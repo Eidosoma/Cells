@@ -101,7 +101,7 @@ function stand(known) {
   };
   const neutral = () => new THREE.MeshStandardMaterial();
   const chosen = new Map(); // scenery that can be chosen, by its id
-  return { parts, chosen, ctx: { part, scale: part, known: (name) => known.includes(name), neutral, neutralPoints: () => new THREE.PointsMaterial(), neutralLine: () => new THREE.LineBasicMaterial(), illustrate: () => {}, scenery: (object, id) => chosen.set(id, object), sprite: () => {} } };
+  return { parts, chosen, ctx: { part, scale: part, proteins: () => ({}), known: (name) => known.includes(name), neutral, neutralPoints: () => new THREE.PointsMaterial(), neutralLine: () => new THREE.LineBasicMaterial(), illustrate: () => {}, scenery: (object, id) => chosen.set(id, object), sprite: () => {} } };
 }
 const built = (id, mode, known = ["nucleus", "chromatin", "golgi", "vesicles", "ribosomes", "er"]) => {
   const file = species(id), levels = Object.fromEntries(file.levels.map((level) => [level.id, level]));

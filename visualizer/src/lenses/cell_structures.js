@@ -22,6 +22,7 @@
 import * as THREE from "../three.js";
 import STRUCTURES from "../../data/parts/structures.json" with { type: "json" };
 import { tube, tubes } from "./parts/geometry.js";
+import { ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 const radial = (angle) => new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
@@ -240,6 +241,7 @@ export function buildStructures(env) {
   }
   const made = ribosomes(env, random, out, known("ribosomes") && env.has("ribosomes"));
   if (made) out.drawn.ribosomes = made;
+  if (out.touched) out.crowd = drawProteins(env, out.touched);
   return out;
 }
 
@@ -852,7 +854,8 @@ function ribosomes(env, random, built, bound) {
   const given = parts.ribosomes;
   const own = bound ? ctx.part("ribosomes", null) : null;
   if (own) own.priority = 52;
-  const tone = (shade) => (own ? own.material({ hue: "bioRibosome", shade, roughness: 0.42, drift: 0.06 }) : ctx.neutral({ opacity: 0.6, glass: 0.35, depthWrite: false, drift: 0.06 }));
+  const drift = env.byKind ? 0 : 0.06; // packed among the proteins they keep their places
+  const tone = (shade) => (own ? own.material({ hue: "bioRibosome", shade, roughness: env.byKind ? 0.6 : 0.42, drift }) : ctx.neutral({ opacity: 0.6, glass: 0.35, depthWrite: false, drift: 0.06 }));
   const drawShapes = (placements, radius, shade = 0, light = false, made = null) => {
     if (!placements.length) return;
     const { large, small } = made || subunits(radius, light);
@@ -890,7 +893,14 @@ function ribosomes(env, random, built, bound) {
   // it is drawn as measured, at the layout's factor for this mode (cell_layout.js, RIBOSOME_RULES); else about 20 nm across, the
   // picture's choice (no cap in the cell's units: in a cell as thin as 0.2 µm a cap drew them at half that size).
   const shape = given && !parts.nucleus ? env.ribosome : null, factor = shape ? env.ribosomeFactor ?? 1 : 1;
-  if (given && !parts.nucleus) {
+  if (env.byKind) {
+    // The slab is filled with the cell's own proteins (parts/proteins.js): of the ribosomes, those that it touches.
+    const made = measuredSubunits(shape, env.nm), touched = ribosomesTouched(env, given, made.reach);
+    built.touched = touched;
+    free = touched.placed;
+    drawShapes(free, 0, 0, false, unevenSubunits(shape, env.nm));
+    anchor = free.reduce((best, item) => (!best || item.position.x > best.x ? item.position : best), null)?.clone() || null;
+  } else if (given && !parts.nucleus) {
     // Where the file's whole count is drawn, few faces each (the ceiling of 130 triangles); enlarged and few, round.
     const made = shape ? measuredSubunits(shape, env.nm * factor, factor <= 1.05) : null;
     radius = Math.max(0.085, 0.01 / frame.u);
@@ -949,6 +959,9 @@ function ribosomes(env, random, built, bound) {
     const size = (values) => values.map((value) => Number(value.toPrecision(3))).join(" by ");
     const whose = `${shape.note ? `the ribosome of ${shape.of}` : "its ribosome"}, as the viewer measured it from the Protein Data Bank's entry ${shape.entry}`;
     const measured = `Each as its two subunits, each the ellipsoid of the same spread as its atoms: ${whose}, the large subunit ${size(shape.large.across_nm)} nm across and the small one ${size(shape.small.across_nm)} nm, the whole ${size(shape.across_nm)} nm.${shape.note ? ` ${shape.note}` : ""}`;
+    if (env.byKind) {
+      return [["Drawn", `${count.toLocaleString("en-US")} of the ${given.toLocaleString("en-US")} the species' file gives: those that the slice of its proteins, ${Math.round(env.slab / env.nm)} nm deep under the cut, touches, at the density the count gives. Where each stands is chance; one that would stand far above the cut is set lower, among the rest, so that no two meet. Each is drawn a little uneven, at its measured size: the lumps are the picture's own, not its proteins. ${measured}`]];
+    }
     const strung = onStrings.length ? ` ${onStrings.length} of them in ${polysomes} strings on a messenger, their middles ${Math.round(spacing)} nm apart${factor > 1.05 ? " at the ribosome's own size" : ""}, so that no two meet.` : "";
     if (factor > 1.05) {
       return [["Drawn", `${count.toLocaleString("en-US")}, standing for the ${kept.toLocaleString("en-US")} of the ${given.toLocaleString("en-US")} the species' file gives that are in the part of the cell kept below the cut: each enlarged ${Number(factor.toPrecision(2))} times, as the membrane's proteins are here, so fewer are drawn, as many as fill the same share of the cell.${strung} ${measured}`]];

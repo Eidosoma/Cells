@@ -395,6 +395,37 @@ The same call made twice gives the same bytes. `tests/machine_shapes.test.mjs` m
 again, two at a time, and compares them byte for byte, wherever the downloads are on the
 machine. The largest call, the 80S ribosome, takes about 13 s and 650 MB.
 
+## Drawn finer
+
+Added on 23 December 2026, as code only: no finer file is in the tree, and the full set has not been made.
+
+A finer file is a shape file made again on a finer grid: **the same surfaces at the same width, drawn smoother**. How
+much of a machine is told apart is set by the width, which does not change, so it is no sharper picture and never said to
+be one. It is drawn above Standard only (`docs/FLUX_AND_LOOK.md`, section 13), in the place of the machine's own file.
+
+```
+python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE --finer data/catalogue/shapes/NAME [--grid NM] --out FOLDER/NAME
+```
+
+- The width, and chains or parts, are taken from the shape file. The grid is 0.5 nm unless `--grid` is given, and must be
+  finer than the file's own.
+- The budget is its own: 48,000 triangles for one chosen machine, and 1,250,000 bytes. A machine above it is refused;
+  give it the finest grid, in steps of 0.1 nm, that holds it. By the triangles growing with the square of the grid, about
+  26 of the 131 shapes need that; the rest should fit at 0.5 nm. This is an estimate, not a run.
+- The tool refuses, and writes nothing, where the result is not the same shape: another entry, other surfaces, other
+  residues, or a volume more than 2% off.
+- The file is of the same format, with one field more. `finer` names the file it stands for (`of`), that file's grid
+  (`grid_nm`) and triangles, and says in words what it is (`note`).
+
+**Where they stand.** The files would come to more than a data set in this repository may hold, and the artifact has no
+room for them, so they are the site's alone. `tools/stage_site.mjs --fine-shapes FOLDER` holds each to the tree's shape and to
+the budget (`fineShapeFiles`, `tools/lib/build_page.mjs`) and publishes it as `shapes-fine/NAME`. The page finds it by the
+files block that the staging writes (`fineShape`, `src/lenses/machine_shape.js`); a page whose block names none asks for
+none. A finer file that cannot be read, or is not the same surfaces, is left out without a word: the machine's own shape is
+there already.
+
+One was made to try the tool: E. coli's translocon, 1,284 triangles at 1.0 nm and 4,892 at 0.5 nm, 95,323 bytes, in 5 s.
+
 ## Drawing a shape
 
 `src/lenses/machine_shape.js` draws a shape file; a view calls it and owns nothing of the format.

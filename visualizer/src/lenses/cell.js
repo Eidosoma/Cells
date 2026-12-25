@@ -19,9 +19,11 @@ import * as THREE from "../three.js";
 import { disposeTree } from "../core/stage.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
+import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
 import { R, CUT, buildCell, buildMolecules, buildTissue } from "./cell_parts.js";
 import { Part, cellContext, colourZone, makeZone, neutralOf, showZone } from "./cell_dress.js";
 import { stopOf, CHANNEL, PUMP, TO_SCALE, RIBOSOME_RULE, enlargementOf } from "./cell_layout.js";
+import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_words.js";
 import { REF, cellAcross } from "./shapes.js";
 import { buildOutline } from "./outline_parts.js";
 import { middle, words } from "./cell_scenery.js";
@@ -167,6 +169,11 @@ export class CellLens {
       this.light();
       this.onChrome?.();
     });
+    // The quality level may change while the lens is shown (core/quality.js): what it adds to this view is the cell's dress (cell_levels.js).
+    this.finery = new CellFinery(this);
+    this.stopLevel = stage.onLevel?.(() => this.active && this.redress());
+    this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
+    this.maker = (level) => this.finery.making(level);
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
     this.fill.position.set(-70, 25, -40);
     this.root.add(this.fill);
@@ -428,6 +435,7 @@ export class CellLens {
     this.clear();
     this.build();
     this.applyPalette(this.stage.palette);
+    if (this.active) this.redress();
     // Stay at the same level where the species has it; else at its largest.
     const stops = this.currentStops;
     this.activeStop = (stops.find((item) => item.id === stop) || stops[stops.length - 1]).id;
@@ -485,6 +493,8 @@ export class CellLens {
   clear() {
     this.machine?.clear();
     this.flux.clear();
+    this.finery.clear();
+    this.stage.remake?.();
     for (const zone of this.zones) {
       this.root.remove(zone.root);
       disposeTree(zone.root);
@@ -740,7 +750,7 @@ export class CellLens {
       const drawn = entity.id === "scale.cell" ? this.sizeWords()?.drawn : null;
       const named = level && (level.label || level.note) ? { label: level.label || entity.label, note: [entity.note, level.note].filter(Boolean).join(" ") } : null;
       if (!named && !drawn) return entity;
-      return { ...entity, ...named, ...(drawn ? { sections: [...(entity.sections || []), { title: "As drawn", items: drawn.map(([label, text]) => ({ label, lines: [text] })) }] } : {}) };
+      return { ...entity, ...named, ...(drawn ? { sections: [...(entity.sections || []), { title: "As drawn", items: drawn.map(([label, text]) => ({ label, lines: [text] })) }, ...(this.cells.real.crowd?.kinds ? [{ title: "Its proteins by job, estimated", items: proteinJobs(this.cells.real.crowd) }] : [])] } : {}) };
     }
     const said = (this.cellType?.capabilities || this.species.cell.capabilities)?.[entity.id];
     // In a cell type of its own file, a capability may carry its word in this cell, beside the map's status (schema/CELL_TYPES.md).
@@ -793,9 +803,10 @@ export class CellLens {
       railNote: LEVELS.every(({ id }) => this.levels[id]) ? null : species.no_further_levels || null,
       together: (this.model.raw.model_groups || []).map((group) => ({ id: group.id, label: group.label, title: group.description })),
       togetherActive: this.together,
+      proteins: proteinKey(this), // the key to its own proteins' colours, while the picture wears them (ui/protein_key.js)
       flux: this.flux.legend(), // the Flux switch and what it shows, for the legend
       view: {
-        colour: this.colourBy,
+        colour: this.colourAsked ?? this.colourBy,
         size: this.sizeMode,
         sizes: this.modes,
         look: this.lookChrome(),
@@ -986,7 +997,7 @@ export class CellLens {
         schematic: cardLine,
         real: `To scale, a cell about ${width} across; small molecules are dots.`,
       },
-      drawn: [["Schematic", enlarged], ["To scale", scale], ["In a slab under the cut, to scale", slab]],
+      drawn: [["Schematic", enlarged], ["To scale", scale], ...(crowd?.kinds ? proteinPanel(crowd, this.cellType?.parts || this.species.cell.parts) : [["In a slab under the cut, to scale", slab]])],
     };
   }
 
@@ -1013,6 +1024,11 @@ export class CellLens {
     return { x: screen.x, y: screen.y, radius: (R * 1.1 * u * this.stage.height) / (2 * span) };
   }
 
+  /** The protein of its slice that a press or the pointer met, as its card says it. */
+  proteinAt(hit) {
+    return proteinNamed(this, hit);
+  }
+
   get pickRoots() {
     return [this.root];
   }
@@ -1025,7 +1041,7 @@ export class CellLens {
     stage.sun.position.set(55, 100, 80);
     stage.sun.target.position.set(0, 0, 0);
     this.dress();
-    this.light();
+    this.redress();
     this.enter();
     this.refresh();
     if (stage.look.trial) (this.trial ??= new LookTrial(stage)).show();
@@ -1042,11 +1058,25 @@ export class CellLens {
    */
   dress() {
     this.reach = this.reachNow();
-    this.stage.dress({ rich: true, filmic: this.colourBy === "biology", exposure: LOOK.exposure, contact: this.near, reach: this.reach, shade: LOOK.shade });
+    const { exposure, shade } = this.finery.row ?? LOOK; // the level's own, while its look is worn
+    this.stage.dress({ rich: true, filmic: this.colourBy === "biology", exposure, contact: this.near, reach: this.reach, shade }, CELL_LEVELS, this.maker);
+  }
+
+  /** The cell's dress above Standard put on or taken off as the level and the colours now have it, and the light that goes with it. */
+  redress() {
+    // In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them.
+    this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
+    this.finery.dress();
+    this.dress();
+    // Its outlines' ink goes with the level. Where the camera stands is not asked here: as the view opens it has yet to be put at its stop.
+    for (const zone of this.zones) if (zone.fade >= 0) showZone(zone, zone.fade, this.dustFade, this.finery.inkOf(zone));
+    this.light();
+    this.stage.remake?.(); // what is made beforehand for a change that waits: of the cell as it now is
+    this.onChrome?.();
   }
 
   reachNow() {
-    const reach = this.sizeMode === "real" ? LOOK.reachToScale : LOOK.reach;
+    const reach = (this.sizeMode === "real" ? LOOK.reachToScale : LOOK.reach) * (this.finery?.row?.reach ?? 1);
     return Math.min(reach * this.u, LOOK.reachOnScreen * this.stage.rig.distance);
   }
 
@@ -1111,7 +1141,8 @@ export class CellLens {
     const look = this.stage.look, still = this.stage.decoration.still;
     const notes = [];
     if (look.rich) {
-      const scenery = [look.on("texture") ? "surface texture" : null, look.on("drift") && !still ? "the crowd's slow jostling" : null, look.on("shimmer") && !still ? "the membrane's shimmer" : null].filter(Boolean);
+      const { row, gel } = this.finery ?? {};
+      const scenery = [look.on("texture") ? "surface texture" : null, ...(row ? ["the light", "its shadows", gel ? "the gel" : null] : []), look.on("drift") && !still ? "the crowd's slow jostling" : null, look.on("shimmer") && !still ? "the membrane's shimmer" : null].filter(Boolean);
       if (scenery.length) {
         const list = scenery.length > 1 ? `${scenery.slice(0, -1).join(", ")} and ${scenery.at(-1)}` : scenery[0];
         notes.push(`${list[0].toUpperCase()}${list.slice(1)} ${scenery.length > 1 ? "are" : "is"} scenery.`);
@@ -1138,6 +1169,9 @@ export class CellLens {
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
     this.trial?.hide();
+    this.stage.changeWhenMade?.(null);
+    this.finery.strip();
+    this.settleColours();
     this.stage.dress({ rich: false }); // the other views keep the look they had
     this.stage.scene.remove(this.root);
     this.stage.scene.environment = null;
@@ -1157,6 +1191,7 @@ export class CellLens {
     stage.sky.intensity = dark ? 0.95 : 1.2;
     stage.sun.intensity = dark ? 1.45 : 1.2;
     this.fill.intensity = dark ? 0.9 : 0.6;
+    this.finery.light();
   }
 
   shows(zone) {
@@ -1271,10 +1306,31 @@ export class CellLens {
 
   /** "biology": each kind of part has its own colour. "status": colour shows status, as in the engine lens. */
   setColourBy(mode) {
-    this.colourBy = mode === "status" ? "status" : "biology";
-    if (this.active) this.dress(); // filmic light is for natural colours only
+    const by = mode === "status" ? "status" : "biology";
+    const change = () => {
+      this.colourAsked = null;
+      this.colourBy = by;
+      if (this.active && this.finery.row) this.redress(); // off before a planned part takes its sketch's surface
+      if (this.active) this.dress(); // filmic light is for natural colours only
+      this.applyPalette(this.stage.palette);
+      if (this.active) this.redress();
+      this.onChrome?.();
+    };
+    // Above Standard the cell's dress goes and comes with the colours it is made for: from one picture to the other, as a level changes,
+    // once what the other needs is made. The page's switch says at once what was asked for.
+    if (this.active && CELL_LEVELS[this.stage.level] && (by !== this.colourBy || this.colourAsked)) {
+      this.colourAsked = by === this.colourBy ? null : by; // asked back before it was made: the picture that stands is the one
+      this.stage.changeWhenMade(this.colourAsked && change);
+      this.onChrome?.();
+    } else change();
+  }
+
+  /** The colours asked for last, taken without a picture between: the view is left before what they need was made. */
+  settleColours() {
+    if (!this.colourAsked) return;
+    [this.colourBy, this.colourAsked] = [this.colourAsked, null];
+    this.stage.changeWhenMade(null);
     this.applyPalette(this.stage.palette);
-    this.onChrome?.();
   }
 
   setSizeMode(mode) {
@@ -1282,6 +1338,7 @@ export class CellLens {
     const atMolecule = this.activeStop === "molecule";
     this.sizeMode = mode;
     if (this.active) {
+      this.redress();
       this.buildLabels();
       // The close-up differs by a factor of about a hundred between the modes: go to the new one.
       if (atMolecule) this.goToScale("molecule");
@@ -1319,6 +1376,8 @@ export class CellLens {
       for (const material of materials) material.emissive?.copy(material.color).multiplyScalar(hot ? 0.55 : 0);
     }
     this.flux.refresh(); // a chosen part shows its flux
+    this.cells[this.sizeMode].crowd?.part?.stepBack();
+    this.finery.casts(); // a part that steps back throws no shadow
     this.stage.invalidate();
   }
 
@@ -1344,6 +1403,11 @@ export class CellLens {
 
   // ------------------------------------------------------------ fading between scales
 
+  /** How much of a zone the camera is near enough, and far enough, to see: 0 to 1. */
+  reachOf({ range }, distance = this.stage.rig.distance) {
+    return (range.in ? smooth(range.in[0], range.in[1], distance) : 1) * (range.out ? 1 - smooth(range.out[0], range.out[1], distance) : 1);
+  }
+
   fades(force = false) {
     const rig = this.stage.rig;
     const distance = rig.distance, u = this.u;
@@ -1356,17 +1420,17 @@ export class CellLens {
     // In a machine's closer view the cell gives way to the machine as the camera comes close (machine_view.js).
     const veil = this.machine?.veil(distance) ?? 0;
     for (const zone of this.zones) {
-      const range = zone.range;
       const own = zone === this.machine?.zone;
-      const fade = (own ? veil : (!this.shows(zone) ? 0 : (range.in ? smooth(range.in[0], range.in[1], distance) : 1) * (range.out ? 1 - smooth(range.out[0], range.out[1], distance) : 1)) * (1 - veil)) * (this.pictureWeight ?? 1);
+      const fade = (own ? veil : (!this.shows(zone) ? 0 : this.reachOf(zone)) * (1 - veil)) * (this.pictureWeight ?? 1);
       if (own) this.machine?.applyFade(fade, force);
       if (!force && Math.abs(fade - zone.fade) < 0.004) continue;
       changed = true;
       zone.fade = fade;
       zone.root.visible = fade > 0.01;
-      showZone(zone, fade, this.dustFade);
+      showZone(zone, fade, this.dustFade, this.finery.inkOf(zone));
       for (const label of zone.labels) label.hidden = fade < 0.55;
     }
+    if (this.active) this.finery.ground();
     this.machine?.watch(distance); // zoomed or flown out far enough, the closer view ends
     // Which stop are we nearest to, on a log scale?
     let nearest = this.activeStop, best = Infinity;
@@ -1408,6 +1472,10 @@ export class CellLens {
     const changed = this.fades() || staging || playing;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
     const flowing = this.flux.frame() || turning; // beads keep their own time
+    // A flux, a run or a machine's closer view began or ended. What says something comes at once; the look comes back once it is made.
+    if (this.finery?.due && !this.finery.wanted) this.stage.fadeOver(() => this.redress());
+    else if (this.finery?.due && !this.stage.asked) this.stage.changeWhenMade(() => this.redress());
+    if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the lines above, which begin a fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near) return changed || flowing;
     if (this.stage.reducedMotion) {
@@ -1472,6 +1540,8 @@ export class CellLens {
     this.machine?.clear();
     this.flux.dispose();
     this.stopLook();
+    this.stopLevel?.();
+    this.finery.strip();
     this.trial?.dispose();
     disposeTree(this.root);
   }

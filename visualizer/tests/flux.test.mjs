@@ -44,7 +44,7 @@ const near = (actual, expected, share = 1e-6) => Math.abs(actual - expected) <= 
 function context() {
   const standard = (options = {}) => Object.assign(new THREE.MeshStandardMaterial(), { userData: { options } });
   const part = (name, anchor) => ({ name, anchor: anchor || null, group: new THREE.Group(), material: standard, points: () => new THREE.PointsMaterial(), lineMaterial: () => new THREE.LineBasicMaterial(), proxyMaterial: () => new THREE.MeshBasicMaterial(), add() {} });
-  return { part, scale: part, neutral: standard, neutralPoints: () => new THREE.PointsMaterial(), neutralLine: (options = {}) => (options.dashed ? new THREE.LineDashedMaterial() : new THREE.LineBasicMaterial()), illustrate() {}, scenery() {}, sprite() {} };
+  return { part, scale: part, proteins: () => ({}), neutral: standard, neutralPoints: () => new THREE.PointsMaterial(), neutralLine: (options = {}) => (options.dashed ? new THREE.LineDashedMaterial() : new THREE.LineBasicMaterial()), illustrate() {}, scenery() {}, sprite() {} };
 }
 
 /** A stand-in for the stage: what is marked to shine, how strongly the bloom is on, and what holds the look's motion. */

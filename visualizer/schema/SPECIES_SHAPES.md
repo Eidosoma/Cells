@@ -60,11 +60,48 @@ close-up shows a pump, and says in the species' words that no channel has a plac
 | `shelf` | a list of ids | What stands on the Machines view's shelf by this list alone, which the Cell view does not read: organelles the Cell view does not draw, and since 23 December 2026 a bacterium's cell structures. Each is drawn at a size its species' file gives as a fact, or that the catalogue's overlay or its held sizes hold (schema/MACHINE_CATALOGUE.md, "Organelles"). Since 20 November 2026 |
 | `wall_nm` | a thickness in nanometres, or a range of two | How thick the wall is, for a cell with a wall. To scale the wall stands that far outside the cell membrane, all round; in the schematic picture it is enlarged |
 | `envelope` | `membrane_nm`, `wall_nm`, `outer_nm`, `between_nm`, `wall_to_outer_nm`, each a number or a range of two; `sources`; `read` (`source` and `where`) | The envelope's widths, for the cell drawn to scale: the cell membrane's thickness, the wall's and the outer membrane's, the distance between the two membranes and from the wall to the outer membrane, each taken between the facing surfaces (from the outer face of the one to the inner face of the other). Where a paper does not say between which faces it measured, that reading is the viewer's, and the species' fact says so. A wall and an outer membrane are given only to a cell that has them. Where a number is an open paper's alone (D186), `read` says where in it the number stands. Each number is also a fact of the species' card. A cell without one is drawn with a textbook membrane 4.5 nm thick, the picture's choice |
-| `proteins` | `count`, a number; `membrane`, how many of them stand in or on the membrane, optional; `membrane_from`, how that share was found; `sources` | How many protein molecules the cell holds, for its crowd drawn to scale: in the slab under the cut, the share of the count that the slab's share of the cell's volume holds, and of the membrane's share what the slab's ring of membrane holds. Each mark is neutral scenery, about 5 nm across (the picture's choice), and cannot be chosen. A cell without it draws no crowd, and its card says so |
+| `proteins` | `count`, a number; `membrane`, how many of them stand in or on the membrane, optional; `membrane_from`, how that share was found; `sources` | How many protein molecules the cell holds, for its crowd drawn to scale: in the slab under the cut, the share of the count that the slab's share of the cell's volume holds, and of the membrane's share what the slab's ring of membrane holds. Each mark is neutral scenery, about 5 nm across (the picture's choice), and cannot be chosen. A cell without it draws no crowd, and its card says so. With `kinds`, optional, the marks give way to the cell's own proteins (below) |
 | `chromosome_kbp` | a length in thousands of base pairs | A chromosome lying free in the cell. Only for a cell without a nucleus. To scale it is a fine line, 0.34 nm a base pair (a textbook figure), drawn in the slab under the cut: the share of its length that the slab's share of the cell's volume holds |
-| `ribosomes` | a count | Ribosomes, a part of the map (planned; the user, 16 November 2026). Where the count is given, the share of it that lies in the part of the cell kept below the picture's cut is drawn (300 of Syn3A's 500), and the panel says how many of how many; where none is given, the number drawn is the picture's choice and the panel says so. Every cell has them |
+| `ribosomes` | a count | Ribosomes, a part of the map (planned; the user, 16 November 2026). Where the count is given, the share of it that lies in the part of the cell kept below the picture's cut is drawn (300 of 500, say), and the panel says how many of how many; in a cell drawn to scale whose file names its proteins by kind, only those that the slab under the cut touches; where none is given, the number drawn is the picture's choice and the panel says so. Every cell has them |
 | `ribosome` | `large` and `small`, each `{across_nm, centre_nm, axes}`; `across_nm`, `farthest_nm`, `between_nm`; `of`, `entry`, `beside` (a second entry's sizes), `measured`, `sources`; `note` | A ribosome's measured shape, for a cell whose ribosomes are drawn as shapes (a bacterium): each subunit the ellipsoid of the same spread as its polymer atoms (half-widths the square root of five times the atoms' variance along its own axes), its centre and axes in the particle's own frame (y from the large subunit's centre to the small one's); the whole and its farthest atoms beside it. Every value is the viewer's own measure from a PDB entry's coordinates by `tools/measure_particle.py` (kept in `data/measures/`), never a value of the database, and `measured` says so; `of` names whose ribosome it is, and a `note` says why a species draws another's. To scale it is drawn at its own size; in the schematic picture at the factor the layout states (`RIBOSOME_RULES`: by default the membrane proteins' own, with fewer drawn). Without it a ribosome is about 20 nm across, the picture's choice |
 | `appendages` | a list, as `SPECIES.md` sets out | Threads and hairs that stand out from the cell (a flagellum, a pilus), as scenery; each may name the machine at its foot. A piece of scenery that the species' file describes can be chosen: its panel says that it is scenery and gives the file's numbers with their sources |
+
+### The cell's proteins by kind: `cell.parts.proteins.kinds`
+
+A species whose sources estimate how many copies of each protein its cell holds may give
+them (the user, 24 December 2026). The cell drawn to scale is then filled, in the slab 10 nm
+deep under the cut, with those kinds in place of the crowd's grey marks: each kind as many
+as its copies put there, sized from its length, coloured by its job, with a key and a name
+under the pointer. Any species whose file has them gets this picture; nothing in the viewer
+names one. A species' build tool makes them from its tables; they are never typed by hand.
+
+| Key | Value |
+| --- | --- |
+| `jobs` | A list of `{id, label}`, in the key's order: up to five, which take the five job colours in turn, and one with the id `other`, which is drawn pale. Each is the job of some row |
+| `columns` | `name`, `copies`, `length`, `job`, `side`: what each item of a row is |
+| `rows` | One row for each kind that is drawn, one to a line: its name; its copies in one cell, a number above zero; its length in residues; the id of its job; its side of the cell membrane, `outside`, `in`, `inside` or `not known` (the shelves' words, `SPECIES_PROTEINS.md`). A kind whose side is not known is placed inside, and the panel says so |
+| `of` | How many kinds the species' table has |
+| `no_estimate` | How many of them have no estimate: they are not drawn, and the page says how many |
+| `ribosomal` | Optional, for a cell with a count of `ribosomes`: the ribosome's own proteins, which the ribosomes drawn hold and which are therefore not among the rows. `kinds`, how many; `estimated`, how many of them have an estimate; `copies`, those estimates together, and `median`; `counted`, the ribosomes that were counted, one number for each way of counting, and `counted_in`, in what; `sources`. The page sets the two beside each other, since they need not agree |
+| `sources` | Keys of the species' sources that the copies are from |
+
+The reader refuses a file in which a row is short, has no name, has copies or a length that
+is not above zero, a job that is not listed or a side that is not one of the four; in which
+the rows, the ribosome's estimated kinds and those with no estimate do not add up to `of`;
+or in which the copies differ from `count`, or those in or on the membrane from `membrane`,
+by more than one in a hundred (a table's copies are rounded).
+
+A protein is drawn as a plain globule of the volume its length gives: 110 Da a residue and
+1.21 Å³ a dalton, textbook figures. It stands alone, turned and placed by chance; neither
+its own shape nor what it binds to is drawn. An estimate is of an average cell, and which
+proteins stand in this slab is one draw in proportion to the copies. Every kind keeps to its own
+side: those in the membrane or on its outer face stand in the slab's ring of membrane. None
+meets another or a ribosome, and every graphics level draws the same proteins in the same
+places (`src/lenses/parts/proteins.js`).
+
+Colour says one thing at a time. The jobs are coloured while the cell wears its biology colours
+at rest; under "Colour: Status", and while a flux, a run or a machine's closer view shows, the
+proteins are one plain grey and the key is gone, since no status is claimed for any protein.
 
 A capability is drawn where its structure is. Marked `absent` in `cell.capabilities`, it
 is not drawn and the species' card lists it with its `why`. A present capability flagged

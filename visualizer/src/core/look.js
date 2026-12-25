@@ -112,7 +112,7 @@ export const SETTLE_MS = 3000;
 export const SETTLE_LEAST = 2;
 
 /** Whether frames let pass, or a window, have ended: at `most` frames, or at `mostMs` of them and `least` frames. */
-const ended = (count, ms, most, mostMs, least) => count >= most || (count >= least && ms >= mostMs);
+export const ended = (count, ms, most, mostMs, least) => count >= most || (count >= least && ms >= mostMs);
 
 /**
  * The step a device whose middle frame took `middle` milliseconds goes down to from `step`:
@@ -148,10 +148,15 @@ export class Look {
     return () => this.listeners.delete(callback);
   }
 
-  changed() {
+  /** The frames judged so far let go: a window begins afresh. */
+  restart() {
     this.times.length = 0;
     this.windowMs = 0;
     this.settling = { frames: 0, ms: 0 };
+  }
+
+  changed() {
+    this.restart();
     for (const callback of this.listeners) callback(this);
   }
 

@@ -34,10 +34,10 @@ const SPATIAL = "^spatial-";
 export const AREAS = [
   {
     area: "the Machines tab",
-    files: ["src/lenses/machines.js", "src/lenses/machines_card.js", "src/lenses/machines_data.js", "src/lenses/machines_layout.js", "src/lenses/machines_styles.js",
+    files: ["src/lenses/machines.js", "src/lenses/machines_card.js", "src/lenses/machines_data.js", "src/lenses/machines_layout.js", "src/lenses/machines_levels.js", "src/lenses/machines_styles.js",
       "src/lenses/machine_parts.js", "src/lenses/machine_shape.js", "src/lenses/outline_parts.js", "src/lenses/shapes.js",
       "data/catalogue/**", "data/machines/**", "data/measures/**"],
-    scenarios: ["^catalogue-", "^stages-", "^machine-(main|phone)$", "^fetches$"],
+    scenarios: ["^catalogue-", "^stages-", "^machine-(main|phone)$", "^look-quality$", "^fetches$"],
   },
   { area: "the Machines tab's shelf of organelles", files: ["src/lenses/machines_shelf.js"], scenarios: ["^catalogue-shelf"] },
   {
@@ -48,7 +48,7 @@ export const AREAS = [
   {
     area: "the Cell view, its flux and its look",
     files: ["src/lenses/cell.js", "src/lenses/cell_*.js", "src/lenses/parts/**", "src/layers/cellflux.js", "src/layers/flux.js", "src/layers/loop.js",
-      "src/layers/closeup.js", "src/layers/statement.js", "src/layers/scale.js", "data/species/**", "data/parts/**", "data/layers/flux.json"],
+      "src/layers/closeup.js", "src/layers/statement.js", "src/layers/scale.js", "src/lenses/protein_words.js", "src/ui/protein_key.js", "data/species/**", "data/parts/**", "data/layers/flux.json"],
     scenarios: ["^flux-", "^input-(cell|zoom|species)$", "^cell-", "^look-", "^stages-", "^machine-", "^fetches$", "^laws-(address|main)$", "^origin-(main|dark|short)$", "^species"],
   },
   {

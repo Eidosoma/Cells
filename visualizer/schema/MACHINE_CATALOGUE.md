@@ -491,7 +491,8 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   - *How it is drawn*: the Cell view's own model of it where there is one, built by the Cell view's builders
     (`src/lenses/machines_shelf.js`, `MODELS`; on a shelf whose models were in place before 23 December 2026 (the overlay's
     `shelves`, `whole`; the bench's `shelf_whole`), with every face, within 64 draws and 240,000 triangles; on any other with fewer, so that a bench with its shelf
-    in view keeps the bench's own ceiling, `shelfCeiling`: the nucleus, the reticulum, the Golgi, a mitochondrion, the chloroplast, and a centriole,
+    in view keeps the bench's own ceiling, `shelfCeiling`; above Standard, `docs/FLUX_AND_LOOK.md`, section 13, every shelf
+    has every face and the ceilings are the levels', `src/lenses/machines_levels.js`: the nucleus, the reticulum, the Golgi, a mitochondrion, the chloroplast, and a centriole,
     one barrel of the centrosome the Cell view draws as scenery) and scaled so that the one measure its size sets (a width, a sheet's
     thickness, a cisterna's width, a barrel's width and length) is the source's; every other proportion is the Cell view's, and the
     panel says so. An illustration.
