@@ -1,13 +1,99 @@
-// Hook C: Optional hybrid continuous-ODE + discrete integer-molecule Poisson midpoint
-// stepper with stateless counter-addressed SplitMix64 hazard channels, exact secant-
-// reservoir detailed balance, deterministic tie-broken warp argmin reduction, and exact
-// FMA-immune EFT energy/mass ledger closure.
+// Hook C: Optional hybrid continuous-ODE + discrete integer-molecule Poisson stepper
+// with stateless counter-addressed SplitMix64 hazard channels, exact secant/Stirling
+// detailed balance, deterministic tie-broken warp argmin reduction, compact SMEM hot
+// storage + L2-backed coalesced hazard views, evolving continuous remainders, 3rd-order
+// Kutta RK3 + Simpson (1/6, 4/6, 1/6) quadrature, and exact FMA-immune EFT ledger closure.
 //
 // All discrete-jump instructions, SMEM arrays, and channel evaluations compile out
 // completely via `if constexpr (HAS_DISCRETE_JUMPS)` when disabled (0-ULP invariance).
+// When `JUMP_REMAINDER_MODE == 0` ("frozen") and `JUMP_CHEMISTRY_INTEGRATOR == 0`
+// ("midpoint"), every arithmetic operation matches the D560 baseline bit-for-bit (0-ULP).
 #pragma once
 
 #include "common.cuh"
+
+#ifndef CELLS_CUDA_FUSED_JUMP_STAGE3_COMPAT
+#define CELLS_CUDA_FUSED_JUMP_STAGE3_COMPAT
+
+namespace cells_cuda_fused_jump_defaults {
+enum : int {
+    JUMP_REMAINDER_MODE = 0,
+    JUMP_CHEMISTRY_INTEGRATOR = 0
+};
+[[maybe_unused]] inline constexpr int16_t c_sp_to_jump_slot[1] = {-1};
+} // namespace cells_cuda_fused_jump_defaults
+
+namespace cells_cuda_fused {
+
+namespace jump_cfg {
+using namespace ::cells_cuda_fused_jump_defaults;
+constexpr int REMAINDER_MODE = JUMP_REMAINDER_MODE;
+constexpr int CHEMISTRY_INTEGRATOR = JUMP_CHEMISTRY_INTEGRATOR;
+__device__ __forceinline__ int sp_to_jump_slot(int i) {
+    return static_cast<int>(c_sp_to_jump_slot[i]);
+}
+} // namespace jump_cfg
+
+namespace jump_compat_detail {
+
+template <typename T>
+__device__ __forceinline__ bool is_null_view(T* p) {
+    return p == nullptr;
+}
+
+template <typename T>
+__device__ __forceinline__ bool is_null_view(const T* p) {
+    return p == nullptr;
+}
+
+template <typename View>
+__device__ __forceinline__ bool is_null_view(const View &v) {
+    return v.ptr == nullptr;
+}
+
+} // namespace jump_compat_detail
+
+// Returns continuous concentration for species `i`:
+//   - When HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1 ("evolving"):
+//     y_rem = x[i] - copies[s] * QUANTUM_UM for jump species, x[i] otherwise.
+//   - Otherwise ("frozen" or disabled): x[i] directly (0-ULP D560 invariance).
+template <typename XArr, typename CopiesArr>
+__device__ __forceinline__ double continuous_conc(
+    XArr x,
+    CopiesArr copies,
+    int i
+) {
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        const int s = jump_cfg::sp_to_jump_slot(i);
+        if (s >= 0) {
+            if (jump_compat_detail::is_null_view(copies)) {
+                return __builtin_nan("");
+            }
+            return x[i] - static_cast<double>(copies[s]) * QUANTUM_UM;
+        }
+    } else {
+        (void)copies;
+    }
+    return x[i];
+}
+
+template <typename XArr>
+__device__ __forceinline__ double continuous_conc(
+    XArr x,
+    decltype(nullptr),
+    int i
+) {
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        const int s = jump_cfg::sp_to_jump_slot(i);
+        if (s >= 0) {
+            return __builtin_nan("");
+        }
+    }
+    return x[i];
+}
+
+} // namespace cells_cuda_fused
+#endif
 
 namespace cells_cuda_fused {
 
@@ -16,11 +102,40 @@ constexpr int JUMP_ERR_STEP_FAILED = 26;
 constexpr double JUMP_POS_INF = __builtin_huge_val();
 constexpr double JUMP_QUIET_NAN = __builtin_nan("");
 
+// Named Hook C mode constants matching hooks.py (JumpRemainderMode, ChemistryIntegratorMode).
+constexpr int JUMP_REMAINDER_FROZEN   = 0;
+constexpr int JUMP_REMAINDER_EVOLVING = 1;
+constexpr int JUMP_CHEM_MIDPOINT      = 0;
+constexpr int JUMP_CHEM_RK3_SIMPSON   = 1;
+
 // Compile-time SMEM dimensions (single-element [1] sentinels when disabled).
 constexpr int JUMP_SMEM_CH  = (HAS_DISCRETE_JUMPS && N_JUMP_CHANNELS > 0) ? N_JUMP_CHANNELS : 1;
 constexpr int JUMP_SMEM_SP  = (HAS_DISCRETE_JUMPS && N_JUMP_SPECIES > 0) ? N_JUMP_SPECIES : 1;
 constexpr int JUMP_SMEM_GRP = (HAS_DISCRETE_JUMPS && N_ACTIVITY_GROUPS > 0) ? N_ACTIVITY_GROUPS : 1;
 constexpr int JUMP_SMEM_CLS = (HAS_DISCRETE_JUMPS && N_CLASSES > 0) ? N_CLASSES : 1;
+
+namespace jump_detail {
+
+// Read-only cache loader for Hook C per-channel tables:
+//   - Stage 3 `__device__ const` .rodata arrays have `const T*` element pointers -> `__ldg`
+//     (PTX `ld.global.nc`, L1/L2 read-only cache, zero __constant__ bank pressure).
+//   - Legacy D560 `__device__ __constant__` arrays have non-const `T*` element pointers -> `*ptr`
+//     (PTX `ld.const`; avoids invalid __ldg on .const state space under nvcc 13.x).
+template <typename T>
+__device__ __forceinline__ T ldg_ro(T* __restrict__ ptr) {
+    return *ptr;
+}
+
+template <typename T>
+__device__ __forceinline__ T ldg_ro(const T* __restrict__ ptr) {
+#ifdef __CUDA_ARCH__
+    return __ldg(ptr);
+#else
+    return *ptr;
+#endif
+}
+
+} // namespace jump_detail
 
 // Typed coalesced SoA views for thread-per-cell discrete-jump state arrays.
 template <typename T>
@@ -144,11 +259,98 @@ __device__ __forceinline__ int warp_first_nonzero(int err) {
 }
 
 // ---------------------------------------------------------------------------
-// Warp SMEM state, compact scalar audit stats, and bounded forensic log helper
+// Compact SMEM hot state, L2-backed coalesced hazard view, RK3 storage & legacy shim
 // ---------------------------------------------------------------------------
 
-// Embedded inside WarpSwimSmem.
-// Footprint: 16,776 B (16.38 KiB) for (768 ch, 80 sp, 48 grp, 3 cls); 80 B when disabled.
+// Compact hot SMEM payload for Hook C in warp mode (ZERO per-channel hazard arrays!).
+// Exact footprint for (768 ch, 80 sp, 48 grp, 3 cls):
+//   - frozen   (REM_MODE == 0): 1,416 B (<= 1,424 B budget)
+//   - evolving (REM_MODE == 1):   784 B (rem_conc collapses to [1] sentinel)
+template <int REM_MODE = jump_cfg::REMAINDER_MODE>
+struct WarpJumpHotSmemT {
+    static constexpr int REM_CONC_DIM =
+        (HAS_DISCRETE_JUMPS && REM_MODE == 0 && N_JUMP_SPECIES > 0) ? N_JUMP_SPECIES : 1;
+    double rem_conc[REM_CONC_DIM];
+    double group_act[JUMP_SMEM_GRP];
+    double work_den[JUMP_SMEM_CLS][2];
+    double erase_enz;
+    double min_h;
+    int32_t copies[JUMP_SMEM_SP];
+    int min_ch;
+    int rc;
+};
+
+using WarpJumpHotSmem = WarpJumpHotSmemT<jump_cfg::REMAINDER_MODE>;
+
+// EBO-friendly SMEM base class for WarpSwimSmem:
+//   - 0 B (via EBO) when HAS_JUMPS == 0
+//   - 1,416 B (frozen) or 784 B (evolving) when HAS_JUMPS == 1 (80 sp / 48 grp / 3 cls)
+template <int HAS_JUMPS = HAS_DISCRETE_JUMPS, int REM_MODE = jump_cfg::REMAINDER_MODE>
+struct WarpJumpHotStorage {
+    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() { return nullptr; }
+    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() const { return nullptr; }
+    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_ptr() { return nullptr; }
+    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_ptr() const { return nullptr; }
+};
+
+template <int REM_MODE>
+struct WarpJumpHotStorage<1, REM_MODE> {
+    WarpJumpHotSmemT<REM_MODE> jump_hot;
+    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() { return &jump_hot; }
+    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() const { return &jump_hot; }
+    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_ptr() { return &jump_hot; }
+    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_ptr() const { return &jump_hot; }
+};
+
+// Coalesced per-cell L2-resident device view for Hook C hazard arrays in warp mode.
+// Stores [b * N_JUMP_CHANNELS + e] contiguously per cell so 32-lane channel sweeps
+// coalesce into 1-2 contiguous 128 B cache lines with 0 B SMEM footprint.
+struct WarpJumpL2View {
+    double* __restrict__ remaining;   // [N_JUMP_CHANNELS] for cell b
+    double* __restrict__ rate;        // [N_JUMP_CHANNELS] for cell b
+    uint32_t* __restrict__ fired;     // [N_JUMP_CHANNELS] for cell b
+
+    __device__ __forceinline__ static WarpJumpL2View for_cell(
+        double* __restrict__ g_remaining,
+        double* __restrict__ g_rate,
+        uint32_t* __restrict__ g_fired,
+        int b
+    ) {
+        const size_t off = static_cast<size_t>(b) * static_cast<size_t>(N_JUMP_CHANNELS);
+        return WarpJumpL2View{
+            g_remaining ? (g_remaining + off) : nullptr,
+            g_rate ? (g_rate + off) : nullptr,
+            g_fired ? (g_fired + off) : nullptr
+        };
+    }
+};
+
+// EBO-gated RK3 stage scratch in SMEM (0 B when midpoint mode; 2,440 B for NV=150 in rk3_simpson).
+struct WarpRk3Smem {
+    double d_a[NV];
+    double d_b[NV];
+    double a_heat;
+    double a_work;
+    double b_heat;
+    double b_work;
+    double min_pred_bio;
+};
+
+template <int RK3_ENABLED = ((HAS_DISCRETE_JUMPS != 0 && jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? 1 : 0)>
+struct WarpRk3Storage {
+    __device__ __forceinline__ WarpRk3Smem* rk3_ptr() { return nullptr; }
+    __device__ __forceinline__ const WarpRk3Smem* rk3_ptr() const { return nullptr; }
+};
+
+template <>
+struct WarpRk3Storage<1> {
+    WarpRk3Smem rk3;
+    __device__ __forceinline__ WarpRk3Smem* rk3_ptr() { return &rk3; }
+    __device__ __forceinline__ const WarpRk3Smem* rk3_ptr() const { return &rk3; }
+};
+
+// Optional self-contained SMEM struct for standalone warp unit tests
+// (production swimmer_driver.cu uses WarpJumpHotStorage + WarpJumpL2View).
 struct WarpJumpSmem {
     double remaining[JUMP_SMEM_CH];
     double rate[JUMP_SMEM_CH];
@@ -248,7 +450,9 @@ __device__ __forceinline__ bool init_jump_state_thread(
                 return false;
             }
             copies[s] = cp;
-            rem_conc[s] = rem;
+            if (!jump_compat_detail::is_null_view(rem_conc)) {
+                rem_conc[s] = rem;
+            }
         }
         for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
             fired[e] = 0u;
@@ -266,6 +470,63 @@ __device__ __forceinline__ bool init_jump_state_thread(
     }
 }
 
+// Compact Stage 3 warp SMEM prologue/epilogue (copies + conditional rem_conc only;
+// remaining/rate/fired remain L2-resident in WarpJumpL2View!).
+template <int REM_MODE = jump_cfg::REMAINDER_MODE>
+__device__ __forceinline__ void load_jump_hot_smem_warp(
+    int lane,
+    WarpJumpHotSmemT<REM_MODE> &js,
+    const int32_t* __restrict__ g_copies,
+    const double* __restrict__ g_rem_conc,
+    int B,
+    int b
+) {
+    if constexpr (!HAS_DISCRETE_JUMPS) {
+        (void)lane; (void)js; (void)g_copies; (void)g_rem_conc; (void)B; (void)b;
+        return;
+    } else {
+        for (int s = lane; s < N_JUMP_SPECIES; s += 32) {
+            const size_t idx = static_cast<size_t>(s) * static_cast<size_t>(B) + static_cast<size_t>(b);
+            js.copies[s] = g_copies[idx];
+            if constexpr (REM_MODE == 0) {
+                js.rem_conc[s] = g_rem_conc[idx];
+            }
+        }
+        if constexpr (REM_MODE != 0) {
+            (void)g_rem_conc;
+            if (lane == 0) js.rem_conc[0] = 0.0;
+        }
+        __syncwarp();
+    }
+}
+
+template <int REM_MODE = jump_cfg::REMAINDER_MODE>
+__device__ __forceinline__ void store_jump_hot_smem_warp(
+    int lane,
+    const WarpJumpHotSmemT<REM_MODE> &js,
+    int32_t* __restrict__ g_copies,
+    double* __restrict__ g_rem_conc,
+    int B,
+    int b
+) {
+    if constexpr (!HAS_DISCRETE_JUMPS) {
+        (void)lane; (void)js; (void)g_copies; (void)g_rem_conc; (void)B; (void)b;
+        return;
+    } else {
+        for (int s = lane; s < N_JUMP_SPECIES; s += 32) {
+            const size_t idx = static_cast<size_t>(s) * static_cast<size_t>(B) + static_cast<size_t>(b);
+            g_copies[idx] = js.copies[s];
+            if constexpr (REM_MODE == 0) {
+                g_rem_conc[idx] = js.rem_conc[s];
+            }
+        }
+        if constexpr (REM_MODE != 0) {
+            (void)g_rem_conc;
+        }
+    }
+}
+
+// Self-contained WarpJumpSmem load/store helpers for standalone warp unit tests.
 __device__ __forceinline__ void load_jump_smem_warp(
     int lane,
     WarpJumpSmem &js,
@@ -338,7 +599,7 @@ struct IdentityCoupledActivity {
     }
 };
 
-// Thread-per-cell group activity and workload factor evaluation at (x_mid, p_mid).
+// Thread-per-cell group activity and workload factor evaluation at total (x_mid, p_mid).
 // Accepts an optional CoupledActFn mapping uncoupled p[N_CLASSES] -> coupled activity
 // (e.g. Hook A LUT); defaults to uncoupled IdentityCoupledActivity.
 template <typename XArr, typename CoupledActFn = IdentityCoupledActivity>
@@ -473,9 +734,9 @@ __device__ __forceinline__ int eval_jump_group_modifiers_thread(
     }
 }
 
-// 32-lane warp-parallel group activity and workload factor evaluation at (x_mid, p_mid).
-// Distributes site reductions and all N_ACTIVITY_GROUPS calls across all 32 lanes.
-template <typename CoupledActFn = IdentityCoupledActivity>
+// 32-lane warp-parallel group activity and workload factor evaluation at total (x_mid, p_mid).
+// Supports both compact WarpJumpHotSmemT<REM_MODE> and legacy WarpJumpSmem.
+template <typename CoupledActFn = IdentityCoupledActivity, typename JumpSmemT = WarpJumpHotSmem>
 __device__ __noinline__ int eval_jump_group_modifiers_warp(
     int lane,
     const double* __restrict__ x_mid,
@@ -483,7 +744,7 @@ __device__ __noinline__ int eval_jump_group_modifiers_warp(
     double pmf_mid,
     double q_mid,
     double fluctuation,
-    WarpJumpSmem &js,
+    JumpSmemT &js,
     CoupledActFn coupled_fn = CoupledActFn{},
     bool use_custom_pmf_shift = false,
     double custom_pmf_shift = 0.0
@@ -641,7 +902,10 @@ __device__ __noinline__ int eval_jump_group_modifiers_warp(
 // ---------------------------------------------------------------------------
 
 // Evaluates exact half-transfer midpoint propensity for directed channel `e`.
-// Preserves discrete detailed balance ln(r_fwd / r_rev) = -dG_jump / k_B T to machine precision.
+// Reads per-channel tables via `__ldg` (supporting `__device__ const` .rodata).
+// Preserves exact discrete detailed balance ln(r_fwd / r_rev) = -dG_jump / k_B T:
+//   - JUMP_REMAINDER_MODE == 0 ("frozen"):   r_site = secant_reservoir(x_mid[src_sp], -q)
+//   - jump_cfg::REMAINDER_MODE == 1 ("evolving"): r_site = copies[src] * q (exact Stirling balance)
 // Matches hooks.py::eval_jump_channel_propensity.
 template <bool APPLY_ACTIVITY_FACTOR = (ACTIVITY_FACTOR_ENABLED != 0),
           typename XArr, typename CopiesArr>
@@ -661,7 +925,7 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
         rate_out = 0.0;
         return true;
     } else {
-        const int src = static_cast<int>(c_jump_src[e]);
+        const int src = static_cast<int>(jump_detail::ldg_ro(&c_jump_src[e]));
         const int32_t cp = copies[src];
         if (cp < 0) {
             rate_out = JUMP_QUIET_NAN;
@@ -673,13 +937,24 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
         }
 
         const int src_sp = static_cast<int>(c_jump_sp_idx[src]);
-        const double r_site = secant_reservoir(x_mid[src_sp], -QUANTUM_UM);
-        if (!(isfinite(r_site) && r_site > 0.0)) {
-            rate_out = JUMP_QUIET_NAN;
-            return false;
+        double r_site = 0.0;
+        if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+            const double x_src_val = x_mid[src_sp];
+            const double rem_src = x_src_val - static_cast<double>(cp) * QUANTUM_UM;
+            if (!(isfinite(x_src_val) && x_src_val > 0.0 && isfinite(rem_src) && rem_src > 0.0)) {
+                rate_out = JUMP_QUIET_NAN;
+                return false;
+            }
+            r_site = static_cast<double>(cp) * QUANTUM_UM;
+        } else {
+            r_site = secant_reservoir(x_mid[src_sp], -QUANTUM_UM);
+            if (!(isfinite(r_site) && r_site > 0.0)) {
+                rate_out = JUMP_QUIET_NAN;
+                return false;
+            }
         }
 
-        const int cin = static_cast<int>(c_jump_cin[e]);
+        const int cin = static_cast<int>(jump_detail::ldg_ro(&c_jump_cin[e]));
         double r_cof = 1.0;
         if (cin >= 0) {
             if (cin < MOL) {
@@ -702,15 +977,15 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
             }
         }
 
-        const int grp = static_cast<int>(c_jump_grp[e]);
+        const int grp = static_cast<int>(jump_detail::ldg_ro(&c_jump_grp[e]));
         const double a_c = group_act[grp];
         if (!isfinite(a_c)) {
             rate_out = JUMP_QUIET_NAN;
             return false;
         }
 
-        const int cls_id = static_cast<int>(c_jump_cls[e]);
-        const int direc = static_cast<int>(c_jump_dir[e]);
+        const int cls_id = static_cast<int>(jump_detail::ldg_ro(&c_jump_cls[e]));
+        const int direc = static_cast<int>(jump_detail::ldg_ro(&c_jump_dir[e]));
         const double wf = work_factor ? work_factor[cls_id][direc] : 1.0;
         double mod = 0.0;
         if (direc == 0) {
@@ -727,7 +1002,7 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
             }
         }
 
-        const double rate = c_jump_rate_const[e] * mod * r_site * r_cof;
+        const double rate = jump_detail::ldg_ro(&c_jump_rate_const[e]) * mod * r_site * r_cof;
         if (!(isfinite(rate) && rate >= 0.0)) {
             rate_out = JUMP_QUIET_NAN;
             return false;
@@ -739,15 +1014,17 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
 
 // Executes one discrete molecular jump on channel `e_win`:
 //   - Verifies copies[src] > 0 and positive post-jump concentrations (fail closed).
-//   - Books exact internal-species secant jump heat into `disc_signal`, external-port
-//     bath work into `disc_exchange` + `(additional_bath, additional_bath_err)`, and all
-//     port molar deltas (+/- 0.001 * QUANTUM_UM) into `correction[port]` (matching
-//     `channel_heat_physical` with zero double-counting).
-//   - Updates discrete site concentrations exactly as `copies[s] * QUANTUM_UM + rem_conc[s]`
-//     with `xc = 0.0`, internal cofactors via FMA-immune `plus(x[c], xc[c], +/- QUANTUM_UM)`,
-//     and refreshes `log_x`/`inv_x` for the 2-4 touched species when `FAST_LOG`.
-//   - Accumulates parent reaction extent when `TRACK_EXTENTS`.
-//   - Draws next Exp(1) threshold via stateless SplitMix64 (`++fired[e_win]`).
+//   - Under JUMP_REMAINDER_MODE == 0 ("frozen"): exact secant jump heat and fixed-remainder
+//     `copies[s] * QUANTUM_UM + rem_conc[s]` update (0-ULP identical to D560).
+//   - Under jump_cfg::REMAINDER_MODE == 1 ("evolving"): exact discrete Stirling chemical-potential
+//     increment `sgn * (mu0[sp] + ln(q * (z + I[sgn > 0])))` and Kahan `plus(x[sp], xc[sp], sgn * q)`
+//     preserving continuous remainder `y_rem = x[sp] - copies[s] * q` invariant and telescoping
+//     `G_disc(z) + G_cont(y_rem)` independently to < 1e-14 pJ.
+//   - Books external-port bath work into `disc_exchange` + `(additional_bath, additional_bath_err)`,
+//     and all port molar deltas (+/- 0.001 * QUANTUM_UM) into `correction[port]`.
+//   - Refreshes `log_x`/`inv_x` for the 2-4 touched species when `FAST_LOG` (on continuous
+//     remainders in evolving mode).
+//   - Accumulates parent reaction extent when `TRACK_EXTENTS` and draws next SplitMix64 Exp(1).
 template <bool TRACK_EXTENTS, bool FAST_LOG,
           typename XArr, typename XcArr, typename LogArr, typename InvArr,
           typename CopiesArr, typename RemConcArr, typename RemArr, typename FiredArr>
@@ -794,27 +1071,35 @@ __device__ __forceinline__ bool jump_fire_common(
         if (e_win < 0 || e_win >= N_JUMP_CHANNELS) {
             return false;
         }
-        const int src = static_cast<int>(c_jump_src[e_win]);
-        const int dst = static_cast<int>(c_jump_dst[e_win]);
+        const int src = static_cast<int>(jump_detail::ldg_ro(&c_jump_src[e_win]));
+        const int dst = static_cast<int>(jump_detail::ldg_ro(&c_jump_dst[e_win]));
         const int32_t old_src_cp = copies[src];
-        if (old_src_cp <= 0) {
+        const int32_t old_dst_cp = copies[dst];
+        if (old_src_cp <= 0 || old_dst_cp < 0) {
             return false;
         }
 
         const int src_sp = static_cast<int>(c_jump_sp_idx[src]);
         const int dst_sp = static_cast<int>(c_jump_sp_idx[dst]);
-        const int cin = static_cast<int>(c_jump_cin[e_win]);
-        const int cout = static_cast<int>(c_jump_cout[e_win]);
+        const int cin = static_cast<int>(jump_detail::ldg_ro(&c_jump_cin[e_win]));
+        const int cout = static_cast<int>(jump_detail::ldg_ro(&c_jump_cout[e_win]));
         const double q = QUANTUM_UM;
         const double chem_scale = 0.001 * gibbs_scale;
 
-        const double x_src = x[src_sp];
-        const double x_dst = x[dst_sp];
-
         double ml_src = 0.0, ml_dst = 0.0;
-        if (!secant_mean_log_checked(x_src, -q, ml_src) ||
-            !secant_mean_log_checked(x_dst, +q, ml_dst)) {
-            return false;
+        if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+            ml_src = log(q * static_cast<double>(old_src_cp));
+            ml_dst = log(q * static_cast<double>(old_dst_cp + 1));
+            if (!(isfinite(ml_src) && isfinite(ml_dst))) {
+                return false;
+            }
+        } else {
+            const double x_src = x[src_sp];
+            const double x_dst = x[dst_sp];
+            if (!secant_mean_log_checked(x_src, -q, ml_src) ||
+                !secant_mean_log_checked(x_dst, +q, ml_dst)) {
+                return false;
+            }
         }
 
         double j_heat_int = 0.0;
@@ -873,13 +1158,36 @@ __device__ __forceinline__ bool jump_fire_common(
             return false;
         }
 
-        // Exact integer + fixed-remainder discrete site update (zero long-horizon drift)
         const int32_t new_src_cp = old_src_cp - 1;
-        const int32_t new_dst_cp = copies[dst] + 1;
-        const double new_x_src = __dadd_rn(__dmul_rn(static_cast<double>(new_src_cp), q), rem_conc[src]);
-        const double new_x_dst = __dadd_rn(__dmul_rn(static_cast<double>(new_dst_cp), q), rem_conc[dst]);
-        if (!(isfinite(new_x_src) && new_x_src > 0.0 && isfinite(new_x_dst) && new_x_dst > 0.0)) {
-            return false;
+        const int32_t new_dst_cp = old_dst_cp + 1;
+        double new_x_src = 0.0, new_xc_src = 0.0, new_rem_src = 0.0;
+        double new_x_dst = 0.0, new_xc_dst = 0.0, new_rem_dst = 0.0;
+
+        if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+            (void)rem_conc;
+            new_x_src = x[src_sp];
+            new_xc_src = xc[src_sp];
+            plus(new_x_src, new_xc_src, -q);
+            new_x_dst = x[dst_sp];
+            new_xc_dst = xc[dst_sp];
+            plus(new_x_dst, new_xc_dst, +q);
+            new_rem_src = new_x_src - static_cast<double>(new_src_cp) * q;
+            new_rem_dst = new_x_dst - static_cast<double>(new_dst_cp) * q;
+            if (!(isfinite(new_x_src) && new_x_src > 0.0 && isfinite(new_rem_src) && new_rem_src > 0.0 &&
+                  isfinite(new_x_dst) && new_x_dst > 0.0 && isfinite(new_rem_dst) && new_rem_dst > 0.0)) {
+                return false;
+            }
+        } else {
+            // Exact integer + fixed-remainder discrete site update (zero long-horizon drift)
+            new_x_src = __dadd_rn(__dmul_rn(static_cast<double>(new_src_cp), q), rem_conc[src]);
+            new_x_dst = __dadd_rn(__dmul_rn(static_cast<double>(new_dst_cp), q), rem_conc[dst]);
+            new_xc_src = 0.0;
+            new_xc_dst = 0.0;
+            new_rem_src = new_x_src;
+            new_rem_dst = new_x_dst;
+            if (!(isfinite(new_x_src) && new_x_src > 0.0 && isfinite(new_x_dst) && new_x_dst > 0.0)) {
+                return false;
+            }
         }
 
         // Validate and compute internal cofactor updates before mutating state
@@ -913,20 +1221,20 @@ __device__ __forceinline__ bool jump_fire_common(
             return false;
         }
 
-        // Commit state, port molar deltas, secant heat, extents, and PRNG renewal
+        // Commit state, port molar deltas, jump heat, extents, and PRNG renewal
         copies[src] = new_src_cp;
         copies[dst] = new_dst_cp;
         x[src_sp] = new_x_src;
-        xc[src_sp] = 0.0;
+        xc[src_sp] = new_xc_src;
         x[dst_sp] = new_x_dst;
-        xc[dst_sp] = 0.0;
-        min_bio = fmin(min_bio, fmin(new_x_src, new_x_dst));
+        xc[dst_sp] = new_xc_dst;
+        min_bio = fmin(min_bio, fmin(new_rem_src, new_rem_dst));
 
         if constexpr (FAST_LOG) {
-            log_x[src_sp] = log(new_x_src);
-            inv_x[src_sp] = 1.0 / new_x_src;
-            log_x[dst_sp] = log(new_x_dst);
-            inv_x[dst_sp] = 1.0 / new_x_dst;
+            log_x[src_sp] = log(new_rem_src);
+            inv_x[src_sp] = 1.0 / new_rem_src;
+            log_x[dst_sp] = log(new_rem_dst);
+            inv_x[dst_sp] = 1.0 / new_rem_dst;
         } else {
             (void)log_x; (void)inv_x; (void)log_p_mid;
         }
@@ -968,8 +1276,8 @@ __device__ __forceinline__ bool jump_fire_common(
 
         if constexpr (TRACK_EXTENTS) {
             if (reactions_soa && rc_soa) {
-                const int prid = static_cast<int>(c_jump_prxn[e_win]);
-                const double psgn = static_cast<double>(c_jump_psgn[e_win]);
+                const int prid = static_cast<int>(jump_detail::ldg_ro(&c_jump_prxn[e_win]));
+                const double psgn = static_cast<double>(jump_detail::ldg_ro(&c_jump_psgn[e_win]));
                 acc_extent_soa(reactions_soa, rc_soa, stride, b, prid, psgn * q);
             }
         } else {
@@ -1026,16 +1334,21 @@ __device__ __forceinline__ bool jump_fire(
 }
 
 // ---------------------------------------------------------------------------
-// Thread-per-cell hybrid continuous-ODE + discrete-jump midpoint stepper
+// Thread-per-cell hybrid continuous-ODE + discrete-jump stepper
+// (supports both JUMP_REMAINDER_MODE=0/1 and JUMP_CHEMISTRY_INTEGRATOR=0/1)
 // ---------------------------------------------------------------------------
 // Uses coalesced SoA global arrays for remaining/fired/copies/rem_conc and does
 // NOT allocate a global rate[N_JUMP_CHANNELS * B] buffer: fuses propensity into
 // the argmin pass and recomputes on the fly during elapse(h).
 //
 // Callback contracts:
-//   - cont_rhs_fn.eval_predict(XArr x_in, DArr d_out) -> int (0 = ok)
-//   - cont_rhs_fn.eval_midpoint(XArr x_mid, DArr d_out, double h,
-//                               double &heat_b, double &work_b) -> int (0 = ok)
+//   - JUMP_CHEMISTRY_INTEGRATOR == 0 ("midpoint"):
+//       * cont_rhs_fn.eval_predict(XArr x_in, DArr d_out) -> int (0 = ok)
+//       * cont_rhs_fn.eval_midpoint(XArr x_mid, DArr d_out, double h,
+//                                   double &heat_b, double &work_b) -> int (0 = ok)
+//   - jump_cfg::CHEMISTRY_INTEGRATOR == 1 ("rk3_simpson"):
+//       * cont_rhs_fn.eval_stage(XArr x_in, DArr d_out, double* net_stage,
+//                                double &heat_out, double &work_out) -> int (0 = ok)
 //   - group_mod_fn(XArr x_mid, const double* p_mid, double* group_act_out,
 //                  double (*work_factor_out)[2], double &erase_enz_out) -> int (0 = ok)
 template <bool TRACK_EXTENTS, bool FAST_LOG,
@@ -1043,7 +1356,8 @@ template <bool TRACK_EXTENTS, bool FAST_LOG,
           typename XArr, typename XcArr, typename LogArr, typename InvArr,
           typename PredArr, typename DArr,
           typename RemArr, typename FiredArr, typename CopiesArr, typename RemConcArr,
-          typename ContRhsFn, typename GroupModFn>
+          typename ContRhsFn, typename GroupModFn,
+          typename DStageArr = double*>
 __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
     double h_chem,
     double t_start,
@@ -1075,7 +1389,11 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
     JumpAuxStats &stats,
     const JumpLogView &log_view,
     ContRhsFn &&cont_rhs_fn,
-    GroupModFn &&group_mod_fn
+    GroupModFn &&group_mod_fn,
+    DStageArr d_a_buf = DStageArr{},
+    DStageArr d_b_buf = DStageArr{},
+    double* __restrict__ rk3_net_a = nullptr,
+    double* __restrict__ rk3_net_b = nullptr
 ) {
     if constexpr (!HAS_DISCRETE_JUMPS) {
         (void)h_chem; (void)t_start; (void)x; (void)xc; (void)log_x; (void)inv_x;
@@ -1087,10 +1405,24 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
         (void)reactions_soa; (void)rc_soa; (void)stride; (void)b;
         (void)prng_key; (void)stats; (void)log_view;
         (void)cont_rhs_fn; (void)group_mod_fn;
+        (void)d_a_buf; (void)d_b_buf; (void)rk3_net_a; (void)rk3_net_b;
         return 0;
     } else {
         if (!(isfinite(h_chem) && h_chem > 0.0)) {
             return JUMP_ERR_STEP_FAILED;
+        }
+        if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+            if (jump_compat_detail::is_null_view(d_a_buf) ||
+                jump_compat_detail::is_null_view(d_b_buf)) {
+                return JUMP_ERR_STEP_FAILED;
+            }
+            if constexpr (TRACK_EXTENTS) {
+                if (reactions_soa && rc_soa && (!rk3_net_a || !rk3_net_b)) {
+                    return JUMP_ERR_STEP_FAILED;
+                }
+            }
+        } else {
+            (void)d_a_buf; (void)d_b_buf; (void)rk3_net_a; (void)rk3_net_b;
         }
 
         const double chem_scale = 0.001 * gibbs_scale;
@@ -1102,11 +1434,23 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
         while (elapsed < h_chem) {
             const double rem_t = h_chem - elapsed;
 
-            // 1. Predict continuous RHS d0 at current state x
-            const int pred_rc = cont_rhs_fn.eval_predict(x, d_buf);
-            if (pred_rc != 0) return pred_rc;
-            for (int i = 0; i < NV; ++i) {
-                if (!isfinite(d_buf[i])) return JUMP_ERR_STEP_FAILED;
+            // 1. Evaluate starting continuous RHS (Stage A)
+            double heat_a = 0.0;
+            double work_a = 0.0;
+            if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                const int stg_a_rc = cont_rhs_fn.eval_stage(
+                    x, d_a_buf, TRACK_EXTENTS ? rk3_net_a : nullptr, heat_a, work_a
+                );
+                if (stg_a_rc != 0) return stg_a_rc;
+                for (int i = 0; i < NV; ++i) {
+                    if (!isfinite(d_a_buf[i])) return JUMP_ERR_STEP_FAILED;
+                }
+            } else {
+                const int pred_rc = cont_rhs_fn.eval_predict(x, d_buf);
+                if (pred_rc != 0) return pred_rc;
+                for (int i = 0; i < NV; ++i) {
+                    if (!isfinite(d_buf[i])) return JUMP_ERR_STEP_FAILED;
+                }
             }
 
             // 2. Fixed-point midpoint horizon refinement (propensity fused into argmin)
@@ -1120,9 +1464,14 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                     stats.max_sub_iters = it + 1;
                 }
                 for (int i = 0; i < MOL; ++i) {
-                    const double xm = x[i] + 0.5 * h * d_buf[i];
-                    if (!(isfinite(xm) && xm > 0.0)) return JUMP_ERR_STEP_FAILED;
+                    const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? d_a_buf[i] : d_buf[i];
+                    const double xm = x[i] + 0.5 * h * d0_i;
+                    if (!is_valid_species_conc(i, xm)) return JUMP_ERR_STEP_FAILED;
                     pred[i] = xm;
+                    if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+                        const double rm = continuous_conc(pred, copies, i);
+                        if (!is_valid_species_conc(i, rm)) return JUMP_ERR_STEP_FAILED;
+                    }
                 }
 
                 const int gm_rc = group_mod_fn(pred, p_mid, group_act, work_factor, erase_enz);
@@ -1172,107 +1521,432 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
             if (!converged) return JUMP_ERR_STEP_FAILED;
 
             // 3. Re-evaluate converged midpoint state `pred` and group modifiers
+            double min_pred_bio = JUMP_POS_INF;
             for (int i = 0; i < MOL; ++i) {
-                const double xm = x[i] + 0.5 * h * d_buf[i];
-                if (!(isfinite(xm) && xm > 0.0)) return JUMP_ERR_STEP_FAILED;
+                const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? d_a_buf[i] : d_buf[i];
+                const double xm = x[i] + 0.5 * h * d0_i;
+                if (!is_valid_species_conc(i, xm)) return JUMP_ERR_STEP_FAILED;
                 pred[i] = xm;
+                if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+                    const double rm = continuous_conc(pred, copies, i);
+                    if (!is_valid_species_conc(i, rm)) return JUMP_ERR_STEP_FAILED;
+                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                        min_pred_bio = fmin(min_pred_bio, rm);
+                    }
+                } else {
+                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                        min_pred_bio = fmin(min_pred_bio, xm);
+                    }
+                }
             }
             {
                 const int gm_rc = group_mod_fn(pred, p_mid, group_act, work_factor, erase_enz);
                 if (gm_rc != 0) return gm_rc;
             }
 
-            // 4. Advance continuous ODE over h using midpoint derivative d_mid (overwrites d_buf; pred stays intact)
-            if (h > 0.0) {
-                double heat_b = 0.0;
-                double work_b = 0.0;
-                const int mid_rc = cont_rhs_fn.eval_midpoint(pred, d_buf, h, heat_b, work_b);
-                if (mid_rc != 0) return mid_rc;
-                for (int i = 0; i < NV; ++i) {
-                    if (!isfinite(d_buf[i])) return JUMP_ERR_STEP_FAILED;
-                }
-
-                double hsum = 0.0;
-                double heat_b_mol = 0.0;
-                double step_min_bio = min_bio;
-                for (int i = 0; i < MOL; ++i) {
-                    const double di = d_buf[i];
-                    double xi = x[i];
-                    double xci = xc[i];
-                    const double xi_old = xi;
-                    const double pi = pred[i];
-                    if constexpr (FAST_LOG) {
-                        const double lxi = log_x[i];
-                        const double inv_xi = inv_x[i];
-                        if (di != 0.0) {
-                            const double dx_i = h * di;
-                            if (!(xi_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
-                            const double u_mid = (pi - xi_old) * inv_xi;
-                            const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(pi);
-                            heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
-                            const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
-                            hsum -= di * (c_signal_mu[i] + ml);
-                        }
-                        plus(xi, xci, h * di);
-                        x[i] = xi;
-                        xc[i] = xci;
-                        if (!(xi > 0.0 && isfinite(xi))) return JUMP_ERR_STEP_FAILED;
-                        step_min_bio = fmin(step_min_bio, fmin(xi, pi));
-                        if (di != 0.0) {
-                            const double u_new = (xi - xi_old) * inv_xi;
-                            if (fabs(u_new) < 1.0e-3) {
-                                log_x[i] = lxi + fast_log1p_small(u_new);
-                                const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
-                                inv_x[i] = r1 * (2.0 - xi * r1);
-                            } else {
-                                log_x[i] = log(xi);
-                                inv_x[i] = 1.0 / xi;
+            // 4. Advance continuous ODE over h + elapse hazards
+            if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                if (h > 0.0) {
+                    // Stage B at converged midpoint `pred`
+                    double heat_b = 0.0;
+                    double work_b = 0.0;
+                    const int stg_b_rc = cont_rhs_fn.eval_stage(
+                        pred, d_b_buf, TRACK_EXTENTS ? rk3_net_b : nullptr, heat_b, work_b
+                    );
+                    if (stg_b_rc != 0) return stg_b_rc;
+                    for (int i = 0; i < NV; ++i) {
+                        if (!isfinite(d_b_buf[i])) return JUMP_ERR_STEP_FAILED;
+                    }
+                    if constexpr (TRACK_EXTENTS) {
+                        if (reactions_soa && rc_soa) {
+                            for (int k = 0; k < CHANNELS; ++k) {
+                                rk3_net_a[k] = rk3_net_a[k] + 4.0 * rk3_net_b[k];
                             }
                         }
-                    } else {
-                        if (di != 0.0) {
-                            const double dx_i = h * di;
-                            double ml = 0.0;
-                            if (!secant_mean_log_checked(xi_old, dx_i, ml)) return JUMP_ERR_STEP_FAILED;
-                            hsum -= di * (c_signal_mu[i] + ml);
+                    }
+
+                    // Elapse hazards using converged midpoint `pred` BEFORE Stage C overwrites `pred`
+                    for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                        double re_val = 0.0;
+                        if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                                e, pred, p_mid, copies, group_act, work_factor, erase_enz, re_val)) {
+                            return JUMP_ERR_STEP_FAILED;
                         }
-                        plus(xi, xci, h * di);
-                        x[i] = xi;
-                        xc[i] = xci;
-                        if (!(xi > 0.0 && isfinite(xi))) return JUMP_ERR_STEP_FAILED;
-                        step_min_bio = fmin(step_min_bio, fmin(xi, pi));
+                        double haz = remaining[e] - h * re_val;
+                        if (!hit || e != e_win) {
+                            if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+                                return JUMP_ERR_STEP_FAILED;
+                            }
+                            if (haz < 0.0) haz = 0.0;
+                        }
+                        remaining[e] = haz;
+                    }
+
+                    // Stage C at Kutta endpoint `x_c = x + h * (2 * d_b - d_a)` (reuses `pred` in-place)
+                    for (int i = 0; i < MOL; ++i) {
+                        const double xc_val = x[i] + h * (2.0 * d_b_buf[i] - d_a_buf[i]);
+                        if (!is_valid_species_conc(i, xc_val)) return JUMP_ERR_STEP_FAILED;
+                        pred[i] = xc_val;
+                        if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+                            const double rc_val = continuous_conc(pred, copies, i);
+                            if (!is_valid_species_conc(i, rc_val)) return JUMP_ERR_STEP_FAILED;
+                        }
+                    }
+                    double heat_c = 0.0;
+                    double work_c = 0.0;
+                    const int stg_c_rc = cont_rhs_fn.eval_stage(
+                        pred, d_buf, TRACK_EXTENTS ? rk3_net_b : nullptr, heat_c, work_c
+                    );
+                    if (stg_c_rc != 0) return stg_c_rc;
+                    for (int i = 0; i < NV; ++i) {
+                        if (!isfinite(d_buf[i])) return JUMP_ERR_STEP_FAILED;
+                    }
+
+                    // Fused Simpson (1/6, 4/6, 1/6) update + exact secant continuous heat
+                    double hsum = 0.0;
+                    double heat_a_mol = 0.0;
+                    double heat_b_mol = 0.0;
+                    double heat_c_mol = 0.0;
+                    double step_min_bio = fmin(min_bio, min_pred_bio);
+                    for (int i = 0; i < MOL; ++i) {
+                        const double da_i = d_a_buf[i];
+                        const double db_i = d_b_buf[i];
+                        const double dc_i = d_buf[i];
+                        const double d_bar = (da_i + 4.0 * db_i + dc_i) * (1.0 / 6.0);
+                        double xi = x[i];
+                        double xci = xc[i];
+                        const double r_old = continuous_conc(x, copies, i);
+                        const double r_c = continuous_conc(pred, copies, i);
+                        const double dx_i = h * d_bar;
+                        if constexpr (FAST_LOG) {
+                            const double lxi = log_x[i];
+                            const double inv_xi = inv_x[i];
+                            if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                const bool ring_slot = is_ring_slot(i);
+                                if (da_i != 0.0) {
+                                    heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
+                                }
+                                if (db_i != 0.0) {
+                                    const double dr_b = 0.5 * h * da_i;
+                                    const double ly_b = ring_slot
+                                        ? fast_log_at_point_allow_zero(r_old + dr_b, r_old, lxi, inv_xi)
+                                        : ((fabs(dr_b * inv_xi) < 1.0e-3)
+                                            ? (lxi + fast_log1p_small(dr_b * inv_xi))
+                                            : log(r_old + dr_b));
+                                    heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
+                                }
+                                if (dc_i != 0.0) {
+                                    const double ly_c = ring_slot
+                                        ? fast_log_at_point_allow_zero(r_c, r_old, lxi, inv_xi)
+                                        : ((fabs((r_c - r_old) * inv_xi) < 1.0e-3)
+                                            ? (lxi + fast_log1p_small((r_c - r_old) * inv_xi))
+                                            : log(r_c));
+                                    heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
+                                }
+                                if (d_bar != 0.0) {
+                                    if (ring_slot) {
+                                        double ml = 0.0;
+                                        if (!mean_log_allow_zero_cached(r_old, lxi, inv_xi, dx_i, ml)) {
+                                            return JUMP_ERR_STEP_FAILED;
+                                        }
+                                        hsum -= d_bar * (c_signal_mu[i] + ml);
+                                    } else {
+                                        if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
+                                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                        hsum -= d_bar * (c_signal_mu[i] + ml);
+                                    }
+                                }
+                                plus(xi, xci, dx_i);
+                                x[i] = xi;
+                                xc[i] = xci;
+                                const double r_new = continuous_conc(x, copies, i);
+                                if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
+                                if (!ring_slot) {
+                                    step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
+                                    if (d_bar != 0.0) {
+                                        const double u_new = (r_new - r_old) * inv_xi;
+                                        if (fabs(u_new) < 1.0e-3) {
+                                            log_x[i] = lxi + fast_log1p_small(u_new);
+                                            const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                            inv_x[i] = r1 * (2.0 - r_new * r1);
+                                        } else {
+                                            log_x[i] = log(r_new);
+                                            inv_x[i] = 1.0 / r_new;
+                                        }
+                                    }
+                                } else if (d_bar != 0.0) {
+                                    update_cached_log_inv_allow_zero(r_new, r_old, lxi, inv_xi, log_x[i], inv_x[i]);
+                                }
+                            } else {
+                                if (da_i != 0.0) {
+                                    heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
+                                }
+                                if (db_i != 0.0) {
+                                    const double dr_b = 0.5 * h * da_i;
+                                    const double u_b = dr_b * inv_xi;
+                                    const double ly_b = (fabs(u_b) < 1.0e-3)
+                                        ? (lxi + fast_log1p_small(u_b))
+                                        : log(r_old + dr_b);
+                                    heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
+                                }
+                                if (dc_i != 0.0) {
+                                    const double u_c = (r_c - r_old) * inv_xi;
+                                    const double ly_c = (fabs(u_c) < 1.0e-3)
+                                        ? (lxi + fast_log1p_small(u_c))
+                                        : log(r_c);
+                                    heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
+                                }
+                                if (d_bar != 0.0) {
+                                    if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
+                                    const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                    hsum -= d_bar * (c_signal_mu[i] + ml);
+                                }
+                                plus(xi, xci, dx_i);
+                                x[i] = xi;
+                                xc[i] = xci;
+                                const double r_new = continuous_conc(x, copies, i);
+                                if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
+                                step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
+                                if (d_bar != 0.0) {
+                                    const double u_new = (r_new - r_old) * inv_xi;
+                                    if (fabs(u_new) < 1.0e-3) {
+                                        log_x[i] = lxi + fast_log1p_small(u_new);
+                                        const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                        inv_x[i] = r1 * (2.0 - r_new * r1);
+                                    } else {
+                                        log_x[i] = log(r_new);
+                                        inv_x[i] = 1.0 / r_new;
+                                    }
+                                }
+                            }
+                        } else {
+                            if (d_bar != 0.0) {
+                                double ml = 0.0;
+                                if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                    const bool ml_ok = is_ring_slot(i)
+                                        ? mean_log_allow_zero_exact(r_old, dx_i, ml)
+                                        : secant_mean_log_checked(r_old, dx_i, ml);
+                                    if (!ml_ok) return JUMP_ERR_STEP_FAILED;
+                                } else {
+                                    if (!secant_mean_log_checked(r_old, dx_i, ml)) return JUMP_ERR_STEP_FAILED;
+                                }
+                                hsum -= d_bar * (c_signal_mu[i] + ml);
+                            }
+                            plus(xi, xci, dx_i);
+                            x[i] = xi;
+                            xc[i] = xci;
+                            const double r_new = continuous_conc(x, copies, i);
+                            if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                return JUMP_ERR_STEP_FAILED;
+                            }
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
+                            }
+                        }
+                    }
+                    if constexpr (FAST_LOG) {
+                        heat_a += chem_scale * heat_a_mol;
+                        heat_b += chem_scale * heat_b_mol;
+                        heat_c += chem_scale * heat_c_mol;
+                        if (!(heat_a >= -1.0e-13 && isfinite(heat_a) &&
+                              heat_b >= -1.0e-13 && isfinite(heat_b) &&
+                              heat_c >= -1.0e-13 && isfinite(heat_c))) {
+                            return 7;
+                        }
+                    }
+                    const double q_bar = (heat_a + 4.0 * heat_b + heat_c) * (1.0 / 6.0);
+                    const double w_bar = (work_a + 4.0 * work_b + work_c) * (1.0 / 6.0);
+                    min_bio = step_min_bio;
+                    disc_signal += chem_scale * h * hsum;
+                    #pragma unroll
+                    for (int k = 0; k < BND; ++k) {
+                        const double d_bar_p =
+                            (d_a_buf[MOL + k] + 4.0 * d_b_buf[MOL + k] + d_buf[MOL + k]) * (1.0 / 6.0);
+                        correction[k] += 0.001 * h * d_bar_p;
+                    }
+                    plus(signal_mid, signal_mid_err, h * q_bar);
+                    disc_exchange += h * w_bar;
+                    plus(additional_bath, additional_bath_err, h * w_bar);
+                    if constexpr (TRACK_EXTENTS) {
+                        if (reactions_soa && rc_soa) {
+                            for (int k = 0; k < CHANNELS; ++k) {
+                                const double net_bar = (rk3_net_a[k] + rk3_net_b[k]) * (1.0 / 6.0);
+                                acc_extent_soa(reactions_soa, rc_soa, stride, b, k, h * net_bar);
+                            }
+                        }
+                    }
+                } else {
+                    // h == 0.0: elapse zero hazard with overshoot guard
+                    for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                        double haz = remaining[e];
+                        if (!hit || e != e_win) {
+                            if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+                                return JUMP_ERR_STEP_FAILED;
+                            }
+                            if (haz < 0.0) haz = 0.0;
+                        }
+                        remaining[e] = haz;
                     }
                 }
-                if constexpr (FAST_LOG) {
-                    heat_b += chem_scale * heat_b_mol;
-                    if (!(heat_b >= -1.0e-13 && isfinite(heat_b))) return 7;
-                }
-                min_bio = step_min_bio;
-                disc_signal += chem_scale * h * hsum;
-                #pragma unroll
-                for (int k = 0; k < BND; ++k) {
-                    correction[k] += 0.001 * h * d_buf[MOL + k];
-                }
-                plus(signal_mid, signal_mid_err, h * heat_b);
-                disc_exchange += h * work_b;
-                plus(additional_bath, additional_bath_err, h * work_b);
-            }
+            } else {
+                // JUMP_CHEMISTRY_INTEGRATOR == 0 ("midpoint") — 0-ULP D560 path when frozen
+                (void)heat_a; (void)work_a; (void)min_pred_bio;
+                if (h > 0.0) {
+                    double heat_b = 0.0;
+                    double work_b = 0.0;
+                    const int mid_rc = cont_rhs_fn.eval_midpoint(pred, d_buf, h, heat_b, work_b);
+                    if (mid_rc != 0) return mid_rc;
+                    for (int i = 0; i < NV; ++i) {
+                        if (!isfinite(d_buf[i])) return JUMP_ERR_STEP_FAILED;
+                    }
 
-            // 5. Elapse hazards across all channels (recomputing rate_e on the fly at pred, zero global rate[])
-            for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
-                double re_val = 0.0;
-                if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
-                        e, pred, p_mid, copies, group_act, work_factor, erase_enz, re_val)) {
-                    return JUMP_ERR_STEP_FAILED;
+                    double hsum = 0.0;
+                    double heat_b_mol = 0.0;
+                    double step_min_bio = min_bio;
+                    for (int i = 0; i < MOL; ++i) {
+                        const double di = d_buf[i];
+                        double xi = x[i];
+                        double xci = xc[i];
+                        const double r_old = continuous_conc(x, copies, i);
+                        const double r_mid = continuous_conc(pred, copies, i);
+                        if constexpr (FAST_LOG) {
+                            const double lxi = log_x[i];
+                            const double inv_xi = inv_x[i];
+                            if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                const bool ring_slot = is_ring_slot(i);
+                                if (di != 0.0) {
+                                    const double dx_i = h * di;
+                                    if (ring_slot) {
+                                        const double ly_mid = fast_log_at_point_allow_zero(r_mid, r_old, lxi, inv_xi);
+                                        heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                        double ml = 0.0;
+                                        if (!mean_log_allow_zero_cached(r_old, lxi, inv_xi, dx_i, ml)) {
+                                            return JUMP_ERR_STEP_FAILED;
+                                        }
+                                        hsum -= di * (c_signal_mu[i] + ml);
+                                    } else {
+                                        if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
+                                        const double u_mid = (r_mid - r_old) * inv_xi;
+                                        const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
+                                        heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                        hsum -= di * (c_signal_mu[i] + ml);
+                                    }
+                                }
+                                plus(xi, xci, h * di);
+                                x[i] = xi;
+                                xc[i] = xci;
+                                const double r_new = continuous_conc(x, copies, i);
+                                if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
+                                if (!ring_slot) {
+                                    step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
+                                    if (di != 0.0) {
+                                        const double u_new = (r_new - r_old) * inv_xi;
+                                        if (fabs(u_new) < 1.0e-3) {
+                                            log_x[i] = lxi + fast_log1p_small(u_new);
+                                            const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                            inv_x[i] = r1 * (2.0 - r_new * r1);
+                                        } else {
+                                            log_x[i] = log(r_new);
+                                            inv_x[i] = 1.0 / r_new;
+                                        }
+                                    }
+                                } else if (di != 0.0) {
+                                    update_cached_log_inv_allow_zero(r_new, r_old, lxi, inv_xi, log_x[i], inv_x[i]);
+                                }
+                            } else {
+                                if (di != 0.0) {
+                                    const double dx_i = h * di;
+                                    if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
+                                    const double u_mid = (r_mid - r_old) * inv_xi;
+                                    const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
+                                    heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                    const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                    hsum -= di * (c_signal_mu[i] + ml);
+                                }
+                                plus(xi, xci, h * di);
+                                x[i] = xi;
+                                xc[i] = xci;
+                                const double r_new = continuous_conc(x, copies, i);
+                                if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
+                                step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
+                                if (di != 0.0) {
+                                    const double u_new = (r_new - r_old) * inv_xi;
+                                    if (fabs(u_new) < 1.0e-3) {
+                                        log_x[i] = lxi + fast_log1p_small(u_new);
+                                        const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                        inv_x[i] = r1 * (2.0 - r_new * r1);
+                                    } else {
+                                        log_x[i] = log(r_new);
+                                        inv_x[i] = 1.0 / r_new;
+                                    }
+                                }
+                            }
+                        } else {
+                            if (di != 0.0) {
+                                const double dx_i = h * di;
+                                double ml = 0.0;
+                                if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                    const bool ml_ok = is_ring_slot(i)
+                                        ? mean_log_allow_zero_exact(r_old, dx_i, ml)
+                                        : secant_mean_log_checked(r_old, dx_i, ml);
+                                    if (!ml_ok) return JUMP_ERR_STEP_FAILED;
+                                } else {
+                                    if (!secant_mean_log_checked(r_old, dx_i, ml)) return JUMP_ERR_STEP_FAILED;
+                                }
+                                hsum -= di * (c_signal_mu[i] + ml);
+                            }
+                            plus(xi, xci, h * di);
+                            x[i] = xi;
+                            xc[i] = xci;
+                            const double r_new = continuous_conc(x, copies, i);
+                            if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                return JUMP_ERR_STEP_FAILED;
+                            }
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
+                            }
+                        }
+                    }
+                    if constexpr (FAST_LOG) {
+                        heat_b += chem_scale * heat_b_mol;
+                        if (!(heat_b >= -1.0e-13 && isfinite(heat_b))) return 7;
+                    }
+                    min_bio = step_min_bio;
+                    disc_signal += chem_scale * h * hsum;
+                    #pragma unroll
+                    for (int k = 0; k < BND; ++k) {
+                        correction[k] += 0.001 * h * d_buf[MOL + k];
+                    }
+                    plus(signal_mid, signal_mid_err, h * heat_b);
+                    disc_exchange += h * work_b;
+                    plus(additional_bath, additional_bath_err, h * work_b);
                 }
-                double haz = remaining[e] - h * re_val;
-                if (!hit || e != e_win) {
-                    if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+
+                // 5. Elapse hazards across all channels (recomputing rate_e on the fly at pred)
+                for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                    double re_val = 0.0;
+                    if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                            e, pred, p_mid, copies, group_act, work_factor, erase_enz, re_val)) {
                         return JUMP_ERR_STEP_FAILED;
                     }
-                    if (haz < 0.0) haz = 0.0;
+                    double haz = remaining[e] - h * re_val;
+                    if (!hit || e != e_win) {
+                        if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+                            return JUMP_ERR_STEP_FAILED;
+                        }
+                        if (haz < 0.0) haz = 0.0;
+                    }
+                    remaining[e] = haz;
                 }
-                remaining[e] = haz;
             }
 
             elapsed = hit ? (elapsed + h) : h_chem;
@@ -1303,24 +1977,32 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
 }
 
 // ---------------------------------------------------------------------------
-// Warp-per-cell (32 lanes/cell) SMEM-resident hybrid midpoint stepper
+// Warp-per-cell (32 lanes/cell) hybrid stepper with compact SMEM + L2 hazards
 // ---------------------------------------------------------------------------
-// Parallelizes group_act evaluation, 768-channel propensity + hazard-ratio evaluation,
-// deterministic tie-broken warp_argmin, continuous ODE advance, and hazard elapse across
-// all 32 lanes with lane-0 jump_fire + __syncwarp().
+// Parallelizes group_act evaluation, per-channel propensity + hazard-ratio evaluation
+// over coalesced L2-resident WarpJumpL2View ([b * N_JUMP_CHANNELS + e]), deterministic
+// tie-broken warp_argmin, continuous ODE advance (midpoint or RK3/Simpson), and hazard
+// elapse across all 32 lanes with lane-0 jump_fire + __syncwarp().
 //
 // Callback contracts:
-//   - cont_rhs_fn.eval_predict(int lane, const double* x_in, double* d_out) -> int (0 = ok)
-//   - cont_rhs_fn.eval_midpoint(int lane, const double* x_mid, double* d_out, double h,
-//                               double &heat_b, double &work_b) -> int (0 = ok)
+//   - JUMP_CHEMISTRY_INTEGRATOR == 0 ("midpoint"):
+//       * cont_rhs_fn.eval_predict(int lane, const double* x_in, double* d_out) -> int (0 = ok)
+//       * cont_rhs_fn.eval_midpoint(int lane, const double* x_mid, double* d_out, double h,
+//                                   double &heat_b, double &work_b) -> int (0 = ok)
+//   - jump_cfg::CHEMISTRY_INTEGRATOR == 1 ("rk3_simpson"):
+//       * cont_rhs_fn.eval_stage(int lane, const double* x_in, double* d_out, double* net_stage,
+//                                double &heat_out, double &work_out) -> int (0 = ok)
 //   - group_mod_fn(int lane, const double* x_mid, const double* p_mid,
-//                  WarpJumpSmem &js) -> int (0 = ok)
+//                  JumpSmemT &js) -> int (0 = ok)
+namespace jump_detail {
+
 template <bool TRACK_EXTENTS, bool FAST_LOG,
-          bool APPLY_ACTIVITY_FACTOR = (ACTIVITY_FACTOR_ENABLED != 0),
-          typename ContRhsFn, typename GroupModFn>
-__device__ __noinline__ int step_hybrid_discrete_jump_warp(
+          bool APPLY_ACTIVITY_FACTOR,
+          typename JumpSmemT, typename ContRhsFn, typename GroupModFn>
+__device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
     int lane,
-    WarpJumpSmem &js,
+    JumpSmemT &js,
+    WarpJumpL2View l2,
     double h_chem,
     double t_start,
     double* __restrict__ x,
@@ -1347,10 +2029,13 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
     JumpAuxStats &stats,
     const JumpLogView &log_view,
     ContRhsFn &&cont_rhs_fn,
-    GroupModFn &&group_mod_fn
+    GroupModFn &&group_mod_fn,
+    WarpRk3Smem* __restrict__ rk3,
+    double* __restrict__ rk3_net_a,
+    double* __restrict__ rk3_net_b
 ) {
     if constexpr (!HAS_DISCRETE_JUMPS) {
-        (void)lane; (void)js; (void)h_chem; (void)t_start;
+        (void)lane; (void)js; (void)l2; (void)h_chem; (void)t_start;
         (void)x; (void)xc; (void)log_x; (void)inv_x; (void)pred; (void)d_buf;
         (void)p_mid; (void)log_p_mid; (void)correction;
         (void)disc_signal; (void)disc_exchange;
@@ -1359,10 +2044,21 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
         (void)reactions_soa; (void)rc_soa; (void)stride; (void)b;
         (void)prng_key; (void)stats; (void)log_view;
         (void)cont_rhs_fn; (void)group_mod_fn;
+        (void)rk3; (void)rk3_net_a; (void)rk3_net_b;
         return 0;
     } else {
-        if (!(isfinite(h_chem) && h_chem > 0.0)) {
+        if (!(isfinite(h_chem) && h_chem > 0.0) || !l2.remaining || !l2.rate || !l2.fired) {
             return JUMP_ERR_STEP_FAILED;
+        }
+        if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+            if (!rk3) return JUMP_ERR_STEP_FAILED;
+            if constexpr (TRACK_EXTENTS) {
+                if (reactions_soa && rc_soa && (!rk3_net_a || !rk3_net_b)) {
+                    return JUMP_ERR_STEP_FAILED;
+                }
+            }
+        } else {
+            (void)rk3; (void)rk3_net_a; (void)rk3_net_b;
         }
 
         const double chem_scale = 0.001 * gibbs_scale;
@@ -1371,14 +2067,34 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
         while (elapsed < h_chem) {
             const double rem_t = h_chem - elapsed;
 
-            // 1. Predict continuous RHS d0 at current state x
-            const int pred_rc = cont_rhs_fn.eval_predict(lane, x, d_buf);
-            if (pred_rc != 0) return pred_rc;
-            int d0_ok = 1;
-            for (int i = lane; i < NV; i += 32) {
-                if (!isfinite(d_buf[i])) d0_ok = 0;
+            // 1. Evaluate starting continuous RHS (Stage A)
+            if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                double a_heat = 0.0, a_work = 0.0;
+                const int stg_a_rc = cont_rhs_fn.eval_stage(
+                    lane, x, d_buf, TRACK_EXTENTS ? rk3_net_a : nullptr, a_heat, a_work
+                );
+                if (stg_a_rc != 0) return stg_a_rc;
+                int d0_ok = 1;
+                for (int i = lane; i < NV; i += 32) {
+                    const double di = d_buf[i];
+                    rk3->d_a[i] = di;
+                    if (!isfinite(di)) d0_ok = 0;
+                }
+                if (lane == 0) {
+                    rk3->a_heat = a_heat;
+                    rk3->a_work = a_work;
+                }
+                __syncwarp();
+                if (!__all_sync(0xFFFFFFFFu, d0_ok)) return JUMP_ERR_STEP_FAILED;
+            } else {
+                const int pred_rc = cont_rhs_fn.eval_predict(lane, x, d_buf);
+                if (pred_rc != 0) return pred_rc;
+                int d0_ok = 1;
+                for (int i = lane; i < NV; i += 32) {
+                    if (!isfinite(d_buf[i])) d0_ok = 0;
+                }
+                if (!__all_sync(0xFFFFFFFFu, d0_ok)) return JUMP_ERR_STEP_FAILED;
             }
-            if (!__all_sync(0xFFFFFFFFu, d0_ok)) return JUMP_ERR_STEP_FAILED;
 
             // 2. Fixed-point midpoint horizon refinement across 32 lanes
             double h = rem_t;
@@ -1392,9 +2108,14 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
                 }
                 int mid_ok = 1;
                 for (int i = lane; i < MOL; i += 32) {
-                    const double xm = x[i] + 0.5 * h * d_buf[i];
+                    const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? rk3->d_a[i] : d_buf[i];
+                    const double xm = x[i] + 0.5 * h * d0_i;
                     pred[i] = xm;
-                    if (!(isfinite(xm) && xm > 0.0)) mid_ok = 0;
+                    if (!is_valid_species_conc(i, xm)) mid_ok = 0;
+                    if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+                        const double rm = continuous_conc(pred, js.copies, i);
+                        if (!is_valid_species_conc(i, rm)) mid_ok = 0;
+                    }
                 }
                 __syncwarp();
                 if (!__all_sync(0xFFFFFFFFu, mid_ok)) return JUMP_ERR_STEP_FAILED;
@@ -1411,9 +2132,9 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
                             e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz, re_val)) {
                         rate_ok = 0;
                     } else {
-                        js.rate[e] = re_val;
+                        l2.rate[e] = re_val;
                         if (re_val > 0.0) {
-                            const double haz_e = js.remaining[e];
+                            const double haz_e = l2.remaining[e];
                             if (!(isfinite(haz_e) && haz_e >= 0.0)) {
                                 rate_ok = 0;
                             } else {
@@ -1457,15 +2178,35 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
             }
             if (!converged) return JUMP_ERR_STEP_FAILED;
 
-            // 3. Re-evaluate converged midpoint state `pred`, group modifiers, and `js.rate` across 32 lanes
+            // 3. Re-evaluate converged midpoint state `pred`, group modifiers, and `l2.rate`
             int mid_ok = 1;
+            double local_min_pred_bio = INF_D;
             for (int i = lane; i < MOL; i += 32) {
-                const double xm = x[i] + 0.5 * h * d_buf[i];
+                const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? rk3->d_a[i] : d_buf[i];
+                const double xm = x[i] + 0.5 * h * d0_i;
                 pred[i] = xm;
-                if (!(isfinite(xm) && xm > 0.0)) mid_ok = 0;
+                if (!is_valid_species_conc(i, xm)) mid_ok = 0;
+                if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+                    const double rm = continuous_conc(pred, js.copies, i);
+                    if (!is_valid_species_conc(i, rm)) mid_ok = 0;
+                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                        local_min_pred_bio = fmin(local_min_pred_bio, rm);
+                    }
+                } else {
+                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                        local_min_pred_bio = fmin(local_min_pred_bio, xm);
+                    }
+                }
             }
             __syncwarp();
             if (!__all_sync(0xFFFFFFFFu, mid_ok)) return JUMP_ERR_STEP_FAILED;
+
+            if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                const double step_min_pred = warp_min(local_min_pred_bio);
+                if (lane == 0) rk3->min_pred_bio = step_min_pred;
+            } else {
+                (void)local_min_pred_bio;
+            }
 
             {
                 const int gm_rc = group_mod_fn(lane, pred, p_mid, js);
@@ -1479,111 +2220,433 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
                         e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz, re_val)) {
                     rate_ok = 0;
                 } else {
-                    js.rate[e] = re_val;
+                    l2.rate[e] = re_val;
                 }
             }
             __syncwarp();
             if (!__all_sync(0xFFFFFFFFu, rate_ok)) return JUMP_ERR_STEP_FAILED;
 
-            // 4. Advance continuous ODE over h using midpoint derivative d_mid
+            // 4. Advance continuous ODE over h
             if (h > 0.0) {
-                double heat_b = 0.0;
-                double work_b = 0.0;
-                const int mid_rc = cont_rhs_fn.eval_midpoint(lane, pred, d_buf, h, heat_b, work_b);
-                if (mid_rc != 0) return mid_rc;
+                if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                    // Stage B at converged midpoint `pred`
+                    double b_heat = 0.0, b_work = 0.0;
+                    const int stg_b_rc = cont_rhs_fn.eval_stage(
+                        lane, pred, d_buf, TRACK_EXTENTS ? rk3_net_b : nullptr, b_heat, b_work
+                    );
+                    if (stg_b_rc != 0) return stg_b_rc;
+                    int db_ok = 1;
+                    for (int i = lane; i < NV; i += 32) {
+                        const double di = d_buf[i];
+                        rk3->d_b[i] = di;
+                        if (!isfinite(di)) db_ok = 0;
+                    }
+                    if (lane == 0) {
+                        rk3->b_heat = b_heat;
+                        rk3->b_work = b_work;
+                    }
+                    if constexpr (TRACK_EXTENTS) {
+                        if (reactions_soa && rc_soa) {
+                            for (int k = lane; k < CHANNELS; k += 32) {
+                                rk3_net_a[k] = rk3_net_a[k] + 4.0 * rk3_net_b[k];
+                            }
+                        }
+                    }
+                    __syncwarp();
+                    if (!__all_sync(0xFFFFFFFFu, db_ok)) return JUMP_ERR_STEP_FAILED;
 
-                int dm_ok = 1;
-                for (int i = lane; i < NV; i += 32) {
-                    if (!isfinite(d_buf[i])) dm_ok = 0;
-                }
-                if (!__all_sync(0xFFFFFFFFu, dm_ok)) return JUMP_ERR_STEP_FAILED;
+                    // Stage C at Kutta endpoint `x_c = x + h * (2 * d_b - d_a)` (reuses `pred`)
+                    int c_ok = 1;
+                    for (int i = lane; i < MOL; i += 32) {
+                        const double xc_val = x[i] + h * (2.0 * rk3->d_b[i] - rk3->d_a[i]);
+                        pred[i] = xc_val;
+                        if (!is_valid_species_conc(i, xc_val)) c_ok = 0;
+                        if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+                            const double rc_val = continuous_conc(pred, js.copies, i);
+                            if (!is_valid_species_conc(i, rc_val)) c_ok = 0;
+                        }
+                    }
+                    __syncwarp();
+                    if (!__all_sync(0xFFFFFFFFu, c_ok)) return JUMP_ERR_STEP_FAILED;
 
-                double local_hsum = 0.0;
-                double local_heat_b_mol = 0.0;
-                double local_min_bio = INF_D;
-                int x_ok = 1;
-                for (int i = lane; i < MOL; i += 32) {
-                    const double di = d_buf[i];
-                    const double xi_old = x[i];
-                    const double pi = pred[i];
-                    if constexpr (FAST_LOG) {
-                        const double lxi = log_x[i];
-                        const double inv_xi = inv_x[i];
-                        if (di != 0.0) {
-                            const double dx_i = h * di;
-                            const double u_mid = (pi - xi_old) * inv_xi;
-                            const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(pi);
-                            local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
-                            if (!(xi_old + dx_i > 0.0)) {
+                    double c_heat = 0.0, c_work = 0.0;
+                    const int stg_c_rc = cont_rhs_fn.eval_stage(
+                        lane, pred, d_buf, TRACK_EXTENTS ? rk3_net_b : nullptr, c_heat, c_work
+                    );
+                    if (stg_c_rc != 0) return stg_c_rc;
+                    int dc_ok = 1;
+                    for (int i = lane; i < NV; i += 32) {
+                        if (!isfinite(d_buf[i])) dc_ok = 0;
+                    }
+                    if (!__all_sync(0xFFFFFFFFu, dc_ok)) return JUMP_ERR_STEP_FAILED;
+
+                    // Fused 32-lane Simpson (1/6, 4/6, 1/6) update + exact secant continuous heat
+                    double local_hsum = 0.0;
+                    double local_heat_a_mol = 0.0;
+                    double local_heat_b_mol = 0.0;
+                    double local_heat_c_mol = 0.0;
+                    double local_min_bio = INF_D;
+                    int x_ok = 1;
+                    for (int i = lane; i < MOL; i += 32) {
+                        const double da_i = rk3->d_a[i];
+                        const double db_i = rk3->d_b[i];
+                        const double dc_i = d_buf[i];
+                        const double d_bar = (da_i + 4.0 * db_i + dc_i) * (1.0 / 6.0);
+                        const double r_old = continuous_conc(x, js.copies, i);
+                        const double r_c = continuous_conc(pred, js.copies, i);
+                        const double dx_i = h * d_bar;
+                        if constexpr (FAST_LOG) {
+                            const double lxi = log_x[i];
+                            const double inv_xi = inv_x[i];
+                            if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                const bool ring_slot = is_ring_slot(i);
+                                if (da_i != 0.0) {
+                                    local_heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
+                                }
+                                if (db_i != 0.0) {
+                                    const double dr_b = 0.5 * h * da_i;
+                                    const double ly_b = ring_slot
+                                        ? fast_log_at_point_allow_zero(r_old + dr_b, r_old, lxi, inv_xi)
+                                        : ((fabs(dr_b * inv_xi) < 1.0e-3)
+                                            ? (lxi + fast_log1p_small(dr_b * inv_xi))
+                                            : log(r_old + dr_b));
+                                    local_heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
+                                }
+                                if (dc_i != 0.0) {
+                                    const double ly_c = ring_slot
+                                        ? fast_log_at_point_allow_zero(r_c, r_old, lxi, inv_xi)
+                                        : ((fabs((r_c - r_old) * inv_xi) < 1.0e-3)
+                                            ? (lxi + fast_log1p_small((r_c - r_old) * inv_xi))
+                                            : log(r_c));
+                                    local_heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
+                                }
+                                if (d_bar != 0.0) {
+                                    if (ring_slot) {
+                                        double ml = 0.0;
+                                        if (!mean_log_allow_zero_cached(r_old, lxi, inv_xi, dx_i, ml)) {
+                                            x_ok = 0;
+                                        } else {
+                                            local_hsum -= d_bar * (c_signal_mu[i] + ml);
+                                        }
+                                    } else {
+                                        if (!(r_old + dx_i > 0.0)) {
+                                            x_ok = 0;
+                                        } else {
+                                            const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                            local_hsum -= d_bar * (c_signal_mu[i] + ml);
+                                        }
+                                    }
+                                }
+                                plus(x[i], xc[i], dx_i);
+                                const double xi_new = x[i];
+                                const double r_new = continuous_conc(x, js.copies, i);
+                                if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                    x_ok = 0;
+                                }
+                                if (!ring_slot) {
+                                    local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
+                                    if (d_bar != 0.0 && x_ok) {
+                                        const double u_new = (r_new - r_old) * inv_xi;
+                                        if (fabs(u_new) < 1.0e-3) {
+                                            log_x[i] = lxi + fast_log1p_small(u_new);
+                                            const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                            inv_x[i] = r1 * (2.0 - r_new * r1);
+                                        } else {
+                                            log_x[i] = log(r_new);
+                                            inv_x[i] = 1.0 / r_new;
+                                        }
+                                    }
+                                } else if (d_bar != 0.0 && x_ok) {
+                                    update_cached_log_inv_allow_zero(r_new, r_old, lxi, inv_xi, log_x[i], inv_x[i]);
+                                }
+                            } else {
+                                if (da_i != 0.0) {
+                                    local_heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
+                                }
+                                if (db_i != 0.0) {
+                                    const double dr_b = 0.5 * h * da_i;
+                                    const double u_b = dr_b * inv_xi;
+                                    const double ly_b = (fabs(u_b) < 1.0e-3)
+                                        ? (lxi + fast_log1p_small(u_b))
+                                        : log(r_old + dr_b);
+                                    local_heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
+                                }
+                                if (dc_i != 0.0) {
+                                    const double u_c = (r_c - r_old) * inv_xi;
+                                    const double ly_c = (fabs(u_c) < 1.0e-3)
+                                        ? (lxi + fast_log1p_small(u_c))
+                                        : log(r_c);
+                                    local_heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
+                                }
+                                if (d_bar != 0.0) {
+                                    if (!(r_old + dx_i > 0.0)) {
+                                        x_ok = 0;
+                                    } else {
+                                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                        local_hsum -= d_bar * (c_signal_mu[i] + ml);
+                                    }
+                                }
+                                plus(x[i], xc[i], dx_i);
+                                const double xi_new = x[i];
+                                const double r_new = continuous_conc(x, js.copies, i);
+                                if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                    x_ok = 0;
+                                }
+                                local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
+                                if (d_bar != 0.0 && x_ok) {
+                                    const double u_new = (r_new - r_old) * inv_xi;
+                                    if (fabs(u_new) < 1.0e-3) {
+                                        log_x[i] = lxi + fast_log1p_small(u_new);
+                                        const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                        inv_x[i] = r1 * (2.0 - r_new * r1);
+                                    } else {
+                                        log_x[i] = log(r_new);
+                                        inv_x[i] = 1.0 / r_new;
+                                    }
+                                }
+                            }
+                        } else {
+                            if (d_bar != 0.0) {
+                                double ml = 0.0;
+                                bool ml_ok = false;
+                                if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                    ml_ok = is_ring_slot(i)
+                                        ? mean_log_allow_zero_exact(r_old, dx_i, ml)
+                                        : secant_mean_log_checked(r_old, dx_i, ml);
+                                } else {
+                                    ml_ok = secant_mean_log_checked(r_old, dx_i, ml);
+                                }
+                                if (!ml_ok) {
+                                    x_ok = 0;
+                                } else {
+                                    local_hsum -= d_bar * (c_signal_mu[i] + ml);
+                                }
+                            }
+                            plus(x[i], xc[i], dx_i);
+                            const double xi_new = x[i];
+                            const double r_new = continuous_conc(x, js.copies, i);
+                            if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
                                 x_ok = 0;
-                            } else {
-                                const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
-                                local_hsum -= di * (c_signal_mu[i] + ml);
+                            }
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
                             }
                         }
-                        plus(x[i], xc[i], h * di);
-                        const double xi_new = x[i];
-                        if (!(xi_new > 0.0 && isfinite(xi_new))) x_ok = 0;
-                        local_min_bio = fmin(local_min_bio, fmin(xi_new, pi));
-                        if (di != 0.0 && x_ok) {
-                            const double u_new = (xi_new - xi_old) * inv_xi;
-                            if (fabs(u_new) < 1.0e-3) {
-                                log_x[i] = lxi + fast_log1p_small(u_new);
-                                const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
-                                inv_x[i] = r1 * (2.0 - xi_new * r1);
-                            } else {
-                                log_x[i] = log(xi_new);
-                                inv_x[i] = 1.0 / xi_new;
-                            }
-                        }
-                    } else {
-                        if (di != 0.0) {
-                            const double dx_i = h * di;
-                            double ml = 0.0;
-                            if (!secant_mean_log_checked(xi_old, dx_i, ml)) {
-                                x_ok = 0;
-                            } else {
-                                local_hsum -= di * (c_signal_mu[i] + ml);
-                            }
-                        }
-                        plus(x[i], xc[i], h * di);
-                        const double xi_new = x[i];
-                        if (!(xi_new > 0.0 && isfinite(xi_new))) x_ok = 0;
-                        local_min_bio = fmin(local_min_bio, fmin(xi_new, pi));
                     }
-                }
-                if (!__all_sync(0xFFFFFFFFu, x_ok)) return JUMP_ERR_STEP_FAILED;
+                    if (!__all_sync(0xFFFFFFFFu, x_ok)) return JUMP_ERR_STEP_FAILED;
 
-                const double hsum = warp_sum(local_hsum);
-                const double heat_b_mol = FAST_LOG ? warp_sum(local_heat_b_mol) : 0.0;
-                const double step_min_bio = warp_min(local_min_bio);
-                if (lane == 0) {
-                    js.rc = 0;
-                    double hb = heat_b;
-                    if constexpr (FAST_LOG) {
-                        hb += chem_scale * heat_b_mol;
-                        if (!(hb >= -1.0e-13 && isfinite(hb))) js.rc = 7;
-                    }
-                    if (js.rc == 0) {
-                        min_bio = fmin(min_bio, step_min_bio);
-                        disc_signal += chem_scale * h * hsum;
-                        #pragma unroll
-                        for (int k = 0; k < BND; ++k) {
-                            correction[k] += 0.001 * h * d_buf[MOL + k];
+                    const double hsum = warp_sum(local_hsum);
+                    const double heat_a_mol = FAST_LOG ? warp_sum(local_heat_a_mol) : 0.0;
+                    const double heat_b_mol = FAST_LOG ? warp_sum(local_heat_b_mol) : 0.0;
+                    const double heat_c_mol = FAST_LOG ? warp_sum(local_heat_c_mol) : 0.0;
+                    const double step_min_bio = warp_min(local_min_bio);
+                    if (lane == 0) {
+                        js.rc = 0;
+                        double qa = rk3->a_heat;
+                        double qb = rk3->b_heat;
+                        double qc = c_heat;
+                        if constexpr (FAST_LOG) {
+                            qa += chem_scale * heat_a_mol;
+                            qb += chem_scale * heat_b_mol;
+                            qc += chem_scale * heat_c_mol;
+                            if (!(qa >= -1.0e-13 && isfinite(qa) &&
+                                  qb >= -1.0e-13 && isfinite(qb) &&
+                                  qc >= -1.0e-13 && isfinite(qc))) {
+                                js.rc = 7;
+                            }
                         }
-                        plus(signal_mid, signal_mid_err, h * hb);
-                        disc_exchange += h * work_b;
-                        plus(additional_bath, additional_bath_err, h * work_b);
+                        if (js.rc == 0) {
+                            const double q_bar = (qa + 4.0 * qb + qc) * (1.0 / 6.0);
+                            const double w_bar = (rk3->a_work + 4.0 * rk3->b_work + c_work) * (1.0 / 6.0);
+                            min_bio = fmin(min_bio, fmin(step_min_bio, rk3->min_pred_bio));
+                            disc_signal += chem_scale * h * hsum;
+                            #pragma unroll
+                            for (int k = 0; k < BND; ++k) {
+                                const double d_bar_p =
+                                    (rk3->d_a[MOL + k] + 4.0 * rk3->d_b[MOL + k] + d_buf[MOL + k]) * (1.0 / 6.0);
+                                correction[k] += 0.001 * h * d_bar_p;
+                            }
+                            plus(signal_mid, signal_mid_err, h * q_bar);
+                            disc_exchange += h * w_bar;
+                            plus(additional_bath, additional_bath_err, h * w_bar);
+                        }
                     }
+                    __syncwarp();
+                    if (js.rc != 0) return js.rc;
+                    if constexpr (TRACK_EXTENTS) {
+                        if (reactions_soa && rc_soa) {
+                            for (int k = lane; k < CHANNELS; k += 32) {
+                                const double net_bar = (rk3_net_a[k] + rk3_net_b[k]) * (1.0 / 6.0);
+                                acc_extent_soa(reactions_soa, rc_soa, stride, b, k, h * net_bar);
+                            }
+                            __syncwarp();
+                        }
+                    }
+                } else {
+                    // JUMP_CHEMISTRY_INTEGRATOR == 0 ("midpoint") — 0-ULP D560 path when frozen
+                    double heat_b = 0.0;
+                    double work_b = 0.0;
+                    const int mid_rc = cont_rhs_fn.eval_midpoint(lane, pred, d_buf, h, heat_b, work_b);
+                    if (mid_rc != 0) return mid_rc;
+
+                    int dm_ok = 1;
+                    for (int i = lane; i < NV; i += 32) {
+                        if (!isfinite(d_buf[i])) dm_ok = 0;
+                    }
+                    if (!__all_sync(0xFFFFFFFFu, dm_ok)) return JUMP_ERR_STEP_FAILED;
+
+                    double local_hsum = 0.0;
+                    double local_heat_b_mol = 0.0;
+                    double local_min_bio = INF_D;
+                    int x_ok = 1;
+                    for (int i = lane; i < MOL; i += 32) {
+                        const double di = d_buf[i];
+                        const double r_old = continuous_conc(x, js.copies, i);
+                        const double r_mid = continuous_conc(pred, js.copies, i);
+                        if constexpr (FAST_LOG) {
+                            const double lxi = log_x[i];
+                            const double inv_xi = inv_x[i];
+                            if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                const bool ring_slot = is_ring_slot(i);
+                                if (di != 0.0) {
+                                    const double dx_i = h * di;
+                                    if (ring_slot) {
+                                        const double ly_mid = fast_log_at_point_allow_zero(r_mid, r_old, lxi, inv_xi);
+                                        local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                        double ml = 0.0;
+                                        if (!mean_log_allow_zero_cached(r_old, lxi, inv_xi, dx_i, ml)) {
+                                            x_ok = 0;
+                                        } else {
+                                            local_hsum -= di * (c_signal_mu[i] + ml);
+                                        }
+                                    } else {
+                                        const double u_mid = (r_mid - r_old) * inv_xi;
+                                        const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
+                                        local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                        if (!(r_old + dx_i > 0.0)) {
+                                            x_ok = 0;
+                                        } else {
+                                            const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                            local_hsum -= di * (c_signal_mu[i] + ml);
+                                        }
+                                    }
+                                }
+                                plus(x[i], xc[i], h * di);
+                                const double xi_new = x[i];
+                                const double r_new = continuous_conc(x, js.copies, i);
+                                if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                    x_ok = 0;
+                                }
+                                if (!ring_slot) {
+                                    local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
+                                    if (di != 0.0 && x_ok) {
+                                        const double u_new = (r_new - r_old) * inv_xi;
+                                        if (fabs(u_new) < 1.0e-3) {
+                                            log_x[i] = lxi + fast_log1p_small(u_new);
+                                            const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                            inv_x[i] = r1 * (2.0 - r_new * r1);
+                                        } else {
+                                            log_x[i] = log(r_new);
+                                            inv_x[i] = 1.0 / r_new;
+                                        }
+                                    }
+                                } else if (di != 0.0 && x_ok) {
+                                    update_cached_log_inv_allow_zero(r_new, r_old, lxi, inv_xi, log_x[i], inv_x[i]);
+                                }
+                            } else {
+                                if (di != 0.0) {
+                                    const double dx_i = h * di;
+                                    const double u_mid = (r_mid - r_old) * inv_xi;
+                                    const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
+                                    local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                    if (!(r_old + dx_i > 0.0)) {
+                                        x_ok = 0;
+                                    } else {
+                                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                        local_hsum -= di * (c_signal_mu[i] + ml);
+                                    }
+                                }
+                                plus(x[i], xc[i], h * di);
+                                const double xi_new = x[i];
+                                const double r_new = continuous_conc(x, js.copies, i);
+                                if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                    x_ok = 0;
+                                }
+                                local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
+                                if (di != 0.0 && x_ok) {
+                                    const double u_new = (r_new - r_old) * inv_xi;
+                                    if (fabs(u_new) < 1.0e-3) {
+                                        log_x[i] = lxi + fast_log1p_small(u_new);
+                                        const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                        inv_x[i] = r1 * (2.0 - r_new * r1);
+                                    } else {
+                                        log_x[i] = log(r_new);
+                                        inv_x[i] = 1.0 / r_new;
+                                    }
+                                }
+                            }
+                        } else {
+                            if (di != 0.0) {
+                                const double dx_i = h * di;
+                                double ml = 0.0;
+                                bool ml_ok = false;
+                                if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                    ml_ok = is_ring_slot(i)
+                                        ? mean_log_allow_zero_exact(r_old, dx_i, ml)
+                                        : secant_mean_log_checked(r_old, dx_i, ml);
+                                } else {
+                                    ml_ok = secant_mean_log_checked(r_old, dx_i, ml);
+                                }
+                                if (!ml_ok) {
+                                    x_ok = 0;
+                                } else {
+                                    local_hsum -= di * (c_signal_mu[i] + ml);
+                                }
+                            }
+                            plus(x[i], xc[i], h * di);
+                            const double xi_new = x[i];
+                            const double r_new = continuous_conc(x, js.copies, i);
+                            if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                x_ok = 0;
+                            }
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
+                            }
+                        }
+                    }
+                    if (!__all_sync(0xFFFFFFFFu, x_ok)) return JUMP_ERR_STEP_FAILED;
+
+                    const double hsum = warp_sum(local_hsum);
+                    const double heat_b_mol = FAST_LOG ? warp_sum(local_heat_b_mol) : 0.0;
+                    const double step_min_bio = warp_min(local_min_bio);
+                    if (lane == 0) {
+                        js.rc = 0;
+                        double hb = heat_b;
+                        if constexpr (FAST_LOG) {
+                            hb += chem_scale * heat_b_mol;
+                            if (!(hb >= -1.0e-13 && isfinite(hb))) js.rc = 7;
+                        }
+                        if (js.rc == 0) {
+                            min_bio = fmin(min_bio, step_min_bio);
+                            disc_signal += chem_scale * h * hsum;
+                            #pragma unroll
+                            for (int k = 0; k < BND; ++k) {
+                                correction[k] += 0.001 * h * d_buf[MOL + k];
+                            }
+                            plus(signal_mid, signal_mid_err, h * hb);
+                            disc_exchange += h * work_b;
+                            plus(additional_bath, additional_bath_err, h * work_b);
+                        }
+                    }
+                    __syncwarp();
+                    if (js.rc != 0) return js.rc;
                 }
-                __syncwarp();
-                if (js.rc != 0) return js.rc;
             }
 
-            // 5. 32-lane parallel hazard elapse with overshoot guard
+            // 5. 32-lane parallel hazard elapse over coalesced L2 view with overshoot guard
             int ov_ok = 1;
             for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
-                double haz = js.remaining[e] - h * js.rate[e];
+                double haz = l2.remaining[e] - h * l2.rate[e];
                 if (!hit || e != e_win) {
                     if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
                         ov_ok = 0;
@@ -1591,7 +2654,7 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
                         haz = 0.0;
                     }
                 }
-                js.remaining[e] = haz;
+                l2.remaining[e] = haz;
             }
             __syncwarp();
             if (!__all_sync(0xFFFFFFFFu, ov_ok)) return JUMP_ERR_STEP_FAILED;
@@ -1606,7 +2669,7 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
                         t_start + elapsed,
                         x, xc, log_x, inv_x,
                         p_mid, log_p_mid,
-                        js.copies, js.rem_conc, js.remaining, js.fired,
+                        js.copies, js.rem_conc, l2.remaining, l2.fired,
                         correction,
                         disc_signal, disc_exchange,
                         additional_bath, additional_bath_err,
@@ -1625,6 +2688,110 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
         }
         return 0;
     }
+}
+
+} // namespace jump_detail
+
+// Primary Stage 3 warp-per-cell entry point using compact WarpJumpHotSmem + WarpJumpL2View
+// (and optional WarpRk3Smem + rk3_net_{a,b} when jump_cfg::CHEMISTRY_INTEGRATOR == 1).
+template <bool TRACK_EXTENTS, bool FAST_LOG,
+          bool APPLY_ACTIVITY_FACTOR = (ACTIVITY_FACTOR_ENABLED != 0),
+          int REM_MODE = jump_cfg::REMAINDER_MODE,
+          typename ContRhsFn, typename GroupModFn>
+__device__ __noinline__ int step_hybrid_discrete_jump_warp(
+    int lane,
+    WarpJumpHotSmemT<REM_MODE> &js,
+    WarpJumpL2View l2,
+    double h_chem,
+    double t_start,
+    double* __restrict__ x,
+    double* __restrict__ xc,
+    double* __restrict__ log_x,
+    double* __restrict__ inv_x,
+    double* __restrict__ pred,
+    double* __restrict__ d_buf,
+    const double* __restrict__ p_mid,
+    const double* __restrict__ log_p_mid,
+    double* __restrict__ correction,
+    double &disc_signal,
+    double &disc_exchange,
+    double &additional_bath,
+    double &additional_bath_err,
+    double &signal_mid,
+    double &signal_mid_err,
+    double &min_bio,
+    double* __restrict__ reactions_soa,
+    double* __restrict__ rc_soa,
+    int stride,
+    int b,
+    uint64_t prng_key,
+    JumpAuxStats &stats,
+    const JumpLogView &log_view,
+    ContRhsFn &&cont_rhs_fn,
+    GroupModFn &&group_mod_fn,
+    WarpRk3Smem* __restrict__ rk3 = nullptr,
+    double* __restrict__ rk3_net_a = nullptr,
+    double* __restrict__ rk3_net_b = nullptr
+) {
+    return jump_detail::step_hybrid_discrete_jump_warp_core<
+        TRACK_EXTENTS, FAST_LOG, APPLY_ACTIVITY_FACTOR>(
+        lane, js, l2, h_chem, t_start,
+        x, xc, log_x, inv_x, pred, d_buf, p_mid, log_p_mid, correction,
+        disc_signal, disc_exchange, additional_bath, additional_bath_err,
+        signal_mid, signal_mid_err, min_bio,
+        reactions_soa, rc_soa, stride, b, prng_key, stats, log_view,
+        cont_rhs_fn, group_mod_fn, rk3, rk3_net_a, rk3_net_b
+    );
+}
+
+// Self-contained WarpJumpSmem overload for standalone warp unit tests.
+template <bool TRACK_EXTENTS, bool FAST_LOG,
+          bool APPLY_ACTIVITY_FACTOR = (ACTIVITY_FACTOR_ENABLED != 0),
+          typename ContRhsFn, typename GroupModFn>
+__device__ __noinline__ int step_hybrid_discrete_jump_warp(
+    int lane,
+    WarpJumpSmem &js,
+    double h_chem,
+    double t_start,
+    double* __restrict__ x,
+    double* __restrict__ xc,
+    double* __restrict__ log_x,
+    double* __restrict__ inv_x,
+    double* __restrict__ pred,
+    double* __restrict__ d_buf,
+    const double* __restrict__ p_mid,
+    const double* __restrict__ log_p_mid,
+    double* __restrict__ correction,
+    double &disc_signal,
+    double &disc_exchange,
+    double &additional_bath,
+    double &additional_bath_err,
+    double &signal_mid,
+    double &signal_mid_err,
+    double &min_bio,
+    double* __restrict__ reactions_soa,
+    double* __restrict__ rc_soa,
+    int stride,
+    int b,
+    uint64_t prng_key,
+    JumpAuxStats &stats,
+    const JumpLogView &log_view,
+    ContRhsFn &&cont_rhs_fn,
+    GroupModFn &&group_mod_fn,
+    WarpRk3Smem* __restrict__ rk3 = nullptr,
+    double* __restrict__ rk3_net_a = nullptr,
+    double* __restrict__ rk3_net_b = nullptr
+) {
+    const WarpJumpL2View smem_view{js.remaining, js.rate, js.fired};
+    return jump_detail::step_hybrid_discrete_jump_warp_core<
+        TRACK_EXTENTS, FAST_LOG, APPLY_ACTIVITY_FACTOR>(
+        lane, js, smem_view, h_chem, t_start,
+        x, xc, log_x, inv_x, pred, d_buf, p_mid, log_p_mid, correction,
+        disc_signal, disc_exchange, additional_bath, additional_bath_err,
+        signal_mid, signal_mid_err, min_bio,
+        reactions_soa, rc_soa, stride, b, prng_key, stats, log_view,
+        cont_rhs_fn, group_mod_fn, rk3, rk3_net_a, rk3_net_b
+    );
 }
 
 } // namespace cells_cuda_fused

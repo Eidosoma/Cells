@@ -46,6 +46,7 @@ from .graph_ir import (
     DEFAULT_CHEBYSHEV_BASE,
     DEFAULT_VIZ_CHANNELS,
     TIER_TO_RECORDING,
+    AdaptiveSubstepConfig,
     ChebyshevPolicyTable,
     FusedGraphIR,
     PhiloxTapeSpec,
@@ -56,6 +57,7 @@ from .graph_ir import (
     WorldFieldParams,
     build_chebyshev_grid,
     default_motor_bound_rate,
+    generate_tapes_philox_cpu,
     parse_policy_mode,
     philox_initial_headings,
     plan_device_shards,
@@ -66,6 +68,8 @@ from .hooks import (
     HOOK_ERROR_MESSAGES,
     DirectionTapeBundle,
     _validate_direction_tape_1d,
+    extract_mark_schedule,
+    validate_direction_tape_schedules,
 )
 from .toolchain import (
     CudaToolchain,
@@ -493,6 +497,7 @@ class BatchResult:
     final_rotor_phases: np.ndarray | None = None
     final_pivot_aux: np.ndarray | None = None
     final_jump_stats: np.ndarray | None = None
+    final_jump_copies: np.ndarray | None = None
     jump_logs: list[np.ndarray] | None = None
     direction_tape: DirectionTapeBundle | None = None
     final_switch_stats: np.ndarray | None = None
@@ -582,6 +587,141 @@ def _extract_tape_bound_rate(precomputed_tapes: Any) -> float | None:
     return None
 
 
+def _validate_event_mode_value(value: Any, label: str) -> str:
+    if not isinstance(value, str) or value not in ("baseline", "reversible"):
+        raise ValueError(f"{label} must be 'baseline' or 'reversible', got {value!r}")
+    return value
+
+
+def _validate_positive_int_tag(value: Any, label: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise ValueError(f"{label} must be a positive integer, got {value!r}")
+    iv = int(value)
+    if iv < 1:
+        raise ValueError(f"{label} must be >= 1, got {value!r}")
+    return iv
+
+
+def _extract_clock_dt_from_mapping(mapping: Mapping[str, Any], label: str) -> float | None:
+    dt_val: float | None = None
+    if "issue_dt_s" in mapping and mapping["issue_dt_s"] is not None:
+        dt_val = _validate_optional_bound_value(mapping["issue_dt_s"], f"{label}['issue_dt_s']")
+    if "dt" in mapping and mapping["dt"] is not None:
+        dt_alias = _validate_optional_bound_value(mapping["dt"], f"{label}['dt']")
+        if dt_val is not None and not math.isclose(
+            dt_val, dt_alias, rel_tol=1.0e-9, abs_tol=1.0e-12
+        ):
+            raise ValueError(
+                f"Contradictory {label}['issue_dt_s']={dt_val!r} and ['dt']={dt_alias!r}"
+            )
+        dt_val = dt_alias
+    for hz_key in ("issue_hz", "clock_hz"):
+        if hz_key in mapping and mapping[hz_key] is not None:
+            hz = _validate_optional_bound_value(mapping[hz_key], f"{label}[{hz_key!r}]")
+            dt_hz = 1.0 / hz
+            if dt_val is not None and not math.isclose(
+                dt_val, dt_hz, rel_tol=1.0e-9, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"Contradictory {label} issue_dt_s={dt_val!r} and {hz_key}={hz!r}"
+                )
+            dt_val = dt_hz
+    return dt_val
+
+
+def _extract_precomputed_tape_meta(precomputed_tapes: Any) -> dict[str, Any]:
+    """Extract and validate optional metadata tags from ``PrecomputedTapes`` or mapping."""
+    meta: dict[str, Any] = {}
+    if isinstance(precomputed_tapes, PrecomputedTapes):
+        meta["event_mode"] = precomputed_tapes.event_mode
+        if precomputed_tapes.n_shafts is not None:
+            meta["n_shafts"] = int(precomputed_tapes.n_shafts)
+        if precomputed_tapes.issue_dt_s is not None:
+            meta["issue_dt_s"] = float(precomputed_tapes.issue_dt_s)
+        if precomputed_tapes.n_issues is not None:
+            meta["n_issues"] = int(precomputed_tapes.n_issues)
+        if precomputed_tapes.duration_s is not None:
+            meta["duration_s"] = float(precomputed_tapes.duration_s)
+        return meta
+    if isinstance(precomputed_tapes, Mapping):
+        if "event_mode" in precomputed_tapes and precomputed_tapes["event_mode"] is not None:
+            meta["event_mode"] = _validate_event_mode_value(
+                precomputed_tapes["event_mode"], "precomputed_tapes['event_mode']"
+            )
+        if "n_shafts" in precomputed_tapes and precomputed_tapes["n_shafts"] is not None:
+            meta["n_shafts"] = _validate_positive_int_tag(
+                precomputed_tapes["n_shafts"], "precomputed_tapes['n_shafts']"
+            )
+        dt_val = _extract_clock_dt_from_mapping(precomputed_tapes, "precomputed_tapes")
+        if dt_val is not None:
+            meta["issue_dt_s"] = dt_val
+        if "n_issues" in precomputed_tapes and precomputed_tapes["n_issues"] is not None:
+            meta["n_issues"] = _validate_positive_int_tag(
+                precomputed_tapes["n_issues"], "precomputed_tapes['n_issues']"
+            )
+        if "duration_s" in precomputed_tapes and precomputed_tapes["duration_s"] is not None:
+            meta["duration_s"] = _validate_optional_bound_value(
+                precomputed_tapes["duration_s"], "precomputed_tapes['duration_s']"
+            )
+    return meta
+
+
+def _extract_direction_tape_meta(
+    direction_tape: Any, tapes_list: list[np.ndarray]
+) -> dict[str, Any]:
+    """Extract and validate optional clock/mode/schedule metadata from ``direction_tape``."""
+    meta: dict[str, Any] = {}
+    if isinstance(direction_tape, DirectionTapeBundle):
+        meta["event_mode"] = direction_tape.event_mode
+        if direction_tape.issue_dt_s is not None:
+            meta["issue_dt_s"] = float(direction_tape.issue_dt_s)
+        if direction_tape.n_issues is not None:
+            meta["n_issues"] = int(direction_tape.n_issues)
+        if direction_tape.duration_s is not None:
+            meta["duration_s"] = float(direction_tape.duration_s)
+        if direction_tape.event_schedules is not None:
+            meta["event_schedules"] = list(direction_tape.event_schedules)
+        return meta
+    if isinstance(direction_tape, Mapping):
+        if "event_mode" in direction_tape and direction_tape["event_mode"] is not None:
+            meta["event_mode"] = _validate_event_mode_value(
+                direction_tape["event_mode"], "direction_tape['event_mode']"
+            )
+        dt_val = _extract_clock_dt_from_mapping(direction_tape, "direction_tape")
+        if dt_val is not None:
+            meta["issue_dt_s"] = dt_val
+        if "n_issues" in direction_tape and direction_tape["n_issues"] is not None:
+            meta["n_issues"] = _validate_positive_int_tag(
+                direction_tape["n_issues"], "direction_tape['n_issues']"
+            )
+        if "duration_s" in direction_tape and direction_tape["duration_s"] is not None:
+            meta["duration_s"] = _validate_optional_bound_value(
+                direction_tape["duration_s"], "direction_tape['duration_s']"
+            )
+        if "event_schedules" in direction_tape and direction_tape["event_schedules"] is not None:
+            raw_sc = direction_tape["event_schedules"]
+            if isinstance(raw_sc, (str, bytes)) or not isinstance(raw_sc, Sequence):
+                raise ValueError("direction_tape['event_schedules'] must be a sequence")
+            if len(raw_sc) != len(tapes_list):
+                raise ValueError(
+                    f"direction_tape['event_schedules'] length {len(raw_sc)} != "
+                    f"tapes length {len(tapes_list)}"
+                )
+            sched_list: list[np.ndarray] = []
+            for idx_s, (sc_raw, tp_b) in enumerate(zip(raw_sc, tapes_list, strict=True)):
+                sc = extract_mark_schedule(
+                    sc_raw, label=f"direction_tape['event_schedules'][{idx_s}]"
+                )
+                if sc.shape[0] != tp_b.shape[0]:
+                    raise ValueError(
+                        f"direction_tape['event_schedules'][{idx_s}] length {sc.shape[0]} != "
+                        f"tapes[{idx_s}] length {tp_b.shape[0]}"
+                    )
+                sched_list.append(sc)
+            meta["event_schedules"] = sched_list
+    return meta
+
+
 def _extract_tape_exit_bound_rate(precomputed_tapes: Any) -> tuple[bool, float | None]:
     """Return ``(has_exit_tag, exit_bound_rate_s)`` for precomputed motor-event tapes."""
     if isinstance(precomputed_tapes, PrecomputedTapes):
@@ -590,12 +730,38 @@ def _extract_tape_exit_bound_rate(precomputed_tapes: Any) -> tuple[bool, float |
             return True, None
         return True, _validate_optional_bound_value(ex, "precomputed_tapes['exit_bound_rate_s']")
     if isinstance(precomputed_tapes, Mapping):
-        if "exit_bound_rate_s" not in precomputed_tapes:
+        has_ex_key = "exit_bound_rate_s" in precomputed_tapes
+        ev_mode = (
+            _validate_event_mode_value(
+                precomputed_tapes["event_mode"], "precomputed_tapes['event_mode']"
+            )
+            if "event_mode" in precomputed_tapes and precomputed_tapes["event_mode"] is not None
+            else None
+        )
+        if not has_ex_key:
+            if ev_mode == "baseline":
+                return True, None
+            if ev_mode == "reversible":
+                raise ValueError(
+                    "precomputed_tapes declares event_mode='reversible' but omits "
+                    "'exit_bound_rate_s'"
+                )
             return False, None
         ex = precomputed_tapes["exit_bound_rate_s"]
         if ex is None:
+            if ev_mode == "reversible":
+                raise ValueError(
+                    "precomputed_tapes declares event_mode='reversible' with "
+                    "exit_bound_rate_s=None"
+                )
             return True, None
-        return True, _validate_optional_bound_value(ex, "precomputed_tapes['exit_bound_rate_s']")
+        ex_v = _validate_optional_bound_value(ex, "precomputed_tapes['exit_bound_rate_s']")
+        if ev_mode == "baseline":
+            raise ValueError(
+                f"precomputed_tapes declares event_mode='baseline' with positive "
+                f"exit_bound_rate_s={ex_v!r}"
+            )
+        return True, ex_v
     return False, None
 
 
@@ -688,6 +854,18 @@ def _slice_precomputed_tapes(
             out["bound_rate_s"] = bound
         if "exit_bound_rate_s" in precomputed_tapes:
             out["exit_bound_rate_s"] = ex_bound
+        for opt_k in (
+            "event_mode",
+            "n_shafts",
+            "issue_dt_s",
+            "dt",
+            "issue_hz",
+            "clock_hz",
+            "n_issues",
+            "duration_s",
+        ):
+            if opt_k in precomputed_tapes:
+                out[opt_k] = precomputed_tapes[opt_k]
         return out
     return h_sub, m_sub, k_sub, n_sub
 
@@ -730,6 +908,13 @@ def _unpack_direction_tape(
             )
         else:
             bound = None
+        ev_mode_m = (
+            _validate_event_mode_value(
+                direction_tape["event_mode"], "direction_tape['event_mode']"
+            )
+            if "event_mode" in direction_tape and direction_tape["event_mode"] is not None
+            else None
+        )
         if "exit_bound_rate_s" in direction_tape:
             has_exit = True
             ex_raw = direction_tape["exit_bound_rate_s"]
@@ -740,9 +925,26 @@ def _unpack_direction_tape(
                     ex_raw, "direction_tape['exit_bound_rate_s']"
                 )
             )
+            if ev_mode_m == "baseline" and ex is not None:
+                raise ValueError(
+                    f"direction_tape declares event_mode='baseline' with positive "
+                    f"exit_bound_rate_s={ex!r}"
+                )
+            if ev_mode_m == "reversible" and ex is None:
+                raise ValueError(
+                    "direction_tape declares event_mode='reversible' with exit_bound_rate_s=None"
+                )
         else:
-            has_exit = False
-            ex = None
+            if ev_mode_m == "baseline":
+                has_exit = True
+                ex = None
+            elif ev_mode_m == "reversible":
+                raise ValueError(
+                    "direction_tape declares event_mode='reversible' but omits 'exit_bound_rate_s'"
+                )
+            else:
+                has_exit = False
+                ex = None
         if "n_shafts" in direction_tape and direction_tape["n_shafts"] is not None:
             ns_val = direction_tape["n_shafts"]
             if isinstance(ns_val, (bool, np.bool_)) or not isinstance(ns_val, (int, np.integer)):
@@ -807,12 +1009,50 @@ def _slice_direction_tapes(
         out: dict[str, Any] = {"tapes": sub}
         if "bound_rate_s" in direction_tape:
             out["bound_rate_s"] = bound
-        if has_exit:
+        if "exit_bound_rate_s" in direction_tape:
             out["exit_bound_rate_s"] = ex
         if "n_shafts" in direction_tape:
             out["n_shafts"] = n_shafts
+        for opt_k in (
+            "event_mode",
+            "issue_dt_s",
+            "dt",
+            "issue_hz",
+            "clock_hz",
+            "n_issues",
+            "duration_s",
+        ):
+            if opt_k in direction_tape:
+                out[opt_k] = direction_tape[opt_k]
+        if "event_schedules" in direction_tape:
+            raw_sc = direction_tape["event_schedules"]
+            out["event_schedules"] = (
+                None if raw_sc is None else [raw_sc[int(i)] for i in indices]
+            )
         return out
     return sub
+
+
+def _slice_world_params_batch(
+    world_params_batch: Sequence[WorldFieldParams] | None,
+    indices: np.ndarray,
+) -> list[WorldFieldParams] | None:
+    """Slice per-cell ``WorldFieldParams`` cleanly along an arbitrary index array."""
+    if world_params_batch is None:
+        return None
+    return [world_params_batch[int(i)] for i in indices]
+
+
+def _pack_world_params_batch(
+    world_params_batch: Sequence[WorldFieldParams] | None,
+) -> np.ndarray | None:
+    """Pack validated per-cell ``WorldFieldParams`` into contiguous ``[B, 10]`` float64."""
+    if world_params_batch is None:
+        return None
+    return np.ascontiguousarray(
+        np.stack([w.to_c_array() for w in world_params_batch], axis=0),
+        dtype=np.float64,
+    )
 
 
 def _partition_indices(
@@ -906,15 +1146,26 @@ def _reassemble_results(
     if parts[0].direction_tape is not None:
         dt0 = parts[0].direction_tape
         out_tapes: list[np.ndarray] = [np.empty(0, dtype=np.int32)] * total_B
+        has_sched = dt0.event_schedules is not None
+        out_scheds: list[np.ndarray] | None = (
+            [np.zeros((0, 3), dtype=np.float64)] * total_B if has_sched else None
+        )
         for p, idx in zip(parts, index_groups, strict=True):
             assert p.direction_tape is not None
             for local_i, global_i in enumerate(idx.tolist()):
                 out_tapes[global_i] = p.direction_tape.tapes[local_i]
+                if out_scheds is not None and p.direction_tape.event_schedules is not None:
+                    out_scheds[global_i] = p.direction_tape.event_schedules[local_i]
         reassembled_dir_tape = DirectionTapeBundle(
             tapes=tuple(out_tapes),
             bound_rate_s=dt0.bound_rate_s,
             exit_bound_rate_s=dt0.exit_bound_rate_s,
             n_shafts=dt0.n_shafts,
+            event_mode=dt0.event_mode,
+            issue_dt_s=dt0.issue_dt_s,
+            n_issues=dt0.n_issues,
+            duration_s=dt0.duration_s,
+            event_schedules=None if out_scheds is None else tuple(out_scheds),
         )
 
     return BatchResult(
@@ -943,6 +1194,7 @@ def _reassemble_results(
         final_rotor_phases=place_arr(lambda p: p.final_rotor_phases),
         final_pivot_aux=place_arr(lambda p: p.final_pivot_aux),
         final_jump_stats=place_arr(lambda p: p.final_jump_stats),
+        final_jump_copies=place_arr(lambda p: p.final_jump_copies),
         jump_logs=place_list(lambda p: p.jump_logs),
         direction_tape=reassembled_dir_tape,
         final_switch_stats=place_arr(lambda p: p.final_switch_stats),
@@ -963,11 +1215,13 @@ def resolve_world_and_bath(
     levels: np.ndarray | None = None,
     has_explicit_default_world: bool = False,
     allow_per_cell_bath_override: bool = False,
+    world_params_batch: Sequence[WorldFieldParams] | None = None,
 ) -> tuple[WorldFieldParams, np.ndarray]:
     """Resolve effective ``WorldFieldParams`` and launch ``bath_uM`` once on host.
 
-    Fails closed (``ValueError``) on contradictory ``world`` vs ``bath_uM`` / ``levels``
-    declarations rather than silently substituting a default bath concentration.
+    Fails closed (``ValueError``) on contradictory ``world`` / ``world_params_batch``
+    vs ``bath_uM`` / ``levels`` declarations rather than silently substituting a
+    default bath concentration.
     """
     B = int(batch_size)
     if signs.shape != (B,):
@@ -993,6 +1247,76 @@ def resolve_world_and_bath(
                 raise ValueError(f"bath_uM shape {explicit_bath_arr.shape} != ({B},)")
             if not (np.all(np.isfinite(explicit_bath_arr)) and np.all(explicit_bath_arr > 0.0)):
                 raise ValueError("bath_uM must be finite and strictly positive")
+
+    if world_params_batch is not None:
+        if world is not None:
+            raise ValueError(
+                "Cannot supply both world and world_params_batch; pass one or the other"
+            )
+        if not isinstance(world_params_batch, Sequence) or isinstance(
+            world_params_batch, (str, bytes)
+        ):
+            raise ValueError("world_params_batch must be a sequence of WorldFieldParams")
+        if len(world_params_batch) != B:
+            raise ValueError(
+                f"world_params_batch length {len(world_params_batch)} != batch size {B}"
+            )
+        valid_modes = (
+            WorldFieldMode.GAUSSIAN_PLUME,
+            WorldFieldMode.LOGISTIC_SLOPE,
+            WorldFieldMode.CONSTANT,
+        )
+        world_init = np.empty(B, dtype=np.float64)
+        for idx_b, wb in enumerate(world_params_batch):
+            if not isinstance(wb, WorldFieldParams):
+                raise ValueError(
+                    f"world_params_batch[{idx_b}] must be a WorldFieldParams, "
+                    f"got {type(wb).__name__}"
+                )
+            if wb.field_mode not in valid_modes or not (
+                math.isfinite(float(wb.base)) and float(wb.base) > 0.0
+            ):
+                raise ValueError(
+                    f"world_params_batch[{idx_b}] has invalid field_mode={wb.field_mode!r} "
+                    f"or non-positive base={wb.base!r}"
+                )
+            init_b = float(wb.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, int(signs[idx_b])))
+            if not (math.isfinite(init_b) and init_b > 0.0):
+                raise ValueError(
+                    f"world_params_batch[{idx_b}] evaluated invalid initial field {init_b!r} uM"
+                )
+            world_init[idx_b] = init_b
+        if levels is not None:
+            for idx_b, wb in enumerate(world_params_batch):
+                if (
+                    wb.field_mode == WorldFieldMode.CONSTANT
+                    and not np.allclose(levels[idx_b], wb.base, rtol=0.0, atol=1.0e-12)
+                ):
+                    raise ValueError(
+                        f"world_params_batch[{idx_b}]: contradictory constant world "
+                        f"base={wb.base!r} uM and forced levels[{idx_b}]"
+                    )
+            lvl0 = np.ascontiguousarray(levels[:, 0], dtype=np.float64)
+            if explicit_bath_arr is not None and not np.allclose(
+                explicit_bath_arr, lvl0, rtol=0.0, atol=1.0e-12
+            ):
+                raise ValueError(
+                    "Contradictory bath_uM and levels[:, 0] initial concentrations"
+                )
+            return world_params_batch[0], lvl0
+        if explicit_bath_arr is not None:
+            mismatch = np.flatnonzero(np.abs(explicit_bath_arr - world_init) > 1.0e-12)
+            if mismatch.size > 0:
+                idx0 = int(mismatch[0])
+                wb0 = world_params_batch[idx0]
+                assert wb0.field_mode is not None
+                raise ValueError(
+                    f"Contradictory bath_uM[{idx0}]={float(explicit_bath_arr[idx0])!r} uM and "
+                    f"world_params_batch[{idx0}] initial value {float(world_init[idx0])!r} uM "
+                    f"(world={wb0.name!r}, mode={wb0.field_mode.name}, sign={int(signs[idx0])})"
+                )
+            return world_params_batch[0], explicit_bath_arr
+        return world_params_batch[0], world_init
 
     enforce_world = (world is not None) or (
         has_explicit_default_world and not allow_per_cell_bath_override
@@ -1161,6 +1485,7 @@ def resolve_proposal_bounds(
     direction_tape: DirectionTapeInput | None = None,
     imposed_arr: np.ndarray | None = None,
     chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
+    decoupled_native_ring: bool = False,
 ) -> tuple[float, float | None]:
     """Resolve authoritative ``(entry_bound_rate_s, exit_bound_rate_s)`` across all sources.
 
@@ -1306,7 +1631,8 @@ def resolve_proposal_bounds(
         sr = ir.switch_rings
         max_entry_rate = float(np.max(sr.switch_rate_table[:, :, :, 0]))
         max_exit_rate = float(np.max(sr.switch_rate_table[:, :, :, 1]))
-        if uses_rev_switch:
+        needs_native_reversible = uses_rev_switch or (uses_dir_tape and bool(decoupled_native_ring))
+        if needs_native_reversible:
             if eff_entry < max_entry_rate:
                 raise ValueError(
                     f"Motor proposal_bound_rate_s={eff_entry!r} s^-1 is below "
@@ -1314,7 +1640,8 @@ def resolve_proposal_bounds(
                 )
             if eff_exit is None:
                 raise ValueError(
-                    "PolicyMode.REVERSIBLE_MARK_SWITCH requires a positive exit_bound_rate_s"
+                    "PolicyMode.REVERSIBLE_MARK_SWITCH (and decoupled_native_ring=True with "
+                    "IMPOSED_DIRECTION_TAPE) requires a positive exit_bound_rate_s"
                 )
             if eff_exit < max_exit_rate:
                 raise ValueError(
@@ -1577,6 +1904,14 @@ class FusedCudaEngine:
         self.dll.cells_cf_get_device_count.argtypes = []
         self.dll.cells_cf_get_device_count.restype = ct.c_int
 
+        self.dll.cells_cf_get_warp_smem_bytes.argtypes = []
+        self.dll.cells_cf_get_warp_smem_bytes.restype = ct.c_int
+
+        self.dll.cells_cf_get_warp_occupancy.argtypes = [
+            ct.c_int, ct.c_int, ct.c_int, ct.c_int,
+        ]
+        self.dll.cells_cf_get_warp_occupancy.restype = ct.c_int
+
         self.dll.cells_cf_get_device_info.argtypes = [ct.c_int, ip, ip, ip, ip, llp, llp]
         self.dll.cells_cf_get_device_info.restype = ct.c_int
 
@@ -1650,6 +1985,8 @@ class FusedCudaEngine:
             ct.c_double, ct.c_uint64, ct.c_uint64, ct.c_uint64,
             i32p, ip, i32p, ct.c_int,
             ct.c_int, dp, u32p, ip, dp, ip,
+            # Stage 3 optional arguments
+            ct.c_int, ct.c_int, ct.c_double, ct.c_int, dp, i32p,
         ]
         self.dll.cells_cf_run_trajectories_batch.restype = ct.c_int
 
@@ -1812,6 +2149,40 @@ class FusedCudaEngine:
     def device_count(self) -> int:
         return int(self.dll.cells_cf_get_device_count())
 
+    @property
+    def warp_smem_bytes(self) -> int:
+        """Dynamic shared-memory footprint (bytes) of ``WarpSwimSmem`` for this compiled IR."""
+        if self._closed:
+            raise CudaExecutionError("FusedCudaEngine has been closed")
+        return int(self.dll.cells_cf_get_warp_smem_bytes())
+
+    def get_warp_occupancy(
+        self,
+        *,
+        track_extents: bool = False,
+        fast_log: bool = True,
+        accum_phases: bool = False,
+        device_id: int | None = None,
+    ) -> int:
+        """Return max active warp-per-cell blocks per SM via CUDA occupancy API."""
+        if self._closed:
+            raise CudaExecutionError("FusedCudaEngine has been closed")
+        dev = self.device_id if device_id is None else int(device_id)
+        blocks = int(
+            self.dll.cells_cf_get_warp_occupancy(
+                dev,
+                int(bool(track_extents)),
+                int(bool(fast_log)),
+                int(bool(accum_phases)),
+            )
+        )
+        if blocks < 0:
+            raise CudaExecutionError(
+                f"cells_cf_get_warp_occupancy(device={dev}) failed with rc={blocks}: "
+                f"{decode_cuda_error(blocks)}"
+            )
+        return blocks
+
     def get_device_info(self, device_id: int | None = None) -> CudaDeviceInfo:
         dev = self.device_id if device_id is None else int(device_id)
         sm_maj = ct.c_int(0)
@@ -1891,6 +2262,10 @@ class FusedCudaEngine:
         exit_bound_rate_s: float | None = None,
         direction_tape: DirectionTapeInput | None = None,
         allow_per_cell_bath_override: bool = False,
+        keys_arr: np.ndarray | None = None,
+        allow_cross_schedule_intervention: bool = False,
+        world_params_batch: Sequence[WorldFieldParams] | None = None,
+        decoupled_native_ring: bool = False,
     ) -> tuple[
         WorldFieldParams,
         np.ndarray,
@@ -1902,6 +2277,7 @@ class FusedCudaEngine:
         float,
         float | None,
         list[np.ndarray] | None,
+        np.ndarray | None,
     ]:
         # 1. levels (validated early so world/bath resolution can check consistency)
         levels_arr: np.ndarray | None = None
@@ -1923,7 +2299,9 @@ class FusedCudaEngine:
             levels=levels_arr,
             has_explicit_default_world=self._has_explicit_default_world,
             allow_per_cell_bath_override=allow_per_cell_bath_override,
+            world_params_batch=world_params_batch,
         )
+        worlds_batch_arr = _pack_world_params_batch(world_params_batch)
 
         # 3. seed_x / seed_delta
         sx = (
@@ -1936,10 +2314,78 @@ class FusedCudaEngine:
             if seed_delta is None
             else np.ascontiguousarray(seed_delta, dtype=np.float64)
         )
-        if sx.shape != (self.ir.n_internal,) or not (np.all(np.isfinite(sx)) and np.all(sx > 0.0)):
+        allow_zero_ring = bool(
+            self.ir.switch_rings is not None
+            and self.ir.switch_rings.allow_zero_ring_species
+            and self.ir.signal_roles.ring_first >= 0
+        )
+        if allow_zero_ring:
+            ring_mask = np.zeros(self.ir.n_internal, dtype=bool)
+            r0 = int(self.ir.signal_roles.ring_first)
+            r1 = min(self.ir.n_internal, r0 + 3 * self.ir.n_shafts)
+            if r0 < r1:
+                ring_mask[r0:r1] = True
+            sx_ok = sx.shape == (self.ir.n_internal,) and bool(
+                np.all(np.isfinite(sx)) and np.all(np.where(ring_mask, sx >= 0.0, sx > 0.0))
+            )
+        else:
+            sx_ok = sx.shape == (self.ir.n_internal,) and bool(
+                np.all(np.isfinite(sx)) and np.all(sx > 0.0)
+            )
+        if not sx_ok:
             raise ValueError(
                 f"seed_x must have shape ({self.ir.n_internal},) with finite positive values"
+                + (" (>= 0.0 allowed on ring slots)" if allow_zero_ring else "")
             )
+        if (
+            self.ir.switch_rings is not None
+            and self.ir.signal_roles.ring_first >= 0
+            and self.ir.signal_roles.ring_first + 3 * self.ir.n_shafts <= self.ir.n_internal
+        ):
+            sw = self.ir.switch_rings
+            inv_unit = 1.0 / float(self.ir.motor.unit_to_uM)
+            max_rs = int(sw.max_ring_sites)
+            r0 = int(self.ir.signal_roles.ring_first)
+            if sw.ring_occupancy_mode == "complement_empty":
+                for s_i in range(self.ir.n_shafts):
+                    sp_idx = r0 + 3 * s_i
+                    scaled = float(sx[sp_idx]) * inv_unit
+                    cnt = (
+                        int(math.floor(scaled + 0.5))
+                        if scaled >= 0.0
+                        else int(math.ceil(scaled - 0.5))
+                    )
+                    if not (
+                        math.isfinite(scaled)
+                        and -1.0 <= scaled <= float(max_rs) + 1.0
+                        and 0 <= cnt <= max_rs
+                    ):
+                        raise ValueError(
+                            f"seed_x[{sp_idx}]={float(sx[sp_idx]):g} uM gives empty-site count "
+                            f"{cnt} outside [0, max_ring_sites={max_rs}] for "
+                            f"ring_occupancy_mode='complement_empty' (shaft {s_i}, "
+                            f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
+                        )
+            if sw.refresh_transition_mode == "boltzmann_ring_flip":
+                for s_i in range(self.ir.n_shafts):
+                    sp_idx = r0 + 3 * s_i + 2
+                    scaled = float(sx[sp_idx]) * inv_unit
+                    cnt = (
+                        int(math.floor(scaled + 0.5))
+                        if scaled >= 0.0
+                        else int(math.ceil(scaled - 0.5))
+                    )
+                    if not (
+                        math.isfinite(scaled)
+                        and -1.0 <= scaled <= float(max_rs) + 1.0
+                        and 0 <= cnt <= max_rs
+                    ):
+                        raise ValueError(
+                            f"seed_x[{sp_idx}]={float(sx[sp_idx]):g} uM gives bound-site count "
+                            f"{cnt} outside [0, max_ring_sites={max_rs}] for "
+                            f"refresh_transition_mode='boltzmann_ring_flip' (shaft {s_i}, "
+                            f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
+                        )
         if sd.shape != (self.ir.n_pools,) or not np.all(np.isfinite(sd)):
             raise ValueError(f"seed_delta must have shape ({self.ir.n_pools},) with finite values")
 
@@ -2016,10 +2462,42 @@ class FusedCudaEngine:
             )
 
         # 6. precomputed_tapes, direction_tape, tape_spec & authoritative motor bounds
+        if not isinstance(allow_cross_schedule_intervention, (bool, np.bool_)):
+            raise ValueError(
+                "allow_cross_schedule_intervention must be a bool, "
+                f"got {allow_cross_schedule_intervention!r}"
+            )
         if tape_spec is not None:
             self._validate_tape_spec(tape_spec)
+        expected_duration_s = float(n_issues) * _ISSUE_DT_S
         pre_marks_lens: list[int] | None = None
+        pre_marks_list: list[np.ndarray] | None = None
         if precomputed_tapes is not None:
+            pt_meta = _extract_precomputed_tape_meta(precomputed_tapes)
+            if "n_shafts" in pt_meta and int(pt_meta["n_shafts"]) != self.ir.n_shafts:
+                raise ValueError(
+                    f"precomputed_tapes n_shafts={int(pt_meta['n_shafts'])} != "
+                    f"ir.n_shafts={self.ir.n_shafts}"
+                )
+            if "issue_dt_s" in pt_meta and not math.isclose(
+                float(pt_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"precomputed_tapes issue_dt_s={float(pt_meta['issue_dt_s'])!r} != "
+                    f"engine issue step {_ISSUE_DT_S} s"
+                )
+            if "n_issues" in pt_meta and int(pt_meta["n_issues"]) != int(n_issues):
+                raise ValueError(
+                    f"precomputed_tapes n_issues={int(pt_meta['n_issues'])} != "
+                    f"run n_issues={int(n_issues)}"
+                )
+            if "duration_s" in pt_meta and not math.isclose(
+                float(pt_meta["duration_s"]), expected_duration_s, rel_tol=1.0e-9, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"precomputed_tapes duration_s={float(pt_meta['duration_s'])!r} s != "
+                    f"run duration {expected_duration_s!r} s"
+                )
             h_in, m_in, k_in, n_in, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
             h_arr = np.asarray(h_in, dtype=np.float64)
             k_arr = np.asarray(k_in, dtype=np.float64)
@@ -2034,25 +2512,60 @@ class FusedCudaEngine:
                 raise ValueError(f"precomputed marks_list length {len(m_in)} != {B}")
             tot_m = 0
             pre_marks_lens = []
+            pre_marks_list = []
             for b_idx, mb in enumerate(m_in):
                 ma = np.asarray(mb, dtype=np.float64)
                 if ma.size == 0:
                     pre_marks_lens.append(0)
+                    pre_marks_list.append(np.zeros((0, 7), dtype=np.float64))
                     continue
                 if ma.ndim != 2 or ma.shape[1] != 7 or not np.all(np.isfinite(ma)):
                     raise ValueError(
                         f"precomputed marks_list[{b_idx}] must have shape (N, 7) with finite values"
                     )
+                sh_col = ma[:, 1]
+                sh_int = np.rint(sh_col)
+                if (
+                    not np.allclose(sh_col, sh_int, rtol=0.0, atol=1.0e-9)
+                    or float(np.min(sh_int)) < 0.0
+                    or float(np.max(sh_int)) >= float(self.ir.n_shafts)
+                ):
+                    raise ValueError(
+                        f"precomputed marks_list[{b_idx}] contains out-of-range shaft index "
+                        f"(expected integers in [0, {self.ir.n_shafts}))"
+                    )
                 tot_m += int(ma.shape[0])
                 pre_marks_lens.append(int(ma.shape[0]))
+                pre_marks_list.append(ma)
                 if tot_m > _INT32_MAX:
                     raise ValueError(
                         f"Total precomputed marks ({tot_m}) exceed int32 indexing limit"
                     )
 
         dir_tape_list: list[np.ndarray] | None = None
+        dir_meta: dict[str, Any] = {}
         if direction_tape is not None:
             dir_tape_list, _, _, _, _ = _unpack_direction_tape(direction_tape, batch_size=B)
+            dir_meta = _extract_direction_tape_meta(direction_tape, dir_tape_list)
+            if "issue_dt_s" in dir_meta and not math.isclose(
+                float(dir_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"direction_tape issue_dt_s={float(dir_meta['issue_dt_s'])!r} != "
+                    f"engine issue step {_ISSUE_DT_S} s"
+                )
+            if "n_issues" in dir_meta and int(dir_meta["n_issues"]) != int(n_issues):
+                raise ValueError(
+                    f"direction_tape n_issues={int(dir_meta['n_issues'])} != "
+                    f"run n_issues={int(n_issues)}"
+                )
+            if "duration_s" in dir_meta and not math.isclose(
+                float(dir_meta["duration_s"]), expected_duration_s, rel_tol=1.0e-9, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"direction_tape duration_s={float(dir_meta['duration_s'])!r} s != "
+                    f"run duration {expected_duration_s!r} s"
+                )
             if pre_marks_lens is not None:
                 for b_idx, (dt_b, exp_len) in enumerate(
                     zip(dir_tape_list, pre_marks_lens, strict=True)
@@ -2073,7 +2586,35 @@ class FusedCudaEngine:
             direction_tape=direction_tape,
             imposed_arr=imposed_arr,
             chebyshev_tables=chebyshev_tables,
+            decoupled_native_ring=decoupled_native_ring,
         )
+
+        # Enforce ordered per-cell event-schedule identity on IMPOSED_DIRECTION_TAPE replay
+        if (
+            "event_schedules" in dir_meta
+            and not bool(allow_cross_schedule_intervention)
+            and bool(np.any(pol_arr == int(PolicyMode.IMPOSED_DIRECTION_TAPE)))
+        ):
+            if pre_marks_list is not None:
+                validate_direction_tape_schedules(
+                    dir_meta["event_schedules"],
+                    pre_marks_list,
+                    allow_cross_schedule_intervention=False,
+                )
+            elif keys_arr is not None:
+                eff_tspec = tape_spec or PhiloxTapeSpec(
+                    bound_rate_s=eff_proposal_bound,
+                    exit_bound_rate_s=eff_exit_bound,
+                    n_shafts=self.ir.n_shafts,
+                )
+                ref_tapes = generate_tapes_philox_cpu(
+                    keys_arr, expected_duration_s, spec=eff_tspec
+                )
+                validate_direction_tape_schedules(
+                    dir_meta["event_schedules"],
+                    ref_tapes.marks,
+                    allow_cross_schedule_intervention=False,
+                )
 
         return (
             wspec,
@@ -2086,6 +2627,7 @@ class FusedCudaEngine:
             eff_proposal_bound,
             eff_exit_bound,
             dir_tape_list,
+            worlds_batch_arr,
         )
 
     def eval_rhs(
@@ -2475,6 +3017,11 @@ class FusedCudaEngine:
             noise,
             bound_rate_s=float(tape_spec.bound_rate_s),
             exit_bound_rate_s=tape_spec.exit_bound_rate_s,
+            event_mode="reversible" if tape_spec.exit_bound_rate_s is not None else "baseline",
+            n_shafts=int(tape_spec.n_shafts),
+            issue_dt_s=float(tape_spec.issue_dt_s),
+            n_issues=int(n_issues),
+            duration_s=float(horizon),
             kernel_ms=float(ms1.value + ms2.value),
         )
 
@@ -2531,8 +3078,10 @@ class FusedCudaEngine:
         max_jump_log: int = 0,
         record_direction_tape: bool = False,
         max_thinned_log: int = 0,
-    ) -> tuple[int, bool, int]:
-        """Upfront fail-closed validation of Hook C/D run options before uploads or shards."""
+        decoupled_native_ring: bool = False,
+        adaptive_substep: AdaptiveSubstepConfig | None = None,
+    ) -> tuple[int, bool, int, bool, AdaptiveSubstepConfig | None]:
+        """Upfront fail-closed validation of Hook C/D & Stage 3 options before uploads or shards."""
         if isinstance(max_jump_log, (bool, np.bool_)) or not isinstance(
             max_jump_log, (int, np.integer)
         ):
@@ -2578,7 +3127,33 @@ class FusedCudaEngine:
                 "max_thinned_log > 0 requires FusedGraphIR.switch_rings to be enabled"
             )
 
-        return eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log
+        if not isinstance(decoupled_native_ring, (bool, np.bool_)):
+            raise ValueError(
+                f"decoupled_native_ring must be a bool, got {decoupled_native_ring!r}"
+            )
+        eff_decoupled_native = bool(decoupled_native_ring)
+        if eff_decoupled_native and self.ir.switch_rings is None:
+            raise ValueError(
+                "decoupled_native_ring=True requires FusedGraphIR.switch_rings to be enabled"
+            )
+
+        if adaptive_substep is not None:
+            if not isinstance(adaptive_substep, AdaptiveSubstepConfig):
+                raise ValueError(
+                    "adaptive_substep must be an AdaptiveSubstepConfig or None, "
+                    f"got {type(adaptive_substep).__name__}"
+                )
+            sub_errs = adaptive_substep.verify()
+            if sub_errs:
+                raise ValueError("Invalid adaptive_substep: " + "; ".join(sub_errs))
+
+        return (
+            eff_max_jump_log,
+            eff_record_dir_tape,
+            eff_max_thinned_log,
+            eff_decoupled_native,
+            adaptive_substep,
+        )
 
     def run_trajectories(
         self,
@@ -2587,6 +3162,7 @@ class FusedCudaEngine:
         signs: Sequence[int] | np.ndarray,
         policies: Sequence[int | str | PolicyMode] | np.ndarray,
         world: WorldFieldParams | None = None,
+        world_params_batch: Sequence[WorldFieldParams] | None = None,
         seconds: float = 25.0,
         physics: int = 1,
         bath: int = 1,
@@ -2604,6 +3180,9 @@ class FusedCudaEngine:
         exit_bound_rate_s: float | None = None,
         direction_tape: DirectionTapeInput | None = None,
         record_direction_tape: bool = False,
+        decoupled_native_ring: bool = False,
+        allow_cross_schedule_intervention: bool = False,
+        adaptive_substep: AdaptiveSubstepConfig | None = None,
         max_thinned_log: int = 0,
         record_events: bool | None = None,
         kernel_mode: int | str = "auto",
@@ -2684,6 +3263,21 @@ class FusedCudaEngine:
             raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
 
         (
+            eff_max_jump_log,
+            eff_record_dir_tape,
+            eff_max_thinned_log,
+            eff_decoupled_native,
+            eff_adaptive,
+        ) = self._validate_hook_run_options(
+            pol_arr,
+            max_jump_log=max_jump_log,
+            record_direction_tape=record_direction_tape,
+            max_thinned_log=max_thinned_log,
+            decoupled_native_ring=decoupled_native_ring,
+            adaptive_substep=adaptive_substep,
+        )
+
+        (
             wspec,
             bath_arr,
             sx,
@@ -2694,6 +3288,7 @@ class FusedCudaEngine:
             eff_proposal_bound,
             eff_exit_bound,
             dir_tape_list,
+            worlds_batch_arr,
         ) = self._validate_inputs(
             B=B,
             n_issues=n_issues,
@@ -2714,6 +3309,10 @@ class FusedCudaEngine:
             exit_bound_rate_s=exit_bound_rate_s,
             direction_tape=direction_tape,
             allow_per_cell_bath_override=_allow_per_cell_bath_override,
+            keys_arr=keys_arr,
+            allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+            world_params_batch=world_params_batch,
+            decoupled_native_ring=eff_decoupled_native,
         )
 
         # Resolve decimated viz layout & switch capacity before chunking (fail closed on bad args)
@@ -2742,14 +3341,6 @@ class FusedCudaEngine:
 
         init_tan_arr = self._validate_initial_tangents(
             initial_tangents, B, keys_arr, precomputed_tapes
-        )
-        eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log = (
-            self._validate_hook_run_options(
-                pol_arr,
-                max_jump_log=max_jump_log,
-                record_direction_tape=record_direction_tape,
-                max_thinned_log=max_thinned_log,
-            )
         )
 
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
@@ -2837,6 +3428,11 @@ class FusedCudaEngine:
             has_refresh_queue=has_refresh_q,
             has_direction_tape=(dir_tape_list is not None or eff_record_dir_tape),
             kernel_mode=km,
+            is_rk3_simpson=bool(
+                self.ir.discrete_jumps is not None
+                and self.ir.discrete_jumps.chemistry_integrator == "rk3_simpson"
+            ),
+            has_world_params_batch=worlds_batch_arr is not None,
         )
         if max_batch_chunk is None:
             eff_chunk = chunk_plan.chunk_size if chunk_plan.n_chunks > 1 else 0
@@ -2857,12 +3453,14 @@ class FusedCudaEngine:
                 )
                 sub_tapes = _slice_precomputed_tapes(precomputed_tapes, idx)
                 sub_dir_tape = _slice_direction_tapes(direction_tape, idx)
+                sub_worlds = _slice_world_params_batch(world_params_batch, idx)
                 parts.append(
                     self.run_trajectories(
                         keys=keys_arr[idx],
                         signs=signs_arr[idx],
                         policies=pol_arr[idx],
                         world=world,
+                        world_params_batch=sub_worlds,
                         seconds=seconds,
                         physics=physics,
                         bath=bath,
@@ -2880,6 +3478,9 @@ class FusedCudaEngine:
                         exit_bound_rate_s=exit_bound_rate_s,
                         direction_tape=sub_dir_tape,
                         record_direction_tape=eff_record_dir_tape,
+                        decoupled_native_ring=eff_decoupled_native,
+                        allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                        adaptive_substep=eff_adaptive,
                         max_thinned_log=eff_max_thinned_log,
                         record_events=eff_record_events,
                         kernel_mode=km,
@@ -3094,6 +3695,11 @@ class FusedCudaEngine:
         final_jump_stats = (
             np.empty((B, 4), dtype=np.float64) if self.ir.discrete_jumps is not None else None
         )
+        final_jump_copies = (
+            np.empty((B, self.ir.discrete_jumps.n_jump_species), dtype=np.int32)
+            if self.ir.discrete_jumps is not None
+            else None
+        )
         jump_log_buf: np.ndarray | None = None
         jump_log_counts: np.ndarray | None = None
         jump_log_overflow: np.ndarray | None = None
@@ -3129,6 +3735,15 @@ class FusedCudaEngine:
 
         fast_log = 0 if exact_log else 1
         exit_bound_c = 0.0 if eff_exit_bound is None else float(eff_exit_bound)
+        eff_launch_double = (
+            1 if (eff_adaptive is not None and eff_adaptive.launch_double_first_exchange) else 0
+        )
+        eff_post_window = (
+            float(eff_adaptive.post_switch_window_s) if eff_adaptive is not None else 0.0
+        )
+        eff_post_factor = (
+            int(eff_adaptive.post_switch_substep_factor) if eff_adaptive is not None else 1
+        )
         rc = self.dll.cells_cf_run_trajectories_batch(
             dev,
             B,
@@ -3222,6 +3837,12 @@ class FusedCudaEngine:
             _ptr(thinned_log_overflow, ct.c_int),
             _ptr(final_switch_stats),
             _ptr(final_ring_states, ct.c_int),
+            int(eff_decoupled_native),
+            int(eff_launch_double),
+            float(eff_post_window),
+            int(eff_post_factor),
+            _ptr(worlds_batch_arr),
+            _ptr(final_jump_copies, ct.c_int32),
         )
         wall_ms = (time.perf_counter() - t_outer0) * 1000.0
         if rc == -5:
@@ -3285,11 +3906,24 @@ class FusedCudaEngine:
                 else np.empty(0, dtype=np.int32)
                 for b in range(B)
             )
+            per_cell_sched = tuple(
+                extract_mark_schedule(
+                    marks_flat[int(offsets[b]) : int(offsets[b + 1])]
+                    if int(offsets[b + 1]) > int(offsets[b])
+                    else np.zeros((0, 7), dtype=np.float64)
+                )
+                for b in range(B)
+            )
             recorded_dir_bundle = DirectionTapeBundle(
                 tapes=per_cell_dt,
                 bound_rate_s=float(eff_proposal_bound),
                 exit_bound_rate_s=eff_exit_bound,
                 n_shafts=self.ir.n_shafts,
+                event_mode="reversible" if eff_exit_bound is not None else "baseline",
+                issue_dt_s=_ISSUE_DT_S,
+                n_issues=int(n_issues),
+                duration_s=float(n_issues * _ISSUE_DT_S),
+                event_schedules=per_cell_sched,
             )
 
         thinned_logs: list[np.ndarray] | None = None
@@ -3330,6 +3964,11 @@ class FusedCudaEngine:
             "thinned_log_overflow": thinned_overflow,
             "kernel_mode": "thread" if km == 0 else "warp",
             "auto_warp_max_batch": int(eff_auto_warp),
+            "decoupled_native_ring": bool(eff_decoupled_native),
+            "adaptive_substep": (
+                None if eff_adaptive is None else eff_adaptive.to_dict()
+            ),
+            "heterogeneous_worlds": worlds_batch_arr is not None,
             "device_id": dev,
             "n_parts": 1,
         }
@@ -3367,6 +4006,7 @@ class FusedCudaEngine:
             final_rotor_phases=final_rotor_phases,
             final_pivot_aux=final_pivot_aux,
             final_jump_stats=final_jump_stats,
+            final_jump_copies=final_jump_copies,
             jump_logs=jump_logs,
             direction_tape=recorded_dir_bundle,
             final_switch_stats=final_switch_stats,
@@ -3720,6 +4360,7 @@ class MultiGpuFusedEngine:
         signs: Sequence[int] | np.ndarray,
         policies: Sequence[int | str | PolicyMode] | np.ndarray,
         world: WorldFieldParams | None = None,
+        world_params_batch: Sequence[WorldFieldParams] | None = None,
         bath_uM: np.ndarray | float | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
@@ -3730,6 +4371,9 @@ class MultiGpuFusedEngine:
         exit_bound_rate_s: float | None = None,
         direction_tape: DirectionTapeInput | None = None,
         record_direction_tape: bool = False,
+        decoupled_native_ring: bool = False,
+        allow_cross_schedule_intervention: bool = False,
+        adaptive_substep: AdaptiveSubstepConfig | None = None,
         max_thinned_log: int = 0,
         max_jump_log: int = 0,
         record_command_schedules: bool | None = None,
@@ -3739,9 +4383,9 @@ class MultiGpuFusedEngine:
         """Shard a batch deterministically across ``self.devices`` via ``cudaSetDevice``.
 
         Preserves key/table locality across shards, slices & remaps ``chebyshev_tables``
-        locally per shard, slices ``precomputed_tapes`` and ``direction_tape`` cleanly,
-        reassembles outputs in exact original row order, and reports true outer whole-call
-        ``wall_ms``.
+        locally per shard, slices ``precomputed_tapes``, ``direction_tape``, and
+        ``world_params_batch`` cleanly, reassembles outputs in exact original row order,
+        and reports true outer whole-call ``wall_ms``.
         """
         t_outer0 = time.perf_counter()
         keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
@@ -3761,6 +4405,7 @@ class MultiGpuFusedEngine:
                 signs=signs,
                 policies=policies,
                 world=world,
+                world_params_batch=world_params_batch,
                 bath_uM=bath_uM,
                 imposed=imposed,
                 levels=levels,
@@ -3771,6 +4416,9 @@ class MultiGpuFusedEngine:
                 exit_bound_rate_s=exit_bound_rate_s,
                 direction_tape=direction_tape,
                 record_direction_tape=record_direction_tape,
+                decoupled_native_ring=decoupled_native_ring,
+                allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                adaptive_substep=adaptive_substep,
                 max_thinned_log=max_thinned_log,
                 max_jump_log=max_jump_log,
                 record_command_schedules=record_command_schedules,
@@ -3793,13 +4441,19 @@ class MultiGpuFusedEngine:
         init_tan_arr = self.primary._validate_initial_tangents(
             initial_tangents, B, keys_arr, precomputed_tapes
         )
-        eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log = (
-            self.primary._validate_hook_run_options(
-                pol_arr,
-                max_jump_log=max_jump_log,
-                record_direction_tape=record_direction_tape,
-                max_thinned_log=max_thinned_log,
-            )
+        (
+            eff_max_jump_log,
+            eff_record_dir_tape,
+            eff_max_thinned_log,
+            eff_decoupled_native,
+            eff_adaptive,
+        ) = self.primary._validate_hook_run_options(
+            pol_arr,
+            max_jump_log=max_jump_log,
+            record_direction_tape=record_direction_tape,
+            max_thinned_log=max_thinned_log,
+            decoupled_native_ring=decoupled_native_ring,
+            adaptive_substep=adaptive_substep,
         )
 
         # Validate global shapes, clocks, world/bath, & proposal/exit bounds once up front
@@ -3809,7 +4463,7 @@ class MultiGpuFusedEngine:
             kwargs.get("bath", 1),
             kwargs.get("chemistry", 2),
         )
-        _, bath_arr, _, _, imposed_arr, levels_arr, _, _, _, _ = self.primary._validate_inputs(
+        _, bath_arr, _, _, imposed_arr, levels_arr, _, _, _, _, _ = self.primary._validate_inputs(
             B=B,
             n_issues=n_issues,
             n_frames=n_frames,
@@ -3829,6 +4483,10 @@ class MultiGpuFusedEngine:
             exit_bound_rate_s=exit_bound_rate_s,
             direction_tape=direction_tape,
             allow_per_cell_bath_override=bool(kwargs.get("_allow_per_cell_bath_override", False)),
+            keys_arr=keys_arr,
+            allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+            world_params_batch=world_params_batch,
+            decoupled_native_ring=eff_decoupled_native,
         )
 
         # Pre-warm per-device read-only tables on every target shard GPU before concurrent capture
@@ -3842,11 +4500,13 @@ class MultiGpuFusedEngine:
             )
             sub_tapes = _slice_precomputed_tapes(precomputed_tapes, idx)
             sub_dir_tape = _slice_direction_tapes(direction_tape, idx)
+            sub_worlds = _slice_world_params_batch(world_params_batch, idx)
             return self.primary.run_trajectories(
                 keys=keys_arr[idx],
                 signs=signs_arr[idx],
                 policies=pol_arr[idx],
                 world=world,
+                world_params_batch=sub_worlds,
                 bath_uM=bath_arr[idx] if bath_uM is not None else None,
                 imposed=imposed_arr[idx] if imposed_arr is not None else None,
                 levels=levels_arr[idx] if levels_arr is not None else None,
@@ -3857,6 +4517,9 @@ class MultiGpuFusedEngine:
                 exit_bound_rate_s=exit_bound_rate_s,
                 direction_tape=sub_dir_tape,
                 record_direction_tape=eff_record_dir_tape,
+                decoupled_native_ring=eff_decoupled_native,
+                allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                adaptive_substep=eff_adaptive,
                 max_thinned_log=eff_max_thinned_log,
                 max_jump_log=eff_max_jump_log,
                 record_command_schedules=record_command_schedules,

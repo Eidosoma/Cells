@@ -30,6 +30,7 @@ from cells.execution.cuda_fused import (
     MAX_REFRESH_STREAMS,
     SCHEMA_VERSION,
     VIEW_ROW,
+    AdaptiveSubstepConfig,
     ChebyshevPolicyTable,
     CoupledActivityFallbackMode,
     CoupledActivityLutSpec,
@@ -47,28 +48,36 @@ from cells.execution.cuda_fused import (
     PolicyMode,
     PrecomputedTapes,
     PtxasDiagnostics,
+    ReactionSpec,
     RecordingPolicy,
+    SpeciesSpec,
     StokesPivotSpec,
     StreamingRefreshQueueCpu,
     SwitchRingSpec,
     ThinningTrackerCpu,
     WorldFieldMode,
     WorldFieldParams,
+    apply_refresh_transition_cpu,
     arch_profile_for,
     barycentric_weights,
     build_chebyshev_grid,
     build_minimal_swimmer_ir,
     compute_auto_warp_max_batch,
+    compute_ring_occupancy_cpu,
+    continuous_remainder_concentrations,
     decode_cuda_error,
     default_motor_bound_rate,
     discover_cuda_candidates,
     emit_graph_header,
+    eval_coupled_activity_fallback,
     eval_coupled_activity_lut,
+    eval_decoupled_direction_tape_cpu,
     eval_imposed_direction_tape_cpu,
     eval_jump_channel_propensity,
     eval_poly3d_horner,
     eval_reversible_mark_switch_cpu,
     eval_split_ion_readout,
+    extract_mark_schedule,
     generate_tapes_philox_cpu,
     has_cuda_gpu,
     has_cuda_toolchain,
@@ -86,14 +95,18 @@ from cells.execution.cuda_fused import (
     resolve_recording_policy,
     resolve_viz_channel_layout,
     resolve_world_and_bath,
+    separable_free_energy_pJ,
     solve_stokes_pivot,
     splitmix64_exp_threshold,
     splitmix64_u01,
     step_hybrid_discrete_jump_cpu,
+    step_hybrid_discrete_jump_rk3_cpu,
     stokes_pivot_kick,
+    stokes_pivot_midpoint_step,
     stokes_pivot_travel,
     thinning_offer_cpu,
     validate_clocks,
+    validate_direction_tape_schedules,
 )
 from cells.execution.cuda_fused.engine import (
     _build_cache_header_bytes,
@@ -1074,7 +1087,7 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
 
             def _run_traj(dev, b_sz, _world, _ni, _h, _st, _et, _ch, km, *rest) -> int:
                 traj_launches.append((int(dev), int(b_sz), int(km)))
-                err_ptr = rest[-24]
+                err_ptr = rest[-30]
                 ct.memset(err_ptr, 0, int(b_sz) * ct.sizeof(ct.c_int))
                 return 0
 
@@ -1083,6 +1096,8 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
                 return 0
 
             self.cells_cf_get_device_count = _FakeFn(_get_dev_count)
+            self.cells_cf_get_warp_smem_bytes = _FakeFn(lambda: 7264)
+            self.cells_cf_get_warp_occupancy = _FakeFn(lambda *args: 8)
             self.cells_cf_get_device_info = _FakeFn(_get_dev_info)
             self.cells_cf_generate_tapes = _FakeFn(lambda *args: 0)
             self.cells_cf_upload_readonly_f64 = _FakeFn(_upload_ro)
@@ -1564,52 +1579,106 @@ def _make_hook_b_ir(base_ir: FusedGraphIR, *, viscoelastic: bool = False) -> Fus
     return replace(base_ir, stokes_pivot=piv)._rehash()
 
 
-def _make_hook_c_ir(base_ir: FusedGraphIR) -> FusedGraphIR:
+def _make_hook_c_ir(
+    base_ir: FusedGraphIR,
+    *,
+    omitted_site_pair_rxn_ids: tuple[int, ...] = (),
+) -> FusedGraphIR:
     # Build discrete jump channels aligned with the IR's exact molecule quantum
-    # (1000.0 / capacitor.ions) and exact detailed balance.
+    # (1000.0 / capacitor.ions) and exact detailed balance across all non-omitted pairs.
     n_classes = len(base_ir.signaling.setpoint)
     q_uM = 1000.0 / float(base_ir.capacitor.ions)
     if base_ir.n_pairs > 0 and base_ir.signal_roles.site_first >= 0:
         sr = base_ir.signal_roles
-        rx_w = base_ir.reactions[sr.write_first]
-        rx_e = base_ir.reactions[sr.write_first + 1]
-        lo_sp, don_sp = int(rx_w.reactants[0]), int(rx_w.reactants[1])
-        hi_sp, byp_sp = int(rx_w.products[0]), int(rx_w.products[1])
-        ecs_sp, epr_sp = int(rx_e.reactants[1]), int(rx_e.products[1])
-        cp_lo = max(1, int(math.floor(base_ir.signal0[lo_sp] / q_uM)) - 1)
-        cp_hi = max(1, int(math.floor(base_ir.signal0[hi_sp] / q_uM)) - 1)
-        acc_w = float(base_ir.signaling.site_access[0])
-        acc_e = float(base_ir.signaling.site_access[1])
+        om_set = set(omitted_site_pair_rxn_ids)
+        sp_to_slot: dict[int, int] = {}
+        sp_list: list[int] = []
+        cp_list: list[int] = []
+
+        def _reg_sp(gidx: int) -> int:
+            if gidx not in sp_to_slot:
+                sp_to_slot[gidx] = len(sp_list)
+                sp_list.append(gidx)
+                cp_list.append(max(1, int(math.floor(base_ir.signal0[gidx] / q_uM)) - 1))
+            return sp_to_slot[gidx]
+
+        src_l: list[int] = []
+        dst_l: list[int] = []
+        cin_l: list[int] = []
+        cout_l: list[int] = []
+        rc_l: list[float] = []
+        tcls_l: list[int] = []
+        dir_l: list[int] = []
+        rev_l: list[int] = []
+        prid_l: list[int] = []
+        psgn_l: list[int] = []
+        grp_l: list[int] = []
+
+        for p_idx in range(base_ir.n_pairs):
+            rid_w = sr.write_first + 2 * p_idx
+            rid_e = rid_w + 1
+            rx_w = base_ir.reactions[rid_w]
+            rx_e = base_ir.reactions[rid_e]
+            cls_w = int(rx_w.modifier.team_class)
+            cls_e = int(rx_e.modifier.team_class)
+            if rid_w not in om_set:
+                lo_slot = _reg_sp(int(rx_w.reactants[0]))
+                hi_slot = _reg_sp(int(rx_w.products[0]))
+                don_sp = int(rx_w.reactants[1])
+                byp_sp = int(rx_w.products[1])
+                acc_w = float(base_ir.signaling.site_access[2 * p_idx])
+                # Write forward & reverse
+                src_l.extend((lo_slot, hi_slot))
+                dst_l.extend((hi_slot, lo_slot))
+                cin_l.extend((don_sp, byp_sp))
+                cout_l.extend((byp_sp, don_sp))
+                rc_l.extend((acc_w * rx_w.k_fwd / q_uM, acc_w * rx_w.k_rev / q_uM))
+                tcls_l.extend((cls_w, cls_w))
+                dir_l.extend((0, 0))
+                rev_l.extend((0, 1))
+                prid_l.extend((rid_w, rid_w))
+                psgn_l.extend((1, -1))
+                grp_l.extend((cls_w, cls_w))
+            if rid_e not in om_set:
+                hi_slot = _reg_sp(int(rx_e.reactants[0]))
+                lo_slot = _reg_sp(int(rx_e.products[0]))
+                ecs_sp = int(rx_e.reactants[1])
+                epr_sp = int(rx_e.products[1])
+                acc_e = float(base_ir.signaling.site_access[2 * p_idx + 1])
+                # Erase forward & reverse
+                src_l.extend((hi_slot, lo_slot))
+                dst_l.extend((lo_slot, hi_slot))
+                cin_l.extend((ecs_sp, epr_sp))
+                cout_l.extend((epr_sp, ecs_sp))
+                rc_l.extend((acc_e * rx_e.k_fwd / q_uM, acc_e * rx_e.k_rev / q_uM))
+                tcls_l.extend((cls_e, cls_e))
+                dir_l.extend((1, 1))
+                rev_l.extend((0, 1))
+                prid_l.extend((rid_e, rid_e))
+                psgn_l.extend((1, -1))
+                grp_l.extend((cls_e, cls_e))
+
+        n_grp = max(1, max(grp_l) + 1)
         dj = DiscreteJumpSpec(
-            species_indices=np.array([lo_sp, hi_sp], dtype=np.int32),
-            initial_copies=np.array([cp_lo, cp_hi], dtype=np.int32),
+            species_indices=np.array(sp_list, dtype=np.int32),
+            initial_copies=np.array(cp_list, dtype=np.int32),
             molecule_quantum_uM=q_uM,
-            src_species=np.array([0, 1, 1, 0], dtype=np.int32),
-            dst_species=np.array([1, 0, 0, 1], dtype=np.int32),
-            cofactor_in=np.array([don_sp, byp_sp, ecs_sp, epr_sp], dtype=np.int32),
-            cofactor_out=np.array([byp_sp, don_sp, epr_sp, ecs_sp], dtype=np.int32),
-            rate_const=np.array(
-                [
-                    acc_w * rx_w.k_fwd / q_uM,
-                    acc_w * rx_w.k_rev / q_uM,
-                    acc_e * rx_e.k_fwd / q_uM,
-                    acc_e * rx_e.k_rev / q_uM,
-                ],
-                dtype=np.float64,
-            ),
-            team_class=np.array([0, 0, 0, 0], dtype=np.int32),
-            direction=np.array([0, 0, 1, 1], dtype=np.int8),
-            is_reverse=np.array([0, 1, 0, 1], dtype=np.int8),
-            parent_rxn_id=np.array(
-                [sr.write_first, sr.write_first, sr.write_first + 1, sr.write_first + 1],
-                dtype=np.int32,
-            ),
-            parent_rxn_sign=np.array([1, -1, 1, -1], dtype=np.int8),
-            channel_group=np.array([0, 0, 0, 0], dtype=np.int32),
-            n_activity_groups=1,
-            group_team_class=np.array([0], dtype=np.int32),
-            group_shift_delta=np.zeros((1, n_classes), dtype=np.float64),
+            src_species=np.array(src_l, dtype=np.int32),
+            dst_species=np.array(dst_l, dtype=np.int32),
+            cofactor_in=np.array(cin_l, dtype=np.int32),
+            cofactor_out=np.array(cout_l, dtype=np.int32),
+            rate_const=np.array(rc_l, dtype=np.float64),
+            team_class=np.array(tcls_l, dtype=np.int32),
+            direction=np.array(dir_l, dtype=np.int8),
+            is_reverse=np.array(rev_l, dtype=np.int8),
+            parent_rxn_id=np.array(prid_l, dtype=np.int32),
+            parent_rxn_sign=np.array(psgn_l, dtype=np.int8),
+            channel_group=np.array(grp_l, dtype=np.int32),
+            n_activity_groups=n_grp,
+            group_team_class=np.arange(n_grp, dtype=np.int32),
+            group_shift_delta=np.zeros((n_grp, n_classes), dtype=np.float64),
             replaces_continuous_site_pairs=True,
+            omitted_site_pair_rxn_ids=omitted_site_pair_rxn_ids,
         )
     else:
         rx0 = base_ir.reactions[0]
@@ -1805,33 +1874,19 @@ def test_hooks_a_b_c_spec_verify_sidecar_codegen_and_audit(tmp_path: Path) -> No
     assert m_cb is not None and int(m_cb.group(1)) <= MAX_CONSTANT_BYTES
 
     # Constant-memory budget refusal (> 52 KiB) using a valid non-overlapping site-pair Hook C IR
-    huge_ch = 3500
-    sr_b = base.signal_roles
-    rx_w_b = base.reactions[sr_b.write_first]
-    dj_huge = DiscreteJumpSpec(
-        species_indices=np.array(
-            [int(rx_w_b.reactants[0]), int(rx_w_b.products[0])], dtype=np.int32
-        ),
-        initial_copies=np.array([10, 10], dtype=np.int32),
-        molecule_quantum_uM=1000.0 / float(base.capacitor.ions),
-        src_species=np.zeros(huge_ch, dtype=np.int32),
-        dst_species=np.ones(huge_ch, dtype=np.int32),
-        cofactor_in=np.full(huge_ch, int(rx_w_b.reactants[1]), dtype=np.int32),
-        cofactor_out=np.full(huge_ch, int(rx_w_b.products[1]), dtype=np.int32),
-        rate_const=np.ones(huge_ch, dtype=np.float64),
-        team_class=np.zeros(huge_ch, dtype=np.int32),
-        direction=np.zeros(huge_ch, dtype=np.int8),
-        is_reverse=np.zeros(huge_ch, dtype=np.int8),
-        parent_rxn_id=np.full(huge_ch, sr_b.write_first, dtype=np.int32),
-        parent_rxn_sign=np.ones(huge_ch, dtype=np.int8),
-        channel_group=np.zeros(huge_ch, dtype=np.int32),
-        n_activity_groups=1,
-        group_team_class=np.array([0], dtype=np.int32),
-        group_shift_delta=np.zeros((1, base.n_classes), dtype=np.float64),
-        replaces_continuous_site_pairs=True,
+    huge_grp = 3600
+    assert ir_c.discrete_jumps is not None
+    g_cls = np.zeros(huge_grp, dtype=np.int32)
+    for g_i in range(ir_c.discrete_jumps.n_activity_groups):
+        g_cls[g_i] = ir_c.discrete_jumps.group_team_class[g_i]
+    dj_huge = replace(
+        ir_c.discrete_jumps,
+        n_activity_groups=huge_grp,
+        group_team_class=g_cls,
+        group_shift_delta=np.zeros((huge_grp, base.n_classes), dtype=np.float64),
     )
     ir_huge = replace(base, discrete_jumps=dj_huge)._rehash()
-    assert ir_huge.verify().ok
+    assert ir_huge.verify().ok, ir_huge.verify().errors
     with pytest.raises(ValueError, match="52 KiB"):
         render_graph_header(ir_huge)
 
@@ -1886,7 +1941,8 @@ def test_hooks_a_b_c_spec_verify_sidecar_codegen_and_audit(tmp_path: Path) -> No
     fv[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(sx))
     fv[0, VIEW_ROW["shaft_work_pJ"]] = 1.5
     fv[0, VIEW_ROW["fluid_heat_pJ"]] = 1.0
-    fv[0, VIEW_ROW["bath_pJ"]] = 1.5  # balances world energy (shaft_work - bath == 0)
+    fv[0, VIEW_ROW["body_heat_pJ"]] = -1.5
+    fv[0, VIEW_ROW["bath_pJ"]] = 0.0  # balances world energy (shaft_work - bath == 0)
 
     ok_mech = ir_b_visco.audit_batch(
         sx, sd, fv, sd[None, :], sx[None, :], None,
@@ -1943,6 +1999,8 @@ def test_hooks_a_b_c_spec_verify_sidecar_codegen_and_audit(tmp_path: Path) -> No
                 return 0
 
             self.cells_cf_get_device_count = _MinFn(lambda: 2)
+            self.cells_cf_get_warp_smem_bytes = _MinFn(lambda: 7264)
+            self.cells_cf_get_warp_occupancy = _MinFn(lambda *a: 8)
             self.cells_cf_get_device_info = _MinFn(_info)
             self.cells_cf_generate_tapes = _MinFn(lambda *a: 0)
             self.cells_cf_upload_readonly_f64 = _MinFn(_up)
@@ -2118,7 +2176,7 @@ def test_hooks_a_b_c_cpu_reference_primitives() -> None:
     dj = ir_c.discrete_jumps
     x0_c = ir_c.signal0.copy()
     p0_c = np.full(ir_c.n_ports, 100.0, dtype=np.float64)
-    g_act = np.array([0.4], dtype=np.float64)
+    g_act = np.full(dj.n_activity_groups, 0.4, dtype=np.float64)
     wf = np.ones((ir_c.n_classes, 2), dtype=np.float64)
     r_fwd = eval_jump_channel_propensity(
         dj, 0, x0_c, p0_c, dj.initial_copies, g_act,
@@ -2578,15 +2636,17 @@ def test_hook_d_spec_tapes_bounds_codegen_and_audit(tmp_path: Path) -> None:
                 return 0
 
             def _run(dev, b_sz, *rest) -> int:
-                # proposal_bound_rate_s at index 37 of rest (arg 39), exit_bound at -14
+                # proposal_bound_rate_s at index 37 of rest (arg 39), exit_bound at -20
                 prop_b = float(rest[37])
-                exit_b = float(rest[-14])
+                exit_b = float(rest[-20])
                 d_launches.append((int(dev), int(b_sz), prop_b, exit_b))
-                err_ptr = rest[-24]
+                err_ptr = rest[-30]
                 ct.memset(err_ptr, 0, int(b_sz) * ct.sizeof(ct.c_int))
                 return 0
 
             self.cells_cf_get_device_count = _MockFnD(lambda: 2)
+            self.cells_cf_get_warp_smem_bytes = _MockFnD(lambda: 7264)
+            self.cells_cf_get_warp_occupancy = _MockFnD(lambda *a: 8)
             self.cells_cf_get_device_info = _MockFnD(_info)
             self.cells_cf_generate_tapes = _MockFnD(lambda *a: 0)
             self.cells_cf_upload_readonly_f64 = _MockFnD(_up)
@@ -2805,6 +2865,1293 @@ def test_hook_d_cpu_reference_primitives() -> None:
         np.array([1], dtype=np.int32), 0, sr, 0, 8, 1, kb_t_pJ=kb_pJ
     )
     assert not ok_bad and err_bad == ERR_DIRECTION_TAPE_INVALID
+
+
+def test_d560_external_review_fixes_p0_p1() -> None:
+    """Regression coverage for all 6 D560 external review findings (4 P0 + 2 P1)."""
+    base = build_minimal_swimmer_ir(include_site_classes=True)
+    ir_c = _make_hook_c_ir(base)
+    assert ir_c.verify().ok and ir_c.discrete_jumps is not None
+    dj = ir_c.discrete_jumps
+
+    # --- P0 #1: with_reaction_rate_scale propagates to Hook C + verify catches drift/tampering ---
+    rx0_id = int(dj.parent_rxn_id[0])
+    rx0_name = ir_c.reactions[rx0_id].name
+    ir_c_2x = ir_c.with_reaction_rate_scale((rx0_name,), 2.0)
+    assert ir_c_2x.verify().ok and ir_c_2x.discrete_jumps is not None
+    assert ir_c_2x.sha256 != ir_c.sha256
+    assert render_graph_header(ir_c_2x) != render_graph_header(ir_c)
+    dj2 = ir_c_2x.discrete_jumps
+    for e in range(dj.n_jump_channels):
+        exp = (2.0 if int(dj.parent_rxn_id[e]) == rx0_id else 1.0) * float(dj.rate_const[e])
+        assert float(dj2.rate_const[e]) == pytest.approx(exp, rel=1e-14, abs=0.0)
+    # First jump time halves when channel 0 rate doubles
+    p0_c = np.full(ir_c.n_ports, 100.0, dtype=np.float64)
+    g_act = np.full(dj.n_activity_groups, 0.4, dtype=np.float64)
+    wf = np.ones((ir_c.n_classes, 2), dtype=np.float64)
+    r1 = eval_jump_channel_propensity(
+        dj, 0, ir_c.signal0, p0_c, dj.initial_copies, g_act, workload_factor=wf, signaling=ir_c
+    )
+    r2 = eval_jump_channel_propensity(
+        dj2, 0, ir_c_2x.signal0, p0_c, dj2.initial_copies, g_act,
+        workload_factor=wf, signaling=ir_c_2x,
+    )
+    assert r2 == pytest.approx(2.0 * r1, rel=1e-14)
+    rem_init = np.full(dj.n_jump_channels, 1.0e9, dtype=np.float64)
+    rem_init[0] = 0.001 * r1
+
+    def _zero_rhs(_x: np.ndarray, _p: np.ndarray) -> np.ndarray:
+        return np.zeros(ir_c.n_internal + ir_c.n_ports, dtype=np.float64)
+
+    s1 = step_hybrid_discrete_jump_cpu(
+        dj, h_chem=0.01, x=ir_c.signal0.copy(), p_mid=p0_c, copies=dj.initial_copies.copy(),
+        remaining=rem_init.copy(), fired=np.zeros(dj.n_jump_channels, dtype=np.uint32),
+        prng_key=7, signal_mu=ir_c.signal_mu, port_external=ir_c.port_external,
+        gibbs_scale=ir_c.capacitor.gibbs_scale, eval_cont_rhs=_zero_rhs,
+        eval_group_modifiers=lambda _x, _p: (g_act, wf, 1.0), max_jump_log=4, signaling=ir_c,
+    )
+    s2 = step_hybrid_discrete_jump_cpu(
+        dj2, h_chem=0.01, x=ir_c_2x.signal0.copy(), p_mid=p0_c, copies=dj2.initial_copies.copy(),
+        remaining=rem_init.copy(), fired=np.zeros(dj2.n_jump_channels, dtype=np.uint32),
+        prng_key=7, signal_mu=ir_c_2x.signal_mu, port_external=ir_c_2x.port_external,
+        gibbs_scale=ir_c_2x.capacitor.gibbs_scale, eval_cont_rhs=_zero_rhs,
+        eval_group_modifiers=lambda _x, _p: (g_act, wf, 1.0), max_jump_log=4, signaling=ir_c_2x,
+    )
+    assert len(s1.jump_log) >= 1 and len(s2.jump_log) >= 1
+    assert s2.jump_log[0][1] == 0 and s1.jump_log[0][1] == 0
+    assert s2.jump_log[0][0] == pytest.approx(0.5 * s1.jump_log[0][0], rel=1e-12)
+
+    # Single-sided forward rate tampering & parent-reaction drift must fail closed
+    tampered_rc = dj.rate_const.copy()
+    tampered_rc[0] *= 2.0
+    ir_tampered = replace(ir_c, discrete_jumps=replace(dj, rate_const=tampered_rc))._rehash()
+    rep_t = ir_tampered.verify()
+    assert not rep_t.ok and any("detailed-balance" in e or "disagrees" in e for e in rep_t.errors)
+
+    # Undeclared site-pair omission fails closed; explicit omitted_site_pair_rxn_ids passes & logs
+    sr_r = base.signal_roles
+    om_pair = (sr_r.write_first + 2, sr_r.write_first + 3)
+    ir_om_ok = _make_hook_c_ir(base, omitted_site_pair_rxn_ids=om_pair)
+    rep_om_ok = ir_om_ok.verify()
+    assert rep_om_ok.ok and any("omitted" in n for n in rep_om_ok.notes)
+    ir_om_silent = replace(
+        ir_om_ok,
+        discrete_jumps=replace(ir_om_ok.discrete_jumps, omitted_site_pair_rxn_ids=()),  # type: ignore[arg-type]
+    )._rehash()
+    assert not ir_om_silent.verify().ok
+
+    # --- P0 #2: Hook C Python propensity matches CUDA activity-factor formula ON and OFF ---
+    sig = ir_c.signaling
+    assert sig.activity_factor_enabled
+    a_val = 0.4
+    r_off_w = eval_jump_channel_propensity(
+        dj, 0, ir_c.signal0, p0_c, dj.initial_copies, g_act,
+        workload_factor=wf, apply_activity_factor=False,
+    )
+    r_on_w = eval_jump_channel_propensity(
+        dj, 0, ir_c.signal0, p0_c, dj.initial_copies, g_act,
+        workload_factor=wf, signaling=ir_c,
+    )
+    exp_af_w = (sig.write_k_act + 1.0 - sig.basal_act) / (sig.write_k_act + 1.0 - a_val)
+    assert r_on_w == pytest.approx(r_off_w * exp_af_w, rel=1e-14)
+    ch_erase = next(e for e in range(dj.n_jump_channels) if int(dj.direction[e]) == 1)
+    r_off_e = eval_jump_channel_propensity(
+        dj, ch_erase, ir_c.signal0, p0_c, dj.initial_copies, g_act,
+        workload_factor=wf, apply_activity_factor=False,
+    )
+    r_on_e = eval_jump_channel_propensity(
+        dj, ch_erase, ir_c.signal0, p0_c, dj.initial_copies, g_act,
+        workload_factor=wf, signaling=ir_c,
+    )
+    exp_af_e = (sig.erase_k_act + sig.basal_act) / (sig.erase_k_act + a_val)
+    assert r_on_e == pytest.approx(r_off_e * exp_af_e, rel=1e-14)
+
+    # --- P0 #3: Strict motor tape dict preservation, duration/shaft/mode & schedule validation ---
+    ir_d = _make_hook_d_ir(base, max_ring_sites=16, refresh_streams_per_shaft=2)
+    base_tape = generate_tapes_philox_cpu(
+        [11, 22], seconds=0.125, spec=PhiloxTapeSpec(bound_rate_s=6.0, n_shafts=5)
+    )
+    base_dict = dict(base_tape)
+    assert "exit_bound_rate_s" in base_dict and base_dict["exit_bound_rate_s"] is None
+    assert base_dict["event_mode"] == "baseline" and base_dict["n_shafts"] == 5
+    assert base_dict["duration_s"] == pytest.approx(0.125)
+    assert PrecomputedTapes.from_dict(base_dict).exit_bound_rate_s is None
+    # Baseline tape converted to dict MUST NOT default to positive exit_bound_rate_s on Hook D!
+    with pytest.raises(ValueError, match="exit_bound_rate_s"):
+        resolve_proposal_bounds(
+            ir_d,
+            np.array([int(PolicyMode.REVERSIBLE_MARK_SWITCH)] * 2, dtype=np.int32),
+            precomputed_tapes=base_dict,
+        )
+    # Mismatched duration (125 ms tape on 250 ms run) and mismatched n_shafts (1 vs 5) refused
+    import cells.execution.cuda_fused.engine as _eng_mod
+
+    eng_stub = object.__new__(FusedCudaEngine)
+    eng_stub.ir = ir_d
+    eng_stub.default_world = WorldFieldParams.constant_bath(18.5)
+    eng_stub._has_explicit_default_world = True
+    rev_125 = generate_tapes_philox_cpu(
+        [11, 22],
+        seconds=0.125,
+        spec=PhiloxTapeSpec(bound_rate_s=6.0, exit_bound_rate_s=6.0, n_shafts=5),
+    )
+    with pytest.raises(ValueError, match="duration_s|n_issues|kicks"):
+        eng_stub._validate_inputs(
+            B=2, n_issues=20, n_frames=40, world=None, bath_uM=None,
+            signs_arr=np.zeros(2, dtype=np.int32), seed_x=None, seed_delta=None,
+            pol_arr=np.full(2, int(PolicyMode.REVERSIBLE_MARK_SWITCH), dtype=np.int32),
+            imposed=None, levels=None, chebyshev_tables=None, table_ids=None,
+            precomputed_tapes=rev_125, tape_spec=None,
+        )
+    tape_1sh = generate_tapes_philox_cpu(
+        [11, 22],
+        seconds=0.125,
+        spec=PhiloxTapeSpec(bound_rate_s=6.0, exit_bound_rate_s=6.0, n_shafts=1),
+    )
+    with pytest.raises(ValueError, match="n_shafts"):
+        eng_stub._validate_inputs(
+            B=2, n_issues=10, n_frames=20, world=None, bath_uM=None,
+            signs_arr=np.zeros(2, dtype=np.int32), seed_x=None, seed_delta=None,
+            pol_arr=np.full(2, int(PolicyMode.REVERSIBLE_MARK_SWITCH), dtype=np.int32),
+            imposed=None, levels=None, chebyshev_tables=None, table_ids=None,
+            precomputed_tapes=tape_1sh, tape_spec=None,
+        )
+    # Schedule-bound DirectionTapeBundle catches equal-length cross-cell swap unless opted in
+    m_a = np.array([[0.01, 0.0, 1.0, 0.2, 0.1, 1.0, 0.5], [0.05, 0.0, -1.0, 0.3, 0.0, 0.0, 0.0]])
+    m_b = np.array([[0.01, 1.0, 1.0, 0.2, 0.1, 1.0, 0.5], [0.05, 1.0, -1.0, 0.3, 0.0, 0.0, 0.0]])
+    dt_bound = DirectionTapeBundle(
+        tapes=(np.array([1, -1], dtype=np.int32), np.array([1, -1], dtype=np.int32)),
+        bound_rate_s=6.0, exit_bound_rate_s=6.0, n_shafts=5,
+        issue_dt_s=0.0125, n_issues=10, duration_s=0.125,
+        event_schedules=(extract_mark_schedule(m_a), extract_mark_schedule(m_b)),
+    )
+    assert DirectionTapeBundle.from_dict(dt_bound.to_dict()).schedule_fingerprints == (
+        dt_bound.schedule_fingerprints
+    )
+    dt_swapped = dt_bound.select([1, 0])
+    # Equal event count (2 == 2) but shaft 1 != shaft 0 -> refused by default
+    with pytest.raises(ValueError, match="shaft mismatch"):
+        validate_direction_tape_schedules(dt_swapped.event_schedules or (), [m_a, m_b])
+    validate_direction_tape_schedules(
+        dt_swapped.event_schedules or (), [m_a, m_b], allow_cross_schedule_intervention=True
+    )
+    # CPU reference eval_imposed_direction_tape_cpu also enforces schedule identity
+    assert ir_d.switch_rings is not None
+    ok_mm, _, _, _, err_mm = eval_imposed_direction_tape_cpu(
+        dt_swapped.tapes[0], 0, ir_d.switch_rings, 0, 4, 0,
+        event_time_s=0.01, mark_token=1,
+        expected_schedule=dt_swapped.event_schedules[0],  # type: ignore[index]
+    )
+    assert not ok_mm and err_mm == ERR_DIRECTION_TAPE_INVALID
+    ok_opt, sw_opt, st_opt, _, err_opt = eval_imposed_direction_tape_cpu(
+        dt_swapped.tapes[0], 0, ir_d.switch_rings, 0, 4, 0,
+        event_time_s=0.01, mark_token=1,
+        expected_schedule=dt_swapped.event_schedules[0],  # type: ignore[index]
+        allow_cross_schedule_intervention=True,
+    )
+    assert ok_opt and sw_opt and st_opt == 1 and err_opt == 0
+    # Engine pre-launch rejects swapped schedule (accepts with allow_cross_schedule_intervention)
+    pt_ab = PrecomputedTapes(
+        rev_125.headings, [m_a, m_b], rev_125.kicks, rev_125.noise,
+        bound_rate_s=6.0, exit_bound_rate_s=6.0, n_shafts=5, issue_dt_s=0.0125, n_issues=10,
+    )
+    with pytest.raises(ValueError, match="shaft mismatch"):
+        eng_stub._validate_inputs(
+            B=2, n_issues=10, n_frames=20, world=None, bath_uM=None,
+            signs_arr=np.zeros(2, dtype=np.int32), seed_x=None, seed_delta=None,
+            pol_arr=np.full(2, int(PolicyMode.IMPOSED_DIRECTION_TAPE), dtype=np.int32),
+            imposed=None, levels=None, chebyshev_tables=None, table_ids=None,
+            precomputed_tapes=pt_ab, tape_spec=None, direction_tape=dt_swapped,
+        )
+    eng_stub._validate_inputs(
+        B=2, n_issues=10, n_frames=20, world=None, bath_uM=None,
+        signs_arr=np.zeros(2, dtype=np.int32), seed_x=None, seed_delta=None,
+        pol_arr=np.full(2, int(PolicyMode.IMPOSED_DIRECTION_TAPE), dtype=np.int32),
+        imposed=None, levels=None, chebyshev_tables=None, table_ids=None,
+        precomputed_tapes=pt_ab, tape_spec=None, direction_tape=dt_swapped,
+        allow_cross_schedule_intervention=True,
+    )
+    sliced_m = _eng_mod._slice_direction_tapes(dt_bound.to_dict(), np.array([1]))
+    assert isinstance(sliced_m, dict) and sliced_m["event_schedules"]
+
+    # --- P0 #4: Study-mode audit completeness (no zero-fill) + SwitchRingSpec reciprocal logs ---
+    ir_bd = _make_hook_d_ir(_make_hook_b_ir(base, viscoelastic=True), max_ring_sites=16)
+    sx, sd = ir_bd.signal0.copy(), ir_bd.start_delta.copy()
+    fv = np.zeros((1, len(VIEW_ROW)), dtype=np.float64)
+    fv[0, VIEW_ROW["voltage_mV"]] = ir_bd.capacitor.v0 * 1000.0
+    fv[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+    fv[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(sx))
+    fv[0, VIEW_ROW["shaft_work_pJ"]] = 1.5
+    fv[0, VIEW_ROW["fluid_heat_pJ"]] = 1.0
+    fv[0, VIEW_ROW["body_heat_pJ"]] = -1.5
+    fv[0, VIEW_ROW["bath_pJ"]] = 0.0
+    z_ext = np.zeros((1, ir_bd.n_reactions), dtype=np.float64)
+    z_cyc = np.zeros((1, ir_bd.n_cycles), dtype=np.float64)
+    # Row 1: Complete study audit passes cleanly with zero unmeasured checks
+    aud_ok = ir_bd.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], z_ext, final_cycles=z_cyc,
+        mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.array([0.3]), elastic_storage_pJ=np.array([0.2]),
+        switch_heat_pJ=np.array([0.05]), switch_dG_pJ=np.array([-0.05]),
+    )
+    assert aud_ok.passed and aud_ok.unmeasured_checks == ()
+    # Row 2: Missing Hook D partner (never zero-filled!) fails study audit
+    aud_miss_d = ir_bd.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], z_ext, final_cycles=z_cyc,
+        mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.array([0.3]), elastic_storage_pJ=np.array([0.2]),
+        switch_heat_pJ=np.array([0.05]), switch_dG_pJ=None,
+    )
+    assert not aud_miss_d.passed and "switch_ring_heat_pJ" in aud_miss_d.unmeasured_checks
+    # Row 3: Missing Hook B elastic_storage_pJ (never zero-filled!) fails study audit
+    aud_miss_b = ir_bd.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], z_ext, final_cycles=z_cyc,
+        mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.array([0.3]), elastic_storage_pJ=None,
+        switch_heat_pJ=np.array([0.05]), switch_dG_pJ=np.array([-0.05]),
+    )
+    assert not aud_miss_b.passed and "mechanical_work_pJ" in aud_miss_b.unmeasured_checks
+    # Row 4: Perturbed switch_dG_pJ fails study audit
+    aud_pert = ir_bd.audit_batch(
+        sx, sd, fv, sd[None, :], sx[None, :], z_ext, final_cycles=z_cyc,
+        mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.array([0.3]), elastic_storage_pJ=np.array([0.2]),
+        switch_heat_pJ=np.array([0.05]), switch_dG_pJ=np.array([-0.05 + 1e-6]),
+    )
+    assert not aud_pert.passed
+    # Sign-flipped reverse switch_log_table rejected by SwitchRingSpec.verify()
+    assert ir_bd.switch_rings is not None
+    bad_sl = ir_bd.switch_rings.switch_log_table.copy()
+    bad_sl[:, :, 1, 1] = -bad_sl[:, :, 1, 1]
+    bad_sr_spec = SwitchRingSpec.create(
+        n_shafts=ir_bd.switch_rings.n_shafts,
+        max_ring_sites=ir_bd.switch_rings.max_ring_sites,
+        refresh_streams_per_shaft=ir_bd.switch_rings.refresh_streams_per_shaft,
+        refresh_rates_s=ir_bd.switch_rings.refresh_rates_s,
+        ring_weight_table=ir_bd.switch_rings.ring_weight_table,
+        switch_rate_table=ir_bd.switch_rings.switch_rate_table,
+        switch_log_table=bad_sl,
+        entry_bound_rate_s=ir_bd.switch_rings.entry_bound_rate_s,
+        exit_bound_rate_s=ir_bd.switch_rings.exit_bound_rate_s,
+    )
+    sr_errs = bad_sr_spec.verify(ir_bd.n_shafts)
+    assert sr_errs and any("cycle heat" in e or "disagrees" in e for e in sr_errs)
+
+    # --- P1 #5: Hook A [0, 1] activity bounds on quadratic overshoot (0.959, 0.999, 0.999) ---
+    # f(u) = 0.959 + 0.12*u - 0.08*u^2 -> f(0)=0.959, f(0.5)=0.999, f(1)=0.999, f(0.75)=1.004 > 1
+    deg = 2
+    n_terms = math.comb(deg + 3, 3)
+    coeffs = np.zeros((1, 1, 1, 3, n_terms), dtype=np.float64)
+    idx_map: dict[tuple[int, int, int], int] = {}
+    ti = 0
+    for ii in range(deg + 1):
+        for jj in range(deg + 1 - ii):
+            for kk in range(deg + 1 - ii - jj):
+                idx_map[(ii, jj, kk)] = ti
+                ti += 1
+    for c_i in range(3):
+        coeffs[0, 0, 0, c_i, idx_map[(0, 0, 0)]] = 0.959
+        coeffs[0, 0, 0, c_i, idx_map[(1, 0, 0)]] = 0.12
+        coeffs[0, 0, 0, c_i, idx_map[(2, 0, 0)]] = -0.08
+    p_ov = np.array([0.75, 0.5, 0.5], dtype=np.float64)
+    assert eval_poly3d_horner(coeffs[0, 0, 0, 0], deg, 0.75, 0.5, 0.5) == pytest.approx(1.004)
+    cw_u = np.array([1.0 / 3.0, 1.0 / 3.0, 1.0 / 3.0], dtype=np.float64)
+    lut_fc = CoupledActivityLutSpec.create(
+        bins=1, degree=deg, domain_min=0.0, bin_step=1.0, coeffs=coeffs,
+        fallback_mode=CoupledActivityFallbackMode.FAIL_CLOSED,
+    )
+    with pytest.raises(ValueError, match=str(ERR_LUT_OUT_OF_DOMAIN)):
+        eval_coupled_activity_lut(p_ov, lut_fc)
+    lut_cl = CoupledActivityLutSpec.create(
+        bins=1, degree=deg, domain_min=0.0, bin_step=1.0, coeffs=coeffs,
+        fallback_mode=CoupledActivityFallbackMode.CLAMP_BOUNDARY,
+    )
+    assert np.all(eval_coupled_activity_lut(p_ov, lut_cl) == 1.0)
+    lut_ap = CoupledActivityLutSpec.create(
+        bins=1, degree=deg, domain_min=0.0, bin_step=1.0, coeffs=coeffs,
+        fallback_mode=CoupledActivityFallbackMode.ANALYTIC_PAIR,
+        correlation_rho=0.25, class_weights=cw_u,
+    )
+    a_ap = eval_coupled_activity_lut(p_ov, lut_ap)
+    assert np.all((a_ap >= 0.0) & (a_ap <= 1.0))
+    assert a_ap[0] == pytest.approx(eval_coupled_activity_fallback(p_ov, 0, lut_ap), abs=1e-15)
+
+    # --- P1 #6: Hook B 2nd-order midpoint shape predictor achieves ~4.0x convergence ---
+    base_ns = build_minimal_swimmer_ir(include_site_classes=False)
+    ir_bv = _make_hook_b_ir(base_ns, viscoelastic=True)
+    assert ir_bv.stokes_pivot is not None
+    cap, mot = ir_bv.capacitor, ir_bv.motor
+    for cmode in ("direct", "mask_averaged"):
+        spec_m = replace(ir_bv.stokes_pivot, coupling_mode=cmode)
+        t_horizon = float(spec_m.viscoelastic_tau_s)
+
+        def _run_n(n_steps: int, sp: StokesPivotSpec = spec_m, th: float = t_horizon) -> np.ndarray:
+            dt_s = th / float(n_steps)
+            x = np.zeros(3, dtype=np.float64)
+            h = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+            t = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+            sh = np.array([0.05, -0.03], dtype=np.float64)
+            for _ in range(n_steps):
+                x, h, t, sh, _, _, _ = stokes_pivot_midpoint_step(
+                    x, h, t, sh, [1, 0, 1, 0, 0],
+                    drv_start=6.0, h_free_start_mM=1e-4, drv_mid=6.0, h_free_mid_mM=1e-4,
+                    dt=dt_s, spec=sp, attempt_s=mot.attempt_s, intermediate=mot.intermediate,
+                    pause_factor=mot.pause_factor, angle=mot.angle, ions=cap.ions, kb_pJ=cap.kb_pJ,
+                )
+            return sh
+
+        sh_ref = _run_n(128)
+        errs = [float(np.linalg.norm(_run_n(n) - sh_ref)) for n in (4, 8, 16, 32)]
+        ratios = [errs[i] / errs[i + 1] for i in range(len(errs) - 1)]
+        assert all(3.7 <= r <= 4.4 for r in ratios), f"{cmode} ratios={ratios}"
+
+
+def test_stage3_hooks_rodata_substep_worlds_and_audit(tmp_path: Path) -> None:
+    """Compact CPU tests for Stage 3: hash invariance, .rodata/52KiB, Hook B/C/D, WS-3E & audit."""
+    import cells.execution.cuda_fused.engine as _eng_mod
+
+    # --- 1. D560 default IR hash invariance ---
+    base = build_minimal_swimmer_ir(include_site_classes=True)
+    ir_b_def = _make_hook_b_ir(base, viscoelastic=True)
+    assert ir_b_def.stokes_pivot is not None
+    ir_b_explicit_def = replace(
+        ir_b_def,
+        stokes_pivot=replace(
+            ir_b_def.stokes_pivot, coupling_mode="direct", body_roll_ratio=None
+        ),
+    )._rehash()
+    assert ir_b_explicit_def.sha256 == ir_b_def.sha256
+    assert render_graph_header(ir_b_explicit_def) == render_graph_header(ir_b_def)
+
+    ir_c_def = _make_hook_c_ir(base)
+    assert ir_c_def.discrete_jumps is not None
+    ir_c_explicit_def = replace(
+        ir_c_def,
+        discrete_jumps=replace(
+            ir_c_def.discrete_jumps, remainder_mode="frozen", chemistry_integrator="midpoint"
+        ),
+    )._rehash()
+    assert ir_c_explicit_def.sha256 == ir_c_def.sha256
+
+    ir_d_def = _make_hook_d_ir(base, max_ring_sites=34, refresh_streams_per_shaft=4)
+    assert ir_d_def.switch_rings is not None
+    ir_d_explicit_def = replace(
+        ir_d_def,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            ring_occupancy_mode="bound_species",
+            refresh_transition_mode="audit_only",
+            refresh_couple_direction_log=True,
+            refresh_step_deltas=None,
+            allow_zero_ring_species=False,
+            continuous_ring_exchange_disabled=False,
+        ),
+    )._rehash()
+    assert ir_d_explicit_def.sha256 == ir_d_def.sha256
+
+    # Toggling Stage 3 modes updates sha256 & emitted constexpr macros
+    ir_b_ma = replace(
+        ir_b_def,
+        stokes_pivot=replace(
+            ir_b_def.stokes_pivot,
+            coupling_mode="mask_averaged",
+            body_roll_ratio=np.linspace(0.65, 1.0, 32, dtype=np.float64),
+        ),
+    )._rehash()
+    assert ir_b_ma.sha256 != ir_b_def.sha256
+    hdr_b_ma = render_graph_header(ir_b_ma)
+    assert "constexpr int PIVOT_COUPLING_MODE = 1;" in hdr_b_ma
+    assert "constexpr int PIVOT_HAS_BODY_ROLL_RATIO = 1;" in hdr_b_ma
+
+    # --- 2. Full-size 136-sp / 14-port / 192-pair / 768-ch / 48-grp codegen <= 52 KiB + .rodata ---
+    base_a = _make_hook_a_ir(base)
+    orig_site_first = base_a.signal_roles.site_first
+    n_non_site_int = 56
+    site_first = n_non_site_int
+    cls_counts, cls_bits = (32, 32, 16), (5, 5, 4)
+    total_sites = sum(cls_counts)  # 80
+    n_internal = n_non_site_int + total_sites  # 136
+    orig_ports = [s for s in base_a.species if s.id >= base_a.n_internal]
+    n_ports = 14
+    species = [base_a.species[i] for i in range(orig_site_first)]
+    for i in range(orig_site_first, n_non_site_int):
+        species.append(
+            SpeciesSpec(
+                id=i, name=f"pad_sp_{i}", kind="internal", valence=0.0, mu0=0.0, initial=1.0
+            )
+        )
+    mark_weight: list[float] = []
+    mark_class: list[int] = []
+    for c_id, cnt in enumerate(cls_counts):
+        for pat in range(cnt):
+            w = bin(pat).count("1")
+            species.append(
+                SpeciesSpec(
+                    id=len(species), name=f"s_c{c_id}_{pat}", kind="internal",
+                    valence=0.0, mu0=-0.2 * w, initial=0.5,
+                )
+            )
+            mark_weight.append(float(w))
+            mark_class.append(c_id)
+    pm_list, pe_list = [], []
+    for j in range(n_ports):
+        src_p = orig_ports[j] if j < len(orig_ports) else orig_ports[-1]
+        species.append(replace(src_p, id=n_internal + j, name=f"port_{j}"))
+        pm_list.append(
+            int(base_a.port_map[j]) if j < len(base_a.port_map) else int(base_a.port_map[-1])
+        )
+        pe_list.append(
+            int(base_a.port_external[j])
+            if j < len(base_a.port_external)
+            else int(base_a.port_external[-1])
+        )
+
+    def _remap(old_id: int) -> int:
+        if old_id < 0 or old_id < orig_site_first:
+            return old_id
+        return n_internal + (old_id - base_a.n_internal)
+
+    sr0 = base_a.signal_roles
+    rxns: list[ReactionSpec] = [
+        replace(
+            r, id=idx,
+            reactants=tuple(_remap(s) for s in r.reactants),
+            products=tuple(_remap(s) for s in r.products),
+        )
+        for idx, r in enumerate(
+            [r for r in base_a.reactions if not (sr0.write_first <= r.id < sr0.write_end)]
+        )
+    ]
+    while len(rxns) < 54:
+        rid = len(rxns)
+        sp_a = orig_site_first + (rid % (n_non_site_int - orig_site_first - 1))
+        rxns.append(
+            ReactionSpec(
+                id=rid, name=f"pad_r_{rid}", reactants=(sp_a,), products=(sp_a + 1,),
+                k_fwd=1.0, k_rev=1.0, modifier=ModifierSpec(kind="mass_action"),
+            )
+        )
+    w_first = len(rxns)
+    don, byp = _remap(sr0.donor_idx), _remap(sr0.byproduct_idx)
+    ecs, epr = _remap(sr0.erase_cosubstrate_idx), _remap(sr0.erase_product_idx)
+    sig_mu = np.array([s.mu0 for s in species], dtype=np.float64)
+    w_cls: list[int] = []
+    s_acc: list[float] = []
+    off = 0
+    for c_id, (cnt, bits) in enumerate(zip(cls_counts, cls_bits, strict=True)):
+        for pat in range(cnt):
+            for bit in range(bits):
+                if (pat & (1 << bit)) == 0:
+                    lo_sp = site_first + off + pat
+                    hi_sp = site_first + off + (pat | (1 << bit))
+                    dmu_w = (sig_mu[hi_sp] + sig_mu[byp]) - (sig_mu[lo_sp] + sig_mu[don])
+                    dmu_e = (sig_mu[lo_sp] + sig_mu[epr]) - (sig_mu[hi_sp] + sig_mu[ecs])
+                    rxns.append(
+                        ReactionSpec(
+                            id=len(rxns), name=f"w_{c_id}_{pat}_{bit}",
+                            reactants=(lo_sp, don), products=(hi_sp, byp),
+                            k_fwd=0.8, k_rev=0.8 * math.exp(dmu_w),
+                            modifier=ModifierSpec(
+                                kind="site_write_erase",
+                                team_class=c_id,
+                                direction=0,
+                                site_access=1.0,
+                            ),
+                        )
+                    )
+                    rxns.append(
+                        ReactionSpec(
+                            id=len(rxns), name=f"e_{c_id}_{pat}_{bit}",
+                            reactants=(hi_sp, ecs), products=(lo_sp, epr),
+                            k_fwd=0.6, k_rev=0.6 * math.exp(dmu_e),
+                            modifier=ModifierSpec(
+                                kind="site_write_erase",
+                                team_class=c_id,
+                                direction=1,
+                                site_access=1.0,
+                            ),
+                        )
+                    )
+                    w_cls.extend((c_id, c_id))
+                    s_acc.extend((1.0, 1.0))
+        off += cnt
+    w_end = len(rxns)
+    assert w_end - w_first == 2 * 192
+    new_sr = replace(
+        sr0,
+        ring_first=_remap(sr0.ring_first), site_first=site_first,
+        write_first=w_first, write_end=w_end,
+        redox_ox_idx=_remap(sr0.redox_ox_idx), redox_red_idx=_remap(sr0.redox_red_idx),
+        proton_bound_idx=_remap(sr0.proton_bound_idx), proton_free_idx=_remap(sr0.proton_free_idx),
+        proton_port_idx=_remap(sr0.proton_port_idx),
+        carrier_primary_idx=_remap(sr0.carrier_primary_idx),
+        carrier_fallback_idx=_remap(sr0.carrier_fallback_idx),
+        ligand_bound_idx=_remap(sr0.ligand_bound_idx),
+        donor_idx=don, byproduct_idx=byp, erase_cosubstrate_idx=ecs, erase_product_idx=epr,
+        erase_enzyme_idx=_remap(sr0.erase_enzyme_idx),
+        binding_regulator_idx=_remap(sr0.binding_regulator_idx),
+        energy_port_idx=_remap(sr0.energy_port_idx),
+        reductant_port_idx=_remap(sr0.reductant_port_idx),
+        carbon_port_idx=_remap(sr0.carbon_port_idx),
+        field_port_idx=_remap(sr0.field_port_idx),
+    )
+    new_sig = replace(
+        base_a.signaling,
+        class_site_counts=cls_counts,
+        chain_totals=np.array([float(c) * 0.5 for c in cls_counts], dtype=np.float64),
+        mark_weight=np.array(mark_weight, dtype=np.float64),
+        mark_class=np.array(mark_class, dtype=np.int32),
+        site_access=np.array(s_acc, dtype=np.float64),
+        writing_class=np.array(w_cls, dtype=np.int32),
+        demand=np.ones((4, total_sites), dtype=np.float64),
+    )
+    ir_136 = FusedGraphIR.create(
+        name="s3_136sp_768ch", species=tuple(species), pools=base_a.pools,
+        reactions=tuple(rxns), cycles=base_a.cycles, pool_roles=base_a.pool_roles,
+        signal_roles=new_sr, capacitor=base_a.capacitor, motor=base_a.motor, signaling=new_sig,
+        model_initial=base_a.model_initial, outside=base_a.outside,
+        free_kinetic0=base_a.free_kinetic0, mu_out=base_a.mu_out,
+        gibbs_ref=base_a.gibbs_ref, gibbs_mu=base_a.gibbs_mu, pool_valence=base_a.pool_valence,
+        inside_nu=base_a.inside_nu, outside_nu=base_a.outside_nu, drive0=base_a.drive0,
+        charge_nu=base_a.charge_nu, capacity=base_a.capacity, share=base_a.share,
+        km=base_a.km, sat_index=base_a.sat_index, outside_activity=base_a.outside_activity,
+        body_mu=base_a.body_mu,
+        signal0=np.array([s.initial for s in species[:n_internal]], dtype=np.float64),
+        start_delta=base_a.start_delta, signal_mu=sig_mu,
+        signal_z=np.array([s.valence for s in species[:n_internal]], dtype=np.float64),
+        port_map=np.array(pm_list, dtype=np.int32),
+        port_external=np.array(pe_list, dtype=np.int32),
+        inventory_matrix=None,
+        coupled_activity_lut=base_a.coupled_activity_lut,
+    )
+    ir_136 = _make_hook_c_ir(_make_hook_b_ir(ir_136, viscoelastic=True))
+    assert ir_136.stokes_pivot is not None and ir_136.discrete_jumps is not None
+    dj136 = ir_136.discrete_jumps
+    dj48 = replace(
+        dj136,
+        n_activity_groups=48,
+        channel_group=np.array(
+            [int(dj136.team_class[i]) + 3 * ((i // 4) % 16) for i in range(dj136.n_jump_channels)],
+            dtype=np.int32,
+        ),
+        group_team_class=np.array([g % 3 for g in range(48)], dtype=np.int32),
+        group_shift_delta=np.zeros((48, 3), dtype=np.float64),
+        replaces_continuous_site_pairs=False,
+        remainder_mode="evolving",
+        chemistry_integrator="rk3_simpson",
+    )
+    ir_136 = replace(
+        ir_136,
+        stokes_pivot=replace(
+            ir_136.stokes_pivot,
+            coupling_mode="mask_averaged",
+            body_roll_ratio=np.linspace(0.7, 1.0, 32, dtype=np.float64),
+        ),
+        discrete_jumps=dj48,
+    )._rehash()
+    ir_136 = _make_hook_d_ir(
+        ir_136, max_ring_sites=56, refresh_streams_per_shaft=4, prng_base=dj48.n_jump_channels
+    )
+    assert ir_136.switch_rings is not None
+    ir_136 = replace(
+        ir_136,
+        switch_rings=replace(
+            ir_136.switch_rings,
+            ring_occupancy_mode="complement_empty",
+            refresh_transition_mode="boltzmann_ring_flip",
+            refresh_couple_direction_log=True,
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
+        ),
+    )._rehash()
+    assert ir_136.verify().ok, ir_136.verify().errors
+    hdr_136 = render_graph_header(ir_136)
+    m_sz = re.search(r"total_constant_bytes=(\d+)\s+total_rodata_bytes=(\d+)", hdr_136)
+    assert m_sz is not None
+    assert int(m_sz.group(1)) <= MAX_CONSTANT_BYTES
+    assert int(m_sz.group(2)) > 0
+    assert "__device__ const double c_jump_rate_const[768]" in hdr_136
+    assert "constexpr int JUMP_REMAINDER_MODE = 1;" in hdr_136
+    assert "constexpr int JUMP_CHEMISTRY_INTEGRATOR = 1;" in hdr_136
+    assert "constexpr int RING_OCCUPANCY_MODE = 1;" in hdr_136
+    assert "constexpr int REFRESH_TRANSITION_MODE = 1;" in hdr_136
+
+    # --- 3. Hook B Stage 3 CPU reference: mask_averaged, body_roll_ratio, power identity ---
+    cap, mot = ir_b_ma.capacitor, ir_b_ma.motor
+    assert ir_b_ma.stokes_pivot is not None
+    for mask in (0, 1, 7, 31):
+        act = [(mask >> s) & 1 for s in range(5)]
+        for cmode in ("direct", "mask_averaged"):
+            for tau_v, k_v in ((0.0, 0.0), (0.05, 12.0)):
+                sp_t = replace(
+                    ir_b_ma.stokes_pivot,
+                    coupling_mode=cmode,
+                    viscoelastic_tau_s=tau_v,
+                    viscoelastic_stiffness=k_v,
+                )
+                pt = solve_stokes_pivot(
+                    sp_t,
+                    act,
+                    sum(act),
+                    6.0,
+                    shape=np.array([0.04, -0.02]),
+                    kb_pJ=cap.kb_pJ,
+                    attempt_s=mot.attempt_s,
+                    intermediate=mot.intermediate,
+                    pause_factor=mot.pause_factor,
+                    angle=mot.angle,
+                    ions=cap.ions,
+                    dt=1e-4,
+                )
+                assert pt.newton_iters > 0 and pt.max_residual < sp_t.residual_tol
+                sh0 = np.array([0.04, -0.02], dtype=np.float64)
+                k_eff = k_v * float(
+                    sp_t.pivot_drag[0] if cmode == "mask_averaged" else sp_t.pivot_drag[1]
+                )
+                s_eval = sh0 + 0.5 * 1e-4 * pt.shape_rate if cmode == "mask_averaged" else sh0
+                d_stor_dt = (
+                    k_eff * float(np.dot(s_eval, pt.shape_rate)) * cap.kb_pJ
+                    if tau_v > 0.0
+                    else 0.0
+                )
+                assert pt.delivered_work_pJ_s == pytest.approx(
+                    pt.fluid_viscous_pJ_s + pt.hinge_heat_pJ_s + d_stor_dt, rel=0.0, abs=1e-13
+                )
+                assert pt.roll_rate == pytest.approx(
+                    pt.spin * float(sp_t.body_roll_ratio[mask]), rel=1e-14, abs=1e-15
+                )
+
+    # --- 4. Hook C Stage 3 CPU: evolving remainder, RK3/Simpson O(h^3), separable free energy ---
+    ir_c_ev = replace(
+        ir_c_def,
+        discrete_jumps=replace(
+            ir_c_def.discrete_jumps,
+            replaces_continuous_site_pairs=False,
+            remainder_mode="evolving",
+            chemistry_integrator="rk3_simpson",
+        ),
+    )._rehash()
+    assert ir_c_ev.verify().ok, ir_c_ev.verify().errors
+    dj_ev = ir_c_ev.discrete_jumps
+    assert dj_ev is not None
+    x_seed = ir_c_ev.signal0.copy()
+    cp_init = dj_ev.initial_copies.copy()
+    y_rem = continuous_remainder_concentrations(dj_ev, x_seed, cp_init)
+    for s_i, sp_i in enumerate(dj_ev.species_indices.tolist()):
+        assert x_seed[sp_i] == pytest.approx(
+            y_rem[sp_i] + float(cp_init[s_i]) * dj_ev.molecule_quantum_uM, abs=1e-15
+        )
+    with pytest.raises(ValueError, match=str(ERR_JUMP_STEP_FAILED)):
+        continuous_remainder_concentrations(dj_ev, x_seed, cp_init + 10_000_000)
+
+    # O(h^3) vs O(h^2) convergence on smooth nonlinear reversible pair A + B <-> C (no jumps)
+    q_ev = dj_ev.molecule_quantum_uM
+    n_int_s = ir_c_ev.n_internal
+    n_bnd_s = ir_c_ev.n_ports
+    p_const = np.full(n_bnd_s, 1.0, dtype=np.float64)
+    mu_s = ir_c_ev.signal_mu
+    k_nl_ratio = math.exp(float(mu_s[2] - mu_s[0] - mu_s[1]))
+    k_nl_f = 0.15 / max(1.0, k_nl_ratio)
+    k_nl_r = k_nl_f * k_nl_ratio
+
+    def _nl_rhs(x_in: np.ndarray, _p: np.ndarray, cp_in: np.ndarray | None = None) -> np.ndarray:
+        yc = continuous_remainder_concentrations(
+            dj_ev, x_in, cp_in if cp_in is not None else cp_init
+        )
+        d = np.zeros(n_int_s + n_bnd_s, dtype=np.float64)
+        fl = k_nl_f * yc[0] * yc[1] - k_nl_r * yc[2]
+        d[0] = -fl
+        d[1] = -fl
+        d[2] = +fl
+        return d
+
+    def _zero_gm(_x: np.ndarray, _p: np.ndarray):
+        return (
+            np.zeros(dj_ev.n_activity_groups, dtype=np.float64),
+            np.ones((ir_c_ev.n_classes, 2)),
+            1.0,
+        )
+
+    def _run_integrator(n_steps: int, use_rk3: bool) -> tuple[np.ndarray, float]:
+        dt_s = 0.2 / float(n_steps)
+        xc = x_seed.copy()
+        cp = cp_init.copy()
+        rem_h = np.full(dj_ev.n_jump_channels, 1e9, dtype=np.float64)
+        fir = np.zeros(dj_ev.n_jump_channels, dtype=np.uint32)
+        q_tot = 0.0
+        fn = step_hybrid_discrete_jump_rk3_cpu if use_rk3 else step_hybrid_discrete_jump_cpu
+        spec_run = dj_ev if use_rk3 else replace(dj_ev, chemistry_integrator="midpoint")
+        for _ in range(n_steps):
+            res = fn(
+                spec_run, h_chem=dt_s, x=xc, p_mid=p_const, copies=cp, remaining=rem_h,
+                fired=fir, prng_key=7, signal_mu=mu_s, port_external=ir_c_ev.port_external,
+                gibbs_scale=ir_c_ev.capacitor.gibbs_scale, eval_cont_rhs=_nl_rhs,
+                eval_group_modifiers=_zero_gm,
+            )
+            xc, cp, rem_h, fir = res.x, res.copies, res.remaining, res.fired
+            q_tot += res.disc_signal_pJ
+        return xc, q_tot
+
+    x_ref_nl, _ = _run_integrator(64, True)
+    e_mid = [float(np.linalg.norm(_run_integrator(n, False)[0] - x_ref_nl)) for n in (2, 4, 8)]
+    e_rk3 = [float(np.linalg.norm(_run_integrator(n, True)[0] - x_ref_nl)) for n in (2, 4, 8)]
+    assert 3.7 <= (e_mid[0] / e_mid[1]) <= 4.3
+    assert 7.5 <= (e_rk3[0] / e_rk3[1]) <= 8.5 and e_rk3[2] < e_mid[2] * 0.1
+
+    # Separable free-energy telescoping with BOTH continuous evolution + discrete jumps
+    def _act_gm(_x: np.ndarray, _p: np.ndarray):
+        return (
+            np.full(dj_ev.n_activity_groups, 0.5, dtype=np.float64),
+            np.ones((ir_c_ev.n_classes, 2)),
+            1.0,
+        )
+
+    rem_fast = np.full(dj_ev.n_jump_channels, 1e-4, dtype=np.float64)
+    fir0 = np.zeros(dj_ev.n_jump_channels, dtype=np.uint32)
+    step_ev = step_hybrid_discrete_jump_rk3_cpu(
+        dj_ev, h_chem=0.02, x=x_seed, p_mid=p_const, copies=cp_init,
+        remaining=rem_fast, fired=fir0, prng_key=1234, signal_mu=mu_s,
+        port_external=ir_c_ev.port_external, gibbs_scale=ir_c_ev.capacitor.gibbs_scale,
+        eval_cont_rhs=_nl_rhs, eval_group_modifiers=_act_gm,
+    )
+    assert step_ev.total_jumps > 0
+    g_d0, g_c0 = separable_free_energy_pJ(
+        dj_ev, x_seed, cp_init, mu_s, ir_c_ev.capacitor.gibbs_scale
+    )
+    g_d1, g_c1 = separable_free_energy_pJ(
+        dj_ev, step_ev.x, step_ev.copies, mu_s, ir_c_ev.capacitor.gibbs_scale
+    )
+    # Internal separable free energy telescopes identically against internal secant + Stirling heat
+    sep_res = abs((g_d1 - g_d0) + (g_c1 - g_c0) + step_ev.disc_signal_pJ)
+    assert sep_res < 1e-14
+
+    # audit_batch(mode="study") on evolving IR: passes with final_jump_copies, fails if omitted/bad
+    sd0 = ir_c_ev.start_delta.copy()
+    fv_ev = np.zeros((1, len(VIEW_ROW)), dtype=np.float64)
+    fv_ev[0, VIEW_ROW["voltage_mV"]] = ir_c_ev.capacitor.v0 * 1000.0
+    fv_ev[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+    fv_ev[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(y_rem))
+    # Pure discrete 1-copy jump on channel 0 -> exact separable dG_sig balance
+    x_j1 = x_seed.copy()
+    cp_j1 = cp_init.copy()
+    s_src0, s_dst0 = int(dj_ev.src_species[0]), int(dj_ev.dst_species[0])
+    sp_src0, sp_dst0 = int(dj_ev.species_indices[s_src0]), int(dj_ev.species_indices[s_dst0])
+    cin0, cout0 = int(dj_ev.cofactor_in[0]), int(dj_ev.cofactor_out[0])
+    cp_j1[s_src0] -= 1
+    cp_j1[s_dst0] += 1
+    x_j1[sp_src0] -= q_ev
+    x_j1[sp_dst0] += q_ev
+    if 0 <= cin0 < n_int_s:
+        x_j1[cin0] -= q_ev
+    if 0 <= cout0 < n_int_s:
+        x_j1[cout0] += q_ev
+    ext_j1 = np.zeros((1, ir_c_ev.n_reactions), dtype=np.float64)
+    ext_j1[0, int(dj_ev.parent_rxn_id[0])] = float(dj_ev.parent_rxn_sign[0]) * q_ev
+    cyc_j1 = np.zeros((1, ir_c_ev.n_cycles), dtype=np.float64)
+    g0_tot = sum(
+        separable_free_energy_pJ(dj_ev, x_seed, cp_init, mu_s, ir_c_ev.capacitor.gibbs_scale)
+    )
+    g1_tot = sum(
+        separable_free_energy_pJ(dj_ev, x_j1, cp_j1, mu_s, ir_c_ev.capacitor.gibbs_scale)
+    )
+    sig_q_j1 = 0.001 * float(np.dot(x_j1 - ir_c_ev.signal0, ir_c_ev.signal_z))
+    fv_ev[0, VIEW_ROW["voltage_mV"]] = (
+        ir_c_ev.capacitor.v0 + ir_c_ev.capacitor.voltage_scale * sig_q_j1
+    ) * 1000.0
+    fv_ev[0, VIEW_ROW["reaction_heat_pJ"]] = -(g1_tot - g0_tot)
+    aud_ev_ok = ir_c_ev.audit_batch(
+        x_seed, sd0, fv_ev, sd0[None, :], x_j1[None, :], ext_j1,
+        final_cycles=cyc_j1, mode="study", view_row=VIEW_ROW,
+        final_jump_copies=cp_j1[None, :],
+    )
+    assert aud_ev_ok.passed and aud_ev_ok.max_world_pJ < 1e-14
+    aud_ev_miss = ir_c_ev.audit_batch(
+        x_seed, sd0, fv_ev, sd0[None, :], x_j1[None, :], ext_j1,
+        final_cycles=cyc_j1, mode="study", view_row=VIEW_ROW,
+    )
+    assert not aud_ev_miss.passed
+    assert "separable_jump_free_energy_pJ" in aud_ev_miss.unmeasured_checks
+    fv_ev_bad = fv_ev.copy()
+    fv_ev_bad[0, VIEW_ROW["reaction_heat_pJ"]] += 1e-6
+    aud_ev_bad = ir_c_ev.audit_batch(
+        x_seed, sd0, fv_ev_bad, sd0[None, :], x_j1[None, :], ext_j1,
+        final_cycles=cyc_j1, mode="study", view_row=VIEW_ROW,
+        final_jump_copies=cp_j1[None, :],
+    )
+    assert not aud_ev_bad.passed
+
+    # --- 5. Hook D Stage 3 CPU: complement_empty, boltzmann_ring_flip, occupancy_step, decoupled -
+    unit_uM = 1.0 / (6.02214076e23 * base.capacitor.volume * 1e-6)
+    rf = base.signal_roles.ring_first
+    x_ring = base.signal0.copy()
+    x_ring[rf + 0] = 10.0 * unit_uM  # empty sites on shaft 0 -> complement = 34 - 10 = 24
+    x_ring[rf + 1] = 18.0 * unit_uM
+    x_ring[rf + 2] = 6.0 * unit_uM
+    assert (
+        compute_ring_occupancy_cpu(
+            x_ring, 0, ring_first=rf, max_ring_sites=34, unit_to_uM=unit_uM,
+            ring_occupancy_mode="complement_empty",
+        )
+        == 24
+    )
+    x_bad_ring = x_ring.copy()
+    x_bad_ring[rf + 0] = 40.0 * unit_uM
+    with pytest.raises(ValueError):
+        compute_ring_occupancy_cpu(
+            x_bad_ring, 0, ring_first=rf, max_ring_sites=34, unit_to_uM=unit_uM,
+            ring_occupancy_mode="complement_empty",
+        )
+
+    # Boltzmann ring flip closed 0 -> 1 -> 0 cycle heat == 0
+    sw_bf = replace(
+        ir_d_def.switch_rings,
+        ring_occupancy_mode="complement_empty",
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=True,
+        allow_zero_ring_species=True,
+    )
+    trk_bf = ThinningTrackerCpu()
+    r01 = apply_refresh_transition_cpu(
+        sw_bf, trk_bf, 0.01, 0, 0.0, x_ring, 0,
+        ring_first=rf, unit_to_uM=unit_uM, native_dir_bit=1, kb_t_pJ=base.capacitor.kb_pJ,
+    )
+    assert r01.ok and r01.did_transition and r01.new_ring_state == 1
+    r10 = apply_refresh_transition_cpu(
+        sw_bf, trk_bf, 0.02, 0, 1.0, x_ring, 1,
+        ring_first=rf, unit_to_uM=unit_uM, native_dir_bit=1, kb_t_pJ=base.capacitor.kb_pJ,
+    )
+    assert r10.ok and r10.did_transition and r10.new_ring_state == 0
+    assert abs(r01.transition_heat_pJ + r10.transition_heat_pJ) < 1e-15
+    assert abs(r01.delta_G_pJ + r10.delta_G_pJ) < 1e-15
+
+    # Occupancy step mutation + zero-floor refusal + disabled continuous ring exchange codegen
+    sw_occ = replace(
+        ir_d_def.switch_rings,
+        refresh_transition_mode="occupancy_step",
+        refresh_step_deltas=(1, -1, 1, -1),
+        allow_zero_ring_species=False,
+        continuous_ring_exchange_disabled=True,
+    )
+    ir_d_occ = replace(base, switch_rings=sw_occ)._rehash()
+    assert ir_d_occ.verify().ok, ir_d_occ.verify().errors
+    hdr_occ = render_graph_header(ir_d_occ)
+    assert "constexpr int DISABLE_CONT_RING_EXCHANGE = 1;" in hdr_occ
+    x_occ = x_ring.copy()
+    trk_occ = ThinningTrackerCpu()
+    r_step = apply_refresh_transition_cpu(
+        sw_occ, trk_occ, 0.01, 0, 0.0, x_occ, 0,
+        ring_first=rf, unit_to_uM=unit_uM, signal_mu=base.signal_mu,
+        kb_t_pJ=base.capacitor.kb_pJ, gibbs_scale=base.capacitor.gibbs_scale,
+    )
+    assert r_step.ok and r_step.did_transition and r_step.applied_delta_n == 1
+    assert x_occ[rf + 0] == pytest.approx(9.0 * unit_uM, abs=1e-15)
+    assert x_occ[rf + 1] == pytest.approx(19.0 * unit_uM, abs=1e-15)
+    # Zero-floor refusal when empty drops to 0 with allow_zero_ring_species=False
+    x_floor = x_ring.copy()
+    x_floor[rf + 0] = 1.0 * unit_uM
+    r_fl = apply_refresh_transition_cpu(
+        sw_occ, trk_occ, 0.02, 0, 0.0, x_floor, 0,
+        ring_first=rf, unit_to_uM=unit_uM, signal_mu=base.signal_mu,
+        kb_t_pJ=base.capacitor.kb_pJ, gibbs_scale=base.capacitor.gibbs_scale,
+    )
+    assert not r_fl.ok and r_fl.err_code == ERR_SUPPORT_BOUND_VIOLATION
+
+    # B1 graph guard: allow_zero_ring_species=True rejects active continuous ring reactions
+    ir_zero_bad = replace(
+        base,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=False,
+        ),
+    )._rehash()
+    rep_zero_bad = ir_zero_bad.verify()
+    assert not rep_zero_bad.ok and any(
+        "allow_zero_ring_species=True" in e for e in rep_zero_bad.errors
+    )
+    ir_zero_ok = replace(
+        base,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
+        ),
+    )._rehash()
+    assert ir_zero_ok.verify().ok, ir_zero_ok.verify().errors
+    # Custom active non-exchange reaction modifying a ring slot is also refused
+    extra_ring_rxn = ReactionSpec(
+        id=base.n_reactions,
+        name="extra_ring_leak",
+        reactants=(rf,),
+        products=(rf + 1,),
+        k_fwd=0.1,
+        k_rev=0.1,
+        modifier=ModifierSpec(kind="mass_action"),
+    )
+    ir_zero_extra = replace(
+        ir_zero_ok, reactions=ir_zero_ok.reactions + (extra_ring_rxn,)
+    )._rehash()
+    rep_zero_extra = ir_zero_extra.verify()
+    assert not rep_zero_extra.ok and any(
+        "extra_ring_leak" in e for e in rep_zero_extra.errors
+    )
+
+    # N1 graph guard: occupancy_step requires valid exchange_first/stride and (-1, +1) stoich
+    ir_occ_bad_ex = replace(
+        ir_d_occ,
+        signal_roles=replace(ir_d_occ.signal_roles, exchange_first=-1),
+    )._rehash()
+    assert not ir_occ_bad_ex.verify().ok
+    ex0 = ir_d_occ.signal_roles.exchange_first
+    bad_rxns = list(ir_d_occ.reactions)
+    bad_rxns[ex0] = replace(bad_rxns[ex0], reactants=(rf + 1,), products=(rf,))
+    ir_occ_bad_st = replace(ir_d_occ, reactions=tuple(bad_rxns))._rehash()
+    rep_occ_st = ir_occ_bad_st.verify()
+    assert not rep_occ_st.ok and any("occupancy_step" in e for e in rep_occ_st.errors)
+
+    # Bug #1 pre-flight guard: out-of-range ring empty / bound counts refused in verify()
+    ir_comp_oob = replace(
+        base,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            ring_occupancy_mode="complement_empty",
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
+        ),
+    )._rehash()
+    rep_comp_oob = ir_comp_oob.verify()
+    assert not rep_comp_oob.ok and any("complement_empty" in e for e in rep_comp_oob.errors)
+
+    # Valid scaled complement_empty + boltzmann_ring_flip IR passes verify(); bad seed_x refused
+    u_m = float(base.motor.unit_to_uM)
+    sig0_sc = base.signal0.copy()
+    sp_sc = list(base.species)
+    for sh_i in range(base.n_shafts):
+        for off_k, cnt_k in ((0, 10.0), (1, 18.0), (2, 6.0)):
+            idx_k = rf + 3 * sh_i + off_k
+            sig0_sc[idx_k] = cnt_k * u_m
+            sp_sc[idx_k] = replace(sp_sc[idx_k], initial=cnt_k * u_m)
+    ir_comp_ok = replace(
+        base,
+        species=tuple(sp_sc),
+        signal0=sig0_sc,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            ring_occupancy_mode="complement_empty",
+            refresh_transition_mode="boltzmann_ring_flip",
+            refresh_couple_direction_log=True,
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
+        ),
+    )._rehash()
+    assert ir_comp_ok.verify().ok, ir_comp_ok.verify().errors
+    # Out-of-range k_bound (> 34) under boltzmann_ring_flip refused in verify()
+    sig0_kb_bad = sig0_sc.copy()
+    sp_kb_bad = list(sp_sc)
+    sig0_kb_bad[rf + 2] = 40.0 * u_m
+    sp_kb_bad[rf + 2] = replace(sp_kb_bad[rf + 2], initial=40.0 * u_m)
+    rep_kb_bad = (
+        replace(ir_comp_ok, species=tuple(sp_kb_bad), signal0=sig0_kb_bad)._rehash().verify()
+    )
+    assert not rep_kb_bad.ok and any("boltzmann_ring_flip" in e for e in rep_kb_bad.errors)
+
+    # B1 C++17 kernel helper verification: 0->x, x->0, 0->0, x->y & <0 fail-closed (FAST_LOG 0/1)
+    import shutil
+    import subprocess
+
+    if shutil.which("g++"):
+        b1_dir = tmp_path / "b1_zero_ring_cpp"
+        b1_dir.mkdir()
+        (b1_dir / "fused_graph.cuh").write_text(render_graph_header(ir_zero_ok), encoding="utf-8")
+        kdir = Path(__file__).resolve().parents[2] / "src/cells/execution/cuda_fused/kernels"
+        cpp_src = b1_dir / "test_b1.cpp"
+        cpp_src.write_text(
+            """
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+using std::isfinite; using std::isnan; using std::isinf; using std::fabs;
+using std::sqrt; using std::exp; using std::log; using std::log1p;
+using std::expm1; using std::sin; using std::cos; using std::fmax; using std::fmin;
+#define __device__
+#define __host__
+#define __forceinline__ inline
+#define __noinline__
+#define __restrict__
+#define __constant__ static const
+template <typename T> inline T __ldg(const T* p) { return *p; }
+inline uint32_t __umulhi(uint32_t a, uint32_t b) { return uint32_t((uint64_t(a)*b)>>32); }
+inline double __dadd_rn(double a, double b) { return a + b; }
+inline double __dsub_rn(double a, double b) { return a - b; }
+inline double __dmul_rn(double a, double b) { return a * b; }
+inline double __ddiv_rn(double a, double b) { return a / b; }
+inline double __fma_rn(double a, double b, double c) { return std::fma(a, b, c); }
+inline double rsqrt(double x) { return 1.0 / std::sqrt(x); }
+inline unsigned __shfl_sync(unsigned, unsigned v, int) { return v; }
+inline int __shfl_sync(unsigned, int v, int) { return v; }
+inline double __shfl_sync(unsigned, double v, int) { return v; }
+inline double __shfl_down_sync(unsigned, double v, int) { return v; }
+inline int __all_sync(unsigned, int p) { return p ? 1 : 0; }
+inline void __syncwarp(unsigned = 0xffffffffu) {}
+#include "common.cuh"
+static double gibbs(double x, double mu) {
+    return (x > 0.0) ? (x * (mu + std::log(x) - 1.0)) : 0.0;
+}
+int main() {
+    using namespace cells_cuda_fused;
+    const double mu = -1.7;
+    double lxi = 0.0, inv_xi = 0.0, ml_c = 0.0, ml_e = 0.0;
+    // 1. 0 -> 0 (di == 0): stays clean at 0.0 with 0 log/inv
+    if (!mean_log_allow_zero_cached(0.0, 0.0, 0.0, 0.0, ml_c) || ml_c != 0.0) return 1;
+    if (!mean_log_allow_zero_exact(0.0, 0.0, ml_e) || ml_e != 0.0) return 2;
+    // 2. 0 -> 5e-4: midpoint ly_mid == log(2.5e-4), exact Gibbs telescoping, cache refreshed
+    const double ly_m = fast_log_at_point_allow_zero(2.5e-4, 0.0, lxi, inv_xi);
+    if (std::fabs(ly_m - std::log(2.5e-4)) > 1e-15) return 3;
+    if (!mean_log_allow_zero_cached(0.0, lxi, inv_xi, 5e-4, ml_c)) return 4;
+    if (!mean_log_allow_zero_exact(0.0, 5e-4, ml_e)) return 5;
+    if (std::fabs(ml_c - ml_e) > 1e-15) return 6;
+    if (std::fabs((gibbs(5e-4, mu) - gibbs(0.0, mu)) - 5e-4 * (mu + ml_c)) > 1e-15) return 7;
+    update_cached_log_inv_allow_zero(5e-4, 0.0, lxi, inv_xi, lxi, inv_xi);
+    if (std::fabs(lxi - std::log(5e-4)) > 1e-15 || std::fabs(inv_xi - 2000.0) > 1e-11) return 8;
+    // 3. 5e-4 -> 5.002e-4 (tiny positive step after awakening from 0): cache stays exact
+    if (!mean_log_allow_zero_cached(5e-4, lxi, inv_xi, 2e-7, ml_c)) return 9;
+    if (!mean_log_allow_zero_exact(5e-4, 2e-7, ml_e)) return 10;
+    if (std::fabs((gibbs(5.002e-4, mu) - gibbs(5e-4, mu)) - 2e-7 * (mu + ml_c)) > 1e-16) return 11;
+    update_cached_log_inv_allow_zero(5.002e-4, 5e-4, lxi, inv_xi, lxi, inv_xi);
+    if (std::fabs(lxi - std::log(5.002e-4)) > 1e-15) return 12;
+    // 4. 5.002e-4 -> 0 (exact drain to 0): exact Gibbs telescoping, zero NaN, cache cleared
+    if (!mean_log_allow_zero_cached(5.002e-4, lxi, inv_xi, -5.002e-4, ml_c)) return 13;
+    if (!mean_log_allow_zero_exact(5.002e-4, -5.002e-4, ml_e)) return 14;
+    if (std::fabs(ml_c - ml_e) > 1e-14) return 15;
+    if (std::fabs((gibbs(0.0, mu) - gibbs(5.002e-4, mu)) - (-5.002e-4) * (mu + ml_c)) > 1e-15)
+        return 16;
+    update_cached_log_inv_allow_zero(0.0, 5.002e-4, lxi, inv_xi, lxi, inv_xi);
+    if (lxi != 0.0 || inv_xi != 0.0) return 17;
+    // 5. Negative endpoint fails closed in both cached & exact modes
+    if (mean_log_allow_zero_cached(0.0, 0.0, 0.0, -1e-4, ml_c)) return 18;
+    if (mean_log_allow_zero_exact(1e-4, -2e-4, ml_e)) return 19;
+    return 0;
+}
+""",
+            encoding="utf-8",
+        )
+        exe = b1_dir / "test_b1"
+        comp = subprocess.run(
+            [
+                "g++", "-O2", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wno-unknown-pragmas",
+                f"-I{b1_dir}", f"-I{kdir}", str(cpp_src), "-o", str(exe), "-lm",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert comp.returncode == 0, f"B1 C++17 compile failed: {comp.stderr}"
+        run_b1 = subprocess.run([str(exe)], capture_output=True, text=True, check=False)
+        assert run_b1.returncode == 0, f"B1 C++17 check failed rc={run_b1.returncode}"
+
+    # Decoupled native ring replay: native chemical heat booked, mech_heat == 0, bad token refused
+    dec_ok = eval_decoupled_direction_tape_cpu(
+        np.array([1], dtype=np.int32), 0, ir_d_def.switch_rings,
+        shaft=0, n_sites=10, native_state=0, mech_state=0, mark_token=1, mark_draw=0.0,
+        kb_t_pJ=base.capacitor.kb_pJ,
+    )
+    assert dec_ok.ok and dec_ok.native_did_switch and dec_ok.mech_did_switch
+    assert dec_ok.mech_heat_pJ == 0.0
+    assert dec_ok.native_dG_pJ == pytest.approx(-dec_ok.native_heat_pJ)
+    dec_bad = eval_decoupled_direction_tape_cpu(
+        np.array([1], dtype=np.int32), 0, ir_d_def.switch_rings,
+        shaft=0, n_sites=10, native_state=0, mech_state=1, mark_token=1, mark_draw=0.0,
+    )
+    assert not dec_bad.ok and dec_bad.err_code == ERR_DIRECTION_TAPE_INVALID
+
+    # --- 6. WS-3E AdaptiveSubstepConfig + world_params_batch validation & mocked slicing ---
+    cfg_canon = AdaptiveSubstepConfig(
+        launch_double_first_exchange=True,
+        post_switch_window_s=0.00625,
+        post_switch_substep_factor=4,
+    )
+    cfg_alias = AdaptiveSubstepConfig(
+        launch_pair=True, post_switch_window_s=0.00625, post_switch_factor=4
+    )
+    assert cfg_canon == cfg_alias and cfg_canon.verify() == () and cfg_canon.is_active
+    assert cfg_canon.launch_pair is True and cfg_canon.post_switch_factor == 4
+    assert AdaptiveSubstepConfig.from_dict(cfg_canon.to_dict()) == cfg_canon
+    with pytest.raises(ValueError, match="Conflicting"):
+        AdaptiveSubstepConfig(launch_double_first_exchange=True, launch_pair=False)
+    for bad_cfg in (
+        AdaptiveSubstepConfig(launch_double_first_exchange=1),  # type: ignore[arg-type]
+        AdaptiveSubstepConfig(post_switch_window_s=0.0, post_switch_substep_factor=4),
+        AdaptiveSubstepConfig(post_switch_window_s=0.01, post_switch_substep_factor=1),
+        AdaptiveSubstepConfig(post_switch_window_s=0.01, post_switch_substep_factor=17),
+        AdaptiveSubstepConfig(post_switch_window_s=-0.01, post_switch_substep_factor=2),
+    ):
+        assert len(bad_cfg.verify()) > 0
+
+    w_c1 = WorldFieldParams.constant_bath(18.5)
+    w_c2 = WorldFieldParams.constant_bath(22.0)
+    w_sl = WorldFieldParams.logistic_slope(offset=10.0, scale=1.0, floor=5.0, base=18.5)
+    w_pl = WorldFieldParams.gaussian_plume(
+        offset=20.0, sigma=64.0, floor=5.0, amp=1728.0, base=18.5
+    )
+    w_batch = [w_c1, w_c2, w_sl, w_pl]
+    signs4 = np.array([0, 0, 1, -1], dtype=np.int32)
+    w0, bath_het = resolve_world_and_bath(
+        batch_size=4, world=None, default_world=w_c1, bath_uM=None, signs=signs4,
+        world_params_batch=w_batch,
+    )
+    assert w0 == w_c1
+    assert bath_het[0] == pytest.approx(18.5) and bath_het[1] == pytest.approx(22.0)
+    assert bath_het[2] == pytest.approx(w_sl.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, 1))
+    assert bath_het[3] == pytest.approx(w_pl.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, -1))
+    with pytest.raises(ValueError, match="Cannot supply both"):
+        resolve_world_and_bath(
+            batch_size=4, world=w_c1, default_world=w_c1, bath_uM=None, signs=signs4,
+            world_params_batch=w_batch,
+        )
+    with pytest.raises(ValueError, match="length"):
+        resolve_world_and_bath(
+            batch_size=4, world=None, default_world=w_c1, bath_uM=None, signs=signs4,
+            world_params_batch=[w_c1, w_c2],
+        )
+    bad_bath = bath_het.copy()
+    bad_bath[1] += 1.0
+    with pytest.raises(ValueError, match="Contradictory bath_uM\\[1\\]"):
+        resolve_world_and_bath(
+            batch_size=4, world=None, default_world=w_c1, bath_uM=bad_bath, signs=signs4,
+            world_params_batch=w_batch,
+        )
+
+    # Mocked chunked & multi-GPU engine check for smem, occupancy, adaptive_substep & worlds_batch
+    s3_calls: list[tuple[int, int, int, int, float, int, np.ndarray | None]] = []
+    s3_uploads: list[int] = []
+
+    class _S3Fn:
+        def __init__(self, fn) -> None:
+            self._fn = fn
+            self.argtypes: list[object] = []
+            self.restype: object = None
+
+        def __call__(self, *args):
+            return self._fn(*args)
+
+    class _S3Dll:
+        def __init__(self) -> None:
+            def _info(_dev, sm_maj, sm_min, sm_cnt, l2_b, mem_b, optin_b) -> int:
+                sm_maj._obj.value, sm_min._obj.value, sm_cnt._obj.value = 8, 9, 58
+                l2_b._obj.value, mem_b._obj.value, optin_b._obj.value = 48 << 20, 24 << 30, 101376
+                return 0
+
+            def _up(dev, _p, _n, out_p) -> int:
+                s3_uploads.append(int(dev))
+                out_p._obj.value = 0x5000 + len(s3_uploads)
+                return 0
+
+            def _run(dev, b_sz, *rest) -> int:
+                dec_flag, dbl_flag, win_s, fac_i, wbatch_ptr, _jcp_ptr = rest[-6:]
+                wb_copy = None
+                if bool(wbatch_ptr):
+                    wb_copy = np.ctypeslib.as_array(wbatch_ptr, shape=(int(b_sz), 10)).copy()
+                s3_calls.append(
+                    (
+                        int(dev),
+                        int(b_sz),
+                        int(dec_flag),
+                        int(dbl_flag),
+                        float(win_s),
+                        int(fac_i),
+                        wb_copy,
+                    )
+                )
+                ct.memset(rest[-30], 0, int(b_sz) * ct.sizeof(ct.c_int))
+                return 0
+
+            self.cells_cf_get_device_count = _S3Fn(lambda: 2)
+            self.cells_cf_get_warp_smem_bytes = _S3Fn(lambda: 10488)
+            self.cells_cf_get_warp_occupancy = _S3Fn(lambda *a: 8)
+            self.cells_cf_get_device_info = _S3Fn(_info)
+            self.cells_cf_generate_tapes = _S3Fn(lambda *a: 0)
+            self.cells_cf_upload_readonly_f64 = _S3Fn(_up)
+            self.cells_cf_free_readonly = _S3Fn(lambda *a: 0)
+            self.cells_cf_probe_coupled_lut = _S3Fn(lambda *a: 0)
+            self.cells_cf_probe_stokes_pivot = _S3Fn(lambda *a: 0)
+            self.cells_cf_probe_refresh_queue = _S3Fn(lambda *a: 0)
+            self.cells_cf_probe_switch_rings = _S3Fn(lambda *a: 0)
+            self.cells_cf_eval_rhs_batch = _S3Fn(lambda *a: 0)
+            self.cells_cf_run_trajectories_batch = _S3Fn(_run)
+
+    fake_tc3 = type("_FakeTc3", (), {"arch_profile": arch_profile_for("sm_89")})()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            FusedCudaEngine, "_build",
+            lambda self: (Path("fake.so"), 0.0, "fakeid", PtxasDiagnostics("", ())),
+        )
+        mp.setattr(_eng_mod.ct, "CDLL", lambda path: _S3Dll())
+
+        eng_s3 = FusedCudaEngine(base, toolchain=fake_tc3)
+        assert eng_s3.warp_smem_bytes == 10488 <= 12288
+        assert eng_s3.get_warp_occupancy() == 8
+        # Chunked heterogeneous worlds + AdaptiveSubstepConfig
+        res_chk = eng_s3.run_trajectories(
+            keys=[1, 2, 3, 4], signs=signs4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world_params_batch=w_batch, adaptive_substep=cfg_canon,
+            seconds=0.0125, tier="endpoint", record_events=False, max_batch_chunk=2,
+        )
+        assert len(s3_calls) == 2
+        assert res_chk.metadata["heterogeneous_worlds"] is True
+        assert res_chk.metadata["adaptive_substep"]["post_switch_substep_factor"] == 4
+        assert np.allclose(s3_calls[0][6], np.stack([w_c1.to_c_array(), w_c2.to_c_array()]))
+        assert np.allclose(s3_calls[1][6], np.stack([w_sl.to_c_array(), w_pl.to_c_array()]))
+        assert all(c[3] == 1 and c[4] == 0.00625 and c[5] == 4 for c in s3_calls)
+
+        # Multi-GPU upfront refusal on decoupled_native_ring=True without switch_rings -> 0 launches
+        multi_s3 = MultiGpuFusedEngine(base, devices=(0, 1), toolchain=fake_tc3)
+        s3_calls.clear()
+        s3_uploads.clear()
+        with pytest.raises(ValueError, match="decoupled_native_ring"):
+            multi_s3.run_trajectories(
+                keys=[1, 2, 3, 4], signs=signs4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                decoupled_native_ring=True, seconds=0.0125, tier="endpoint", record_events=False,
+            )
+        with pytest.raises(ValueError, match="adaptive_substep"):
+            multi_s3.run_trajectories(
+                keys=[1, 2, 3, 4], signs=signs4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                adaptive_substep=AdaptiveSubstepConfig(
+                    post_switch_window_s=0.01, post_switch_substep_factor=1
+                ),
+                seconds=0.0125, tier="endpoint", record_events=False,
+            )
+        assert s3_calls == [] and s3_uploads == []
+        # Multi-GPU slicing of world_params_batch
+        multi_s3.run_trajectories(
+            keys=[1, 2, 3, 4], signs=signs4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world_params_batch=w_batch, adaptive_substep=cfg_canon,
+            seconds=0.0125, tier="endpoint", record_events=False,
+        )
+        assert len(s3_calls) == 2
+        assert sum(c[1] for c in s3_calls) == 4
+        assert all(c[6] is not None and c[6].shape[0] == c[1] for c in s3_calls)
+
+        # Bug #1 upfront seed_x bounds refusal in FusedCudaEngine._validate_inputs() (0 launches)
+        eng_comp = FusedCudaEngine(ir_comp_ok, toolchain=fake_tc3)
+        s3_calls.clear()
+        sx_oob_empty = ir_comp_ok.signal0.copy()
+        sx_oob_empty[rf] = 40.0 * u_m
+        with pytest.raises(ValueError, match="complement_empty"):
+            eng_comp.run_trajectories(
+                keys=[1, 2], signs=[0, 0], policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 2,
+                seed_x=sx_oob_empty, seconds=0.0125, tier="endpoint", record_events=False,
+            )
+        sx_oob_bound = ir_comp_ok.signal0.copy()
+        sx_oob_bound[rf + 2] = 40.0 * u_m
+        with pytest.raises(ValueError, match="boltzmann_ring_flip"):
+            eng_comp.run_trajectories(
+                keys=[1, 2], signs=[0, 0], policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 2,
+                seed_x=sx_oob_bound, seconds=0.0125, tier="endpoint", record_events=False,
+            )
+        assert s3_calls == []
 
 
 # ============================================================================
@@ -3985,3 +5332,169 @@ def test_cuda_l4_hook_d_parity(tmp_path: Path) -> None:
             assert aud_all.max_mechanical_work_pJ < 1e-13
             assert aud_all.max_switch_work_pJ is not None
             assert aud_all.max_switch_work_pJ < 1e-14
+
+
+@pytest.mark.skipif(
+    not _has_cuda_l4(),
+    reason="Requires CUDA toolkit + NVIDIA GPU",
+)
+def test_cuda_l4_stage3_occupancy_and_parity(tmp_path: Path) -> None:
+    cache = tmp_path / "cuda_stage3_cache"
+    base = build_minimal_swimmer_ir(name="s3_base", include_site_classes=True)
+    world_const = WorldFieldParams.constant_bath(18.5)
+    world_slope = WorldFieldParams.logistic_slope(offset=15.0, scale=1.0, floor=5.0, base=18.5)
+    world_plume = WorldFieldParams.gaussian_plume(
+        offset=20.0, sigma=64.0, floor=5.0, amp=1728.0, base=18.5
+    )
+    keys = [11, 22, 33, 44, 55, 66]
+    w_mix6 = [world_const, world_const, world_slope, world_slope, world_plume, world_plume]
+
+    # 1. Baseline smem <= 12 KiB, >= 8 warps/SM, multi-node Graph 0-ULP, mixed worlds 0-ULP
+    with FusedCudaEngine(base, default_world=world_const, fmad=True, cache_dir=cache) as eng0:
+        assert eng0.warp_smem_bytes <= 12288
+        assert eng0.get_warp_occupancy(track_extents=True, fast_log=True) >= 8
+        r_1node = eng0.run_trajectories(
+            keys=keys, signs=[0, 0, 1, 1, -1, -1], policies=[PolicyMode.CLOSED_LOOP] * 6,
+            world_params_batch=w_mix6,
+            seconds=0.125, tier="study", kernel_mode="warp", issues_per_node=0, use_cuda_graph=True,
+        )
+        r_mnode = eng0.run_trajectories(
+            keys=keys, signs=[0, 0, 1, 1, -1, -1], policies=[PolicyMode.CLOSED_LOOP] * 6,
+            world_params_batch=w_mix6,
+            seconds=0.125, tier="study", kernel_mode="warp", issues_per_node=2, use_cuda_graph=True,
+        )
+        assert np.array_equal(r_1node.final_view, r_mnode.final_view)
+        assert np.array_equal(r_1node.final_x, r_mnode.final_x)
+        # Heterogeneous worlds match separate homogeneous launches bit-for-bit (0-ULP)
+        r_hom_sl = eng0.run_trajectories(
+            keys=keys[2:4], signs=[1, 1], policies=[PolicyMode.CLOSED_LOOP] * 2,
+            world=world_slope, seconds=0.125, tier="study", kernel_mode="warp",
+        )
+        assert np.array_equal(r_1node.final_view[2:4], r_hom_sl.final_view)
+
+        # AdaptiveSubstepConfig thread vs warp parity
+        ad_cfg = AdaptiveSubstepConfig(
+            launch_double_first_exchange=True,
+            post_switch_window_s=0.00625,
+            post_switch_substep_factor=4,
+        )
+        r_ad_th = eng0.run_trajectories(
+            keys=keys[:4], signs=[1] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=world_slope, adaptive_substep=ad_cfg, seconds=0.125, tier="study",
+            kernel_mode="thread",
+        )
+        r_ad_wp = eng0.run_trajectories(
+            keys=keys[:4], signs=[1] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=world_slope, adaptive_substep=ad_cfg, seconds=0.125, tier="study",
+            kernel_mode="warp",
+        )
+        assert np.allclose(r_ad_th.final_view, r_ad_wp.final_view, rtol=1e-13, atol=1e-13)
+
+    # 2. Combined Stage 3 A+B+C+D (mask_avg, roll_ratio, evolving/rk3, complement/boltzmann)
+    ir_s3 = _make_hook_c_ir(_make_hook_b_ir(_make_hook_a_ir(base), viscoelastic=True))
+    assert ir_s3.stokes_pivot is not None and ir_s3.discrete_jumps is not None
+    ir_s3 = replace(
+        ir_s3,
+        stokes_pivot=replace(
+            ir_s3.stokes_pivot,
+            coupling_mode="mask_averaged",
+            body_roll_ratio=np.linspace(0.75, 1.0, 32, dtype=np.float64),
+        ),
+        discrete_jumps=replace(
+            ir_s3.discrete_jumps,
+            replaces_continuous_site_pairs=False,
+            remainder_mode="evolving",
+            chemistry_integrator="rk3_simpson",
+        ),
+    )._rehash()
+    ir_s3 = _make_hook_d_ir(
+        ir_s3, max_ring_sites=34, refresh_streams_per_shaft=4,
+        prng_base=ir_s3.discrete_jumps.n_jump_channels,
+    )
+    assert ir_s3.switch_rings is not None
+    # Scale ring slots cleanly into [0, max_ring_sites * unit_to_uM] for complement_empty/boltzmann
+    rf3 = ir_s3.signal_roles.ring_first
+    u3 = float(ir_s3.motor.unit_to_uM)
+    sig0_s3 = ir_s3.signal0.copy()
+    sp_s3 = list(ir_s3.species)
+    for sh_i in range(ir_s3.n_shafts):
+        for off_k, cnt_k in ((0, 10.0), (1, 18.0), (2, 6.0)):
+            idx_k = rf3 + 3 * sh_i + off_k
+            sig0_s3[idx_k] = cnt_k * u3
+            sp_s3[idx_k] = replace(sp_s3[idx_k], initial=cnt_k * u3)
+    ir_s3 = replace(
+        ir_s3,
+        species=tuple(sp_s3),
+        signal0=sig0_s3,
+        switch_rings=replace(
+            ir_s3.switch_rings,
+            ring_occupancy_mode="complement_empty",
+            refresh_transition_mode="boltzmann_ring_flip",
+            refresh_couple_direction_log=True,
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
+        ),
+    )._rehash()
+    assert ir_s3.verify().ok, ir_s3.verify().errors
+    with FusedCudaEngine(ir_s3, default_world=world_const, fmad=True, cache_dir=cache) as eng3:
+        assert eng3.warp_smem_bytes <= 12288
+        assert eng3.get_warp_occupancy(track_extents=True, fast_log=True) >= 8
+        r3_th = eng3.run_trajectories(
+            keys=keys[:4], signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.1, tier="study", record_direction_tape=True,
+            kernel_mode="thread",
+        )
+        r3_wp = eng3.run_trajectories(
+            keys=keys[:4], signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.1, tier="study", record_direction_tape=True,
+            kernel_mode="warp",
+        )
+        assert r3_th.final_jump_copies is not None and r3_wp.final_jump_copies is not None
+        assert np.array_equal(r3_th.final_jump_copies, r3_wp.final_jump_copies)
+        assert np.allclose(r3_th.final_view, r3_wp.final_view, rtol=1e-13, atol=1e-13)
+        # Bug #2 invariant: Boltzmann ring flips never corrupt SwimmerBody entries/returns/cw
+        don_ent = r3_wp.final_view[:, VIEW_ROW["entries"]]
+        don_ret = r3_wp.final_view[:, VIEW_ROW["returns"]]
+        don_cw = r3_wp.final_view[:, VIEW_ROW["cw"]]
+        assert np.all(don_ent >= don_ret)
+        assert np.all(don_cw == (don_ent - don_ret))
+        aud3 = ir_s3.audit_batch(
+            ir_s3.signal0, ir_s3.start_delta, r3_wp.final_view, r3_wp.final_delta,
+            r3_wp.final_x, r3_wp.final_extents, final_cycles=r3_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r3_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r3_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=r3_wp.final_switch_heat_pJ,
+            switch_dG_pJ=r3_wp.final_switch_dG_pJ,
+            final_jump_copies=r3_wp.final_jump_copies,
+        )
+        assert aud3.passed and aud3.max_world_pJ < 1e-14
+
+        # Decoupled native ring replay (thread vs warp parity + exact yoked body + ledger closure)
+        assert r3_th.direction_tape is not None
+        r3_dec_th = eng3.run_trajectories(
+            keys=keys[:4], signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+            world=world_const, seconds=0.1, tier="study",
+            direction_tape=r3_th.direction_tape, decoupled_native_ring=True, kernel_mode="thread",
+        )
+        r3_dec_wp = eng3.run_trajectories(
+            keys=keys[:4], signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+            world=world_const, seconds=0.1, tier="study",
+            direction_tape=r3_th.direction_tape, decoupled_native_ring=True, kernel_mode="warp",
+        )
+        assert np.all(r3_dec_th.err_codes == 0) and np.all(r3_dec_wp.err_codes == 0)
+        assert np.allclose(r3_dec_th.final_view, r3_dec_wp.final_view, rtol=1e-13, atol=1e-13)
+        assert np.array_equal(r3_dec_wp.final_view[:, VIEW_ROW["entries"]], don_ent)
+        assert np.array_equal(r3_dec_wp.final_view[:, VIEW_ROW["returns"]], don_ret)
+        assert np.array_equal(r3_dec_wp.final_view[:, VIEW_ROW["cw"]], don_cw)
+        aud3_dec = ir_s3.audit_batch(
+            ir_s3.signal0, ir_s3.start_delta, r3_dec_wp.final_view, r3_dec_wp.final_delta,
+            r3_dec_wp.final_x, r3_dec_wp.final_extents, final_cycles=r3_dec_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r3_dec_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r3_dec_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=r3_dec_wp.final_switch_heat_pJ,
+            switch_dG_pJ=r3_dec_wp.final_switch_dG_pJ,
+            final_jump_copies=r3_dec_wp.final_jump_copies,
+        )
+        assert aud3_dec.passed and aud3_dec.max_world_pJ < 1e-14

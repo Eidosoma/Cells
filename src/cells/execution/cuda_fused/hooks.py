@@ -1033,7 +1033,13 @@ def eval_coupled_activity_fallback(
             den = 1.0 + rho * sc * sb
             total += wb * (num / den)
             w_sum += wb
-        return total / w_sum
+        res_pair = total / w_sum
+        if not (math.isfinite(res_pair) and 0.0 <= res_pair <= 1.0):
+            raise ValueError(
+                f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): ANALYTIC_PAIR fallback "
+                f"output {res_pair!r} outside physical [0, 1]"
+            )
+        return res_pair
 
     # EXACT_CONTACT_PATCH: exact 3^K compositions x 2^K binary activity states
     k_sites = int(spec.patch_size)
@@ -1099,7 +1105,13 @@ def eval_coupled_activity_fallback(
         weighted_act_sum += comp_prob * (active_target_sum / z_part)
         denom_weight += comp_prob * float(n_target)
 
-    return weighted_act_sum / denom_weight
+    res_patch = weighted_act_sum / denom_weight
+    if not (math.isfinite(res_patch) and 0.0 <= res_patch <= 1.0):
+        raise ValueError(
+            f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): EXACT_CONTACT_PATCH fallback "
+            f"output {res_patch!r} outside physical [0, 1]"
+        )
+    return res_patch
 
 
 def eval_coupled_activity_lut(
@@ -1173,7 +1185,28 @@ def eval_coupled_activity_lut(
     u, v, w = loc
     out = np.empty(3, dtype=np.float64)
     for cls in range(3):
-        out[cls] = eval_poly3d_horner(spec.coeffs[ix, iy, iz, cls], spec.degree, u, v, w)
+        val = eval_poly3d_horner(spec.coeffs[ix, iy, iz, cls], spec.degree, u, v, w)
+        if not math.isfinite(val):
+            raise ValueError(
+                f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): non-finite LUT output "
+                f"{val!r} for class {cls}"
+            )
+        if val < 0.0 or val > 1.0:
+            if fb == int(CoupledActivityFallbackMode.FAIL_CLOSED):
+                raise ValueError(
+                    f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): LUT output {val!r} "
+                    f"for class {cls} lies outside physical activity range [0, 1]"
+                )
+            if fb == int(CoupledActivityFallbackMode.CLAMP_BOUNDARY):
+                val = min(1.0, max(0.0, val))
+            elif fb in (
+                int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+                int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+            ):
+                val = eval_coupled_activity_fallback(p_arr, cls, spec)
+            else:
+                raise ValueError(f"Unsupported coupled-activity fallback_mode: {fb!r}")
+        out[cls] = val
     return out
 
 
@@ -1182,11 +1215,18 @@ def eval_coupled_activity_lut(
 # ---------------------------------------------------------------------------
 
 
+class PivotCouplingMode(IntEnum):
+    """Transverse shaft-to-pivot coupling mode (matches ``PIVOT_COUPLING_MODE``)."""
+
+    DIRECT = 0
+    MASK_AVERAGED = 1
+
+
 @dataclass(frozen=True)
 class StokesPivotSpec:
     """5-shaft rigid/viscoelastic Stokes-pivot hydrodynamics and SO(3) kinematics."""
 
-    # Constant tables (total 10,592 B = 10.34 KiB for n_shafts = 5)
+    # Constant tables (10,592 B baseline; +256 B when body_roll_ratio is set)
     resistance_matrix: np.ndarray     # float64 [32, 5, 5] symmetric base Schur matrix
     body_velocity_map: np.ndarray     # float64 [32, 2, 5] row 0: axial speed, row 1: axial spin
     pivot_link: np.ndarray            # float64 [32, 5] shaft-to-pivot transverse coupling
@@ -1204,6 +1244,9 @@ class StokesPivotSpec:
     min_heat_tol: float = -1.0e-16
     # Kinematics integration convention
     use_exact_helical_integral: bool = False
+    # Coupling mode & optional per-mask axial body-roll scaling (default to D560 behavior)
+    coupling_mode: str = "direct"
+    body_roll_ratio: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         for fname in (
@@ -1219,6 +1262,22 @@ class StokesPivotSpec:
                 object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.float64))
             elif val.dtype == np.float64 and not val.flags["C_CONTIGUOUS"]:
                 object.__setattr__(self, fname, np.ascontiguousarray(val))
+        if self.body_roll_ratio is not None:
+            if not isinstance(self.body_roll_ratio, np.ndarray):
+                object.__setattr__(
+                    self,
+                    "body_roll_ratio",
+                    np.ascontiguousarray(self.body_roll_ratio, dtype=np.float64),
+                )
+            elif (
+                self.body_roll_ratio.dtype == np.float64
+                and not self.body_roll_ratio.flags["C_CONTIGUOUS"]
+            ):
+                object.__setattr__(
+                    self,
+                    "body_roll_ratio",
+                    np.ascontiguousarray(self.body_roll_ratio),
+                )
 
     @classmethod
     def create(
@@ -1238,8 +1297,15 @@ class StokesPivotSpec:
         force_torque_tol: float = 1.0e-11,
         min_heat_tol: float = -1.0e-16,
         use_exact_helical_integral: bool = False,
+        coupling_mode: str = "direct",
+        body_roll_ratio: np.ndarray | Sequence[float] | None = None,
     ) -> StokesPivotSpec:
         """Factory normalizing all tables to contiguous IEEE-754 float64."""
+        brr_arr = (
+            None
+            if body_roll_ratio is None
+            else np.ascontiguousarray(body_roll_ratio, dtype=np.float64)
+        )
         return cls(
             resistance_matrix=np.ascontiguousarray(resistance_matrix, dtype=np.float64),
             body_velocity_map=np.ascontiguousarray(body_velocity_map, dtype=np.float64),
@@ -1255,11 +1321,13 @@ class StokesPivotSpec:
             force_torque_tol=float(force_torque_tol),
             min_heat_tol=float(min_heat_tol),
             use_exact_helical_integral=bool(use_exact_helical_integral),
+            coupling_mode=coupling_mode,
+            body_roll_ratio=brr_arr,
         )
 
     def constant_bytes(self) -> int:
-        """Exact device ``__constant__`` byte footprint (10,592 B for 5 shafts)."""
-        return int(
+        """Exact device ``__constant__`` byte footprint (10,592 B; +256 B with body_roll_ratio)."""
+        total = int(
             self.resistance_matrix.nbytes
             + self.body_velocity_map.nbytes
             + self.pivot_link.nbytes
@@ -1267,12 +1335,41 @@ class StokesPivotSpec:
             + self.shaft_axes.nbytes
             + self.pivot_drag.nbytes
         )
+        if self.body_roll_ratio is not None:
+            total += int(self.body_roll_ratio.nbytes)
+        return total
 
     def verify(self, n_shafts: int = 5) -> tuple[str, ...]:
         """Statically validate Hook B shapes, symmetry, PSD/PD spectra, and tolerances."""
         errors: list[str] = []
         if not _is_strict_int(n_shafts) or int(n_shafts) != 5:
             errors.append(f"StokesPivotSpec requires n_shafts == 5, got {n_shafts!r}")
+
+        mode_ok = isinstance(self.coupling_mode, str) and self.coupling_mode in (
+            "direct",
+            "mask_averaged",
+        )
+        if not mode_ok:
+            errors.append(
+                "StokesPivotSpec.coupling_mode must be 'direct' or 'mask_averaged', "
+                f"got {self.coupling_mode!r}"
+            )
+
+        if self.body_roll_ratio is not None:
+            brr = self.body_roll_ratio
+            if not isinstance(brr, np.ndarray):
+                errors.append("StokesPivotSpec.body_roll_ratio must be a numpy.ndarray or None")
+            else:
+                if brr.dtype != np.float64:
+                    errors.append(
+                        f"StokesPivotSpec.body_roll_ratio must have dtype float64, got {brr.dtype}"
+                    )
+                if brr.shape != (32,):
+                    errors.append(
+                        f"StokesPivotSpec.body_roll_ratio shape {brr.shape} != expected (32,)"
+                    )
+                if brr.size > 0 and not np.all(np.isfinite(brr)):
+                    errors.append("StokesPivotSpec.body_roll_ratio contains non-finite values")
 
         expected_arrays = (
             ("resistance_matrix", (32, 5, 5)),
@@ -1324,7 +1421,12 @@ class StokesPivotSpec:
                 "viscoelastic_stiffness must be finite and >= 0.0, "
                 f"got {self.viscoelastic_stiffness!r}"
             )
-        if tau_ok and stiff_ok and float(self.viscoelastic_tau_s) > 0.0:
+        if (
+            tau_ok
+            and stiff_ok
+            and float(self.viscoelastic_tau_s) > 0.0
+            and self.coupling_mode != "mask_averaged"
+        ):
             if not (float(self.viscoelastic_stiffness) > 0.0):
                 errors.append("viscoelastic_tau_s > 0.0 requires viscoelastic_stiffness > 0.0")
 
@@ -1340,7 +1442,17 @@ class StokesPivotSpec:
                 )
 
         if arrays_ok["resistance_matrix"]:
-            require_strict_pd = stiff_ok and float(self.viscoelastic_stiffness) == 0.0
+            is_elastic_mask_avg = (
+                mode_ok
+                and self.coupling_mode == "mask_averaged"
+                and tau_ok
+                and float(self.viscoelastic_tau_s) > 0.0
+            )
+            require_strict_pd = (
+                stiff_ok
+                and float(self.viscoelastic_stiffness) == 0.0
+                and not is_elastic_mask_avg
+            )
             for mask in range(32):
                 rmat = self.resistance_matrix[mask]
                 sym_err = float(np.max(np.abs(rmat - rmat.T)))
@@ -1404,6 +1516,10 @@ class StokesPivotSpec:
             "force_torque_tol": float(self.force_torque_tol),
             "min_heat_tol": float(self.min_heat_tol),
             "use_exact_helical_integral": bool(self.use_exact_helical_integral),
+            "coupling_mode": str(self.coupling_mode),
+            "body_roll_ratio": (
+                None if self.body_roll_ratio is None else self.body_roll_ratio.tolist()
+            ),
         }
 
     @classmethod
@@ -1426,6 +1542,8 @@ class StokesPivotSpec:
             force_torque_tol=float(payload.get("force_torque_tol", 1.0e-11)),
             min_heat_tol=float(payload.get("min_heat_tol", -1.0e-16)),
             use_exact_helical_integral=bool(payload.get("use_exact_helical_integral", False)),
+            coupling_mode=payload.get("coupling_mode", "direct"),
+            body_roll_ratio=payload.get("body_roll_ratio"),
         )
 
 
@@ -1448,6 +1566,8 @@ class PivotPoint:
     shape_target: np.ndarray      # float64 [2] viscoelastic equilibrium target shear
     newton_iters: int             # number of damped Newton iterations executed
     max_residual: float           # max normalized per-shaft motor equation residual
+    shape_rate: np.ndarray        # float64 [2] viscoelastic shear rate d(shape)/dt (s^-1)
+    roll_rate: float              # effective axial body roll rate (spin * body_roll_ratio[mask])
     kb_pJ: float = _DEFAULT_KB_PJ
 
 
@@ -1466,17 +1586,36 @@ def _effective_hinge_stiffness(spec: StokesPivotSpec) -> float:
     return stiff * scale
 
 
+def _mask_averaged_stiffness(spec: StokesPivotSpec) -> float:
+    """Effective viscoelastic stiffness rate ``k`` (s^-1) in ``mask_averaged`` mode.
+
+    Returns ``0.0`` when ``viscoelastic_tau_s <= 0.0`` (rigid limit); otherwise
+    ``viscoelastic_stiffness`` if ``> 0.0``, else ``0.75 / viscoelastic_tau_s``.
+    """
+    tau = float(spec.viscoelastic_tau_s)
+    if tau <= 0.0:
+        return 0.0
+    stiff = float(spec.viscoelastic_stiffness)
+    if stiff > 0.0:
+        return stiff
+    return 0.75 / tau
+
+
 def _transverse_coupling_matrix(spec: StokesPivotSpec, mask: int) -> np.ndarray:
     """Compute the 5x2 shaft-to-transverse-pivot coupling matrix ``C``.
 
     ``C[i, a] = pivot_ratio[mask] * pivot_link[mask, i] * shaft_axes[i, a]`` for
-    ``i in 0..4`` and ``a in {0, 1}``.
+    ``i in 0..4`` and ``a in {0, 1}``. Under ``coupling_mode == 'mask_averaged'``,
+    inactive shafts (``((mask >> i) & 1) == 0``) have zero coupling row.
     """
     ratio = float(spec.pivot_ratio[mask])
     link = spec.pivot_link[mask]
     axes = spec.shaft_axes
-    c_mat = np.empty((5, 2), dtype=np.float64)
+    active_only = spec.coupling_mode == "mask_averaged"
+    c_mat = np.zeros((5, 2), dtype=np.float64)
     for i in range(5):
+        if active_only and not ((mask >> i) & 1):
+            continue
         gain = ratio * float(link[i])
         c_mat[i, 0] = gain * float(axes[i, 0])
         c_mat[i, 1] = gain * float(axes[i, 1])
@@ -1487,29 +1626,13 @@ def assemble_stokes_pivot_system(
     spec: StokesPivotSpec,
     mask: int,
     shape: np.ndarray | Sequence[float],
+    dt: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Assemble symmetric 5x5 resistance ``M`` and 5-vector ``bias_work`` (matches CUDA).
 
-    Exact physical model (all quantities inside the 5x5 solve are in ``kB*T`` and ``s``):
-      - Base axial/rotational Schur resistance ``R = resistance_matrix[mask]`` (5x5).
-      - Shaft-to-pivot transverse coupling ``C[i, a] = pivot_ratio[mask] *
-        pivot_link[mask, i] * shaft_axes[i, a]`` (5x2), giving transverse generalized
-        drive ``q = C^T j``.
-      - Body transverse Stokes rotation with fluid drag ``D_perp = pivot_drag[0] > 0``:
-        ``D_perp * rate_perp = q  =>  rate_perp = q / D_perp``.
-      - Series Kelvin-Voigt viscoelastic bundle shear hinge with effective stiffness
-        ``K_eff = viscoelastic_stiffness * pivot_drag[1]`` and dashpot
-        ``gamma_h = K_eff * viscoelastic_tau_s`` (rigid limit ``gamma_h -> inf`` when
-        ``viscoelastic_tau_s == 0`` or ``K_eff == 0``):
-        ``gamma_h * d(shape)/dt + K_eff * shape = q``
-        ``=> d(shape)/dt = (shape_target - shape) / tau``, ``shape_target = q / K_eff``.
-      - Combined shaft work vector ``w = M @ j + bias_work`` where:
-          ``inv_trans = (1.0 / D_perp) + (1.0 / gamma_h if elastic else 0.0)``
-          ``M = R + inv_trans * (C @ C^T)``  (symmetric PSD/SPD)
-          ``bias_work = -(1.0 / tau) * (C @ shape)`` if elastic else ``zeros(5)``
-      - Guarantees exact instantaneous mechanical power identity:
-          ``j^T w = (j^T R j + D_perp ||rate_perp||^2) + gamma_h ||dshape/dt||^2
-                    + d/dt(0.5 * K_eff ||shape||^2)``.
+    Supports both ``coupling_mode == 'direct'`` (D560 default, 0-ULP preserved) and
+    ``coupling_mode == 'mask_averaged'`` (active-only mask-averaged shared-pivot
+    Schur matrix with optional trapezoidal viscoelastic shear coupling over ``dt``).
     """
     if not _is_strict_int(mask) or not (0 <= int(mask) < 32):
         raise ValueError(f"mask must be an integer in [0, 31], got {mask!r}")
@@ -1517,8 +1640,47 @@ def assemble_stokes_pivot_system(
     s_arr = np.asarray(shape, dtype=np.float64)
     if s_arr.shape != (2,) or not np.all(np.isfinite(s_arr)):
         raise ValueError(f"shape must be a finite 2-vector, got {shape!r}")
+    dt_f = float(dt)
+    if not (math.isfinite(dt_f) and dt_f >= 0.0):
+        raise ValueError(f"dt must be finite and non-negative, got {dt!r}")
+    if spec.coupling_mode not in ("direct", "mask_averaged"):
+        raise ValueError(
+            f"Unsupported coupling_mode {spec.coupling_mode!r}; "
+            "expected 'direct' or 'mask_averaged'"
+        )
 
     c_mat = _transverse_coupling_matrix(spec, m_idx)
+    r_base = spec.resistance_matrix[m_idx]
+
+    if spec.coupling_mode == "mask_averaged":
+        s_perp = float(spec.pivot_drag[0])
+        n_act = bin(m_idx).count("1")
+        w = 1.0 / float(max(1, n_act))
+        z = 1.0 + w * float(n_act)
+        tau = float(spec.viscoelastic_tau_s)
+        k_ma = _mask_averaged_stiffness(spec)
+        bias_work = np.zeros(5, dtype=np.float64)
+        if tau > 0.0:
+            d_v = 1.0 / (4.0 * z - 1.0 + 2.0 * z * k_ma * dt_f)
+            o0 = -2.0 * k_ma * d_v * float(s_arr[0])
+            o1 = -2.0 * k_ma * d_v * float(s_arr[1])
+            for i in range(5):
+                bias_work[i] = -s_perp * w * (c_mat[i, 0] * o0 + c_mat[i, 1] * o1)
+        else:
+            d_v = 0.0
+        alpha = (1.0 + d_v) / z
+        m_mat = np.empty((5, 5), dtype=np.float64)
+        for i in range(5):
+            ci0, ci1 = c_mat[i, 0], c_mat[i, 1]
+            for k in range(5):
+                cc = ci0 * c_mat[k, 0] + ci1 * c_mat[k, 1]
+                delta_ik = 1.0 if i == k else 0.0
+                m_mat[i, k] = (
+                    0.5 * (float(r_base[i, k]) + float(r_base[k, i]))
+                    + s_perp * w * (delta_ik - alpha * w) * cc
+                )
+        return m_mat, bias_work
+
     d_perp = float(spec.pivot_drag[0])
     k_eff = _effective_hinge_stiffness(spec)
     tau = float(spec.viscoelastic_tau_s)
@@ -1533,7 +1695,6 @@ def assemble_stokes_pivot_system(
         for i in range(5):
             bias_work[i] = -inv_tau * (c_mat[i, 0] * s0 + c_mat[i, 1] * s1)
 
-    r_base = spec.resistance_matrix[m_idx]
     m_mat = np.empty((5, 5), dtype=np.float64)
     for i in range(5):
         ci0, ci1 = c_mat[i, 0], c_mat[i, 1]
@@ -1611,6 +1772,8 @@ def solve_stokes_pivot(
     pause_factor: float = 1.0e3,
     angle: float = 2.0 * math.pi / 26.0,
     ions: float = _DEFAULT_IONS_PER_MM,
+    dt: float = 0.0,
+    j_warm: np.ndarray | Sequence[float] | None = None,
 ) -> PivotPoint:
     """Solve the 5-shaft Stokes-pivot hydrodynamics via Cholesky-damped interior Newton.
 
@@ -1620,13 +1783,16 @@ def solve_stokes_pivot(
     closure, and per-shaft entropy/heat production checks (raising ``ValueError``
     corresponding to device ``ERR_PIVOT_SOLVE_FAILED = 25``).
 
-    The ``fluid`` parameter is accepted for API symmetry with the baseline motor
-    interface; viscous dissipation is computed directly from the Schur resistance
-    ``resistance_matrix[mask]`` and ``pivot_drag[0]`` so mechanical power closure
-    ``delivered_work_pJ_s == fluid_viscous_pJ_s + hinge_heat_pJ_s + d(storage_pJ)/dt``
-    holds to machine precision.
+    Supports both ``coupling_mode == 'direct'`` and ``coupling_mode == 'mask_averaged'``,
+    optional ``body_roll_ratio[32]`` scaling, step size ``dt >= 0``, and optional
+    interior warm-start vector ``j_warm``.
     """
     _ = fluid  # Retained in signature for caller symmetry; Schur R + pivot_drag govern dissipation.
+    if spec.coupling_mode not in ("direct", "mask_averaged"):
+        raise ValueError(
+            f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+            f"invalid coupling_mode {spec.coupling_mode!r}"
+        )
     act_arr = np.asarray(active)
     if act_arr.shape != (5,):
         raise ValueError(
@@ -1660,6 +1826,8 @@ def solve_stokes_pivot(
     ang_f = float(angle)
     ions_f = float(ions)
     kb_f = float(kb_pJ)
+    dt_f = float(dt)
+    d_perp = float(spec.pivot_drag[0])
     if not (
         math.isfinite(drv_f)
         and math.isfinite(h_f)
@@ -1675,6 +1843,10 @@ def solve_stokes_pivot(
         and ions_f > 0.0
         and math.isfinite(kb_f)
         and kb_f > 0.0
+        and math.isfinite(dt_f)
+        and dt_f >= 0.0
+        and math.isfinite(d_perp)
+        and d_perp > 0.0
     ):
         raise ValueError(
             f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): non-finite or invalid motor scalar"
@@ -1695,7 +1867,7 @@ def solve_stokes_pivot(
                 f"shape (5,) or (6, 5), got {g_arr.shape}"
             )
 
-    m_mat, bias_work = assemble_stokes_pivot_system(spec, mask, s_arr)
+    m_mat, bias_work = assemble_stokes_pivot_system(spec, mask, s_arr, dt=dt_f)
 
     # Exact serial-motor domain bounds matching common.cuh::eval_shafts_warm_impl
     u = math.exp((drv_f - inter_f) * 0.5)
@@ -1712,6 +1884,19 @@ def solve_stokes_pivot(
 
     j_init = 0.0 if (lo < 0.0 < hi) else 0.5 * (lo + hi)
     j = np.full(5, j_init, dtype=np.float64)
+    if j_warm is not None:
+        jw_arr = np.asarray(j_warm, dtype=np.float64)
+        if jw_arr.shape != (5,):
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+                f"j_warm must have shape (5,), got {jw_arr.shape}"
+            )
+        if all(
+            math.isfinite(float(jw_arr[i])) and lo < float(jw_arr[i]) < hi
+            for i in range(5)
+        ):
+            j = jw_arr.copy()
+
     inv_095 = 1.0 / 0.95
     max_iters = int(spec.max_newton_iters)
     newton_tol = float(spec.newton_tol)
@@ -1833,37 +2018,134 @@ def solve_stokes_pivot(
     spin = float(bmap[1] @ rel_omega)
     abs_omega = spin + rel_omega
 
-    c_mat = _transverse_coupling_matrix(spec, mask)
-    q_perp = c_mat.T @ j
-    d_perp = float(spec.pivot_drag[0])
-    rate_perp = q_perp / d_perp
+    if spec.body_roll_ratio is not None:
+        roll_ratio = float(spec.body_roll_ratio[mask])
+        if not math.isfinite(roll_ratio):
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+                f"non-finite body_roll_ratio[{mask}]={roll_ratio!r}"
+            )
+        roll_rate = spin * roll_ratio
+    else:
+        roll_rate = spin
 
+    c_mat = _transverse_coupling_matrix(spec, mask)
     r_base = spec.resistance_matrix[mask]
     axial_visc_kt = float(j @ (r_base @ j))
-    trans_visc_kt = d_perp * float(rate_perp @ rate_perp)
-    fluid_visc_kt = axial_visc_kt + trans_visc_kt
-
-    k_eff = _effective_hinge_stiffness(spec)
     tau = float(spec.viscoelastic_tau_s)
-    if k_eff > 0.0 and tau > 0.0:
-        gamma_h = k_eff * tau
-        shape_target = q_perp / k_eff
-        dshape_dt = (shape_target - s_arr) / tau
-        hinge_heat_kt = gamma_h * float(dshape_dt @ dshape_dt)
-        storage_kt = 0.5 * k_eff * float(s_arr @ s_arr)
-        dstorage_dt_kt = k_eff * float(s_arr @ dshape_dt)
-        hinge_torque_res = float(
-            np.max(np.abs(q_perp - (k_eff * s_arr + gamma_h * dshape_dt)))
+
+    if spec.coupling_mode == "mask_averaged":
+        s_perp = d_perp
+        n_act = bin(mask).count("1")
+        w_act = 1.0 / float(max(1, n_act))
+        z = 1.0 + w_act * float(n_act)
+        k_ma = _mask_averaged_stiffness(spec)
+        if tau > 0.0:
+            d_v = 1.0 / (4.0 * z - 1.0 + 2.0 * z * k_ma * dt_f)
+            o_vec = np.array(
+                [-2.0 * k_ma * d_v * float(s_arr[0]), -2.0 * k_ma * d_v * float(s_arr[1])],
+                dtype=np.float64,
+            )
+        else:
+            d_v = 0.0
+            o_vec = np.zeros(2, dtype=np.float64)
+        alpha = (1.0 + d_v) / z
+
+        b_agg = np.zeros(2, dtype=np.float64)
+        for i in range(5):
+            b_agg[0] += w_act * float(j[i]) * float(c_mat[i, 0])
+            b_agg[1] += w_act * float(j[i]) * float(c_mat[i, 1])
+
+        rate_perp = alpha * b_agg + o_vec
+        if tau > 0.0:
+            shape_rate = 2.0 * d_v * b_agg + 2.0 * z * o_vec
+        else:
+            shape_rate = np.zeros(2, dtype=np.float64)
+        b_vec = rate_perp - shape_rate
+
+        node_visc = 0.5 * (
+            float(rate_perp @ rate_perp)
+            + float(b_vec @ b_vec)
+            + float(shape_rate @ shape_rate)
+        )
+        shaft_visc = 0.0
+        for i in range(5):
+            if (mask >> i) & 1:
+                dx0 = float(j[i]) * float(c_mat[i, 0]) - float(rate_perp[0])
+                dx1 = float(j[i]) * float(c_mat[i, 1]) - float(rate_perp[1])
+                shaft_visc += w_act * (dx0 * dx0 + dx1 * dx1)
+        fluid_visc_kt = axial_visc_kt + s_perp * (node_visc + shaft_visc)
+        hinge_heat_kt = 0.0
+
+        if tau > 0.0:
+            k_eff_ma = s_perp * k_ma
+            shape_target = b_agg / (2.0 * z * k_ma)
+            storage_kt = 0.5 * k_eff_ma * float(s_arr @ s_arr)
+            s_mid = s_arr + 0.5 * dt_f * shape_rate
+            dstorage_dt_kt = k_eff_ma * float(s_mid @ shape_rate)
+            shear_scale = max(
+                1.0,
+                abs(float(shape_rate[0])),
+                abs(float(shape_rate[1])),
+                k_ma * abs(float(s_arr[0])),
+                k_ma * abs(float(s_arr[1])),
+            )
+            hinge_torque_res = (
+                float(
+                    np.max(
+                        np.abs(
+                            (1.0 + 0.5 * k_ma * dt_f) * shape_rate
+                            - 0.5 * rate_perp
+                            + k_ma * s_arr
+                        )
+                    )
+                )
+                / shear_scale
+            )
+        else:
+            shape_target = np.zeros(2, dtype=np.float64)
+            storage_kt = 0.0
+            dstorage_dt_kt = 0.0
+            hinge_torque_res = 0.0
+
+        hub_scale = max(
+            1.0,
+            abs(float(b_agg[0])),
+            abs(float(b_agg[1])),
+            abs(float(rate_perp[0])),
+            abs(float(rate_perp[1])),
+        )
+        body_torque_res = (
+            float(np.max(np.abs(z * rate_perp - 0.5 * shape_rate - b_agg))) / hub_scale
         )
     else:
-        shape_target = np.zeros(2, dtype=np.float64)
-        hinge_heat_kt = 0.0
-        storage_kt = 0.0
-        dstorage_dt_kt = 0.0
-        hinge_torque_res = 0.0
+        q_perp = c_mat.T @ j
+        rate_perp = q_perp / d_perp
+        trans_visc_kt = d_perp * float(rate_perp @ rate_perp)
+        fluid_visc_kt = axial_visc_kt + trans_visc_kt
+
+        k_eff = _effective_hinge_stiffness(spec)
+        if k_eff > 0.0 and tau > 0.0:
+            gamma_h = k_eff * tau
+            shape_target = q_perp / k_eff
+            shape_rate = (shape_target - s_arr) / tau
+            hinge_heat_kt = gamma_h * float(shape_rate @ shape_rate)
+            storage_kt = 0.5 * k_eff * float(s_arr @ s_arr)
+            dstorage_dt_kt = k_eff * float(s_arr @ shape_rate)
+            hinge_torque_res = float(
+                np.max(np.abs(q_perp - (k_eff * s_arr + gamma_h * shape_rate)))
+            )
+        else:
+            shape_target = np.zeros(2, dtype=np.float64)
+            shape_rate = np.zeros(2, dtype=np.float64)
+            hinge_heat_kt = 0.0
+            storage_kt = 0.0
+            dstorage_dt_kt = 0.0
+            hinge_torque_res = 0.0
+
+        body_torque_res = float(np.max(np.abs(q_perp - d_perp * rate_perp)))
 
     # Force/torque balance and mechanical power closure verification
-    body_torque_res = float(np.max(np.abs(q_perp - d_perp * rate_perp)))
     power_res_kt = abs(delivered_kt - (fluid_visc_kt + hinge_heat_kt + dstorage_dt_kt))
     power_scale = max(1.0, abs(delivered_kt))
     ft_tol = float(spec.force_torque_tol)
@@ -1897,6 +2179,8 @@ def solve_stokes_pivot(
         shape_target=np.ascontiguousarray(shape_target, dtype=np.float64),
         newton_iters=iters_done,
         max_residual=max_eq_res,
+        shape_rate=np.ascontiguousarray(shape_rate, dtype=np.float64),
+        roll_rate=roll_rate,
         kb_pJ=kb_f,
     )
 
@@ -2004,7 +2288,7 @@ def stokes_pivot_travel(
 
     e0, e1, e2 = _orthonormalize_frame(h_arr, t_arr)
     omega = (
-        float(point.spin) * e0
+        float(point.roll_rate) * e0
         + float(point.rate_perp[0]) * e1
         + float(point.rate_perp[1]) * e2
     )
@@ -2025,20 +2309,36 @@ def stokes_pivot_travel(
     h_new, t_new, _ = _orthonormalize_frame(h_rot, t_rot)
 
     kb_f = float(point.kb_pJ if kb_pJ is None else kb_pJ)
-    k_eff = _effective_hinge_stiffness(spec)
     tau = float(spec.viscoelastic_tau_s)
-    if k_eff > 0.0 and tau > 0.0 and dt_f > 0.0:
-        diff = point.shape_target - s_arr
-        phi_exp = -math.expm1(-dt_f / tau)
-        dshape = phi_exp * diff
-        shape_new = s_arr + dshape
-        delta_storage_pJ = 0.5 * k_eff * float(np.dot(2.0 * s_arr + dshape, dshape)) * kb_f
-        phi2_exp = -math.expm1(-2.0 * dt_f / tau)
-        hinge_heat_pJ = 0.5 * k_eff * float(np.dot(diff, diff)) * phi2_exp * kb_f
+    if spec.coupling_mode == "mask_averaged":
+        k_ma = _mask_averaged_stiffness(spec)
+        s_perp = float(spec.pivot_drag[0])
+        if tau > 0.0 and k_ma > 0.0 and s_perp > 0.0 and dt_f > 0.0:
+            k_eff_ma = s_perp * k_ma
+            dshape = dt_f * np.asarray(point.shape_rate, dtype=np.float64)
+            shape_new = s_arr + dshape
+            delta_storage_pJ = (
+                0.5 * k_eff_ma * float(np.dot(2.0 * s_arr + dshape, dshape)) * kb_f
+            )
+            hinge_heat_pJ = 0.0
+        else:
+            shape_new = s_arr.copy()
+            delta_storage_pJ = 0.0
+            hinge_heat_pJ = 0.0
     else:
-        shape_new = s_arr.copy()
-        delta_storage_pJ = 0.0
-        hinge_heat_pJ = 0.0
+        k_eff = _effective_hinge_stiffness(spec)
+        if k_eff > 0.0 and tau > 0.0 and dt_f > 0.0:
+            diff = point.shape_target - s_arr
+            phi_exp = -math.expm1(-dt_f / tau)
+            dshape = phi_exp * diff
+            shape_new = s_arr + dshape
+            delta_storage_pJ = 0.5 * k_eff * float(np.dot(2.0 * s_arr + dshape, dshape)) * kb_f
+            phi2_exp = -math.expm1(-2.0 * dt_f / tau)
+            hinge_heat_pJ = 0.5 * k_eff * float(np.dot(diff, diff)) * phi2_exp * kb_f
+        else:
+            shape_new = s_arr.copy()
+            delta_storage_pJ = 0.0
+            hinge_heat_pJ = 0.0
 
     return (
         np.ascontiguousarray(x_new, dtype=np.float64),
@@ -2048,6 +2348,100 @@ def stokes_pivot_travel(
         float(delta_storage_pJ),
         float(hinge_heat_pJ),
     )
+
+
+def stokes_pivot_predict_midpoint_shape(
+    shape: np.ndarray | Sequence[float],
+    start_point: PivotPoint,
+    dt: float,
+    spec: StokesPivotSpec,
+) -> tuple[np.ndarray, float]:
+    """Predict midpoint viscoelastic bundle shape ``(shape_mid, mid_dt_pivot)`` at ``t + dt/2``.
+
+    Matches ``kernels/hydro_5x5.cuh::stokes_pivot_predict_midpoint_shape``:
+      - Rigid mode (``viscoelastic_tau_s <= 0``): returns ``(shape, 0.0)`` (0-ULP pass-through).
+      - Direct viscoelastic mode: explicit 2nd-order midpoint predictor
+        ``shape_mid = shape + 0.5 * dt * start_point.shape_rate``, ``mid_dt_pivot = 0.0``.
+      - Mask-averaged viscoelastic mode: ``shape_mid = shape``, ``mid_dt_pivot = dt`` (the
+        ``dt``-implicit Schur solve evaluates the exact Crank-Nicolson midpoint).
+    """
+    s_arr = np.ascontiguousarray(shape, dtype=np.float64)
+    if s_arr.shape != (2,) or not np.all(np.isfinite(s_arr)):
+        raise ValueError(f"shape must be finite length-2 vector, got {shape!r}")
+    dt_f = float(dt)
+    if not (math.isfinite(dt_f) and dt_f >= 0.0):
+        raise ValueError(f"dt must be finite and non-negative, got {dt!r}")
+    tau = float(spec.viscoelastic_tau_s)
+    if tau > 0.0 and dt_f > 0.0:
+        if spec.coupling_mode == "mask_averaged":
+            return s_arr.copy(), dt_f
+        return (
+            np.ascontiguousarray(
+                s_arr + 0.5 * dt_f * np.asarray(start_point.shape_rate, dtype=np.float64),
+                dtype=np.float64,
+            ),
+            0.0,
+        )
+    return s_arr.copy(), 0.0
+
+
+def stokes_pivot_midpoint_step(
+    x: np.ndarray | Sequence[float],
+    h: np.ndarray | Sequence[float],
+    tangent: np.ndarray | Sequence[float],
+    shape: np.ndarray | Sequence[float],
+    active: Sequence[int] | np.ndarray,
+    *,
+    drv_start: float,
+    h_free_start_mM: float,
+    drv_mid: float,
+    h_free_mid_mM: float,
+    dt: float,
+    spec: StokesPivotSpec,
+    attempt_s: float,
+    intermediate: float,
+    pause_factor: float,
+    angle: float,
+    ions: float,
+    kb_pJ: float = _DEFAULT_KB_PJ,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float, PivotPoint]:
+    """Execute one full 2nd-order midpoint Hook B hydrodynamic + viscoelastic step."""
+    cw_count = int(sum(1 for a in active if int(a) != 0))
+    pt_start = solve_stokes_pivot(
+        spec,
+        active,
+        cw_count,
+        drv=drv_start,
+        h_free_mM=h_free_start_mM,
+        shape=shape,
+        attempt_s=attempt_s,
+        intermediate=intermediate,
+        pause_factor=pause_factor,
+        angle=angle,
+        ions=ions,
+        kb_pJ=kb_pJ,
+        dt=0.0,
+    )
+    shape_mid, mid_dt_pivot = stokes_pivot_predict_midpoint_shape(shape, pt_start, dt, spec)
+    pt_mid = solve_stokes_pivot(
+        spec,
+        active,
+        cw_count,
+        drv=drv_mid,
+        h_free_mM=h_free_mid_mM,
+        shape=shape_mid,
+        attempt_s=attempt_s,
+        intermediate=intermediate,
+        pause_factor=pause_factor,
+        angle=angle,
+        ions=ions,
+        kb_pJ=kb_pJ,
+        dt=mid_dt_pivot,
+    )
+    x1, h1, t1, s1, d_st, h_heat = stokes_pivot_travel(
+        x, h, tangent, shape, pt_mid, dt, spec, kb_pJ=kb_pJ
+    )
+    return x1, h1, t1, s1, d_st, h_heat, pt_mid
 
 
 def stokes_pivot_kick(
@@ -2238,6 +2632,24 @@ def secant_reservoir(z: float, delta: float) -> float:
     return math.exp(mean_log_scalar(z, delta))
 
 
+class JumpRemainderMode(IntEnum):
+    """Hybrid continuous/discrete site remainder semantics (matches ``JUMP_REMAINDER_MODE``)."""
+
+    FROZEN = 0
+    EVOLVING = 1
+
+
+class ChemistryIntegratorMode(IntEnum):
+    """Hybrid chemistry ODE integrator mode (matches ``JUMP_CHEMISTRY_INTEGRATOR``)."""
+
+    MIDPOINT = 0
+    RK3_SIMPSON = 1
+
+
+_VALID_JUMP_REMAINDER_MODES = ("frozen", "evolving")
+_VALID_CHEMISTRY_INTEGRATORS = ("midpoint", "rk3_simpson")
+
+
 @dataclass(frozen=True)
 class DiscreteJumpSpec:
     """Hybrid continuous-ODE + discrete integer-molecule Poisson jump specification."""
@@ -2269,8 +2681,15 @@ class DiscreteJumpSpec:
     midpoint_tol_s: float = 1.0e-14
     hazard_overshoot_tol: float = 1.0e-12
     replaces_continuous_site_pairs: bool = True
+    remainder_mode: str = "frozen"
+    chemistry_integrator: str = "midpoint"
+    omitted_site_pair_rxn_ids: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
+        if isinstance(self.omitted_site_pair_rxn_ids, list):
+            object.__setattr__(
+                self, "omitted_site_pair_rxn_ids", tuple(self.omitted_site_pair_rxn_ids)
+            )
         i32_fields = (
             "species_indices",
             "initial_copies",
@@ -2330,9 +2749,37 @@ class DiscreteJumpSpec:
         max_midpoint_iters: int = 8,
         midpoint_tol_s: float = 1.0e-14,
         hazard_overshoot_tol: float = 1.0e-12,
-        replaces_continuous_site_pairs: bool = True,
+        replaces_continuous_site_pairs: bool | None = None,
+        remainder_mode: str | JumpRemainderMode = "frozen",
+        chemistry_integrator: str | ChemistryIntegratorMode = "midpoint",
+        omitted_site_pair_rxn_ids: Sequence[int] = (),
     ) -> DiscreteJumpSpec:
         """Factory normalizing all arrays to contiguous canonical dtypes."""
+        if isinstance(remainder_mode, JumpRemainderMode):
+            rem_mode_val: Any = (
+                "evolving" if remainder_mode == JumpRemainderMode.EVOLVING else "frozen"
+            )
+        else:
+            rem_mode_val = remainder_mode
+        if isinstance(chemistry_integrator, ChemistryIntegratorMode):
+            chem_int_val: Any = (
+                "rk3_simpson"
+                if chemistry_integrator == ChemistryIntegratorMode.RK3_SIMPSON
+                else "midpoint"
+            )
+        else:
+            chem_int_val = chemistry_integrator
+        if replaces_continuous_site_pairs is None:
+            replaces_flag = rem_mode_val != "evolving"
+        else:
+            replaces_flag = bool(replaces_continuous_site_pairs)
+        omitted_norm: list[int] = []
+        for idx_o, oid in enumerate(omitted_site_pair_rxn_ids):
+            if not _is_strict_int(oid):
+                raise ValueError(
+                    f"omitted_site_pair_rxn_ids[{idx_o}] must be a non-bool integer, got {oid!r}"
+                )
+            omitted_norm.append(int(oid))
         return cls(
             molecule_quantum_uM=float(molecule_quantum_uM),
             species_indices=np.ascontiguousarray(species_indices, dtype=np.int32),
@@ -2356,7 +2803,10 @@ class DiscreteJumpSpec:
             max_midpoint_iters=int(max_midpoint_iters),
             midpoint_tol_s=float(midpoint_tol_s),
             hazard_overshoot_tol=float(hazard_overshoot_tol),
-            replaces_continuous_site_pairs=bool(replaces_continuous_site_pairs),
+            replaces_continuous_site_pairs=replaces_flag,
+            remainder_mode=rem_mode_val,
+            chemistry_integrator=chem_int_val,
+            omitted_site_pair_rxn_ids=tuple(sorted(set(omitted_norm))),
         )
 
     @property
@@ -2367,24 +2817,48 @@ class DiscreteJumpSpec:
     def n_jump_channels(self) -> int:
         return int(self.src_species.shape[0]) if self.src_species.ndim == 1 else 0
 
-    def constant_bytes(self) -> int:
-        """Compact device ``__constant__`` byte footprint for Hook C tables.
+    @property
+    def remainder_mode_enum(self) -> JumpRemainderMode:
+        return (
+            JumpRemainderMode.EVOLVING
+            if self.remainder_mode == "evolving"
+            else JumpRemainderMode.FROZEN
+        )
 
-        Uses ``int16_t`` for index tables (6 per channel + 1 per species), ``int8_t``
-        for class/dir/rev/sign/group_cls tags, ``int32_t`` for ``initial_copies``,
-        and ``double`` for ``rate_const`` and ``group_shift_delta``.
+    @property
+    def chemistry_integrator_enum(self) -> ChemistryIntegratorMode:
+        return (
+            ChemistryIntegratorMode.RK3_SIMPSON
+            if self.chemistry_integrator == "rk3_simpson"
+            else ChemistryIntegratorMode.MIDPOINT
+        )
+
+    def rodata_bytes(self) -> int:
+        """Read-only ``__device__ const`` (``.rodata`` / L2 ``__ldg``) bytes for per-channel tables.
+
+        Covers 6 ``int16_t`` index arrays (12 B/ch), 4 ``int8_t`` tag arrays (4 B/ch),
+        and ``double rate_const`` (8 B/ch) = 24 B/channel.
+        """
+        return 24 * self.n_jump_channels
+
+    def constant_bytes(self, *, n_internal: int = 0) -> int:
+        """Compact device ``__constant__`` byte footprint for Hook C species/group tables.
+
+        Per-channel arrays live in ``__device__ const`` (see ``rodata_bytes()``) so
+        ``__constant__`` only carries ``c_jump_sp_idx`` (``int16_t``),
+        ``c_jump_init_copies`` (``int32_t``), ``c_jump_grp_cls`` (``int8_t``),
+        ``c_jump_grp_shift`` (``double``), and optionally ``c_sp_to_jump_slot[n_internal]``
+        (``int16_t``).
         """
         n_sp = self.n_jump_species
-        n_ch = self.n_jump_channels
         n_grp = max(0, int(self.n_activity_groups)) if _is_strict_int(self.n_activity_groups) else 0
         n_cls = int(self.group_shift_delta.shape[1]) if self.group_shift_delta.ndim == 2 else 0
         # Species: int16 sp_idx (2 B) + int32 initial_copies (4 B)
         sp_bytes = 6 * n_sp
-        # Channels: 6 x int16 (12 B) + 4 x int8 (4 B) + 1 x double (8 B) = 24 B/ch
-        ch_bytes = 24 * n_ch
         # Groups: int8 group_team_class (1 B) + n_classes x double (8 * n_cls B)
         grp_bytes = n_grp * (1 + 8 * n_cls)
-        return sp_bytes + ch_bytes + grp_bytes
+        slot_bytes = 2 * max(0, int(n_internal)) if _is_strict_int(n_internal) else 0
+        return sp_bytes + grp_bytes + slot_bytes
 
     def verify(
         self,
@@ -2395,6 +2869,8 @@ class DiscreteJumpSpec:
         reactions: Sequence[Any],
         signal0: np.ndarray,
         capacitor_ions: float,
+        *,
+        signal_mu: np.ndarray | None = None,
     ) -> tuple[str, ...]:
         """Statically validate Hook C quantum, positive remainders, stoichiometry, and bounds."""
         errors: list[str] = []
@@ -2551,6 +3027,16 @@ class DiscreteJumpSpec:
             rxn_len = len(reactions)
             if rxn_len != n_reactions:
                 errors.append(f"reactions length {rxn_len} != n_reactions ({n_reactions})")
+            sig_mu_arr: np.ndarray | None = None
+            if signal_mu is not None:
+                sm = np.asarray(signal_mu, dtype=np.float64)
+                if sm.shape == (n_species_total,) and bool(np.all(np.isfinite(sm))):
+                    sig_mu_arr = sm
+                else:
+                    errors.append(
+                        f"signal_mu must be finite with shape ({n_species_total},), got {sm.shape}"
+                    )
+            by_parent: dict[int, list[int]] = {}
             for e in range(n_ch):
                 src = int(self.src_species[e])
                 dst = int(self.dst_species[e])
@@ -2605,6 +3091,7 @@ class DiscreteJumpSpec:
                 if psgn not in (-1, 1):
                     errors.append(f"Channel {e}: parent_rxn_sign={psgn} must be -1 or +1")
                 elif pr_valid and src_valid and dst_valid and cin_valid and cout_valid:
+                    by_parent.setdefault(prid, []).append(e)
                     rxn = reactions[prid]
                     src_g = int(self.species_indices[src])
                     dst_g = int(self.species_indices[dst])
@@ -2622,6 +3109,30 @@ class DiscreteJumpSpec:
                             f"does not match parent reaction {prid} (sign={psgn:+d}) "
                             f"{tuple(exp_lhs)} -> {tuple(exp_rhs)}"
                         )
+                    if is_rev in (0, 1):
+                        exp_rev = 0 if psgn == 1 else 1
+                        if is_rev != exp_rev:
+                            errors.append(
+                                f"Channel {e}: is_reverse={is_rev} disagrees with "
+                                f"parent_rxn_sign={psgn:+d} (expected {exp_rev})"
+                            )
+                    if q_ok and math.isfinite(rc) and rc >= 0.0:
+                        mod_obj = getattr(rxn, "modifier", None)
+                        acc_val = float(getattr(mod_obj, "site_access", 1.0))
+                        parent_k = float(rxn.k_fwd) if psgn == 1 else float(rxn.k_rev)
+                        if (
+                            math.isfinite(acc_val)
+                            and acc_val >= 0.0
+                            and math.isfinite(parent_k)
+                            and parent_k >= 0.0
+                        ):
+                            exp_rc = acc_val * parent_k / float(self.molecule_quantum_uM)
+                            if not math.isclose(rc, exp_rc, rel_tol=1.0e-10, abs_tol=1.0e-12):
+                                errors.append(
+                                    f"Channel {e}: rate_const={rc:.16g} disagrees with parent "
+                                    f"reaction {prid} (sign={psgn:+d}) expected "
+                                    f"site_access*k/quantum={exp_rc:.16g}"
+                                )
 
                 if not (0 <= tcls < n_classes):
                     errors.append(f"Channel {e}: team_class={tcls} out of [0, {n_classes})")
@@ -2641,6 +3152,90 @@ class DiscreteJumpSpec:
                             f"Channel {e}: channel_group[{cgrp}] team_class="
                             f"{int(self.group_team_class[cgrp])} != channel team_class={tcls}"
                         )
+
+            # Cross-check reversible jump pairs and thermodynamic detailed-balance ratios
+            for prid, ch_list in sorted(by_parent.items()):
+                rxn = reactions[prid]
+                kf = float(rxn.k_fwd)
+                kr = float(rxn.k_rev)
+                fwd_chs = [e for e in ch_list if int(self.parent_rxn_sign[e]) == 1]
+                rev_chs = [e for e in ch_list if int(self.parent_rxn_sign[e]) == -1]
+                if kf > 0.0 and kr > 0.0:
+                    if len(fwd_chs) == 0 or len(rev_chs) == 0:
+                        errors.append(
+                            f"Parent reaction {prid} is reversible (k_fwd={kf:g}, k_rev={kr:g}) "
+                            f"but discrete_jumps has {len(fwd_chs)} forward and {len(rev_chs)} "
+                            "reverse channels"
+                        )
+                        continue
+                    if len(fwd_chs) != len(rev_chs):
+                        errors.append(
+                            f"Parent reaction {prid} has unbalanced forward/reverse jump "
+                            f"channel counts ({len(fwd_chs)} vs {len(rev_chs)})"
+                        )
+                    used_rev: set[int] = set()
+                    parent_log_ratio = math.log(kf / kr)
+                    for ef in fwd_chs:
+                        sf = int(self.src_species[ef])
+                        df = int(self.dst_species[ef])
+                        cif = int(self.cofactor_in[ef])
+                        cof = int(self.cofactor_out[ef])
+                        tf = int(self.team_class[ef])
+                        dirf = int(self.direction[ef])
+                        partner = -1
+                        for er in rev_chs:
+                            if er in used_rev:
+                                continue
+                            if (
+                                int(self.src_species[er]) == df
+                                and int(self.dst_species[er]) == sf
+                                and int(self.cofactor_in[er]) == cof
+                                and int(self.cofactor_out[er]) == cif
+                                and int(self.team_class[er]) == tf
+                                and int(self.direction[er]) == dirf
+                            ):
+                                partner = er
+                                break
+                        if partner < 0:
+                            errors.append(
+                                f"Channel {ef} (parent rxn {prid}) lacks a matching reverse "
+                                "jump partner with reversed stoichiometry and identical class/dir"
+                            )
+                            continue
+                        used_rev.add(partner)
+                        rc_f = float(self.rate_const[ef])
+                        rc_r = float(self.rate_const[partner])
+                        if not (rc_f > 0.0 and rc_r > 0.0):
+                            errors.append(
+                                f"Reversible jump pair ({ef}, {partner}) for parent reaction "
+                                f"{prid} requires positive forward/reverse rates, got "
+                                f"({rc_f!r}, {rc_r!r})"
+                            )
+                            continue
+                        log_pair = math.log(rc_f / rc_r)
+                        if abs(log_pair - parent_log_ratio) > 1.0e-10:
+                            errors.append(
+                                f"Reversible jump pair ({ef}, {partner}) detailed-balance ratio "
+                                f"ln(rc_f/rc_r)={log_pair:.12f} disagrees with parent reaction "
+                                f"{prid} ln(k_fwd/k_rev)={parent_log_ratio:.12f}"
+                            )
+                        if sig_mu_arr is not None:
+                            src_g = int(self.species_indices[sf])
+                            dst_g = int(self.species_indices[df])
+                            mu_lhs = float(sig_mu_arr[src_g]) + (
+                                float(sig_mu_arr[cif]) if cif >= 0 else 0.0
+                            )
+                            mu_rhs = float(sig_mu_arr[dst_g]) + (
+                                float(sig_mu_arr[cof]) if cof >= 0 else 0.0
+                            )
+                            dmu_fwd = mu_lhs - mu_rhs
+                            if abs(log_pair - dmu_fwd) > 1.0e-9:
+                                db_err = abs(log_pair - dmu_fwd)
+                                errors.append(
+                                    f"Reversible jump pair ({ef}, {partner}) detailed-balance "
+                                    f"ln(rc_f/rc_r)={log_pair:.12f} violates species chemical "
+                                    f"potentials dmu={dmu_fwd:.12f} (|err|={db_err:.3e})"
+                                )
 
         # PRNG & refinement controls
         if not _is_strict_int(self.prng_channel_offset) or int(self.prng_channel_offset) < 0:
@@ -2685,12 +3280,54 @@ class DiscreteJumpSpec:
                 "replaces_continuous_site_pairs must be a bool, "
                 f"got {type(self.replaces_continuous_site_pairs).__name__}"
             )
+        if (
+            type(self.remainder_mode) is not str
+            or self.remainder_mode not in _VALID_JUMP_REMAINDER_MODES
+        ):
+            errors.append(
+                f"remainder_mode must be one of {_VALID_JUMP_REMAINDER_MODES}, "
+                f"got {self.remainder_mode!r}"
+            )
+        if (
+            type(self.chemistry_integrator) is not str
+            or self.chemistry_integrator not in _VALID_CHEMISTRY_INTEGRATORS
+        ):
+            errors.append(
+                f"chemistry_integrator must be one of {_VALID_CHEMISTRY_INTEGRATORS}, "
+                f"got {self.chemistry_integrator!r}"
+            )
+        if (
+            self.remainder_mode == "evolving"
+            and type(self.replaces_continuous_site_pairs) is bool
+            and self.replaces_continuous_site_pairs
+        ):
+            errors.append(
+                "remainder_mode='evolving' is incompatible with "
+                "replaces_continuous_site_pairs=True; set replaces_continuous_site_pairs=False "
+                "so continuous write/erase pairs integrate the evolving remainder y = x - copies*q"
+            )
+        if not isinstance(self.omitted_site_pair_rxn_ids, tuple):
+            errors.append(
+                "omitted_site_pair_rxn_ids must be a tuple of reaction IDs, "
+                f"got {type(self.omitted_site_pair_rxn_ids).__name__}"
+            )
+        else:
+            seen_om: set[int] = set()
+            for idx_o, oid in enumerate(self.omitted_site_pair_rxn_ids):
+                if not _is_strict_int(oid) or not (0 <= int(oid) < n_reactions):
+                    errors.append(
+                        f"omitted_site_pair_rxn_ids[{idx_o}]={oid!r} out of [0, {n_reactions})"
+                    )
+                elif int(oid) in seen_om:
+                    errors.append(f"Duplicate entry in omitted_site_pair_rxn_ids: {int(oid)}")
+                else:
+                    seen_om.add(int(oid))
 
         return tuple(errors)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to a JSON-compatible dictionary."""
-        return {
+        out: dict[str, Any] = {
             "molecule_quantum_uM": float(self.molecule_quantum_uM),
             "species_indices": self.species_indices.tolist(),
             "initial_copies": self.initial_copies.tolist(),
@@ -2714,13 +3351,26 @@ class DiscreteJumpSpec:
             "midpoint_tol_s": float(self.midpoint_tol_s),
             "hazard_overshoot_tol": float(self.hazard_overshoot_tol),
             "replaces_continuous_site_pairs": bool(self.replaces_continuous_site_pairs),
+            "remainder_mode": str(self.remainder_mode),
+            "chemistry_integrator": str(self.chemistry_integrator),
         }
+        if self.omitted_site_pair_rxn_ids:
+            out["omitted_site_pair_rxn_ids"] = [int(i) for i in self.omitted_site_pair_rxn_ids]
+        return out
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> DiscreteJumpSpec:
         """Deserialize a ``DiscreteJumpSpec`` from a dictionary produced by ``to_dict``."""
         if not isinstance(payload, Mapping):
             raise ValueError("DiscreteJumpSpec payload must be a mapping")
+        raw_rem_mode = payload.get("remainder_mode", "frozen")
+        raw_chem_int = payload.get("chemistry_integrator", "midpoint")
+        raw_replaces = (
+            bool(payload["replaces_continuous_site_pairs"])
+            if "replaces_continuous_site_pairs" in payload
+            else None
+        )
+        raw_omitted = payload.get("omitted_site_pair_rxn_ids", ())
         return cls.create(
             molecule_quantum_uM=float(payload["molecule_quantum_uM"]),
             species_indices=payload["species_indices"],
@@ -2744,10 +3394,132 @@ class DiscreteJumpSpec:
             max_midpoint_iters=int(payload.get("max_midpoint_iters", 8)),
             midpoint_tol_s=float(payload.get("midpoint_tol_s", 1.0e-14)),
             hazard_overshoot_tol=float(payload.get("hazard_overshoot_tol", 1.0e-12)),
-            replaces_continuous_site_pairs=bool(
-                payload.get("replaces_continuous_site_pairs", True)
-            ),
+            replaces_continuous_site_pairs=raw_replaces,
+            remainder_mode=raw_rem_mode,
+            chemistry_integrator=raw_chem_int,
+            omitted_site_pair_rxn_ids=raw_omitted,
         )
+
+
+def continuous_remainder_concentrations(
+    spec: DiscreteJumpSpec,
+    x: np.ndarray,
+    copies: np.ndarray,
+) -> np.ndarray:
+    """Return continuous remainder ``y_rem = x - copies * q`` on jump species (``x`` elsewhere).
+
+    In ``remainder_mode == 'frozen'``, returns a contiguous copy of ``x`` unchanged.
+    Fails closed with ``ValueError`` (``ERR_JUMP_STEP_FAILED``) if any entry is non-positive
+    or non-finite.
+    """
+    y = np.ascontiguousarray(x, dtype=np.float64).copy()
+    if y.ndim != 1 or not (np.all(np.isfinite(y)) and np.all(y > 0.0)):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            "total concentrations must be finite and strictly positive"
+        )
+    if spec.remainder_mode != "evolving":
+        return y
+    q = float(spec.molecule_quantum_uM)
+    cp = np.asarray(copies, dtype=np.int64)
+    if cp.shape != (spec.n_jump_species,) or np.any(cp < 0):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid copies array {cp!r}"
+        )
+    for s in range(spec.n_jump_species):
+        sp = int(spec.species_indices[s])
+        rem = float(y[sp]) - float(int(cp[s])) * q
+        if not (math.isfinite(rem) and rem > 0.0):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): non-positive continuous "
+                f"remainder y_rem[{sp}]={rem!r} (x={y[sp]!r}, copies={int(cp[s])}, q={q!r})"
+            )
+        y[sp] = rem
+    return y
+
+
+def separable_free_energy_pJ(
+    spec: DiscreteJumpSpec,
+    x: np.ndarray,
+    copies: np.ndarray,
+    signal_mu: np.ndarray,
+    gibbs_scale: float,
+) -> tuple[float, float]:
+    """Compute exact separable free energy ``(G_disc_pJ, G_cont_pJ)`` in pJ.
+
+    - In ``remainder_mode == 'evolving'``:
+      ``G_disc(z) = chem_scale * q * sum_s (z_s * mu0[sp_s] + z_s * ln(q) + ln(z_s!))``
+      ``G_cont(y) = chem_scale * sum_i y_i * (mu0[i] + ln(y_i) - 1)``
+      where ``y_i = x_i - z_s * q`` on discrete jump species and ``x_i`` elsewhere.
+    - In ``remainder_mode == 'frozen'``:
+      ``G_disc = 0.0`` and ``G_cont(x) = chem_scale * sum_i x_i * (mu0[i] + ln(x_i) - 1)``.
+    """
+    chem_scale = 0.001 * float(gibbs_scale)
+    mu_arr = np.asarray(signal_mu, dtype=np.float64)
+    y = continuous_remainder_concentrations(spec, x, copies)
+    n_int = int(y.shape[0])
+    g_cont = 0.0
+    for i in range(n_int):
+        yi = float(y[i])
+        g_cont += chem_scale * yi * (float(mu_arr[i]) + math.log(yi) - 1.0)
+    if spec.remainder_mode != "evolving":
+        return 0.0, g_cont
+    q = float(spec.molecule_quantum_uM)
+    ln_q = math.log(q)
+    cp = np.asarray(copies, dtype=np.int64)
+    g_disc = 0.0
+    for s in range(spec.n_jump_species):
+        sp = int(spec.species_indices[s])
+        z = int(cp[s])
+        g_disc += chem_scale * q * (z * float(mu_arr[sp]) + z * ln_q + math.lgamma(z + 1))
+    return g_disc, g_cont
+
+
+def _resolve_jump_activity_factor_params(
+    *,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
+) -> tuple[bool, float, float, float]:
+    """Resolve Hook C activity-factor modifier settings matching ``discrete_jump.cuh``."""
+    sig = getattr(signaling, "signaling", signaling) if signaling is not None else None
+    if sig is not None:
+        sig_apply = bool(sig.activity_factor_enabled)
+        sig_wk = float(sig.write_k_act)
+        sig_ek = float(sig.erase_k_act)
+        sig_ba = float(sig.basal_act)
+    else:
+        sig_apply = False
+        sig_wk = 0.0
+        sig_ek = 0.0
+        sig_ba = 0.0
+
+    eff_apply = sig_apply if apply_activity_factor is None else bool(apply_activity_factor)
+    if apply_activity_factor is not None and not isinstance(
+        apply_activity_factor, (bool, np.bool_)
+    ):
+        raise ValueError(
+            f"apply_activity_factor must be a bool or None, got {apply_activity_factor!r}"
+        )
+    eff_wk = sig_wk if write_k_act is None else float(write_k_act)
+    eff_ek = sig_ek if erase_k_act is None else float(erase_k_act)
+    eff_ba = sig_ba if basal_act is None else float(basal_act)
+    if eff_apply:
+        if not (
+            math.isfinite(eff_wk)
+            and math.isfinite(eff_ek)
+            and math.isfinite(eff_ba)
+            and eff_wk >= 0.0
+            and eff_ek >= 0.0
+            and 0.0 <= eff_ba <= 1.0
+        ):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid activity-factor "
+                f"parameters write_k_act={eff_wk!r}, erase_k_act={eff_ek!r}, basal_act={eff_ba!r}"
+            )
+    return eff_apply, eff_wk, eff_ek, eff_ba
 
 
 def eval_jump_channel_propensity(
@@ -2760,31 +3532,62 @@ def eval_jump_channel_propensity(
     *,
     workload_factor: np.ndarray | None = None,
     erase_enzyme_conc: float = 1.0,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
 ) -> float:
     """Evaluate exact half-transfer midpoint propensity for directed jump channel ``channel``.
 
-    Matches ``kernels/discrete_jump.cuh::eval_jump_channel_propensity``:
+    Matches ``kernels/discrete_jump.cuh::eval_jump_channel_propensity`` operation-for-operation:
       - Returns ``0.0`` when ``copies[src] == 0`` or when an internal continuous
         cofactor has ``0 < x_mid[cin] <= q`` (less than one discrete molecule
         available to consume), while still failing closed on non-positive or
-        non-finite concentrations (``x_mid[cin] <= 0`` or ``NaN``).
+        non-finite concentrations (``x_mid[cin] <= 0`` or ``NaN``) or negative copies.
       - Multiplies ``rate_const[e]`` by the thermodynamically neutral modifier
         (``(1 - a_g) * wf[cls, 0]`` for write ``direction == 0``;
         ``(a_g * erase_enzyme_conc) * wf[cls, 1]`` for erase ``direction == 1``),
-        the discrete-site secant reservoir ``secant_reservoir(x_mid[src_sp], -q)``,
+        optionally multiplied by the normalized Michaelis activity factor
+        (``(write_k_act + 1 - basal_act) / (write_k_act + 1 - a_g)`` for write;
+        ``(erase_k_act + basal_act) / (erase_k_act + a_g)`` for erase) when
+        ``apply_activity_factor=True`` (or ``signaling.activity_factor_enabled=True``),
+        the discrete-site factor (``secant_reservoir(x_mid[src_sp], -q)`` in
+        ``'frozen'`` mode; exact discrete mass-action ``copies[src] * q`` in
+        ``'evolving'`` mode for exact Stirling detailed balance with ``G_disc(z)``),
         and the cofactor factor (``secant_reservoir(x_mid[cin], -q)`` for internal
         species with ``x_mid[cin] > q``, ``p_mid[cin - n_internal]`` for boundary
         port, ``1.0`` for ``-1``).
     """
     e = int(channel)
     src = int(spec.src_species[e])
-    if int(copies[src]) <= 0:
+    cp = int(copies[src])
+    if cp < 0:
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): negative copies[{src}]={cp}"
+        )
+    if cp == 0:
         return 0.0
 
     n_internal = int(x_mid.shape[0])
     q = float(spec.molecule_quantum_uM)
     src_sp = int(spec.species_indices[src])
-    r_site = secant_reservoir(float(x_mid[src_sp]), -q)
+    x_src_val = float(x_mid[src_sp])
+    if spec.remainder_mode == "evolving":
+        rem_src = x_src_val - float(cp) * q
+        if not (
+            math.isfinite(x_src_val)
+            and x_src_val > 0.0
+            and math.isfinite(rem_src)
+            and rem_src > 0.0
+        ):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid evolving site "
+                f"concentration x_mid[{src_sp}]={x_src_val!r} for copies={cp}, q={q!r}"
+            )
+        r_site = float(cp) * q
+    else:
+        r_site = secant_reservoir(x_src_val, -q)
 
     cin = int(spec.cofactor_in[e])
     if cin < 0:
@@ -2807,6 +3610,14 @@ def eval_jump_channel_propensity(
                 f"concentration p_mid[{cin - n_internal}]={r_cof!r}"
             )
 
+    eff_apply, eff_wk, eff_ek, eff_ba = _resolve_jump_activity_factor_params(
+        apply_activity_factor=apply_activity_factor,
+        write_k_act=write_k_act,
+        erase_k_act=erase_k_act,
+        basal_act=basal_act,
+        signaling=signaling,
+    )
+
     grp = int(spec.channel_group[e])
     a_c = float(group_activity[grp])
     cls_id = int(spec.team_class[e])
@@ -2814,8 +3625,26 @@ def eval_jump_channel_propensity(
     wf = 1.0 if workload_factor is None else float(workload_factor[cls_id, direc])
     if direc == 0:
         mod = (1.0 - a_c) * wf
+        if eff_apply:
+            num_w = eff_wk + 1.0 - eff_ba
+            den_w = eff_wk + 1.0 - a_c
+            if not (math.isfinite(num_w) and math.isfinite(den_w) and den_w > 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid write activity "
+                    f"factor denominator {den_w!r}"
+                )
+            mod *= num_w / den_w
     else:
         mod = (a_c * float(erase_enzyme_conc)) * wf
+        if eff_apply:
+            num_e = eff_ek + eff_ba
+            den_e = eff_ek + a_c
+            if not (math.isfinite(num_e) and math.isfinite(den_e) and den_e > 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid erase activity "
+                    f"factor denominator {den_e!r}"
+                )
+            mod *= num_e / den_e
 
     rate = float(spec.rate_const[e]) * mod * r_site * r_cof
     if not (math.isfinite(rate) and rate >= 0.0):
@@ -2824,6 +3653,9 @@ def eval_jump_channel_propensity(
             f"on channel {e}"
         )
     return rate
+
+
+eval_jump_propensity_cpu = eval_jump_channel_propensity
 
 
 @dataclass(frozen=True)
@@ -2844,53 +3676,123 @@ class DiscreteJumpStepResult:
     extents: np.ndarray | None
     jump_log: tuple[tuple[float, int], ...]
     jump_log_overflow: bool
+    signal_mid_pJ: float = 0.0
+    rem_conc: np.ndarray | None = None
 
 
-def step_hybrid_discrete_jump_cpu(
+def _callable_takes_three_positional(fn: Callable[..., Any]) -> bool:
+    """Return True if ``fn`` accepts 3 positional arguments ``(x, p_mid, copies)``."""
+    import inspect
+
+    sig = inspect.signature(fn)
+    pos_count = 0
+    for param in sig.parameters.values():
+        if param.kind == inspect.Parameter.VAR_POSITIONAL:
+            return True
+        if param.kind in (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        ):
+            pos_count += 1
+    return pos_count >= 3
+
+
+def _instant_cont_heat_work(
+    x_st: np.ndarray,
+    cp_st: np.ndarray,
+    d_st: np.ndarray,
+    p_arr: np.ndarray,
+    mu_arr: np.ndarray,
+    p_ext: np.ndarray,
+    chem_scale: float,
+    sp_to_slot: dict[int, int],
+    q: float,
+    evolving: bool,
+) -> tuple[float, float]:
+    """Compute instantaneous continuous heat and external-port bath work (pJ/s)."""
+    n_int = int(x_st.shape[0])
+    n_p = int(p_arr.shape[0])
+    heat = 0.0
+    work = 0.0
+    for i in range(n_int):
+        di = float(d_st[i])
+        if di != 0.0:
+            slot = sp_to_slot.get(i, -1) if evolving else -1
+            ci = float(x_st[i]) - float(int(cp_st[slot])) * q if slot >= 0 else float(x_st[i])
+            if not (math.isfinite(ci) and ci > 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                    f"non-positive continuous concentration {ci!r} for species {i}"
+                )
+            heat += -di * (float(mu_arr[i]) + math.log(ci)) * chem_scale
+    for k in range(n_p):
+        dk = float(d_st[n_int + k])
+        if dk != 0.0:
+            e_val = -dk * (float(mu_arr[n_int + k]) + math.log(float(p_arr[k]))) * chem_scale
+            heat += e_val
+            if int(p_ext[k]) != 0:
+                work += e_val
+    return heat, work
+
+
+def _step_hybrid_discrete_jump_cpu_impl(
     spec: DiscreteJumpSpec,
     *,
+    integrator: str,
     h_chem: float,
     x: np.ndarray,
     p_mid: np.ndarray,
     copies: np.ndarray,
-    rem_conc: np.ndarray,
+    rem_conc: np.ndarray | None,
     remaining: np.ndarray,
     fired: np.ndarray,
     prng_key: int,
     signal_mu: np.ndarray,
     port_external: np.ndarray,
     gibbs_scale: float,
-    eval_cont_rhs: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    eval_cont_rhs: Callable[..., np.ndarray],
     eval_group_modifiers: Callable[
         [np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray | None, float]
     ],
     extents: np.ndarray | None = None,
+    eval_cont_extents: Callable[..., np.ndarray] | None = None,
     t_start: float = 0.0,
     max_jump_log: int = 0,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
 ) -> DiscreteJumpStepResult:
-    """Reference CPU hybrid continuous-ODE + discrete-jump midpoint stepper.
-
-    Implements the exact algorithm from Section 4.4 of the design specification:
-    fixed-point midpoint refinement of next jump horizon ``h <= h_chem - elapsed``,
-    deterministic ascending channel tie-breaking (matching GPU ``warp_argmin``),
-    midpoint continuous ODE advance with exact secant heat, hazard elapse with
-    overshoot guard, exact integer + fixed-remainder jump firing with secant jump
-    heat and extent accumulation, and stateless SplitMix64 Exp(1) threshold renewal.
-
-    Raises ``ValueError`` on refinement non-convergence, negative copy attempt,
-    non-positive concentration, or hazard overshoot (corresponding to device
-    ``ERR_JUMP_STEP_FAILED = 26``).
-    """
+    eff_apply_af, eff_wk, eff_ek, eff_ba = _resolve_jump_activity_factor_params(
+        apply_activity_factor=apply_activity_factor,
+        write_k_act=write_k_act,
+        erase_k_act=erase_k_act,
+        basal_act=basal_act,
+        signaling=signaling,
+    )
     h_total = float(h_chem)
     if not (math.isfinite(h_total) and h_total > 0.0):
         raise ValueError(
             f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): h_chem must be > 0, got {h_chem!r}"
         )
+    if spec.remainder_mode not in _VALID_JUMP_REMAINDER_MODES:
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"unsupported remainder_mode={spec.remainder_mode!r}"
+        )
+    if integrator not in _VALID_CHEMISTRY_INTEGRATORS:
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"unsupported chemistry_integrator={integrator!r}"
+        )
+
+    evolving = spec.remainder_mode == "evolving"
+    use_rk3 = integrator == "rk3_simpson"
 
     x_cur = np.ascontiguousarray(x, dtype=np.float64).copy()
     p_arr = np.ascontiguousarray(p_mid, dtype=np.float64)
     cp_cur = np.ascontiguousarray(copies, dtype=np.int32).copy()
-    rem_c = np.ascontiguousarray(rem_conc, dtype=np.float64)
     haz = np.ascontiguousarray(remaining, dtype=np.float64).copy()
     ord_cur = np.ascontiguousarray(fired, dtype=np.uint32).copy()
     mu_arr = np.ascontiguousarray(signal_mu, dtype=np.float64)
@@ -2909,9 +3811,70 @@ def step_hybrid_discrete_jump_cpu(
     prng_salt = int(spec.prng_seed_salt)
     key64 = int(prng_key) & _MASK64
 
+    sp_to_slot: dict[int, int] = {
+        int(spec.species_indices[s]): s for s in range(spec.n_jump_species)
+    }
+
+    if evolving:
+        continuous_remainder_concentrations(spec, x_cur, cp_cur)
+        rem_c = x_cur[spec.species_indices] - cp_cur.astype(np.float64) * q
+    else:
+        if rem_conc is None:
+            rem_c = x_cur[spec.species_indices] - cp_cur.astype(np.float64) * q
+        else:
+            rem_c = np.ascontiguousarray(rem_conc, dtype=np.float64)
+
+    rhs_takes_copies = _callable_takes_three_positional(eval_cont_rhs)
+    ext_takes_copies = (
+        _callable_takes_three_positional(eval_cont_extents)
+        if eval_cont_extents is not None
+        else False
+    )
+
+    def _eval_rhs(x_st: np.ndarray) -> np.ndarray:
+        raw = eval_cont_rhs(x_st, p_arr, cp_cur) if rhs_takes_copies else eval_cont_rhs(x_st, p_arr)
+        arr = np.asarray(raw, dtype=np.float64)
+        if arr.shape != (n_internal + n_ports,) or not np.all(np.isfinite(arr)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid continuous RHS"
+            )
+        return arr
+
+    def _eval_ext_rates(x_st: np.ndarray) -> np.ndarray | None:
+        if ext_cur is None or eval_cont_extents is None:
+            return None
+        raw = (
+            eval_cont_extents(x_st, p_arr, cp_cur)
+            if ext_takes_copies
+            else eval_cont_extents(x_st, p_arr)
+        )
+        arr = np.asarray(raw, dtype=np.float64)
+        if arr.shape != ext_cur.shape or not np.all(np.isfinite(arr)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid continuous extent rates"
+            )
+        return arr
+
+    def _check_positive_state(x_st: np.ndarray, label: str) -> None:
+        if not (np.all(np.isfinite(x_st)) and np.all(x_st > 0.0)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                f"{label} concentration became non-positive or non-finite"
+            )
+        if evolving:
+            for s in range(spec.n_jump_species):
+                sp = int(spec.species_indices[s])
+                rem_v = float(x_st[sp]) - float(int(cp_cur[s])) * q
+                if not (math.isfinite(rem_v) and rem_v > 0.0):
+                    raise ValueError(
+                        f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                        f"{label} continuous remainder became non-positive for species {sp}"
+                    )
+
     port_corr = np.zeros(n_ports, dtype=np.float64)
     disc_signal = 0.0
     disc_exchange = 0.0
+    signal_mid = 0.0
     jump_heat_tot = 0.0
     min_jump_heat = math.inf
     total_jumps = 0
@@ -2924,12 +3887,16 @@ def step_hybrid_discrete_jump_cpu(
 
     while elapsed < h_total:
         rem_t = h_total - elapsed
-        d0 = np.asarray(eval_cont_rhs(x_cur, p_arr), dtype=np.float64)
-        if d0.shape != (n_internal + n_ports,) or not np.all(np.isfinite(d0)):
-            raise ValueError(
-                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid continuous RHS d0"
+        d_a = _eval_rhs(x_cur)
+        d0_int = d_a[:n_internal]
+        net_a = _eval_ext_rates(x_cur) if use_rk3 else None
+        q_a, w_a = (
+            _instant_cont_heat_work(
+                x_cur, cp_cur, d_a, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
             )
-        d0_int = d0[:n_internal]
+            if use_rk3
+            else (0.0, 0.0)
+        )
 
         # Fixed-point midpoint refinement of sub-step horizon h
         h = rem_t
@@ -2939,11 +3906,7 @@ def step_hybrid_discrete_jump_cpu(
         for it in range(max_iters):
             max_sub_iters = max(max_sub_iters, it + 1)
             x_mid = x_cur + 0.5 * h * d0_int
-            if not (np.all(np.isfinite(x_mid)) and np.all(x_mid > 0.0)):
-                raise ValueError(
-                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
-                    "midpoint concentration became non-positive or non-finite"
-                )
+            _check_positive_state(x_mid, "midpoint")
             grp_act, wf, erase_enz = eval_group_modifiers(x_mid, p_arr)
             h_best = math.inf
             e_best = -1
@@ -2957,6 +3920,10 @@ def step_hybrid_discrete_jump_cpu(
                     grp_act,
                     workload_factor=wf,
                     erase_enzyme_conc=erase_enz,
+                    apply_activity_factor=eff_apply_af,
+                    write_k_act=eff_wk,
+                    erase_k_act=eff_ek,
+                    basal_act=eff_ba,
                 )
                 rates[e] = re_val
                 if re_val > 0.0:
@@ -2987,13 +3954,9 @@ def step_hybrid_discrete_jump_cpu(
                 f"midpoint horizon refinement failed to converge in {max_iters} iterations"
             )
 
-        # Re-evaluate midpoint rates & continuous derivative at converged h
+        # Re-evaluate converged midpoint state & jump propensities at converged h
         x_mid = x_cur + 0.5 * h * d0_int
-        if not (np.all(np.isfinite(x_mid)) and np.all(x_mid > 0.0)):
-            raise ValueError(
-                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
-                "converged midpoint state non-positive"
-            )
+        _check_positive_state(x_mid, "converged midpoint")
         grp_act, wf, erase_enz = eval_group_modifiers(x_mid, p_arr)
         for e in range(n_ch):
             rates[e] = eval_jump_channel_propensity(
@@ -3005,22 +3968,56 @@ def step_hybrid_discrete_jump_cpu(
                 grp_act,
                 workload_factor=wf,
                 erase_enzyme_conc=erase_enz,
-            )
-
-        d_mid = np.asarray(eval_cont_rhs(x_mid, p_arr), dtype=np.float64)
-        if d_mid.shape != (n_internal + n_ports,) or not np.all(np.isfinite(d_mid)):
-            raise ValueError(
-                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid midpoint RHS d_mid"
+                apply_activity_factor=eff_apply_af,
+                write_k_act=eff_wk,
+                erase_k_act=eff_ek,
+                basal_act=eff_ba,
             )
 
         # Advance continuous ODE over h with exact secant heat (internal species + ports)
         if h > 0.0:
+            d_b = _eval_rhs(x_mid)
+            net_b = _eval_ext_rates(x_mid)
+            q_b, w_b = _instant_cont_heat_work(
+                x_mid, cp_cur, d_b, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
+            )
+            if use_rk3:
+                x_c = x_cur + h * (2.0 * d_b[:n_internal] - d0_int)
+                _check_positive_state(x_c, "rk3 stage-C")
+                d_c = _eval_rhs(x_c)
+                net_c = _eval_ext_rates(x_c)
+                q_c, w_c = _instant_cont_heat_work(
+                    x_c, cp_cur, d_c, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
+                )
+                d_bar = (d_a + 4.0 * d_b + d_c) * (1.0 / 6.0)
+                q_bar = (q_a + 4.0 * q_b + q_c) * (1.0 / 6.0)
+                w_bar = (w_a + 4.0 * w_b + w_c) * (1.0 / 6.0)
+                if (
+                    ext_cur is not None
+                    and net_a is not None
+                    and net_b is not None
+                    and net_c is not None
+                ):
+                    ext_cur += h * ((net_a + 4.0 * net_b + net_c) * (1.0 / 6.0))
+            else:
+                d_bar = d_b
+                q_bar = q_b
+                w_bar = w_b
+                if ext_cur is not None and net_b is not None:
+                    ext_cur += h * net_b
+
             for i in range(n_internal):
-                di = float(d_mid[i])
+                di = float(d_bar[i])
                 if di != 0.0:
                     dx_i = h * di
+                    slot = sp_to_slot.get(i, -1) if evolving else -1
+                    r0 = (
+                        float(x_cur[i]) - float(int(cp_cur[slot])) * q
+                        if slot >= 0
+                        else float(x_cur[i])
+                    )
                     disc_signal += -chem_scale * dx_i * (
-                        float(mu_arr[i]) + mean_log_scalar(float(x_cur[i]), dx_i)
+                        float(mu_arr[i]) + mean_log_scalar(r0, dx_i)
                     )
                     x_cur[i] += dx_i
                     if not (math.isfinite(float(x_cur[i])) and float(x_cur[i]) > 0.0):
@@ -3028,14 +4025,22 @@ def step_hybrid_discrete_jump_cpu(
                             f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
                             f"continuous advance drove species {i} non-positive"
                         )
+                    if slot >= 0:
+                        rem_after = float(x_cur[i]) - float(int(cp_cur[slot])) * q
+                        if not (math.isfinite(rem_after) and rem_after > 0.0):
+                            raise ValueError(
+                                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                                f"continuous advance drove remainder of species {i} non-positive"
+                            )
             for k in range(n_ports):
-                dk = float(d_mid[n_internal + k])
+                dk = float(d_bar[n_internal + k])
                 if dk != 0.0:
                     port_corr[k] += 0.001 * h * dk
-                    if int(p_ext[k]) != 0:
-                        disc_exchange += -chem_scale * (h * dk) * (
-                            float(mu_arr[n_internal + k]) + math.log(float(p_arr[k]))
-                        )
+            signal_mid += h * q_bar
+            disc_exchange += h * w_bar
+        elif not use_rk3:
+            # Preserve exact D560 contract when h == 0: validate midpoint RHS call cleanly
+            _ = _eval_rhs(x_mid)
 
         # Elapse hazards across all channels with overshoot guard
         for e in range(n_ch):
@@ -3059,27 +4064,32 @@ def step_hybrid_discrete_jump_cpu(
                 )
             src = int(spec.src_species[e_win])
             dst = int(spec.dst_species[e_win])
-            if int(cp_cur[src]) <= 0:
+            old_src_cp = int(cp_cur[src])
+            old_dst_cp = int(cp_cur[dst])
+            if old_src_cp <= 0:
                 raise ValueError(
                     f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
-                    f"attempt to fire channel {e_win} with copies[{src}]={int(cp_cur[src])}"
+                    f"attempt to fire channel {e_win} with copies[{src}]={old_src_cp}"
                 )
             src_sp = int(spec.species_indices[src])
             dst_sp = int(spec.species_indices[dst])
             cin = int(spec.cofactor_in[e_win])
             cout = int(spec.cofactor_out[e_win])
 
-            # Book exact secant jump heat before updating concentrations
+            # Book exact jump heat before updating concentrations
             j_heat_int = 0.0
             j_heat_ports = 0.0
             j_exch = 0.0
 
-            j_heat_int += -chem_scale * (-q) * (
-                float(mu_arr[src_sp]) + mean_log_scalar(float(x_cur[src_sp]), -q)
-            )
-            j_heat_int += -chem_scale * (+q) * (
-                float(mu_arr[dst_sp]) + mean_log_scalar(float(x_cur[dst_sp]), +q)
-            )
+            if evolving:
+                ml_src = math.log(q * float(old_src_cp))
+                ml_dst = math.log(q * float(old_dst_cp + 1))
+            else:
+                ml_src = mean_log_scalar(float(x_cur[src_sp]), -q)
+                ml_dst = mean_log_scalar(float(x_cur[dst_sp]), +q)
+
+            j_heat_int += -chem_scale * (-q) * (float(mu_arr[src_sp]) + ml_src)
+            j_heat_int += -chem_scale * (+q) * (float(mu_arr[dst_sp]) + ml_dst)
 
             if cin >= 0:
                 if cin < n_internal:
@@ -3119,15 +4129,36 @@ def step_hybrid_discrete_jump_cpu(
             disc_signal += j_heat_int
             disc_exchange += j_exch
             j_heat_total = j_heat_int + j_heat_ports
+            signal_mid += j_heat_total
             jump_heat_tot += j_heat_total
             if j_heat_total < min_jump_heat:
                 min_jump_heat = j_heat_total
 
-            # Exact integer copy + fixed-remainder update (eliminates long-horizon drift)
-            cp_cur[src] -= 1
-            cp_cur[dst] += 1
-            x_cur[src_sp] = float(cp_cur[src]) * q + float(rem_c[src])
-            x_cur[dst_sp] = float(cp_cur[dst]) * q + float(rem_c[dst])
+            cp_cur[src] = np.int32(old_src_cp - 1)
+            cp_cur[dst] = np.int32(old_dst_cp + 1)
+            if evolving:
+                x_cur[src_sp] -= q
+                x_cur[dst_sp] += q
+                rem_src_post = float(x_cur[src_sp]) - float(old_src_cp - 1) * q
+                rem_dst_post = float(x_cur[dst_sp]) - float(old_dst_cp + 1) * q
+                if not (
+                    math.isfinite(float(x_cur[src_sp]))
+                    and float(x_cur[src_sp]) > 0.0
+                    and math.isfinite(rem_src_post)
+                    and rem_src_post > 0.0
+                    and math.isfinite(float(x_cur[dst_sp]))
+                    and float(x_cur[dst_sp]) > 0.0
+                    and math.isfinite(rem_dst_post)
+                    and rem_dst_post > 0.0
+                ):
+                    raise ValueError(
+                        f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                        "evolving jump left non-positive concentration or remainder"
+                    )
+            else:
+                # Exact integer copy + fixed-remainder update (eliminates long-horizon drift)
+                x_cur[src_sp] = float(cp_cur[src]) * q + float(rem_c[src])
+                x_cur[dst_sp] = float(cp_cur[dst]) * q + float(rem_c[dst])
             if 0 <= cin < n_internal:
                 x_cur[cin] -= q
             if 0 <= cout < n_internal:
@@ -3150,6 +4181,14 @@ def step_hybrid_discrete_jump_cpu(
                 else:
                     jump_log_overflow = True
 
+    final_rem = (
+        np.ascontiguousarray(
+            x_cur[spec.species_indices] - cp_cur.astype(np.float64) * q, dtype=np.float64
+        )
+        if evolving
+        else rem_c.copy()
+    )
+
     return DiscreteJumpStepResult(
         x=x_cur,
         copies=cp_cur,
@@ -3165,6 +4204,139 @@ def step_hybrid_discrete_jump_cpu(
         extents=ext_cur,
         jump_log=tuple(jump_log_list),
         jump_log_overflow=jump_log_overflow,
+        signal_mid_pJ=signal_mid,
+        rem_conc=final_rem,
+    )
+
+
+def step_hybrid_discrete_jump_cpu(
+    spec: DiscreteJumpSpec,
+    *,
+    h_chem: float,
+    x: np.ndarray,
+    p_mid: np.ndarray,
+    copies: np.ndarray,
+    rem_conc: np.ndarray | None = None,
+    remaining: np.ndarray,
+    fired: np.ndarray,
+    prng_key: int,
+    signal_mu: np.ndarray,
+    port_external: np.ndarray,
+    gibbs_scale: float,
+    eval_cont_rhs: Callable[..., np.ndarray],
+    eval_group_modifiers: Callable[
+        [np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray | None, float]
+    ],
+    extents: np.ndarray | None = None,
+    eval_cont_extents: Callable[..., np.ndarray] | None = None,
+    t_start: float = 0.0,
+    max_jump_log: int = 0,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
+) -> DiscreteJumpStepResult:
+    """Reference CPU hybrid continuous-ODE + discrete-jump stepper (midpoint or RK3/Simpson).
+
+    Dispatches on ``spec.remainder_mode`` (``'frozen'`` vs ``'evolving'``) and
+    ``spec.chemistry_integrator`` (``'midpoint'`` vs ``'rk3_simpson'``):
+      - Fixed-point midpoint refinement of next jump horizon ``h <= h_chem - elapsed``
+        with deterministic ascending channel tie-breaking (matching GPU ``warp_argmin``).
+      - Continuous ODE advance over ``h`` using either 2nd-order explicit midpoint or
+        3rd-order Kutta RK3 with Simpson ``(1/6, 4/6, 1/6)`` extent/work/heat quadrature
+        and exact secant free-energy closure.
+      - In ``'evolving'`` mode, continuous secant heat uses ``y_rem = x - copies * q``
+        while discrete jump firing uses exact Stirling ``ln(q * (z + I[sgn > 0]))`` so
+        ``G_disc(z) + G_cont(y_rem)`` telescopes independently to ``< 1e-14 pJ``.
+      - Hazard elapse with overshoot guard and stateless SplitMix64 ``Exp(1)`` renewal.
+
+    Raises ``ValueError`` on refinement non-convergence, negative copy attempt,
+    non-positive concentration/remainder, or hazard overshoot (device
+    ``ERR_JUMP_STEP_FAILED = 26``).
+    """
+    return _step_hybrid_discrete_jump_cpu_impl(
+        spec,
+        integrator=spec.chemistry_integrator,
+        h_chem=h_chem,
+        x=x,
+        p_mid=p_mid,
+        copies=copies,
+        rem_conc=rem_conc,
+        remaining=remaining,
+        fired=fired,
+        prng_key=prng_key,
+        signal_mu=signal_mu,
+        port_external=port_external,
+        gibbs_scale=gibbs_scale,
+        eval_cont_rhs=eval_cont_rhs,
+        eval_group_modifiers=eval_group_modifiers,
+        extents=extents,
+        eval_cont_extents=eval_cont_extents,
+        t_start=t_start,
+        max_jump_log=max_jump_log,
+        apply_activity_factor=apply_activity_factor,
+        write_k_act=write_k_act,
+        erase_k_act=erase_k_act,
+        basal_act=basal_act,
+        signaling=signaling,
+    )
+
+
+def step_hybrid_discrete_jump_rk3_cpu(
+    spec: DiscreteJumpSpec,
+    *,
+    h_chem: float,
+    x: np.ndarray,
+    p_mid: np.ndarray,
+    copies: np.ndarray,
+    rem_conc: np.ndarray | None = None,
+    remaining: np.ndarray,
+    fired: np.ndarray,
+    prng_key: int,
+    signal_mu: np.ndarray,
+    port_external: np.ndarray,
+    gibbs_scale: float,
+    eval_cont_rhs: Callable[..., np.ndarray],
+    eval_group_modifiers: Callable[
+        [np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray | None, float]
+    ],
+    extents: np.ndarray | None = None,
+    eval_cont_extents: Callable[..., np.ndarray] | None = None,
+    t_start: float = 0.0,
+    max_jump_log: int = 0,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
+) -> DiscreteJumpStepResult:
+    """Reference CPU hybrid stepper explicitly using 3rd-order Kutta RK3 + Simpson quadrature."""
+    return _step_hybrid_discrete_jump_cpu_impl(
+        spec,
+        integrator="rk3_simpson",
+        h_chem=h_chem,
+        x=x,
+        p_mid=p_mid,
+        copies=copies,
+        rem_conc=rem_conc,
+        remaining=remaining,
+        fired=fired,
+        prng_key=prng_key,
+        signal_mu=signal_mu,
+        port_external=port_external,
+        gibbs_scale=gibbs_scale,
+        eval_cont_rhs=eval_cont_rhs,
+        eval_group_modifiers=eval_group_modifiers,
+        extents=extents,
+        eval_cont_extents=eval_cont_extents,
+        t_start=t_start,
+        max_jump_log=max_jump_log,
+        apply_activity_factor=apply_activity_factor,
+        write_k_act=write_k_act,
+        erase_k_act=erase_k_act,
+        basal_act=basal_act,
+        signaling=signaling,
     )
 
 
@@ -3174,6 +4346,87 @@ def step_hybrid_discrete_jump_cpu(
 
 MAX_REFRESH_STREAMS = 20
 _VALID_REFRESH_STREAMS_PER_SHAFT = (0, 1, 2, 4)
+
+
+class RingOccupancyMode(IntEnum):
+    """Declarative discrete ring-occupancy readout mode (matches ``RING_OCCUPANCY_MODE``)."""
+
+    BOUND_SPECIES = 0
+    COMPLEMENT_EMPTY = 1
+
+
+class RefreshTransitionMode(IntEnum):
+    """Declarative Poisson refresh-event transition mode (matches ``REFRESH_TRANSITION_MODE``)."""
+
+    AUDIT_ONLY = 0
+    BOLTZMANN_RING_FLIP = 1
+    OCCUPANCY_STEP = 2
+
+
+_RING_OCCUPANCY_MODE_MAP: dict[str, RingOccupancyMode] = {
+    "bound_species": RingOccupancyMode.BOUND_SPECIES,
+    "complement_empty": RingOccupancyMode.COMPLEMENT_EMPTY,
+}
+_REFRESH_TRANSITION_MODE_MAP: dict[str, RefreshTransitionMode] = {
+    "audit_only": RefreshTransitionMode.AUDIT_ONLY,
+    "boltzmann_ring_flip": RefreshTransitionMode.BOLTZMANN_RING_FLIP,
+    "occupancy_step": RefreshTransitionMode.OCCUPANCY_STEP,
+}
+
+
+def _llround_half_away(val: float) -> int:
+    """Round finite float to nearest integer with ties away from zero (matches C/CUDA llround)."""
+    frac, whole = math.modf(float(val))
+    if val >= 0.0:
+        return int(whole) + (1 if frac >= 0.5 else 0)
+    return int(whole) - (1 if frac <= -0.5 else 0)
+
+
+def _logistic_f64(z: float) -> float:
+    """Overflow-safe IEEE-754 logistic ``1 / (1 + exp(-z))`` matching ``common.cuh::logistic``."""
+    zf = float(z)
+    if zf >= 0.0:
+        return 1.0 / (1.0 + math.exp(-zf))
+    ez = math.exp(zf)
+    return ez / (1.0 + ez)
+
+
+def _secant_chem_potential_delta_cpu(x0: float, dx: float, mu0: float) -> float:
+    """Exact dimensionless ``f(x0 + dx) - f(x0)`` for ``f(x) = x * (mu0 + ln(x) - 1)``.
+
+    Matches ``poisson_stream.cuh::poisson_detail::secant_chem_potential_delta`` bit-for-bit,
+    including exact continuous limits at the zero boundary ``x0 == 0`` or ``x0 + dx == 0``.
+    """
+    x0_f = float(x0)
+    dx_f = float(dx)
+    mu_f = float(mu0)
+    x1_f = x0_f + dx_f
+    if not (
+        math.isfinite(x0_f)
+        and math.isfinite(dx_f)
+        and math.isfinite(mu_f)
+        and math.isfinite(x1_f)
+    ):
+        raise ValueError(
+            "Non-finite input to _secant_chem_potential_delta_cpu: "
+            f"x0={x0!r}, dx={dx!r}, mu0={mu0!r}"
+        )
+    if x0_f < 0.0 or x1_f < 0.0:
+        raise ValueError(
+            f"Negative species concentration in _secant_chem_potential_delta_cpu: "
+            f"x0={x0_f!r}, x1={x1_f!r}"
+        )
+    if dx_f == 0.0:
+        return 0.0
+    if x0_f > 0.0 and x1_f > 0.0:
+        return dx_f * (mu_f + mean_log_scalar(x0_f, dx_f))
+    if x0_f == 0.0 and x1_f > 0.0:
+        return x1_f * ((mu_f + math.log(x1_f)) - 1.0)
+    if x0_f > 0.0 and x1_f == 0.0:
+        return -(x0_f * ((mu_f + math.log(x0_f)) - 1.0))
+    raise ValueError(
+        f"Invalid transition state in _secant_chem_potential_delta_cpu: x0={x0_f!r}, dx={dx_f!r}"
+    )
 
 
 def switch_table_index(
@@ -3222,6 +4475,12 @@ class SwitchRingSpec:
     reverse_support_limit: float = 1.0e5
     refresh_prng_channel_base: int = 0
     initial_ring_states: tuple[int, ...] = (0, 0, 0, 0, 0)
+    ring_occupancy_mode: str = "bound_species"
+    refresh_transition_mode: str = "audit_only"
+    refresh_couple_direction_log: bool = True
+    refresh_step_deltas: tuple[int, ...] | None = None
+    allow_zero_ring_species: bool = False
+    continuous_ring_exchange_disabled: bool = False
 
     def __post_init__(self) -> None:
         for fname in (
@@ -3244,6 +4503,9 @@ class SwitchRingSpec:
                 )
             elif tm.dtype == np.uint8 and not tm.flags["C_CONTIGUOUS"]:
                 object.__setattr__(self, "thinned_channel_mask", np.ascontiguousarray(tm))
+
+        if isinstance(self.refresh_step_deltas, list):
+            object.__setattr__(self, "refresh_step_deltas", tuple(self.refresh_step_deltas))
 
         if (
             self.tables_sha256 == ""
@@ -3282,6 +4544,12 @@ class SwitchRingSpec:
         reverse_support_limit: float = 1.0e5,
         refresh_prng_channel_base: int = 0,
         initial_ring_states: Sequence[int] | None = None,
+        ring_occupancy_mode: str = "bound_species",
+        refresh_transition_mode: str = "audit_only",
+        refresh_couple_direction_log: bool = True,
+        refresh_step_deltas: Sequence[int] | None = None,
+        allow_zero_ring_species: bool = False,
+        continuous_ring_exchange_disabled: bool = False,
     ) -> SwitchRingSpec:
         """Factory normalizing tables to contiguous float64 and computing ``tables_sha256``."""
         rr = np.ascontiguousarray(refresh_rates_s, dtype=np.float64)
@@ -3299,6 +4567,33 @@ class SwitchRingSpec:
             if initial_ring_states is None
             else tuple(int(s) for s in initial_ring_states)
         )
+        deltas_t: tuple[int, ...] | None
+        if refresh_step_deltas is None:
+            deltas_t = None
+        else:
+            if isinstance(refresh_step_deltas, (str, bytes)) or not isinstance(
+                refresh_step_deltas, Sequence
+            ):
+                raise ValueError(
+                    "SwitchRingSpec.refresh_step_deltas must be a sequence of ints or None, "
+                    f"got {refresh_step_deltas!r}"
+                )
+            d_vals: list[int] = []
+            for idx_d, dv in enumerate(refresh_step_deltas):
+                if not _is_strict_int(dv):
+                    raise ValueError(
+                        f"SwitchRingSpec.refresh_step_deltas[{idx_d}] must be a non-bool int "
+                        f"in {{-1, 0, +1}}, got {dv!r}"
+                    )
+                d_vals.append(int(dv))
+            deltas_t = tuple(d_vals)
+        for bname, bval in (
+            ("refresh_couple_direction_log", refresh_couple_direction_log),
+            ("allow_zero_ring_species", allow_zero_ring_species),
+            ("continuous_ring_exchange_disabled", continuous_ring_exchange_disabled),
+        ):
+            if not isinstance(bval, bool):
+                raise ValueError(f"SwitchRingSpec.{bname} must be a bool, got {bval!r}")
         return cls(
             n_shafts=ns,
             max_ring_sites=int(max_ring_sites),
@@ -3315,6 +4610,12 @@ class SwitchRingSpec:
             reverse_support_limit=float(reverse_support_limit),
             refresh_prng_channel_base=int(refresh_prng_channel_base),
             initial_ring_states=init_st,
+            ring_occupancy_mode=ring_occupancy_mode,
+            refresh_transition_mode=refresh_transition_mode,
+            refresh_couple_direction_log=refresh_couple_direction_log,
+            refresh_step_deltas=deltas_t,
+            allow_zero_ring_species=allow_zero_ring_species,
+            continuous_ring_exchange_disabled=continuous_ring_exchange_disabled,
         )
 
     @property
@@ -3330,15 +4631,90 @@ class SwitchRingSpec:
     def total_refresh_streams(self) -> int:
         return int(self.n_shafts) * int(self.refresh_streams_per_shaft)
 
+    @property
+    def ring_occupancy_mode_enum(self) -> RingOccupancyMode:
+        """Enum code for ``ring_occupancy_mode`` (raises ``ValueError`` if invalid)."""
+        if (
+            not isinstance(self.ring_occupancy_mode, str)
+            or self.ring_occupancy_mode not in _RING_OCCUPANCY_MODE_MAP
+        ):
+            raise ValueError(
+                f"Invalid SwitchRingSpec.ring_occupancy_mode: {self.ring_occupancy_mode!r}"
+            )
+        return _RING_OCCUPANCY_MODE_MAP[self.ring_occupancy_mode]
+
+    @property
+    def refresh_transition_mode_enum(self) -> RefreshTransitionMode:
+        """Enum code for ``refresh_transition_mode`` (raises ``ValueError`` if invalid)."""
+        if (
+            not isinstance(self.refresh_transition_mode, str)
+            or self.refresh_transition_mode not in _REFRESH_TRANSITION_MODE_MAP
+        ):
+            raise ValueError(
+                f"Invalid SwitchRingSpec.refresh_transition_mode: {self.refresh_transition_mode!r}"
+            )
+        return _REFRESH_TRANSITION_MODE_MAP[self.refresh_transition_mode]
+
+    @property
+    def resolved_refresh_step_deltas(self) -> tuple[int, ...]:
+        """Effective per-stream occupancy deltas in ``{-1, 0, +1}``."""
+        if self.refresh_step_deltas is not None:
+            return tuple(int(d) for d in self.refresh_step_deltas)
+        mref = int(self.refresh_streams_per_shaft)
+        return tuple(1 if (i % 2 == 0) else -1 for i in range(mref))
+
+    @property
+    def has_stage3_extensions(self) -> bool:
+        """True iff any Stage 3 Hook D option differs from its D560 default."""
+        return (
+            self.ring_occupancy_mode != "bound_species"
+            or self.refresh_transition_mode != "audit_only"
+            or not self.refresh_couple_direction_log
+            or self.refresh_step_deltas is not None
+            or self.allow_zero_ring_species
+            or self.continuous_ring_exchange_disabled
+        )
+
     def verify(
         self,
         n_shafts: int,
         n_jump_channels: int = 0,
         *,
         jump_prng_channel_offset: int = 0,
+        ring_first: int | None = None,
+        n_internal: int | None = None,
     ) -> tuple[str, ...]:
-        """Statically validate Hook D switch-ring tables, ceilings, refresh queue, and PRNG base."""
+        """Statically validate Hook D switch-ring tables, ceilings, refresh queue, and modes."""
         errors: list[str] = []
+
+        occ_mode_ok = (
+            isinstance(self.ring_occupancy_mode, str)
+            and self.ring_occupancy_mode in _RING_OCCUPANCY_MODE_MAP
+        )
+        if not occ_mode_ok:
+            errors.append(
+                f"SwitchRingSpec.ring_occupancy_mode must be one of "
+                f"{tuple(_RING_OCCUPANCY_MODE_MAP)}, got {self.ring_occupancy_mode!r}"
+            )
+
+        ref_mode_ok = (
+            isinstance(self.refresh_transition_mode, str)
+            and self.refresh_transition_mode in _REFRESH_TRANSITION_MODE_MAP
+        )
+        if not ref_mode_ok:
+            errors.append(
+                f"SwitchRingSpec.refresh_transition_mode must be one of "
+                f"{tuple(_REFRESH_TRANSITION_MODE_MAP)}, got {self.refresh_transition_mode!r}"
+            )
+
+        for bname in (
+            "refresh_couple_direction_log",
+            "allow_zero_ring_species",
+            "continuous_ring_exchange_disabled",
+        ):
+            bval = getattr(self, bname)
+            if not isinstance(bval, bool):
+                errors.append(f"SwitchRingSpec.{bname} must be a bool, got {bval!r}")
 
         ns_arg_ok = _is_strict_int(n_shafts) and int(n_shafts) >= 1
         ns_ok = _is_strict_int(self.n_shafts) and int(self.n_shafts) >= 1
@@ -3426,7 +4802,13 @@ class SwitchRingSpec:
                 else:
                     rate_tbl_ok = True
             elif tname == "ring_weight_table":
-                if tarr.size > 0 and not np.all(tarr >= 0.0):
+                # In boltzmann_ring_flip mode, ring_weight_table stores signed log-potential
+                # weights; in audit_only / occupancy_step modes it stores non-negative rates.
+                if (
+                    self.refresh_transition_mode != "boltzmann_ring_flip"
+                    and tarr.size > 0
+                    and not np.all(tarr >= 0.0)
+                ):
                     errors.append("SwitchRingSpec.ring_weight_table must be non-negative")
 
         if tables_f64_ok:
@@ -3479,6 +4861,66 @@ class SwitchRingSpec:
                     f"SwitchRingSpec.exit_bound_rate_s={float(self.exit_bound_rate_s)!r} "
                     f"is below max(switch_rate_table[..., 1])={max_exit!r}"
                 )
+
+        # Reciprocal switch_log_table detailed-balance & closed-cycle zero-sum heat verification
+        if (
+            rate_tbl_ok
+            and tables_f64_ok
+            and ns_ok
+            and ms_ok
+            and self.switch_rate_table.shape == exp_tbl_shape
+            and self.switch_log_table.shape == exp_tbl_shape
+            and bool(np.all(np.isfinite(self.switch_log_table)))
+        ):
+            rec_errs = 0
+            for sh in range(ns):
+                for n_occ in range(ms + 1):
+                    kf = float(self.switch_rate_table[sh, n_occ, 0, 0])
+                    kr = float(self.switch_rate_table[sh, n_occ, 1, 1])
+                    log_en = float(self.switch_log_table[sh, n_occ, 0, 0])
+                    log_ex = float(self.switch_log_table[sh, n_occ, 1, 1])
+                    if kf > 0.0 and kr > 0.0:
+                        exp_en = math.log(kr / kf)
+                        exp_ex = math.log(kf / kr)
+                        cyc_sum = (-log_en) + (-log_ex)
+                        if abs(log_en - exp_en) > 1.0e-10:
+                            errors.append(
+                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ},0,0]="
+                                f"{log_en:.12f} disagrees with ln(k_exit/k_entry)="
+                                f"{exp_en:.12f}"
+                            )
+                            rec_errs += 1
+                        if abs(log_ex - exp_ex) > 1.0e-10:
+                            errors.append(
+                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ},1,1]="
+                                f"{log_ex:.12f} disagrees with ln(k_entry/k_exit)="
+                                f"{exp_ex:.12f}"
+                            )
+                            rec_errs += 1
+                        if abs(cyc_sum) > 1.0e-10:
+                            errors.append(
+                                f"SwitchRingSpec closed 0->1->0 cycle heat at ({sh},{n_occ}) "
+                                f"is non-zero: (-log_entry - log_exit)={cyc_sum:.3e} k_B T"
+                            )
+                            rec_errs += 1
+                    elif (kf > 0.0) != (kr > 0.0):
+                        errors.append(
+                            f"SwitchRingSpec.switch_rate_table[{sh},{n_occ}] has one-sided "
+                            f"zero rate (k_entry={kf!r}, k_exit={kr!r}), violating microscopic "
+                            "reversibility"
+                        )
+                        rec_errs += 1
+                    else:
+                        if log_en != 0.0 or log_ex != 0.0:
+                            errors.append(
+                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ}] must be 0.0 "
+                                f"when both transition rates are 0.0, got ({log_en!r}, {log_ex!r})"
+                            )
+                            rec_errs += 1
+                    if rec_errs >= 8:
+                        break
+                if rec_errs >= 8:
+                    break
 
         # Validate optional thinned_channel_mask
         if self.thinned_channel_mask is not None:
@@ -3562,6 +5004,46 @@ class SwitchRingSpec:
                         f"SwitchRingSpec.initial_ring_states[{idx_s}]={st_v!r} must be 0 or 1"
                     )
 
+        # Validate optional refresh_step_deltas
+        if self.refresh_step_deltas is not None:
+            if not isinstance(self.refresh_step_deltas, (tuple, list)):
+                errors.append(
+                    "SwitchRingSpec.refresh_step_deltas must be a tuple of ints in {-1, 0, +1} "
+                    "or None"
+                )
+            else:
+                if mref_ok and len(self.refresh_step_deltas) != mref:
+                    errors.append(
+                        f"SwitchRingSpec.refresh_step_deltas length "
+                        f"{len(self.refresh_step_deltas)} != refresh_streams_per_shaft ({mref})"
+                    )
+                for idx_d, dv in enumerate(self.refresh_step_deltas):
+                    if not _is_strict_int(dv) or int(dv) not in (-1, 0, 1):
+                        errors.append(
+                            f"SwitchRingSpec.refresh_step_deltas[{idx_d}]={dv!r} "
+                            "must be an int in {-1, 0, +1}"
+                        )
+
+        # Optional ring-species block bounds validation when graph coordinates are supplied
+        if ring_first is not None and n_internal is not None:
+            needs_ring_block = (
+                self.ring_occupancy_mode == "complement_empty"
+                or self.refresh_transition_mode == "occupancy_step"
+            )
+            if needs_ring_block:
+                if (
+                    not _is_strict_int(ring_first)
+                    or not _is_strict_int(n_internal)
+                    or int(ring_first) < 0
+                    or (ns_ok and int(ring_first) + 3 * ns > int(n_internal))
+                ):
+                    errors.append(
+                        f"SwitchRingSpec mode ({self.ring_occupancy_mode!r}, "
+                        f"{self.refresh_transition_mode!r}) requires ring_first >= 0 and "
+                        f"ring_first + 3 * n_shafts <= n_internal, got ring_first={ring_first!r}, "
+                        f"n_shafts={ns}, n_internal={n_internal!r}"
+                    )
+
         return tuple(errors)
 
     def to_dict(
@@ -3608,6 +5090,16 @@ class SwitchRingSpec:
             "reverse_support_limit": float(self.reverse_support_limit),
             "refresh_prng_channel_base": int(self.refresh_prng_channel_base),
             "initial_ring_states": [int(s) for s in self.initial_ring_states],
+            "ring_occupancy_mode": str(self.ring_occupancy_mode),
+            "refresh_transition_mode": str(self.refresh_transition_mode),
+            "refresh_couple_direction_log": bool(self.refresh_couple_direction_log),
+            "refresh_step_deltas": (
+                None
+                if self.refresh_step_deltas is None
+                else [int(d) for d in self.refresh_step_deltas]
+            ),
+            "allow_zero_ring_species": bool(self.allow_zero_ring_species),
+            "continuous_ring_exchange_disabled": bool(self.continuous_ring_exchange_disabled),
         }
 
     @classmethod
@@ -3651,6 +5143,52 @@ class SwitchRingSpec:
             if init_raw is None
             else tuple(int(s) for s in init_raw)
         )
+        ring_occ_raw = payload.get("ring_occupancy_mode", "bound_species")
+        if not isinstance(ring_occ_raw, str):
+            raise ValueError(
+                f"SwitchRingSpec.ring_occupancy_mode must be a str, got {ring_occ_raw!r}"
+            )
+        ref_mode_raw = payload.get("refresh_transition_mode", "audit_only")
+        if not isinstance(ref_mode_raw, str):
+            raise ValueError(
+                f"SwitchRingSpec.refresh_transition_mode must be a str, got {ref_mode_raw!r}"
+            )
+        couple_dir_raw = payload.get("refresh_couple_direction_log", True)
+        if not isinstance(couple_dir_raw, bool):
+            raise ValueError(
+                f"SwitchRingSpec.refresh_couple_direction_log must be a bool, "
+                f"got {couple_dir_raw!r}"
+            )
+        deltas_raw = payload.get("refresh_step_deltas")
+        deltas_t: tuple[int, ...] | None
+        if deltas_raw is None:
+            deltas_t = None
+        else:
+            if isinstance(deltas_raw, (str, bytes)) or not isinstance(deltas_raw, Sequence):
+                raise ValueError(
+                    "SwitchRingSpec.refresh_step_deltas must be a sequence of ints or None, "
+                    f"got {deltas_raw!r}"
+                )
+            d_list: list[int] = []
+            for idx_d, dv in enumerate(deltas_raw):
+                if not _is_strict_int(dv):
+                    raise ValueError(
+                        f"SwitchRingSpec.refresh_step_deltas[{idx_d}] must be a non-bool int, "
+                        f"got {dv!r}"
+                    )
+                d_list.append(int(dv))
+            deltas_t = tuple(d_list)
+        allow_zero_raw = payload.get("allow_zero_ring_species", False)
+        if not isinstance(allow_zero_raw, bool):
+            raise ValueError(
+                f"SwitchRingSpec.allow_zero_ring_species must be a bool, got {allow_zero_raw!r}"
+            )
+        disable_exch_raw = payload.get("continuous_ring_exchange_disabled", False)
+        if not isinstance(disable_exch_raw, bool):
+            raise ValueError(
+                f"SwitchRingSpec.continuous_ring_exchange_disabled must be a bool, "
+                f"got {disable_exch_raw!r}"
+            )
         return cls(
             n_shafts=ns,
             max_ring_sites=int(payload["max_ring_sites"]),
@@ -3667,6 +5205,12 @@ class SwitchRingSpec:
             reverse_support_limit=float(payload.get("reverse_support_limit", 1.0e5)),
             refresh_prng_channel_base=int(payload.get("refresh_prng_channel_base", 0)),
             initial_ring_states=init_st,
+            ring_occupancy_mode=ring_occ_raw,
+            refresh_transition_mode=ref_mode_raw,
+            refresh_couple_direction_log=couple_dir_raw,
+            refresh_step_deltas=deltas_t,
+            allow_zero_ring_species=allow_zero_raw,
+            continuous_ring_exchange_disabled=disable_exch_raw,
         )
 
 
@@ -3706,6 +5250,116 @@ def _validate_direction_tape_1d(tape: Any, label: str = "direction_tape") -> np.
     return np.ascontiguousarray(vals, dtype=np.int32)
 
 
+_VALID_TAPE_EVENT_MODES = ("baseline", "reversible")
+
+
+def extract_mark_schedule(marks_or_schedule: Any, label: str = "mark_schedule") -> np.ndarray:
+    """Extract canonical ``float64 (N, 3)`` schedule ``[time_s, shaft, sign]`` from marks.
+
+    Accepts either a ``(N, 7)`` motor-mark table (columns ``time_s, shaft, token, ...``)
+    or an already-extracted ``(N, 3)`` schedule table (columns ``time_s, shaft, sign``).
+    Empty arrays normalize to shape ``(0, 3)``.
+    """
+    arr = np.asarray(marks_or_schedule, dtype=np.float64)
+    if arr.size == 0:
+        if arr.ndim == 2 and arr.shape[1] in (3, 7):
+            return np.zeros((0, 3), dtype=np.float64)
+        if arr.ndim == 1:
+            return np.zeros((0, 3), dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] not in (3, 7) or not np.all(np.isfinite(arr)):
+        raise ValueError(
+            f"{label} must be a finite 2D array of shape (N, 3) or (N, 7), got {arr.shape}"
+        )
+    out = np.empty((arr.shape[0], 3), dtype=np.float64)
+    out[:, 0] = arr[:, 0]
+    shafts = np.rint(arr[:, 1])
+    if not np.allclose(arr[:, 1], shafts, rtol=0.0, atol=1.0e-9) or np.any(shafts < 0.0):
+        raise ValueError(f"{label} contains invalid non-integer or negative shaft indices")
+    out[:, 1] = shafts
+    toks = arr[:, 2]
+    signs = np.where(toks > 0.0, 1.0, np.where(toks < 0.0, -1.0, 0.0))
+    if np.any(signs == 0.0):
+        raise ValueError(f"{label} contains zero mark token/sign")
+    out[:, 2] = signs
+    return np.ascontiguousarray(out, dtype=np.float64)
+
+
+def mark_schedule_fingerprint(marks_or_schedule: Any) -> str:
+    """Return canonical SHA-256 hex digest of an ordered ``(time_s, shaft, sign)`` schedule."""
+    sched = extract_mark_schedule(marks_or_schedule)
+    h = hashlib.sha256()
+    h.update(f"n={sched.shape[0]}".encode("ascii"))
+    if sched.shape[0] > 0:
+        times_le = np.ascontiguousarray(sched[:, 0], dtype=np.dtype("<f8"))
+        shafts_le = np.ascontiguousarray(np.rint(sched[:, 1]), dtype=np.dtype("<i4"))
+        signs_le = np.ascontiguousarray(np.rint(sched[:, 2]), dtype=np.dtype("<i1"))
+        h.update(times_le.tobytes())
+        h.update(shafts_le.tobytes())
+        h.update(signs_le.tobytes())
+    return h.hexdigest()
+
+
+def validate_direction_tape_schedules(
+    expected_schedules: Sequence[np.ndarray],
+    receiving_marks: Sequence[np.ndarray],
+    *,
+    allow_cross_schedule_intervention: bool = False,
+    time_tol_s: float = 1.0e-12,
+) -> None:
+    """Verify per-cell ordered ``(time_s, shaft, sign)`` schedules match receiving marks.
+
+    Fails closed (``ValueError``) whenever event count, shaft index, event sign, or
+    timestamp (beyond ``time_tol_s``) differs on any cell unless
+    ``allow_cross_schedule_intervention=True`` is explicitly requested.
+    """
+    if allow_cross_schedule_intervention:
+        return
+    if len(expected_schedules) != len(receiving_marks):
+        raise ValueError(
+            f"Direction tape schedule batch size {len(expected_schedules)} != "
+            f"receiving marks batch size {len(receiving_marks)}"
+        )
+    tol = float(time_tol_s)
+    for b_idx, (exp_raw, rec_raw) in enumerate(
+        zip(expected_schedules, receiving_marks, strict=True)
+    ):
+        exp = extract_mark_schedule(exp_raw, label=f"expected_schedules[{b_idx}]")
+        rec = extract_mark_schedule(rec_raw, label=f"receiving_marks[{b_idx}]")
+        if exp.shape[0] != rec.shape[0]:
+            raise ValueError(
+                f"Direction tape schedule length mismatch on cell {b_idx}: "
+                f"recorded {exp.shape[0]} events vs receiving schedule {rec.shape[0]} events"
+            )
+        if exp.shape[0] == 0:
+            continue
+        bad_sh = np.flatnonzero(exp[:, 1] != rec[:, 1])
+        if bad_sh.size > 0:
+            i0 = int(bad_sh[0])
+            raise ValueError(
+                f"Direction tape schedule shaft mismatch on cell {b_idx}, event {i0}: "
+                f"recorded shaft={int(exp[i0, 1])} != receiving shaft={int(rec[i0, 1])} "
+                "(pass allow_cross_schedule_intervention=True for explicit cross-schedule replay)"
+            )
+        bad_sg = np.flatnonzero(exp[:, 2] != rec[:, 2])
+        if bad_sg.size > 0:
+            i0 = int(bad_sg[0])
+            raise ValueError(
+                f"Direction tape schedule sign mismatch on cell {b_idx}, event {i0}: "
+                f"recorded sign={int(exp[i0, 2]):+d} != receiving sign={int(rec[i0, 2]):+d} "
+                "(pass allow_cross_schedule_intervention=True for explicit cross-schedule replay)"
+            )
+        dt_err = np.abs(exp[:, 0] - rec[:, 0])
+        bad_t = np.flatnonzero(dt_err > tol)
+        if bad_t.size > 0:
+            i0 = int(bad_t[0])
+            raise ValueError(
+                f"Direction tape schedule timestamp mismatch on cell {b_idx}, event {i0}: "
+                f"recorded t={exp[i0, 0]:.12g}s != receiving t={rec[i0, 0]:.12g}s "
+                f"(|dt|={dt_err[i0]:.3e}s > tol={tol:.1e}s; pass "
+                "allow_cross_schedule_intervention=True for explicit cross-schedule replay)"
+            )
+
+
 @dataclass(frozen=True)
 class DirectionTapeBundle:
     """Tagged per-cell signed mark-direction replay tape with values strictly in ``{-1, 0, +1}``."""
@@ -3714,6 +5368,11 @@ class DirectionTapeBundle:
     bound_rate_s: float
     exit_bound_rate_s: float | None = None
     n_shafts: int = 5
+    event_mode: str | None = None
+    issue_dt_s: float | None = None
+    n_issues: int | None = None
+    duration_s: float | None = None
+    event_schedules: tuple[np.ndarray, ...] | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.tapes, (str, bytes)) or not isinstance(self.tapes, Sequence):
@@ -3745,11 +5404,167 @@ class DirectionTapeBundle:
                 )
             object.__setattr__(self, "exit_bound_rate_s", float(self.exit_bound_rate_s))
 
+        inferred_mode = "reversible" if self.exit_bound_rate_s is not None else "baseline"
+        if self.event_mode is None:
+            object.__setattr__(self, "event_mode", inferred_mode)
+        else:
+            if (
+                not isinstance(self.event_mode, str)
+                or self.event_mode not in _VALID_TAPE_EVENT_MODES
+            ):
+                raise ValueError(
+                    f"DirectionTapeBundle.event_mode must be in {_VALID_TAPE_EVENT_MODES}, "
+                    f"got {self.event_mode!r}"
+                )
+            if self.event_mode != inferred_mode:
+                raise ValueError(
+                    f"DirectionTapeBundle.event_mode={self.event_mode!r} contradicts "
+                    f"exit_bound_rate_s={self.exit_bound_rate_s!r} (expected {inferred_mode!r})"
+                )
+
         if not _is_strict_int(self.n_shafts) or int(self.n_shafts) < 1:
             raise ValueError(
                 f"DirectionTapeBundle.n_shafts must be an integer >= 1, got {self.n_shafts!r}"
             )
         object.__setattr__(self, "n_shafts", int(self.n_shafts))
+
+        if self.issue_dt_s is not None:
+            if not _is_real_number(self.issue_dt_s) or not (
+                math.isfinite(float(self.issue_dt_s)) and float(self.issue_dt_s) > 0.0
+            ):
+                raise ValueError(
+                    f"DirectionTapeBundle.issue_dt_s must be finite and > 0.0, "
+                    f"got {self.issue_dt_s!r}"
+                )
+            object.__setattr__(self, "issue_dt_s", float(self.issue_dt_s))
+
+        if self.n_issues is not None:
+            if not _is_strict_int(self.n_issues) or int(self.n_issues) < 1:
+                raise ValueError(
+                    f"DirectionTapeBundle.n_issues must be an integer >= 1, got {self.n_issues!r}"
+                )
+            object.__setattr__(self, "n_issues", int(self.n_issues))
+
+        if self.duration_s is not None:
+            if not _is_real_number(self.duration_s) or not (
+                math.isfinite(float(self.duration_s)) and float(self.duration_s) > 0.0
+            ):
+                raise ValueError(
+                    f"DirectionTapeBundle.duration_s must be finite and > 0.0, "
+                    f"got {self.duration_s!r}"
+                )
+            dur_f = float(self.duration_s)
+            if self.n_issues is not None and self.issue_dt_s is not None:
+                exp_dur = float(self.n_issues) * float(self.issue_dt_s)
+                if not math.isclose(dur_f, exp_dur, rel_tol=1.0e-9, abs_tol=1.0e-12):
+                    raise ValueError(
+                        f"DirectionTapeBundle.duration_s={dur_f!r} disagrees with "
+                        f"n_issues * issue_dt_s = {exp_dur!r}"
+                    )
+            object.__setattr__(self, "duration_s", dur_f)
+        elif self.n_issues is not None and self.issue_dt_s is not None:
+            object.__setattr__(self, "duration_s", float(self.n_issues) * float(self.issue_dt_s))
+
+        if self.event_schedules is not None:
+            if isinstance(self.event_schedules, (str, bytes)) or not isinstance(
+                self.event_schedules, Sequence
+            ):
+                raise ValueError(
+                    "DirectionTapeBundle.event_schedules must be a sequence of (N, 3) arrays"
+                )
+            if len(self.event_schedules) != len(clean):
+                raise ValueError(
+                    f"DirectionTapeBundle.event_schedules length {len(self.event_schedules)} != "
+                    f"tapes length {len(clean)}"
+                )
+            sched_clean: list[np.ndarray] = []
+            for idx_s, (sc_raw, tp_b) in enumerate(
+                zip(self.event_schedules, clean, strict=True)
+            ):
+                sc = extract_mark_schedule(
+                    sc_raw, label=f"DirectionTapeBundle.event_schedules[{idx_s}]"
+                )
+                if sc.shape[0] != tp_b.shape[0]:
+                    raise ValueError(
+                        f"DirectionTapeBundle.event_schedules[{idx_s}] length {sc.shape[0]} != "
+                        f"tapes[{idx_s}] length {tp_b.shape[0]}"
+                    )
+                if sc.shape[0] > 0 and int(np.max(sc[:, 1])) >= int(self.n_shafts):
+                    raise ValueError(
+                        f"DirectionTapeBundle.event_schedules[{idx_s}] has shaft "
+                        f"{int(np.max(sc[:, 1]))} >= n_shafts={int(self.n_shafts)}"
+                    )
+                sched_clean.append(sc)
+            object.__setattr__(self, "event_schedules", tuple(sched_clean))
+
+    @property
+    def issue_hz(self) -> float | None:
+        return None if self.issue_dt_s is None else (1.0 / float(self.issue_dt_s))
+
+    @property
+    def clock_hz(self) -> float | None:
+        return self.issue_hz
+
+    @property
+    def schedule_fingerprints(self) -> tuple[str, ...] | None:
+        if self.event_schedules is None:
+            return None
+        return tuple(mark_schedule_fingerprint(sc) for sc in self.event_schedules)
+
+    def validate_against_marks(
+        self,
+        receiving_marks: Sequence[np.ndarray],
+        *,
+        allow_cross_schedule_intervention: bool = False,
+        time_tol_s: float = 1.0e-12,
+    ) -> None:
+        """Verify recorded event schedules (when present) match ``receiving_marks``."""
+        if self.event_schedules is not None:
+            validate_direction_tape_schedules(
+                self.event_schedules,
+                receiving_marks,
+                allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                time_tol_s=time_tol_s,
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert to a tagged dictionary preserving ``exit_bound_rate_s`` (including ``None``)."""
+        out: dict[str, Any] = {
+            "tapes": list(self.tapes),
+            "bound_rate_s": float(self.bound_rate_s),
+            "exit_bound_rate_s": self.exit_bound_rate_s,
+            "event_mode": str(self.event_mode),
+            "n_shafts": int(self.n_shafts),
+        }
+        if self.issue_dt_s is not None:
+            out["issue_dt_s"] = float(self.issue_dt_s)
+        if self.n_issues is not None:
+            out["n_issues"] = int(self.n_issues)
+        if self.duration_s is not None:
+            out["duration_s"] = float(self.duration_s)
+        if self.event_schedules is not None:
+            out["event_schedules"] = list(self.event_schedules)
+        return out
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> DirectionTapeBundle:
+        """Reconstruct a tagged ``DirectionTapeBundle`` from a ``to_dict()`` mapping."""
+        if not isinstance(payload, Mapping) or "tapes" not in payload:
+            raise ValueError("DirectionTapeBundle.from_dict requires a mapping with key 'tapes'")
+        if "bound_rate_s" not in payload or payload["bound_rate_s"] is None:
+            raise ValueError("DirectionTapeBundle.from_dict requires 'bound_rate_s'")
+        sched_raw = payload.get("event_schedules")
+        return cls(
+            tapes=tuple(payload["tapes"]),
+            bound_rate_s=float(payload["bound_rate_s"]),
+            exit_bound_rate_s=payload.get("exit_bound_rate_s"),
+            n_shafts=int(payload.get("n_shafts", 5)),
+            event_mode=payload.get("event_mode"),
+            issue_dt_s=payload.get("issue_dt_s"),
+            n_issues=payload.get("n_issues"),
+            duration_s=payload.get("duration_s"),
+            event_schedules=None if sched_raw is None else tuple(sched_raw),
+        )
 
     def __len__(self) -> int:
         return len(self.tapes)
@@ -3757,16 +5572,26 @@ class DirectionTapeBundle:
     def select(self, indices: Sequence[int] | np.ndarray) -> DirectionTapeBundle:
         """Return a new tagged ``DirectionTapeBundle`` sliced along batch ``indices``."""
         idx = np.asarray(indices, dtype=np.int64)
+        sched_sub = (
+            None
+            if self.event_schedules is None
+            else tuple(self.event_schedules[int(i)] for i in idx)
+        )
         return DirectionTapeBundle(
             tapes=tuple(self.tapes[int(i)] for i in idx),
             bound_rate_s=self.bound_rate_s,
             exit_bound_rate_s=self.exit_bound_rate_s,
             n_shafts=self.n_shafts,
+            event_mode=self.event_mode,
+            issue_dt_s=self.issue_dt_s,
+            n_issues=self.n_issues,
+            duration_s=self.duration_s,
+            event_schedules=sched_sub,
         )
 
     @classmethod
     def concat(cls, bundles: Sequence[DirectionTapeBundle]) -> DirectionTapeBundle:
-        """Concatenate tagged ``DirectionTapeBundle`` objects requiring matching bounds/n_shafts."""
+        """Concatenate tagged ``DirectionTapeBundle`` objects requiring matching metadata."""
         if not bundles:
             raise ValueError("DirectionTapeBundle.concat requires at least one bundle")
         b0 = bundles[0]
@@ -3781,16 +5606,50 @@ class DirectionTapeBundle:
                     f"Contradictory exit_bound_rate_s across concatenated direction tapes: "
                     f"bundles[0]={b0.exit_bound_rate_s!r} vs bundles[{idx}]={b.exit_bound_rate_s!r}"
                 )
+            if b.event_mode != b0.event_mode:
+                raise ValueError(
+                    f"Contradictory event_mode across concatenated direction tapes: "
+                    f"bundles[0]={b0.event_mode!r} vs bundles[{idx}]={b.event_mode!r}"
+                )
             if int(b.n_shafts) != int(b0.n_shafts):
                 raise ValueError(
                     f"Contradictory n_shafts across concatenated direction tapes: "
                     f"bundles[0]={b0.n_shafts} vs bundles[{idx}]={b.n_shafts}"
                 )
+            if b.issue_dt_s != b0.issue_dt_s:
+                raise ValueError(
+                    f"Contradictory issue_dt_s across concatenated direction tapes: "
+                    f"bundles[0]={b0.issue_dt_s!r} vs bundles[{idx}]={b.issue_dt_s!r}"
+                )
+            if b.n_issues != b0.n_issues:
+                raise ValueError(
+                    f"Contradictory n_issues across concatenated direction tapes: "
+                    f"bundles[0]={b0.n_issues!r} vs bundles[{idx}]={b.n_issues!r}"
+                )
+            if b.duration_s != b0.duration_s:
+                raise ValueError(
+                    f"Contradictory duration_s across concatenated direction tapes: "
+                    f"bundles[0]={b0.duration_s!r} vs bundles[{idx}]={b.duration_s!r}"
+                )
+            if (b.event_schedules is None) != (b0.event_schedules is None):
+                raise ValueError(
+                    "Contradictory presence of event_schedules across concatenated direction tapes"
+                )
+        concat_sched = (
+            None
+            if b0.event_schedules is None
+            else tuple(sc for b in bundles for sc in (b.event_schedules or ()))
+        )
         return cls(
             tapes=tuple(t for b in bundles for t in b.tapes),
             bound_rate_s=b0.bound_rate_s,
             exit_bound_rate_s=b0.exit_bound_rate_s,
             n_shafts=b0.n_shafts,
+            event_mode=b0.event_mode,
+            issue_dt_s=b0.issue_dt_s,
+            n_issues=b0.n_issues,
+            duration_s=b0.duration_s,
+            event_schedules=concat_sched,
         )
 
 
@@ -4056,8 +5915,18 @@ def eval_imposed_direction_tape_cpu(
     ring_state: int,
     *,
     kb_t_pJ: float = _DEFAULT_KB_PJ,
+    event_time_s: float | None = None,
+    mark_token: int | None = None,
+    expected_schedule: np.ndarray | None = None,
+    allow_cross_schedule_intervention: bool = False,
+    schedule_time_tol_s: float = 1.0e-12,
 ) -> tuple[bool, bool, int, float, int]:
     """CPU reference matching ``poisson_stream.cuh::eval_imposed_direction_tape`` bit-for-bit.
+
+    When ``expected_schedule`` (shape ``(N, 3)`` of ``[time_s, shaft, sign]``) is supplied
+    and ``allow_cross_schedule_intervention=False``, also enforces exact per-event
+    ``(time_s, shaft, sign)`` identity and fails closed with ``ERR_DIRECTION_TAPE_INVALID``
+    on any mismatch.
 
     Returns ``(ok, did_switch, new_state, transition_heat_pJ, err_code)``.
     """
@@ -4078,6 +5947,20 @@ def eval_imposed_direction_tape_cpu(
         or not (math.isfinite(kbt) and kbt > 0.0)
     ):
         return False, False, st, 0.0, 22
+    if expected_schedule is not None and not allow_cross_schedule_intervention:
+        sc = np.asarray(expected_schedule, dtype=np.float64)
+        if sc.ndim != 2 or sc.shape[1] != 3 or mi >= sc.shape[0]:
+            return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+        if int(round(float(sc[mi, 1]))) != sh:
+            return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+        if event_time_s is not None and abs(float(sc[mi, 0]) - float(event_time_s)) > float(
+            schedule_time_tol_s
+        ):
+            return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+        if mark_token is not None:
+            exp_sgn = 1 if int(mark_token) > 0 else (-1 if int(mark_token) < 0 else 0)
+            if exp_sgn == 0 or int(round(float(sc[mi, 2]))) != exp_sgn:
+                return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
 
     raw_tok = direction_tape[mi]
     if not _is_strict_int(raw_tok):
@@ -4101,9 +5984,774 @@ def eval_imposed_direction_tape_cpu(
     return True, True, new_st, heat, 0
 
 
+def compute_ring_occupancy_cpu(
+    x: np.ndarray | Sequence[float],
+    shaft: int,
+    *,
+    ring_first: int,
+    max_ring_sites: int,
+    unit_to_uM: float,
+    ring_occupancy_mode: str | RingOccupancyMode = "bound_species",
+    n_shafts: int | None = None,
+) -> int:
+    """CPU reference matching ``poisson_stream.cuh::ring_occupancy_from_state`` bit-for-bit.
+
+    - ``"bound_species"`` (0, D560 default): rounds ``x[ring_first + 3*shaft + 2] / unit_to_uM``
+      (via reciprocal multiply ``* (1.0 / unit_to_uM)``) and clamps to ``[0, max_ring_sites]``.
+    - ``"complement_empty"`` (1): rounds
+      ``empty = llround(x[ring_first + 3*shaft + 0] / unit_to_uM)``
+      and fails closed with ``ValueError`` if ``empty < 0`` or ``empty > max_ring_sites``,
+      returning ``max_ring_sites - empty``.
+    """
+    if isinstance(ring_occupancy_mode, RingOccupancyMode):
+        mode = ring_occupancy_mode
+    elif isinstance(ring_occupancy_mode, str) and ring_occupancy_mode in _RING_OCCUPANCY_MODE_MAP:
+        mode = _RING_OCCUPANCY_MODE_MAP[ring_occupancy_mode]
+    else:
+        raise ValueError(f"Invalid ring_occupancy_mode: {ring_occupancy_mode!r}")
+
+    if not _is_strict_int(shaft) or int(shaft) < 0:
+        raise ValueError(f"Invalid shaft index: {shaft!r}")
+    sh = int(shaft)
+    if n_shafts is not None and (not _is_strict_int(n_shafts) or sh >= int(n_shafts)):
+        raise ValueError(f"Shaft index {sh} out of range [0, {n_shafts!r})")
+    if not _is_strict_int(ring_first) or int(ring_first) < 0:
+        raise ValueError(f"Invalid ring_first: {ring_first!r}")
+    rf = int(ring_first)
+    if not _is_strict_int(max_ring_sites) or int(max_ring_sites) < 0:
+        raise ValueError(f"Invalid max_ring_sites: {max_ring_sites!r}")
+    ms = int(max_ring_sites)
+    if not _is_real_number(unit_to_uM) or not (
+        math.isfinite(float(unit_to_uM)) and float(unit_to_uM) > 0.0
+    ):
+        raise ValueError(f"unit_to_uM must be finite and > 0.0, got {unit_to_uM!r}")
+    inv_u = 1.0 / float(unit_to_uM)
+    if not (math.isfinite(inv_u) and inv_u > 0.0):
+        raise ValueError(f"1.0 / unit_to_uM is not finite positive for unit_to_uM={unit_to_uM!r}")
+
+    base = rf + 3 * sh
+    if base + 2 >= len(x):
+        raise ValueError(
+            f"Ring species slice [{base}, {base + 2}] exceeds state length {len(x)}"
+        )
+
+    if mode == RingOccupancyMode.BOUND_SPECIES:
+        occ = float(x[base + 2])
+        if not math.isfinite(occ):
+            raise ValueError(f"Non-finite bound ring concentration x[{base + 2}]={occ!r}")
+        scaled = occ * inv_u
+        if not math.isfinite(scaled):
+            raise ValueError(f"Non-finite scaled bound ring count: {scaled!r}")
+        if scaled <= 0.0:
+            return 0
+        if scaled >= float(ms):
+            return ms
+        raw = _llround_half_away(scaled)
+        if raw <= 0:
+            return 0
+        if raw >= ms:
+            return ms
+        return raw
+
+    empty_conc = float(x[base + 0])
+    if not math.isfinite(empty_conc):
+        raise ValueError(f"Non-finite empty ring concentration x[{base + 0}]={empty_conc!r}")
+    scaled = empty_conc * inv_u
+    if not math.isfinite(scaled) or scaled < -1.0 or scaled > float(ms) + 1.0:
+        raise ValueError(
+            f"Empty ring site count out of bounds [0, {ms}]: scaled={scaled!r}"
+        )
+    empty_count = _llround_half_away(scaled)
+    if empty_count < 0 or empty_count > ms:
+        raise ValueError(
+            f"Empty ring site count {empty_count} out of valid range [0, {ms}]"
+        )
+    return ms - empty_count
+
+
+def compute_ring_bound_sites_cpu(
+    x: np.ndarray | Sequence[float],
+    shaft: int,
+    *,
+    ring_first: int,
+    max_ring_sites: int,
+    unit_to_uM: float,
+    n_shafts: int | None = None,
+) -> int:
+    """CPU reference matching ``poisson_stream.cuh::ring_bound_sites_from_state`` bit-for-bit."""
+    if not _is_strict_int(shaft) or int(shaft) < 0:
+        raise ValueError(f"Invalid shaft index: {shaft!r}")
+    sh = int(shaft)
+    if n_shafts is not None and (not _is_strict_int(n_shafts) or sh >= int(n_shafts)):
+        raise ValueError(f"Shaft index {sh} out of range [0, {n_shafts!r})")
+    if not _is_strict_int(ring_first) or int(ring_first) < 0:
+        raise ValueError(f"Invalid ring_first: {ring_first!r}")
+    rf = int(ring_first)
+    if not _is_strict_int(max_ring_sites) or int(max_ring_sites) < 0:
+        raise ValueError(f"Invalid max_ring_sites: {max_ring_sites!r}")
+    ms = int(max_ring_sites)
+    if not _is_real_number(unit_to_uM) or not (
+        math.isfinite(float(unit_to_uM)) and float(unit_to_uM) > 0.0
+    ):
+        raise ValueError(f"unit_to_uM must be finite and > 0.0, got {unit_to_uM!r}")
+    inv_u = 1.0 / float(unit_to_uM)
+    if not (math.isfinite(inv_u) and inv_u > 0.0):
+        raise ValueError(f"1.0 / unit_to_uM is not finite positive for unit_to_uM={unit_to_uM!r}")
+
+    base = rf + 3 * sh
+    if base + 2 >= len(x):
+        raise ValueError(
+            f"Ring species slice [{base}, {base + 2}] exceeds state length {len(x)}"
+        )
+    bound_conc = float(x[base + 2])
+    if not math.isfinite(bound_conc):
+        raise ValueError(f"Non-finite bound ring concentration x[{base + 2}]={bound_conc!r}")
+    scaled = bound_conc * inv_u
+    if not math.isfinite(scaled) or scaled < -1.0 or scaled > float(ms) + 1.0:
+        raise ValueError(
+            f"Bound ring site count out of bounds [0, {ms}]: scaled={scaled!r}"
+        )
+    k_val = _llround_half_away(scaled)
+    if k_val < 0 or k_val > ms:
+        raise ValueError(f"Bound ring site count {k_val} out of valid range [0, {ms}]")
+    return k_val
+
+
+@dataclass(frozen=True)
+class RefreshTransitionResult:
+    """Outcome of one Poisson refresh transition event (matches CUDA Hook D)."""
+
+    ok: bool
+    accepted: bool
+    did_transition: bool
+    new_ring_state: int
+    applied_delta_n: int
+    transition_heat_pJ: float
+    delta_G_pJ: float
+    err_code: int
+    overflowed: bool = False
+
+
+def apply_refresh_transition_cpu(
+    spec: SwitchRingSpec,
+    trk: ThinningTrackerCpu,
+    t_prop: float,
+    stream_id: int,
+    draw_u01: float,
+    x: np.ndarray,
+    ring_state: int,
+    *,
+    ring_first: int,
+    unit_to_uM: float,
+    native_dir_bit: int = 0,
+    signal_mu: np.ndarray | Sequence[float] | None = None,
+    kb_t_pJ: float = _DEFAULT_KB_PJ,
+    gibbs_scale: float | None = None,
+    log_out: list[tuple[float, int, float]] | None = None,
+    max_log: int = 0,
+) -> RefreshTransitionResult:
+    """CPU reference matching ``poisson_stream.cuh::process_refresh_transition_device``.
+
+    Supports all three ``RefreshTransitionMode`` modes:
+      - ``"audit_only"`` (0): unchanged D560 Lewis-Shedler thinning audit; zero state mutation.
+      - ``"boltzmann_ring_flip"`` (1): Gibbs conformational ring flip with exact detailed-balance
+        transition heat ``Q_flip = kb_t_pJ * (ell(s_new) - ell(s_cur))`` and ``delta_G = -Q_flip``.
+      - ``"occupancy_step"`` (2): thinned occupancy step shifting ``±unit_to_uM`` between empty
+        (``ring_first + 3*j + 0``) and occupied-unbound (``ring_first + 3*j + 1``) sites with
+        fail-closed integer/zero-floor guards and exact secant chemical-potential heat closure.
+    """
+    st = int(ring_state) if _is_strict_int(ring_state) else -1
+    if (
+        not isinstance(spec.refresh_transition_mode, str)
+        or spec.refresh_transition_mode not in _REFRESH_TRANSITION_MODE_MAP
+        or not isinstance(spec.ring_occupancy_mode, str)
+        or spec.ring_occupancy_mode not in _RING_OCCUPANCY_MODE_MAP
+    ):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+        )
+    mode = _REFRESH_TRANSITION_MODE_MAP[spec.refresh_transition_mode]
+
+    mref = int(spec.refresh_streams_per_shaft)
+    if (
+        not _is_strict_int(stream_id)
+        or mref <= 0
+        or int(stream_id) < 0
+        or int(stream_id) >= spec.total_refresh_streams
+        or st not in (0, 1)
+    ):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+        )
+    sid = int(stream_id)
+    shaft = sid // mref
+
+    try:
+        n_sites = compute_ring_occupancy_cpu(
+            x,
+            shaft,
+            ring_first=ring_first,
+            max_ring_sites=spec.max_ring_sites,
+            unit_to_uM=unit_to_uM,
+            ring_occupancy_mode=spec.ring_occupancy_mode,
+            n_shafts=spec.n_shafts,
+        )
+    except ValueError:
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+        )
+
+    if mode == RefreshTransitionMode.AUDIT_ONLY:
+        w_fwd = float(spec.ring_weight_table[shaft, n_sites, st, 0])
+        w_rev = float(spec.ring_weight_table[shaft, n_sites, st, 1])
+        upper_b = float(spec.refresh_rates_s[shaft])
+        ok_t, acc_t, err_t, ov_t = thinning_offer_cpu(
+            trk,
+            t_prop,
+            sid,
+            w_fwd,
+            upper_b,
+            w_rev,
+            draw_u01,
+            spec.local_support_limit,
+            spec.reverse_support_limit,
+            log_out=log_out,
+            max_log=max_log,
+        )
+        return RefreshTransitionResult(
+            ok=ok_t,
+            accepted=acc_t,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=err_t,
+            overflowed=ov_t,
+        )
+
+    if mode == RefreshTransitionMode.BOLTZMANN_RING_FLIP:
+        tp = float(t_prop)
+        if not (
+            math.isfinite(tp)
+            and math.isfinite(trk.last_thinned_time)
+            and tp >= trk.last_thinned_time
+        ):
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_THINNED_TIME_NONMONOTONIC,
+            )
+        try:
+            k_bound = compute_ring_bound_sites_cpu(
+                x,
+                shaft,
+                ring_first=ring_first,
+                max_ring_sites=spec.max_ring_sites,
+                unit_to_uM=unit_to_uM,
+                n_shafts=spec.n_shafts,
+            )
+        except ValueError:
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            )
+
+        u = float(draw_u01)
+        kbt = float(kb_t_pJ)
+        if (
+            not _is_strict_int(native_dir_bit)
+            or int(native_dir_bit) not in (0, 1)
+            or not (math.isfinite(u) and 0.0 <= u <= 1.0)
+            or not (math.isfinite(kbt) and kbt > 0.0)
+        ):
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            )
+        d_bit = int(native_dir_bit)
+
+        w00 = float(spec.ring_weight_table[shaft, n_sites, 0, 0])
+        w01 = float(spec.ring_weight_table[shaft, n_sites, 0, 1])
+        w10 = float(spec.ring_weight_table[shaft, n_sites, 1, 0])
+        w11 = float(spec.ring_weight_table[shaft, n_sites, 1, 1])
+        if not (
+            math.isfinite(w00)
+            and math.isfinite(w01)
+            and math.isfinite(w10)
+            and math.isfinite(w11)
+        ):
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            )
+        kf = float(k_bound)
+        ell0 = w00 + (w01 * kf)
+        ell1 = w10 + (w11 * kf)
+        if spec.refresh_couple_direction_log:
+            l0 = float(spec.switch_log_table[shaft, n_sites, 0, d_bit])
+            l1 = float(spec.switch_log_table[shaft, n_sites, 1, d_bit])
+            if not (math.isfinite(l0) and math.isfinite(l1)):
+                return RefreshTransitionResult(
+                    ok=False,
+                    accepted=False,
+                    did_transition=False,
+                    new_ring_state=st,
+                    applied_delta_n=0,
+                    transition_heat_pJ=0.0,
+                    delta_G_pJ=0.0,
+                    err_code=ERR_SUPPORT_BOUND_VIOLATION,
+                )
+            ell0 = ell0 + l0
+            ell1 = ell1 + l1
+
+        delta_ell = ell1 - ell0
+        if not (math.isfinite(ell0) and math.isfinite(ell1) and math.isfinite(delta_ell)):
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            )
+        p1 = _logistic_f64(delta_ell)
+        s_new = 1 if (u < p1) else 0
+        trk.last_thinned_time = tp
+        trk.thinned_count += 1
+
+        if s_new != st:
+            d_ell = (ell1 - ell0) if s_new == 1 else (ell0 - ell1)
+            q_flip = kbt * d_ell
+            if not math.isfinite(q_flip):
+                return RefreshTransitionResult(
+                    ok=False,
+                    accepted=False,
+                    did_transition=False,
+                    new_ring_state=st,
+                    applied_delta_n=0,
+                    transition_heat_pJ=0.0,
+                    delta_G_pJ=0.0,
+                    err_code=ERR_SUPPORT_BOUND_VIOLATION,
+                )
+            ov_f = False
+            if log_out is not None and max_log > 0:
+                if len(log_out) < max_log:
+                    log_out.append((tp, sid, 1.0))
+                else:
+                    ov_f = True
+            return RefreshTransitionResult(
+                ok=True,
+                accepted=True,
+                did_transition=True,
+                new_ring_state=s_new,
+                applied_delta_n=0,
+                transition_heat_pJ=q_flip,
+                delta_G_pJ=-q_flip,
+                err_code=0,
+                overflowed=ov_f,
+            )
+        return RefreshTransitionResult(
+            ok=True,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=0,
+            overflowed=False,
+        )
+
+    # RefreshTransitionMode.OCCUPANCY_STEP
+    w_fwd = float(spec.ring_weight_table[shaft, n_sites, st, 0])
+    w_rev = float(spec.ring_weight_table[shaft, n_sites, st, 1])
+    upper_b = float(spec.refresh_rates_s[shaft])
+    ok_o, acc_o, err_o, ov_o = thinning_offer_cpu(
+        trk,
+        t_prop,
+        sid,
+        w_fwd,
+        upper_b,
+        w_rev,
+        draw_u01,
+        spec.local_support_limit,
+        spec.reverse_support_limit,
+        log_out=log_out,
+        max_log=max_log,
+    )
+    if not ok_o:
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=err_o,
+            overflowed=ov_o,
+        )
+    if not acc_o:
+        return RefreshTransitionResult(
+            ok=True,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=0,
+            overflowed=ov_o,
+        )
+
+    deltas = spec.resolved_refresh_step_deltas
+    slot = sid % mref
+    if slot >= len(deltas):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+    delta_n = int(deltas[slot])
+    if delta_n not in (-1, 0, 1):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+    if delta_n == 0:
+        return RefreshTransitionResult(
+            ok=True,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=0,
+            overflowed=ov_o,
+        )
+
+    q_u = float(unit_to_uM)
+    inv_u = 1.0 / q_u
+    gscale = (
+        float(kb_t_pJ) * _DEFAULT_IONS_PER_MM if gibbs_scale is None else float(gibbs_scale)
+    )
+    if not (math.isfinite(gscale) and gscale > 0.0):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    idx_empty = int(ring_first) + 3 * shaft + 0
+    idx_occ = int(ring_first) + 3 * shaft + 1
+    x_empty = float(x[idx_empty])
+    x_occ = float(x[idx_occ])
+    ms = int(spec.max_ring_sites)
+    if not (math.isfinite(x_empty) and math.isfinite(x_occ)):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+    sc_empty = x_empty * inv_u
+    sc_occ = x_occ * inv_u
+    if (
+        not (math.isfinite(sc_empty) and math.isfinite(sc_occ))
+        or sc_empty < -1.0
+        or sc_empty > float(ms) + 1.0
+        or sc_occ < -1.0
+        or sc_occ > float(ms) + 1.0
+    ):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+    n_empty = _llround_half_away(sc_empty)
+    n_occ = _llround_half_away(sc_occ)
+    n_empty_new = n_empty - delta_n
+    n_occ_new = n_occ + delta_n
+    n_sites_new = n_sites + delta_n
+    if (
+        n_empty < 0
+        or n_empty > ms
+        or n_occ < 0
+        or n_occ > ms
+        or n_empty_new < 0
+        or n_empty_new > ms
+        or n_occ_new < 0
+        or n_occ_new > ms
+        or n_sites_new < 0
+        or n_sites_new > ms
+    ):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    dx_empty = -q_u if delta_n > 0 else q_u
+    dx_occ = q_u if delta_n > 0 else -q_u
+    x_empty_new = x_empty + dx_empty
+    x_occ_new = x_occ + dx_occ
+    floor_ok = (
+        (x_empty_new >= 0.0 and x_occ_new >= 0.0)
+        if spec.allow_zero_ring_species
+        else (x_empty_new > 0.0 and x_occ_new > 0.0)
+    )
+    if not (math.isfinite(x_empty_new) and math.isfinite(x_occ_new) and floor_ok):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    mu_empty = 0.0 if signal_mu is None else float(signal_mu[idx_empty])
+    mu_occ = 0.0 if signal_mu is None else float(signal_mu[idx_occ])
+    try:
+        dg_empty = _secant_chem_potential_delta_cpu(x_empty, dx_empty, mu_empty)
+        dg_occ = _secant_chem_potential_delta_cpu(x_occ, dx_occ, mu_occ)
+    except ValueError:
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    chem_scale = 0.001 * gscale
+    q_step = (-chem_scale) * (dg_empty + dg_occ)
+    if not math.isfinite(q_step):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    x[idx_empty] = x_empty_new
+    x[idx_occ] = x_occ_new
+    return RefreshTransitionResult(
+        ok=True,
+        accepted=True,
+        did_transition=True,
+        new_ring_state=st,
+        applied_delta_n=delta_n,
+        transition_heat_pJ=q_step,
+        delta_G_pJ=-q_step,
+        err_code=0,
+        overflowed=ov_o,
+    )
+
+
+@dataclass(frozen=True)
+class DecoupledDirectionStepResult:
+    """Outcome of one decoupled native-ring + imposed mechanical direction-tape mark."""
+
+    ok: bool
+    native_did_switch: bool
+    new_native_state: int
+    native_recorded_dir_token: int
+    native_heat_pJ: float
+    native_dG_pJ: float
+    mech_did_switch: bool
+    new_mech_state: int
+    mech_heat_pJ: float
+    err_code: int
+
+
+def eval_decoupled_direction_tape_cpu(
+    direction_tape: np.ndarray | Sequence[int],
+    mark_idx: int,
+    spec: SwitchRingSpec,
+    shaft: int,
+    n_sites: int,
+    native_state: int,
+    mech_state: int,
+    mark_token: int,
+    mark_draw: float,
+    *,
+    entry_bound_rate_s: float | None = None,
+    exit_bound_rate_s: float | None = None,
+    kb_t_pJ: float = _DEFAULT_KB_PJ,
+) -> DecoupledDirectionStepResult:
+    """CPU reference matching ``poisson_stream.cuh::eval_decoupled_direction_tape_device``.
+
+    Advances the cell's native internal chemical switch ring via
+    ``eval_reversible_mark_switch_cpu`` independently of the externally imposed mechanical
+    shaft replay tape ``direction_tape[mark_idx]``. The mechanical replay strictly updates
+    mechanical shaft direction with ``mech_heat_pJ == 0.0`` (zero chemical-heat double-counting).
+    """
+    sh = int(shaft) if _is_strict_int(shaft) else -1
+    tok = int(mark_token) if _is_strict_int(mark_token) else 0
+    mi = int(mark_idx) if _is_strict_int(mark_idx) else -1
+    nat_st = int(native_state) if _is_strict_int(native_state) else -1
+    m_st = int(mech_state) if _is_strict_int(mech_state) else -1
+
+    def _fail(code: int) -> DecoupledDirectionStepResult:
+        return DecoupledDirectionStepResult(
+            ok=False,
+            native_did_switch=False,
+            new_native_state=nat_st,
+            native_recorded_dir_token=0,
+            native_heat_pJ=0.0,
+            native_dG_pJ=0.0,
+            mech_did_switch=False,
+            new_mech_state=m_st,
+            mech_heat_pJ=0.0,
+            err_code=code,
+        )
+
+    if sh < 0 or sh >= spec.n_shafts or tok == 0:
+        return _fail(12)
+    if direction_tape is None or mi < 0 or mi >= len(direction_tape) or m_st not in (0, 1):
+        return _fail(ERR_DIRECTION_TAPE_INVALID)
+
+    raw_tok = direction_tape[mi]
+    if not _is_strict_int(raw_tok):
+        return _fail(ERR_DIRECTION_TAPE_INVALID)
+    dir_tok = int(raw_tok)
+    if dir_tok not in (-1, 0, 1):
+        return _fail(ERR_DIRECTION_TAPE_INVALID)
+    if (dir_tok == 1 and m_st != 0) or (dir_tok == -1 and m_st != 1):
+        return _fail(ERR_DIRECTION_TAPE_INVALID)
+
+    ok_nat, did_nat, new_nat, rec_nat, heat_nat, err_nat = eval_reversible_mark_switch_cpu(
+        spec,
+        sh,
+        n_sites,
+        nat_st,
+        tok,
+        mark_draw,
+        entry_bound_rate_s=entry_bound_rate_s,
+        exit_bound_rate_s=exit_bound_rate_s,
+        kb_t_pJ=kb_t_pJ,
+    )
+    if not ok_nat:
+        return _fail(err_nat)
+
+    mech_did = dir_tok != 0
+    new_mech = 1 if dir_tok == 1 else (0 if dir_tok == -1 else m_st)
+    return DecoupledDirectionStepResult(
+        ok=True,
+        native_did_switch=did_nat,
+        new_native_state=new_nat,
+        native_recorded_dir_token=rec_nat,
+        native_heat_pJ=heat_nat,
+        native_dG_pJ=-heat_nat,
+        mech_did_switch=mech_did,
+        new_mech_state=new_mech,
+        mech_heat_pJ=0.0,
+        err_code=0,
+    )
+
+
 __all__ = [
+    "ChemistryIntegratorMode",
     "CoupledActivityFallbackMode",
     "CoupledActivityLutSpec",
+    "DecoupledDirectionStepResult",
     "DirectionTapeBundle",
     "DiscreteJumpSpec",
     "DiscreteJumpStepResult",
@@ -4119,35 +6767,53 @@ __all__ = [
     "HOST_ERR_SMEM_EXCEEDED",
     "INLINE_TABLE_MAX_FLOATS",
     "IonReadoutMode",
+    "JumpRemainderMode",
     "MAX_REFRESH_STREAMS",
+    "PivotCouplingMode",
     "PivotPoint",
+    "RefreshTransitionMode",
+    "RefreshTransitionResult",
+    "RingOccupancyMode",
     "StokesPivotSpec",
     "StreamingRefreshQueueCpu",
     "SwitchRingSpec",
     "ThinningTrackerCpu",
+    "apply_refresh_transition_cpu",
     "array_sha256",
     "assemble_stokes_pivot_system",
     "cholesky_solve_5x5",
+    "compute_ring_bound_sites_cpu",
+    "compute_ring_occupancy_cpu",
+    "continuous_remainder_concentrations",
     "eval_coupled_activity_fallback",
     "eval_coupled_activity_lut",
+    "eval_decoupled_direction_tape_cpu",
     "eval_imposed_direction_tape_cpu",
     "eval_jump_channel_propensity",
+    "eval_jump_propensity_cpu",
     "eval_poly3d_horner",
     "eval_reversible_mark_switch_cpu",
     "eval_split_ion_readout",
+    "extract_mark_schedule",
     "load_table_ref",
+    "mark_schedule_fingerprint",
     "mean_log_scalar",
     "quaternions_from_heading_tangent",
     "secant_reservoir",
+    "separable_free_energy_pJ",
     "serialize_table_ref",
     "solve_stokes_pivot",
     "splitmix64_exp_threshold",
     "splitmix64_step",
     "splitmix64_u01",
     "step_hybrid_discrete_jump_cpu",
+    "step_hybrid_discrete_jump_rk3_cpu",
     "stokes_pivot_kick",
+    "stokes_pivot_midpoint_step",
+    "stokes_pivot_predict_midpoint_shape",
     "stokes_pivot_travel",
     "switch_table_index",
     "thinning_offer_cpu",
+    "validate_direction_tape_schedules",
     "verify_ion_readout_params",
 ]

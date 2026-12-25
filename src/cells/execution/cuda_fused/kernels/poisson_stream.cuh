@@ -26,6 +26,7 @@
 
 #include "common.cuh"
 #include "discrete_jump.cuh"
+#include <type_traits>
 
 #if defined(__CUDA_ARCH__)
 #define CELLS_POISSON_UNROLL _Pragma("unroll")
@@ -50,6 +51,15 @@ constexpr int RING_ERR_DIRECTION_TAPE_INVALID    = 29;
 constexpr int RING_POLICY_REVERSIBLE_MARK_SWITCH = 4;
 constexpr int RING_POLICY_IMPOSED_DIRECTION_TAPE = 5;
 
+// Named Stage 3 Hook D mode constants matching hooks.py
+// (RingOccupancyMode, RefreshTransitionMode).
+constexpr int RING_OCC_BOUND_SPECIES           = 0;
+constexpr int RING_OCC_COMPLEMENT_EMPTY        = 1;
+
+constexpr int RING_REFRESH_AUDIT_ONLY          = 0;
+constexpr int RING_REFRESH_BOLTZMANN_RING_FLIP = 1;
+constexpr int RING_REFRESH_OCCUPANCY_STEP      = 2;
+
 constexpr int MAX_REFRESH_STREAMS = 20;
 
 // ---------------------------------------------------------------------------
@@ -66,6 +76,64 @@ __device__ __forceinline__ bool is_finite_f64(double x) {
 #endif
 }
 
+__device__ __forceinline__ long long llround_f64(double x) {
+#ifdef __CUDA_ARCH__
+    return llround(x);
+#else
+    return std::llround(x);
+#endif
+}
+
+__device__ __forceinline__ double exp_f64(double x) {
+#ifdef __CUDA_ARCH__
+    return exp(x);
+#else
+    return std::exp(x);
+#endif
+}
+
+__device__ __forceinline__ double log_f64(double x) {
+#ifdef __CUDA_ARCH__
+    return log(x);
+#else
+    return std::log(x);
+#endif
+}
+
+__device__ __forceinline__ double log1p_f64(double x) {
+#ifdef __CUDA_ARCH__
+    return log1p(x);
+#else
+    return std::log1p(x);
+#endif
+}
+
+__device__ __forceinline__ double fabs_f64(double x) {
+#ifdef __CUDA_ARCH__
+    return fabs(x);
+#else
+    return std::fabs(x);
+#endif
+}
+
+__device__ __forceinline__ double logistic_f64(double z) {
+    if (z >= 0.0) {
+        return 1.0 / (1.0 + exp_f64(-z));
+    }
+    const double ez = exp_f64(z);
+    return ez / (1.0 + ez);
+}
+
+__device__ __forceinline__ double secant_mean_log_f64(double x0, double dx) {
+    const double d = dx / x0;
+    if (fabs_f64(d) < 1.0e-3) {
+        return log_f64(x0) + d * (
+            0.5 + d * ((-1.0 / 6.0) + d * ((1.0 / 12.0) + d * (-0.05 + d * (1.0 / 30.0))))
+        );
+    }
+    return log_f64(x0) + ((1.0 + d) * log1p_f64(d) - d) / d;
+}
+
 } // namespace poisson_detail
 
 __device__ __forceinline__ double dadd_rn(double a, double b) {
@@ -73,6 +141,14 @@ __device__ __forceinline__ double dadd_rn(double a, double b) {
     return __dadd_rn(a, b);
 #else
     return a + b;
+#endif
+}
+
+__device__ __forceinline__ double dsub_rn(double a, double b) {
+#ifdef __CUDA_ARCH__
+    return __dsub_rn(a, b);
+#else
+    return a - b;
 #endif
 }
 
@@ -721,16 +797,21 @@ __device__ __forceinline__ void apply_ring_switch_to_body(
         if (!did_switch || shaft < 0 || shaft >= N_SHAFTS) {
             return;
         }
+        const bool was_cw = (body.active[shaft] != 0);
         if (new_state != 0) {
-            body.active[shaft] = (mark_token > 0) ? mark_token : 1;
-            body.cw += 1;
-            body.entries += 1;
-        } else {
-            body.active[shaft] = 0;
-            if (body.cw > 0) {
-                body.cw -= 1;
+            if (!was_cw) {
+                body.active[shaft] = (mark_token > 0) ? mark_token : 1;
+                body.cw += 1;
+                body.entries += 1;
             }
-            body.returns += 1;
+        } else {
+            if (was_cw) {
+                body.active[shaft] = 0;
+                if (body.cw > 0) {
+                    body.cw -= 1;
+                }
+                body.returns += 1;
+            }
         }
         plus(heat_tot, heat_err, transition_heat_pJ);
 
@@ -745,6 +826,695 @@ __device__ __forceinline__ void apply_ring_switch_to_body(
                 sw[3] = static_cast<double>(body.cw);
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Stage 3 Hook D completeness: declarative ring occupancy, zero-ring guards,
+// refresh-driven transitions (boltzmann_ring_flip / occupancy_step), and
+// decoupled native-ring yoked mechanical replay.
+// ---------------------------------------------------------------------------
+
+// Sentinel type indicating no Kahan compensation array is bound for in-place
+// species updates in `process_refresh_transition_device`.
+struct NullKahanArr {};
+
+namespace poisson_detail {
+
+// Exact dimensionless free-energy change f(x0 + dx) - f(x0) for
+// f(x) = x * (mu0 + ln(x) - 1), handling both strictly positive interiors
+// and continuous zero-boundary transitions (x0 == 0 or x0 + dx == 0).
+__device__ __forceinline__ bool secant_chem_potential_delta(
+    double x0,
+    double dx,
+    double mu0,
+    double &dG_dimless_out
+) {
+    const double x1 = dadd_rn(x0, dx);
+    if (!(is_finite_f64(x0) && is_finite_f64(dx) && is_finite_f64(mu0) &&
+          is_finite_f64(x1) && x0 >= 0.0 && x1 >= 0.0)) {
+        dG_dimless_out = 0.0;
+        return false;
+    }
+    if (dx == 0.0) {
+        dG_dimless_out = 0.0;
+        return true;
+    }
+    double dg = 0.0;
+    if (x0 > 0.0 && x1 > 0.0) {
+        const double ml = secant_mean_log_f64(x0, dx);
+        dg = dmul_rn(dx, dadd_rn(mu0, ml));
+    } else if (x0 == 0.0 && x1 > 0.0) {
+        dg = dmul_rn(x1, dsub_rn(dadd_rn(mu0, log_f64(x1)), 1.0));
+    } else if (x0 > 0.0 && x1 == 0.0) {
+        dg = -dmul_rn(x0, dsub_rn(dadd_rn(mu0, log_f64(x0)), 1.0));
+    } else {
+        dG_dimless_out = 0.0;
+        return false;
+    }
+    if (!is_finite_f64(dg)) {
+        dG_dimless_out = 0.0;
+        return false;
+    }
+    dG_dimless_out = dg;
+    return true;
+}
+
+template <typename XcArr>
+__device__ __forceinline__ void trial_kahan_update(
+    double x_old,
+    XcArr xc,
+    int idx,
+    double dx,
+    double &x_new,
+    double &xc_new
+) {
+    if constexpr (std::is_same_v<std::decay_t<XcArr>, NullKahanArr>) {
+        (void)xc; (void)idx;
+        x_new = dadd_rn(x_old, dx);
+        xc_new = 0.0;
+    } else if constexpr (std::is_pointer_v<std::decay_t<XcArr>>) {
+        if (xc) {
+            x_new = x_old;
+            xc_new = xc[idx];
+            plus(x_new, xc_new, dx);
+        } else {
+            x_new = dadd_rn(x_old, dx);
+            xc_new = 0.0;
+        }
+    } else {
+        x_new = x_old;
+        xc_new = xc[idx];
+        plus(x_new, xc_new, dx);
+    }
+}
+
+template <typename XcArr>
+__device__ __forceinline__ void commit_kahan_err(XcArr xc, int idx, double xc_new) {
+    if constexpr (std::is_same_v<std::decay_t<XcArr>, NullKahanArr>) {
+        (void)xc; (void)idx; (void)xc_new;
+    } else if constexpr (std::is_pointer_v<std::decay_t<XcArr>>) {
+        if (xc) {
+            xc[idx] = xc_new;
+        }
+    } else {
+        xc[idx] = xc_new;
+    }
+}
+
+} // namespace poisson_detail
+
+// Returns true iff `species_idx` lies in the contiguous 3-species-per-shaft ring block
+// `[ring_first, ring_first + 3 * n_shafts)`.
+__device__ __forceinline__ bool is_ring_species_index(
+    int species_idx,
+    int ring_first = RING_FIRST,
+    int n_shafts = N_SHAFTS
+) {
+    return (ring_first >= 0) && (n_shafts > 0) &&
+           (species_idx >= ring_first) && (species_idx < ring_first + 3 * n_shafts);
+}
+
+// Concentration domain guard: when `ALLOW_ZERO_RING != 0 && HAS_SWITCH_RINGS != 0`,
+// permits `val >= 0.0` (finite) on discrete ring species slots while retaining
+// strict `val > 0.0` everywhere else (exact D560 default when `ALLOW_ZERO_RING == 0`).
+template <int ALLOW_ZERO_RING = 0>
+__device__ __forceinline__ bool is_valid_ring_species_conc(
+    int species_idx,
+    double val,
+    int ring_first = RING_FIRST,
+    int n_shafts = N_SHAFTS
+) {
+    if (!poisson_detail::is_finite_f64(val)) {
+        return false;
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0 && ALLOW_ZERO_RING != 0) {
+        if (is_ring_species_index(species_idx, ring_first, n_shafts)) {
+            return val >= 0.0;
+        }
+    } else {
+        (void)species_idx; (void)ring_first; (void)n_shafts;
+    }
+    return val > 0.0;
+}
+
+// Declarative discrete ring-occupancy readout gated by `if constexpr (OCC_MODE)`:
+//   - `OCC_MODE == RING_OCC_BOUND_SPECIES (0)` (D560 default):
+//       rounds `x[ring_first + 3*shaft + 2] * inv_unit_to_uM` and clamps to `[0, max_ring_sites]`.
+//   - `OCC_MODE == RING_OCC_COMPLEMENT_EMPTY (1)`:
+//       rounds `empty = llround(x[ring_first + 3*shaft + 0] * inv_unit_to_uM)`; fails closed
+//       (`return -1`) if non-finite or `empty < 0 || empty > max_ring_sites`; returns
+//       `max_ring_sites - empty`.
+template <int OCC_MODE = RING_OCC_BOUND_SPECIES, typename XArr>
+__device__ __forceinline__ int ring_occupancy_from_state(
+    XArr x,
+    int shaft,
+    int max_ring_sites = MAX_RING_SITES,
+    int ring_first = RING_FIRST,
+    double inv_unit_to_uM = INV_UNIT_TO_UM
+) {
+    if constexpr (HAS_SWITCH_RINGS == 0) {
+        (void)x; (void)shaft; (void)max_ring_sites;
+        (void)ring_first; (void)inv_unit_to_uM;
+        return 0;
+    } else {
+        if (ring_first < 0 || shaft < 0 || shaft >= N_SHAFTS || max_ring_sites < 0 ||
+            !(poisson_detail::is_finite_f64(inv_unit_to_uM) && inv_unit_to_uM > 0.0)) {
+            return -1;
+        }
+        const int base = ring_first + 3 * shaft;
+        if constexpr (OCC_MODE == RING_OCC_BOUND_SPECIES) {
+            const double occ = x[base + 2];
+            if (!poisson_detail::is_finite_f64(occ)) {
+                return -1;
+            }
+            const double scaled = dmul_rn(occ, inv_unit_to_uM);
+            if (!poisson_detail::is_finite_f64(scaled)) {
+                return -1;
+            }
+            if (scaled <= 0.0) {
+                return 0;
+            }
+            if (scaled >= static_cast<double>(max_ring_sites)) {
+                return max_ring_sites;
+            }
+            const long long raw = poisson_detail::llround_f64(scaled);
+            if (raw <= 0ll) return 0;
+            if (raw >= static_cast<long long>(max_ring_sites)) return max_ring_sites;
+            return static_cast<int>(raw);
+        } else if constexpr (OCC_MODE == RING_OCC_COMPLEMENT_EMPTY) {
+            const double empty_conc = x[base + 0];
+            if (!poisson_detail::is_finite_f64(empty_conc)) {
+                return -1;
+            }
+            const double scaled = dmul_rn(empty_conc, inv_unit_to_uM);
+            if (!poisson_detail::is_finite_f64(scaled) ||
+                scaled < -1.0 ||
+                scaled > static_cast<double>(max_ring_sites) + 1.0) {
+                return -1;
+            }
+            const long long empty = poisson_detail::llround_f64(scaled);
+            if (empty < 0ll || empty > static_cast<long long>(max_ring_sites)) {
+                return -1;
+            }
+            return max_ring_sites - static_cast<int>(empty);
+        } else {
+            return -1;
+        }
+    }
+}
+
+// Fail-closed discrete bound-site count readout:
+//   `k = llround(x[ring_first + 3*shaft + 2] * inv_unit_to_uM)` in `[0, max_ring_sites]`,
+//   returning `-1` on non-finite concentration or out-of-range integer count.
+template <typename XArr>
+__device__ __forceinline__ int ring_bound_sites_from_state(
+    XArr x,
+    int shaft,
+    int max_ring_sites = MAX_RING_SITES,
+    int ring_first = RING_FIRST,
+    double inv_unit_to_uM = INV_UNIT_TO_UM
+) {
+    if constexpr (HAS_SWITCH_RINGS == 0) {
+        (void)x; (void)shaft; (void)max_ring_sites;
+        (void)ring_first; (void)inv_unit_to_uM;
+        return 0;
+    } else {
+        if (ring_first < 0 || shaft < 0 || shaft >= N_SHAFTS || max_ring_sites < 0 ||
+            !(poisson_detail::is_finite_f64(inv_unit_to_uM) && inv_unit_to_uM > 0.0)) {
+            return -1;
+        }
+        const int base = ring_first + 3 * shaft;
+        const double bound_conc = x[base + 2];
+        if (!poisson_detail::is_finite_f64(bound_conc)) {
+            return -1;
+        }
+        const double scaled = dmul_rn(bound_conc, inv_unit_to_uM);
+        if (!poisson_detail::is_finite_f64(scaled) ||
+            scaled < -1.0 ||
+            scaled > static_cast<double>(max_ring_sites) + 1.0) {
+            return -1;
+        }
+        const long long k_val = poisson_detail::llround_f64(scaled);
+        if (k_val < 0ll || k_val > static_cast<long long>(max_ring_sites)) {
+            return -1;
+        }
+        return static_cast<int>(k_val);
+    }
+}
+
+// Unified refresh-driven transition processor gated by `if constexpr`:
+//   - `RING_REFRESH_TRANSITION_MODE == 0` (`audit_only`, D560 default):
+//       evaluates `thinning_offer(...)` identically to D560 with zero state mutation.
+//   - `RING_REFRESH_TRANSITION_MODE == 1` (`boltzmann_ring_flip`):
+//       evaluates conformational log-potentials
+//         ell(s') = W[j, n, s', 0] + W[j, n, s', 1] * k
+//                 + (COUPLE_DIR_LOG ? L[j, n, s', d_bit] : 0),
+//       draws Gibbs outcome `s_new = (draw_u01 < logistic(ell(1) - ell(0)))`,
+//       and on flip books exact detailed-balance heat
+//         `Q_flip = kb_t_pJ * (ell(s_new) - ell(s_cur))` and `delta_G = -Q_flip`.
+//   - `RING_REFRESH_TRANSITION_MODE == 2` (`occupancy_step`):
+//       evaluates `thinning_offer(...)`; on acceptance shifts `±unit_to_uM` between
+//       empty (`ring_first + 3*j + 0`) and occupied-unbound (`ring_first + 3*j + 1`)
+//       species with fail-closed integer/zero-floor guards and exact secant
+//       chemical-potential heat booking (`Q_step + delta_G == 0`).
+template <
+    int RING_REFRESH_TRANSITION_MODE = RING_REFRESH_AUDIT_ONLY,
+    int COUPLE_DIR_LOG = 1,
+    int ALLOW_ZERO_RING = 0,
+    typename XArr,
+    typename XcArr = NullKahanArr
+>
+__device__ __forceinline__ bool process_refresh_transition_device(
+    ThinningTracker &trk,
+    double t_pop,
+    int stream_id,
+    int streams_per_shaft,
+    int shaft,
+    int n_sites,
+    int k_bound,
+    int max_ring_sites,
+    int ring_state,
+    int native_dir_bit,
+    double draw_u01,
+    double upper_bound,
+    double local_limit,
+    double reverse_limit,
+    const double* __restrict__ d_ring_weight,
+    const double* __restrict__ d_switch_log,
+    const int8_t* __restrict__ step_deltas,
+    XArr x,
+    XcArr xc,
+    int ring_first,
+    double unit_to_uM_val,
+    double inv_unit_to_uM_val,
+    double mu_empty,
+    double mu_occ,
+    bool &accepted,
+    bool &did_transition,
+    int &new_ring_state,
+    int &applied_delta_n,
+    double &transition_heat_pJ,
+    double &delta_G_pJ,
+    int &err_code,
+    ThinningLogView *flog = nullptr,
+    double kb_t_pJ = kb_pJ,
+    double gibbs_scale_val = gibbs_scale
+) {
+    accepted = false;
+    did_transition = false;
+    new_ring_state = ring_state;
+    applied_delta_n = 0;
+    transition_heat_pJ = 0.0;
+    delta_G_pJ = 0.0;
+    err_code = 0;
+
+    if constexpr (HAS_SWITCH_RINGS == 0) {
+        (void)trk; (void)t_pop; (void)stream_id; (void)streams_per_shaft;
+        (void)shaft; (void)n_sites; (void)k_bound; (void)max_ring_sites;
+        (void)native_dir_bit; (void)draw_u01; (void)upper_bound;
+        (void)local_limit; (void)reverse_limit;
+        (void)d_ring_weight; (void)d_switch_log; (void)step_deltas;
+        (void)x; (void)xc; (void)ring_first; (void)unit_to_uM_val; (void)inv_unit_to_uM_val;
+        (void)mu_empty; (void)mu_occ; (void)flog; (void)kb_t_pJ; (void)gibbs_scale_val;
+        return true;
+    } else if constexpr (RING_REFRESH_TRANSITION_MODE == RING_REFRESH_AUDIT_ONLY) {
+        (void)streams_per_shaft; (void)k_bound; (void)native_dir_bit;
+        (void)d_switch_log; (void)step_deltas; (void)x; (void)xc;
+        (void)ring_first; (void)unit_to_uM_val; (void)inv_unit_to_uM_val;
+        (void)mu_empty; (void)mu_occ; (void)kb_t_pJ; (void)gibbs_scale_val;
+
+        double w_fwd = 0.0, w_rev = 0.0;
+        if (!read_ring_table_entry(d_ring_weight, shaft, n_sites, ring_state, 0, max_ring_sites, w_fwd) ||
+            !read_ring_table_entry(d_ring_weight, shaft, n_sites, ring_state, 1, max_ring_sites, w_rev)) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+        return thinning_offer(
+            trk, t_pop, stream_id, w_fwd, upper_bound, w_rev, draw_u01,
+            local_limit, reverse_limit, accepted, err_code, flog
+        );
+    } else if constexpr (RING_REFRESH_TRANSITION_MODE == RING_REFRESH_BOLTZMANN_RING_FLIP) {
+        (void)streams_per_shaft; (void)upper_bound; (void)local_limit; (void)reverse_limit;
+        (void)step_deltas; (void)x; (void)xc; (void)ring_first;
+        (void)unit_to_uM_val; (void)inv_unit_to_uM_val;
+        (void)mu_empty; (void)mu_occ; (void)gibbs_scale_val;
+
+        // 1. Strict proposal timestamp monotonicity check
+        if (!(poisson_detail::is_finite_f64(t_pop) &&
+              poisson_detail::is_finite_f64(trk.last_thinned_time) &&
+              t_pop >= trk.last_thinned_time)) {
+            err_code = RING_ERR_THINNED_TIME_NONMONOTONIC;
+            return false;
+        }
+
+        // 2. Domain & parameter guards
+        if (shaft < 0 || shaft >= N_SHAFTS || max_ring_sites < 0 ||
+            n_sites < 0 || n_sites > max_ring_sites ||
+            k_bound < 0 || k_bound > max_ring_sites ||
+            (ring_state != 0 && ring_state != 1) ||
+            (native_dir_bit != 0 && native_dir_bit != 1) ||
+            !(poisson_detail::is_finite_f64(draw_u01) && draw_u01 >= 0.0 && draw_u01 <= 1.0) ||
+            !(poisson_detail::is_finite_f64(kb_t_pJ) && kb_t_pJ > 0.0)) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        // 3. Load conformational log-potential tables via __ldg
+        double w00 = 0.0, w01 = 0.0, w10 = 0.0, w11 = 0.0;
+        if (!read_ring_table_entry(d_ring_weight, shaft, n_sites, 0, 0, max_ring_sites, w00) ||
+            !read_ring_table_entry(d_ring_weight, shaft, n_sites, 0, 1, max_ring_sites, w01) ||
+            !read_ring_table_entry(d_ring_weight, shaft, n_sites, 1, 0, max_ring_sites, w10) ||
+            !read_ring_table_entry(d_ring_weight, shaft, n_sites, 1, 1, max_ring_sites, w11)) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        const double kf = static_cast<double>(k_bound);
+        double ell0 = dadd_rn(w00, dmul_rn(w01, kf));
+        double ell1 = dadd_rn(w10, dmul_rn(w11, kf));
+
+        if constexpr (COUPLE_DIR_LOG != 0) {
+            double l0 = 0.0, l1 = 0.0;
+            if (!read_ring_table_entry(d_switch_log, shaft, n_sites, 0, native_dir_bit, max_ring_sites, l0) ||
+                !read_ring_table_entry(d_switch_log, shaft, n_sites, 1, native_dir_bit, max_ring_sites, l1)) {
+                err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+                return false;
+            }
+            ell0 = dadd_rn(ell0, l0);
+            ell1 = dadd_rn(ell1, l1);
+        } else {
+            (void)d_switch_log;
+        }
+
+        const double delta_ell = dsub_rn(ell1, ell0);
+        if (!(poisson_detail::is_finite_f64(ell0) &&
+              poisson_detail::is_finite_f64(ell1) &&
+              poisson_detail::is_finite_f64(delta_ell))) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        const double p1 = poisson_detail::logistic_f64(delta_ell);
+        const int s_new = (draw_u01 < p1) ? 1 : 0;
+
+        // 4. Advance monotonicity tracker & telemetry unconditionally on valid offer
+        trk.last_thinned_time = t_pop;
+        trk.thinned_count += 1u;
+
+        if (s_new != ring_state) {
+            const double d_ell = (s_new == 1) ? dsub_rn(ell1, ell0) : dsub_rn(ell0, ell1);
+            const double q_flip = dmul_rn(kb_t_pJ, d_ell);
+            if (!poisson_detail::is_finite_f64(q_flip)) {
+                err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+                return false;
+            }
+            accepted = true;
+            did_transition = true;
+            new_ring_state = s_new;
+            transition_heat_pJ = q_flip;
+            delta_G_pJ = -q_flip;
+            record_thinning_log(flog, t_pop, stream_id, 1.0);
+        }
+        return true;
+    } else if constexpr (RING_REFRESH_TRANSITION_MODE == RING_REFRESH_OCCUPANCY_STEP) {
+        (void)k_bound; (void)native_dir_bit; (void)d_switch_log; (void)kb_t_pJ;
+
+        // 1. Evaluate Lewis-Shedler thinning offer identically to audit_only
+        double w_fwd = 0.0, w_rev = 0.0;
+        if (!read_ring_table_entry(d_ring_weight, shaft, n_sites, ring_state, 0, max_ring_sites, w_fwd) ||
+            !read_ring_table_entry(d_ring_weight, shaft, n_sites, ring_state, 1, max_ring_sites, w_rev)) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+        if (!thinning_offer(
+                trk, t_pop, stream_id, w_fwd, upper_bound, w_rev, draw_u01,
+                local_limit, reverse_limit, accepted, err_code, flog)) {
+            return false;
+        }
+        if (!accepted) {
+            return true;
+        }
+
+        // 2. Decode per-stream occupancy step delta_n in {-1, 0, +1}
+        if (streams_per_shaft <= 0 || stream_id < 0 || !step_deltas) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+        const int delta_n = static_cast<int>(step_deltas[stream_id % streams_per_shaft]);
+        if (delta_n != -1 && delta_n != 0 && delta_n != 1) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+        if (delta_n == 0) {
+            return true;
+        }
+
+        // 3. Validate bounds & concentration zero-floor BEFORE mutating state
+        if (ring_first < 0 || shaft < 0 || shaft >= N_SHAFTS || max_ring_sites < 0 ||
+            n_sites < 0 || n_sites > max_ring_sites ||
+            !(poisson_detail::is_finite_f64(unit_to_uM_val) && unit_to_uM_val > 0.0) ||
+            !(poisson_detail::is_finite_f64(inv_unit_to_uM_val) && inv_unit_to_uM_val > 0.0) ||
+            !(poisson_detail::is_finite_f64(gibbs_scale_val) && gibbs_scale_val > 0.0) ||
+            !poisson_detail::is_finite_f64(mu_empty) ||
+            !poisson_detail::is_finite_f64(mu_occ)) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        const int idx_empty = ring_first + 3 * shaft + 0;
+        const int idx_occ   = ring_first + 3 * shaft + 1;
+        const double x_empty = x[idx_empty];
+        const double x_occ   = x[idx_occ];
+        if (!(poisson_detail::is_finite_f64(x_empty) && poisson_detail::is_finite_f64(x_occ))) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        const double sc_empty = dmul_rn(x_empty, inv_unit_to_uM_val);
+        const double sc_occ   = dmul_rn(x_occ, inv_unit_to_uM_val);
+        const double hi_guard = static_cast<double>(max_ring_sites) + 1.0;
+        if (!(poisson_detail::is_finite_f64(sc_empty) && poisson_detail::is_finite_f64(sc_occ)) ||
+            sc_empty < -1.0 || sc_empty > hi_guard ||
+            sc_occ < -1.0 || sc_occ > hi_guard) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        const long long n_empty = poisson_detail::llround_f64(sc_empty);
+        const long long n_occ   = poisson_detail::llround_f64(sc_occ);
+        const long long n_empty_new = n_empty - static_cast<long long>(delta_n);
+        const long long n_occ_new   = n_occ   + static_cast<long long>(delta_n);
+        const int n_sites_new = n_sites + delta_n;
+        const long long ms_ll = static_cast<long long>(max_ring_sites);
+        if (n_empty < 0ll || n_empty > ms_ll ||
+            n_occ < 0ll || n_occ > ms_ll ||
+            n_empty_new < 0ll || n_empty_new > ms_ll ||
+            n_occ_new < 0ll || n_occ_new > ms_ll ||
+            n_sites_new < 0 || n_sites_new > max_ring_sites) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        const double dx_empty = (delta_n > 0) ? (-unit_to_uM_val) : unit_to_uM_val;
+        const double dx_occ   = (delta_n > 0) ? unit_to_uM_val : (-unit_to_uM_val);
+
+        double x_empty_new = 0.0, xc_empty_new = 0.0;
+        double x_occ_new   = 0.0, xc_occ_new   = 0.0;
+        poisson_detail::trial_kahan_update(x_empty, xc, idx_empty, dx_empty, x_empty_new, xc_empty_new);
+        poisson_detail::trial_kahan_update(x_occ,   xc, idx_occ,   dx_occ,   x_occ_new,   xc_occ_new);
+
+        const bool floor_ok = (ALLOW_ZERO_RING != 0)
+            ? (x_empty_new >= 0.0 && x_occ_new >= 0.0)
+            : (x_empty_new > 0.0 && x_occ_new > 0.0);
+        if (!(poisson_detail::is_finite_f64(x_empty_new) &&
+              poisson_detail::is_finite_f64(x_occ_new) &&
+              floor_ok)) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        // 4. Exact secant chemical-potential heat closure
+        double dg_empty = 0.0, dg_occ = 0.0;
+        if (!poisson_detail::secant_chem_potential_delta(x_empty, dx_empty, mu_empty, dg_empty) ||
+            !poisson_detail::secant_chem_potential_delta(x_occ, dx_occ, mu_occ, dg_occ)) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+        const double chem_scale = dmul_rn(0.001, gibbs_scale_val);
+        const double q_step = dmul_rn(-chem_scale, dadd_rn(dg_empty, dg_occ));
+        if (!poisson_detail::is_finite_f64(q_step)) {
+            err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+            return false;
+        }
+
+        // 5. Commit mass-conserving concentration mutation & thermodynamic ledger outputs
+        x[idx_empty] = x_empty_new;
+        x[idx_occ]   = x_occ_new;
+        poisson_detail::commit_kahan_err(xc, idx_empty, xc_empty_new);
+        poisson_detail::commit_kahan_err(xc, idx_occ,   xc_occ_new);
+
+        did_transition = true;
+        applied_delta_n = delta_n;
+        transition_heat_pJ = q_step;
+        delta_G_pJ = -q_step;
+        return true;
+    } else {
+        (void)trk; (void)t_pop; (void)stream_id; (void)streams_per_shaft;
+        (void)shaft; (void)n_sites; (void)k_bound; (void)max_ring_sites;
+        (void)native_dir_bit; (void)draw_u01; (void)upper_bound;
+        (void)local_limit; (void)reverse_limit;
+        (void)d_ring_weight; (void)d_switch_log; (void)step_deltas;
+        (void)x; (void)xc; (void)ring_first; (void)unit_to_uM_val; (void)inv_unit_to_uM_val;
+        (void)mu_empty; (void)mu_occ; (void)flog; (void)kb_t_pJ; (void)gibbs_scale_val;
+        err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+        return false;
+    }
+}
+
+// Evaluates a yoked-control decoupled direction-tape mark:
+//   1. Native internal chemical switch ring advances independently via
+//      `eval_reversible_mark_switch(...)` against `native_state`, returning exact
+//      chemical switch heat `native_heat_pJ`.
+//   2. Imposed mechanical shaft replay validates `direction_tape[mark_idx] in {-1, 0, +1}`
+//      strictly against mechanical shaft state `mech_state` (failing closed with
+//      `RING_ERR_DIRECTION_TAPE_INVALID = 29` on illegal `+1` when active or `-1` when
+//      inactive) and injects ZERO chemical switch heat (zero double-counting).
+__device__ __forceinline__ bool eval_decoupled_direction_tape_device(
+    const int32_t* __restrict__ direction_tape,
+    int mark_idx,
+    const double* __restrict__ d_switch_rate,
+    const double* __restrict__ d_switch_log,
+    int shaft,
+    int n_sites,
+    int max_ring_sites,
+    int native_state,
+    int mech_state,
+    int mark_token,
+    double mark_draw,
+    double entry_bound_rate_s,
+    double exit_bound_rate_s,
+    bool &native_did_switch,
+    int &new_native_state,
+    int32_t &native_recorded_dir_token,
+    double &native_heat_pJ,
+    bool &mech_did_switch,
+    int &new_mech_state,
+    int &err_code,
+    double kb_t_pJ = kb_pJ
+) {
+    native_did_switch = false;
+    new_native_state = native_state;
+    native_recorded_dir_token = 0;
+    native_heat_pJ = 0.0;
+    mech_did_switch = false;
+    new_mech_state = mech_state;
+    err_code = 0;
+
+    if constexpr (HAS_SWITCH_RINGS == 0) {
+        (void)direction_tape; (void)mark_idx; (void)d_switch_rate; (void)d_switch_log;
+        (void)shaft; (void)n_sites; (void)max_ring_sites; (void)mark_token;
+        (void)mark_draw; (void)entry_bound_rate_s; (void)exit_bound_rate_s; (void)kb_t_pJ;
+        return true;
+    } else {
+        if (shaft < 0 || shaft >= N_SHAFTS || mark_token == 0) {
+            err_code = RING_ERR_INVALID_MARK;
+            return false;
+        }
+        if (!direction_tape || mark_idx < 0 || (mech_state != 0 && mech_state != 1)) {
+            err_code = RING_ERR_DIRECTION_TAPE_INVALID;
+            return false;
+        }
+
+        const int32_t dir_tok = ldg_i32(&direction_tape[mark_idx]);
+        if (dir_tok != -1 && dir_tok != 0 && dir_tok != 1) {
+            err_code = RING_ERR_DIRECTION_TAPE_INVALID;
+            return false;
+        }
+        if ((dir_tok == 1 && mech_state != 0) || (dir_tok == -1 && mech_state != 1)) {
+            err_code = RING_ERR_DIRECTION_TAPE_INVALID;
+            return false;
+        }
+
+        // Advance native internal chemical switch ring independently
+        bool nat_sw = false;
+        int nat_new = native_state;
+        int32_t nat_rec = 0;
+        double nat_heat = 0.0;
+        int nat_err = 0;
+        if (!eval_reversible_mark_switch(
+                d_switch_rate, d_switch_log,
+                shaft, n_sites, max_ring_sites, native_state,
+                mark_token, mark_draw, entry_bound_rate_s, exit_bound_rate_s,
+                nat_sw, nat_new, nat_rec, nat_heat, nat_err, kb_t_pJ)) {
+            err_code = nat_err;
+            return false;
+        }
+
+        native_did_switch = nat_sw;
+        new_native_state = nat_new;
+        native_recorded_dir_token = nat_rec;
+        native_heat_pJ = nat_heat;
+
+        mech_did_switch = (dir_tok != 0);
+        new_mech_state = (dir_tok == 1) ? 1 : ((dir_tok == -1) ? 0 : mech_state);
+        return true;
+    }
+}
+
+// Applies an accepted native internal chemical switch to decoupled native shaft tracking
+// (`native_active[N_SHAFTS]`, `native_cw`, `native_active_mask`) and books exact
+// switch heat and conformational free-energy change via FMA-immune Kahan `plus()`.
+__device__ __forceinline__ void apply_native_ring_switch(
+    int* __restrict__ native_active,
+    int &native_cw,
+    uint8_t &native_active_mask,
+    int shaft,
+    bool native_did_switch,
+    int new_native_state,
+    int mark_token,
+    double native_heat_pJ,
+    double &heat_tot,
+    double &heat_err,
+    double &dG_tot,
+    double &dG_err
+) {
+    if constexpr (HAS_SWITCH_RINGS == 0) {
+        (void)native_active; (void)native_cw; (void)native_active_mask;
+        (void)shaft; (void)native_did_switch; (void)new_native_state;
+        (void)mark_token; (void)native_heat_pJ;
+        (void)heat_tot; (void)heat_err; (void)dG_tot; (void)dG_err;
+        return;
+    } else {
+        if (!native_did_switch || !native_active || shaft < 0 || shaft >= N_SHAFTS) {
+            return;
+        }
+        const bool was_cw = (native_active[shaft] != 0);
+        if (new_native_state != 0) {
+            if (!was_cw) {
+                native_active[shaft] = (mark_token > 0) ? mark_token : 1;
+                native_cw += 1;
+                if (shaft < 8) {
+                    native_active_mask = static_cast<uint8_t>(
+                        native_active_mask | static_cast<uint8_t>(1u << shaft)
+                    );
+                }
+            }
+        } else {
+            if (was_cw) {
+                native_active[shaft] = 0;
+                if (native_cw > 0) {
+                    native_cw -= 1;
+                }
+                if (shaft < 8) {
+                    native_active_mask = static_cast<uint8_t>(
+                        native_active_mask & static_cast<uint8_t>(~(1u << shaft))
+                    );
+                }
+            }
+        }
+        plus(heat_tot, heat_err, native_heat_pJ);
+        plus(dG_tot, dG_err, -native_heat_pJ);
     }
 }
 

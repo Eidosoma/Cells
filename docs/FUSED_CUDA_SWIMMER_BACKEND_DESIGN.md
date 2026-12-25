@@ -312,3 +312,73 @@ and zero register/spill regression. The template dispatch space remains strictly
 | `-12` | `HOST_ERR_DIRECTION_TAPE_LENGTH` | Hook D missing imposed direction tape or per-cell length mismatch against mark counts. |
 | `-13` | `HOST_ERR_SMEM_EXCEEDED` | Warp kernel `sizeof(WarpSwimSmem)` exceeded `prop.sharedMemPerBlockOptin`. |
 | `-14` | `HOST_ERR_DEVICE_TABLE_MISSING` | Required persistent read-only device table pointer (Hook A LUT or Hook D switch-ring tables) was null/missing. |
+
+### Stage 3 Architectural Extensions (Warp Occupancy, Hook B/C/D Modes & WS-3E)
+
+All Stage 3 features compile out cleanly under `if constexpr` when set to their
+default values, preserving exact `0-ULP` backward compatibility and unchanged
+`FusedGraphIR.sha256` digests on all prior models:
+
+1. **Warp SMEM Budget (`<= 12 KiB`) & `.rodata` Constant-Memory Split:**
+   - `WarpSwimSmem` retains strictly hot per-substep arrays (`WarpChemSmem`, `x`,
+     `pred`, ports, commands, `WarpJumpHotStorage`, and EBO-gated `WarpRk3Storage`),
+     while cold per-step scratch (`WarpFluxScratch`, Kahan residuals, `log_x`/`inv_x`,
+     `delta`, `v`/`err`, `Local`/`Rates`, `CellAux`, `PivotPoint[2]`, and
+     `StreamingRefreshQueue`) lives in an L2-resident per-cell `WarpCellCold` buffer
+     that persists across multi-node CUDA Graph chunks.
+   - Hook C per-channel hazard/rate/fired buffers in warp mode use a coalesced
+     `[b * N_JUMP_CHANNELS + e]` L2 view (`WarpJumpL2View`), and static Hook C
+     per-channel topology tables emit as `__device__ const` (`.rodata` via `__ldg`),
+     keeping `sizeof(WarpSwimSmem) <= 12,288 B` and `total_constant_bytes <= 52 KiB`
+     even on 136-species / 192-pair / 768-channel graphs with all 4 hooks active.
+   - `set_kernel_attr_one` configures `cudaSharedmemCarveoutMaxShared` for warp mode,
+     and the C ABI exposes `cells_cf_get_warp_smem_bytes` (`engine.warp_smem_bytes`)
+     and `cells_cf_get_warp_occupancy` (`engine.get_warp_occupancy(...)`).
+2. **Hook B Extensions (`StokesPivotSpec`):**
+   - `coupling_mode` (`"direct"` default or `"mask_averaged"` scaling the hinge
+     stiffness and cross-coupling by the scalar geometric factor `s_perp`),
+   - Optional `body_roll_ratio[32]` modulating integrated body roll `SO(3)` updates
+     and `PivotPoint.roll_rate` while leaving fluid work dissipation exact,
+   - Per-mask Newton warm-starting (`CellPivotAux.j_warm[5]`) and 2nd-order midpoint
+     shape prediction (`stokes_pivot_predict_midpoint_shape` via `PivotPoint.shape_rate`).
+3. **Hook C Extensions (`DiscreteJumpSpec`):**
+   - `remainder_mode="evolving"` decomposes each jump species as `x = z * q + y_rem`
+     with Stirling discrete propensities `z * q` and continuous reactions acting on
+     `y_rem`, paired with exact separable free-energy accounting
+     `G_disc(z) + G_cont(y_rem)` in `FusedGraphIR.audit_batch(..., final_jump_copies=...)`
+     (via `BatchResult.final_jump_copies`).
+   - `chemistry_integrator="rk3_simpson"` upgrades continuous chemistry substeps to
+     3rd-order Kutta RK3 with Simpson `(1/6, 4/6, 1/6)` heat/work/extent quadrature
+     and exact secant continuous heat telescoping.
+   - `FusedGraphIR.with_reaction_rate_scale` proportionally rescales coupled jump
+     channels, `DiscreteJumpSpec.verify()` cross-checks reversible pairs against
+     parent reactions and detailed-balance ratios, and the CPU reference supports
+     explicit activity-factor parity (`APPLY_ACTIVITY_FACTOR`).
+4. **Hook D Extensions (`SwitchRingSpec`, `decoupled_native_ring`):**
+   - `ring_occupancy_mode="complement_empty"` derives integer occupancy as
+     `max_ring_sites - round(x[empty] / unit_to_uM)` with optional
+     `allow_zero_ring_species=True` and `continuous_ring_exchange_disabled=True`.
+   - `refresh_transition_mode` supports `"audit_only"` (default),
+     `"boltzmann_ring_flip"` (Metropolis/Boltzmann ring-state flips with exact
+     `switch_heat` / `-switch_dG` booking), and `"occupancy_step"` (discrete
+     `±1` empty/occupied species jumps with exact secant heat and extent booking).
+   - `decoupled_native_ring=True` under `PolicyMode.IMPOSED_DIRECTION_TAPE` advances
+     the internal native chemical ring independently of imposed mechanical shaft
+     replays with zero double-counted switch heat.
+   - `DirectionTapeBundle` binds ordered per-cell `(time, shaft, token)` schedules
+     and enforces strict metadata/duration/shaft matching unless
+     `allow_cross_schedule_intervention=True` is explicitly requested.
+5. **Adaptive Sub-Stepping & Heterogeneous World Batching:**
+   - `AdaptiveSubstepConfig(launch_double_first_exchange, post_switch_window_s, post_switch_substep_factor)`
+     (with aliases `launch_pair` and `post_switch_factor`) provides deterministic
+     initial-exchange doubling and local post-switch time refinement identically across
+     thread and warp kernels (`0-ULP` when disabled).
+   - `world_params_batch: Sequence[WorldFieldParams] | None` packs per-cell
+     `WorldFieldParams` (`[B, 10]` float64) sliced across chunks and multi-GPU shards,
+     validated strictly against `world`, `bath_uM`, and `levels` before dispatch.
+6. **Study-Mode Accounting & Hook A Bounds:**
+   - `FusedGraphIR.audit_batch(mode="study")` never substitutes zeros for missing
+     Hook B, Hook C (`final_jump_copies` under `"evolving"`), or Hook D partner
+     energy arrays; any missing check fails closed (`passed=False`).
+   - Hook A LUT evaluators (`hooks.py` and `lut_hook.cuh`) enforce physical `[0, 1]`
+     activity bounds identically across single-class and all-class paths.
