@@ -797,16 +797,21 @@ __device__ __forceinline__ void apply_ring_switch_to_body(
         if (!did_switch || shaft < 0 || shaft >= N_SHAFTS) {
             return;
         }
+        const bool was_cw = (body.active[shaft] != 0);
         if (new_state != 0) {
-            body.active[shaft] = (mark_token > 0) ? mark_token : 1;
-            body.cw += 1;
-            body.entries += 1;
-        } else {
-            body.active[shaft] = 0;
-            if (body.cw > 0) {
-                body.cw -= 1;
+            if (!was_cw) {
+                body.active[shaft] = (mark_token > 0) ? mark_token : 1;
+                body.cw += 1;
+                body.entries += 1;
             }
-            body.returns += 1;
+        } else {
+            if (was_cw) {
+                body.active[shaft] = 0;
+                if (body.cw > 0) {
+                    body.cw -= 1;
+                }
+                body.returns += 1;
+            }
         }
         plus(heat_tot, heat_err, transition_heat_pJ);
 
@@ -1484,23 +1489,28 @@ __device__ __forceinline__ void apply_native_ring_switch(
         if (!native_did_switch || !native_active || shaft < 0 || shaft >= N_SHAFTS) {
             return;
         }
+        const bool was_cw = (native_active[shaft] != 0);
         if (new_native_state != 0) {
-            native_active[shaft] = (mark_token > 0) ? mark_token : 1;
-            native_cw += 1;
-            if (shaft < 8) {
-                native_active_mask = static_cast<uint8_t>(
-                    native_active_mask | static_cast<uint8_t>(1u << shaft)
-                );
+            if (!was_cw) {
+                native_active[shaft] = (mark_token > 0) ? mark_token : 1;
+                native_cw += 1;
+                if (shaft < 8) {
+                    native_active_mask = static_cast<uint8_t>(
+                        native_active_mask | static_cast<uint8_t>(1u << shaft)
+                    );
+                }
             }
         } else {
-            native_active[shaft] = 0;
-            if (native_cw > 0) {
-                native_cw -= 1;
-            }
-            if (shaft < 8) {
-                native_active_mask = static_cast<uint8_t>(
-                    native_active_mask & static_cast<uint8_t>(~(1u << shaft))
-                );
+            if (was_cw) {
+                native_active[shaft] = 0;
+                if (native_cw > 0) {
+                    native_cw -= 1;
+                }
+                if (shaft < 8) {
+                    native_active_mask = static_cast<uint8_t>(
+                        native_active_mask & static_cast<uint8_t>(~(1u << shaft))
+                    );
+                }
             }
         }
         plus(heat_tot, heat_err, native_heat_pJ);

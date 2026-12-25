@@ -3823,6 +3823,59 @@ class FusedGraphIR:
                             "continuous_ring_exchange_disabled=True or zero continuous ring "
                             f"reactions (offending: {offending_rxns[:6]})"
                         )
+                if (
+                    sr.ring_first >= 0
+                    and sr.ring_first + 3 * self.n_shafts <= self.n_internal
+                    and self.signal0.shape == (self.n_internal,)
+                    and math.isfinite(float(self.motor.unit_to_uM))
+                    and float(self.motor.unit_to_uM) > 0.0
+                ):
+                    inv_unit = 1.0 / float(self.motor.unit_to_uM)
+                    max_rs = int(self.switch_rings.max_ring_sites)
+                    if self.switch_rings.ring_occupancy_mode == "complement_empty":
+                        for s_i in range(self.n_shafts):
+                            sp_idx = sr.ring_first + 3 * s_i
+                            scaled = float(self.signal0[sp_idx]) * inv_unit
+                            cnt = (
+                                int(math.floor(scaled + 0.5))
+                                if scaled >= 0.0
+                                else int(math.ceil(scaled - 0.5))
+                            ) if math.isfinite(scaled) else -1
+                            if not (
+                                math.isfinite(scaled)
+                                and -1.0 <= scaled <= float(max_rs) + 1.0
+                                and 0 <= cnt <= max_rs
+                            ):
+                                errors.append(
+                                    f"SwitchRingSpec.ring_occupancy_mode='complement_empty' "
+                                    f"requires shaft {s_i} empty-site count "
+                                    f"llround(signal0[{sp_idx}] / unit_to_uM)={cnt} "
+                                    f"(signal0={float(self.signal0[sp_idx]):g}, "
+                                    f"unit_to_uM={float(self.motor.unit_to_uM):g}) in "
+                                    f"[0, max_ring_sites={max_rs}]"
+                                )
+                    if self.switch_rings.refresh_transition_mode == "boltzmann_ring_flip":
+                        for s_i in range(self.n_shafts):
+                            sp_idx = sr.ring_first + 3 * s_i + 2
+                            scaled = float(self.signal0[sp_idx]) * inv_unit
+                            cnt = (
+                                int(math.floor(scaled + 0.5))
+                                if scaled >= 0.0
+                                else int(math.ceil(scaled - 0.5))
+                            ) if math.isfinite(scaled) else -1
+                            if not (
+                                math.isfinite(scaled)
+                                and -1.0 <= scaled <= float(max_rs) + 1.0
+                                and 0 <= cnt <= max_rs
+                            ):
+                                errors.append(
+                                    "SwitchRingSpec.refresh_transition_mode='boltzmann_ring_flip' "
+                                    f"requires shaft {s_i} bound-site count "
+                                    f"llround(signal0[{sp_idx}] / unit_to_uM)={cnt} "
+                                    f"(signal0={float(self.signal0[sp_idx]):g}, "
+                                    f"unit_to_uM={float(self.motor.unit_to_uM):g}) in "
+                                    f"[0, max_ring_sites={max_rs}]"
+                                )
                 notes.append(
                     f"Hook D switch_rings enabled: max_sites={self.switch_rings.max_ring_sites}, "
                     f"occ_mode={self.switch_rings.ring_occupancy_mode!r}, "

@@ -1610,13 +1610,23 @@ __device__ __noinline__ int process_switch_ring_event_device(
         if (j < 0 || j >= N_SHAFTS || token == 0) return RING_ERR_INVALID_MARK;
         const int n_sites = ring_discrete_sites(x, j);
         if (n_sites < 0) return RING_ERR_RATE_BOUND_VIOLATION;
-        const int cur_state = aux.ring_state_at(j);
         const int before_cw = aux.m.cw;
         const int turns_before = aux.m.turns;
         const bool ready = (aux.m.cw == 0) && (aux.m.remaining <= 1.0e-12);
         const double bound_for_dir = (token > 0) ? db.proposal_bound_rate_s : db.exit_bound_rate_s;
         const bool is_decoupled_replay =
             (aux.policy == RING_POLICY_IMPOSED_DIRECTION_TAPE) && (db.decoupled_native_ring != 0);
+        int cur_state = 0;
+        if constexpr (ring_cfg::REFRESH_MODE == RING_REFRESH_BOLTZMANN_RING_FLIP) {
+            // In boltzmann_ring_flip mode, aux.ring_states[j] tracks the independent
+            // conformational sub-state mutated by refresh events; motor direction state
+            // is owned strictly by aux.m.active[j] (or aux.native_active[j] in decoupled replay).
+            cur_state = is_decoupled_replay
+                ? aux.native_active_bit(j)
+                : ((aux.m.active[j] != 0) ? 1 : 0);
+        } else {
+            cur_state = aux.ring_state_at(j);
+        }
 
         double eval_rate = 0.0;
         if (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH || is_decoupled_replay) {
@@ -1671,7 +1681,9 @@ __device__ __noinline__ int process_switch_ring_event_device(
                 dir_out_b[mark_idx] = mech_sw ? ((new_mech != 0) ? 1 : -1) : 0;
             }
             if (nat_sw) {
-                aux.set_ring_state(j, new_nat);
+                if constexpr (ring_cfg::REFRESH_MODE != RING_REFRESH_BOLTZMANN_RING_FLIP) {
+                    aux.set_ring_state(j, new_nat);
+                }
                 aux.apply_native_switch(j, true, new_nat, token, nat_heat);
             }
             if (mech_sw) {
@@ -1731,7 +1743,9 @@ __device__ __noinline__ int process_switch_ring_event_device(
         }
 
         if (did_switch) {
-            aux.set_ring_state(j, new_state);
+            if constexpr (ring_cfg::REFRESH_MODE != RING_REFRESH_BOLTZMANN_RING_FLIP) {
+                aux.set_ring_state(j, new_state);
+            }
             aux.add_switch_dG(-trans_heat_pJ);
             aux.apply_switch_to_body(
                 aux.m, j, did_switch, new_state, token, r[0], trans_heat_pJ,

@@ -3809,6 +3809,52 @@ def test_stage3_hooks_rodata_substep_worlds_and_audit(tmp_path: Path) -> None:
     rep_occ_st = ir_occ_bad_st.verify()
     assert not rep_occ_st.ok and any("occupancy_step" in e for e in rep_occ_st.errors)
 
+    # Bug #1 pre-flight guard: out-of-range ring empty / bound counts refused in verify()
+    ir_comp_oob = replace(
+        base,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            ring_occupancy_mode="complement_empty",
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
+        ),
+    )._rehash()
+    rep_comp_oob = ir_comp_oob.verify()
+    assert not rep_comp_oob.ok and any("complement_empty" in e for e in rep_comp_oob.errors)
+
+    # Valid scaled complement_empty + boltzmann_ring_flip IR passes verify(); bad seed_x refused
+    u_m = float(base.motor.unit_to_uM)
+    sig0_sc = base.signal0.copy()
+    sp_sc = list(base.species)
+    for sh_i in range(base.n_shafts):
+        for off_k, cnt_k in ((0, 10.0), (1, 18.0), (2, 6.0)):
+            idx_k = rf + 3 * sh_i + off_k
+            sig0_sc[idx_k] = cnt_k * u_m
+            sp_sc[idx_k] = replace(sp_sc[idx_k], initial=cnt_k * u_m)
+    ir_comp_ok = replace(
+        base,
+        species=tuple(sp_sc),
+        signal0=sig0_sc,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            ring_occupancy_mode="complement_empty",
+            refresh_transition_mode="boltzmann_ring_flip",
+            refresh_couple_direction_log=True,
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
+        ),
+    )._rehash()
+    assert ir_comp_ok.verify().ok, ir_comp_ok.verify().errors
+    # Out-of-range k_bound (> 34) under boltzmann_ring_flip refused in verify()
+    sig0_kb_bad = sig0_sc.copy()
+    sp_kb_bad = list(sp_sc)
+    sig0_kb_bad[rf + 2] = 40.0 * u_m
+    sp_kb_bad[rf + 2] = replace(sp_kb_bad[rf + 2], initial=40.0 * u_m)
+    rep_kb_bad = (
+        replace(ir_comp_ok, species=tuple(sp_kb_bad), signal0=sig0_kb_bad)._rehash().verify()
+    )
+    assert not rep_kb_bad.ok and any("boltzmann_ring_flip" in e for e in rep_kb_bad.errors)
+
     # B1 C++17 kernel helper verification: 0->x, x->0, 0->0, x->y & <0 fail-closed (FAST_LOG 0/1)
     import shutil
     import subprocess
@@ -4087,6 +4133,25 @@ int main() {
         assert len(s3_calls) == 2
         assert sum(c[1] for c in s3_calls) == 4
         assert all(c[6] is not None and c[6].shape[0] == c[1] for c in s3_calls)
+
+        # Bug #1 upfront seed_x bounds refusal in FusedCudaEngine._validate_inputs() (0 launches)
+        eng_comp = FusedCudaEngine(ir_comp_ok, toolchain=fake_tc3)
+        s3_calls.clear()
+        sx_oob_empty = ir_comp_ok.signal0.copy()
+        sx_oob_empty[rf] = 40.0 * u_m
+        with pytest.raises(ValueError, match="complement_empty"):
+            eng_comp.run_trajectories(
+                keys=[1, 2], signs=[0, 0], policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 2,
+                seed_x=sx_oob_empty, seconds=0.0125, tier="endpoint", record_events=False,
+            )
+        sx_oob_bound = ir_comp_ok.signal0.copy()
+        sx_oob_bound[rf + 2] = 40.0 * u_m
+        with pytest.raises(ValueError, match="boltzmann_ring_flip"):
+            eng_comp.run_trajectories(
+                keys=[1, 2], signs=[0, 0], policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 2,
+                seed_x=sx_oob_bound, seconds=0.0125, tier="endpoint", record_events=False,
+            )
+        assert s3_calls == []
 
 
 # ============================================================================
@@ -5347,8 +5412,20 @@ def test_cuda_l4_stage3_occupancy_and_parity(tmp_path: Path) -> None:
         prng_base=ir_s3.discrete_jumps.n_jump_channels,
     )
     assert ir_s3.switch_rings is not None
+    # Scale ring slots cleanly into [0, max_ring_sites * unit_to_uM] for complement_empty/boltzmann
+    rf3 = ir_s3.signal_roles.ring_first
+    u3 = float(ir_s3.motor.unit_to_uM)
+    sig0_s3 = ir_s3.signal0.copy()
+    sp_s3 = list(ir_s3.species)
+    for sh_i in range(ir_s3.n_shafts):
+        for off_k, cnt_k in ((0, 10.0), (1, 18.0), (2, 6.0)):
+            idx_k = rf3 + 3 * sh_i + off_k
+            sig0_s3[idx_k] = cnt_k * u3
+            sp_s3[idx_k] = replace(sp_s3[idx_k], initial=cnt_k * u3)
     ir_s3 = replace(
         ir_s3,
+        species=tuple(sp_s3),
+        signal0=sig0_s3,
         switch_rings=replace(
             ir_s3.switch_rings,
             ring_occupancy_mode="complement_empty",
@@ -5358,6 +5435,7 @@ def test_cuda_l4_stage3_occupancy_and_parity(tmp_path: Path) -> None:
             continuous_ring_exchange_disabled=True,
         ),
     )._rehash()
+    assert ir_s3.verify().ok, ir_s3.verify().errors
     with FusedCudaEngine(ir_s3, default_world=world_const, fmad=True, cache_dir=cache) as eng3:
         assert eng3.warp_smem_bytes <= 12288
         assert eng3.get_warp_occupancy(track_extents=True, fast_log=True) >= 8
@@ -5374,6 +5452,12 @@ def test_cuda_l4_stage3_occupancy_and_parity(tmp_path: Path) -> None:
         assert r3_th.final_jump_copies is not None and r3_wp.final_jump_copies is not None
         assert np.array_equal(r3_th.final_jump_copies, r3_wp.final_jump_copies)
         assert np.allclose(r3_th.final_view, r3_wp.final_view, rtol=1e-13, atol=1e-13)
+        # Bug #2 invariant: Boltzmann ring flips never corrupt SwimmerBody entries/returns/cw
+        don_ent = r3_wp.final_view[:, VIEW_ROW["entries"]]
+        don_ret = r3_wp.final_view[:, VIEW_ROW["returns"]]
+        don_cw = r3_wp.final_view[:, VIEW_ROW["cw"]]
+        assert np.all(don_ent >= don_ret)
+        assert np.all(don_cw == (don_ent - don_ret))
         aud3 = ir_s3.audit_batch(
             ir_s3.signal0, ir_s3.start_delta, r3_wp.final_view, r3_wp.final_delta,
             r3_wp.final_x, r3_wp.final_extents, final_cycles=r3_wp.final_cycles,
@@ -5386,7 +5470,7 @@ def test_cuda_l4_stage3_occupancy_and_parity(tmp_path: Path) -> None:
         )
         assert aud3.passed and aud3.max_world_pJ < 1e-14
 
-        # Decoupled native ring replay (thread vs warp parity + independent ledger closure)
+        # Decoupled native ring replay (thread vs warp parity + exact yoked body + ledger closure)
         assert r3_th.direction_tape is not None
         r3_dec_th = eng3.run_trajectories(
             keys=keys[:4], signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
@@ -5398,4 +5482,19 @@ def test_cuda_l4_stage3_occupancy_and_parity(tmp_path: Path) -> None:
             world=world_const, seconds=0.1, tier="study",
             direction_tape=r3_th.direction_tape, decoupled_native_ring=True, kernel_mode="warp",
         )
+        assert np.all(r3_dec_th.err_codes == 0) and np.all(r3_dec_wp.err_codes == 0)
         assert np.allclose(r3_dec_th.final_view, r3_dec_wp.final_view, rtol=1e-13, atol=1e-13)
+        assert np.array_equal(r3_dec_wp.final_view[:, VIEW_ROW["entries"]], don_ent)
+        assert np.array_equal(r3_dec_wp.final_view[:, VIEW_ROW["returns"]], don_ret)
+        assert np.array_equal(r3_dec_wp.final_view[:, VIEW_ROW["cw"]], don_cw)
+        aud3_dec = ir_s3.audit_batch(
+            ir_s3.signal0, ir_s3.start_delta, r3_dec_wp.final_view, r3_dec_wp.final_delta,
+            r3_dec_wp.final_x, r3_dec_wp.final_extents, final_cycles=r3_dec_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r3_dec_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r3_dec_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=r3_dec_wp.final_switch_heat_pJ,
+            switch_dG_pJ=r3_dec_wp.final_switch_dG_pJ,
+            final_jump_copies=r3_dec_wp.final_jump_copies,
+        )
+        assert aud3_dec.passed and aud3_dec.max_world_pJ < 1e-14

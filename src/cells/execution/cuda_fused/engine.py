@@ -2337,6 +2337,55 @@ class FusedCudaEngine:
                 f"seed_x must have shape ({self.ir.n_internal},) with finite positive values"
                 + (" (>= 0.0 allowed on ring slots)" if allow_zero_ring else "")
             )
+        if (
+            self.ir.switch_rings is not None
+            and self.ir.signal_roles.ring_first >= 0
+            and self.ir.signal_roles.ring_first + 3 * self.ir.n_shafts <= self.ir.n_internal
+        ):
+            sw = self.ir.switch_rings
+            inv_unit = 1.0 / float(self.ir.motor.unit_to_uM)
+            max_rs = int(sw.max_ring_sites)
+            r0 = int(self.ir.signal_roles.ring_first)
+            if sw.ring_occupancy_mode == "complement_empty":
+                for s_i in range(self.ir.n_shafts):
+                    sp_idx = r0 + 3 * s_i
+                    scaled = float(sx[sp_idx]) * inv_unit
+                    cnt = (
+                        int(math.floor(scaled + 0.5))
+                        if scaled >= 0.0
+                        else int(math.ceil(scaled - 0.5))
+                    )
+                    if not (
+                        math.isfinite(scaled)
+                        and -1.0 <= scaled <= float(max_rs) + 1.0
+                        and 0 <= cnt <= max_rs
+                    ):
+                        raise ValueError(
+                            f"seed_x[{sp_idx}]={float(sx[sp_idx]):g} uM gives empty-site count "
+                            f"{cnt} outside [0, max_ring_sites={max_rs}] for "
+                            f"ring_occupancy_mode='complement_empty' (shaft {s_i}, "
+                            f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
+                        )
+            if sw.refresh_transition_mode == "boltzmann_ring_flip":
+                for s_i in range(self.ir.n_shafts):
+                    sp_idx = r0 + 3 * s_i + 2
+                    scaled = float(sx[sp_idx]) * inv_unit
+                    cnt = (
+                        int(math.floor(scaled + 0.5))
+                        if scaled >= 0.0
+                        else int(math.ceil(scaled - 0.5))
+                    )
+                    if not (
+                        math.isfinite(scaled)
+                        and -1.0 <= scaled <= float(max_rs) + 1.0
+                        and 0 <= cnt <= max_rs
+                    ):
+                        raise ValueError(
+                            f"seed_x[{sp_idx}]={float(sx[sp_idx]):g} uM gives bound-site count "
+                            f"{cnt} outside [0, max_ring_sites={max_rs}] for "
+                            f"refresh_transition_mode='boltzmann_ring_flip' (shaft {s_i}, "
+                            f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
+                        )
         if sd.shape != (self.ir.n_pools,) or not np.all(np.isfinite(sd)):
             raise ValueError(f"seed_delta must have shape ({self.ir.n_pools},) with finite values")
 
