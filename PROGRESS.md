@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-25 UTC (post-D559).
+Last updated: 2026-12-25 UTC (post-D560).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D559; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D560; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-25 (D559)
+## Active tracks as of 2026-12-25 (D560)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -35,6 +35,15 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
 
 ## 25 December 2026
+
+- **Fused graph-to-CUDA Hooks A–D (`cuda-hooks-stage2b-hookd-integrate-20261224` `a6a2cd062` → `0eb2e15f5`, +15,319 lines across 16 files, `18/18` live-L4 PASS) landed (D560):**
+  - Adds four optional, `if constexpr`-gated general-purpose extensions to `src/cells/execution/cuda_fused/` (`hooks.py` + `kernels/{lut_hook,hydro_5x5,discrete_jump,poisson_stream}.cuh`, `0-ULP` disabled invariance, `0` NVCC 13.4 warnings across baseline/standalone/combined configs, `disabled_baseline` spill `3,800 B`, combined A+B+C+D `__constant__ = 14.29 KiB <= 52 KiB`, cold 1-CPU Tier 1 `3.42 s`, `+6` IDs in `tests/unit/test_cuda_fused_backend.py` folded into `tests/test_tiers.json`):
+    - **Hook A (`lut_hook.cuh`):** 3D tensor-product polynomial coupled-activity LUT in per-device read-only global memory (`__ldg`, `.npy` sidecars + SHA-256, zero NVCC recompile on coeff-only edits) + `IonReadoutMode.SPLIT_BOUND_FRACTION` (live L4: 10k-pt `5.55e-17`, `study` `9.41e-17 pJ`, OOB `err_code=24`).
+    - **Hook B (`hydro_5x5.cuh`):** register-resident 5×5 Cholesky-damped interior Newton Stokes-pivot hydrodynamics (`0 B` spills) + `SO(3)` Rodrigues travel/kick + viscoelastic bundle shear storage/hinge-heat + `quaternions_from_heading_tangent` + `@3` `rigid_pose@1` & simulated rotor phases + independent `audit_batch` mechanical closure (live L4: 32 masks × `{rigid, visco}` `max rel |Δj| = 5.29e-16`, `SO(3) <= 2.22e-16`, mech work `<= 2.12e-22 pJ`, `@3` validated).
+    - **Hook C (`discrete_jump.cuh`):** hybrid continuous-ODE + discrete integer-molecule Poisson midpoint stepper with counter-addressed SplitMix64 (`0-ULP`), exact secant-reservoir midpoint detailed balance, `WarpJumpSmem` (`16.38 KiB` for 768 ch, `0 B` spills, `sharedMemPerBlockOptin` guard `-13`), sub-quantum continuous cofactor zero-propensity guard, and bounded forensic `max_jump_log` (live L4: thread vs warp `0.0` exact jump count/sequence, `study` `7.48e-17 pJ`).
+    - **Hook D (`poisson_stream.cuh`):** zero-heap `StreamingRefreshQueue` (`408 B/cell`, `<= 20` streams), Lewis–Shedler thinning (`err_code = 27/28`, bounded `max_thinned_log`), `PolicyMode.REVERSIBLE_MARK_SWITCH` / `IMPOSED_DIRECTION_TAPE` via `__ldg` read-only switch tables, tagged `resolve_proposal_bounds()`, and `DirectionTapeBundle` chunk/multi-GPU sharding (live L4: 10k-event queue bit-exact `streams`/`draws`/`ords` & `<= 2 ULP` times, `0.0 pJ` switch closure, bit-exact donor→follower replay across single/chunked/4-shard `MultiGpuFusedEngine`, combined A+B+C+D `6.48e-17 pJ`).
+  - **Independent read-only audits & live-L4 verification:** Stage 1 2-round audit ([REVIEW.md](/mnt/workspaces/Cells/cuda-hooks-stage1-audit-20261224/REVIEW.md)) **`APPROVE`**, Stage 2 3-round audit ([REVIEW.md](/mnt/workspaces/Cells/cuda-hooks-stage2-audit-20261224/REVIEW.md)) **`APPROVE`**, live NVIDIA L4 hardware verification ([REPORT.md](/mnt/workspaces/Cells/cuda-hooks-l4-verify-20261224/REPORT.md)) + full pytest **`18 passed, 0 failed, 0 skipped, 0 warnings`**.
+  - **[Full Lane B `src/` stack gate](/mnt/workspaces/Cells/stack-cuda-hooks-ad-20261225/out/gate/gate.log) PASS (`done = 0`, `24.8 min` under lock, exact tree `7906466e990b`):** `preflight 0`, `ruff 0` (`6` `.py`), IDs `12,501 → 12,507` (`+6`), pre-lock `8/8` (`143 s`), `crossrev` **`11/11` identical** (`158 s`), full Tiers 1+2 **`535/535` `0 changed`** (`1,150 s`), warm G1 **`113/113` equal** (`181 s`), cold `0`, privacy `0/0/0/0`.
 
 - **Standing record, library pages & lagging engine docs refresh (`docs-standing-refresh-d556-20261224` `ba567797a` → `ac858688e`) landed (D559):**
   - `14` strictly `docs/` + `AGENTS.md` files (`+0` IDs): promotes `cells.model.coupled_membrane_transport@1` to `landed` in `docs/library/standing.json` (citing D549 & D554 audit/gate provenance), updates D546–D556 scopes (`local_species_reactions@1` pieces, `continuum_field_exchange@1`, `ion_rotary_serial@1`, `ion_rotary_step@1`, `bacterial_flagellar_motor@1`, `resolved_pump_composite@1`, `moving_slot_division@1`), syncs `docs/CURRENT_PLAN.md`, `docs/FEATURE_REQUESTS.md`, `docs/COUPLED_MEMBRANE_TRANSPORT_M2_DESIGN.md`, `docs/O2_DECLARED_MACHINES_DESIGN.md`, `docs/REVERSIBLE_METABOLIC_NETWORK_COMPOSITION_DESIGN.md`, and `AGENTS.md` tier counts, and regenerates all `27` library pages (`library_pages.py --check`: `0 findings`, `declarations.validate_standing`: OK, `25/25` doc/declaration pytest PASS).
