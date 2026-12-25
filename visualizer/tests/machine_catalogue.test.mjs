@@ -145,9 +145,10 @@ test("each machine the engine declares is said as its machines manifest gives it
   // The manifest (data/engine/machines.json, cells.machines_manifest@1) is the engine's own list, copied byte for byte: every machine
   // it lists is on the bench in one line of one kind, on the map in the part that kind's record names, and in the two parts on
   // FR-13's machines. The row finds each by the manifest's ID, and one it does not find is a fault, never a pass. Two since
-  // 23 December 2026 (D547): each is read in its own words, on the map from its ID to the next machine's, never in the other's.
+  // 23 December 2026 (D547), three since 25 December (D561): each is read in its own words, on the map from its ID to the next
+  // machine's, never in another's.
   const manifest = read("data/engine/machines.json"), map = read("data/architecture/architecture.scene.json");
-  const FR13 = "Neither is FR-13's own machine, which is planned and not built";
+  const FR13 = "None of them is FR-13's own machine, which is planned and not built";
   const faults = ({ machines, catalogue: made, entities }) => {
     const out = [], part = (id) => entities.find((entity) => entity.id === id), shown = new Catalogue(made, scene);
     if (!machines.length) out.push("the manifest lists no machine");
@@ -182,14 +183,14 @@ test("each machine the engine declares is said as its machines manifest gives it
     return out;
   };
   const real = { machines: manifest.machines, catalogue: raw, entities: map.entities };
-  const ATP = "cells.machine.atp_synthase@1", MOTOR = "cells.machine.bacterial_flagellar_motor@1", KIND = { [ATP]: "atp-synthase", [MOTOR]: "flagellar-motor" };
-  assert.deepEqual(manifest.machines.map((machine) => machine.id), [ATP, MOTOR], "the machines this row reads");
+  const ATP = "cells.machine.atp_synthase@1", MOTOR = "cells.machine.bacterial_flagellar_motor@1", OXIDASE = "cells.machine.quinol_oxidase@1", KIND = { [ATP]: "atp-synthase", [MOTOR]: "flagellar-motor", [OXIDASE]: "cytochrome-bo3" };
+  assert.deepEqual(manifest.machines.map((machine) => machine.id), [ATP, MOTOR, OXIDASE], "the machines this row reads");
   assert.equal(manifest.format, "cells.machines_manifest@1");
   assert.equal(manifest.revision, read("data/engine/declarations.json").revision, "the machines file is of the same export as the declarations");
   assert.deepEqual(faults(real), []);
-  // Planted, each caught, on each of the two machines: another ID in the manifest, another level there or none, a piece more, its
+  // Planted, each caught, on each of the machines: another ID in the manifest, another level there or none, a piece more, its
   // line on the bench taken away, the words of either view on the pieces and on FR-13's half; then what one machine alone has,
-  // and what is the row's own.
+  // and what is the row's own. FR-13 does not name the oxidase, so its line says of FR-13's machines that none, of any kind, is built.
   const planted = (change) => { const copy = structuredClone(real); change(copy); return faults(copy); };
   const machineOf = (copy, id) => copy.machines.find((machine) => machine.id === id), kindOfIt = (copy, id) => copy.catalogue.kinds.find((kind) => kind.id === KIND[id]), lineOfIt = (copy, id) => kindOfIt(copy, id).records.find((line) => line.machine), entity = (copy, id) => copy.entities.find((item) => item.id === id);
   const swap = (at, key, from, to) => { assert.ok(at[key].includes(from), `the plant finds ${from}`); at[key] = at[key].replace(from, to); };
@@ -203,8 +204,8 @@ test("each machine the engine declares is said as its machines manifest gives it
     "the bench silent on the refused cycle": [(copy) => swap(lineOfIt(copy, ATP), "says", ", and the builders refuse the cycle", ""), /the bench does not say that the builders refuse/],
     "a piece of the motor paused": [(copy) => { machineOf(copy, MOTOR).bound_pieces[1].role = "paused_serial_law"; }, /four of its five pieces/],
   };
-  const SAID = { [ATP]: { run: "five", of: "six", bench: ["five of the six run", "six of the six run"], map: ["and five of them run", "and all of them run"], more: "seven" }, [MOTOR]: { run: "five", of: "five", bench: ["all five of them run", "four of them run"], map: ["all five of them run", "four of them run"], more: "six" } };
-  for (const id of [ATP, MOTOR]) {
+  const SAID = { [ATP]: { run: "five", of: "six", bench: ["five of the six run", "six of the six run"], map: ["and five of them run", "and all of them run"], more: "seven" }, [MOTOR]: { run: "five", of: "five", bench: ["all five of them run", "four of them run"], map: ["all five of them run", "four of them run"], more: "six" }, [OXIDASE]: { run: "four", of: "four", bench: ["all four of them run", "three of them run"], map: ["all four of them run", "three of them run"], more: "five", fr13: ["Nor is it the machine that FR-13 asks for of any kind, one in three layers, which is not built (D209, below).", "It is the machine that FR-13 asks for."] } };
+  for (const id of [ATP, MOTOR, OXIDASE]) {
     const name = id.replace("cells.machine.", ""), exactly = id.replace(/[.]/g, "\\."), said = SAID[id];
     Object.assign(PLANTS, {
       [`${name}: another ID`]: [(copy) => { machineOf(copy, id).id = id.replace("@1", "@2"); }, new RegExp(`${exactly.replace("@1", "@2")}: 0 lines on the bench`)],
@@ -214,13 +215,13 @@ test("each machine the engine declares is said as its machines manifest gives it
       [`${name}: the bench's line gone`]: [(copy) => { kindOfIt(copy, id).records = kindOfIt(copy, id).records.filter((line) => !line.machine); }, new RegExp(`${exactly}: 0 lines on the bench`)],
       [`${name}: the bench on its pieces`]: [(copy) => swap(lineOfIt(copy, id), "says", ...said.bench), new RegExp(`the bench does not say that ${said.run} of its ${said.of}`)],
       [`${name}: the bench silent on its form`]: [(copy) => swap(lineOfIt(copy, id), "says", machineOf(copy, id).representation.replaceAll("_", " "), "machine"), new RegExp(`the bench does not say ${exactly} and its form`)],
-      [`${name}: the bench saying it is FR-13's`]: [(copy) => swap(lineOfIt(copy, id), "says", "It is not the machine that FR-13 asks for, which is not built (D209, below).", "It is the machine that FR-13 asks for."), /the bench does not say that FR-13's/],
+      [`${name}: the bench saying it is FR-13's`]: [(copy) => swap(lineOfIt(copy, id), "says", ...(said.fr13 || ["It is not the machine that FR-13 asks for, which is not built (D209, below).", "It is the machine that FR-13 asks for."])), /the bench does not say that FR-13's/],
       [`${name}: the map on its pieces`]: [(copy) => swap(entity(copy, "models.declared_machines"), "plain", ...said.map), new RegExp(`the map does not say that ${said.run} of its ${said.of}`)],
       [`${name}: the map saying it is qualified`]: [(copy) => { const at = entity(copy, "models.declared_machines"), from = at.plain.indexOf(id); at.plain = at.plain.slice(0, from) + at.plain.slice(from).replace("it is not qualified", "it is qualified"); }, /the map does not say what its standing leaves out/],
       [`${name}: Scope saying it is qualified`]: [(copy) => swap(entity(copy, "cap.machines"), "plain", `${id}, landed and not qualified`, `${id}, qualified`), /cap\.machines does not say both halves/],
     });
   }
-  assert.equal(Object.keys(PLANTS).length, 8 + 2 * 11);
+  assert.equal(Object.keys(PLANTS).length, 8 + 3 * 11);
   for (const [name, [change, caught]] of Object.entries(PLANTS)) assert.ok(planted(change).some((fault) => caught.test(fault)), `${name}: ${JSON.stringify(planted(change))}`);
   // No species' own synthase is said to be modelled, and none of the four reference preparations is said to be a bench's.
   for (const species of SPECIES.filter((id) => catalogue.item(id, "machine:atp-synthase"))) assert.match(recordLines(catalogue, catalogue.item(species, "machine:atp-synthase"), scene).find((line) => line.machine).lines[0], /It is no bench species' own synthase: its four reference preparations, .+, give only how many protons go with each ATP/, species);
@@ -236,6 +237,21 @@ test("each machine the engine declares is said as its machines manifest gives it
     assert.equal(organisms.length, 4);
     for (const organism of organisms) assert.ok(says.includes(organism), `${species}: ${organism}`);
   }
+  // The oxidase's line stands on the benches that hold cytochrome bo3, and one of its preparations is E. coli's own: the line gives the
+  // count of protons the manifest gives for it and nothing more, names the others' organisms, and says that the enzyme itself is not
+  // modelled. Planted: another count in the manifest, a rate given there, an organism unsaid, and the enzyme said to be modelled.
+  const preparations = manifest.machines.find((machine) => machine.id === OXIDASE).identity.preparations;
+  const saysCount = (says, of) => {
+    const bo3 = of.find((preparation) => preparation.preparation_id === "ecoli_cytochrome_bo3");
+    return bo3?.organism === "Escherichia coli" && of.length === 4 && of.every((preparation) => preparation.parameter_status === "stoichiometry_only" && says.includes(preparation.organism.replace("Escherichia", "E.")))
+      && says.includes(`One of its four reference preparations is E. coli's own cytochrome bo3. It gives how many protons cross the membrane for each O2, ${bo3.stoichiometry.n_H}, and nothing of the enzyme's rates, which are a user's to declare: E. coli's cytochrome bo3 itself is not modelled.`);
+  };
+  const benchesOfOxidase = SPECIES.filter((id) => catalogue.item(id, "machine:cytochrome-bo3"));
+  assert.deepEqual(benchesOfOxidase, ["ecoli"], "the benches whose oxidase the line speaks of");
+  const [oxidaseSays] = recordLines(catalogue, catalogue.item("ecoli", "machine:cytochrome-bo3"), scene).find((line) => line.machine).lines;
+  assert.ok(saysCount(oxidaseSays, preparations), oxidaseSays);
+  const changed = (change) => { const copy = structuredClone(preparations); change(copy); return copy; };
+  for (const [says, of] of [[oxidaseSays, changed((list) => { list[0].stoichiometry.n_H = 4; })], [oxidaseSays, changed((list) => { list[0].parameter_status = "calibrated"; })], [oxidaseSays.replace("Mycobacterium tuberculosis", "a bacterium"), preparations], [oxidaseSays.replace("itself is not modelled", "itself is modelled"), preparations]]) assert.ok(!saysCount(says, of));
   // The sentence follows from the record: another machine, of a kind the record gives one, needs no code; and a record without
   // the manifest's words, or one that does not run, is not said, and FR-13's line keeps its older words.
   const record = raw.records[lineOfIt(real, ATP).machine];
@@ -250,23 +266,23 @@ test("each machine the engine declares is said as its machines manifest gives it
     assert.equal(lines.find((line) => line.label.startsWith("FR-13")).lines[0], "It names the ATP synthase among the machines it asks for, and no model of the machine itself is built yet.");
   }
   // The bench's own card: nothing drawn is a machine of the engine, and each declared one by its ID, told of in a panel where the
-  // bench holds its kind. Planted: a bench without the kind, a third machine, one alone, and none declared.
+  // bench holds its kind. Planted: a bench without the kind, one machine more, one alone, and none declared.
   const cardOf = (id, made = scene) => lensFor(id, { raw: made }).lens.chrome().card.text;
-  const holds = (id, kind) => (catalogue.item(id, `machine:${kind}`) ? `which the panel of the ${{ "atp-synthase": "ATP synthase", "flagellar-motor": "flagellar motor" }[kind]} tells of` : "of a kind this bench does not hold");
-  const DECLARES = (id) => `Nothing drawn here is a machine of the engine. The engine declares two runnable machines: ${ATP} (its form: aggregate cycle), ${holds(id, "atp-synthase")}; ${MOTOR} (its form: overdamped ion rotary motor), ${holds(id, "flagellar-motor")}.`;
+  const holds = (id, kind) => (catalogue.item(id, `machine:${kind}`) ? `which the panel of the ${{ "atp-synthase": "ATP synthase", "flagellar-motor": "flagellar motor", "cytochrome-bo3": "Cytochrome bo3 oxidase" }[kind]} tells of` : "of a kind this bench does not hold");
+  const DECLARES = (id) => `Nothing drawn here is a machine of the engine. The engine declares three runnable machines: ${ATP} (its form: aggregate cycle), ${holds(id, "atp-synthase")}; ${OXIDASE} (its form: aggregate cycle), ${holds(id, "cytochrome-bo3")}; ${MOTOR} (its form: overdamped ion rotary motor), ${holds(id, "flagellar-motor")}.`;
   const plain = SPECIES.filter((id) => !raw.benches[id]?.structures);
   for (const id of plain) assert.ok(cardOf(id).includes(DECLARES(id)), `${id}: ${cardOf(id)}`);
   for (const kind of Object.values(KIND)) assert.ok(plain.some((id) => catalogue.item(id, `machine:${kind}`)) && plain.some((id) => !catalogue.item(id, "machine:flagellar-motor")), `a bench with the ${kind} is among them, and one without a flagellar motor`);
   for (const id of SPECIES) assert.doesNotMatch(cardOf(id), /No machine here is in the engine/, id);
   const without = (records, kinds = raw.kinds) => ({ ...scene, catalogue: { ...raw, records, kinds } });
-  assert.match(cardOf("human", without({ ...raw.records, planted: { ...record, machine: "cells.machine.planted@1" } }, raw.kinds.map((kind) => (kind.id === "chemoreceptor-array" ? { ...kind, records: [...kind.records, { machine: "planted", label: "The machine the engine declares", says: "Planted." }] } : kind)))), /The engine declares three runnable machines: .*cells\.machine\.planted@1 \(its form: aggregate cycle\), of a kind this bench does not hold/);
+  assert.match(cardOf("human", without({ ...raw.records, planted: { ...record, machine: "cells.machine.planted@1" } }, raw.kinds.map((kind) => (kind.id === "chemoreceptor-array" ? { ...kind, records: [...kind.records, { machine: "planted", label: "The machine the engine declares", says: "Planted." }] } : kind)))), /The engine declares four runnable machines: .*cells\.machine\.planted@1 \(its form: aggregate cycle\), of a kind this bench does not hold/);
   const undeclared = (...ids) => ({ ...raw.records, ...Object.fromEntries(ids.map((id) => [lineOfIt(real, id).machine, { ...raw.records[lineOfIt(real, id).machine], declared: undefined }])) });
-  assert.match(cardOf("human", without(undeclared(ATP))), /The engine declares one runnable machine: cells\.machine\.bacterial_flagellar_motor@1 \(its form: overdamped ion rotary motor\), of a kind this bench does not hold\./);
-  assert.match(cardOf("human", without(undeclared(ATP, MOTOR))), /No machine here is in the engine\./);
-  // FR-13's status names the three layers for these two kinds alone: every other machine keeps the plain one, no machine model at all.
+  assert.match(cardOf("human", without(undeclared(ATP, OXIDASE))), /The engine declares one runnable machine: cells\.machine\.bacterial_flagellar_motor@1 \(its form: overdamped ion rotary motor\), of a kind this bench does not hold\./);
+  assert.match(cardOf("human", without(undeclared(ATP, MOTOR, OXIDASE))), /No machine here is in the engine\./);
+  // FR-13's status names the three layers for these kinds alone: every other machine keeps the plain one, no machine model at all.
   for (const species of SPECIES) for (const item of catalogue.of(species).filter((one) => one.kind)) {
     const asked = recordLines(catalogue, item, scene).find((line) => line.label.startsWith("FR-13"));
-    if (asked) assert.equal(asked.detail, ["machine:atp-synthase", "machine:flagellar-motor"].includes(item.id) ? "No three-layer machine model of its own yet (D209)" : "No machine model of its own yet (D209)", `${species} ${item.id}`);
+    if (asked) assert.equal(asked.detail, Object.values(KIND).includes(item.kind.id) ? "No three-layer machine model of its own yet (D209)" : "No machine model of its own yet (D209)", `${species} ${item.id}`);
   }
   // The panel has a way to the map's part and a chip that says no level.
   const panel = describe(catalogue, "human", "machine:atp-synthase", { scene });
@@ -275,7 +291,7 @@ test("each machine the engine declares is said as its machines manifest gives it
   const own = describe(catalogue, "ecoli", "machine:flagellar-motor", { scene });
   assert.deepEqual(own.related, [{ title: "On the Engine view", ids: [record.map_part] }]);
   assert.ok(own.chips.some((chip) => chip.label === "The engine declares one: overdamped ion rotary motor, not this drawing"));
-  // The tool refuses the faults where the overlay is written; it asks nothing of one machine that it does not ask of the other.
+  // The tool refuses the faults where the overlay is written; it asks nothing of one machine that it does not ask of another.
   const refusals = (kind, lines, records) => JSON.parse(execFileSync("python3", ["-I", "-c", `import json, sys; from pathlib import Path; sys.path.insert(0, sys.argv[1]); import build_catalogue as b; standing = json.load(open(sys.argv[2]))["standing"]; machines = b.declared_machines(Path(sys.argv[3])); records, lines = json.loads(sys.argv[4]); print(json.dumps([b.record_line_problem(sys.argv[5], line, records, standing, machines) for line in lines]))`, path.join(ROOT, "tools"), path.join(ROOT, "data", "laws", "pieces.json"), path.join(ROOT, "data", "engine", "machines.json"), JSON.stringify([records, lines]), kind], { encoding: "utf8" }));
   const turns = lineOfIt(real, MOTOR);
   const wrong = refusals("flagellar-motor", [turns, { ...turns, says: turns.says.replace(MOTOR, "a machine") }, { ...turns, says: turns.says.replace("overdamped ion rotary motor", "motor") }, { ...turns, says: turns.says.replace("is not qualified", "is established") }, { ...turns, status: "Landed" }], overlay.records);
@@ -301,7 +317,7 @@ test("the Haloferax bench holds the archive results, the DS2 matches and the mix
   assert.ok(mixed.size.chains.filter((chain) => chain.organism.startsWith("Sulfolobus")).every((chain) => !chain.in_atlas));
 });
 
-test("what Cells models of a machine is said only as a record says it: a status line of a kind's own is the ATP synthase's alone, a line on a machine the engine declares is its and the flagellar motor's, and a line on the engine's laws names each law in its file", (t) => {
+test("what Cells models of a machine is said only as a record says it: a status line of a kind's own is the ATP synthase's alone, a line on a machine the engine declares is its, the flagellar motor's and cytochrome bo3's, and a line on the engine's laws names each law in its file", (t) => {
   for (const record of Object.values(raw.records)) if (record.revision) assert.match(record.revision, /^[0-9a-f]{40}$/, "a link at a full revision, never a branch");
   // Since 16 December 2026 the six kinds whose cycle, or whose class, the engine holds in laws say so in a line of their own; the
   // V-ATPase and the chloroplast's synthase are not among them, since whether a general law counts for them is not settled. Each
@@ -360,14 +376,15 @@ test("what Cells models of a machine is said only as a record says it: a status 
       if (item.kind) for (const line of recordLines(catalogue, item, scene)) assert.ok(line.source.path, `${item.id}: a record line names its record`);
     }
   }
-  assert.deepEqual(withMachine.sort(), ["atp-synthase", "flagellar-motor"], "the kinds with a line on a declared machine");
+  assert.deepEqual(withMachine.sort(), ["atp-synthase", "cytochrome-bo3", "flagellar-motor"], "the kinds with a line on a declared machine");
   assert.deepEqual(withLaws.sort(), ["atp-synthase", "complex-i", "complex-iii", "complex-iv", "cytochrome-bo3", "flagellar-motor"]);
   // FR-13's line beside them says that no model of the machine itself is built, never that the engine has nothing of it; for the
-  // two kinds of which the engine declares a machine, that none in FR-13's three layers is, and that the declared one is not such a one.
+  // kinds of which the engine declares a machine, named by FR-13 or not, that none in FR-13's three layers is, and that the declared one is not such a one.
   const fr13 = (species, id) => recordLines(catalogue, catalogue.item(species, `machine:${id}`), scene).find((line) => line.label.startsWith("FR-13")).lines[0];
   assert.equal(fr13("human", "atp-synthase"), "It names the ATP synthase among the machines it asks for. Each is to be one machine in three layers, the aggregate, the cycle's states and the assembly of its subunits, with a level of detail that changes with what is looked at: none is built yet. The machine the engine declares, cells.machine.atp_synthase@1 (its form: aggregate cycle), is not such a machine.");
   assert.equal(fr13("ecoli", "flagellar-motor"), "It names the flagellar motor among the machines it asks for. Each is to be one machine in three layers, the aggregate, the cycle's states and the assembly of its subunits, with a level of detail that changes with what is looked at: none is built yet. The machine the engine declares, cells.machine.bacterial_flagellar_motor@1 (its form: overdamped ion rotary motor), is not such a machine.");
-  assert.equal(fr13("ecoli", "cytochrome-bo3"), "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan.");
+  assert.equal(fr13("ecoli", "cytochrome-bo3"), "It asks for molecular machines in general and does not name this one. Each is to be one machine in three layers, the aggregate, the cycle's states and the assembly of its subunits, with a level of detail that changes with what is looked at: none is built yet. The machine the engine declares, cells.machine.quinol_oxidase@1 (its form: aggregate cycle), is not such a machine.");
+  assert.equal(fr13("human", "complex-iv"), "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan.");
   assert.equal(fr13("thalecress", "v-atpase"), "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.");
   const laws = recordLines(catalogue, catalogue.item("human", "machine:atp-synthase"), scene).find((line) => line.laws);
   assert.deepEqual([laws.detail, laws.laws, laws.sources.map((source) => source.path)], ["Three laws; the engine states a level for each, given below with its scope and its record", ["cells.cycle.proton_coupled_atp_synthesis_cycle@1", "cells.cycle.proton_coupled_atp_synthase_stoichiometric@1", "cells.cycle.proton_coupled_multi_atp_synthase@1"], ["src/cells/laws/cycles/proton_coupled_atp_synthesis_cycle.py", "docs/history/DECISIONS_D001_D400.md", "src/cells/laws/cycles/proton_coupled_atp_synthase_stoichiometric.py", "docs/library/cells/laws/cycle.proton_coupled_atp_synthase_stoichiometric@1.md", "src/cells/laws/cycles/proton_coupled_multi_atp_synthase.py", "docs/library/cells/laws/cycle.proton_coupled_multi_atp_synthase@1.md"]]);
@@ -1517,13 +1534,15 @@ test("the eight dossiers on the benches: candidates by family said as such, and 
 test("no panel of any bench says a file's or a field's name: the dossiers' sentences reach it in plain words", () => {
   // The tools that measured and shaped a structure are named, by rule, where its size and its shape are said.
   const NAMED = /tools\/(?:measure|shape)_particle\.py/g;
+  // The engine's words on how a law or a machine stands are quoted whole, and set apart here as in the rows above: since D550 the
+  // flagellar motor's scope names a setting of the compiler's. The same setting in the page's own words is still a fault (planted).
   const TOOL = /gather\.json|\.py\b|\((?:data|tools|schema|src)\/|listed under dropped|\b(?:left_out|holds_more|structure_elsewhere|not_looked_for|no_structure|looked_for|by_protein|per_cell|in_atlas|own_mark|sub_assemblies|left_out_entities|proteins_wanted|also_named)\b|(?:^|[\s(])--[a-z]/;
   const said = (panel) => JSON.stringify([panel.label, panel.note, panel.plain, panel.facts, (panel.sections || []).map((section) => [section.title, section.note, (section.items || []).map((item) => [item.label, item.detail, item.lines])]), (panel.doors || []).map((door) => door.label)]).replace(NAMED, "");
   let panels = 0;
   for (const species of SPECIES) for (const item of catalogue.of(species)) {
     // The text view (the List with no 3D) gives the same panel (textDescribe is describe).
     for (const panel of [describe(catalogue, species, item.id, { scene }), ...[...(item.size?.parts || []), ...(item.size?.chains || [])].map((part) => describePart(catalogue, species, item.id, part.id, { scene }))].filter(Boolean)) {
-      assert.doesNotMatch(said(panel), TOOL, `${species} ${panel.id || item.id}: ${said(panel).match(TOOL)?.[0]}`);
+      assert.doesNotMatch(apart(said(panel), item), TOOL, `${species} ${panel.id || item.id}: ${apart(said(panel), item).match(TOOL)?.[0]}`);
       panels += 1;
     }
   }
@@ -1535,6 +1554,9 @@ test("no panel of any bench says a file's or a field's name: the dossiers' sente
     panels += 1;
   }
   assert.ok(panels > 800, `${panels} panels: every machine, unit, part and chain of the eight benches, and what is listed apart`);
+  const flagellar = catalogue.item("ecoli", "machine:flagellar-motor"), quoted = describe(catalogue, "ecoli", "machine:flagellar-motor", { scene });
+  assert.match(said(quoted), /--xla_gpu_deterministic_ops=true/, "the engine's words that are set apart");
+  assert.match(apart(said({ ...quoted, plain: `${quoted.plain} Set --xla_gpu_deterministic_ops=true.` }), flagellar), TOOL);
   // A source that is a file of the tree: named in words in the list, the file itself in the panel's list of files.
   const proteasome = describe(catalogue, "planarian", "machine:proteasome", { scene });
   assert.ok(proteasome.sections.find((section) => section.title === "Sources and licences").items.some((item) => item.label.startsWith("The planarian atlas's own table of the species' proteins:")));
