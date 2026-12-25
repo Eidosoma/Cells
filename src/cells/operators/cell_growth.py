@@ -49,6 +49,7 @@ import numpy as np
 
 from cells.definitions.spec_values import identifier, signed_number
 from cells.definitions.specs import ConfigError, _fields, _number
+from cells.execution.row_checks import GPU_DETERMINISTIC_FLAG, has_gpu_deterministic_ops_flag
 from cells.laws.reactions import rapid_binding as rb
 from cells.models import pump_composite_adapter as adapter
 from cells.models import surface_pump as first
@@ -1131,13 +1132,40 @@ def _has_floating_capacitor_components(spec) -> bool:
     return False
 
 
+def _backend_refusal(execution, *, beside_rotors: bool = False) -> str | None:
+    """Admit CPU FP64 or deterministic GPU FP64 (``--xla_gpu_deterministic_ops=true``); fail
+    closed otherwise."""
+    subject = f"{LAW_ID} beside rotors" if beside_rotors else LAW_ID
+    if execution is None:
+        return f"{subject} is qualified on the cpu backend only"
+    backend = getattr(execution, "backend", None)
+    if backend == "cpu":
+        return None
+    if backend == "gpu":
+        if has_gpu_deterministic_ops_flag():
+            return None
+        return (
+            f"{subject} is qualified on the cpu backend only unless XLA_FLAGS unambiguously "
+            f"sets {GPU_DETERMINISTIC_FLAG} (D335, D482)"
+        )
+    return f"{subject} is qualified on the cpu backend only"
+
+
+def refuse_attached(spec) -> None:
+    """Fail closed on unqualified or non-deterministic GPU execution."""
+    reason = _backend_refusal(getattr(spec, "execution", None), beside_rotors=False)
+    if reason is not None:
+        raise ConfigError(reason)
+
+
 def admitted_beside_rotors(spec, declaration: CellGrowthDeclaration) -> tuple[bool, str | None]:
     """Guarded Phase A1 admission predicate called by pump_composite.rotor_errors."""
     if type(declaration) is not CellGrowthDeclaration or declaration.law != LAW_ID:
         return False, f"requires a parsed {LAW_ID} declaration"
     ex = getattr(spec, "execution", None)
-    if ex is None or getattr(ex, "backend", None) != "cpu":
-        return False, f"{LAW_ID} beside rotors is qualified on the cpu backend only"
+    backend_err = _backend_refusal(ex, beside_rotors=True)
+    if backend_err is not None:
+        return False, backend_err
     if getattr(ex, "solver", None) == "rk4":
         return False, f"{LAW_ID} beside rotors requires an IMEX solver (rk4 refused)"
     if _has_floating_capacitor_components(spec):
@@ -1162,6 +1190,7 @@ def admitted_beside_rotors(spec, declaration: CellGrowthDeclaration) -> tuple[bo
 
 def check_definition(spec, declaration: CellGrowthDeclaration, schedule, model):
     """Composition and dilute-suspension checks at definition time."""
+    refuse_attached(spec)
     has_closer = any(bool(op.CLOSES) for op in model.operators)
     for op in model.operators:
         if op.LAW_ID == LAW_ID:
@@ -1185,6 +1214,7 @@ def check_definition(spec, declaration: CellGrowthDeclaration, schedule, model):
 
 
 def bind(spec, declaration: CellGrowthDeclaration, inner_layout):
+    refuse_attached(spec)
     m, x = spec.model, spec.execution
     n, nm, nc, o = (
         x.capacity,
@@ -1790,6 +1820,18 @@ class CellGrowth(Operator):
 
     def check_definition(self, spec, declaration, schedule, model):
         check_definition(spec, declaration, schedule, model)
+
+    def bind_check_steps(self, spec, declaration, schedule, model):
+        refuse_attached(spec)
+
+        def check(steps):
+            del steps
+            refuse_attached(spec)
+
+        return check
+
+    def check_steps(self, spec, declaration, schedule, steps, controls, model):
+        self.bind_check_steps(spec, declaration, schedule, model)(steps)
 
     def inner_check_spec(self, check_spec, spec, declaration, schedule):
         """Largest scheduled membrane area over smallest (declared) capacitance & volume (R5)."""
