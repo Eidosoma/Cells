@@ -35,6 +35,7 @@ import CellsProofs.Chemistry.MitochondrialCharge
 import CellsProofs.Chemistry.MitochondrialReactions
 import CellsProofs.Chemistry.MitochondrialStall
 import CellsProofs.Chemistry.RespiratoryQuinone
+import CellsProofs.Chemistry.QuinolOxidaseMachine
 import CellsProofs.Chemistry.SugarPhosphotransfer
 import CellsProofs.Chemistry.ATPSynthase
 import CellsProofs.Chemistry.ATPSynthaseMachine
