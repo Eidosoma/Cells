@@ -349,8 +349,8 @@ struct WarpRk3Storage<1> {
     __device__ __forceinline__ const WarpRk3Smem* rk3_ptr() const { return &rk3; }
 };
 
-// Backward-compatible legacy SMEM struct retained until WS-3I rewires swimmer_driver.cu
-// to WarpJumpHotStorage + WarpJumpL2View.
+// Optional self-contained SMEM struct for standalone warp unit tests
+// (production swimmer_driver.cu uses WarpJumpHotStorage + WarpJumpL2View).
 struct WarpJumpSmem {
     double remaining[JUMP_SMEM_CH];
     double rate[JUMP_SMEM_CH];
@@ -526,7 +526,7 @@ __device__ __forceinline__ void store_jump_hot_smem_warp(
     }
 }
 
-// Legacy SMEM load/store shims retained for backward compatibility until WS-3I.
+// Self-contained WarpJumpSmem load/store helpers for standalone warp unit tests.
 __device__ __forceinline__ void load_jump_smem_warp(
     int lane,
     WarpJumpSmem &js,
@@ -1621,54 +1621,119 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                         if constexpr (FAST_LOG) {
                             const double lxi = log_x[i];
                             const double inv_xi = inv_x[i];
-                            if (da_i != 0.0) {
-                                heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
-                            }
-                            if (db_i != 0.0) {
-                                const double dr_b = 0.5 * h * da_i;
-                                const double u_b = dr_b * inv_xi;
-                                const double ly_b = (fabs(u_b) < 1.0e-3)
-                                    ? (lxi + fast_log1p_small(u_b))
-                                    : log(r_old + dr_b);
-                                heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
-                            }
-                            if (dc_i != 0.0) {
-                                const double u_c = (r_c - r_old) * inv_xi;
-                                const double ly_c = (fabs(u_c) < 1.0e-3)
-                                    ? (lxi + fast_log1p_small(u_c))
-                                    : log(r_c);
-                                heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
-                            }
-                            if (d_bar != 0.0) {
-                                if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
-                                const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
-                                hsum -= d_bar * (c_signal_mu[i] + ml);
-                            }
-                            plus(xi, xci, dx_i);
-                            x[i] = xi;
-                            xc[i] = xci;
-                            const double r_new = continuous_conc(x, copies, i);
-                            if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
-                                return JUMP_ERR_STEP_FAILED;
-                            }
-                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                            if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                const bool ring_slot = is_ring_slot(i);
+                                if (da_i != 0.0) {
+                                    heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
+                                }
+                                if (db_i != 0.0) {
+                                    const double dr_b = 0.5 * h * da_i;
+                                    const double ly_b = ring_slot
+                                        ? fast_log_at_point_allow_zero(r_old + dr_b, r_old, lxi, inv_xi)
+                                        : ((fabs(dr_b * inv_xi) < 1.0e-3)
+                                            ? (lxi + fast_log1p_small(dr_b * inv_xi))
+                                            : log(r_old + dr_b));
+                                    heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
+                                }
+                                if (dc_i != 0.0) {
+                                    const double ly_c = ring_slot
+                                        ? fast_log_at_point_allow_zero(r_c, r_old, lxi, inv_xi)
+                                        : ((fabs((r_c - r_old) * inv_xi) < 1.0e-3)
+                                            ? (lxi + fast_log1p_small((r_c - r_old) * inv_xi))
+                                            : log(r_c));
+                                    heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
+                                }
+                                if (d_bar != 0.0) {
+                                    if (ring_slot) {
+                                        double ml = 0.0;
+                                        if (!mean_log_allow_zero_cached(r_old, lxi, inv_xi, dx_i, ml)) {
+                                            return JUMP_ERR_STEP_FAILED;
+                                        }
+                                        hsum -= d_bar * (c_signal_mu[i] + ml);
+                                    } else {
+                                        if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
+                                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                        hsum -= d_bar * (c_signal_mu[i] + ml);
+                                    }
+                                }
+                                plus(xi, xci, dx_i);
+                                x[i] = xi;
+                                xc[i] = xci;
+                                const double r_new = continuous_conc(x, copies, i);
+                                if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
+                                if (!ring_slot) {
+                                    step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
+                                    if (d_bar != 0.0) {
+                                        const double u_new = (r_new - r_old) * inv_xi;
+                                        if (fabs(u_new) < 1.0e-3) {
+                                            log_x[i] = lxi + fast_log1p_small(u_new);
+                                            const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                            inv_x[i] = r1 * (2.0 - r_new * r1);
+                                        } else {
+                                            log_x[i] = log(r_new);
+                                            inv_x[i] = 1.0 / r_new;
+                                        }
+                                    }
+                                } else if (d_bar != 0.0) {
+                                    update_cached_log_inv_allow_zero(r_new, r_old, lxi, inv_xi, log_x[i], inv_x[i]);
+                                }
+                            } else {
+                                if (da_i != 0.0) {
+                                    heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
+                                }
+                                if (db_i != 0.0) {
+                                    const double dr_b = 0.5 * h * da_i;
+                                    const double u_b = dr_b * inv_xi;
+                                    const double ly_b = (fabs(u_b) < 1.0e-3)
+                                        ? (lxi + fast_log1p_small(u_b))
+                                        : log(r_old + dr_b);
+                                    heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
+                                }
+                                if (dc_i != 0.0) {
+                                    const double u_c = (r_c - r_old) * inv_xi;
+                                    const double ly_c = (fabs(u_c) < 1.0e-3)
+                                        ? (lxi + fast_log1p_small(u_c))
+                                        : log(r_c);
+                                    heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
+                                }
+                                if (d_bar != 0.0) {
+                                    if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
+                                    const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                    hsum -= d_bar * (c_signal_mu[i] + ml);
+                                }
+                                plus(xi, xci, dx_i);
+                                x[i] = xi;
+                                xc[i] = xci;
+                                const double r_new = continuous_conc(x, copies, i);
+                                if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
                                 step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
-                            }
-                            if (d_bar != 0.0 && r_new > 0.0) {
-                                const double u_new = (r_new - r_old) * inv_xi;
-                                if (fabs(u_new) < 1.0e-3) {
-                                    log_x[i] = lxi + fast_log1p_small(u_new);
-                                    const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
-                                    inv_x[i] = r1 * (2.0 - r_new * r1);
-                                } else {
-                                    log_x[i] = log(r_new);
-                                    inv_x[i] = 1.0 / r_new;
+                                if (d_bar != 0.0) {
+                                    const double u_new = (r_new - r_old) * inv_xi;
+                                    if (fabs(u_new) < 1.0e-3) {
+                                        log_x[i] = lxi + fast_log1p_small(u_new);
+                                        const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                        inv_x[i] = r1 * (2.0 - r_new * r1);
+                                    } else {
+                                        log_x[i] = log(r_new);
+                                        inv_x[i] = 1.0 / r_new;
+                                    }
                                 }
                             }
                         } else {
                             if (d_bar != 0.0) {
                                 double ml = 0.0;
-                                if (!secant_mean_log_checked(r_old, dx_i, ml)) return JUMP_ERR_STEP_FAILED;
+                                if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                    const bool ml_ok = is_ring_slot(i)
+                                        ? mean_log_allow_zero_exact(r_old, dx_i, ml)
+                                        : secant_mean_log_checked(r_old, dx_i, ml);
+                                    if (!ml_ok) return JUMP_ERR_STEP_FAILED;
+                                } else {
+                                    if (!secant_mean_log_checked(r_old, dx_i, ml)) return JUMP_ERR_STEP_FAILED;
+                                }
                                 hsum -= d_bar * (c_signal_mu[i] + ml);
                             }
                             plus(xi, xci, dx_i);
@@ -1751,41 +1816,92 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                         if constexpr (FAST_LOG) {
                             const double lxi = log_x[i];
                             const double inv_xi = inv_x[i];
-                            if (di != 0.0) {
-                                const double dx_i = h * di;
-                                if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
-                                const double u_mid = (r_mid - r_old) * inv_xi;
-                                const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
-                                heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
-                                const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
-                                hsum -= di * (c_signal_mu[i] + ml);
-                            }
-                            plus(xi, xci, h * di);
-                            x[i] = xi;
-                            xc[i] = xci;
-                            const double r_new = continuous_conc(x, copies, i);
-                            if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
-                                return JUMP_ERR_STEP_FAILED;
-                            }
-                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                            if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                const bool ring_slot = is_ring_slot(i);
+                                if (di != 0.0) {
+                                    const double dx_i = h * di;
+                                    if (ring_slot) {
+                                        const double ly_mid = fast_log_at_point_allow_zero(r_mid, r_old, lxi, inv_xi);
+                                        heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                        double ml = 0.0;
+                                        if (!mean_log_allow_zero_cached(r_old, lxi, inv_xi, dx_i, ml)) {
+                                            return JUMP_ERR_STEP_FAILED;
+                                        }
+                                        hsum -= di * (c_signal_mu[i] + ml);
+                                    } else {
+                                        if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
+                                        const double u_mid = (r_mid - r_old) * inv_xi;
+                                        const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
+                                        heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                        hsum -= di * (c_signal_mu[i] + ml);
+                                    }
+                                }
+                                plus(xi, xci, h * di);
+                                x[i] = xi;
+                                xc[i] = xci;
+                                const double r_new = continuous_conc(x, copies, i);
+                                if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
+                                if (!ring_slot) {
+                                    step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
+                                    if (di != 0.0) {
+                                        const double u_new = (r_new - r_old) * inv_xi;
+                                        if (fabs(u_new) < 1.0e-3) {
+                                            log_x[i] = lxi + fast_log1p_small(u_new);
+                                            const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                            inv_x[i] = r1 * (2.0 - r_new * r1);
+                                        } else {
+                                            log_x[i] = log(r_new);
+                                            inv_x[i] = 1.0 / r_new;
+                                        }
+                                    }
+                                } else if (di != 0.0) {
+                                    update_cached_log_inv_allow_zero(r_new, r_old, lxi, inv_xi, log_x[i], inv_x[i]);
+                                }
+                            } else {
+                                if (di != 0.0) {
+                                    const double dx_i = h * di;
+                                    if (!(r_old + dx_i > 0.0)) return JUMP_ERR_STEP_FAILED;
+                                    const double u_mid = (r_mid - r_old) * inv_xi;
+                                    const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
+                                    heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                    const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                    hsum -= di * (c_signal_mu[i] + ml);
+                                }
+                                plus(xi, xci, h * di);
+                                x[i] = xi;
+                                xc[i] = xci;
+                                const double r_new = continuous_conc(x, copies, i);
+                                if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
                                 step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
-                            }
-                            if (di != 0.0 && r_new > 0.0) {
-                                const double u_new = (r_new - r_old) * inv_xi;
-                                if (fabs(u_new) < 1.0e-3) {
-                                    log_x[i] = lxi + fast_log1p_small(u_new);
-                                    const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
-                                    inv_x[i] = r1 * (2.0 - r_new * r1);
-                                } else {
-                                    log_x[i] = log(r_new);
-                                    inv_x[i] = 1.0 / r_new;
+                                if (di != 0.0) {
+                                    const double u_new = (r_new - r_old) * inv_xi;
+                                    if (fabs(u_new) < 1.0e-3) {
+                                        log_x[i] = lxi + fast_log1p_small(u_new);
+                                        const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                        inv_x[i] = r1 * (2.0 - r_new * r1);
+                                    } else {
+                                        log_x[i] = log(r_new);
+                                        inv_x[i] = 1.0 / r_new;
+                                    }
                                 }
                             }
                         } else {
                             if (di != 0.0) {
                                 const double dx_i = h * di;
                                 double ml = 0.0;
-                                if (!secant_mean_log_checked(r_old, dx_i, ml)) return JUMP_ERR_STEP_FAILED;
+                                if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                    const bool ml_ok = is_ring_slot(i)
+                                        ? mean_log_allow_zero_exact(r_old, dx_i, ml)
+                                        : secant_mean_log_checked(r_old, dx_i, ml);
+                                    if (!ml_ok) return JUMP_ERR_STEP_FAILED;
+                                } else {
+                                    if (!secant_mean_log_checked(r_old, dx_i, ml)) return JUMP_ERR_STEP_FAILED;
+                                }
                                 hsum -= di * (c_signal_mu[i] + ml);
                             }
                             plus(xi, xci, h * di);
@@ -2182,56 +2298,125 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                         if constexpr (FAST_LOG) {
                             const double lxi = log_x[i];
                             const double inv_xi = inv_x[i];
-                            if (da_i != 0.0) {
-                                local_heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
-                            }
-                            if (db_i != 0.0) {
-                                const double dr_b = 0.5 * h * da_i;
-                                const double u_b = dr_b * inv_xi;
-                                const double ly_b = (fabs(u_b) < 1.0e-3)
-                                    ? (lxi + fast_log1p_small(u_b))
-                                    : log(r_old + dr_b);
-                                local_heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
-                            }
-                            if (dc_i != 0.0) {
-                                const double u_c = (r_c - r_old) * inv_xi;
-                                const double ly_c = (fabs(u_c) < 1.0e-3)
-                                    ? (lxi + fast_log1p_small(u_c))
-                                    : log(r_c);
-                                local_heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
-                            }
-                            if (d_bar != 0.0) {
-                                if (!(r_old + dx_i > 0.0)) {
-                                    x_ok = 0;
-                                } else {
-                                    const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
-                                    local_hsum -= d_bar * (c_signal_mu[i] + ml);
+                            if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                const bool ring_slot = is_ring_slot(i);
+                                if (da_i != 0.0) {
+                                    local_heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
                                 }
-                            }
-                            plus(x[i], xc[i], dx_i);
-                            const double xi_new = x[i];
-                            const double r_new = continuous_conc(x, js.copies, i);
-                            if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
-                                x_ok = 0;
-                            }
-                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                if (db_i != 0.0) {
+                                    const double dr_b = 0.5 * h * da_i;
+                                    const double ly_b = ring_slot
+                                        ? fast_log_at_point_allow_zero(r_old + dr_b, r_old, lxi, inv_xi)
+                                        : ((fabs(dr_b * inv_xi) < 1.0e-3)
+                                            ? (lxi + fast_log1p_small(dr_b * inv_xi))
+                                            : log(r_old + dr_b));
+                                    local_heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
+                                }
+                                if (dc_i != 0.0) {
+                                    const double ly_c = ring_slot
+                                        ? fast_log_at_point_allow_zero(r_c, r_old, lxi, inv_xi)
+                                        : ((fabs((r_c - r_old) * inv_xi) < 1.0e-3)
+                                            ? (lxi + fast_log1p_small((r_c - r_old) * inv_xi))
+                                            : log(r_c));
+                                    local_heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
+                                }
+                                if (d_bar != 0.0) {
+                                    if (ring_slot) {
+                                        double ml = 0.0;
+                                        if (!mean_log_allow_zero_cached(r_old, lxi, inv_xi, dx_i, ml)) {
+                                            x_ok = 0;
+                                        } else {
+                                            local_hsum -= d_bar * (c_signal_mu[i] + ml);
+                                        }
+                                    } else {
+                                        if (!(r_old + dx_i > 0.0)) {
+                                            x_ok = 0;
+                                        } else {
+                                            const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                            local_hsum -= d_bar * (c_signal_mu[i] + ml);
+                                        }
+                                    }
+                                }
+                                plus(x[i], xc[i], dx_i);
+                                const double xi_new = x[i];
+                                const double r_new = continuous_conc(x, js.copies, i);
+                                if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                    x_ok = 0;
+                                }
+                                if (!ring_slot) {
+                                    local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
+                                    if (d_bar != 0.0 && x_ok) {
+                                        const double u_new = (r_new - r_old) * inv_xi;
+                                        if (fabs(u_new) < 1.0e-3) {
+                                            log_x[i] = lxi + fast_log1p_small(u_new);
+                                            const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                            inv_x[i] = r1 * (2.0 - r_new * r1);
+                                        } else {
+                                            log_x[i] = log(r_new);
+                                            inv_x[i] = 1.0 / r_new;
+                                        }
+                                    }
+                                } else if (d_bar != 0.0 && x_ok) {
+                                    update_cached_log_inv_allow_zero(r_new, r_old, lxi, inv_xi, log_x[i], inv_x[i]);
+                                }
+                            } else {
+                                if (da_i != 0.0) {
+                                    local_heat_a_mol -= da_i * (c_signal_mu[i] + lxi);
+                                }
+                                if (db_i != 0.0) {
+                                    const double dr_b = 0.5 * h * da_i;
+                                    const double u_b = dr_b * inv_xi;
+                                    const double ly_b = (fabs(u_b) < 1.0e-3)
+                                        ? (lxi + fast_log1p_small(u_b))
+                                        : log(r_old + dr_b);
+                                    local_heat_b_mol -= db_i * (c_signal_mu[i] + ly_b);
+                                }
+                                if (dc_i != 0.0) {
+                                    const double u_c = (r_c - r_old) * inv_xi;
+                                    const double ly_c = (fabs(u_c) < 1.0e-3)
+                                        ? (lxi + fast_log1p_small(u_c))
+                                        : log(r_c);
+                                    local_heat_c_mol -= dc_i * (c_signal_mu[i] + ly_c);
+                                }
+                                if (d_bar != 0.0) {
+                                    if (!(r_old + dx_i > 0.0)) {
+                                        x_ok = 0;
+                                    } else {
+                                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                        local_hsum -= d_bar * (c_signal_mu[i] + ml);
+                                    }
+                                }
+                                plus(x[i], xc[i], dx_i);
+                                const double xi_new = x[i];
+                                const double r_new = continuous_conc(x, js.copies, i);
+                                if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                    x_ok = 0;
+                                }
                                 local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
-                            }
-                            if (d_bar != 0.0 && x_ok && r_new > 0.0) {
-                                const double u_new = (r_new - r_old) * inv_xi;
-                                if (fabs(u_new) < 1.0e-3) {
-                                    log_x[i] = lxi + fast_log1p_small(u_new);
-                                    const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
-                                    inv_x[i] = r1 * (2.0 - r_new * r1);
-                                } else {
-                                    log_x[i] = log(r_new);
-                                    inv_x[i] = 1.0 / r_new;
+                                if (d_bar != 0.0 && x_ok) {
+                                    const double u_new = (r_new - r_old) * inv_xi;
+                                    if (fabs(u_new) < 1.0e-3) {
+                                        log_x[i] = lxi + fast_log1p_small(u_new);
+                                        const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                        inv_x[i] = r1 * (2.0 - r_new * r1);
+                                    } else {
+                                        log_x[i] = log(r_new);
+                                        inv_x[i] = 1.0 / r_new;
+                                    }
                                 }
                             }
                         } else {
                             if (d_bar != 0.0) {
                                 double ml = 0.0;
-                                if (!secant_mean_log_checked(r_old, dx_i, ml)) {
+                                bool ml_ok = false;
+                                if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                    ml_ok = is_ring_slot(i)
+                                        ? mean_log_allow_zero_exact(r_old, dx_i, ml)
+                                        : secant_mean_log_checked(r_old, dx_i, ml);
+                                } else {
+                                    ml_ok = secant_mean_log_checked(r_old, dx_i, ml);
+                                }
+                                if (!ml_ok) {
                                     x_ok = 0;
                                 } else {
                                     local_hsum -= d_bar * (c_signal_mu[i] + ml);
@@ -2321,43 +2506,98 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                         if constexpr (FAST_LOG) {
                             const double lxi = log_x[i];
                             const double inv_xi = inv_x[i];
-                            if (di != 0.0) {
-                                const double dx_i = h * di;
-                                const double u_mid = (r_mid - r_old) * inv_xi;
-                                const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
-                                local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
-                                if (!(r_old + dx_i > 0.0)) {
-                                    x_ok = 0;
-                                } else {
-                                    const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
-                                    local_hsum -= di * (c_signal_mu[i] + ml);
+                            if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                const bool ring_slot = is_ring_slot(i);
+                                if (di != 0.0) {
+                                    const double dx_i = h * di;
+                                    if (ring_slot) {
+                                        const double ly_mid = fast_log_at_point_allow_zero(r_mid, r_old, lxi, inv_xi);
+                                        local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                        double ml = 0.0;
+                                        if (!mean_log_allow_zero_cached(r_old, lxi, inv_xi, dx_i, ml)) {
+                                            x_ok = 0;
+                                        } else {
+                                            local_hsum -= di * (c_signal_mu[i] + ml);
+                                        }
+                                    } else {
+                                        const double u_mid = (r_mid - r_old) * inv_xi;
+                                        const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
+                                        local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                        if (!(r_old + dx_i > 0.0)) {
+                                            x_ok = 0;
+                                        } else {
+                                            const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                            local_hsum -= di * (c_signal_mu[i] + ml);
+                                        }
+                                    }
                                 }
-                            }
-                            plus(x[i], xc[i], h * di);
-                            const double xi_new = x[i];
-                            const double r_new = continuous_conc(x, js.copies, i);
-                            if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
-                                x_ok = 0;
-                            }
-                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                plus(x[i], xc[i], h * di);
+                                const double xi_new = x[i];
+                                const double r_new = continuous_conc(x, js.copies, i);
+                                if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                    x_ok = 0;
+                                }
+                                if (!ring_slot) {
+                                    local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
+                                    if (di != 0.0 && x_ok) {
+                                        const double u_new = (r_new - r_old) * inv_xi;
+                                        if (fabs(u_new) < 1.0e-3) {
+                                            log_x[i] = lxi + fast_log1p_small(u_new);
+                                            const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                            inv_x[i] = r1 * (2.0 - r_new * r1);
+                                        } else {
+                                            log_x[i] = log(r_new);
+                                            inv_x[i] = 1.0 / r_new;
+                                        }
+                                    }
+                                } else if (di != 0.0 && x_ok) {
+                                    update_cached_log_inv_allow_zero(r_new, r_old, lxi, inv_xi, log_x[i], inv_x[i]);
+                                }
+                            } else {
+                                if (di != 0.0) {
+                                    const double dx_i = h * di;
+                                    const double u_mid = (r_mid - r_old) * inv_xi;
+                                    const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(r_mid);
+                                    local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                                    if (!(r_old + dx_i > 0.0)) {
+                                        x_ok = 0;
+                                    } else {
+                                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                                        local_hsum -= di * (c_signal_mu[i] + ml);
+                                    }
+                                }
+                                plus(x[i], xc[i], h * di);
+                                const double xi_new = x[i];
+                                const double r_new = continuous_conc(x, js.copies, i);
+                                if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
+                                    x_ok = 0;
+                                }
                                 local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
-                            }
-                            if (di != 0.0 && x_ok && r_new > 0.0) {
-                                const double u_new = (r_new - r_old) * inv_xi;
-                                if (fabs(u_new) < 1.0e-3) {
-                                    log_x[i] = lxi + fast_log1p_small(u_new);
-                                    const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
-                                    inv_x[i] = r1 * (2.0 - r_new * r1);
-                                } else {
-                                    log_x[i] = log(r_new);
-                                    inv_x[i] = 1.0 / r_new;
+                                if (di != 0.0 && x_ok) {
+                                    const double u_new = (r_new - r_old) * inv_xi;
+                                    if (fabs(u_new) < 1.0e-3) {
+                                        log_x[i] = lxi + fast_log1p_small(u_new);
+                                        const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                                        inv_x[i] = r1 * (2.0 - r_new * r1);
+                                    } else {
+                                        log_x[i] = log(r_new);
+                                        inv_x[i] = 1.0 / r_new;
+                                    }
                                 }
                             }
                         } else {
                             if (di != 0.0) {
                                 const double dx_i = h * di;
                                 double ml = 0.0;
-                                if (!secant_mean_log_checked(r_old, dx_i, ml)) {
+                                bool ml_ok = false;
+                                if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                                    ml_ok = is_ring_slot(i)
+                                        ? mean_log_allow_zero_exact(r_old, dx_i, ml)
+                                        : secant_mean_log_checked(r_old, dx_i, ml);
+                                } else {
+                                    ml_ok = secant_mean_log_checked(r_old, dx_i, ml);
+                                }
+                                if (!ml_ok) {
                                     x_ok = 0;
                                 } else {
                                     local_hsum -= di * (c_signal_mu[i] + ml);
@@ -2504,7 +2744,7 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
     );
 }
 
-// Backward-compatible legacy WarpJumpSmem overload retained until WS-3I updates swimmer_driver.cu.
+// Self-contained WarpJumpSmem overload for standalone warp unit tests.
 template <bool TRACK_EXTENTS, bool FAST_LOG,
           bool APPLY_ACTIVITY_FACTOR = (ACTIVITY_FACTOR_ENABLED != 0),
           typename ContRhsFn, typename GroupModFn>

@@ -2514,20 +2514,30 @@ __device__ __noinline__ int integrate_step_thread(
             if constexpr (FAST_LOG) {
                 const double lxi = log_x[i];
                 const double inv_xi = inv_x[i];
-                if (di != 0.0) {
-                    const double u_mid = (pi - xi_old) * inv_xi;
-                    const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(pi);
-                    heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
-                    const double ml = mean_log_from_cached_inv(lxi, inv_xi, h_chem * di);
-                    hsum -= di * (c_signal_mu[i] + ml);
-                }
-                plus(xi, xci, h_chem * di);
-                x[i] = xi;
-                xc[i] = xci;
-                if (!is_valid_species_conc(i, xi)) return 8;
                 if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
-                    if (!is_ring_slot(i)) min_bio = fmin(min_bio, fmin(xi, pi));
-                    if (di != 0.0 && xi > 0.0) {
+                    const bool ring_slot = is_ring_slot(i);
+                    if (di != 0.0) {
+                        const double dx_i = h_chem * di;
+                        if (ring_slot) {
+                            const double ly_mid = fast_log_at_point_allow_zero(pi, xi_old, lxi, inv_xi);
+                            heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                            double ml = 0.0;
+                            if (!mean_log_allow_zero_cached(xi_old, lxi, inv_xi, dx_i, ml)) return 8;
+                            hsum -= di * (c_signal_mu[i] + ml);
+                        } else {
+                            const double u_mid = (pi - xi_old) * inv_xi;
+                            const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(pi);
+                            heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                            const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                            hsum -= di * (c_signal_mu[i] + ml);
+                        }
+                    }
+                    plus(xi, xci, h_chem * di);
+                    x[i] = xi;
+                    xc[i] = xci;
+                    if (!is_valid_species_conc(i, xi)) return 8;
+                    if (!ring_slot) {
+                        min_bio = fmin(min_bio, fmin(xi, pi));
                         const double u_new = (xi - xi_old) * inv_xi;
                         if (fabs(u_new) < 1.0e-3) {
                             log_x[i] = lxi + fast_log1p_small(u_new);
@@ -2537,8 +2547,21 @@ __device__ __noinline__ int integrate_step_thread(
                             log_x[i] = log(xi);
                             inv_x[i] = 1.0 / xi;
                         }
+                    } else if (di != 0.0) {
+                        update_cached_log_inv_allow_zero(xi, xi_old, lxi, inv_xi, log_x[i], inv_x[i]);
                     }
                 } else {
+                    if (di != 0.0) {
+                        const double u_mid = (pi - xi_old) * inv_xi;
+                        const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(pi);
+                        heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, h_chem * di);
+                        hsum -= di * (c_signal_mu[i] + ml);
+                    }
+                    plus(xi, xci, h_chem * di);
+                    x[i] = xi;
+                    xc[i] = xci;
+                    if (!is_valid_species_conc(i, xi)) return 8;
                     min_bio = fmin(min_bio, fmin(xi, pi));
                     const double u_new = (xi - xi_old) * inv_xi;
                     if (fabs(u_new) < 1.0e-3) {
@@ -2551,16 +2574,30 @@ __device__ __noinline__ int integrate_step_thread(
                     }
                 }
             } else {
-                if (di != 0.0) {
-                    hsum -= di * (c_signal_mu[i] + mean_log(xi_old, h_chem * di));
-                }
-                plus(xi, xci, h_chem * di);
-                x[i] = xi;
-                xc[i] = xci;
-                if (!is_valid_species_conc(i, xi)) return 8;
                 if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
-                    if (!is_ring_slot(i)) min_bio = fmin(min_bio, fmin(xi, pi));
+                    const bool ring_slot = is_ring_slot(i);
+                    if (di != 0.0) {
+                        if (ring_slot) {
+                            double ml = 0.0;
+                            if (!mean_log_allow_zero_exact(xi_old, h_chem * di, ml)) return 8;
+                            hsum -= di * (c_signal_mu[i] + ml);
+                        } else {
+                            hsum -= di * (c_signal_mu[i] + mean_log(xi_old, h_chem * di));
+                        }
+                    }
+                    plus(xi, xci, h_chem * di);
+                    x[i] = xi;
+                    xc[i] = xci;
+                    if (!is_valid_species_conc(i, xi)) return 8;
+                    if (!ring_slot) min_bio = fmin(min_bio, fmin(xi, pi));
                 } else {
+                    if (di != 0.0) {
+                        hsum -= di * (c_signal_mu[i] + mean_log(xi_old, h_chem * di));
+                    }
+                    plus(xi, xci, h_chem * di);
+                    x[i] = xi;
+                    xc[i] = xci;
+                    if (!is_valid_species_conc(i, xi)) return 8;
                     min_bio = fmin(min_bio, fmin(xi, pi));
                 }
             }
@@ -3434,19 +3471,32 @@ __device__ __noinline__ int integrate_step_warp(
             if constexpr (FAST_LOG) {
                 const double lxi = c.log_x[i];
                 const double inv_xi = c.inv_x[i];
-                if (di != 0.0) {
-                    const double u_mid = (pi - xi_old) * inv_xi;
-                    const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(pi);
-                    local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
-                    const double ml = mean_log_from_cached_inv(lxi, inv_xi, h_chem * di);
-                    local_hsum -= di * (c_signal_mu[i] + ml);
-                }
-                plus(s.x[i], c.xc[i], h_chem * di);
-                const double xi_new = s.x[i];
-                if (!is_valid_species_conc(i, xi_new)) local_ok = 0;
                 if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
-                    if (!is_ring_slot(i)) local_min_bio = fmin(local_min_bio, fmin(xi_new, pi));
-                    if (di != 0.0 && xi_new > 0.0) {
+                    const bool ring_slot = is_ring_slot(i);
+                    if (di != 0.0) {
+                        const double dx_i = h_chem * di;
+                        if (ring_slot) {
+                            const double ly_mid = fast_log_at_point_allow_zero(pi, xi_old, lxi, inv_xi);
+                            local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                            double ml = 0.0;
+                            if (!mean_log_allow_zero_cached(xi_old, lxi, inv_xi, dx_i, ml)) {
+                                local_ok = 0;
+                            } else {
+                                local_hsum -= di * (c_signal_mu[i] + ml);
+                            }
+                        } else {
+                            const double u_mid = (pi - xi_old) * inv_xi;
+                            const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(pi);
+                            local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                            const double ml = mean_log_from_cached_inv(lxi, inv_xi, dx_i);
+                            local_hsum -= di * (c_signal_mu[i] + ml);
+                        }
+                    }
+                    plus(s.x[i], c.xc[i], h_chem * di);
+                    const double xi_new = s.x[i];
+                    if (!is_valid_species_conc(i, xi_new)) local_ok = 0;
+                    if (!ring_slot) {
+                        local_min_bio = fmin(local_min_bio, fmin(xi_new, pi));
                         const double u_new = (xi_new - xi_old) * inv_xi;
                         if (fabs(u_new) < 1.0e-3) {
                             c.log_x[i] = lxi + fast_log1p_small(u_new);
@@ -3456,8 +3506,20 @@ __device__ __noinline__ int integrate_step_warp(
                             c.log_x[i] = log(xi_new);
                             c.inv_x[i] = 1.0 / xi_new;
                         }
+                    } else if (di != 0.0 && local_ok) {
+                        update_cached_log_inv_allow_zero(xi_new, xi_old, lxi, inv_xi, c.log_x[i], c.inv_x[i]);
                     }
                 } else {
+                    if (di != 0.0) {
+                        const double u_mid = (pi - xi_old) * inv_xi;
+                        const double ly_mid = (fabs(u_mid) < 1.0e-3) ? (lxi + fast_log1p_small(u_mid)) : log(pi);
+                        local_heat_b_mol -= di * (c_signal_mu[i] + ly_mid);
+                        const double ml = mean_log_from_cached_inv(lxi, inv_xi, h_chem * di);
+                        local_hsum -= di * (c_signal_mu[i] + ml);
+                    }
+                    plus(s.x[i], c.xc[i], h_chem * di);
+                    const double xi_new = s.x[i];
+                    if (!is_valid_species_conc(i, xi_new)) local_ok = 0;
                     local_min_bio = fmin(local_min_bio, fmin(xi_new, pi));
                     const double u_new = (xi_new - xi_old) * inv_xi;
                     if (fabs(u_new) < 1.0e-3) {
@@ -3470,15 +3532,31 @@ __device__ __noinline__ int integrate_step_warp(
                     }
                 }
             } else {
-                if (di != 0.0) {
-                    local_hsum -= di * (c_signal_mu[i] + mean_log(xi_old, h_chem * di));
-                }
-                plus(s.x[i], c.xc[i], h_chem * di);
-                const double xi_new = s.x[i];
-                if (!is_valid_species_conc(i, xi_new)) local_ok = 0;
                 if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
-                    if (!is_ring_slot(i)) local_min_bio = fmin(local_min_bio, fmin(xi_new, pi));
+                    const bool ring_slot = is_ring_slot(i);
+                    if (di != 0.0) {
+                        if (ring_slot) {
+                            double ml = 0.0;
+                            if (!mean_log_allow_zero_exact(xi_old, h_chem * di, ml)) {
+                                local_ok = 0;
+                            } else {
+                                local_hsum -= di * (c_signal_mu[i] + ml);
+                            }
+                        } else {
+                            local_hsum -= di * (c_signal_mu[i] + mean_log(xi_old, h_chem * di));
+                        }
+                    }
+                    plus(s.x[i], c.xc[i], h_chem * di);
+                    const double xi_new = s.x[i];
+                    if (!is_valid_species_conc(i, xi_new)) local_ok = 0;
+                    if (!ring_slot) local_min_bio = fmin(local_min_bio, fmin(xi_new, pi));
                 } else {
+                    if (di != 0.0) {
+                        local_hsum -= di * (c_signal_mu[i] + mean_log(xi_old, h_chem * di));
+                    }
+                    plus(s.x[i], c.xc[i], h_chem * di);
+                    const double xi_new = s.x[i];
+                    if (!is_valid_species_conc(i, xi_new)) local_ok = 0;
                     local_min_bio = fmin(local_min_bio, fmin(xi_new, pi));
                 }
             }

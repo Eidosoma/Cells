@@ -165,6 +165,119 @@ __device__ __forceinline__ double mean_log(double amount, double delta) {
     return mean_log_from_cached(log(amount), amount, delta);
 }
 
+// Exact secant mean-log supporting the 0 * log(0) = 0 endpoint limit for
+// allow_zero_ring_species=True slots. Fails closed (returns false) on
+// negative or non-finite endpoints without ever invoking log(0) or log1p(-1).
+__device__ __forceinline__ bool mean_log_allow_zero_exact(
+    double x_old, double dx, double &ml_out
+) {
+    if (!(isfinite(x_old) && isfinite(dx) && x_old >= 0.0)) {
+        ml_out = 0.0;
+        return false;
+    }
+    if (dx == 0.0) {
+        ml_out = (x_old > 0.0) ? log(x_old) : 0.0;
+        return isfinite(ml_out);
+    }
+    const double x_new = x_old + dx;
+    if (!(isfinite(x_new) && x_new >= 0.0)) {
+        ml_out = 0.0;
+        return false;
+    }
+    if (x_old == 0.0) {
+        // 0 -> x_new > 0: (x_new*(log(x_new) - 1) - 0) / x_new = log(x_new) - 1
+        ml_out = log(x_new) - 1.0;
+        return isfinite(ml_out);
+    }
+    if (x_new == 0.0) {
+        // x_old > 0 -> 0: (0 - x_old*(log(x_old) - 1)) / (-x_old) = log(x_old) - 1
+        ml_out = log(x_old) - 1.0;
+        return isfinite(ml_out);
+    }
+    const double d = dx / x_old;
+    if (fabs(d) < 1.0e-3) {
+        ml_out = log(x_old) + d * (0.5 + d * ((-1.0 / 6.0) + d * ((1.0 / 12.0) + d * (-0.05 + d * (1.0 / 30.0)))));
+    } else if (1.0 + d > 0.0) {
+        ml_out = log(x_old) + ((1.0 + d) * log1p(d) - d) / d;
+    } else {
+        ml_out = (x_new * log(x_new) - x_old * log(x_old) - dx) / dx;
+    }
+    return isfinite(ml_out);
+}
+
+__device__ __forceinline__ bool mean_log_allow_zero_cached(
+    double x_old, double lxi, double inv_xi, double dx, double &ml_out
+) {
+    if (!(isfinite(x_old) && isfinite(dx) && x_old >= 0.0)) {
+        ml_out = 0.0;
+        return false;
+    }
+    if (dx == 0.0) {
+        ml_out = (x_old > 0.0 && inv_xi > 0.0) ? lxi : ((x_old > 0.0) ? log(x_old) : 0.0);
+        return isfinite(ml_out);
+    }
+    const double x_new = x_old + dx;
+    if (!(isfinite(x_new) && x_new >= 0.0)) {
+        ml_out = 0.0;
+        return false;
+    }
+    if (x_old == 0.0) {
+        ml_out = log(x_new) - 1.0;
+        return isfinite(ml_out);
+    }
+    if (x_new == 0.0) {
+        ml_out = (inv_xi > 0.0 && isfinite(lxi)) ? (lxi - 1.0) : (log(x_old) - 1.0);
+        return isfinite(ml_out);
+    }
+    if (inv_xi > 0.0 && isfinite(inv_xi)) {
+        const double d = dx * inv_xi;
+        if (fabs(d) < 1.0e-3) {
+            ml_out = lxi + d * (0.5 + d * ((-1.0 / 6.0) + d * ((1.0 / 12.0) + d * (-0.05 + d * (1.0 / 30.0)))));
+            return isfinite(ml_out);
+        }
+        if (1.0 + d > 0.0) {
+            ml_out = lxi + ((1.0 + d) * log1p(d) - d) / d;
+            return isfinite(ml_out);
+        }
+    }
+    return mean_log_allow_zero_exact(x_old, dx, ml_out);
+}
+
+__device__ __forceinline__ double fast_log_at_point_allow_zero(
+    double y_pt, double y_old, double lxi, double inv_xi
+) {
+    if (!(y_pt > 0.0)) return 0.0;
+    if (y_old > 0.0 && inv_xi > 0.0) {
+        const double u = (y_pt - y_old) * inv_xi;
+        if (fabs(u) < 1.0e-3) {
+            return lxi + fast_log1p_small(u);
+        }
+    }
+    return log(y_pt);
+}
+
+__device__ __forceinline__ void update_cached_log_inv_allow_zero(
+    double y_new, double y_old, double lxi, double inv_xi,
+    double &log_out, double &inv_out
+) {
+    if (y_new > 0.0) {
+        if (y_old > 0.0 && inv_xi > 0.0) {
+            const double u_new = (y_new - y_old) * inv_xi;
+            if (fabs(u_new) < 1.0e-3) {
+                log_out = lxi + fast_log1p_small(u_new);
+                const double r1 = inv_xi * (1.0 - u_new * (1.0 - u_new));
+                inv_out = r1 * (2.0 - y_new * r1);
+                return;
+            }
+        }
+        log_out = log(y_new);
+        inv_out = 1.0 / y_new;
+    } else {
+        log_out = 0.0;
+        inv_out = 0.0;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Counter-based Philox-4x32-10 PRNG (Salmon et al. 2011)
 // ---------------------------------------------------------------------------

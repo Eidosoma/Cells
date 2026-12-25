@@ -3729,18 +3729,99 @@ class FusedGraphIR:
                         n_internal=self.n_internal,
                     )
                 )
-                if self.switch_rings.continuous_ring_exchange_disabled:
-                    if (
-                        sr.exchange_first < 0
-                        or sr.exchange_stride <= 0
-                        or sr.exchange_first + self.n_shafts * sr.exchange_stride
-                        > self.n_reactions
-                    ):
+                exch_bounds_ok = (
+                    sr.exchange_first >= 0
+                    and sr.exchange_stride > 0
+                    and sr.exchange_first + self.n_shafts * sr.exchange_stride <= self.n_reactions
+                )
+                if self.switch_rings.continuous_ring_exchange_disabled and not exch_bounds_ok:
+                    errors.append(
+                        "SwitchRingSpec.continuous_ring_exchange_disabled=True requires valid "
+                        f"signal_roles.exchange_first ({sr.exchange_first}) and "
+                        f"exchange_stride ({sr.exchange_stride}) covering {self.n_shafts} "
+                        f"shafts within n_reactions={self.n_reactions}"
+                    )
+                if self.switch_rings.refresh_transition_mode == "occupancy_step":
+                    if not exch_bounds_ok:
                         errors.append(
-                            "SwitchRingSpec.continuous_ring_exchange_disabled=True requires valid "
-                            f"signal_roles.exchange_first ({sr.exchange_first}) and "
+                            "SwitchRingSpec.refresh_transition_mode='occupancy_step' requires "
+                            f"valid signal_roles.exchange_first ({sr.exchange_first}) and "
                             f"exchange_stride ({sr.exchange_stride}) covering {self.n_shafts} "
                             f"shafts within n_reactions={self.n_reactions}"
+                        )
+                    elif (
+                        sr.ring_first >= 0
+                        and sr.ring_first + 3 * self.n_shafts <= self.n_internal
+                    ):
+                        for s_i in range(self.n_shafts):
+                            ex_id = sr.exchange_first + s_i * sr.exchange_stride
+                            ex_rxn = self.reactions[ex_id]
+                            net_stoich: dict[int, int] = {}
+                            for sp_idx in ex_rxn.reactants:
+                                net_stoich[int(sp_idx)] = net_stoich.get(int(sp_idx), 0) - 1
+                            for sp_idx in ex_rxn.products:
+                                net_stoich[int(sp_idx)] = net_stoich.get(int(sp_idx), 0) + 1
+                            net_stoich = {k: v for k, v in net_stoich.items() if v != 0}
+                            exp_stoich = {
+                                sr.ring_first + 3 * s_i: -1,
+                                sr.ring_first + 3 * s_i + 1: 1,
+                            }
+                            if net_stoich != exp_stoich:
+                                errors.append(
+                                    f"SwitchRingSpec occupancy_step reaction[{ex_id}] "
+                                    f"({ex_rxn.name!r}) for shaft {s_i} must have net "
+                                    f"stoichiometry {exp_stoich}, got {net_stoich}"
+                                )
+                if (
+                    self.switch_rings.allow_zero_ring_species
+                    and sr.ring_first >= 0
+                    and sr.ring_first + 3 * self.n_shafts <= self.n_internal
+                ):
+                    ring_slots = set(range(sr.ring_first, sr.ring_first + 3 * self.n_shafts))
+                    dj_replaces_sites = (
+                        isinstance(self.discrete_jumps, DiscreteJumpSpec)
+                        and self.discrete_jumps.replaces_continuous_site_pairs
+                    )
+                    offending_rxns: list[str] = []
+                    for r in self.reactions:
+                        rid = int(r.id)
+                        if (
+                            self.switch_rings.continuous_ring_exchange_disabled
+                            and exch_bounds_ok
+                            and sr.exchange_first
+                            <= rid
+                            < sr.exchange_first + self.n_shafts * sr.exchange_stride
+                        ):
+                            continue
+                        if (
+                            sr.renewal_rxn_id >= 0
+                            and rid > sr.renewal_rxn_id
+                            and not self.signaling.renewal_enabled
+                        ):
+                            continue
+                        if dj_replaces_sites and (
+                            (sr.write_first <= rid < sr.write_end)
+                            or r.modifier.kind == "site_write_erase"
+                        ):
+                            continue
+                        if r.k_fwd == 0.0 and r.k_rev == 0.0:
+                            continue
+                        net_r: dict[int, int] = {}
+                        for sp_idx in r.reactants:
+                            if int(sp_idx) in ring_slots:
+                                net_r[int(sp_idx)] = net_r.get(int(sp_idx), 0) - 1
+                        for sp_idx in r.products:
+                            if int(sp_idx) in ring_slots:
+                                net_r[int(sp_idx)] = net_r.get(int(sp_idx), 0) + 1
+                        if any(v != 0 for v in net_r.values()):
+                            offending_rxns.append(f"{rid}:{r.name}")
+                    if offending_rxns:
+                        errors.append(
+                            "SwitchRingSpec.allow_zero_ring_species=True requires no active "
+                            "continuous reactions modifying ring species slots "
+                            f"[{sr.ring_first}, {sr.ring_first + 3 * self.n_shafts}); set "
+                            "continuous_ring_exchange_disabled=True or zero continuous ring "
+                            f"reactions (offending: {offending_rxns[:6]})"
                         )
                 notes.append(
                     f"Hook D switch_rings enabled: max_sites={self.switch_rings.max_ring_sites}, "

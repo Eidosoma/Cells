@@ -3206,7 +3206,7 @@ def test_d560_external_review_fixes_p0_p1() -> None:
         assert all(3.7 <= r <= 4.4 for r in ratios), f"{cmode} ratios={ratios}"
 
 
-def test_stage3_hooks_rodata_substep_worlds_and_audit() -> None:
+def test_stage3_hooks_rodata_substep_worlds_and_audit(tmp_path: Path) -> None:
     """Compact CPU tests for Stage 3: hash invariance, .rodata/52KiB, Hook B/C/D, WS-3E & audit."""
     import cells.execution.cuda_fused.engine as _eng_mod
 
@@ -3461,6 +3461,7 @@ def test_stage3_hooks_rodata_substep_worlds_and_audit() -> None:
             refresh_transition_mode="boltzmann_ring_flip",
             refresh_couple_direction_log=True,
             allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
         ),
     )._rehash()
     assert ir_136.verify().ok, ir_136.verify().errors
@@ -3754,6 +3755,156 @@ def test_stage3_hooks_rodata_substep_worlds_and_audit() -> None:
         kb_t_pJ=base.capacitor.kb_pJ, gibbs_scale=base.capacitor.gibbs_scale,
     )
     assert not r_fl.ok and r_fl.err_code == ERR_SUPPORT_BOUND_VIOLATION
+
+    # B1 graph guard: allow_zero_ring_species=True rejects active continuous ring reactions
+    ir_zero_bad = replace(
+        base,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=False,
+        ),
+    )._rehash()
+    rep_zero_bad = ir_zero_bad.verify()
+    assert not rep_zero_bad.ok and any(
+        "allow_zero_ring_species=True" in e for e in rep_zero_bad.errors
+    )
+    ir_zero_ok = replace(
+        base,
+        switch_rings=replace(
+            ir_d_def.switch_rings,
+            allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
+        ),
+    )._rehash()
+    assert ir_zero_ok.verify().ok, ir_zero_ok.verify().errors
+    # Custom active non-exchange reaction modifying a ring slot is also refused
+    extra_ring_rxn = ReactionSpec(
+        id=base.n_reactions,
+        name="extra_ring_leak",
+        reactants=(rf,),
+        products=(rf + 1,),
+        k_fwd=0.1,
+        k_rev=0.1,
+        modifier=ModifierSpec(kind="mass_action"),
+    )
+    ir_zero_extra = replace(
+        ir_zero_ok, reactions=ir_zero_ok.reactions + (extra_ring_rxn,)
+    )._rehash()
+    rep_zero_extra = ir_zero_extra.verify()
+    assert not rep_zero_extra.ok and any(
+        "extra_ring_leak" in e for e in rep_zero_extra.errors
+    )
+
+    # N1 graph guard: occupancy_step requires valid exchange_first/stride and (-1, +1) stoich
+    ir_occ_bad_ex = replace(
+        ir_d_occ,
+        signal_roles=replace(ir_d_occ.signal_roles, exchange_first=-1),
+    )._rehash()
+    assert not ir_occ_bad_ex.verify().ok
+    ex0 = ir_d_occ.signal_roles.exchange_first
+    bad_rxns = list(ir_d_occ.reactions)
+    bad_rxns[ex0] = replace(bad_rxns[ex0], reactants=(rf + 1,), products=(rf,))
+    ir_occ_bad_st = replace(ir_d_occ, reactions=tuple(bad_rxns))._rehash()
+    rep_occ_st = ir_occ_bad_st.verify()
+    assert not rep_occ_st.ok and any("occupancy_step" in e for e in rep_occ_st.errors)
+
+    # B1 C++17 kernel helper verification: 0->x, x->0, 0->0, x->y & <0 fail-closed (FAST_LOG 0/1)
+    import shutil
+    import subprocess
+
+    if shutil.which("g++"):
+        b1_dir = tmp_path / "b1_zero_ring_cpp"
+        b1_dir.mkdir()
+        (b1_dir / "fused_graph.cuh").write_text(render_graph_header(ir_zero_ok), encoding="utf-8")
+        kdir = Path(__file__).resolve().parents[2] / "src/cells/execution/cuda_fused/kernels"
+        cpp_src = b1_dir / "test_b1.cpp"
+        cpp_src.write_text(
+            """
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+using std::isfinite; using std::isnan; using std::isinf; using std::fabs;
+using std::sqrt; using std::exp; using std::log; using std::log1p;
+using std::expm1; using std::sin; using std::cos; using std::fmax; using std::fmin;
+#define __device__
+#define __host__
+#define __forceinline__ inline
+#define __noinline__
+#define __restrict__
+#define __constant__ static const
+template <typename T> inline T __ldg(const T* p) { return *p; }
+inline uint32_t __umulhi(uint32_t a, uint32_t b) { return uint32_t((uint64_t(a)*b)>>32); }
+inline double __dadd_rn(double a, double b) { return a + b; }
+inline double __dsub_rn(double a, double b) { return a - b; }
+inline double __dmul_rn(double a, double b) { return a * b; }
+inline double __ddiv_rn(double a, double b) { return a / b; }
+inline double __fma_rn(double a, double b, double c) { return std::fma(a, b, c); }
+inline double rsqrt(double x) { return 1.0 / std::sqrt(x); }
+inline unsigned __shfl_sync(unsigned, unsigned v, int) { return v; }
+inline int __shfl_sync(unsigned, int v, int) { return v; }
+inline double __shfl_sync(unsigned, double v, int) { return v; }
+inline double __shfl_down_sync(unsigned, double v, int) { return v; }
+inline int __all_sync(unsigned, int p) { return p ? 1 : 0; }
+inline void __syncwarp(unsigned = 0xffffffffu) {}
+#include "common.cuh"
+static double gibbs(double x, double mu) {
+    return (x > 0.0) ? (x * (mu + std::log(x) - 1.0)) : 0.0;
+}
+int main() {
+    using namespace cells_cuda_fused;
+    const double mu = -1.7;
+    double lxi = 0.0, inv_xi = 0.0, ml_c = 0.0, ml_e = 0.0;
+    // 1. 0 -> 0 (di == 0): stays clean at 0.0 with 0 log/inv
+    if (!mean_log_allow_zero_cached(0.0, 0.0, 0.0, 0.0, ml_c) || ml_c != 0.0) return 1;
+    if (!mean_log_allow_zero_exact(0.0, 0.0, ml_e) || ml_e != 0.0) return 2;
+    // 2. 0 -> 5e-4: midpoint ly_mid == log(2.5e-4), exact Gibbs telescoping, cache refreshed
+    const double ly_m = fast_log_at_point_allow_zero(2.5e-4, 0.0, lxi, inv_xi);
+    if (std::fabs(ly_m - std::log(2.5e-4)) > 1e-15) return 3;
+    if (!mean_log_allow_zero_cached(0.0, lxi, inv_xi, 5e-4, ml_c)) return 4;
+    if (!mean_log_allow_zero_exact(0.0, 5e-4, ml_e)) return 5;
+    if (std::fabs(ml_c - ml_e) > 1e-15) return 6;
+    if (std::fabs((gibbs(5e-4, mu) - gibbs(0.0, mu)) - 5e-4 * (mu + ml_c)) > 1e-15) return 7;
+    update_cached_log_inv_allow_zero(5e-4, 0.0, lxi, inv_xi, lxi, inv_xi);
+    if (std::fabs(lxi - std::log(5e-4)) > 1e-15 || std::fabs(inv_xi - 2000.0) > 1e-11) return 8;
+    // 3. 5e-4 -> 5.002e-4 (tiny positive step after awakening from 0): cache stays exact
+    if (!mean_log_allow_zero_cached(5e-4, lxi, inv_xi, 2e-7, ml_c)) return 9;
+    if (!mean_log_allow_zero_exact(5e-4, 2e-7, ml_e)) return 10;
+    if (std::fabs((gibbs(5.002e-4, mu) - gibbs(5e-4, mu)) - 2e-7 * (mu + ml_c)) > 1e-16) return 11;
+    update_cached_log_inv_allow_zero(5.002e-4, 5e-4, lxi, inv_xi, lxi, inv_xi);
+    if (std::fabs(lxi - std::log(5.002e-4)) > 1e-15) return 12;
+    // 4. 5.002e-4 -> 0 (exact drain to 0): exact Gibbs telescoping, zero NaN, cache cleared
+    if (!mean_log_allow_zero_cached(5.002e-4, lxi, inv_xi, -5.002e-4, ml_c)) return 13;
+    if (!mean_log_allow_zero_exact(5.002e-4, -5.002e-4, ml_e)) return 14;
+    if (std::fabs(ml_c - ml_e) > 1e-14) return 15;
+    if (std::fabs((gibbs(0.0, mu) - gibbs(5.002e-4, mu)) - (-5.002e-4) * (mu + ml_c)) > 1e-15)
+        return 16;
+    update_cached_log_inv_allow_zero(0.0, 5.002e-4, lxi, inv_xi, lxi, inv_xi);
+    if (lxi != 0.0 || inv_xi != 0.0) return 17;
+    // 5. Negative endpoint fails closed in both cached & exact modes
+    if (mean_log_allow_zero_cached(0.0, 0.0, 0.0, -1e-4, ml_c)) return 18;
+    if (mean_log_allow_zero_exact(1e-4, -2e-4, ml_e)) return 19;
+    return 0;
+}
+""",
+            encoding="utf-8",
+        )
+        exe = b1_dir / "test_b1"
+        comp = subprocess.run(
+            [
+                "g++", "-O2", "-std=c++17", "-Wall", "-Wextra", "-Werror", "-Wno-unknown-pragmas",
+                f"-I{b1_dir}", f"-I{kdir}", str(cpp_src), "-o", str(exe), "-lm",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert comp.returncode == 0, f"B1 C++17 compile failed: {comp.stderr}"
+        run_b1 = subprocess.run([str(exe)], capture_output=True, text=True, check=False)
+        assert run_b1.returncode == 0, f"B1 C++17 check failed rc={run_b1.returncode}"
 
     # Decoupled native ring replay: native chemical heat booked, mech_heat == 0, bad token refused
     dec_ok = eval_decoupled_direction_tape_cpu(
@@ -5204,6 +5355,7 @@ def test_cuda_l4_stage3_occupancy_and_parity(tmp_path: Path) -> None:
             refresh_transition_mode="boltzmann_ring_flip",
             refresh_couple_direction_log=True,
             allow_zero_ring_species=True,
+            continuous_ring_exchange_disabled=True,
         ),
     )._rehash()
     with FusedCudaEngine(ir_s3, default_world=world_const, fmad=True, cache_dir=cache) as eng3:
