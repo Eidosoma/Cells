@@ -260,12 +260,13 @@ __device__ __noinline__ int eval_flux_pivot_thread(
     const double* __restrict__ ref_free,
     const double* __restrict__ ref_logs,
     const double* __restrict__ ref_inv_free,
-    int domain_err
+    int domain_err,
+    double dt_pivot = 0.0
 ) {
     if constexpr (HAS_STOKES_PIVOT == 0) {
         (void)s; (void)g_mM; (void)low_valve; (void)active; (void)shape;
         (void)out; (void)pt_out; (void)logs_out; (void)inv_free_out;
-        (void)ref_free; (void)ref_logs; (void)ref_inv_free; (void)domain_err;
+        (void)ref_free; (void)ref_logs; (void)ref_inv_free; (void)domain_err; (void)dt_pivot;
         return domain_err;
     } else {
         out.zero();
@@ -316,7 +317,7 @@ __device__ __noinline__ int eval_flux_pivot_thread(
         out.heat += leak_q;
         out.min_heat = fmin(out.min_heat, leak_q);
 
-        if (!stokes_pivot_solve(active, drv, s.h, shape, pt_out)) {
+        if (!stokes_pivot_solve(active, drv, s.h, shape, pt_out, dt_pivot)) {
             return ERR_PIVOT_SOLVE_FAILED;
         }
         out.shaft = pt_out.shaft_current_mM_s;
@@ -354,13 +355,14 @@ __device__ __noinline__ int eval_flux_pivot_warp(
     const double* __restrict__ ref_free,
     const double* __restrict__ ref_logs,
     const double* __restrict__ ref_inv_free,
-    int domain_err
+    int domain_err,
+    double dt_pivot = 0.0
 ) {
     if constexpr (HAS_STOKES_PIVOT == 0) {
         (void)lane; (void)fs; (void)s; (void)g_mM; (void)low_valve;
         (void)active; (void)shape; (void)out; (void)pt_out;
         (void)logs_out; (void)inv_free_out; (void)ref_free;
-        (void)ref_logs; (void)ref_inv_free; (void)domain_err;
+        (void)ref_logs; (void)ref_inv_free; (void)domain_err; (void)dt_pivot;
         return domain_err;
     } else {
         for (int i = lane; i < NS; i += 32) {
@@ -453,7 +455,7 @@ __device__ __noinline__ int eval_flux_pivot_warp(
             const double leak_q = out.leak * drv * gibbs_scale;
             out.heat += leak_q;
             out.min_heat = fmin(out.min_heat, leak_q);
-            if (!stokes_pivot_solve(active, drv, s.h, shape, pt_out)) {
+            if (!stokes_pivot_solve(active, drv, s.h, shape, pt_out, dt_pivot)) {
                 fs.ok = -ERR_PIVOT_SOLVE_FAILED;
             } else {
                 out.shaft = pt_out.shaft_current_mM_s;
@@ -1917,16 +1919,17 @@ __device__ __noinline__ int integrate_step_thread(
 
     Rates start, mid;
     double init_logs[NS], init_inv_free[NS];
+    PivotPoint start_pt{};
     if constexpr (HAS_STOKES_PIVOT != 0) {
-        PivotPoint start_pt{};
         const int fl0_rc = eval_flux_pivot_thread(
             initial, aux.g, 0.5, aux.m.active, aux.m.shape_ptr(), start, start_pt,
             FAST_LOG ? init_logs : nullptr,
             FAST_LOG ? init_inv_free : nullptr,
-            nullptr, nullptr, nullptr, 2
+            nullptr, nullptr, nullptr, 2, 0.0
         );
         if (fl0_rc != 0) return fl0_rc;
     } else {
+        (void)start_pt;
         if (!eval_flux_fast(initial, aux.g, 0.5, aux.m.cw, start,
                             aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
                             FAST_LOG ? init_logs : nullptr,
@@ -1973,13 +1976,18 @@ __device__ __noinline__ int integrate_step_thread(
     double mid_spin = 0.0;
     PivotPoint mid_pt{};
     if constexpr (HAS_STOKES_PIVOT != 0) {
+        double shape_mid[2];
+        double mid_dt_pivot = 0.0;
+        stokes_pivot_predict_midpoint_shape(
+            aux.m.shape_ptr(), start_pt, dt, shape_mid, mid_dt_pivot
+        );
         const int fl1_rc = eval_flux_pivot_thread(
-            middle, aux.g, 0.5, aux.m.active, aux.m.shape_ptr(), mid, mid_pt,
+            middle, aux.g, 0.5, aux.m.active, shape_mid, mid, mid_pt,
             nullptr, nullptr,
             FAST_LOG ? initial.free_c : nullptr,
             FAST_LOG ? init_logs : nullptr,
             FAST_LOG ? init_inv_free : nullptr,
-            4
+            4, mid_dt_pivot
         );
         if (fl1_rc != 0) return fl1_rc;
         if constexpr (ACCUM_PHASES) {
@@ -2792,14 +2800,19 @@ __device__ __noinline__ int integrate_step_warp(
     double mid_spin = 0.0;
     if constexpr (HAS_STOKES_PIVOT != 0) {
         PivotPoint &pmid = *s.pivot_mid_ptr();
+        double shape_mid[2];
+        double mid_dt_pivot = 0.0;
+        stokes_pivot_predict_midpoint_shape(
+            s.aux.m.shape_ptr(), *s.pivot_start_ptr(), dt, shape_mid, mid_dt_pivot
+        );
         const int fl1_rc = eval_flux_pivot_warp(
-            lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.active, s.aux.m.shape_ptr(),
+            lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.active, shape_mid,
             s.mid_r, pmid,
             nullptr, nullptr,
             FAST_LOG ? s.initial.free_c : nullptr,
             FAST_LOG ? s.init_logs : nullptr,
             FAST_LOG ? s.init_inv_free : nullptr,
-            4
+            4, mid_dt_pivot
         );
         if (fl1_rc != 0) return fl1_rc;
         if constexpr (ACCUM_PHASES) {

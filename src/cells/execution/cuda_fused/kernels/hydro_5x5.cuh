@@ -1054,6 +1054,41 @@ __device__ __forceinline__ bool stokes_pivot_solve(
     return stokes_pivot_solve(active, cw, drv, h_free_mM, shape, out, 0.0, j_warm);
 }
 
+// Predict midpoint viscoelastic bundle shape at t + dt / 2 for 2nd-order midpoint
+// integration (matches hooks.py::stokes_pivot_predict_midpoint_shape).
+//   - Rigid mode (pivot_visco_tau_s <= 0.0): exact 0-ULP pass-through (shape_mid = shape).
+//   - Direct viscoelastic mode: explicit midpoint shape_mid = shape + 0.5 * dt * start_pt.shape_rate.
+//   - Mask-averaged viscoelastic mode: shape_mid = shape with mid_dt_pivot = dt (the dt-implicit
+//     Schur solve already evaluates the exact Crank-Nicolson midpoint shape + 0.5 * dt * shape_rate).
+__device__ __forceinline__ void stokes_pivot_predict_midpoint_shape(
+    const double shape[2],
+    const PivotPoint &start_pt,
+    double dt,
+    double shape_mid[2],
+    double &mid_dt_pivot
+) {
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        shape_mid[0] = shape[0];
+        shape_mid[1] = shape[1];
+        mid_dt_pivot = 0.0;
+        if (pivot_visco_tau_s > 0.0 && dt > 0.0) {
+            if constexpr (detail::PIVOT_COUPLING_MODE_VAL == 1) {
+                mid_dt_pivot = dt;
+            } else {
+                shape_mid[0] = shape[0] + 0.5 * dt * start_pt.shape_rate[0];
+                shape_mid[1] = shape[1] + 0.5 * dt * start_pt.shape_rate[1];
+            }
+        }
+    } else {
+        (void)shape;
+        (void)start_pt;
+        (void)dt;
+        shape_mid[0] = 0.0;
+        shape_mid[1] = 0.0;
+        mid_dt_pivot = 0.0;
+    }
+}
+
 // ---------------------------------------------------------------------------
 // SO(3) Rodrigues Travel + Exact Exponential Viscoelastic Shear Update
 // (matches hooks.py::stokes_pivot_travel)

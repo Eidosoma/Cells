@@ -1033,7 +1033,13 @@ def eval_coupled_activity_fallback(
             den = 1.0 + rho * sc * sb
             total += wb * (num / den)
             w_sum += wb
-        return total / w_sum
+        res_pair = total / w_sum
+        if not (math.isfinite(res_pair) and 0.0 <= res_pair <= 1.0):
+            raise ValueError(
+                f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): ANALYTIC_PAIR fallback "
+                f"output {res_pair!r} outside physical [0, 1]"
+            )
+        return res_pair
 
     # EXACT_CONTACT_PATCH: exact 3^K compositions x 2^K binary activity states
     k_sites = int(spec.patch_size)
@@ -1099,7 +1105,13 @@ def eval_coupled_activity_fallback(
         weighted_act_sum += comp_prob * (active_target_sum / z_part)
         denom_weight += comp_prob * float(n_target)
 
-    return weighted_act_sum / denom_weight
+    res_patch = weighted_act_sum / denom_weight
+    if not (math.isfinite(res_patch) and 0.0 <= res_patch <= 1.0):
+        raise ValueError(
+            f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): EXACT_CONTACT_PATCH fallback "
+            f"output {res_patch!r} outside physical [0, 1]"
+        )
+    return res_patch
 
 
 def eval_coupled_activity_lut(
@@ -1173,7 +1185,28 @@ def eval_coupled_activity_lut(
     u, v, w = loc
     out = np.empty(3, dtype=np.float64)
     for cls in range(3):
-        out[cls] = eval_poly3d_horner(spec.coeffs[ix, iy, iz, cls], spec.degree, u, v, w)
+        val = eval_poly3d_horner(spec.coeffs[ix, iy, iz, cls], spec.degree, u, v, w)
+        if not math.isfinite(val):
+            raise ValueError(
+                f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): non-finite LUT output "
+                f"{val!r} for class {cls}"
+            )
+        if val < 0.0 or val > 1.0:
+            if fb == int(CoupledActivityFallbackMode.FAIL_CLOSED):
+                raise ValueError(
+                    f"ERR_LUT_OUT_OF_DOMAIN ({ERR_LUT_OUT_OF_DOMAIN}): LUT output {val!r} "
+                    f"for class {cls} lies outside physical activity range [0, 1]"
+                )
+            if fb == int(CoupledActivityFallbackMode.CLAMP_BOUNDARY):
+                val = min(1.0, max(0.0, val))
+            elif fb in (
+                int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+                int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+            ):
+                val = eval_coupled_activity_fallback(p_arr, cls, spec)
+            else:
+                raise ValueError(f"Unsupported coupled-activity fallback_mode: {fb!r}")
+        out[cls] = val
     return out
 
 
@@ -2317,6 +2350,100 @@ def stokes_pivot_travel(
     )
 
 
+def stokes_pivot_predict_midpoint_shape(
+    shape: np.ndarray | Sequence[float],
+    start_point: PivotPoint,
+    dt: float,
+    spec: StokesPivotSpec,
+) -> tuple[np.ndarray, float]:
+    """Predict midpoint viscoelastic bundle shape ``(shape_mid, mid_dt_pivot)`` at ``t + dt/2``.
+
+    Matches ``kernels/hydro_5x5.cuh::stokes_pivot_predict_midpoint_shape``:
+      - Rigid mode (``viscoelastic_tau_s <= 0``): returns ``(shape, 0.0)`` (0-ULP pass-through).
+      - Direct viscoelastic mode: explicit 2nd-order midpoint predictor
+        ``shape_mid = shape + 0.5 * dt * start_point.shape_rate``, ``mid_dt_pivot = 0.0``.
+      - Mask-averaged viscoelastic mode: ``shape_mid = shape``, ``mid_dt_pivot = dt`` (the
+        ``dt``-implicit Schur solve evaluates the exact Crank-Nicolson midpoint).
+    """
+    s_arr = np.ascontiguousarray(shape, dtype=np.float64)
+    if s_arr.shape != (2,) or not np.all(np.isfinite(s_arr)):
+        raise ValueError(f"shape must be finite length-2 vector, got {shape!r}")
+    dt_f = float(dt)
+    if not (math.isfinite(dt_f) and dt_f >= 0.0):
+        raise ValueError(f"dt must be finite and non-negative, got {dt!r}")
+    tau = float(spec.viscoelastic_tau_s)
+    if tau > 0.0 and dt_f > 0.0:
+        if spec.coupling_mode == "mask_averaged":
+            return s_arr.copy(), dt_f
+        return (
+            np.ascontiguousarray(
+                s_arr + 0.5 * dt_f * np.asarray(start_point.shape_rate, dtype=np.float64),
+                dtype=np.float64,
+            ),
+            0.0,
+        )
+    return s_arr.copy(), 0.0
+
+
+def stokes_pivot_midpoint_step(
+    x: np.ndarray | Sequence[float],
+    h: np.ndarray | Sequence[float],
+    tangent: np.ndarray | Sequence[float],
+    shape: np.ndarray | Sequence[float],
+    active: Sequence[int] | np.ndarray,
+    *,
+    drv_start: float,
+    h_free_start_mM: float,
+    drv_mid: float,
+    h_free_mid_mM: float,
+    dt: float,
+    spec: StokesPivotSpec,
+    attempt_s: float,
+    intermediate: float,
+    pause_factor: float,
+    angle: float,
+    ions: float,
+    kb_pJ: float = _DEFAULT_KB_PJ,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, float, float, PivotPoint]:
+    """Execute one full 2nd-order midpoint Hook B hydrodynamic + viscoelastic step."""
+    cw_count = int(sum(1 for a in active if int(a) != 0))
+    pt_start = solve_stokes_pivot(
+        spec,
+        active,
+        cw_count,
+        drv=drv_start,
+        h_free_mM=h_free_start_mM,
+        shape=shape,
+        attempt_s=attempt_s,
+        intermediate=intermediate,
+        pause_factor=pause_factor,
+        angle=angle,
+        ions=ions,
+        kb_pJ=kb_pJ,
+        dt=0.0,
+    )
+    shape_mid, mid_dt_pivot = stokes_pivot_predict_midpoint_shape(shape, pt_start, dt, spec)
+    pt_mid = solve_stokes_pivot(
+        spec,
+        active,
+        cw_count,
+        drv=drv_mid,
+        h_free_mM=h_free_mid_mM,
+        shape=shape_mid,
+        attempt_s=attempt_s,
+        intermediate=intermediate,
+        pause_factor=pause_factor,
+        angle=angle,
+        ions=ions,
+        kb_pJ=kb_pJ,
+        dt=mid_dt_pivot,
+    )
+    x1, h1, t1, s1, d_st, h_heat = stokes_pivot_travel(
+        x, h, tangent, shape, pt_mid, dt, spec, kb_pJ=kb_pJ
+    )
+    return x1, h1, t1, s1, d_st, h_heat, pt_mid
+
+
 def stokes_pivot_kick(
     h: np.ndarray | Sequence[float],
     tangent: np.ndarray | Sequence[float],
@@ -2556,8 +2683,13 @@ class DiscreteJumpSpec:
     replaces_continuous_site_pairs: bool = True
     remainder_mode: str = "frozen"
     chemistry_integrator: str = "midpoint"
+    omitted_site_pair_rxn_ids: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
+        if isinstance(self.omitted_site_pair_rxn_ids, list):
+            object.__setattr__(
+                self, "omitted_site_pair_rxn_ids", tuple(self.omitted_site_pair_rxn_ids)
+            )
         i32_fields = (
             "species_indices",
             "initial_copies",
@@ -2620,6 +2752,7 @@ class DiscreteJumpSpec:
         replaces_continuous_site_pairs: bool | None = None,
         remainder_mode: str | JumpRemainderMode = "frozen",
         chemistry_integrator: str | ChemistryIntegratorMode = "midpoint",
+        omitted_site_pair_rxn_ids: Sequence[int] = (),
     ) -> DiscreteJumpSpec:
         """Factory normalizing all arrays to contiguous canonical dtypes."""
         if isinstance(remainder_mode, JumpRemainderMode):
@@ -2640,6 +2773,13 @@ class DiscreteJumpSpec:
             replaces_flag = rem_mode_val != "evolving"
         else:
             replaces_flag = bool(replaces_continuous_site_pairs)
+        omitted_norm: list[int] = []
+        for idx_o, oid in enumerate(omitted_site_pair_rxn_ids):
+            if not _is_strict_int(oid):
+                raise ValueError(
+                    f"omitted_site_pair_rxn_ids[{idx_o}] must be a non-bool integer, got {oid!r}"
+                )
+            omitted_norm.append(int(oid))
         return cls(
             molecule_quantum_uM=float(molecule_quantum_uM),
             species_indices=np.ascontiguousarray(species_indices, dtype=np.int32),
@@ -2666,6 +2806,7 @@ class DiscreteJumpSpec:
             replaces_continuous_site_pairs=replaces_flag,
             remainder_mode=rem_mode_val,
             chemistry_integrator=chem_int_val,
+            omitted_site_pair_rxn_ids=tuple(sorted(set(omitted_norm))),
         )
 
     @property
@@ -2728,6 +2869,8 @@ class DiscreteJumpSpec:
         reactions: Sequence[Any],
         signal0: np.ndarray,
         capacitor_ions: float,
+        *,
+        signal_mu: np.ndarray | None = None,
     ) -> tuple[str, ...]:
         """Statically validate Hook C quantum, positive remainders, stoichiometry, and bounds."""
         errors: list[str] = []
@@ -2884,6 +3027,16 @@ class DiscreteJumpSpec:
             rxn_len = len(reactions)
             if rxn_len != n_reactions:
                 errors.append(f"reactions length {rxn_len} != n_reactions ({n_reactions})")
+            sig_mu_arr: np.ndarray | None = None
+            if signal_mu is not None:
+                sm = np.asarray(signal_mu, dtype=np.float64)
+                if sm.shape == (n_species_total,) and bool(np.all(np.isfinite(sm))):
+                    sig_mu_arr = sm
+                else:
+                    errors.append(
+                        f"signal_mu must be finite with shape ({n_species_total},), got {sm.shape}"
+                    )
+            by_parent: dict[int, list[int]] = {}
             for e in range(n_ch):
                 src = int(self.src_species[e])
                 dst = int(self.dst_species[e])
@@ -2938,6 +3091,7 @@ class DiscreteJumpSpec:
                 if psgn not in (-1, 1):
                     errors.append(f"Channel {e}: parent_rxn_sign={psgn} must be -1 or +1")
                 elif pr_valid and src_valid and dst_valid and cin_valid and cout_valid:
+                    by_parent.setdefault(prid, []).append(e)
                     rxn = reactions[prid]
                     src_g = int(self.species_indices[src])
                     dst_g = int(self.species_indices[dst])
@@ -2955,6 +3109,30 @@ class DiscreteJumpSpec:
                             f"does not match parent reaction {prid} (sign={psgn:+d}) "
                             f"{tuple(exp_lhs)} -> {tuple(exp_rhs)}"
                         )
+                    if is_rev in (0, 1):
+                        exp_rev = 0 if psgn == 1 else 1
+                        if is_rev != exp_rev:
+                            errors.append(
+                                f"Channel {e}: is_reverse={is_rev} disagrees with "
+                                f"parent_rxn_sign={psgn:+d} (expected {exp_rev})"
+                            )
+                    if q_ok and math.isfinite(rc) and rc >= 0.0:
+                        mod_obj = getattr(rxn, "modifier", None)
+                        acc_val = float(getattr(mod_obj, "site_access", 1.0))
+                        parent_k = float(rxn.k_fwd) if psgn == 1 else float(rxn.k_rev)
+                        if (
+                            math.isfinite(acc_val)
+                            and acc_val >= 0.0
+                            and math.isfinite(parent_k)
+                            and parent_k >= 0.0
+                        ):
+                            exp_rc = acc_val * parent_k / float(self.molecule_quantum_uM)
+                            if not math.isclose(rc, exp_rc, rel_tol=1.0e-10, abs_tol=1.0e-12):
+                                errors.append(
+                                    f"Channel {e}: rate_const={rc:.16g} disagrees with parent "
+                                    f"reaction {prid} (sign={psgn:+d}) expected "
+                                    f"site_access*k/quantum={exp_rc:.16g}"
+                                )
 
                 if not (0 <= tcls < n_classes):
                     errors.append(f"Channel {e}: team_class={tcls} out of [0, {n_classes})")
@@ -2974,6 +3152,90 @@ class DiscreteJumpSpec:
                             f"Channel {e}: channel_group[{cgrp}] team_class="
                             f"{int(self.group_team_class[cgrp])} != channel team_class={tcls}"
                         )
+
+            # Cross-check reversible jump pairs and thermodynamic detailed-balance ratios
+            for prid, ch_list in sorted(by_parent.items()):
+                rxn = reactions[prid]
+                kf = float(rxn.k_fwd)
+                kr = float(rxn.k_rev)
+                fwd_chs = [e for e in ch_list if int(self.parent_rxn_sign[e]) == 1]
+                rev_chs = [e for e in ch_list if int(self.parent_rxn_sign[e]) == -1]
+                if kf > 0.0 and kr > 0.0:
+                    if len(fwd_chs) == 0 or len(rev_chs) == 0:
+                        errors.append(
+                            f"Parent reaction {prid} is reversible (k_fwd={kf:g}, k_rev={kr:g}) "
+                            f"but discrete_jumps has {len(fwd_chs)} forward and {len(rev_chs)} "
+                            "reverse channels"
+                        )
+                        continue
+                    if len(fwd_chs) != len(rev_chs):
+                        errors.append(
+                            f"Parent reaction {prid} has unbalanced forward/reverse jump "
+                            f"channel counts ({len(fwd_chs)} vs {len(rev_chs)})"
+                        )
+                    used_rev: set[int] = set()
+                    parent_log_ratio = math.log(kf / kr)
+                    for ef in fwd_chs:
+                        sf = int(self.src_species[ef])
+                        df = int(self.dst_species[ef])
+                        cif = int(self.cofactor_in[ef])
+                        cof = int(self.cofactor_out[ef])
+                        tf = int(self.team_class[ef])
+                        dirf = int(self.direction[ef])
+                        partner = -1
+                        for er in rev_chs:
+                            if er in used_rev:
+                                continue
+                            if (
+                                int(self.src_species[er]) == df
+                                and int(self.dst_species[er]) == sf
+                                and int(self.cofactor_in[er]) == cof
+                                and int(self.cofactor_out[er]) == cif
+                                and int(self.team_class[er]) == tf
+                                and int(self.direction[er]) == dirf
+                            ):
+                                partner = er
+                                break
+                        if partner < 0:
+                            errors.append(
+                                f"Channel {ef} (parent rxn {prid}) lacks a matching reverse "
+                                "jump partner with reversed stoichiometry and identical class/dir"
+                            )
+                            continue
+                        used_rev.add(partner)
+                        rc_f = float(self.rate_const[ef])
+                        rc_r = float(self.rate_const[partner])
+                        if not (rc_f > 0.0 and rc_r > 0.0):
+                            errors.append(
+                                f"Reversible jump pair ({ef}, {partner}) for parent reaction "
+                                f"{prid} requires positive forward/reverse rates, got "
+                                f"({rc_f!r}, {rc_r!r})"
+                            )
+                            continue
+                        log_pair = math.log(rc_f / rc_r)
+                        if abs(log_pair - parent_log_ratio) > 1.0e-10:
+                            errors.append(
+                                f"Reversible jump pair ({ef}, {partner}) detailed-balance ratio "
+                                f"ln(rc_f/rc_r)={log_pair:.12f} disagrees with parent reaction "
+                                f"{prid} ln(k_fwd/k_rev)={parent_log_ratio:.12f}"
+                            )
+                        if sig_mu_arr is not None:
+                            src_g = int(self.species_indices[sf])
+                            dst_g = int(self.species_indices[df])
+                            mu_lhs = float(sig_mu_arr[src_g]) + (
+                                float(sig_mu_arr[cif]) if cif >= 0 else 0.0
+                            )
+                            mu_rhs = float(sig_mu_arr[dst_g]) + (
+                                float(sig_mu_arr[cof]) if cof >= 0 else 0.0
+                            )
+                            dmu_fwd = mu_lhs - mu_rhs
+                            if abs(log_pair - dmu_fwd) > 1.0e-9:
+                                db_err = abs(log_pair - dmu_fwd)
+                                errors.append(
+                                    f"Reversible jump pair ({ef}, {partner}) detailed-balance "
+                                    f"ln(rc_f/rc_r)={log_pair:.12f} violates species chemical "
+                                    f"potentials dmu={dmu_fwd:.12f} (|err|={db_err:.3e})"
+                                )
 
         # PRNG & refinement controls
         if not _is_strict_int(self.prng_channel_offset) or int(self.prng_channel_offset) < 0:
@@ -3044,12 +3306,28 @@ class DiscreteJumpSpec:
                 "replaces_continuous_site_pairs=True; set replaces_continuous_site_pairs=False "
                 "so continuous write/erase pairs integrate the evolving remainder y = x - copies*q"
             )
+        if not isinstance(self.omitted_site_pair_rxn_ids, tuple):
+            errors.append(
+                "omitted_site_pair_rxn_ids must be a tuple of reaction IDs, "
+                f"got {type(self.omitted_site_pair_rxn_ids).__name__}"
+            )
+        else:
+            seen_om: set[int] = set()
+            for idx_o, oid in enumerate(self.omitted_site_pair_rxn_ids):
+                if not _is_strict_int(oid) or not (0 <= int(oid) < n_reactions):
+                    errors.append(
+                        f"omitted_site_pair_rxn_ids[{idx_o}]={oid!r} out of [0, {n_reactions})"
+                    )
+                elif int(oid) in seen_om:
+                    errors.append(f"Duplicate entry in omitted_site_pair_rxn_ids: {int(oid)}")
+                else:
+                    seen_om.add(int(oid))
 
         return tuple(errors)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize to a JSON-compatible dictionary."""
-        return {
+        out: dict[str, Any] = {
             "molecule_quantum_uM": float(self.molecule_quantum_uM),
             "species_indices": self.species_indices.tolist(),
             "initial_copies": self.initial_copies.tolist(),
@@ -3076,6 +3354,9 @@ class DiscreteJumpSpec:
             "remainder_mode": str(self.remainder_mode),
             "chemistry_integrator": str(self.chemistry_integrator),
         }
+        if self.omitted_site_pair_rxn_ids:
+            out["omitted_site_pair_rxn_ids"] = [int(i) for i in self.omitted_site_pair_rxn_ids]
+        return out
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> DiscreteJumpSpec:
@@ -3089,6 +3370,7 @@ class DiscreteJumpSpec:
             if "replaces_continuous_site_pairs" in payload
             else None
         )
+        raw_omitted = payload.get("omitted_site_pair_rxn_ids", ())
         return cls.create(
             molecule_quantum_uM=float(payload["molecule_quantum_uM"]),
             species_indices=payload["species_indices"],
@@ -3115,6 +3397,7 @@ class DiscreteJumpSpec:
             replaces_continuous_site_pairs=raw_replaces,
             remainder_mode=raw_rem_mode,
             chemistry_integrator=raw_chem_int,
+            omitted_site_pair_rxn_ids=raw_omitted,
         )
 
 
@@ -3192,6 +3475,53 @@ def separable_free_energy_pJ(
     return g_disc, g_cont
 
 
+def _resolve_jump_activity_factor_params(
+    *,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
+) -> tuple[bool, float, float, float]:
+    """Resolve Hook C activity-factor modifier settings matching ``discrete_jump.cuh``."""
+    sig = getattr(signaling, "signaling", signaling) if signaling is not None else None
+    if sig is not None:
+        sig_apply = bool(sig.activity_factor_enabled)
+        sig_wk = float(sig.write_k_act)
+        sig_ek = float(sig.erase_k_act)
+        sig_ba = float(sig.basal_act)
+    else:
+        sig_apply = False
+        sig_wk = 0.0
+        sig_ek = 0.0
+        sig_ba = 0.0
+
+    eff_apply = sig_apply if apply_activity_factor is None else bool(apply_activity_factor)
+    if apply_activity_factor is not None and not isinstance(
+        apply_activity_factor, (bool, np.bool_)
+    ):
+        raise ValueError(
+            f"apply_activity_factor must be a bool or None, got {apply_activity_factor!r}"
+        )
+    eff_wk = sig_wk if write_k_act is None else float(write_k_act)
+    eff_ek = sig_ek if erase_k_act is None else float(erase_k_act)
+    eff_ba = sig_ba if basal_act is None else float(basal_act)
+    if eff_apply:
+        if not (
+            math.isfinite(eff_wk)
+            and math.isfinite(eff_ek)
+            and math.isfinite(eff_ba)
+            and eff_wk >= 0.0
+            and eff_ek >= 0.0
+            and 0.0 <= eff_ba <= 1.0
+        ):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid activity-factor "
+                f"parameters write_k_act={eff_wk!r}, erase_k_act={eff_ek!r}, basal_act={eff_ba!r}"
+            )
+    return eff_apply, eff_wk, eff_ek, eff_ba
+
+
 def eval_jump_channel_propensity(
     spec: DiscreteJumpSpec,
     channel: int,
@@ -3202,10 +3532,15 @@ def eval_jump_channel_propensity(
     *,
     workload_factor: np.ndarray | None = None,
     erase_enzyme_conc: float = 1.0,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
 ) -> float:
     """Evaluate exact half-transfer midpoint propensity for directed jump channel ``channel``.
 
-    Matches ``kernels/discrete_jump.cuh::eval_jump_channel_propensity``:
+    Matches ``kernels/discrete_jump.cuh::eval_jump_channel_propensity`` operation-for-operation:
       - Returns ``0.0`` when ``copies[src] == 0`` or when an internal continuous
         cofactor has ``0 < x_mid[cin] <= q`` (less than one discrete molecule
         available to consume), while still failing closed on non-positive or
@@ -3213,6 +3548,10 @@ def eval_jump_channel_propensity(
       - Multiplies ``rate_const[e]`` by the thermodynamically neutral modifier
         (``(1 - a_g) * wf[cls, 0]`` for write ``direction == 0``;
         ``(a_g * erase_enzyme_conc) * wf[cls, 1]`` for erase ``direction == 1``),
+        optionally multiplied by the normalized Michaelis activity factor
+        (``(write_k_act + 1 - basal_act) / (write_k_act + 1 - a_g)`` for write;
+        ``(erase_k_act + basal_act) / (erase_k_act + a_g)`` for erase) when
+        ``apply_activity_factor=True`` (or ``signaling.activity_factor_enabled=True``),
         the discrete-site factor (``secant_reservoir(x_mid[src_sp], -q)`` in
         ``'frozen'`` mode; exact discrete mass-action ``copies[src] * q`` in
         ``'evolving'`` mode for exact Stirling detailed balance with ``G_disc(z)``),
@@ -3271,6 +3610,14 @@ def eval_jump_channel_propensity(
                 f"concentration p_mid[{cin - n_internal}]={r_cof!r}"
             )
 
+    eff_apply, eff_wk, eff_ek, eff_ba = _resolve_jump_activity_factor_params(
+        apply_activity_factor=apply_activity_factor,
+        write_k_act=write_k_act,
+        erase_k_act=erase_k_act,
+        basal_act=basal_act,
+        signaling=signaling,
+    )
+
     grp = int(spec.channel_group[e])
     a_c = float(group_activity[grp])
     cls_id = int(spec.team_class[e])
@@ -3278,8 +3625,26 @@ def eval_jump_channel_propensity(
     wf = 1.0 if workload_factor is None else float(workload_factor[cls_id, direc])
     if direc == 0:
         mod = (1.0 - a_c) * wf
+        if eff_apply:
+            num_w = eff_wk + 1.0 - eff_ba
+            den_w = eff_wk + 1.0 - a_c
+            if not (math.isfinite(num_w) and math.isfinite(den_w) and den_w > 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid write activity "
+                    f"factor denominator {den_w!r}"
+                )
+            mod *= num_w / den_w
     else:
         mod = (a_c * float(erase_enzyme_conc)) * wf
+        if eff_apply:
+            num_e = eff_ek + eff_ba
+            den_e = eff_ek + a_c
+            if not (math.isfinite(num_e) and math.isfinite(den_e) and den_e > 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid erase activity "
+                    f"factor denominator {den_e!r}"
+                )
+            mod *= num_e / den_e
 
     rate = float(spec.rate_const[e]) * mod * r_site * r_cof
     if not (math.isfinite(rate) and rate >= 0.0):
@@ -3288,6 +3653,9 @@ def eval_jump_channel_propensity(
             f"on channel {e}"
         )
     return rate
+
+
+eval_jump_propensity_cpu = eval_jump_channel_propensity
 
 
 @dataclass(frozen=True)
@@ -3390,7 +3758,19 @@ def _step_hybrid_discrete_jump_cpu_impl(
     eval_cont_extents: Callable[..., np.ndarray] | None = None,
     t_start: float = 0.0,
     max_jump_log: int = 0,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
 ) -> DiscreteJumpStepResult:
+    eff_apply_af, eff_wk, eff_ek, eff_ba = _resolve_jump_activity_factor_params(
+        apply_activity_factor=apply_activity_factor,
+        write_k_act=write_k_act,
+        erase_k_act=erase_k_act,
+        basal_act=basal_act,
+        signaling=signaling,
+    )
     h_total = float(h_chem)
     if not (math.isfinite(h_total) and h_total > 0.0):
         raise ValueError(
@@ -3540,6 +3920,10 @@ def _step_hybrid_discrete_jump_cpu_impl(
                     grp_act,
                     workload_factor=wf,
                     erase_enzyme_conc=erase_enz,
+                    apply_activity_factor=eff_apply_af,
+                    write_k_act=eff_wk,
+                    erase_k_act=eff_ek,
+                    basal_act=eff_ba,
                 )
                 rates[e] = re_val
                 if re_val > 0.0:
@@ -3584,6 +3968,10 @@ def _step_hybrid_discrete_jump_cpu_impl(
                 grp_act,
                 workload_factor=wf,
                 erase_enzyme_conc=erase_enz,
+                apply_activity_factor=eff_apply_af,
+                write_k_act=eff_wk,
+                erase_k_act=eff_ek,
+                basal_act=eff_ba,
             )
 
         # Advance continuous ODE over h with exact secant heat (internal species + ports)
@@ -3843,6 +4231,11 @@ def step_hybrid_discrete_jump_cpu(
     eval_cont_extents: Callable[..., np.ndarray] | None = None,
     t_start: float = 0.0,
     max_jump_log: int = 0,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
 ) -> DiscreteJumpStepResult:
     """Reference CPU hybrid continuous-ODE + discrete-jump stepper (midpoint or RK3/Simpson).
 
@@ -3882,6 +4275,11 @@ def step_hybrid_discrete_jump_cpu(
         eval_cont_extents=eval_cont_extents,
         t_start=t_start,
         max_jump_log=max_jump_log,
+        apply_activity_factor=apply_activity_factor,
+        write_k_act=write_k_act,
+        erase_k_act=erase_k_act,
+        basal_act=basal_act,
+        signaling=signaling,
     )
 
 
@@ -3907,6 +4305,11 @@ def step_hybrid_discrete_jump_rk3_cpu(
     eval_cont_extents: Callable[..., np.ndarray] | None = None,
     t_start: float = 0.0,
     max_jump_log: int = 0,
+    apply_activity_factor: bool | None = None,
+    write_k_act: float | None = None,
+    erase_k_act: float | None = None,
+    basal_act: float | None = None,
+    signaling: Any | None = None,
 ) -> DiscreteJumpStepResult:
     """Reference CPU hybrid stepper explicitly using 3rd-order Kutta RK3 + Simpson quadrature."""
     return _step_hybrid_discrete_jump_cpu_impl(
@@ -3929,6 +4332,11 @@ def step_hybrid_discrete_jump_rk3_cpu(
         eval_cont_extents=eval_cont_extents,
         t_start=t_start,
         max_jump_log=max_jump_log,
+        apply_activity_factor=apply_activity_factor,
+        write_k_act=write_k_act,
+        erase_k_act=erase_k_act,
+        basal_act=basal_act,
+        signaling=signaling,
     )
 
 
@@ -4454,6 +4862,66 @@ class SwitchRingSpec:
                     f"is below max(switch_rate_table[..., 1])={max_exit!r}"
                 )
 
+        # Reciprocal switch_log_table detailed-balance & closed-cycle zero-sum heat verification
+        if (
+            rate_tbl_ok
+            and tables_f64_ok
+            and ns_ok
+            and ms_ok
+            and self.switch_rate_table.shape == exp_tbl_shape
+            and self.switch_log_table.shape == exp_tbl_shape
+            and bool(np.all(np.isfinite(self.switch_log_table)))
+        ):
+            rec_errs = 0
+            for sh in range(ns):
+                for n_occ in range(ms + 1):
+                    kf = float(self.switch_rate_table[sh, n_occ, 0, 0])
+                    kr = float(self.switch_rate_table[sh, n_occ, 1, 1])
+                    log_en = float(self.switch_log_table[sh, n_occ, 0, 0])
+                    log_ex = float(self.switch_log_table[sh, n_occ, 1, 1])
+                    if kf > 0.0 and kr > 0.0:
+                        exp_en = math.log(kr / kf)
+                        exp_ex = math.log(kf / kr)
+                        cyc_sum = (-log_en) + (-log_ex)
+                        if abs(log_en - exp_en) > 1.0e-10:
+                            errors.append(
+                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ},0,0]="
+                                f"{log_en:.12f} disagrees with ln(k_exit/k_entry)="
+                                f"{exp_en:.12f}"
+                            )
+                            rec_errs += 1
+                        if abs(log_ex - exp_ex) > 1.0e-10:
+                            errors.append(
+                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ},1,1]="
+                                f"{log_ex:.12f} disagrees with ln(k_entry/k_exit)="
+                                f"{exp_ex:.12f}"
+                            )
+                            rec_errs += 1
+                        if abs(cyc_sum) > 1.0e-10:
+                            errors.append(
+                                f"SwitchRingSpec closed 0->1->0 cycle heat at ({sh},{n_occ}) "
+                                f"is non-zero: (-log_entry - log_exit)={cyc_sum:.3e} k_B T"
+                            )
+                            rec_errs += 1
+                    elif (kf > 0.0) != (kr > 0.0):
+                        errors.append(
+                            f"SwitchRingSpec.switch_rate_table[{sh},{n_occ}] has one-sided "
+                            f"zero rate (k_entry={kf!r}, k_exit={kr!r}), violating microscopic "
+                            "reversibility"
+                        )
+                        rec_errs += 1
+                    else:
+                        if log_en != 0.0 or log_ex != 0.0:
+                            errors.append(
+                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ}] must be 0.0 "
+                                f"when both transition rates are 0.0, got ({log_en!r}, {log_ex!r})"
+                            )
+                            rec_errs += 1
+                    if rec_errs >= 8:
+                        break
+                if rec_errs >= 8:
+                    break
+
         # Validate optional thinned_channel_mask
         if self.thinned_channel_mask is not None:
             tm = self.thinned_channel_mask
@@ -4782,6 +5250,116 @@ def _validate_direction_tape_1d(tape: Any, label: str = "direction_tape") -> np.
     return np.ascontiguousarray(vals, dtype=np.int32)
 
 
+_VALID_TAPE_EVENT_MODES = ("baseline", "reversible")
+
+
+def extract_mark_schedule(marks_or_schedule: Any, label: str = "mark_schedule") -> np.ndarray:
+    """Extract canonical ``float64 (N, 3)`` schedule ``[time_s, shaft, sign]`` from marks.
+
+    Accepts either a ``(N, 7)`` motor-mark table (columns ``time_s, shaft, token, ...``)
+    or an already-extracted ``(N, 3)`` schedule table (columns ``time_s, shaft, sign``).
+    Empty arrays normalize to shape ``(0, 3)``.
+    """
+    arr = np.asarray(marks_or_schedule, dtype=np.float64)
+    if arr.size == 0:
+        if arr.ndim == 2 and arr.shape[1] in (3, 7):
+            return np.zeros((0, 3), dtype=np.float64)
+        if arr.ndim == 1:
+            return np.zeros((0, 3), dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] not in (3, 7) or not np.all(np.isfinite(arr)):
+        raise ValueError(
+            f"{label} must be a finite 2D array of shape (N, 3) or (N, 7), got {arr.shape}"
+        )
+    out = np.empty((arr.shape[0], 3), dtype=np.float64)
+    out[:, 0] = arr[:, 0]
+    shafts = np.rint(arr[:, 1])
+    if not np.allclose(arr[:, 1], shafts, rtol=0.0, atol=1.0e-9) or np.any(shafts < 0.0):
+        raise ValueError(f"{label} contains invalid non-integer or negative shaft indices")
+    out[:, 1] = shafts
+    toks = arr[:, 2]
+    signs = np.where(toks > 0.0, 1.0, np.where(toks < 0.0, -1.0, 0.0))
+    if np.any(signs == 0.0):
+        raise ValueError(f"{label} contains zero mark token/sign")
+    out[:, 2] = signs
+    return np.ascontiguousarray(out, dtype=np.float64)
+
+
+def mark_schedule_fingerprint(marks_or_schedule: Any) -> str:
+    """Return canonical SHA-256 hex digest of an ordered ``(time_s, shaft, sign)`` schedule."""
+    sched = extract_mark_schedule(marks_or_schedule)
+    h = hashlib.sha256()
+    h.update(f"n={sched.shape[0]}".encode("ascii"))
+    if sched.shape[0] > 0:
+        times_le = np.ascontiguousarray(sched[:, 0], dtype=np.dtype("<f8"))
+        shafts_le = np.ascontiguousarray(np.rint(sched[:, 1]), dtype=np.dtype("<i4"))
+        signs_le = np.ascontiguousarray(np.rint(sched[:, 2]), dtype=np.dtype("<i1"))
+        h.update(times_le.tobytes())
+        h.update(shafts_le.tobytes())
+        h.update(signs_le.tobytes())
+    return h.hexdigest()
+
+
+def validate_direction_tape_schedules(
+    expected_schedules: Sequence[np.ndarray],
+    receiving_marks: Sequence[np.ndarray],
+    *,
+    allow_cross_schedule_intervention: bool = False,
+    time_tol_s: float = 1.0e-12,
+) -> None:
+    """Verify per-cell ordered ``(time_s, shaft, sign)`` schedules match receiving marks.
+
+    Fails closed (``ValueError``) whenever event count, shaft index, event sign, or
+    timestamp (beyond ``time_tol_s``) differs on any cell unless
+    ``allow_cross_schedule_intervention=True`` is explicitly requested.
+    """
+    if allow_cross_schedule_intervention:
+        return
+    if len(expected_schedules) != len(receiving_marks):
+        raise ValueError(
+            f"Direction tape schedule batch size {len(expected_schedules)} != "
+            f"receiving marks batch size {len(receiving_marks)}"
+        )
+    tol = float(time_tol_s)
+    for b_idx, (exp_raw, rec_raw) in enumerate(
+        zip(expected_schedules, receiving_marks, strict=True)
+    ):
+        exp = extract_mark_schedule(exp_raw, label=f"expected_schedules[{b_idx}]")
+        rec = extract_mark_schedule(rec_raw, label=f"receiving_marks[{b_idx}]")
+        if exp.shape[0] != rec.shape[0]:
+            raise ValueError(
+                f"Direction tape schedule length mismatch on cell {b_idx}: "
+                f"recorded {exp.shape[0]} events vs receiving schedule {rec.shape[0]} events"
+            )
+        if exp.shape[0] == 0:
+            continue
+        bad_sh = np.flatnonzero(exp[:, 1] != rec[:, 1])
+        if bad_sh.size > 0:
+            i0 = int(bad_sh[0])
+            raise ValueError(
+                f"Direction tape schedule shaft mismatch on cell {b_idx}, event {i0}: "
+                f"recorded shaft={int(exp[i0, 1])} != receiving shaft={int(rec[i0, 1])} "
+                "(pass allow_cross_schedule_intervention=True for explicit cross-schedule replay)"
+            )
+        bad_sg = np.flatnonzero(exp[:, 2] != rec[:, 2])
+        if bad_sg.size > 0:
+            i0 = int(bad_sg[0])
+            raise ValueError(
+                f"Direction tape schedule sign mismatch on cell {b_idx}, event {i0}: "
+                f"recorded sign={int(exp[i0, 2]):+d} != receiving sign={int(rec[i0, 2]):+d} "
+                "(pass allow_cross_schedule_intervention=True for explicit cross-schedule replay)"
+            )
+        dt_err = np.abs(exp[:, 0] - rec[:, 0])
+        bad_t = np.flatnonzero(dt_err > tol)
+        if bad_t.size > 0:
+            i0 = int(bad_t[0])
+            raise ValueError(
+                f"Direction tape schedule timestamp mismatch on cell {b_idx}, event {i0}: "
+                f"recorded t={exp[i0, 0]:.12g}s != receiving t={rec[i0, 0]:.12g}s "
+                f"(|dt|={dt_err[i0]:.3e}s > tol={tol:.1e}s; pass "
+                "allow_cross_schedule_intervention=True for explicit cross-schedule replay)"
+            )
+
+
 @dataclass(frozen=True)
 class DirectionTapeBundle:
     """Tagged per-cell signed mark-direction replay tape with values strictly in ``{-1, 0, +1}``."""
@@ -4790,6 +5368,11 @@ class DirectionTapeBundle:
     bound_rate_s: float
     exit_bound_rate_s: float | None = None
     n_shafts: int = 5
+    event_mode: str | None = None
+    issue_dt_s: float | None = None
+    n_issues: int | None = None
+    duration_s: float | None = None
+    event_schedules: tuple[np.ndarray, ...] | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.tapes, (str, bytes)) or not isinstance(self.tapes, Sequence):
@@ -4821,11 +5404,167 @@ class DirectionTapeBundle:
                 )
             object.__setattr__(self, "exit_bound_rate_s", float(self.exit_bound_rate_s))
 
+        inferred_mode = "reversible" if self.exit_bound_rate_s is not None else "baseline"
+        if self.event_mode is None:
+            object.__setattr__(self, "event_mode", inferred_mode)
+        else:
+            if (
+                not isinstance(self.event_mode, str)
+                or self.event_mode not in _VALID_TAPE_EVENT_MODES
+            ):
+                raise ValueError(
+                    f"DirectionTapeBundle.event_mode must be in {_VALID_TAPE_EVENT_MODES}, "
+                    f"got {self.event_mode!r}"
+                )
+            if self.event_mode != inferred_mode:
+                raise ValueError(
+                    f"DirectionTapeBundle.event_mode={self.event_mode!r} contradicts "
+                    f"exit_bound_rate_s={self.exit_bound_rate_s!r} (expected {inferred_mode!r})"
+                )
+
         if not _is_strict_int(self.n_shafts) or int(self.n_shafts) < 1:
             raise ValueError(
                 f"DirectionTapeBundle.n_shafts must be an integer >= 1, got {self.n_shafts!r}"
             )
         object.__setattr__(self, "n_shafts", int(self.n_shafts))
+
+        if self.issue_dt_s is not None:
+            if not _is_real_number(self.issue_dt_s) or not (
+                math.isfinite(float(self.issue_dt_s)) and float(self.issue_dt_s) > 0.0
+            ):
+                raise ValueError(
+                    f"DirectionTapeBundle.issue_dt_s must be finite and > 0.0, "
+                    f"got {self.issue_dt_s!r}"
+                )
+            object.__setattr__(self, "issue_dt_s", float(self.issue_dt_s))
+
+        if self.n_issues is not None:
+            if not _is_strict_int(self.n_issues) or int(self.n_issues) < 1:
+                raise ValueError(
+                    f"DirectionTapeBundle.n_issues must be an integer >= 1, got {self.n_issues!r}"
+                )
+            object.__setattr__(self, "n_issues", int(self.n_issues))
+
+        if self.duration_s is not None:
+            if not _is_real_number(self.duration_s) or not (
+                math.isfinite(float(self.duration_s)) and float(self.duration_s) > 0.0
+            ):
+                raise ValueError(
+                    f"DirectionTapeBundle.duration_s must be finite and > 0.0, "
+                    f"got {self.duration_s!r}"
+                )
+            dur_f = float(self.duration_s)
+            if self.n_issues is not None and self.issue_dt_s is not None:
+                exp_dur = float(self.n_issues) * float(self.issue_dt_s)
+                if not math.isclose(dur_f, exp_dur, rel_tol=1.0e-9, abs_tol=1.0e-12):
+                    raise ValueError(
+                        f"DirectionTapeBundle.duration_s={dur_f!r} disagrees with "
+                        f"n_issues * issue_dt_s = {exp_dur!r}"
+                    )
+            object.__setattr__(self, "duration_s", dur_f)
+        elif self.n_issues is not None and self.issue_dt_s is not None:
+            object.__setattr__(self, "duration_s", float(self.n_issues) * float(self.issue_dt_s))
+
+        if self.event_schedules is not None:
+            if isinstance(self.event_schedules, (str, bytes)) or not isinstance(
+                self.event_schedules, Sequence
+            ):
+                raise ValueError(
+                    "DirectionTapeBundle.event_schedules must be a sequence of (N, 3) arrays"
+                )
+            if len(self.event_schedules) != len(clean):
+                raise ValueError(
+                    f"DirectionTapeBundle.event_schedules length {len(self.event_schedules)} != "
+                    f"tapes length {len(clean)}"
+                )
+            sched_clean: list[np.ndarray] = []
+            for idx_s, (sc_raw, tp_b) in enumerate(
+                zip(self.event_schedules, clean, strict=True)
+            ):
+                sc = extract_mark_schedule(
+                    sc_raw, label=f"DirectionTapeBundle.event_schedules[{idx_s}]"
+                )
+                if sc.shape[0] != tp_b.shape[0]:
+                    raise ValueError(
+                        f"DirectionTapeBundle.event_schedules[{idx_s}] length {sc.shape[0]} != "
+                        f"tapes[{idx_s}] length {tp_b.shape[0]}"
+                    )
+                if sc.shape[0] > 0 and int(np.max(sc[:, 1])) >= int(self.n_shafts):
+                    raise ValueError(
+                        f"DirectionTapeBundle.event_schedules[{idx_s}] has shaft "
+                        f"{int(np.max(sc[:, 1]))} >= n_shafts={int(self.n_shafts)}"
+                    )
+                sched_clean.append(sc)
+            object.__setattr__(self, "event_schedules", tuple(sched_clean))
+
+    @property
+    def issue_hz(self) -> float | None:
+        return None if self.issue_dt_s is None else (1.0 / float(self.issue_dt_s))
+
+    @property
+    def clock_hz(self) -> float | None:
+        return self.issue_hz
+
+    @property
+    def schedule_fingerprints(self) -> tuple[str, ...] | None:
+        if self.event_schedules is None:
+            return None
+        return tuple(mark_schedule_fingerprint(sc) for sc in self.event_schedules)
+
+    def validate_against_marks(
+        self,
+        receiving_marks: Sequence[np.ndarray],
+        *,
+        allow_cross_schedule_intervention: bool = False,
+        time_tol_s: float = 1.0e-12,
+    ) -> None:
+        """Verify recorded event schedules (when present) match ``receiving_marks``."""
+        if self.event_schedules is not None:
+            validate_direction_tape_schedules(
+                self.event_schedules,
+                receiving_marks,
+                allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                time_tol_s=time_tol_s,
+            )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert to a tagged dictionary preserving ``exit_bound_rate_s`` (including ``None``)."""
+        out: dict[str, Any] = {
+            "tapes": list(self.tapes),
+            "bound_rate_s": float(self.bound_rate_s),
+            "exit_bound_rate_s": self.exit_bound_rate_s,
+            "event_mode": str(self.event_mode),
+            "n_shafts": int(self.n_shafts),
+        }
+        if self.issue_dt_s is not None:
+            out["issue_dt_s"] = float(self.issue_dt_s)
+        if self.n_issues is not None:
+            out["n_issues"] = int(self.n_issues)
+        if self.duration_s is not None:
+            out["duration_s"] = float(self.duration_s)
+        if self.event_schedules is not None:
+            out["event_schedules"] = list(self.event_schedules)
+        return out
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> DirectionTapeBundle:
+        """Reconstruct a tagged ``DirectionTapeBundle`` from a ``to_dict()`` mapping."""
+        if not isinstance(payload, Mapping) or "tapes" not in payload:
+            raise ValueError("DirectionTapeBundle.from_dict requires a mapping with key 'tapes'")
+        if "bound_rate_s" not in payload or payload["bound_rate_s"] is None:
+            raise ValueError("DirectionTapeBundle.from_dict requires 'bound_rate_s'")
+        sched_raw = payload.get("event_schedules")
+        return cls(
+            tapes=tuple(payload["tapes"]),
+            bound_rate_s=float(payload["bound_rate_s"]),
+            exit_bound_rate_s=payload.get("exit_bound_rate_s"),
+            n_shafts=int(payload.get("n_shafts", 5)),
+            event_mode=payload.get("event_mode"),
+            issue_dt_s=payload.get("issue_dt_s"),
+            n_issues=payload.get("n_issues"),
+            duration_s=payload.get("duration_s"),
+            event_schedules=None if sched_raw is None else tuple(sched_raw),
+        )
 
     def __len__(self) -> int:
         return len(self.tapes)
@@ -4833,16 +5572,26 @@ class DirectionTapeBundle:
     def select(self, indices: Sequence[int] | np.ndarray) -> DirectionTapeBundle:
         """Return a new tagged ``DirectionTapeBundle`` sliced along batch ``indices``."""
         idx = np.asarray(indices, dtype=np.int64)
+        sched_sub = (
+            None
+            if self.event_schedules is None
+            else tuple(self.event_schedules[int(i)] for i in idx)
+        )
         return DirectionTapeBundle(
             tapes=tuple(self.tapes[int(i)] for i in idx),
             bound_rate_s=self.bound_rate_s,
             exit_bound_rate_s=self.exit_bound_rate_s,
             n_shafts=self.n_shafts,
+            event_mode=self.event_mode,
+            issue_dt_s=self.issue_dt_s,
+            n_issues=self.n_issues,
+            duration_s=self.duration_s,
+            event_schedules=sched_sub,
         )
 
     @classmethod
     def concat(cls, bundles: Sequence[DirectionTapeBundle]) -> DirectionTapeBundle:
-        """Concatenate tagged ``DirectionTapeBundle`` objects requiring matching bounds/n_shafts."""
+        """Concatenate tagged ``DirectionTapeBundle`` objects requiring matching metadata."""
         if not bundles:
             raise ValueError("DirectionTapeBundle.concat requires at least one bundle")
         b0 = bundles[0]
@@ -4857,16 +5606,50 @@ class DirectionTapeBundle:
                     f"Contradictory exit_bound_rate_s across concatenated direction tapes: "
                     f"bundles[0]={b0.exit_bound_rate_s!r} vs bundles[{idx}]={b.exit_bound_rate_s!r}"
                 )
+            if b.event_mode != b0.event_mode:
+                raise ValueError(
+                    f"Contradictory event_mode across concatenated direction tapes: "
+                    f"bundles[0]={b0.event_mode!r} vs bundles[{idx}]={b.event_mode!r}"
+                )
             if int(b.n_shafts) != int(b0.n_shafts):
                 raise ValueError(
                     f"Contradictory n_shafts across concatenated direction tapes: "
                     f"bundles[0]={b0.n_shafts} vs bundles[{idx}]={b.n_shafts}"
                 )
+            if b.issue_dt_s != b0.issue_dt_s:
+                raise ValueError(
+                    f"Contradictory issue_dt_s across concatenated direction tapes: "
+                    f"bundles[0]={b0.issue_dt_s!r} vs bundles[{idx}]={b.issue_dt_s!r}"
+                )
+            if b.n_issues != b0.n_issues:
+                raise ValueError(
+                    f"Contradictory n_issues across concatenated direction tapes: "
+                    f"bundles[0]={b0.n_issues!r} vs bundles[{idx}]={b.n_issues!r}"
+                )
+            if b.duration_s != b0.duration_s:
+                raise ValueError(
+                    f"Contradictory duration_s across concatenated direction tapes: "
+                    f"bundles[0]={b0.duration_s!r} vs bundles[{idx}]={b.duration_s!r}"
+                )
+            if (b.event_schedules is None) != (b0.event_schedules is None):
+                raise ValueError(
+                    "Contradictory presence of event_schedules across concatenated direction tapes"
+                )
+        concat_sched = (
+            None
+            if b0.event_schedules is None
+            else tuple(sc for b in bundles for sc in (b.event_schedules or ()))
+        )
         return cls(
             tapes=tuple(t for b in bundles for t in b.tapes),
             bound_rate_s=b0.bound_rate_s,
             exit_bound_rate_s=b0.exit_bound_rate_s,
             n_shafts=b0.n_shafts,
+            event_mode=b0.event_mode,
+            issue_dt_s=b0.issue_dt_s,
+            n_issues=b0.n_issues,
+            duration_s=b0.duration_s,
+            event_schedules=concat_sched,
         )
 
 
@@ -5132,8 +5915,18 @@ def eval_imposed_direction_tape_cpu(
     ring_state: int,
     *,
     kb_t_pJ: float = _DEFAULT_KB_PJ,
+    event_time_s: float | None = None,
+    mark_token: int | None = None,
+    expected_schedule: np.ndarray | None = None,
+    allow_cross_schedule_intervention: bool = False,
+    schedule_time_tol_s: float = 1.0e-12,
 ) -> tuple[bool, bool, int, float, int]:
     """CPU reference matching ``poisson_stream.cuh::eval_imposed_direction_tape`` bit-for-bit.
+
+    When ``expected_schedule`` (shape ``(N, 3)`` of ``[time_s, shaft, sign]``) is supplied
+    and ``allow_cross_schedule_intervention=False``, also enforces exact per-event
+    ``(time_s, shaft, sign)`` identity and fails closed with ``ERR_DIRECTION_TAPE_INVALID``
+    on any mismatch.
 
     Returns ``(ok, did_switch, new_state, transition_heat_pJ, err_code)``.
     """
@@ -5154,6 +5947,20 @@ def eval_imposed_direction_tape_cpu(
         or not (math.isfinite(kbt) and kbt > 0.0)
     ):
         return False, False, st, 0.0, 22
+    if expected_schedule is not None and not allow_cross_schedule_intervention:
+        sc = np.asarray(expected_schedule, dtype=np.float64)
+        if sc.ndim != 2 or sc.shape[1] != 3 or mi >= sc.shape[0]:
+            return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+        if int(round(float(sc[mi, 1]))) != sh:
+            return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+        if event_time_s is not None and abs(float(sc[mi, 0]) - float(event_time_s)) > float(
+            schedule_time_tol_s
+        ):
+            return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
+        if mark_token is not None:
+            exp_sgn = 1 if int(mark_token) > 0 else (-1 if int(mark_token) < 0 else 0)
+            if exp_sgn == 0 or int(round(float(sc[mi, 2]))) != exp_sgn:
+                return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
 
     raw_tok = direction_tape[mi]
     if not _is_strict_int(raw_tok):
@@ -5971,10 +6778,13 @@ __all__ = [
     "eval_coupled_activity_lut",
     "eval_imposed_direction_tape_cpu",
     "eval_jump_channel_propensity",
+    "eval_jump_propensity_cpu",
     "eval_poly3d_horner",
     "eval_reversible_mark_switch_cpu",
     "eval_split_ion_readout",
+    "extract_mark_schedule",
     "load_table_ref",
+    "mark_schedule_fingerprint",
     "mean_log_scalar",
     "quaternions_from_heading_tangent",
     "secant_reservoir",
@@ -5985,8 +6795,11 @@ __all__ = [
     "splitmix64_u01",
     "step_hybrid_discrete_jump_cpu",
     "stokes_pivot_kick",
+    "stokes_pivot_midpoint_step",
+    "stokes_pivot_predict_midpoint_shape",
     "stokes_pivot_travel",
     "switch_table_index",
     "thinning_offer_cpu",
+    "validate_direction_tape_schedules",
     "verify_ion_readout_params",
 ]

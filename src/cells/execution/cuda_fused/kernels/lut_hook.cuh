@@ -208,7 +208,7 @@ __device__ __forceinline__ bool eval_exact_contact_patch_impl(
         return false;
     }
     const double res = weighted_act_sum / denom_weight;
-    if (!is_finite(res)) {
+    if (!(is_finite(res) && res >= 0.0 && res <= 1.0)) {
         out = 0.0;
         return false;
     }
@@ -325,7 +325,7 @@ __device__ __noinline__ bool eval_coupled_activity_fallback(
                     w_sum += wb;
                 }
                 const double res = total / w_sum;
-                if (!lut_detail::is_finite(res)) {
+                if (!(lut_detail::is_finite(res) && res >= 0.0 && res <= 1.0)) {
                     out = 0.0;
                     return false;
                 }
@@ -457,6 +457,21 @@ __device__ __forceinline__ bool eval_coupled_activity_one(
                     out = 0.0;
                     return false;
                 }
+                if (val < 0.0 || val > 1.0) {
+                    if constexpr (LUT_FALLBACK_MODE == LUT_FALLBACK_FAIL_CLOSED) {
+                        out = 0.0;
+                        return false;
+                    } else if constexpr (LUT_FALLBACK_MODE == LUT_FALLBACK_CLAMP_BOUNDARY) {
+                        out = fmin(1.0, fmax(0.0, val));
+                        return true;
+                    } else if constexpr (LUT_FALLBACK_MODE == LUT_FALLBACK_ANALYTIC_PAIR ||
+                                         LUT_FALLBACK_MODE == LUT_FALLBACK_EXACT_CONTACT_PATCH) {
+                        return eval_coupled_activity_fallback(p, cls, out);
+                    } else {
+                        out = 0.0;
+                        return false;
+                    }
+                }
                 out = val;
                 return true;
             }
@@ -573,7 +588,25 @@ __device__ __forceinline__ bool eval_coupled_activity_all(
                         out[0] = out[1] = out[2] = 0.0;
                         return false;
                     }
-                    out[c] = val;
+                    if (val < 0.0 || val > 1.0) {
+                        if constexpr (LUT_FALLBACK_MODE == LUT_FALLBACK_FAIL_CLOSED) {
+                            out[0] = out[1] = out[2] = 0.0;
+                            return false;
+                        } else if constexpr (LUT_FALLBACK_MODE == LUT_FALLBACK_CLAMP_BOUNDARY) {
+                            out[c] = fmin(1.0, fmax(0.0, val));
+                        } else if constexpr (LUT_FALLBACK_MODE == LUT_FALLBACK_ANALYTIC_PAIR ||
+                                             LUT_FALLBACK_MODE == LUT_FALLBACK_EXACT_CONTACT_PATCH) {
+                            if (!eval_coupled_activity_fallback(p, c, out[c])) {
+                                out[0] = out[1] = out[2] = 0.0;
+                                return false;
+                            }
+                        } else {
+                            out[0] = out[1] = out[2] = 0.0;
+                            return false;
+                        }
+                    } else {
+                        out[c] = val;
+                    }
                 }
                 return true;
             }

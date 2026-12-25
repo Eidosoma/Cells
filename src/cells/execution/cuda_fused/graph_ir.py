@@ -1133,16 +1133,23 @@ def philox_u01(u0: int, u1: int) -> float:
 
 
 class PrecomputedTapes(tuple):
-    """Tagged precomputed Philox tapes carrying ``bound_rate_s`` & optional ``exit_bound_rate_s``.
+    """Tagged precomputed Philox tapes carrying bounds, ``event_mode``, and clock/shaft metadata.
 
     Supports both legacy tuple unpacking (4-tuple from CPU Philox or 5-tuple with
     ``kernel_ms`` from GPU Philox) and dict-style access (``tapes["bound_rate_s"]``,
-    ``tapes["exit_bound_rate_s"]`` when reversible, ``tapes["headings"]``,
+    ``tapes["exit_bound_rate_s"]`` — always preserved even when ``None`` —
+    ``tapes["event_mode"]``, ``tapes["n_shafts"]``, ``tapes["issue_dt_s"]``,
+    ``tapes["n_issues"]``, ``tapes["duration_s"]``, ``tapes["headings"]``,
     ``tapes["marks"]``, ``tapes["kicks"]``, ``tapes["noise"]``, ``dict(tapes)``).
     """
 
     bound_rate_s: float
     exit_bound_rate_s: float | None
+    event_mode: str
+    n_shafts: int | None
+    issue_dt_s: float | None
+    n_issues: int | None
+    duration_s: float | None
     kernel_ms: float | None
 
     def __new__(
@@ -1154,6 +1161,11 @@ class PrecomputedTapes(tuple):
         *,
         bound_rate_s: float,
         exit_bound_rate_s: float | None = None,
+        event_mode: str | None = None,
+        n_shafts: int | None = None,
+        issue_dt_s: float | None = None,
+        n_issues: int | None = None,
+        duration_s: float | None = None,
         kernel_ms: float | None = None,
     ) -> PrecomputedTapes:
         if isinstance(bound_rate_s, (bool, np.bool_)) or not isinstance(
@@ -1185,6 +1197,97 @@ class PrecomputedTapes(tuple):
                     f"got {exit_bound_rate_s!r}"
                 )
             ebr = ebr_f
+
+        inferred_mode = "reversible" if ebr is not None else "baseline"
+        if event_mode is None:
+            eff_mode = inferred_mode
+        else:
+            if not isinstance(event_mode, str) or event_mode not in ("baseline", "reversible"):
+                raise ValueError(
+                    f"PrecomputedTapes event_mode must be 'baseline' or 'reversible', "
+                    f"got {event_mode!r}"
+                )
+            if event_mode != inferred_mode:
+                raise ValueError(
+                    f"PrecomputedTapes event_mode={event_mode!r} contradicts "
+                    f"exit_bound_rate_s={ebr!r} (expected {inferred_mode!r})"
+                )
+            eff_mode = event_mode
+
+        eff_ns: int | None = None
+        if n_shafts is not None:
+            if isinstance(n_shafts, (bool, np.bool_)) or not isinstance(
+                n_shafts, (int, np.integer)
+            ):
+                raise ValueError(
+                    f"PrecomputedTapes n_shafts must be a positive integer, got {n_shafts!r}"
+                )
+            eff_ns = int(n_shafts)
+            if eff_ns < 1:
+                raise ValueError(f"PrecomputedTapes n_shafts must be >= 1, got {n_shafts!r}")
+
+        eff_dt: float | None = None
+        if issue_dt_s is not None:
+            if isinstance(issue_dt_s, (bool, np.bool_)) or not isinstance(
+                issue_dt_s, (int, float, np.integer, np.floating)
+            ):
+                raise ValueError(
+                    f"PrecomputedTapes issue_dt_s must be a finite positive float, "
+                    f"got {issue_dt_s!r}"
+                )
+            dt_f = float(issue_dt_s)
+            if not (math.isfinite(dt_f) and dt_f > 0.0):
+                raise ValueError(
+                    f"PrecomputedTapes issue_dt_s must be finite and > 0.0, got {issue_dt_s!r}"
+                )
+            eff_dt = dt_f
+
+        k_arr = np.asarray(kicks)
+        inferred_issues = int(k_arr.shape[1]) if k_arr.ndim == 2 and k_arr.shape[1] >= 1 else None
+        eff_issues: int | None
+        if n_issues is not None:
+            if isinstance(n_issues, (bool, np.bool_)) or not isinstance(
+                n_issues, (int, np.integer)
+            ):
+                raise ValueError(
+                    f"PrecomputedTapes n_issues must be a positive integer, got {n_issues!r}"
+                )
+            eff_issues = int(n_issues)
+            if eff_issues < 1:
+                raise ValueError(f"PrecomputedTapes n_issues must be >= 1, got {n_issues!r}")
+            if inferred_issues is not None and eff_issues != inferred_issues:
+                raise ValueError(
+                    f"PrecomputedTapes n_issues={eff_issues} disagrees with kicks shape "
+                    f"{k_arr.shape}"
+                )
+        else:
+            eff_issues = inferred_issues
+
+        eff_dur: float | None = None
+        if duration_s is not None:
+            if isinstance(duration_s, (bool, np.bool_)) or not isinstance(
+                duration_s, (int, float, np.integer, np.floating)
+            ):
+                raise ValueError(
+                    f"PrecomputedTapes duration_s must be a finite positive float, "
+                    f"got {duration_s!r}"
+                )
+            dur_f = float(duration_s)
+            if not (math.isfinite(dur_f) and dur_f > 0.0):
+                raise ValueError(
+                    f"PrecomputedTapes duration_s must be finite and > 0.0, got {duration_s!r}"
+                )
+            if eff_issues is not None and eff_dt is not None:
+                exp_dur = float(eff_issues) * eff_dt
+                if not math.isclose(dur_f, exp_dur, rel_tol=1.0e-9, abs_tol=1.0e-12):
+                    raise ValueError(
+                        f"PrecomputedTapes duration_s={dur_f!r} disagrees with "
+                        f"n_issues * issue_dt_s = {exp_dur!r}"
+                    )
+            eff_dur = dur_f
+        elif eff_issues is not None and eff_dt is not None:
+            eff_dur = float(eff_issues) * eff_dt
+
         items: tuple[Any, ...]
         if kernel_ms is not None:
             kms: float | None = float(kernel_ms)
@@ -1195,6 +1298,11 @@ class PrecomputedTapes(tuple):
         obj = super().__new__(cls, items)
         obj.bound_rate_s = br
         obj.exit_bound_rate_s = ebr
+        obj.event_mode = eff_mode
+        obj.n_shafts = eff_ns
+        obj.issue_dt_s = eff_dt
+        obj.n_issues = eff_issues
+        obj.duration_s = eff_dur
         obj.kernel_ms = kms
         return obj
 
@@ -1204,6 +1312,11 @@ class PrecomputedTapes(tuple):
             {
                 "bound_rate_s": self.bound_rate_s,
                 "exit_bound_rate_s": self.exit_bound_rate_s,
+                "event_mode": self.event_mode,
+                "n_shafts": self.n_shafts,
+                "issue_dt_s": self.issue_dt_s,
+                "n_issues": self.n_issues,
+                "duration_s": self.duration_s,
                 "kernel_ms": self.kernel_ms,
             },
         )
@@ -1224,24 +1337,56 @@ class PrecomputedTapes(tuple):
     def noise(self) -> np.ndarray:
         return super().__getitem__(3)
 
+    @property
+    def issue_hz(self) -> float | None:
+        return None if self.issue_dt_s is None else (1.0 / float(self.issue_dt_s))
+
+    @property
+    def clock_hz(self) -> float | None:
+        return self.issue_hz
+
     def _key_map(self) -> dict[str, Any]:
+        # Always preserve exit_bound_rate_s (even when None) and event_mode so converting
+        # a baseline tape to a dict never drops its unidirectional tag.
         out: dict[str, Any] = {
             "headings": self.headings,
             "marks": self.marks,
             "kicks": self.kicks,
             "noise": self.noise,
             "bound_rate_s": self.bound_rate_s,
+            "exit_bound_rate_s": self.exit_bound_rate_s,
+            "event_mode": self.event_mode,
         }
-        if self.exit_bound_rate_s is not None:
-            out["exit_bound_rate_s"] = self.exit_bound_rate_s
+        if self.n_shafts is not None:
+            out["n_shafts"] = self.n_shafts
+        if self.issue_dt_s is not None:
+            out["issue_dt_s"] = self.issue_dt_s
+        if self.n_issues is not None:
+            out["n_issues"] = self.n_issues
+        if self.duration_s is not None:
+            out["duration_s"] = self.duration_s
         if self.kernel_ms is not None:
             out["kernel_ms"] = self.kernel_ms
         return out
 
     def keys(self) -> tuple[str, ...]:
-        ks = ["headings", "marks", "kicks", "noise", "bound_rate_s"]
-        if self.exit_bound_rate_s is not None:
-            ks.append("exit_bound_rate_s")
+        ks = [
+            "headings",
+            "marks",
+            "kicks",
+            "noise",
+            "bound_rate_s",
+            "exit_bound_rate_s",
+            "event_mode",
+        ]
+        if self.n_shafts is not None:
+            ks.append("n_shafts")
+        if self.issue_dt_s is not None:
+            ks.append("issue_dt_s")
+        if self.n_issues is not None:
+            ks.append("n_issues")
+        if self.duration_s is not None:
+            ks.append("duration_s")
         if self.kernel_ms is not None:
             ks.append("kernel_ms")
         return tuple(ks)
@@ -1256,6 +1401,29 @@ class PrecomputedTapes(tuple):
 
     def to_dict(self) -> dict[str, Any]:
         return self._key_map()
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> PrecomputedTapes:
+        """Reconstruct a tagged ``PrecomputedTapes`` from a ``to_dict()`` mapping."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("PrecomputedTapes.from_dict requires a mapping")
+        for req in ("headings", "marks", "kicks", "noise", "bound_rate_s"):
+            if req not in payload or payload[req] is None:
+                raise ValueError(f"PrecomputedTapes.from_dict missing required key {req!r}")
+        return cls(
+            np.ascontiguousarray(payload["headings"], dtype=np.float64),
+            [np.ascontiguousarray(m, dtype=np.float64) for m in payload["marks"]],
+            np.ascontiguousarray(payload["kicks"], dtype=np.float64),
+            np.ascontiguousarray(payload["noise"], dtype=np.float64),
+            bound_rate_s=float(payload["bound_rate_s"]),
+            exit_bound_rate_s=payload.get("exit_bound_rate_s"),
+            event_mode=payload.get("event_mode"),
+            n_shafts=payload.get("n_shafts"),
+            issue_dt_s=payload.get("issue_dt_s"),
+            n_issues=payload.get("n_issues"),
+            duration_s=payload.get("duration_s"),
+            kernel_ms=payload.get("kernel_ms"),
+        )
 
     def get(self, key: str, default: Any = None) -> Any:
         return self._key_map().get(key, default)
@@ -1283,15 +1451,21 @@ class PrecomputedTapes(tuple):
             np.ascontiguousarray(self.noise[idx], dtype=np.float64),
             bound_rate_s=self.bound_rate_s,
             exit_bound_rate_s=self.exit_bound_rate_s,
+            event_mode=self.event_mode,
+            n_shafts=self.n_shafts,
+            issue_dt_s=self.issue_dt_s,
+            n_issues=self.n_issues,
+            duration_s=self.duration_s,
         )
 
     @classmethod
     def concat(cls, bundles: Sequence[PrecomputedTapes]) -> PrecomputedTapes:
-        """Concatenate tagged ``PrecomputedTapes`` bundles requiring matching bounds."""
+        """Concatenate tagged ``PrecomputedTapes`` bundles requiring matching metadata."""
         if not bundles:
             raise ValueError("PrecomputedTapes.concat requires at least one bundle")
-        br = float(bundles[0].bound_rate_s)
-        ebr = bundles[0].exit_bound_rate_s
+        b0 = bundles[0]
+        br = float(b0.bound_rate_s)
+        ebr = b0.exit_bound_rate_s
         for idx, b in enumerate(bundles[1:], start=1):
             if float(b.bound_rate_s) != br:
                 raise ValueError(
@@ -1303,6 +1477,31 @@ class PrecomputedTapes(tuple):
                     f"Contradictory exit_bound_rate_s across concatenated tapes: "
                     f"bundles[0]={ebr!r} vs bundles[{idx}]={b.exit_bound_rate_s!r}"
                 )
+            if b.event_mode != b0.event_mode:
+                raise ValueError(
+                    f"Contradictory event_mode across concatenated tapes: "
+                    f"bundles[0]={b0.event_mode!r} vs bundles[{idx}]={b.event_mode!r}"
+                )
+            if b.n_shafts != b0.n_shafts:
+                raise ValueError(
+                    f"Contradictory n_shafts across concatenated tapes: "
+                    f"bundles[0]={b0.n_shafts!r} vs bundles[{idx}]={b.n_shafts!r}"
+                )
+            if b.issue_dt_s != b0.issue_dt_s:
+                raise ValueError(
+                    f"Contradictory issue_dt_s across concatenated tapes: "
+                    f"bundles[0]={b0.issue_dt_s!r} vs bundles[{idx}]={b.issue_dt_s!r}"
+                )
+            if b.n_issues != b0.n_issues:
+                raise ValueError(
+                    f"Contradictory n_issues across concatenated tapes: "
+                    f"bundles[0]={b0.n_issues!r} vs bundles[{idx}]={b.n_issues!r}"
+                )
+            if b.duration_s != b0.duration_s:
+                raise ValueError(
+                    f"Contradictory duration_s across concatenated tapes: "
+                    f"bundles[0]={b0.duration_s!r} vs bundles[{idx}]={b.duration_s!r}"
+                )
         return cls(
             np.ascontiguousarray(np.concatenate([b.headings for b in bundles], axis=0)),
             [m for b in bundles for m in b.marks],
@@ -1310,6 +1509,11 @@ class PrecomputedTapes(tuple):
             np.ascontiguousarray(np.concatenate([b.noise for b in bundles], axis=0)),
             bound_rate_s=br,
             exit_bound_rate_s=ebr,
+            event_mode=b0.event_mode,
+            n_shafts=b0.n_shafts,
+            issue_dt_s=b0.issue_dt_s,
+            n_issues=b0.n_issues,
+            duration_s=b0.duration_s,
         )
 
 
@@ -1487,6 +1691,11 @@ def generate_tapes_philox_cpu(
         noise,
         bound_rate_s=float(spec.bound_rate_s),
         exit_bound_rate_s=spec.exit_bound_rate_s,
+        event_mode="reversible" if spec.exit_bound_rate_s is not None else "baseline",
+        n_shafts=int(spec.n_shafts),
+        issue_dt_s=float(spec.issue_dt_s),
+        n_issues=int(n_issues),
+        duration_s=float(horizon),
     )
 
 
@@ -2023,6 +2232,10 @@ def _compute_ir_sha256(
             "hazard_overshoot_tol": float(dj.hazard_overshoot_tol),
             "replaces_continuous_site_pairs": bool(dj.replaces_continuous_site_pairs),
         }
+        if dj.omitted_site_pair_rxn_ids:
+            meta["discrete_jumps"]["omitted_site_pair_rxn_ids"] = [
+                int(x) for x in dj.omitted_site_pair_rxn_ids
+            ]
     if switch_rings is not None:
         sw = switch_rings
         # Hash all scalars + tables_sha256 (never raw table float lists in JSON!)
@@ -3193,6 +3406,7 @@ class FusedGraphIR:
                     reactions=self.reactions,
                     signal0=self.signal0,
                     capacitor_ions=self.capacitor.ions,
+                    signal_mu=self.signal_mu,
                 )
                 errors.extend(dj_errs)
                 if not dj_errs:
@@ -3201,7 +3415,46 @@ class FusedGraphIR:
                         and sr.write_first >= 0
                         and sr.write_end > sr.write_first
                     )
-                    if has_site_pairs and not dj.replaces_continuous_site_pairs:
+                    is_evolving = dj.remainder_mode == "evolving"
+                    if not dj.replaces_continuous_site_pairs and dj.omitted_site_pair_rxn_ids:
+                        errors.append(
+                            "Hook C omitted_site_pair_rxn_ids may only be specified when "
+                            "replaces_continuous_site_pairs=True"
+                        )
+                    if has_site_pairs and dj.replaces_continuous_site_pairs:
+                        site_rxn_ids = set(range(sr.write_first, sr.write_end))
+                        covered_site_rxns = {
+                            int(dj.parent_rxn_id[ch_i])
+                            for ch_i in range(dj.n_jump_channels)
+                            if int(dj.parent_rxn_id[ch_i]) in site_rxn_ids
+                        }
+                        omitted_set = set(int(oid) for oid in dj.omitted_site_pair_rxn_ids)
+                        invalid_omitted = sorted(omitted_set - site_rxn_ids)
+                        if invalid_omitted:
+                            errors.append(
+                                f"Hook C omitted_site_pair_rxn_ids {invalid_omitted} lie outside "
+                                f"site-pair reaction range [{sr.write_first}, {sr.write_end})"
+                            )
+                        overlap_omitted = sorted(omitted_set & covered_site_rxns)
+                        if overlap_omitted:
+                            errors.append(
+                                f"Hook C omitted_site_pair_rxn_ids {overlap_omitted} are also "
+                                "mapped by active discrete_jumps channels"
+                            )
+                        unaccounted = sorted(site_rxn_ids - covered_site_rxns - omitted_set)
+                        if unaccounted:
+                            errors.append(
+                                "Hook C replaces_continuous_site_pairs=True disables continuous "
+                                f"site-pair reactions {unaccounted} that are neither mapped to "
+                                "discrete_jumps channels nor explicitly declared in "
+                                "omitted_site_pair_rxn_ids"
+                            )
+                        elif dj.omitted_site_pair_rxn_ids:
+                            notes.append(
+                                "Hook C explicitly omitted continuous site-pair reactions: "
+                                f"{list(dj.omitted_site_pair_rxn_ids)}."
+                            )
+                    if has_site_pairs and not dj.replaces_continuous_site_pairs and not is_evolving:
                         for ch_i in range(dj.n_jump_channels):
                             prid = int(dj.parent_rxn_id[ch_i])
                             if sr.write_first <= prid < sr.write_end:
@@ -3213,7 +3466,7 @@ class FusedGraphIR:
                     disc_sp_set = {int(s) for s in dj.species_indices}
                     for r in self.reactions:
                         if (
-                            dj.replaces_continuous_site_pairs
+                            (dj.replaces_continuous_site_pairs or is_evolving)
                             and has_site_pairs
                             and sr.write_first <= r.id < sr.write_end
                         ):
@@ -3355,21 +3608,61 @@ class FusedGraphIR:
         )
 
     def with_reaction_rate_scale(self, rxn_names: Sequence[str], factor: float) -> FusedGraphIR:
-        """Thermodynamically neutral scaling of both k_fwd and k_rev on named channels."""
+        """Thermodynamically neutral scaling of both k_fwd and k_rev on named channels.
+
+        When Hook C ``discrete_jumps`` is attached, proportionally rescales every jump
+        channel mapped to a scaled parent reaction (recomputing the IR SHA-256) so
+        continuous and discrete kinetics can never drift out of sync.
+        """
         if not (factor > 0.0 and math.isfinite(factor)):
             raise ValueError("Rate scale factor must be finite and positive")
+        fac = float(factor)
         targets = set(rxn_names)
         matched = 0
+        scaled_rxn_ids: set[int] = set()
         new_rxns: list[ReactionSpec] = []
         for r in self.reactions:
             if r.name in targets:
-                new_rxns.append(replace(r, k_fwd=r.k_fwd * factor, k_rev=r.k_rev * factor))
+                kf_new = r.k_fwd * fac
+                kr_new = r.k_rev * fac
+                if not (math.isfinite(kf_new) and math.isfinite(kr_new)):
+                    raise ValueError(
+                        f"Scaling reaction {r.name!r} by {fac!r} overflowed float64 rates"
+                    )
+                new_rxns.append(replace(r, k_fwd=kf_new, k_rev=kr_new))
+                scaled_rxn_ids.add(int(r.id))
                 matched += 1
             else:
                 new_rxns.append(r)
         if matched != len(targets):
             raise ValueError(f"Expected {len(targets)} named reactions, matched {matched}")
-        return self._rehash(name=f"{self.name}_scale_{factor:g}", reactions=tuple(new_rxns))
+
+        new_dj = self.discrete_jumps
+        if new_dj is not None:
+            n_rxns = len(self.reactions)
+            new_rates = new_dj.rate_const.copy()
+            for e in range(new_dj.n_jump_channels):
+                prid = int(new_dj.parent_rxn_id[e])
+                if not (0 <= prid < n_rxns):
+                    raise ValueError(
+                        f"Cannot scale discrete_jumps channel {e}: invalid parent_rxn_id={prid}"
+                    )
+                if prid in scaled_rxn_ids:
+                    rc_new = float(new_rates[e]) * fac
+                    if not (math.isfinite(rc_new) and rc_new >= 0.0):
+                        raise ValueError(
+                            f"Scaling discrete_jumps channel {e} by {fac!r} produced invalid "
+                            f"rate_const={rc_new!r}"
+                        )
+                    new_rates[e] = rc_new
+            new_dj = replace(
+                new_dj, rate_const=np.ascontiguousarray(new_rates, dtype=np.float64)
+            )
+        return self._rehash(
+            name=f"{self.name}_scale_{fac:g}",
+            reactions=tuple(new_rxns),
+            discrete_jumps=new_dj,
+        )
 
     def with_workload_budget_scale(self, factor: float) -> FusedGraphIR:
         """Symmetrically scale shared covalent-modification workload budgets."""
@@ -3684,26 +3977,21 @@ class FusedGraphIR:
         work = required_cols["shaft_work_pJ"]
 
         # 5a. Hook D reversible mark-switch heat & conformational free-energy closure
+        # Never substitute zeros for missing partner arrays; in mode="study", both
+        # switch_heat_pJ and switch_dG_pJ are required whenever self.switch_rings is enabled.
         switch_work_err: float | None = None
         switch_phys_ok = True
-        has_explicit_switch = (switch_heat_pJ is not None) or (switch_dG_pJ is not None)
-        if has_explicit_switch:
-            if switch_heat_pJ is not None:
-                sw_heat_arr = np.asarray(switch_heat_pJ, dtype=np.float64)
-                if sw_heat_arr.ndim != 1 or sw_heat_arr.shape != (B,):
-                    raise ValueError(
-                        f"switch_heat_pJ shape {sw_heat_arr.shape} != expected ({B},)"
-                    )
-            else:
-                sw_heat_arr = np.zeros(B, dtype=np.float64)
-            if switch_dG_pJ is not None:
-                sw_dG_arr = np.asarray(switch_dG_pJ, dtype=np.float64)
-                if sw_dG_arr.ndim != 1 or sw_dG_arr.shape != (B,):
-                    raise ValueError(
-                        f"switch_dG_pJ shape {sw_dG_arr.shape} != expected ({B},)"
-                    )
-            else:
-                sw_dG_arr = np.zeros(B, dtype=np.float64)
+        if switch_heat_pJ is not None and switch_dG_pJ is not None:
+            sw_heat_arr = np.asarray(switch_heat_pJ, dtype=np.float64)
+            if sw_heat_arr.ndim != 1 or sw_heat_arr.shape != (B,):
+                raise ValueError(
+                    f"switch_heat_pJ shape {sw_heat_arr.shape} != expected ({B},)"
+                )
+            sw_dG_arr = np.asarray(switch_dG_pJ, dtype=np.float64)
+            if sw_dG_arr.ndim != 1 or sw_dG_arr.shape != (B,):
+                raise ValueError(
+                    f"switch_dG_pJ shape {sw_dG_arr.shape} != expected ({B},)"
+                )
             switch_phys_ok = bool(
                 np.all(np.isfinite(sw_heat_arr)) and np.all(np.isfinite(sw_dG_arr))
             )
@@ -3714,77 +4002,150 @@ class FusedGraphIR:
                         np.abs(dG_fuel + dG_sig + sw_dG_arr + heat + sw_heat_arr + work - bath)
                     )
                 )
+        elif (switch_heat_pJ is not None) or (switch_dG_pJ is not None):
+            # Half-supplied partner pair: never fabricate np.zeros(B) for the missing partner
+            if switch_heat_pJ is not None:
+                sw_h_chk = np.asarray(switch_heat_pJ, dtype=np.float64)
+                if sw_h_chk.ndim != 1 or sw_h_chk.shape != (B,):
+                    raise ValueError(
+                        f"switch_heat_pJ shape {sw_h_chk.shape} != expected ({B},)"
+                    )
+                unmeasured.extend(("switch_ring_heat_pJ", "switch_dG_pJ"))
+            else:
+                sw_g_chk = np.asarray(switch_dG_pJ, dtype=np.float64)
+                if sw_g_chk.ndim != 1 or sw_g_chk.shape != (B,):
+                    raise ValueError(
+                        f"switch_dG_pJ shape {sw_g_chk.shape} != expected ({B},)"
+                    )
+                unmeasured.extend(("switch_ring_heat_pJ", "switch_heat_pJ"))
+            switch_phys_ok = False
+            world_err = float(np.max(np.abs(dG_fuel + dG_sig + heat + work - bath)))
         else:
             if self.switch_rings is not None:
                 unmeasured.append("switch_ring_heat_pJ")
             world_err = float(np.max(np.abs(dG_fuel + dG_sig + heat + work - bath)))
 
-        # 5b. Independent Hook B mechanical power-closure check when supplied (or rigid Hook B)
+        # 5b. Independent Hook B mechanical power-closure check (never zero-fill missing partners!)
         mech_work_err: float | None = None
         mech_phys_ok = True
+        is_visco_pivot = (
+            self.stokes_pivot is not None and float(self.stokes_pivot.viscoelastic_tau_s) > 0.0
+        )
+        is_rigid_pivot = (
+            self.stokes_pivot is not None and float(self.stokes_pivot.viscoelastic_tau_s) == 0.0
+        )
         has_explicit_mech = (
             fluid_heat_pJ is not None
             or hinge_heat_pJ is not None
             or elastic_storage_pJ is not None
         )
-        rigid_pivot_auto = (
-            not has_explicit_mech
-            and self.stokes_pivot is not None
-            and float(self.stokes_pivot.viscoelastic_tau_s) == 0.0
-            and "fluid_heat_pJ" in view_row
-        )
-        if has_explicit_mech or rigid_pivot_auto:
-            if fluid_heat_pJ is not None:
-                fluid_arr = np.asarray(fluid_heat_pJ, dtype=np.float64)
-                if fluid_arr.ndim != 1 or fluid_arr.shape != (B,):
-                    raise ValueError(
-                        f"fluid_heat_pJ shape {fluid_arr.shape} != expected ({B},)"
-                    )
-            else:
-                fluid_arr = _view_col("fluid_heat_pJ")
+        fluid_arr: np.ndarray | None = None
+        if fluid_heat_pJ is not None:
+            fluid_arr = np.asarray(fluid_heat_pJ, dtype=np.float64)
+            if fluid_arr.ndim != 1 or fluid_arr.shape != (B,):
+                raise ValueError(
+                    f"fluid_heat_pJ shape {fluid_arr.shape} != expected ({B},)"
+                )
+        elif "fluid_heat_pJ" in view_row:
+            fluid_arr = _view_col("fluid_heat_pJ")
 
-            if hinge_heat_pJ is not None:
+        if is_visco_pivot:
+            if (
+                fluid_arr is not None
+                and hinge_heat_pJ is not None
+                and elastic_storage_pJ is not None
+            ):
                 hinge_arr = np.asarray(hinge_heat_pJ, dtype=np.float64)
                 if hinge_arr.ndim != 1 or hinge_arr.shape != (B,):
                     raise ValueError(
                         f"hinge_heat_pJ shape {hinge_arr.shape} != expected ({B},)"
                     )
-            else:
-                hinge_arr = np.zeros(B, dtype=np.float64)
-
-            if elastic_storage_pJ is not None:
                 el_arr = np.asarray(elastic_storage_pJ, dtype=np.float64)
                 if el_arr.ndim != 1 or el_arr.shape != (B,):
                     raise ValueError(
                         f"elastic_storage_pJ shape {el_arr.shape} != expected ({B},)"
                     )
+                if np.ndim(seed_elastic_storage_pJ) == 0:
+                    seed_el_arr = np.full(B, float(seed_elastic_storage_pJ), dtype=np.float64)
+                else:
+                    seed_el_arr = np.asarray(seed_elastic_storage_pJ, dtype=np.float64)
+                    if seed_el_arr.ndim != 1 or seed_el_arr.shape != (B,):
+                        raise ValueError(
+                            f"seed_elastic_storage_pJ shape {seed_el_arr.shape} != expected ({B},)"
+                        )
+                mech_phys_ok = bool(
+                    np.all(np.isfinite(fluid_arr))
+                    and np.all(np.isfinite(hinge_arr))
+                    and np.all(np.isfinite(el_arr))
+                    and np.all(np.isfinite(seed_el_arr))
+                    and np.all(fluid_arr >= -1.0e-13)
+                    and np.all(hinge_arr >= -1.0e-13)
+                    and np.all(el_arr >= -1.0e-13)
+                    and np.all(seed_el_arr >= -1.0e-13)
+                )
+                with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                    d_el = el_arr - seed_el_arr
+                    mech_work_err = float(np.max(np.abs(work - (fluid_arr + hinge_arr + d_el))))
             else:
-                el_arr = np.zeros(B, dtype=np.float64)
-
-            if np.ndim(seed_elastic_storage_pJ) == 0:
-                seed_el_arr = np.full(B, float(seed_elastic_storage_pJ), dtype=np.float64)
+                unmeasured.append("mechanical_work_pJ")
+                if fluid_arr is None:
+                    unmeasured.append("fluid_heat_pJ")
+                if hinge_heat_pJ is None:
+                    unmeasured.append("hinge_heat_pJ")
+                if elastic_storage_pJ is None:
+                    unmeasured.append("elastic_storage_pJ")
+                if has_explicit_mech:
+                    # Partial viscoelastic partner supplied: never substitute zeros
+                    mech_phys_ok = False
+        elif is_rigid_pivot or has_explicit_mech:
+            partial_visco_pair = (hinge_heat_pJ is not None) != (elastic_storage_pJ is not None)
+            if fluid_arr is None or partial_visco_pair:
+                unmeasured.append("mechanical_work_pJ")
+                if fluid_arr is None:
+                    unmeasured.append("fluid_heat_pJ")
+                if hinge_heat_pJ is None and elastic_storage_pJ is not None:
+                    unmeasured.append("hinge_heat_pJ")
+                if elastic_storage_pJ is None and hinge_heat_pJ is not None:
+                    unmeasured.append("elastic_storage_pJ")
+                if partial_visco_pair or has_explicit_mech:
+                    mech_phys_ok = False
             else:
-                seed_el_arr = np.asarray(seed_elastic_storage_pJ, dtype=np.float64)
-                if seed_el_arr.ndim != 1 or seed_el_arr.shape != (B,):
-                    raise ValueError(
-                        f"seed_elastic_storage_pJ shape {seed_el_arr.shape} != expected ({B},)"
-                    )
-
-            mech_phys_ok = bool(
-                np.all(np.isfinite(fluid_arr))
-                and np.all(np.isfinite(hinge_arr))
-                and np.all(np.isfinite(el_arr))
-                and np.all(np.isfinite(seed_el_arr))
-                and np.all(fluid_arr >= -1.0e-13)
-                and np.all(hinge_arr >= -1.0e-13)
-                and np.all(el_arr >= -1.0e-13)
-                and np.all(seed_el_arr >= -1.0e-13)
-            )
-            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
-                d_el = el_arr - seed_el_arr
-                mech_work_err = float(np.max(np.abs(work - (fluid_arr + hinge_arr + d_el))))
-        elif self.stokes_pivot is not None:
-            unmeasured.append("mechanical_work_pJ")
+                if hinge_heat_pJ is not None and elastic_storage_pJ is not None:
+                    hinge_arr = np.asarray(hinge_heat_pJ, dtype=np.float64)
+                    if hinge_arr.ndim != 1 or hinge_arr.shape != (B,):
+                        raise ValueError(
+                            f"hinge_heat_pJ shape {hinge_arr.shape} != expected ({B},)"
+                        )
+                    el_arr = np.asarray(elastic_storage_pJ, dtype=np.float64)
+                    if el_arr.ndim != 1 or el_arr.shape != (B,):
+                        raise ValueError(
+                            f"elastic_storage_pJ shape {el_arr.shape} != expected ({B},)"
+                        )
+                else:
+                    # Rigid Hook B (viscoelastic_tau_s == 0): hinge dissipation & storage are 0
+                    hinge_arr = np.zeros(B, dtype=np.float64)
+                    el_arr = np.zeros(B, dtype=np.float64)
+                if np.ndim(seed_elastic_storage_pJ) == 0:
+                    seed_el_arr = np.full(B, float(seed_elastic_storage_pJ), dtype=np.float64)
+                else:
+                    seed_el_arr = np.asarray(seed_elastic_storage_pJ, dtype=np.float64)
+                    if seed_el_arr.ndim != 1 or seed_el_arr.shape != (B,):
+                        raise ValueError(
+                            f"seed_elastic_storage_pJ shape {seed_el_arr.shape} != expected ({B},)"
+                        )
+                mech_phys_ok = bool(
+                    np.all(np.isfinite(fluid_arr))
+                    and np.all(np.isfinite(hinge_arr))
+                    and np.all(np.isfinite(el_arr))
+                    and np.all(np.isfinite(seed_el_arr))
+                    and np.all(fluid_arr >= -1.0e-13)
+                    and np.all(hinge_arr >= -1.0e-13)
+                    and np.all(el_arr >= -1.0e-13)
+                    and np.all(seed_el_arr >= -1.0e-13)
+                )
+                with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                    d_el = el_arr - seed_el_arr
+                    mech_work_err = float(np.max(np.abs(work - (fluid_arr + hinge_arr + d_el))))
 
         # 6. Finiteness & physical limits across ALL cells and recorded minima
         def _checked_min(col: np.ndarray) -> float:
@@ -3860,6 +4221,7 @@ class FusedGraphIR:
                 switch_work_err is None
                 or (math.isfinite(switch_work_err) and switch_work_err < work_tol_pJ)
             )
+            and (eff_mode != "study" or len(unmeasured) == 0)
         )
         return AuditSummary(
             n_cells=B,

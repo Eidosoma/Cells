@@ -56,6 +56,7 @@ from .graph_ir import (
     WorldFieldParams,
     build_chebyshev_grid,
     default_motor_bound_rate,
+    generate_tapes_philox_cpu,
     parse_policy_mode,
     philox_initial_headings,
     plan_device_shards,
@@ -66,6 +67,8 @@ from .hooks import (
     HOOK_ERROR_MESSAGES,
     DirectionTapeBundle,
     _validate_direction_tape_1d,
+    extract_mark_schedule,
+    validate_direction_tape_schedules,
 )
 from .toolchain import (
     CudaToolchain,
@@ -582,6 +585,141 @@ def _extract_tape_bound_rate(precomputed_tapes: Any) -> float | None:
     return None
 
 
+def _validate_event_mode_value(value: Any, label: str) -> str:
+    if not isinstance(value, str) or value not in ("baseline", "reversible"):
+        raise ValueError(f"{label} must be 'baseline' or 'reversible', got {value!r}")
+    return value
+
+
+def _validate_positive_int_tag(value: Any, label: str) -> int:
+    if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+        raise ValueError(f"{label} must be a positive integer, got {value!r}")
+    iv = int(value)
+    if iv < 1:
+        raise ValueError(f"{label} must be >= 1, got {value!r}")
+    return iv
+
+
+def _extract_clock_dt_from_mapping(mapping: Mapping[str, Any], label: str) -> float | None:
+    dt_val: float | None = None
+    if "issue_dt_s" in mapping and mapping["issue_dt_s"] is not None:
+        dt_val = _validate_optional_bound_value(mapping["issue_dt_s"], f"{label}['issue_dt_s']")
+    if "dt" in mapping and mapping["dt"] is not None:
+        dt_alias = _validate_optional_bound_value(mapping["dt"], f"{label}['dt']")
+        if dt_val is not None and not math.isclose(
+            dt_val, dt_alias, rel_tol=1.0e-9, abs_tol=1.0e-12
+        ):
+            raise ValueError(
+                f"Contradictory {label}['issue_dt_s']={dt_val!r} and ['dt']={dt_alias!r}"
+            )
+        dt_val = dt_alias
+    for hz_key in ("issue_hz", "clock_hz"):
+        if hz_key in mapping and mapping[hz_key] is not None:
+            hz = _validate_optional_bound_value(mapping[hz_key], f"{label}[{hz_key!r}]")
+            dt_hz = 1.0 / hz
+            if dt_val is not None and not math.isclose(
+                dt_val, dt_hz, rel_tol=1.0e-9, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"Contradictory {label} issue_dt_s={dt_val!r} and {hz_key}={hz!r}"
+                )
+            dt_val = dt_hz
+    return dt_val
+
+
+def _extract_precomputed_tape_meta(precomputed_tapes: Any) -> dict[str, Any]:
+    """Extract and validate optional metadata tags from ``PrecomputedTapes`` or mapping."""
+    meta: dict[str, Any] = {}
+    if isinstance(precomputed_tapes, PrecomputedTapes):
+        meta["event_mode"] = precomputed_tapes.event_mode
+        if precomputed_tapes.n_shafts is not None:
+            meta["n_shafts"] = int(precomputed_tapes.n_shafts)
+        if precomputed_tapes.issue_dt_s is not None:
+            meta["issue_dt_s"] = float(precomputed_tapes.issue_dt_s)
+        if precomputed_tapes.n_issues is not None:
+            meta["n_issues"] = int(precomputed_tapes.n_issues)
+        if precomputed_tapes.duration_s is not None:
+            meta["duration_s"] = float(precomputed_tapes.duration_s)
+        return meta
+    if isinstance(precomputed_tapes, Mapping):
+        if "event_mode" in precomputed_tapes and precomputed_tapes["event_mode"] is not None:
+            meta["event_mode"] = _validate_event_mode_value(
+                precomputed_tapes["event_mode"], "precomputed_tapes['event_mode']"
+            )
+        if "n_shafts" in precomputed_tapes and precomputed_tapes["n_shafts"] is not None:
+            meta["n_shafts"] = _validate_positive_int_tag(
+                precomputed_tapes["n_shafts"], "precomputed_tapes['n_shafts']"
+            )
+        dt_val = _extract_clock_dt_from_mapping(precomputed_tapes, "precomputed_tapes")
+        if dt_val is not None:
+            meta["issue_dt_s"] = dt_val
+        if "n_issues" in precomputed_tapes and precomputed_tapes["n_issues"] is not None:
+            meta["n_issues"] = _validate_positive_int_tag(
+                precomputed_tapes["n_issues"], "precomputed_tapes['n_issues']"
+            )
+        if "duration_s" in precomputed_tapes and precomputed_tapes["duration_s"] is not None:
+            meta["duration_s"] = _validate_optional_bound_value(
+                precomputed_tapes["duration_s"], "precomputed_tapes['duration_s']"
+            )
+    return meta
+
+
+def _extract_direction_tape_meta(
+    direction_tape: Any, tapes_list: list[np.ndarray]
+) -> dict[str, Any]:
+    """Extract and validate optional clock/mode/schedule metadata from ``direction_tape``."""
+    meta: dict[str, Any] = {}
+    if isinstance(direction_tape, DirectionTapeBundle):
+        meta["event_mode"] = direction_tape.event_mode
+        if direction_tape.issue_dt_s is not None:
+            meta["issue_dt_s"] = float(direction_tape.issue_dt_s)
+        if direction_tape.n_issues is not None:
+            meta["n_issues"] = int(direction_tape.n_issues)
+        if direction_tape.duration_s is not None:
+            meta["duration_s"] = float(direction_tape.duration_s)
+        if direction_tape.event_schedules is not None:
+            meta["event_schedules"] = list(direction_tape.event_schedules)
+        return meta
+    if isinstance(direction_tape, Mapping):
+        if "event_mode" in direction_tape and direction_tape["event_mode"] is not None:
+            meta["event_mode"] = _validate_event_mode_value(
+                direction_tape["event_mode"], "direction_tape['event_mode']"
+            )
+        dt_val = _extract_clock_dt_from_mapping(direction_tape, "direction_tape")
+        if dt_val is not None:
+            meta["issue_dt_s"] = dt_val
+        if "n_issues" in direction_tape and direction_tape["n_issues"] is not None:
+            meta["n_issues"] = _validate_positive_int_tag(
+                direction_tape["n_issues"], "direction_tape['n_issues']"
+            )
+        if "duration_s" in direction_tape and direction_tape["duration_s"] is not None:
+            meta["duration_s"] = _validate_optional_bound_value(
+                direction_tape["duration_s"], "direction_tape['duration_s']"
+            )
+        if "event_schedules" in direction_tape and direction_tape["event_schedules"] is not None:
+            raw_sc = direction_tape["event_schedules"]
+            if isinstance(raw_sc, (str, bytes)) or not isinstance(raw_sc, Sequence):
+                raise ValueError("direction_tape['event_schedules'] must be a sequence")
+            if len(raw_sc) != len(tapes_list):
+                raise ValueError(
+                    f"direction_tape['event_schedules'] length {len(raw_sc)} != "
+                    f"tapes length {len(tapes_list)}"
+                )
+            sched_list: list[np.ndarray] = []
+            for idx_s, (sc_raw, tp_b) in enumerate(zip(raw_sc, tapes_list, strict=True)):
+                sc = extract_mark_schedule(
+                    sc_raw, label=f"direction_tape['event_schedules'][{idx_s}]"
+                )
+                if sc.shape[0] != tp_b.shape[0]:
+                    raise ValueError(
+                        f"direction_tape['event_schedules'][{idx_s}] length {sc.shape[0]} != "
+                        f"tapes[{idx_s}] length {tp_b.shape[0]}"
+                    )
+                sched_list.append(sc)
+            meta["event_schedules"] = sched_list
+    return meta
+
+
 def _extract_tape_exit_bound_rate(precomputed_tapes: Any) -> tuple[bool, float | None]:
     """Return ``(has_exit_tag, exit_bound_rate_s)`` for precomputed motor-event tapes."""
     if isinstance(precomputed_tapes, PrecomputedTapes):
@@ -590,12 +728,38 @@ def _extract_tape_exit_bound_rate(precomputed_tapes: Any) -> tuple[bool, float |
             return True, None
         return True, _validate_optional_bound_value(ex, "precomputed_tapes['exit_bound_rate_s']")
     if isinstance(precomputed_tapes, Mapping):
-        if "exit_bound_rate_s" not in precomputed_tapes:
+        has_ex_key = "exit_bound_rate_s" in precomputed_tapes
+        ev_mode = (
+            _validate_event_mode_value(
+                precomputed_tapes["event_mode"], "precomputed_tapes['event_mode']"
+            )
+            if "event_mode" in precomputed_tapes and precomputed_tapes["event_mode"] is not None
+            else None
+        )
+        if not has_ex_key:
+            if ev_mode == "baseline":
+                return True, None
+            if ev_mode == "reversible":
+                raise ValueError(
+                    "precomputed_tapes declares event_mode='reversible' but omits "
+                    "'exit_bound_rate_s'"
+                )
             return False, None
         ex = precomputed_tapes["exit_bound_rate_s"]
         if ex is None:
+            if ev_mode == "reversible":
+                raise ValueError(
+                    "precomputed_tapes declares event_mode='reversible' with "
+                    "exit_bound_rate_s=None"
+                )
             return True, None
-        return True, _validate_optional_bound_value(ex, "precomputed_tapes['exit_bound_rate_s']")
+        ex_v = _validate_optional_bound_value(ex, "precomputed_tapes['exit_bound_rate_s']")
+        if ev_mode == "baseline":
+            raise ValueError(
+                f"precomputed_tapes declares event_mode='baseline' with positive "
+                f"exit_bound_rate_s={ex_v!r}"
+            )
+        return True, ex_v
     return False, None
 
 
@@ -688,6 +852,18 @@ def _slice_precomputed_tapes(
             out["bound_rate_s"] = bound
         if "exit_bound_rate_s" in precomputed_tapes:
             out["exit_bound_rate_s"] = ex_bound
+        for opt_k in (
+            "event_mode",
+            "n_shafts",
+            "issue_dt_s",
+            "dt",
+            "issue_hz",
+            "clock_hz",
+            "n_issues",
+            "duration_s",
+        ):
+            if opt_k in precomputed_tapes:
+                out[opt_k] = precomputed_tapes[opt_k]
         return out
     return h_sub, m_sub, k_sub, n_sub
 
@@ -730,6 +906,13 @@ def _unpack_direction_tape(
             )
         else:
             bound = None
+        ev_mode_m = (
+            _validate_event_mode_value(
+                direction_tape["event_mode"], "direction_tape['event_mode']"
+            )
+            if "event_mode" in direction_tape and direction_tape["event_mode"] is not None
+            else None
+        )
         if "exit_bound_rate_s" in direction_tape:
             has_exit = True
             ex_raw = direction_tape["exit_bound_rate_s"]
@@ -740,9 +923,26 @@ def _unpack_direction_tape(
                     ex_raw, "direction_tape['exit_bound_rate_s']"
                 )
             )
+            if ev_mode_m == "baseline" and ex is not None:
+                raise ValueError(
+                    f"direction_tape declares event_mode='baseline' with positive "
+                    f"exit_bound_rate_s={ex!r}"
+                )
+            if ev_mode_m == "reversible" and ex is None:
+                raise ValueError(
+                    "direction_tape declares event_mode='reversible' with exit_bound_rate_s=None"
+                )
         else:
-            has_exit = False
-            ex = None
+            if ev_mode_m == "baseline":
+                has_exit = True
+                ex = None
+            elif ev_mode_m == "reversible":
+                raise ValueError(
+                    "direction_tape declares event_mode='reversible' but omits 'exit_bound_rate_s'"
+                )
+            else:
+                has_exit = False
+                ex = None
         if "n_shafts" in direction_tape and direction_tape["n_shafts"] is not None:
             ns_val = direction_tape["n_shafts"]
             if isinstance(ns_val, (bool, np.bool_)) or not isinstance(ns_val, (int, np.integer)):
@@ -807,10 +1007,26 @@ def _slice_direction_tapes(
         out: dict[str, Any] = {"tapes": sub}
         if "bound_rate_s" in direction_tape:
             out["bound_rate_s"] = bound
-        if has_exit:
+        if "exit_bound_rate_s" in direction_tape:
             out["exit_bound_rate_s"] = ex
         if "n_shafts" in direction_tape:
             out["n_shafts"] = n_shafts
+        for opt_k in (
+            "event_mode",
+            "issue_dt_s",
+            "dt",
+            "issue_hz",
+            "clock_hz",
+            "n_issues",
+            "duration_s",
+        ):
+            if opt_k in direction_tape:
+                out[opt_k] = direction_tape[opt_k]
+        if "event_schedules" in direction_tape:
+            raw_sc = direction_tape["event_schedules"]
+            out["event_schedules"] = (
+                None if raw_sc is None else [raw_sc[int(i)] for i in indices]
+            )
         return out
     return sub
 
@@ -906,15 +1122,26 @@ def _reassemble_results(
     if parts[0].direction_tape is not None:
         dt0 = parts[0].direction_tape
         out_tapes: list[np.ndarray] = [np.empty(0, dtype=np.int32)] * total_B
+        has_sched = dt0.event_schedules is not None
+        out_scheds: list[np.ndarray] | None = (
+            [np.zeros((0, 3), dtype=np.float64)] * total_B if has_sched else None
+        )
         for p, idx in zip(parts, index_groups, strict=True):
             assert p.direction_tape is not None
             for local_i, global_i in enumerate(idx.tolist()):
                 out_tapes[global_i] = p.direction_tape.tapes[local_i]
+                if out_scheds is not None and p.direction_tape.event_schedules is not None:
+                    out_scheds[global_i] = p.direction_tape.event_schedules[local_i]
         reassembled_dir_tape = DirectionTapeBundle(
             tapes=tuple(out_tapes),
             bound_rate_s=dt0.bound_rate_s,
             exit_bound_rate_s=dt0.exit_bound_rate_s,
             n_shafts=dt0.n_shafts,
+            event_mode=dt0.event_mode,
+            issue_dt_s=dt0.issue_dt_s,
+            n_issues=dt0.n_issues,
+            duration_s=dt0.duration_s,
+            event_schedules=None if out_scheds is None else tuple(out_scheds),
         )
 
     return BatchResult(
@@ -1891,6 +2118,8 @@ class FusedCudaEngine:
         exit_bound_rate_s: float | None = None,
         direction_tape: DirectionTapeInput | None = None,
         allow_per_cell_bath_override: bool = False,
+        keys_arr: np.ndarray | None = None,
+        allow_cross_schedule_intervention: bool = False,
     ) -> tuple[
         WorldFieldParams,
         np.ndarray,
@@ -2016,10 +2245,42 @@ class FusedCudaEngine:
             )
 
         # 6. precomputed_tapes, direction_tape, tape_spec & authoritative motor bounds
+        if not isinstance(allow_cross_schedule_intervention, (bool, np.bool_)):
+            raise ValueError(
+                "allow_cross_schedule_intervention must be a bool, "
+                f"got {allow_cross_schedule_intervention!r}"
+            )
         if tape_spec is not None:
             self._validate_tape_spec(tape_spec)
+        expected_duration_s = float(n_issues) * _ISSUE_DT_S
         pre_marks_lens: list[int] | None = None
+        pre_marks_list: list[np.ndarray] | None = None
         if precomputed_tapes is not None:
+            pt_meta = _extract_precomputed_tape_meta(precomputed_tapes)
+            if "n_shafts" in pt_meta and int(pt_meta["n_shafts"]) != self.ir.n_shafts:
+                raise ValueError(
+                    f"precomputed_tapes n_shafts={int(pt_meta['n_shafts'])} != "
+                    f"ir.n_shafts={self.ir.n_shafts}"
+                )
+            if "issue_dt_s" in pt_meta and not math.isclose(
+                float(pt_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"precomputed_tapes issue_dt_s={float(pt_meta['issue_dt_s'])!r} != "
+                    f"engine issue step {_ISSUE_DT_S} s"
+                )
+            if "n_issues" in pt_meta and int(pt_meta["n_issues"]) != int(n_issues):
+                raise ValueError(
+                    f"precomputed_tapes n_issues={int(pt_meta['n_issues'])} != "
+                    f"run n_issues={int(n_issues)}"
+                )
+            if "duration_s" in pt_meta and not math.isclose(
+                float(pt_meta["duration_s"]), expected_duration_s, rel_tol=1.0e-9, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"precomputed_tapes duration_s={float(pt_meta['duration_s'])!r} s != "
+                    f"run duration {expected_duration_s!r} s"
+                )
             h_in, m_in, k_in, n_in, _, _ = _unpack_precomputed_tapes(precomputed_tapes)
             h_arr = np.asarray(h_in, dtype=np.float64)
             k_arr = np.asarray(k_in, dtype=np.float64)
@@ -2034,25 +2295,60 @@ class FusedCudaEngine:
                 raise ValueError(f"precomputed marks_list length {len(m_in)} != {B}")
             tot_m = 0
             pre_marks_lens = []
+            pre_marks_list = []
             for b_idx, mb in enumerate(m_in):
                 ma = np.asarray(mb, dtype=np.float64)
                 if ma.size == 0:
                     pre_marks_lens.append(0)
+                    pre_marks_list.append(np.zeros((0, 7), dtype=np.float64))
                     continue
                 if ma.ndim != 2 or ma.shape[1] != 7 or not np.all(np.isfinite(ma)):
                     raise ValueError(
                         f"precomputed marks_list[{b_idx}] must have shape (N, 7) with finite values"
                     )
+                sh_col = ma[:, 1]
+                sh_int = np.rint(sh_col)
+                if (
+                    not np.allclose(sh_col, sh_int, rtol=0.0, atol=1.0e-9)
+                    or float(np.min(sh_int)) < 0.0
+                    or float(np.max(sh_int)) >= float(self.ir.n_shafts)
+                ):
+                    raise ValueError(
+                        f"precomputed marks_list[{b_idx}] contains out-of-range shaft index "
+                        f"(expected integers in [0, {self.ir.n_shafts}))"
+                    )
                 tot_m += int(ma.shape[0])
                 pre_marks_lens.append(int(ma.shape[0]))
+                pre_marks_list.append(ma)
                 if tot_m > _INT32_MAX:
                     raise ValueError(
                         f"Total precomputed marks ({tot_m}) exceed int32 indexing limit"
                     )
 
         dir_tape_list: list[np.ndarray] | None = None
+        dir_meta: dict[str, Any] = {}
         if direction_tape is not None:
             dir_tape_list, _, _, _, _ = _unpack_direction_tape(direction_tape, batch_size=B)
+            dir_meta = _extract_direction_tape_meta(direction_tape, dir_tape_list)
+            if "issue_dt_s" in dir_meta and not math.isclose(
+                float(dir_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"direction_tape issue_dt_s={float(dir_meta['issue_dt_s'])!r} != "
+                    f"engine issue step {_ISSUE_DT_S} s"
+                )
+            if "n_issues" in dir_meta and int(dir_meta["n_issues"]) != int(n_issues):
+                raise ValueError(
+                    f"direction_tape n_issues={int(dir_meta['n_issues'])} != "
+                    f"run n_issues={int(n_issues)}"
+                )
+            if "duration_s" in dir_meta and not math.isclose(
+                float(dir_meta["duration_s"]), expected_duration_s, rel_tol=1.0e-9, abs_tol=1.0e-12
+            ):
+                raise ValueError(
+                    f"direction_tape duration_s={float(dir_meta['duration_s'])!r} s != "
+                    f"run duration {expected_duration_s!r} s"
+                )
             if pre_marks_lens is not None:
                 for b_idx, (dt_b, exp_len) in enumerate(
                     zip(dir_tape_list, pre_marks_lens, strict=True)
@@ -2074,6 +2370,33 @@ class FusedCudaEngine:
             imposed_arr=imposed_arr,
             chebyshev_tables=chebyshev_tables,
         )
+
+        # Enforce ordered per-cell event-schedule identity on IMPOSED_DIRECTION_TAPE replay
+        if (
+            "event_schedules" in dir_meta
+            and not bool(allow_cross_schedule_intervention)
+            and bool(np.any(pol_arr == int(PolicyMode.IMPOSED_DIRECTION_TAPE)))
+        ):
+            if pre_marks_list is not None:
+                validate_direction_tape_schedules(
+                    dir_meta["event_schedules"],
+                    pre_marks_list,
+                    allow_cross_schedule_intervention=False,
+                )
+            elif keys_arr is not None:
+                eff_tspec = tape_spec or PhiloxTapeSpec(
+                    bound_rate_s=eff_proposal_bound,
+                    exit_bound_rate_s=eff_exit_bound,
+                    n_shafts=self.ir.n_shafts,
+                )
+                ref_tapes = generate_tapes_philox_cpu(
+                    keys_arr, expected_duration_s, spec=eff_tspec
+                )
+                validate_direction_tape_schedules(
+                    dir_meta["event_schedules"],
+                    ref_tapes.marks,
+                    allow_cross_schedule_intervention=False,
+                )
 
         return (
             wspec,
@@ -2475,6 +2798,11 @@ class FusedCudaEngine:
             noise,
             bound_rate_s=float(tape_spec.bound_rate_s),
             exit_bound_rate_s=tape_spec.exit_bound_rate_s,
+            event_mode="reversible" if tape_spec.exit_bound_rate_s is not None else "baseline",
+            n_shafts=int(tape_spec.n_shafts),
+            issue_dt_s=float(tape_spec.issue_dt_s),
+            n_issues=int(n_issues),
+            duration_s=float(horizon),
             kernel_ms=float(ms1.value + ms2.value),
         )
 
@@ -2604,6 +2932,7 @@ class FusedCudaEngine:
         exit_bound_rate_s: float | None = None,
         direction_tape: DirectionTapeInput | None = None,
         record_direction_tape: bool = False,
+        allow_cross_schedule_intervention: bool = False,
         max_thinned_log: int = 0,
         record_events: bool | None = None,
         kernel_mode: int | str = "auto",
@@ -2714,6 +3043,8 @@ class FusedCudaEngine:
             exit_bound_rate_s=exit_bound_rate_s,
             direction_tape=direction_tape,
             allow_per_cell_bath_override=_allow_per_cell_bath_override,
+            keys_arr=keys_arr,
+            allow_cross_schedule_intervention=allow_cross_schedule_intervention,
         )
 
         # Resolve decimated viz layout & switch capacity before chunking (fail closed on bad args)
@@ -2880,6 +3211,7 @@ class FusedCudaEngine:
                         exit_bound_rate_s=exit_bound_rate_s,
                         direction_tape=sub_dir_tape,
                         record_direction_tape=eff_record_dir_tape,
+                        allow_cross_schedule_intervention=allow_cross_schedule_intervention,
                         max_thinned_log=eff_max_thinned_log,
                         record_events=eff_record_events,
                         kernel_mode=km,
@@ -3285,11 +3617,24 @@ class FusedCudaEngine:
                 else np.empty(0, dtype=np.int32)
                 for b in range(B)
             )
+            per_cell_sched = tuple(
+                extract_mark_schedule(
+                    marks_flat[int(offsets[b]) : int(offsets[b + 1])]
+                    if int(offsets[b + 1]) > int(offsets[b])
+                    else np.zeros((0, 7), dtype=np.float64)
+                )
+                for b in range(B)
+            )
             recorded_dir_bundle = DirectionTapeBundle(
                 tapes=per_cell_dt,
                 bound_rate_s=float(eff_proposal_bound),
                 exit_bound_rate_s=eff_exit_bound,
                 n_shafts=self.ir.n_shafts,
+                event_mode="reversible" if eff_exit_bound is not None else "baseline",
+                issue_dt_s=_ISSUE_DT_S,
+                n_issues=int(n_issues),
+                duration_s=float(n_issues * _ISSUE_DT_S),
+                event_schedules=per_cell_sched,
             )
 
         thinned_logs: list[np.ndarray] | None = None
@@ -3730,6 +4075,7 @@ class MultiGpuFusedEngine:
         exit_bound_rate_s: float | None = None,
         direction_tape: DirectionTapeInput | None = None,
         record_direction_tape: bool = False,
+        allow_cross_schedule_intervention: bool = False,
         max_thinned_log: int = 0,
         max_jump_log: int = 0,
         record_command_schedules: bool | None = None,
@@ -3771,6 +4117,7 @@ class MultiGpuFusedEngine:
                 exit_bound_rate_s=exit_bound_rate_s,
                 direction_tape=direction_tape,
                 record_direction_tape=record_direction_tape,
+                allow_cross_schedule_intervention=allow_cross_schedule_intervention,
                 max_thinned_log=max_thinned_log,
                 max_jump_log=max_jump_log,
                 record_command_schedules=record_command_schedules,
@@ -3829,6 +4176,8 @@ class MultiGpuFusedEngine:
             exit_bound_rate_s=exit_bound_rate_s,
             direction_tape=direction_tape,
             allow_per_cell_bath_override=bool(kwargs.get("_allow_per_cell_bath_override", False)),
+            keys_arr=keys_arr,
+            allow_cross_schedule_intervention=allow_cross_schedule_intervention,
         )
 
         # Pre-warm per-device read-only tables on every target shard GPU before concurrent capture
@@ -3857,6 +4206,7 @@ class MultiGpuFusedEngine:
                 exit_bound_rate_s=exit_bound_rate_s,
                 direction_tape=sub_dir_tape,
                 record_direction_tape=eff_record_dir_tape,
+                allow_cross_schedule_intervention=allow_cross_schedule_intervention,
                 max_thinned_log=eff_max_thinned_log,
                 max_jump_log=eff_max_jump_log,
                 record_command_schedules=record_command_schedules,
