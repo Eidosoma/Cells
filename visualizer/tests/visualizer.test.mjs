@@ -133,12 +133,14 @@ test("the extractor placed every engine file and raised no warning", async () =>
   // other: four operators, and since the refresh at 7914b6608 (D526) one model, the triangulated membrane model, the first
   // part tied to a model (the standing file holds models apart, under `models`); since the refresh at 98439e4b9 (D529) a
   // fifth operator, the volume-surface exchange, which the record states as landed since D541 (development before); since the
-  // refresh at a50fe0086 (D549) a second model, the coupled membrane and transport model, which the record states as development.
+  // refresh at a50fe0086 (D549) a second model, the coupled membrane and transport model, which the record states as landed since
+  // D559 (development before); since the refresh at 3073b34e3 a sixth operator, the shared-inventory reactions, which the record
+  // came to state with D559.
   const tied = [...overlay.components, ...Object.entries(items).map(([id, item]) => ({ id: `op.${id}`, ...item })), ...overlay.capabilities].filter((item) => item.engine_id).map((item) => [item.id, item.engine_id]);
   assert.deepEqual(tied, [
     ["models.membrane", "cells.model.triangulated_membrane_mechanics@1"],
     ["models.coupled_membrane", "cells.model.coupled_membrane_transport@1"],
-    ...["liquid_routing", "continuum_field_exchange", "cell_growth", "moving_slot_division", "volume_surface_exchange"].map((name) => [`op.cells.operator.${name}@1`, `cells.operator.${name}@1`]),
+    ...["local_species_reactions", "liquid_routing", "continuum_field_exchange", "cell_growth", "moving_slot_division", "volume_surface_exchange"].map((name) => [`op.cells.operator.${name}@1`, `cells.operator.${name}@1`]),
   ]);
   // What a tied part's panel shows beside the map's reading (src/lenses/map_standing.js): the resolver's line, said of a
   // piece or of a model as the declarations list the ID, with the record's link and a door to its card in the Laws library.
@@ -158,12 +160,28 @@ test("the extractor placed every engine file and raised no warning", async () =>
   assert.equal(shown.section.items[0].lines[0], `${model} · landed · Scope, in the engine's words: ${laws.standing.models[model].scope} · Its record: DECISIONS.md, D534 · The engine's standing file gives two records for it, each apart on its card in the Laws library`);
   assert.deepEqual(shown.section.items[0].links.map((link) => link.text), ["DECISIONS.md, D534"]);
   assert.deepEqual(shown.doors, [{ label: `Explore ${model} in the Laws atlas`, lens: "laws", value: `laws:${model}` }]);
-  // The second model's record says development, from its design note; D549 records an audit and a gate that passed. The panel
-  // gives the first as the standing file does, and the part's words give both, each with its source and with no verdict of the two.
+  // The second model's record says landed, in two records, since D559 (at a50fe0086 it said development, and the part's words gave
+  // that and D549's audit apart): the panel gives it as the standing file does, and the part's words say it once, with no registered
+  // comparison and no word of development left. Planted: the older words, and a comparison claimed.
   const coupled = scene.entities.find((entity) => entity.id === "models.coupled_membrane"), second = "cells.model.coupled_membrane_transport@1";
-  assert.match(standingBeside(coupled, { ...scene, laws }).section.items[0].lines[0], /^cells\.model\.coupled_membrane_transport@1 · development · Scope, in the engine's words: .+pending independent non-builder review and full engine gate.+ · Its record: COUPLED_MEMBRANE_TRANSPORT_M2_DESIGN\.md/);
-  assert.equal(laws.standing.models[second].status, "development");
-  assert.match(coupled.plain, /The engine's standing record states it as development, pending an independent non-builder review and the engine's full gate; its source is the design note\. D549 records an independent audit of three rounds that approved it and a full gate of the engine's source that passed before it landed\. No verdict is made of the two here\.$/);
+  assert.match(standingBeside(coupled, { ...scene, laws }).section.items[0].lines[0], /^cells\.model\.coupled_membrane_transport@1 · landed · Scope, in the engine's words: .+landed on main with independent non-builder audits.+and pre-registered biological comparisons\. · Its record: DECISIONS\.md, D554 · The engine's standing file gives two records for it, each apart on its card in the Laws library/);
+  assert.deepEqual([laws.standing.models[second].status, ...laws.standing.models[second].records.map((record) => record.status)], ["landed", "landed", "landed"]);
+  const once = (plain) => /Implemented and guarded: no registered protocol has passed or judged it\. The engine's standing record states it as landed, on CPU, in two records, each landed \(D549, D554\), after independent audits and full gates of the engine's source, with no pre-registered biological comparison\.$/.test(plain) && plain.split("standing record").length === 2 && !/development/.test(plain);
+  assert.ok(once(coupled.plain), coupled.plain);
+  for (const [from, to] of [["states it as landed, on CPU,", "states it as development"], ["with no pre-registered biological comparison.", "with a pre-registered biological comparison."]]) assert.ok(coupled.plain.includes(from) && !once(coupled.plain.replace(from, to)), from);
+  // Cell growth and the division into slots run on a GPU since D561, under one condition; the record's scope, written before it, says
+  // CPU. Each part's words give the condition and the decision, and say that the record is the older. Planted: the condition gone,
+  // the record's age unsaid, and the decision not among its sources.
+  const onGpu = (entity) => /On 25 December 2026 \(D561\) it came to run on a GPU [^.]*, only when XLA's deterministic flag is unambiguously set, and refused there without it/.test(entity.plain) && /The (engine's )?standing record, shown apart below, was written before D561/.test(entity.plain) && entity.sources.some((source) => source.path === "docs/DECISIONS.md" && source.where.startsWith("D561:"));
+  for (const id of ["cell_growth", "moving_slot_division"]) {
+    const entity = scene.entities.find((item) => item.id === `op.cells.operator.${id}@1`);
+    assert.ok(onGpu(entity), id);
+    assert.match(laws.standing.pieces[`cells.operator.${id}@1`].scope, /^Landed on CPU /, `${id}: the record's scope is as its words say`);
+    for (const change of [(copy) => { copy.plain = copy.plain.replace(/, only when XLA's deterministic flag is unambiguously set, and refused there without it/, ""); }, (copy) => { copy.plain = copy.plain.replace("was written before D561", "agrees"); }, (copy) => { copy.sources = copy.sources.filter((source) => !source.where?.startsWith("D561:")); }]) {
+      const copy = structuredClone(entity); change(copy);
+      assert.ok(!onGpu(copy), `${id}: ${change}`);
+    }
+  }
   const operator = standingBeside(scene.entities.find((entity) => entity.id === "op.cells.operator.cell_growth@1"), { ...scene, laws });
   assert.equal(operator.section.items[0].label, "The piece this part is", "an operator stays a piece");
   const { [model]: entry, ...others } = laws.standing.models;
@@ -260,7 +278,7 @@ function saysOfItself(entity) {
     if (!/^A general law of a rotor in a membrane that ions turn as they cross it, with no real motor's numbers: Cells has no model of any organism's own flagellar motor, the flagellar motor that the engine declares is a general one that runs on such a law, and the ATP synthase that the engine declares is another piece, an aggregate cycle with no torque or angle of its own$/.test(first)) problems.push(`its first sentence: ${first}`);
     // The engine declares an ATP synthase (22 December 2026, D538) and a flagellar motor (23 December, D547): both halves are said of
     // each, what the motor takes from a named organism, and FR-13's own machines stay not built.
-    if (!/two declared, runnable machines, each landed and not qualified: that ATP synthase since 22 December 2026 \(D538\) and that flagellar motor since 23 December 2026 \(D547\), which takes from a named organism only its ion and the number of steps in a turn; the machines FR-13 plans, [^.]*, are not built\./.test(plain)) problems.push("it does not say both halves on the declared machines");
+    if (!/The engine declares both as runnable machines, each landed and not qualified: that ATP synthase since 22 December 2026 \(D538\) and that flagellar motor since 23 December 2026 \(D547\), which takes from a named organism only its ion and the number of steps in a turn; the machines FR-13 plans, [^.]*, are not built\./.test(plain)) problems.push("it does not say both halves on the declared machines");
     // What runs on a GPU is said with its condition, and that no registered protocol covers it (D550).
     if (!/run on a GPU too, only when XLA's deterministic flag is set; no registered protocol covers that \(D550\)\./.test(plain)) problems.push("the GPU is said without its condition");
     if (!/Qualified within one registered protocol only: rotary-load-v3 passed on 2 December 2026 for the step law, for a generic rotor on CPU \(D463\), the third registration of its comparison, after two that failed/.test(plain)) problems.push("its pass is not said with its scope");

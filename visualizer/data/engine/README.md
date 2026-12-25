@@ -440,9 +440,11 @@ new, and the same 4 models, now 2 qualified and 2 landed: `cells.model.coupled_m
 where 16 of 27 had. The machines manifest lists three machines where it listed two:
 `cells.machine.quinol_oxidase@1` is new (D561), landed as the others are, and the flagellar motor's standing
 gives two records (D547, D550). Six engine files under `src/` are new and 20 changed; every new one stands
-in a part there was. The Lean project's claims are the same file, made again from the same commit
-(`1ead1ea9a202a62d7d684b3dc897ddafd1e4d6b8`), the newest that changed `lean/`; its rename map is the same
-too.
+in a part there was. The map has 287 parts as before and draws 1,357 relations where it drew 1,354, and a
+sixth operator's part, the shared-inventory reactions, is tied to the engine's standing for it; the tests'
+tiers hold 319, 217 and 112 files. The Lean project's claims are the same file, made again from the same
+commit (`1ead1ea9a202a62d7d684b3dc897ddafd1e4d6b8`), the newest that changed `lean/`; its rename map is the
+same too.
 
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
