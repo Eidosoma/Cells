@@ -5,7 +5,7 @@
   "revision": "93fc8c2cd217dbac9c2f6381d201f5acdb020265"
  },
  "map": {
-  "revision": "a50fe008606de940dd27d6e7720cee2426a789fb"
+  "revision": "3073b34e3543cb1ab23f0626b8557ebdef98e96e"
  },
  "on_main": [
   "05a8d1934e785ea9a575fbe5673569f589bdbc42",
@@ -14,6 +14,7 @@
   "265ed66c155491eab6671e522916c89d0c68afcc",
   "2aa27930a6c88deea279d9dfd3703c97b8e4adda",
   "2b4dd5e49f5707902bea800886bbc0bba5fdd90b",
+  "3073b34e3543cb1ab23f0626b8557ebdef98e96e",
   "32a1d4394cb50278c43eb13c4b128607eceef4c2",
   "3e39bcc55206832d8dbd75aae7079883bf6a21a1",
   "407ba164830d29954882c4040f8a6d422fa8f8f2",
@@ -35,7 +36,6 @@
   "95f30b5533366bd72fa6f047f989c2b9f61226a0",
   "a4b2db3d0c2f1114121f612579e4dfde2cb64bd5",
   "a4ec17a23b6ce0ee5a7e4eaeadad09da361a9e06",
-  "a50fe008606de940dd27d6e7720cee2426a789fb",
   "a9f4013094be5b8769845827e6c2e5cd764216da",
   "abe4ef5c34ed9f7e3dc032df5679e68b5a039274",
   "acd4ead96a3e96af70adc7387ec1a02991dff543",
@@ -234,7 +234,7 @@
    "part": "exp.mg0",
    "path": "PROGRESS.md",
    "where": "MG0a morphogen gradient passes; MG0b bistable domain wall passes",
-   "revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+   "revision": "3073b34e3543cb1ab23f0626b8557ebdef98e96e",
    "missing": "place"
   },
   {
