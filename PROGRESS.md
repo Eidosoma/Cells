@@ -1,19 +1,19 @@
 # Progress
 
-Last updated: 2026-12-24 UTC (post-D558).
+Last updated: 2026-12-25 UTC (post-D559).
 
 This is the single current-status log. The working order and gates live in
 [Current plan](docs/CURRENT_PLAN.md), longer milestones in [Roadmap](docs/ROADMAP.md),
 scientific references in [Scientific basis](docs/SCIENTIFIC_BASIS.md), active feature
 status in [Feature requests](docs/FEATURE_REQUESTS.md), and dated rulings in
-[Decisions](docs/DECISIONS.md) (D401–D558; D001–D400 archived in
+[Decisions](docs/DECISIONS.md) (D401–D559; D001–D400 archived in
 [DECISIONS_D001_D400.md](docs/history/DECISIONS_D001_D400.md)).
 
 Historical progress logs are preserved verbatim:
 - **8 November to 25 November 2026** (plus pre-reset 26–28 Nov bullets, BETSE parity table, and per-run log): [PROGRESS_2026-11-08_TO_2026-11-25.md](docs/history/PROGRESS_2026-11-08_TO_2026-11-25.md)
 - **Up to 8 November 2026** (complete earlier history): [PROGRESS_BEFORE_2026-11-08.md](docs/history/PROGRESS_BEFORE_2026-11-08.md)
 
-## Active tracks as of 2026-12-24 (D558)
+## Active tracks as of 2026-12-25 (D559)
 
 Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in parallel; science does not wait for the optimization programme.
 
@@ -33,6 +33,13 @@ Optimization tracks (**A1–A4**) and active science (**B1–B3**) proceed in pa
   Merged through `8a2277c15` (`1ead1ea9a`; `lean-ready.sh GO`, privacy `0/0/0/0`): **`189`** verified claims (**`75/75` standalone laws & `40/40` operators — 100% coverage** refreshed for D540 moved operator links, plus `ATPSynthaseMachine.lean` clamp proofs, `FieldClock.lean` `10` theorems & `60/60` split-vs-unsplit/compensated checks, `BoxContact.lean` proofs, and `lean/checks/box_contact.py` whose compiled CPU JAX aligned-box sampling fix landed in D546).
 - **Paused — Xenopus (XC) lane (D452):**
   All XC work paused by user direction. FR-70 is held on `fr70-build`; XC2 search and option A remain stopped.
+
+## 25 December 2026
+
+- **Standing record, library pages & lagging engine docs refresh (`docs-standing-refresh-d556-20261224` `ba567797a` → `ac858688e`) landed (D559):**
+  - `14` strictly `docs/` + `AGENTS.md` files (`+0` IDs): promotes `cells.model.coupled_membrane_transport@1` to `landed` in `docs/library/standing.json` (citing D549 & D554 audit/gate provenance), updates D546–D556 scopes (`local_species_reactions@1` pieces, `continuum_field_exchange@1`, `ion_rotary_serial@1`, `ion_rotary_step@1`, `bacterial_flagellar_motor@1`, `resolved_pump_composite@1`, `moving_slot_division@1`), syncs `docs/CURRENT_PLAN.md`, `docs/FEATURE_REQUESTS.md`, `docs/COUPLED_MEMBRANE_TRANSPORT_M2_DESIGN.md`, `docs/O2_DECLARED_MACHINES_DESIGN.md`, `docs/REVERSIBLE_METABOLIC_NETWORK_COMPOSITION_DESIGN.md`, and `AGENTS.md` tier counts, and regenerates all `27` library pages (`library_pages.py --check`: `0 findings`, `declarations.validate_standing`: OK, `25/25` doc/declaration pytest PASS).
+  - **Extended combined fixed-cohort check on landed D558 (`732ab41eb`, [REPORT.md](/mnt/workspaces/Cells/review6-cohort-verify-20261224/REPORT.md)):** `6/6` pillars PASS (`AuditFailedError` blocking `0` packs & `0` double-raises across inline/thread/process, top-level `import jax` + `__main__` x64 `0.0` drift, host B2/Wave 0 guards PASS, `@3` unsorted IDs & 23-step `stride=5` tail PASS, M2 `1e160` overflow & zero `"conserved"` surface labels PASS, FR-89 `16/16` scale `0.0` drift PASS).
+  - **[Full Lane B stack gate](/mnt/workspaces/Cells/stack-cuda-hooks-ad-docs-20261224/out/restack/gate/gate.log) PASS (`done = 0`, `27.8 min` under lock, exact tree `8b8267ad50fe`):** `preflight 0`, IDs `12,501 → 12,501` (`+0`), pre-lock `7/7` (`92 s`), `crossrev` **`11/11` identical** (`150 s`), full Tiers 1+2 **`535/535` `0 changed`** (`1,306 s`), warm G1 **`113/113` equal** (`214 s`), cold `0`, privacy `0/0/0/0`.
 
 ## 24 December 2026
 

@@ -3898,6 +3898,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **2-head Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/stack-review6-wave2-ad-docs-20261224/out/restack/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `29.6 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light`, `CHECKS=crossrev,tiers,g1`, exact gated trial commits `f1cc7d189230` [tree `cc2564f0f099`] and `94e2942603fa` [tree `b84b8060e186`] landed bit-for-bit on `main` `9bfe32013`):** `preflight` 0, `ruff` 0 (`5` `.py`), IDs `12,501 → 12,501` (`+0`, `0` missing), pre-lock `9/9` (`246 s`, `cold 0`), `crossrev` **`11/11` identical** (`270 s`, `cold 0`), full Tiers 1+2 **`535/535` `0 changed`** (`526` ran + `9` reused, `1,339 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `166 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D559: Standing record, library pages & lagging engine docs refresh (`ba567797a` → `ac858688e`) landed; D558 extended fixed-cohort verification complete
+
+2026-12-25.
+
+- **Docs & standing refresh (`docs-standing-refresh-d556-20261224` `ba567797a1ab` → `ac858688e5aa`, `14` strictly `docs/` + `AGENTS.md` files, `+0` pytest IDs):**
+  - Promotes `cells.model.coupled_membrane_transport@1` from `development` to `landed` in `docs/library/standing.json` (resolving the `visualizer` Head 26 standing note with D549 and D554 audit/gate provenance), updates D546–D556 standing scopes (`local_species_reactions@1`, `continuum_field_exchange@1`, `ion_rotary_serial@1`, `ion_rotary_step@1`, `bacterial_flagellar_motor@1`, `resolved_pump_composite@1`, `moving_slot_division@1`), syncs design docs, `docs/CURRENT_PLAN.md`, `docs/FEATURE_REQUESTS.md`, and `AGENTS.md` tier counts, and regenerates all `27` rendered library pages (`library_pages.py --check`: `0 findings`, `declarations.validate_standing`: OK, `25/25` pytest PASS).
+- **Extended combined fixed-cohort check on landed D558 (`732ab41eb`, `/mnt/workspaces/Cells/review6-cohort-verify-20261224/REPORT.md`):**
+  - Verified all 6 Review-6 afternoon pillars end-to-end on landed `main` (`AuditFailedError` blocking `0` packs & `0` double-raises across inline/thread/process; top-level `import jax` + `__main__` x64 `0.0` drift on spawned workers; host B2/Wave 0 checks PASS; `@3` unsorted population IDs & 23-step `viz_stride=5` tail PASS; M2 `1e160` overflow refusals & zero `"conserved"` surface labels PASS; FR-89 `16/16` scale `0.0` drift with true elementwise `divide(` in XLA HLO).
+- **Full Lane B stack gate (`/mnt/workspaces/Cells/stack-cuda-hooks-ad-docs-20261224/out/restack/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `27.8 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `ac858688e5aa` [tree `8b8267ad50fe`] landed bit-for-bit on `main` `732ab41eb`):** `preflight` 0, IDs `12,501 → 12,501` (`+0`, `0` missing), pre-lock `7/7` (`92 s`, `cold 0`), `crossrev` **`11/11` identical** (`150 s`, `cold 0`), full Tiers 1+2 **`535/535` `0 changed`** (`528` ran + `7` reused, `1,306 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `214 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
 
 
