@@ -6,10 +6,94 @@
 
 #include "lut_hook.cuh"
 
+#ifndef CELLS_CUDA_FUSED_JUMP_STAGE3_COMPAT
+#define CELLS_CUDA_FUSED_JUMP_STAGE3_COMPAT
+
+namespace cells_cuda_fused_jump_defaults {
+enum : int {
+    JUMP_REMAINDER_MODE = 0,
+    JUMP_CHEMISTRY_INTEGRATOR = 0
+};
+[[maybe_unused]] inline constexpr int16_t c_sp_to_jump_slot[1] = {-1};
+} // namespace cells_cuda_fused_jump_defaults
+
+namespace cells_cuda_fused {
+
+namespace jump_cfg {
+using namespace ::cells_cuda_fused_jump_defaults;
+constexpr int REMAINDER_MODE = JUMP_REMAINDER_MODE;
+constexpr int CHEMISTRY_INTEGRATOR = JUMP_CHEMISTRY_INTEGRATOR;
+__device__ __forceinline__ int sp_to_jump_slot(int i) {
+    return static_cast<int>(c_sp_to_jump_slot[i]);
+}
+} // namespace jump_cfg
+
+namespace jump_compat_detail {
+
+template <typename T>
+__device__ __forceinline__ bool is_null_view(T* p) {
+    return p == nullptr;
+}
+
+template <typename T>
+__device__ __forceinline__ bool is_null_view(const T* p) {
+    return p == nullptr;
+}
+
+template <typename View>
+__device__ __forceinline__ bool is_null_view(const View &v) {
+    return v.ptr == nullptr;
+}
+
+} // namespace jump_compat_detail
+
+// Returns continuous concentration for species `i`:
+//   - When HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1 ("evolving"):
+//     y_rem = x[i] - copies[s] * QUANTUM_UM for jump species, x[i] otherwise.
+//   - Otherwise ("frozen" or disabled): x[i] directly (0-ULP D560 invariance).
+template <typename XArr, typename CopiesArr>
+__device__ __forceinline__ double continuous_conc(
+    XArr x,
+    CopiesArr copies,
+    int i
+) {
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        const int s = jump_cfg::sp_to_jump_slot(i);
+        if (s >= 0) {
+            if (jump_compat_detail::is_null_view(copies)) {
+                return __builtin_nan("");
+            }
+            return x[i] - static_cast<double>(copies[s]) * QUANTUM_UM;
+        }
+    } else {
+        (void)copies;
+    }
+    return x[i];
+}
+
+template <typename XArr>
+__device__ __forceinline__ double continuous_conc(
+    XArr x,
+    decltype(nullptr),
+    int i
+) {
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        const int s = jump_cfg::sp_to_jump_slot(i);
+        if (s >= 0) {
+            return __builtin_nan("");
+        }
+    }
+    return x[i];
+}
+
+} // namespace cells_cuda_fused
+#endif
+
 namespace cells_cuda_fused {
 
 constexpr bool CONT_SITE_PAIRS_ACTIVE =
-    (N_PAIRS > 0 && SITE_FIRST >= 0 && !(HAS_DISCRETE_JUMPS && JUMP_REPLACES_SITE_PAIRS));
+    (N_PAIRS > 0 && SITE_FIRST >= 0 &&
+     (!HAS_DISCRETE_JUMPS || !JUMP_REPLACES_SITE_PAIRS || jump_cfg::REMAINDER_MODE == 1));
 
 struct TeamsAccess {
     double a[N_CLASSES];
@@ -186,8 +270,18 @@ __device__ __noinline__ int eval_teams_and_access(
     return 0;
 }
 
+template <typename XArr, typename CopiesArr>
+struct EvolvingContView {
+    XArr x;
+    CopiesArr copies;
+    __device__ __forceinline__ double operator[](int i) const {
+        return continuous_conc(x, copies, i);
+    }
+};
+
 template <int NET_MODE, bool COMPUTE_HEAT, bool USE_CACHED_LOG,
-          typename XArr, typename DArr, typename RefArr = const double*>
+          typename XArr, typename DArr, typename RefArr = const double*,
+          typename CopiesArr = const int32_t*>
 __device__ __noinline__ bool eval_derivative_thread(
     XArr x,
     const double* __restrict__ p,
@@ -208,29 +302,66 @@ __device__ __noinline__ bool eval_derivative_thread(
     RefArr log_ref = RefArr{},
     const double* __restrict__ log_p = nullptr,
     const double* __restrict__ d_coupled_lut = nullptr,
-    int* __restrict__ err_code_out = nullptr
+    int* __restrict__ err_code_out = nullptr,
+    CopiesArr copies = CopiesArr{}
 ) {
     (void)x_ref; (void)log_ref;
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        if (jump_compat_detail::is_null_view(copies)) {
+            if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
+            return false;
+        }
+    } else {
+        (void)copies;
+    }
     // Validate positivity and zero non-site entries of d (site entries are written once below)
     if constexpr (CONT_SITE_PAIRS_ACTIVE && TOTAL_SITES > 0) {
         for (int i = 0; i < SITE_FIRST; ++i) {
             const double v = x[i];
             if (!(v > 0.0 && isfinite(v))) return false;
+            if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+                const double yr = continuous_conc(x, copies, i);
+                if (!(yr > 0.0 && isfinite(yr))) {
+                    if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
+                    return false;
+                }
+            }
             d[i] = 0.0;
         }
         for (int i = SITE_FIRST; i < SITE_FIRST + TOTAL_SITES; ++i) {
             const double v = x[i];
             if (!(v > 0.0 && isfinite(v))) return false;
+            if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+                const double yr = continuous_conc(x, copies, i);
+                if (!(yr > 0.0 && isfinite(yr))) {
+                    if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
+                    return false;
+                }
+            }
         }
         for (int i = SITE_FIRST + TOTAL_SITES; i < MOL; ++i) {
             const double v = x[i];
             if (!(v > 0.0 && isfinite(v))) return false;
+            if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+                const double yr = continuous_conc(x, copies, i);
+                if (!(yr > 0.0 && isfinite(yr))) {
+                    if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
+                    return false;
+                }
+            }
             d[i] = 0.0;
         }
     } else {
         for (int i = 0; i < MOL; ++i) {
             const double v = x[i];
             if (!(v > 0.0 && isfinite(v))) return false;
+            if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+                const double yr = continuous_conc(x, copies, i);
+                if (!(yr > 0.0 && isfinite(yr))) {
+                    if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
+                    return false;
+                }
+            }
             d[i] = 0.0;
         }
     }
@@ -274,16 +405,26 @@ __device__ __noinline__ bool eval_derivative_thread(
         gate[4 + i] = 1.0 - gate[4 + N_SHAFTS + i];
     }
 
-    // 1. Pre-write reactions
-    compiled_eval_rxns_pre<NET_MODE>(
-        x, p, gate, cw, ta.binding, ta.renewal, d, net, rc_soa, stride, b, h_scale
-    );
+    // 1. Pre-write reactions (evaluated on continuous remainder y_rem in evolving mode)
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        EvolvingContView<XArr, CopiesArr> y_cont{x, copies};
+        compiled_eval_rxns_pre<NET_MODE>(
+            y_cont, p, gate, cw, ta.binding, ta.renewal, d, net, rc_soa, stride, b, h_scale
+        );
+    } else {
+        compiled_eval_rxns_pre<NET_MODE>(
+            x, p, gate, cw, ta.binding, ta.renewal, d, net, rc_soa, stride, b, h_scale
+        );
+    }
 
     // 2. Covalent site write/erase hypercube pairs in contiguous per-class blocks
     if constexpr (CONT_SITE_PAIRS_ACTIVE) {
-        const double x_don = x[IDX_DONOR], x_byp = x[IDX_BYPRODUCT];
-        const double p_ecs = (IDX_ERASE_COSUB < MOL) ? x[IDX_ERASE_COSUB] : p[IDX_ERASE_COSUB - MOL];
-        const double x_epr = x[IDX_ERASE_PROD];
+        const double x_don = continuous_conc(x, copies, IDX_DONOR);
+        const double x_byp = continuous_conc(x, copies, IDX_BYPRODUCT);
+        const double p_ecs = (IDX_ERASE_COSUB < MOL)
+            ? continuous_conc(x, copies, IDX_ERASE_COSUB)
+            : p[IDX_ERASE_COSUB - MOL];
+        const double x_epr = continuous_conc(x, copies, IDX_ERASE_PROD);
         const double x_enz = (IDX_ERASE_ENZYME >= 0) ? x[IDX_ERASE_ENZYME] : 1.0;
         double sum_W = 0.0, sum_E = 0.0;
 
@@ -307,7 +448,7 @@ __device__ __noinline__ bool eval_derivative_thread(
                 // tiers produce bitwise-identical (0-ULP) state trajectories.
                 double wf_acc = 0.0, wr_acc = 0.0, ef_acc = 0.0, er_acc = 0.0;
                 for (int s = 0; s < scnt; ++s) {
-                    const double xs = x[sbase + s];
+                    const double xs = continuous_conc(x, copies, sbase + s);
                     const int g = s_off + s;
                     sx[s] = xs;
                     sd[s] = 0.0;
@@ -337,7 +478,7 @@ __device__ __noinline__ bool eval_derivative_thread(
                 }
             } else {
                 for (int s = 0; s < scnt; ++s) {
-                    sx[s] = x[sbase + s];
+                    sx[s] = continuous_conc(x, copies, sbase + s);
                     sd[s] = 0.0;
                 }
                 for (int pair = beg; pair < end; ++pair) {
@@ -374,10 +515,17 @@ __device__ __noinline__ bool eval_derivative_thread(
         }
     }
 
-    // 3. Post-write reactions
-    compiled_eval_rxns_post<NET_MODE>(
-        x, p, gate, cw, ta.binding, ta.renewal, d, net, rc_soa, stride, b, h_scale
-    );
+    // 3. Post-write reactions (evaluated on continuous remainder y_rem in evolving mode)
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        EvolvingContView<XArr, CopiesArr> y_cont{x, copies};
+        compiled_eval_rxns_post<NET_MODE>(
+            y_cont, p, gate, cw, ta.binding, ta.renewal, d, net, rc_soa, stride, b, h_scale
+        );
+    } else {
+        compiled_eval_rxns_post<NET_MODE>(
+            x, p, gate, cw, ta.binding, ta.renewal, d, net, rc_soa, stride, b, h_scale
+        );
+    }
 
     heat_out = 0.0;
     work_out = 0.0;
@@ -389,7 +537,8 @@ __device__ __noinline__ bool eval_derivative_thread(
             for (int k = 0; k < MOL; ++k) {
                 const double dk = d[k];
                 if (dk != 0.0) {
-                    heat_out += (-dk * (c_signal_mu[k] + log(x[k])) * scale);
+                    const double yk = continuous_conc(x, copies, k);
+                    heat_out += (-dk * (c_signal_mu[k] + log(yk)) * scale);
                 }
             }
         }

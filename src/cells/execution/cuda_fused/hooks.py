@@ -2238,6 +2238,24 @@ def secant_reservoir(z: float, delta: float) -> float:
     return math.exp(mean_log_scalar(z, delta))
 
 
+class JumpRemainderMode(IntEnum):
+    """Hybrid continuous/discrete site remainder semantics (matches ``JUMP_REMAINDER_MODE``)."""
+
+    FROZEN = 0
+    EVOLVING = 1
+
+
+class ChemistryIntegratorMode(IntEnum):
+    """Hybrid chemistry ODE integrator mode (matches ``JUMP_CHEMISTRY_INTEGRATOR``)."""
+
+    MIDPOINT = 0
+    RK3_SIMPSON = 1
+
+
+_VALID_JUMP_REMAINDER_MODES = ("frozen", "evolving")
+_VALID_CHEMISTRY_INTEGRATORS = ("midpoint", "rk3_simpson")
+
+
 @dataclass(frozen=True)
 class DiscreteJumpSpec:
     """Hybrid continuous-ODE + discrete integer-molecule Poisson jump specification."""
@@ -2269,6 +2287,8 @@ class DiscreteJumpSpec:
     midpoint_tol_s: float = 1.0e-14
     hazard_overshoot_tol: float = 1.0e-12
     replaces_continuous_site_pairs: bool = True
+    remainder_mode: str = "frozen"
+    chemistry_integrator: str = "midpoint"
 
     def __post_init__(self) -> None:
         i32_fields = (
@@ -2330,9 +2350,29 @@ class DiscreteJumpSpec:
         max_midpoint_iters: int = 8,
         midpoint_tol_s: float = 1.0e-14,
         hazard_overshoot_tol: float = 1.0e-12,
-        replaces_continuous_site_pairs: bool = True,
+        replaces_continuous_site_pairs: bool | None = None,
+        remainder_mode: str | JumpRemainderMode = "frozen",
+        chemistry_integrator: str | ChemistryIntegratorMode = "midpoint",
     ) -> DiscreteJumpSpec:
         """Factory normalizing all arrays to contiguous canonical dtypes."""
+        if isinstance(remainder_mode, JumpRemainderMode):
+            rem_mode_val: Any = (
+                "evolving" if remainder_mode == JumpRemainderMode.EVOLVING else "frozen"
+            )
+        else:
+            rem_mode_val = remainder_mode
+        if isinstance(chemistry_integrator, ChemistryIntegratorMode):
+            chem_int_val: Any = (
+                "rk3_simpson"
+                if chemistry_integrator == ChemistryIntegratorMode.RK3_SIMPSON
+                else "midpoint"
+            )
+        else:
+            chem_int_val = chemistry_integrator
+        if replaces_continuous_site_pairs is None:
+            replaces_flag = rem_mode_val != "evolving"
+        else:
+            replaces_flag = bool(replaces_continuous_site_pairs)
         return cls(
             molecule_quantum_uM=float(molecule_quantum_uM),
             species_indices=np.ascontiguousarray(species_indices, dtype=np.int32),
@@ -2356,7 +2396,9 @@ class DiscreteJumpSpec:
             max_midpoint_iters=int(max_midpoint_iters),
             midpoint_tol_s=float(midpoint_tol_s),
             hazard_overshoot_tol=float(hazard_overshoot_tol),
-            replaces_continuous_site_pairs=bool(replaces_continuous_site_pairs),
+            replaces_continuous_site_pairs=replaces_flag,
+            remainder_mode=rem_mode_val,
+            chemistry_integrator=chem_int_val,
         )
 
     @property
@@ -2367,24 +2409,48 @@ class DiscreteJumpSpec:
     def n_jump_channels(self) -> int:
         return int(self.src_species.shape[0]) if self.src_species.ndim == 1 else 0
 
-    def constant_bytes(self) -> int:
-        """Compact device ``__constant__`` byte footprint for Hook C tables.
+    @property
+    def remainder_mode_enum(self) -> JumpRemainderMode:
+        return (
+            JumpRemainderMode.EVOLVING
+            if self.remainder_mode == "evolving"
+            else JumpRemainderMode.FROZEN
+        )
 
-        Uses ``int16_t`` for index tables (6 per channel + 1 per species), ``int8_t``
-        for class/dir/rev/sign/group_cls tags, ``int32_t`` for ``initial_copies``,
-        and ``double`` for ``rate_const`` and ``group_shift_delta``.
+    @property
+    def chemistry_integrator_enum(self) -> ChemistryIntegratorMode:
+        return (
+            ChemistryIntegratorMode.RK3_SIMPSON
+            if self.chemistry_integrator == "rk3_simpson"
+            else ChemistryIntegratorMode.MIDPOINT
+        )
+
+    def rodata_bytes(self) -> int:
+        """Read-only ``__device__ const`` (``.rodata`` / L2 ``__ldg``) bytes for per-channel tables.
+
+        Covers 6 ``int16_t`` index arrays (12 B/ch), 4 ``int8_t`` tag arrays (4 B/ch),
+        and ``double rate_const`` (8 B/ch) = 24 B/channel.
+        """
+        return 24 * self.n_jump_channels
+
+    def constant_bytes(self, *, n_internal: int = 0) -> int:
+        """Compact device ``__constant__`` byte footprint for Hook C species/group tables.
+
+        Per-channel arrays live in ``__device__ const`` (see ``rodata_bytes()``) so
+        ``__constant__`` only carries ``c_jump_sp_idx`` (``int16_t``),
+        ``c_jump_init_copies`` (``int32_t``), ``c_jump_grp_cls`` (``int8_t``),
+        ``c_jump_grp_shift`` (``double``), and optionally ``c_sp_to_jump_slot[n_internal]``
+        (``int16_t``).
         """
         n_sp = self.n_jump_species
-        n_ch = self.n_jump_channels
         n_grp = max(0, int(self.n_activity_groups)) if _is_strict_int(self.n_activity_groups) else 0
         n_cls = int(self.group_shift_delta.shape[1]) if self.group_shift_delta.ndim == 2 else 0
         # Species: int16 sp_idx (2 B) + int32 initial_copies (4 B)
         sp_bytes = 6 * n_sp
-        # Channels: 6 x int16 (12 B) + 4 x int8 (4 B) + 1 x double (8 B) = 24 B/ch
-        ch_bytes = 24 * n_ch
         # Groups: int8 group_team_class (1 B) + n_classes x double (8 * n_cls B)
         grp_bytes = n_grp * (1 + 8 * n_cls)
-        return sp_bytes + ch_bytes + grp_bytes
+        slot_bytes = 2 * max(0, int(n_internal)) if _is_strict_int(n_internal) else 0
+        return sp_bytes + grp_bytes + slot_bytes
 
     def verify(
         self,
@@ -2685,6 +2751,32 @@ class DiscreteJumpSpec:
                 "replaces_continuous_site_pairs must be a bool, "
                 f"got {type(self.replaces_continuous_site_pairs).__name__}"
             )
+        if (
+            type(self.remainder_mode) is not str
+            or self.remainder_mode not in _VALID_JUMP_REMAINDER_MODES
+        ):
+            errors.append(
+                f"remainder_mode must be one of {_VALID_JUMP_REMAINDER_MODES}, "
+                f"got {self.remainder_mode!r}"
+            )
+        if (
+            type(self.chemistry_integrator) is not str
+            or self.chemistry_integrator not in _VALID_CHEMISTRY_INTEGRATORS
+        ):
+            errors.append(
+                f"chemistry_integrator must be one of {_VALID_CHEMISTRY_INTEGRATORS}, "
+                f"got {self.chemistry_integrator!r}"
+            )
+        if (
+            self.remainder_mode == "evolving"
+            and type(self.replaces_continuous_site_pairs) is bool
+            and self.replaces_continuous_site_pairs
+        ):
+            errors.append(
+                "remainder_mode='evolving' is incompatible with "
+                "replaces_continuous_site_pairs=True; set replaces_continuous_site_pairs=False "
+                "so continuous write/erase pairs integrate the evolving remainder y = x - copies*q"
+            )
 
         return tuple(errors)
 
@@ -2714,6 +2806,8 @@ class DiscreteJumpSpec:
             "midpoint_tol_s": float(self.midpoint_tol_s),
             "hazard_overshoot_tol": float(self.hazard_overshoot_tol),
             "replaces_continuous_site_pairs": bool(self.replaces_continuous_site_pairs),
+            "remainder_mode": str(self.remainder_mode),
+            "chemistry_integrator": str(self.chemistry_integrator),
         }
 
     @classmethod
@@ -2721,6 +2815,13 @@ class DiscreteJumpSpec:
         """Deserialize a ``DiscreteJumpSpec`` from a dictionary produced by ``to_dict``."""
         if not isinstance(payload, Mapping):
             raise ValueError("DiscreteJumpSpec payload must be a mapping")
+        raw_rem_mode = payload.get("remainder_mode", "frozen")
+        raw_chem_int = payload.get("chemistry_integrator", "midpoint")
+        raw_replaces = (
+            bool(payload["replaces_continuous_site_pairs"])
+            if "replaces_continuous_site_pairs" in payload
+            else None
+        )
         return cls.create(
             molecule_quantum_uM=float(payload["molecule_quantum_uM"]),
             species_indices=payload["species_indices"],
@@ -2744,10 +2845,84 @@ class DiscreteJumpSpec:
             max_midpoint_iters=int(payload.get("max_midpoint_iters", 8)),
             midpoint_tol_s=float(payload.get("midpoint_tol_s", 1.0e-14)),
             hazard_overshoot_tol=float(payload.get("hazard_overshoot_tol", 1.0e-12)),
-            replaces_continuous_site_pairs=bool(
-                payload.get("replaces_continuous_site_pairs", True)
-            ),
+            replaces_continuous_site_pairs=raw_replaces,
+            remainder_mode=raw_rem_mode,
+            chemistry_integrator=raw_chem_int,
         )
+
+
+def continuous_remainder_concentrations(
+    spec: DiscreteJumpSpec,
+    x: np.ndarray,
+    copies: np.ndarray,
+) -> np.ndarray:
+    """Return continuous remainder ``y_rem = x - copies * q`` on jump species (``x`` elsewhere).
+
+    In ``remainder_mode == 'frozen'``, returns a contiguous copy of ``x`` unchanged.
+    Fails closed with ``ValueError`` (``ERR_JUMP_STEP_FAILED``) if any entry is non-positive
+    or non-finite.
+    """
+    y = np.ascontiguousarray(x, dtype=np.float64).copy()
+    if y.ndim != 1 or not (np.all(np.isfinite(y)) and np.all(y > 0.0)):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            "total concentrations must be finite and strictly positive"
+        )
+    if spec.remainder_mode != "evolving":
+        return y
+    q = float(spec.molecule_quantum_uM)
+    cp = np.asarray(copies, dtype=np.int64)
+    if cp.shape != (spec.n_jump_species,) or np.any(cp < 0):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid copies array {cp!r}"
+        )
+    for s in range(spec.n_jump_species):
+        sp = int(spec.species_indices[s])
+        rem = float(y[sp]) - float(int(cp[s])) * q
+        if not (math.isfinite(rem) and rem > 0.0):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): non-positive continuous "
+                f"remainder y_rem[{sp}]={rem!r} (x={y[sp]!r}, copies={int(cp[s])}, q={q!r})"
+            )
+        y[sp] = rem
+    return y
+
+
+def separable_free_energy_pJ(
+    spec: DiscreteJumpSpec,
+    x: np.ndarray,
+    copies: np.ndarray,
+    signal_mu: np.ndarray,
+    gibbs_scale: float,
+) -> tuple[float, float]:
+    """Compute exact separable free energy ``(G_disc_pJ, G_cont_pJ)`` in pJ.
+
+    - In ``remainder_mode == 'evolving'``:
+      ``G_disc(z) = chem_scale * q * sum_s (z_s * mu0[sp_s] + z_s * ln(q) + ln(z_s!))``
+      ``G_cont(y) = chem_scale * sum_i y_i * (mu0[i] + ln(y_i) - 1)``
+      where ``y_i = x_i - z_s * q`` on discrete jump species and ``x_i`` elsewhere.
+    - In ``remainder_mode == 'frozen'``:
+      ``G_disc = 0.0`` and ``G_cont(x) = chem_scale * sum_i x_i * (mu0[i] + ln(x_i) - 1)``.
+    """
+    chem_scale = 0.001 * float(gibbs_scale)
+    mu_arr = np.asarray(signal_mu, dtype=np.float64)
+    y = continuous_remainder_concentrations(spec, x, copies)
+    n_int = int(y.shape[0])
+    g_cont = 0.0
+    for i in range(n_int):
+        yi = float(y[i])
+        g_cont += chem_scale * yi * (float(mu_arr[i]) + math.log(yi) - 1.0)
+    if spec.remainder_mode != "evolving":
+        return 0.0, g_cont
+    q = float(spec.molecule_quantum_uM)
+    ln_q = math.log(q)
+    cp = np.asarray(copies, dtype=np.int64)
+    g_disc = 0.0
+    for s in range(spec.n_jump_species):
+        sp = int(spec.species_indices[s])
+        z = int(cp[s])
+        g_disc += chem_scale * q * (z * float(mu_arr[sp]) + z * ln_q + math.lgamma(z + 1))
+    return g_disc, g_cont
 
 
 def eval_jump_channel_propensity(
@@ -2767,24 +2942,46 @@ def eval_jump_channel_propensity(
       - Returns ``0.0`` when ``copies[src] == 0`` or when an internal continuous
         cofactor has ``0 < x_mid[cin] <= q`` (less than one discrete molecule
         available to consume), while still failing closed on non-positive or
-        non-finite concentrations (``x_mid[cin] <= 0`` or ``NaN``).
+        non-finite concentrations (``x_mid[cin] <= 0`` or ``NaN``) or negative copies.
       - Multiplies ``rate_const[e]`` by the thermodynamically neutral modifier
         (``(1 - a_g) * wf[cls, 0]`` for write ``direction == 0``;
         ``(a_g * erase_enzyme_conc) * wf[cls, 1]`` for erase ``direction == 1``),
-        the discrete-site secant reservoir ``secant_reservoir(x_mid[src_sp], -q)``,
+        the discrete-site factor (``secant_reservoir(x_mid[src_sp], -q)`` in
+        ``'frozen'`` mode; exact discrete mass-action ``copies[src] * q`` in
+        ``'evolving'`` mode for exact Stirling detailed balance with ``G_disc(z)``),
         and the cofactor factor (``secant_reservoir(x_mid[cin], -q)`` for internal
         species with ``x_mid[cin] > q``, ``p_mid[cin - n_internal]`` for boundary
         port, ``1.0`` for ``-1``).
     """
     e = int(channel)
     src = int(spec.src_species[e])
-    if int(copies[src]) <= 0:
+    cp = int(copies[src])
+    if cp < 0:
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): negative copies[{src}]={cp}"
+        )
+    if cp == 0:
         return 0.0
 
     n_internal = int(x_mid.shape[0])
     q = float(spec.molecule_quantum_uM)
     src_sp = int(spec.species_indices[src])
-    r_site = secant_reservoir(float(x_mid[src_sp]), -q)
+    x_src_val = float(x_mid[src_sp])
+    if spec.remainder_mode == "evolving":
+        rem_src = x_src_val - float(cp) * q
+        if not (
+            math.isfinite(x_src_val)
+            and x_src_val > 0.0
+            and math.isfinite(rem_src)
+            and rem_src > 0.0
+        ):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid evolving site "
+                f"concentration x_mid[{src_sp}]={x_src_val!r} for copies={cp}, q={q!r}"
+            )
+        r_site = float(cp) * q
+    else:
+        r_site = secant_reservoir(x_src_val, -q)
 
     cin = int(spec.cofactor_in[e])
     if cin < 0:
@@ -2844,53 +3041,111 @@ class DiscreteJumpStepResult:
     extents: np.ndarray | None
     jump_log: tuple[tuple[float, int], ...]
     jump_log_overflow: bool
+    signal_mid_pJ: float = 0.0
+    rem_conc: np.ndarray | None = None
 
 
-def step_hybrid_discrete_jump_cpu(
+def _callable_takes_three_positional(fn: Callable[..., Any]) -> bool:
+    """Return True if ``fn`` accepts 3 positional arguments ``(x, p_mid, copies)``."""
+    import inspect
+
+    sig = inspect.signature(fn)
+    pos_count = 0
+    for param in sig.parameters.values():
+        if param.kind == inspect.Parameter.VAR_POSITIONAL:
+            return True
+        if param.kind in (
+            inspect.Parameter.POSITIONAL_ONLY,
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+        ):
+            pos_count += 1
+    return pos_count >= 3
+
+
+def _instant_cont_heat_work(
+    x_st: np.ndarray,
+    cp_st: np.ndarray,
+    d_st: np.ndarray,
+    p_arr: np.ndarray,
+    mu_arr: np.ndarray,
+    p_ext: np.ndarray,
+    chem_scale: float,
+    sp_to_slot: dict[int, int],
+    q: float,
+    evolving: bool,
+) -> tuple[float, float]:
+    """Compute instantaneous continuous heat and external-port bath work (pJ/s)."""
+    n_int = int(x_st.shape[0])
+    n_p = int(p_arr.shape[0])
+    heat = 0.0
+    work = 0.0
+    for i in range(n_int):
+        di = float(d_st[i])
+        if di != 0.0:
+            slot = sp_to_slot.get(i, -1) if evolving else -1
+            ci = float(x_st[i]) - float(int(cp_st[slot])) * q if slot >= 0 else float(x_st[i])
+            if not (math.isfinite(ci) and ci > 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                    f"non-positive continuous concentration {ci!r} for species {i}"
+                )
+            heat += -di * (float(mu_arr[i]) + math.log(ci)) * chem_scale
+    for k in range(n_p):
+        dk = float(d_st[n_int + k])
+        if dk != 0.0:
+            e_val = -dk * (float(mu_arr[n_int + k]) + math.log(float(p_arr[k]))) * chem_scale
+            heat += e_val
+            if int(p_ext[k]) != 0:
+                work += e_val
+    return heat, work
+
+
+def _step_hybrid_discrete_jump_cpu_impl(
     spec: DiscreteJumpSpec,
     *,
+    integrator: str,
     h_chem: float,
     x: np.ndarray,
     p_mid: np.ndarray,
     copies: np.ndarray,
-    rem_conc: np.ndarray,
+    rem_conc: np.ndarray | None,
     remaining: np.ndarray,
     fired: np.ndarray,
     prng_key: int,
     signal_mu: np.ndarray,
     port_external: np.ndarray,
     gibbs_scale: float,
-    eval_cont_rhs: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    eval_cont_rhs: Callable[..., np.ndarray],
     eval_group_modifiers: Callable[
         [np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray | None, float]
     ],
     extents: np.ndarray | None = None,
+    eval_cont_extents: Callable[..., np.ndarray] | None = None,
     t_start: float = 0.0,
     max_jump_log: int = 0,
 ) -> DiscreteJumpStepResult:
-    """Reference CPU hybrid continuous-ODE + discrete-jump midpoint stepper.
-
-    Implements the exact algorithm from Section 4.4 of the design specification:
-    fixed-point midpoint refinement of next jump horizon ``h <= h_chem - elapsed``,
-    deterministic ascending channel tie-breaking (matching GPU ``warp_argmin``),
-    midpoint continuous ODE advance with exact secant heat, hazard elapse with
-    overshoot guard, exact integer + fixed-remainder jump firing with secant jump
-    heat and extent accumulation, and stateless SplitMix64 Exp(1) threshold renewal.
-
-    Raises ``ValueError`` on refinement non-convergence, negative copy attempt,
-    non-positive concentration, or hazard overshoot (corresponding to device
-    ``ERR_JUMP_STEP_FAILED = 26``).
-    """
     h_total = float(h_chem)
     if not (math.isfinite(h_total) and h_total > 0.0):
         raise ValueError(
             f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): h_chem must be > 0, got {h_chem!r}"
         )
+    if spec.remainder_mode not in _VALID_JUMP_REMAINDER_MODES:
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"unsupported remainder_mode={spec.remainder_mode!r}"
+        )
+    if integrator not in _VALID_CHEMISTRY_INTEGRATORS:
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"unsupported chemistry_integrator={integrator!r}"
+        )
+
+    evolving = spec.remainder_mode == "evolving"
+    use_rk3 = integrator == "rk3_simpson"
 
     x_cur = np.ascontiguousarray(x, dtype=np.float64).copy()
     p_arr = np.ascontiguousarray(p_mid, dtype=np.float64)
     cp_cur = np.ascontiguousarray(copies, dtype=np.int32).copy()
-    rem_c = np.ascontiguousarray(rem_conc, dtype=np.float64)
     haz = np.ascontiguousarray(remaining, dtype=np.float64).copy()
     ord_cur = np.ascontiguousarray(fired, dtype=np.uint32).copy()
     mu_arr = np.ascontiguousarray(signal_mu, dtype=np.float64)
@@ -2909,9 +3164,70 @@ def step_hybrid_discrete_jump_cpu(
     prng_salt = int(spec.prng_seed_salt)
     key64 = int(prng_key) & _MASK64
 
+    sp_to_slot: dict[int, int] = {
+        int(spec.species_indices[s]): s for s in range(spec.n_jump_species)
+    }
+
+    if evolving:
+        continuous_remainder_concentrations(spec, x_cur, cp_cur)
+        rem_c = x_cur[spec.species_indices] - cp_cur.astype(np.float64) * q
+    else:
+        if rem_conc is None:
+            rem_c = x_cur[spec.species_indices] - cp_cur.astype(np.float64) * q
+        else:
+            rem_c = np.ascontiguousarray(rem_conc, dtype=np.float64)
+
+    rhs_takes_copies = _callable_takes_three_positional(eval_cont_rhs)
+    ext_takes_copies = (
+        _callable_takes_three_positional(eval_cont_extents)
+        if eval_cont_extents is not None
+        else False
+    )
+
+    def _eval_rhs(x_st: np.ndarray) -> np.ndarray:
+        raw = eval_cont_rhs(x_st, p_arr, cp_cur) if rhs_takes_copies else eval_cont_rhs(x_st, p_arr)
+        arr = np.asarray(raw, dtype=np.float64)
+        if arr.shape != (n_internal + n_ports,) or not np.all(np.isfinite(arr)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid continuous RHS"
+            )
+        return arr
+
+    def _eval_ext_rates(x_st: np.ndarray) -> np.ndarray | None:
+        if ext_cur is None or eval_cont_extents is None:
+            return None
+        raw = (
+            eval_cont_extents(x_st, p_arr, cp_cur)
+            if ext_takes_copies
+            else eval_cont_extents(x_st, p_arr)
+        )
+        arr = np.asarray(raw, dtype=np.float64)
+        if arr.shape != ext_cur.shape or not np.all(np.isfinite(arr)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid continuous extent rates"
+            )
+        return arr
+
+    def _check_positive_state(x_st: np.ndarray, label: str) -> None:
+        if not (np.all(np.isfinite(x_st)) and np.all(x_st > 0.0)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                f"{label} concentration became non-positive or non-finite"
+            )
+        if evolving:
+            for s in range(spec.n_jump_species):
+                sp = int(spec.species_indices[s])
+                rem_v = float(x_st[sp]) - float(int(cp_cur[s])) * q
+                if not (math.isfinite(rem_v) and rem_v > 0.0):
+                    raise ValueError(
+                        f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                        f"{label} continuous remainder became non-positive for species {sp}"
+                    )
+
     port_corr = np.zeros(n_ports, dtype=np.float64)
     disc_signal = 0.0
     disc_exchange = 0.0
+    signal_mid = 0.0
     jump_heat_tot = 0.0
     min_jump_heat = math.inf
     total_jumps = 0
@@ -2924,12 +3240,16 @@ def step_hybrid_discrete_jump_cpu(
 
     while elapsed < h_total:
         rem_t = h_total - elapsed
-        d0 = np.asarray(eval_cont_rhs(x_cur, p_arr), dtype=np.float64)
-        if d0.shape != (n_internal + n_ports,) or not np.all(np.isfinite(d0)):
-            raise ValueError(
-                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid continuous RHS d0"
+        d_a = _eval_rhs(x_cur)
+        d0_int = d_a[:n_internal]
+        net_a = _eval_ext_rates(x_cur) if use_rk3 else None
+        q_a, w_a = (
+            _instant_cont_heat_work(
+                x_cur, cp_cur, d_a, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
             )
-        d0_int = d0[:n_internal]
+            if use_rk3
+            else (0.0, 0.0)
+        )
 
         # Fixed-point midpoint refinement of sub-step horizon h
         h = rem_t
@@ -2939,11 +3259,7 @@ def step_hybrid_discrete_jump_cpu(
         for it in range(max_iters):
             max_sub_iters = max(max_sub_iters, it + 1)
             x_mid = x_cur + 0.5 * h * d0_int
-            if not (np.all(np.isfinite(x_mid)) and np.all(x_mid > 0.0)):
-                raise ValueError(
-                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
-                    "midpoint concentration became non-positive or non-finite"
-                )
+            _check_positive_state(x_mid, "midpoint")
             grp_act, wf, erase_enz = eval_group_modifiers(x_mid, p_arr)
             h_best = math.inf
             e_best = -1
@@ -2987,13 +3303,9 @@ def step_hybrid_discrete_jump_cpu(
                 f"midpoint horizon refinement failed to converge in {max_iters} iterations"
             )
 
-        # Re-evaluate midpoint rates & continuous derivative at converged h
+        # Re-evaluate converged midpoint state & jump propensities at converged h
         x_mid = x_cur + 0.5 * h * d0_int
-        if not (np.all(np.isfinite(x_mid)) and np.all(x_mid > 0.0)):
-            raise ValueError(
-                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
-                "converged midpoint state non-positive"
-            )
+        _check_positive_state(x_mid, "converged midpoint")
         grp_act, wf, erase_enz = eval_group_modifiers(x_mid, p_arr)
         for e in range(n_ch):
             rates[e] = eval_jump_channel_propensity(
@@ -3007,20 +3319,50 @@ def step_hybrid_discrete_jump_cpu(
                 erase_enzyme_conc=erase_enz,
             )
 
-        d_mid = np.asarray(eval_cont_rhs(x_mid, p_arr), dtype=np.float64)
-        if d_mid.shape != (n_internal + n_ports,) or not np.all(np.isfinite(d_mid)):
-            raise ValueError(
-                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid midpoint RHS d_mid"
-            )
-
         # Advance continuous ODE over h with exact secant heat (internal species + ports)
         if h > 0.0:
+            d_b = _eval_rhs(x_mid)
+            net_b = _eval_ext_rates(x_mid)
+            q_b, w_b = _instant_cont_heat_work(
+                x_mid, cp_cur, d_b, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
+            )
+            if use_rk3:
+                x_c = x_cur + h * (2.0 * d_b[:n_internal] - d0_int)
+                _check_positive_state(x_c, "rk3 stage-C")
+                d_c = _eval_rhs(x_c)
+                net_c = _eval_ext_rates(x_c)
+                q_c, w_c = _instant_cont_heat_work(
+                    x_c, cp_cur, d_c, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
+                )
+                d_bar = (d_a + 4.0 * d_b + d_c) * (1.0 / 6.0)
+                q_bar = (q_a + 4.0 * q_b + q_c) * (1.0 / 6.0)
+                w_bar = (w_a + 4.0 * w_b + w_c) * (1.0 / 6.0)
+                if (
+                    ext_cur is not None
+                    and net_a is not None
+                    and net_b is not None
+                    and net_c is not None
+                ):
+                    ext_cur += h * ((net_a + 4.0 * net_b + net_c) * (1.0 / 6.0))
+            else:
+                d_bar = d_b
+                q_bar = q_b
+                w_bar = w_b
+                if ext_cur is not None and net_b is not None:
+                    ext_cur += h * net_b
+
             for i in range(n_internal):
-                di = float(d_mid[i])
+                di = float(d_bar[i])
                 if di != 0.0:
                     dx_i = h * di
+                    slot = sp_to_slot.get(i, -1) if evolving else -1
+                    r0 = (
+                        float(x_cur[i]) - float(int(cp_cur[slot])) * q
+                        if slot >= 0
+                        else float(x_cur[i])
+                    )
                     disc_signal += -chem_scale * dx_i * (
-                        float(mu_arr[i]) + mean_log_scalar(float(x_cur[i]), dx_i)
+                        float(mu_arr[i]) + mean_log_scalar(r0, dx_i)
                     )
                     x_cur[i] += dx_i
                     if not (math.isfinite(float(x_cur[i])) and float(x_cur[i]) > 0.0):
@@ -3028,14 +3370,22 @@ def step_hybrid_discrete_jump_cpu(
                             f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
                             f"continuous advance drove species {i} non-positive"
                         )
+                    if slot >= 0:
+                        rem_after = float(x_cur[i]) - float(int(cp_cur[slot])) * q
+                        if not (math.isfinite(rem_after) and rem_after > 0.0):
+                            raise ValueError(
+                                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                                f"continuous advance drove remainder of species {i} non-positive"
+                            )
             for k in range(n_ports):
-                dk = float(d_mid[n_internal + k])
+                dk = float(d_bar[n_internal + k])
                 if dk != 0.0:
                     port_corr[k] += 0.001 * h * dk
-                    if int(p_ext[k]) != 0:
-                        disc_exchange += -chem_scale * (h * dk) * (
-                            float(mu_arr[n_internal + k]) + math.log(float(p_arr[k]))
-                        )
+            signal_mid += h * q_bar
+            disc_exchange += h * w_bar
+        elif not use_rk3:
+            # Preserve exact D560 contract when h == 0: validate midpoint RHS call cleanly
+            _ = _eval_rhs(x_mid)
 
         # Elapse hazards across all channels with overshoot guard
         for e in range(n_ch):
@@ -3059,27 +3409,32 @@ def step_hybrid_discrete_jump_cpu(
                 )
             src = int(spec.src_species[e_win])
             dst = int(spec.dst_species[e_win])
-            if int(cp_cur[src]) <= 0:
+            old_src_cp = int(cp_cur[src])
+            old_dst_cp = int(cp_cur[dst])
+            if old_src_cp <= 0:
                 raise ValueError(
                     f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
-                    f"attempt to fire channel {e_win} with copies[{src}]={int(cp_cur[src])}"
+                    f"attempt to fire channel {e_win} with copies[{src}]={old_src_cp}"
                 )
             src_sp = int(spec.species_indices[src])
             dst_sp = int(spec.species_indices[dst])
             cin = int(spec.cofactor_in[e_win])
             cout = int(spec.cofactor_out[e_win])
 
-            # Book exact secant jump heat before updating concentrations
+            # Book exact jump heat before updating concentrations
             j_heat_int = 0.0
             j_heat_ports = 0.0
             j_exch = 0.0
 
-            j_heat_int += -chem_scale * (-q) * (
-                float(mu_arr[src_sp]) + mean_log_scalar(float(x_cur[src_sp]), -q)
-            )
-            j_heat_int += -chem_scale * (+q) * (
-                float(mu_arr[dst_sp]) + mean_log_scalar(float(x_cur[dst_sp]), +q)
-            )
+            if evolving:
+                ml_src = math.log(q * float(old_src_cp))
+                ml_dst = math.log(q * float(old_dst_cp + 1))
+            else:
+                ml_src = mean_log_scalar(float(x_cur[src_sp]), -q)
+                ml_dst = mean_log_scalar(float(x_cur[dst_sp]), +q)
+
+            j_heat_int += -chem_scale * (-q) * (float(mu_arr[src_sp]) + ml_src)
+            j_heat_int += -chem_scale * (+q) * (float(mu_arr[dst_sp]) + ml_dst)
 
             if cin >= 0:
                 if cin < n_internal:
@@ -3119,15 +3474,36 @@ def step_hybrid_discrete_jump_cpu(
             disc_signal += j_heat_int
             disc_exchange += j_exch
             j_heat_total = j_heat_int + j_heat_ports
+            signal_mid += j_heat_total
             jump_heat_tot += j_heat_total
             if j_heat_total < min_jump_heat:
                 min_jump_heat = j_heat_total
 
-            # Exact integer copy + fixed-remainder update (eliminates long-horizon drift)
-            cp_cur[src] -= 1
-            cp_cur[dst] += 1
-            x_cur[src_sp] = float(cp_cur[src]) * q + float(rem_c[src])
-            x_cur[dst_sp] = float(cp_cur[dst]) * q + float(rem_c[dst])
+            cp_cur[src] = np.int32(old_src_cp - 1)
+            cp_cur[dst] = np.int32(old_dst_cp + 1)
+            if evolving:
+                x_cur[src_sp] -= q
+                x_cur[dst_sp] += q
+                rem_src_post = float(x_cur[src_sp]) - float(old_src_cp - 1) * q
+                rem_dst_post = float(x_cur[dst_sp]) - float(old_dst_cp + 1) * q
+                if not (
+                    math.isfinite(float(x_cur[src_sp]))
+                    and float(x_cur[src_sp]) > 0.0
+                    and math.isfinite(rem_src_post)
+                    and rem_src_post > 0.0
+                    and math.isfinite(float(x_cur[dst_sp]))
+                    and float(x_cur[dst_sp]) > 0.0
+                    and math.isfinite(rem_dst_post)
+                    and rem_dst_post > 0.0
+                ):
+                    raise ValueError(
+                        f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                        "evolving jump left non-positive concentration or remainder"
+                    )
+            else:
+                # Exact integer copy + fixed-remainder update (eliminates long-horizon drift)
+                x_cur[src_sp] = float(cp_cur[src]) * q + float(rem_c[src])
+                x_cur[dst_sp] = float(cp_cur[dst]) * q + float(rem_c[dst])
             if 0 <= cin < n_internal:
                 x_cur[cin] -= q
             if 0 <= cout < n_internal:
@@ -3150,6 +3526,14 @@ def step_hybrid_discrete_jump_cpu(
                 else:
                     jump_log_overflow = True
 
+    final_rem = (
+        np.ascontiguousarray(
+            x_cur[spec.species_indices] - cp_cur.astype(np.float64) * q, dtype=np.float64
+        )
+        if evolving
+        else rem_c.copy()
+    )
+
     return DiscreteJumpStepResult(
         x=x_cur,
         copies=cp_cur,
@@ -3165,6 +3549,119 @@ def step_hybrid_discrete_jump_cpu(
         extents=ext_cur,
         jump_log=tuple(jump_log_list),
         jump_log_overflow=jump_log_overflow,
+        signal_mid_pJ=signal_mid,
+        rem_conc=final_rem,
+    )
+
+
+def step_hybrid_discrete_jump_cpu(
+    spec: DiscreteJumpSpec,
+    *,
+    h_chem: float,
+    x: np.ndarray,
+    p_mid: np.ndarray,
+    copies: np.ndarray,
+    rem_conc: np.ndarray | None = None,
+    remaining: np.ndarray,
+    fired: np.ndarray,
+    prng_key: int,
+    signal_mu: np.ndarray,
+    port_external: np.ndarray,
+    gibbs_scale: float,
+    eval_cont_rhs: Callable[..., np.ndarray],
+    eval_group_modifiers: Callable[
+        [np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray | None, float]
+    ],
+    extents: np.ndarray | None = None,
+    eval_cont_extents: Callable[..., np.ndarray] | None = None,
+    t_start: float = 0.0,
+    max_jump_log: int = 0,
+) -> DiscreteJumpStepResult:
+    """Reference CPU hybrid continuous-ODE + discrete-jump stepper (midpoint or RK3/Simpson).
+
+    Dispatches on ``spec.remainder_mode`` (``'frozen'`` vs ``'evolving'``) and
+    ``spec.chemistry_integrator`` (``'midpoint'`` vs ``'rk3_simpson'``):
+      - Fixed-point midpoint refinement of next jump horizon ``h <= h_chem - elapsed``
+        with deterministic ascending channel tie-breaking (matching GPU ``warp_argmin``).
+      - Continuous ODE advance over ``h`` using either 2nd-order explicit midpoint or
+        3rd-order Kutta RK3 with Simpson ``(1/6, 4/6, 1/6)`` extent/work/heat quadrature
+        and exact secant free-energy closure.
+      - In ``'evolving'`` mode, continuous secant heat uses ``y_rem = x - copies * q``
+        while discrete jump firing uses exact Stirling ``ln(q * (z + I[sgn > 0]))`` so
+        ``G_disc(z) + G_cont(y_rem)`` telescopes independently to ``< 1e-14 pJ``.
+      - Hazard elapse with overshoot guard and stateless SplitMix64 ``Exp(1)`` renewal.
+
+    Raises ``ValueError`` on refinement non-convergence, negative copy attempt,
+    non-positive concentration/remainder, or hazard overshoot (device
+    ``ERR_JUMP_STEP_FAILED = 26``).
+    """
+    return _step_hybrid_discrete_jump_cpu_impl(
+        spec,
+        integrator=spec.chemistry_integrator,
+        h_chem=h_chem,
+        x=x,
+        p_mid=p_mid,
+        copies=copies,
+        rem_conc=rem_conc,
+        remaining=remaining,
+        fired=fired,
+        prng_key=prng_key,
+        signal_mu=signal_mu,
+        port_external=port_external,
+        gibbs_scale=gibbs_scale,
+        eval_cont_rhs=eval_cont_rhs,
+        eval_group_modifiers=eval_group_modifiers,
+        extents=extents,
+        eval_cont_extents=eval_cont_extents,
+        t_start=t_start,
+        max_jump_log=max_jump_log,
+    )
+
+
+def step_hybrid_discrete_jump_rk3_cpu(
+    spec: DiscreteJumpSpec,
+    *,
+    h_chem: float,
+    x: np.ndarray,
+    p_mid: np.ndarray,
+    copies: np.ndarray,
+    rem_conc: np.ndarray | None = None,
+    remaining: np.ndarray,
+    fired: np.ndarray,
+    prng_key: int,
+    signal_mu: np.ndarray,
+    port_external: np.ndarray,
+    gibbs_scale: float,
+    eval_cont_rhs: Callable[..., np.ndarray],
+    eval_group_modifiers: Callable[
+        [np.ndarray, np.ndarray], tuple[np.ndarray, np.ndarray | None, float]
+    ],
+    extents: np.ndarray | None = None,
+    eval_cont_extents: Callable[..., np.ndarray] | None = None,
+    t_start: float = 0.0,
+    max_jump_log: int = 0,
+) -> DiscreteJumpStepResult:
+    """Reference CPU hybrid stepper explicitly using 3rd-order Kutta RK3 + Simpson quadrature."""
+    return _step_hybrid_discrete_jump_cpu_impl(
+        spec,
+        integrator="rk3_simpson",
+        h_chem=h_chem,
+        x=x,
+        p_mid=p_mid,
+        copies=copies,
+        rem_conc=rem_conc,
+        remaining=remaining,
+        fired=fired,
+        prng_key=prng_key,
+        signal_mu=signal_mu,
+        port_external=port_external,
+        gibbs_scale=gibbs_scale,
+        eval_cont_rhs=eval_cont_rhs,
+        eval_group_modifiers=eval_group_modifiers,
+        extents=extents,
+        eval_cont_extents=eval_cont_extents,
+        t_start=t_start,
+        max_jump_log=max_jump_log,
     )
 
 

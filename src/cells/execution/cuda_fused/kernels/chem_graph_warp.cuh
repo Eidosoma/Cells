@@ -6,10 +6,94 @@
 
 #include "lut_hook.cuh"
 
+#ifndef CELLS_CUDA_FUSED_JUMP_STAGE3_COMPAT
+#define CELLS_CUDA_FUSED_JUMP_STAGE3_COMPAT
+
+namespace cells_cuda_fused_jump_defaults {
+enum : int {
+    JUMP_REMAINDER_MODE = 0,
+    JUMP_CHEMISTRY_INTEGRATOR = 0
+};
+[[maybe_unused]] inline constexpr int16_t c_sp_to_jump_slot[1] = {-1};
+} // namespace cells_cuda_fused_jump_defaults
+
+namespace cells_cuda_fused {
+
+namespace jump_cfg {
+using namespace ::cells_cuda_fused_jump_defaults;
+constexpr int REMAINDER_MODE = JUMP_REMAINDER_MODE;
+constexpr int CHEMISTRY_INTEGRATOR = JUMP_CHEMISTRY_INTEGRATOR;
+__device__ __forceinline__ int sp_to_jump_slot(int i) {
+    return static_cast<int>(c_sp_to_jump_slot[i]);
+}
+} // namespace jump_cfg
+
+namespace jump_compat_detail {
+
+template <typename T>
+__device__ __forceinline__ bool is_null_view(T* p) {
+    return p == nullptr;
+}
+
+template <typename T>
+__device__ __forceinline__ bool is_null_view(const T* p) {
+    return p == nullptr;
+}
+
+template <typename View>
+__device__ __forceinline__ bool is_null_view(const View &v) {
+    return v.ptr == nullptr;
+}
+
+} // namespace jump_compat_detail
+
+// Returns continuous concentration for species `i`:
+//   - When HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1 ("evolving"):
+//     y_rem = x[i] - copies[s] * QUANTUM_UM for jump species, x[i] otherwise.
+//   - Otherwise ("frozen" or disabled): x[i] directly (0-ULP D560 invariance).
+template <typename XArr, typename CopiesArr>
+__device__ __forceinline__ double continuous_conc(
+    XArr x,
+    CopiesArr copies,
+    int i
+) {
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        const int s = jump_cfg::sp_to_jump_slot(i);
+        if (s >= 0) {
+            if (jump_compat_detail::is_null_view(copies)) {
+                return __builtin_nan("");
+            }
+            return x[i] - static_cast<double>(copies[s]) * QUANTUM_UM;
+        }
+    } else {
+        (void)copies;
+    }
+    return x[i];
+}
+
+template <typename XArr>
+__device__ __forceinline__ double continuous_conc(
+    XArr x,
+    decltype(nullptr),
+    int i
+) {
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        const int s = jump_cfg::sp_to_jump_slot(i);
+        if (s >= 0) {
+            return __builtin_nan("");
+        }
+    }
+    return x[i];
+}
+
+} // namespace cells_cuda_fused
+#endif
+
 namespace cells_cuda_fused {
 
 constexpr bool WARP_CONT_SITE_PAIRS_ACTIVE =
-    (N_PAIRS > 0 && SITE_FIRST >= 0 && !(HAS_DISCRETE_JUMPS && JUMP_REPLACES_SITE_PAIRS));
+    (N_PAIRS > 0 && SITE_FIRST >= 0 &&
+     (!HAS_DISCRETE_JUMPS || !JUMP_REPLACES_SITE_PAIRS || jump_cfg::REMAINDER_MODE == 1));
 
 struct WarpChemSmem {
     double y[NV];
@@ -47,11 +131,15 @@ __device__ __noinline__ bool eval_derivative_warp(
     const double* __restrict__ log_ref = nullptr,
     const double* __restrict__ log_p = nullptr,
     const double* __restrict__ d_coupled_lut = nullptr,
-    int* __restrict__ err_code_out = nullptr
+    int* __restrict__ err_code_out = nullptr,
+    const int32_t* __restrict__ jump_copies = nullptr
 ) {
     (void)x_ref; (void)log_ref;
     if constexpr (HAS_COUPLED_LUT == 0 && ION_READOUT_MODE == 0) {
-        (void)d_coupled_lut; (void)err_code_out;
+        (void)d_coupled_lut;
+        if constexpr (!(HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1)) {
+            (void)err_code_out;
+        }
     }
     // 1. Load y[0..NV-1], validate positivity/finiteness, zero d[0..NV-1] across 32 lanes
     int local_ok = 1;
@@ -404,6 +492,36 @@ __device__ __noinline__ bool eval_derivative_warp(
     if (!sm.ok) return false;
     }
 
+    // 3.5. In evolving-remainder mode, subtract integer copies in-place so all continuous
+    //      non-site reactions, continuous site write/erase pairs, and instantaneous heat
+    //      operate strictly on continuous remainders y_rem = x - copies * QUANTUM_UM while
+    //      signaling teams and workload factors (steps 2-3 above) read total x.
+    if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+        int rem_ok = (jump_copies != nullptr) ? 1 : 0;
+        if (rem_ok) {
+            for (int s = lane; s < N_JUMP_SPECIES; s += 32) {
+                const int sp = static_cast<int>(c_jump_sp_idx[s]);
+                const double y_rem = sm.y[sp] - static_cast<double>(jump_copies[s]) * QUANTUM_UM;
+                if (!(y_rem > 0.0 && isfinite(y_rem))) {
+                    rem_ok = 0;
+                } else {
+                    sm.y[sp] = y_rem;
+                }
+            }
+        }
+        __syncwarp();
+        if (!__all_sync(0xffffffffu, rem_ok)) {
+            if (lane == 0) {
+                sm.ok = -ERR_JUMP_STEP_FAILED;
+                if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
+            }
+            __syncwarp();
+            return false;
+        }
+    } else {
+        (void)jump_copies;
+    }
+
     // 4. All 32 lanes evaluate all non-site reactions in parallel
     const double bind_s = sm.binding;
     const double renew_s = sm.renewal;
@@ -419,7 +537,9 @@ __device__ __noinline__ bool eval_derivative_warp(
     if constexpr (WARP_CONT_SITE_PAIRS_ACTIVE) {
         const double y_don = sm.y[IDX_DONOR], y_byp = sm.y[IDX_BYPRODUCT];
         const double y_ecs = sm.y[IDX_ERASE_COSUB], y_epr = sm.y[IDX_ERASE_PROD];
-        const double y_enz = (IDX_ERASE_ENZYME >= 0) ? sm.y[IDX_ERASE_ENZYME] : 1.0;
+        const double y_enz = (IDX_ERASE_ENZYME >= 0)
+            ? ((HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) ? x_in[IDX_ERASE_ENZYME] : sm.y[IDX_ERASE_ENZYME])
+            : 1.0;
         double mw_don[N_CLASSES], mw_byp[N_CLASSES], me_ecs[N_CLASSES], me_epr[N_CLASSES];
         #pragma unroll
         for (int c = 0; c < N_CLASSES; ++c) {
