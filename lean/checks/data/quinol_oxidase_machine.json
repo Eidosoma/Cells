@@ -1,0 +1,40 @@
+{
+  "observable": "External proton equivalents per oxygen consumed by the E. coli cytochrome d pathway",
+  "normalization": "One molecule of O2 corresponds to two oxygen atoms and four electrons. The oxygen pulse supplies the denominator. Quantities per O2 below are conversions of the reported ratios.",
+  "scope": "Forward proton release. None of the measurements locates zero net turnover under a voltage, pH or quinone clamp.",
+  "datasets": [
+    {
+      "id": "miller1985_ec_d_pulse@1",
+      "doi": "10.1016/S0021-9258(17)38675-1",
+      "locator": "Abstract, PMID 2414286",
+      "system": "Reconstituted cytochrome d, ubiquinol-1",
+      "raw_H_per_O_atom_range": [0.6, 1.2],
+      "orientation_corrected_H_per_O_atom": 1.7,
+      "corrected_spread": 0.2,
+      "statistic": "Unspecified in the abstract",
+      "corrected_H_per_O2": 3.4
+    },
+    {
+      "id": "verkhovskaya1992_ec_d_pulse@1",
+      "doi": "10.1016/S0021-9258(18)42076-5",
+      "locator": "Fig. 7A squares and accompanying text, Fig. 7B squares after model correction",
+      "system": "GO 104 spheroplasts, upstream proton-translocating NADH dehydrogenase inhibited",
+      "acid_to_neutral_H_per_e_approx": 1.0,
+      "H_per_O2_approx": 4.0,
+      "limit": "The alkaline extrapolation decreases. The backflux correction in 7B is a fit to the same series."
+    },
+    {
+      "id": "borisov2011_ec_bd1_pulse@1",
+      "doi": "10.1073/pnas.1108217108",
+      "locator": "Fig. 3A and accompanying text",
+      "system": "MB30 spheroplasts with bd-I as sole terminal oxidase",
+      "H_per_e": 1.0,
+      "spread": 0.07,
+      "statistic": "Unspecified in the paragraph reporting the ratio",
+      "measurements": 12,
+      "preparations": 2,
+      "H_per_O2": 4.0,
+      "independence": "Shared authors with each earlier paper. The bd-II panel is excluded."
+    }
+  ]
+}

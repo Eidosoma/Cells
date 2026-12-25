@@ -24,6 +24,8 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
+[Quinol oxidase](claims/quinol-oxidase-stall.md) passed all 90 CPU cases on D563. Doubling the quinone-to-quinol ratio at stall drove the reaction in reverse. Quadrupling oxygen at the same time restored stall. The [oxygen pulse studies](PROGRESS.md#d563-bd-pulses) support outward proton release. A direct measurement of the reversal remains open. [Proof and replay](PROGRESS.md#d563-quinol) · [Commands](#replaying-the-d563-checks)
+
 [Pressure changes on D556](PROGRESS.md#d556-pressure) returned a closed membrane to zero applied pressure twice. Its volume changed during each pulse, leaving +0.0008144 pJ of cumulative work. A restart reproduced the row at the first return to zero and the three later rows exactly. [Pressure proof](claims/coupled-membrane-pressure.md) · [CPU replay](#replaying-the-d556-checks)
 
 When a [closed membrane expands uniformly](claims/coupled-membrane-dilation.md) at fixed amounts, the enclosed volume scales with the cube of the length and the surface area with its square. Lean proves how those factors enter the chemical energy and force. All 32 CPU cases matched the prediction for energy and force on D552 and D556. In [reversible reactions](claims/saturable-reaction-balance.md), the same positive multiplier on both directions preserves the equilibrium. Closing the gate stops both directions even under a chemical drive. [Proofs and CPU checks on D552](PROGRESS.md#d552-replay) · [Replay commands](#replaying-the-d552-checks)
@@ -319,6 +321,18 @@ export PYTHONPATH="../src:.." PYTHONDONTWRITEBYTECODE=1
 export JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 JAX_ENABLE_COMPILATION_CACHE=0
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
+```
+
+### Replaying the D563 checks
+
+Use the [quinol oxidase comparison](PROGRESS.md#d563-quinol) to check all three stall calculations and the four machine presets. The [growth and division controls](PROGRESS.md#d563-replay) check volume limits and both daughter allocations.
+
+```bash
+"$cells_python" -B checks/quinol_oxidase_machine.py
+"$cells_python" -B checks/cell_growth_accounting.py --voxel-cap
+"$cells_python" -B checks/moving_slot_division.py paired
+"$cells_python" -B checks/moving_slot_division.py rotors
+"$cells_python" -B checks/moving_slot_division.py precision
 ```
 
 ### Replaying the D556 checks

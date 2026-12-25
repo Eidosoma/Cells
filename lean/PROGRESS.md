@@ -1,4 +1,46 @@
 # Cells proof comparisons
+<a id="d563-quinol"></a>
+
+## 25 December 2026 · Quinol oxidase at zero net turnover
+
+On [D563](https://github.com/Eidosoma/Cells/commit/9be158d9a20d77ca1844c8819982e96870e8973b), the D561 machine passed **52 load settings and 90 vesicle cases**. Each vesicle was evaluated on NumPy and compiled CPU JAX in float64. The [eight proofs](CellsProofs/Chemistry/QuinolOxidaseMachine.lean) use the existing [four-electron law](CellsProofs/Chemistry/RespiratoryQuinone.lean) and only Lean’s standard axioms.
+
+Let h be outward proton equivalents per O₂, r the free Q/QH₂ ratio and β = F/(RT). Voltage and ΔpH are N minus P. At positive capacity, zero turnover means
+
+**b + 2 ln r + h (ln(10) ΔpH − β V) = 0**, where b = 2(μ°Q − μ°QH₂) − μ°O₂ + ln(c°/[O₂]) in RT units.
+
+This equation fixes one positive r for every h, including zero. For h = 0 it either holds at every voltage and pH or fails at every voltage and pH. For positive h it can instead be solved for V or ΔpH. Changing c° requires the matching shift of every standard potential.
+
+The [driver](https://github.com/Eidosoma/Cells/blob/edc4adcb83d1cfabbd72f64ebe2c5a92030542da/lean/checks/quinol_oxidase_machine.py) summed the five signed chemical rows at 60 decimal digits, with the engine’s declared standard potentials as inputs and RT/F from the elementary SI constants. It checked 13 proton counts at two voltage and pH settings and two references (1 and 1,000 mM). All 52 ratio results, 48 voltage results, 48 ΔpH results and eight expected refusals passed. Bounds were 2 × 10⁻¹³ relative for the ratio, 10⁻¹³ V and 10⁻¹² pH units.
+
+At 310 K with 1.4 mM QH₂, 0.6 mM Q, 0.2 mM O₂ and free pH 7.4 / 7.0, the E. coli bo₃ and bd-I settings stalled at −355.447 and −735.498 mV respectively. The other two presets used **synthetic** standard potentials to keep both gross rates resolvable and avoid assigning ubiquinol thermodynamics to a menaquinol preparation. All four presets specify stoichiometry only.
+
+| Change from the reference stall | Cases | Observed direction |
+| --- | ---: | --- |
+| None | 18 | Zero within tolerance |
+| Halve Q | 18 | Forward |
+| Double Q | 18 | Reverse |
+| Double Q and quadruple O₂ | 18 | Zero within tolerance |
+| Raise outside pH by one and lower V by 61.51064 mV | 18 | Zero within tolerance |
+
+All cases used the machine builder, its initialized potential and the stage read of free protons. Each preparation used two reference concentrations with and without rapid binding. Alternative oxidase also used the separate rapid proton buffer. Each active pH control used the ΔpH helper to set the new outside pH. The neutral control explicitly set outside pH to 8. Checks covered the gross rate ratio, net rate, material and charge rows and nonnegative heat at a clamped state. The largest absolute error in ΔG/RT was below 7.81 × 10⁻¹². At stall, |J|/J⁺ stayed below 7.81 × 10⁻¹² against a 10⁻⁹ limit. The driver took 73.12 s including compilation. These comparisons do not test full trajectories or GPU execution.
+
+<a id="d563-bd-pulses"></a>
+
+### What the oxygen pulses establish
+
+[Three primary records](checks/data/quinol_oxidase_machine.json) support outward proton release in the E. coli cytochrome d pathway. [Miller and Gennis](https://pubmed.ncbi.nlm.nih.gov/2414286/) report 0.6–1.2 H⁺ per oxygen atom in vesicles and 1.7 ± 0.2 after correcting for orientation, equivalent to 3.4 ± 0.4 per O₂. [Verkhovskaya et al.](https://doi.org/10.1016/S0021-9258(18)42076-5) report about one H⁺ per electron at acidic to neutral pH in Fig. 7A with the upstream proton-translocating enzyme inhibited. The two teams measured different samples. Gennis supplied the strains for the later study. The older cytochrome d designation limits isoform specificity.
+
+[Borisov et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC3198357/) isolated the bd-I contribution in Fig. 3A and obtained 1.00 ± 0.07 H⁺ per electron, equivalent to 4.00 ± 0.28 per O₂. There were 12 measurements across two preparations. This study shares authors with both earlier reports. The four-equivalent setting represents charge separation by chemistry on opposite sides. None of these experiments measured the voltage, ΔpH or Q/QH₂ ratio at a turnover reversal.
+
+<a id="d563-replay"></a>
+
+### D563 checks after the D557, D558 and D561 changes
+
+The four [D556 comparisons](#d556-pressure) produced byte-identical JSON on D563 using the [same drivers](https://github.com/Eidosoma/Cells/tree/1c5f9562c5c5d853262281851e0407fe9914bb21/lean/checks). This includes the pressure restart, all 32 membrane expansions, 576 modifier cases and the saturation, spectrum and heat controls. The two focused engine tests for compensating weights and refusing invalid membrane states passed. The latter emitted two overflow warnings under deliberate extreme inputs, in the bulk energy and material magnitude calculations.
+
+The [growth cap](checks/cell_growth_accounting.py) matched 60 decisions and 60 fractions. The [division driver](checks/moving_slot_division.py) passed 16 paired events, 48 rotor decisions and 32 precision cases. Five arithmetic modes each matched the exact floor on all 6,607 inputs. An ordinary rounded multiply followed by flooring missed 1,193. The longer window and live-session checks retain their [D534 results](#d534-division). All D563 runs used a clean CPU snapshot with float64 enabled and the compilation cache disabled.
+
 <a id="d556-pressure"></a>
 
 ## 24 December 2026 · Pressure changes at an observation or checkpoint
