@@ -429,6 +429,21 @@ of six of eight compiled events that failed on D540, mended in the engine since 
 inventory's own revision is `2f2c701ac`, the commit that records D540, so its pages still say that it was
 read at another engine than the one shown. Its rename map is the same as the 22 December one's.
 
+The 25 December refresh uses clean main revision `3073b34e3543cb1ab23f0626b8557ebdef98e96e`, after D553 to
+D561. Its export lists the same 75 laws, six kinds, 40 operators and 16 active models, and no declaration
+changed what it declares: three pieces' declaration lines moved, three cite a newer decision for their level
+(`cells.cycle.ion_rotary_serial@1` and `cells.operator.continuum_field_exchange@1` D550,
+`cells.operator.moving_slot_division@1` D548), and `cells.operator.local_species_reactions@1` states a level
+where it stated none (`landed`, D555). The standing file states 24 pieces where it stated 23, that one being
+new, and the same 4 models, now 2 qualified and 2 landed: `cells.model.coupled_membrane_transport@1` is
+`landed` where it was `development` (D559). 19 of the 28 stated pieces and models have several records,
+where 16 of 27 had. The machines manifest lists three machines where it listed two:
+`cells.machine.quinol_oxidase@1` is new (D561), landed as the others are, and the flagellar motor's standing
+gives two records (D547, D550). Six engine files under `src/` are new and 20 changed; every new one stands
+in a part there was. The Lean project's claims are the same file, made again from the same commit
+(`1ead1ea9a202a62d7d684b3dc897ddafd1e4d6b8`), the newest that changed `lean/`; its rename map is the same
+too.
+
 `viewer-ids.json` carries the engine's exact ID moves for incoming links, the positions of
 pieces in the v58 map and v58's historical model bookmarks. To refresh the ID map, pass
 `--rename-map /path/to/engine/scripts/moves/id-rename-map.json` to `tools/extract_laws.py`.
