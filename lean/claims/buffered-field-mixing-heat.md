@@ -29,7 +29,17 @@ Uses [Simultaneous returns can release heat at unchanged voxel stock](overlappin
 
 ## Numerical comparison
 
-**Checked.** All 22 NumPy and compiled CPU JAX observations passed eight cases against a 90-digit equilibrium and energy reference. The largest per-port heat error was below 3.56 × 10⁻¹⁵ pJ. Returning an unchanged stage or using a single voxel gave zero heat exactly. In a heterogeneous field a deliberately ligand-proportional debit gave −0.629984 pJ, while the Cells fractional-volume return gave +1.398837 pJ. Extreme depletion is recorded with the shared-voxel endpoint claim.
+**Checked.** The D552 replay passed all eight heat cases. Four controls at the smallest positive target refused and rolled back. The four larger controls returned the expected amount.
+
+All 22 NumPy and compiled CPU JAX observations passed eight cases against a 90-digit equilibrium and energy reference. The largest per-port heat error was below 3.56 × 10⁻¹⁵ pJ. Returning an unchanged stage or using a single voxel gave zero heat exactly. In a heterogeneous field a deliberately ligand-proportional debit gave −0.629984 pJ, while the Cells fractional-volume return gave +1.398837 pJ. Extreme depletion is recorded with the shared-voxel endpoint claim.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Buffer equilibrium](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/src/cells/numerics/continuum_grid.py#L3069) · [Speciation divergence](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/src/cells/numerics/continuum_grid.py#L3138) · [Buffered return](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/src/cells/numerics/continuum_grid.py#L3822) · [Buffered operator](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/src/cells/operators/continuum_field_exchange.py#L4927) · [Buffered fixture](https://github.com/Eidosoma/Cells/blob/a50fe008606de940dd27d6e7720cee2426a789fb/tests/unit/test_species_exchange.py#L2726) · [Equilibrated mixing proof](https://github.com/Eidosoma/Cells/blob/3c31973640dae56484174f1e5ad42d8a2721885a/lean/CellsProofs/Tissue/BufferedFieldMixing.lean) · [Declared synthetic cases and measurements](https://github.com/Eidosoma/Cells/blob/3c31973640dae56484174f1e5ad42d8a2721885a/lean/checks/data/buffered_field_mixing.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/3c31973640dae56484174f1e5ad42d8a2721885a/lean/checks/buffered_field_mixing.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/3c31973640dae56484174f1e5ad42d8a2721885a/lean/PROGRESS.md#d552-replay)
+
+[Tested engine a50fe008606d](https://github.com/Eidosoma/Cells/commit/a50fe008606de940dd27d6e7720cee2426a789fb) · [Evidence checkpoint 3c31973640da](https://github.com/Eidosoma/Cells/commit/3c31973640dae56484174f1e5ad42d8a2721885a)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 
