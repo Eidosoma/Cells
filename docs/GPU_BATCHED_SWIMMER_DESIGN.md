@@ -34,8 +34,20 @@ matching D181, D335, and D482) and the accompanying neutral batched GPU swimmer 
    - `rotor_proton` moving buffered proton rows under both version-1 proton buffering
      (`cells.kind.rapid_proton_buffer@1`) and general rapid binding closures
      (`cells.binding.rapid_binding@1`).
-   Growth (`cell_growth`) and moving-slot division (`moving_slot_division`) beside rotors remain
-   CPU-only and are tracked separately for a future wave.
+5. **Cell growth and moving-slot division**
+   (`src/cells/operators/cell_growth.py`, `src/cells/operators/moving_slot_division.py`):
+   admits `execution.backend == "gpu"` when `XLA_FLAGS` unambiguously sets
+   `--xla_gpu_deterministic_ops=true` (both beside rotors and continuum fields and on rotor-free
+   worlds, enforcing fail-closed `refuse_attached` across `check_definition`, `bind`, and
+   `bind_check_steps`) while retaining all existing refusals (`rk4` beside rotors and on division,
+   `energy_check` / X2, `projective`, `fine_windows`, floating capacitor components, sparse field
+   solver, bad operator ordering, buffered mismatch carriers, dormant-slot junctions,
+   non-electroneutral anchors, off-exchange-boundary events, template homology, and spherocylinder
+   rod volume floors). In `moving_slot_division.apply_division_event`, all eight multiplicative
+   zero-sum daughter splits (cell volume, membrane area, capacitance, channel units, immobile fixed
+   charge, intracellular species, transporter cycle capacity, and continuous rotor count) use the
+   FMA-immune binary64 `_exact_split(total, frac, xp=xp)` helper (`gpu_eft.barrier_mul` /
+   `gpu_eft.barrier_sub`) so CUDA/PTX FMA contraction cannot break `part_m + part_d == total`.
 
 All existing CPU code paths remain strictly 0-diff (D148): CPU specs take the exact same compiled
 rollouts and host checks as before. Any GPU request missing `--xla_gpu_deterministic_ops=true`, or
@@ -127,8 +139,13 @@ covering:
 - all 4 issue policies and `compile_count == 1` across multiple dynamic `WorldFieldParams`
   geometries,
 - fail-closed deterministic GPU refusals on all lifted gates (`LiveMotorSession`,
-  `buffered_proton_composition`, `continuum_field_exchange@1`, and all four `transporter.py`
-  rotor extensions) when `--xla_gpu_deterministic_ops=true` is missing or conflicting, and
+  `buffered_proton_composition`, `continuum_field_exchange@1`, all four `transporter.py`
+  rotor extensions, `cell_growth@1`, and `moving_slot_division@1`) when
+  `--xla_gpu_deterministic_ops=true` is missing or conflicting, plus FMA-immune `_exact_split`
+  zero-sum conservation across adversarial fractions under NumPy and `jax.jit`, and
 - real NVIDIA L4 GPU vs CPU parity (`pos_err < 1e-12`, `world_energy_closure_pJ < 1e-13`) plus
-  end-to-end deterministic GPU `LiveMotorSession` + `continuum_field_exchange@1` and combined
-  coupled-rotor + scheduled-control + `serial_loaded` + buffered-proton execution.
+  end-to-end deterministic GPU `LiveMotorSession` + `continuum_field_exchange@1`, combined
+  coupled-rotor + scheduled-control + `serial_loaded` + buffered-proton execution, and full
+  5-operator growth + moving-slot division + buffered continuum + FR-89 + rotors offline
+  `iter_windows(..., row_checks="device")` and online `LiveMotorSession` (`divide_cell`,
+  `save_snapshot` / `load_snapshot`, `export_replay_spec`) parity and 2-run SHA-256 repeatability.

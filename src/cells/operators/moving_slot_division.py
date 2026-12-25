@@ -46,10 +46,11 @@ import numpy as np
 
 from cells.definitions.spec_values import identifier
 from cells.definitions.specs import ConfigError, _fields, _number, canonical_json
+from cells.execution.row_checks import GPU_DETERMINISTIC_FLAG, has_gpu_deterministic_ops_flag
 from cells.laws.mechanics import overdamped_rotor as rotor_law
 from cells.models import surface_pump as first
 from cells.numerics import continuum_grid as cg
-from cells.numerics import ideal_mixing
+from cells.numerics import gpu_eft, ideal_mixing
 from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term, add_total_term
 from cells.numerics.extracellular_field import scatter
 from cells.numerics.species_sums import entity_sum, species_sum
@@ -1686,6 +1687,47 @@ def _check_static_rod_schedule_volumes(
 # ------------------------------------------------------------------ definition & rotor admission
 
 
+def _backend_refusal(execution, *, beside_rotors: bool = False) -> str | None:
+    """Admit CPU FP64 or deterministic GPU FP64 (``--xla_gpu_deterministic_ops=true``); fail
+    closed otherwise."""
+    backend = getattr(execution, "backend", None) if execution is not None else None
+    if backend == "cpu":
+        return None
+    if backend == "gpu":
+        if has_gpu_deterministic_ops_flag():
+            return None
+        if beside_rotors:
+            return (
+                f"{LAW_ID} beside rotors is qualified on the cpu backend only unless XLA_FLAGS "
+                f"unambiguously sets {GPU_DETERMINISTIC_FLAG} (D335, D482)"
+            )
+        return (
+            f"{LAW_ID}: cpu backend required (cpu backend only unless XLA_FLAGS unambiguously "
+            f"sets {GPU_DETERMINISTIC_FLAG}, got {backend!r}) (D335, D482)"
+        )
+    if beside_rotors:
+        return f"{LAW_ID} beside rotors is qualified on the cpu backend only"
+    return f"{LAW_ID}: cpu backend required (got {backend!r})"
+
+
+def refuse_attached(spec) -> None:
+    """Refuse unqualified/non-deterministic GPU backend, RK4 solver, and attached execution
+    options (X2, projective, fine_windows)."""
+    ex = getattr(spec, "execution", None)
+    reason = _backend_refusal(ex, beside_rotors=False)
+    if reason is not None:
+        raise ConfigError(reason)
+    if getattr(ex, "solver", None) == "rk4":
+        raise ConfigError(f"{LAW_ID}: IMEX solver required (rk4 refused)")
+    for attr, label in (
+        ("energy_check", "execution.energy_check (X2)"),
+        ("projective", "execution.projective"),
+        ("fine_windows", "execution.fine_windows"),
+    ):
+        if getattr(spec, attr, None) is not None:
+            raise ConfigError(f"{LAW_ID}: {label} is refused")
+
+
 def admitted_beside_rotors(
     spec, declaration: MovingSlotDivisionDeclaration
 ) -> tuple[bool, str | None]:
@@ -1693,8 +1735,9 @@ def admitted_beside_rotors(
     if type(declaration) is not MovingSlotDivisionDeclaration or declaration.law != LAW_ID:
         return False, f"requires a parsed {LAW_ID} declaration"
     ex = getattr(spec, "execution", None)
-    if ex is None or getattr(ex, "backend", None) != "cpu":
-        return False, f"{LAW_ID} beside rotors is qualified on the cpu backend only"
+    backend_err = _backend_refusal(ex, beside_rotors=True)
+    if backend_err is not None:
+        return False, backend_err
     if getattr(ex, "solver", None) == "rk4":
         return False, f"{LAW_ID} beside rotors requires an IMEX solver (rk4 refused)"
     for attr, label in (
@@ -1724,18 +1767,8 @@ def check_definition(
 ):
     from cells.execution.grid import on_grid
 
+    refuse_attached(spec)
     m, x = spec.model, spec.execution
-    if x.backend != "cpu":
-        raise ConfigError(f"{LAW_ID}: cpu backend required (got {x.backend!r})")
-    if x.solver == "rk4":
-        raise ConfigError(f"{LAW_ID}: IMEX solver required (rk4 refused)")
-    for attr, label in (
-        ("energy_check", "execution.energy_check (X2)"),
-        ("projective", "execution.projective"),
-        ("fine_windows", "execution.fine_windows"),
-    ):
-        if getattr(spec, attr, None) is not None:
-            raise ConfigError(f"{LAW_ID}: {label} is refused")
 
     # Refuse floating capacitor components (every component must have a reservoir or gauge).
     if cell_growth._has_floating_capacitor_components(spec):
@@ -1830,6 +1863,7 @@ def bind(
 ):
     from cells.kinds import transporter
 
+    refuse_attached(spec)
     m, x = spec.model, spec.execution
     s_cnt = len(m.species_ids)
     n, o, nm, nc = (
@@ -2090,6 +2124,18 @@ def _exact_product_floor(count, share, *, xp):
     return xp.where((p == k) & (e < 0.0), k - 1.0, k)
 
 
+def _exact_split(total, frac, *, xp):
+    """FMA-immune binary64 zero-sum split returning ``(part_m, part_d)`` with
+    ``part_m = fl(frac * total)`` and ``part_d = fl(total - part_m)``.
+
+    Barrier-protecting both operations prevents CUDA/PTX FMA contraction of
+    ``total - frac * total`` from breaking zero-sum daughter conservation.
+    """
+    part_m = gpu_eft.barrier_mul(frac, total, xp=xp)
+    part_d = gpu_eft.barrier_sub(total, part_m, xp=xp)
+    return part_m, part_d
+
+
 # ------------------------------------------------------------------ pure-JAX fixed-shape division kernel
 
 
@@ -2143,8 +2189,7 @@ def apply_division_event(
 
     # ---------------- 1. Cell volume split (writes cell_growth.growth_volume_increment_pL)
     v_m = p.volume[safe_m] + state.growth_volume_increment_pL[safe_m]
-    v_m_new = f * v_m
-    v_d_new = v_m - v_m_new
+    v_m_new, v_d_new = _exact_split(v_m, f, xp=xp)
     valid = valid & xp.isfinite(v_m) & (v_m > 0.0) & (v_m_new > 0.0) & (v_d_new > 0.0)
     if (
         hasattr(p, "growth_cell")
@@ -2177,16 +2222,14 @@ def apply_division_event(
         valid = valid & (~mismatch_j)
 
         a_m = p.membrane_area[pm] + area_inc[pm]
-        a_m_new = a * a_m
-        a_d_new = a_m - a_m_new
+        a_m_new, a_d_new = _exact_split(a_m, a, xp=xp)
         da_m = xp.where(p_ok_j, (a_m_new - p.membrane_area[pm]) - area_inc[pm], 0.0)
         da_d = xp.where(p_ok_j, (a_d_new - p.membrane_area[pd]) - area_inc[pd], 0.0)
         area_inc = _add_1d(_add_1d(area_inc, pm, da_m, xp=xp), pd, da_d, xp=xp)
         area_mov = _add_1d(_add_1d(area_mov, pm, da_m, xp=xp), pd, da_d, xp=xp)
 
         c_m = p.membrane_capacitance[pm] + cap_inc[pm]
-        c_m_new = a * c_m
-        c_d_new = c_m - c_m_new
+        c_m_new, c_d_new = _exact_split(c_m, a, xp=xp)
         dc_m = xp.where(p_ok_j, (c_m_new - p.membrane_capacitance[pm]) - cap_inc[pm], 0.0)
         dc_d = xp.where(p_ok_j, (c_d_new - p.membrane_capacitance[pd]) - cap_inc[pd], 0.0)
         cap_inc = _add_1d(_add_1d(cap_inc, pm, dc_m, xp=xp), pd, dc_d, xp=xp)
@@ -2217,8 +2260,7 @@ def apply_division_event(
             * p.population_reference_density_per_m2[ch_d]
         )
         u_m = u_m0 + u_inc[ch_m]
-        u_m_new = a * u_m
-        u_d_new = u_m - u_m_new
+        u_m_new, u_d_new = _exact_split(u_m, a, xp=xp)
         du_m = xp.where(c_ok_j, (u_m_new - u_m0) - u_inc[ch_m], 0.0)
         du_d = xp.where(c_ok_j, (u_d_new - u_d0) - u_inc[ch_d], 0.0)
         u_inc = _add_1d(_add_1d(u_inc, ch_m, du_m, xp=xp), ch_d, du_d, xp=xp)
@@ -2238,8 +2280,7 @@ def apply_division_event(
     q_mob_m = CHARGE_PER_FMOL * species_sum(z_vec * n_m, xp=xp)
     q_fix_m = q_m - q_mob_m
 
-    q_fix_m_new = f * q_fix_m
-    q_fix_d_new = q_fix_m - q_fix_m_new
+    q_fix_m_new, q_fix_d_new = _exact_split(q_fix_m, f, xp=xp)
     # Declared immobile background on m and d: q_fix_decl = initial_cell_charge_C - F sum z n_ref
     q_fix_m0 = p.initial_cell_charge_C[safe_m] - CHARGE_PER_FMOL * species_sum(
         z_vec * p.amount_reference[:, safe_m], xp=xp
@@ -2268,8 +2309,7 @@ def apply_division_event(
         0.0,
     )
 
-    n_m_base = f * n_m
-    n_d_base = n_m - n_m_base
+    n_m_base, n_d_base = _exact_split(n_m, f, xp=xp)
     n_m_new = n_m_base + dn_mis
     n_d_new = n_d_base - dn_mis
     pos_cell_ok = xp.all(xp.isfinite(n_m_new) & (n_m_new > 0.0)) & xp.all(
@@ -2401,8 +2441,7 @@ def apply_division_event(
                 == p.division_cell_transporter_mask[safe_d, j]
             )
             k_m = p.cycle_capacity_fmol_s[tm] + k_inc[tm]
-            k_m_new = a * k_m
-            k_d_new = k_m - k_m_new
+            k_m_new, k_d_new = _exact_split(k_m, a, xp=xp)
             dk_m = xp.where(t_ok_j, (k_m_new - p.cycle_capacity_fmol_s[tm]) - k_inc[tm], 0.0)
             dk_d = xp.where(t_ok_j, (k_d_new - p.cycle_capacity_fmol_s[td]) - k_inc[td], 0.0)
             k_inc = _add_1d(_add_1d(k_inc, tm, dk_m, xp=xp), td, dk_d, xp=xp)
@@ -2427,8 +2466,7 @@ def apply_division_event(
             )
             nr_m = p.rotor_count[wm] + rc_inc[wm]
             # Continuous vs exact integer split
-            nr_m_cont = rf * nr_m
-            nr_d_cont = nr_m - nr_m_cont
+            nr_m_cont, nr_d_cont = _exact_split(nr_m, rf, xp=xp)
             nr_m_round = xp.rint(nr_m)
             is_int_m = xp.abs(nr_m - nr_m_round) <= 1e-9
             nr_m_int = _exact_product_floor(nr_m_round, rf, xp=xp)
@@ -2791,6 +2829,18 @@ class MovingSlotDivision(Operator):
 
     def check_definition(self, spec, declaration, schedule, model):
         check_definition(spec, declaration, schedule, model)
+
+    def bind_check_steps(self, spec, declaration, schedule, model):
+        refuse_attached(spec)
+
+        def check(steps):
+            del steps
+            refuse_attached(spec)
+
+        return check
+
+    def check_steps(self, spec, declaration, schedule, steps, controls, model):
+        self.bind_check_steps(spec, declaration, schedule, model)(steps)
 
     def living_intervals(self, spec, declaration, schedule):
         end = float(spec.experiment.end_time)

@@ -5,7 +5,8 @@ See docs/LIVE_MOTOR_CONTROL_DESIGN.md (FR-87) and docs/LIVE_MOVING_FIELD_SESSION
 Provides `LiveMotorSession` and immutable readout/coupling types for online, closed-loop, or
 event-driven control of `cells.kind.transporter@1` rotors and `cells.operator.continuum_field_exchange@1`
 moving ports on `cells.model.resolved_pump_tissue@3` and `cells.model.resolved_pump_composite@1`
-(CPU FP64):
+(CPU FP64, or deterministic GPU FP64 when `XLA_FLAGS` unambiguously sets
+`--xla_gpu_deterministic_ops=true`):
 
 - Compiles the fixed-width masked rollout (`runner._compiled_window_rollout`) and optional
   `row_checks.DeviceRowChecks` executable **once** (`compile_count == 1`,
