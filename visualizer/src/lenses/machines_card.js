@@ -355,7 +355,7 @@ export function recordLines(catalogue, item, scene) {
       // Where the engine declares a machine of the kind, the status says which model is not built; every other kind keeps the plain one.
       detail: (machine && record.status_declared) || record.status,
       lines: [machine
-        ? `${named ? `It names the ${item.kind.absent_as} among the machines it asks for.` : "It asks for molecular machines in general and does not name this one."} Each is to be one machine in three layers, the aggregate, the cycle's states and the assembly of its subunits, with a level of detail that changes with what is looked at: none is built yet. The machine the engine declares, ${machine.machine} (its form: ${formOf(machine)}), is not such a machine.`
+        ? `${named ? `It names the ${item.kind.absent_as} among the machines it asks for.` : "It asks for molecular machines in general and does not name this one: FR-13's own machine of this kind is not on the engine's plan."} Each is to be one machine in three layers, the aggregate, the cycle's states and the assembly of its subunits, with a level of detail that changes with what is looked at: none is built yet. The machine the engine declares, ${machine.machine} (its form: ${formOf(machine)}), is not such a machine.`
         : named
         ? (laws ? `It names the ${item.kind.absent_as} among the machines it asks for, and no model of the machine itself is built yet.` : `It names the ${item.kind.absent_as} among the machines the engine has no model of.`)
         : (laws ? "It asks for molecular machines in general and does not name this one: a model of the machine itself is not on the engine's plan." : "It asks for molecular machines in general and does not name this one: it is not on the engine's plan.")],

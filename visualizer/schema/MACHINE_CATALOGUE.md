@@ -75,7 +75,7 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   section read at main `3073b34e3`; for a kind of which the engine declares a machine, "No three-layer
   machine model of its own yet (D209)", the record's `status_declared`), and that it names the machine among those with no model, or that it does
   not name it ("not on the engine's plan"; where the engine declares a machine of such a kind, that
-  none in FR-13's three layers is built and that the declared one is not such a machine); the map's
+  FR-13's own is not on that plan, that none in its three layers is built and that the declared one is not such a machine); the map's
   own status of a part of the Cell view (the ribosomes: `cap.ribosomes`, read from the scene at run
   time). A line of a kind's own gives its
   `status` and `says`, written as "Decided <date> (<decision>): ..." in plain past tense. Today one
