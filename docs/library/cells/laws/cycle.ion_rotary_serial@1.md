@@ -99,8 +99,9 @@ over active shafts in the group (Schur elimination of free shafts, then fixed-le
   torque work in the rotor [ledger](../../GLOSSARY.md#ledger); and each rotor's angle against its
   booked cycles.
 - **Detailed balance:** $J^+/J^- = e^{-X}$ identically for every $(d, w, E, K_I)$.
-- **Domain:** CPU fine-engine execution in version 1 (refused on GPU and beside
-  `execution.projective`); positive finite concentrations; the sums of parts
+- **Domain:** CPU FP64 fine-engine execution or deterministic GPU FP64 when `XLA_FLAGS`
+  unambiguously sets `--xla_gpu_deterministic_ops=true` (D550; refused on GPU without the flag and
+  beside `execution.projective`); positive finite concentrations; the sums of parts
   $x_{\text{parts}} + w_{\text{parts}}$, $w_{\text{parts}} + |E|$, $x_{\text{parts}} + |E|$, and
   $|\ln k| + |\ln v| + \ln(1 + c_N / K_I) + |X|$ each at most 60 (with voltage parts counted at
   both node potentials); and a root that passes the kind's residual check. Any state outside it is
@@ -150,15 +151,20 @@ parity of coupled voltage and concentration derivatives (including N-side inhibi
 coupled group (turned, free, locked and disabled rotors) under non-negative trapezoid heat;
 fail-closed refusals, planted group-ledger corruption, and static-absence checks on uncoupled and
 rotorless worlds. Compiled end-to-end runs with buffered protons, step-halving and bitwise
-checkpoint restart live in `tests/unit/test_rotary_load_free_rotors.py`.
+checkpoint restart live in `tests/unit/test_rotary_load_free_rotors.py`, and deterministic GPU
+admission plus live NVIDIA L4 GPU `< 1e-12` parity against CPU in
+`tests/unit/test_gpu_swimmer_gates.py` (D550).
 
 ## Status
 
 <!-- generated: status -->
 
 - **Status:** `landed`
-- **Scope:** Landed on CPU with 4-round independent non-builder review (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, joint SPD viscous rotor loads, buffered and trapezoid-heat composition); outside rotary-load-v3 and not yet tested in a registered comparison protocol.
-- **Source:** [`docs/DECISIONS.md` (D481)](../../../DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083)
+- **Scope:** Landed on CPU (D481) and deterministic GPU FP64 when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (D550; refused without flag and beside execution.projective) with independent non-builder reviews (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, joint SPD viscous rotor loads, buffered and trapezoid-heat composition, live L4 GPU < 1e-12 parity vs CPU); outside rotary-load-v3 and not yet tested in a registered comparison protocol.
+- **Source:** [`docs/DECISIONS.md` (D550)](../../../DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed)
+- **Scoped records:**
+  - `landed` ([`docs/DECISIONS.md` (D481)](../../../DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083)): FR-78 joint SPD viscous rotor loads and ion_rotary_serial@1 landed on CPU with 4-round independent non-builder review (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, buffered and trapezoid-heat composition).
+  - `landed` ([`docs/DECISIONS.md` (D550)](../../../DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed)): Deterministic GPU FP64 admission lifted for serial_loaded kinetics, coupled rotors, scheduled direction/drag/resistance controls, and buffered proton rows strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (refused without flag and beside execution.projective; live NVIDIA L4 GPU < 1e-12 parity vs CPU).
 
 <!-- /generated -->
 

@@ -354,7 +354,7 @@ def _build_quantity_track(
         default_basis = (
             "Per-vertex coupled membrane readout at accepted trajectory rows."
             if is_vertex
-            else "Conserved coupled membrane scalar readout at accepted trajectory rows."
+            else "Coupled membrane scalar readout at accepted trajectory rows."
         )
         interp = {"value": policy, "basis": str(spec.get("basis", default_basis))}
         if policy == "linear":
@@ -544,12 +544,12 @@ def export_coupled_membrane_replay(
         built_vertex[f"surface_amount_{sid}"] = {
             "values": arr,
             "meaning": (
-                f"Surface inventory n_surf of {sid} on each displayed vertex "
+                f"Surface amount n_surf of {sid} on each displayed vertex "
                 f"(periodic seam images repeat physical vertices per source_vertex_id; "
                 f"use total_surface_amount_{sid} or deduplicate by source_vertex_id for "
-                "conserved totals)"
+                "unique physical surface totals)"
                 if src_idx is not None
-                else f"Surface inventory n_surf of {sid} on each membrane vertex"
+                else f"Surface amount n_surf of {sid} on each membrane vertex"
             ),
             "unit": "fmol",
             "role": "state",
@@ -558,13 +558,13 @@ def export_coupled_membrane_replay(
         built_entity[f"total_surface_amount_{sid}"] = {
             "values": np.sum(arr_f64, axis=1),
             "meaning": (
-                f"Total conserved surface inventory sum_v n_surf of {sid} over the "
+                f"Total surface amount sum_v n_surf of {sid} over the "
                 f"{nv_in} unique physical vertices"
                 + (" (excludes periodic seam duplicates)" if src_idx is not None else "")
             ),
             "unit": "fmol",
             "role": "state",
-            "label": f"{sid} total physical surface amount",
+            "label": f"{sid} total surface amount (physical vertices)",
         }
     if vertex_areas_um2 is not None:
         built_vertex["vertex_area"] = {
@@ -820,7 +820,7 @@ def export_coupled_membrane_replay(
                     "vertices). Per-vertex extensive quantities (such as surface_amount_*) are "
                     "replicated on duplicated seam vertices; deduplicate by the categorical "
                     "source_vertex_id track or read total_surface_amount_* entity tracks for "
-                    "conserved physical totals."
+                    "unique physical surface totals."
                 ),
             }
         )

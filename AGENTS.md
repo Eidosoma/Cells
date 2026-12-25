@@ -83,8 +83,8 @@ as BETSE, BITSEY, tyssue, Chaste, Morpheus, CompuCell3D, PhysiCell and cellGPU.
   contract and accounting changes and uncertain dependencies always retain full
   coverage.
 - **Test tiers (`scripts/test_tiers.py`, `tests/test_tiers.json`):** cold on four
-  cores, tier 1 takes about 8 minutes (318 files) and tier 2 about 42.5 minutes
-  (204 files). Add tier 2 before landing engine changes; tier 3 (96 files) runs
+  cores, tier 1 takes about 8 minutes (319 files) and tier 2 about 46 minutes
+  (216 files). Add tier 2 before landing engine changes; tier 3 (112 files) runs
   weekly (Sundays `04:00 UTC`, D396) and deliberately when a change needs it. A
   gate passes when outcomes match the recorded baseline (`0 changed`). Nightly
   owns quiet cold tier timings (D454); avoid ad-hoc manual re-measure churn.

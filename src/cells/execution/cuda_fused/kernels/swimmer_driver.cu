@@ -3,14 +3,17 @@
 //   - On-GPU Philox-4x32-10 event tape generation (headings, kicks, noise, sorted motor marks),
 //   - Full batched multi-step trajectory integration with all 4 neutral command policies
 //     (closed_loop, fixed_baseline, imposed_schedule, 16-knot barycentric Chebyshev lookup),
-//   - Dual dispatch: coalesced SoA thread-per-cell (B >= 512) and SMEM-resident 32-lane
-//     warp-per-cell (B = 1..256, warps_per_block = 1),
+//   - Dual dispatch: coalesced SoA thread-per-cell (B > auto_warp_max_batch) and
+//     SMEM-resident 32-lane warp-per-cell (B <= auto_warp_max_batch, warps_per_block = 1),
 //   - Exact-log audit mode vs zero-division cached-log secant heat,
 //   - CUDA Graph (cudaGraph_t / cudaGraphExec_t) outer window pipeline,
 //   - Multi-GPU device selection via cudaSetDevice(device_id) and separate CUDA-event timings.
 
 #include "chem_graph_thread.cuh"
 #include "chem_graph_warp.cuh"
+#include "hydro_5x5.cuh"
+#include "discrete_jump.cuh"
+#include "poisson_stream.cuh"
 #include <cuda_runtime.h>
 #include <climits>
 #include <cstdio>
@@ -19,7 +22,638 @@
 
 using namespace cells_cuda_fused;
 
-namespace {
+namespace driver_detail {
+
+constexpr int HOST_ERR_DIRECTION_TAPE_LENGTH = -12;
+constexpr int HOST_ERR_SMEM_EXCEEDED         = -13;
+constexpr int HOST_ERR_DEVICE_TABLE_MISSING  = -14;
+
+constexpr int HAS_ACTIVE_REFRESH_QUEUE =
+    (HAS_SWITCH_RINGS != 0 && REFRESH_STREAMS_PER_SHAFT > 0) ? 1 : 0;
+
+// Adapter passing Hook A coupled-activity LUT into Hook C discrete-jump modifiers.
+struct HookACoupledAdapter {
+    const double* __restrict__ d_coupled_lut;
+    __device__ __forceinline__ int operator()(
+        const double* __restrict__ p_uncoupled,
+        int cls,
+        double &act_out
+    ) const {
+        if constexpr (HAS_COUPLED_LUT != 0) {
+            return eval_coupled_activity_one(d_coupled_lut, p_uncoupled, cls, act_out)
+                ? 0
+                : ERR_LUT_OUT_OF_DOMAIN;
+        } else {
+            (void)d_coupled_lut;
+            act_out = p_uncoupled[cls];
+            return 0;
+        }
+    }
+};
+
+template <int STOKES_PIVOT_FLAG>
+struct CellPivotAux {
+    __device__ __host__ __forceinline__ void init_pivot_aux() {}
+    __device__ __host__ __forceinline__ double elastic_storage() const { return 0.0; }
+    __device__ __host__ __forceinline__ double hinge_heat() const { return 0.0; }
+    __device__ __forceinline__ void set_elastic_storage(double) {}
+    __device__ __forceinline__ void add_hinge_heat(double) {}
+};
+
+template <>
+struct CellPivotAux<1> {
+    double elastic_storage_pJ;
+    double hinge_heat_pJ;
+    double hinge_heat_err;
+    __device__ __host__ __forceinline__ void init_pivot_aux() {
+        elastic_storage_pJ = 0.0;
+        hinge_heat_pJ = 0.0;
+        hinge_heat_err = 0.0;
+    }
+    __device__ __host__ __forceinline__ double elastic_storage() const { return elastic_storage_pJ; }
+    __device__ __host__ __forceinline__ double hinge_heat() const { return hinge_heat_pJ; }
+    __device__ __forceinline__ void set_elastic_storage(double val) { elastic_storage_pJ = val; }
+    __device__ __forceinline__ void add_hinge_heat(double dv) {
+        plus(hinge_heat_pJ, hinge_heat_err, dv);
+    }
+};
+
+template <int DISCRETE_JUMPS_FLAG>
+struct CellJumpAux {
+    __device__ __forceinline__ void init_jump_aux() {}
+    __device__ __forceinline__ JumpAuxStats* jump_stats_ptr() { return nullptr; }
+    __device__ __forceinline__ const JumpAuxStats* jump_stats_ptr() const { return nullptr; }
+    __device__ __forceinline__ void write_jump_stats(double*) const {}
+};
+
+template <>
+struct CellJumpAux<1> {
+    JumpAuxStats jump_stats;
+    __device__ __host__ __forceinline__ void init_jump_aux() {
+        jump_stats.jump_heat_tot = 0.0;
+        jump_stats.jump_heat_err = 0.0;
+        jump_stats.min_jump_heat = JUMP_POS_INF;
+        jump_stats.total_jumps = 0u;
+        jump_stats.max_sub_iters = 0;
+    }
+    __device__ __forceinline__ JumpAuxStats* jump_stats_ptr() { return &jump_stats; }
+    __device__ __forceinline__ const JumpAuxStats* jump_stats_ptr() const { return &jump_stats; }
+    __device__ __forceinline__ void write_jump_stats(double* dst) const {
+        dst[0] = jump_stats.jump_heat_tot;
+        dst[1] = jump_stats.min_jump_heat;
+        dst[2] = static_cast<double>(jump_stats.total_jumps);
+        dst[3] = static_cast<double>(jump_stats.max_sub_iters);
+    }
+};
+
+template <int SWITCH_RINGS_FLAG>
+struct CellSwitchAux {
+    __device__ __forceinline__ void init_switch_aux() {}
+    __device__ __host__ __forceinline__ int ring_state_at(int) const { return 0; }
+    __device__ __host__ __forceinline__ void set_ring_state(int, int) {}
+    __device__ __forceinline__ ThinningTracker* thinning_ptr() { return nullptr; }
+    __device__ __forceinline__ void add_switch_dG(double) {}
+    __device__ __forceinline__ void apply_switch_to_body(
+        SwimmerBody &, int, bool, int, int, double, double, double*, int*, int
+    ) {}
+    __device__ __forceinline__ void write_switch_stats(double*) const {}
+    __device__ __forceinline__ void write_ring_states(int*) const {}
+};
+
+template <>
+struct CellSwitchAux<1> {
+    ThinningTracker thinning;
+    double switch_heat_tot;
+    double switch_heat_err;
+    double switch_dG_tot;
+    double switch_dG_err;
+    int8_t ring_states[N_SHAFTS];
+    __device__ __forceinline__ void init_switch_aux() {
+        thinning.init(0.0);
+        switch_heat_tot = 0.0;
+        switch_heat_err = 0.0;
+        switch_dG_tot = 0.0;
+        switch_dG_err = 0.0;
+        #pragma unroll
+        for (int j = 0; j < N_SHAFTS; ++j) ring_states[j] = 0;
+    }
+    __device__ __host__ __forceinline__ int ring_state_at(int j) const {
+        return static_cast<int>(ring_states[j]);
+    }
+    __device__ __host__ __forceinline__ void set_ring_state(int j, int st) {
+        ring_states[j] = static_cast<int8_t>(st);
+    }
+    __device__ __forceinline__ ThinningTracker* thinning_ptr() { return &thinning; }
+    __device__ __forceinline__ void add_switch_dG(double dv) {
+        plus(switch_dG_tot, switch_dG_err, dv);
+    }
+    __device__ __forceinline__ void apply_switch_to_body(
+        SwimmerBody &m, int shaft, bool did_switch, int new_state, int token,
+        double t_now, double trans_heat_pJ,
+        double* sw_events_b, int* sw_count_b, int max_sw
+    ) {
+        apply_ring_switch_to_body(
+            m, shaft, did_switch, new_state, token, t_now, trans_heat_pJ,
+            switch_heat_tot, switch_heat_err,
+            sw_events_b, sw_count_b, max_sw
+        );
+    }
+    __device__ __forceinline__ void write_switch_stats(double* dst) const {
+        dst[0] = switch_heat_tot;
+        dst[1] = switch_dG_tot;
+        dst[2] = static_cast<double>(thinning.thinned_count);
+        dst[3] = thinning.max_local_ratio;
+        dst[4] = thinning.max_reverse_ratio;
+    }
+    __device__ __forceinline__ void write_ring_states(int* dst) const {
+        #pragma unroll
+        for (int j = 0; j < N_SHAFTS; ++j) dst[j] = static_cast<int>(ring_states[j]);
+    }
+};
+
+template <int DISCRETE_JUMPS_FLAG>
+struct WarpJumpStorage {
+    __device__ __forceinline__ WarpJumpSmem* jump_ptr() { return nullptr; }
+    __device__ __forceinline__ const WarpJumpSmem* jump_ptr() const { return nullptr; }
+};
+
+template <>
+struct WarpJumpStorage<1> {
+    WarpJumpSmem jump;
+    __device__ __forceinline__ WarpJumpSmem* jump_ptr() { return &jump; }
+    __device__ __forceinline__ const WarpJumpSmem* jump_ptr() const { return &jump; }
+};
+
+template <int STOKES_PIVOT_FLAG>
+struct WarpPivotStorage {
+    __device__ __forceinline__ PivotPoint* pivot_start_ptr() { return nullptr; }
+    __device__ __forceinline__ PivotPoint* pivot_mid_ptr() { return nullptr; }
+};
+
+template <>
+struct WarpPivotStorage<1> {
+    PivotPoint pivot_start;
+    PivotPoint pivot_mid;
+    __device__ __forceinline__ PivotPoint* pivot_start_ptr() { return &pivot_start; }
+    __device__ __forceinline__ PivotPoint* pivot_mid_ptr() { return &pivot_mid; }
+};
+
+template <int REFRESH_QUEUE_FLAG>
+struct WarpRefreshStorage {
+    __device__ __forceinline__ StreamingRefreshQueue* refresh_ptr() { return nullptr; }
+    __device__ __forceinline__ const StreamingRefreshQueue* refresh_ptr() const { return nullptr; }
+};
+
+template <>
+struct WarpRefreshStorage<1> {
+    StreamingRefreshQueue refresh_queue;
+    __device__ __forceinline__ StreamingRefreshQueue* refresh_ptr() { return &refresh_queue; }
+    __device__ __forceinline__ const StreamingRefreshQueue* refresh_ptr() const { return &refresh_queue; }
+};
+
+template <typename XArr>
+__device__ __forceinline__ bool compute_split_ion_pmf_shift(
+    XArr x_mid,
+    const double* __restrict__ p_mid,
+    double pmf_mid,
+    double &shift_out
+) {
+    if constexpr (ION_READOUT_MODE == ION_READOUT_SPLIT_BOUND_FRACTION &&
+                  PMF_TEAM_CLASS >= 0 && PMF_TEAM_CLASS < N_CLASSES &&
+                  IDX_PROTON_BOUND >= 0 && IDX_PROTON_FREE >= 0) {
+        double pmf_eff = pmf_mid;
+        if constexpr (USE_SENSOR_FEEDBACK && IDX_REDOX_OX >= 0 && IDX_REDOX_RED >= 0 &&
+                      IDX_PROTON_PORT >= MOL) {
+            pmf_eff += 1000.0 * thermal * log(
+                (x_mid[IDX_PROTON_BOUND] / x_mid[IDX_PROTON_FREE]) * (rest_h / p_mid[IDX_PROTON_PORT - MOL])
+            );
+        }
+        const double e_ion = logistic((pmf_eff - rest_pmf) * (0.001 * INV_THERMAL));
+        const double readout = eval_split_ion_readout(
+            e_ion, x_mid[IDX_PROTON_BOUND], x_mid[IDX_PROTON_FREE]
+        );
+        if (!isfinite(readout)) {
+            shift_out = 0.0;
+            return false;
+        }
+        const double ion_gain = FINITE_ENERGY_MODE ? energy_proton_gain : pmf_logit;
+        shift_out = ion_gain * readout;
+        return isfinite(shift_out);
+    } else {
+        (void)x_mid; (void)p_mid; (void)pmf_mid;
+        shift_out = 0.0;
+        return true;
+    }
+}
+
+// Hook B thread-per-cell physical flux evaluator using 5x5 Stokes-pivot hydrodynamics.
+__device__ __noinline__ int eval_flux_pivot_thread(
+    const Local &s,
+    double g_mM,
+    double low_valve,
+    const int active[N_SHAFTS],
+    const double* __restrict__ shape,
+    Rates &out,
+    PivotPoint &pt_out,
+    double* __restrict__ logs_out,
+    double* __restrict__ inv_free_out,
+    const double* __restrict__ ref_free,
+    const double* __restrict__ ref_logs,
+    const double* __restrict__ ref_inv_free,
+    int domain_err
+) {
+    if constexpr (HAS_STOKES_PIVOT == 0) {
+        (void)s; (void)g_mM; (void)low_valve; (void)active; (void)shape;
+        (void)out; (void)pt_out; (void)logs_out; (void)inv_free_out;
+        (void)ref_free; (void)ref_logs; (void)ref_inv_free; (void)domain_err;
+        return domain_err;
+    } else {
+        out.zero();
+        if (!(s.h > 0.0 && g_mM > 0.0 && isfinite(s.voltage)) || !shape) return domain_err;
+        double logs[NS];
+        #pragma unroll
+        for (int i = 0; i < NS; ++i) {
+            if (!(s.free_c[i] > 0.0)) return domain_err;
+            logs[i] = 0.0;
+        }
+        #pragma unroll
+        for (int q = 0; q < N_LOG_POOLS; ++q) {
+            const int i = c_log_pools[q];
+            double lv;
+            if (ref_free) {
+                const double rf = ref_free[i];
+                const double u = ref_inv_free ? ((s.free_c[i] - rf) * ref_inv_free[i]) : ((s.free_c[i] - rf) / rf);
+                lv = (fabs(u) < 1.0e-3) ? (ref_logs[i] + fast_log1p_small(u)) : log(s.free_c[i] * c_inv_free_kinetic0[i]);
+            } else {
+                lv = log(s.free_c[i] * c_inv_free_kinetic0[i]);
+            }
+            logs[i] = lv;
+        }
+        if (logs_out) {
+            #pragma unroll
+            for (int i = 0; i < NS; ++i) logs_out[i] = logs[i];
+        }
+        if (inv_free_out) {
+            #pragma unroll
+            for (int i = 0; i < NS; ++i) {
+                inv_free_out[i] = c_is_log_pool[i] ? (1.0 / s.free_c[i]) : 0.0;
+            }
+        }
+        const double lg = log(g_mM * INV_OUTSIDE_FIELD);
+        const double v = s.voltage * INV_THERMAL;
+        const double v_rel = (s.voltage - v0) * INV_THERMAL;
+        double boundary[NS];
+        #pragma unroll
+        for (int i = 0; i < NS; ++i) boundary[i] = 0.0;
+
+        compiled_eval_cycles(s.free_c, logs, g_mM, lg, v_rel, low_valve,
+                             out.cycle, out.cell, boundary, out.heat, out.min_heat);
+
+        const double drv = log(c_outside[POOL_H] / s.h) - v;
+        const double ghk = (fabs(v) < 1.0e-8) ? (1.0 - v * 0.5 + v * v * (1.0 / 12.0)) : (v / expm1(v));
+        out.leak = leak_scale * ghk * (c_outside[POOL_H] - s.h * exp(v));
+        const double leak_q = out.leak * drv * gibbs_scale;
+        out.heat += leak_q;
+        out.min_heat = fmin(out.min_heat, leak_q);
+
+        if (!stokes_pivot_solve(active, drv, s.h, shape, pt_out)) {
+            return ERR_PIVOT_SOLVE_FAILED;
+        }
+        out.shaft = pt_out.shaft_current_mM_s;
+        out.speed = pt_out.speed;
+        out.work = pt_out.delivered_work_pJ_s;
+        out.viscous = pt_out.fluid_viscous_pJ_s;
+        out.heat += pt_out.motor_heat_pJ_s;
+        out.min_heat = fmin(out.min_heat, pt_out.motor_heat_pJ_s);
+
+        out.cell[POOL_H] += out.shaft + out.leak;
+        boundary[POOL_H] += out.shaft + out.leak;
+        #pragma unroll
+        for (int i = 0; i < NS; ++i) {
+            out.boundary += boundary[i] * (c_mu_out[i] + (i == POOL_FIELD ? lg : 0.0)) * gibbs_scale;
+        }
+        out.field_debit = boundary[POOL_FIELD];
+        out.field_work = out.field_debit * (c_mu_out[POOL_FIELD] + lg) * gibbs_scale;
+        return (isfinite(out.heat) && isfinite(out.boundary) && isfinite(out.speed)) ? 0 : domain_err;
+    }
+}
+
+// Hook B warp-parallel physical flux evaluator using 5x5 Stokes-pivot hydrodynamics.
+__device__ __noinline__ int eval_flux_pivot_warp(
+    int lane,
+    WarpFluxScratch &fs,
+    const Local &s,
+    double g_mM,
+    double low_valve,
+    const int active[N_SHAFTS],
+    const double* __restrict__ shape,
+    Rates &out,
+    PivotPoint &pt_out,
+    double* __restrict__ logs_out,
+    double* __restrict__ inv_free_out,
+    const double* __restrict__ ref_free,
+    const double* __restrict__ ref_logs,
+    const double* __restrict__ ref_inv_free,
+    int domain_err
+) {
+    if constexpr (HAS_STOKES_PIVOT == 0) {
+        (void)lane; (void)fs; (void)s; (void)g_mM; (void)low_valve;
+        (void)active; (void)shape; (void)out; (void)pt_out;
+        (void)logs_out; (void)inv_free_out; (void)ref_free;
+        (void)ref_logs; (void)ref_inv_free; (void)domain_err;
+        return domain_err;
+    } else {
+        for (int i = lane; i < NS; i += 32) {
+            out.cell[i] = 0.0;
+            fs.boundary[i] = 0.0;
+            fs.logs[i] = 0.0;
+        }
+        for (int i = lane; i < NR; i += 32) out.cycle[i] = 0.0;
+        if (lane == 0) {
+            out.shaft = out.speed = out.work = out.viscous = out.heat = out.boundary = out.leak = out.min_heat = 0.0;
+            out.field_debit = out.field_work = 0.0;
+            fs.ok = (s.h > 0.0 && g_mM > 0.0 && isfinite(s.voltage) && shape != nullptr) ? 1 : 0;
+        }
+        int pos_ok = 1;
+        for (int i = lane; i < NS; i += 32) {
+            if (!(s.free_c[i] > 0.0)) pos_ok = 0;
+        }
+        __syncwarp();
+        if (!fs.ok || !__all_sync(0xffffffffu, pos_ok)) return domain_err;
+
+        for (int q = lane; q < N_LOG_POOLS; q += 32) {
+            const int i = c_log_pools[q];
+            double lv;
+            if (ref_free) {
+                const double rf = ref_free[i];
+                const double u = ref_inv_free ? ((s.free_c[i] - rf) * ref_inv_free[i]) : ((s.free_c[i] - rf) / rf);
+                lv = (fabs(u) < 1.0e-3) ? (ref_logs[i] + fast_log1p_small(u)) : log(s.free_c[i] * c_inv_free_kinetic0[i]);
+            } else {
+                lv = log(s.free_c[i] * c_inv_free_kinetic0[i]);
+            }
+            fs.logs[i] = lv;
+        }
+        __syncwarp();
+        if (logs_out) {
+            for (int i = lane; i < NS; i += 32) logs_out[i] = fs.logs[i];
+        }
+        if (inv_free_out) {
+            for (int i = lane; i < NS; i += 32) {
+                inv_free_out[i] = c_is_log_pool[i] ? (1.0 / s.free_c[i]) : 0.0;
+            }
+        }
+
+        const double lg = log(g_mM * INV_OUTSIDE_FIELD);
+        const double v = s.voltage * INV_THERMAL;
+        const double v_rel = (s.voltage - v0) * INV_THERMAL;
+        double reg0 = 1.0, reg1 = 1.0, reg2 = 1.0;
+        if constexpr (HAS_REGULATION) {
+            const double u_reg = (s.free_c[POOL_EHI] / s.free_c[POOL_ELO]) * INV_REG_U0;
+            const double v_reg = s.free_c[REG_SUBSTRATE_POOL] * INV_REG_V0;
+            reg0 = 1.0 + REG_WEIGHT * (2.0 * v_reg / (1.0 + v_reg) - 1.0);
+            reg1 = 1.0 + REG_WEIGHT * (2.0 / (1.0 + u_reg) - 1.0);
+            reg2 = 1.0 + REG_WEIGHT * (2.0 * u_reg / (1.0 + u_reg) - 1.0);
+        }
+
+        double q_lane = 0.0;
+        double min_q_lane = 0.0;
+        for (int slot = lane; slot < N_ACTIVE_CYCLES; slot += 32) {
+            double r_val = 0.0, q_val = 0.0;
+            compiled_eval_cycle_one(slot, s.free_c, fs.logs, g_mM, lg, v_rel, low_valve, reg0, reg1, reg2, r_val, q_val);
+            fs.cyc_r[slot] = r_val;
+            fs.cyc_q[slot] = q_val;
+            out.cycle[c_active_cyc_id[slot]] = r_val;
+            q_lane += q_val;
+            min_q_lane = fmin(min_q_lane, q_val);
+        }
+        const double cyc_heat = warp_sum(q_lane);
+        const double cyc_min_q = warp_min(min_q_lane);
+        __syncwarp();
+
+        for (int i = lane; i < NS; i += 32) {
+            double c_acc = 0.0;
+            for (int p = c_pool_cyc_off[i]; p < c_pool_cyc_off[i + 1]; ++p) {
+                c_acc += fs.cyc_r[c_pool_cyc_slot[p]] * c_pool_cyc_nu[p];
+            }
+            out.cell[i] = c_acc;
+            double b_acc = 0.0;
+            for (int p = c_bnd_cyc_off[i]; p < c_bnd_cyc_off[i + 1]; ++p) {
+                b_acc += fs.cyc_r[c_bnd_cyc_slot[p]] * c_bnd_cyc_nu[p];
+            }
+            fs.boundary[i] = b_acc;
+        }
+        __syncwarp();
+
+        if (lane == 0) {
+            out.heat = cyc_heat;
+            out.min_heat = cyc_min_q;
+            const double drv = log(c_outside[POOL_H] / s.h) - v;
+            const double ghk = (fabs(v) < 1.0e-8) ? (1.0 - v * 0.5 + v * v * (1.0 / 12.0)) : (v / expm1(v));
+            out.leak = leak_scale * ghk * (c_outside[POOL_H] - s.h * exp(v));
+            const double leak_q = out.leak * drv * gibbs_scale;
+            out.heat += leak_q;
+            out.min_heat = fmin(out.min_heat, leak_q);
+            if (!stokes_pivot_solve(active, drv, s.h, shape, pt_out)) {
+                fs.ok = -ERR_PIVOT_SOLVE_FAILED;
+            } else {
+                out.shaft = pt_out.shaft_current_mM_s;
+                out.speed = pt_out.speed;
+                out.work = pt_out.delivered_work_pJ_s;
+                out.viscous = pt_out.fluid_viscous_pJ_s;
+                out.heat += pt_out.motor_heat_pJ_s;
+                out.min_heat = fmin(out.min_heat, pt_out.motor_heat_pJ_s);
+                out.cell[POOL_H] += out.shaft + out.leak;
+                fs.boundary[POOL_H] += out.shaft + out.leak;
+                fs.ok = 1;
+            }
+        }
+        __syncwarp();
+        if (fs.ok <= 0) return (fs.ok < 0) ? (-fs.ok) : domain_err;
+
+        double b_work = 0.0;
+        for (int i = lane; i < NS; i += 32) {
+            b_work += fs.boundary[i] * (c_mu_out[i] + (i == POOL_FIELD ? lg : 0.0)) * gibbs_scale;
+        }
+        const double b_tot = warp_sum(b_work);
+        if (lane == 0) {
+            out.boundary = b_tot;
+            out.field_debit = fs.boundary[POOL_FIELD];
+            out.field_work = out.field_debit * (c_mu_out[POOL_FIELD] + lg) * gibbs_scale;
+            fs.ok = (isfinite(out.heat) && isfinite(out.boundary) && isfinite(out.speed)) ? 1 : 0;
+        }
+        __syncwarp();
+        return fs.ok ? 0 : domain_err;
+    }
+}
+
+// Direct Hook A GPU probe kernel (evaluates eval_coupled_activity_all across N query triples)
+__global__ void k_probe_coupled_lut(
+    int N,
+    const double* __restrict__ d_coupled_lut,
+    const double* __restrict__ p_in,   // [N, 3]
+    double* __restrict__ out,          // [N, 3]
+    int* __restrict__ status_out       // [N]
+) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= N) return;
+    const double p[3] = {p_in[i * 3 + 0], p_in[i * 3 + 1], p_in[i * 3 + 2]};
+    double a[3] = {0.0, 0.0, 0.0};
+    const bool ok = eval_coupled_activity_all(d_coupled_lut, p, a);
+    out[i * 3 + 0] = a[0];
+    out[i * 3 + 1] = a[1];
+    out[i * 3 + 2] = a[2];
+    status_out[i] = ok ? 0 : ERR_LUT_OUT_OF_DOMAIN;
+}
+
+// Direct Hook B GPU probe kernel (evaluates stokes_pivot_solve across N mask/state queries)
+constexpr int PIVOT_PROBE_COLS = 28;
+
+__global__ void k_probe_stokes_pivot(
+    int N,
+    const int* __restrict__ masks_in,      // [N]
+    const double* __restrict__ drv_in,     // [N]
+    const double* __restrict__ free_h_in,  // [N]
+    const double* __restrict__ shape_in,   // [N, 2]
+    double* __restrict__ out,              // [N, 28]
+    int* __restrict__ status_out           // [N]
+) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= N) return;
+    double* dst = out + static_cast<size_t>(i) * PIVOT_PROBE_COLS;
+    if constexpr (HAS_STOKES_PIVOT == 0) {
+        (void)masks_in; (void)drv_in; (void)free_h_in; (void)shape_in;
+        for (int k = 0; k < PIVOT_PROBE_COLS; ++k) dst[k] = 0.0;
+        status_out[i] = ERR_PIVOT_SOLVE_FAILED;
+        return;
+    } else {
+        const int mask = masks_in[i];
+        int active[5];
+        #pragma unroll
+        for (int s = 0; s < 5; ++s) active[s] = ((mask >> s) & 1) ? 1 : 0;
+        const double shape[2] = {shape_in[i * 2 + 0], shape_in[i * 2 + 1]};
+        PivotPoint pt{};
+        const bool ok = (mask >= 0 && mask < 32) &&
+            stokes_pivot_solve(active, drv_in[i], free_h_in[i], shape, pt);
+        if (!ok) {
+            for (int k = 0; k < PIVOT_PROBE_COLS; ++k) dst[k] = 0.0;
+            status_out[i] = ERR_PIVOT_SOLVE_FAILED;
+            return;
+        }
+        #pragma unroll
+        for (int s = 0; s < 5; ++s) dst[s] = pt.j[s];
+        dst[5] = pt.speed;
+        dst[6] = pt.spin;
+        dst[7] = pt.rate_perp[0];
+        dst[8] = pt.rate_perp[1];
+        #pragma unroll
+        for (int s = 0; s < 5; ++s) dst[9 + s] = pt.abs_omega[s];
+        #pragma unroll
+        for (int s = 0; s < 5; ++s) dst[14 + s] = pt.rel_omega[s];
+        dst[19] = pt.shaft_current_mM_s;
+        dst[20] = pt.delivered_work_pJ_s;
+        dst[21] = pt.motor_heat_pJ_s;
+        dst[22] = pt.fluid_viscous_pJ_s;
+        dst[23] = pt.hinge_heat_pJ_s;
+        dst[24] = pt.storage_pJ;
+        dst[25] = pt.shape_target[0];
+        dst[26] = pt.shape_target[1];
+        dst[27] = pt.max_residual;
+        status_out[i] = 0;
+    }
+}
+
+// Direct Hook D GPU probe kernels (StreamingRefreshQueue & eval_reversible_mark_switch)
+__global__ void k_probe_refresh_queue(
+    int n_events,
+    uint64_t key64,
+    uint64_t salt,
+    double* __restrict__ times_out,
+    int* __restrict__ streams_out,
+    double* __restrict__ draws_out,
+    uint32_t* __restrict__ ords_out,
+    int* __restrict__ status_out
+) {
+    if (blockIdx.x != 0 || threadIdx.x != 0) return;
+    if constexpr (HAS_ACTIVE_REFRESH_QUEUE == 0) {
+        (void)n_events; (void)key64; (void)salt;
+        (void)times_out; (void)streams_out; (void)draws_out; (void)ords_out;
+        *status_out = ERR_SUPPORT_BOUND_VIOLATION;
+        return;
+    } else {
+        StreamingRefreshQueue q{};
+        if (!q.init(
+                key64, N_SHAFTS, REFRESH_STREAMS_PER_SHAFT, c_inv_refresh_rate,
+                REFRESH_PRNG_CH_BASE, salt)) {
+            *status_out = ERR_SUPPORT_BOUND_VIOLATION;
+            return;
+        }
+        for (int i = 0; i < n_events; ++i) {
+            double t_ev = INF_D, u_ev = 0.0;
+            int s_ev = -1;
+            uint32_t o_ev = 0u;
+            if (!q.pop_next(
+                    key64, REFRESH_STREAMS_PER_SHAFT, c_inv_refresh_rate,
+                    REFRESH_PRNG_CH_BASE, t_ev, s_ev, u_ev, o_ev, salt)) {
+                *status_out = ERR_THINNED_TIME_NONMONOTONIC;
+                return;
+            }
+            times_out[i] = t_ev;
+            streams_out[i] = s_ev;
+            draws_out[i] = u_ev;
+            ords_out[i] = o_ev;
+        }
+        *status_out = 0;
+    }
+}
+
+__global__ void k_probe_switch_rings(
+    int N,
+    const double* __restrict__ d_switch_rate,
+    const double* __restrict__ d_switch_log,
+    const int* __restrict__ shaft_in,
+    const int* __restrict__ nsites_in,
+    const int* __restrict__ state_in,
+    const int* __restrict__ token_in,
+    const double* __restrict__ draw_in,
+    double entry_bound,
+    double exit_bound,
+    int* __restrict__ did_switch_out,
+    int* __restrict__ new_state_out,
+    int32_t* __restrict__ rec_dir_out,
+    double* __restrict__ heat_out,
+    int* __restrict__ status_out
+) {
+    const int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i >= N) return;
+    if constexpr (HAS_SWITCH_RINGS == 0) {
+        (void)d_switch_rate; (void)d_switch_log;
+        (void)shaft_in; (void)nsites_in; (void)state_in;
+        (void)token_in; (void)draw_in; (void)entry_bound; (void)exit_bound;
+        did_switch_out[i] = 0;
+        new_state_out[i] = state_in[i];
+        rec_dir_out[i] = 0;
+        heat_out[i] = 0.0;
+        status_out[i] = RING_ERR_RATE_BOUND_VIOLATION;
+        return;
+    } else {
+        bool did_sw = false;
+        int new_st = state_in[i];
+        int32_t rec_tok = 0;
+        double heat = 0.0;
+        int err_c = 0;
+        const bool ok = eval_reversible_mark_switch(
+            d_switch_rate, d_switch_log,
+            shaft_in[i], nsites_in[i], MAX_RING_SITES, state_in[i],
+            token_in[i], draw_in[i], entry_bound, exit_bound,
+            did_sw, new_st, rec_tok, heat, err_c, kb_pJ
+        );
+        did_switch_out[i] = did_sw ? 1 : 0;
+        new_state_out[i] = new_st;
+        rec_dir_out[i] = rec_tok;
+        heat_out[i] = heat;
+        status_out[i] = ok ? 0 : err_c;
+    }
+}
 
 #define CUDA_CHECK(call)                                                       \
     do {                                                                       \
@@ -179,6 +813,7 @@ __global__ void k_philox_count_and_streams(
     // Stream 3: count Poisson marks across all N_SHAFTS (fail closed with -1 on overflow)
     int cnt = 0;
     bool overflowed = false;
+    const bool reversible_exits = (tp.exit_bound_rate_s > 0.0);
     if (tp.bound_rate_s > 0.0) {
         const double inv_rate = 1.0 / tp.bound_rate_s;
         for (int s = 0; s < N_SHAFTS; ++s) {
@@ -186,17 +821,39 @@ __global__ void k_philox_count_and_streams(
             bool reached_horizon = false;
             for (int step = 0; step < tp.max_marks_per_shaft; ++step) {
                 const Philox4 p = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 0u, 3u, k0, k1);
-                const Philox4 q = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 1u, 3u, k0, k1);
                 t_cur += -log(philox_u01(p.v[0], p.v[1])) * inv_rate;
                 if (!(t_cur < horizon)) {
                     reached_horizon = true;
                     break;
                 }
-                const double dur = fmax(1.0e-4, -log(philox_u01(q.v[0], q.v[1])) * tp.mean_cw_duration_s);
                 cnt += 1;
-                if (t_cur + dur < horizon) cnt += 1;
+                if (!reversible_exits) {
+                    const Philox4 q = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 1u, 3u, k0, k1);
+                    const double dur = fmax(1.0e-4, -log(philox_u01(q.v[0], q.v[1])) * tp.mean_cw_duration_s);
+                    if (t_cur + dur < horizon) cnt += 1;
+                }
             }
             if (!reached_horizon) {
+                overflowed = true;
+                break;
+            }
+        }
+    }
+    if (!overflowed && reversible_exits) {
+        const double inv_exit = 1.0 / tp.exit_bound_rate_s;
+        for (int s = 0; s < N_SHAFTS; ++s) {
+            double t_ex = 0.0;
+            bool reached_exit = false;
+            for (int step = 0; step < tp.max_marks_per_shaft; ++step) {
+                const Philox4 pe = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 3u, 3u, k0, k1);
+                t_ex += -log(philox_u01(pe.v[0], pe.v[1])) * inv_exit;
+                if (!(t_ex < horizon)) {
+                    reached_exit = true;
+                    break;
+                }
+                cnt += 1;
+            }
+            if (!reached_exit) {
                 overflowed = true;
                 break;
             }
@@ -217,36 +874,56 @@ __global__ void k_philox_fill_marks(
     if (b >= B) return;
     const int beg = mark_offsets[b];
     const int cnt = mark_offsets[b + 1] - beg;
-    if (cnt <= 0 || tp.bound_rate_s <= 0.0) return;
+    const bool reversible_exits = (tp.exit_bound_rate_s > 0.0);
+    if (cnt <= 0 || (tp.bound_rate_s <= 0.0 && !reversible_exits)) return;
 
     const uint64_t key64 = keys[b];
     const uint32_t k0 = static_cast<uint32_t>(key64 & 0xFFFFFFFFull);
     const uint32_t k1 = static_cast<uint32_t>(key64 >> 32);
-    const double inv_rate = 1.0 / tp.bound_rate_s;
 
     MarkRow* rows = reinterpret_cast<MarkRow*>(marks_out + static_cast<size_t>(beg) * EVENT_COLUMNS);
     int pos = 0;
-    for (int s = 0; s < N_SHAFTS; ++s) {
-        double t_cur = 0.0;
-        int token = 1;
-        for (int step = 0; step < tp.max_marks_per_shaft; ++step) {
-            const Philox4 p = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 0u, 3u, k0, k1);
-            const Philox4 q = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 1u, 3u, k0, k1);
-            t_cur += -log(philox_u01(p.v[0], p.v[1])) * inv_rate;
-            if (!(t_cur < horizon)) break;
-            const double u_draw = philox_u01(p.v[2], p.v[3]);
-            const double dur = fmax(1.0e-4, -log(philox_u01(q.v[0], q.v[1])) * tp.mean_cw_duration_s);
-            const double u_ang = philox_u01(q.v[2], q.v[3]);
-            const Philox4 w = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 2u, 3u, k0, k1);
-            const double u_az = philox_u01(w.v[0], w.v[1]);
-            const double ang = fmin(PI_D - 1.0e-3, fmax(0.05, tp.mean_turn_angle_rad + tp.turn_angle_spread_rad * (2.0 * u_ang - 1.0)));
-            const double az = TWO_PI_D * u_az;
-            rows[pos++] = MarkRow{{t_cur, double(s), double(token), u_draw, dur, ang, az}};
-            const double t_exit = t_cur + dur;
-            if (t_exit < horizon) {
-                rows[pos++] = MarkRow{{t_exit, double(s), double(-token), 0.0, 0.0, 0.0, 0.0}};
+    if (tp.bound_rate_s > 0.0) {
+        const double inv_rate = 1.0 / tp.bound_rate_s;
+        for (int s = 0; s < N_SHAFTS; ++s) {
+            double t_cur = 0.0;
+            int token = 1;
+            for (int step = 0; step < tp.max_marks_per_shaft; ++step) {
+                const Philox4 p = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 0u, 3u, k0, k1);
+                const Philox4 q = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 1u, 3u, k0, k1);
+                t_cur += -log(philox_u01(p.v[0], p.v[1])) * inv_rate;
+                if (!(t_cur < horizon)) break;
+                const double u_draw = philox_u01(p.v[2], p.v[3]);
+                const double dur = fmax(1.0e-4, -log(philox_u01(q.v[0], q.v[1])) * tp.mean_cw_duration_s);
+                const double u_ang = philox_u01(q.v[2], q.v[3]);
+                const Philox4 w = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 2u, 3u, k0, k1);
+                const double u_az = philox_u01(w.v[0], w.v[1]);
+                const double ang = fmin(PI_D - 1.0e-3, fmax(0.05, tp.mean_turn_angle_rad + tp.turn_angle_spread_rad * (2.0 * u_ang - 1.0)));
+                const double az = TWO_PI_D * u_az;
+                rows[pos++] = MarkRow{{t_cur, double(s), double(token), u_draw, dur, ang, az}};
+                if (!reversible_exits) {
+                    const double t_exit = t_cur + dur;
+                    if (t_exit < horizon) {
+                        rows[pos++] = MarkRow{{t_exit, double(s), double(-token), 0.0, 0.0, 0.0, 0.0}};
+                    }
+                }
+                token++;
             }
-            token++;
+        }
+    }
+    if (reversible_exits) {
+        const double inv_exit = 1.0 / tp.exit_bound_rate_s;
+        for (int s = 0; s < N_SHAFTS; ++s) {
+            double t_ex = 0.0;
+            int ex_tok = 1;
+            for (int step = 0; step < tp.max_marks_per_shaft; ++step) {
+                const Philox4 pe = philox4x32_10(static_cast<uint32_t>(step), static_cast<uint32_t>(s), 3u, 3u, k0, k1);
+                t_ex += -log(philox_u01(pe.v[0], pe.v[1])) * inv_exit;
+                if (!(t_ex < horizon)) break;
+                const double u_ex = philox_u01(pe.v[2], pe.v[3]);
+                rows[pos++] = MarkRow{{t_ex, double(s), double(-ex_tok), u_ex, 0.0, 0.0, 0.0}};
+                ex_tok++;
+            }
         }
     }
     heapsort_marks(rows, pos);
@@ -263,6 +940,7 @@ __global__ void k_rhs_thread(
     const double* __restrict__ g_in,      // [B] (uM)
     const double* __restrict__ dir_in,    // [B, N_SHAFTS]
     const double* __restrict__ noise_in,  // [B]
+    const double* __restrict__ d_coupled_lut,
     double* __restrict__ d_scratch,       // [B, NV]
     double* __restrict__ out_deriv,       // [B, MOL + NS]
     double* __restrict__ out_rates,       // [B, CHANNELS + NR]
@@ -279,14 +957,30 @@ __global__ void k_rhs_thread(
 
     Local initial;
     initial.init(delta, compiled_chemical_charge(x));
-    int cw_cnt = 0;
-    #pragma unroll
-    for (int i = 0; i < N_SHAFTS; ++i) cw_cnt += static_cast<int>(dir[i]);
 
     Rates phys;
-    if (!eval_flux(initial, g_mM, 0.5, cw_cnt, phys)) {
-        status_out[b] = 1;
-        return;
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        int active[N_SHAFTS];
+        #pragma unroll
+        for (int i = 0; i < N_SHAFTS; ++i) active[i] = (dir[i] != 0.0) ? 1 : 0;
+        const double shape0[2] = {0.0, 0.0};
+        PivotPoint pt{};
+        const int fl_rc = eval_flux_pivot_thread(
+            initial, g_mM, 0.5, active, shape0, phys, pt,
+            nullptr, nullptr, nullptr, nullptr, nullptr, 1
+        );
+        if (fl_rc != 0) {
+            status_out[b] = fl_rc;
+            return;
+        }
+    } else {
+        int cw_cnt = 0;
+        #pragma unroll
+        for (int i = 0; i < N_SHAFTS; ++i) cw_cnt += static_cast<int>(dir[i]);
+        if (!eval_flux(initial, g_mM, 0.5, cw_cnt, phys)) {
+            status_out[b] = 1;
+            return;
+        }
     }
 
     double p[BND];
@@ -294,9 +988,12 @@ __global__ void k_rhs_thread(
     double* d = d_scratch + static_cast<size_t>(b) * NV;
     double* orates = out_rates + static_cast<size_t>(b) * (CHANNELS + NR);
     double stim = 0.0, heat = 0.0, work = 0.0;
+    int deriv_err = 2;
     if (!eval_derivative_thread<1, true, false>(
-            x, p, initial.drive(), initial.redox_fraction(), dir, noise, d, orates, stim, heat, work)) {
-        status_out[b] = 2;
+            x, p, initial.drive(), initial.redox_fraction(), dir, noise, d, orates,
+            stim, heat, work, nullptr, 0, 0, 0.0, static_cast<const double*>(nullptr),
+            static_cast<const double*>(nullptr), nullptr, d_coupled_lut, &deriv_err)) {
+        status_out[b] = deriv_err;
         return;
     }
 
@@ -337,6 +1034,7 @@ __global__ void k_rhs_warp(
     const double* __restrict__ g_in,
     const double* __restrict__ dir_in,
     const double* __restrict__ noise_in,
+    const double* __restrict__ d_coupled_lut,
     double* __restrict__ out_deriv,
     double* __restrict__ out_rates,
     double* __restrict__ out_extras,
@@ -348,6 +1046,8 @@ __global__ void k_rhs_warp(
     __shared__ Local sm_local[RHS_WARPS_PER_BLOCK];
     __shared__ Rates sm_phys[RHS_WARPS_PER_BLOCK];
     __shared__ int sm_cw[RHS_WARPS_PER_BLOCK];
+    __shared__ int sm_active[RHS_WARPS_PER_BLOCK][N_SHAFTS];
+    __shared__ PivotPoint sm_pt[HAS_STOKES_PIVOT ? RHS_WARPS_PER_BLOCK : 1];
 
     const int warp_local = threadIdx.x >> 5;
     const int lane = threadIdx.x & 31;
@@ -365,27 +1065,46 @@ __global__ void k_rhs_warp(
         sm_local[warp_local].init(delta, q_chem);
         int cw_cnt = 0;
         #pragma unroll
-        for (int i = 0; i < N_SHAFTS; ++i) cw_cnt += static_cast<int>(dir[i]);
+        for (int i = 0; i < N_SHAFTS; ++i) {
+            cw_cnt += static_cast<int>(dir[i]);
+            sm_active[warp_local][i] = (dir[i] != 0.0) ? 1 : 0;
+        }
         sm_cw[warp_local] = cw_cnt;
         fill_ports(sm_local[warp_local], g_mM, sm_p[warp_local]);
     }
     __syncwarp();
 
-    double j0 = 0.0, j1 = 0.0;
-    int cw_c = -1;
-    if (!eval_flux_warp(lane, sm_flux[warp_local], sm_local[warp_local], g_mM, 0.5, sm_cw[warp_local],
-                        sm_phys[warp_local], j0, j1, cw_c)) {
-        if (lane == 0) status_out[b] = 1;
-        return;
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        const double shape0[2] = {0.0, 0.0};
+        const int fl_rc = eval_flux_pivot_warp(
+            lane, sm_flux[warp_local], sm_local[warp_local], g_mM, 0.5,
+            sm_active[warp_local], shape0, sm_phys[warp_local], sm_pt[warp_local],
+            nullptr, nullptr, nullptr, nullptr, nullptr, 1
+        );
+        if (fl_rc != 0) {
+            if (lane == 0) status_out[b] = fl_rc;
+            return;
+        }
+    } else {
+        (void)sm_pt;
+        double j0 = 0.0, j1 = 0.0;
+        int cw_c = -1;
+        if (!eval_flux_warp(lane, sm_flux[warp_local], sm_local[warp_local], g_mM, 0.5, sm_cw[warp_local],
+                            sm_phys[warp_local], j0, j1, cw_c)) {
+            if (lane == 0) status_out[b] = 1;
+            return;
+        }
     }
 
     WarpChemSmem &sm = sm_block[warp_local];
     double* orates = out_rates + static_cast<size_t>(b) * (CHANNELS + NR);
     const double drv = sm_local[warp_local].drive();
     const double qf = sm_local[warp_local].redox_fraction();
+    int deriv_err = 2;
     if (!eval_derivative_warp<1, true, false>(
-            lane, sm, x, sm_p[warp_local], drv, qf, dir, noise, orates)) {
-        if (lane == 0) status_out[b] = 2;
+            lane, sm, x, sm_p[warp_local], drv, qf, dir, noise, orates,
+            nullptr, 0, 0, 0.0, nullptr, nullptr, nullptr, d_coupled_lut, &deriv_err)) {
+        if (lane == 0) status_out[b] = (sm.ok < 0) ? (-sm.ok) : deriv_err;
         return;
     }
 
@@ -423,7 +1142,7 @@ __global__ void k_rhs_warp(
 // Multi-step Batched Swimmer State & Kernels
 // ============================================================================
 
-struct CellAux {
+struct CellAux : CellPivotAux<HAS_STOKES_PIVOT>, CellJumpAux<HAS_DISCRETE_JUMPS>, CellSwitchAux<HAS_SWITCH_RINGS> {
     SwimmerBody m;
     double g;
     double bath_g;
@@ -436,7 +1155,7 @@ struct CellAux {
     int mark;
     int tick;
     int sign;
-    int policy;       // 0=closed_loop, 1=fixed_baseline, 2=imposed, 3=chebyshev
+    int policy;       // 0=closed_loop, 1=fixed_baseline, 2=imposed, 3=chebyshev, 4=reversible_switch, 5=direction_tape
     int table_idx;    // for chebyshev lookup
     int has_levels;   // 1 if prescribed bath levels array supplied
     int err_code;
@@ -518,6 +1237,39 @@ struct DeviceBatch {
     double* rotor_phase;        // [(N_SHAFTS + 1) * B] SoA or nullptr
     double* rotor_phase_e;      // [(N_SHAFTS + 1) * B] SoA or nullptr
     double* final_rotor_phases; // [B * (N_SHAFTS + 1)] or nullptr
+
+    // Hook A: persistent read-only device LUT pointer (L2-cached via __ldg)
+    const double* coupled_lut;
+
+    // Hook B: final pivot aux [B, 4]: {shape0, shape1, elastic_storage_pJ, hinge_heat_pJ}
+    double* final_pivot_aux;
+
+    // Hook C: per-cell PRNG keys, coalesced SoA discrete-jump state & bounded forensic log
+    const uint64_t* cell_keys;
+    double* jump_remaining;     // [N_JUMP_CHANNELS * B] SoA or nullptr
+    uint32_t* jump_fired;       // [N_JUMP_CHANNELS * B] SoA or nullptr
+    int32_t* jump_copies;       // [N_JUMP_SPECIES * B] SoA or nullptr
+    double* jump_rem_conc;      // [N_JUMP_SPECIES * B] SoA or nullptr
+    int max_jump_log;
+    double* jump_log_out;       // [B * max_jump_log * 2] or nullptr
+    int* jump_log_counts;       // [B] or nullptr
+    int* jump_log_overflow;     // [B] or nullptr
+    double* final_jump_stats;   // [B * 4] or nullptr
+
+    // Hook D: switch rings, reversible mark-switch, imposed direction tape, refresh queue & thinning
+    double exit_bound_rate_s;
+    const double* ring_weight_table;     // persistent read-only global (__ldg) or nullptr
+    const double* switch_rate_table;     // persistent read-only global (__ldg) or nullptr
+    const double* switch_log_table;      // persistent read-only global (__ldg) or nullptr
+    const int32_t* direction_tape_in;    // [total_marks] or nullptr
+    int32_t* direction_tape_out;         // [total_marks] or nullptr
+    StreamingRefreshQueue* refresh_queues; // [B] when HAS_ACTIVE_REFRESH_QUEUE else nullptr
+    int max_thinned_log;
+    double* thinned_log_out;             // [B * max_thinned_log * 3] or nullptr
+    uint32_t* thinned_log_counts;        // [B] or nullptr
+    int* thinned_log_overflow;           // [B] or nullptr
+    double* final_switch_stats;          // [B * 5] or nullptr
+    int* final_ring_states;              // [B * N_SHAFTS] or nullptr
 };
 
 template <typename VArr, typename ErrArr>
@@ -525,6 +1277,7 @@ __device__ __noinline__ void write_viz_frame_device(
     const DeviceBatch &db,
     int b,
     int viz_slot,
+    const CellAux &aux,
     VArr v,
     ErrArr err
 ) {
@@ -543,6 +1296,14 @@ __device__ __noinline__ void write_viz_frame_device(
         } else if (col <= -10 && col > -10 - N_SHAFTS) {
             const int s_idx = -(col + 10);
             dst[c] = db.rotor_phase ? db.rotor_phase[static_cast<ptrdiff_t>(s_idx) * B + b] : 0.0;
+        } else if (col == -20) {
+            dst[c] = aux.m.shape_at(0);
+        } else if (col == -21) {
+            dst[c] = aux.m.shape_at(1);
+        } else if (col == -22) {
+            dst[c] = aux.elastic_storage();
+        } else if (col == -23) {
+            dst[c] = aux.hinge_heat();
         } else {
             dst[c] = 0.0;
         }
@@ -557,11 +1318,12 @@ __device__ __forceinline__ void plus_soa(SoA tot, SoA err, int idx, double val) 
 }
 
 template <typename XArr, typename DeltaArr, typename VArr>
-__device__ __noinline__ void observe_into_v(
+__device__ __noinline__ int observe_into_v(
     XArr x,
     DeltaArr delta,
     const CellAux &aux,
-    VArr v
+    VArr v,
+    const double* __restrict__ d_coupled_lut = nullptr
 ) {
     Local l;
     l.init(delta, compiled_chemical_charge(x));
@@ -597,8 +1359,15 @@ __device__ __noinline__ void observe_into_v(
     double p_tmp[BND];
     fill_ports(l, aux.g, p_tmp);
     TeamsAccess ta;
-    eval_teams_and_access(x, p_tmp, drv, qf, aux.fluctuation, ta);
-    v[view_activity] = ta.mean;
+    int obs_rc = 0;
+    if constexpr (HAS_COUPLED_LUT != 0 || ION_READOUT_MODE != 0) {
+        obs_rc = eval_teams_and_access(x, p_tmp, drv, qf, aux.fluctuation, ta, d_coupled_lut);
+        v[view_activity] = (obs_rc == 0) ? ta.mean : 0.0;
+    } else {
+        (void)d_coupled_lut;
+        eval_teams_and_access(x, p_tmp, drv, qf, aux.fluctuation, ta);
+        v[view_activity] = ta.mean;
+    }
     v[view_fuel_G_pJ] = l.gibbs();
     v[view_signal_charge_mM] = compiled_chemical_charge(x);
     #pragma unroll
@@ -614,6 +1383,7 @@ __device__ __noinline__ void observe_into_v(
             v[view_sites_base + j] = 0.0;
         }
     }
+    return obs_rc;
 }
 
 template <typename XArr, typename DeltaArr>
@@ -690,16 +1460,218 @@ __device__ __noinline__ int process_event_device(
     return 0;
 }
 
+template <typename XArr>
+__device__ __forceinline__ int ring_discrete_sites(XArr x, int shaft) {
+    if constexpr (HAS_SWITCH_RINGS == 0 || RING_FIRST < 0) {
+        (void)x; (void)shaft;
+        return 0;
+    } else {
+        const int k = RING_FIRST + 3 * shaft;
+        const double occ = x[k + 2];
+        if (!isfinite(occ)) return -1;
+        const long long raw = llround(occ * INV_UNIT_TO_UM);
+        if (raw <= 0ll) return 0;
+        if (raw >= static_cast<long long>(MAX_RING_SITES)) return MAX_RING_SITES;
+        return static_cast<int>(raw);
+    }
+}
+
+template <typename XArr, typename DeltaArr>
+__device__ __noinline__ int process_switch_ring_event_device(
+    XArr x,
+    DeltaArr delta,
+    CellAux &aux,
+    const DeviceBatch &db,
+    int mark_idx,
+    const double* __restrict__ r,
+    const int32_t* __restrict__ dir_in_b,
+    int32_t* __restrict__ dir_out_b,
+    double* __restrict__ e,
+    double* __restrict__ sw_events_b,
+    int* __restrict__ sw_count_b,
+    int max_sw
+) {
+    if constexpr (HAS_SWITCH_RINGS == 0) {
+        (void)x; (void)delta; (void)aux; (void)db; (void)mark_idx;
+        (void)r; (void)dir_in_b; (void)dir_out_b; (void)e;
+        (void)sw_events_b; (void)sw_count_b; (void)max_sw;
+        return RING_ERR_RATE_BOUND_VIOLATION;
+    } else {
+        const int j = static_cast<int>(r[1]);
+        const int token = static_cast<int>(r[2]);
+        if (j < 0 || j >= N_SHAFTS || token == 0) return RING_ERR_INVALID_MARK;
+        const int n_sites = ring_discrete_sites(x, j);
+        if (n_sites < 0) return RING_ERR_RATE_BOUND_VIOLATION;
+        const int cur_state = aux.ring_state_at(j);
+        const int before_cw = aux.m.cw;
+        const int turns_before = aux.m.turns;
+        const bool ready = (aux.m.cw == 0) && (aux.m.remaining <= 1.0e-12);
+        const double bound_for_dir = (token > 0) ? db.proposal_bound_rate_s : db.exit_bound_rate_s;
+
+        double eval_rate = 0.0;
+        if (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH) {
+            const int dir_idx = (token > 0) ? 0 : 1;
+            read_ring_table_entry(
+                db.switch_rate_table, j, n_sites, cur_state, dir_idx, MAX_RING_SITES, eval_rate
+            );
+        }
+        if (e) {
+            Local l{};
+            l.init(delta, compiled_chemical_charge(x));
+            e[event_time_s] = r[0];
+            e[event_shaft] = j;
+            e[event_token] = token;
+            e[event_draw] = r[3];
+            e[event_threshold] = r[3] * bound_for_dir;
+            e[event_duration] = r[4];
+            e[event_angle] = r[5];
+            e[event_azimuth] = r[6];
+            e[event_applied] = eval_rate;
+            e[event_free] = (cur_state == 0) ? 1.0 : 0.0;
+            e[event_ready] = ready ? 1.0 : 0.0;
+            e[event_cw_before] = aux.m.cw;
+            e[event_arc_before] = aux.m.remaining;
+            e[event_x] = aux.m.x[0];
+            e[event_hx] = aux.m.h[0];
+            e[event_field] = 1000.0 * aux.g;
+            e[event_energy_ratio] = l.total[POOL_EHI] / l.total[POOL_ELO];
+            e[event_pmf_mV] = l.drive();
+            #pragma unroll
+            for (int k = 0; k < N_SHAFTS; ++k) {
+                e[event_token_base + k] = aux.m.active[k];
+                e[event_rate_base + k] = (k == j) ? eval_rate : 0.0;
+            }
+        }
+
+        bool did_switch = false;
+        int new_state = cur_state;
+        int32_t rec_dir_tok = 0;
+        double trans_heat_pJ = 0.0;
+        int sw_err = 0;
+
+        if (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH) {
+            if (!eval_reversible_mark_switch(
+                    db.switch_rate_table, db.switch_log_table,
+                    j, n_sites, MAX_RING_SITES, cur_state, token, r[3],
+                    db.proposal_bound_rate_s, db.exit_bound_rate_s,
+                    did_switch, new_state, rec_dir_tok, trans_heat_pJ, sw_err, kb_pJ)) {
+                return sw_err;
+            }
+        } else {
+            if (!eval_imposed_direction_tape(
+                    dir_in_b, mark_idx, db.switch_log_table,
+                    j, n_sites, MAX_RING_SITES, cur_state,
+                    did_switch, new_state, trans_heat_pJ, sw_err, kb_pJ)) {
+                return sw_err;
+            }
+            rec_dir_tok = did_switch ? ((new_state != 0) ? 1 : -1) : 0;
+        }
+
+        if (dir_out_b) {
+            dir_out_b[mark_idx] = rec_dir_tok;
+        }
+
+        if (did_switch) {
+            aux.set_ring_state(j, new_state);
+            aux.add_switch_dG(-trans_heat_pJ);
+            aux.apply_switch_to_body(
+                aux.m, j, did_switch, new_state, token, r[0], trans_heat_pJ,
+                sw_events_b, sw_count_b, max_sw
+            );
+            if constexpr (HAS_STOKES_PIVOT != 0) {
+                if (before_cw == 0 && aux.m.cw > 0) {
+                    aux.m.turns++;
+                }
+            } else {
+                if (before_cw == 0 && aux.m.cw > 0 && aux.m.remaining <= 1.0e-12) {
+                    aux.m.turns++;
+                    if (r[4] > 0.0) {
+                        aux.m.tangent = perpendicular(aux.m.h, r[6]);
+                        aux.m.remaining = r[4];
+                        aux.m.angular = r[5] / aux.m.remaining;
+                    }
+                }
+            }
+        }
+
+        if (e) {
+            e[event_switch] = did_switch ? 1.0 : 0.0;
+            e[event_start] = (aux.m.turns != turns_before) ? 1.0 : 0.0;
+        }
+        return 0;
+    }
+}
+
+template <typename XArr>
+__device__ __forceinline__ int process_refresh_events_at_time(
+    XArr x,
+    CellAux &aux,
+    StreamingRefreshQueue &rq,
+    const DeviceBatch &db,
+    int b,
+    double t
+) {
+    if constexpr (HAS_ACTIVE_REFRESH_QUEUE == 0) {
+        (void)x; (void)aux; (void)rq; (void)db; (void)b; (void)t;
+        return 0;
+    } else {
+        double t_r_cur = INF_D;
+        int s_r_cur = -1;
+        const uint64_t rkey = db.cell_keys ? db.cell_keys[b] : static_cast<uint64_t>(b);
+        while (rq.peek_next(t_r_cur, s_r_cur) && t_r_cur == t) {
+            double t_pop = INF_D, u_pop = 0.0;
+            int s_pop = -1;
+            uint32_t ord_pop = 0u;
+            if (!rq.pop_next(
+                    rkey, REFRESH_STREAMS_PER_SHAFT, c_inv_refresh_rate,
+                    REFRESH_PRNG_CH_BASE, t_pop, s_pop, u_pop, ord_pop, JUMP_PRNG_SALT)) {
+                return ERR_THINNED_TIME_NONMONOTONIC;
+            }
+            constexpr int REF_STRIDE = (REFRESH_STREAMS_PER_SHAFT > 0) ? REFRESH_STREAMS_PER_SHAFT : 1;
+            const int r_shaft = s_pop / REF_STRIDE;
+            const int r_sites = ring_discrete_sites(x, r_shaft);
+            if (r_sites < 0) return ERR_SUPPORT_BOUND_VIOLATION;
+            const int r_state = aux.ring_state_at(r_shaft);
+            double w_fwd = 0.0, w_rev = 0.0;
+            if (!read_ring_table_entry(db.ring_weight_table, r_shaft, r_sites, r_state, 0, MAX_RING_SITES, w_fwd) ||
+                !read_ring_table_entry(db.ring_weight_table, r_shaft, r_sites, r_state, 1, MAX_RING_SITES, w_rev)) {
+                return ERR_SUPPORT_BOUND_VIOLATION;
+            }
+            const double upper_b = c_refresh_rate[r_shaft];
+            bool accepted = false;
+            int th_err = 0;
+            ThinningLogView flog_view{
+                db.thinned_log_out
+                    ? (db.thinned_log_out + static_cast<size_t>(b) * db.max_thinned_log * 3u)
+                    : nullptr,
+                db.thinned_log_counts ? (db.thinned_log_counts + b) : nullptr,
+                static_cast<uint32_t>(db.max_thinned_log),
+                db.thinned_log_overflow ? (db.thinned_log_overflow + b) : nullptr
+            };
+            ThinningLogView* flog_ptr = (db.max_thinned_log > 0) ? &flog_view : nullptr;
+            if (!thinning_offer(
+                    *aux.thinning_ptr(), t_pop, s_pop,
+                    w_fwd, upper_b, w_rev, u_pop,
+                    RING_LOCAL_SUPPORT_LIMIT, RING_REVERSE_SUPPORT_LIMIT,
+                    accepted, th_err, flog_ptr)) {
+                return th_err;
+            }
+        }
+        return 0;
+    }
+}
+
 __global__ void k_init_cells(
     DeviceBatch db,
-    const double* __restrict__ seed_x,      // [MOL]
-    const double* __restrict__ seed_delta,  // [NS]
-    const double* __restrict__ headings,    // [B, 3]
-    const double* __restrict__ bath_uM,     // [B]
-    const int* __restrict__ signs,          // [B]
-    const int* __restrict__ policies,       // [B]
-    const int* __restrict__ table_ids,      // [B]
-    const int* __restrict__ has_levels,     // [B]
+    const double* __restrict__ seed_x,            // [MOL]
+    const double* __restrict__ seed_delta,        // [NS]
+    const double* __restrict__ headings,          // [B, 3]
+    const double* __restrict__ initial_tangents,  // [B, 3] or nullptr
+    const double* __restrict__ bath_uM,           // [B]
+    const int* __restrict__ signs,                // [B]
+    const int* __restrict__ policies,             // [B]
+    const int* __restrict__ table_ids,            // [B]
+    const int* __restrict__ has_levels,           // [B]
     int track_extents
 ) {
     const int b = blockIdx.x * blockDim.x + threadIdx.x;
@@ -740,7 +1712,13 @@ __global__ void k_init_cells(
     v_s[view_minimum_acceptor_mM] = INF_D;
 
     CellAux aux;
-    aux.m.init(headings[b * 3 + 0], headings[b * 3 + 1], headings[b * 3 + 2]);
+    const bool body_ok = aux.m.init(
+        headings[b * 3 + 0], headings[b * 3 + 1], headings[b * 3 + 2],
+        initial_tangents ? (initial_tangents + static_cast<size_t>(b) * 3) : nullptr
+    );
+    aux.init_pivot_aux();
+    aux.init_jump_aux();
+    aux.init_switch_aux();
     aux.sign = signs[b];
     aux.policy = policies[b];
     aux.table_idx = table_ids[b];
@@ -762,9 +1740,59 @@ __global__ void k_init_cells(
     aux.shaft_cw = -1;
     aux.mark = 0;
     aux.tick = 0;
-    aux.err_code = (aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23;
+    aux.err_code = !body_ok ? ERR_PIVOT_SOLVE_FAILED
+                            : ((aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23);
 
-    observe_into_v(ConstSoA(x_s), ConstSoA(delta_s), aux, v_s);
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        if (db.jump_log_counts) db.jump_log_counts[b] = 0;
+        if (db.jump_log_overflow) db.jump_log_overflow[b] = 0;
+        if (aux.err_code == 0) {
+            JumpSoA<double> j_rem{db.jump_remaining + b, B};
+            JumpSoA<uint32_t> j_fir{db.jump_fired + b, B};
+            JumpSoA<int32_t> j_cop{db.jump_copies + b, B};
+            JumpSoA<double> j_rc{db.jump_rem_conc + b, B};
+            const uint64_t jkey = db.cell_keys ? db.cell_keys[b] : static_cast<uint64_t>(b);
+            if (!init_jump_state_thread(ConstSoA(x_s), jkey, j_rem, j_fir, j_cop, j_rc, *aux.jump_stats_ptr())) {
+                aux.err_code = ERR_JUMP_STEP_FAILED;
+            }
+        }
+    }
+
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        const bool is_ring_pol =
+            (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH) ||
+            (aux.policy == RING_POLICY_IMPOSED_DIRECTION_TAPE);
+        int init_cw = 0;
+        #pragma unroll
+        for (int j = 0; j < N_SHAFTS; ++j) {
+            const int st = static_cast<int>(c_init_ring_states[j]);
+            aux.set_ring_state(j, st);
+            if (is_ring_pol && st != 0) {
+                aux.m.active[j] = 1;
+                init_cw += 1;
+            }
+        }
+        if (is_ring_pol) {
+            aux.m.cw = init_cw;
+        }
+        if (db.thinned_log_counts) db.thinned_log_counts[b] = 0u;
+        if (db.thinned_log_overflow) db.thinned_log_overflow[b] = 0;
+        if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+            if (aux.err_code == 0 && db.refresh_queues) {
+                const uint64_t rkey = db.cell_keys ? db.cell_keys[b] : static_cast<uint64_t>(b);
+                if (!db.refresh_queues[b].init(
+                        rkey, N_SHAFTS, REFRESH_STREAMS_PER_SHAFT, c_inv_refresh_rate,
+                        REFRESH_PRNG_CH_BASE, JUMP_PRNG_SALT)) {
+                    aux.err_code = ERR_SUPPORT_BOUND_VIOLATION;
+                }
+            }
+        }
+    }
+
+    if (aux.err_code == 0) {
+        const int obs_rc = observe_into_v(ConstSoA(x_s), ConstSoA(delta_s), aux, v_s, db.coupled_lut);
+        if (obs_rc != 0) aux.err_code = obs_rc;
+    }
     db.aux[b] = aux;
 
     double p0[N_SHAFTS];
@@ -780,7 +1808,7 @@ __global__ void k_init_cells(
     if (db.switch_counts_out) db.switch_counts_out[b] = 0;
     if (db.frames_low) db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + 0] = 0.0;
     if (db.viz_stride > 0) {
-        write_viz_frame_device(db, b, 0, ConstSoA(v_s), ConstSoA{db.err + b, B});
+        write_viz_frame_device(db, b, 0, aux, ConstSoA(v_s), ConstSoA{db.err + b, B});
     }
     if (db.record_frames) {
         const size_t base_f = static_cast<size_t>(b) * (db.n_frames + 1);
@@ -821,7 +1849,7 @@ __device__ __noinline__ bool issue_command_device(
     } else if (pol == 2) { // IMPOSED_SCHEDULE
         #pragma unroll
         for (int j = 0; j < N_SHAFTS; ++j) cmd_out[j] = db.imposed[p_off + j];
-    } else { // CHEBYSHEV_LOOKUP
+    } else if (pol == 3) { // CHEBYSHEV_LOOKUP
         const int tidx = db.aux[b].table_idx;
         const int ni = db.n_issues + 1;
         ChebyshevLookup tbl;
@@ -836,6 +1864,15 @@ __device__ __noinline__ bool issue_command_device(
         if (!tbl.eval(issue_idx, g_mM * 1000.0, cmd_out)) {
             return false;
         }
+    } else if (pol == RING_POLICY_REVERSIBLE_MARK_SWITCH || pol == RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+        if constexpr (HAS_SWITCH_RINGS == 0) {
+            return false;
+        } else {
+            #pragma unroll
+            for (int j = 0; j < N_SHAFTS; ++j) cmd_out[j] = prop[j];
+        }
+    } else {
+        return false;
     }
     if (db.applied_out) {
         #pragma unroll
@@ -853,8 +1890,12 @@ __device__ __noinline__ int integrate_step_thread(
     int subdiv,
     const DeviceBatch &db,
     int b,
-    CellAux &aux
+    CellAux &aux,
+    double t_step_start = 0.0
 ) {
+    if constexpr (HAS_DISCRETE_JUMPS == 0) {
+        (void)t_step_start;
+    }
     if (!(dt > 0.0)) return 1;
     const int B = db.B;
     SoA x{db.x + b, B}, xc{db.xc + b, B}, log_x{db.log_x + b, B}, inv_x{db.inv_x + b, B};
@@ -876,11 +1917,22 @@ __device__ __noinline__ int integrate_step_thread(
 
     Rates start, mid;
     double init_logs[NS], init_inv_free[NS];
-    if (!eval_flux_fast(initial, aux.g, 0.5, aux.m.cw, start,
-                        aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
-                        FAST_LOG ? init_logs : nullptr,
-                        FAST_LOG ? init_inv_free : nullptr))
-        return 2;
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        PivotPoint start_pt{};
+        const int fl0_rc = eval_flux_pivot_thread(
+            initial, aux.g, 0.5, aux.m.active, aux.m.shape_ptr(), start, start_pt,
+            FAST_LOG ? init_logs : nullptr,
+            FAST_LOG ? init_inv_free : nullptr,
+            nullptr, nullptr, nullptr, 2
+        );
+        if (fl0_rc != 0) return fl0_rc;
+    } else {
+        if (!eval_flux_fast(initial, aux.g, 0.5, aux.m.cw, start,
+                            aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
+                            FAST_LOG ? init_logs : nullptr,
+                            FAST_LOG ? init_inv_free : nullptr))
+            return 2;
+    }
 
     double half[NS];
     #pragma unroll
@@ -894,10 +1946,20 @@ __device__ __noinline__ int integrate_step_thread(
         double p0[BND];
         fill_ports(initial, aux.g, p0);
         double stim = 0.0, heat = 0.0, work = 0.0;
-        if (!eval_derivative_thread<0, false, false>(
-                ConstSoA(x), p0, initial.drive(), initial.redox_fraction(), cw, aux.fluctuation,
-                d_buf, nullptr, stim, heat, work))
-            return 3;
+        if constexpr (HAS_COUPLED_LUT != 0 || ION_READOUT_MODE != 0) {
+            int pred_err = 3;
+            if (!eval_derivative_thread<0, false, false>(
+                    ConstSoA(x), p0, initial.drive(), initial.redox_fraction(), cw, aux.fluctuation,
+                    d_buf, nullptr, stim, heat, work,
+                    nullptr, 0, 0, 0.0, ConstSoA{}, ConstSoA{}, nullptr,
+                    db.coupled_lut, &pred_err))
+                return pred_err;
+        } else {
+            if (!eval_derivative_thread<0, false, false>(
+                    ConstSoA(x), p0, initial.drive(), initial.redox_fraction(), cw, aux.fluctuation,
+                    d_buf, nullptr, stim, heat, work))
+                return 3;
+        }
         for (int k = 0; k < MOL; ++k) pred[k] = x[k] + 0.5 * dt * d_buf[k];
         #pragma unroll
         for (int k = 0; k < BND; ++k) {
@@ -909,24 +1971,45 @@ __device__ __noinline__ int integrate_step_thread(
     middle.init(static_cast<const double*>(half), compiled_chemical_charge(ConstSoA(pred)));
     double mid_omega[ACCUM_PHASES ? N_SHAFTS : 1];
     double mid_spin = 0.0;
-    if constexpr (ACCUM_PHASES) {
-        if (!eval_flux_fast_phases(middle, aux.g, 0.5, aux.m.cw, mid,
-                                   aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
-                                   nullptr, nullptr,
-                                   FAST_LOG ? initial.free_c : nullptr,
-                                   FAST_LOG ? init_logs : nullptr,
-                                   FAST_LOG ? init_inv_free : nullptr,
-                                   mid_omega, &mid_spin))
-            return 4;
+    PivotPoint mid_pt{};
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        const int fl1_rc = eval_flux_pivot_thread(
+            middle, aux.g, 0.5, aux.m.active, aux.m.shape_ptr(), mid, mid_pt,
+            nullptr, nullptr,
+            FAST_LOG ? initial.free_c : nullptr,
+            FAST_LOG ? init_logs : nullptr,
+            FAST_LOG ? init_inv_free : nullptr,
+            4
+        );
+        if (fl1_rc != 0) return fl1_rc;
+        if constexpr (ACCUM_PHASES) {
+            #pragma unroll
+            for (int k = 0; k < N_SHAFTS; ++k) mid_omega[k] = mid_pt.rel_omega[k];
+            mid_spin = mid_pt.spin;
+        } else {
+            (void)mid_omega; (void)mid_spin;
+        }
     } else {
-        (void)mid_omega; (void)mid_spin;
-        if (!eval_flux_fast(middle, aux.g, 0.5, aux.m.cw, mid,
-                            aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
-                            nullptr, nullptr,
-                            FAST_LOG ? initial.free_c : nullptr,
-                            FAST_LOG ? init_logs : nullptr,
-                            FAST_LOG ? init_inv_free : nullptr))
-            return 4;
+        (void)mid_pt;
+        if constexpr (ACCUM_PHASES) {
+            if (!eval_flux_fast_phases(middle, aux.g, 0.5, aux.m.cw, mid,
+                                       aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
+                                       nullptr, nullptr,
+                                       FAST_LOG ? initial.free_c : nullptr,
+                                       FAST_LOG ? init_logs : nullptr,
+                                       FAST_LOG ? init_inv_free : nullptr,
+                                       mid_omega, &mid_spin))
+                return 4;
+        } else {
+            (void)mid_omega; (void)mid_spin;
+            if (!eval_flux_fast(middle, aux.g, 0.5, aux.m.cw, mid,
+                                aux.shaft_j0, aux.shaft_j1, aux.shaft_cw,
+                                nullptr, nullptr,
+                                FAST_LOG ? initial.free_c : nullptr,
+                                FAST_LOG ? init_logs : nullptr,
+                                FAST_LOG ? init_inv_free : nullptr))
+                return 4;
+        }
     }
     {
         double mp = v[view_minimum_pool_mM];
@@ -954,23 +2037,149 @@ __device__ __noinline__ int integrate_step_thread(
     const double chem_scale = 0.001 * gibbs_scale;
     constexpr int STAGE_B_NET = TRACK_EXTENTS ? 2 : 0;
 
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        (void)chem_scale;
+        JumpSoA<double> j_rem{db.jump_remaining + b, B};
+        JumpSoA<uint32_t> j_fir{db.jump_fired + b, B};
+        JumpSoA<int32_t> j_cop{db.jump_copies + b, B};
+        JumpSoA<double> j_rc{db.jump_rem_conc + b, B};
+        const uint64_t jkey = db.cell_keys ? db.cell_keys[b] : static_cast<uint64_t>(b);
+        const JumpLogView log_view{
+            db.jump_log_out, db.jump_log_counts, db.jump_log_overflow, db.max_jump_log, b
+        };
+        double add_bath = v[view_additional_bath_pJ];
+        double add_bath_e = err[view_additional_bath_pJ];
+        double min_bio = v[view_minimum_biochemical_uM];
+
+        struct ThreadContRhs {
+            const double* __restrict__ p_mid;
+            const double* __restrict__ log_p_mid;
+            const double* __restrict__ cw;
+            double pmf_mid;
+            double q_mid;
+            double fluctuation;
+            const double* __restrict__ coupled_lut;
+            double* __restrict__ reactions;
+            double* __restrict__ rc_soa;
+            int B;
+            int b;
+            ConstSoA x_ref;
+            ConstSoA log_ref;
+
+            __device__ __forceinline__ int eval_predict(ConstSoA x_in, SoA d_out) const {
+                double stim = 0.0, heat = 0.0, work = 0.0;
+                int err_c = 6;
+                if (!eval_derivative_thread<0, false, false>(
+                        x_in, p_mid, pmf_mid, q_mid, cw, fluctuation, d_out, nullptr,
+                        stim, heat, work, nullptr, 0, 0, 0.0, ConstSoA{}, ConstSoA{}, nullptr,
+                        coupled_lut, &err_c)) {
+                    return err_c;
+                }
+                return 0;
+            }
+
+            __device__ __forceinline__ int eval_midpoint(
+                ConstSoA x_mid, SoA d_out, double h_sub, double &heat_b, double &work_b
+            ) const {
+                double stim = 0.0;
+                int err_c = 7;
+                if (!eval_derivative_thread<STAGE_B_NET, true, FAST_LOG>(
+                        x_mid, p_mid, pmf_mid, q_mid, cw, fluctuation, d_out,
+                        TRACK_EXTENTS ? reactions : nullptr,
+                        stim, heat_b, work_b,
+                        TRACK_EXTENTS ? rc_soa : nullptr, B, b, h_sub,
+                        x_ref, log_ref,
+                        FAST_LOG ? log_p_mid : nullptr,
+                        coupled_lut, &err_c)) {
+                    return err_c;
+                }
+                return 0;
+            }
+        };
+
+        ThreadContRhs cont_rhs{
+            p_mid, log_p_mid, cw, pmf_mid, q_mid, aux.fluctuation,
+            db.coupled_lut, db.reactions, db.rc, B, b, ConstSoA(x), ConstSoA(log_x)
+        };
+
+        auto group_mod = [&](ConstSoA x_mid, const double* __restrict__ pm,
+                             double* __restrict__ g_act, double (*wf)[2], double &enz) -> int {
+            double cshift = 0.0;
+            bool use_cshift = false;
+            if constexpr (ION_READOUT_MODE == ION_READOUT_SPLIT_BOUND_FRACTION) {
+                if (!compute_split_ion_pmf_shift(x_mid, pm, pmf_mid, cshift)) {
+                    return ERR_JUMP_STEP_FAILED;
+                }
+                use_cshift = true;
+            }
+            HookACoupledAdapter adapter{db.coupled_lut};
+            return eval_jump_group_modifiers_thread(
+                x_mid, pm, pmf_mid, q_mid, aux.fluctuation,
+                g_act, wf, enz, adapter, use_cshift, cshift
+            );
+        };
+
+        for (int j = 0; j < subdiv; ++j) {
+            const int j_rc_code = step_hybrid_discrete_jump_thread<TRACK_EXTENTS, FAST_LOG>(
+                h_chem, t_step_start + static_cast<double>(j) * h_chem,
+                x, xc, log_x, inv_x, pred, d_buf, p_mid,
+                FAST_LOG ? log_p_mid : nullptr,
+                j_rem, j_fir, j_cop, j_rc,
+                correction, disc_signal, disc_exchange,
+                add_bath, add_bath_e,
+                aux.signal_mid, aux.signal_mid_e,
+                min_bio,
+                TRACK_EXTENTS ? db.reactions : nullptr,
+                TRACK_EXTENTS ? db.rc : nullptr,
+                B, b, jkey, *aux.jump_stats_ptr(), log_view,
+                cont_rhs, group_mod
+            );
+            if (j_rc_code != 0) return j_rc_code;
+        }
+        v[view_additional_bath_pJ] = add_bath;
+        err[view_additional_bath_pJ] = add_bath_e;
+        v[view_minimum_biochemical_uM] = min_bio;
+    } else {
     for (int j = 0; j < subdiv; ++j) {
         double stim_a = 0.0, heat_a = 0.0, work_a = 0.0;
-        if (!eval_derivative_thread<0, false, false>(
-                ConstSoA(x), p_mid, pmf_mid, q_mid, cw, aux.fluctuation,
-                d_buf, nullptr, stim_a, heat_a, work_a))
-            return 6;
+        if constexpr (HAS_COUPLED_LUT != 0 || ION_READOUT_MODE != 0) {
+            int err_a = 6;
+            if (!eval_derivative_thread<0, false, false>(
+                    ConstSoA(x), p_mid, pmf_mid, q_mid, cw, aux.fluctuation,
+                    d_buf, nullptr, stim_a, heat_a, work_a,
+                    nullptr, 0, 0, 0.0, ConstSoA{}, ConstSoA{}, nullptr,
+                    db.coupled_lut, &err_a))
+                return err_a;
+        } else {
+            if (!eval_derivative_thread<0, false, false>(
+                    ConstSoA(x), p_mid, pmf_mid, q_mid, cw, aux.fluctuation,
+                    d_buf, nullptr, stim_a, heat_a, work_a))
+                return 6;
+        }
         for (int i = 0; i < MOL; ++i) pred[i] = x[i] + 0.5 * h_chem * d_buf[i];
 
         double stim_b = 0.0, heat_b = 0.0, work_b = 0.0;
-        if (!eval_derivative_thread<STAGE_B_NET, true, FAST_LOG>(
-                ConstSoA(pred), p_mid, pmf_mid, q_mid, cw, aux.fluctuation, d_buf,
-                TRACK_EXTENTS ? db.reactions : nullptr,
-                stim_b, heat_b, work_b,
-                TRACK_EXTENTS ? db.rc : nullptr, B, b, h_chem,
-                ConstSoA(x), ConstSoA(log_x),
-                FAST_LOG ? log_p_mid : nullptr))
-            return 7;
+        if constexpr (HAS_COUPLED_LUT != 0 || ION_READOUT_MODE != 0) {
+            int err_b = 7;
+            if (!eval_derivative_thread<STAGE_B_NET, true, FAST_LOG>(
+                    ConstSoA(pred), p_mid, pmf_mid, q_mid, cw, aux.fluctuation, d_buf,
+                    TRACK_EXTENTS ? db.reactions : nullptr,
+                    stim_b, heat_b, work_b,
+                    TRACK_EXTENTS ? db.rc : nullptr, B, b, h_chem,
+                    ConstSoA(x), ConstSoA(log_x),
+                    FAST_LOG ? log_p_mid : nullptr,
+                    db.coupled_lut, &err_b))
+                return err_b;
+        } else {
+            if (!eval_derivative_thread<STAGE_B_NET, true, FAST_LOG>(
+                    ConstSoA(pred), p_mid, pmf_mid, q_mid, cw, aux.fluctuation, d_buf,
+                    TRACK_EXTENTS ? db.reactions : nullptr,
+                    stim_b, heat_b, work_b,
+                    TRACK_EXTENTS ? db.rc : nullptr, B, b, h_chem,
+                    ConstSoA(x), ConstSoA(log_x),
+                    FAST_LOG ? log_p_mid : nullptr))
+                return 7;
+        }
 
         // Single fused zero-division pass: stage-b MOL heat + secant ChannelHeat::chemical
         // + FMA-immune Kahan x update + degree-6 log1p & 1-step Newton inv_x update
@@ -1031,6 +2240,7 @@ __device__ __noinline__ int integrate_step_thread(
         disc_exchange += h_chem * work_b;
         plus_soa(v, err, view_additional_bath_pJ, h_chem * work_b);
     }
+    }
 
     #pragma unroll
     for (int k = 0; k < NS; ++k) plus_soa(delta, dc, k, dt * mid.cell[k]);
@@ -1044,7 +2254,25 @@ __device__ __noinline__ int integrate_step_thread(
         }
     }
 
-    aux.m.advance_motion(dt, mid.speed);
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        double d_storage_pJ = 0.0, step_hinge_heat_pJ = 0.0;
+        stokes_pivot_travel(
+            aux.m.x, aux.m.h, aux.m.tangent, aux.m.shape_ptr(), mid_pt, dt,
+            d_storage_pJ, step_hinge_heat_pJ
+        );
+        aux.m.free_time += dt;
+        const double k_eff = detail::pivot_effective_hinge_stiffness();
+        if (k_eff > 0.0 && pivot_visco_tau_s > 0.0) {
+            // Exact step-integrated viscoelastic hinge work guarantees < 1e-14 pJ closure
+            // for both world free energy and mechanical power balance.
+            mid.work = mid_pt.fluid_viscous_pJ_s + (step_hinge_heat_pJ + d_storage_pJ) / dt;
+            aux.add_hinge_heat(step_hinge_heat_pJ);
+            const double s0 = aux.m.shape_at(0), s1 = aux.m.shape_at(1);
+            aux.set_elastic_storage(0.5 * k_eff * (s0 * s0 + s1 * s1) * kb_pJ);
+        }
+    } else {
+        aux.m.advance_motion(dt, mid.speed);
+    }
     if constexpr (ACCUM_PHASES) {
         SoA rp{db.rotor_phase + b, B}, rpe{db.rotor_phase_e + b, B};
         #pragma unroll
@@ -1061,8 +2289,13 @@ __device__ __noinline__ int integrate_step_thread(
                           FAST_LOG ? init_logs : nullptr,
                           FAST_LOG ? init_inv_free : nullptr);
     if (!isfinite(disc_body + disc_signal)) return 19;
-    aux.lowest_channel_heat = fmin(aux.lowest_channel_heat, fmin(disc_body, disc_signal));
-    if (aux.lowest_channel_heat < -1.0e-13) return 20;
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        aux.lowest_channel_heat = fmin(aux.lowest_channel_heat, disc_body);
+        if (aux.lowest_channel_heat < -1.0e-13) return 20;
+    } else {
+        aux.lowest_channel_heat = fmin(aux.lowest_channel_heat, fmin(disc_body, disc_signal));
+        if (aux.lowest_channel_heat < -1.0e-13) return 20;
+    }
 
     plus_soa(v, err, view_body_heat_pJ, disc_body);
     plus_soa(v, err, view_reaction_heat_pJ, disc_signal);
@@ -1146,14 +2379,21 @@ __global__ void k_advance_issues_thread(
                     const double t_mark = (aux.mark < m_count)
                         ? marks_b[aux.mark * EVENT_COLUMNS] : INF_D;
                     const double t_exp = (aux.m.remaining > 0.0) ? (t + aux.m.remaining) : INF_D;
-                    const double next = fmin(edge, fmin(t_mark, t_exp));
+                    double next = fmin(edge, fmin(t_mark, t_exp));
+                    if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+                        double t_ref = INF_D;
+                        int s_ref = -1;
+                        if (db.refresh_queues && db.refresh_queues[b].peek_next(t_ref, s_ref)) {
+                            next = fmin(next, t_ref);
+                        }
+                    }
                     if (next < t || (next == t && next != t_exp)) {
                         aux.err_code = 18;
                         break;
                     }
                     if (next > t) {
                         const int rc = integrate_step_thread<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES>(
-                            next - t, chem_subdiv, db, b, aux
+                            next - t, chem_subdiv, db, b, aux, t
                         );
                         if (rc != 0) {
                             aux.err_code = rc;
@@ -1166,21 +2406,67 @@ __global__ void k_advance_issues_thread(
                         v[view_arc_ends] += 1.0;
                     }
                     if (t == edge && (ti % step_ticks == 0)) {
-                        aux.m.kick(kicks_b[ti / step_ticks - 1]);
+                        if constexpr (HAS_STOKES_PIVOT != 0) {
+                            const double dtheta = 2.0 * asin(
+                                fmin(1.0, sqrt(0.5 * (-expm1(-2.0 * diffusion * aux.m.free_time))))
+                            );
+                            stokes_pivot_kick(aux.m.h, aux.m.tangent, dtheta, kicks_b[ti / step_ticks - 1]);
+                            aux.m.free_time = 0.0;
+                        } else {
+                            aux.m.kick(kicks_b[ti / step_ticks - 1]);
+                        }
                     }
-                    while (aux.mark < m_count && t == marks_b[aux.mark * EVENT_COLUMNS]) {
+                    if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+                        if (aux.err_code == 0 && db.refresh_queues) {
+                            const int r_rc = process_refresh_events_at_time(
+                                ConstSoA(x), aux, db.refresh_queues[b], db, b, t
+                            );
+                            if (r_rc != 0) {
+                                aux.err_code = r_rc;
+                                break;
+                            }
+                        }
+                    }
+                    while (aux.err_code == 0 && aux.mark < m_count && t == marks_b[aux.mark * EVENT_COLUMNS]) {
                         double* sw_ev = db.switch_events_out
                             ? (db.switch_events_out + static_cast<size_t>(b) * db.max_switch_events * 4)
                             : nullptr;
                         int* sw_cnt = db.switch_counts_out ? (db.switch_counts_out + b) : nullptr;
-                        const int rc = process_event_device(
-                            ConstSoA(x), ConstSoA(delta), aux,
-                            marks_b + aux.mark * EVENT_COLUMNS,
-                            cmd,
-                            db.proposal_bound_rate_s,
-                            events_b ? (events_b + aux.mark * event_COUNT) : nullptr,
-                            sw_ev, sw_cnt, db.max_switch_events
-                        );
+                        int rc = 0;
+                        if constexpr (HAS_SWITCH_RINGS != 0) {
+                            if (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH ||
+                                aux.policy == RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+                                const int32_t* dir_in_b = db.direction_tape_in
+                                    ? (db.direction_tape_in + m_begin) : nullptr;
+                                int32_t* dir_out_b = db.direction_tape_out
+                                    ? (db.direction_tape_out + m_begin) : nullptr;
+                                rc = process_switch_ring_event_device(
+                                    ConstSoA(x), ConstSoA(delta), aux, db, aux.mark,
+                                    marks_b + aux.mark * EVENT_COLUMNS,
+                                    dir_in_b, dir_out_b,
+                                    events_b ? (events_b + aux.mark * event_COUNT) : nullptr,
+                                    sw_ev, sw_cnt, db.max_switch_events
+                                );
+                            } else {
+                                rc = process_event_device(
+                                    ConstSoA(x), ConstSoA(delta), aux,
+                                    marks_b + aux.mark * EVENT_COLUMNS,
+                                    cmd,
+                                    db.proposal_bound_rate_s,
+                                    events_b ? (events_b + aux.mark * event_COUNT) : nullptr,
+                                    sw_ev, sw_cnt, db.max_switch_events
+                                );
+                            }
+                        } else {
+                            rc = process_event_device(
+                                ConstSoA(x), ConstSoA(delta), aux,
+                                marks_b + aux.mark * EVENT_COLUMNS,
+                                cmd,
+                                db.proposal_bound_rate_s,
+                                events_b ? (events_b + aux.mark * event_COUNT) : nullptr,
+                                sw_ev, sw_cnt, db.max_switch_events
+                            );
+                        }
                         if (rc != 0) {
                             aux.err_code = rc;
                             break;
@@ -1214,9 +2500,13 @@ __global__ void k_advance_issues_thread(
                 }
                 const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
                 if (db.record_frames || do_viz) {
-                    observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v);
+                    const int obs_rc = observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v, db.coupled_lut);
+                    if (obs_rc != 0) {
+                        aux.err_code = obs_rc;
+                        break;
+                    }
                     if (do_viz) {
-                        write_viz_frame_device(db, b, out_frame / db.viz_stride, ConstSoA(v), ConstSoA(err));
+                        write_viz_frame_device(db, b, out_frame / db.viz_stride, aux, ConstSoA(v), ConstSoA(err));
                     }
                     if (db.record_frames) {
                         const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
@@ -1244,7 +2534,30 @@ __global__ void k_advance_issues_thread(
             }
         }
         if (aux.err_code == 0) {
-            observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v);
+            const int obs_rc = observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v, db.coupled_lut);
+            if (obs_rc != 0) aux.err_code = obs_rc;
+        }
+        if constexpr (HAS_STOKES_PIVOT != 0) {
+            if (db.final_pivot_aux) {
+                double* pa = db.final_pivot_aux + static_cast<size_t>(b) * 4;
+                pa[0] = aux.m.shape_at(0);
+                pa[1] = aux.m.shape_at(1);
+                pa[2] = aux.elastic_storage();
+                pa[3] = aux.hinge_heat();
+            }
+        }
+        if constexpr (HAS_DISCRETE_JUMPS != 0) {
+            if (db.final_jump_stats) {
+                aux.write_jump_stats(db.final_jump_stats + static_cast<size_t>(b) * 4);
+            }
+        }
+        if constexpr (HAS_SWITCH_RINGS != 0) {
+            if (db.final_switch_stats) {
+                aux.write_switch_stats(db.final_switch_stats + static_cast<size_t>(b) * 5);
+            }
+            if (db.final_ring_states) {
+                aux.write_ring_states(db.final_ring_states + static_cast<size_t>(b) * N_SHAFTS);
+            }
         }
         if (db.final_view) {
             for (int i = 0; i < view_COUNT; ++i) db.final_view[static_cast<size_t>(b) * view_COUNT + i] = v[i];
@@ -1287,7 +2600,10 @@ __global__ void k_advance_issues_thread(
 // ============================================================================
 // Warp-per-cell (32 lanes/cell) SMEM-resident integrator (warps_per_block = 1)
 // ============================================================================
-struct WarpSwimSmem {
+struct WarpSwimSmem
+    : WarpJumpStorage<HAS_DISCRETE_JUMPS>,
+      WarpPivotStorage<HAS_STOKES_PIVOT>,
+      WarpRefreshStorage<HAS_ACTIVE_REFRESH_QUEUE> {
     WarpChemSmem chem;
     WarpFluxScratch flux_s;
     double x[MOL];
@@ -1322,6 +2638,61 @@ struct WarpSwimSmem {
     int rc;
 };
 
+template <int HAS_HOOK_A, int HAS_HOOK_C, typename = void>
+struct WarpHookArgs {
+    __device__ __forceinline__ static WarpHookArgs make(const DeviceBatch &, int, double) {
+        return WarpHookArgs{};
+    }
+    __device__ __forceinline__ const double* lut() const { return nullptr; }
+    __device__ __forceinline__ double t_start() const { return 0.0; }
+    __device__ __forceinline__ uint64_t jkey() const { return 0ull; }
+    __device__ __forceinline__ JumpLogView log_view(int) const {
+        return JumpLogView{nullptr, nullptr, nullptr, 0, 0};
+    }
+};
+
+template <typename Unused>
+struct WarpHookArgs<1, 0, Unused> {
+    const double* coupled_lut;
+    __device__ __forceinline__ static WarpHookArgs make(const DeviceBatch &db, int, double) {
+        return WarpHookArgs{db.coupled_lut};
+    }
+    __device__ __forceinline__ const double* lut() const { return coupled_lut; }
+    __device__ __forceinline__ double t_start() const { return 0.0; }
+    __device__ __forceinline__ uint64_t jkey() const { return 0ull; }
+    __device__ __forceinline__ JumpLogView log_view(int) const {
+        return JumpLogView{nullptr, nullptr, nullptr, 0, 0};
+    }
+};
+
+template <int HAS_HOOK_A, typename Unused>
+struct WarpHookArgs<HAS_HOOK_A, 1, Unused> {
+    const double* coupled_lut;
+    double t_step_start;
+    uint64_t cell_key;
+    double* jump_log_out;
+    int* jump_log_counts;
+    int* jump_log_overflow;
+    int max_jump_log;
+    __device__ __forceinline__ static WarpHookArgs make(const DeviceBatch &db, int b, double t_start_v) {
+        return WarpHookArgs{
+            db.coupled_lut,
+            t_start_v,
+            db.cell_keys ? db.cell_keys[b] : static_cast<uint64_t>(b),
+            db.jump_log_out,
+            db.jump_log_counts,
+            db.jump_log_overflow,
+            db.max_jump_log
+        };
+    }
+    __device__ __forceinline__ const double* lut() const { return coupled_lut; }
+    __device__ __forceinline__ double t_start() const { return t_step_start; }
+    __device__ __forceinline__ uint64_t jkey() const { return cell_key; }
+    __device__ __forceinline__ JumpLogView log_view(int b) const {
+        return JumpLogView{jump_log_out, jump_log_counts, jump_log_overflow, max_jump_log, b};
+    }
+};
+
 template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES = false>
 __device__ __noinline__ int integrate_step_warp(
     int lane,
@@ -1333,8 +2704,12 @@ __device__ __noinline__ int integrate_step_warp(
     double* __restrict__ rotor_phase_soa,
     double* __restrict__ rotor_phase_e_soa,
     int B,
-    int b
+    int b,
+    WarpHookArgs<HAS_COUPLED_LUT, HAS_DISCRETE_JUMPS> hook_args
 ) {
+    if constexpr (HAS_COUPLED_LUT == 0 && HAS_DISCRETE_JUMPS == 0) {
+        (void)hook_args;
+    }
     if (lane == 0) s.rc = (dt > 0.0) ? 0 : 1;
     __syncwarp();
     if (s.rc) return s.rc;
@@ -1354,17 +2729,36 @@ __device__ __noinline__ int integrate_step_warp(
     }
     __syncwarp();
 
-    if (!eval_flux_warp(lane, s.flux_s, s.initial, s.aux.g, 0.5, s.aux.m.cw, s.start_r,
-                        s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
-                        FAST_LOG ? s.init_logs : nullptr,
-                        FAST_LOG ? s.init_inv_free : nullptr))
-        return 2;
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        const int fl0_rc = eval_flux_pivot_warp(
+            lane, s.flux_s, s.initial, s.aux.g, 0.5, s.aux.m.active, s.aux.m.shape_ptr(),
+            s.start_r, *s.pivot_start_ptr(),
+            FAST_LOG ? s.init_logs : nullptr,
+            FAST_LOG ? s.init_inv_free : nullptr,
+            nullptr, nullptr, nullptr, 2
+        );
+        if (fl0_rc != 0) return fl0_rc;
+    } else {
+        if (!eval_flux_warp(lane, s.flux_s, s.initial, s.aux.g, 0.5, s.aux.m.cw, s.start_r,
+                            s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
+                            FAST_LOG ? s.init_logs : nullptr,
+                            FAST_LOG ? s.init_inv_free : nullptr))
+            return 2;
+    }
 
     const double drv0 = s.initial.drive();
     const double qf0 = s.initial.redox_fraction();
-    if (!eval_derivative_warp<0, false, false>(
-            lane, s.chem, s.x, s.p_buf, drv0, qf0, s.cw, s.aux.fluctuation, nullptr)) {
-        return 3;
+    if constexpr (HAS_COUPLED_LUT != 0 || ION_READOUT_MODE != 0) {
+        if (!eval_derivative_warp<0, false, false>(
+                lane, s.chem, s.x, s.p_buf, drv0, qf0, s.cw, s.aux.fluctuation, nullptr,
+                nullptr, 0, 0, 0.0, nullptr, nullptr, nullptr, hook_args.lut(), nullptr)) {
+            return (s.chem.ok < 0) ? (-s.chem.ok) : 3;
+        }
+    } else {
+        if (!eval_derivative_warp<0, false, false>(
+                lane, s.chem, s.x, s.p_buf, drv0, qf0, s.cw, s.aux.fluctuation, nullptr)) {
+            return 3;
+        }
     }
     for (int i = lane; i < MOL; i += 32) s.pred[i] = s.x[i] + 0.5 * dt * s.chem.d[i];
     for (int i = lane; i < NS; i += 32) s.half[i] = s.delta[i] + 0.5 * dt * s.start_r.cell[i];
@@ -1396,24 +2790,47 @@ __device__ __noinline__ int integrate_step_warp(
 
     double mid_omega[ACCUM_PHASES ? N_SHAFTS : 1];
     double mid_spin = 0.0;
-    if constexpr (ACCUM_PHASES) {
-        if (!eval_flux_warp_phases(lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.cw, s.mid_r,
-                                   s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
-                                   nullptr, nullptr,
-                                   FAST_LOG ? s.initial.free_c : nullptr,
-                                   FAST_LOG ? s.init_logs : nullptr,
-                                   FAST_LOG ? s.init_inv_free : nullptr,
-                                   mid_omega, &mid_spin))
-            return 4;
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        PivotPoint &pmid = *s.pivot_mid_ptr();
+        const int fl1_rc = eval_flux_pivot_warp(
+            lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.active, s.aux.m.shape_ptr(),
+            s.mid_r, pmid,
+            nullptr, nullptr,
+            FAST_LOG ? s.initial.free_c : nullptr,
+            FAST_LOG ? s.init_logs : nullptr,
+            FAST_LOG ? s.init_inv_free : nullptr,
+            4
+        );
+        if (fl1_rc != 0) return fl1_rc;
+        if constexpr (ACCUM_PHASES) {
+            if (lane == 0) {
+                #pragma unroll
+                for (int k = 0; k < N_SHAFTS; ++k) mid_omega[k] = pmid.rel_omega[k];
+                mid_spin = pmid.spin;
+            }
+        } else {
+            (void)mid_omega; (void)mid_spin;
+        }
     } else {
-        (void)mid_omega; (void)mid_spin;
-        if (!eval_flux_warp(lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.cw, s.mid_r,
-                            s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
-                            nullptr, nullptr,
-                            FAST_LOG ? s.initial.free_c : nullptr,
-                            FAST_LOG ? s.init_logs : nullptr,
-                            FAST_LOG ? s.init_inv_free : nullptr))
-            return 4;
+        if constexpr (ACCUM_PHASES) {
+            if (!eval_flux_warp_phases(lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.cw, s.mid_r,
+                                       s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
+                                       nullptr, nullptr,
+                                       FAST_LOG ? s.initial.free_c : nullptr,
+                                       FAST_LOG ? s.init_logs : nullptr,
+                                       FAST_LOG ? s.init_inv_free : nullptr,
+                                       mid_omega, &mid_spin))
+                return 4;
+        } else {
+            (void)mid_omega; (void)mid_spin;
+            if (!eval_flux_warp(lane, s.flux_s, s.middle, s.aux.g, 0.5, s.aux.m.cw, s.mid_r,
+                                s.aux.shaft_j0, s.aux.shaft_j1, s.aux.shaft_cw,
+                                nullptr, nullptr,
+                                FAST_LOG ? s.initial.free_c : nullptr,
+                                FAST_LOG ? s.init_logs : nullptr,
+                                FAST_LOG ? s.init_inv_free : nullptr))
+                return 4;
+        }
     }
 
     const double h_chem = dt / subdiv;
@@ -1422,21 +2839,140 @@ __device__ __noinline__ int integrate_step_warp(
     const double chem_scale = 0.001 * gibbs_scale;
 
     constexpr int STAGE_B_NET = TRACK_EXTENTS ? 2 : 0;
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        (void)chem_scale;
+        const JumpLogView log_view = hook_args.log_view(b);
+        const uint64_t jkey = hook_args.jkey();
+        const double t_step_start = hook_args.t_start();
+        const double* coupled_lut = hook_args.lut();
+
+        struct WarpContRhs {
+            WarpChemSmem &sm;
+            const double* __restrict__ p_buf;
+            const double* __restrict__ log_p;
+            const double* __restrict__ cw;
+            const double* __restrict__ x_ref;
+            const double* __restrict__ log_ref;
+            double pmf_mid;
+            double q_mid;
+            double fluctuation;
+            const double* __restrict__ coupled_lut;
+            double* __restrict__ reactions_soa;
+            double* __restrict__ rc_soa;
+            int B;
+            int b;
+
+            __device__ __forceinline__ int eval_predict(
+                int l, const double* __restrict__ x_in, double* __restrict__ d_out
+            ) const {
+                (void)d_out;
+                if (!eval_derivative_warp<0, false, false>(
+                        l, sm, x_in, p_buf, pmf_mid, q_mid, cw, fluctuation, nullptr,
+                        nullptr, 0, 0, 0.0, nullptr, nullptr, nullptr, coupled_lut, nullptr)) {
+                    return (sm.ok < 0) ? (-sm.ok) : 6;
+                }
+                return 0;
+            }
+
+            __device__ __forceinline__ int eval_midpoint(
+                int l, const double* __restrict__ x_mid, double* __restrict__ d_out,
+                double h_sub, double &heat_b, double &work_b
+            ) const {
+                (void)d_out;
+                if (!eval_derivative_warp<STAGE_B_NET, true, FAST_LOG>(
+                        l, sm, x_mid, p_buf, pmf_mid, q_mid, cw, fluctuation,
+                        TRACK_EXTENTS ? reactions_soa : nullptr,
+                        TRACK_EXTENTS ? rc_soa : nullptr, B, b, h_sub,
+                        FAST_LOG ? x_ref : nullptr,
+                        FAST_LOG ? log_ref : nullptr,
+                        FAST_LOG ? log_p : nullptr,
+                        coupled_lut, nullptr)) {
+                    return (sm.ok < 0) ? (-sm.ok) : 7;
+                }
+                heat_b = sm.heat;
+                work_b = sm.work;
+                return 0;
+            }
+        };
+
+        WarpContRhs cont_rhs{
+            s.chem, s.p_buf, s.log_p, s.cw, s.x, s.log_x,
+            pmf_mid, q_mid, s.aux.fluctuation, coupled_lut,
+            reactions_soa, rc_soa, B, b
+        };
+
+        auto group_mod = [&](int l, const double* __restrict__ x_mid,
+                             const double* __restrict__ pm, WarpJumpSmem &js) -> int {
+            double cshift = 0.0;
+            bool use_cshift = false;
+            if constexpr (ION_READOUT_MODE == ION_READOUT_SPLIT_BOUND_FRACTION) {
+                int ok_s = 1;
+                if (l == 0) {
+                    ok_s = compute_split_ion_pmf_shift(x_mid, pm, pmf_mid, cshift) ? 1 : 0;
+                }
+                ok_s = __shfl_sync(0xffffffffu, ok_s, 0);
+                if (!ok_s) return ERR_JUMP_STEP_FAILED;
+                cshift = __shfl_sync(0xffffffffu, cshift, 0);
+                use_cshift = true;
+            }
+            HookACoupledAdapter adapter{coupled_lut};
+            return eval_jump_group_modifiers_warp(
+                l, x_mid, pm, pmf_mid, q_mid, s.aux.fluctuation, js, adapter, use_cshift, cshift
+            );
+        };
+
+        for (int j = 0; j < subdiv; ++j) {
+            const int j_rc_code = step_hybrid_discrete_jump_warp<TRACK_EXTENTS, FAST_LOG>(
+                lane, *s.jump_ptr(),
+                h_chem, t_step_start + static_cast<double>(j) * h_chem,
+                s.x, s.xc, s.log_x, s.inv_x, s.pred, s.chem.d,
+                s.p_buf, FAST_LOG ? s.log_p : nullptr,
+                s.corr, s.disc_signal, s.disc_exchange,
+                s.v[view_additional_bath_pJ], s.err[view_additional_bath_pJ],
+                s.aux.signal_mid, s.aux.signal_mid_e,
+                s.v[view_minimum_biochemical_uM],
+                TRACK_EXTENTS ? reactions_soa : nullptr,
+                TRACK_EXTENTS ? rc_soa : nullptr,
+                B, b, jkey, *s.aux.jump_stats_ptr(), log_view,
+                cont_rhs, group_mod
+            );
+            if (j_rc_code != 0) return j_rc_code;
+        }
+    } else {
     for (int j = 0; j < subdiv; ++j) {
-        if (!eval_derivative_warp<0, false, false>(
-                lane, s.chem, s.x, s.p_buf, pmf_mid, q_mid, s.cw, s.aux.fluctuation, nullptr))
-            return 6;
+        if constexpr (HAS_COUPLED_LUT != 0 || ION_READOUT_MODE != 0) {
+            if (!eval_derivative_warp<0, false, false>(
+                    lane, s.chem, s.x, s.p_buf, pmf_mid, q_mid, s.cw, s.aux.fluctuation, nullptr,
+                    nullptr, 0, 0, 0.0, nullptr, nullptr, nullptr, hook_args.lut(), nullptr))
+                return (s.chem.ok < 0) ? (-s.chem.ok) : 6;
+        } else {
+            if (!eval_derivative_warp<0, false, false>(
+                    lane, s.chem, s.x, s.p_buf, pmf_mid, q_mid, s.cw, s.aux.fluctuation, nullptr))
+                return 6;
+        }
         for (int i = lane; i < MOL; i += 32) s.pred[i] = s.x[i] + 0.5 * h_chem * s.chem.d[i];
         __syncwarp();
 
-        if (!eval_derivative_warp<STAGE_B_NET, true, FAST_LOG>(
-                lane, s.chem, s.pred, s.p_buf, pmf_mid, q_mid, s.cw, s.aux.fluctuation,
-                TRACK_EXTENTS ? reactions_soa : nullptr,
-                TRACK_EXTENTS ? rc_soa : nullptr, B, b, h_chem,
-                FAST_LOG ? s.x : nullptr,
-                FAST_LOG ? s.log_x : nullptr,
-                FAST_LOG ? s.log_p : nullptr))
-            return 7;
+        if constexpr (HAS_COUPLED_LUT != 0 || ION_READOUT_MODE != 0) {
+            if (!eval_derivative_warp<STAGE_B_NET, true, FAST_LOG>(
+                    lane, s.chem, s.pred, s.p_buf, pmf_mid, q_mid, s.cw, s.aux.fluctuation,
+                    TRACK_EXTENTS ? reactions_soa : nullptr,
+                    TRACK_EXTENTS ? rc_soa : nullptr, B, b, h_chem,
+                    FAST_LOG ? s.x : nullptr,
+                    FAST_LOG ? s.log_x : nullptr,
+                    FAST_LOG ? s.log_p : nullptr,
+                    hook_args.lut(), nullptr))
+                return (s.chem.ok < 0) ? (-s.chem.ok) : 7;
+        } else {
+            if (!eval_derivative_warp<STAGE_B_NET, true, FAST_LOG>(
+                    lane, s.chem, s.pred, s.p_buf, pmf_mid, q_mid, s.cw, s.aux.fluctuation,
+                    TRACK_EXTENTS ? reactions_soa : nullptr,
+                    TRACK_EXTENTS ? rc_soa : nullptr, B, b, h_chem,
+                    FAST_LOG ? s.x : nullptr,
+                    FAST_LOG ? s.log_x : nullptr,
+                    FAST_LOG ? s.log_p : nullptr))
+                return 7;
+        }
 
         double local_hsum = 0.0;
         double local_heat_b_mol = 0.0;
@@ -1500,6 +3036,7 @@ __device__ __noinline__ int integrate_step_warp(
         __syncwarp();
         if (s.rc) return s.rc;
     }
+    }
 
     for (int i = lane; i < NS; i += 32) plus(s.delta[i], s.dc[i], dt * s.mid_r.cell[i]);
     for (int i = lane; i < NR; i += 32) plus(s.ext[i], s.ec[i], dt * s.mid_r.cycle[i]);
@@ -1513,7 +3050,24 @@ __device__ __noinline__ int integrate_step_warp(
                 plus(s.delta[k], s.dc[k], s.corr[i]);
             }
         }
-        s.aux.m.advance_motion(dt, s.mid_r.speed);
+        if constexpr (HAS_STOKES_PIVOT != 0) {
+            const PivotPoint &pmid = *s.pivot_mid_ptr();
+            double d_storage_pJ = 0.0, step_hinge_heat_pJ = 0.0;
+            stokes_pivot_travel(
+                s.aux.m.x, s.aux.m.h, s.aux.m.tangent, s.aux.m.shape_ptr(), pmid, dt,
+                d_storage_pJ, step_hinge_heat_pJ
+            );
+            s.aux.m.free_time += dt;
+            const double k_eff = detail::pivot_effective_hinge_stiffness();
+            if (k_eff > 0.0 && pivot_visco_tau_s > 0.0) {
+                s.mid_r.work = pmid.fluid_viscous_pJ_s + (step_hinge_heat_pJ + d_storage_pJ) / dt;
+                s.aux.add_hinge_heat(step_hinge_heat_pJ);
+                const double s0 = s.aux.m.shape_at(0), s1 = s.aux.m.shape_at(1);
+                s.aux.set_elastic_storage(0.5 * k_eff * (s0 * s0 + s1 * s1) * kb_pJ);
+            }
+        } else {
+            s.aux.m.advance_motion(dt, s.mid_r.speed);
+        }
         if constexpr (ACCUM_PHASES) {
             SoA rp{rotor_phase_soa + b, B}, rpe{rotor_phase_e_soa + b, B};
             #pragma unroll
@@ -1539,7 +3093,11 @@ __device__ __noinline__ int integrate_step_warp(
     if (lane == 0) {
         if (!isfinite(s.disc_body + s.disc_signal)) { s.rc = 19; }
         else {
-            s.aux.lowest_channel_heat = fmin(s.aux.lowest_channel_heat, fmin(s.disc_body, s.disc_signal));
+            if constexpr (HAS_DISCRETE_JUMPS != 0) {
+                s.aux.lowest_channel_heat = fmin(s.aux.lowest_channel_heat, s.disc_body);
+            } else {
+                s.aux.lowest_channel_heat = fmin(s.aux.lowest_channel_heat, fmin(s.disc_body, s.disc_signal));
+            }
             if (s.aux.lowest_channel_heat < -1.0e-13) { s.rc = 20; }
             else {
                 plus(s.v[view_body_heat_pJ], s.err[view_body_heat_pJ], s.disc_body);
@@ -1611,6 +3169,17 @@ __global__ void k_advance_issues_warp(
         s.v[i] = db.v[idx];
         s.err[i] = db.err[idx];
     }
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        load_jump_smem_warp(
+            lane, *s.jump_ptr(),
+            db.jump_remaining, db.jump_fired, db.jump_copies, db.jump_rem_conc, B, b
+        );
+    }
+    if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+        if (lane == 0 && db.refresh_queues) {
+            *s.refresh_ptr() = db.refresh_queues[b];
+        }
+    }
     __syncwarp();
 
     const int m_begin = db.mark_offsets[b];
@@ -1658,16 +3227,25 @@ __global__ void k_advance_issues_warp(
                     const double t_mark = (s.aux.mark < m_count)
                         ? marks_b[s.aux.mark * EVENT_COLUMNS] : INF_D;
                     const double t_exp = (s.aux.m.remaining > 0.0) ? (t + s.aux.m.remaining) : INF_D;
-                    const double next = fmin(edge, fmin(t_mark, t_exp));
+                    double next = fmin(edge, fmin(t_mark, t_exp));
+                    if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+                        double t_ref = INF_D;
+                        int s_ref = -1;
+                        if (s.refresh_ptr()->peek_next(t_ref, s_ref)) {
+                            next = fmin(next, t_ref);
+                        }
+                    }
                     if (next < t || (next == t && next != t_exp)) {
                         if (lane == 0) s.aux.err_code = 18;
                         __syncwarp();
                         break;
                     }
                     if (next > t) {
+                        const auto hook_args =
+                            WarpHookArgs<HAS_COUPLED_LUT, HAS_DISCRETE_JUMPS>::make(db, b, t);
                         const int rc = integrate_step_warp<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES>(
                             lane, s, next - t, chem_subdiv, db.reactions, db.rc,
-                            db.rotor_phase, db.rotor_phase_e, B, b
+                            db.rotor_phase, db.rotor_phase_e, B, b, hook_args
                         );
                         if (rc != 0) {
                             if (lane == 0) s.aux.err_code = rc;
@@ -1682,21 +3260,64 @@ __global__ void k_advance_issues_warp(
                             s.v[view_arc_ends] += 1.0;
                         }
                         if (t == edge && (ti % step_ticks == 0)) {
-                            s.aux.m.kick(kicks_b[ti / step_ticks - 1]);
+                            if constexpr (HAS_STOKES_PIVOT != 0) {
+                                const double dtheta = 2.0 * asin(
+                                    fmin(1.0, sqrt(0.5 * (-expm1(-2.0 * diffusion * s.aux.m.free_time))))
+                                );
+                                stokes_pivot_kick(s.aux.m.h, s.aux.m.tangent, dtheta, kicks_b[ti / step_ticks - 1]);
+                                s.aux.m.free_time = 0.0;
+                            } else {
+                                s.aux.m.kick(kicks_b[ti / step_ticks - 1]);
+                            }
                         }
-                        while (s.aux.mark < m_count && t == marks_b[s.aux.mark * EVENT_COLUMNS]) {
+                        if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+                            if (s.aux.err_code == 0) {
+                                const int r_rc = process_refresh_events_at_time(
+                                    s.x, s.aux, *s.refresh_ptr(), db, b, t
+                                );
+                                if (r_rc != 0) s.aux.err_code = r_rc;
+                            }
+                        }
+                        while (s.aux.err_code == 0 && s.aux.mark < m_count && t == marks_b[s.aux.mark * EVENT_COLUMNS]) {
                             double* sw_ev = db.switch_events_out
                                 ? (db.switch_events_out + static_cast<size_t>(b) * db.max_switch_events * 4)
                                 : nullptr;
                             int* sw_cnt = db.switch_counts_out ? (db.switch_counts_out + b) : nullptr;
-                            const int rc = process_event_device(
-                                s.x, s.delta, s.aux,
-                                marks_b + s.aux.mark * EVENT_COLUMNS,
-                                s.cmd,
-                                db.proposal_bound_rate_s,
-                                events_b ? (events_b + s.aux.mark * event_COUNT) : nullptr,
-                                sw_ev, sw_cnt, db.max_switch_events
-                            );
+                            int rc = 0;
+                            if constexpr (HAS_SWITCH_RINGS != 0) {
+                                if (s.aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH ||
+                                    s.aux.policy == RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+                                    const int32_t* dir_in_b = db.direction_tape_in
+                                        ? (db.direction_tape_in + m_begin) : nullptr;
+                                    int32_t* dir_out_b = db.direction_tape_out
+                                        ? (db.direction_tape_out + m_begin) : nullptr;
+                                    rc = process_switch_ring_event_device(
+                                        s.x, s.delta, s.aux, db, s.aux.mark,
+                                        marks_b + s.aux.mark * EVENT_COLUMNS,
+                                        dir_in_b, dir_out_b,
+                                        events_b ? (events_b + s.aux.mark * event_COUNT) : nullptr,
+                                        sw_ev, sw_cnt, db.max_switch_events
+                                    );
+                                } else {
+                                    rc = process_event_device(
+                                        s.x, s.delta, s.aux,
+                                        marks_b + s.aux.mark * EVENT_COLUMNS,
+                                        s.cmd,
+                                        db.proposal_bound_rate_s,
+                                        events_b ? (events_b + s.aux.mark * event_COUNT) : nullptr,
+                                        sw_ev, sw_cnt, db.max_switch_events
+                                    );
+                                }
+                            } else {
+                                rc = process_event_device(
+                                    s.x, s.delta, s.aux,
+                                    marks_b + s.aux.mark * EVENT_COLUMNS,
+                                    s.cmd,
+                                    db.proposal_bound_rate_s,
+                                    events_b ? (events_b + s.aux.mark * event_COUNT) : nullptr,
+                                    sw_ev, sw_cnt, db.max_switch_events
+                                );
+                            }
                             if (rc != 0) { s.aux.err_code = rc; break; }
                             ++s.aux.mark;
                         }
@@ -1733,12 +3354,15 @@ __global__ void k_advance_issues_warp(
                 const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
                 if (db.record_frames || do_viz) {
                     if (lane == 0) {
-                        observe_into_v(s.x, s.delta, s.aux, s.v);
-                        if (do_viz) {
-                            write_viz_frame_device(db, b, out_frame / db.viz_stride, s.v, s.err);
+                        const int obs_rc = observe_into_v(s.x, s.delta, s.aux, s.v, db.coupled_lut);
+                        if (obs_rc != 0) {
+                            s.aux.err_code = obs_rc;
+                        } else if (do_viz) {
+                            write_viz_frame_device(db, b, out_frame / db.viz_stride, s.aux, s.v, s.err);
                         }
                     }
                     __syncwarp();
+                    if (s.aux.err_code != 0) break;
                     if (db.record_frames) {
                         const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
                         for (int i = lane; i < view_COUNT; i += 32) db.frames_view[fidx * view_COUNT + i] = s.v[i];
@@ -1764,7 +3388,8 @@ __global__ void k_advance_issues_warp(
                 s.aux.err_code = 21;
             }
             if (s.aux.err_code == 0) {
-                observe_into_v(s.x, s.delta, s.aux, s.v);
+                const int obs_rc = observe_into_v(s.x, s.delta, s.aux, s.v, db.coupled_lut);
+                if (obs_rc != 0) s.aux.err_code = obs_rc;
             }
         }
         __syncwarp();
@@ -1802,6 +3427,28 @@ __global__ void k_advance_issues_warp(
                 db.final_heat[static_cast<size_t>(b) * 3 + 2] = s.aux.lowest_channel_heat;
             }
             if (db.final_low) db.final_low[b] = s.err[view_exposure_uM_s];
+            if constexpr (HAS_STOKES_PIVOT != 0) {
+                if (db.final_pivot_aux) {
+                    double* pa = db.final_pivot_aux + static_cast<size_t>(b) * 4;
+                    pa[0] = s.aux.m.shape_at(0);
+                    pa[1] = s.aux.m.shape_at(1);
+                    pa[2] = s.aux.elastic_storage();
+                    pa[3] = s.aux.hinge_heat();
+                }
+            }
+            if constexpr (HAS_DISCRETE_JUMPS != 0) {
+                if (db.final_jump_stats) {
+                    s.aux.write_jump_stats(db.final_jump_stats + static_cast<size_t>(b) * 4);
+                }
+            }
+            if constexpr (HAS_SWITCH_RINGS != 0) {
+                if (db.final_switch_stats) {
+                    s.aux.write_switch_stats(db.final_switch_stats + static_cast<size_t>(b) * 5);
+                }
+                if (db.final_ring_states) {
+                    s.aux.write_ring_states(db.final_ring_states + static_cast<size_t>(b) * N_SHAFTS);
+                }
+            }
         }
     }
 
@@ -1830,6 +3477,17 @@ __global__ void k_advance_issues_warp(
         db.v[idx] = s.v[i];
         db.err[idx] = s.err[i];
     }
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        store_jump_smem_warp(
+            lane, *s.jump_ptr(),
+            db.jump_remaining, db.jump_fired, db.jump_copies, db.jump_rem_conc, B, b
+        );
+    }
+    if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+        if (lane == 0 && db.refresh_queues) {
+            db.refresh_queues[b] = *s.refresh_ptr();
+        }
+    }
     if (lane == 0) db.aux[b] = s.aux;
 }
 
@@ -1852,7 +3510,7 @@ void launch_advance(
             db, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv
         );
     } else {
-        // warps_per_blk = 1 spreads small/medium batches (B = 1..256) across all SMs
+        // warps_per_blk = 1 spreads small/medium batches (B <= auto_warp_max_batch) across all SMs
         const int warps_per_blk = 1;
         const size_t smem_bytes = sizeof(WarpSwimSmem) * warps_per_blk;
         const int blocks = (db.B + warps_per_blk - 1) / warps_per_blk;
@@ -1921,7 +3579,9 @@ void dispatch_advance(
     }
 }
 
-} // namespace
+} // namespace driver_detail
+
+using namespace driver_detail;
 
 // ============================================================================
 // Extern "C" ABI for Python ctypes
@@ -1939,7 +3599,8 @@ extern "C" int cells_cf_get_device_info(
     int* sm_minor_out,
     int* sm_count_out,
     int* l2_bytes_out,
-    long long* total_mem_out
+    long long* total_mem_out,
+    long long* max_optin_smem_out
 ) {
     cudaDeviceProp prop{};
     CUDA_CHECK(cudaGetDeviceProperties(&prop, device_id));
@@ -1948,6 +3609,9 @@ extern "C" int cells_cf_get_device_info(
     if (sm_count_out) *sm_count_out = prop.multiProcessorCount;
     if (l2_bytes_out) *l2_bytes_out = prop.l2CacheSize;
     if (total_mem_out) *total_mem_out = static_cast<long long>(prop.totalGlobalMem);
+    if (max_optin_smem_out) {
+        *max_optin_smem_out = static_cast<long long>(prop.sharedMemPerBlockOptin);
+    }
     return 0;
 }
 
@@ -1957,6 +3621,7 @@ extern "C" int cells_cf_generate_tapes(
     int n_issues,
     double horizon,
     double bound_rate_s,
+    double exit_bound_rate_s,
     double mean_cw_duration_s,
     double mean_turn_angle_rad,
     double turn_angle_spread_rad,
@@ -1976,6 +3641,9 @@ extern "C" int cells_cf_generate_tapes(
     if (B <= 0 || n_issues <= 0 || max_marks_per_shaft <= 0 || !h_keys || !h_mark_offsets_out) {
         return -1;
     }
+    if (!(isfinite(exit_bound_rate_s) && exit_bound_rate_s >= 0.0)) {
+        return -11;
+    }
     if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
 
     CudaResources res;
@@ -1985,7 +3653,7 @@ extern "C" int cells_cf_generate_tapes(
     CUDA_CHECK(res.create_event(ev1));
 
     PhiloxTapeParams tp{
-        bound_rate_s, mean_cw_duration_s, mean_turn_angle_rad,
+        bound_rate_s, exit_bound_rate_s, mean_cw_duration_s, mean_turn_angle_rad,
         turn_angle_spread_rad, noise_sigma, noise_tau_s,
         issue_dt_s, max_marks_per_shaft
     };
@@ -2054,6 +3722,230 @@ extern "C" int cells_cf_generate_tapes(
     return rc;
 }
 
+extern "C" int cells_cf_upload_readonly_f64(
+    int device_id,
+    const double* h_data,
+    size_t n_elems,
+    uint64_t* dev_ptr_out
+) {
+    if (!dev_ptr_out) return -1;
+    *dev_ptr_out = 0ull;
+    if (n_elems == 0) return 0;
+    if (!h_data) return -1;
+    if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+    double* d_buf = nullptr;
+    CUDA_CHECK(cudaMalloc(&d_buf, n_elems * sizeof(double)));
+    const cudaError_t cpy_rc = cudaMemcpy(
+        d_buf, h_data, n_elems * sizeof(double), cudaMemcpyHostToDevice
+    );
+    if (cpy_rc != cudaSuccess) {
+        cudaFree(d_buf);
+        fprintf(stderr, "CUDA error %d (%s) at %s:%d\n", int(cpy_rc),
+                cudaGetErrorString(cpy_rc), __FILE__, __LINE__);
+        return -1000 - int(cpy_rc);
+    }
+    *dev_ptr_out = static_cast<uint64_t>(reinterpret_cast<uintptr_t>(d_buf));
+    return 0;
+}
+
+extern "C" int cells_cf_free_readonly(int device_id, uint64_t dev_ptr) {
+    if (dev_ptr == 0ull) return 0;
+    if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+    void* ptr = reinterpret_cast<void*>(static_cast<uintptr_t>(dev_ptr));
+    CUDA_CHECK(cudaFree(ptr));
+    return 0;
+}
+
+extern "C" int cells_cf_probe_coupled_lut(
+    int device_id,
+    int N,
+    uint64_t d_coupled_lut_addr,
+    const double* h_p,       // [N, 3]
+    double* h_out,           // [N, 3]
+    int* h_status            // [N]
+) {
+    if (N <= 0 || !h_p || !h_out || !h_status) return -1;
+    if constexpr (HAS_COUPLED_LUT != 0 && LUT_HAS_COEFFS != 0) {
+        if (d_coupled_lut_addr == 0ull) return HOST_ERR_DEVICE_TABLE_MISSING;
+    }
+    if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+
+    CudaResources res;
+    CUDA_CHECK(res.create_stream());
+    double *d_p = nullptr, *d_out = nullptr;
+    int *d_status = nullptr;
+    CUDA_CHECK(res.malloc_dev(d_p, size_t(N) * 3));
+    CUDA_CHECK(res.malloc_dev(d_out, size_t(N) * 3));
+    CUDA_CHECK(res.malloc_dev(d_status, size_t(N)));
+    CUDA_CHECK(cudaMemcpyAsync(d_p, h_p, size_t(N) * 3 * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+
+    const double* d_lut = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_coupled_lut_addr));
+    const int tpb = 128;
+    const int blk = (N + tpb - 1) / tpb;
+    k_probe_coupled_lut<<<blk, tpb, 0, res.stream>>>(N, d_lut, d_p, d_out, d_status);
+    CUDA_CHECK(cudaGetLastError());
+
+    CUDA_CHECK(cudaMemcpyAsync(h_out, d_out, size_t(N) * 3 * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_status, d_status, size_t(N) * sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(res.stream));
+    return 0;
+}
+
+extern "C" int cells_cf_probe_stokes_pivot(
+    int device_id,
+    int N,
+    const int* h_masks,      // [N]
+    const double* h_drv,     // [N]
+    const double* h_free_h,  // [N]
+    const double* h_shape,   // [N, 2]
+    double* h_out,           // [N, 28]
+    int* h_status            // [N]
+) {
+    if (N <= 0 || !h_masks || !h_drv || !h_free_h || !h_shape || !h_out || !h_status) return -1;
+    if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+
+    CudaResources res;
+    CUDA_CHECK(res.create_stream());
+    int *d_masks = nullptr, *d_status = nullptr;
+    double *d_drv = nullptr, *d_free_h = nullptr, *d_shape = nullptr, *d_out = nullptr;
+    CUDA_CHECK(res.malloc_dev(d_masks, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_drv, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_free_h, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_shape, size_t(N) * 2));
+    CUDA_CHECK(res.malloc_dev(d_out, size_t(N) * PIVOT_PROBE_COLS));
+    CUDA_CHECK(res.malloc_dev(d_status, size_t(N)));
+
+    CUDA_CHECK(cudaMemcpyAsync(d_masks, h_masks, size_t(N) * sizeof(int), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_drv, h_drv, size_t(N) * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_free_h, h_free_h, size_t(N) * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_shape, h_shape, size_t(N) * 2 * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+
+    const int tpb = 64;
+    const int blk = (N + tpb - 1) / tpb;
+    k_probe_stokes_pivot<<<blk, tpb, 0, res.stream>>>(
+        N, d_masks, d_drv, d_free_h, d_shape, d_out, d_status
+    );
+    CUDA_CHECK(cudaGetLastError());
+
+    CUDA_CHECK(cudaMemcpyAsync(h_out, d_out, size_t(N) * PIVOT_PROBE_COLS * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_status, d_status, size_t(N) * sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(res.stream));
+    return 0;
+}
+
+extern "C" int cells_cf_probe_refresh_queue(
+    int device_id,
+    int n_events,
+    uint64_t key64,
+    uint64_t salt,
+    double* h_times_out,     // [n_events]
+    int* h_streams_out,      // [n_events]
+    double* h_draws_out,     // [n_events]
+    uint32_t* h_ords_out,    // [n_events]
+    int* h_status_out        // [1]
+) {
+    if (n_events <= 0 || !h_times_out || !h_streams_out || !h_draws_out || !h_ords_out || !h_status_out) {
+        return -1;
+    }
+    if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+
+    CudaResources res;
+    CUDA_CHECK(res.create_stream());
+    double *d_times = nullptr, *d_draws = nullptr;
+    int *d_streams = nullptr, *d_status = nullptr;
+    uint32_t *d_ords = nullptr;
+    CUDA_CHECK(res.malloc_dev(d_times, size_t(n_events)));
+    CUDA_CHECK(res.malloc_dev(d_streams, size_t(n_events)));
+    CUDA_CHECK(res.malloc_dev(d_draws, size_t(n_events)));
+    CUDA_CHECK(res.malloc_dev(d_ords, size_t(n_events)));
+    CUDA_CHECK(res.malloc_dev(d_status, size_t(1)));
+
+    k_probe_refresh_queue<<<1, 1, 0, res.stream>>>(
+        n_events, key64, salt, d_times, d_streams, d_draws, d_ords, d_status
+    );
+    CUDA_CHECK(cudaGetLastError());
+
+    CUDA_CHECK(cudaMemcpyAsync(h_times_out, d_times, size_t(n_events) * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_streams_out, d_streams, size_t(n_events) * sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_draws_out, d_draws, size_t(n_events) * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_ords_out, d_ords, size_t(n_events) * sizeof(uint32_t), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_status_out, d_status, sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(res.stream));
+    return 0;
+}
+
+extern "C" int cells_cf_probe_switch_rings(
+    int device_id,
+    int N,
+    uint64_t d_switch_rate_addr,
+    uint64_t d_switch_log_addr,
+    const int* h_shaft,      // [N]
+    const int* h_nsites,     // [N]
+    const int* h_state,      // [N]
+    const int* h_token,      // [N]
+    const double* h_draw,    // [N]
+    double entry_bound,
+    double exit_bound,
+    int* h_did_switch,       // [N]
+    int* h_new_state,        // [N]
+    int32_t* h_rec_dir,      // [N]
+    double* h_heat_pJ,       // [N]
+    int* h_status            // [N]
+) {
+    if (N <= 0 || !h_shaft || !h_nsites || !h_state || !h_token || !h_draw ||
+        !h_did_switch || !h_new_state || !h_rec_dir || !h_heat_pJ || !h_status) {
+        return -1;
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        if (d_switch_rate_addr == 0ull || d_switch_log_addr == 0ull) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+    }
+    if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+
+    CudaResources res;
+    CUDA_CHECK(res.create_stream());
+    int *d_shaft = nullptr, *d_nsites = nullptr, *d_state = nullptr, *d_token = nullptr;
+    int *d_did = nullptr, *d_newst = nullptr, *d_status = nullptr;
+    int32_t *d_recdir = nullptr;
+    double *d_draw = nullptr, *d_heat = nullptr;
+
+    CUDA_CHECK(res.malloc_dev(d_shaft, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_nsites, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_state, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_token, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_draw, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_did, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_newst, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_recdir, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_heat, size_t(N)));
+    CUDA_CHECK(res.malloc_dev(d_status, size_t(N)));
+
+    CUDA_CHECK(cudaMemcpyAsync(d_shaft, h_shaft, size_t(N) * sizeof(int), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_nsites, h_nsites, size_t(N) * sizeof(int), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_state, h_state, size_t(N) * sizeof(int), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_token, h_token, size_t(N) * sizeof(int), cudaMemcpyHostToDevice, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(d_draw, h_draw, size_t(N) * sizeof(double), cudaMemcpyHostToDevice, res.stream));
+
+    const double* d_sr = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_switch_rate_addr));
+    const double* d_sl = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_switch_log_addr));
+    const int tpb = 128;
+    const int blk = (N + tpb - 1) / tpb;
+    k_probe_switch_rings<<<blk, tpb, 0, res.stream>>>(
+        N, d_sr, d_sl, d_shaft, d_nsites, d_state, d_token, d_draw,
+        entry_bound, exit_bound, d_did, d_newst, d_recdir, d_heat, d_status
+    );
+    CUDA_CHECK(cudaGetLastError());
+
+    CUDA_CHECK(cudaMemcpyAsync(h_did_switch, d_did, size_t(N) * sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_new_state, d_newst, size_t(N) * sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_rec_dir, d_recdir, size_t(N) * sizeof(int32_t), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_heat_pJ, d_heat, size_t(N) * sizeof(double), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(h_status, d_status, size_t(N) * sizeof(int), cudaMemcpyDeviceToHost, res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(res.stream));
+    return 0;
+}
+
 extern "C" int cells_cf_eval_rhs_batch(
     int device_id,
     int B,
@@ -2067,11 +3959,15 @@ extern "C" int cells_cf_eval_rhs_batch(
     double* h_out_rates,
     double* h_out_extras,
     int* h_status,
-    double* kernel_ms_out
+    double* kernel_ms_out,
+    uint64_t d_coupled_lut_addr
 ) {
     if (B <= 0 || !h_x || !h_delta || !h_g || !h_dir || !h_noise ||
         !h_out_deriv || !h_out_rates || !h_out_extras || !h_status) {
         return -1;
+    }
+    if constexpr (HAS_COUPLED_LUT != 0 && LUT_HAS_COEFFS != 0) {
+        if (d_coupled_lut_addr == 0ull) return HOST_ERR_DEVICE_TABLE_MISSING;
     }
     if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
 
@@ -2102,14 +3998,19 @@ extern "C" int cells_cf_eval_rhs_batch(
     CUDA_CHECK(cudaMemcpyAsync(d_dir, h_dir, size_t(B) * N_SHAFTS * sizeof(double), cudaMemcpyHostToDevice, res.stream));
     CUDA_CHECK(cudaMemcpyAsync(d_noise, h_noise, size_t(B) * sizeof(double), cudaMemcpyHostToDevice, res.stream));
 
+    const double* d_lut = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_coupled_lut_addr));
     CUDA_CHECK(cudaEventRecord(ev0, res.stream));
     if (kernel_mode == 0) {
         const int tpb = 64;
         const int blk = (B + tpb - 1) / tpb;
-        k_rhs_thread<<<blk, tpb, 0, res.stream>>>(B, d_x, d_delta, d_g, d_dir, d_noise, d_dscratch, d_deriv, d_rates, d_extras, d_status);
+        k_rhs_thread<<<blk, tpb, 0, res.stream>>>(
+            B, d_x, d_delta, d_g, d_dir, d_noise, d_lut, d_dscratch, d_deriv, d_rates, d_extras, d_status
+        );
     } else {
         const int blk = (B + RHS_WARPS_PER_BLOCK - 1) / RHS_WARPS_PER_BLOCK;
-        k_rhs_warp<<<blk, RHS_WARPS_PER_BLOCK * 32, 0, res.stream>>>(B, d_x, d_delta, d_g, d_dir, d_noise, d_deriv, d_rates, d_extras, d_status);
+        k_rhs_warp<<<blk, RHS_WARPS_PER_BLOCK * 32, 0, res.stream>>>(
+            B, d_x, d_delta, d_g, d_dir, d_noise, d_lut, d_deriv, d_rates, d_extras, d_status
+        );
     }
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaEventRecord(ev1, res.stream));
@@ -2201,17 +4102,79 @@ extern "C" int cells_cf_run_trajectories_batch(
     double* h_final_heat,         // [B * 3]
     double* h_final_low,          // [B]
     int* h_err_codes,             // [B]
-    double* h_timings_ms          // [4]: {h2d_ms, capture_ms, kernel_ms, d2h_ms}
+    double* h_timings_ms,         // [4]: {h2d_ms, capture_ms, kernel_ms, d2h_ms}
+    // Hooks A, B, C optional arguments
+    uint64_t d_coupled_lut_addr,      // persistent read-only device LUT pointer (0 if unused)
+    const double* h_initial_tangents, // [B, 3] or nullptr (Hook B)
+    double* h_final_pivot_aux,        // [B, 4] or nullptr (Hook B)
+    int max_jump_log,                 // >= 0 bounded forensic jump log capacity per cell (Hook C)
+    double* h_jump_log_out,           // [B, max_jump_log, 2] or nullptr
+    int* h_jump_log_counts,           // [B] or nullptr
+    int* h_jump_log_overflow,         // [B] or nullptr
+    double* h_final_jump_stats,       // [B, 4] or nullptr
+    // Hook D optional arguments
+    double exit_bound_rate_s,            // 0.0 when unidirectional baseline
+    uint64_t d_ring_weight_addr,         // persistent read-only device table pointer (0 if unused)
+    uint64_t d_switch_rate_addr,         // persistent read-only device table pointer (0 if unused)
+    uint64_t d_switch_log_addr,          // persistent read-only device table pointer (0 if unused)
+    const int32_t* h_direction_tape,     // [total_marks] flat CSR or nullptr
+    const int* h_direction_tape_offsets, // [B + 1] per-cell offsets for length check or nullptr
+    int32_t* h_direction_tape_out,       // [total_marks] optional recording output or nullptr
+    int max_direction_tape_out,          // >= 0 capacity of h_direction_tape_out
+    int max_thinned_log,                 // >= 0 bounded forensic thinning log capacity per cell
+    double* h_thinned_log_out,           // [B, max_thinned_log, 3] or nullptr
+    uint32_t* h_thinned_log_counts,      // [B] or nullptr
+    int* h_thinned_log_overflow,         // [B] or nullptr
+    double* h_final_switch_stats,        // [B, 5] or nullptr
+    int* h_final_ring_states             // [B, N_SHAFTS] or nullptr
 ) {
     if (B <= 0 || n_issues <= 0 || step_ticks <= 0 || exchange_ticks <= 0 || chem_subdiv <= 0 ||
         !h_world_params || !h_seed_x || !h_seed_delta || !h_bath_uM || !h_signs || !h_policies ||
         !h_table_ids || !h_has_levels || !h_err_codes) {
         return -1;
     }
+    if constexpr (HAS_COUPLED_LUT != 0 && LUT_HAS_COEFFS != 0) {
+        if (d_coupled_lut_addr == 0ull) return HOST_ERR_DEVICE_TABLE_MISSING;
+    }
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        if (!h_philox_keys) return -1;
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        if (d_ring_weight_addr == 0ull || d_switch_rate_addr == 0ull || d_switch_log_addr == 0ull) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+        if (!h_philox_keys) return -1;
+    }
+    if (max_jump_log < 0 ||
+        (max_jump_log > 0 && (!h_jump_log_out || !h_jump_log_counts || !h_jump_log_overflow))) {
+        return -1;
+    }
+    if (max_thinned_log < 0 ||
+        (max_thinned_log > 0 && (!h_thinned_log_out || !h_thinned_log_counts || !h_thinned_log_overflow))) {
+        return -1;
+    }
+    if (max_direction_tape_out < 0 || (max_direction_tape_out > 0 && !h_direction_tape_out)) {
+        return -1;
+    }
+    if (!(isfinite(exit_bound_rate_s) && exit_bound_rate_s >= 0.0)) {
+        return -11;
+    }
     for (int b = 0; b < B; ++b) {
         if (h_policies[b] == 2 && !h_imposed) return -2;
         if (h_policies[b] == 3 && (n_tables <= 0 || h_table_ids[b] < 0 || h_table_ids[b] >= n_tables)) {
             return -3;
+        }
+        if (h_policies[b] == RING_POLICY_REVERSIBLE_MARK_SWITCH ||
+            h_policies[b] == RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+            if constexpr (HAS_SWITCH_RINGS == 0) {
+                return HOST_ERR_DEVICE_TABLE_MISSING;
+            }
+        }
+        if (h_policies[b] == RING_POLICY_REVERSIBLE_MARK_SWITCH && !(exit_bound_rate_s > 0.0)) {
+            return -11;
+        }
+        if (h_policies[b] == RING_POLICY_IMPOSED_DIRECTION_TAPE && !h_direction_tape) {
+            return HOST_ERR_DIRECTION_TAPE_LENGTH;
         }
         if (h_has_levels[b] != 0 && !h_levels) return -7;
     }
@@ -2239,6 +4202,15 @@ extern "C" int cells_cf_run_trajectories_batch(
         return -10;
     }
     if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+    int eff_dev = device_id;
+    if (eff_dev < 0) CUDA_CHECK(cudaGetDevice(&eff_dev));
+    if (kernel_mode == 1) {
+        cudaDeviceProp prop{};
+        CUDA_CHECK(cudaGetDeviceProperties(&prop, eff_dev));
+        if (sizeof(WarpSwimSmem) > static_cast<size_t>(prop.sharedMemPerBlockOptin)) {
+            return HOST_ERR_SMEM_EXCEEDED;
+        }
+    }
     const int n_frames = 2 * n_issues;
     const int n_viz_frames = (viz_stride > 0) ? ((n_frames / viz_stride) + 1) : 0;
     const int chunk = (issues_per_node <= 0 || issues_per_node > n_issues) ? n_issues : issues_per_node;
@@ -2275,6 +4247,13 @@ extern "C" int cells_cf_run_trajectories_batch(
     db.n_viz_frames = n_viz_frames;
     db.n_viz_channels = n_viz_channels;
     db.max_switch_events = max_switch_events;
+    db.coupled_lut = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_coupled_lut_addr));
+    db.max_jump_log = (HAS_DISCRETE_JUMPS != 0) ? max_jump_log : 0;
+    db.exit_bound_rate_s = exit_bound_rate_s;
+    db.ring_weight_table = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_ring_weight_addr));
+    db.switch_rate_table = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_switch_rate_addr));
+    db.switch_log_table = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_switch_log_addr));
+    db.max_thinned_log = (HAS_SWITCH_RINGS != 0) ? max_thinned_log : 0;
 
     #define ALLOC(ptr, cnt) CUDA_CHECK(res.malloc_dev((ptr), (cnt)))
     #define H2D(dst, src, cnt) do { if ((cnt) > 0 && (src)) { CUDA_CHECK(cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyHostToDevice, res.stream)); } } while (0)
@@ -2307,9 +4286,44 @@ extern "C" int cells_cf_run_trajectories_batch(
         ALLOC(db.rotor_phase_e, size_t(N_SHAFTS + 1) * B);
         if (h_final_rotor_phases) ALLOC(db.final_rotor_phases, size_t(B) * (N_SHAFTS + 1));
     }
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        if (h_final_pivot_aux) ALLOC(db.final_pivot_aux, size_t(B) * 4);
+    } else {
+        (void)h_final_pivot_aux;
+    }
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        ALLOC(db.jump_remaining, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+        ALLOC(db.jump_fired, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+        ALLOC(db.jump_copies, size_t(N_JUMP_SPECIES > 0 ? N_JUMP_SPECIES : 1) * B);
+        ALLOC(db.jump_rem_conc, size_t(N_JUMP_SPECIES > 0 ? N_JUMP_SPECIES : 1) * B);
+        if (max_jump_log > 0) {
+            ALLOC(db.jump_log_out, size_t(B) * max_jump_log * 2);
+            ALLOC(db.jump_log_counts, size_t(B));
+            ALLOC(db.jump_log_overflow, size_t(B));
+        }
+        if (h_final_jump_stats) ALLOC(db.final_jump_stats, size_t(B) * 4);
+    } else {
+        (void)h_final_jump_stats;
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+            ALLOC(db.refresh_queues, size_t(B));
+        }
+        if (max_thinned_log > 0) {
+            ALLOC(db.thinned_log_out, size_t(B) * max_thinned_log * 3);
+            ALLOC(db.thinned_log_counts, size_t(B));
+            ALLOC(db.thinned_log_overflow, size_t(B));
+        }
+        if (h_final_switch_stats) ALLOC(db.final_switch_stats, size_t(B) * 5);
+        if (h_final_ring_states) ALLOC(db.final_ring_states, size_t(B) * N_SHAFTS);
+    } else {
+        (void)h_final_switch_stats;
+        (void)h_final_ring_states;
+    }
 
     // Input allocations
     double *d_seed_x = nullptr, *d_seed_delta = nullptr, *d_headings = nullptr, *d_bath = nullptr;
+    double *d_initial_tangents = nullptr;
     int *d_signs = nullptr, *d_policies = nullptr, *d_table_ids = nullptr, *d_has_levels = nullptr;
     double *d_marks = nullptr, *d_kicks = nullptr, *d_noise = nullptr, *d_imposed = nullptr, *d_levels = nullptr;
     int *d_mark_offsets = nullptr;
@@ -2318,6 +4332,7 @@ extern "C" int cells_cf_run_trajectories_batch(
     ALLOC(d_seed_x, MOL);
     ALLOC(d_seed_delta, NS);
     ALLOC(d_headings, size_t(B) * 3);
+    if (h_initial_tangents) ALLOC(d_initial_tangents, size_t(B) * 3);
     ALLOC(d_bath, size_t(B));
     ALLOC(d_signs, size_t(B));
     ALLOC(d_policies, size_t(B));
@@ -2338,6 +4353,7 @@ extern "C" int cells_cf_run_trajectories_batch(
     }
 
     uint64_t* d_philox_keys = nullptr;
+    uint64_t* d_cell_keys = nullptr;
     int* d_philox_counts = nullptr;
     int actual_total_marks = total_marks;
     if (use_gpu_philox) {
@@ -2349,6 +4365,9 @@ extern "C" int cells_cf_run_trajectories_batch(
             return -1;
         }
         ALLOC(d_marks, size_t(total_marks > 0 ? total_marks : 1) * EVENT_COLUMNS);
+        if constexpr (HAS_DISCRETE_JUMPS != 0 || HAS_SWITCH_RINGS != 0) {
+            ALLOC(d_cell_keys, size_t(B));
+        }
     }
 
     double *d_n_grid = nullptr, *d_n_nodes = nullptr, *d_n_weights = nullptr, *d_n_data = nullptr, *d_n_values = nullptr;
@@ -2367,16 +4386,18 @@ extern "C" int cells_cf_run_trajectories_batch(
     CUDA_CHECK(cudaEventRecord(e_start, res.stream));
     H2D(d_seed_x, h_seed_x, MOL);
     H2D(d_seed_delta, h_seed_delta, NS);
+    if (h_initial_tangents) H2D(d_initial_tangents, h_initial_tangents, size_t(B) * 3);
     H2D(d_bath, h_bath_uM, size_t(B));
     H2D(d_signs, h_signs, size_t(B));
     H2D(d_policies, h_policies, size_t(B));
     H2D(d_table_ids, h_table_ids, size_t(B));
     H2D(d_has_levels, h_has_levels, size_t(B));
     if (viz_stride > 0) H2D(d_viz_col_ids, h_viz_col_ids, size_t(n_viz_channels));
+    std::vector<int> actual_offsets_vec;
     if (use_gpu_philox) {
         H2D(d_philox_keys, h_philox_keys, size_t(B));
         PhiloxTapeParams tp{
-            h_philox_params[0], h_philox_params[1], h_philox_params[2],
+            h_philox_params[0], exit_bound_rate_s, h_philox_params[1], h_philox_params[2],
             h_philox_params[3], h_philox_params[4], h_philox_params[5],
             h_philox_params[6], max_marks_per_shaft
         };
@@ -2387,7 +4408,7 @@ extern "C" int cells_cf_run_trajectories_batch(
         );
         CUDA_CHECK(cudaGetLastError());
         std::vector<int> h_counts(B);
-        std::vector<int> h_offs(B + 1, 0);
+        actual_offsets_vec.assign(B + 1, 0);
         D2H(h_counts.data(), d_philox_counts, size_t(B));
         CUDA_CHECK(cudaStreamSynchronize(res.stream));
         int64_t running = 0;
@@ -2395,11 +4416,11 @@ extern "C" int cells_cf_run_trajectories_batch(
             if (h_counts[b] < 0) return -5; // Philox max_marks_per_shaft overflow
             running += static_cast<int64_t>(h_counts[b]);
             if (running > static_cast<int64_t>(INT_MAX)) return -6; // int32 total_marks overflow
-            h_offs[b + 1] = static_cast<int>(running);
+            actual_offsets_vec[b + 1] = static_cast<int>(running);
         }
-        actual_total_marks = h_offs[B];
+        actual_total_marks = actual_offsets_vec[B];
         ALLOC(d_marks, size_t(actual_total_marks > 0 ? actual_total_marks : 1) * EVENT_COLUMNS);
-        H2D(d_mark_offsets, h_offs.data(), size_t(B + 1));
+        H2D(d_mark_offsets, actual_offsets_vec.data(), size_t(B + 1));
         if (actual_total_marks > 0) {
             k_philox_fill_marks<<<pblk, 64, 0, res.stream>>>(
                 B, horizon, tp, d_philox_keys, d_mark_offsets, d_marks
@@ -2412,6 +4433,44 @@ extern "C" int cells_cf_run_trajectories_batch(
         H2D(d_mark_offsets, h_mark_offsets, size_t(B + 1));
         H2D(d_kicks, h_kicks, size_t(B) * n_issues);
         H2D(d_noise, h_noise, size_t(B) * (n_issues + 1));
+        if constexpr (HAS_DISCRETE_JUMPS != 0 || HAS_SWITCH_RINGS != 0) {
+            H2D(d_cell_keys, h_philox_keys, size_t(B));
+        }
+    }
+
+    // Hook D per-cell direction-tape length check (-12 on mismatch) & H2D / output allocation
+    int32_t* d_direction_tape_in = nullptr;
+    int32_t* d_direction_tape_out = nullptr;
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        const int* chk_offs = use_gpu_philox ? actual_offsets_vec.data() : h_mark_offsets;
+        if (h_direction_tape) {
+            if (!h_direction_tape_offsets) return HOST_ERR_DIRECTION_TAPE_LENGTH;
+            for (int b = 0; b < B; ++b) {
+                const int exp_len = chk_offs[b + 1] - chk_offs[b];
+                const int got_len = h_direction_tape_offsets[b + 1] - h_direction_tape_offsets[b];
+                if (got_len != exp_len) return HOST_ERR_DIRECTION_TAPE_LENGTH;
+            }
+            if (actual_total_marks > 0) {
+                ALLOC(d_direction_tape_in, size_t(actual_total_marks));
+                H2D(d_direction_tape_in, h_direction_tape, size_t(actual_total_marks));
+            }
+        }
+        if (h_direction_tape_out) {
+            if (actual_total_marks > max_direction_tape_out) {
+                return HOST_ERR_DIRECTION_TAPE_LENGTH;
+            }
+            if (actual_total_marks > 0) {
+                ALLOC(d_direction_tape_out, size_t(actual_total_marks));
+                CUDA_CHECK(cudaMemsetAsync(
+                    d_direction_tape_out, 0, size_t(actual_total_marks) * sizeof(int32_t), res.stream
+                ));
+            }
+        }
+    } else {
+        (void)h_direction_tape;
+        (void)h_direction_tape_offsets;
+        (void)h_direction_tape_out;
+        (void)max_direction_tape_out;
     }
     if (h_imposed) H2D(d_imposed, h_imposed, size_t(B) * (n_issues + 1) * N_SHAFTS);
     if (h_levels) H2D(d_levels, h_levels, size_t(B) * n_frames);
@@ -2462,13 +4521,16 @@ extern "C" int cells_cf_run_trajectories_batch(
     db.n_values = d_n_values;
     db.n_same = d_n_same;
     db.viz_col_ids = d_viz_col_ids;
+    db.cell_keys = use_gpu_philox ? d_philox_keys : d_cell_keys;
+    db.direction_tape_in = d_direction_tape_in;
+    db.direction_tape_out = d_direction_tape_out;
     CUDA_CHECK(cudaEventRecord(e_h2d, res.stream));
 
     // Phase 2 & 3: Capture outer CUDA Graph window pipeline (thread-local mode) and execute
     auto emit_pipeline = [&]() {
         const int init_blk = (B + 64 - 1) / 64;
         k_init_cells<<<init_blk, 64, 0, res.stream>>>(
-            db, d_seed_x, d_seed_delta, d_headings, d_bath,
+            db, d_seed_x, d_seed_delta, d_headings, d_initial_tangents, d_bath,
             d_signs, d_policies, d_table_ids, d_has_levels, track_extents
         );
         for (int ist = 0; ist < n_issues; ist += chunk) {
@@ -2532,6 +4594,37 @@ extern "C" int cells_cf_run_trajectories_batch(
     if (track_extents) D2H(h_final_extents, db.final_extents, size_t(B) * CHANNELS);
     D2H(h_final_heat, db.final_heat, size_t(B) * 3);
     D2H(h_final_low, db.final_low, size_t(B));
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        if (h_final_pivot_aux && db.final_pivot_aux) {
+            D2H(h_final_pivot_aux, db.final_pivot_aux, size_t(B) * 4);
+        }
+    }
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        if (max_jump_log > 0) {
+            D2H(h_jump_log_out, db.jump_log_out, size_t(B) * max_jump_log * 2);
+            D2H(h_jump_log_counts, db.jump_log_counts, size_t(B));
+            D2H(h_jump_log_overflow, db.jump_log_overflow, size_t(B));
+        }
+        if (h_final_jump_stats && db.final_jump_stats) {
+            D2H(h_final_jump_stats, db.final_jump_stats, size_t(B) * 4);
+        }
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        if (actual_total_marks > 0 && h_direction_tape_out && db.direction_tape_out) {
+            D2H(h_direction_tape_out, db.direction_tape_out, size_t(actual_total_marks));
+        }
+        if (max_thinned_log > 0) {
+            D2H(h_thinned_log_out, db.thinned_log_out, size_t(B) * max_thinned_log * 3);
+            D2H(h_thinned_log_counts, db.thinned_log_counts, size_t(B));
+            D2H(h_thinned_log_overflow, db.thinned_log_overflow, size_t(B));
+        }
+        if (h_final_switch_stats && db.final_switch_stats) {
+            D2H(h_final_switch_stats, db.final_switch_stats, size_t(B) * 5);
+        }
+        if (h_final_ring_states && db.final_ring_states) {
+            D2H(h_final_ring_states, db.final_ring_states, size_t(B) * N_SHAFTS);
+        }
+    }
     std::vector<CellAux> h_aux(B);
     D2H(h_aux.data(), db.aux, size_t(B));
     CUDA_CHECK(cudaEventRecord(e_d2h, res.stream));

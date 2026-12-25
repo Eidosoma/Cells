@@ -136,7 +136,8 @@ Over each exchange interval $[t_m, t_{m+1})$ of duration $\Delta t_{\text{exch}}
 
 1. *Start-of-interval event:* at port position $\mathbf{x}_p(t_m)$ (m), evaluate compact normalized
    overlap weights $w_{p,k} \ge 0$ ($\sum_k w_{p,k} = 1$) for `nearest` ($K_{\text{st}} = 1$),
-   `trilinear` ($2^d$), or `gaussian_3x3x3` ($3^d$), compute
+   `trilinear` ($2^d$), `gaussian_3x3x3` ($3^d$), or `box` (physical box contact footprint with
+   double-double voxel-edge geometry, D540/D546/D547), compute
    $C_{s,p}^{\text{sample}} = V_{\text{vox}}^{-1} \sum_k w_{p,k}\,N_{s,\mathbf{v}_{p,k}}(t_m)$ (mM),
    stage $o_p$ via `extracellular_amount_increment`, book `field_restage_delta_fmol` (fmol) and
    `field_restage_free_energy_pJ` (pJ), and latch the six raw-voxel audit fields.
@@ -195,7 +196,9 @@ mixing and host-precomputed rank-2 Schur `BE` elimination with zero boundary wor
 `grid.face_flux_readout` exports signed `(x, y, z)` slab totals (`axis_totals`) or per-face
 transfers (`full_faces`) closing discrete divergence identically.
 
-**Refused, never repaired ([refusal](../../GLOSSARY.md#refusal)):** GPU backend, RK4 solver,
+**Refused, never repaired ([refusal](../../GLOSSARY.md#refusal)):** non-deterministic GPU backend
+(GPU FP64 requires `XLA_FLAGS` to unambiguously set `--xla_gpu_deterministic_ops=true`, D550;
+refused without the flag), RK4 solver,
 `projective`, `fine_windows`, X2 (`energy_check`), volume-changing / slot-closing / retiring /
 `cells.operator.liquid_routing@1` partners, cell-owned compartment ports, extracellular faces on
 continuum ports, non-uniform `exchange_interval_steps`, out-of-box waypoints, stiff diffusion
@@ -259,22 +262,26 @@ Declared test: not yet extracted; the composite's operator contract has no test 
   named definition-time, bind-time, and runtime refusal.
 - **Static absence:** compiled graphs on non-field and lower-phase worlds match pre-landing
   baselines with zero diff.
-- **Recorded evidence, with its scope:** Phase 1, Phase 2a, Phase 2b, and Phase 2c landings and
-  gates are logged in [Progress](../../../../PROGRESS.md) (D491, D493, D494, D496, D497). No
-  qualification status level is claimed on this page.
+- **Recorded evidence, with its scope:** Phase 1 through Phase 2d landings, moving-swimmer
+  upgrades, box-contact geometry/memory hardening, and deterministic GPU FP64 admission (plus live
+  NVIDIA L4 GPU `< 1e-12` parity vs CPU) are logged in [Progress](../../../../PROGRESS.md) (D491,
+  D493, D494, D496, D497, D502, D540, D546, D547, D550). No qualification status level is claimed
+  on this page.
 
 ## Status
 
 <!-- generated: status -->
 
 - **Status:** `landed`
-- **Scope:** Landed on CPU with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502) and moving-swimmer upgrades (D540): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, increment storage, exact motor-event sub-stepping on a fixed field clock, Knuth (hi, lo) compensated restaging and outside balance across repeated contact, and physical 'box' contact across mesh sizes; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet.
-- **Source:** [`docs/DECISIONS.md` (D540)](../../../DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed)
+- **Scope:** Landed on CPU and deterministic GPU FP64 (backend='gpu' strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true, D550; refused without flag) with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502), moving-swimmer upgrades (D540), box-contact FMA/double-double geometry and linear-memory overlap hardening (D546, D547), and dynamic GPU analytical/grid exchange helpers (D550): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, increment storage, exact motor-event sub-stepping on a fixed field clock, Knuth (hi, lo) compensated restaging and outside balance across repeated contact, and physical 'box' contact across mesh sizes; cell_growth@1 and moving_slot_division@1 beside rotors stay CPU-only; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet.
+- **Source:** [`docs/DECISIONS.md` (D550)](../../../DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed)
 - **Scoped records:**
   - `landed` ([`docs/DECISIONS.md` (D491)](../../../DECISIONS.md#d491-visualizer-96e1ce174-ce2e02d62-and-fr-84-phase-1-2730fb2f3-tag-fr84-moving-field-phase1-landed-2026-12-09-landed-via-2-head-lane-a-full-src-stack-gate)): FR-84 Phase 1 disjoint neutral moving-cell 3D continuum field exchange landed on CPU.
   - `landed` ([`docs/DECISIONS.md` (D497)](../../../DECISIONS.md#d497-wave-2-landed-via-3-head-lane-a-full-src-stack-gate--fr-89-e4b1ed8a3-fr-88-0e8d3a4eb-and-fr-84-phase-2c-f0ad458b4)): FR-84 Phase 2c face-flux readouts and finite-reservoir boundary faces landed on CPU (following Phase 2a D494 and Phase 2b D496).
   - `landed` ([`docs/DECISIONS.md` (D502)](../../../DECISIONS.md#d502-engine-stack-1-landed--fr-84-phase-2d-increment-grid-851c4feb9-fr-65fr-73-phases-a0--a2-e0366122e-and-fr-91-liquid-replacement-beside-site-internalisation-3874113c8)): FR-84 Phase 2d increment-form 3D continuum grid storage landed with 2-round independent review.
   - `landed` ([`docs/DECISIONS.md` (D540)](../../../DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed)): Exact motor-event sub-stepping on a fixed continuum field clock (field_substep_elapsed_s), Knuth (hi, lo) compensated restaging totals and static opt-in compensated outside balance (< 4.75e-20 fmol Water across repeated moving/stationary port contact), and physical 'box' contact footprint (FOOTPRINT_BOX = 3; 2 um cube across 2 um and 1 um meshes with 1D pre-merged unique overlaps and generalized Law A* competition) landed on CPU with independent non-builder reviews and full stack gate.
+  - `landed` ([`docs/DECISIONS.md` (D547)](../../../DECISIONS.md#d547-23-dec-external-review-wave-a1-36fc5593a-f3d118f22--box-contact-geometrymemory-hardening-2nd-o2-machine-bacterial_flagellar_motor1-and-o2-validationatomic-publish-landed)): Compiled CPU JAX box-contact FMA sampling fix (D546), unified double-double box-contact geometry and translation hardening, and O(PK log(PK)) linear-memory footprints_overlap disjointness checks (D547) landed with independent non-builder audits and full Lane B stack gates.
+  - `landed` ([`docs/DECISIONS.md` (D550)](../../../DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed)): Deterministic GPU FP64 admission (backend='gpu' strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true; refused without flag) plus dynamic GPU-compatible analytical (slope/band) and 3D grid sampling/uptake helpers landed with 3-round independent audit and live NVIDIA L4 GPU < 1e-12 parity vs CPU.
 
 <!-- /generated -->
 

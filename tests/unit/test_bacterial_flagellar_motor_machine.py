@@ -87,7 +87,8 @@ def test_bacterial_flagellar_motor_declaration_preparations_refusals_and_probes(
     assert set(sdoc) == set(declarations.STANDING_MANIFEST_TOP_KEYS)
     assert declarations.machines_format_errors(mdoc) == []
     assert declarations.machines_coverage_errors(mdoc, doc) == []
-    assert [m["id"] for m in mdoc["machines"]] == [atp_synthase.DECLARED_ID, bfm.DECLARED_ID]
+    assert [m["id"] for m in mdoc["machines"]] == [m.machine_id for m in reg.machines()]
+    assert {atp_synthase.DECLARED_ID, bfm.DECLARED_ID} <= {m["id"] for m in mdoc["machines"]}
 
     # All 4 reference biological preparations carry parameter_status == 'stoichiometry_only'
     # and verified primary citations / PDB structures.

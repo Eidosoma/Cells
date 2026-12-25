@@ -126,13 +126,18 @@ $x^n/(K^n + x^n)$ or inhibiting $K^n/(K^n + x^n)$ with $K > 0$ mM and $n > 0$):
    $J_r = m_r V_i c_0 k_f \bigl[\prod_s (c_s/c_0)^{\alpha_{r,s}} - e^{\Delta g_r^\circ}\prod_s (c_s/c_0)^{\beta_{r,s}}\bigr]$
    (fmol/s).
 4. *FR-89 passive `cells.species_reaction.reversible_saturable_detailed_balance@1`* (dispatched
-   statically to `ExtendedLocalSpeciesReactions`; closed, $1 \le \sum\alpha, \sum\beta \le 12$,
-   strictly positive rate parameter $k_{\text{cat}} > 0$ $\text{s}^{-1}$ with read-only catalyst $E$
-   or $V_{\max} > 0$ mM/s when uncatalysed giving $\kappa_r > 0$ fmol/s, per-species Michaelis
-   saturation map `saturation_mM` $K_{r,s} > 0$ mM over any subset $\mathcal{S}_r$ of participating
-   species, `denominator` $\in \{\text{"common\_modular"}, \text{"independent"}\}$, integer
-   Horiuti–Boreskov `affinity_share` $m \in [1, 8]$, and strictly positive Hill or leaky basal-Hill
-   factors $\Phi_{\text{mod},r} \in (0, 1]$ with $b_f \in [0, 1)$). With per-share exponents
+   statically to `ExtendedLocalSpeciesReactions`; closed, $1 \le \sum\alpha, \sum\beta \le 16$
+   [raised from 12 in D550, with optional parse-validated `lumped_elementary_witness`
+   decompositions], strictly positive rate parameter $k_{\text{cat}} > 0$ $\text{s}^{-1}$ with
+   read-only catalyst $E$ or $V_{\max} > 0$ mM/s when uncatalysed giving $\kappa_r > 0$ fmol/s,
+   per-species Michaelis saturation map `saturation_mM` $K_{r,s} > 0$ mM over any subset
+   $\mathcal{S}_r$ of participating species, `denominator`
+   $\in \{\text{"common\_modular"}, \text{"independent"}\}$, integer Horiuti–Boreskov
+   `affinity_share` $m \in [1, 8]$, strictly positive Hill or leaky basal-Hill factors
+   $\Phi_{\text{mod},r} \in (0, 1]$ with $b_f \in [0, 1)$, and optional detailed-balance-preserving
+   symmetric constitutive modifiers [`collective_team_activity`, `workload_competition`,
+   `rational_activity_factor`, `power_binding`, `discrete_motor_gate`, `precursor_renewal`] plus
+   declarative `export_extended_reaction_graph`, D550). With per-share exponents
    $\tilde\alpha_{r,s} = \alpha_{r,s}/m$, $\tilde\beta_{r,s} = \beta_{r,s}/m$,
    $y_r = X_r / m$, log-space ratios $u_{r,s} = \ln c_s - \ln K_{r,s}^{\text{eff}}$ (using
    $K_{r,s}$ for $s \in \mathcal{S}_r$ and $c_0$ otherwise), and bind-time static Haldane log-ratio
@@ -188,8 +193,12 @@ active passive routes ($0$ on driven or inactive routes).
 
 **Refused, never repaired ([refusal](../../GLOSSARY.md#refusal)):** charge-changing reactions,
 moiety-violating closed reactions (local or model-level), open passive reactions, held-bath sites,
-RK4, non-CPU or driven/open/template networks beside proton buffers or rotors, molecularity above
-3 (legacy) or 12 (FR-89), `affinity_share` outside `1..8`, denominators other than
+RK4, non-deterministic GPU (buffered or rotor-coupled passive networks require CPU FP64 or GPU FP64
+with `XLA_FLAGS` unambiguously setting `--xla_gpu_deterministic_ops=true`, D550; refused without
+the flag) or driven/open/template networks beside proton buffers or rotors, molecularity above 3
+(legacy) or 16 (FR-89 extended, D550), invalid `lumped_elementary_witness` stoichiometry or
+thermodynamics, invalid constitutive modifier parameters or non-finite modifier evaluations in step
+or observation paths (D550, D555), `affinity_share` outside `1..8`, denominators other than
 `"common_modular"` or `"independent"`, invalid `saturation_mM` or `basal_fraction`, conflicting
 `catalyst`/rate keys, turnover co-writers, non-water volume changers on read or routed nodes, water
 ordered after the reaction network, any volume changer (including water) beside proton buffers or
@@ -251,14 +260,24 @@ Declared test: not yet extracted; the composite's operator contract has no test 
 - **Recorded evidence, with its scope:** initial shared-inventory reactions (D152, `mg0c-turing-v1`),
   FR-43 / D315, and exchangeable-label stages (FR-58) are logged in
   [the November 2026 progress archive](../../../history/PROGRESS_2026-11-08_TO_2026-11-25.md), and
-  sparse per-entry scaling (D466) and FR-89 reversible saturable metabolic networks (D497) in
-  [Progress](../../../../PROGRESS.md). No qualification status level is claimed on this page.
+  sparse per-entry scaling (D466), FR-89 reversible saturable metabolic networks (D497, hardened
+  D499/D504/D512/D518), D550 extensions (`EXTENDED_MAX_MOLECULARITY = 16`, validated
+  `lumped_elementary_witness`, six symmetric constitutive modifiers, `export_extended_reaction_graph`,
+  and deterministic GPU buffered/rotor admission), and D555 canonical sorted dict ordering and
+  observation-path finiteness in [Progress](../../../../PROGRESS.md). No qualification status level
+  is claimed on this page.
 
 ## Status
 
 <!-- generated: status -->
 
-Not stated: no record states a level for this piece.
+- **Status:** `landed`
+- **Scope:** Landed on CPU FP64 and, beside proton buffers/rotors, deterministic GPU FP64 strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (D550; refused without flag; neutral initially_empty, moving_slot_division@1, and isopotential_partition@1 compositions stay CPU-only) with independent non-builder reviews and full stack gates (D497, D512, D518, D550, D555): Strang-split SSPRK(3,3) local reactions on the shared species inventory covering driven mass_action/michaelis_menten, passive ideal_detailed_balance_mass_action@1 (cap 3), and FR-89 reversible_saturable_detailed_balance@1 (EXTENDED_MAX_MOLECULARITY = 16, validated lumped_elementary_witness, 6 detailed-balance symmetric kinetic modifiers, export_extended_reaction_graph, canonical sorted dict ordering, and observation-path finiteness); leaves out held-bath reactions, RK4, stiff implicit integration, multi-ligand reacting speciation, and direct reactions on continuum staging ports; no pre-registered biological comparison yet.
+- **Source:** [`docs/DECISIONS.md` (D555)](../../../DECISIONS.md#d555-24-dec-external-review-remediation-wave-2--fused-cuda-auditenvclockverifiervram-2d60921f3--c5eaa18c9-fr-89-canonical-reload--observation-finiteness-ef8f1ce3e--b7c601fcc-and-visualizer-head-26-d552-refresh-88cf21e46--a8b5d6087-landed)
+- **Scoped records:**
+  - `landed` ([`docs/DECISIONS.md` (D497)](../../../DECISIONS.md#d497-wave-2-landed-via-3-head-lane-a-full-src-stack-gate--fr-89-e4b1ed8a3-fr-88-0e8d3a4eb-and-fr-84-phase-2c-f0ad458b4)): FR-89 static-dispatched ExtendedLocalSpeciesReactions (reversible_saturable_detailed_balance@1, common_modular/independent denominators, affinity share 1..8, Hill/basal-Hill factors, spectral contraction bound, per-route reaction_route_heat_pJ, and bioenergetic/rotor/buffered/continuum composition) landed on CPU with independent review and full stack gate (later float64/subnormal hardened in D499, D504, D512, D518).
+  - `landed` ([`docs/DECISIONS.md` (D550)](../../../DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed)): Raised EXTENDED_MAX_MOLECULARITY from 12 to 16 with parse-validated lumped_elementary_witness decompositions, six detailed-balance-preserving symmetric kinetic modifiers (collective_team_activity, workload_competition, rational_activity_factor, power_binding, discrete_motor_gate, precursor_renewal), declarative export_extended_reaction_graph, and deterministic GPU FP64 admission beside proton buffers/rotors strictly under unambiguous --xla_gpu_deterministic_ops=true (refused without flag).
+  - `landed` ([`docs/DECISIONS.md` (D555)](../../../DECISIONS.md#d555-24-dec-external-review-remediation-wave-2--fused-cuda-auditenvclockverifiervram-2d60921f3--c5eaa18c9-fr-89-canonical-reload--observation-finiteness-ef8f1ce3e--b7c601fcc-and-visualizer-head-26-d552-refresh-88cf21e46--a8b5d6087-landed)): Canonical sorted dict key ordering across FR-89 modifier parsers, lumped_elementary_witness, saturable reactions, and graph exports for bitwise snapshot reload and permutation-invariant team sums, plus LOG_EXP_MAX and finiteness enforcement on power_binding and composed modifiers across step and observation paths.
 
 <!-- /generated -->
 

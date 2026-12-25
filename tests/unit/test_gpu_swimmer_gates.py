@@ -7,9 +7,11 @@ LiveMotorSession + continuum_field_exchange@1, and fail-closed deterministic-fla
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import replace
 from decimal import Decimal, getcontext
+from functools import lru_cache
 from types import SimpleNamespace
 
 import jax
@@ -22,12 +24,16 @@ from cells.execution import live_session as ls
 from cells.execution import row_checks, runner
 from cells.execution.devices import cuda_installed
 from cells.execution.ledger_pairs import end_pairs
+from cells.execution.windows import WindowPolicy, iter_windows
 from cells.kinds import passive_routes, proton_buffer, transporter
 from cells.laws.cycles import ion_rotary_serial, ion_rotary_step
-from cells.laws.electrochemistry import F
+from cells.laws.electrochemistry import CHARGE_PER_FMOL, F
 from cells.numerics import gpu_eft, surface_imex
+from cells.operators import cell_growth, membrane_state, moving_slot_division
 from cells.operators import continuum_field_exchange as cfe
+from cells.operators import species_reactions as sr
 from cells.registry import buffered_proton_composition as bpc
+from cells.registry.models import get_model
 
 jax.config.update("jax_enable_x64", True)
 getcontext().prec = 50
@@ -335,6 +341,716 @@ def _minimal_gpu_cfe_rotor_raw(
             "material_balance_atol_fmol": {"Na": 1e-10, "K": 1e-10, "Cl": 1e-10, "S": 1e-10},
         },
     }
+
+
+def _minimal_growth_division_raw(
+    *,
+    backend: str = "cpu",
+    with_rotors: bool = True,
+    with_division: bool = True,
+    with_continuum: bool = False,
+    solver: str = surface_imex.ARS222_ID,
+    field_solver: str = "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+    with_gauge: bool = True,
+    bad_order: bool = False,
+    projective: bool = False,
+    fine_windows: bool = False,
+    energy_check: bool = False,
+) -> dict:
+    """Minimal fast composite spec for cell_growth@1 and moving_slot_division@1 gate tests."""
+    r_rod = 0.5e-6
+    l0_m = 3.0e-6
+    v_cell = float(
+        (math.pi * (r_rod**2) * (l0_m - 2.0 * r_rod) + (4.0 / 3.0) * math.pi * (r_rod**3)) * 1e15
+    )
+    a0_m2 = float(2.0 * math.pi * r_rod * l0_m)
+    cm = 0.01
+    c0_F = cm * a0_m2
+    v_m0 = -0.060
+    q0_C = c0_F * v_m0
+    dx = 5.0e-6
+    v_vox = float(1e15 * (dx**3))
+
+    species = [
+        {"id": "Na", "valence": 1, "standard_mu_RT": 0.0},
+        {"id": "K", "valence": 1, "standard_mu_RT": 0.0},
+        {"id": "Cl", "valence": -1, "standard_mu_RT": 0.0},
+    ]
+    valences = {"Na": 1, "K": 1, "Cl": -1}
+    cell_conc = {"Na": 10.0, "K": 140.0, "Cl": 20.0}
+    ext_conc = {"Na": 145.0, "K": 5.0, "Cl": 150.0}
+
+    n_cells = 2 if with_division else 1
+    cells_list, ext_list, mem_list, mem_ctrls = [], [], [], []
+    growth_cells, growth_ctrls = [], []
+    t_pops, t_rotors, t_ctrls = [], [], []
+    for i in range(n_cells):
+        is_dormant = with_division and (i == 1)
+        cid, oid, mid = f"cell_{i}", f"port_{i}", f"mem_{i}"
+        v_i = 0.5 * v_cell if is_dormant else v_cell
+        a_i = 0.5 * a0_m2 if is_dormant else a0_m2
+        c_i = 0.5 * c0_F if is_dormant else c0_F
+        qi = 0.0 if is_dormant else q0_C
+        c_amts = {s: cell_conc[s] * v_i for s in valences}
+        o_amts = {s: ext_conc[s] * v_vox for s in valences}
+        fix_c = (qi / CHARGE_PER_FMOL) - sum(valences[s] * c_amts[s] for s in valences)
+        fix_o = (-qi / CHARGE_PER_FMOL) - sum(valences[s] * o_amts[s] for s in valences)
+        cells_list.append(
+            {
+                "id": cid,
+                "volume_pL": v_i,
+                "initial_amount_fmol": c_amts,
+                "fixed_charge_equivalent_fmol": fix_c,
+                "initial_charge_C": qi,
+            }
+        )
+        ext_list.append(
+            {
+                "id": oid,
+                "volume_pL": v_vox,
+                "initial_amount_fmol": o_amts,
+                "fixed_charge_equivalent_fmol": fix_o,
+                "initial_charge_C": -qi,
+                "reservoir": False,
+                "boundary_potential_V": 0.0,
+            }
+        )
+        mem_list.append(
+            {
+                "id": mid,
+                "inside": cid,
+                "outside": oid,
+                "area_m2": a_i,
+                "capacitance_F": c_i,
+                "permeability_m_per_s": dict.fromkeys(valences, 0.0),
+                "law": "cells.route.constant_field@1",
+                "pump": None,
+                "calcium_pump": None,
+            }
+        )
+        mem_ctrls.append({"membrane_id": mid, "schedule": [{"time": 0.0, "availability": 1.0}]})
+        l_i = float(
+            2.0 * r_rod
+            + (v_i * 1e-15 - (4.0 / 3.0) * math.pi * (r_rod**3)) / (math.pi * (r_rod**2))
+        )
+        growth_cells.append(
+            {
+                "cell_id": cid,
+                "area_coupling": cell_growth.AREA_COUPLING_ROD,
+                "radius_m": r_rod,
+                "initial_length_m": l_i,
+                "patches": [{"membrane_id": mid, "specific_capacitance_F_per_m2": cm}],
+            }
+        )
+        growth_ctrls.append(
+            {"cell_id": cid, "schedule": [{"time": 0.0, "volume_rate_pL_per_s": 0.05}]}
+        )
+        if with_rotors:
+            n_r_i = 1 if is_dormant else 2
+            t_pops.append(
+                {
+                    "id": f"m_{i}",
+                    "host": mid,
+                    "law": ion_rotary_step.DECLARED_ID,
+                    "orientation": {"N": "a"},
+                    "capacity_fmol_s": float(n_r_i) * 1e-6,
+                    "roles": {"ion": "K"},
+                    "parameters": {
+                        "steps_per_turn": 10,
+                        "load_share": 0.5,
+                        "voltage_share": 0.5,
+                    },
+                    "held_rows": [],
+                    "one_way": True,
+                }
+            )
+            t_rotors.append(
+                {
+                    "id": f"r_{i}",
+                    "host": mid,
+                    "count": n_r_i,
+                    "drag": {"value": 0.05, "per": "rad_per_s"},
+                    "turned_by": f"m_{i}",
+                }
+            )
+            t_ctrls.append(
+                {"transporter_id": f"m_{i}", "schedule": [{"time": 0.0, "availability": 1.0}]}
+            )
+
+    ops: list[dict] = [
+        {"law": membrane_state.LAW_ID, "populations": []},
+        {
+            "law": cell_growth.LAW_ID,
+            "capacitance_accounting": cell_growth.CAP_MODE_WORK,
+            "max_dilute_volume_fraction": 0.10,
+            "cells": growth_cells,
+        },
+    ]
+    div_decl = {
+        "law": moving_slot_division.LAW_ID,
+        "dormant_cells": ["cell_1"],
+        "rotor_split_mode": "integer",
+        "allow_nonmotile_daughter": False,
+    }
+    cfe_decl = {
+        "law": cfe.LAW_ID,
+        "overlap_mode": "volume_partitioned",
+        "grid": {
+            "shape": [2, 1, 1],
+            "low_m": [0.0, 0.0, 0.0],
+            "spacing_m": [dx, dx, dx],
+            "boundaries": dict.fromkeys(
+                ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high"),
+                {"kind": "neumann"},
+            ),
+        },
+        "electrolyte": {
+            "counter_ion": "Cl",
+            "background_ionic_strength_mM": 150.0,
+            "max_liquid_junction_V": 1e-3,
+        },
+        "species": [
+            {
+                "id": "K",
+                "diffusivity_m2_per_s": 1e-10,
+                "initial": {"form": "uniform", "concentration_mM": ext_conc["K"]},
+                "catalogue": None,
+                "evidence": None,
+            }
+        ],
+        "ports": [
+            {
+                "id": f"p_{i}",
+                "outside_node": f"port_{i}",
+                "footprint": {"law": "trilinear"},
+                "exchange_interval_steps": 2,
+                "initial_position_m": [0.5 * dx, 0.5 * dx, 0.5 * dx],
+            }
+            for i in range(n_cells)
+        ],
+    }
+    if with_division and with_continuum and bad_order:
+        ops.extend([cfe_decl, div_decl])
+    else:
+        if with_division:
+            ops.append(div_decl)
+        if with_continuum:
+            ops.append(cfe_decl)
+
+    closure: dict = {
+        "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+    }
+    if with_gauge:
+        if n_cells == 1:
+            closure["gauge_reference"] = "port_0"
+        else:
+            closure["gauge_references"] = [f"port_{i}" for i in range(n_cells)]
+    else:
+        closure["gauge_reference"] = None
+
+    model_block: dict = {
+        "id": "cells.model.resolved_pump_composite@1",
+        "inner_model": "cells.model.resolved_pump_tissue@3",
+        "operators": ops,
+        "temperature_K": 310.15,
+        "standard_concentration_mM": 1000.0,
+        "species": species,
+        "cells": cells_list,
+        "extracellular": ext_list,
+        "closure": closure,
+        "membranes": mem_list,
+        "channels": [],
+        "junctions": [],
+        "faces": [],
+    }
+    if with_rotors:
+        model_block[transporter.MODEL_KEY] = {"populations": t_pops, "rotors": t_rotors}
+
+    exp_block: dict = {
+        "end_time": 0.004,
+        "observation_times": [0.0, 0.004],
+        "membrane_controls": mem_ctrls,
+        "channel_controls": [],
+        "pump_controls": [],
+        "calcium_pump_controls": [],
+        "junction_controls": [],
+        cell_growth.CONTROLS_KEY: growth_ctrls,
+    }
+    if with_rotors:
+        exp_block["transporter_controls"] = t_ctrls
+    if with_division:
+        exp_block[moving_slot_division.EVENTS_KEY] = []
+    if with_continuum:
+        exp_block[cfe.TRAJECTORIES_KEY] = {
+            f"p_{i}": [{"time": 0.0, "position_m": [0.5 * dx, 0.5 * dx, 0.5 * dx]}]
+            for i in range(n_cells)
+        }
+
+    exec_block: dict = {
+        "backend": backend,
+        "solver": solver,
+        "field_solver": field_solver,
+        "precision": "float64",
+        "dt": 1e-3,
+        "max_steps": 8,
+        "capacity": n_cells,
+        "extracellular_capacity": n_cells,
+        "membrane_capacity": n_cells,
+        "edge_capacity": 0,
+        "face_capacity": 0,
+        "channel_capacity": 0,
+        "max_trace_bytes": 1 << 28,
+        "jit": True,
+        "material_balance_atol_fmol": dict.fromkeys(valences, 1e-10),
+    }
+    if projective:
+        exec_block["projective"] = {
+            "method": "cells.execution.projective_forward_euler@1",
+            "burst_steps": 2,
+            "jump": {"rule": "fixed", "steps": 2, "min_steps": 1},
+        }
+    if fine_windows:
+        exec_block["fine_windows"] = {"dt": 5e-4, "margin": 1e-3, "max_steps": 16}
+    if energy_check:
+        exec_block["energy_check"] = {
+            "law": "cells.execution.step_doubled_energy_check@1",
+            "rtol": 1e-3,
+            "atol_pJ": 1e-12,
+        }
+
+    return {
+        "schema_version": 1,
+        "model": model_block,
+        "experiment": exp_block,
+        "execution": exec_block,
+    }
+
+
+@lru_cache(maxsize=8)
+def _cached_growth_div_cpu_bundle(with_rotors: bool, with_division: bool):
+    """Parse and bind minimal CPU baseline once so parametrized GPU-flag tests stay < 1 s."""
+    spec = parse_spec(
+        _minimal_growth_division_raw(
+            backend="cpu",
+            with_rotors=with_rotors,
+            with_division=with_division,
+            with_continuum=False,
+        )
+    )
+    model = get_model(spec.model)
+    _, inner_layout = model.inner.initial_values(spec)
+    return spec, model, inner_layout
+
+
+def _gpu_growth_division_rotors_5op_raw(
+    *,
+    backend: str = "cpu",
+    events: list[dict] | None = None,
+    rotor_split_mode: str = "integer",
+    mismatch_carriers: list[dict] | None = None,
+    port_positions: list[list[float]] | None = None,
+    port_trajectories: dict | None = None,
+    with_rotor_controls: bool = False,
+    volume_rate_pL_per_s: float = 0.08,
+    dt: float = 1e-3,
+    end_time: float = 0.010,
+    k_exch: int = 2,
+) -> dict:
+    """Full 5-operator growth + moving_slot_division + FR-89 + buffered continuum + rotors stack."""
+    c0_mM = 1000.0
+    ln10 = math.log(10.0)
+    r_rod = 0.5e-6
+    l0_m = 3.0e-6
+    v_cell_m3 = math.pi * (r_rod**2) * (l0_m - 2.0 * r_rod) + (4.0 / 3.0) * math.pi * (r_rod**3)
+    v_cell = float(v_cell_m3 * 1e15)
+    a0_m2 = float(2.0 * math.pi * r_rod * l0_m)
+    cm = 0.01
+    c0_F = cm * a0_m2
+    v_m0 = -0.060
+    q0_C = c0_F * v_m0
+
+    dx = 5.0e-6
+    v_vox = float(1e15 * (dx**3))
+
+    pk_b = 7.0
+    kb = c0_mM * 10.0 ** (-pk_b)
+    h_cell0 = c0_mM * 10.0 ** (-7.4)
+    h_out0 = c0_mM * 10.0 ** (-6.4)
+    b_cell0 = 25.0
+    b_out0 = 1.0
+    h_tot_cell = h_cell0 + b_cell0 * h_cell0 / (h_cell0 + kb)
+    h_tot_out = h_out0 + b_out0 * h_out0 / (h_out0 + kb)
+
+    species = [
+        {"id": "Na", "valence": 1, "standard_mu_RT": 0.0},
+        {"id": "K", "valence": 1, "standard_mu_RT": 0.0},
+        {"id": "Cl", "valence": -1, "standard_mu_RT": 0.0},
+        {"id": "H", "valence": 1, "standard_mu_RT": 0.0},
+        {
+            "id": "B",
+            "valence": -1,
+            "standard_mu_RT": 0.0,
+            "protonated_standard_mu_RT": -pk_b * ln10,
+        },
+        {"id": "S", "valence": 0, "standard_mu_RT": 0.0},
+        {"id": "P_prod", "valence": 0, "standard_mu_RT": -1.5},
+    ]
+    valences = {"Na": 1, "K": 1, "Cl": -1, "H": 1, "B": -1, "S": 0, "P_prod": 0}
+    cell_conc = {
+        "Na": 10.0,
+        "K": 140.0,
+        "Cl": 20.0,
+        "H": h_tot_cell,
+        "B": b_cell0,
+        "S": 2.5,
+        "P_prod": 0.5,
+    }
+    ext_conc = {
+        "Na": 145.0,
+        "K": 5.0,
+        "Cl": 150.0,
+        "H": h_tot_out,
+        "B": b_out0,
+        "S": 2.0,
+        "P_prod": 0.5,
+    }
+
+    cells_list, ext_list, mem_list = [], [], []
+    ch_list, ch_pops, ch_ctrls, mem_ctrls = [], [], [], []
+    growth_cells, growth_ctrls = [], []
+    t_pops, t_rotors, t_ctrls, r_ctrls = [], [], [], []
+    buf_map = {}
+    cap_single = 3.612854493341793e-5
+
+    for i in range(2):
+        is_dormant = i == 1
+        cid, oid, mid, chid = f"cell_{i}", f"port_{i}", f"mem_{i}", f"ch_k_{i}"
+        qi = 0.0 if is_dormant else q0_C
+        v_i = 0.5 * v_cell if is_dormant else v_cell
+        a_i = 0.5 * a0_m2 if is_dormant else a0_m2
+        c_i = 0.5 * c0_F if is_dormant else c0_F
+        c_amts = {s: cell_conc[s] * v_i for s in valences}
+        o_amts = {s: ext_conc[s] * v_vox for s in valences}
+        fix_c = (qi / CHARGE_PER_FMOL) - sum(valences[s] * c_amts[s] for s in valences)
+        fix_o = (-qi / CHARGE_PER_FMOL) - sum(valences[s] * o_amts[s] for s in valences)
+
+        cells_list.append(
+            {
+                "id": cid,
+                "volume_pL": v_i,
+                "initial_amount_fmol": c_amts,
+                "fixed_charge_equivalent_fmol": fix_c,
+                "initial_charge_C": qi,
+            }
+        )
+        ext_list.append(
+            {
+                "id": oid,
+                "volume_pL": v_vox,
+                "initial_amount_fmol": o_amts,
+                "fixed_charge_equivalent_fmol": fix_o,
+                "initial_charge_C": -qi,
+                "reservoir": False,
+                "boundary_potential_V": 0.0,
+            }
+        )
+        mem_list.append(
+            {
+                "id": mid,
+                "inside": cid,
+                "outside": oid,
+                "area_m2": a_i,
+                "capacitance_F": c_i,
+                "permeability_m_per_s": dict.fromkeys(valences, 0.0),
+                "law": "cells.route.constant_field@1",
+                "pump": None,
+                "calcium_pump": None,
+            }
+        )
+        mem_ctrls.append({"membrane_id": mid, "schedule": [{"time": 0.0, "availability": 1.0}]})
+        ch_list.append(
+            {
+                "id": chid,
+                "membrane_id": mid,
+                "kinetic_law": "cells.channel.kv1p5_mh@1",
+                "permeant_ions": [{"species_id": "K", "relative_permeability": 1.0}],
+                "max_permeability_m_per_s": 1e-11,
+                "abundance": 1.0,
+                "initial_gate": [0.25, 0.8] if not is_dormant else [0.0, 0.0],
+            }
+        )
+        ch_pops.append(
+            {
+                "channel_id": chid,
+                "functional_unit": "Kv",
+                "catalogue": None,
+                "reference_density_per_m2": 1e13,
+            }
+        )
+        ch_ctrls.append({"channel_id": chid, "schedule": [{"time": 0.0, "availability": 1.0}]})
+        l_i = float(
+            2.0 * r_rod
+            + (v_i * 1e-15 - (4.0 / 3.0) * math.pi * (r_rod**3)) / (math.pi * (r_rod**2))
+        )
+        growth_cells.append(
+            {
+                "cell_id": cid,
+                "area_coupling": cell_growth.AREA_COUPLING_ROD,
+                "radius_m": r_rod,
+                "initial_length_m": l_i,
+                "patches": [{"membrane_id": mid, "specific_capacitance_F_per_m2": cm}],
+            }
+        )
+        growth_ctrls.append(
+            {
+                "cell_id": cid,
+                "schedule": [{"time": 0.0, "volume_rate_pL_per_s": volume_rate_pL_per_s}],
+            }
+        )
+        n_r_i = 1 if is_dormant else 2
+        t_pops.append(
+            {
+                "id": f"m_{i}",
+                "host": mid,
+                "law": ion_rotary_serial.DECLARED_ID,
+                "orientation": {"N": "a"},
+                "capacity_fmol_s": float(n_r_i) * cap_single,
+                "roles": {"ion": "H"},
+                "parameters": {
+                    "steps_per_turn": 60,
+                    "intermediate_energy_kT": 3.2,
+                    "inhibition_k_mM": 6.7e-4,
+                },
+                "held_rows": [],
+                "one_way": True,
+            }
+        )
+        t_rotors.append(
+            {
+                "id": f"r_{i}",
+                "host": mid,
+                "count": n_r_i,
+                "drag": {"value": 1.0, "per": "rad_per_s"},
+                "turned_by": f"m_{i}",
+            }
+        )
+        t_ctrls.append(
+            {"transporter_id": f"m_{i}", "schedule": [{"time": 0.0, "availability": 1.0}]}
+        )
+        r_ctrls.append(
+            {
+                "rotor_id": f"r_{i}",
+                "direction": [{"time": 0.0, "direction": 1}],
+                "drag": [{"time": 0.0, "drag": 1.0}],
+            }
+        )
+        buf_map[cid] = ["B"]
+        buf_map[oid] = ["B"]
+
+    if port_positions is None:
+        port_positions = [[2.0 * dx, 0.5 * dx, 0.5 * dx], [2.0 * dx, 0.5 * dx, 0.5 * dx]]
+    if port_trajectories is None:
+        port_trajectories = {
+            f"p_{i}": [{"time": 0.0, "position_m": port_positions[i]}] for i in range(2)
+        }
+
+    div_decl: dict = {
+        "law": moving_slot_division.LAW_ID,
+        "dormant_cells": ["cell_1"],
+        "rotor_split_mode": rotor_split_mode,
+        "allow_nonmotile_daughter": False,
+    }
+    if mismatch_carriers is not None:
+        div_decl["mismatch_carriers"] = mismatch_carriers
+
+    ops = [
+        {"law": membrane_state.LAW_ID, "populations": ch_pops},
+        {
+            "law": cell_growth.LAW_ID,
+            "capacitance_accounting": cell_growth.CAP_MODE_WORK,
+            "max_dilute_volume_fraction": 0.10,
+            "cells": growth_cells,
+        },
+        div_decl,
+        {
+            "law": sr.LAW_ID,
+            "standard_concentration_mM": c0_mM,
+            "species": [
+                {
+                    "id": "S",
+                    "moieties": {"M": 1},
+                    "standard_mu_RT": 0.0,
+                    "catalogue": None,
+                    "evidence": None,
+                },
+                {
+                    "id": "P_prod",
+                    "moieties": {"M": 1},
+                    "standard_mu_RT": -1.5,
+                    "catalogue": None,
+                    "evidence": None,
+                },
+            ],
+            "reactions": [
+                {
+                    "id": "fr89_metab",
+                    "sites": {"cells": ["cell_0", "cell_1"]},
+                    "reactants": {"S": 1},
+                    "products": {"P_prod": 1},
+                    "law": sr.PASSIVE_SATURABLE_LAW,
+                    "catalyst": None,
+                    "max_rate_mM_per_s": 2.0,
+                    "denominator": "common_modular",
+                    "affinity_share": 1,
+                    "saturation_mM": {"S": 1.5, "P_prod": 1.0},
+                    "factors": [],
+                }
+            ],
+        },
+        {
+            "law": cfe.LAW_ID,
+            "overlap_mode": "volume_partitioned",
+            "grid": {
+                "shape": [4, 1, 1],
+                "low_m": [0.0, 0.0, 0.0],
+                "spacing_m": [dx, dx, dx],
+                "boundaries": dict.fromkeys(
+                    ("x_low", "x_high", "y_low", "y_high", "z_low", "z_high"),
+                    {"kind": "neumann"},
+                ),
+            },
+            "electrolyte": {
+                "counter_ion": "Cl",
+                "background_ionic_strength_mM": 150.0,
+                "max_liquid_junction_V": 1e-3,
+            },
+            "species": [
+                {
+                    "id": "H",
+                    "diffusivity_m2_per_s": 1.6e-9,
+                    "initial": {"form": "uniform", "concentration_mM": h_tot_out},
+                    "catalogue": None,
+                    "evidence": None,
+                },
+                {
+                    "id": "B",
+                    "diffusivity_m2_per_s": 1e-10,
+                    "initial": {"form": "uniform", "concentration_mM": b_out0},
+                    "catalogue": None,
+                    "evidence": None,
+                },
+                {
+                    "id": "K",
+                    "diffusivity_m2_per_s": 1e-10,
+                    "initial": {"form": "uniform", "concentration_mM": ext_conc["K"]},
+                    "catalogue": None,
+                    "evidence": None,
+                },
+                {
+                    "id": "S",
+                    "diffusivity_m2_per_s": 5e-10,
+                    "initial": {"form": "uniform", "concentration_mM": ext_conc["S"]},
+                    "catalogue": None,
+                    "evidence": None,
+                },
+            ],
+            "ports": [
+                {
+                    "id": f"p_{i}",
+                    "outside_node": f"port_{i}",
+                    "footprint": {"law": "trilinear"},
+                    "exchange_interval_steps": k_exch,
+                    "initial_position_m": port_positions[i],
+                }
+                for i in range(2)
+            ],
+        },
+    ]
+
+    exp_block: dict = {
+        "end_time": end_time,
+        "observation_times": [0.0, 0.004, end_time],
+        "membrane_controls": mem_ctrls,
+        "channel_controls": ch_ctrls,
+        "pump_controls": [],
+        "calcium_pump_controls": [],
+        "junction_controls": [],
+        "transporter_controls": t_ctrls,
+        cell_growth.CONTROLS_KEY: growth_ctrls,
+        moving_slot_division.EVENTS_KEY: [] if events is None else events,
+        sr.CONTROLS_KEY: [
+            {
+                "reaction_id": "fr89_metab",
+                "site": None,
+                "schedule": [{"time": 0.0, "multiplier": 1.0}],
+            }
+        ],
+        cfe.TRAJECTORIES_KEY: port_trajectories,
+    }
+    if with_rotor_controls:
+        exp_block[transporter.ROTOR_SCHEDULE_KEY] = r_ctrls
+
+    n_steps = int(round(end_time / dt))
+    return {
+        "schema_version": 1,
+        "model": {
+            "id": "cells.model.resolved_pump_composite@1",
+            "inner_model": "cells.model.resolved_pump_tissue@3",
+            "operators": ops,
+            "temperature_K": 310.15,
+            "standard_concentration_mM": c0_mM,
+            "species": species,
+            "cells": cells_list,
+            "extracellular": ext_list,
+            "closure": {
+                "law": "cells.field_closure.resolved_capacitor_components_current_continuity@1",
+                "gauge_references": ["port_0", "port_1"],
+            },
+            "membranes": mem_list,
+            "channels": ch_list,
+            "junctions": [],
+            "faces": [],
+            "heat_bookings": {transporter.KIND_ID: transporter.TRAPEZOID_BOOKING},
+            proton_buffer.MODEL_KEY: [
+                {
+                    "read_id": proton_buffer.KIND_ID,
+                    "proton_row": "H",
+                    "buffers": buf_map,
+                    "k_on_per_mM_s": {"B": 1e9},
+                }
+            ],
+            transporter.MODEL_KEY: {"populations": t_pops, "rotors": t_rotors},
+        },
+        "experiment": exp_block,
+        "execution": {
+            "backend": backend,
+            "solver": surface_imex.ARS222_ID,
+            "field_solver": "cells.solver.capacitive_reduction_gauged_damped_newton@2",
+            "precision": "float64",
+            "dt": dt,
+            "max_steps": max(32, n_steps + 4),
+            "capacity": 2,
+            "extracellular_capacity": 2,
+            "membrane_capacity": 2,
+            "edge_capacity": 0,
+            "face_capacity": 0,
+            "channel_capacity": 2,
+            "max_trace_bytes": 1 << 28,
+            "jit": True,
+            "material_balance_atol_fmol": dict.fromkeys(valences, 1e-10),
+        },
+    }
+
+
+def _state_sha256(state) -> str:
+    h = hashlib.sha256()
+    for fname in state._fields:
+        arr = np.ascontiguousarray(np.asarray(getattr(state, fname)))
+        h.update(fname.encode("utf-8"))
+        h.update(str(arr.dtype).encode("utf-8"))
+        h.update(str(arr.shape).encode("utf-8"))
+        h.update(arr.tobytes())
+    return h.hexdigest()
 
 
 # ------------------------------------------------------------------ 1. gpu_eft tests
@@ -1410,12 +2126,339 @@ def test_transporter_four_gpu_gates_admit_deterministic_and_keep_projective_refu
             parse_spec(_combined_transporter_gpu_raw(backend="gpu", projective=True, **proj_kwargs))
 
 
+@pytest.mark.parametrize(
+    "bad_xla_flags",
+    [
+        None,
+        "",
+        "--xla_gpu_deterministic_ops=false",
+        "--xla_gpu_deterministic_ops=true --xla_gpu_deterministic_ops=false",
+        "--noxla_gpu_deterministic_ops",
+        "--xla_gpu_deterministic_ops=true --xla_gpu_deterministic_ops=0",
+    ],
+)
+def test_growth_and_division_gpu_gates_fail_closed_without_deterministic_flag(
+    monkeypatch, bad_xla_flags
+):
+    """cell_growth@1 and moving_slot_division@1 (with & without rotors, parse_spec + post-parse
+    replace + bind + check_definition + bind_check_steps) fail closed on non-deterministic GPU."""
+    if bad_xla_flags is None:
+        monkeypatch.delenv("XLA_FLAGS", raising=False)
+    else:
+        monkeypatch.setenv("XLA_FLAGS", bad_xla_flags)
+
+    assert not row_checks.has_gpu_deterministic_ops_flag()
+
+    # Direct _backend_refusal contracts ("cpu backend only" / "cpu backend required")
+    fake_gpu_ex = SimpleNamespace(backend="gpu")
+    cg_reason_r = cell_growth._backend_refusal(fake_gpu_ex, beside_rotors=True)
+    cg_reason_s = cell_growth._backend_refusal(fake_gpu_ex, beside_rotors=False)
+    assert cg_reason_r is not None and "cpu backend only" in cg_reason_r
+    assert row_checks.GPU_DETERMINISTIC_FLAG in cg_reason_r
+    assert cg_reason_s is not None and "cpu backend only" in cg_reason_s
+    assert row_checks.GPU_DETERMINISTIC_FLAG in cg_reason_s
+
+    msd_reason_r = moving_slot_division._backend_refusal(fake_gpu_ex, beside_rotors=True)
+    msd_reason_s = moving_slot_division._backend_refusal(fake_gpu_ex, beside_rotors=False)
+    assert msd_reason_r is not None and "cpu backend only" in msd_reason_r
+    assert row_checks.GPU_DETERMINISTIC_FLAG in msd_reason_r
+    assert msd_reason_s is not None and "cpu backend required" in msd_reason_s
+    assert row_checks.GPU_DETERMINISTIC_FLAG in msd_reason_s
+
+    # 1. cell_growth@1 without & with rotors: parse_spec + post-parse replace/bind/check_steps
+    for with_rotors in (False, True):
+        raw_gpu = _minimal_growth_division_raw(
+            backend="gpu", with_rotors=with_rotors, with_division=False
+        )
+        with pytest.raises(ConfigError, match="cpu backend only.*--xla_gpu_deterministic_ops=true"):
+            parse_spec(raw_gpu)
+
+        spec_cpu, model_cpu, inner_layout = _cached_growth_div_cpu_bundle(with_rotors, False)
+        spec_gpu_fake = replace(spec_cpu, execution=replace(spec_cpu.execution, backend="gpu"))
+        growth_op = model_cpu.operators[1]
+        growth_decl = spec_gpu_fake.model.operators[1]
+        growth_sched = spec_gpu_fake.experiment.operators[1].data
+        with pytest.raises(ConfigError, match="cpu backend only.*--xla_gpu_deterministic_ops=true"):
+            cell_growth.refuse_attached(spec_gpu_fake)
+        with pytest.raises(ConfigError, match="cpu backend only.*--xla_gpu_deterministic_ops=true"):
+            cell_growth.bind(spec_gpu_fake, growth_decl, inner_layout)
+        with pytest.raises(ConfigError, match="cpu backend only.*--xla_gpu_deterministic_ops=true"):
+            growth_op.check_definition(spec_gpu_fake, growth_decl, growth_sched, model_cpu)
+        with pytest.raises(ConfigError, match="cpu backend only.*--xla_gpu_deterministic_ops=true"):
+            growth_op.bind_check_steps(spec_gpu_fake, growth_decl, growth_sched, model_cpu)
+
+    # 2. moving_slot_division@1 without/with rotors: parse + post-parse replace/bind/check_steps
+    for with_rotors in (False, True):
+        raw_gpu = _minimal_growth_division_raw(
+            backend="gpu", with_rotors=with_rotors, with_division=True
+        )
+        with pytest.raises(
+            ConfigError, match="cpu backend (only|required).*--xla_gpu_deterministic_ops=true"
+        ) as exc_info:
+            parse_spec(raw_gpu)
+        if with_rotors:
+            assert moving_slot_division.LAW_ID in str(exc_info.value)
+
+        spec_cpu, model_cpu, inner_layout = _cached_growth_div_cpu_bundle(with_rotors, True)
+        spec_gpu_fake = replace(spec_cpu, execution=replace(spec_cpu.execution, backend="gpu"))
+        div_op = model_cpu.operators[2]
+        div_decl = spec_gpu_fake.model.operators[2]
+        div_sched = spec_gpu_fake.experiment.operators[2].data
+        ok_rot, reason_rot = moving_slot_division.admitted_beside_rotors(spec_gpu_fake, div_decl)
+        assert not ok_rot and reason_rot is not None
+        assert "cpu backend only" in reason_rot
+        assert row_checks.GPU_DETERMINISTIC_FLAG in reason_rot
+        with pytest.raises(
+            ConfigError, match="cpu backend required.*--xla_gpu_deterministic_ops=true"
+        ):
+            moving_slot_division.refuse_attached(spec_gpu_fake)
+        with pytest.raises(
+            ConfigError, match="cpu backend required.*--xla_gpu_deterministic_ops=true"
+        ):
+            moving_slot_division.bind(
+                spec_gpu_fake,
+                div_decl,
+                inner_layout,
+                has_transporters=with_rotors,
+                has_rotors=with_rotors,
+                schedule=div_sched,
+            )
+        with pytest.raises(
+            ConfigError, match="cpu backend required.*--xla_gpu_deterministic_ops=true"
+        ):
+            div_op.check_definition(spec_gpu_fake, div_decl, div_sched, model_cpu)
+        with pytest.raises(
+            ConfigError, match="cpu backend required.*--xla_gpu_deterministic_ops=true"
+        ):
+            div_op.bind_check_steps(spec_gpu_fake, div_decl, div_sched, model_cpu)
+
+
+def test_growth_and_division_deterministic_gpu_admission_retained_refusals_and_exact_split(
+    monkeypatch,
+):
+    """Unambiguous --xla_gpu_deterministic_ops=true admits cell_growth@1 and
+    moving_slot_division@1 on GPU (with & without rotors) while retaining all existing refusals,
+    post-bind XLA_FLAGS mutation checks, CPU RK4 without rotors, and FMA-safe _exact_split."""
+    # CPU RK4 without rotors remains intact on cell_growth@1
+    spec_cpu_rk4 = parse_spec(
+        _minimal_growth_division_raw(
+            backend="cpu", with_rotors=False, with_division=False, solver="rk4"
+        )
+    )
+    assert spec_cpu_rk4.execution.solver == "rk4"
+
+    monkeypatch.setenv("XLA_FLAGS", row_checks.GPU_DETERMINISTIC_FLAG)
+    assert row_checks.has_gpu_deterministic_ops_flag()
+
+    # Deterministic GPU admission across all four (with_rotors, with_division) combinations + CFE
+    spec_cg_norot = parse_spec(
+        _minimal_growth_division_raw(backend="gpu", with_rotors=False, with_division=False)
+    )
+    spec_cg_rot = parse_spec(
+        _minimal_growth_division_raw(backend="gpu", with_rotors=True, with_division=False)
+    )
+    spec_msd_norot = parse_spec(
+        _minimal_growth_division_raw(backend="gpu", with_rotors=False, with_division=True)
+    )
+    spec_msd_rot = parse_spec(
+        _minimal_growth_division_raw(
+            backend="gpu", with_rotors=True, with_division=True, with_continuum=True
+        )
+    )
+    for sp in (spec_cg_norot, spec_cg_rot, spec_msd_norot, spec_msd_rot):
+        assert sp.execution.backend == "gpu"
+
+    # Mutating XLA_FLAGS AFTER bind_check_steps still fails closed when check(steps) runs!
+    model_rot = get_model(spec_msd_rot.model)
+    cg_check = model_rot.operators[1].bind_check_steps(
+        spec_msd_rot,
+        spec_msd_rot.model.operators[1],
+        spec_msd_rot.experiment.operators[1].data,
+        model_rot,
+    )
+    msd_check = model_rot.operators[2].bind_check_steps(
+        spec_msd_rot,
+        spec_msd_rot.model.operators[2],
+        spec_msd_rot.experiment.operators[2].data,
+        model_rot,
+    )
+    cg_check(np.array([spec_msd_rot.execution.dt]))
+    msd_check(np.array([spec_msd_rot.execution.dt]))
+    with monkeypatch.context() as mp:
+        mp.delenv("XLA_FLAGS", raising=False)
+        with pytest.raises(ConfigError, match="cpu backend only"):
+            cg_check(np.array([spec_msd_rot.execution.dt]))
+        with pytest.raises(ConfigError, match="cpu backend required"):
+            msd_check(np.array([spec_msd_rot.execution.dt]))
+
+    # Retained refusals on deterministic GPU:
+    # 1. rk4 beside rotors on cell_growth@1 and on moving_slot_division@1 (with & without rotors)
+    with pytest.raises(ConfigError, match="rk4|RK4|IMEX"):
+        parse_spec(
+            _minimal_growth_division_raw(
+                backend="gpu", with_rotors=True, with_division=False, solver="rk4"
+            )
+        )
+    for with_rotors in (False, True):
+        with pytest.raises(ConfigError, match="rk4|RK4|IMEX"):
+            parse_spec(
+                _minimal_growth_division_raw(
+                    backend="gpu", with_rotors=with_rotors, with_division=True, solver="rk4"
+                )
+            )
+    # 2. energy_check (X2), projective, fine_windows on moving_slot_division@1
+    for opt_kw, pat in (
+        ({"energy_check": True}, "energy_check"),
+        ({"projective": True}, "projective"),
+        ({"fine_windows": True}, "fine_windows"),
+    ):
+        with pytest.raises(ConfigError, match=pat):
+            parse_spec(
+                _minimal_growth_division_raw(
+                    backend="gpu", with_rotors=True, with_division=True, **opt_kw
+                )
+            )
+    for bad_spec, pat in (
+        (replace(spec_msd_norot, energy_check=object()), "energy_check"),
+        (replace(spec_msd_norot, projective=object()), "projective"),
+        (replace(spec_msd_norot, fine_windows=object()), "fine_windows"),
+    ):
+        with pytest.raises(ConfigError, match=pat):
+            moving_slot_division.refuse_attached(bad_spec)
+    # 3. Floating capacitor components refused
+    for with_div in (False, True):
+        with pytest.raises(ConfigError, match="floating|gauge|return path"):
+            parse_spec(
+                _minimal_growth_division_raw(
+                    backend="gpu", with_rotors=True, with_division=with_div, with_gauge=False
+                )
+            )
+    # 4. Sparse field solver refused on cell_growth@1 and moving_slot_division@1
+    sparse_solver = "cells.solver.sparse_capacitive_reduction_gauged_damped_newton@1"
+    for with_div in (False, True):
+        with pytest.raises(ConfigError, match="sparse|field"):
+            parse_spec(
+                _minimal_growth_division_raw(
+                    backend="gpu",
+                    with_rotors=True,
+                    with_division=with_div,
+                    field_solver=sparse_solver,
+                )
+            )
+    # 5. Bad operator ordering (moving_slot_division@1 after continuum_field_exchange@1) refused
+    with pytest.raises(ConfigError, match="before|precede|reads the view"):
+        parse_spec(
+            _minimal_growth_division_raw(
+                backend="gpu",
+                with_rotors=True,
+                with_division=True,
+                with_continuum=True,
+                bad_order=True,
+            )
+        )
+
+    # 6. FMA-safe _exact_split zero-sum check under NumPy & jax.jit across adversarial fractions
+    totals = np.array(
+        [1.0, math.pi, 2.0943951023931954e-3, 1e-13, -5.321e-13, 1e-18, 1e6, 0.1 + 0.2],
+        dtype=np.float64,
+    )
+    split_jit = jax.jit(lambda x, frac: moving_slot_division._exact_split(x, frac, xp=jnp))
+    jaxpr_txt = str(
+        jax.make_jaxpr(lambda x, frac: moving_slot_division._exact_split(x, frac, xp=jnp))(
+            jnp.asarray(totals), jnp.float64(0.4)
+        )
+    )
+    assert "optimization_barrier" in jaxpr_txt
+    for frac in (0.3, 0.4, 0.6, 1.0 / 3.0):
+        pm_np, pd_np = moving_slot_division._exact_split(totals, frac, xp=np)
+        pm_j, pd_j = split_jit(jnp.asarray(totals), jnp.float64(frac))
+        pm_j_arr, pd_j_arr = np.asarray(pm_j), np.asarray(pd_j)
+        assert np.array_equal(pm_j_arr, pm_np)
+        assert np.array_equal(pd_j_arr, pd_np)
+        recomp = pm_j_arr + pd_j_arr
+        if frac >= 0.5:
+            assert np.array_equal(recomp, totals)
+        else:
+            ulp = np.spacing(np.maximum(np.abs(totals), 1e-300))
+            assert np.all(np.abs(recomp - totals) <= ulp)
+
+    # 7. Exact 0-ULP NumPy == compiled JAX channel-unit & daughter split parity (B1 regression)
+    sp_5op = parse_spec(
+        _gpu_growth_division_rotors_5op_raw(
+            backend="cpu",
+            events=[],
+            rotor_split_mode="integer",
+            mismatch_carriers=[
+                {"species": "K", "weight": 0.5},
+                {"species": "Cl", "weight": 0.5},
+            ],
+        )
+    )
+    m_5op = get_model(sp_5op.model)
+    st0_5op, p0_5op = m_5op.initial_values(sp_5op)
+    div_op_5op = m_5op.operators[2]
+    p0_j = type(p0_5op)(*(jnp.asarray(v) for v in p0_5op))
+    st0_j = type(st0_5op)(*(jnp.asarray(v) for v in st0_5op))
+    apply_jit = jax.jit(
+        lambda st, pl: moving_slot_division.apply_division_event(st, p0_j, pl, xp=jnp)
+    )
+    for frac_v, frac_a, frac_r in ((0.5, 0.5, 0.5), (0.4, 0.6, 0.6)):
+        pl_np = moving_slot_division.DivisionEventPayload(
+            mother_idx=0,
+            daughter_idx=1,
+            volume_fraction=frac_v,
+            area_fraction=frac_a,
+            rotor_fraction=frac_r,
+            do_divide=True,
+        )
+        pl_j = moving_slot_division.DivisionEventPayload(
+            mother_idx=jnp.int64(0),
+            daughter_idx=jnp.int64(1),
+            volume_fraction=jnp.float64(frac_v),
+            area_fraction=jnp.float64(frac_a),
+            rotor_fraction=jnp.float64(frac_r),
+            do_divide=jnp.bool_(True),
+        )
+        st_np, ok_np = moving_slot_division.apply_division_event(st0_5op, p0_5op, pl_np, xp=np)
+        st_jax, ok_jax = apply_jit(st0_j, pl_j)
+        assert bool(ok_np) and bool(ok_jax)
+        st_jax_np = type(st0_5op)(*(np.asarray(v) for v in st_jax))
+        for fld in (
+            "population_abundance_increment",
+            "division_units_moved",
+            "growth_volume_increment_pL",
+            "membrane_area_increment_m2",
+            "membrane_capacitance_increment_F",
+            "division_fixed_charge_increment_C",
+            "amount_increment",
+            "division_cycle_capacity_increment_fmol_s",
+            "division_rotor_count_increment",
+        ):
+            assert np.array_equal(
+                getattr(st_jax_np, fld), getattr(st_np, fld)
+            ), f"NumPy vs JAX 0-ULP mismatch on {fld} for ({frac_v}, {frac_a}, {frac_r})"
+        if frac_v == 0.5 and frac_a == 0.5:
+            own_j = div_op_5op.own_ledgers(st_jax_np, p0_5op, xp=np)
+            assert float(own_j["division_geometry_split"][3]) == 0.0
+            assert np.array_equal(own_j["division_geometry_split"], np.zeros(4, dtype=np.float64))
+
+
 @pytest.mark.skipif(not _gpu_available(), reason="CUDA GPU not available in this environment")
-def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatch):
-    """End-to-end LiveMotorSession + continuum_field_exchange@1 + rotor on real NVIDIA L4 GPU
-    matching CPU FP64 with auto live_direction/live_drag capabilities and compile_count == 1."""
+def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatch, tmp_path):
+    """End-to-end deterministic L4 GPU parity & repeatability:
+    1) LiveMotorSession + continuum_field_exchange@1 + rotor (live_direction/live_drag, compile=1);
+    2) Offline iter_windows(..., WindowPolicy(row_checks='device')) on full 5-operator growth +
+       moving_slot_division + buffered continuum + FR-89 + rotors stack (symmetric integer split
+       f=a=rf=0.5 AND asymmetric continuous split f=0.4, a=0.6, rf=0.6 with mismatch_carriers):
+       compile_count == 1, decided_by == 'device', closed ledgers, CPU vs L4 GPU < 1e-12, exact
+       integer mask/event-count equality, and 2-run SHA-256 repeatability;
+    3) Online LiveMotorSession growth + divide_cell + save_snapshot / load_snapshot +
+       export_replay_spec on real L4 GPU: device.platform == 'gpu', growth & division capabilities
+       True, compile_count == 1, CPU vs L4 GPU < 1e-12, 0-ULP snapshot restart & offline replay,
+       and fail-closed refusal when XLA_FLAGS is unset."""
     monkeypatch.setenv("XLA_FLAGS", row_checks.GPU_DETERMINISTIC_FLAG)
 
+    # Part 1: LiveMotorSession + continuum_field_exchange@1 + rotor
     spec_cpu = parse_spec(_minimal_gpu_cfe_rotor_raw(backend="cpu"))
     spec_gpu = parse_spec(_minimal_gpu_cfe_rotor_raw(backend="gpu"))
 
@@ -1445,6 +2488,272 @@ def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatc
         np.testing.assert_allclose(
             e_gpu.rotor_angle_rad, e_cpu.rotor_angle_rad, rtol=1e-12, atol=1e-12
         )
+
+    # Part 2: Offline iter_windows(..., row_checks="device") on full 5-operator growth + division
+    # + buffered continuum + FR-89 + rotors stack (symmetric integer & asymmetric continuous).
+    dx = 5.0e-6
+    sym_pos = [[2.0 * dx, 0.5 * dx, 0.5 * dx], [2.0 * dx, 0.5 * dx, 0.5 * dx]]
+    sym_traj = {
+        "p_0": [
+            {"time": 0.0, "position_m": [2.0 * dx, 0.5 * dx, 0.5 * dx]},
+            {"time": 0.004, "position_m": [2.0 * dx, 0.5 * dx, 0.5 * dx]},
+            {"time": 0.010, "position_m": [1.2 * dx, 0.5 * dx, 0.5 * dx]},
+        ],
+        "p_1": [
+            {"time": 0.0, "position_m": [2.0 * dx, 0.5 * dx, 0.5 * dx]},
+            {"time": 0.004, "position_m": [2.0 * dx, 0.5 * dx, 0.5 * dx]},
+            {"time": 0.010, "position_m": [2.8 * dx, 0.5 * dx, 0.5 * dx]},
+        ],
+    }
+    policy_div = WindowPolicy(window_steps=2, row_checks="device")
+
+    orig_rollout = runner._compiled_window_rollout
+    orig_checks = row_checks._compiled_window_checks
+    lower_counts = {"rollout": 0, "checks": 0}
+
+    class _CountingJit:
+        def __init__(self, target, key):
+            self._target = target
+            self._key = key
+
+        def lower(self, *args, **kwargs):
+            lower_counts[self._key] += 1
+            return self._target.lower(*args, **kwargs)
+
+    offline_cases = (
+        (
+            "sym_int",
+            {
+                "events": [
+                    {
+                        "time": 0.004,
+                        "mother": "cell_0",
+                        "daughter": "cell_1",
+                        "volume_fraction": 0.5,
+                        "area_fraction": 0.5,
+                        "rotor_fraction": 0.5,
+                    }
+                ],
+                "rotor_split_mode": "integer",
+                "mismatch_carriers": None,
+            },
+        ),
+        (
+            "asym_cont",
+            {
+                "events": [
+                    {
+                        "time": 0.004,
+                        "mother": "cell_0",
+                        "daughter": "cell_1",
+                        "volume_fraction": 0.4,
+                        "area_fraction": 0.6,
+                        "rotor_fraction": 0.6,
+                    }
+                ],
+                "rotor_split_mode": "continuous",
+                "mismatch_carriers": [
+                    {"species": "K", "weight": 0.5},
+                    {"species": "Cl", "weight": 0.5},
+                ],
+            },
+        ),
+    )
+
+    for label, case_kw in offline_cases:
+        sp_c = parse_spec(
+            _gpu_growth_division_rotors_5op_raw(
+                backend="cpu",
+                port_positions=sym_pos,
+                port_trajectories=sym_traj,
+                with_rotor_controls=True,
+                **case_kw,
+            )
+        )
+        sp_g = parse_spec(
+            _gpu_growth_division_rotors_5op_raw(
+                backend="gpu",
+                port_positions=sym_pos,
+                port_trajectories=sym_traj,
+                with_rotor_controls=True,
+                **case_kw,
+            )
+        )
+        wins_c = list(iter_windows(sp_c, policy=policy_div))
+
+        lower_counts["rollout"] = 0
+        lower_counts["checks"] = 0
+        with monkeypatch.context() as mp:
+            mp.setattr(runner, "_compiled_window_rollout", _CountingJit(orig_rollout, "rollout"))
+            mp.setattr(row_checks, "_compiled_window_checks", _CountingJit(orig_checks, "checks"))
+            wins_g1 = list(iter_windows(sp_g, policy=policy_div))
+        assert lower_counts["rollout"] == 1, f"{label}: expected 1 rollout compile"
+        assert lower_counts["checks"] == 1, f"{label}: expected 1 row_checks compile"
+        assert all(
+            w.row_checks.decided_by == "device"
+            and w.row_checks.handed_back is None
+            and not w.row_checks.failing
+            for w in wins_g1
+        ), f"{label}: unexpected host handback"
+
+        wins_g2 = list(iter_windows(sp_g, policy=policy_div))
+        st_c = wins_c[-1].final.state
+        st_g1 = wins_g1[-1].final.state
+        st_g2 = wins_g2[-1].final.state
+        assert _state_sha256(st_g1) == _state_sha256(st_g2), f"{label}: 2-run GPU SHA-256 mismatch"
+
+        # Exact integer equality on active masks & division event counts + < 1e-12 float parity
+        assert [int(v) for v in np.asarray(st_g1.division_active_cell_mask)] == [1, 1]
+        assert [int(v) for v in np.asarray(st_g1.division_event_count)] == [1, 1]
+        for fname in st_c._fields:
+            a_c = np.asarray(getattr(st_c, fname))
+            a_g = np.asarray(getattr(st_g1, fname))
+            if np.issubdtype(a_c.dtype, np.integer) or np.issubdtype(a_c.dtype, np.bool_):
+                assert np.array_equal(a_g, a_c), f"{label}: int mismatch on {fname}"
+            else:
+                np.testing.assert_allclose(
+                    a_g,
+                    a_c,
+                    rtol=1e-12,
+                    atol=1e-12,
+                    err_msg=f"{label}: CPU vs L4 GPU mismatch on {fname}",
+                )
+
+        # Closed ledgers on real L4 GPU
+        model_g = get_model(sp_g.model)
+        st_f = model_g.STATE_TYPE(*(np.asarray(v) for v in st_g1))
+        p_f = type(wins_g1[-1].final.layout)(*(np.asarray(v) for v in wins_g1[-1].final.layout))
+        bal = model_g.balances(st_f, p_f)
+        assert abs(float(bal["energy"])) < 1e-12
+        assert float(np.max(np.abs(bal["total"]))) < 1e-14
+        assert float(np.max(np.abs(bal["charge"]))) < 1e-25
+        assert float(np.max(np.abs(bal["growth_volume"]))) < 1e-14
+        assert float(np.max(np.abs(bal["membrane_area_entity"]))) < 1e-24
+        assert float(np.max(np.abs(bal["membrane_capacitance_entity"]))) < 1e-26
+        assert float(np.max(np.abs(bal["population_abundance_entity"]))) < 1e-12
+        assert float(np.max(np.abs(bal["division_material_split"]))) < 1e-14
+        assert float(np.max(np.abs(bal["division_geometry_split"]))) < 1e-14
+        assert float(np.max(np.abs(bal["field_material"]))) < 1e-13
+        assert float(np.max(np.abs(bal["field_debit_sync"]))) < 1e-14
+        assert abs(float(bal["field_grid_energy"])) < 1e-12
+        assert float(np.max(np.abs(bal["rotor_turns"]))) < 1e-12
+        assert float(np.max(np.abs(bal["rotor_energy"]))) < 1e-12
+
+    # Part 3: Online LiveMotorSession growth + divide_cell + save_snapshot / load_snapshot +
+    # export_replay_spec on real L4 GPU (reusing the same 5-operator 2-slot world structure).
+    live_sp_c = parse_spec(
+        _gpu_growth_division_rotors_5op_raw(
+            backend="cpu",
+            events=[],
+            rotor_split_mode="integer",
+            port_positions=sym_pos,
+            with_rotor_controls=True,
+            dt=1e-3,
+            end_time=0.010,
+            k_exch=2,
+        )
+    )
+    live_sp_g = parse_spec(
+        _gpu_growth_division_rotors_5op_raw(
+            backend="gpu",
+            events=[],
+            rotor_split_mode="integer",
+            port_positions=sym_pos,
+            with_rotor_controls=True,
+            dt=1e-3,
+            end_time=0.010,
+            k_exch=2,
+        )
+    )
+    snap_dir = tmp_path / "gpu_growth_div_snap"
+    with ls.LiveMotorSession(live_sp_c, policy=policy_div) as sc, ls.LiveMotorSession(
+        live_sp_g, policy=policy_div
+    ) as sg:
+        assert sg._device.platform == "gpu"
+        assert sg.capabilities["growth"] is True
+        assert sg.capabilities["division"] is True
+
+        sc.advance_to(0.004)
+        sg.advance_to(0.004)
+        sc.set_growth_rates({"cell_0": 0.12})
+        sg.set_growth_rates({"cell_0": 0.12})
+        sc.divide_cell("cell_0", volume_fraction=0.5, area_fraction=0.5, rotor_fraction=0.5)
+        sg.divide_cell("cell_0", volume_fraction=0.5, area_fraction=0.5, rotor_fraction=0.5)
+        sc.advance_to(0.006)
+        sg.advance_to(0.006)
+
+        sg.save_snapshot(snap_dir)
+
+        # Post-bind XLA_FLAGS removal on live GPU session fails closed without mutating state
+        with monkeypatch.context() as mp:
+            mp.delenv("XLA_FLAGS", raising=False)
+            with pytest.raises(ConfigError, match="cpu backend only"):
+                sg.advance_to(0.008)
+            with pytest.raises(ConfigError, match="cpu backend only"):
+                sg.set_growth_rates({"cell_0": 0.10})
+
+        sc.advance_to(0.010)
+        sg.advance_to(0.010)
+        assert sg.compile_count == 1
+        assert sg.row_checks_compile_count == 1
+        rc_rep = sg.row_checks_report
+        assert rc_rep is not None and rc_rep["windows"] > 0
+        assert all(v == 0 for v in rc_rep["host_decided"].values())
+        st_live_c = sc._checkpoint.state
+        st_live_g = sg._checkpoint.state
+        replay_spec = sg.export_replay_spec(end_time=0.010)
+
+    # 0-ULP snapshot restart on real L4 GPU
+    with ls.LiveMotorSession.load_snapshot(snap_dir, policy=policy_div) as sg_rest:
+        assert sg_rest._device.platform == "gpu"
+        sg_rest.advance_to(0.010)
+        assert sg_rest.compile_count == 1
+        assert sg_rest.row_checks_compile_count == 1
+        rc_rest = sg_rest.row_checks_report
+        assert rc_rest is not None and rc_rest["windows"] > 0
+        assert all(v == 0 for v in rc_rest["host_decided"].values())
+        st_rest_g = sg_rest._checkpoint.state
+        for fname in st_live_g._fields:
+            assert np.array_equal(
+                np.asarray(getattr(st_live_g, fname)), np.asarray(getattr(st_rest_g, fname))
+            ), f"GPU snapshot restart mismatch on {fname}"
+
+    # 0-ULP offline replay of export_replay_spec on real L4 GPU
+    wins_rep = list(iter_windows(replay_spec, policy=policy_div))
+    assert all(
+        w.row_checks.decided_by == "device"
+        and w.row_checks.handed_back is None
+        and not w.row_checks.failing
+        for w in wins_rep
+    )
+    st_rep_g = wins_rep[-1].final.state
+    for fname in st_live_g._fields:
+        assert np.array_equal(
+            np.asarray(getattr(st_live_g, fname)), np.asarray(getattr(st_rep_g, fname))
+        ), f"GPU offline replay mismatch on {fname}"
+
+    # CPU vs L4 GPU < 1e-12 parity on online growth + divide_cell session
+    assert [int(v) for v in np.asarray(st_live_g.division_active_cell_mask)] == [1, 1]
+    assert [int(v) for v in np.asarray(st_live_g.division_event_count)] == [1, 1]
+    for fname in st_live_c._fields:
+        a_c = np.asarray(getattr(st_live_c, fname))
+        a_g = np.asarray(getattr(st_live_g, fname))
+        if np.issubdtype(a_c.dtype, np.integer) or np.issubdtype(a_c.dtype, np.bool_):
+            assert np.array_equal(a_g, a_c), f"LiveMotorSession int mismatch on {fname}"
+        else:
+            np.testing.assert_allclose(
+                a_g,
+                a_c,
+                rtol=1e-12,
+                atol=1e-12,
+                err_msg=f"LiveMotorSession CPU vs L4 GPU mismatch on {fname}",
+            )
+
+    # Fail-closed refusal on real L4 GPU when XLA_FLAGS is unset
+    with monkeypatch.context() as mp:
+        mp.delenv("XLA_FLAGS", raising=False)
+        with pytest.raises(ConfigError, match="--xla_gpu_deterministic_ops=true"):
+            ls.LiveMotorSession(live_sp_g, policy=policy_div)
 
 
 @pytest.mark.skipif(not _gpu_available(), reason="CUDA GPU not available in this environment")

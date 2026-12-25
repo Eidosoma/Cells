@@ -858,10 +858,13 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
     assert declarations.validate_machines_manifest(mdoc) is mdoc
     assert declarations.validate_machines_manifest(mdoc, declarations=doc) is mdoc
     assert declarations.read_machines(mach_out, declarations=doc) == mdoc
-    assert [m["id"] for m in mdoc["machines"]] == [
+    expected_machine_ids = [m.machine_id for m in machine_registry.active().machines()]
+    assert [m["id"] for m in mdoc["machines"]] == expected_machine_ids
+    assert {
         "cells.machine.atp_synthase@1",
         "cells.machine.bacterial_flagellar_motor@1",
-    ]
+        "cells.machine.quinol_oxidase@1",
+    } <= set(expected_machine_ids)
     assert mdoc["revision"] == doc["revision"] and mdoc["dirty"] == doc["dirty"]
     assert mdoc["origin"] == doc["origin"]
     assert mach_out.read_text(encoding="utf-8") == declarations.dumps(
@@ -942,15 +945,12 @@ def test_machines_manifest_contract_refusals_and_single_source_propagation(
         == 0
     )
     retry_summary = json.loads(capsys.readouterr().out)
-    assert retry_summary["machines"] == 2
+    assert retry_summary["machines"] == len(expected_machine_ids) >= 3
     retry_doc = declarations.read(atomic_out)
     retry_mdoc = declarations.read_machines(atomic_mach, declarations=retry_doc)
     assert atomic_stand.is_file()
     assert retry_mdoc["revision"] == retry_doc["revision"]
-    assert [m["id"] for m in retry_mdoc["machines"]] == [
-        "cells.machine.atp_synthase@1",
-        "cells.machine.bacterial_flagellar_motor@1",
-    ]
+    assert [m["id"] for m in retry_mdoc["machines"]] == expected_machine_ids
     # Published manifest permissions match normal umask-derived file mode (not 0o600).
     ref_perm_file = atomic_dir / "ref_mode.txt"
     ref_perm_file.write_text("x", encoding="utf-8")

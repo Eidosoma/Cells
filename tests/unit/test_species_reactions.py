@@ -2446,14 +2446,22 @@ def test_fr89_export_extended_reaction_graph_batch_signature_and_working_size():
 
 
 def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_path):
-    """Finding 6b regression: FR-89 dict-keyed fields (team species_weights, weighted-mode team
-    weights, saturation_mM, passive_saturable reactants/products, and lumped_elementary_witness
-    reactants/products) canonicalize keys in sorted order before slot assignment, signature
-    construction, graph export, and serial summation so:
+    """Finding 6b + Numerical Limit #2 regression: FR-89 dict-keyed fields (team species_weights,
+    weighted-mode team weights, saturation_mM, passive_saturable reactants/products, and
+    lumped_elementary_witness reactants/products) canonicalize keys in sorted order before slot
+    assignment, signature construction, graph export, and compensated summation so:
     (a) unsorted team weights {"A1": 0.3, "A0": 0.7} round-trip through public
         write_snapshot -> load_snapshot -> continue bitwise equal to an uninterrupted run;
     (b) all 6 key-insertion permutations of extreme cancelling weights produce identical
-        fingerprint, batch_signature, layout arrays, exported graph, and bitwise-equal activity."""
+        fingerprint, batch_signature, layout arrays, exported graph, and bitwise-equal activity;
+    (c) all 6 assignments of (+1e17, -1e17, 2.4) across equally concentrated sensors ("A0", "A1",
+        "A2")—plus setpoint/rest_logit/mixture/TeamShift cancellation—recover exact w_sum == 2.4
+        and activity == 1 / (1 + exp(-1.0)) == 0.7310585786300049 (never 0.1978...) on BOTH NumPy
+        and compiled CPU JAX (jax.jit + exact value_and_grad);
+    (d) weighted-mode team combinations (mode="weighted" via _weighted_log_activity) across all
+        assignments of (1.0, 1e-16, 1e-16) to equally active teams—and the >16-term lax.scan
+        compensated fold path—stay bitwise-invariant and exact on BOTH NumPy and compiled CPU
+        JAX."""
     from cells.execution.state import Checkpoint, initialise
     from cells.records.io import load_snapshot, write_snapshot
 
@@ -2467,6 +2475,8 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         witness_step1_reactants=None,
         rest_logit=0.0,
         setpoint=0.0,
+        site_logit=1.0,
+        total_scale_mM=1.0,
     ):
         extra = ("S1", "P0", "P1", "A0", "A1", "A2")
         raw = rfx.species_world(extra, faces=False, dt=0.01, end=0.02)
@@ -2547,9 +2557,9 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                         "id": "team_0",
                         "abundance": 0.5,
                         "rest_logit": rest_logit,
-                        "site_logit": 1.0,
+                        "site_logit": site_logit,
                         "setpoint": setpoint,
-                        "total_scale_mM": 1.0,
+                        "total_scale_mM": total_scale_mM,
                         "species_weights": team0_weights,
                     },
                     {
@@ -2657,6 +2667,287 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             assert bits(p.reaction_mod_team_weight_val) == ref_tw_val
             assert bits(np.float64(act)) == ref_act_bits
             assert bits(obs["reaction_rate_fmol_per_s"]) == ref_rate_bits
+
+    # (c) Numerical Limit #2: ALL 6 assignments of (+1e17, -1e17, 2.4) across equally
+    #     concentrated sensors ("A0", "A1", "A2") on BOTH NumPy AND compiled CPU JAX (jax.jit).
+    #     Previously, assignments with +1e17 and 2.4 adjacent in sorted order (e.g. {"A0": 1e17,
+    #     "A1": 2.4, "A2": -1e17}) suffered catastrophic cancellation to w_sum == 0.0 and
+    #     activity == 0.19781611... instead of 1 / (1 + exp(-1.0)) == 0.7310585786300049.
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+    expected_act = 1.0 / (1.0 + math.exp(-1.0))
+    eval_teams_j = jax.jit(
+        lambda nv, pv: species_reactions.evaluate_collective_teams(nv, jnp.log(nv), pv, xp=jnp)
+    )
+    jax_act_bits = None
+    jax_log_a_bits = None
+    for weights_tuple in itertools.permutations((1e17, -1e17, 2.4)):
+        assigned = {"A0": weights_tuple[0], "A1": weights_tuple[1], "A2": weights_tuple[2]}
+        sp_a = parse_spec(make_world(assigned, rest_logit=-1.4, setpoint=0.0))
+        m_a = get_model(sp_a.model)
+        st_a, p_a = m_a.initial_values(sp_a)
+        n_a = species_reactions.node_amounts(st_a, p_a, xp=np)
+        with np.errstate(divide="raise", invalid="raise", over="raise"):
+            log_a_np, _, _, ok_np = species_reactions.evaluate_collective_teams(
+                n_a, np.log(n_a), p_a, xp=np
+            )
+        assert bool(ok_np)
+        act_np = float(np.exp(log_a_np[0, 0]))
+        assert act_np == pytest.approx(expected_act, rel=1e-14)
+        assert bits(np.float64(act_np)) == ref_act_bits
+        obs_a = m_a.operators[0].observe({}, st_a, ctrl, p_a, None, m_a, sp_a)
+        assert bits(obs_a["reaction_rate_fmol_per_s"]) == ref_rate_bits
+
+        p_aj = type(p_a)(*(jnp.asarray(v) for v in p_a))
+        n_aj = jnp.asarray(n_a)
+        log_a_j, _, _, ok_j = eval_teams_j(n_aj, p_aj)
+        assert bool(ok_j)
+        act_j = float(np.exp(np.asarray(log_a_j)[0, 0]))
+        assert act_j == pytest.approx(expected_act, rel=1e-14)
+        assert bits(np.float64(act_j)) == ref_act_bits
+        if jax_act_bits is None:
+            jax_act_bits = bits(np.float64(act_j))
+            jax_log_a_bits = bits(np.asarray(log_a_j))
+        else:
+            assert bits(np.float64(act_j)) == jax_act_bits
+            assert bits(np.asarray(log_a_j)) == jax_log_a_bits
+
+    # Verify setpoint/rest_logit/1e35/non-power-of-2 total_scale cancellation (guarding against
+    # XLA broadcast-divide reciprocal hoisting on total_scale in {7, 9, 11, 13, 49}) and exact
+    # JAX AD gradient on {"A0": 1e17, "A1": 2.4, "A2": -1e17} (reusing compiled eval_teams_j).
+    for sp_cancel, exp_c_act in (
+        *(
+            (
+                parse_spec(
+                    make_world(
+                        {"A0": 1e17, "A1": 2.4, "A2": 0.0},
+                        rest_logit=-1.4,
+                        setpoint=1e17 / sc,
+                        site_logit=sc,
+                        total_scale_mM=sc,
+                    )
+                ),
+                expected_act,
+            )
+            for sc in (1.0, 7.0, 9.0, 11.0, 13.0, 49.0)
+        ),
+        (
+            parse_spec(
+                make_world({"A0": 1e17, "A1": 2.4, "A2": 0.0}, rest_logit=-1e17, setpoint=0.0)
+            ),
+            1.0 / (1.0 + math.exp(-2.4)),
+        ),
+        (
+            parse_spec(
+                make_world({"A0": 1e35, "A1": 2.4, "A2": -1e35}, rest_logit=-1.4, setpoint=0.0)
+            ),
+            expected_act,
+        ),
+        (
+            parse_spec(
+                make_world({"A0": 1e17, "A1": 2.4, "A2": -1e17}, rest_logit=-1.4, setpoint=0.0)
+            ),
+            expected_act,
+        ),
+    ):
+        m_c = get_model(sp_cancel.model)
+        st_c, p_c = m_c.initial_values(sp_cancel)
+        n_c = species_reactions.node_amounts(st_c, p_c, xp=np)
+        log_c_np, _, _, ok_c_np = species_reactions.evaluate_collective_teams(
+            n_c, np.log(n_c), p_c, xp=np
+        )
+        log_c_j, _, _, ok_c_j = eval_teams_j(
+            jnp.asarray(n_c), type(p_c)(*(jnp.asarray(v) for v in p_c))
+        )
+        assert bool(ok_c_np) and bool(ok_c_j)
+        act_c_np = float(np.exp(log_c_np[0, 0]))
+        act_c_j = float(np.exp(np.asarray(log_c_j)[0, 0]))
+        assert act_c_np == pytest.approx(exp_c_act, rel=1e-14)
+        assert act_c_j == pytest.approx(exp_c_act, rel=1e-14)
+        assert bits(np.float64(act_c_np)) == bits(np.float64(act_c_j))
+    # Cancelling TeamShift sequence (+1e17, 2.4, -1e17) on local shifts (NumPy & compiled JAX).
+    raw_sh = make_world({"A0": 0.0, "A1": 0.0, "A2": 0.0}, rest_logit=-1.4, setpoint=0.0)
+    raw_sh["model"]["operators"][0]["collective_teams"][0]["teams"][0]["shifts"] = [
+        {
+            "kind": "linear_fraction",
+            "species": sp_k,
+            "gain": g_k,
+            "scale_mM": 1.0,
+            "reference": 0.0,
+        }
+        for sp_k, g_k in (("A0", 1e17), ("A1", 2.4), ("A2", -1e17))
+    ]
+    sp_sh = parse_spec(raw_sh)
+    m_sh = get_model(sp_sh.model)
+    st_sh, p_sh = m_sh.initial_values(sp_sh)
+    n_sh = species_reactions.node_amounts(st_sh, p_sh, xp=np)
+    log_sh_np, _, _, ok_sh_np = species_reactions.evaluate_collective_teams(
+        n_sh, np.log(n_sh), p_sh, xp=np
+    )
+    log_sh_j, _, _, ok_sh_j = eval_teams_j(
+        jnp.asarray(n_sh), type(p_sh)(*(jnp.asarray(v) for v in p_sh))
+    )
+    assert bool(ok_sh_np) and bool(ok_sh_j)
+    assert float(np.exp(log_sh_np[0, 0])) == pytest.approx(expected_act, rel=1e-14)
+    assert float(np.exp(np.asarray(log_sh_j)[0, 0])) == pytest.approx(expected_act, rel=1e-14)
+    p_grad_j = type(p_c)(*(jnp.asarray(v) for v in p_c))
+    n_grad_j = jnp.asarray(n_c)
+
+    def _act_fn(nv):
+        la, _, _, ok = species_reactions.evaluate_collective_teams(
+            nv, jnp.log(nv), p_grad_j, xp=jnp
+        )
+        return jnp.exp(la[0, 0]), ok
+
+    (g_act, g_ok), g_n = jax.jit(jax.value_and_grad(_act_fn, has_aux=True))(n_grad_j)
+    assert bool(g_ok) and float(g_act) == pytest.approx(expected_act, rel=1e-14)
+    slope = expected_act * (1.0 - expected_act)
+    sp_names = [s.identity.id for s in sp_cancel.model.operators[0].species]
+    for sp_id, w_exp in (("A0", 1e17), ("A1", 2.4), ("A2", -1e17)):
+        assert float(g_n[sp_names.index(sp_id), 0]) == pytest.approx(slope * w_exp, rel=1e-13)
+
+    # (d) Weighted-mode team combination (mode="weighted" via _weighted_log_activity) across all
+    #     assignments of (1.0, 1e-16, 1e-16) to 3 equally active teams on NumPy AND compiled CPU
+    #     JAX, plus cancelling mixture & TeamShift rows and the >16-term lax.scan compensated path.
+    def make_3team_world(weighted_map, *, rest_logit=100.0, team_weights_list=None, mix=None):
+        raw3 = make_world({"A0": 1.0}, weighted_map={"team_0": 0.5, "team_1": 0.5})
+        raw3["model"]["operators"][0]["reactions"][0]["modifiers"] = [
+            {"kind": "collective_team_activity", "channel": "team_0", "mode": "active"},
+            {"kind": "collective_team_activity", "mode": "weighted", "weights": weighted_map},
+        ]
+        tw_list = (
+            [{"A0": 1e17, "A1": 2.4, "A2": -1e17}] * 3
+            if team_weights_list is None
+            else team_weights_list
+        )
+        raw3["model"]["operators"][0]["collective_teams"] = [
+            {
+                "id": "ens_3",
+                "team_gain": 1.0,
+                "mixture": (
+                    [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]] if mix is None else mix
+                ),
+                "teams": [
+                    {
+                        "id": f"team_{i}",
+                        "abundance": 1.0 / 3.0 if i < 2 else 1.0 - 2.0 / 3.0,
+                        "rest_logit": rest_logit,
+                        "site_logit": 1.0,
+                        "setpoint": 0.0,
+                        "total_scale_mM": 1.0,
+                        "species_weights": tw_list[i],
+                    }
+                    for i in range(3)
+                ],
+            }
+        ]
+        return raw3
+
+    eval_3team_j = jax.jit(
+        lambda nv, pv: species_reactions.evaluate_collective_teams(nv, jnp.log(nv), pv, xp=jnp)
+    )
+    wt_assignments = (
+        {"team_0": 1.0, "team_1": 1e-16, "team_2": 1e-16},
+        {"team_0": 1e-16, "team_1": 1.0, "team_2": 1e-16},
+        {"team_0": 1e-16, "team_1": 1e-16, "team_2": 1.0},
+    )
+    # At rest_logit = 100.0 (a == 1.0, log_a == 0.0), naive serial summation yielded 0.0 for
+    # (1.0, 1e-16, 1e-16) and (1e-16, 1.0, 1e-16) vs 2.22e-16 for (1e-16, 1e-16, 1.0).
+    ref_wt0_bits = None
+    for wmap in wt_assignments:
+        sp3 = parse_spec(make_3team_world(wmap, rest_logit=100.0))
+        m3 = get_model(sp3.model)
+        st3, p3 = m3.initial_values(sp3)
+        n3 = species_reactions.node_amounts(st3, p3, xp=np)
+        _, _, log_wt_np, ok3_np = species_reactions.evaluate_collective_teams(
+            n3, np.log(n3), p3, xp=np
+        )
+        _, _, log_wt_j, ok3_j = eval_3team_j(
+            jnp.asarray(n3), type(p3)(*(jnp.asarray(v) for v in p3))
+        )
+        assert bool(ok3_np) and bool(ok3_j)
+        assert float(log_wt_np[0, 0]) == pytest.approx(math.log1p(2e-16), rel=1e-13)
+        assert float(np.asarray(log_wt_j)[0, 0]) == pytest.approx(math.log1p(2e-16), rel=1e-13)
+        b_np = bits(log_wt_np)
+        b_j = bits(np.asarray(log_wt_j))
+        assert b_np == b_j
+        if ref_wt0_bits is None:
+            ref_wt0_bits = b_np
+        else:
+            assert b_np == ref_wt0_bits
+
+    # Weighted mode combining 3 teams whose own species_weights are distinct cancelling
+    # permutations + a cancelling mixture row [1e17, 2.4, -1e17] -> all 3 teams equal 0.7310585...
+    cancelling_3 = [
+        {"A0": 1e17, "A1": 2.4, "A2": -1e17},
+        {"A0": 2.4, "A1": -1e17, "A2": 1e17},
+        {"A0": -1e17, "A1": 1e17, "A2": 2.4},
+    ]
+    ref_wt1_bits = None
+    exp_wt1_log = math.log(expected_act) + math.log1p(2e-16)
+    for wmap in wt_assignments:
+        sp3c = parse_spec(
+            make_3team_world(wmap, rest_logit=-1.4, team_weights_list=cancelling_3)
+        )
+        m3c = get_model(sp3c.model)
+        st3c, p3c = m3c.initial_values(sp3c)
+        n3c = species_reactions.node_amounts(st3c, p3c, xp=np)
+        log_a3_np, _, log_wt3_np, ok3c_np = species_reactions.evaluate_collective_teams(
+            n3c, np.log(n3c), p3c, xp=np
+        )
+        log_a3_j, _, log_wt3_j, ok3c_j = eval_3team_j(
+            jnp.asarray(n3c), type(p3c)(*(jnp.asarray(v) for v in p3c))
+        )
+        assert bool(ok3c_np) and bool(ok3c_j)
+        for t_idx in range(3):
+            assert float(np.exp(log_a3_np[t_idx, 0])) == pytest.approx(expected_act, rel=1e-14)
+            assert float(np.exp(np.asarray(log_a3_j)[t_idx, 0])) == pytest.approx(
+                expected_act, rel=1e-14
+            )
+        assert float(log_wt3_np[0, 0]) == pytest.approx(exp_wt1_log, rel=1e-14)
+        assert float(np.asarray(log_wt3_j)[0, 0]) == pytest.approx(exp_wt1_log, rel=1e-14)
+        if ref_wt1_bits is None:
+            ref_wt1_bits = (bits(log_wt3_np), bits(np.asarray(log_wt3_j)))
+        else:
+            assert bits(log_wt3_np) == ref_wt1_bits[0]
+            assert bits(np.asarray(log_wt3_j)) == ref_wt1_bits[1]
+
+    # Cancelling mixture row [1e17, 2.4, -1e17] with unit team shifts -> exact activity 0.7310585...
+    sp3m = parse_spec(
+        make_3team_world(
+            {"team_0": 1.0},
+            rest_logit=-1.4,
+            team_weights_list=[{"A0": 1.0, "A1": 0.0, "A2": 0.0}] * 3,
+            mix=[[1e17, 2.4, -1e17], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        )
+    )
+    m3m = get_model(sp3m.model)
+    st3m, p3m = m3m.initial_values(sp3m)
+    n3m = species_reactions.node_amounts(st3m, p3m, xp=np)
+    log_am_np, _, _, okm_np = species_reactions.evaluate_collective_teams(
+        n3m, np.log(n3m), p3m, xp=np
+    )
+    log_am_j, _, _, okm_j = eval_3team_j(
+        jnp.asarray(n3m), type(p3m)(*(jnp.asarray(v) for v in p3m))
+    )
+    assert bool(okm_np) and bool(okm_j)
+    assert float(np.exp(log_am_np[0, 0])) == pytest.approx(expected_act, rel=1e-14)
+    assert float(np.exp(np.asarray(log_am_j)[0, 0])) == pytest.approx(expected_act, rel=1e-14)
+
+    # >16-term jax.lax.scan compensated fold path matches NumPy bitwise with exact unit grad.
+    scan_terms = np.array([1e17] + [0.1] * 24 + [-1e17], dtype=np.float64)[:, None]
+    sh_np, sl_np = species_reactions._compensated_fold_pair(scan_terms, xp=np)
+    sh_j, sl_j = jax.jit(lambda x: species_reactions._compensated_fold_pair(x, xp=jnp))(
+        jnp.asarray(scan_terms)
+    )
+    assert float(sh_np[0] + sl_np[0]) == pytest.approx(2.4, rel=1e-14)
+    assert bits(sh_np) == bits(np.asarray(sh_j)) and bits(sl_np) == bits(np.asarray(sl_j))
+    g_scan = jax.jit(jax.grad(lambda x: species_reactions._compensated_fold(x, xp=jnp)[0]))(
+        jnp.asarray(scan_terms)
+    )
+    assert np.all(np.asarray(g_scan) == 1.0)
 
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():

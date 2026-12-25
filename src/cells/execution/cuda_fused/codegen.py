@@ -25,6 +25,7 @@ compile stalls and preserving L1/L2 cache residency.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 import threading
@@ -34,10 +35,58 @@ from pathlib import Path
 import numpy as np
 
 from .graph_ir import FusedGraphIR
+from .hooks import (
+    CoupledActivityFallbackMode,
+    CoupledActivityLutSpec,
+    DiscreteJumpSpec,
+    StokesPivotSpec,
+    SwitchRingSpec,
+    verify_ion_readout_params,
+)
+
+MAX_CONSTANT_BYTES = 52 * 1024
+
+_INT_CTYPES = ("int", "int32_t", "uint32_t", "int16_t", "uint16_t", "uint8_t", "int8_t")
+_CTYPE_SIZES: dict[str, int] = {
+    "int8_t": 1,
+    "uint8_t": 1,
+    "int16_t": 2,
+    "uint16_t": 2,
+    "int": 4,
+    "int32_t": 4,
+    "uint32_t": 4,
+    "double": 8,
+    "int64_t": 8,
+    "uint64_t": 8,
+}
 
 
 def _hex(v: float) -> str:
     return float(v).hex()
+
+
+def _c_array_with_bytes(
+    name: str,
+    arr: np.ndarray,
+    ctype: str = "double",
+    prefix: str = "__device__ __constant__",
+) -> tuple[str, int]:
+    a = np.asarray(arr)
+    elem_sz = _CTYPE_SIZES[ctype]
+    if a.size == 0:
+        # C++ forbids zero-sized arrays; emit a single-element sentinel.
+        sentinel = "0" if ctype in _INT_CTYPES else "0.0"
+        return f"{prefix} {ctype} {name}[1] = {{{sentinel}}};", elem_sz
+    dims = "".join(f"[{d}]" for d in a.shape)
+
+    def fmt(obj: object) -> str:
+        if isinstance(obj, list):
+            return "{" + ",".join(fmt(x) for x in obj) + "}"
+        if ctype in _INT_CTYPES:
+            return str(int(obj))  # type: ignore[arg-type]
+        return _hex(float(obj))  # type: ignore[arg-type]
+
+    return f"{prefix} {ctype} {name}{dims} = {fmt(a.tolist())};", int(a.size) * elem_sz
 
 
 def _c_array(
@@ -46,21 +95,8 @@ def _c_array(
     ctype: str = "double",
     prefix: str = "__device__ __constant__",
 ) -> str:
-    a = np.asarray(arr)
-    if a.size == 0:
-        # C++ forbids zero-sized arrays; emit a single-element sentinel.
-        sentinel = "0" if ctype in ("int", "int32_t", "uint8_t", "int8_t") else "0.0"
-        return f"{prefix} {ctype} {name}[1] = {{{sentinel}}};"
-    dims = "".join(f"[{d}]" for d in a.shape)
-
-    def fmt(obj: object) -> str:
-        if isinstance(obj, list):
-            return "{" + ",".join(fmt(x) for x in obj) + "}"
-        if ctype in ("int", "int32_t", "uint8_t", "int8_t"):
-            return str(int(obj))  # type: ignore[arg-type]
-        return _hex(float(obj))  # type: ignore[arg-type]
-
-    return f"{prefix} {ctype} {name}{dims} = {fmt(a.tolist())};"
+    line, _ = _c_array_with_bytes(name, arr, ctype, prefix)
+    return line
 
 
 def _species_expr(idx: int, n_internal: int) -> str:
@@ -116,12 +152,103 @@ def render_graph_header(ir: FusedGraphIR) -> str:
 
     lines: list[str] = []
     w = lines.append
+    total_const_bytes = 0
+
+    def emit_const(name: str, arr: np.ndarray, ctype: str = "double") -> None:
+        nonlocal total_const_bytes
+        line, nbytes = _c_array_with_bytes(name, arr, ctype)
+        total_const_bytes += nbytes
+        w(line)
 
     pr = ir.pool_roles
     sr = ir.signal_roles
     cap = ir.capacitor
     mot = ir.motor
     sig = ir.signaling
+    lut = ir.coupled_activity_lut
+    pivot = ir.stokes_pivot
+    dj = ir.discrete_jumps
+    sw = ir.switch_rings
+
+    # Defensive Hook A/B/C/D consistency checks before codegen
+    ion_errs = verify_ion_readout_params(
+        ion_readout_mode=sig.ion_readout_mode,
+        elec_ref=sig.ion_readout_elec_ref,
+        bound_ref=sig.ion_readout_bound_ref,
+        elec_weight=sig.ion_readout_elec_weight,
+        bound_weight=sig.ion_readout_bound_weight,
+        proton_bound_idx=sr.proton_bound_idx,
+        proton_free_idx=sr.proton_free_idx,
+        pmf_team_class=sr.pmf_team_class,
+        n_internal=ir.n_internal,
+        n_classes=ir.n_classes,
+    )
+    if ion_errs:
+        raise ValueError(f"Codegen refused invalid Hook A ion_readout params: {ion_errs}")
+    if lut is not None:
+        if not isinstance(lut, CoupledActivityLutSpec):
+            raise ValueError("Codegen refused non-CoupledActivityLutSpec coupled_activity_lut")
+        lut_errs = lut.verify(ir.n_classes)
+        if lut_errs:
+            raise ValueError(f"Codegen refused invalid Hook A coupled_activity_lut: {lut_errs}")
+    if pivot is not None:
+        if not isinstance(pivot, StokesPivotSpec):
+            raise ValueError("Codegen refused non-StokesPivotSpec stokes_pivot")
+        piv_errs = pivot.verify(ir.n_shafts)
+        if piv_errs:
+            raise ValueError(f"Codegen refused invalid Hook B stokes_pivot: {piv_errs}")
+    if dj is not None:
+        if not isinstance(dj, DiscreteJumpSpec):
+            raise ValueError("Codegen refused non-DiscreteJumpSpec discrete_jumps")
+        dj_errs = dj.verify(
+            n_internal=ir.n_internal,
+            n_species_total=ir.n_species_total,
+            n_classes=ir.n_classes,
+            n_reactions=ir.n_reactions,
+            reactions=ir.reactions,
+            signal0=ir.signal0,
+            capacitor_ions=cap.ions,
+        )
+        if dj_errs:
+            raise ValueError(f"Codegen refused invalid Hook C discrete_jumps: {dj_errs}")
+        for _aname, _arr in (
+            ("species_indices", dj.species_indices),
+            ("src_species", dj.src_species),
+            ("dst_species", dj.dst_species),
+            ("cofactor_in", dj.cofactor_in),
+            ("cofactor_out", dj.cofactor_out),
+            ("parent_rxn_id", dj.parent_rxn_id),
+            ("channel_group", dj.channel_group),
+        ):
+            if _arr.size > 0 and (int(np.min(_arr)) < -32768 or int(np.max(_arr)) > 32767):
+                raise ValueError(
+                    f"Codegen refused Hook C {_aname} exceeding int16_t range [-32768, 32767]"
+                )
+        for _aname, _arr in (
+            ("team_class", dj.team_class),
+            ("group_team_class", dj.group_team_class),
+        ):
+            if _arr.size > 0 and (int(np.min(_arr)) < -128 or int(np.max(_arr)) > 127):
+                raise ValueError(
+                    f"Codegen refused Hook C {_aname} exceeding int8_t range [-128, 127]"
+                )
+    if sw is not None:
+        if not isinstance(sw, SwitchRingSpec):
+            raise ValueError("Codegen refused non-SwitchRingSpec switch_rings")
+        sw_errs = sw.verify(
+            ir.n_shafts,
+            n_jump_channels=(dj.n_jump_channels if dj is not None else 0),
+            jump_prng_channel_offset=(dj.prng_channel_offset if dj is not None else 0),
+        )
+        if sw_errs:
+            raise ValueError(f"Codegen refused invalid Hook D switch_rings: {sw_errs}")
+
+    has_coupled_lut = 1 if lut is not None else 0
+    ion_readout_mode = int(sig.ion_readout_mode)
+    has_stokes_pivot = 1 if pivot is not None else 0
+    has_discrete_jumps = 1 if dj is not None else 0
+    jump_replaces_site_pairs = 1 if (dj is not None and dj.replaces_continuous_site_pairs) else 0
+    has_switch_rings = 1 if sw is not None else 0
 
     n_pairs = ir.n_pairs
     n_classes = ir.n_classes
@@ -242,8 +369,122 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         ("POWER_BINDING_ENABLED", int(sig.power_binding_enabled)),
         ("BUNDLE_ENABLED", int(mot.bundle_enabled)),
         ("CW_EXCHANGE_GATE_ENABLED", int(mot.cw_exchange_gate_enabled)),
+        ("HAS_COUPLED_LUT", has_coupled_lut),
+        ("ION_READOUT_MODE", ion_readout_mode),
+        ("HAS_STOKES_PIVOT", has_stokes_pivot),
+        ("HAS_DISCRETE_JUMPS", has_discrete_jumps),
+        ("JUMP_REPLACES_SITE_PAIRS", jump_replaces_site_pairs),
+        ("HAS_SWITCH_RINGS", has_switch_rings),
     ):
         w(f"constexpr int {cname} = {flag};")
+
+    # Hook A compile-time scalars (NEVER embed lut.coeffs as text!)
+    lut_has_coeffs = 1 if (lut is not None and lut.coeffs is not None) else 0
+    lut_has_patch_coupling = 1 if (lut is not None and lut.patch_coupling is not None) else 0
+    lut_bins = int(lut.bins) if (lut is not None and lut.coeffs is not None) else 0
+    lut_degree = int(lut.degree) if (lut is not None and lut.coeffs is not None) else 0
+    lut_n_terms = int(lut.n_terms) if (lut is not None and lut.coeffs is not None) else 0
+    lut_fb = int(lut.fallback_mode) if lut is not None else 0
+    lut_patch_size = int(lut.patch_size) if lut is not None else 0
+    lut_min = float(lut.domain_min) if (lut is not None and lut.coeffs is not None) else 0.0
+    lut_step = float(lut.bin_step) if (lut is not None and lut.coeffs is not None) else 1.0
+    lut_max = float(lut.domain_max) if (lut is not None and lut.coeffs is not None) else 0.0
+    lut_coord_off = float(lut.coord_offset) if (lut is not None and lut.coeffs is not None) else 0.0
+    lut_inv_coord_scale = (
+        (1.0 / float(lut.coord_scale)) if (lut is not None and lut.coeffs is not None) else 1.0
+    )
+    lut_corr_rho = float(lut.correlation_rho) if lut is not None else 0.0
+    lut_corr_g = (
+        math.atanh(lut_corr_rho)
+        if (
+            lut is not None
+            and lut_fb
+            in (
+                int(CoupledActivityFallbackMode.ANALYTIC_PAIR),
+                int(CoupledActivityFallbackMode.EXACT_CONTACT_PATCH),
+            )
+        )
+        else 0.0
+    )
+    for cname, val in (
+        ("LUT_BINS", lut_bins),
+        ("LUT_DEGREE", lut_degree),
+        ("LUT_N_TERMS", lut_n_terms),
+        ("LUT_FALLBACK_MODE", lut_fb),
+        ("LUT_PATCH_SIZE", lut_patch_size),
+        ("LUT_HAS_COEFFS", lut_has_coeffs),
+        ("LUT_HAS_PATCH_COUPLING", lut_has_patch_coupling),
+    ):
+        w(f"constexpr int {cname} = {val};")
+    for cname, val in (
+        ("LUT_MIN", lut_min),
+        ("LUT_STEP", lut_step),
+        ("LUT_MAX", lut_max),
+        ("LUT_COORD_OFF", lut_coord_off),
+        ("LUT_INV_COORD_SCALE", lut_inv_coord_scale),
+        ("LUT_CORR_RHO", lut_corr_rho),
+        ("LUT_CORR_G", lut_corr_g),
+        ("ion_readout_elec_ref", sig.ion_readout_elec_ref),
+        ("ion_readout_bound_ref", sig.ion_readout_bound_ref),
+        ("ion_readout_elec_weight", sig.ion_readout_elec_weight),
+        ("ion_readout_bound_weight", sig.ion_readout_bound_weight),
+    ):
+        w(f"constexpr double {cname} = {_hex(val)};")
+
+    # Hook B compile-time scalars
+    w(f"constexpr int PIVOT_MAX_NEWTON_ITERS = {int(pivot.max_newton_iters) if pivot else 1};")
+    w(
+        f"constexpr int PIVOT_USE_EXACT_HELICAL = "
+        f"{int(pivot.use_exact_helical_integral) if pivot else 0};"
+    )
+    for cname, val in (
+        ("pivot_visco_tau_s", pivot.viscoelastic_tau_s if pivot else 0.0),
+        ("pivot_visco_stiffness", pivot.viscoelastic_stiffness if pivot else 0.0),
+        ("pivot_newton_tol", pivot.newton_tol if pivot else 2.0e-13),
+        ("pivot_residual_tol", pivot.residual_tol if pivot else 2.0e-15),
+        ("pivot_force_torque_tol", pivot.force_torque_tol if pivot else 1.0e-11),
+        ("pivot_min_heat_tol", pivot.min_heat_tol if pivot else -1.0e-16),
+    ):
+        w(f"constexpr double {cname} = {_hex(val)};")
+
+    # Hook C compile-time scalars
+    for cname, val in (
+        ("N_JUMP_SPECIES", dj.n_jump_species if dj else 0),
+        ("N_JUMP_CHANNELS", dj.n_jump_channels if dj else 0),
+        ("N_ACTIVITY_GROUPS", int(dj.n_activity_groups) if dj else 0),
+        ("JUMP_MAX_MIDPOINT_ITERS", int(dj.max_midpoint_iters) if dj else 1),
+    ):
+        w(f"constexpr int {cname} = {val};")
+    w(f"constexpr uint32_t JUMP_PRNG_CH_OFFSET = {int(dj.prng_channel_offset) if dj else 0}u;")
+    w(f"constexpr uint64_t JUMP_PRNG_SALT = {int(dj.prng_seed_salt) if dj else 0}ull;")
+    for cname, val in (
+        ("QUANTUM_UM", dj.molecule_quantum_uM if dj else 0.0),
+        ("JUMP_MIDPOINT_TOL_S", dj.midpoint_tol_s if dj else 1.0e-14),
+        ("JUMP_HAZARD_OVERSHOOT_TOL", dj.hazard_overshoot_tol if dj else 1.0e-12),
+    ):
+        w(f"constexpr double {cname} = {_hex(val)};")
+
+    # Hook D compile-time scalars (NEVER embed ring_weight/switch_rate/switch_log tables as text!)
+    n_thinned_ch = (
+        int(sw.thinned_channel_mask.size)
+        if (sw is not None and sw.thinned_channel_mask is not None)
+        else 0
+    )
+    for cname, val in (
+        ("MAX_RING_SITES", int(sw.max_ring_sites) if sw else 0),
+        ("REFRESH_STREAMS_PER_SHAFT", int(sw.refresh_streams_per_shaft) if sw else 0),
+        ("N_THINNED_CHANNELS", n_thinned_ch),
+    ):
+        w(f"constexpr int {cname} = {val};")
+    prng_base = int(sw.refresh_prng_channel_base) if sw else 0
+    w(f"constexpr uint32_t REFRESH_PRNG_CH_BASE = {prng_base}u;")
+    for cname, val in (
+        ("RING_LOCAL_SUPPORT_LIMIT", sw.local_support_limit if sw else 0.400),
+        ("RING_REVERSE_SUPPORT_LIMIT", sw.reverse_support_limit if sw else 1.0e5),
+        ("RING_ENTRY_BOUND_RATE", sw.entry_bound_rate_s if sw else 0.0),
+        ("RING_EXIT_BOUND_RATE", sw.exit_bound_rate_s if sw else 0.0),
+    ):
+        w(f"constexpr double {cname} = {_hex(val)};")
 
     # Physical & signaling scalars
     scalar_items = (
@@ -329,6 +570,8 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     w("")
 
     # Physical & signaling constant tables
+    # When HAS_STOKES_PIVOT == 1, emit [1] sentinels for legacy motor hydrodynamics tables.
+    empty_f64 = np.zeros(0, dtype=np.float64)
     for name, arr, ct in (
         ("c_model_initial", ir.model_initial, "double"),
         ("c_outside", ir.outside, "double"),
@@ -342,11 +585,11 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         ("c_capacity", ir.capacity, "double"),
         ("c_share", ir.share, "double"),
         ("c_outside_activity", ir.outside_activity, "double"),
-        ("c_motor_body", mot.motor_body, "double"),
-        ("c_motor_gears", mot.motor_gears, "double"),
-        ("c_grouped", mot.grouped_resistance, "double"),
-        ("c_hydro_coupling", mot.hydro_coupling, "double"),
-        ("c_fluid", mot.fluid_coeffs, "double"),
+        ("c_motor_body", empty_f64 if has_stokes_pivot else mot.motor_body, "double"),
+        ("c_motor_gears", empty_f64 if has_stokes_pivot else mot.motor_gears, "double"),
+        ("c_grouped", empty_f64 if has_stokes_pivot else mot.grouped_resistance, "double"),
+        ("c_hydro_coupling", empty_f64 if has_stokes_pivot else mot.hydro_coupling, "double"),
+        ("c_fluid", empty_f64 if has_stokes_pivot else mot.fluid_coeffs, "double"),
         ("c_body_mu", ir.body_mu, "double"),
         ("c_signal0", ir.signal0, "double"),
         ("c_start_delta", ir.start_delta, "double"),
@@ -377,7 +620,109 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         ("c_inv_free_kinetic0", 1.0 / ir.free_kinetic0, "double"),
         ("c_log_free_kinetic0", np.log(ir.free_kinetic0), "double"),
     ):
-        w(_c_array(name, arr, ct))
+        emit_const(name, arr, ct)
+    w("")
+
+    # Hook A small constant fallback tables (coeffs live in read-only global memory via __ldg!)
+    lut_cw_arr = (
+        lut.class_weights
+        if (lut is not None and lut.class_weights is not None)
+        else np.zeros(3, dtype=np.float64)
+    )
+    lut_pc_arr = (
+        lut.patch_coupling
+        if (lut is not None and lut.patch_coupling is not None)
+        else np.zeros((1, 1), dtype=np.float64)
+    )
+    emit_const("c_lut_class_weights", lut_cw_arr, "double")
+    emit_const("c_lut_patch_coupling", lut_pc_arr, "double")
+
+    # Hook B constant tables (10,592 B when enabled; [1] sentinels when disabled)
+    if pivot is not None:
+        emit_const("c_pivot_R", pivot.resistance_matrix, "double")
+        emit_const("c_pivot_body", pivot.body_velocity_map, "double")
+        emit_const("c_pivot_link", pivot.pivot_link, "double")
+        emit_const("c_pivot_ratio", pivot.pivot_ratio, "double")
+        emit_const("c_pivot_axis", pivot.shaft_axes, "double")
+        emit_const("c_pivot_drag", pivot.pivot_drag, "double")
+    else:
+        for piv_name in (
+            "c_pivot_R",
+            "c_pivot_body",
+            "c_pivot_link",
+            "c_pivot_ratio",
+            "c_pivot_axis",
+            "c_pivot_drag",
+        ):
+            emit_const(piv_name, empty_f64, "double")
+
+    # Hook C compact constant tables ([1] sentinels when disabled)
+    def _narrow(arr: np.ndarray, dtype: type[np.signedinteger], label: str) -> np.ndarray:
+        info = np.iinfo(dtype)
+        a = np.asarray(arr)
+        if a.size > 0 and (int(np.min(a)) < info.min or int(np.max(a)) > info.max):
+            raise ValueError(
+                f"{label} values [{int(np.min(a))}, {int(np.max(a))}] exceed "
+                f"{dtype.__name__} range [{info.min}, {info.max}]"
+            )
+        return a.astype(dtype)
+
+    if dj is not None:
+        emit_const("c_jump_sp_idx", _narrow(dj.species_indices, np.int16, "sp_idx"), "int16_t")
+        emit_const("c_jump_init_copies", _narrow(dj.initial_copies, np.int32, "copies"), "int32_t")
+        emit_const("c_jump_src", _narrow(dj.src_species, np.int16, "src_species"), "int16_t")
+        emit_const("c_jump_dst", _narrow(dj.dst_species, np.int16, "dst_species"), "int16_t")
+        emit_const("c_jump_cin", _narrow(dj.cofactor_in, np.int16, "cofactor_in"), "int16_t")
+        emit_const("c_jump_cout", _narrow(dj.cofactor_out, np.int16, "cofactor_out"), "int16_t")
+        emit_const("c_jump_prxn", _narrow(dj.parent_rxn_id, np.int16, "parent_rxn"), "int16_t")
+        emit_const("c_jump_grp", _narrow(dj.channel_group, np.int16, "channel_grp"), "int16_t")
+        emit_const("c_jump_cls", _narrow(dj.team_class, np.int8, "team_class"), "int8_t")
+        emit_const("c_jump_dir", _narrow(dj.direction, np.int8, "direction"), "int8_t")
+        emit_const("c_jump_rev", _narrow(dj.is_reverse, np.int8, "is_reverse"), "int8_t")
+        emit_const("c_jump_psgn", _narrow(dj.parent_rxn_sign, np.int8, "parent_sgn"), "int8_t")
+        emit_const("c_jump_rate_const", dj.rate_const, "double")
+        emit_const("c_jump_grp_cls", _narrow(dj.group_team_class, np.int8, "grp_cls"), "int8_t")
+        emit_const("c_jump_grp_shift", dj.group_shift_delta, "double")
+    else:
+        empty_i16 = np.zeros(0, dtype=np.int16)
+        empty_i32 = np.zeros(0, dtype=np.int32)
+        empty_i8 = np.zeros(0, dtype=np.int8)
+        emit_const("c_jump_sp_idx", empty_i16, "int16_t")
+        emit_const("c_jump_init_copies", empty_i32, "int32_t")
+        emit_const("c_jump_src", empty_i16, "int16_t")
+        emit_const("c_jump_dst", empty_i16, "int16_t")
+        emit_const("c_jump_cin", empty_i16, "int16_t")
+        emit_const("c_jump_cout", empty_i16, "int16_t")
+        emit_const("c_jump_prxn", empty_i16, "int16_t")
+        emit_const("c_jump_grp", empty_i16, "int16_t")
+        emit_const("c_jump_cls", empty_i8, "int8_t")
+        emit_const("c_jump_dir", empty_i8, "int8_t")
+        emit_const("c_jump_rev", empty_i8, "int8_t")
+        emit_const("c_jump_psgn", empty_i8, "int8_t")
+        emit_const("c_jump_rate_const", empty_f64, "double")
+        emit_const("c_jump_grp_cls", empty_i8, "int8_t")
+        emit_const("c_jump_grp_shift", np.zeros((1, max(n_classes, 1)), dtype=np.float64), "double")
+
+    # Hook D tiny constant scalars/masks ([1] sentinels when disabled; large lookup
+    # tables ring_weight / switch_rate / switch_log live in read-only global __ldg!)
+    empty_i8_d = np.zeros(0, dtype=np.int8)
+    empty_u8_d = np.zeros(0, dtype=np.uint8)
+    if sw is not None:
+        rr = sw.refresh_rates_s
+        inv_rr = np.where(rr > 0.0, 1.0 / np.where(rr > 0.0, rr, 1.0), 0.0)
+        emit_const("c_refresh_rate", rr, "double")
+        emit_const("c_inv_refresh_rate", inv_rr, "double")
+        emit_const("c_init_ring_states", np.array(sw.initial_ring_states, dtype=np.int8), "int8_t")
+        emit_const(
+            "c_thinned_ch_mask",
+            sw.thinned_channel_mask if sw.thinned_channel_mask is not None else empty_u8_d,
+            "uint8_t",
+        )
+    else:
+        emit_const("c_refresh_rate", empty_f64, "double")
+        emit_const("c_inv_refresh_rate", empty_f64, "double")
+        emit_const("c_init_ring_states", empty_i8_d, "int8_t")
+        emit_const("c_thinned_ch_mask", empty_u8_d, "uint8_t")
     w("")
 
     # Class offsets/counts as compile-time constexpr arrays for full loop unrolling
@@ -395,12 +740,17 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         f"__device__ __constant__ int CLS_SITE_OFF[N_CLASSES] = "
         f"{{{', '.join(map(str, cls_site_off))}}};"
     )
+    total_const_bytes += 4 * len(cls_site_off)
     w(
         f"__device__ __constant__ int CLS_SITE_CNT[N_CLASSES] = "
         f"{{{', '.join(map(str, cls_site_cnt))}}};"
     )
+    total_const_bytes += 4 * len(cls_site_cnt)
 
-    # Write/erase pair tables + per-site cofactor rate sums + warp pattern gather tables
+    # Write/erase pair tables + per-site cofactor rate sums + warp pattern gather tables.
+    # When Hook C replaces continuous site pairs, validate pair tables if n_pairs > 0
+    # and emit compact [1] / [1][1] sentinels to reclaim ~15 KiB of __constant__ memory.
+    emit_continuous_pairs = n_pairs > 0 and not (has_discrete_jumps and jump_replaces_site_pairs)
     if n_pairs > 0:
         pair_lo = np.empty(n_pairs, dtype=np.int32)
         pair_hi = np.empty(n_pairs, dtype=np.int32)
@@ -532,11 +882,6 @@ def render_graph_header(ir: FusedGraphIR) -> str:
                 pat_pair[s_idx, m] = p_id
                 pat_sign[s_idx, m] = sgn
     else:
-        if n_pairs > 1 and np.any(np.diff(pair_cls) < 0):
-            raise ValueError(
-                f"Codegen refused non-monotonic pair_cls ordering: {pair_cls.tolist()}"
-            )
-
         pair_cls_off = [0] * (max(n_classes, 1) + 1)
         max_pat_deg = 1
         pair_lo = np.zeros(1, dtype=np.int32)
@@ -560,35 +905,56 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         f"__device__ __constant__ int PAIR_CLS_OFF[N_CLASSES + 1] = "
         f"{{{', '.join(map(str, pair_cls_off))}}};"
     )
-    w(f"constexpr int MAX_PAT_DEG = {max(max_pat_deg, 1)};")
-    w(_c_array("c_pair_lo", pair_lo, "int"))
-    w(_c_array("c_pair_hi", pair_hi, "int"))
-    w(_c_array("c_pair_lo_rel", pair_lo_rel, "int"))
-    w(_c_array("c_pair_hi_rel", pair_hi_rel, "int"))
-    w(_c_array("c_pair_cls", pair_cls, "int"))
-    w(_c_array("c_pair_aw_wf", pair_aw_wf, "double"))
-    w(_c_array("c_pair_aw_wr", pair_aw_wr, "double"))
-    w(_c_array("c_pair_ae_ef", pair_ae_ef, "double"))
-    w(_c_array("c_pair_ae_er", pair_ae_er, "double"))
-    w(_c_array("c_site_wf_sum", site_wf_sum, "double"))
-    w(_c_array("c_site_wr_sum", site_wr_sum, "double"))
-    w(_c_array("c_site_ef_sum", site_ef_sum, "double"))
-    w(_c_array("c_site_er_sum", site_er_sum, "double"))
-    w(_c_array("c_pat_deg", pat_deg, "int"))
-    w(_c_array("c_pat_pair", pat_pair, "int"))
-    w(_c_array("c_pat_sign", pat_sign, "int"))
+    total_const_bytes += 4 * len(pair_cls_off)
+    if emit_continuous_pairs:
+        w(f"constexpr int MAX_PAT_DEG = {max(max_pat_deg, 1)};")
+        emit_const("c_pair_lo", pair_lo, "int")
+        emit_const("c_pair_hi", pair_hi, "int")
+        emit_const("c_pair_lo_rel", pair_lo_rel, "int")
+        emit_const("c_pair_hi_rel", pair_hi_rel, "int")
+        emit_const("c_pair_cls", pair_cls, "int")
+        emit_const("c_pair_aw_wf", pair_aw_wf, "double")
+        emit_const("c_pair_aw_wr", pair_aw_wr, "double")
+        emit_const("c_pair_ae_ef", pair_ae_ef, "double")
+        emit_const("c_pair_ae_er", pair_ae_er, "double")
+        emit_const("c_site_wf_sum", site_wf_sum, "double")
+        emit_const("c_site_wr_sum", site_wr_sum, "double")
+        emit_const("c_site_ef_sum", site_ef_sum, "double")
+        emit_const("c_site_er_sum", site_er_sum, "double")
+        emit_const("c_pat_deg", pat_deg, "int")
+        emit_const("c_pat_pair", pat_pair, "int")
+        emit_const("c_pat_sign", pat_sign, "int")
+    else:
+        w("constexpr int MAX_PAT_DEG = 1;")
+        sent_i = np.zeros(1, dtype=np.int32)
+        sent_f = np.zeros(1, dtype=np.float64)
+        sent_i2d = np.zeros((1, 1), dtype=np.int32)
+        emit_const("c_pair_lo", sent_i, "int")
+        emit_const("c_pair_hi", sent_i, "int")
+        emit_const("c_pair_lo_rel", sent_i, "int")
+        emit_const("c_pair_hi_rel", sent_i, "int")
+        emit_const("c_pair_cls", sent_i, "int")
+        emit_const("c_pair_aw_wf", sent_f, "double")
+        emit_const("c_pair_aw_wr", sent_f, "double")
+        emit_const("c_pair_ae_ef", sent_f, "double")
+        emit_const("c_pair_ae_er", sent_f, "double")
+        emit_const("c_site_wf_sum", sent_f, "double")
+        emit_const("c_site_wr_sum", sent_f, "double")
+        emit_const("c_site_ef_sum", sent_f, "double")
+        emit_const("c_site_er_sum", sent_f, "double")
+        emit_const("c_pat_deg", sent_i, "int")
+        emit_const("c_pat_pair", sent_i2d, "int")
+        emit_const("c_pat_sign", sent_i2d, "int")
     w("")
 
     # Charged species table for warp-parallel chemical_charge
     charged_ids = [i for i in range(ir.n_internal) if float(ir.signal_z[i]) != 0.0]
     w(f"constexpr int N_CHARGED = {len(charged_ids)};")
-    w(_c_array("c_charge_idx", np.array(charged_ids, dtype=np.int32), "int"))
-    w(
-        _c_array(
-            "c_charge_z",
-            np.array([float(ir.signal_z[i]) for i in charged_ids], dtype=np.float64),
-            "double",
-        )
+    emit_const("c_charge_idx", np.array(charged_ids, dtype=np.int32), "int")
+    emit_const(
+        "c_charge_z",
+        np.array([float(ir.signal_z[i]) for i in charged_ids], dtype=np.float64),
+        "double",
     )
     w("")
 
@@ -643,6 +1009,77 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     w("")
 
     # 2. Compiled sparse active bioenergetic cycles
+    # Defensively cross-verify rank-2 (km, sat_index) tables against every cycle's
+    # declared saturation spec before lowering so saturation can never be stripped or skewed.
+    if (
+        ir.km.ndim != 2
+        or ir.sat_index.ndim != 2
+        or not np.issubdtype(ir.sat_index.dtype, np.integer)
+        or ir.km.shape[0] != ir.n_cycles
+        or ir.sat_index.shape != ir.km.shape
+    ):
+        raise ValueError(
+            f"Codegen refused malformed saturation tables: km shape={ir.km.shape}, "
+            f"sat_index shape={ir.sat_index.shape}, dtype={ir.sat_index.dtype}, "
+            f"n_cycles={ir.n_cycles}"
+        )
+    if len(ir.cycles) != ir.n_cycles:
+        raise ValueError(
+            f"Codegen refused cycles length {len(ir.cycles)} != n_cycles {ir.n_cycles}"
+        )
+    verified_cycle_sat: list[list[tuple[int, float]]] = []
+    for k in range(ir.n_cycles):
+        cyc_spec = ir.cycles[k]
+        tbl_sat: list[tuple[int, float]] = []
+        for m in range(ir.nk):
+            km_v = float(ir.km[k, m])
+            sid = int(ir.sat_index[k, m])
+            if not math.isfinite(km_v) or km_v < 0.0:
+                raise ValueError(f"Codegen refused invalid km[{k},{m}]={km_v!r}")
+            if km_v > 0.0:
+                if not (0 <= sid < 2 * ir.n_pools):
+                    raise ValueError(
+                        f"Codegen refused out-of-range sat_index[{k},{m}]={sid} "
+                        f"for n_pools={ir.n_pools}"
+                    )
+                tbl_sat.append((sid, km_v))
+            elif sid != -1 and not (0 <= sid < 2 * ir.n_pools):
+                raise ValueError(
+                    f"Codegen refused invalid inactive sat_index[{k},{m}]={sid} "
+                    f"(must be -1 or in [0, {2 * ir.n_pools}))"
+                )
+        decl_sat: list[tuple[int, float]] = []
+        for s_raw, v_raw in cyc_spec.saturation:
+            if (
+                isinstance(s_raw, (bool, np.bool_))
+                or not isinstance(s_raw, (int, np.integer))
+                or isinstance(v_raw, (bool, np.bool_))
+                or not isinstance(v_raw, (int, float, np.integer, np.floating))
+            ):
+                raise ValueError(
+                    f"Codegen refused cycle {k} ({cyc_spec.name}) non-numeric saturation entry "
+                    f"({s_raw!r}, {v_raw!r})"
+                )
+            decl_sat.append((int(s_raw), float(v_raw)))
+        if len(decl_sat) != len(tbl_sat):
+            raise ValueError(
+                f"Codegen refused cycle {k} ({cyc_spec.name}) saturation count mismatch: "
+                f"declared={decl_sat!r} vs table={tbl_sat!r}"
+            )
+        for t_idx, ((sp_sid, sp_km), (tb_sid, tb_km)) in enumerate(
+            zip(decl_sat, tbl_sat, strict=True)
+        ):
+            if (
+                sp_sid != tb_sid
+                or not (math.isfinite(sp_km) and sp_km > 0.0)
+                or not math.isclose(sp_km, tb_km, rel_tol=1.0e-12, abs_tol=0.0)
+            ):
+                raise ValueError(
+                    f"Codegen refused cycle {k} ({cyc_spec.name}) saturation term {t_idx} "
+                    f"mismatch: declared=({sp_sid}, {sp_km!r}) vs table=({tb_sid}, {tb_km!r})"
+                )
+        verified_cycle_sat.append(tbl_sat)
+
     def emit_cycle_body(
         k: int, indent: str, rate_var: str = "r", emit_scatter: bool = True
     ) -> None:
@@ -659,11 +1096,7 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         if cz != 0.0:
             w(f"{indent}aff += ({_hex(cz)}) * v_rel;")
         sat_terms: list[tuple[str, float]] = []
-        for m in range(ir.nk):
-            km_v = float(ir.km[k, m])
-            if km_v == 0.0:
-                continue
-            sid = int(ir.sat_index[k, m])
+        for sid, km_v in verified_cycle_sat[k]:
             if sid < ir.n_pools:
                 c_expr = f"free_c[{sid}]"
             elif sid == pr.field_pool + ir.n_pools:
@@ -739,7 +1172,7 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     # Warp-parallel single-cycle evaluator + CSR gather tables for pools
     active_cycs = [k for k in range(ir.n_cycles) if float(ir.capacity[k]) != 0.0]
     w(f"constexpr int N_ACTIVE_CYCLES = {len(active_cycs)};")
-    w(_c_array("c_active_cyc_id", np.array(active_cycs, dtype=np.int32), "int"))
+    emit_const("c_active_cyc_id", np.array(active_cycs, dtype=np.int32), "int")
     pool_cyc_off = [0]
     pool_cyc_slot: list[int] = []
     pool_cyc_nu: list[float] = []
@@ -758,12 +1191,12 @@ def render_graph_header(ir: FusedGraphIR) -> str:
                 bnd_cyc_nu.append(-bnu)
         pool_cyc_off.append(len(pool_cyc_slot))
         bnd_cyc_off.append(len(bnd_cyc_slot))
-    w(_c_array("c_pool_cyc_off", np.array(pool_cyc_off, dtype=np.int32), "int"))
-    w(_c_array("c_pool_cyc_slot", np.array(pool_cyc_slot, dtype=np.int32), "int"))
-    w(_c_array("c_pool_cyc_nu", np.array(pool_cyc_nu, dtype=np.float64), "double"))
-    w(_c_array("c_bnd_cyc_off", np.array(bnd_cyc_off, dtype=np.int32), "int"))
-    w(_c_array("c_bnd_cyc_slot", np.array(bnd_cyc_slot, dtype=np.int32), "int"))
-    w(_c_array("c_bnd_cyc_nu", np.array(bnd_cyc_nu, dtype=np.float64), "double"))
+    emit_const("c_pool_cyc_off", np.array(pool_cyc_off, dtype=np.int32), "int")
+    emit_const("c_pool_cyc_slot", np.array(pool_cyc_slot, dtype=np.int32), "int")
+    emit_const("c_pool_cyc_nu", np.array(pool_cyc_nu, dtype=np.float64), "double")
+    emit_const("c_bnd_cyc_off", np.array(bnd_cyc_off, dtype=np.int32), "int")
+    emit_const("c_bnd_cyc_slot", np.array(bnd_cyc_slot, dtype=np.int32), "int")
+    emit_const("c_bnd_cyc_nu", np.array(bnd_cyc_nu, dtype=np.float64), "double")
     w("")
     w("__device__ __noinline__ void compiled_eval_cycle_one(")
     w("    int slot, const double* __restrict__ free_c, const double* __restrict__ logs,")
@@ -895,10 +1328,10 @@ def render_graph_header(ir: FusedGraphIR) -> str:
 
     w(f"constexpr int N_NONSITE_RXNS = {len(ns_rxns)};")
     w(f"constexpr int N_NONSITE_SP = {len(ns_sp_ids)};")
-    w(_c_array("c_ns_sp_id", np.array(ns_sp_ids, dtype=np.int32), "int"))
-    w(_c_array("c_ns_sp_off", np.array(ns_sp_off, dtype=np.int32), "int"))
-    w(_c_array("c_ns_sp_slot", np.array(ns_sp_slot, dtype=np.int32), "int"))
-    w(_c_array("c_ns_sp_stoich", np.array(ns_sp_stoich, dtype=np.float64), "double"))
+    emit_const("c_ns_sp_id", np.array(ns_sp_ids, dtype=np.int32), "int")
+    emit_const("c_ns_sp_off", np.array(ns_sp_off, dtype=np.int32), "int")
+    emit_const("c_ns_sp_slot", np.array(ns_sp_slot, dtype=np.int32), "int")
+    emit_const("c_ns_sp_stoich", np.array(ns_sp_stoich, dtype=np.float64), "double")
     w("")
     w("template <int NET_MODE>")
     w("__device__ __noinline__ double compiled_eval_nonsite_one(")
@@ -944,14 +1377,20 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         [1 if i in used_log_pools else 0 for i in range(ir.n_pools)], dtype=np.int32
     )
     w(f"constexpr int N_LOG_POOLS = {len(used_log_pools)};")
-    w(_c_array("c_log_pools", np.array(used_log_pools, dtype=np.int32), "int"))
-    w(_c_array("c_is_log_pool", is_log_pool, "int"))
+    emit_const("c_log_pools", np.array(used_log_pools, dtype=np.int32), "int")
+    emit_const("c_is_log_pool", is_log_pool, "int")
     w("")
 
     port_rxn_ids = ir.port_rxn_ids
     w(f"constexpr int N_PORT_RXNS = {len(port_rxn_ids)};")
-    w(_c_array("c_port_rxn_ids", port_rxn_ids, "int"))
+    emit_const("c_port_rxn_ids", port_rxn_ids, "int")
     w("")
+    if total_const_bytes > MAX_CONSTANT_BYTES:
+        raise ValueError(
+            f"Codegen refused: total __constant__ memory footprint {total_const_bytes} B "
+            f"exceeds 52 KiB budget ({MAX_CONSTANT_BYTES} B)"
+        )
+    w(f"// total_constant_bytes={total_const_bytes}")
     w("} // namespace cells_cuda_fused")
     return "\n".join(lines) + "\n"
 

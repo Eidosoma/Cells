@@ -463,7 +463,9 @@
   "/mnt/workspaces/Cells/gpu-ws1-measure-20261223/measure/measured.json",
   "/mnt/workspaces/Cells/gpu-ws3-measure-20261223/measure/measured.json",
   "/mnt/workspaces/Cells/gpu-ws5-measure-20261223/measure-r3/measured.json",
-  "/mnt/workspaces/Cells/gpu-ws4-measure-20261223/measure-r2/measured.json"
+  "/mnt/workspaces/Cells/gpu-ws4-measure-20261223/measure-r2/measured.json",
+  "/mnt/workspaces/Cells/cuda-hooks-ad-measure-20261224/measure/measured.json",
+  "/mnt/workspaces/Cells/o2-quinol-oxidase-measure-20261225/out-v2/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3952,6 +3954,20 @@
    "root": "/mnt/workspaces/Cells/worktrees/gpu-ws4-zero-overhead-replay-20261223",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-23T22:56:47+00:00"
+  },
+  {
+   "git_revision": "a6a2cd062b980d1fb5a481bb9dda099bc8ce8b57",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/cuda-hooks-stage2b-hookd-integrate-20261224",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-24T23:20:26+00:00"
+  },
+  {
+   "git_revision": "588846a5a5db819782659edd4caa849b3fac2735",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/o2-quinol-oxidase-machine-20261225",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-25T13:22:58+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4601,11 +4617,11 @@
    },
    {
     "file": "tests/unit/test_cuda_fused_backend.py",
-    "seconds": 1.17,
+    "seconds": 3.42,
     "exit_code": 0,
     "counts": {
-     "passed": 11,
-     "skipped": 1
+     "passed": 15,
+     "skipped": 3
     }
    },
    {
@@ -7711,6 +7727,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 22
+    }
+   },
+   {
+    "file": "tests/unit/test_quinol_oxidase_machine.py",
+    "seconds": 147.22,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
     }
    },
    {
