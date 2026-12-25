@@ -2382,6 +2382,66 @@ def test_growth_and_division_deterministic_gpu_admission_retained_refusals_and_e
             ulp = np.spacing(np.maximum(np.abs(totals), 1e-300))
             assert np.all(np.abs(recomp - totals) <= ulp)
 
+    # 7. Exact 0-ULP NumPy == compiled JAX channel-unit & daughter split parity (B1 regression)
+    sp_5op = parse_spec(
+        _gpu_growth_division_rotors_5op_raw(
+            backend="cpu",
+            events=[],
+            rotor_split_mode="integer",
+            mismatch_carriers=[
+                {"species": "K", "weight": 0.5},
+                {"species": "Cl", "weight": 0.5},
+            ],
+        )
+    )
+    m_5op = get_model(sp_5op.model)
+    st0_5op, p0_5op = m_5op.initial_values(sp_5op)
+    div_op_5op = m_5op.operators[2]
+    p0_j = type(p0_5op)(*(jnp.asarray(v) for v in p0_5op))
+    st0_j = type(st0_5op)(*(jnp.asarray(v) for v in st0_5op))
+    apply_jit = jax.jit(
+        lambda st, pl: moving_slot_division.apply_division_event(st, p0_j, pl, xp=jnp)
+    )
+    for frac_v, frac_a, frac_r in ((0.5, 0.5, 0.5), (0.4, 0.6, 0.6)):
+        pl_np = moving_slot_division.DivisionEventPayload(
+            mother_idx=0,
+            daughter_idx=1,
+            volume_fraction=frac_v,
+            area_fraction=frac_a,
+            rotor_fraction=frac_r,
+            do_divide=True,
+        )
+        pl_j = moving_slot_division.DivisionEventPayload(
+            mother_idx=jnp.int64(0),
+            daughter_idx=jnp.int64(1),
+            volume_fraction=jnp.float64(frac_v),
+            area_fraction=jnp.float64(frac_a),
+            rotor_fraction=jnp.float64(frac_r),
+            do_divide=jnp.bool_(True),
+        )
+        st_np, ok_np = moving_slot_division.apply_division_event(st0_5op, p0_5op, pl_np, xp=np)
+        st_jax, ok_jax = apply_jit(st0_j, pl_j)
+        assert bool(ok_np) and bool(ok_jax)
+        st_jax_np = type(st0_5op)(*(np.asarray(v) for v in st_jax))
+        for fld in (
+            "population_abundance_increment",
+            "division_units_moved",
+            "growth_volume_increment_pL",
+            "membrane_area_increment_m2",
+            "membrane_capacitance_increment_F",
+            "division_fixed_charge_increment_C",
+            "amount_increment",
+            "division_cycle_capacity_increment_fmol_s",
+            "division_rotor_count_increment",
+        ):
+            assert np.array_equal(
+                getattr(st_jax_np, fld), getattr(st_np, fld)
+            ), f"NumPy vs JAX 0-ULP mismatch on {fld} for ({frac_v}, {frac_a}, {frac_r})"
+        if frac_v == 0.5 and frac_a == 0.5:
+            own_j = div_op_5op.own_ledgers(st_jax_np, p0_5op, xp=np)
+            assert float(own_j["division_geometry_split"][3]) == 0.0
+            assert np.array_equal(own_j["division_geometry_split"], np.zeros(4, dtype=np.float64))
+
 
 @pytest.mark.skipif(not _gpu_available(), reason="CUDA GPU not available in this environment")
 def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatch, tmp_path):
@@ -2624,9 +2684,21 @@ def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatc
 
         sg.save_snapshot(snap_dir)
 
+        # Post-bind XLA_FLAGS removal on live GPU session fails closed without mutating state
+        with monkeypatch.context() as mp:
+            mp.delenv("XLA_FLAGS", raising=False)
+            with pytest.raises(ConfigError, match="cpu backend only"):
+                sg.advance_to(0.008)
+            with pytest.raises(ConfigError, match="cpu backend only"):
+                sg.set_growth_rates({"cell_0": 0.10})
+
         sc.advance_to(0.010)
         sg.advance_to(0.010)
         assert sg.compile_count == 1
+        assert sg.row_checks_compile_count == 1
+        rc_rep = sg.row_checks_report
+        assert rc_rep is not None and rc_rep["windows"] > 0
+        assert all(v == 0 for v in rc_rep["host_decided"].values())
         st_live_c = sc._checkpoint.state
         st_live_g = sg._checkpoint.state
         replay_spec = sg.export_replay_spec(end_time=0.010)
@@ -2636,6 +2708,10 @@ def test_real_l4_gpu_live_motor_session_with_continuum_field_exchange(monkeypatc
         assert sg_rest._device.platform == "gpu"
         sg_rest.advance_to(0.010)
         assert sg_rest.compile_count == 1
+        assert sg_rest.row_checks_compile_count == 1
+        rc_rest = sg_rest.row_checks_report
+        assert rc_rest is not None and rc_rest["windows"] > 0
+        assert all(v == 0 for v in rc_rest["host_decided"].values())
         st_rest_g = sg_rest._checkpoint.state
         for fname in st_live_g._fields:
             assert np.array_equal(

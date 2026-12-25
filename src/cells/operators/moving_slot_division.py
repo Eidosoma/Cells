@@ -2249,15 +2249,23 @@ def apply_division_event(
         valid = valid & (
             p.division_cell_channel_mask[safe_m, j] == p.division_cell_channel_mask[safe_d, j]
         )
-        u_m0 = (
-            p.channel_abundance[ch_m]
-            * p.membrane_area[p.channel_membranes[ch_m]]
-            * p.population_reference_density_per_m2[ch_m]
+        u_m0 = gpu_eft.barrier_mul(
+            gpu_eft.barrier_mul(
+                p.channel_abundance[ch_m],
+                p.membrane_area[p.channel_membranes[ch_m]],
+                xp=xp,
+            ),
+            p.population_reference_density_per_m2[ch_m],
+            xp=xp,
         )
-        u_d0 = (
-            p.channel_abundance[ch_d]
-            * p.membrane_area[p.channel_membranes[ch_d]]
-            * p.population_reference_density_per_m2[ch_d]
+        u_d0 = gpu_eft.barrier_mul(
+            gpu_eft.barrier_mul(
+                p.channel_abundance[ch_d],
+                p.membrane_area[p.channel_membranes[ch_d]],
+                xp=xp,
+            ),
+            p.population_reference_density_per_m2[ch_d],
+            xp=xp,
         )
         u_m = u_m0 + u_inc[ch_m]
         u_m_new, u_d_new = _exact_split(u_m, a, xp=xp)

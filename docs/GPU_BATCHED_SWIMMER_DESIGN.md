@@ -47,11 +47,17 @@ matching D181, D335, and D482) and the accompanying neutral batched GPU swimmer 
    zero-sum daughter splits (cell volume, membrane area, capacitance, channel units, immobile fixed
    charge, intracellular species, transporter cycle capacity, and continuous rotor count) use the
    FMA-immune binary64 `_exact_split(total, frac, xp=xp)` helper (`gpu_eft.barrier_mul` /
-   `gpu_eft.barrier_sub`) so CUDA/PTX FMA contraction cannot break `part_m + part_d == total`.
+   `gpu_eft.barrier_sub`), and declared channel-unit baselines `u_m0` / `u_d0` are barriered with
+   nested `gpu_eft.barrier_mul` calls, so neither CUDA/PTX nor x86_64 AVX2/FMA3 contraction can
+   break zero-sum daughter conservation (`part_m + part_d == total`).
 
-All existing CPU code paths remain strictly 0-diff (D148): CPU specs take the exact same compiled
-rollouts and host checks as before. Any GPU request missing `--xla_gpu_deterministic_ops=true`, or
-carrying conflicting/negated tokens, fails closed before touching a device.
+All D148 qualified/crossrev CPU worlds and `cell_growth@1` remain strictly 0-diff (CPU specs take
+the exact same compiled rollouts and host checks as before), while `moving_slot_division@1`
+(standing `landed`, outside crossrev) intentionally applies FMA-immune `_exact_split` and
+`u_m0` / `u_d0` barriers on compiled JAX paths—eliminating 1-ULP x86_64 AVX2/FMA3 contraction on
+asymmetric splits so compiled CPU-JAX, GPU-JAX, and NumPy agree bit-for-bit at division events.
+Any GPU request missing `--xla_gpu_deterministic_ops=true`, or carrying conflicting/negated tokens,
+fails closed before touching a device.
 
 ## 2. FMA-Immune Two-Word EFT Accumulators
 
