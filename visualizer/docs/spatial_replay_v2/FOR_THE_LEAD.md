@@ -3699,3 +3699,50 @@ itself, are the viewer lane's.
   Both were so before and are left, for Standard is not to change.
 - **No switch stands beside a panel in windows 761 to 1099 pixels wide**; closing the panel brings it back. At 960 by 700 with the strip of
   stages one name gives way to it.
+
+### The twenty-eighth head: the Cell view above Standard, and Syn3A filled with its own proteins, 25 December 2026
+
+One push over the twenty-seventh head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`; no file the gate
+watches changes. One made file of data does: `data/architecture/architecture.scene.json`, which carries the species' files, for Syn3A's.
+
+**What it holds.**
+
+- **The Cell view's High and Film are now plainly other pictures than Standard**, for all nine species and in both Sizes. At High: light from one side, soft
+  shadows inside the cell, wet surfaces, a deeper ground. At Film the cell's inside is a clear gel besides: what lies deeper is seen through more of it.
+  The same parts stand at the same places and sizes in the legend's colours; Standard is the same picture to the last number. All of it is scenery and
+  the page says so. It comes off whole with "Colour: Status", while a flux or a saved run shows, and in a machine's closer view. The faint haze of the last head is gone from this view.
+- **Syn3A, drawn to scale, is filled with its own proteins**, in the slice 10 nm deep under the cut that held grey marks: 2,106 of 302 kinds, each
+  kind as many as its estimated copies put there (Breuer and others 2019, CC BY 4.0), sized from its length, coloured by its job, with a key, and a name under
+  the pointer or a tap. The 71 ribosomes that the slice touches stand among them. Any species whose file names its proteins by kind gets this picture; the
+  form is `cell.parts.proteins.kinds` (`schema/SPECIES_SHAPES.md`), made by the species' build tool from the table that was there, and the reader refuses a bad row.
+- **What the page says of it**: that the copies are estimates; that 27 of the 455 kinds have none and are left out; that a protein is drawn as a plain globule,
+  alone and placed by chance; and that the estimates of the ribosome's proteins (about 280 at the median) and the ribosomes counted (503 or 684) do not agree. No status is claimed for any protein.
+- **A change of level no longer holds the page still**: what the next picture needs is made a little in each frame, while the picture that stands moves and answers. The
+  longest stand at the first change to High, in a browser that composes its page on the card, is 0.24 s on the planarian and 0.15 s on *E. coli*, where the last head's was
+  0.70 and 0.28. The better picture stands later for it: 3.8 s after the press on the planarian, where it was 2.4. (One run each, on a busy machine.)
+- On a phone the notes written in the picture wrap where they were cut at the edge.
+- `docs/FLUX_AND_LOOK.md`, section 13, holds the look with what was measured; `docs/SYN3A.md`, the counted slice.
+
+**Who decided what.** The owner found the last head's levels too alike in this view, looked at trials on the live site, took the light and the clear gel, and had
+two things left out: a crowd inside the cell and the cell's shadow on the ground. The owner asked for something of more scientific interest, looked at two trials of the counted
+cell, and left the choice between them to the viewer lane, which took the slice of 10 nm. The colours, the jobs' grouping and the light's numbers are the lane's.
+
+**How it was checked.**
+
+- **The Node release set at `5377ab3e6`**, from which this head differs in this note alone: 1,268 rows in 91 files, 1,267 passed, none failed, 1 not run (it needs a folder of a real run's
+  output). Five of them ran on an unpacked copy of the packed November runs, as for the last head.
+- **The files of rows that read the engine, against main's own engine at `732ab41eb`** (D558), the two merged on trial: 449 rows, 442 passed, none failed, 7 not run; five of those are
+  builds that wait for the next refresh. The page's data stays as read at `a50fe0086`.
+- **The whole browser release set at the same commit**: 131 scenarios (`cell-proteins` is new), 3,776 of 3,777 checks, all on the graphics card. The one miss, "Colour to Status recolours the
+  cell" in `input-cell`, passed in four runs of that scenario after it; the same row missed once in a run for the eighteenth head, and its cause is not known.
+- **The site's check on a preview** staged at the same commit: 272 of 272 passed, on the graphics card; the store and the site's root were as before it.
+- **Looked at** in light and dark, for all nine species, and for three of them on the live preview, where no change of level, colours or Sizes that was tried held the page longer than 0.2 s.
+
+**What is not level, said plainly.**
+
+- **The look costs the card about half as much again as before in this view**: *E. coli* 1.5 ms a frame at High and 3.4 at Film, on one strong server card near its full clock. No ordinary
+  laptop has been measured. When the page takes Film by itself is as it was.
+- **Above Standard, a change of species, or of Sizes in a large cell, still dresses the cell in one go**: 0.5 to 1.3 s were measured on a busy machine. The page's first picture at
+  opening holds it some 2 s, as before this head.
+- **The six job colours pass the palette's own limits with little to spare**, as tokens and as drawn; a protein seen through the clear membrane takes its tint.
+- **What stands in the slice is one draw by lot** from an average cell's estimates. It is no snapshot of a cell and the page does not call it one.
