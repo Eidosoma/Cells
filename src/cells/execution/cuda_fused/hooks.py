@@ -1182,11 +1182,18 @@ def eval_coupled_activity_lut(
 # ---------------------------------------------------------------------------
 
 
+class PivotCouplingMode(IntEnum):
+    """Transverse shaft-to-pivot coupling mode (matches ``PIVOT_COUPLING_MODE``)."""
+
+    DIRECT = 0
+    MASK_AVERAGED = 1
+
+
 @dataclass(frozen=True)
 class StokesPivotSpec:
     """5-shaft rigid/viscoelastic Stokes-pivot hydrodynamics and SO(3) kinematics."""
 
-    # Constant tables (total 10,592 B = 10.34 KiB for n_shafts = 5)
+    # Constant tables (10,592 B baseline; +256 B when body_roll_ratio is set)
     resistance_matrix: np.ndarray     # float64 [32, 5, 5] symmetric base Schur matrix
     body_velocity_map: np.ndarray     # float64 [32, 2, 5] row 0: axial speed, row 1: axial spin
     pivot_link: np.ndarray            # float64 [32, 5] shaft-to-pivot transverse coupling
@@ -1204,6 +1211,9 @@ class StokesPivotSpec:
     min_heat_tol: float = -1.0e-16
     # Kinematics integration convention
     use_exact_helical_integral: bool = False
+    # Coupling mode & optional per-mask axial body-roll scaling (default to D560 behavior)
+    coupling_mode: str = "direct"
+    body_roll_ratio: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         for fname in (
@@ -1219,6 +1229,22 @@ class StokesPivotSpec:
                 object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.float64))
             elif val.dtype == np.float64 and not val.flags["C_CONTIGUOUS"]:
                 object.__setattr__(self, fname, np.ascontiguousarray(val))
+        if self.body_roll_ratio is not None:
+            if not isinstance(self.body_roll_ratio, np.ndarray):
+                object.__setattr__(
+                    self,
+                    "body_roll_ratio",
+                    np.ascontiguousarray(self.body_roll_ratio, dtype=np.float64),
+                )
+            elif (
+                self.body_roll_ratio.dtype == np.float64
+                and not self.body_roll_ratio.flags["C_CONTIGUOUS"]
+            ):
+                object.__setattr__(
+                    self,
+                    "body_roll_ratio",
+                    np.ascontiguousarray(self.body_roll_ratio),
+                )
 
     @classmethod
     def create(
@@ -1238,8 +1264,15 @@ class StokesPivotSpec:
         force_torque_tol: float = 1.0e-11,
         min_heat_tol: float = -1.0e-16,
         use_exact_helical_integral: bool = False,
+        coupling_mode: str = "direct",
+        body_roll_ratio: np.ndarray | Sequence[float] | None = None,
     ) -> StokesPivotSpec:
         """Factory normalizing all tables to contiguous IEEE-754 float64."""
+        brr_arr = (
+            None
+            if body_roll_ratio is None
+            else np.ascontiguousarray(body_roll_ratio, dtype=np.float64)
+        )
         return cls(
             resistance_matrix=np.ascontiguousarray(resistance_matrix, dtype=np.float64),
             body_velocity_map=np.ascontiguousarray(body_velocity_map, dtype=np.float64),
@@ -1255,11 +1288,13 @@ class StokesPivotSpec:
             force_torque_tol=float(force_torque_tol),
             min_heat_tol=float(min_heat_tol),
             use_exact_helical_integral=bool(use_exact_helical_integral),
+            coupling_mode=coupling_mode,
+            body_roll_ratio=brr_arr,
         )
 
     def constant_bytes(self) -> int:
-        """Exact device ``__constant__`` byte footprint (10,592 B for 5 shafts)."""
-        return int(
+        """Exact device ``__constant__`` byte footprint (10,592 B; +256 B with body_roll_ratio)."""
+        total = int(
             self.resistance_matrix.nbytes
             + self.body_velocity_map.nbytes
             + self.pivot_link.nbytes
@@ -1267,12 +1302,41 @@ class StokesPivotSpec:
             + self.shaft_axes.nbytes
             + self.pivot_drag.nbytes
         )
+        if self.body_roll_ratio is not None:
+            total += int(self.body_roll_ratio.nbytes)
+        return total
 
     def verify(self, n_shafts: int = 5) -> tuple[str, ...]:
         """Statically validate Hook B shapes, symmetry, PSD/PD spectra, and tolerances."""
         errors: list[str] = []
         if not _is_strict_int(n_shafts) or int(n_shafts) != 5:
             errors.append(f"StokesPivotSpec requires n_shafts == 5, got {n_shafts!r}")
+
+        mode_ok = isinstance(self.coupling_mode, str) and self.coupling_mode in (
+            "direct",
+            "mask_averaged",
+        )
+        if not mode_ok:
+            errors.append(
+                "StokesPivotSpec.coupling_mode must be 'direct' or 'mask_averaged', "
+                f"got {self.coupling_mode!r}"
+            )
+
+        if self.body_roll_ratio is not None:
+            brr = self.body_roll_ratio
+            if not isinstance(brr, np.ndarray):
+                errors.append("StokesPivotSpec.body_roll_ratio must be a numpy.ndarray or None")
+            else:
+                if brr.dtype != np.float64:
+                    errors.append(
+                        f"StokesPivotSpec.body_roll_ratio must have dtype float64, got {brr.dtype}"
+                    )
+                if brr.shape != (32,):
+                    errors.append(
+                        f"StokesPivotSpec.body_roll_ratio shape {brr.shape} != expected (32,)"
+                    )
+                if brr.size > 0 and not np.all(np.isfinite(brr)):
+                    errors.append("StokesPivotSpec.body_roll_ratio contains non-finite values")
 
         expected_arrays = (
             ("resistance_matrix", (32, 5, 5)),
@@ -1324,7 +1388,12 @@ class StokesPivotSpec:
                 "viscoelastic_stiffness must be finite and >= 0.0, "
                 f"got {self.viscoelastic_stiffness!r}"
             )
-        if tau_ok and stiff_ok and float(self.viscoelastic_tau_s) > 0.0:
+        if (
+            tau_ok
+            and stiff_ok
+            and float(self.viscoelastic_tau_s) > 0.0
+            and self.coupling_mode != "mask_averaged"
+        ):
             if not (float(self.viscoelastic_stiffness) > 0.0):
                 errors.append("viscoelastic_tau_s > 0.0 requires viscoelastic_stiffness > 0.0")
 
@@ -1340,7 +1409,17 @@ class StokesPivotSpec:
                 )
 
         if arrays_ok["resistance_matrix"]:
-            require_strict_pd = stiff_ok and float(self.viscoelastic_stiffness) == 0.0
+            is_elastic_mask_avg = (
+                mode_ok
+                and self.coupling_mode == "mask_averaged"
+                and tau_ok
+                and float(self.viscoelastic_tau_s) > 0.0
+            )
+            require_strict_pd = (
+                stiff_ok
+                and float(self.viscoelastic_stiffness) == 0.0
+                and not is_elastic_mask_avg
+            )
             for mask in range(32):
                 rmat = self.resistance_matrix[mask]
                 sym_err = float(np.max(np.abs(rmat - rmat.T)))
@@ -1404,6 +1483,10 @@ class StokesPivotSpec:
             "force_torque_tol": float(self.force_torque_tol),
             "min_heat_tol": float(self.min_heat_tol),
             "use_exact_helical_integral": bool(self.use_exact_helical_integral),
+            "coupling_mode": str(self.coupling_mode),
+            "body_roll_ratio": (
+                None if self.body_roll_ratio is None else self.body_roll_ratio.tolist()
+            ),
         }
 
     @classmethod
@@ -1426,6 +1509,8 @@ class StokesPivotSpec:
             force_torque_tol=float(payload.get("force_torque_tol", 1.0e-11)),
             min_heat_tol=float(payload.get("min_heat_tol", -1.0e-16)),
             use_exact_helical_integral=bool(payload.get("use_exact_helical_integral", False)),
+            coupling_mode=payload.get("coupling_mode", "direct"),
+            body_roll_ratio=payload.get("body_roll_ratio"),
         )
 
 
@@ -1448,6 +1533,8 @@ class PivotPoint:
     shape_target: np.ndarray      # float64 [2] viscoelastic equilibrium target shear
     newton_iters: int             # number of damped Newton iterations executed
     max_residual: float           # max normalized per-shaft motor equation residual
+    shape_rate: np.ndarray        # float64 [2] viscoelastic shear rate d(shape)/dt (s^-1)
+    roll_rate: float              # effective axial body roll rate (spin * body_roll_ratio[mask])
     kb_pJ: float = _DEFAULT_KB_PJ
 
 
@@ -1466,17 +1553,36 @@ def _effective_hinge_stiffness(spec: StokesPivotSpec) -> float:
     return stiff * scale
 
 
+def _mask_averaged_stiffness(spec: StokesPivotSpec) -> float:
+    """Effective viscoelastic stiffness rate ``k`` (s^-1) in ``mask_averaged`` mode.
+
+    Returns ``0.0`` when ``viscoelastic_tau_s <= 0.0`` (rigid limit); otherwise
+    ``viscoelastic_stiffness`` if ``> 0.0``, else ``0.75 / viscoelastic_tau_s``.
+    """
+    tau = float(spec.viscoelastic_tau_s)
+    if tau <= 0.0:
+        return 0.0
+    stiff = float(spec.viscoelastic_stiffness)
+    if stiff > 0.0:
+        return stiff
+    return 0.75 / tau
+
+
 def _transverse_coupling_matrix(spec: StokesPivotSpec, mask: int) -> np.ndarray:
     """Compute the 5x2 shaft-to-transverse-pivot coupling matrix ``C``.
 
     ``C[i, a] = pivot_ratio[mask] * pivot_link[mask, i] * shaft_axes[i, a]`` for
-    ``i in 0..4`` and ``a in {0, 1}``.
+    ``i in 0..4`` and ``a in {0, 1}``. Under ``coupling_mode == 'mask_averaged'``,
+    inactive shafts (``((mask >> i) & 1) == 0``) have zero coupling row.
     """
     ratio = float(spec.pivot_ratio[mask])
     link = spec.pivot_link[mask]
     axes = spec.shaft_axes
-    c_mat = np.empty((5, 2), dtype=np.float64)
+    active_only = spec.coupling_mode == "mask_averaged"
+    c_mat = np.zeros((5, 2), dtype=np.float64)
     for i in range(5):
+        if active_only and not ((mask >> i) & 1):
+            continue
         gain = ratio * float(link[i])
         c_mat[i, 0] = gain * float(axes[i, 0])
         c_mat[i, 1] = gain * float(axes[i, 1])
@@ -1487,29 +1593,13 @@ def assemble_stokes_pivot_system(
     spec: StokesPivotSpec,
     mask: int,
     shape: np.ndarray | Sequence[float],
+    dt: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Assemble symmetric 5x5 resistance ``M`` and 5-vector ``bias_work`` (matches CUDA).
 
-    Exact physical model (all quantities inside the 5x5 solve are in ``kB*T`` and ``s``):
-      - Base axial/rotational Schur resistance ``R = resistance_matrix[mask]`` (5x5).
-      - Shaft-to-pivot transverse coupling ``C[i, a] = pivot_ratio[mask] *
-        pivot_link[mask, i] * shaft_axes[i, a]`` (5x2), giving transverse generalized
-        drive ``q = C^T j``.
-      - Body transverse Stokes rotation with fluid drag ``D_perp = pivot_drag[0] > 0``:
-        ``D_perp * rate_perp = q  =>  rate_perp = q / D_perp``.
-      - Series Kelvin-Voigt viscoelastic bundle shear hinge with effective stiffness
-        ``K_eff = viscoelastic_stiffness * pivot_drag[1]`` and dashpot
-        ``gamma_h = K_eff * viscoelastic_tau_s`` (rigid limit ``gamma_h -> inf`` when
-        ``viscoelastic_tau_s == 0`` or ``K_eff == 0``):
-        ``gamma_h * d(shape)/dt + K_eff * shape = q``
-        ``=> d(shape)/dt = (shape_target - shape) / tau``, ``shape_target = q / K_eff``.
-      - Combined shaft work vector ``w = M @ j + bias_work`` where:
-          ``inv_trans = (1.0 / D_perp) + (1.0 / gamma_h if elastic else 0.0)``
-          ``M = R + inv_trans * (C @ C^T)``  (symmetric PSD/SPD)
-          ``bias_work = -(1.0 / tau) * (C @ shape)`` if elastic else ``zeros(5)``
-      - Guarantees exact instantaneous mechanical power identity:
-          ``j^T w = (j^T R j + D_perp ||rate_perp||^2) + gamma_h ||dshape/dt||^2
-                    + d/dt(0.5 * K_eff ||shape||^2)``.
+    Supports both ``coupling_mode == 'direct'`` (D560 default, 0-ULP preserved) and
+    ``coupling_mode == 'mask_averaged'`` (active-only mask-averaged shared-pivot
+    Schur matrix with optional trapezoidal viscoelastic shear coupling over ``dt``).
     """
     if not _is_strict_int(mask) or not (0 <= int(mask) < 32):
         raise ValueError(f"mask must be an integer in [0, 31], got {mask!r}")
@@ -1517,8 +1607,47 @@ def assemble_stokes_pivot_system(
     s_arr = np.asarray(shape, dtype=np.float64)
     if s_arr.shape != (2,) or not np.all(np.isfinite(s_arr)):
         raise ValueError(f"shape must be a finite 2-vector, got {shape!r}")
+    dt_f = float(dt)
+    if not (math.isfinite(dt_f) and dt_f >= 0.0):
+        raise ValueError(f"dt must be finite and non-negative, got {dt!r}")
+    if spec.coupling_mode not in ("direct", "mask_averaged"):
+        raise ValueError(
+            f"Unsupported coupling_mode {spec.coupling_mode!r}; "
+            "expected 'direct' or 'mask_averaged'"
+        )
 
     c_mat = _transverse_coupling_matrix(spec, m_idx)
+    r_base = spec.resistance_matrix[m_idx]
+
+    if spec.coupling_mode == "mask_averaged":
+        s_perp = float(spec.pivot_drag[0])
+        n_act = bin(m_idx).count("1")
+        w = 1.0 / float(max(1, n_act))
+        z = 1.0 + w * float(n_act)
+        tau = float(spec.viscoelastic_tau_s)
+        k_ma = _mask_averaged_stiffness(spec)
+        bias_work = np.zeros(5, dtype=np.float64)
+        if tau > 0.0:
+            d_v = 1.0 / (4.0 * z - 1.0 + 2.0 * z * k_ma * dt_f)
+            o0 = -2.0 * k_ma * d_v * float(s_arr[0])
+            o1 = -2.0 * k_ma * d_v * float(s_arr[1])
+            for i in range(5):
+                bias_work[i] = -s_perp * w * (c_mat[i, 0] * o0 + c_mat[i, 1] * o1)
+        else:
+            d_v = 0.0
+        alpha = (1.0 + d_v) / z
+        m_mat = np.empty((5, 5), dtype=np.float64)
+        for i in range(5):
+            ci0, ci1 = c_mat[i, 0], c_mat[i, 1]
+            for k in range(5):
+                cc = ci0 * c_mat[k, 0] + ci1 * c_mat[k, 1]
+                delta_ik = 1.0 if i == k else 0.0
+                m_mat[i, k] = (
+                    0.5 * (float(r_base[i, k]) + float(r_base[k, i]))
+                    + s_perp * w * (delta_ik - alpha * w) * cc
+                )
+        return m_mat, bias_work
+
     d_perp = float(spec.pivot_drag[0])
     k_eff = _effective_hinge_stiffness(spec)
     tau = float(spec.viscoelastic_tau_s)
@@ -1533,7 +1662,6 @@ def assemble_stokes_pivot_system(
         for i in range(5):
             bias_work[i] = -inv_tau * (c_mat[i, 0] * s0 + c_mat[i, 1] * s1)
 
-    r_base = spec.resistance_matrix[m_idx]
     m_mat = np.empty((5, 5), dtype=np.float64)
     for i in range(5):
         ci0, ci1 = c_mat[i, 0], c_mat[i, 1]
@@ -1611,6 +1739,8 @@ def solve_stokes_pivot(
     pause_factor: float = 1.0e3,
     angle: float = 2.0 * math.pi / 26.0,
     ions: float = _DEFAULT_IONS_PER_MM,
+    dt: float = 0.0,
+    j_warm: np.ndarray | Sequence[float] | None = None,
 ) -> PivotPoint:
     """Solve the 5-shaft Stokes-pivot hydrodynamics via Cholesky-damped interior Newton.
 
@@ -1620,13 +1750,16 @@ def solve_stokes_pivot(
     closure, and per-shaft entropy/heat production checks (raising ``ValueError``
     corresponding to device ``ERR_PIVOT_SOLVE_FAILED = 25``).
 
-    The ``fluid`` parameter is accepted for API symmetry with the baseline motor
-    interface; viscous dissipation is computed directly from the Schur resistance
-    ``resistance_matrix[mask]`` and ``pivot_drag[0]`` so mechanical power closure
-    ``delivered_work_pJ_s == fluid_viscous_pJ_s + hinge_heat_pJ_s + d(storage_pJ)/dt``
-    holds to machine precision.
+    Supports both ``coupling_mode == 'direct'`` and ``coupling_mode == 'mask_averaged'``,
+    optional ``body_roll_ratio[32]`` scaling, step size ``dt >= 0``, and optional
+    interior warm-start vector ``j_warm``.
     """
     _ = fluid  # Retained in signature for caller symmetry; Schur R + pivot_drag govern dissipation.
+    if spec.coupling_mode not in ("direct", "mask_averaged"):
+        raise ValueError(
+            f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+            f"invalid coupling_mode {spec.coupling_mode!r}"
+        )
     act_arr = np.asarray(active)
     if act_arr.shape != (5,):
         raise ValueError(
@@ -1660,6 +1793,8 @@ def solve_stokes_pivot(
     ang_f = float(angle)
     ions_f = float(ions)
     kb_f = float(kb_pJ)
+    dt_f = float(dt)
+    d_perp = float(spec.pivot_drag[0])
     if not (
         math.isfinite(drv_f)
         and math.isfinite(h_f)
@@ -1675,6 +1810,10 @@ def solve_stokes_pivot(
         and ions_f > 0.0
         and math.isfinite(kb_f)
         and kb_f > 0.0
+        and math.isfinite(dt_f)
+        and dt_f >= 0.0
+        and math.isfinite(d_perp)
+        and d_perp > 0.0
     ):
         raise ValueError(
             f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): non-finite or invalid motor scalar"
@@ -1695,7 +1834,7 @@ def solve_stokes_pivot(
                 f"shape (5,) or (6, 5), got {g_arr.shape}"
             )
 
-    m_mat, bias_work = assemble_stokes_pivot_system(spec, mask, s_arr)
+    m_mat, bias_work = assemble_stokes_pivot_system(spec, mask, s_arr, dt=dt_f)
 
     # Exact serial-motor domain bounds matching common.cuh::eval_shafts_warm_impl
     u = math.exp((drv_f - inter_f) * 0.5)
@@ -1712,6 +1851,19 @@ def solve_stokes_pivot(
 
     j_init = 0.0 if (lo < 0.0 < hi) else 0.5 * (lo + hi)
     j = np.full(5, j_init, dtype=np.float64)
+    if j_warm is not None:
+        jw_arr = np.asarray(j_warm, dtype=np.float64)
+        if jw_arr.shape != (5,):
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+                f"j_warm must have shape (5,), got {jw_arr.shape}"
+            )
+        if all(
+            math.isfinite(float(jw_arr[i])) and lo < float(jw_arr[i]) < hi
+            for i in range(5)
+        ):
+            j = jw_arr.copy()
+
     inv_095 = 1.0 / 0.95
     max_iters = int(spec.max_newton_iters)
     newton_tol = float(spec.newton_tol)
@@ -1833,37 +1985,134 @@ def solve_stokes_pivot(
     spin = float(bmap[1] @ rel_omega)
     abs_omega = spin + rel_omega
 
-    c_mat = _transverse_coupling_matrix(spec, mask)
-    q_perp = c_mat.T @ j
-    d_perp = float(spec.pivot_drag[0])
-    rate_perp = q_perp / d_perp
+    if spec.body_roll_ratio is not None:
+        roll_ratio = float(spec.body_roll_ratio[mask])
+        if not math.isfinite(roll_ratio):
+            raise ValueError(
+                f"ERR_PIVOT_SOLVE_FAILED ({ERR_PIVOT_SOLVE_FAILED}): "
+                f"non-finite body_roll_ratio[{mask}]={roll_ratio!r}"
+            )
+        roll_rate = spin * roll_ratio
+    else:
+        roll_rate = spin
 
+    c_mat = _transverse_coupling_matrix(spec, mask)
     r_base = spec.resistance_matrix[mask]
     axial_visc_kt = float(j @ (r_base @ j))
-    trans_visc_kt = d_perp * float(rate_perp @ rate_perp)
-    fluid_visc_kt = axial_visc_kt + trans_visc_kt
-
-    k_eff = _effective_hinge_stiffness(spec)
     tau = float(spec.viscoelastic_tau_s)
-    if k_eff > 0.0 and tau > 0.0:
-        gamma_h = k_eff * tau
-        shape_target = q_perp / k_eff
-        dshape_dt = (shape_target - s_arr) / tau
-        hinge_heat_kt = gamma_h * float(dshape_dt @ dshape_dt)
-        storage_kt = 0.5 * k_eff * float(s_arr @ s_arr)
-        dstorage_dt_kt = k_eff * float(s_arr @ dshape_dt)
-        hinge_torque_res = float(
-            np.max(np.abs(q_perp - (k_eff * s_arr + gamma_h * dshape_dt)))
+
+    if spec.coupling_mode == "mask_averaged":
+        s_perp = d_perp
+        n_act = bin(mask).count("1")
+        w_act = 1.0 / float(max(1, n_act))
+        z = 1.0 + w_act * float(n_act)
+        k_ma = _mask_averaged_stiffness(spec)
+        if tau > 0.0:
+            d_v = 1.0 / (4.0 * z - 1.0 + 2.0 * z * k_ma * dt_f)
+            o_vec = np.array(
+                [-2.0 * k_ma * d_v * float(s_arr[0]), -2.0 * k_ma * d_v * float(s_arr[1])],
+                dtype=np.float64,
+            )
+        else:
+            d_v = 0.0
+            o_vec = np.zeros(2, dtype=np.float64)
+        alpha = (1.0 + d_v) / z
+
+        b_agg = np.zeros(2, dtype=np.float64)
+        for i in range(5):
+            b_agg[0] += w_act * float(j[i]) * float(c_mat[i, 0])
+            b_agg[1] += w_act * float(j[i]) * float(c_mat[i, 1])
+
+        rate_perp = alpha * b_agg + o_vec
+        if tau > 0.0:
+            shape_rate = 2.0 * d_v * b_agg + 2.0 * z * o_vec
+        else:
+            shape_rate = np.zeros(2, dtype=np.float64)
+        b_vec = rate_perp - shape_rate
+
+        node_visc = 0.5 * (
+            float(rate_perp @ rate_perp)
+            + float(b_vec @ b_vec)
+            + float(shape_rate @ shape_rate)
+        )
+        shaft_visc = 0.0
+        for i in range(5):
+            if (mask >> i) & 1:
+                dx0 = float(j[i]) * float(c_mat[i, 0]) - float(rate_perp[0])
+                dx1 = float(j[i]) * float(c_mat[i, 1]) - float(rate_perp[1])
+                shaft_visc += w_act * (dx0 * dx0 + dx1 * dx1)
+        fluid_visc_kt = axial_visc_kt + s_perp * (node_visc + shaft_visc)
+        hinge_heat_kt = 0.0
+
+        if tau > 0.0:
+            k_eff_ma = s_perp * k_ma
+            shape_target = b_agg / (2.0 * z * k_ma)
+            storage_kt = 0.5 * k_eff_ma * float(s_arr @ s_arr)
+            s_mid = s_arr + 0.5 * dt_f * shape_rate
+            dstorage_dt_kt = k_eff_ma * float(s_mid @ shape_rate)
+            shear_scale = max(
+                1.0,
+                abs(float(shape_rate[0])),
+                abs(float(shape_rate[1])),
+                k_ma * abs(float(s_arr[0])),
+                k_ma * abs(float(s_arr[1])),
+            )
+            hinge_torque_res = (
+                float(
+                    np.max(
+                        np.abs(
+                            (1.0 + 0.5 * k_ma * dt_f) * shape_rate
+                            - 0.5 * rate_perp
+                            + k_ma * s_arr
+                        )
+                    )
+                )
+                / shear_scale
+            )
+        else:
+            shape_target = np.zeros(2, dtype=np.float64)
+            storage_kt = 0.0
+            dstorage_dt_kt = 0.0
+            hinge_torque_res = 0.0
+
+        hub_scale = max(
+            1.0,
+            abs(float(b_agg[0])),
+            abs(float(b_agg[1])),
+            abs(float(rate_perp[0])),
+            abs(float(rate_perp[1])),
+        )
+        body_torque_res = (
+            float(np.max(np.abs(z * rate_perp - 0.5 * shape_rate - b_agg))) / hub_scale
         )
     else:
-        shape_target = np.zeros(2, dtype=np.float64)
-        hinge_heat_kt = 0.0
-        storage_kt = 0.0
-        dstorage_dt_kt = 0.0
-        hinge_torque_res = 0.0
+        q_perp = c_mat.T @ j
+        rate_perp = q_perp / d_perp
+        trans_visc_kt = d_perp * float(rate_perp @ rate_perp)
+        fluid_visc_kt = axial_visc_kt + trans_visc_kt
+
+        k_eff = _effective_hinge_stiffness(spec)
+        if k_eff > 0.0 and tau > 0.0:
+            gamma_h = k_eff * tau
+            shape_target = q_perp / k_eff
+            shape_rate = (shape_target - s_arr) / tau
+            hinge_heat_kt = gamma_h * float(shape_rate @ shape_rate)
+            storage_kt = 0.5 * k_eff * float(s_arr @ s_arr)
+            dstorage_dt_kt = k_eff * float(s_arr @ shape_rate)
+            hinge_torque_res = float(
+                np.max(np.abs(q_perp - (k_eff * s_arr + gamma_h * shape_rate)))
+            )
+        else:
+            shape_target = np.zeros(2, dtype=np.float64)
+            shape_rate = np.zeros(2, dtype=np.float64)
+            hinge_heat_kt = 0.0
+            storage_kt = 0.0
+            dstorage_dt_kt = 0.0
+            hinge_torque_res = 0.0
+
+        body_torque_res = float(np.max(np.abs(q_perp - d_perp * rate_perp)))
 
     # Force/torque balance and mechanical power closure verification
-    body_torque_res = float(np.max(np.abs(q_perp - d_perp * rate_perp)))
     power_res_kt = abs(delivered_kt - (fluid_visc_kt + hinge_heat_kt + dstorage_dt_kt))
     power_scale = max(1.0, abs(delivered_kt))
     ft_tol = float(spec.force_torque_tol)
@@ -1897,6 +2146,8 @@ def solve_stokes_pivot(
         shape_target=np.ascontiguousarray(shape_target, dtype=np.float64),
         newton_iters=iters_done,
         max_residual=max_eq_res,
+        shape_rate=np.ascontiguousarray(shape_rate, dtype=np.float64),
+        roll_rate=roll_rate,
         kb_pJ=kb_f,
     )
 
@@ -2004,7 +2255,7 @@ def stokes_pivot_travel(
 
     e0, e1, e2 = _orthonormalize_frame(h_arr, t_arr)
     omega = (
-        float(point.spin) * e0
+        float(point.roll_rate) * e0
         + float(point.rate_perp[0]) * e1
         + float(point.rate_perp[1]) * e2
     )
@@ -2025,20 +2276,36 @@ def stokes_pivot_travel(
     h_new, t_new, _ = _orthonormalize_frame(h_rot, t_rot)
 
     kb_f = float(point.kb_pJ if kb_pJ is None else kb_pJ)
-    k_eff = _effective_hinge_stiffness(spec)
     tau = float(spec.viscoelastic_tau_s)
-    if k_eff > 0.0 and tau > 0.0 and dt_f > 0.0:
-        diff = point.shape_target - s_arr
-        phi_exp = -math.expm1(-dt_f / tau)
-        dshape = phi_exp * diff
-        shape_new = s_arr + dshape
-        delta_storage_pJ = 0.5 * k_eff * float(np.dot(2.0 * s_arr + dshape, dshape)) * kb_f
-        phi2_exp = -math.expm1(-2.0 * dt_f / tau)
-        hinge_heat_pJ = 0.5 * k_eff * float(np.dot(diff, diff)) * phi2_exp * kb_f
+    if spec.coupling_mode == "mask_averaged":
+        k_ma = _mask_averaged_stiffness(spec)
+        s_perp = float(spec.pivot_drag[0])
+        if tau > 0.0 and k_ma > 0.0 and s_perp > 0.0 and dt_f > 0.0:
+            k_eff_ma = s_perp * k_ma
+            dshape = dt_f * np.asarray(point.shape_rate, dtype=np.float64)
+            shape_new = s_arr + dshape
+            delta_storage_pJ = (
+                0.5 * k_eff_ma * float(np.dot(2.0 * s_arr + dshape, dshape)) * kb_f
+            )
+            hinge_heat_pJ = 0.0
+        else:
+            shape_new = s_arr.copy()
+            delta_storage_pJ = 0.0
+            hinge_heat_pJ = 0.0
     else:
-        shape_new = s_arr.copy()
-        delta_storage_pJ = 0.0
-        hinge_heat_pJ = 0.0
+        k_eff = _effective_hinge_stiffness(spec)
+        if k_eff > 0.0 and tau > 0.0 and dt_f > 0.0:
+            diff = point.shape_target - s_arr
+            phi_exp = -math.expm1(-dt_f / tau)
+            dshape = phi_exp * diff
+            shape_new = s_arr + dshape
+            delta_storage_pJ = 0.5 * k_eff * float(np.dot(2.0 * s_arr + dshape, dshape)) * kb_f
+            phi2_exp = -math.expm1(-2.0 * dt_f / tau)
+            hinge_heat_pJ = 0.5 * k_eff * float(np.dot(diff, diff)) * phi2_exp * kb_f
+        else:
+            shape_new = s_arr.copy()
+            delta_storage_pJ = 0.0
+            hinge_heat_pJ = 0.0
 
     return (
         np.ascontiguousarray(x_new, dtype=np.float64),
