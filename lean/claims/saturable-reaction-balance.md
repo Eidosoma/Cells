@@ -36,11 +36,27 @@ Uses [Passive equilibrium constants multiply to one around a closed reaction cyc
 
 ## Numerical comparison
 
-**Checked.** All 576 modifier cases and the baseline rate grid reproduced the D552 output on D556. The separate engine controls passed for all six permutations of cancelling weights, snapshot reload and refusal of nonfinite modifier observations.
+**Checked.** The D563 rate and modifier outputs matched D556 byte for byte. The engine’s expanded cancellation regression also passed. All 576 modifier cases and the baseline rate grid reproduced the D552 output on D556. The separate engine controls passed for all six permutations of cancelling weights, snapshot reload and refusal of nonfinite modifier observations.
 
 On D552 all 576 cases with three simultaneous modifiers passed. Both CPU backends recovered the gross ratio in all 192 enabled cases. Of the 384 disabled cases, 256 had nonzero affinity. Both turnovers still vanished. The earlier rate grid and all six extreme-rate probes also passed.
 
 After D499, all 768 active and 128 disabled observations passed. NumPy and compiled CPU JAX matched the signed and one-way rates at both capacities for B = 3.96, 4.00 and 4.04 mM. At 10³⁰⁸ mM/s the previous +∞, NaN and −∞ became finite forward flux, exact zero and finite reverse flux. The equilibrium derivative test passed for shares 1 through 8.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Two-word accumulation](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/species_reactions.py#L5113) · [Constitutive factors](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/species_reactions.py#L5396) · [Gross and net rates](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/species_reactions.py#L5637) · [Cancellation controls](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/tests/unit/test_species_reactions.py#L2448) · [Reaction fixture](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/validation/tissue/species_reactions_fixtures.py#L50) · [Reaction layout](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/tests/unit/test_species_reactions_halfstep.py#L60) · [Common-factor identities](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/CellsProofs/Chemistry/ReactionModifiers.lean) · [Reaction and evaluation helpers](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/checks/saturable_reaction.py) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/checks/reaction_modifiers.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/PROGRESS.md#d563-replay)
+
+[Tested engine 9be158d9a20d](https://github.com/Eidosoma/Cells/commit/9be158d9a20d77ca1844c8819982e96870e8973b) · [Evidence checkpoint 2cc22c6b9f5c](https://github.com/Eidosoma/Cells/commit/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010)
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Rates](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/species_reactions.py#L5637) · [Spectral bound](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/species_reactions.py#L5957) · [Stage heat](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/species_reactions.py#L6104) · [Reaction fixture](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/validation/tissue/species_reactions_fixtures.py#L50) · [Reaction layout](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/tests/unit/test_species_reactions_halfstep.py#L60) · [Haldane and mixed heat proofs](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/CellsProofs/Chemistry/SaturableReaction.lean) · [Equilibrium spectrum proof](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean) · [Cases and publications](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/checks/data/saturable_reaction.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/checks/saturable_reaction.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/PROGRESS.md#d563-replay)
+
+[Tested engine 9be158d9a20d](https://github.com/Eidosoma/Cells/commit/9be158d9a20d77ca1844c8819982e96870e8973b) · [Evidence checkpoint 2cc22c6b9f5c](https://github.com/Eidosoma/Cells/commit/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
 

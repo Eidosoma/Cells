@@ -78,7 +78,7 @@
     "cells.transfer_factor.hill_product_factor@1": "src/cells/laws/reactions/hill_product_factor.py#L142"
   },
   "operator": {
-    "cells.operator.cell_growth@1": "src/cells/operators/cell_growth.py#L1686",
+    "cells.operator.cell_growth@1": "src/cells/operators/cell_growth.py#L1716",
     "cells.operator.cell_owned_compartments@1": "src/cells/operators/compartments.py#L771",
     "cells.operator.continuum_field_exchange@1": "src/cells/operators/continuum_field_exchange.py#L3513",
     "cells.operator.cytoplasmic_bridge_closure@1": "src/cells/operators/bridge_closure.py#L273",
@@ -91,7 +91,7 @@
     "cells.operator.liquid_routing@1": "src/cells/operators/liquid_routing.py#L2311",
     "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L3794",
     "cells.operator.membrane_entity_state@1": "src/cells/operators/membrane_state.py#L193",
-    "cells.operator.moving_slot_division@1": "src/cells/operators/moving_slot_division.py#L2688",
+    "cells.operator.moving_slot_division@1": "src/cells/operators/moving_slot_division.py#L2734",
     "cells.operator.neutral_arrival_labels@1": "src/cells/operators/species_labels.py#L2437",
     "cells.operator.pool_replacement@1": "src/cells/models/assembly_lineages_v2/replacement.py#L154",
     "cells.operator.pool_withdrawal@1": "src/cells/models/assembly_lineages_v2/withdrawal.py#L229",
@@ -119,5 +119,5 @@
     "cells.operator.tension_hold@1": "src/cells/models/assembly_lineages_v2/tension_hold.py#L172",
     "cells.operator.volume_surface_exchange@1": "src/cells/operators/volume_surface_exchange.py#L1898"
   },
-  "revision": "14952fb602e7e59139ac38e10836a6ed0965f6f5"
+  "revision": "9881b89442b57a2d3e61225b4411cabbe251ac23"
 }
