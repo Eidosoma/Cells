@@ -17,7 +17,7 @@ const STYLE = `
   font: 12px/1.35 var(--font-body, system-ui, sans-serif); box-shadow: 0 6px 22px rgb(0 0 0 / 0.1); }
 .has-panel .look-trial { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); }
 .look-trial .switches { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
-.look-trial h3 { margin: 0 0 6px; font: 600 11px/1.2 var(--font-display, system-ui, sans-serif); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.look-trial h3 { margin: 0 0 6px; font: 600 12px/1.2 var(--font-display, system-ui, sans-serif); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
 .look-trial .rate { font-variant-numeric: tabular-nums; font-size: 13px; margin: 0 0 2px; }
 .look-trial .drawn { font-variant-numeric: tabular-nums; color: var(--muted); margin: 0 0 6px; }
 .look-trial label { display: flex; align-items: center; gap: 7px; padding: 2px 0; cursor: pointer; }

@@ -74,7 +74,7 @@ export const LAWS_CSS = `
 .label-star-sector { background:transparent; border:0; color:#adcdde; font:600 max(var(--label-least),calc(10 * var(--label-px)))/1.2 var(--font-display); letter-spacing:.14em; text-transform:uppercase; pointer-events:none; }
 .label-star-subject { color:#ebfffc; border-color:#82e6d9; padding:calc(4 * var(--label-px)) calc(7 * var(--label-px)); font-weight:650; }
 .label-star-target { color:#edf7fb; border-color:#58788c; }
-.label-star-verb { color:#c6f3ef; background:#102730ee; border:0; font-size:calc(11 * var(--label-px)); pointer-events:none; }
+.label-star-verb { color:#c6f3ef; background:#102730ee; border:0; font-size:max(var(--label-least),calc(11 * var(--label-px))); pointer-events:none; }
 .star-overlay {
   position:absolute; z-index:3; left:max(10px,var(--star-left)); right:max(10px,var(--star-right));
   bottom:calc(max(28px,env(safe-area-inset-bottom,0px)) + var(--star-bottom)); display:grid; justify-items:center; pointer-events:none;

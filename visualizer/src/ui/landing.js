@@ -570,7 +570,7 @@ export const LANDING_CSS = /* css */ `
 .landing-still-box.is-missing { display: none; }
 /* Which part of its experiment a card opens (and its still pictures), in the part's own name. */
 .landing-part { font-size: 12px; line-height: 1.35; color: var(--muted); }
-.landing-part-label { margin-right: 7px; font-family: var(--font-display); font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
+.landing-part-label { margin-right: 7px; font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
 .landing-still { display: block; width: 100%; height: 100%; object-fit: cover; }
 .landing-title { font-family: var(--font-display); font-size: 16px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
 .landing-band.is-first .landing-title { font-size: 19px; }

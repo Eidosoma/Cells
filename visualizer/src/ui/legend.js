@@ -379,7 +379,7 @@ CellsLegend.prototype.speedSlider = function (time) {
   const tick = (mark, k) => (k === 0 ? "left: 0" : k === last ? "right: 0" : mark.at > 2 / 3 ? "left: 12px" : "left: 50%");
   const marks = h(
     "div",
-    { class: "speed-marks", "aria-hidden": "true", style: "position: relative; height: 22px; margin: -10px 8px 0; font-size: 10.5px; line-height: 1.2; color: var(--muted)" },
+    { class: "speed-marks", "aria-hidden": "true", style: "position: relative; height: 23px; margin: -10px 8px 0; font-size: 12px; line-height: 1.2; color: var(--muted)" },
     time.marks.map((mark, k) =>
       h(
         "span",
