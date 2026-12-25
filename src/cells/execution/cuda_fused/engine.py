@@ -46,6 +46,7 @@ from .graph_ir import (
     DEFAULT_CHEBYSHEV_BASE,
     DEFAULT_VIZ_CHANNELS,
     TIER_TO_RECORDING,
+    AdaptiveSubstepConfig,
     ChebyshevPolicyTable,
     FusedGraphIR,
     PhiloxTapeSpec,
@@ -496,6 +497,7 @@ class BatchResult:
     final_rotor_phases: np.ndarray | None = None
     final_pivot_aux: np.ndarray | None = None
     final_jump_stats: np.ndarray | None = None
+    final_jump_copies: np.ndarray | None = None
     jump_logs: list[np.ndarray] | None = None
     direction_tape: DirectionTapeBundle | None = None
     final_switch_stats: np.ndarray | None = None
@@ -1031,6 +1033,28 @@ def _slice_direction_tapes(
     return sub
 
 
+def _slice_world_params_batch(
+    world_params_batch: Sequence[WorldFieldParams] | None,
+    indices: np.ndarray,
+) -> list[WorldFieldParams] | None:
+    """Slice per-cell ``WorldFieldParams`` cleanly along an arbitrary index array."""
+    if world_params_batch is None:
+        return None
+    return [world_params_batch[int(i)] for i in indices]
+
+
+def _pack_world_params_batch(
+    world_params_batch: Sequence[WorldFieldParams] | None,
+) -> np.ndarray | None:
+    """Pack validated per-cell ``WorldFieldParams`` into contiguous ``[B, 10]`` float64."""
+    if world_params_batch is None:
+        return None
+    return np.ascontiguousarray(
+        np.stack([w.to_c_array() for w in world_params_batch], axis=0),
+        dtype=np.float64,
+    )
+
+
 def _partition_indices(
     batch_size: int,
     n_shards: int,
@@ -1170,6 +1194,7 @@ def _reassemble_results(
         final_rotor_phases=place_arr(lambda p: p.final_rotor_phases),
         final_pivot_aux=place_arr(lambda p: p.final_pivot_aux),
         final_jump_stats=place_arr(lambda p: p.final_jump_stats),
+        final_jump_copies=place_arr(lambda p: p.final_jump_copies),
         jump_logs=place_list(lambda p: p.jump_logs),
         direction_tape=reassembled_dir_tape,
         final_switch_stats=place_arr(lambda p: p.final_switch_stats),
@@ -1190,11 +1215,13 @@ def resolve_world_and_bath(
     levels: np.ndarray | None = None,
     has_explicit_default_world: bool = False,
     allow_per_cell_bath_override: bool = False,
+    world_params_batch: Sequence[WorldFieldParams] | None = None,
 ) -> tuple[WorldFieldParams, np.ndarray]:
     """Resolve effective ``WorldFieldParams`` and launch ``bath_uM`` once on host.
 
-    Fails closed (``ValueError``) on contradictory ``world`` vs ``bath_uM`` / ``levels``
-    declarations rather than silently substituting a default bath concentration.
+    Fails closed (``ValueError``) on contradictory ``world`` / ``world_params_batch``
+    vs ``bath_uM`` / ``levels`` declarations rather than silently substituting a
+    default bath concentration.
     """
     B = int(batch_size)
     if signs.shape != (B,):
@@ -1220,6 +1247,76 @@ def resolve_world_and_bath(
                 raise ValueError(f"bath_uM shape {explicit_bath_arr.shape} != ({B},)")
             if not (np.all(np.isfinite(explicit_bath_arr)) and np.all(explicit_bath_arr > 0.0)):
                 raise ValueError("bath_uM must be finite and strictly positive")
+
+    if world_params_batch is not None:
+        if world is not None:
+            raise ValueError(
+                "Cannot supply both world and world_params_batch; pass one or the other"
+            )
+        if not isinstance(world_params_batch, Sequence) or isinstance(
+            world_params_batch, (str, bytes)
+        ):
+            raise ValueError("world_params_batch must be a sequence of WorldFieldParams")
+        if len(world_params_batch) != B:
+            raise ValueError(
+                f"world_params_batch length {len(world_params_batch)} != batch size {B}"
+            )
+        valid_modes = (
+            WorldFieldMode.GAUSSIAN_PLUME,
+            WorldFieldMode.LOGISTIC_SLOPE,
+            WorldFieldMode.CONSTANT,
+        )
+        world_init = np.empty(B, dtype=np.float64)
+        for idx_b, wb in enumerate(world_params_batch):
+            if not isinstance(wb, WorldFieldParams):
+                raise ValueError(
+                    f"world_params_batch[{idx_b}] must be a WorldFieldParams, "
+                    f"got {type(wb).__name__}"
+                )
+            if wb.field_mode not in valid_modes or not (
+                math.isfinite(float(wb.base)) and float(wb.base) > 0.0
+            ):
+                raise ValueError(
+                    f"world_params_batch[{idx_b}] has invalid field_mode={wb.field_mode!r} "
+                    f"or non-positive base={wb.base!r}"
+                )
+            init_b = float(wb.eval_field_uM(0.0, 0.0, 0.0, 0.0, 0.0, int(signs[idx_b])))
+            if not (math.isfinite(init_b) and init_b > 0.0):
+                raise ValueError(
+                    f"world_params_batch[{idx_b}] evaluated invalid initial field {init_b!r} uM"
+                )
+            world_init[idx_b] = init_b
+        if levels is not None:
+            for idx_b, wb in enumerate(world_params_batch):
+                if (
+                    wb.field_mode == WorldFieldMode.CONSTANT
+                    and not np.allclose(levels[idx_b], wb.base, rtol=0.0, atol=1.0e-12)
+                ):
+                    raise ValueError(
+                        f"world_params_batch[{idx_b}]: contradictory constant world "
+                        f"base={wb.base!r} uM and forced levels[{idx_b}]"
+                    )
+            lvl0 = np.ascontiguousarray(levels[:, 0], dtype=np.float64)
+            if explicit_bath_arr is not None and not np.allclose(
+                explicit_bath_arr, lvl0, rtol=0.0, atol=1.0e-12
+            ):
+                raise ValueError(
+                    "Contradictory bath_uM and levels[:, 0] initial concentrations"
+                )
+            return world_params_batch[0], lvl0
+        if explicit_bath_arr is not None:
+            mismatch = np.flatnonzero(np.abs(explicit_bath_arr - world_init) > 1.0e-12)
+            if mismatch.size > 0:
+                idx0 = int(mismatch[0])
+                wb0 = world_params_batch[idx0]
+                assert wb0.field_mode is not None
+                raise ValueError(
+                    f"Contradictory bath_uM[{idx0}]={float(explicit_bath_arr[idx0])!r} uM and "
+                    f"world_params_batch[{idx0}] initial value {float(world_init[idx0])!r} uM "
+                    f"(world={wb0.name!r}, mode={wb0.field_mode.name}, sign={int(signs[idx0])})"
+                )
+            return world_params_batch[0], explicit_bath_arr
+        return world_params_batch[0], world_init
 
     enforce_world = (world is not None) or (
         has_explicit_default_world and not allow_per_cell_bath_override
@@ -1388,6 +1485,7 @@ def resolve_proposal_bounds(
     direction_tape: DirectionTapeInput | None = None,
     imposed_arr: np.ndarray | None = None,
     chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
+    decoupled_native_ring: bool = False,
 ) -> tuple[float, float | None]:
     """Resolve authoritative ``(entry_bound_rate_s, exit_bound_rate_s)`` across all sources.
 
@@ -1533,7 +1631,8 @@ def resolve_proposal_bounds(
         sr = ir.switch_rings
         max_entry_rate = float(np.max(sr.switch_rate_table[:, :, :, 0]))
         max_exit_rate = float(np.max(sr.switch_rate_table[:, :, :, 1]))
-        if uses_rev_switch:
+        needs_native_reversible = uses_rev_switch or (uses_dir_tape and bool(decoupled_native_ring))
+        if needs_native_reversible:
             if eff_entry < max_entry_rate:
                 raise ValueError(
                     f"Motor proposal_bound_rate_s={eff_entry!r} s^-1 is below "
@@ -1541,7 +1640,8 @@ def resolve_proposal_bounds(
                 )
             if eff_exit is None:
                 raise ValueError(
-                    "PolicyMode.REVERSIBLE_MARK_SWITCH requires a positive exit_bound_rate_s"
+                    "PolicyMode.REVERSIBLE_MARK_SWITCH (and decoupled_native_ring=True with "
+                    "IMPOSED_DIRECTION_TAPE) requires a positive exit_bound_rate_s"
                 )
             if eff_exit < max_exit_rate:
                 raise ValueError(
@@ -1804,6 +1904,14 @@ class FusedCudaEngine:
         self.dll.cells_cf_get_device_count.argtypes = []
         self.dll.cells_cf_get_device_count.restype = ct.c_int
 
+        self.dll.cells_cf_get_warp_smem_bytes.argtypes = []
+        self.dll.cells_cf_get_warp_smem_bytes.restype = ct.c_int
+
+        self.dll.cells_cf_get_warp_occupancy.argtypes = [
+            ct.c_int, ct.c_int, ct.c_int, ct.c_int,
+        ]
+        self.dll.cells_cf_get_warp_occupancy.restype = ct.c_int
+
         self.dll.cells_cf_get_device_info.argtypes = [ct.c_int, ip, ip, ip, ip, llp, llp]
         self.dll.cells_cf_get_device_info.restype = ct.c_int
 
@@ -1877,6 +1985,8 @@ class FusedCudaEngine:
             ct.c_double, ct.c_uint64, ct.c_uint64, ct.c_uint64,
             i32p, ip, i32p, ct.c_int,
             ct.c_int, dp, u32p, ip, dp, ip,
+            # Stage 3 optional arguments
+            ct.c_int, ct.c_int, ct.c_double, ct.c_int, dp, i32p,
         ]
         self.dll.cells_cf_run_trajectories_batch.restype = ct.c_int
 
@@ -2039,6 +2149,40 @@ class FusedCudaEngine:
     def device_count(self) -> int:
         return int(self.dll.cells_cf_get_device_count())
 
+    @property
+    def warp_smem_bytes(self) -> int:
+        """Dynamic shared-memory footprint (bytes) of ``WarpSwimSmem`` for this compiled IR."""
+        if self._closed:
+            raise CudaExecutionError("FusedCudaEngine has been closed")
+        return int(self.dll.cells_cf_get_warp_smem_bytes())
+
+    def get_warp_occupancy(
+        self,
+        *,
+        track_extents: bool = False,
+        fast_log: bool = True,
+        accum_phases: bool = False,
+        device_id: int | None = None,
+    ) -> int:
+        """Return max active warp-per-cell blocks per SM via CUDA occupancy API."""
+        if self._closed:
+            raise CudaExecutionError("FusedCudaEngine has been closed")
+        dev = self.device_id if device_id is None else int(device_id)
+        blocks = int(
+            self.dll.cells_cf_get_warp_occupancy(
+                dev,
+                int(bool(track_extents)),
+                int(bool(fast_log)),
+                int(bool(accum_phases)),
+            )
+        )
+        if blocks < 0:
+            raise CudaExecutionError(
+                f"cells_cf_get_warp_occupancy(device={dev}) failed with rc={blocks}: "
+                f"{decode_cuda_error(blocks)}"
+            )
+        return blocks
+
     def get_device_info(self, device_id: int | None = None) -> CudaDeviceInfo:
         dev = self.device_id if device_id is None else int(device_id)
         sm_maj = ct.c_int(0)
@@ -2120,6 +2264,8 @@ class FusedCudaEngine:
         allow_per_cell_bath_override: bool = False,
         keys_arr: np.ndarray | None = None,
         allow_cross_schedule_intervention: bool = False,
+        world_params_batch: Sequence[WorldFieldParams] | None = None,
+        decoupled_native_ring: bool = False,
     ) -> tuple[
         WorldFieldParams,
         np.ndarray,
@@ -2131,6 +2277,7 @@ class FusedCudaEngine:
         float,
         float | None,
         list[np.ndarray] | None,
+        np.ndarray | None,
     ]:
         # 1. levels (validated early so world/bath resolution can check consistency)
         levels_arr: np.ndarray | None = None
@@ -2152,7 +2299,9 @@ class FusedCudaEngine:
             levels=levels_arr,
             has_explicit_default_world=self._has_explicit_default_world,
             allow_per_cell_bath_override=allow_per_cell_bath_override,
+            world_params_batch=world_params_batch,
         )
+        worlds_batch_arr = _pack_world_params_batch(world_params_batch)
 
         # 3. seed_x / seed_delta
         sx = (
@@ -2165,9 +2314,28 @@ class FusedCudaEngine:
             if seed_delta is None
             else np.ascontiguousarray(seed_delta, dtype=np.float64)
         )
-        if sx.shape != (self.ir.n_internal,) or not (np.all(np.isfinite(sx)) and np.all(sx > 0.0)):
+        allow_zero_ring = bool(
+            self.ir.switch_rings is not None
+            and self.ir.switch_rings.allow_zero_ring_species
+            and self.ir.signal_roles.ring_first >= 0
+        )
+        if allow_zero_ring:
+            ring_mask = np.zeros(self.ir.n_internal, dtype=bool)
+            r0 = int(self.ir.signal_roles.ring_first)
+            r1 = min(self.ir.n_internal, r0 + 3 * self.ir.n_shafts)
+            if r0 < r1:
+                ring_mask[r0:r1] = True
+            sx_ok = sx.shape == (self.ir.n_internal,) and bool(
+                np.all(np.isfinite(sx)) and np.all(np.where(ring_mask, sx >= 0.0, sx > 0.0))
+            )
+        else:
+            sx_ok = sx.shape == (self.ir.n_internal,) and bool(
+                np.all(np.isfinite(sx)) and np.all(sx > 0.0)
+            )
+        if not sx_ok:
             raise ValueError(
                 f"seed_x must have shape ({self.ir.n_internal},) with finite positive values"
+                + (" (>= 0.0 allowed on ring slots)" if allow_zero_ring else "")
             )
         if sd.shape != (self.ir.n_pools,) or not np.all(np.isfinite(sd)):
             raise ValueError(f"seed_delta must have shape ({self.ir.n_pools},) with finite values")
@@ -2369,6 +2537,7 @@ class FusedCudaEngine:
             direction_tape=direction_tape,
             imposed_arr=imposed_arr,
             chebyshev_tables=chebyshev_tables,
+            decoupled_native_ring=decoupled_native_ring,
         )
 
         # Enforce ordered per-cell event-schedule identity on IMPOSED_DIRECTION_TAPE replay
@@ -2409,6 +2578,7 @@ class FusedCudaEngine:
             eff_proposal_bound,
             eff_exit_bound,
             dir_tape_list,
+            worlds_batch_arr,
         )
 
     def eval_rhs(
@@ -2859,8 +3029,10 @@ class FusedCudaEngine:
         max_jump_log: int = 0,
         record_direction_tape: bool = False,
         max_thinned_log: int = 0,
-    ) -> tuple[int, bool, int]:
-        """Upfront fail-closed validation of Hook C/D run options before uploads or shards."""
+        decoupled_native_ring: bool = False,
+        adaptive_substep: AdaptiveSubstepConfig | None = None,
+    ) -> tuple[int, bool, int, bool, AdaptiveSubstepConfig | None]:
+        """Upfront fail-closed validation of Hook C/D & Stage 3 options before uploads or shards."""
         if isinstance(max_jump_log, (bool, np.bool_)) or not isinstance(
             max_jump_log, (int, np.integer)
         ):
@@ -2906,7 +3078,33 @@ class FusedCudaEngine:
                 "max_thinned_log > 0 requires FusedGraphIR.switch_rings to be enabled"
             )
 
-        return eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log
+        if not isinstance(decoupled_native_ring, (bool, np.bool_)):
+            raise ValueError(
+                f"decoupled_native_ring must be a bool, got {decoupled_native_ring!r}"
+            )
+        eff_decoupled_native = bool(decoupled_native_ring)
+        if eff_decoupled_native and self.ir.switch_rings is None:
+            raise ValueError(
+                "decoupled_native_ring=True requires FusedGraphIR.switch_rings to be enabled"
+            )
+
+        if adaptive_substep is not None:
+            if not isinstance(adaptive_substep, AdaptiveSubstepConfig):
+                raise ValueError(
+                    "adaptive_substep must be an AdaptiveSubstepConfig or None, "
+                    f"got {type(adaptive_substep).__name__}"
+                )
+            sub_errs = adaptive_substep.verify()
+            if sub_errs:
+                raise ValueError("Invalid adaptive_substep: " + "; ".join(sub_errs))
+
+        return (
+            eff_max_jump_log,
+            eff_record_dir_tape,
+            eff_max_thinned_log,
+            eff_decoupled_native,
+            adaptive_substep,
+        )
 
     def run_trajectories(
         self,
@@ -2915,6 +3113,7 @@ class FusedCudaEngine:
         signs: Sequence[int] | np.ndarray,
         policies: Sequence[int | str | PolicyMode] | np.ndarray,
         world: WorldFieldParams | None = None,
+        world_params_batch: Sequence[WorldFieldParams] | None = None,
         seconds: float = 25.0,
         physics: int = 1,
         bath: int = 1,
@@ -2932,7 +3131,9 @@ class FusedCudaEngine:
         exit_bound_rate_s: float | None = None,
         direction_tape: DirectionTapeInput | None = None,
         record_direction_tape: bool = False,
+        decoupled_native_ring: bool = False,
         allow_cross_schedule_intervention: bool = False,
+        adaptive_substep: AdaptiveSubstepConfig | None = None,
         max_thinned_log: int = 0,
         record_events: bool | None = None,
         kernel_mode: int | str = "auto",
@@ -3013,6 +3214,21 @@ class FusedCudaEngine:
             raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
 
         (
+            eff_max_jump_log,
+            eff_record_dir_tape,
+            eff_max_thinned_log,
+            eff_decoupled_native,
+            eff_adaptive,
+        ) = self._validate_hook_run_options(
+            pol_arr,
+            max_jump_log=max_jump_log,
+            record_direction_tape=record_direction_tape,
+            max_thinned_log=max_thinned_log,
+            decoupled_native_ring=decoupled_native_ring,
+            adaptive_substep=adaptive_substep,
+        )
+
+        (
             wspec,
             bath_arr,
             sx,
@@ -3023,6 +3239,7 @@ class FusedCudaEngine:
             eff_proposal_bound,
             eff_exit_bound,
             dir_tape_list,
+            worlds_batch_arr,
         ) = self._validate_inputs(
             B=B,
             n_issues=n_issues,
@@ -3045,6 +3262,8 @@ class FusedCudaEngine:
             allow_per_cell_bath_override=_allow_per_cell_bath_override,
             keys_arr=keys_arr,
             allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+            world_params_batch=world_params_batch,
+            decoupled_native_ring=eff_decoupled_native,
         )
 
         # Resolve decimated viz layout & switch capacity before chunking (fail closed on bad args)
@@ -3073,14 +3292,6 @@ class FusedCudaEngine:
 
         init_tan_arr = self._validate_initial_tangents(
             initial_tangents, B, keys_arr, precomputed_tapes
-        )
-        eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log = (
-            self._validate_hook_run_options(
-                pol_arr,
-                max_jump_log=max_jump_log,
-                record_direction_tape=record_direction_tape,
-                max_thinned_log=max_thinned_log,
-            )
         )
 
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
@@ -3168,6 +3379,11 @@ class FusedCudaEngine:
             has_refresh_queue=has_refresh_q,
             has_direction_tape=(dir_tape_list is not None or eff_record_dir_tape),
             kernel_mode=km,
+            is_rk3_simpson=bool(
+                self.ir.discrete_jumps is not None
+                and self.ir.discrete_jumps.chemistry_integrator == "rk3_simpson"
+            ),
+            has_world_params_batch=worlds_batch_arr is not None,
         )
         if max_batch_chunk is None:
             eff_chunk = chunk_plan.chunk_size if chunk_plan.n_chunks > 1 else 0
@@ -3188,12 +3404,14 @@ class FusedCudaEngine:
                 )
                 sub_tapes = _slice_precomputed_tapes(precomputed_tapes, idx)
                 sub_dir_tape = _slice_direction_tapes(direction_tape, idx)
+                sub_worlds = _slice_world_params_batch(world_params_batch, idx)
                 parts.append(
                     self.run_trajectories(
                         keys=keys_arr[idx],
                         signs=signs_arr[idx],
                         policies=pol_arr[idx],
                         world=world,
+                        world_params_batch=sub_worlds,
                         seconds=seconds,
                         physics=physics,
                         bath=bath,
@@ -3211,7 +3429,9 @@ class FusedCudaEngine:
                         exit_bound_rate_s=exit_bound_rate_s,
                         direction_tape=sub_dir_tape,
                         record_direction_tape=eff_record_dir_tape,
+                        decoupled_native_ring=eff_decoupled_native,
                         allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                        adaptive_substep=eff_adaptive,
                         max_thinned_log=eff_max_thinned_log,
                         record_events=eff_record_events,
                         kernel_mode=km,
@@ -3426,6 +3646,11 @@ class FusedCudaEngine:
         final_jump_stats = (
             np.empty((B, 4), dtype=np.float64) if self.ir.discrete_jumps is not None else None
         )
+        final_jump_copies = (
+            np.empty((B, self.ir.discrete_jumps.n_jump_species), dtype=np.int32)
+            if self.ir.discrete_jumps is not None
+            else None
+        )
         jump_log_buf: np.ndarray | None = None
         jump_log_counts: np.ndarray | None = None
         jump_log_overflow: np.ndarray | None = None
@@ -3461,6 +3686,15 @@ class FusedCudaEngine:
 
         fast_log = 0 if exact_log else 1
         exit_bound_c = 0.0 if eff_exit_bound is None else float(eff_exit_bound)
+        eff_launch_double = (
+            1 if (eff_adaptive is not None and eff_adaptive.launch_double_first_exchange) else 0
+        )
+        eff_post_window = (
+            float(eff_adaptive.post_switch_window_s) if eff_adaptive is not None else 0.0
+        )
+        eff_post_factor = (
+            int(eff_adaptive.post_switch_substep_factor) if eff_adaptive is not None else 1
+        )
         rc = self.dll.cells_cf_run_trajectories_batch(
             dev,
             B,
@@ -3554,6 +3788,12 @@ class FusedCudaEngine:
             _ptr(thinned_log_overflow, ct.c_int),
             _ptr(final_switch_stats),
             _ptr(final_ring_states, ct.c_int),
+            int(eff_decoupled_native),
+            int(eff_launch_double),
+            float(eff_post_window),
+            int(eff_post_factor),
+            _ptr(worlds_batch_arr),
+            _ptr(final_jump_copies, ct.c_int32),
         )
         wall_ms = (time.perf_counter() - t_outer0) * 1000.0
         if rc == -5:
@@ -3675,6 +3915,11 @@ class FusedCudaEngine:
             "thinned_log_overflow": thinned_overflow,
             "kernel_mode": "thread" if km == 0 else "warp",
             "auto_warp_max_batch": int(eff_auto_warp),
+            "decoupled_native_ring": bool(eff_decoupled_native),
+            "adaptive_substep": (
+                None if eff_adaptive is None else eff_adaptive.to_dict()
+            ),
+            "heterogeneous_worlds": worlds_batch_arr is not None,
             "device_id": dev,
             "n_parts": 1,
         }
@@ -3712,6 +3957,7 @@ class FusedCudaEngine:
             final_rotor_phases=final_rotor_phases,
             final_pivot_aux=final_pivot_aux,
             final_jump_stats=final_jump_stats,
+            final_jump_copies=final_jump_copies,
             jump_logs=jump_logs,
             direction_tape=recorded_dir_bundle,
             final_switch_stats=final_switch_stats,
@@ -4065,6 +4311,7 @@ class MultiGpuFusedEngine:
         signs: Sequence[int] | np.ndarray,
         policies: Sequence[int | str | PolicyMode] | np.ndarray,
         world: WorldFieldParams | None = None,
+        world_params_batch: Sequence[WorldFieldParams] | None = None,
         bath_uM: np.ndarray | float | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
@@ -4075,7 +4322,9 @@ class MultiGpuFusedEngine:
         exit_bound_rate_s: float | None = None,
         direction_tape: DirectionTapeInput | None = None,
         record_direction_tape: bool = False,
+        decoupled_native_ring: bool = False,
         allow_cross_schedule_intervention: bool = False,
+        adaptive_substep: AdaptiveSubstepConfig | None = None,
         max_thinned_log: int = 0,
         max_jump_log: int = 0,
         record_command_schedules: bool | None = None,
@@ -4085,9 +4334,9 @@ class MultiGpuFusedEngine:
         """Shard a batch deterministically across ``self.devices`` via ``cudaSetDevice``.
 
         Preserves key/table locality across shards, slices & remaps ``chebyshev_tables``
-        locally per shard, slices ``precomputed_tapes`` and ``direction_tape`` cleanly,
-        reassembles outputs in exact original row order, and reports true outer whole-call
-        ``wall_ms``.
+        locally per shard, slices ``precomputed_tapes``, ``direction_tape``, and
+        ``world_params_batch`` cleanly, reassembles outputs in exact original row order,
+        and reports true outer whole-call ``wall_ms``.
         """
         t_outer0 = time.perf_counter()
         keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
@@ -4107,6 +4356,7 @@ class MultiGpuFusedEngine:
                 signs=signs,
                 policies=policies,
                 world=world,
+                world_params_batch=world_params_batch,
                 bath_uM=bath_uM,
                 imposed=imposed,
                 levels=levels,
@@ -4117,7 +4367,9 @@ class MultiGpuFusedEngine:
                 exit_bound_rate_s=exit_bound_rate_s,
                 direction_tape=direction_tape,
                 record_direction_tape=record_direction_tape,
+                decoupled_native_ring=decoupled_native_ring,
                 allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                adaptive_substep=adaptive_substep,
                 max_thinned_log=max_thinned_log,
                 max_jump_log=max_jump_log,
                 record_command_schedules=record_command_schedules,
@@ -4140,13 +4392,19 @@ class MultiGpuFusedEngine:
         init_tan_arr = self.primary._validate_initial_tangents(
             initial_tangents, B, keys_arr, precomputed_tapes
         )
-        eff_max_jump_log, eff_record_dir_tape, eff_max_thinned_log = (
-            self.primary._validate_hook_run_options(
-                pol_arr,
-                max_jump_log=max_jump_log,
-                record_direction_tape=record_direction_tape,
-                max_thinned_log=max_thinned_log,
-            )
+        (
+            eff_max_jump_log,
+            eff_record_dir_tape,
+            eff_max_thinned_log,
+            eff_decoupled_native,
+            eff_adaptive,
+        ) = self.primary._validate_hook_run_options(
+            pol_arr,
+            max_jump_log=max_jump_log,
+            record_direction_tape=record_direction_tape,
+            max_thinned_log=max_thinned_log,
+            decoupled_native_ring=decoupled_native_ring,
+            adaptive_substep=adaptive_substep,
         )
 
         # Validate global shapes, clocks, world/bath, & proposal/exit bounds once up front
@@ -4156,7 +4414,7 @@ class MultiGpuFusedEngine:
             kwargs.get("bath", 1),
             kwargs.get("chemistry", 2),
         )
-        _, bath_arr, _, _, imposed_arr, levels_arr, _, _, _, _ = self.primary._validate_inputs(
+        _, bath_arr, _, _, imposed_arr, levels_arr, _, _, _, _, _ = self.primary._validate_inputs(
             B=B,
             n_issues=n_issues,
             n_frames=n_frames,
@@ -4178,6 +4436,8 @@ class MultiGpuFusedEngine:
             allow_per_cell_bath_override=bool(kwargs.get("_allow_per_cell_bath_override", False)),
             keys_arr=keys_arr,
             allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+            world_params_batch=world_params_batch,
+            decoupled_native_ring=eff_decoupled_native,
         )
 
         # Pre-warm per-device read-only tables on every target shard GPU before concurrent capture
@@ -4191,11 +4451,13 @@ class MultiGpuFusedEngine:
             )
             sub_tapes = _slice_precomputed_tapes(precomputed_tapes, idx)
             sub_dir_tape = _slice_direction_tapes(direction_tape, idx)
+            sub_worlds = _slice_world_params_batch(world_params_batch, idx)
             return self.primary.run_trajectories(
                 keys=keys_arr[idx],
                 signs=signs_arr[idx],
                 policies=pol_arr[idx],
                 world=world,
+                world_params_batch=sub_worlds,
                 bath_uM=bath_arr[idx] if bath_uM is not None else None,
                 imposed=imposed_arr[idx] if imposed_arr is not None else None,
                 levels=levels_arr[idx] if levels_arr is not None else None,
@@ -4206,7 +4468,9 @@ class MultiGpuFusedEngine:
                 exit_bound_rate_s=exit_bound_rate_s,
                 direction_tape=sub_dir_tape,
                 record_direction_tape=eff_record_dir_tape,
+                decoupled_native_ring=eff_decoupled_native,
                 allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                adaptive_substep=eff_adaptive,
                 max_thinned_log=eff_max_thinned_log,
                 max_jump_log=eff_max_jump_log,
                 record_command_schedules=record_command_schedules,

@@ -145,7 +145,7 @@ __device__ __noinline__ bool eval_derivative_warp(
     int local_ok = 1;
     for (int i = lane; i < NV; i += 32) {
         const double v = (i < MOL) ? x_in[i] : p_in[i - MOL];
-        if (!(v > 0.0 && isfinite(v))) local_ok = 0;
+        if (i < MOL ? !is_valid_species_conc(i, v) : !(v > 0.0 && isfinite(v))) local_ok = 0;
         sm.y[i] = v;
         sm.d[i] = 0.0;
     }
@@ -623,9 +623,13 @@ __device__ __noinline__ bool eval_derivative_warp(
             for (int k = lane; k < NV; k += 32) {
                 const double dk = sm.d[k];
                 if (dk != 0.0) {
-                    const double e = -dk * (c_signal_mu[k] + log(sm.y[k])) * scale;
-                    h_loc += e;
-                    if (k >= MOL && c_port_external[k - MOL]) w_loc += e;
+                    if (!(sm.y[k] > 0.0)) {
+                        h_loc = __builtin_nan("");
+                    } else {
+                        const double e = -dk * (c_signal_mu[k] + log(sm.y[k])) * scale;
+                        h_loc += e;
+                        if (k >= MOL && c_port_external[k - MOL]) w_loc += e;
+                    }
                 }
             }
         } else {

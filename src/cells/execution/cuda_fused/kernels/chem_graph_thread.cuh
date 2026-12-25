@@ -318,10 +318,10 @@ __device__ __noinline__ bool eval_derivative_thread(
     if constexpr (CONT_SITE_PAIRS_ACTIVE && TOTAL_SITES > 0) {
         for (int i = 0; i < SITE_FIRST; ++i) {
             const double v = x[i];
-            if (!(v > 0.0 && isfinite(v))) return false;
+            if (!is_valid_species_conc(i, v)) return false;
             if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
                 const double yr = continuous_conc(x, copies, i);
-                if (!(yr > 0.0 && isfinite(yr))) {
+                if (!is_valid_species_conc(i, yr)) {
                     if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
                     return false;
                 }
@@ -330,10 +330,10 @@ __device__ __noinline__ bool eval_derivative_thread(
         }
         for (int i = SITE_FIRST; i < SITE_FIRST + TOTAL_SITES; ++i) {
             const double v = x[i];
-            if (!(v > 0.0 && isfinite(v))) return false;
+            if (!is_valid_species_conc(i, v)) return false;
             if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
                 const double yr = continuous_conc(x, copies, i);
-                if (!(yr > 0.0 && isfinite(yr))) {
+                if (!is_valid_species_conc(i, yr)) {
                     if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
                     return false;
                 }
@@ -341,10 +341,10 @@ __device__ __noinline__ bool eval_derivative_thread(
         }
         for (int i = SITE_FIRST + TOTAL_SITES; i < MOL; ++i) {
             const double v = x[i];
-            if (!(v > 0.0 && isfinite(v))) return false;
+            if (!is_valid_species_conc(i, v)) return false;
             if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
                 const double yr = continuous_conc(x, copies, i);
-                if (!(yr > 0.0 && isfinite(yr))) {
+                if (!is_valid_species_conc(i, yr)) {
                     if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
                     return false;
                 }
@@ -354,10 +354,10 @@ __device__ __noinline__ bool eval_derivative_thread(
     } else {
         for (int i = 0; i < MOL; ++i) {
             const double v = x[i];
-            if (!(v > 0.0 && isfinite(v))) return false;
+            if (!is_valid_species_conc(i, v)) return false;
             if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
                 const double yr = continuous_conc(x, copies, i);
-                if (!(yr > 0.0 && isfinite(yr))) {
+                if (!is_valid_species_conc(i, yr)) {
                     if (err_code_out) *err_code_out = ERR_JUMP_STEP_FAILED;
                     return false;
                 }
@@ -538,6 +538,7 @@ __device__ __noinline__ bool eval_derivative_thread(
                 const double dk = d[k];
                 if (dk != 0.0) {
                     const double yk = continuous_conc(x, copies, k);
+                    if (!(yk > 0.0)) return false;
                     heat_out += (-dk * (c_signal_mu[k] + log(yk)) * scale);
                 }
             }

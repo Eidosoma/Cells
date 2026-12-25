@@ -59,6 +59,49 @@ constexpr int ERR_THINNED_TIME_NONMONOTONIC = 27;
 constexpr int ERR_SUPPORT_BOUND_VIOLATION   = 28;
 constexpr int ERR_DIRECTION_TAPE_INVALID    = 29;
 
+} // namespace cells_cuda_fused
+
+// Backward-compatible fallback defaults for Stage 3 Hook D compile-time constants
+// when compiling standalone tests against headers lacking these constexprs.
+namespace cells_cuda_fused_ring_defaults {
+enum : int {
+    RING_OCCUPANCY_MODE = 0,
+    REFRESH_TRANSITION_MODE = 0,
+    REFRESH_COUPLE_DIR_LOG = 1,
+    ALLOW_ZERO_RING_SPECIES = 0,
+    DISABLE_CONT_RING_EXCHANGE = 0
+};
+[[maybe_unused]] inline constexpr int8_t c_refresh_step_delta[1] = {0};
+} // namespace cells_cuda_fused_ring_defaults
+
+namespace cells_cuda_fused {
+
+namespace ring_cfg {
+using namespace ::cells_cuda_fused_ring_defaults;
+constexpr int OCC_MODE = RING_OCCUPANCY_MODE;
+constexpr int REFRESH_MODE = REFRESH_TRANSITION_MODE;
+constexpr int COUPLE_DIR_LOG = REFRESH_COUPLE_DIR_LOG;
+constexpr int ALLOW_ZERO_RING = ALLOW_ZERO_RING_SPECIES;
+constexpr int DISABLE_CONT_EXCHANGE = DISABLE_CONT_RING_EXCHANGE;
+__device__ __forceinline__ const int8_t* refresh_step_deltas() {
+    return c_refresh_step_delta;
+}
+} // namespace ring_cfg
+
+__device__ __forceinline__ bool is_ring_slot(int i) {
+    return (RING_FIRST >= 0) && (i >= RING_FIRST) && (i < RING_FIRST + 3 * N_SHAFTS);
+}
+
+__device__ __forceinline__ bool is_valid_species_conc(int i, double v) {
+    if (!isfinite(v)) return false;
+    if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+        if (is_ring_slot(i)) return v >= 0.0;
+    } else {
+        (void)i;
+    }
+    return v > 0.0;
+}
+
 // FMA-immune Kahan compensated addition (safe under both --fmad=false and --fmad=true).
 __device__ __forceinline__ void plus(double &total, double &err, double value) {
     kahan_plus(total, err, value);

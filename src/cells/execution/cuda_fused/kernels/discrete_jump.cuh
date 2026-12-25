@@ -1466,11 +1466,11 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                 for (int i = 0; i < MOL; ++i) {
                     const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? d_a_buf[i] : d_buf[i];
                     const double xm = x[i] + 0.5 * h * d0_i;
-                    if (!(isfinite(xm) && xm > 0.0)) return JUMP_ERR_STEP_FAILED;
+                    if (!is_valid_species_conc(i, xm)) return JUMP_ERR_STEP_FAILED;
                     pred[i] = xm;
                     if constexpr (jump_cfg::REMAINDER_MODE == 1) {
                         const double rm = continuous_conc(pred, copies, i);
-                        if (!(isfinite(rm) && rm > 0.0)) return JUMP_ERR_STEP_FAILED;
+                        if (!is_valid_species_conc(i, rm)) return JUMP_ERR_STEP_FAILED;
                     }
                 }
 
@@ -1525,14 +1525,18 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
             for (int i = 0; i < MOL; ++i) {
                 const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? d_a_buf[i] : d_buf[i];
                 const double xm = x[i] + 0.5 * h * d0_i;
-                if (!(isfinite(xm) && xm > 0.0)) return JUMP_ERR_STEP_FAILED;
+                if (!is_valid_species_conc(i, xm)) return JUMP_ERR_STEP_FAILED;
                 pred[i] = xm;
                 if constexpr (jump_cfg::REMAINDER_MODE == 1) {
                     const double rm = continuous_conc(pred, copies, i);
-                    if (!(isfinite(rm) && rm > 0.0)) return JUMP_ERR_STEP_FAILED;
-                    min_pred_bio = fmin(min_pred_bio, rm);
+                    if (!is_valid_species_conc(i, rm)) return JUMP_ERR_STEP_FAILED;
+                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                        min_pred_bio = fmin(min_pred_bio, rm);
+                    }
                 } else {
-                    min_pred_bio = fmin(min_pred_bio, xm);
+                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                        min_pred_bio = fmin(min_pred_bio, xm);
+                    }
                 }
             }
             {
@@ -1581,11 +1585,11 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                     // Stage C at Kutta endpoint `x_c = x + h * (2 * d_b - d_a)` (reuses `pred` in-place)
                     for (int i = 0; i < MOL; ++i) {
                         const double xc_val = x[i] + h * (2.0 * d_b_buf[i] - d_a_buf[i]);
-                        if (!(isfinite(xc_val) && xc_val > 0.0)) return JUMP_ERR_STEP_FAILED;
+                        if (!is_valid_species_conc(i, xc_val)) return JUMP_ERR_STEP_FAILED;
                         pred[i] = xc_val;
                         if constexpr (jump_cfg::REMAINDER_MODE == 1) {
                             const double rc_val = continuous_conc(pred, copies, i);
-                            if (!(isfinite(rc_val) && rc_val > 0.0)) return JUMP_ERR_STEP_FAILED;
+                            if (!is_valid_species_conc(i, rc_val)) return JUMP_ERR_STEP_FAILED;
                         }
                     }
                     double heat_c = 0.0;
@@ -1644,11 +1648,13 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                             x[i] = xi;
                             xc[i] = xci;
                             const double r_new = continuous_conc(x, copies, i);
-                            if (!(xi > 0.0 && isfinite(xi) && r_new > 0.0 && isfinite(r_new))) {
+                            if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
                                 return JUMP_ERR_STEP_FAILED;
                             }
-                            step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
-                            if (d_bar != 0.0) {
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
+                            }
+                            if (d_bar != 0.0 && r_new > 0.0) {
                                 const double u_new = (r_new - r_old) * inv_xi;
                                 if (fabs(u_new) < 1.0e-3) {
                                     log_x[i] = lxi + fast_log1p_small(u_new);
@@ -1669,10 +1675,12 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                             x[i] = xi;
                             xc[i] = xci;
                             const double r_new = continuous_conc(x, copies, i);
-                            if (!(xi > 0.0 && isfinite(xi) && r_new > 0.0 && isfinite(r_new))) {
+                            if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
                                 return JUMP_ERR_STEP_FAILED;
                             }
-                            step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                step_min_bio = fmin(step_min_bio, fmin(r_new, r_c));
+                            }
                         }
                     }
                     if constexpr (FAST_LOG) {
@@ -1756,11 +1764,13 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                             x[i] = xi;
                             xc[i] = xci;
                             const double r_new = continuous_conc(x, copies, i);
-                            if (!(xi > 0.0 && isfinite(xi) && r_new > 0.0 && isfinite(r_new))) {
+                            if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
                                 return JUMP_ERR_STEP_FAILED;
                             }
-                            step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
-                            if (di != 0.0) {
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
+                            }
+                            if (di != 0.0 && r_new > 0.0) {
                                 const double u_new = (r_new - r_old) * inv_xi;
                                 if (fabs(u_new) < 1.0e-3) {
                                     log_x[i] = lxi + fast_log1p_small(u_new);
@@ -1782,10 +1792,12 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                             x[i] = xi;
                             xc[i] = xci;
                             const double r_new = continuous_conc(x, copies, i);
-                            if (!(xi > 0.0 && isfinite(xi) && r_new > 0.0 && isfinite(r_new))) {
+                            if (!is_valid_species_conc(i, xi) || !is_valid_species_conc(i, r_new)) {
                                 return JUMP_ERR_STEP_FAILED;
                             }
-                            step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                step_min_bio = fmin(step_min_bio, fmin(r_new, r_mid));
+                            }
                         }
                     }
                     if constexpr (FAST_LOG) {
@@ -1983,10 +1995,10 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                     const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? rk3->d_a[i] : d_buf[i];
                     const double xm = x[i] + 0.5 * h * d0_i;
                     pred[i] = xm;
-                    if (!(isfinite(xm) && xm > 0.0)) mid_ok = 0;
+                    if (!is_valid_species_conc(i, xm)) mid_ok = 0;
                     if constexpr (jump_cfg::REMAINDER_MODE == 1) {
                         const double rm = continuous_conc(pred, js.copies, i);
-                        if (!(isfinite(rm) && rm > 0.0)) mid_ok = 0;
+                        if (!is_valid_species_conc(i, rm)) mid_ok = 0;
                     }
                 }
                 __syncwarp();
@@ -2057,13 +2069,17 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                 const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? rk3->d_a[i] : d_buf[i];
                 const double xm = x[i] + 0.5 * h * d0_i;
                 pred[i] = xm;
-                if (!(isfinite(xm) && xm > 0.0)) mid_ok = 0;
+                if (!is_valid_species_conc(i, xm)) mid_ok = 0;
                 if constexpr (jump_cfg::REMAINDER_MODE == 1) {
                     const double rm = continuous_conc(pred, js.copies, i);
-                    if (!(isfinite(rm) && rm > 0.0)) mid_ok = 0;
-                    local_min_pred_bio = fmin(local_min_pred_bio, rm);
+                    if (!is_valid_species_conc(i, rm)) mid_ok = 0;
+                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                        local_min_pred_bio = fmin(local_min_pred_bio, rm);
+                    }
                 } else {
-                    local_min_pred_bio = fmin(local_min_pred_bio, xm);
+                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                        local_min_pred_bio = fmin(local_min_pred_bio, xm);
+                    }
                 }
             }
             __syncwarp();
@@ -2128,10 +2144,10 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                     for (int i = lane; i < MOL; i += 32) {
                         const double xc_val = x[i] + h * (2.0 * rk3->d_b[i] - rk3->d_a[i]);
                         pred[i] = xc_val;
-                        if (!(isfinite(xc_val) && xc_val > 0.0)) c_ok = 0;
+                        if (!is_valid_species_conc(i, xc_val)) c_ok = 0;
                         if constexpr (jump_cfg::REMAINDER_MODE == 1) {
                             const double rc_val = continuous_conc(pred, js.copies, i);
-                            if (!(isfinite(rc_val) && rc_val > 0.0)) c_ok = 0;
+                            if (!is_valid_species_conc(i, rc_val)) c_ok = 0;
                         }
                     }
                     __syncwarp();
@@ -2195,11 +2211,13 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                             plus(x[i], xc[i], dx_i);
                             const double xi_new = x[i];
                             const double r_new = continuous_conc(x, js.copies, i);
-                            if (!(xi_new > 0.0 && isfinite(xi_new) && r_new > 0.0 && isfinite(r_new))) {
+                            if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
                                 x_ok = 0;
                             }
-                            local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
-                            if (d_bar != 0.0 && x_ok) {
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
+                            }
+                            if (d_bar != 0.0 && x_ok && r_new > 0.0) {
                                 const double u_new = (r_new - r_old) * inv_xi;
                                 if (fabs(u_new) < 1.0e-3) {
                                     log_x[i] = lxi + fast_log1p_small(u_new);
@@ -2222,10 +2240,12 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                             plus(x[i], xc[i], dx_i);
                             const double xi_new = x[i];
                             const double r_new = continuous_conc(x, js.copies, i);
-                            if (!(xi_new > 0.0 && isfinite(xi_new) && r_new > 0.0 && isfinite(r_new))) {
+                            if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
                                 x_ok = 0;
                             }
-                            local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                local_min_bio = fmin(local_min_bio, fmin(r_new, r_c));
+                            }
                         }
                     }
                     if (!__all_sync(0xFFFFFFFFu, x_ok)) return JUMP_ERR_STEP_FAILED;
@@ -2316,11 +2336,13 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                             plus(x[i], xc[i], h * di);
                             const double xi_new = x[i];
                             const double r_new = continuous_conc(x, js.copies, i);
-                            if (!(xi_new > 0.0 && isfinite(xi_new) && r_new > 0.0 && isfinite(r_new))) {
+                            if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
                                 x_ok = 0;
                             }
-                            local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
-                            if (di != 0.0 && x_ok) {
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
+                            }
+                            if (di != 0.0 && x_ok && r_new > 0.0) {
                                 const double u_new = (r_new - r_old) * inv_xi;
                                 if (fabs(u_new) < 1.0e-3) {
                                     log_x[i] = lxi + fast_log1p_small(u_new);
@@ -2344,10 +2366,12 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                             plus(x[i], xc[i], h * di);
                             const double xi_new = x[i];
                             const double r_new = continuous_conc(x, js.copies, i);
-                            if (!(xi_new > 0.0 && isfinite(xi_new) && r_new > 0.0 && isfinite(r_new))) {
+                            if (!is_valid_species_conc(i, xi_new) || !is_valid_species_conc(i, r_new)) {
                                 x_ok = 0;
                             }
-                            local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                local_min_bio = fmin(local_min_bio, fmin(r_new, r_mid));
+                            }
                         }
                     }
                     if (!__all_sync(0xFFFFFFFFu, x_ok)) return JUMP_ERR_STEP_FAILED;
