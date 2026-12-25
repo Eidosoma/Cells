@@ -279,4 +279,5 @@ MODELS = MappingProxyType(
 MACHINE_HOMES = (
     "cells.machines.atp_synthase",
     "cells.machines.bacterial_flagellar_motor",
+    "cells.machines.quinol_oxidase",
 )
