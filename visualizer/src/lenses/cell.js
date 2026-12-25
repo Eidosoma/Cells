@@ -172,6 +172,8 @@ export class CellLens {
     // The quality level may change while the lens is shown (core/quality.js): what it adds to this view is the cell's dress (cell_levels.js).
     this.finery = new CellFinery(this);
     this.stopLevel = stage.onLevel?.(() => this.active && this.redress());
+    this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
+    this.maker = (level) => this.finery.making(level);
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
     this.fill.position.set(-70, 25, -40);
     this.root.add(this.fill);
@@ -492,6 +494,7 @@ export class CellLens {
     this.machine?.clear();
     this.flux.clear();
     this.finery.clear();
+    this.stage.remake?.();
     for (const zone of this.zones) {
       this.root.remove(zone.root);
       disposeTree(zone.root);
@@ -803,7 +806,7 @@ export class CellLens {
       proteins: proteinKey(this), // the key to its own proteins' colours, while the picture wears them (ui/protein_key.js)
       flux: this.flux.legend(), // the Flux switch and what it shows, for the legend
       view: {
-        colour: this.colourBy,
+        colour: this.colourAsked ?? this.colourBy,
         size: this.sizeMode,
         sizes: this.modes,
         look: this.lookChrome(),
@@ -1056,7 +1059,7 @@ export class CellLens {
   dress() {
     this.reach = this.reachNow();
     const { exposure, shade } = this.finery.row ?? LOOK; // the level's own, while its look is worn
-    this.stage.dress({ rich: true, filmic: this.colourBy === "biology", exposure, contact: this.near, reach: this.reach, shade }, CELL_LEVELS);
+    this.stage.dress({ rich: true, filmic: this.colourBy === "biology", exposure, contact: this.near, reach: this.reach, shade }, CELL_LEVELS, this.maker);
   }
 
   /** The cell's dress above Standard put on or taken off as the level and the colours now have it, and the light that goes with it. */
@@ -1066,6 +1069,7 @@ export class CellLens {
     // Its outlines' ink goes with the level. Where the camera stands is not asked here: as the view opens it has yet to be put at its stop.
     for (const zone of this.zones) if (zone.fade >= 0) showZone(zone, zone.fade, this.dustFade, this.finery.inkOf(zone));
     this.light();
+    this.stage.remake?.(); // what is made beforehand for a change that waits: of the cell as it now is
     this.onChrome?.();
   }
 
@@ -1163,7 +1167,9 @@ export class CellLens {
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
     this.trial?.hide();
+    this.stage.changeWhenMade?.(null);
     this.finery.strip();
+    this.settleColours();
     this.stage.dress({ rich: false }); // the other views keep the look they had
     this.stage.scene.remove(this.root);
     this.stage.scene.environment = null;
@@ -1300,6 +1306,7 @@ export class CellLens {
   setColourBy(mode) {
     const by = mode === "status" ? "status" : "biology";
     const change = () => {
+      this.colourAsked = null;
       this.colourBy = by;
       if (this.active && this.finery.row) this.redress(); // off before a planned part takes its sketch's surface
       if (this.active) this.dress(); // filmic light is for natural colours only
@@ -1307,9 +1314,21 @@ export class CellLens {
       if (this.active) this.redress();
       this.onChrome?.();
     };
-    // Above Standard the cell's dress goes and comes with the colours it is made for: from one picture to the other, as a level changes.
-    if (this.active && by !== this.colourBy && CELL_LEVELS[this.stage.level]) this.stage.fadeOver(change);
-    else change();
+    // Above Standard the cell's dress goes and comes with the colours it is made for: from one picture to the other, as a level changes,
+    // once what the other needs is made. The page's switch says at once what was asked for.
+    if (this.active && CELL_LEVELS[this.stage.level] && (by !== this.colourBy || this.colourAsked)) {
+      this.colourAsked = by === this.colourBy ? null : by; // asked back before it was made: the picture that stands is the one
+      this.stage.changeWhenMade(this.colourAsked && change);
+      this.onChrome?.();
+    } else change();
+  }
+
+  /** The colours asked for last, taken without a picture between: the view is left before what they need was made. */
+  settleColours() {
+    if (!this.colourAsked) return;
+    [this.colourBy, this.colourAsked] = [this.colourAsked, null];
+    this.stage.changeWhenMade(null);
+    this.applyPalette(this.stage.palette);
   }
 
   setSizeMode(mode) {
@@ -1451,8 +1470,10 @@ export class CellLens {
     const changed = this.fades() || staging || playing;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
     const flowing = this.flux.frame() || turning; // beads keep their own time
-    if (this.finery?.due) this.stage.fadeOver(() => this.redress()); // a flux, a run or a machine's closer view began or ended
-    if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the line above, which begins its fade from the picture as it was)
+    // A flux, a run or a machine's closer view began or ended. What says something comes at once; the look comes back once it is made.
+    if (this.finery?.due && !this.finery.wanted) this.stage.fadeOver(() => this.redress());
+    else if (this.finery?.due && !this.stage.asked) this.stage.changeWhenMade(() => this.redress());
+    if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the lines above, which begin a fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near) return changed || flowing;
     if (this.stage.reducedMotion) {

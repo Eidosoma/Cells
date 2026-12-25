@@ -8,9 +8,11 @@
 // place can see, is read from one picture that holds a view of the casters for each lamp, by the card's own comparison.
 // The rest of the scene knows nothing of it: it is lit by the same light as before, casts nothing and takes nothing.
 //
-// The pictures are drawn when something that casts has changed (`renew`), never for a turn of the camera.
+// The pictures are drawn when something that casts has changed (`due`), never for a turn of the camera; and beforehand, in pieces, for a
+// look that is about to be put on (`making`).
 
 import * as THREE from "../three.js";
+import { shadersOf } from "./making.js";
 import { discOf, fitShadow } from "./shadow.js";
 
 /** The faces of a caster drawn into the lamps' pictures: those turned from the light, as three.js has it, so that a lit face never shades itself. */
@@ -57,13 +59,18 @@ export class KeyShade {
     this.toLight = new THREE.Matrix4(); // from the scene to the lamps' picture: across, up and into it, each 0 to 1
     this.casters = new THREE.Scene();
     this.faces = new Map(); // a caster's faces and its cut -> the surface it is drawn with
-    this.due = false;
-    this.again = () => (this.due = true); // a lost graphics context came back without them
+    this.asked = this.drawn = 0; // how often what casts has changed, and up to which change the pictures are drawn
+    this.again = () => (this.asked += 1); // a lost graphics context came back without them
     renderer.domElement?.addEventListener?.("webglcontextrestored", this.again);
     this.uniforms = {
       uKeyMap: { value: null }, uKeyAt: { value: new THREE.Matrix4() }, uKeyLamps: { value: this.places.map((_, k) => new THREE.Vector4(k % this.across, Math.floor(k / this.across), 0, 0)) },
       uKeyEdge: { value: new THREE.Vector4(0, 0, strength, 0) }, uKeyTile: { value: new THREE.Vector2(1 / this.across, 1 / this.down) },
     };
+  }
+
+  /** Whether something that casts has changed since the pictures were drawn. */
+  get due() {
+    return this.asked !== this.drawn;
   }
 
   /** What a material's shader is made with, beside KEY_SHADE_HEAD. */
@@ -89,7 +96,7 @@ export class KeyShade {
     eye.matrixWorld.copy(camera.matrixWorld);
     eye.matrixWorldInverse.copy(camera.matrixWorldInverse);
     this.toLight.set(0.5 / half, 0, 0, 0.5, 0, 0.5 / half, 0, 0.5, 0, 0, -1 / far, 0, 0, 0, 0, 1).multiply(eye.matrixWorldInverse);
-    this.due = true;
+    this.asked += 1;
   }
 
   /** What casts: meshes as they stand, each with the geometry it is drawn with. */
@@ -105,7 +112,7 @@ export class KeyShade {
       own.matrixWorldNeedsUpdate = true;
       this.casters.add(own);
     }
-    this.due = true;
+    this.asked += 1;
   }
 
   /** Before each picture: the lamps' own drawn again where something that casts has changed, and where a place seen by `camera` lies in them. */
@@ -115,8 +122,19 @@ export class KeyShade {
   }
 
   draw() {
-    const { renderer, eye, uniforms, map } = this;
-    this.due = false;
+    for (const lamp of this.drawing()) void lamp;
+  }
+
+  /** The lamps' pictures, as pieces (core/making.js): their shaders first, then one lamp after another. Nothing where they stand as they should. */
+  *making() {
+    if (!this.due) return;
+    yield* shadersOf(this.renderer, [...this.casters.children], { scene: this.casters, camera: this.eye, target: this.room() });
+    yield* this.drawing();
+  }
+
+  /** The picture that holds the lamps' own, side by side. */
+  room() {
+    const { uniforms, map } = this;
     if (!this.target) {
       const depthTexture = new THREE.DepthTexture(map * this.across, map * this.down, THREE.UnsignedIntType);
       Object.assign(depthTexture, { compareFunction: THREE.LessEqualCompare, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -124,19 +142,28 @@ export class KeyShade {
       this.target.scissorTest = true;
       uniforms.uKeyMap.value = depthTexture;
     }
-    const kept = renderer.getRenderTarget(), { half, far, stand } = eye, clears = renderer.autoClear;
-    renderer.autoClear = true;
-    this.places.forEach(([x, y], k) => {
+    return this.target;
+  }
+
+  /** One lamp's picture after another. They count as drawn once the last is, and only as far as nothing that casts has changed since the first. */
+  *drawing() {
+    const { renderer, eye, map, asked } = this, { half, far, stand } = eye;
+    this.room();
+    for (const [k, [x, y]] of this.places.entries()) {
+      const kept = renderer.getRenderTarget(), clears = renderer.autoClear;
       const [left, up] = [x, y].map((place) => (this.apart * place) / half), at = [(k % this.across) * map, Math.floor(k / this.across) * map, map, map];
       eye.projectionMatrix.set(1 / half, 0, -left, -left * stand, 0, 1 / half, -up, -up * stand, 0, 0, -2 / far, -1, 0, 0, 0, 1);
       eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
       this.target.viewport.set(...at);
       this.target.scissor.set(...at);
+      renderer.autoClear = true;
       renderer.setRenderTarget(this.target);
       renderer.render(this.casters, eye);
-    });
-    renderer.autoClear = clears;
-    renderer.setRenderTarget(kept);
+      renderer.autoClear = clears;
+      renderer.setRenderTarget(kept);
+      yield;
+    }
+    this.drawn = asked;
   }
 
   dispose() {

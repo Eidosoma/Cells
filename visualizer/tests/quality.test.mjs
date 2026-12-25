@@ -16,6 +16,7 @@ import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
+import { LATER } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
@@ -504,7 +505,7 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
   const camera = new THREE.PerspectiveCamera();
   const stage = Object.assign(Object.create(Stage.prototype), {
     look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set([(level) => calls.push(level)]), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null,
-    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; } }, numbers: lookNumbers(), afterRender: new Set(),
+    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; }, *making() {} }, numbers: lookNumbers(), afterRender: new Set(),
     renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; } }, invalidate() {}, facts: () => CARD,
   });
   stage.look.onChange(() => stage.applyLook());
@@ -542,6 +543,40 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [false, 12], "Standard's contact shade is what it always was");
     stage.dress({ rich: true }, table);
     assert.deepEqual([stage.level, calls.length], ["high", 1]);
+    // What a view makes beforehand is made in pieces, a few in each frame, while the picture that stands is drawn; and the change waits for all of it.
+    const pieces = [], renderer = Object.assign(stage.renderer, { getContext: () => ({ isContextLost: () => false }) }), maker = function* (level) { for (let at = 0; at < 30; at++) yield (pieces.push(level), LATER); };
+    quality.reach("standard");
+    while (stage.watchLevel(16)) assert.ok(renderer);
+    stage.dress({ rich: true }, table, maker);
+    quality.reach("high");
+    for (let at = 0; at < 20; at++) assert.ok(stage.watchLevel(16) && stage.level === "standard" && !stage.settled);
+    camera.position.x += 1;
+    assert.ok(stage.watchLevel(16) && pieces.length === 20, "none while the camera is moved");
+    stage.remake(); // another cell: begun anew
+    for (count = 0; stage.watchLevel(16); ) count += 1;
+    assert.deepEqual([stage.level, count, pieces.length, stage.making], ["high", 30, 50, null]);
+    // Called off in the middle: the view is told, so that it lets go of what was made; and nothing is left to do.
+    quality.reach("standard");
+    while (stage.watchLevel(16)) assert.ok(renderer);
+    quality.reach("high");
+    assert.ok(stage.watchLevel(16) && stage.making);
+    const told = calls.length;
+    quality.reach("standard");
+    assert.deepEqual([stage.watchLevel(16), stage.level, stage.waiting, stage.making, calls.slice(told)], [false, "standard", null, null, ["standard"]]);
+    // A view's own change: made once its pieces are, whether the camera moves or not. One asked for later takes its place, and it can be called back.
+    const changed = [];
+    for (const [first, then] of [["status", "biology"], ["status", null], ["status", undefined]]) {
+      stage.changeWhenMade(() => changed.push(first));
+      for (let at = 0; at < 5; at++) assert.ok((camera.position.x += 1) && stage.watchLevel(16) && !stage.settled);
+      if (then !== undefined) stage.changeWhenMade(then && (() => changed.push(then)));
+      for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 40);
+      assert.ok(stage.settled && !stage.asked);
+    }
+    assert.deepEqual(changed, ["biology", "status"]);
+    stage.dress({ rich: true }, table);
+    quality.reach("high");
+    while (stage.watchLevel(16)) assert.ok(renderer);
+    calls.length = 1;
     // The plain look is Standard, at once.
     stage.look.choose("plain");
     assert.deepEqual([stage.level, calls], ["standard", ["high", "standard"]]);
@@ -572,8 +607,15 @@ test("a change of level comes to rest whenever its shaders are ready, at once in
       canvas, look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set(), listeners: new Set(), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null, needsRender: false, running: false, last: 0,
       scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), rig: { instant: false, pointers: new Map(), update: () => false }, reducedMotion: still, width: 1400, height: 900, fit: {}, finish: null, numbers: lookNumbers(), afterRender: new Set([() => (laid = drawn.length)]),
       decoration: { tick: () => false }, facts: () => CARD, draw() { drawn.push(this.level); },
-      renderer: { getPixelRatio: () => 1, setPixelRatio() {}, getContext: () => ({ isContextLost: () => false }), compile: () => new Set([{}]), properties: { get: () => ({ currentProgram: { isReady: () => compiled } }) } },
+      renderer: {
+        getPixelRatio: () => 1, setPixelRatio() {}, getRenderTarget: () => null, setRenderTarget() {}, render() {}, info: { programs: [] },
+        // The card says of a mark it was given whether it has come as far; a browser that says so of a shader itself is asked that too.
+        getContext: () => ({ isContextLost: () => false, flush() {}, fenceSync: () => ({}), SYNC_STATUS: 1, SIGNALED: 2, getSyncParameter: () => (compiled ? 2 : 0) }),
+        properties: { get: () => ({ programs: stage.renderer.info.programs }) },
+        compile() { this.info.programs.push({ isReady: () => compiled, getUniforms: () => assert.ok(compiled, "asked before it is there, the page would stand still for it") }); },
+      },
     });
+    stage.scene.add(new THREE.Mesh());
     for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
     try {
       quality.onChange(() => stage.applyLook());

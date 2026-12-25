@@ -814,10 +814,74 @@ try {
     })()`);
     const plainly = await mitochondria();
     let d;
+    // From one picture to the other the page goes on (24 December 2026: it stood still for 2 s at the first High): what the next one needs is made a little
+    // in each frame, while the one that stands is drawn, whole, and answers. The making is held here at its end, so that a check has time to look; with
+    // transitions off, as they are in a check, there would be none.
+    const instantly = await evaluate(`${S}.rig.instant`);
+    await evaluate(`(${S}.rig.instant = false)`);
+    const held = (on) => evaluate(`(() => { const s = ${S}, own = Object.getPrototypeOf(s).make; s.made = 0; if (${on}) s.make = () => { if (own.call(s)) s.made += 1; return false; }; else delete s.make; s.invalidate(); return true; })()`);
+    const asItStands = () => evaluate(`(() => { const v = ${V}, s = v.stage, lens = v.current; return { level: s.level, waits: s.waiting, settled: s.settled, by: lens.colourBy, asked: lens.colourAsked, covers: v.shadowRoot.querySelectorAll("canvas[aria-hidden]").length, worn: lens.finery.had.size, kits: lens.finery.kits.size, chosen: v.state.selected, geometries: s.renderer.info.memory.geometries, textures: s.renderer.info.memory.textures, drawn: s.renderer.info.render.frame }; })()`);
+    const made = async () => {
+      for (let tries = 0; tries < 240 && !(await evaluate(`${S}.made > 0`)); tries++) await sleep(250);
+      return asItStands();
+    };
+    const label = `(root) => root.querySelector(".labels .label:not(.is-off)[data-label]")`;
+    await held(true);
+    await pressLevel("High");
+    let going = await made();
+    const whole = await atRest();
+    check("High, pressed: while what it needs is made the picture that stands is as it was, to the last count in software", going.level === "standard" && going.waits === "high" && !going.settled && !going.worn && going.kits === 1 && !going.covers && same(plainCell.light, whole.light) && same(plainCell.cover, whole.cover) && sameCount(plainCell.lit, whole.lit), JSON.stringify([going, plainCell, whole]));
+    await press(label, "a name in the picture");
+    const answered = await made();
+    check("and the page answers: a part is chosen in it", Boolean(answered.chosen) && answered.level === "standard" && answered.drawn > going.drawn, JSON.stringify(answered));
+    await evaluate(`${V}.select(null)`);
+    const left = [];
+    for (const again of [false, true]) {
+      if (again) {
+        await held(true);
+        await pressLevel("High");
+        await made();
+      }
+      await pressLevel("Standard");
+      await held(false);
+      await levelled();
+      left.push(await asItStands());
+    }
+    check("called off in the middle, nothing of it is left: called off twice leaves as much as once", left.every((one) => one.settled && !one.kits && !one.worn) && left[0].geometries < going.geometries && left[1].geometries === left[0].geometries && left[1].textures === left[0].textures, JSON.stringify([going, left]));
+    // Everything at once, in the middle of the making: it ends in the picture asked for last, the one it is when they are asked for one by one.
+    await held(true);
+    await pressLevel("High");
+    await press(button("Sizes", "To scale"), "Sizes: To scale");
+    await press(button("Colour", "Status"), "Colour: Status");
+    await held(false);
+    await levelled();
+    d = await dressed();
+    check("High with Status and To scale asked for meanwhile: High, and no dress", d.level === "high" && !d.row && !d.worn && d.ground === "liquid", JSON.stringify(d));
+    await held(true);
+    await press(button("Colour", "Biology"), "Colour: Biology");
+    going = await made();
+    const asked = `[...${V}.shadowRoot.querySelectorAll(".seg-row")].find((row) => row.querySelector(".seg-label")?.textContent === "Colour").querySelector("[aria-pressed=true]").textContent`;
+    check("Biology asked for: the switch says so at once, and the picture has its old colours until the new one is made", going.by === "status" && going.asked === "biology" && !going.worn && (await evaluate(asked)) === "Biology", JSON.stringify(going));
+    await press(button("Colour", "Status"), "Colour: Status, after all");
+    await levelled();
+    going = await asItStands();
+    check("and asked back, nothing is changed", going.settled && going.by === "status" && going.asked === null && !going.worn && (await evaluate(asked)) === "Status", JSON.stringify(going));
+    await press(button("Colour", "Biology"), "Colour: Biology, again");
+    await press(button("Sizes", "Schematic"), "Sizes: Schematic");
+    await held(false);
+    await levelled();
+    const crossed = await atRest();
+    await evaluate(`(${S}.rig.instant = ${instantly})`);
+    await pressLevel("Standard");
+    await levelled();
     for (const [name, gel] of [["High", false], ["Film", true]]) {
       await pressLevel(name);
       await levelled();
       d = await dressed();
+      if (!gel) {
+        const plainWay = await atRest();
+        check("High reached across Status and the other sizes is the High pressed from Standard", same(crossed.light, plainWay.light) && same(crossed.cover, plainWay.cover) && sameCount(crossed.lit, plainWay.lit), JSON.stringify([crossed, plainWay]));
+      }
       check(`the Cell view at ${name}: light from one side with shadows inside the cell${gel ? ", its inside a clear gel" : ""}, the deep ground, and the page calls them scenery`, d.level === name.toLowerCase() && d.row && d.gel === gel && d.worn > 60 && d.casting > 20 && !d.sun && !d.fog && d.ground === "deep" && d.depth === "100%" && /the light(,| and) its shadows.* scenery/.test(d.notes) && /the gel/.test(d.notes) === gel, JSON.stringify(d));
       // Those the plain picture shows by the legend's colour (nothing stands before them) are told by it here too, deep in the gel as well.
       const now = await mitochondria(), seen = plainly.map(([away], index) => (away < 20 ? index : null)).filter((index) => index !== null);
