@@ -3925,25 +3925,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/stack-cuda-hooks-ad-20261225/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `24.8 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `0eb2e15f5d49` [tree `7906466e990b`] with folded `measured.json` landed bit-for-bit on `main` `438db177f`):** `preflight` 0, `ruff` 0 (`6` `.py`), IDs `12,501 → 12,507` (`+6` exact additions, `0` missing), pre-lock `8/8` (`143 s`, `cold 0`), `crossrev` **`11/11` identical** (`158 s`, `cold 0`), full Tiers 1+2 **`535/535` `0 changed`** (`527` ran + `8` reused, `1,150 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `181 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D561: Deterministic GPU FP64 admission for `cell_growth@1` & `moving_slot_division@1` beside rotors (`c3b94fd20` → `2edb2914c`) and 3rd O2 declared machine `cells.machine.quinol_oxidase@1` (`588846a5a` → `ef8548d49`) landed
 
+2026-12-25.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+- **Head 1 — Deterministic GPU FP64 admission for `cell_growth@1` & `moving_slot_division@1` beside rotors and continuum fields (`gpu-growth-division-rotors-20261225` `c3b94fd20255` → `2edb2914c5a5`, `5` files, `+7` pytest IDs in `tests/unit/test_gpu_swimmer_gates.py`, `skipped == 4` unchanged, `0` new test files per D224):**
+  - Admits `cells.operator.cell_growth@1` and `cells.operator.moving_slot_division@1` on `backend="gpu"` beside rotors and `continuum_field_exchange@1` strictly when `XLA_FLAGS` includes unambiguous `--xla_gpu_deterministic_ops=true`, closing a previously missing rotor-free non-deterministic GPU guard on `cell_growth@1` (`check_definition`, `bind`, `bind_check_steps`, `check_steps`) while preserving all existing refusal contracts (`"cpu backend only"`, `"cpu backend required"`, post-bind `XLA_FLAGS` mutation checks).
+  - Applies FMA-immune `_exact_split` (`gpu_eft.barrier_mul` / `gpu_eft.barrier_sub`) across all 8 zero-sum multiplicative division splits plus barrier-protected `u_m0`/`u_d0` channel-unit baselines in `moving_slot_division.py` (restoring exact `0-ULP` NumPy==compiled-JAX parity and `division_geometry_split == [0, 0, 0, 0]`, keeping `test_species_sum_sites.py` 3/3 untouched and D148 crossrev worlds strictly 0-diff).
+  - **2-round independent non-builder audit (`/mnt/workspaces/Cells/gpu-growth-division-audit-20261225/REVIEW.md`):** **`APPROVE`** (`0` blockers, `102 passed, 4 skipped` CPU suite, `ruff 0`, privacy `0/0/0/0`).
+  - **Live NVIDIA L4 hardware verification (`XLA_FLAGS="--xla_gpu_deterministic_ops=true"`):** offline 5-operator `iter_windows` (`sym_int` `max_rel = 2.06e-14`, `asym_cont` `1.59e-14`, `0` handbacks, `compile_count == 1`, exact 2-run SHA-256 match) and online `LiveMotorSession` growth + `divide_cell` + snapshot restart + replay (`< 1e-12` vs CPU, `0-ULP` restart/replay, `row_checks_compile_count == 1`, `host_decided == 0`, post-bind `XLA_FLAGS` refusal) PASS (`26/26` on `528bd2d25` + live-L4 re-verify PASS on `c3b94fd20`, `0` warnings).
+- **Head 2 — Third O2 declared runnable molecular machine `cells.machine.quinol_oxidase@1` (`o2-quinol-oxidase-machine-20261225` `588846a5a5db` → `ef8548d49335`, `10` branch files + folded `tests/test_tiers.json`, `+2` pytest IDs in `tests/unit/test_quinol_oxidase_machine.py` measured cold at `147.22 s` Tier 2; `0` O2 infra edits, `0` kernel edits):**
+  - Declares `cells.machine.quinol_oxidase@1` (`src/cells/machines/quinol_oxidase.py`) backed by `cells.cycle.quinol_oxygen_proton_cycle@1` (`landed`, D488, `BEARD_2005` potentials) on `cells.kind.transporter@1` with four `stoichiometry_only` biological preparations across three proton-pumping gears (`ecoli_cytochrome_bo3` `n_H=8`, `ecoli_cytochrome_bd1` `n_H=4`, `mtb_cytochrome_bd` `n_H=4`, `tbrucei_alternative_oxidase` `n_H=0`, `GO:0098803` / `GO:0009319`), exact thermodynamic stall helpers aligned to vesicle defaults (`pH_in=7.4, pH_out=7.0`), `n_H=0` electroneutrality (`Delta V_m == 0.0`), and regenerated library pages (`library_pages.py --check`: `0 findings over 28 pages`, `visualizer/tools/extract_laws.py`: exit `0`).
+  - **Independent non-builder audit (`/mnt/workspaces/Cells/o2-quinol-oxidase-audit-20261225/REVIEW.md`):** **`APPROVE`** (`0` blockers, 60-digit `Decimal` stall parity `<= 5.7e-14` over 108 cases, immutable read-only frozen-snapshot `27/27` PASS, `ruff 0`, privacy `0/0/0/0`).
+- **2-head Full Lane B `src/` stack gate (`/mnt/workspaces/Cells/stack-gpu-growth-o2-clean-20261225/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `23.5 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light`, `CHECKS=crossrev,tiers,g1`, exact gated trial commits `2edb2914c5a5` [tree `04ac78cafd20`] and `ef8548d49335` [tree `c25eaf4382bf`] with folded `measured.json` landed bit-for-bit on `main` `c5030d352`):** `preflight` 0, `ruff` 0 (`9` `.py`), IDs `12,507 → 12,516` (`+9` exact additions, `0` missing), pre-lock `11/11` (`161 s`, `cold 0`), `crossrev` **`11/11` identical** (`112 s`, `cold 0`), full Tiers 1+2 **`536/536` `0 changed`** (`525` ran + `11` reused, `1,138 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `160 s`, `cold 0`), privacy scan `0/0/0/0`.
 
