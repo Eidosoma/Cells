@@ -721,10 +721,10 @@ export const COMPARE_STYLES = `
 .sp-compare{display:grid;gap:6px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:6px 0}
 .sp-compare-line,.sp-compare-says,.sp-compare-space-why{margin:0;line-height:1.4;font-size:12px}
 .sp-compare-says{color:var(--fg)}
-.sp-compare-claims,.sp-compare-space-why{color:var(--muted);font-size:11px}
+.sp-compare-claims,.sp-compare-space-why{color:var(--muted);font-size:12px}
 .sp-change-says{border-left:2px solid #c2478f;padding-left:7px}
 .sp-repeats,.sp-space-choice{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
-.sp-repeats-head{font-size:11px;font-weight:650;flex-basis:100%}
+.sp-repeats-head{font-size:12px;font-weight:650;flex-basis:100%}
 .sp-repeats-head.sp-arm-0{color:var(--sp-arm-0)}.sp-repeats-head.sp-arm-1{color:var(--sp-arm-1)}
 .sp-repeat,.sp-space,.sp-repeats-next,.sp-sweep-next{font-size:12px;padding:3px 10px}
 .sp-repeat[aria-pressed="true"],.sp-space[aria-pressed="true"]{background:color-mix(in srgb,var(--fg) 12%,transparent)}
@@ -732,8 +732,8 @@ export const COMPARE_STYLES = `
 .sp-sweep-mark{fill:currentColor;color:var(--fg)}.sp-sweep-mark.sp-arm-0{color:var(--sp-arm-0)}.sp-sweep-mark.sp-arm-1{color:var(--sp-arm-1)}
 .sp-sweep-mark.sp-sweep-none{fill:var(--bg-raised);stroke:currentColor;stroke-width:1.4}
 .sp-sweep-refused{color:var(--fg)}
-.sp-sweep-axis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
-.sp-chart-said{margin:0;font-size:11px;line-height:1.4;color:var(--muted)}
+.sp-sweep-axis{display:flex;justify-content:space-between;font-size:12px;color:var(--muted)}
+.sp-chart-said{margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
 .sp-difference .sp-diff-mark{fill:currentColor}.sp-difference .sp-diff-ring{fill:var(--bg-raised);stroke:currentColor;stroke-width:1.3}
 .sp-difference figcaption{color:var(--fg)}
 .sp-difference .sp-zero{stroke:currentColor;opacity:.35}

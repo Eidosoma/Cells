@@ -382,7 +382,7 @@ export const EXCHANGE_STYLES = `
 .sp-exchange-card h4{margin:0 0 4px;font-size:12.5px}
 .sp-exchange-total{margin:0 0 4px;font-size:12px;line-height:1.4}
 .sp-exchange-chart{margin:0}
-.sp-exchange-now{margin:2px 0 0;font-size:11.5px;line-height:1.4;color:var(--muted)}
+.sp-exchange-now{margin:2px 0 0;font-size:12px;line-height:1.4;color:var(--muted)}
 .sp-exchange-length{width:5.5em}
 `;
 

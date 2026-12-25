@@ -224,12 +224,12 @@ export const LEGEND_STYLES = `
 .swatch-sp-mark-form{background:radial-gradient(circle at 35% 32%,#fff 0 14%,var(--muted) 56%);border-radius:50%}
 .swatch-sp-surface{background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 70%,#fff) 0 50%,var(--accent) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
 .swatch-sp-surface-form{background:linear-gradient(135deg,var(--plate-edge) 0 50%,var(--muted) 50% 100%);clip-path:polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%)}
-.legend-scale-more{font-size:11.5px}
+.legend-scale-more{font-size:12px}
 .legend-scale-status{margin:2px 0 4px;font-size:12px;font-weight:600;line-height:1.3;color:var(--fg)}
 .swatch-sp-blank{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,color-mix(in srgb,var(--muted) 55%,var(--bg)) 3px 6px)}
 .swatch-sp-faded{background:color-mix(in srgb,var(--ghost) 22%,transparent);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--ghost) 70%,transparent)}
 .swatch-sp-model{background:radial-gradient(circle at 36% 32%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 30%,#fff) 0 20%,color-mix(in srgb,var(--bio-membrane,var(--accent)) 55%,transparent) 62%);box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--bio-membrane,var(--accent)) 80%,transparent);border-radius:40%}
-.sp-drawn-says{margin:0;line-height:1.4;font-size:11px;color:var(--muted)}
+.sp-drawn-says{margin:0;line-height:1.4;font-size:12px;color:var(--muted)}
 .swatch-sp-path{background:linear-gradient(to bottom,transparent 0 40%,var(--fg) 40% 60%,transparent 60%);border-radius:0}
 .sp-path-views{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
 .sp-path-views .pill-button{font-size:12px;padding:3px 10px}
