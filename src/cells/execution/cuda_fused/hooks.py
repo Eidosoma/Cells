@@ -3176,6 +3176,87 @@ MAX_REFRESH_STREAMS = 20
 _VALID_REFRESH_STREAMS_PER_SHAFT = (0, 1, 2, 4)
 
 
+class RingOccupancyMode(IntEnum):
+    """Declarative discrete ring-occupancy readout mode (matches ``RING_OCCUPANCY_MODE``)."""
+
+    BOUND_SPECIES = 0
+    COMPLEMENT_EMPTY = 1
+
+
+class RefreshTransitionMode(IntEnum):
+    """Declarative Poisson refresh-event transition mode (matches ``REFRESH_TRANSITION_MODE``)."""
+
+    AUDIT_ONLY = 0
+    BOLTZMANN_RING_FLIP = 1
+    OCCUPANCY_STEP = 2
+
+
+_RING_OCCUPANCY_MODE_MAP: dict[str, RingOccupancyMode] = {
+    "bound_species": RingOccupancyMode.BOUND_SPECIES,
+    "complement_empty": RingOccupancyMode.COMPLEMENT_EMPTY,
+}
+_REFRESH_TRANSITION_MODE_MAP: dict[str, RefreshTransitionMode] = {
+    "audit_only": RefreshTransitionMode.AUDIT_ONLY,
+    "boltzmann_ring_flip": RefreshTransitionMode.BOLTZMANN_RING_FLIP,
+    "occupancy_step": RefreshTransitionMode.OCCUPANCY_STEP,
+}
+
+
+def _llround_half_away(val: float) -> int:
+    """Round finite float to nearest integer with ties away from zero (matches C/CUDA llround)."""
+    frac, whole = math.modf(float(val))
+    if val >= 0.0:
+        return int(whole) + (1 if frac >= 0.5 else 0)
+    return int(whole) - (1 if frac <= -0.5 else 0)
+
+
+def _logistic_f64(z: float) -> float:
+    """Overflow-safe IEEE-754 logistic ``1 / (1 + exp(-z))`` matching ``common.cuh::logistic``."""
+    zf = float(z)
+    if zf >= 0.0:
+        return 1.0 / (1.0 + math.exp(-zf))
+    ez = math.exp(zf)
+    return ez / (1.0 + ez)
+
+
+def _secant_chem_potential_delta_cpu(x0: float, dx: float, mu0: float) -> float:
+    """Exact dimensionless ``f(x0 + dx) - f(x0)`` for ``f(x) = x * (mu0 + ln(x) - 1)``.
+
+    Matches ``poisson_stream.cuh::poisson_detail::secant_chem_potential_delta`` bit-for-bit,
+    including exact continuous limits at the zero boundary ``x0 == 0`` or ``x0 + dx == 0``.
+    """
+    x0_f = float(x0)
+    dx_f = float(dx)
+    mu_f = float(mu0)
+    x1_f = x0_f + dx_f
+    if not (
+        math.isfinite(x0_f)
+        and math.isfinite(dx_f)
+        and math.isfinite(mu_f)
+        and math.isfinite(x1_f)
+    ):
+        raise ValueError(
+            "Non-finite input to _secant_chem_potential_delta_cpu: "
+            f"x0={x0!r}, dx={dx!r}, mu0={mu0!r}"
+        )
+    if x0_f < 0.0 or x1_f < 0.0:
+        raise ValueError(
+            f"Negative species concentration in _secant_chem_potential_delta_cpu: "
+            f"x0={x0_f!r}, x1={x1_f!r}"
+        )
+    if dx_f == 0.0:
+        return 0.0
+    if x0_f > 0.0 and x1_f > 0.0:
+        return dx_f * (mu_f + mean_log_scalar(x0_f, dx_f))
+    if x0_f == 0.0 and x1_f > 0.0:
+        return x1_f * ((mu_f + math.log(x1_f)) - 1.0)
+    if x0_f > 0.0 and x1_f == 0.0:
+        return -(x0_f * ((mu_f + math.log(x0_f)) - 1.0))
+    raise ValueError(
+        f"Invalid transition state in _secant_chem_potential_delta_cpu: x0={x0_f!r}, dx={dx_f!r}"
+    )
+
+
 def switch_table_index(
     shaft: int,
     n_sites: int,
@@ -3222,6 +3303,12 @@ class SwitchRingSpec:
     reverse_support_limit: float = 1.0e5
     refresh_prng_channel_base: int = 0
     initial_ring_states: tuple[int, ...] = (0, 0, 0, 0, 0)
+    ring_occupancy_mode: str = "bound_species"
+    refresh_transition_mode: str = "audit_only"
+    refresh_couple_direction_log: bool = True
+    refresh_step_deltas: tuple[int, ...] | None = None
+    allow_zero_ring_species: bool = False
+    continuous_ring_exchange_disabled: bool = False
 
     def __post_init__(self) -> None:
         for fname in (
@@ -3244,6 +3331,9 @@ class SwitchRingSpec:
                 )
             elif tm.dtype == np.uint8 and not tm.flags["C_CONTIGUOUS"]:
                 object.__setattr__(self, "thinned_channel_mask", np.ascontiguousarray(tm))
+
+        if isinstance(self.refresh_step_deltas, list):
+            object.__setattr__(self, "refresh_step_deltas", tuple(self.refresh_step_deltas))
 
         if (
             self.tables_sha256 == ""
@@ -3282,6 +3372,12 @@ class SwitchRingSpec:
         reverse_support_limit: float = 1.0e5,
         refresh_prng_channel_base: int = 0,
         initial_ring_states: Sequence[int] | None = None,
+        ring_occupancy_mode: str = "bound_species",
+        refresh_transition_mode: str = "audit_only",
+        refresh_couple_direction_log: bool = True,
+        refresh_step_deltas: Sequence[int] | None = None,
+        allow_zero_ring_species: bool = False,
+        continuous_ring_exchange_disabled: bool = False,
     ) -> SwitchRingSpec:
         """Factory normalizing tables to contiguous float64 and computing ``tables_sha256``."""
         rr = np.ascontiguousarray(refresh_rates_s, dtype=np.float64)
@@ -3299,6 +3395,33 @@ class SwitchRingSpec:
             if initial_ring_states is None
             else tuple(int(s) for s in initial_ring_states)
         )
+        deltas_t: tuple[int, ...] | None
+        if refresh_step_deltas is None:
+            deltas_t = None
+        else:
+            if isinstance(refresh_step_deltas, (str, bytes)) or not isinstance(
+                refresh_step_deltas, Sequence
+            ):
+                raise ValueError(
+                    "SwitchRingSpec.refresh_step_deltas must be a sequence of ints or None, "
+                    f"got {refresh_step_deltas!r}"
+                )
+            d_vals: list[int] = []
+            for idx_d, dv in enumerate(refresh_step_deltas):
+                if not _is_strict_int(dv):
+                    raise ValueError(
+                        f"SwitchRingSpec.refresh_step_deltas[{idx_d}] must be a non-bool int "
+                        f"in {{-1, 0, +1}}, got {dv!r}"
+                    )
+                d_vals.append(int(dv))
+            deltas_t = tuple(d_vals)
+        for bname, bval in (
+            ("refresh_couple_direction_log", refresh_couple_direction_log),
+            ("allow_zero_ring_species", allow_zero_ring_species),
+            ("continuous_ring_exchange_disabled", continuous_ring_exchange_disabled),
+        ):
+            if not isinstance(bval, bool):
+                raise ValueError(f"SwitchRingSpec.{bname} must be a bool, got {bval!r}")
         return cls(
             n_shafts=ns,
             max_ring_sites=int(max_ring_sites),
@@ -3315,6 +3438,12 @@ class SwitchRingSpec:
             reverse_support_limit=float(reverse_support_limit),
             refresh_prng_channel_base=int(refresh_prng_channel_base),
             initial_ring_states=init_st,
+            ring_occupancy_mode=ring_occupancy_mode,
+            refresh_transition_mode=refresh_transition_mode,
+            refresh_couple_direction_log=refresh_couple_direction_log,
+            refresh_step_deltas=deltas_t,
+            allow_zero_ring_species=allow_zero_ring_species,
+            continuous_ring_exchange_disabled=continuous_ring_exchange_disabled,
         )
 
     @property
@@ -3330,15 +3459,90 @@ class SwitchRingSpec:
     def total_refresh_streams(self) -> int:
         return int(self.n_shafts) * int(self.refresh_streams_per_shaft)
 
+    @property
+    def ring_occupancy_mode_enum(self) -> RingOccupancyMode:
+        """Enum code for ``ring_occupancy_mode`` (raises ``ValueError`` if invalid)."""
+        if (
+            not isinstance(self.ring_occupancy_mode, str)
+            or self.ring_occupancy_mode not in _RING_OCCUPANCY_MODE_MAP
+        ):
+            raise ValueError(
+                f"Invalid SwitchRingSpec.ring_occupancy_mode: {self.ring_occupancy_mode!r}"
+            )
+        return _RING_OCCUPANCY_MODE_MAP[self.ring_occupancy_mode]
+
+    @property
+    def refresh_transition_mode_enum(self) -> RefreshTransitionMode:
+        """Enum code for ``refresh_transition_mode`` (raises ``ValueError`` if invalid)."""
+        if (
+            not isinstance(self.refresh_transition_mode, str)
+            or self.refresh_transition_mode not in _REFRESH_TRANSITION_MODE_MAP
+        ):
+            raise ValueError(
+                f"Invalid SwitchRingSpec.refresh_transition_mode: {self.refresh_transition_mode!r}"
+            )
+        return _REFRESH_TRANSITION_MODE_MAP[self.refresh_transition_mode]
+
+    @property
+    def resolved_refresh_step_deltas(self) -> tuple[int, ...]:
+        """Effective per-stream occupancy deltas in ``{-1, 0, +1}``."""
+        if self.refresh_step_deltas is not None:
+            return tuple(int(d) for d in self.refresh_step_deltas)
+        mref = int(self.refresh_streams_per_shaft)
+        return tuple(1 if (i % 2 == 0) else -1 for i in range(mref))
+
+    @property
+    def has_stage3_extensions(self) -> bool:
+        """True iff any Stage 3 Hook D option differs from its D560 default."""
+        return (
+            self.ring_occupancy_mode != "bound_species"
+            or self.refresh_transition_mode != "audit_only"
+            or not self.refresh_couple_direction_log
+            or self.refresh_step_deltas is not None
+            or self.allow_zero_ring_species
+            or self.continuous_ring_exchange_disabled
+        )
+
     def verify(
         self,
         n_shafts: int,
         n_jump_channels: int = 0,
         *,
         jump_prng_channel_offset: int = 0,
+        ring_first: int | None = None,
+        n_internal: int | None = None,
     ) -> tuple[str, ...]:
-        """Statically validate Hook D switch-ring tables, ceilings, refresh queue, and PRNG base."""
+        """Statically validate Hook D switch-ring tables, ceilings, refresh queue, and modes."""
         errors: list[str] = []
+
+        occ_mode_ok = (
+            isinstance(self.ring_occupancy_mode, str)
+            and self.ring_occupancy_mode in _RING_OCCUPANCY_MODE_MAP
+        )
+        if not occ_mode_ok:
+            errors.append(
+                f"SwitchRingSpec.ring_occupancy_mode must be one of "
+                f"{tuple(_RING_OCCUPANCY_MODE_MAP)}, got {self.ring_occupancy_mode!r}"
+            )
+
+        ref_mode_ok = (
+            isinstance(self.refresh_transition_mode, str)
+            and self.refresh_transition_mode in _REFRESH_TRANSITION_MODE_MAP
+        )
+        if not ref_mode_ok:
+            errors.append(
+                f"SwitchRingSpec.refresh_transition_mode must be one of "
+                f"{tuple(_REFRESH_TRANSITION_MODE_MAP)}, got {self.refresh_transition_mode!r}"
+            )
+
+        for bname in (
+            "refresh_couple_direction_log",
+            "allow_zero_ring_species",
+            "continuous_ring_exchange_disabled",
+        ):
+            bval = getattr(self, bname)
+            if not isinstance(bval, bool):
+                errors.append(f"SwitchRingSpec.{bname} must be a bool, got {bval!r}")
 
         ns_arg_ok = _is_strict_int(n_shafts) and int(n_shafts) >= 1
         ns_ok = _is_strict_int(self.n_shafts) and int(self.n_shafts) >= 1
@@ -3426,7 +3630,13 @@ class SwitchRingSpec:
                 else:
                     rate_tbl_ok = True
             elif tname == "ring_weight_table":
-                if tarr.size > 0 and not np.all(tarr >= 0.0):
+                # In boltzmann_ring_flip mode, ring_weight_table stores signed log-potential
+                # weights; in audit_only / occupancy_step modes it stores non-negative rates.
+                if (
+                    self.refresh_transition_mode != "boltzmann_ring_flip"
+                    and tarr.size > 0
+                    and not np.all(tarr >= 0.0)
+                ):
                     errors.append("SwitchRingSpec.ring_weight_table must be non-negative")
 
         if tables_f64_ok:
@@ -3562,6 +3772,46 @@ class SwitchRingSpec:
                         f"SwitchRingSpec.initial_ring_states[{idx_s}]={st_v!r} must be 0 or 1"
                     )
 
+        # Validate optional refresh_step_deltas
+        if self.refresh_step_deltas is not None:
+            if not isinstance(self.refresh_step_deltas, (tuple, list)):
+                errors.append(
+                    "SwitchRingSpec.refresh_step_deltas must be a tuple of ints in {-1, 0, +1} "
+                    "or None"
+                )
+            else:
+                if mref_ok and len(self.refresh_step_deltas) != mref:
+                    errors.append(
+                        f"SwitchRingSpec.refresh_step_deltas length "
+                        f"{len(self.refresh_step_deltas)} != refresh_streams_per_shaft ({mref})"
+                    )
+                for idx_d, dv in enumerate(self.refresh_step_deltas):
+                    if not _is_strict_int(dv) or int(dv) not in (-1, 0, 1):
+                        errors.append(
+                            f"SwitchRingSpec.refresh_step_deltas[{idx_d}]={dv!r} "
+                            "must be an int in {-1, 0, +1}"
+                        )
+
+        # Optional ring-species block bounds validation when graph coordinates are supplied
+        if ring_first is not None and n_internal is not None:
+            needs_ring_block = (
+                self.ring_occupancy_mode == "complement_empty"
+                or self.refresh_transition_mode == "occupancy_step"
+            )
+            if needs_ring_block:
+                if (
+                    not _is_strict_int(ring_first)
+                    or not _is_strict_int(n_internal)
+                    or int(ring_first) < 0
+                    or (ns_ok and int(ring_first) + 3 * ns > int(n_internal))
+                ):
+                    errors.append(
+                        f"SwitchRingSpec mode ({self.ring_occupancy_mode!r}, "
+                        f"{self.refresh_transition_mode!r}) requires ring_first >= 0 and "
+                        f"ring_first + 3 * n_shafts <= n_internal, got ring_first={ring_first!r}, "
+                        f"n_shafts={ns}, n_internal={n_internal!r}"
+                    )
+
         return tuple(errors)
 
     def to_dict(
@@ -3608,6 +3858,16 @@ class SwitchRingSpec:
             "reverse_support_limit": float(self.reverse_support_limit),
             "refresh_prng_channel_base": int(self.refresh_prng_channel_base),
             "initial_ring_states": [int(s) for s in self.initial_ring_states],
+            "ring_occupancy_mode": str(self.ring_occupancy_mode),
+            "refresh_transition_mode": str(self.refresh_transition_mode),
+            "refresh_couple_direction_log": bool(self.refresh_couple_direction_log),
+            "refresh_step_deltas": (
+                None
+                if self.refresh_step_deltas is None
+                else [int(d) for d in self.refresh_step_deltas]
+            ),
+            "allow_zero_ring_species": bool(self.allow_zero_ring_species),
+            "continuous_ring_exchange_disabled": bool(self.continuous_ring_exchange_disabled),
         }
 
     @classmethod
@@ -3651,6 +3911,52 @@ class SwitchRingSpec:
             if init_raw is None
             else tuple(int(s) for s in init_raw)
         )
+        ring_occ_raw = payload.get("ring_occupancy_mode", "bound_species")
+        if not isinstance(ring_occ_raw, str):
+            raise ValueError(
+                f"SwitchRingSpec.ring_occupancy_mode must be a str, got {ring_occ_raw!r}"
+            )
+        ref_mode_raw = payload.get("refresh_transition_mode", "audit_only")
+        if not isinstance(ref_mode_raw, str):
+            raise ValueError(
+                f"SwitchRingSpec.refresh_transition_mode must be a str, got {ref_mode_raw!r}"
+            )
+        couple_dir_raw = payload.get("refresh_couple_direction_log", True)
+        if not isinstance(couple_dir_raw, bool):
+            raise ValueError(
+                f"SwitchRingSpec.refresh_couple_direction_log must be a bool, "
+                f"got {couple_dir_raw!r}"
+            )
+        deltas_raw = payload.get("refresh_step_deltas")
+        deltas_t: tuple[int, ...] | None
+        if deltas_raw is None:
+            deltas_t = None
+        else:
+            if isinstance(deltas_raw, (str, bytes)) or not isinstance(deltas_raw, Sequence):
+                raise ValueError(
+                    "SwitchRingSpec.refresh_step_deltas must be a sequence of ints or None, "
+                    f"got {deltas_raw!r}"
+                )
+            d_list: list[int] = []
+            for idx_d, dv in enumerate(deltas_raw):
+                if not _is_strict_int(dv):
+                    raise ValueError(
+                        f"SwitchRingSpec.refresh_step_deltas[{idx_d}] must be a non-bool int, "
+                        f"got {dv!r}"
+                    )
+                d_list.append(int(dv))
+            deltas_t = tuple(d_list)
+        allow_zero_raw = payload.get("allow_zero_ring_species", False)
+        if not isinstance(allow_zero_raw, bool):
+            raise ValueError(
+                f"SwitchRingSpec.allow_zero_ring_species must be a bool, got {allow_zero_raw!r}"
+            )
+        disable_exch_raw = payload.get("continuous_ring_exchange_disabled", False)
+        if not isinstance(disable_exch_raw, bool):
+            raise ValueError(
+                f"SwitchRingSpec.continuous_ring_exchange_disabled must be a bool, "
+                f"got {disable_exch_raw!r}"
+            )
         return cls(
             n_shafts=ns,
             max_ring_sites=int(payload["max_ring_sites"]),
@@ -3667,6 +3973,12 @@ class SwitchRingSpec:
             reverse_support_limit=float(payload.get("reverse_support_limit", 1.0e5)),
             refresh_prng_channel_base=int(payload.get("refresh_prng_channel_base", 0)),
             initial_ring_states=init_st,
+            ring_occupancy_mode=ring_occ_raw,
+            refresh_transition_mode=ref_mode_raw,
+            refresh_couple_direction_log=couple_dir_raw,
+            refresh_step_deltas=deltas_t,
+            allow_zero_ring_species=allow_zero_raw,
+            continuous_ring_exchange_disabled=disable_exch_raw,
         )
 
 
@@ -4099,6 +4411,769 @@ def eval_imposed_direction_tape_cpu(
         return False, False, st, 0.0, 22
     new_st = 1 if dir_tok == 1 else 0
     return True, True, new_st, heat, 0
+
+
+def compute_ring_occupancy_cpu(
+    x: np.ndarray | Sequence[float],
+    shaft: int,
+    *,
+    ring_first: int,
+    max_ring_sites: int,
+    unit_to_uM: float,
+    ring_occupancy_mode: str | RingOccupancyMode = "bound_species",
+    n_shafts: int | None = None,
+) -> int:
+    """CPU reference matching ``poisson_stream.cuh::ring_occupancy_from_state`` bit-for-bit.
+
+    - ``"bound_species"`` (0, D560 default): rounds ``x[ring_first + 3*shaft + 2] / unit_to_uM``
+      (via reciprocal multiply ``* (1.0 / unit_to_uM)``) and clamps to ``[0, max_ring_sites]``.
+    - ``"complement_empty"`` (1): rounds
+      ``empty = llround(x[ring_first + 3*shaft + 0] / unit_to_uM)``
+      and fails closed with ``ValueError`` if ``empty < 0`` or ``empty > max_ring_sites``,
+      returning ``max_ring_sites - empty``.
+    """
+    if isinstance(ring_occupancy_mode, RingOccupancyMode):
+        mode = ring_occupancy_mode
+    elif isinstance(ring_occupancy_mode, str) and ring_occupancy_mode in _RING_OCCUPANCY_MODE_MAP:
+        mode = _RING_OCCUPANCY_MODE_MAP[ring_occupancy_mode]
+    else:
+        raise ValueError(f"Invalid ring_occupancy_mode: {ring_occupancy_mode!r}")
+
+    if not _is_strict_int(shaft) or int(shaft) < 0:
+        raise ValueError(f"Invalid shaft index: {shaft!r}")
+    sh = int(shaft)
+    if n_shafts is not None and (not _is_strict_int(n_shafts) or sh >= int(n_shafts)):
+        raise ValueError(f"Shaft index {sh} out of range [0, {n_shafts!r})")
+    if not _is_strict_int(ring_first) or int(ring_first) < 0:
+        raise ValueError(f"Invalid ring_first: {ring_first!r}")
+    rf = int(ring_first)
+    if not _is_strict_int(max_ring_sites) or int(max_ring_sites) < 0:
+        raise ValueError(f"Invalid max_ring_sites: {max_ring_sites!r}")
+    ms = int(max_ring_sites)
+    if not _is_real_number(unit_to_uM) or not (
+        math.isfinite(float(unit_to_uM)) and float(unit_to_uM) > 0.0
+    ):
+        raise ValueError(f"unit_to_uM must be finite and > 0.0, got {unit_to_uM!r}")
+    inv_u = 1.0 / float(unit_to_uM)
+    if not (math.isfinite(inv_u) and inv_u > 0.0):
+        raise ValueError(f"1.0 / unit_to_uM is not finite positive for unit_to_uM={unit_to_uM!r}")
+
+    base = rf + 3 * sh
+    if base + 2 >= len(x):
+        raise ValueError(
+            f"Ring species slice [{base}, {base + 2}] exceeds state length {len(x)}"
+        )
+
+    if mode == RingOccupancyMode.BOUND_SPECIES:
+        occ = float(x[base + 2])
+        if not math.isfinite(occ):
+            raise ValueError(f"Non-finite bound ring concentration x[{base + 2}]={occ!r}")
+        scaled = occ * inv_u
+        if not math.isfinite(scaled):
+            raise ValueError(f"Non-finite scaled bound ring count: {scaled!r}")
+        if scaled <= 0.0:
+            return 0
+        if scaled >= float(ms):
+            return ms
+        raw = _llround_half_away(scaled)
+        if raw <= 0:
+            return 0
+        if raw >= ms:
+            return ms
+        return raw
+
+    empty_conc = float(x[base + 0])
+    if not math.isfinite(empty_conc):
+        raise ValueError(f"Non-finite empty ring concentration x[{base + 0}]={empty_conc!r}")
+    scaled = empty_conc * inv_u
+    if not math.isfinite(scaled) or scaled < -1.0 or scaled > float(ms) + 1.0:
+        raise ValueError(
+            f"Empty ring site count out of bounds [0, {ms}]: scaled={scaled!r}"
+        )
+    empty_count = _llround_half_away(scaled)
+    if empty_count < 0 or empty_count > ms:
+        raise ValueError(
+            f"Empty ring site count {empty_count} out of valid range [0, {ms}]"
+        )
+    return ms - empty_count
+
+
+def compute_ring_bound_sites_cpu(
+    x: np.ndarray | Sequence[float],
+    shaft: int,
+    *,
+    ring_first: int,
+    max_ring_sites: int,
+    unit_to_uM: float,
+    n_shafts: int | None = None,
+) -> int:
+    """CPU reference matching ``poisson_stream.cuh::ring_bound_sites_from_state`` bit-for-bit."""
+    if not _is_strict_int(shaft) or int(shaft) < 0:
+        raise ValueError(f"Invalid shaft index: {shaft!r}")
+    sh = int(shaft)
+    if n_shafts is not None and (not _is_strict_int(n_shafts) or sh >= int(n_shafts)):
+        raise ValueError(f"Shaft index {sh} out of range [0, {n_shafts!r})")
+    if not _is_strict_int(ring_first) or int(ring_first) < 0:
+        raise ValueError(f"Invalid ring_first: {ring_first!r}")
+    rf = int(ring_first)
+    if not _is_strict_int(max_ring_sites) or int(max_ring_sites) < 0:
+        raise ValueError(f"Invalid max_ring_sites: {max_ring_sites!r}")
+    ms = int(max_ring_sites)
+    if not _is_real_number(unit_to_uM) or not (
+        math.isfinite(float(unit_to_uM)) and float(unit_to_uM) > 0.0
+    ):
+        raise ValueError(f"unit_to_uM must be finite and > 0.0, got {unit_to_uM!r}")
+    inv_u = 1.0 / float(unit_to_uM)
+    if not (math.isfinite(inv_u) and inv_u > 0.0):
+        raise ValueError(f"1.0 / unit_to_uM is not finite positive for unit_to_uM={unit_to_uM!r}")
+
+    base = rf + 3 * sh
+    if base + 2 >= len(x):
+        raise ValueError(
+            f"Ring species slice [{base}, {base + 2}] exceeds state length {len(x)}"
+        )
+    bound_conc = float(x[base + 2])
+    if not math.isfinite(bound_conc):
+        raise ValueError(f"Non-finite bound ring concentration x[{base + 2}]={bound_conc!r}")
+    scaled = bound_conc * inv_u
+    if not math.isfinite(scaled) or scaled < -1.0 or scaled > float(ms) + 1.0:
+        raise ValueError(
+            f"Bound ring site count out of bounds [0, {ms}]: scaled={scaled!r}"
+        )
+    k_val = _llround_half_away(scaled)
+    if k_val < 0 or k_val > ms:
+        raise ValueError(f"Bound ring site count {k_val} out of valid range [0, {ms}]")
+    return k_val
+
+
+@dataclass(frozen=True)
+class RefreshTransitionResult:
+    """Outcome of one Poisson refresh transition event (matches CUDA Hook D)."""
+
+    ok: bool
+    accepted: bool
+    did_transition: bool
+    new_ring_state: int
+    applied_delta_n: int
+    transition_heat_pJ: float
+    delta_G_pJ: float
+    err_code: int
+    overflowed: bool = False
+
+
+def apply_refresh_transition_cpu(
+    spec: SwitchRingSpec,
+    trk: ThinningTrackerCpu,
+    t_prop: float,
+    stream_id: int,
+    draw_u01: float,
+    x: np.ndarray,
+    ring_state: int,
+    *,
+    ring_first: int,
+    unit_to_uM: float,
+    native_dir_bit: int = 0,
+    signal_mu: np.ndarray | Sequence[float] | None = None,
+    kb_t_pJ: float = _DEFAULT_KB_PJ,
+    gibbs_scale: float | None = None,
+    log_out: list[tuple[float, int, float]] | None = None,
+    max_log: int = 0,
+) -> RefreshTransitionResult:
+    """CPU reference matching ``poisson_stream.cuh::process_refresh_transition_device``.
+
+    Supports all three ``RefreshTransitionMode`` modes:
+      - ``"audit_only"`` (0): unchanged D560 Lewis-Shedler thinning audit; zero state mutation.
+      - ``"boltzmann_ring_flip"`` (1): Gibbs conformational ring flip with exact detailed-balance
+        transition heat ``Q_flip = kb_t_pJ * (ell(s_new) - ell(s_cur))`` and ``delta_G = -Q_flip``.
+      - ``"occupancy_step"`` (2): thinned occupancy step shifting ``±unit_to_uM`` between empty
+        (``ring_first + 3*j + 0``) and occupied-unbound (``ring_first + 3*j + 1``) sites with
+        fail-closed integer/zero-floor guards and exact secant chemical-potential heat closure.
+    """
+    st = int(ring_state) if _is_strict_int(ring_state) else -1
+    if (
+        not isinstance(spec.refresh_transition_mode, str)
+        or spec.refresh_transition_mode not in _REFRESH_TRANSITION_MODE_MAP
+        or not isinstance(spec.ring_occupancy_mode, str)
+        or spec.ring_occupancy_mode not in _RING_OCCUPANCY_MODE_MAP
+    ):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+        )
+    mode = _REFRESH_TRANSITION_MODE_MAP[spec.refresh_transition_mode]
+
+    mref = int(spec.refresh_streams_per_shaft)
+    if (
+        not _is_strict_int(stream_id)
+        or mref <= 0
+        or int(stream_id) < 0
+        or int(stream_id) >= spec.total_refresh_streams
+        or st not in (0, 1)
+    ):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+        )
+    sid = int(stream_id)
+    shaft = sid // mref
+
+    try:
+        n_sites = compute_ring_occupancy_cpu(
+            x,
+            shaft,
+            ring_first=ring_first,
+            max_ring_sites=spec.max_ring_sites,
+            unit_to_uM=unit_to_uM,
+            ring_occupancy_mode=spec.ring_occupancy_mode,
+            n_shafts=spec.n_shafts,
+        )
+    except ValueError:
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+        )
+
+    if mode == RefreshTransitionMode.AUDIT_ONLY:
+        w_fwd = float(spec.ring_weight_table[shaft, n_sites, st, 0])
+        w_rev = float(spec.ring_weight_table[shaft, n_sites, st, 1])
+        upper_b = float(spec.refresh_rates_s[shaft])
+        ok_t, acc_t, err_t, ov_t = thinning_offer_cpu(
+            trk,
+            t_prop,
+            sid,
+            w_fwd,
+            upper_b,
+            w_rev,
+            draw_u01,
+            spec.local_support_limit,
+            spec.reverse_support_limit,
+            log_out=log_out,
+            max_log=max_log,
+        )
+        return RefreshTransitionResult(
+            ok=ok_t,
+            accepted=acc_t,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=err_t,
+            overflowed=ov_t,
+        )
+
+    if mode == RefreshTransitionMode.BOLTZMANN_RING_FLIP:
+        tp = float(t_prop)
+        if not (
+            math.isfinite(tp)
+            and math.isfinite(trk.last_thinned_time)
+            and tp >= trk.last_thinned_time
+        ):
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_THINNED_TIME_NONMONOTONIC,
+            )
+        try:
+            k_bound = compute_ring_bound_sites_cpu(
+                x,
+                shaft,
+                ring_first=ring_first,
+                max_ring_sites=spec.max_ring_sites,
+                unit_to_uM=unit_to_uM,
+                n_shafts=spec.n_shafts,
+            )
+        except ValueError:
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            )
+
+        u = float(draw_u01)
+        kbt = float(kb_t_pJ)
+        if (
+            not _is_strict_int(native_dir_bit)
+            or int(native_dir_bit) not in (0, 1)
+            or not (math.isfinite(u) and 0.0 <= u <= 1.0)
+            or not (math.isfinite(kbt) and kbt > 0.0)
+        ):
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            )
+        d_bit = int(native_dir_bit)
+
+        w00 = float(spec.ring_weight_table[shaft, n_sites, 0, 0])
+        w01 = float(spec.ring_weight_table[shaft, n_sites, 0, 1])
+        w10 = float(spec.ring_weight_table[shaft, n_sites, 1, 0])
+        w11 = float(spec.ring_weight_table[shaft, n_sites, 1, 1])
+        if not (
+            math.isfinite(w00)
+            and math.isfinite(w01)
+            and math.isfinite(w10)
+            and math.isfinite(w11)
+        ):
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            )
+        kf = float(k_bound)
+        ell0 = w00 + (w01 * kf)
+        ell1 = w10 + (w11 * kf)
+        if spec.refresh_couple_direction_log:
+            l0 = float(spec.switch_log_table[shaft, n_sites, 0, d_bit])
+            l1 = float(spec.switch_log_table[shaft, n_sites, 1, d_bit])
+            if not (math.isfinite(l0) and math.isfinite(l1)):
+                return RefreshTransitionResult(
+                    ok=False,
+                    accepted=False,
+                    did_transition=False,
+                    new_ring_state=st,
+                    applied_delta_n=0,
+                    transition_heat_pJ=0.0,
+                    delta_G_pJ=0.0,
+                    err_code=ERR_SUPPORT_BOUND_VIOLATION,
+                )
+            ell0 = ell0 + l0
+            ell1 = ell1 + l1
+
+        delta_ell = ell1 - ell0
+        if not (math.isfinite(ell0) and math.isfinite(ell1) and math.isfinite(delta_ell)):
+            return RefreshTransitionResult(
+                ok=False,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            )
+        p1 = _logistic_f64(delta_ell)
+        s_new = 1 if (u < p1) else 0
+        trk.last_thinned_time = tp
+        trk.thinned_count += 1
+
+        if s_new != st:
+            d_ell = (ell1 - ell0) if s_new == 1 else (ell0 - ell1)
+            q_flip = kbt * d_ell
+            if not math.isfinite(q_flip):
+                return RefreshTransitionResult(
+                    ok=False,
+                    accepted=False,
+                    did_transition=False,
+                    new_ring_state=st,
+                    applied_delta_n=0,
+                    transition_heat_pJ=0.0,
+                    delta_G_pJ=0.0,
+                    err_code=ERR_SUPPORT_BOUND_VIOLATION,
+                )
+            ov_f = False
+            if log_out is not None and max_log > 0:
+                if len(log_out) < max_log:
+                    log_out.append((tp, sid, 1.0))
+                else:
+                    ov_f = True
+            return RefreshTransitionResult(
+                ok=True,
+                accepted=True,
+                did_transition=True,
+                new_ring_state=s_new,
+                applied_delta_n=0,
+                transition_heat_pJ=q_flip,
+                delta_G_pJ=-q_flip,
+                err_code=0,
+                overflowed=ov_f,
+            )
+        return RefreshTransitionResult(
+            ok=True,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=0,
+            overflowed=False,
+        )
+
+    # RefreshTransitionMode.OCCUPANCY_STEP
+    w_fwd = float(spec.ring_weight_table[shaft, n_sites, st, 0])
+    w_rev = float(spec.ring_weight_table[shaft, n_sites, st, 1])
+    upper_b = float(spec.refresh_rates_s[shaft])
+    ok_o, acc_o, err_o, ov_o = thinning_offer_cpu(
+        trk,
+        t_prop,
+        sid,
+        w_fwd,
+        upper_b,
+        w_rev,
+        draw_u01,
+        spec.local_support_limit,
+        spec.reverse_support_limit,
+        log_out=log_out,
+        max_log=max_log,
+    )
+    if not ok_o:
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=err_o,
+            overflowed=ov_o,
+        )
+    if not acc_o:
+        return RefreshTransitionResult(
+            ok=True,
+            accepted=False,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=0,
+            overflowed=ov_o,
+        )
+
+    deltas = spec.resolved_refresh_step_deltas
+    slot = sid % mref
+    if slot >= len(deltas):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+    delta_n = int(deltas[slot])
+    if delta_n not in (-1, 0, 1):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+    if delta_n == 0:
+        return RefreshTransitionResult(
+            ok=True,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=0,
+            overflowed=ov_o,
+        )
+
+    q_u = float(unit_to_uM)
+    inv_u = 1.0 / q_u
+    gscale = (
+        float(kb_t_pJ) * _DEFAULT_IONS_PER_MM if gibbs_scale is None else float(gibbs_scale)
+    )
+    if not (math.isfinite(gscale) and gscale > 0.0):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    idx_empty = int(ring_first) + 3 * shaft + 0
+    idx_occ = int(ring_first) + 3 * shaft + 1
+    x_empty = float(x[idx_empty])
+    x_occ = float(x[idx_occ])
+    ms = int(spec.max_ring_sites)
+    if not (math.isfinite(x_empty) and math.isfinite(x_occ)):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+    sc_empty = x_empty * inv_u
+    sc_occ = x_occ * inv_u
+    if (
+        not (math.isfinite(sc_empty) and math.isfinite(sc_occ))
+        or sc_empty < -1.0
+        or sc_empty > float(ms) + 1.0
+        or sc_occ < -1.0
+        or sc_occ > float(ms) + 1.0
+    ):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+    n_empty = _llround_half_away(sc_empty)
+    n_occ = _llround_half_away(sc_occ)
+    n_empty_new = n_empty - delta_n
+    n_occ_new = n_occ + delta_n
+    n_sites_new = n_sites + delta_n
+    if (
+        n_empty < 0
+        or n_empty > ms
+        or n_occ < 0
+        or n_occ > ms
+        or n_empty_new < 0
+        or n_empty_new > ms
+        or n_occ_new < 0
+        or n_occ_new > ms
+        or n_sites_new < 0
+        or n_sites_new > ms
+    ):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    dx_empty = -q_u if delta_n > 0 else q_u
+    dx_occ = q_u if delta_n > 0 else -q_u
+    x_empty_new = x_empty + dx_empty
+    x_occ_new = x_occ + dx_occ
+    floor_ok = (
+        (x_empty_new >= 0.0 and x_occ_new >= 0.0)
+        if spec.allow_zero_ring_species
+        else (x_empty_new > 0.0 and x_occ_new > 0.0)
+    )
+    if not (math.isfinite(x_empty_new) and math.isfinite(x_occ_new) and floor_ok):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    mu_empty = 0.0 if signal_mu is None else float(signal_mu[idx_empty])
+    mu_occ = 0.0 if signal_mu is None else float(signal_mu[idx_occ])
+    try:
+        dg_empty = _secant_chem_potential_delta_cpu(x_empty, dx_empty, mu_empty)
+        dg_occ = _secant_chem_potential_delta_cpu(x_occ, dx_occ, mu_occ)
+    except ValueError:
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    chem_scale = 0.001 * gscale
+    q_step = (-chem_scale) * (dg_empty + dg_occ)
+    if not math.isfinite(q_step):
+        return RefreshTransitionResult(
+            ok=False,
+            accepted=True,
+            did_transition=False,
+            new_ring_state=st,
+            applied_delta_n=0,
+            transition_heat_pJ=0.0,
+            delta_G_pJ=0.0,
+            err_code=ERR_SUPPORT_BOUND_VIOLATION,
+            overflowed=ov_o,
+        )
+
+    x[idx_empty] = x_empty_new
+    x[idx_occ] = x_occ_new
+    return RefreshTransitionResult(
+        ok=True,
+        accepted=True,
+        did_transition=True,
+        new_ring_state=st,
+        applied_delta_n=delta_n,
+        transition_heat_pJ=q_step,
+        delta_G_pJ=-q_step,
+        err_code=0,
+        overflowed=ov_o,
+    )
+
+
+@dataclass(frozen=True)
+class DecoupledDirectionStepResult:
+    """Outcome of one decoupled native-ring + imposed mechanical direction-tape mark."""
+
+    ok: bool
+    native_did_switch: bool
+    new_native_state: int
+    native_recorded_dir_token: int
+    native_heat_pJ: float
+    native_dG_pJ: float
+    mech_did_switch: bool
+    new_mech_state: int
+    mech_heat_pJ: float
+    err_code: int
+
+
+def eval_decoupled_direction_tape_cpu(
+    direction_tape: np.ndarray | Sequence[int],
+    mark_idx: int,
+    spec: SwitchRingSpec,
+    shaft: int,
+    n_sites: int,
+    native_state: int,
+    mech_state: int,
+    mark_token: int,
+    mark_draw: float,
+    *,
+    entry_bound_rate_s: float | None = None,
+    exit_bound_rate_s: float | None = None,
+    kb_t_pJ: float = _DEFAULT_KB_PJ,
+) -> DecoupledDirectionStepResult:
+    """CPU reference matching ``poisson_stream.cuh::eval_decoupled_direction_tape_device``.
+
+    Advances the cell's native internal chemical switch ring via
+    ``eval_reversible_mark_switch_cpu`` independently of the externally imposed mechanical
+    shaft replay tape ``direction_tape[mark_idx]``. The mechanical replay strictly updates
+    mechanical shaft direction with ``mech_heat_pJ == 0.0`` (zero chemical-heat double-counting).
+    """
+    sh = int(shaft) if _is_strict_int(shaft) else -1
+    tok = int(mark_token) if _is_strict_int(mark_token) else 0
+    mi = int(mark_idx) if _is_strict_int(mark_idx) else -1
+    nat_st = int(native_state) if _is_strict_int(native_state) else -1
+    m_st = int(mech_state) if _is_strict_int(mech_state) else -1
+
+    def _fail(code: int) -> DecoupledDirectionStepResult:
+        return DecoupledDirectionStepResult(
+            ok=False,
+            native_did_switch=False,
+            new_native_state=nat_st,
+            native_recorded_dir_token=0,
+            native_heat_pJ=0.0,
+            native_dG_pJ=0.0,
+            mech_did_switch=False,
+            new_mech_state=m_st,
+            mech_heat_pJ=0.0,
+            err_code=code,
+        )
+
+    if sh < 0 or sh >= spec.n_shafts or tok == 0:
+        return _fail(12)
+    if direction_tape is None or mi < 0 or mi >= len(direction_tape) or m_st not in (0, 1):
+        return _fail(ERR_DIRECTION_TAPE_INVALID)
+
+    raw_tok = direction_tape[mi]
+    if not _is_strict_int(raw_tok):
+        return _fail(ERR_DIRECTION_TAPE_INVALID)
+    dir_tok = int(raw_tok)
+    if dir_tok not in (-1, 0, 1):
+        return _fail(ERR_DIRECTION_TAPE_INVALID)
+    if (dir_tok == 1 and m_st != 0) or (dir_tok == -1 and m_st != 1):
+        return _fail(ERR_DIRECTION_TAPE_INVALID)
+
+    ok_nat, did_nat, new_nat, rec_nat, heat_nat, err_nat = eval_reversible_mark_switch_cpu(
+        spec,
+        sh,
+        n_sites,
+        nat_st,
+        tok,
+        mark_draw,
+        entry_bound_rate_s=entry_bound_rate_s,
+        exit_bound_rate_s=exit_bound_rate_s,
+        kb_t_pJ=kb_t_pJ,
+    )
+    if not ok_nat:
+        return _fail(err_nat)
+
+    mech_did = dir_tok != 0
+    new_mech = 1 if dir_tok == 1 else (0 if dir_tok == -1 else m_st)
+    return DecoupledDirectionStepResult(
+        ok=True,
+        native_did_switch=did_nat,
+        new_native_state=new_nat,
+        native_recorded_dir_token=rec_nat,
+        native_heat_pJ=heat_nat,
+        native_dG_pJ=-heat_nat,
+        mech_did_switch=mech_did,
+        new_mech_state=new_mech,
+        mech_heat_pJ=0.0,
+        err_code=0,
+    )
 
 
 __all__ = [
