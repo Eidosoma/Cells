@@ -3964,4 +3964,15 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full `src/` stack gate (`/mnt/workspaces/Cells/stack-cuda-hooks-stage3-20261225/out/{stack.json,stack.log,gate/gate.log}`):**
   - **PASS (`done = 0`, `32.6 min` under lock on idle `CPUs 13–15, 29–31`, `PRELOCK_CPU=28`, `CHECKS=crossrev,tiers,g1`, exact gated trial commit `28f352c589b2` [tree `756424a74117`] with folded `measured.json` landed bit-for-bit on `main` `3073b34e3`):** `preflight` 0, `ruff` 0 (`6` `.py`), IDs `12,516 → 12,519` (`+3` exact additions, `0` missing), pre-lock `8/8` (`151 s`, `cold 0`), `crossrev` **`11/11` identical** (`190 s`, `cold 0`), full Tiers 1+2 **`536/536` `0 changed`** (`528` ran + `8` reused, `1,566 s`, `cold 0`), warm G1 **`113/113` equal** (`problems 0`, `198 s`, `cold 0`), privacy scan `0/0/0/0`.
 
+## D563: `visualizer` heads 27 and 28 (`31af437cf` → `3d1e0f2a0`, graphics quality levels, directional lighting/shadows, film gel, Syn3A to-scale protein/ribosome slice & Machines shelves) landed
+
+2026-12-25.
+
+- **`visualizer` heads 27 & 28 combined (`origin/visualizer` `31af437cfb12` → `3d1e0f2a0f19`, fast-forward of head 27 `9ba5abe25`; `70` strictly `visualizer/`-only files, `0` watched files, `0` `src/`, `+0` pytest IDs):**
+  - Adds viewer graphics quality levels (`Standard`, `High`, `Film`) without UI freezes during level changes, directional lighting and soft shadows at `High`, clear gel at `Film`, Machines shelves updates, and Syn3A "To scale" thin-slice rendering of counted proteins and ribosomes with names on hover (`visualizer/docs/spatial_replay_v2/FOR_THE_LEAD.md`, "The twenty-eighth head").
+  - Viewer checks reported by the viewer lane: Node `1,267/1,268` (`0` failed, `1` not run), browser `3,776/3,777` (single miss passed `4/4` repeats), trial merge against `438db177f` engine-reading rows `442/449` (`0` failed, `7` not run) and document-reading tests `541/541`, privacy scan `0/0/0/0`.
+- **Canonical Lane B non-`src/` stack gate (`/mnt/workspaces/Cells/stack-viz-h27-28-clean-20261225/out/{stack.json,stack.log,gate/gate.log}`):**
+  - **PASS (`done = 0`, `17.1 min` under lock, `LANE=B` `CPUs 8–11, 24–27`, `PRELOCK=light` CPU `23`, `SELECT=auto`, `CHECKS=tiers`, exact gated trial commit `3d1e0f2a0f19` [tree `c89b4453c49d`] landed bit-for-bit on `main` `de48f7246`):** `preflight` 0, IDs `12,519 → 12,519` (`+0`, `0` missing), pre-lock guards `7/7` (`96 s`, `cold 0`), `SELECT=auto` tiers **`416/416` `0 changed`** (`409` ran + `7` reused, `1,024 s`, `cold 0`), privacy scan `0/0/0/0`.
+
+
 
