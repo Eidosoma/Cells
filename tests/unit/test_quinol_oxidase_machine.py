@@ -82,7 +82,9 @@ def test_quinol_oxidase_declaration_preparations_stall_refusals_and_probes():
     assert machine.models_explicitly and machine.omits
     assert machine.identity.complex_class == "quinol_oxygen_terminal_oxidase"
     assert machine.identity.ec_number == "7.1.1.3 / 7.1.1.7 / 1.10.3.11"
-    assert machine.identity.go_complex_id == "GO:0009319"
+    assert machine.identity.go_complex_id == (
+        "GO:0098803 (respiratory chain complex; GO:0009319 for cytochrome bo3)"
+    )
     arch = machine.identity.subunit_architecture
     assert "PDB:7N9Z" in arch["heme_copper_bo3_oxidase"]
     assert "PDB:6RKO" in arch["cytochrome_bd_oxidase"]

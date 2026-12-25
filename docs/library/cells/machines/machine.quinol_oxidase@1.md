@@ -21,9 +21,10 @@ three-dimensional placement.
 ## Seen from each field
 
 - **Biology:** respiratory quinol:$\text{O}_2$ terminal oxidases (EC 7.1.1.3 / 7.1.1.7 / 1.10.3.11,
-  `GO:0009319`) spanning *Escherichia coli* cytochrome $bo_3$ ($2\,\text{H}^+/e^-$), *Escherichia
-  coli* cytochrome $bd$-I and *Mycobacterium tuberculosis* cytochrome $bd$ ($1\,\text{H}^+/e^-$),
-  and *Trypanosoma brucei* alternative oxidase ($0\,\text{H}^+/e^-$).
+  `GO:0098803`; `GO:0009319` for cytochrome $bo_3$) spanning *Escherichia coli* cytochrome $bo_3$
+  ($2\,\text{H}^+/e^-$), *Escherichia coli* cytochrome $bd$-I and *Mycobacterium tuberculosis*
+  cytochrome $bd$ ($1\,\text{H}^+/e^-$), and *Trypanosoma brucei* alternative oxidase
+  ($0\,\text{H}^+/e^-$).
 - **Chemistry:** reversible four-electron oxidation of two neutral quinols ($\text{QH}_2$) by one
   dioxygen ($\text{O}_2$) to two quinones ($\text{Q}$) and two implicit unit-activity waters with
   zero net scalar protons, conserving the quinone moiety ($\text{Q} + \text{QH}_2$) and charge.
@@ -44,7 +45,7 @@ three-dimensional placement.
 | ID | `cells.machine.quinol_oxidase@1`; definitions write `cells.machine.quinol_oxidase@1` |
 | Models | `cells.model.resolved_pump_composite@1` and `cells.model.resolved_pump_tissue@3` |
 | Host | `cells.kind.transporter@1` on `membrane_patch` (`N`: `cytoplasm_or_matrix` and `P`: `periplasm_or_intermembrane_space`) |
-| Biological identity | Quinol:O2 respiratory terminal oxidase (cytochrome bo3 / cytochrome bd / alternative oxidase) (EC 7.1.1.3 / 7.1.1.7 / 1.10.3.11, `GO:0009319`) |
+| Biological identity | Quinol:O2 respiratory terminal oxidase (cytochrome bo3 / cytochrome bd / alternative oxidase) (EC 7.1.1.3 / 7.1.1.7 / 1.10.3.11, `GO:0098803 (respiratory chain complex; GO:0009319 for cytochrome bo3)`) |
 | Provenance | `cited`: taken from a cited source |
 
 <!-- /generated -->
@@ -78,9 +79,10 @@ force:
 
 $$2\,\text{QH}_2(N) + \text{O}_2(N) + n_H\,\text{H}^+(N) \rightleftharpoons 2\,\text{Q}(N) + n_H\,\text{H}^+(P) \quad (+\,2\,\text{H}_2\text{O}\text{ implicit at unit activity}).$$
 
-All standard chemical potentials $\mu_s^\circ(c_0)$ (in $RT$ units at standard concentration $c_0$
-in mM) come from the species registry (`cells.potential_set.beard2005@1` ubiquinol/$\text{O}_2$
-potentials by default, overridable via `potentials`). With dimensionless membrane voltage
+All dimensionless standard chemical potentials $\mu_s^\circ(c_0) / (R T)$ (stored as
+`standard_mu_RT` at standard concentration $c_0$ in mM, where $\mu_s^\circ$ is in J/mol) come from
+the species registry (`cells.potential_set.beard2005@1` ubiquinol/$\text{O}_2$ potentials by
+default, overridable via `potentials`). With dimensionless membrane voltage
 $\psi = F V_m / (R T)$ ($V_m = \phi_N - \phi_P$ in V, Faraday constant $F$ in C/mol, gas constant
 $R$ in J/(mol·K), temperature $T$ in K) and concentrations in mM, the dimensionless
 [cycle free energy](../../GLOSSARY.md#cycle-free-energy) $X = \Delta G / (R T)$ is

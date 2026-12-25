@@ -167,7 +167,7 @@ IDENTITY = BiologicalIdentity(
     ),
     complex_class="quinol_oxygen_terminal_oxidase",
     ec_number="7.1.1.3 / 7.1.1.7 / 1.10.3.11",
-    go_complex_id="GO:0009319",
+    go_complex_id="GO:0098803 (respiratory chain complex; GO:0009319 for cytochrome bo3)",
     subunit_architecture=MappingProxyType(
         {
             "heme_copper_bo3_oxidase": (
@@ -361,10 +361,12 @@ def _redox_affinity_at_zero_pmf(
     """Compute dimensionless redox affinity X_redox (excluding proton-gradient and voltage terms)
     for Frame-B quinol:O2 reduction using signed sums of logarithms:
 
-        X_redox = 2 mu_Q^0 - 2 mu_QH2^0 - mu_O2^0 + ln(c_0) + 2 ln([Q]_N) - 2 ln([QH2]_N)
-                  - ln([O2]_N).
+        X_redox = (2 mu_Q^0 - 2 mu_QH2^0 - mu_O2^0) / (R T) + ln(c_0) + 2 ln([Q]_N)
+                  - 2 ln([QH2]_N) - ln([O2]_N),
 
-    Because `2 QH2(N) + O2(N) + n_H H+(N) <-> 2 Q(N) + n_H H+(P) (+ 2 H2O)` has zero scalar net
+    where each species' dimensionless standard potential `mu_s^0 / (R T)` (`standard_mu_RT`) is
+    evaluated at `standard_concentration_mM = c_0`. Because
+    `2 QH2(N) + O2(N) + n_H H+(N) <-> 2 Q(N) + n_H H+(P) (+ 2 H2O)` has zero scalar net
     protons, X_redox is independent of individual compartment pH and exact under `1 M <-> 1 mM`
     standard-state shifts.
     """
@@ -530,9 +532,11 @@ def thermodynamic_stall_quinone_ratio(
     oxidase (where the result is strictly independent of `vm_V`, `ph_n`, and `ph_p`):
 
         ln([Q]_N / [QH2]_N)_stall = 0.5 * (
-            2 mu_QH2^0 - 2 mu_Q^0 + mu_O2^0 - ln(c_0) + ln([O2]_N)
+            (2 mu_QH2^0 - 2 mu_Q^0 + mu_O2^0) / (R T) - ln(c_0) + ln([O2]_N)
             + n_H * (ln([H+]_N) - ln([H+]_P)) + n_H * psi
-        ).
+        ),
+
+    with dimensionless standard potentials `mu_s^0 / (R T)` (`standard_mu_RT`) at `c_0`.
 
     Defaults `ph_n=DEFAULT_N_PH` (7.4) and `ph_p=DEFAULT_P_PH` (7.0), matching
     `build_quinol_oxidase_vesicle_definition`. Evaluates signed sums of logarithms via
