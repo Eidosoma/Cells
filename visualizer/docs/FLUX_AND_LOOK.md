@@ -660,3 +660,26 @@ parts with no shader code of ours (`src/core/liquid.js`):
 | `quality=auto` | leaves it to the page, also in a browser that a program drives |
 | `liquid=on` or `off` | the feeling of a liquid, on a view drawn above Standard: the haze on the shelves; in the Cell view `off` leaves out the gel and the ground, and keeps the light |
 | `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; where none is named, `slate` on the shelves and the deep one in the Cell view; `plain` the page's own |
+
+## 14. How large the words are seen
+
+**The rule** (25 December 2026, after the owner's "The fonts are too small labels tiny"): **no word of the page is seen under 12 px,
+in any view and any window.** It is about what is seen, not what is written: the height of the letters on the screen, in the page's
+pixels, after every scale they are drawn under. A chart drawn 270 px wide and shown 192 px wide shows its 12 px words at 8.5. The rule is
+a floor and not a scale of sizes: what is 12 px or more is left as it is.
+
+- **A lesser word is told by its weight or by the quieter ink, never by its size**: a unit's name beside its family's, a heading in a
+  list under the heading above it, a tick beside its axis.
+- **A chart is drawn as wide as the narrowest place that shows it**, so that its words are seen as they are written or larger: the
+  sweep's chart and the ladder's by the card's width (`sweepChart`, `src/ui/viewer.js`; `cardWidth`, `src/lenses/tissue_line.js`), a cell's
+  curve by a phone's sheet (`src/replay/trace.js`), the workbench's by the room it stands in (`src/charts/`). Where words would meet, the
+  chart writes fewer ticks (`wordedTicks`, `src/replay/sweep.js`), or gives an axis's words a line of their own.
+- **What is measured**: every piece of text that is shown, through the page's shadow roots, by its computed size times the scale of
+  what it stands in (`tools/lib/seen_text.mjs`). `seenText()` reads it in the page. `seenRow()` is the row the browser's checks say of a
+  page as it stands, with two faults planted: a word written at 11.5 px, and the whole page drawn at 95 % with every size as it is
+  written. Each family of views has the row in its own scenario.
+- **What is written**: `tests/quality.test.mjs` reads every size in `src/` that is written for words, and fails on one under 12. A size
+  that is a number put in as the page runs is let by with its reason. There are two, both in `src/charts/scene.js`, which writes a text
+  at the size its chart gave it (and those sizes are read).
+- **What is left out**: words painted on a surface of the 3D scene itself, which grow as one comes near (the names on the Laws library's
+  wall, `src/lenses/laws_marks.js`; the signs of `glyphSprite`, `src/core/materials.js`), and words kept for a screen reader alone.
