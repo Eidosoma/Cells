@@ -33,11 +33,11 @@
 
 import { number } from "../lenses/spatial_words.js";
 import { matchesOf, strip, trace } from "../spatial/series.js";
-import { DASHES, dots, fit, lightFill, line, path, rect, text, view, widthOf, wrap } from "./scene.js";
+import { DASHES, LINE, SMALL, dots, fit, lightFill, line, path, rect, text, view, widthOf, wrap } from "./scene.js";
 
-export const GUTTER = 56; // the room at the left of a plot for its scale's numbers
+export const GUTTER = 62; // the room at the left of a plot for its scale's numbers
 export const PAD = 10; // the room at its right
-const HEAD = 15, NOTE = 14, SMALL = 10.5;
+const HEAD = 15;
 /** How wide each run's line is drawn: the first wider and under, the second finer and over it, so that where the two run together both are seen. */
 export const ARM_WIDTHS = Object.freeze([2.6, 1.4]);
 
@@ -108,7 +108,7 @@ export class Chart {
     }
     for (const [k, words] of wrap(this.title(), width - 8, 12).entries()) {
       y += HEAD;
-      items.push(text(4, y - 3, words, this.spec.label ? theme.muted : theme.ink, { size: this.spec.label ? 11 : 12, weight: this.spec.label ? 400 : 600, cls: k ? null : "ch-chart-title" }));
+      items.push(text(4, y - 3, words, this.spec.label ? theme.muted : theme.ink, { size: 12, weight: this.spec.label ? 400 : 600, cls: k ? null : "ch-chart-title" }));
     }
     const made = refused ? { y, plot: null, notes: [refused] } : this.body(items, env, y + 7, notes);
     y = made.y;
@@ -120,7 +120,7 @@ export class Chart {
     if (made.plot && all.length) y += 4; // a little air between a plot's lowest number and the first note under it
     for (const note of all) {
       for (const words of wrap(note, width - 8, SMALL)) {
-        y += NOTE;
+        y += LINE;
         items.push(text(4, y - 3, words, theme.muted, { size: SMALL, cls: "ch-chart-note" }));
       }
     }
@@ -151,7 +151,7 @@ export class Chart {
     for (const tick of flat ? [low] : ends ? [low, high] : niceTicks(low, high, most)) {
       const y = yAt + yPer * tick;
       marks.push(line(0, y, env.width - GUTTER - PAD, y, theme.line, { cls: "ch-grid" }));
-      items.push(text(GUTTER - 6, top + y + 3.5, number(tick), theme.muted, { size: SMALL, anchor: "end", cls: "ch-tick" }));
+      items.push(text(GUTTER - 6, top + y + 4, number(tick), theme.muted, { size: SMALL, anchor: "end", cls: "ch-tick" }));
     }
     return { yAt, yPer, marks };
   }
@@ -252,10 +252,10 @@ export class LineChart extends Chart {
     // Where several quantities share the axis, a key tells them apart: by tone in one run, by dash where tone tells the runs apart.
     if (many) {
       let x = GUTTER;
-      y += 14;
+      y += LINE;
       for (const [s, row] of rows.entries()) {
         const words = row.label, wide = 26 + widthOf(words, SMALL) + 12;
-        if (x > GUTTER && x + wide > env.width - PAD) (x = GUTTER), (y += 14);
+        if (x > GUTTER && x + wide > env.width - PAD) (x = GUTTER), (y += LINE);
         // The key of a quantity drawn as marks in every run is three marks, not a line.
         const key = sampledRow(row) && row.parts.every((part) => part.series.sampleOnly) ? dots([x + 3, y - 4, x + 10, y - 4, x + 17, y - 4], two ? theme.ink : theme.tones[s], { cls: "ch-key" }) : path([[x, y - 4, x + 20, y - 4]], two ? theme.ink : theme.tones[s], { dash: two ? DASHES[s] : null, cls: "ch-key" });
         items.push(key, text(x + 26, y, words, theme.muted, { size: SMALL, cls: "ch-key-words" }));
@@ -290,10 +290,10 @@ class Rows extends Chart {
     // The words of the categories, each beside its tone.
     if (tones.words.length) {
       let x = GUTTER;
-      y += 14;
+      y += LINE;
       for (const word of tones.words) {
         const wide = 16 + widthOf(word, SMALL) + 12;
-        if (x > GUTTER && x + wide > env.width - PAD) (x = GUTTER), (y += 14);
+        if (x > GUTTER && x + wide > env.width - PAD) (x = GUTTER), (y += LINE);
         items.push(rect(x, y - 9, 11, 9, tones.of(word), { rx: 2, cls: "ch-key" }), text(x + 16, y, word, theme.muted, { size: SMALL, cls: "ch-key-words" }));
         if (tones.of(word) === theme.other) past = true;
         x += wide;
@@ -303,19 +303,19 @@ class Rows extends Chart {
     for (const row of rows) {
       if (rows.length > 1 || !row.categories) {
         const extent = row.categories ? null : extentOver(row.parts);
-        y += 14;
-        items.push(text(GUTTER, y - 3, fit(`${row.label}${extent?.count ? ` · ${rangeWords(extent.low, extent.high, row.unit)}` : ""}`, w, 11), theme.ink, { size: 11, cls: "ch-row-name" }));
+        y += LINE;
+        items.push(text(GUTTER, y - 3, fit(`${row.label}${extent?.count ? ` · ${rangeWords(extent.low, extent.high, row.unit)}` : ""}`, w, SMALL), theme.ink, { size: SMALL, cls: "ch-row-name" }));
       }
       first ??= y;
       if (row.categories) {
         for (const part of row.parts) {
-          const found = strip(part.series, { from: env.from, to: env.to, width: w, shift: part.shift }), marks = [...this.frame(env, 14)], BAND = 14;
+          const found = strip(part.series, { from: env.from, to: env.to, width: w, shift: part.shift }), BAND = 16, marks = [...this.frame(env, BAND)];
           const wordOf = (state) => row.categories[String(state)] ?? `Category ${state}`;
           for (let k = 0; k + 2 < found.spans.length; k += 3) {
             const word = wordOf(found.spans[k + 2]), fill = tones.of(word);
             // A 2px gap in the surface's own colour parts two states that touch.
             marks.push(rect(found.spans[k], 1, Math.max(1, found.spans[k + 1] - (found.spans[k + 1] > 4 ? 1.5 : 0)), BAND - 2, fill, { rx: found.spans[k + 1] > 6 ? 2 : 0, cls: "ch-state" }));
-            if (widthOf(word, SMALL) + 10 <= found.spans[k + 1]) marks.push(text(found.spans[k] + 5, BAND - 4.5, word, lightFill(fill) ? "#12283a" : "#ffffff", { size: SMALL, cls: "ch-state-word" }));
+            if (widthOf(word, SMALL) + 10 <= found.spans[k + 1]) marks.push(text(found.spans[k] + 5, BAND - 4, word, lightFill(fill) ? "#12283a" : "#ffffff", { size: SMALL, cls: "ch-state-word" }));
           }
           for (let k = 0; k + 2 < found.ticks.length; k += 3) marks.push(rect(found.ticks[k], 0, found.ticks[k + 1], BAND, Number.isNaN(found.ticks[k + 2]) ? theme.mixed : tones.of(wordOf(found.ticks[k + 2])), { cls: Number.isNaN(found.ticks[k + 2]) ? "ch-state-mixed" : "ch-state" }));
           mixed += found.mixed;
@@ -395,7 +395,7 @@ export class PairChart extends Chart {
     const marks = [...scale.marks], found = [];
     for (const tick of flat ? [xs.low] : niceTicks(xs.low, xs.high, Math.max(2, Math.floor(w / 80)))) {
       marks.push(line(xAt + xPer * tick, 0, xAt + xPer * tick, height, theme.line, { cls: "ch-grid" }));
-      items.push(text(GUTTER + xAt + xPer * tick, top + height + 13, number(tick), theme.muted, { size: SMALL, anchor: "middle", cls: "ch-tick" }));
+      items.push(text(GUTTER + xAt + xPer * tick, top + height + 14, number(tick), theme.muted, { size: SMALL, anchor: "middle", cls: "ch-tick" }));
     }
     for (const part of across.parts) {
       const other = up.parts.find((item) => item.arm === part.arm);
@@ -442,7 +442,7 @@ export class PairChart extends Chart {
       notes.push(`${name}${pairs.a.length.toLocaleString("en-US")} times are saved in both (${across.label} has ${pairs.ofA.toLocaleString("en-US")} saved samples, ${up.label} ${pairs.ofB.toLocaleString("en-US")}), compared exactly${rows.length < pairs.a.length ? `; ${rows.length.toLocaleString("en-US")} of them lie in the stretch of time shown` : ""}. A sample with no sample of the other at its own time is not drawn, and nothing is read between samples.${many ? " More pairs than the plot can join: each pixel that holds one is marked once." : ""}${apart ? ` ${[a.sampleOnly ? across.label : null, b.sampleOnly ? up.label : null].filter(Boolean).join(" and ")} ${a.sampleOnly && b.sampleOnly ? "are" : "is"} kept at ${a.sampleOnly && b.sampleOnly ? "their" : "its"} saved samples only: each pair is a mark of its own, and none is joined to the next.` : ""}`);
     }
     items.push(view(GUTTER, top, w, height, marks, { cls: "ch-plot" }));
-    items.push(text(GUTTER + w / 2, top + height + 27, `${across.label}${across.unit && across.unit !== "1" ? ` (${across.unit})` : ""}`, theme.muted, { size: SMALL, anchor: "middle", cls: "ch-axis-name" }));
+    items.push(text(GUTTER + w / 2, top + height + 30, `${across.label}${across.unit && across.unit !== "1" ? ` (${across.unit})` : ""}`, theme.muted, { size: SMALL, anchor: "middle", cls: "ch-axis-name" }));
     /** Where the pair saved last at or before a time of a run's own stands, in the chart's pixels; null where there is none. */
     const markerAt = (arm, own) => {
       const one = found.find((item) => item.arm === arm);
@@ -467,7 +467,7 @@ export class PairChart extends Chart {
       }
       return best;
     };
-    return { y: top + height + 32, plot: { x: GUTTER, y: top, w, h: height }, notes: [], markerAt, timeNear };
+    return { y: top + height + 35, plot: { x: GUTTER, y: top, w, h: height }, notes: [], markerAt, timeNear };
   }
 }
 
