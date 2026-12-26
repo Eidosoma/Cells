@@ -2879,7 +2879,8 @@ note is in the commit at the top of the stack, with the eighteenth's.
   the Laws library's small captions. Left under 12 px, and said here plainly: the legend's rows (11 px) and the
   sentences under a view and on a card (11.5 px). The Laws card's table and its paragraphs in the engine's words
   are 12.5 px, as before. The subject of the commit that made the change (`5df6a2e8f`) says that no text under
-  12 px stands beside the labels; that is more than is so, and this line is its correction.
+  12 px stands beside the labels; that is more than is so, and this line is its correction. (What was left here is
+  12 px since the thirtieth head.)
 - **What the larger names cost.** The Engine map whole, at 1440 by 900, shows 26 of its 39 part names at once (the
   rule that keeps names apart hides the rest until there is room): the lane kept the roomier spacing (a tighter
   one shows 31 and reads cramped). With a part chosen at that size the layer's name "Experiments" is not shown:
@@ -3785,3 +3786,36 @@ under `visualizer/`; no file the gate watches changes.
 - The oxidase's standing cites its design note, whose status line says "implemented on CPU" where its section says landed. `doc` is null for all three machines, though their pages exist.
 - `AGENTS.md` gives tier 2 as 216 files in one place, where `tests/test_tiers.json` has 217. `docs/CURRENT_PLAN.md` and `docs/FEATURE_REQUESTS.md` stand at D556.
 - **D562 is not in it.** It landed after the target and changes the fused CUDA back end alone; its words wait for the next refresh.
+
+### The thirtieth head: no word of the page is seen under 12 px, 26 December 2026
+
+One push over the twenty-ninth head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. One file the gate watches changes by one number,
+`docs/spatial_replay_v2/PRODUCER_GUIDE.md`: the picture its chart example saves is 687 pixels tall, where it was 663. No made data changes.
+
+**What it holds.**
+
+- **The rule: no word of the page is seen under 12 px, in any view and any window** (`docs/FLUX_AND_LOOK.md`, section 14), after the owner's "The fonts are too small labels tiny". It is
+  about the letters on the screen, after every scale they are drawn under. 113 sizes in 14 files were written under 12; several charts were drawn wider than the place that shows them, and seen smaller
+  than they were written. A chart is now drawn as wide as its place, and drawn again when the window changes.
+- **Two guards.** `tests/quality.test.mjs` reads every size written in `src/` and fails on one under 12, with 17 planted sizes. `tools/lib/seen_text.mjs` measures the page itself, and each family of views has
+  its row in the browser's check, with two planted faults.
+- **What is left out, and said there**: what is painted in the 3D scene itself, in the page as it ships the signs of charge along the cell's membrane, about 5 px tall on a phone.
+- **What it costs.** A few names give way to larger ones (the human protein map at 1440 shows 47 of the names where it showed 49); the strip of life stages names only the stage shown on a window between 761
+  and about 920 px; a chart's note may take one line more; a run's card on a phone ends above the timeline and scrolls inside.
+- **Two faults on a phone's window mended beside it.** The words over a replay's picture that say its bodies' form is an illustration stood partly behind the second row of controls, at 740 px before this
+  head and at 360 with the larger words: they are held under it. With a part's panel open the charts' controls ran on over the timeline, since the charts' workbench was made: its card scrolls. The old row had compared the card's box
+  and not what stands out of it; the new one reads what is on top at the timeline's own place.
+
+**How it was checked.**
+
+- **The Node release set at `60fd7780d`**: 1,269 rows in 91 files, 1,262 passed, one failed and 6 not run there (the packed November runs, unpacked, were given to their file apart: its five rows
+  passed). The one that failed was the producer's guide's example, whose picture is taller now: the guide's number is mended at `c9d59a62b`, and the 47 files of rows that read a document or a check, that one
+  among them, ran again there: 772 rows, 771 passed, none failed, 1 not run. This head differs from `c9d59a62b` in this note alone.
+- **The files of rows that read the engine, against main's own engine at `9881b8944`** (D564), the two merged on trial: 449 rows, 442 passed, none failed, 7 not run.
+- **The whole browser release set at `c9d59a62b`**: 131 scenarios, 3,897 of 3,897 checks, all on the graphics card.
+- **The size as seen**, by the lane's own count over 112 states of the page at four widths: 24,260 of 221,701 pieces of text under 12 px before, none of 221,740 after; and with the window made
+  narrower and wider again in nine views, none.
+- **Looked at** wide and on a phone, before and after, side by side: the tissue line, a sweep, the charts' workbench, the proteins, the cell, the life stages, a sheet's cell.
+
+**Not mended, and there before**: on a phone a package's card, opened, covers the timeline; an opened legend may cover the second line of the illustration's words; and in the GARD view at 960 by 700 "List" and
+"About" stand outside the window.
