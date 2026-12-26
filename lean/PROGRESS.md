@@ -1,5 +1,44 @@
 # Cells proof comparisons
 
+<a id="d565-switch-limits"></a>
+
+## 26 December 2026 · Four-state motor switching, reaction sums and periodic contacts
+
+The three modules add 34 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
+
+### A rounded quotient can admit an inconsistent potential
+
+[The expanded host check](checks/switch_square.py) returned the expected decision in 31 of 56 controls on D565 (0.95 s). The first 24 repeat the [D564 diagnostic](#d564-logs). The 32 additions test two orders of four rate pairs, two verifiers and both consistent and perturbed potentials. The reference takes logs at 70 decimal digits.
+
+| D565 host check | Expected decision returned | Valid input refused | Invalid input accepted | Math domain exception |
+| --- | ---: | ---: | ---: | ---: |
+| Switch marks | 14 | 6 | 0 | 8 |
+| Discrete jumps | 17 | 6 | 1 | 4 |
+
+For f = 2⁻⁵³⁷ and r = 3 × 2⁵³⁶, f/r equals two thirds of the least positive binary64 number. Rounding gives that least number, adding ln(3/2) to the log ratio. The discrete jump verifier accepted a potential shifted by ln(3/2) and refused the consistent input. Both rates are normal. Subtracting the two rate logs avoids the rounded quotient. The [proof](CellsProofs/Transport/SwitchSquare.lean) separates the real identity from nearest rounding. This test exercises the input verifiers only.
+
+<a id="d565-switch-endpoints"></a>
+
+### What the ring measurements resolve
+
+At fixed occupancy let the two bits denote conformation and direction. In the loop 00 → 10 → 11 → 01 → 00, a common potential exists exactly when signed heat sums to zero. Including the direction term in each conditional redraw makes the four terms telescope. Omitting it leaves the log ratio of the two direction odds. Positive rates must then have equal odds for a passive loop. A common shift of both redraw weights cancels before the draw, including at the decision boundary.
+
+[Johnson et al., Fig. 2e](https://doi.org/10.1038/s41564-024-01630-z) and [Tan et al., Figs. 5–6](https://doi.org/10.1038/s41422-024-01017-z) independently found a large change in FliG orientation. The deposited counterclockwise and clockwise pairs are [8UMD](https://www.rcsb.org/structure/8UMD) and [8UMX](https://www.rcsb.org/structure/8UMX), then [8XP0](https://www.rcsb.org/structure/8XP0) and [8XP1](https://www.rcsb.org/structure/8XP1). Different constructs, binding states and alignments limit the comparison to a structural change. The two endpoints alone cannot identify the transition rates around the square.
+
+[Hosu and Berg, Table 1](https://doi.org/10.1016/j.bpj.2017.12.001) distinguish direction-locked groups by FliN anisotropy. [Tao et al., Fig. S3](https://doi.org/10.1128/mbio.00189-23) follow the same motor across adjacent frames but measure total FliM brightness. Neither tracks both direction and an independently resolved conformation across all four edges at fixed occupancy. The [measurement notes](checks/data/switch_conformations.json) preserve these differences. No biological rate or cycle heat was fitted.
+
+<a id="d565-development"></a>
+
+### Additional proofs awaiting published engine comparisons
+
+| Check | Exact result | Numerical question |
+| --- | --- | --- |
+| [Switch square](checks/switch_square.py) | One consistent joint table balances both the direction marks and the conditional redraw. Two row errors bounded by ε contribute at most 2ε to the cycle at fixed inputs. | Do decisions and heat stay invariant under a common shift at every admissible bound count? Does the verifier exclude an unpowered cycle with unequal odds? |
+| [Four-word sum](CellsProofs/Chemistry/QuadFold.lean) | With exact residuals, the sum of discarded magnitudes bounds the error of the retained four words. Converting to two words requires two more tail error terms. | [The check](checks/quad_fold.py) separates the fold from the parsed reaction rate. For 2¹¹⁰, 2⁵⁵ and 1, subtracting both large offsets must expose a unit logit. A collapsed tail can round 2⁵⁵ + 1 to 2⁵⁵. |
+| [Periodic cube](CellsProofs/Tissue/PeriodicContact.lean) | Matched sine and cosine modes depend only on displacement. At lag m ≥ 2 the response is carry² × decay^(m−1). The uniform mode accumulates the net withdrawal divided by volume. | [The check](checks/periodic_cube.py) compares moving offers against truncated Gaussian moments and an explicit harmonic sum. It independently checks signed uptake, zero-mode export, the audit and the effect of restoring only the spectrum. |
+
+The spectral identities concern the retained basis. They give no bound on omitted modes, quadrature error, binary64 summation or bitwise continuation. The checks above require their corresponding development interfaces. Their numerical verdicts remain open in this register until a published engine revision is replayed. No GPU execution is claimed.
+
 <a id="d564-switch"></a>
 
 ## 26 December 2026 · Motor switching and swimmer motion
