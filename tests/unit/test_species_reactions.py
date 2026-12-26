@@ -2644,7 +2644,9 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         m = get_model(sp.model)
         st, p = m.initial_values(sp)
         n = species_reactions.node_amounts(st, p, xp=np)
-        log_a, _, _, team_ok = species_reactions.evaluate_collective_teams(n, np.log(n), p, xp=np)
+        log_a, _, _, team_ok = species_reactions.evaluate_collective_teams(
+            n, np.log(n), p, xp=np, node_mask=p.reaction_routed_node_mask
+        )
         assert bool(team_ok)
         act = float(np.exp(log_a[0, 0]))
         assert act == pytest.approx(1.0 / (1.0 + math.exp(-1.0)), rel=1e-14)
@@ -2679,7 +2681,9 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     jax.config.update("jax_enable_x64", True)
     expected_act = 1.0 / (1.0 + math.exp(-1.0))
     eval_teams_j = jax.jit(
-        lambda nv, pv: species_reactions.evaluate_collective_teams(nv, jnp.log(nv), pv, xp=jnp)
+        lambda nv, pv: species_reactions.evaluate_collective_teams(
+            nv, jnp.log(nv), pv, xp=jnp, node_mask=pv.reaction_routed_node_mask
+        )
     )
     jax_act_bits = None
     jax_log_a_bits = None
@@ -2691,7 +2695,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         n_a = species_reactions.node_amounts(st_a, p_a, xp=np)
         with np.errstate(divide="raise", invalid="raise", over="raise"):
             log_a_np, _, _, ok_np = species_reactions.evaluate_collective_teams(
-                n_a, np.log(n_a), p_a, xp=np
+                n_a, np.log(n_a), p_a, xp=np, node_mask=p_a.reaction_routed_node_mask
             )
         assert bool(ok_np)
         act_np = float(np.exp(log_a_np[0, 0]))
@@ -2770,7 +2774,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         st_c, p_c = m_c.initial_values(sp_cancel)
         n_c = species_reactions.node_amounts(st_c, p_c, xp=np)
         log_c_np, _, _, ok_c_np = species_reactions.evaluate_collective_teams(
-            n_c, np.log(n_c), p_c, xp=np
+            n_c, np.log(n_c), p_c, xp=np, node_mask=p_c.reaction_routed_node_mask
         )
         log_c_j, _, _, ok_c_j = eval_teams_j(
             jnp.asarray(n_c), type(p_c)(*(jnp.asarray(v) for v in p_c))
@@ -2798,7 +2802,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     st_sh, p_sh = m_sh.initial_values(sp_sh)
     n_sh = species_reactions.node_amounts(st_sh, p_sh, xp=np)
     log_sh_np, _, _, ok_sh_np = species_reactions.evaluate_collective_teams(
-        n_sh, np.log(n_sh), p_sh, xp=np
+        n_sh, np.log(n_sh), p_sh, xp=np, node_mask=p_sh.reaction_routed_node_mask
     )
     log_sh_j, _, _, ok_sh_j = eval_teams_j(
         jnp.asarray(n_sh), type(p_sh)(*(jnp.asarray(v) for v in p_sh))
@@ -2811,7 +2815,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
 
     def _act_fn(nv):
         la, _, _, ok = species_reactions.evaluate_collective_teams(
-            nv, jnp.log(nv), p_grad_j, xp=jnp
+            nv, jnp.log(nv), p_grad_j, xp=jnp, node_mask=p_grad_j.reaction_routed_node_mask
         )
         return jnp.exp(la[0, 0]), ok
 
@@ -2878,7 +2882,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         st3, p3 = m3.initial_values(sp3)
         n3 = species_reactions.node_amounts(st3, p3, xp=np)
         _, _, log_wt_np, ok3_np = species_reactions.evaluate_collective_teams(
-            n3, np.log(n3), p3, xp=np
+            n3, np.log(n3), p3, xp=np, node_mask=p3.reaction_routed_node_mask
         )
         _, _, log_wt_j, ok3_j = eval_3team_j(
             jnp.asarray(n3), type(p3)(*(jnp.asarray(v) for v in p3))
@@ -2911,7 +2915,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         st3c, p3c = m3c.initial_values(sp3c)
         n3c = species_reactions.node_amounts(st3c, p3c, xp=np)
         log_a3_np, _, log_wt3_np, ok3c_np = species_reactions.evaluate_collective_teams(
-            n3c, np.log(n3c), p3c, xp=np
+            n3c, np.log(n3c), p3c, xp=np, node_mask=p3c.reaction_routed_node_mask
         )
         log_a3_j, _, log_wt3_j, ok3c_j = eval_3team_j(
             jnp.asarray(n3c), type(p3c)(*(jnp.asarray(v) for v in p3c))
@@ -3107,7 +3111,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         net_ok = species_reactions._extended_network(p_ok, np.array([1.0]), xp=np)
         rates_ok, _ = species_reactions._extended_route_rates(n_ok, net_ok, p_ok, xp=np)
         la_ok, _, _, tv_ok = species_reactions.evaluate_collective_teams(
-            n_ok, np.log(n_ok), p_ok, xp=np
+            n_ok, np.log(n_ok), p_ok, xp=np, node_mask=p_ok.reaction_routed_node_mask
         )
         assert bool(tv_ok)
         assert math.isclose(math.exp(float(la_ok[0, 0])), target_act, rel_tol=1e-13, abs_tol=0.0)
@@ -3191,7 +3195,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     st_tok, p_tok = m_tok.initial_values(sp_trace_ok)
     n_tok = species_reactions.node_amounts(st_tok, p_tok, xp=np)
     la_tok, _, _, tv_tok = species_reactions.evaluate_collective_teams(
-        n_tok, np.log(n_tok), p_tok, xp=np
+        n_tok, np.log(n_tok), p_tok, xp=np, node_mask=p_tok.reaction_routed_node_mask
     )
     assert bool(tv_tok)
     assert math.isclose(math.exp(float(la_tok[0, 0])), target_act, rel_tol=1e-13, abs_tol=0.0)
@@ -3461,6 +3465,49 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     assert bits(sc_u_np) == bits(sc_u_j) and bits(dv_u_np) == bits(dv_u_j)
     assert float(sc_u_np[0]) <= tol_f < float(sc_u_np[1])
     assert float(dv_u_np[0]) <= tol_f < float(dv_u_np[1])
+
+    # Sensor product rounding & subnormal-underflow guard: cancellation (u=2^-27) and tiny_product
+    # (2^-1022 * 0.5) fail closed on NumPy & compiled CPU JAX, while exact_product (1+2u)^2 and
+    # normal_product (2*2^-1022 * 0.5) succeed with exact logit=1.0.
+    t_min, u_p = 2.0**-1022, 2.0**-27
+    prod_cases = (
+        ("cancellation", [1.0 + u_p, -(1.0 + 2.0 * u_p)], 1.0 + u_p, u_p * u_p, False),
+        ("tiny_product", [t_min, 0.0], 0.5, t_min, False),
+        (
+            "exact_product",
+            [1.0 + 2.0 * u_p, -(1.0 + 4.0 * u_p)],
+            1.0 + 2.0 * u_p,
+            4.0 * u_p * u_p,
+            True,
+        ),
+        ("normal_product", [2.0 * t_min, 0.0], 0.5, t_min, True),
+    )
+    @jax.jit
+    def _eval_prod_j(nj, pp_j):
+        one = jnp.ones(1, dtype=jnp.float64)
+        netj = species_reactions._extended_network(pp_j, one, xp=jnp)
+        _, _, mok = species_reactions._extended_route_rates(
+            nj, netj, pp_j, xp=jnp, return_mod_valid=True
+        )
+        return mok
+
+    for p_name, p_w, p_c0, p_sc, p_expect in prod_cases:
+        p_doc = make_weighted_cancel_world(p_w, total_scale_mM=p_sc)
+        p_doc["model"]["cells"][0]["initial_amount_fmol"]["W00"] = float(p_c0)
+        sp_p = parse_spec(p_doc)
+        m_p = get_model(sp_p.model)
+        op_p = m_p.operators[0]
+        st_p, pp = m_p.initial_values(sp_p)
+        n_p = species_reactions.node_amounts(st_p, pp, xp=np)
+        net_p = species_reactions._extended_network(pp, np.array([1.0]), xp=np)
+        _, _, ok_p_np = species_reactions._extended_route_rates(
+            n_p, net_p, pp, xp=np, return_mod_valid=True
+        )
+        _, hs_p_np = op_p.half_step(st_p, 0.005, ctrl_w, pp, xp=np)
+        assert bool(ok_p_np) is p_expect and bool(hs_p_np) is p_expect, p_name
+        pp_j = type(pp)(*(jnp.asarray(v) for v in pp))
+        ok_p_j = _eval_prod_j(jnp.asarray(n_p), pp_j)
+        assert bool(ok_p_j) is p_expect, p_name
 
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():
