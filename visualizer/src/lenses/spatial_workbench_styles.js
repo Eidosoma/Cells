@@ -88,7 +88,10 @@ export const WORKBENCH_STYLES = `
 .sp-stepping{display:grid;gap:5px}
 @media (max-width:760px){
   .sp-bench,.sp-bench.is-wide,.has-panel .sp-bench{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));width:auto;top:max(118px,calc(var(--bar-height,0px) + 58px));bottom:calc(164px + env(safe-area-inset-bottom,0px));z-index:4;padding:8px 9px 6px}
-  .has-panel .sp-bench{bottom:calc(var(--sheet,56%) + 156px)}
+  /* Over a panel's sheet the room is less than the bench's own head: the whole card then scrolls, and nothing of it stands over the timeline. */
+  .has-panel .sp-bench{bottom:calc(var(--sheet,56%) + 156px);overflow:hidden auto;overscroll-behavior:contain}
+  .has-panel .sp-bench-scroll{flex:none;overflow:visible}
+  .has-panel .sp-bench-axis{position:static}
   .sp-bench-wide{display:none}
   .sp-bench button{padding:6px 8px}
   .sp-bench-tools button,.sp-bench-change{padding:5px 8px}

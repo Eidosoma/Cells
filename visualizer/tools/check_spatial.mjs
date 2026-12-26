@@ -1782,7 +1782,15 @@ try {
       const words = await wordsRead();
       return words?.text === modelWords && words.left >= 0 && words.right <= words.window && words.uncovered;
     };
-    const wordsNarrow = await wordsRead(), wordsNarrowClear = await wordsClear();
+    const wordsNarrow = [await wordsRead()];
+    let wordsNarrowClear = await wordsClear();
+    // On the narrowest phone they take three lines, and on the widest window of this kind one: under the controls at both.
+    for (const [width, height] of [[360, 780], [740, 900], [390, 844]]) {
+      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await atRest();
+      if (width !== 390) wordsNarrow.push(await wordsRead());
+      wordsNarrowClear &&= await wordsClear();
+    }
     await caught("the picture's words of the model on the phone, read with them drawn 40 pixels higher, where the page's controls are", wordsClear, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = "-40px"`, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = ""`);
     await picture("spatial-body-legend-narrow-dark");
     await page("Emulation.setEmulatedMedia", { features: [] });
@@ -2140,6 +2148,14 @@ try {
     b = await stable(`(() => { const box = ${BENCH}.box.getBoundingClientRect(), line = ${VIEWER}.shadowRoot.querySelector("cells-timeline").getBoundingClientRect(); return [Math.round(box.bottom), Math.round(line.top)]; })()`).then(() => bench());
     panelAt = await panelBox();
     check("with a part's panel open on a phone's window the timeline stands above the panel's sheet, and the workbench still ends above the timeline", panelAt !== null && clear(b) && b.timeline.bottom <= panelAt.top + 1 && b.box.bottom <= b.timeline.top, JSON.stringify({ box: b.box, timeline: b.timeline, panel: panelAt }));
+    // The card's box is not all: the room there is less than the bench's own head, whose rows must not run on over the timeline.
+    const overLine = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot, line = root.querySelector("cells-timeline").getBoundingClientRect(); let over = 0; for (let x = line.left + 4; x < line.right; x += 8) for (let y = line.top + 4; y < line.bottom; y += 6) if (root.elementFromPoint(x, y)?.closest(".sp-bench")) over += 1; return over; })()`);
+    const ranOn = await overLine();
+    check("and nothing of the workbench stands over the timeline there: what its card has no room for is reached by scrolling the card", ranOn === 0, `${ranOn} places of the timeline`);
+    await evaluate(`${BENCH}.box.style.overflow = "visible"`);
+    const ranOnPlanted = await overLine();
+    await evaluate(`${BENCH}.box.style.overflow = ""`);
+    planted("the same card with its rows let run on is found over the timeline", ranOnPlanted > 0, `${ranOnPlanted} places`);
     await evaluate(`${VIEWER}.select(null)`);
     await benchRest();
     await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });

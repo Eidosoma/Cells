@@ -681,5 +681,7 @@ a floor and not a scale of sizes: what is 12 px or more is left as it is.
 - **What is written**: `tests/quality.test.mjs` reads every size in `src/` that is written for words, and fails on one under 12. A size
   that is a number put in as the page runs is let by with its reason. There are two, both in `src/charts/scene.js`, which writes a text
   at the size its chart gave it (and those sizes are read).
-- **What is left out**: words painted on a surface of the 3D scene itself, which grow as one comes near (the names on the Laws library's
-  wall, `src/lenses/laws_marks.js`; the signs of `glyphSprite`, `src/core/materials.js`), and words kept for a screen reader alone.
+- **What is left out**: what is painted on a surface of the 3D scene itself, which grows as one comes near: the signs of charge, + and −,
+  that stand along the cell's membrane (`glyphSprite`, `src/core/materials.js`; 12 to 16 px tall as a wide window opens, about 5 on a
+  phone; no words of the page name them), and the names on the wall of the Laws library's earlier room (`src/lenses/laws_marks.js`,
+  by `lawLayout=shelves` only). And words kept for a screen reader alone.
