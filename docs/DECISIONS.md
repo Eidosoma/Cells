@@ -3984,6 +3984,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-d556-refresh-20261224/qualification`, `/mnt/workspaces/Cells/lean-d563-status-20261225/ready.log`):**
   - Exact-tip `lean-ready.sh` against `origin/main` (`9be158d9a`): **`GO`** (`gate done = 0` on `1c5f9562c5c5`, `371` selected files with `0` changed, empty patch, clean trial merge, `22` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`).
 
+## D565: Lean quinol oxidase stall proofs, signed team reduction & discrete jump energy proofs (`ee38902c8` → `9271841d4`) landed
+
+2026-12-26.
+
+- **Lean proofs, checks & D564 coverage refresh (`lean-modifiers-hook-c-20261226` `ee38902c87e0` including `lean-quinol-oxidase-20261225` `6c29ee346` → `9271841d4`, `6` commits, `28` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Proves three `cells.machine.quinol_oxidase@1` thermodynamic stall conditions (`CellsProofs/Chemistry/QuinolOxidaseMachine.lean`, `checks/quinol_oxidase_machine.py`, `claims/quinol-oxidase-stall.md`) and links D561 operator updates (`growth-voxel-limit`, `moving-slot-charge`, `moving-slot-rotors`).
+  - Proves signed team reduction & weighted team activity (`CellsProofs/Chemistry/CollectiveActivity.lean`, `checks/collective_activity.py`) and Hook C discrete jump separable energy & integer copy conservation (`CellsProofs/Chemistry/DiscreteJump.lean`, `checks/discrete_jump.py`), exposing two precision/audit limits now actively being closed in Stage 4 engine tracks (connected-component integer copy checks in `FusedGraphIR.audit_batch`, 4-limb `_compensated_fold_pair` + precision-loss guard in `species_reactions.py`, and extreme-ratio `_safe_log_ratio` in `hooks.py`).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-modifiers-hook-c-20261226/qualification`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`9881b8944`): **`GO`** (`gate done = 0` on `ee38902c87e0`, empty patch, clean trial merge, `28` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`).
+
+
 
 
 
