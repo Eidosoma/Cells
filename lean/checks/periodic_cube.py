@@ -1,0 +1,258 @@
+"""Independent CPU checks for the continuous periodic cube-contact solver."""
+
+import argparse
+import json
+import math
+from functools import cache
+from itertools import product
+
+import numpy as np
+from scipy.integrate import quad
+
+from cells.execution.cuda_fused import periodic_contact as pc
+
+MODES = ("shared", "focal_self", "focal_matched")
+ATOL = 1e-14  # µM, the design's absolute zero-mode tolerance
+
+
+def spec(mode, background=20.0, n=1, lengths=(1, 1, 1), width=0.5):
+    return pc.PeriodicCubeContactSpec.create(
+        box_lengths_um=lengths,
+        cube_side_um=width,
+        diffusivity_um2_s=1.0,
+        dt_s=0.02,
+        background_conc_uM=background,
+        n_bodies=n,
+        mode=mode,
+        k_max=2,
+    )
+
+
+def axis(d, length, w, sigma):
+    # If Z is normal with mean d+jL and SD sigma, each image contributes
+    # E[max(0,w-|Z|)]/w². Integrate the two linear pieces using the
+    # probability and first moment of a truncated normal.
+    terms = []
+    for j in range(-3, 4):  # for this fixture, first omitted image is > 11 SD away
+        mu = d + j * length
+        if abs(mu) > w + 11 * sigma:
+            continue
+        a, b, c = (-w - mu) / sigma, -mu / sigma, (w - mu) / sigma
+        fa, fb, fc = (math.erf(t / math.sqrt(2)) * 0.5 for t in (a, b, c))
+        da, db, dc = (math.exp(-0.5 * t * t) / math.sqrt(2 * math.pi) for t in (a, b, c))
+        terms.append(w * (fc - fa) + mu * (2 * fb - fa - fc) + sigma * (da - 2 * db + dc))
+    return math.fsum(terms) / w**2
+
+
+@cache
+def short(lengths, width, d, dt_d, lag):
+    def integrand(u):
+        t = u * u
+        weight = 1 - abs(t - lag)
+        sigma = math.sqrt(2 * dt_d) * u
+        return (
+            2
+            * u
+            * weight
+            * math.prod(
+                axis(delta, length, width, sigma) for delta, length in zip(d, lengths, strict=True)
+            )
+        )
+
+    return quad(integrand, 0, math.sqrt(lag + 1), points=[1.0], epsabs=2e-11, epsrel=2e-12)[0]
+
+
+@cache
+def delayed(lengths, width, d, dt_d, lag):
+    # Sum whole frequency groups from displacements. The engine projects
+    # individual sine and cosine coordinates and evolves two state arrays.
+    values = []
+    for indices in product(range(3), repeat=3):  # k_max=2
+        weight = 1.0
+        exponent = 0.0
+        for i, length, delta in zip(indices, lengths, d, strict=True):
+            k = 2 * math.pi * i / length
+            z = k * width / 2
+            weight *= (2 * (math.sin(z) / z) ** 2 * math.cos(k * delta) if i else 1) / length
+            exponent += dt_d * k**2
+        carry = -math.expm1(-exponent) / exponent if exponent else 1.0
+        values.append(weight * carry**2 * math.exp(-(lag - 1) * exponent))
+    return math.fsum(values)
+
+
+def reference(s, pos, q, totals, t, i):
+    terms = []
+    lengths = tuple(s.box_lengths_um)
+    for lag in range(t + 1) if t else ():
+        r = t - lag
+        # The lag-zero predictor reuses last withdrawals at current positions.
+        for j in range(s.n_bodies) if s.mode == "shared" else (i,):
+            d = tuple(
+                abs(math.remainder(x - y, length))
+                for x, y, length in zip(pos[t, i], pos[r, j], lengths, strict=True)
+            )
+            fun = short if lag < 2 else delayed
+            g = fun(lengths, s.cube_side_um, d, s.diffusivity_um2_s * s.dt_s, lag)
+            terms.append(g * q[min(t - 1, r), j])
+        if s.mode == "focal_matched":
+            m = min(t - 1, r)
+            terms.append((totals[m] - q[m, i]) * (0.5 if not lag else 1) / math.prod(lengths))
+    return s.background_conc_uM - math.fsum(terms)
+
+
+def ordinary():
+    lengths = (1.0, 1.25, 1.5)
+    pos = (
+        np.array(
+            [
+                [[15, 0, 0], [1, 1, 0]],
+                [[0, 1, 1], [2, 0, 0]],
+                [[1, 0, 0], [3, 1, 0]],
+                [[2, 1, 1], [4, 0, 0]],
+                [[3, 0, 0], [5, 1, 0]],
+            ]
+        )
+        / 16
+    )
+    q = np.array([[4, 2], [3, 5], [0, 0], [7, 2], [2, 6]]) / 128
+    peer = np.array([7, 6, 0, 10, 4]) / 128
+    rows = []
+    for mode, explicit in [(m, False) for m in MODES] + [("focal_matched", True)]:
+        s = spec(mode, n=2, lengths=lengths, width=0.25)
+        totals = peer if explicit else q.sum(axis=1)
+        ref = np.array([[reference(s, pos, q, totals, t, i) for i in range(2)] for t in range(5)])
+        z, shifted, resumed = (pc.PeriodicCubeContactCpu(s) for _ in range(3))
+        history, trans = [], []
+        for t in range(5):
+            mt = float(totals[t]) if explicit else None
+            history.append(z.step(pos[t], q[t], matched_totals=mt))
+            other = pos[t] + [0.25, -0.125, 0.5] + [[1, 0, -1.5], [-1, 1.25, 0]]
+            trans.append(shifted.step(other, q[t], matched_totals=mt))
+            if t == 1:
+                resumed.import_state(z.export_state())
+            if t > 1:
+                assert np.array_equal(history[t], resumed.step(pos[t], q[t], matched_totals=mt))
+        assert np.array_equal(resumed.export_spectrum(), z.export_spectrum())
+        offer_error = float(np.max(np.abs(ref - history)))
+        shift_error = float(np.max(np.abs(np.subtract(history, trans))))
+        kwargs = dict(
+            mean_deficit_uM=z.mean_deficit_uM(),
+            withdrawals_history=q,
+            offered_history=history,
+            matched_totals_history=totals if explicit else None,
+            sample_positions_um=pos,
+        )
+        f = z.export_spectrum()
+        audit = pc.audit_periodic_contact_conservation(s, spectrum=f, **kwargs)
+        bad = f.copy()
+        bad.flat[0] += 1e-6
+        detected = not pc.audit_periodic_contact_conservation(s, spectrum=bad, **kwargs).ok
+        passed = audit.ok and detected and offer_error < 2e-10 and shift_error < 2e-12
+        rows.append(
+            dict(
+                mode=mode,
+                explicit=explicit,
+                offers=int(ref.size),
+                offer_error_uM=offer_error,
+                translation_error_uM=shift_error,
+                mass_error_uM=audit.max_mass_residual_uM,
+                kernel_asymmetry=audit.max_kernel_asymmetry,
+                detected=detected,
+                passed=passed,
+            )
+        )
+    return rows
+
+
+def audit_zero(s, f, meter, kwargs, v, total):
+    candidate = f.copy()
+    candidate[..., 0, 0, 0] = v
+    return pc.audit_periodic_contact_conservation(
+        s, spectrum=candidate, mean_deficit_uM=np.full_like(meter, total), **kwargs
+    )
+
+
+def mass():
+    rows = []
+    for mode in MODES:
+        for name, history in (
+            ("short", [0.1] * 10),
+            ("long", [0.1] * 100),
+            ("signed", [512.0, 2.0**-45, -512.0]),
+            ("positive", [128.0, 2.0**-46, 2.0**-46]),
+        ):
+            s = spec(mode, 6000.0 if name in ("positive", "signed") else 20.0)
+            z = pc.PeriodicCubeContactCpu(s)
+            offers = [z.step(np.zeros((1, 3)), [q]) for q in history]
+            f = z.export_spectrum()
+            meter = z.mean_deficit_uM()
+            observed = f[..., 0, 0, 0].item()  # unit volume
+            expected = math.fsum(history)
+            kwargs = dict(withdrawals_history=np.array(history)[:, None], offered_history=offers)
+
+            actual = audit_zero(s, f, meter, kwargs, observed, meter.item())
+            corrected = audit_zero(s, f, meter, kwargs, expected, expected)
+            shifted = audit_zero(s, f, meter, kwargs, expected + 2**-42, expected)
+            right = abs(observed - expected) <= ATOL and abs(meter.item() - expected) <= ATOL
+            rows.append(
+                dict(
+                    mode=mode,
+                    case=name,
+                    expected_uM=expected,
+                    zero_uM=observed,
+                    meter_uM=meter.item(),
+                    min_offer_uM=float(np.min(offers)),
+                    audit_ok=actual.ok,
+                    mass_residual_uM=actual.max_mass_residual_uM,
+                    reference_ok=corrected.ok,
+                    planted_error_rejected=not shifted.ok,
+                    within_bound=right,
+                    passed=right and actual.ok and corrected.ok and not shifted.ok,
+                )
+            )
+    return rows
+
+
+def restart():
+    rows = []
+    for mode in MODES:
+        s = spec(mode, 5.0)
+        z, f, full = (pc.PeriodicCubeContactCpu(s) for _ in range(3))
+        pos = np.zeros((1, 3))
+        mt = mode == "focal_matched"
+        z.step(pos, [0.1], matched_totals=0.2 if mt else None)
+        z.step(pos, [0.0], matched_totals=0.0 if mt else None)
+        f.import_spectrum(z.export_spectrum())
+        assert np.array_equal(z.export_spectrum(), f.export_spectrum())
+        full.import_state(z.export_state())
+        a, b, c = [u.step(pos, [0.1], matched_totals=0.5 if mt else None) for u in (z, f, full)]
+        assert np.array_equal(a, c) and np.array_equal(z.export_spectrum(), full.export_spectrum())
+        rows.append(
+            dict(
+                mode=mode,
+                identical_offer=np.array_equal(a, b),
+                uninterrupted=z.export_spectrum()[..., 0, 0, 0].item(),
+                resumed=f.export_spectrum()[..., 0, 0, 0].item(),
+                passed=np.array_equal(a, b)
+                and np.array_equal(z.export_spectrum(), f.export_spectrum()),
+            )
+        )
+    return rows
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Run with assertions enabled")
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--mass", action="store_true", help="Check the zero mode and the audit separately"
+    )
+    group.add_argument(
+        "--restart", action="store_true", help="Check the scope of spectrum-only restart"
+    )
+    args = parser.parse_args()
+    rows = mass() if args.mass else restart() if args.restart else ordinary()
+    passed = all(row["passed"] for row in rows)
+    print(json.dumps(dict(rows=rows, passed=passed), indent=2, allow_nan=False))
+    raise SystemExit(int(not passed))
