@@ -17,6 +17,8 @@ import CellsProofs.Chemistry.ReactionDivision
 import CellsProofs.Chemistry.ReactionSpectralBound
 import CellsProofs.Chemistry.SaturableReaction
 import CellsProofs.Chemistry.ReactionModifiers
+import CellsProofs.Chemistry.CollectiveActivity
+import CellsProofs.Chemistry.DiscreteJump
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter
