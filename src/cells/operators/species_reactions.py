@@ -5088,8 +5088,7 @@ def _safe_two_sum(a, b, *, xp):
     safe_b = xp.where(fin, b, 0.0)
     v = _mod_barrier(safe_s - safe_a, xp)
     a_prime = _mod_barrier(safe_s - v, xp)
-    da = _mod_barrier(safe_a - a_prime, xp)
-    db = _mod_barrier(safe_b - v, xp)
+    da, db = _mod_barrier((safe_a - a_prime, safe_b - v), xp)
     e = _mod_barrier(da + db, xp)
     return s, e
 
@@ -5110,35 +5109,125 @@ def _safe_pair_add(a, b, *, xp):
     return _safe_two_sum(s, c, xp=xp)
 
 
-def _compensated_fold_pair(values, *, xp):
-    """FMA-immune, overflow/NaN-safe Knuth ``TwoSum`` compensated serial left fold over axis 0.
+COMPENSATED_FOLD_PRECISION_TOL = 1.0e-13
 
-    Returns a renormalized compensated ``(hi, lo)`` pair representing ``hi + lo == sum_k values[k]``
-    to double-double (~106-bit) precision while staying bit-for-bit identical between NumPy and
-    compiled JAX (unrolled for ``K <= UNROLLED_TERMS`` and ``jax.lax.scan`` above, mirroring
-    ``species_sum``).
+
+def _renorm_quad_5(s0, s1, s2, s3, s4, *, xp):
+    """Hida-Li-Bailey two-pass ``TwoSum`` renormalization reducing 5 terms ``(s0..s4)`` into 4
+    non-overlapping float64 limbs ``(b0, b1, b2, b3)`` plus exact dropped residual ``e_drop``
+    with ``b0 + b1 + b2 + b3 + e_drop == s0 + s1 + s2 + s3 + s4`` for finite operands."""
+    # Pass 1 (bottom-up TwoSum sweep): propagate carries upward and push roundoff errors downward.
+    t3, c4 = _safe_two_sum(s3, s4, xp=xp)
+    t2, c3 = _safe_two_sum(s2, t3, xp=xp)
+    t1, c2 = _safe_two_sum(s1, t2, xp=xp)
+    c0, c1 = _safe_two_sum(s0, t1, xp=xp)
+
+    # Pass 2 (top-down branchless zero-eliminating TwoSum compaction for NumPy == JAX parity).
+    z = xp.zeros_like(c0)
+    b0 = b1 = b2 = b3 = z
+    k = xp.zeros(c0.shape, dtype=xp.int64)
+    s = c0
+    for c_i in (c1, c2, c3, c4):
+        s_new, e = _safe_two_sum(s, c_i, xp=xp)
+        nz = e != 0.0
+        b0 = xp.where(nz & (k == 0), s_new, b0)
+        b1 = xp.where(nz & (k == 1), s_new, b1)
+        b2 = xp.where(nz & (k == 2), s_new, b2)
+        b3 = xp.where(nz & (k == 3), s_new, b3)
+        k = xp.where(nz, k + 1, k)
+        s = xp.where(nz, e, s_new)
+    b0 = xp.where(k == 0, s, b0)
+    b1 = xp.where(k == 1, s, b1)
+    b2 = xp.where(k == 2, s, b2)
+    b3 = xp.where(k == 3, s, b3)
+    e_drop = xp.where(k >= 4, s, z)
+    return b0, b1, b2, b3, e_drop
+
+
+def _quad_add(carry, term, *, xp):
+    """Fold ``term`` through a 4-limb (~212-bit) error-free ``TwoSum`` cascade with Hida-Li-Bailey
+    renormalization and non-negative dropped-error bound accumulation."""
+    w0, w1, w2, w3, drop_abs = carry
+    s0, e0 = _safe_two_sum(w0, term, xp=xp)
+    s1, e1 = _safe_two_sum(w1, e0, xp=xp)
+    s2, e2 = _safe_two_sum(w2, e1, xp=xp)
+    s3, e3 = _safe_two_sum(w3, e2, xp=xp)
+    b0, b1, b2, b3, e_drop = _renorm_quad_5(s0, s1, s2, s3, e3, xp=xp)
+    fin = xp.isfinite(b0) & xp.isfinite(term) & xp.isfinite(w0)
+    drop_next = xp.where(fin, _mod_barrier(drop_abs + xp.abs(e_drop), xp), drop_abs)
+    return b0, b1, b2, b3, drop_next
+
+
+def _compensated_fold_quad(values, *, xp):
+    """FMA-immune, overflow/NaN-safe 4-limb (~212-bit) Knuth ``TwoSum`` serial left fold over
+    axis 0 with Hida-Li-Bailey renormalization and residual tracking.
+
+    Maintains 4 non-overlapping float64 limbs ``(w0, w1, w2, w3)`` (exact across up to 4
+    separated magnitude tiers / ~212 bits of dynamic range) plus an accumulated non-negative
+    dropped-error bound ``drop_abs >= |exact_quad_error|``. Collapses the final 4-limb expansion
+    to a renormalized ``(hi, lo)`` pair and returns ``(hi, lo, drop_abs)`` bit-for-bit
+    identically between NumPy and compiled JAX (unrolled for ``K <= UNROLLED_TERMS`` and
+    ``jax.lax.scan`` above, mirroring ``species_sum``).
     """
     n_terms = values.shape[0]
     if n_terms == 0:
         z = xp.zeros(values.shape[1:], dtype=xp.float64)
-        return z, z
+        return z, z, z
     values = _mod_barrier(values, xp)
     if n_terms == 1:
         v0 = values[0]
-        return v0, xp.zeros_like(v0)
-    init_pair = (values[0], xp.zeros_like(values[0]))
+        z = xp.zeros_like(v0)
+        return v0, z, z
+    if n_terms == 2:
+        hi, lo = _safe_two_sum(values[0], values[1], xp=xp)
+        return hi, lo, xp.zeros_like(hi)
+    z0 = xp.zeros_like(values[0])
+    init_carry = (values[0], z0, z0, z0, z0)
     if xp is not np and n_terms > UNROLLED_TERMS:
-        final_pair, _ = jax.lax.scan(
-            lambda carry, term: (_safe_two_word_add(carry[0], carry[1], term, xp=xp), None),
-            init_pair,
+        final_carry, _ = jax.lax.scan(
+            lambda carry, term: (_quad_add(carry, term, xp=xp), None),
+            init_carry,
             values[1:],
             unroll=SCAN_UNROLL,
         )
-        return final_pair
-    hi, lo = init_pair
-    for idx in range(1, n_terms):
-        hi, lo = _safe_two_word_add(hi, lo, values[idx], xp=xp)
+    else:
+        final_carry = init_carry
+        for idx in range(1, n_terms):
+            final_carry = _quad_add(final_carry, values[idx], xp=xp)
+    w0, w1, w2, w3, drop_abs = final_carry
+    tail = _mod_barrier(w1 + _mod_barrier(w2 + w3, xp), xp)
+    hi, lo = _safe_two_sum(w0, tail, xp=xp)
+    return hi, lo, drop_abs
+
+
+def _compensated_fold_pair(values, *, xp):
+    """FMA-immune, overflow/NaN-safe 4-limb (~212-bit) Knuth ``TwoSum`` serial left fold over
+    axis 0 returning a renormalized ``(hi, lo)`` pair.
+
+    Exact across up to 4 separated float64 magnitude tiers (~212 bits) while staying bit-for-bit
+    identical between NumPy and compiled JAX (unrolled for ``K <= UNROLLED_TERMS`` and
+    ``jax.lax.scan`` above). For fail-closed beyond-4-limb cancellation detection, use
+    ``_compensated_fold_pair_checked``.
+    """
+    hi, lo, _ = _compensated_fold_quad(values, xp=xp)
     return hi, lo
+
+
+def _compensated_fold_pair_checked(values, *, xp):
+    """Checked 4-limb (~212-bit) compensated fold returning ``(hi, lo, precision_ok)``.
+
+    ``precision_ok`` fails closed (``False``) whenever any operand/result is non-finite or the
+    accumulated dropped-limb bound exceeds ``COMPENSATED_FOLD_PRECISION_TOL * max(|hi|, 1.0)``,
+    preventing silent flux corruption from catastrophic cancellation beyond 4 limbs (~212 bits).
+    """
+    hi, lo, drop_abs = _compensated_fold_quad(values, xp=xp)
+    fin = xp.isfinite(hi) & xp.isfinite(lo) & xp.isfinite(drop_abs)
+    safe_abs_hi = xp.where(fin, xp.abs(hi), 1.0)
+    safe_drop = xp.where(fin, drop_abs, 0.0)
+    precision_ok = fin & (
+        safe_drop <= COMPENSATED_FOLD_PRECISION_TOL * xp.maximum(safe_abs_hi, 1.0)
+    )
+    return hi, lo, precision_ok
 
 
 def _compensated_fold(values, *, xp):
@@ -5149,7 +5238,7 @@ def _compensated_fold(values, *, xp):
     return _mod_barrier(hi + lo, xp)
 
 
-def _weighted_log_activity(weights_mat, log_vals, *, xp):
+def _weighted_log_activity(weights_mat, log_vals, *, xp, return_valid: bool = False):
     """Overflow/underflow-safe and JAX-AD-safe ``log(sum_t w[k, t] * exp(log_vals[t, n]))``
     where every row of ``weights_mat`` [K, N_team] is non-negative with positive row sum."""
     k_rows = weights_mat.shape[0]
@@ -5168,10 +5257,13 @@ def _weighted_log_activity(weights_mat, log_vals, *, xp):
         xp.exp(xp.where(active, log_terms - safe_m[:, None, :], 0.0)),
         0.0,
     )
-    s_hi, s_lo = _compensated_fold_pair(xp.moveaxis(scaled, 1, 0), xp=xp)
+    s_hi, s_lo, fold_ok = _compensated_fold_pair_checked(xp.moveaxis(scaled, 1, 0), xp=xp)
     d_hi, d_lo = _safe_two_word_add(s_hi, s_lo, xp.asarray(-1.0, dtype=xp.float64), xp=xp)
     safe_delta = xp.where(finite_m, _mod_barrier(d_hi + d_lo, xp), 0.0)
-    return xp.where(finite_m, safe_m + xp.log1p(safe_delta), m_max)
+    out = xp.where(finite_m, safe_m + xp.log1p(safe_delta), m_max)
+    if return_valid:
+        return out, xp.where(finite_m, fold_ok, True)
+    return out
 
 
 def evaluate_collective_teams(
@@ -5194,8 +5286,10 @@ def evaluate_collective_teams(
     - ``log_ch_1ma`` [N_team + N_ens, node]: cancellation-free ``ln(1 - a_c)`` & ``ln(1 - mean_a)``;
     - ``log_wt`` [N_wt, node]: custom non-negative weighted team combinations ``ln(sum w_t a_t)``;
     - ``team_valid``: scalar bool, True iff runtime external signals, referenced species inputs
-      (non-negative finite, non-0/0 ratios, strictly positive proton sensors), and team logits are
-      all valid on ``node_mask``.
+      (non-negative finite, non-0/0 ratios, strictly positive proton sensors), team logits, and
+      4-limb (~212-bit) compensated fold precision-loss bounds
+      (``drop_abs <= COMPENSATED_FOLD_PRECISION_TOL * max(|hi|, 1.0)``) are all valid on
+      ``node_mask``.
     """
     n_teams = p.reaction_mod_team_params.shape[0]
     n_nodes = c.shape[1]
@@ -5215,6 +5309,7 @@ def evaluate_collective_teams(
         node_mask = xp.ones(n_nodes, dtype=bool)
     c_safe = xp.where(pos_a, c, 0.0)
     amt_ok = xp.asarray(True)
+    fold_ok = xp.asarray(True)
 
     w_tw = p.reaction_mod_team_weight_species.shape[1]
     if w_tw > 0:
@@ -5226,7 +5321,8 @@ def evaluate_collective_teams(
         )
         w_active = w_valid & (w_val != 0.0)
         w_terms = xp.where(w_active, w_val * xp.where(w_active, c_safe[w_sp, :], 0.0), 0.0)
-        w_hi, w_lo = _compensated_fold_pair(xp.moveaxis(w_terms, 1, 0), xp=xp)
+        w_hi, w_lo, w_fold_ok = _compensated_fold_pair_checked(xp.moveaxis(w_terms, 1, 0), xp=xp)
+        fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], w_fold_ok, True))
     else:
         w_hi = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
         w_lo = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
@@ -5333,14 +5429,21 @@ def evaluate_collective_teams(
         local_mask = (target & (stage == 0))[:, :, None]
         shared_mask = (target & (stage == 1))[:, :, None]
         logit_mask = (target & (stage == 2))[:, :, None]
-        local_hi, local_lo = _compensated_fold_pair(
-            xp.moveaxis(xp.where(local_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
+        stage_terms = xp.stack(
+            (
+                xp.where(local_mask, shift_val[None, :, :], 0.0),
+                xp.where(shared_mask, shift_val[None, :, :], 0.0),
+                xp.where(logit_mask, shift_val[None, :, :], 0.0),
+            ),
+            axis=0,
         )
-        shared_hi, shared_lo = _compensated_fold_pair(
-            xp.moveaxis(xp.where(shared_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
+        st_fold_hi, st_fold_lo, st_fold_ok = _compensated_fold_pair_checked(
+            xp.moveaxis(stage_terms, 2, 0), xp=xp
         )
-        logit_hi, logit_lo = _compensated_fold_pair(
-            xp.moveaxis(xp.where(logit_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
+        local_hi, shared_hi, logit_hi = st_fold_hi[0], st_fold_hi[1], st_fold_hi[2]
+        local_lo, shared_lo, logit_lo = st_fold_lo[0], st_fold_lo[1], st_fold_lo[2]
+        fold_ok = fold_ok & xp.all(
+            xp.where(node_mask[None, None, :], st_fold_ok, True)
         )
         rs_hi, rs_lo = _safe_pair_add((rs_hi, rs_lo), (local_hi, local_lo), xp=xp)
     else:
@@ -5356,8 +5459,13 @@ def evaluate_collective_teams(
     mix_lo_terms = xp.where(
         mix_lo_mask, mix * xp.where(mix_lo_mask, rs_lo[None, :, :], 0.0), 0.0
     )
-    coupled_hi, coupled_lo = _compensated_fold_pair(xp.moveaxis(mix_hi_terms, 1, 0), xp=xp)
-    coupled_lo_hi, coupled_lo_lo = _compensated_fold_pair(xp.moveaxis(mix_lo_terms, 1, 0), xp=xp)
+    mix_stacked = xp.stack((mix_hi_terms, mix_lo_terms), axis=0)
+    mix_fold_hi, mix_fold_lo, mix_fold_ok = _compensated_fold_pair_checked(
+        xp.moveaxis(mix_stacked, 2, 0), xp=xp
+    )
+    coupled_hi, coupled_lo = mix_fold_hi[0], mix_fold_lo[0]
+    coupled_lo_hi, coupled_lo_lo = mix_fold_hi[1], mix_fold_lo[1]
+    fold_ok = fold_ok & xp.all(xp.where(node_mask[None, None, :], mix_fold_ok, True))
     coupled_hi, coupled_lo = _safe_pair_add(
         (coupled_hi, coupled_lo), (coupled_lo_hi, coupled_lo_lo), xp=xp
     )
@@ -5379,17 +5487,21 @@ def evaluate_collective_teams(
     log_a = -xp.logaddexp(0.0, -z)
     log_1ma = -xp.logaddexp(0.0, z)
     ens_abund = p.reaction_mod_team_ens_abund
-    log_mean_a = _weighted_log_activity(ens_abund, log_a, xp=xp)
-    log_mean_1ma = _weighted_log_activity(ens_abund, log_1ma, xp=xp)
+    log_mean_a, mean_a_ok = _weighted_log_activity(ens_abund, log_a, xp=xp, return_valid=True)
+    log_mean_1ma, mean_1ma_ok = _weighted_log_activity(ens_abund, log_1ma, xp=xp, return_valid=True)
+    fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], mean_a_ok & mean_1ma_ok, True))
     log_ch_a = xp.concatenate((log_a, log_mean_a), axis=0)
     log_ch_1ma = xp.concatenate((log_1ma, log_mean_1ma), axis=0)
 
     n_wt = p.reaction_mod_team_custom_weights.shape[0]
     if n_wt > 0:
-        log_wt = _weighted_log_activity(p.reaction_mod_team_custom_weights, log_a, xp=xp)
+        log_wt, wt_ok = _weighted_log_activity(
+            p.reaction_mod_team_custom_weights, log_a, xp=xp, return_valid=True
+        )
+        fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], wt_ok, True))
     else:
         log_wt = xp.zeros((0, n_nodes), dtype=xp.float64)
-    team_valid = ext_valid & amt_ok & z_finite
+    team_valid = ext_valid & amt_ok & z_finite & fold_ok
     return log_ch_a, log_ch_1ma, log_wt, team_valid
 
 
@@ -5527,7 +5639,9 @@ def evaluate_constitutive_modifiers(
             xp.exp(xp.where(pos_t, log_t - m_max[:, None, :], 0.0)),
             0.0,
         )
-        denom_hi, denom_lo = _compensated_fold_pair(xp.moveaxis(exp_terms, 1, 0), xp=xp)
+        denom_hi, denom_lo, denom_ok = _compensated_fold_pair_checked(
+            xp.moveaxis(exp_terms, 1, 0), xp=xp
+        )
         denom_hi, denom_lo = _safe_two_word_add(denom_hi, denom_lo, exp_half, xp=xp)
         dd_hi, dd_lo = _safe_two_word_add(
             denom_hi, denom_lo, xp.asarray(-1.0, dtype=xp.float64), xp=xp
@@ -5537,7 +5651,13 @@ def evaluate_constitutive_modifiers(
         is_wc = kind == 2
         safe_wc = xp.where(is_wc, int0, 0)
         mod_log = xp.where(is_wc, log_wc[safe_wc, mod_node], mod_log)
-        wc_ok = xp.all(xp.where(is_wc & mod_node_active, wc_nn_2d[safe_wc, mod_node], True))
+        wc_ok = xp.all(
+            xp.where(
+                is_wc & mod_node_active,
+                wc_nn_2d[safe_wc, mod_node] & denom_ok[safe_wc, mod_node],
+                True,
+            )
+        )
 
     # 4: power_binding (exact integer exponent m >= 1 in log space; exact c == 0 zero-gate).
     is_pb = kind == 4
@@ -5591,21 +5711,35 @@ def evaluate_constitutive_modifiers(
         log_denom_i = xp.where(pr_use_pos, xp.logaddexp(safe_log_c_i, log_k_i), log_k_i)
         n_i = p.reaction_mod_pr_exponent[:, :, None]
         pr_terms = xp.where(valid_pr, n_i * (log_p_i - log_denom_i), 0.0)
-        log_pr = _compensated_fold(xp.moveaxis(pr_terms, 1, 0), xp=xp)
+        pr_hi, pr_lo, pr_fold_ok = _compensated_fold_pair_checked(
+            xp.moveaxis(pr_terms, 1, 0), xp=xp
+        )
+        log_pr = pr_hi if pr_terms.shape[1] <= 1 else _mod_barrier(pr_hi + pr_lo, xp)
         is_pr = kind == 6
         safe_pr = xp.where(is_pr, int0, 0)
         mod_log = xp.where(is_pr, log_pr[safe_pr, mod_node], mod_log)
-        pr_ok = xp.all(xp.where(is_pr & mod_node_active, pr_nn_2d[safe_pr, mod_node], True))
+        pr_ok = xp.all(
+            xp.where(
+                is_pr & mod_node_active,
+                pr_nn_2d[safe_pr, mod_node] & pr_fold_ok[safe_pr, mod_node],
+                True,
+            )
+        )
 
-    # Compose multiple modifiers per route via FMA-immune Knuth TwoSum compensated fold.
+    # Compose multiple modifiers per route via 4-limb FMA-immune Knuth TwoSum compensated fold.
     pad_log = xp.concatenate((mod_log, xp.zeros((1,), dtype=xp.float64)), axis=0)
     pad_zero = xp.concatenate((mod_zero, xp.zeros((1,), dtype=bool)), axis=0)
     slots = p.reaction_mod_route_slot
     gathered_log = pad_log[slots]
     gathered_zero = pad_zero[slots]
     route_mod_active = ~xp.any(gathered_zero, axis=1)
+    rm_hi, rm_lo, rm_fold_ok = _compensated_fold_pair_checked(
+        xp.moveaxis(gathered_log, 1, 0), xp=xp
+    )
     route_log_mod = xp.where(
-        route_mod_active, _compensated_fold(xp.moveaxis(gathered_log, 1, 0), xp=xp), 0.0
+        route_mod_active,
+        rm_hi if gathered_log.shape[1] <= 1 else _mod_barrier(rm_hi + rm_lo, xp),
+        0.0,
     )
     mod_finite = xp.all(
         xp.where(
@@ -5617,7 +5751,7 @@ def evaluate_constitutive_modifiers(
     route_mod_finite = xp.all(
         xp.where(
             route_mod_active & active_node[net.node],
-            xp.isfinite(route_log_mod) & (route_log_mod <= LOG_EXP_MAX),
+            xp.isfinite(route_log_mod) & (route_log_mod <= LOG_EXP_MAX) & rm_fold_ok,
             True,
         )
     )
