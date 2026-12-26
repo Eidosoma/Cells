@@ -180,5 +180,28 @@ theorem export_spacing {r u : ℝ} (hr : 0 < r) (hv : r^2 = 5/4)
   norm_cast at lk uk
   omega
 
+/-- At unit volume, an initial uniform deficit of 512 cancels a
+withdrawal of -512. A further withdrawal x can exceed the audit tolerance
+yet be lost if the history is rounded before adding that initial inventory.
+In this interval the rounding is strict, so no tie convention is needed. -/
+theorem initial_cancellation {x y : ℝ}
+    (htol : 1 / 10^14 < x) (hsmall : x < 1 / 2^45)
+    (grid : -512 ≤ y → y < -256 → ∃ k : ℤ, y = (k : ℝ) / 2^44)
+    (nearest : |y - (-512 + x)| ≤ |-512 - (-512 + x)|) :
+    512 + y = 0 ∧ 1 / 10^14 < |(512 + (-512 + x)) - (512 + y)| := by
+  have hx : 0 < x := lt_trans (by norm_num) htol
+  rw [show -512 - (-512 + x) = -x by ring, abs_neg, abs_of_pos hx, abs_le] at nearest
+  have h : 512 + y = 0 := by
+    obtain ⟨k, rfl⟩ := grid (by linarith [nearest.1]) (by linarith [nearest.2])
+    have lo : -(2^53 : ℝ) ≤ k := by linarith [nearest.1]
+    have hi : (k : ℝ) < -(2^53 : ℝ) + 1 := by linarith [nearest.2]
+    norm_cast at lo hi
+    have hk : k = -(2^53 : ℤ) := by omega
+    rw [hk]
+    norm_num
+  refine ⟨h, ?_⟩
+  rw [h, sub_zero, show 512 + (-512 + x) = x by ring, abs_of_pos hx]
+  exact htol
+
 end
 end CellsProofs.Tissue.PeriodicContact

@@ -262,6 +262,56 @@ def export_spacing():
     return rows
 
 
+def initial_balance():
+    # In the unit box both the coefficient and mean equal the inventory.
+    # Subtotal rounding loses a quarter step or a half step just above -512.
+    # A full spacing is a positive control for the same audit path.
+    rows = []
+    pos = np.zeros((1, 3))
+    for mode, explicit in [(m, False) for m in MODES] + [("focal_matched", True)]:
+        for exponent in (-46, -45, -44):
+            s = spec(mode, 6000.0)
+            z = pc.PeriodicCubeContactCpu(s)
+            initial = np.zeros(s.spectrum_shape)
+            initial[..., 0, 0, 0] = 512.0
+            z.import_spectrum(initial)
+            history = [-512.0, 2.0**exponent]
+            # In the explicit matched case only peers contribute.
+            q = np.zeros((2, 1)) if explicit else np.array(history)[:, None]
+            offers = [
+                z.step(pos, own, matched_totals=total if explicit else None)
+                for own, total in zip(q, history, strict=True)
+            ]
+            exact = sum(map(Fraction, history), Fraction(512))
+            expected = float(exact)
+            assert Fraction(expected) == exact and expected > ATOL
+            f = z.export_spectrum()
+            mode0 = f[..., 0, 0, 0].item()
+            meter = z.mean_deficit_uM()
+            kwargs = dict(
+                withdrawals_history=q,
+                matched_totals_history=history if explicit else None,
+                initial_spectrum=initial,
+                offered_history=offers,
+            )
+            actual = audit_zero(s, f, meter, kwargs, mode0, meter.item())
+            planted = audit_zero(s, f, meter, kwargs, 0.0, 0.0)
+            rows.append(
+                dict(
+                    mode=mode,
+                    explicit_peers=explicit,
+                    expected_uM=expected,
+                    meter_uM=meter.item(),
+                    zero_uM=mode0,
+                    min_offer_uM=float(np.min(offers)),
+                    audit_ok=actual.ok,
+                    planted_zero_rejected=not planted.ok,
+                    passed=mode0 == meter.item() == expected and actual.ok and not planted.ok,
+                )
+            )
+    return rows
+
+
 def restart():
     rows = []
     for mode in MODES:
@@ -303,6 +353,11 @@ if __name__ == "__main__":
     group.add_argument(
         "--export", action="store_true", help="Check the audit on a correctly rounded zero mode"
     )
+    group.add_argument(
+        "--initial",
+        action="store_true",
+        help="Cancel an initial inventory against signed withdrawals",
+    )
     args = parser.parse_args()
     if args.mass:
         rows = mass()
@@ -310,6 +365,8 @@ if __name__ == "__main__":
         rows = restart()
     elif args.export:
         rows = export_spacing()
+    elif args.initial:
+        rows = initial_balance()
     else:
         rows = ordinary()
     passed = all(row["passed"] for row in rows)
