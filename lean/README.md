@@ -339,7 +339,7 @@ cells_python=${CELLS_PYTHON:-python}
 
 ### Replaying the D566 checks
 
-Run each check separately. Each reports discrepancies in JSON and exits 1 on D566.
+Run each check separately. Each reports discrepancies in JSON and exits 1 on D566. For the scheduled case, the driver repeats the six integration stages at 120 decimal digits with both stored and rounded inputs. It scores against the stored inputs.
 
 | Check | Measured against | Matched on D566 |
 | --- | --- | ---: |

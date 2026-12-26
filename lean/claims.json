@@ -54,7 +54,7 @@
         "cells.operator.local_species_reactions@1"
       ],
       "engine_revision": "a2995a3aea7575b0cf4f46744542266241f97d3d",
-      "record_revision": "d035677e3abf77d8320b459b31fbe9e4a2bf78cd",
+      "record_revision": "3719dc22535d8276dd2e8985ebb78cb88721d0c7",
       "sources": {
         "Reference plus increment": "src/cells/operators/species_reactions.py#L2847",
         "Volume division": "src/cells/operators/species_reactions.py#L5428",
@@ -8670,7 +8670,7 @@
       "id": "collective-team-score",
       "category": "reactions-and-binding",
       "title": "Signed contributions to a receptor team score",
-      "statement": "Permuting exact contributions preserves the logistic response. On a common binary grid the two-word sum is exact if the absolute tick budget stays below 2¹⁰⁶. A sensor contribution also depends on reconstructing its amount, dividing by volume and multiplying by its weight. Lean bounds the combined error using the three residuals and shows how rounding 1/3 mM before cancellation can erase a third of a logit unit. For a single team at positive scale, dropping a multiplicative contribution preserves the response exactly when one factor is zero. With fixed sensors and the scheduled symmetric reaction pair, the transfer over two reaction halves increases strictly with the logit. Rounding the sum of two stored amounts can erase that ordering.",
+      "statement": "Permuting exact contributions preserves the logistic response. On a common binary grid the two-word sum is exact if the absolute tick budget stays below 2¹⁰⁶. A sensor contribution also depends on reconstructing its amount, dividing by volume and multiplying by its weight. Lean bounds the combined error using the three residuals and shows how rounding 1/3 mM before cancellation can erase a third of a logit unit. For a single team at positive scale, dropping a multiplicative contribution preserves the response exactly when one factor is zero. With fixed sensors and the scheduled symmetric reaction pair, the transfer over two reaction halves increases strictly with the logit. The absolute logit error bounds the transfer change relative to the larger exact transfer. Rounding the stored reference plus its increment can erase the ordering.",
       "assumptions": [
         "Each formed term fits a 53-bit word shifted by a nonnegative power of two in common tick units. The budget counts the absolute initial score and the sum of absolute input ticks.",
         "Assume nearest rounding and error-free TwoSum with finite intermediates and preserved low words. Products, scaling, exponent range and final conversion to one word are separate.",
@@ -8679,7 +8679,7 @@
         "For the half-step reference, A and B start at 1 and 0.5 mM, each saturation scale is 1 mM and sensors stay fixed. The conserved concentration sum keeps the denominator at 2.5. The sensor input cases use volumes of 1, 2, 3, 4 or 10 pL.",
         "The input bound assumes a positive volume and real residuals. The 1/3 example assumes nearest rounding on the local binary64 grid. The midpoint example specifies the spacing below the smallest normal value. The split-amount cases inject states directly into the operator.",
         "The masking identity uses gain × site × (d / scale) + offset in real arithmetic, with positive scale and d the weighted input less the setpoint in numerator units. The numerical inputs include both true zeros and subnormal values.",
-        "The scheduled case uses 1 pL cells, a source of 1 mM/s for 1/8 s and then two 1/16 s reaction halves with idle transport. The comparison uses the exact sum of the reference and increment. Near 5/32 mM the assumed binary64 spacing is 2⁻⁵⁵ mM, four times the stress scale."
+        "The scheduled case uses 1 pL cells, a source of 1 mM/s for 1/8 s and then two 1/16 s reaction halves with idle transport. The comparison uses the exact sum of the reference and increment. Near 5/32 mM the assumed binary64 spacing is 2⁻⁵⁵ mM, four times the stress scale. The bound isolates input rounding and assumes exact reaction stages and output."
       ],
       "formal": {
         "status": "proved",
@@ -8698,7 +8698,8 @@
           "CellsProofs.Chemistry.QuadFold.normal_midpoint": "lean/CellsProofs/Chemistry/QuadFold.lean",
           "CellsProofs.Chemistry.QuadFold.stored_increment_gap": "lean/CellsProofs/Chemistry/QuadFold.lean",
           "CellsProofs.Chemistry.ReactionSpectralBound.two_half_transfer": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
-          "CellsProofs.Chemistry.ReactionSpectralBound.sensor_transfer_strict": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean"
+          "CellsProofs.Chemistry.ReactionSpectralBound.sensor_transfer_strict": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.sensor_transfer_budget": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean"
         },
         "sources": {
           "Local signed extension of the imported GARD high-word bound": "https://github.com/Eidosoma/Cells/blob/9881b89442b57a2d3e61225b4411cabbe251ac23/lean/CellsProofs/Chemistry/GardCache.lean#L56",
@@ -8713,7 +8714,9 @@
           "Imported Mathlib Real.exp_lt_exp for strict response ordering": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L304",
           "Imported Mathlib one_div_lt_one_div_of_lt for positive denominators": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Field/Basic.lean#L113",
           "Local spacing proof after a scheduled increment": "https://github.com/Eidosoma/Cells/blob/7c7136b6784bf6819e9ce5d596e9af6282fccdb2/lean/CellsProofs/Chemistry/QuadFold.lean#L279",
-          "Local composition of two half-steps and strict transfer ordering": "https://github.com/Eidosoma/Cells/blob/7c7136b6784bf6819e9ce5d596e9af6282fccdb2/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean#L157"
+          "Local composition of two half-steps and strict transfer ordering": "https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean#L157",
+          "Imported Mathlib Real.add_one_le_exp to bound relative transfer error": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L641",
+          "Local transfer error bound for the scheduled pair": "https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean#L230"
         }
       },
       "numerical": {
@@ -8725,7 +8728,7 @@
           "d565-receptor-products",
           "d564-collective-activity"
         ],
-        "result": "The D566 scheduled run matched 16 of 20 transfers. All ten ordinary controls matched. With a scale of 2⁻⁵⁷ mM, both CPU paths accepted the same transfer for three distinct stored inputs. The D566 input check matched 20 of 34 cases. Eleven accepted transfers differed from the stored-amount reference. Three other steps refused after an incorrect internal rate. The separate coefficient check matched 22 of 28 cases, with three wrong accepted transfers on compiled CPU JAX. D566 reproduced all eight accepted product discrepancies from D565. The order test passed all 120 permutations per width inside the bound and lost the unit term in 48 outside it on both backends."
+        "result": "The D566 scheduled run matched 16 of 20 transfers. All ten ordinary controls matched. With a scale of 2⁻⁵⁷ mM, both CPU paths accepted the same transfer for three distinct stored inputs. Recomputing the stages with rounded inputs reproduced every booked extent within 2.84 × 10⁻¹⁶ relative. The D566 input check matched 20 of 34 cases. Eleven accepted transfers differed from the stored-amount reference. Three other steps refused after an incorrect internal rate. The separate coefficient check matched 22 of 28 cases, with three wrong accepted transfers on compiled CPU JAX. D566 reproduced all eight accepted product discrepancies from D565. The order test passed all 120 permutations per width inside the bound and lost the unit term in 48 outside it on both backends."
       },
       "biology": {
         "status": "open",
