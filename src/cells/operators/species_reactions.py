@@ -2717,9 +2717,11 @@ _F64_MAG_MASK = 0x7FFFFFFFFFFFFFFF
 _F64_NORMAL_MIN_BITS = 0x0010000000000000
 _F64_INF_BITS = 0x7FF0000000000000
 _F64_MANTISSA_MASK = 0x000FFFFFFFFFFFFF
+_F64_EXP_ONE_BITS = 0x3FF0000000000000
 _F64_SAFE_ADD_BITS = 0x0350000000000000  # 2^-970: ulp(x) >= 2^-1022 for all x >= 2^-970.
 _F64_ERR_SAFE_BITS = 0x0360000000000000  # 2^-969: |x| * 2^-53 >= 2^-1022 for all |x| >= 2^-969.
 _F64_NORMAL_MIN = 2.0**-1022
+_VELTKAMP_SPLIT = 134217729.0  # 2^27 + 1 (exact Veltkamp split constant for binary64).
 
 
 def _float64_mag_bits(f, *, xp):
@@ -5364,51 +5366,134 @@ def _compensated_fold_pair_checked(
     return hi, lo, precision_ok
 
 
+def _bits_to_float64(bits, *, xp):
+    """Bitcast ``uint64`` array to IEEE-754 ``float64`` identically on NumPy and JAX."""
+    if xp is jnp:
+        return jax.lax.bitcast_convert_type(jnp.asarray(bits, dtype=jnp.uint64), jnp.float64)
+    arr = np.asarray(bits, dtype=np.uint64)
+    if arr.ndim > 0 and not arr.flags.c_contiguous:
+        arr = np.ascontiguousarray(arr)
+    return arr.view(np.float64)
+
+
+def _norm_mantissa_f64(mag_bits, *, xp):
+    """Map IEEE-754 magnitude bits of a finite positive normal binary64 into ``[1.0, 2.0)``."""
+    m_bits = (mag_bits & xp.uint64(_F64_MANTISSA_MASK)) | xp.uint64(_F64_EXP_ONE_BITS)
+    return _bits_to_float64(m_bits, xp=xp)
+
+
+def _two_prod_unit(a, b, *, xp):
+    """FMA-immune Veltkamp-Dekker exact ``TwoProd(a, b) -> (p, e)`` for ``a, b in [1.0, 2.0)``.
+
+    Because both operands lie in ``[1.0, 2.0)``, Veltkamp splitting and all partial products
+    stay strictly within ``[2^-104, 2^28]`` (zero overflow, zero subnormals, 100% immune to
+    XLA CPU DAZ/FTZ) with exact ``p + e == a * b``.
+    """
+    p = _mod_barrier(a * b, xp)
+    ca = _mod_barrier(a * _VELTKAMP_SPLIT, xp)
+    a_hi = _mod_barrier(ca - _mod_barrier(ca - a, xp), xp)
+    a_lo = _mod_barrier(a - a_hi, xp)
+    cb = _mod_barrier(b * _VELTKAMP_SPLIT, xp)
+    b_hi = _mod_barrier(cb - _mod_barrier(cb - b, xp), xp)
+    b_lo = _mod_barrier(b - b_hi, xp)
+    e = _mod_barrier(
+        _mod_barrier(
+            _mod_barrier(
+                _mod_barrier(_mod_barrier(a_hi * b_hi, xp) - p, xp)
+                + _mod_barrier(a_hi * b_lo, xp),
+                xp,
+            )
+            + _mod_barrier(a_lo * b_hi, xp),
+            xp,
+        )
+        + _mod_barrier(a_lo * b_lo, xp),
+        xp,
+    )
+    return p, e
+
+
 def _safe_nonneg_scale(scale, value, mask, *, xp):
-    """Compute a DAZ/FTZ-immune upper bound on ``|scale| * value`` for non-negative ``value`` on
-    ``mask`` (preserving non-finite ``value`` on ``mask`` as ``+inf``) without ``0 * inf = NaN`` or
-    NumPy overflow warnings."""
+    """Compute exact IEEE-754 upward-rounded (RNDU) ``|scale| * value`` for non-negative
+    ``value`` on ``mask`` (DAZ/FTZ-immune; preserves non-finite ``value`` on ``mask`` as
+    ``+inf``; zero NumPy overflow warnings)."""
     u0 = xp.uint64(0)
     u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
     mag_v = _float64_mag_bits(value, xp=xp)
     mag_s = _float64_mag_bits(scale, xp=xp)
     v_fin = xp.isfinite(value)
-    nonfin = mask & ~v_fin
-    active = mask & v_fin & (mag_v != u0) & (mag_s != u0) & ~(value < 0.0)
+    s_fin = xp.isfinite(scale)
+    nonfin = mask & (~v_fin | (~s_fin & (mag_v != u0)))
+    active = mask & v_fin & s_fin & (mag_v != u0) & (mag_s != u0) & ~(value < 0.0)
     v_norm = xp.where(active & (mag_v < u_min), _F64_NORMAL_MIN, value)
-    s_safe = xp.where(active, scale, 0.0)
-    v_safe = xp.where(active, v_norm, 0.0)
+    s_norm = xp.where(active & (mag_s < u_min), _F64_NORMAL_MIN, xp.abs(scale))
+    s_safe = xp.where(active, s_norm, 1.0)
+    v_safe = xp.where(active, v_norm, 1.0)
     if xp is np:
         with np.errstate(over="ignore", invalid="ignore"):
-            prod = np.abs(s_safe) * v_safe
+            prod = s_safe * v_safe
     else:
-        prod = _mod_barrier(xp.abs(s_safe) * v_safe, xp)
+        prod = _mod_barrier(s_safe * v_safe, xp)
     mag_p = _float64_mag_bits(prod, xp=xp)
-    prod_u = xp.where(active & xp.isfinite(prod) & (mag_p < u_min), _F64_NORMAL_MIN, prod)
-    return xp.where(nonfin, xp.inf, xp.where(active, prod_u, 0.0))
+    p_fin = xp.isfinite(prod)
+    p_normal = active & p_fin & (mag_p >= u_min)
+    m_s = _norm_mantissa_f64(_float64_mag_bits(s_safe, xp=xp), xp=xp)
+    m_v = _norm_mantissa_f64(_float64_mag_bits(v_safe, xp=xp), xp=xp)
+    _, err_m = _two_prod_unit(m_s, m_v, xp=xp)
+    prod_up = _bits_to_float64(mag_p + xp.uint64(1), xp=xp)
+    prod_rndu = xp.where(
+        active & p_fin & (mag_p < u_min),
+        _F64_NORMAL_MIN,
+        xp.where(p_normal & (err_m > 0.0), prod_up, prod),
+    )
+    return xp.where(nonfin, xp.inf, xp.where(active, prod_rndu, 0.0))
 
 
 def _safe_nonneg_div(value, scale, mask, *, xp):
-    """Compute a DAZ/FTZ-immune upper bound on ``value / scale`` for non-negative ``value`` and
-    positive ``scale`` on ``mask`` (preserving non-finite ``value`` on ``mask`` as ``+inf``)
-    without ``0 / 0`` or NumPy overflow warnings."""
+    """Compute exact IEEE-754 upward-rounded (RNDU) ``value / scale`` for non-negative ``value``
+    and positive ``scale`` on ``mask`` (DAZ/FTZ-immune; preserves non-finite ``value`` on ``mask``
+    as ``+inf``; zero NumPy overflow warnings)."""
     u0 = xp.uint64(0)
     u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u52 = xp.uint64(52)
+    u1023 = xp.uint64(1023)
     mag_v = _float64_mag_bits(value, xp=xp)
+    mag_s = _float64_mag_bits(scale, xp=xp)
     v_fin = xp.isfinite(value)
+    s_fin = xp.isfinite(scale)
     nonfin = mask & ~v_fin
-    active = mask & v_fin & (mag_v != u0) & ~(value < 0.0)
-    v_norm = xp.where(active & (mag_v < u_min), _F64_NORMAL_MIN, value)
-    v_safe = xp.where(active, v_norm, 0.0)
+    active = mask & v_fin & s_fin & (mag_v != u0) & (mag_s != u0) & ~(value < 0.0)
+    v_sub = active & (mag_v < u_min)
+    s_sub = active & (mag_s < u_min)
+    v_norm = xp.where(v_sub, _F64_NORMAL_MIN, value)
     s_safe = xp.where(active, scale, 1.0)
+    v_safe = xp.where(active, v_norm, 1.0)
     if xp is np:
         with np.errstate(over="ignore", invalid="ignore"):
             quot = v_safe / s_safe
     else:
         quot = _mod_barrier(v_safe / s_safe, xp)
     mag_q = _float64_mag_bits(quot, xp=xp)
-    quot_u = xp.where(active & xp.isfinite(quot) & (mag_q < u_min), _F64_NORMAL_MIN, quot)
-    return xp.where(nonfin, xp.inf, xp.where(active, quot_u, 0.0))
+    q_fin = xp.isfinite(quot)
+    q_normal = active & q_fin & (mag_q >= u_min)
+    # Exact RNDU test via mantissa-normalized Veltkamp TwoProd + Sterbenz difference when normal;
+    # if scale itself was subnormal, bump conservatively by +1 ULP on any normal quotient.
+    mag_vn = _float64_mag_bits(v_safe, xp=xp)
+    mag_sn = _float64_mag_bits(xp.where(s_sub, 1.0, s_safe), xp=xp)
+    m_v = _norm_mantissa_f64(mag_vn, xp=xp)
+    m_s = _norm_mantissa_f64(mag_sn, xp=xp)
+    m_q = _norm_mantissa_f64(xp.where(q_normal, mag_q, xp.uint64(_F64_EXP_ONE_BITS)), xp=xp)
+    shift_one = ((mag_vn >> u52) + u1023) > ((mag_sn >> u52) + (mag_q >> u52))
+    v_scaled = xp.where(shift_one, 2.0 * m_v, m_v)
+    pm, em = _two_prod_unit(m_q, m_s, xp=xp)
+    rem = _mod_barrier(v_scaled - pm, xp)
+    need_bump = q_normal & (s_sub | (rem > em))
+    quot_up = _bits_to_float64(mag_q + xp.uint64(1), xp=xp)
+    quot_rndu = xp.where(
+        active & q_fin & (mag_q < u_min),
+        _F64_NORMAL_MIN,
+        xp.where(need_bump, quot_up, quot),
+    )
+    return xp.where(nonfin, xp.inf, xp.where(active, quot_rndu, 0.0))
 
 
 def _mul_div_limb_err(p_k, w_k, non_pow2, mask, *, xp, allow_pow2_w: bool = False):

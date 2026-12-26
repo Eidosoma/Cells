@@ -3415,6 +3415,53 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     for xa, xb, xu in zip(daz_a, daz_b, u_daz_j, strict=True):
         assert Fraction(float(xu)) >= Fraction(float(xa)) + Fraction(float(xb))
 
+    # Exact RNDU directed-rounding checks on _safe_nonneg_scale and _safe_nonneg_div:
+    # (1) gain=9, d=fl(1e-13/9) -> 9*d > 1e-13 refuses; adjacent low control passes;
+    # (2) scale=7, d=fl(1e-13*7) -> d/7 > 1e-13 refuses; adjacent low control passes.
+    tol_f = species_reactions.COMPENSATED_FOLD_PRECISION_TOL
+    pows_5 = [2.0**220, 2.0**165, big3, mid3]
+    for g_rndu, sc_rndu in ((9.0, 1.0), (1.0, 7.0)):
+        d0_r = tol_f * sc_rndu / g_rndu
+        for d_r, expect_ok in ((math.nextafter(d0_r, 0.0), True), (d0_r, False)):
+            w_r = [*pows_5, d_r, *(-v for v in reversed(pows_5))]
+            sp_r = parse_spec(
+                make_weighted_cancel_world(w_r, total_scale_mM=sc_rndu, team_gain=g_rndu)
+            )
+            m_r = get_model(sp_r.model)
+            st_r, p_r = m_r.initial_values(sp_r)
+            n_r = species_reactions.node_amounts(st_r, p_r, xp=np)
+            net_r = species_reactions._extended_network(p_r, np.array([1.0]), xp=np)
+            _, _, ok_r_np = species_reactions._extended_route_rates(
+                n_r, net_r, p_r, xp=np, return_mod_valid=True
+            )
+            assert bool(ok_r_np) is expect_ok
+    rndu_vals = np.array(
+        [
+            math.nextafter(tol_f / 9.0, 0.0),
+            tol_f / 9.0,
+            math.nextafter(tol_f * 7.0, 0.0),
+            tol_f * 7.0,
+        ],
+        dtype=np.float64,
+    )
+    rndu_s = np.array([9.0, 9.0, 7.0, 7.0], dtype=np.float64)
+    rndu_m = np.ones(4, dtype=bool)
+    sc_u_np = species_reactions._safe_nonneg_scale(rndu_s[:2], rndu_vals[:2], rndu_m[:2], xp=np)
+    sc_u_j = np.asarray(
+        jax.jit(lambda s, v, m: species_reactions._safe_nonneg_scale(s, v, m, xp=jnp))(
+            jnp.asarray(rndu_s[:2]), jnp.asarray(rndu_vals[:2]), jnp.asarray(rndu_m[:2])
+        )
+    )
+    dv_u_np = species_reactions._safe_nonneg_div(rndu_vals[2:], rndu_s[2:], rndu_m[2:], xp=np)
+    dv_u_j = np.asarray(
+        jax.jit(lambda v, s, m: species_reactions._safe_nonneg_div(v, s, m, xp=jnp))(
+            jnp.asarray(rndu_vals[2:]), jnp.asarray(rndu_s[2:]), jnp.asarray(rndu_m[2:])
+        )
+    )
+    assert bits(sc_u_np) == bits(sc_u_j) and bits(dv_u_np) == bits(dv_u_j)
+    assert float(sc_u_np[0]) <= tol_f < float(sc_u_np[1])
+    assert float(dv_u_np[0]) <= tol_f < float(dv_u_np[1])
+
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():
     """Other #6 regression: extreme allowed power_binding modifiers whose power, modified rate,
