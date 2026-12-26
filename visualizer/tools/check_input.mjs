@@ -3,7 +3,7 @@
 // protocol (Node's built-in WebSocket; no extra dependency). Screenshots set state by
 // query parameter and so never touch picking or the camera control; this does.
 //
-//   node tools/check_input.mjs            (CHECK_ONLY=engine|atlas|species|experiments|cell|proteins|zoom runs one part;
+//   node tools/check_input.mjs            (CHECK_ONLY=engine|atlas|units|species|experiments|cell|proteins|zoom runs one part;
 //                                          CHECK_RUNS=DIR serves replays from another folder;
 //                                          CHECK_SCENE=FILE draws another scene file;
 //                                          CHECK_SPECIES=ID runs the cell and zoom parts on that species' cell;
@@ -226,9 +226,11 @@ try {
     check("atlas: clicking a unit selects it", (await selected()) === unit.id, `${unit.id} -> ${await selected()}`);
     const panel = await evaluate(`(() => {
       const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel");
-      return { open: !panel.hidden, chip: panel.querySelector(".chip")?.textContent, hosts: [...new Set([...panel.querySelectorAll(".item-links a")].map((a) => a.hostname))].join(" ") };
+      return { open: !panel.hidden, chip: panel.querySelector(".chip")?.textContent, hosts: [...new Set([...panel.querySelectorAll(".item-links a")].map((a) => a.hostname))].join(" "), assigned: ${VIEWER}.model.get(${JSON.stringify(unit.id)}).mapping === "assigned", said: [...panel.querySelectorAll(".panel-list")].find((list) => /What is drawn/.test(list.querySelector("h4")?.textContent))?.textContent || "" };
     })()`);
     check("atlas: the panel states the mapping and links to the public atlases", panel.open && /Assigned|Candidate|Generic/.test(panel.chip || "") && panel.hosts.includes("proteinatlas.org"), `${panel.chip}; ${panel.hosts}`);
+
+    check("atlas: the panel says which published structure is drawn, or that none is", /What is drawn/.test(panel.said) && (panel.assigned ? /Protein Data Bank entry \w{4}/ : /no protein/i).test(panel.said), panel.said.slice(0, 160));
 
     // The legend's "Generic" leaves only the generic laws lit.
     const generic = await evaluate(`(() => {
@@ -257,6 +259,74 @@ try {
     })()`);
     check("atlas: a unit's connection opens its engine part in the engine view", there.lens === "engine" && there.label === link.text, `${link.text} -> ${there.lens}: ${there.label}`);
     check("atlas: that engine part lists the units it holds the law for", /Holds the law for/.test(there.heads), there.heads);
+  }
+
+  // ---------------------------------------------------------------- the units' picture, its shapes and its cost
+  if (wants("units")) {
+    // What is drawn of the units, counted from the scene itself and by one draw of it; what of the file of shapes was fetched; and which
+    // units and which of their names a card or the window's edge takes away.
+    const picture = () => evaluate(`(async () => {
+      const viewer = ${VIEWER}, lens = viewer.current, { stage } = viewer, { info } = stage.renderer;
+      for (let k = 0; k < 200 && lens.shaping; k++) await new Promise((next) => setTimeout(next, 50));
+      const nodes = [...lens.nodes.values()], wears = (node) => node.meshes.some((mesh) => mesh.userData.tone === "structure"), kinds = (mapping) => nodes.filter((node) => node.entity.mapping === mapping);
+      const auto = info.autoReset;
+      info.autoReset = false;
+      info.reset();
+      stage.draw();
+      const { calls, triangles } = info.render;
+      info.autoReset = auto;
+      const before = info.render.frame;
+      await new Promise((next) => setTimeout(next, 1200));
+      const fetched = performance.getEntriesByType("resource").filter((item) => /proteins\\/units\\/shapes/.test(item.name)), out = nodes[0].top.clone();
+      const cards = [...viewer.shadowRoot.querySelectorAll(".view.card, cells-legend, .bar, .caveat")].filter((card) => card.checkVisibility()).map((card) => card.getBoundingClientRect());
+      const lost = nodes.filter((node) => [node.reach.top, node.reach.bottom].some((y) => (stage.project(out.copy(node.group.position).setY(node.group.position.y + y), out), out.x < 0 || out.x > stage.width || out.y < 0 || out.y > stage.height || cards.some((card) => out.x > card.left && out.x < card.right && out.y > card.top && out.y < card.bottom))));
+      return { units: nodes.length, assigned: kinds("assigned").length, wearing: kinds("assigned").filter(wears).length, others: [...kinds("candidate"), ...kinds("generic")].filter(wears).length, clear: kinds("candidate").every((node) => node.meshes.every((mesh) => mesh.material.opacity < 0.7 && !mesh.material.depthWrite)),
+        calls, triangles, frames: info.render.frame - before, fetches: fetched.length, bytes: fetched[0]?.decodedBodySize || 0, names: nodes.filter((node) => node.label.shown).length, lost: lost.map((node) => node.entity.id), rows: new Set(nodes.map((node) => node.group.position.y)).size, caveat: viewer.shadowRoot.querySelector(".caveat").textContent };
+    })()`);
+    const dressed = (s) => s.wearing === s.assigned && s.assigned > 0 && s.others === 0 && s.clear;
+    // What the picture may cost at Standard: draws and triangles with contact shade's own, one fetch of one light file, nothing at rest.
+    const light = (s) => s.calls <= 150 && s.triangles <= 450_000 && s.fetches === 1 && s.bytes < 1_400_000 && s.frames === 0;
+    // Nothing of the file is fetched before the picture is opened: neither by another tab nor by a species' own proteins, which most visits open on.
+    const asked = () => evaluate(`performance.getEntriesByType("resource").filter((item) => /proteins\\/units/.test(item.name)).length`);
+    await open("lens=engine");
+    let early = await asked();
+    if (await evaluate(`${VIEWER}.model.raw.proteins.shelves.some((item) => item.id === "syn3a")`)) await open("lens=proteins&atlas=syn3a&show=own"), (early += await asked());
+    await open(`lens=proteins&atlas=${await ownAtlas()}&show=units&quality=standard`);
+    const wide = await picture();
+    check("units: each unit assigned in source wears a published structure, no candidate and no generic law does, and a candidate is clear", dressed(wide), JSON.stringify([wide.units, wide.assigned, wide.wearing, wide.others, wide.clear]));
+    check("units: the picture keeps to its budget (150 draws, 450,000 triangles, one fetch of one file under 1.4 MB, none before it is opened, no frame at rest)", light(wide) && early === 0, JSON.stringify([wide.calls, wide.triangles, wide.fetches, wide.bytes, early, wide.frames]));
+    check("units: in a wide window every unit is in view, over no card, and nearly all are named (at 1280 by 800, 43 of 48: a few long names give way to their neighbours')", !wide.lost.length && wide.names >= 42, JSON.stringify([wide.lost, wide.names, wide.rows]));
+    // Planted: a generic law in a structure's clothes, and thirty bodies drawn one by one.
+    await evaluate(`(() => { const lens = ${VIEWER}.current, nodes = [...lens.nodes.values()], worn = nodes.find((node) => node.meshes[0].userData.tone === "structure").meshes[0], plain = nodes.find((node) => node.entity.mapping === "generic"); window.planted = Array.from({ length: 30 }, () => worn.clone()); plain.group.add(...window.planted); window.kept = plain.meshes; plain.meshes = window.planted; ${VIEWER}.stage.invalidate(); })()`);
+    const planted = await picture();
+    check("units: the two rows are refused where a generic law wears a structure and bodies are drawn one by one (planted)", !dressed(planted) && !light(planted), JSON.stringify([planted.others, planted.calls]));
+    // Left and opened again ten times: what the card holds is what it held.
+    const held = await evaluate(`(async () => {
+      const viewer = ${VIEWER}, { memory } = viewer.stage.renderer.info, now = () => [memory.geometries, memory.textures], round = async (lens) => (viewer.setLens(lens), await new Promise((next) => setTimeout(next, 250)), viewer.stage.draw());
+      for (const mesh of window.planted) mesh.removeFromParent();
+      [...viewer.current.nodes.values()].find((node) => node.meshes === window.planted).meshes = window.kept;
+      await round("engine"), await round("proteins");
+      const first = now();
+      for (let n = 0; n < 10; n++) await round("engine"), await round("proteins");
+      return { first, last: now() };
+    })()`);
+    check("units: left and opened again ten times, the picture holds no more of the card's memory than before", held.last.every((count, k) => count <= held.first[k]), JSON.stringify(held));
+    // A tall window: more and shorter rows, all in view; and back.
+    await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await sleep(900);
+    const tall = await picture();
+    check("units: a window turned tall has them in more rows, all in view", tall.rows > wide.rows && !tall.lost.length, JSON.stringify([wide.rows, tall.rows, tall.lost]));
+    await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+    await sleep(900);
+    const back = await picture();
+    check("units: and turned back, as they stood", back.rows === wide.rows && dressed(back) && back.fetches === 1, JSON.stringify([back.rows, back.fetches]));
+    // Where the file does not come, the schematics stay, and the page says that they are.
+    await page("Network.enable");
+    await page("Network.setBlockedURLs", { urls: ["*proteins/units/shapes*"] });
+    await open(`lens=proteins&atlas=${await ownAtlas()}&show=units`);
+    const without = await picture();
+    check("units: where the file of structures does not come, the schematics stay and the page says so", without.units === wide.units && without.wearing === 0 && /could not be fetched/.test(without.caveat) && !/could not be fetched/.test(wide.caveat), JSON.stringify([without.wearing, without.caveat]));
+    await page("Network.setBlockedURLs", { urls: [] });
   }
 
   // ---------------------------------------------------------------- species atlases

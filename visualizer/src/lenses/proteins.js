@@ -1,12 +1,13 @@
-// The protein atlas lens: the units of Cells' law inventory, set in the membranes
-// where their laws act. One stretch of plasma membrane holds the channels, pumps and
-// transporters; a second membrane above one corner is the neighbouring cell, for the
-// junction channels; pieces of ER and mitochondrial membrane and the protein cage sit
-// below, inside the cell.
+// The protein atlas lens: the units of Cells' law inventory, each across the membrane where its
+// law acts. The picture is a few long pieces of membrane, cut along their front, with a unit in
+// the cut (protein_units.js says where each stands and which published structure it wears); the
+// neighbouring cell's membrane over the junction channels, the ER's and the mitochondrion's are
+// pieces of their own.
 //
 // The picture keeps the inventory's own distinction, and form carries it:
-//   assigned in source   a solid assembly, drawn from the stated subunit counts;
-//   candidate            the candidate's assembly, drawn clear;
+//   assigned in source   a published structure, of the protein itself or of its nearest relative;
+//                        a solid schematic from the stated subunit counts until it is in;
+//   candidate            the candidate's schematic, drawn clear;
 //   generic              a plain grey stand-in with no subunits: no protein is assigned.
 // These are the inventory's words, not engine statuses.
 //
@@ -21,37 +22,35 @@
 // Their file is published beside the page and fetched when the species is first shown.
 
 import * as THREE from "../three.js";
-import { soften } from "../core/materials.js";
 import { disposeTree } from "../core/stage.js";
-import { makeEnvironment } from "../core/environment.js";
-import { SHEET, UPPER, buildUnit, findingMark, membrane, outline } from "./protein_parts.js";
+import { SHEET, UPPER, findingMark, membrane, schematic } from "./protein_parts.js";
 import { BASES, LICENCE_NOTE, LICENCE_TAG, NAMES_FILE, NO_SHELF, SIDES, Shelves, keyOf, licenceClass, loadBeside, plural } from "./protein_shelves.js";
-import { ORDERED_MARKS, ShelvesView, columnsFor, opensFor, shapeFor } from "./shelves_view.js";
+import { NM, ProteinFinery, matter, painted, stands } from "./proteins_levels.js";
+import { UnitShapes, layoutUnits } from "./protein_units.js";
+import { fitView } from "./laws_marks.js";
+import { ORDERED_MARKS, ShelvesView, columnsFor, freeOf, opensFor, shapeFor } from "./shelves_view.js";
 
 // The legend's row for the whole stack of a species with several shelves, beside its shelves' rows.
 const WHOLE = "stack";
 
-const PITCH = 11.5; // spacing of units within a district
-const GUTTER = 9; // between districts
-const BETWEEN_BANDS = 17;
-const MARGIN = 8; // from the outermost units to the membrane's edge
-const DROP = 30; // how far below the plasma membrane the organelle membranes sit
 const HALF = SHEET / 2;
 const WHITE = new THREE.Color(0xffffff), BLACK = new THREE.Color(0x000000);
 
-// How each tone is drawn. "named" is the colour of a protein the law names; "generic" is grey.
+// How each tone is drawn: its matter (proteins_levels.js), and its colour. "named" is the colour of a protein the law names;
+// "generic" is grey. `wears` marks the published structures: their subunits' colours are their own points'.
 const TONES = {
-  main: { hue: "named", shade: 0 },
-  alt: { hue: "named", shade: -0.24 },
-  aux: { hue: "named", shade: 0.36 },
-  second: { hue: "named", shade: 0.44 },
-  secondAlt: { hue: "named", shade: 0.27 },
-  ghost: { hue: "named", shade: 0.3, opacity: 0.26, glass: 0.6 },
-  glass: { hue: "named", shade: 0.08, opacity: 0.4, glass: 0.55 },
-  glassAlt: { hue: "named", shade: -0.06, opacity: 0.4, glass: 0.55 },
-  glassAux: { hue: "named", shade: 0.32, opacity: 0.32, glass: 0.55 },
-  plain: { hue: "generic", shade: 0, roughness: 0.78, side: THREE.DoubleSide },
-  plainSoft: { hue: "generic", shade: 0.12, opacity: 0.55 },
+  main: { kind: "body", hue: "named", shade: 0 },
+  alt: { kind: "body", hue: "named", shade: -0.24 },
+  aux: { kind: "body", hue: "named", shade: 0.36 },
+  second: { kind: "body", hue: "named", shade: 0.44 },
+  secondAlt: { kind: "body", hue: "named", shade: 0.27 },
+  ghost: { kind: "clear", hue: "named", shade: 0.3, opacity: 0.26 },
+  glass: { kind: "clear", hue: "named", shade: 0.08, opacity: 0.4 },
+  glassAlt: { kind: "clear", hue: "named", shade: -0.06, opacity: 0.4 },
+  glassAux: { kind: "clear", hue: "named", shade: 0.32, opacity: 0.32 },
+  plain: { kind: "standin", hue: "generic", shade: 0, side: THREE.DoubleSide },
+  plainSoft: { kind: "standin", hue: "generic", shade: 0.12, opacity: 0.55 },
+  structure: { kind: "structure", wears: true },
 };
 const CLEAR = { main: "glass", alt: "glassAlt", aux: "glassAux", second: "glassAux", secondAlt: "glassAux", ghost: "ghost" };
 const SHEET_HUE = { plasma: "bioMembrane", neighbour: "bioMembrane", er: "bioEr", mitochondria: "bioMito" };
@@ -183,6 +182,13 @@ export function productWords(counts, foundBy, entries) {
   ].filter(Boolean).join(" ");
 }
 
+/** What the units' shapes were worked out from, beside what else the inventory's sources gave (tools/shape_units.py). */
+const SHAPES_FROM = { "RCSB Protein Data Bank": "the coordinates that the shapes drawn are worked out from", UniProt: "which residues lie on which side of the membrane, by which the shapes stand in it" };
+/** Said in their place where the file of published structures could not be read. */
+const NO_SHAPES = "The published structures could not be fetched: the shapes are schematic, drawn from subunit counts, and not to scale.";
+/** What the shapes are, on a species other than the inventory's own. */
+const SHAPES_SAID = "Shapes show what the engine's law names, the same for every species; a unit's panel says whose structure is drawn.";
+
 /**
  * What the view says on a species other than the inventory's own: the species' counts, sources
  * and findings. The units and laws are named as the engine's, the same for every species, and
@@ -200,8 +206,8 @@ export function speciesWords(proteins, species) {
   const more = (species.extra || []).length;
   return {
     caveat: quiet
-      ? `Shapes are schematic and show what the engine's law names, the same for every species. A unit drawn faint is one the ${name} atlas found no gene product for.`
-      : `Shapes are schematic and show what the engine's law names, the same for every species. A ring marks a unit where the ${name} atlas differs.`,
+      ? `${SHAPES_SAID} A unit drawn faint is one the ${name} atlas found no gene product for.`
+      : `${SHAPES_SAID} A ring marks a unit where the ${name} atlas differs.`,
     stamp: `${species.label} atlas${species.made ? ` of ${day(species.made)}` : ""} · inventory of ${day(proteins.stamp.created)}`,
     findings: {
       title: "In this species",
@@ -255,7 +261,7 @@ export class ProteinLens {
     this.marks = []; // the rings beside the units where the species differs
     this.markMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     this.active = false;
-    this.environment = makeEnvironment(stage.renderer);
+    this.finery = new ProteinFinery(this); // the tab's light at every level, and its shadows above Standard (proteins_levels.js)
     // The species' own proteins: which of the two is shown, what the visitor asked for, and
     // each species' shelves once its file is in.
     this.mode = "units"; // "units": the units of Cells' law inventory; "own": the species' own proteins
@@ -268,65 +274,21 @@ export class ProteinLens {
     this.applyPalette(stage.palette);
   }
 
-  // ------------------------------------------------------------ layout
+  // ------------------------------------------------------------ the units' picture
 
   build() {
     const units = this.model.inGroup("proteins");
-    const districts = this.atlas.districts
+    this.districts = this.atlas.districts
       .map((district) => ({ ...district, units: units.filter((unit) => unit.district === district.id) }))
       .filter((district) => district.units.length);
-    for (const district of districts) {
-      district.rows = Math.ceil(district.units.length / district.columns);
-      district.width = district.columns * PITCH;
-      district.depth = district.rows * PITCH;
-    }
-    const band = (index) => districts.filter((district) => district.band === index);
-    const span = (row, gap = GUTTER) => row.reduce((sum, district) => sum + district.width, 0) + gap * (row.length - 1);
-    const deepest = (row) => Math.max(0, ...row.map((district) => district.depth));
-    const back = band(0), front = band(1), inside = band(2);
-    const width = Math.max(span(back), span(front)) + 2 * MARGIN;
-    const depth = deepest(back) + (front.length ? BETWEEN_BANDS + deepest(front) : 0) + 2 * MARGIN;
-    const place = (row, z, y, gap = GUTTER, centre = 0) => {
-      let x = centre - span(row, gap) / 2;
-      for (const district of row) {
-        district.centre = new THREE.Vector3(x + district.width / 2, y, z);
-        x += district.width + gap;
-      }
-    };
-    place(back, -depth / 2 + MARGIN + deepest(back) / 2, 0);
-    place(front, depth / 2 - MARGIN - deepest(front) / 2, 0);
-    place(inside, depth / 2 + 22, -DROP, 20, width * 0.12);
-
-    this.lineMaterial = new THREE.LineBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false });
+    this.shapes = new UnitShapes(this.model.raw);
     this.dashes = new THREE.LineDashedMaterial({ transparent: true, opacity: 0.9, dashSize: 0.7, gapSize: 0.5 });
-    this.sheet("plasma", width, depth, new THREE.Vector3(0, 0, 0), 7);
-    for (const district of districts) {
-      const { centre } = district;
-      const own = district.band === 2 && SHEET_HUE[district.id];
-      if (own) this.sheet(district.id, district.width + 12, district.depth + 12, centre, 6);
-      if (district.id === "junctions") this.sheet("neighbour", district.width + 8, district.depth + 8, centre.clone().setY(UPPER), 6);
-      if (district.band !== 2) {
-        const edge = new THREE.LineLoop(outline(district.width + 1.5, district.depth + 1.5, 4), this.lineMaterial);
-        edge.position.set(centre.x, HALF + 0.08, centre.z);
-        edge.userData.unpickable = true;
-        edge.renderOrder = 3;
-        this.root.add(edge);
-      }
-      // The district's name lies just in front of it, on the membrane.
-      const drop = district.id === "assembly" ? -5 : HALF;
-      district.anchor = new THREE.Vector3(centre.x, centre.y + drop, centre.z + district.depth / 2 + (own ? 9.5 : 4.4));
-      district.units.forEach((unit, index) => {
-        const column = index % district.columns, row = Math.floor(index / district.columns);
-        this.unit(unit, new THREE.Vector3(centre.x - district.width / 2 + (column + 0.5) * PITCH, centre.y, centre.z - district.depth / 2 + (row + 0.5) * PITCH));
-      });
+    for (const entity of units) {
+      const node = this.makeUnit(entity);
+      node.group.userData.pick = entity.id;
+      this.root.add(node.group);
+      this.nodes.set(entity.id, node);
     }
-    this.districts = districts;
-    this.sides = [
-      { text: "Outside the cell", anchor: new THREE.Vector3(-width / 2 + 4, 13, -depth / 2 + 2) },
-      { text: "Inside the cell", anchor: new THREE.Vector3(-width / 2 + 4, -DROP * 0.55, depth / 2 + 6) },
-    ];
-    this.board = { minX: -width / 2, maxX: width / 2, minZ: -depth / 2, maxZ: depth / 2 + 22 + PITCH, minY: -DROP - 8, maxY: UPPER + 4 };
-
     // One ring marks the unit in focus, a lighter one the unit under the pointer.
     const ring = new THREE.TorusGeometry(1, 0.02, 8, 72);
     this.ring = new THREE.Mesh(ring, new THREE.MeshBasicMaterial());
@@ -338,91 +300,144 @@ export class ProteinLens {
       mark.userData.unpickable = true;
       this.root.add(mark);
     }
-    this.fill = new THREE.DirectionalLight(0xffffff, 0.6);
-    this.fill.position.set(-80, -30, 60); // from below and in front, so the parts under the membrane read
-    this.root.add(this.fill);
+    this.lay();
   }
 
-  sheet(name, width, depth, centre, radius) {
-    const sheet = membrane(width, depth, radius);
-    sheet.group.position.copy(centre);
-    sheet.hue = SHEET_HUE[name];
-    this.sheets.push(sheet);
-    this.root.add(sheet.group);
+  /** Whether the window is a wide one: the units stand in few long rows there, in more and shorter ones on a tall one. */
+  get wide() {
+    return !(this.stage.width < this.stage.height * 0.9);
   }
 
+  /** Every unit put in its place, and the pieces of membrane they stand in, for the window as it is (layoutUnits). */
+  lay() {
+    this.laidWide = this.wide;
+    const laid = layoutUnits(this.districts.map(({ id, units }) => ({ id, units: units.map((unit) => unit.id) })), { wide: this.laidWide });
+    for (const { group, body, faces } of this.sheets) {
+      group.removeFromParent();
+      for (const mesh of group.children) mesh.geometry.dispose();
+      body.dispose();
+      faces.dispose();
+    }
+    this.sheets = laid.sheets.map(({ name, width, depth, x, y, z }) => {
+      const sheet = membrane(width, depth, 4);
+      // Cut through where the units stand, a piece hides what lies in it behind the cut: it is drawn as the solid thing it is.
+      for (const material of [sheet.body, sheet.faces]) Object.assign(material, { transparent: false, depthWrite: true });
+      sheet.group.position.set(x, y, z);
+      this.root.add(sheet.group);
+      return { ...sheet, hue: SHEET_HUE[name] };
+    });
+    this.tags = laid.tags.map(({ district, x, y, z }) => ({ text: this.districts.find((item) => item.id === district).label, anchor: new THREE.Vector3(x, y, z) }));
+    this.board = laid.bounds;
+    this.corners = laid.corners.map((corner) => new THREE.Vector3(...corner));
+    const { minX } = laid.bounds;
+    this.sides = [{ text: "Outside the cell", anchor: new THREE.Vector3(minX + 7, HALF + 6.5, -18) }, { text: "Inside the cell", anchor: new THREE.Vector3(minX + 7, -HALF - 5.5, 0) }];
+    for (const [id, node] of this.nodes) {
+      const { x, y, z } = laid.places.get(id);
+      node.group.position.set(x, y, z);
+      this.reached(node);
+    }
+  }
+
+  /** What follows from how far a unit goes: where its name stands, and where its ring lies: on the membrane it stands in; a junction channel's, on the neighbouring cell's. */
+  reached(node) {
+    const { position } = node.group, over = node.entity.form.shape === "junction" ? UPPER : 0;
+    node.top = position.clone().setY(position.y + node.reach.top + 0.6);
+    node.ringAt = position.clone().setY(position.y + over + HALF + 0.2);
+  }
+
+  /** The published structures fetched, the first time the units' picture is what is shown, and put on the units that wear one. Settles once that is done. */
+  wearShapes() {
+    const own = !this.mounted && (this.wanted || firstMode(this.atlas, this.page)) === "own" && this.own.get(this.page)?.status === "loading"; // the units stand in for the species' own proteins until those are in
+    if (this.dressed || !this.active || this.mounted || own) return Promise.resolve();
+    return (this.shaping ??= this.shapes.load().then((got) => {
+      this.shaping = null;
+      if (this.disposed || this.dressed) return;
+      if (!got) return this.onChrome?.();
+      this.dressed = true;
+      for (const node of this.nodes.values()) {
+        const shape = this.shapes.shapeFor(node.entity);
+        if (!shape) continue;
+        node.group.clear();
+        node.reach = shape.reach;
+        node.meshes = [this.part(shape.geometry, "structure")];
+        node.group.add(...node.meshes);
+        this.reached(node);
+      }
+      this.finery.renew();
+      if (this.active && !this.mounted) this.buildLabels();
+      this.buildMarks();
+      this.refresh();
+    }));
+  }
+
+  /** A surface of a tone, by itself. */
+  surface({ kind, opacity = 1, side = THREE.FrontSide, wears = false }) {
+    return matter(kind, { side, vertexColors: wears, ...(opacity < 1 ? { transparent: true, opacity, depthWrite: false } : {}) });
+  }
+
+  /** The two surfaces of a tone: lit, and stood back while other units are shown alone. */
   tone(name) {
     if (!this.tones.has(name)) {
-      const spec = TONES[name];
-      const opacity = spec.opacity ?? 1;
-      const lit = new THREE.MeshStandardMaterial({ roughness: spec.roughness ?? 0.42, metalness: 0, transparent: opacity < 1, opacity, depthWrite: opacity === 1, side: spec.side ?? THREE.FrontSide });
-      soften(lit, { rim: 0.32, alphaRim: spec.glass || 0 });
-      const dim = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, transparent: true, opacity: Math.max(0.06, opacity * 0.14), depthWrite: false, side: spec.side ?? THREE.FrontSide });
+      const spec = TONES[name], { opacity = 1, side = THREE.FrontSide, wears = false } = spec, lit = this.surface(spec);
+      const dim = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, transparent: true, opacity: Math.max(0.06, opacity * 0.14), depthWrite: false, side, vertexColors: wears });
       this.tones.set(name, { spec, lit, dim });
+      if (this.painted) this.paintTone(this.tones.get(name), this.painted);
     }
     return this.tones.get(name);
   }
 
-  /** A unit's form as a group of its own, not yet placed: { entity, group, meshes, reach }. */
-  makeUnit(entity) {
-    const form = entity.form;
-    const group = new THREE.Group();
-    const node = { entity, group, meshes: [] };
-    const scratch = new THREE.Object3D();
-    const add = (geometry, tone, at, options = {}) => {
-      if (options.line) {
-        const line = new THREE.LineLoop(geometry, this.dashes);
-        line.computeLineDistances();
-        line.position.fromArray(at);
-        line.userData.unpickable = true;
-        group.add(line);
-        return;
-      }
-      const name = form.style === "glass" ? CLEAR[tone] || tone : tone;
-      const set = this.tone(name);
-      const scale = options.scale ?? 1;
-      let mesh;
-      if (Array.isArray(at) && at[0]?.isVector3) {
-        // Many copies of one shape, each a little lighter or darker (the cage's trimers).
-        mesh = new THREE.InstancedMesh(geometry, set.lit, at.length);
-        at.forEach((point, index) => {
-          scratch.position.copy(point);
-          scratch.scale.setScalar(scale);
-          scratch.updateMatrix();
-          mesh.setMatrixAt(index, scratch.matrix);
-          mesh.setColorAt(index, new THREE.Color().setScalar(options.shades?.[index] ?? 1));
-        });
-        mesh.instanceMatrix.needsUpdate = true;
-      } else {
-        mesh = new THREE.Mesh(geometry, set.lit);
-        mesh.position.fromArray(at);
-        if (Array.isArray(scale)) mesh.scale.fromArray(scale);
-        else mesh.scale.setScalar(scale);
-      }
-      mesh.userData.tone = name;
-      mesh.renderOrder = 4; // clear parts are drawn after the membranes they stand in
-      group.add(mesh);
-      node.meshes.push(mesh);
-    };
-    const reach = buildUnit(form, add);
-    if (form.flip) group.rotation.x = Math.PI;
-    node.reach = reach;
-    return node;
+  paintTone({ spec, lit, dim }, palette) {
+    const colour = new THREE.Color(spec.wears ? 0xffffff : spec.hue === "named" ? palette.bioProtein : palette.atlasGeneric);
+    if (spec.shade) colour.lerp(spec.shade > 0 ? WHITE : BLACK, Math.abs(spec.shade));
+    painted(lit, colour, palette.dark);
+    dim?.color.copy(colour);
+    if (spec.wears) lit.userData.rim.uRimColor.value.set(palette.bioProtein).lerp(WHITE, palette.dark ? 0.35 : 0.65);
   }
 
-  unit(entity, position) {
-    const form = entity.form;
-    const node = this.makeUnit(entity);
-    const { group, reach } = node;
-    group.position.copy(position);
-    group.userData.pick = entity.id;
-    node.position = position;
-    if (reach.floats) group.position.y += 3;
-    node.top = group.position.clone().setY(group.position.y + reach.top + 0.6);
-    // The ring lies on the membrane the unit stands in; a junction channel's, on the neighbouring cell's.
-    node.ringAt = group.position.clone().setY(group.position.y + (reach.floats ? 0 : form.shape === "junction" ? UPPER + HALF + 0.2 : HALF + 0.2));
-    this.root.add(group);
-    this.nodes.set(entity.id, node);
+  /** One surface of a unit, in a tone. */
+  part(geometry, tone) {
+    const mesh = stands(new THREE.Mesh(geometry, this.tone(tone).lit));
+    mesh.userData.tone = tone;
+    mesh.renderOrder = 4; // clear parts are drawn after the membranes they stand in
+    return mesh;
+  }
+
+  /**
+   * One unit as the close-up takes it, by itself and whole: its structure where it wears one (fetched now if it is not in), else its
+   * schematic. `group` and its surfaces are the asker's to dispose of, its geometries the picture's too; `perNm` is its units in a nanometre; `reach` in nanometres
+   * from the middle of its membrane, the lower one's where it crosses two (`other`: the height of the other one's middle, else null).
+   */
+  async formOfUnit(id, { fine = false } = {}) {
+    const node = this.nodes.get(id);
+    if (!node) return null;
+    const { entity } = node;
+    if (this.shapes.of(entity)) await this.shapes.load();
+    const shape = this.shapes.shapeFor(entity), made = shape ? null : this.makeUnit(entity), group = made?.group || new THREE.Group();
+    if (shape) group.add(this.part(shape.geometry, "structure"));
+    for (const mesh of group.children) {
+      mesh.geometry.userData.shared = true; // the picture's too: an asker that lets it go lets go of a drawing of it
+      if (!mesh.userData.tone) mesh.material = mesh.material.clone();
+      else this.paintTone({ spec: TONES[mesh.userData.tone], lit: (mesh.material = this.surface(TONES[mesh.userData.tone])) }, this.stage.palette);
+    }
+    const { mapping, form, district } = entity;
+    return {
+      id, name: entity.label, group, fine, perNm: NM, reach: shape?.reach || made.reach, other: form.shape === "junction" ? UPPER / NM : null,
+      sits: "in", standing: mapping, basis: "Which membrane it stands in is read from the law's name and documents.", said: this.shapes.words(entity).said,
+      family: this.districts.find((item) => item.id === district).units.filter((unit) => unit.id !== id).map((unit) => ({ id: unit.id, name: unit.short || unit.label })),
+    };
+  }
+
+  /** A unit's schematic as a group of its own, not yet placed: { entity, group, meshes, reach }. */
+  makeUnit(entity) {
+    const { form } = entity, { surfaces, lines, reach } = schematic(form), group = new THREE.Group();
+    const meshes = surfaces.map(({ tone, geometry }) => this.part(geometry, form.style === "glass" ? CLEAR[tone] || tone : tone));
+    if (meshes.length) group.add(...meshes);
+    for (const geometry of lines) {
+      const line = new THREE.LineLoop(geometry, this.dashes).computeLineDistances();
+      line.userData.unpickable = true;
+      group.add(line);
+    }
+    return { entity, group, meshes, reach };
   }
 
   // ------------------------------------------------------------ lens interface
@@ -563,6 +578,7 @@ export class ProteinLens {
         this.waitingFinding = null;
         if (waiting?.page === page && this.mounted) this.setFinding(waiting.finding);
       } else {
+        this.wearShapes();
         this.onChrome?.();
         this.onPanel?.();
       }
@@ -591,8 +607,10 @@ export class ProteinLens {
       this.stage.scene.add(next ? next.group : this.root);
       this.stage.rig.limits = this.rigLimits();
       this.stage.rig.setView(this.homeView());
+      this.finery.laid();
       this.buildLabels();
       this.refresh();
+      this.wearShapes();
     }
     this.onMode?.();
   }
@@ -861,11 +879,15 @@ export class ProteinLens {
   }
 
   /**
-   * A part as the page shows it for the species: a unit with the species' side of the atlas
-   * and, once the species' own proteins are in, where its products stand among them.
+   * A part as the page shows it for the species: a unit with the species' side of the atlas,
+   * what is drawn for it and, once the species' own proteins are in, where its products stand among them.
    */
   asShown(entity) {
-    const shown = inSpecies(entity, this.atlas, this.page);
+    let shown = inSpecies(entity, this.atlas, this.page);
+    if (this.nodes.has(entity?.id)) {
+      const { said, lines, ...head } = this.shapes.words(entity), sections = shown.sections || [], after = sections.findIndex((section) => section.key === "laws") + 1;
+      shown = { ...shown, sections: [...sections.slice(0, after), { key: "shape", title: "What is drawn", count: false, items: [{ ...head, lines: [said, ...lines] }] }, ...sections.slice(after)] };
+    }
     const shelves = entity?.kind === "unit" ? this.ownData() : null;
     const holders = shelves ? shelves.holdersOf(entity.id.replace(/^unit\./, "")) : [];
     if (!holders.length) return shown;
@@ -1070,10 +1092,11 @@ export class ProteinLens {
     if (this.species) {
       // Another species: its own counts, sources and findings, beside the engine's unchanged legend.
       const said = speciesWords(atlas, this.species);
+      if (this.shapes.failed) said.caveat = said.caveat.replace(SHAPES_SAID, NO_SHAPES);
       return { ...said, legend, filter, findings: { ...said.findings, active: this.finding }, card: { ...said.card, species: choice, ...own } };
     }
     return {
-      caveat: atlas.caveat,
+      caveat: this.shapes.failed ? NO_SHAPES : atlas.caveat,
       stamp: `Inventory of ${day(stamp.created)} · engine ${stamp.read_at}`,
       legend,
       filter,
@@ -1087,7 +1110,7 @@ export class ProteinLens {
         check:
           `${lost ? `${lost} of its ${stamp.records} law records are no longer found` : `All ${stamp.records} of its law records are still found`} at main ${stamp.checked_at}.` +
           (stamp.gained?.added ? ` The engine has gained ${stamp.gained.added} identifiers since, most under ${stamp.gained.where[0][0]}. ${gainedNote(stamp.gained)}` : ""),
-        sources: atlas.sources,
+        sources: atlas.sources.map((source) => ({ ...source, holds: [source.holds, SHAPES_FROM[source.name]].filter(Boolean).join("; ") })),
         notCopied: atlas.not_copied,
       },
     };
@@ -1103,14 +1126,12 @@ export class ProteinLens {
     this.settleMode();
     this.active = true;
     stage.scene.add(this.mounted ? this.mounted.group : this.root);
-    stage.sun.castShadow = false;
-    stage.sun.position.set(-60, 150, 110);
-    stage.sun.target.position.set(0, 0, 0);
     stage.rig.limits = this.rigLimits();
-    this.light();
+    this.finery.enter();
     stage.rig.setView(this.homeView());
     this.buildLabels();
     this.refresh();
+    this.wearShapes();
     // The picture's own keys, while this view is shown.
     this.keys ??= (event) => this.onKey(event);
     stage.renderer.domElement.addEventListener("keydown", this.keys);
@@ -1121,36 +1142,24 @@ export class ProteinLens {
     if (this.keys) this.stage.renderer.domElement.removeEventListener("keydown", this.keys);
     this.mounted?.reset(); // an open family closes with the view
     this.stage.scene.remove(this.mounted ? this.mounted.group : this.root);
-    this.stage.scene.environment = null;
+    this.finery.leave();
     this.stage.applyPalette(); // back to the stage's own lighting
     this.labels.clear();
   }
 
-  light() {
-    const { stage } = this;
-    const dark = stage.palette.dark;
-    stage.scene.environment = this.environment;
-    stage.scene.environmentIntensity = dark ? 0.5 : 0.62;
-    stage.sky.intensity = dark ? 1.0 : 1.25;
-    stage.sun.intensity = dark ? 1.5 : 1.25;
-    this.fill.intensity = dark ? 0.8 : 0.55;
-  }
-
   homeView() {
     if (this.mounted) return this.mounted.home();
-    const stage = this.stage, bounds = this.board;
-    const half = Math.tan((stage.camera.fov * Math.PI) / 360);
-    const wide = bounds.maxX - bounds.minX, deep = bounds.maxZ - bounds.minZ, tall = bounds.maxY - bounds.minY;
-    const target = new THREE.Vector3((bounds.minX + bounds.maxX) / 2, -7, (bounds.minZ + bounds.maxZ) / 2 - 2);
-    if (stage.width < stage.height * 0.9) {
-      // A tall screen looks along the membrane, so its long side runs up the screen.
-      const polar = 0.74, across = deep + 66, up = wide * Math.cos(polar) + tall * Math.sin(polar) + 10;
-      target.z += 13;
-      return { target, distance: Math.max(up / (2 * half), across / (2 * half * stage.camera.aspect)) * 1.04 + wide * 0.2, azimuth: 1.36, polar };
-    }
-    const polar = 0.98, across = wide + 14, up = deep * Math.cos(polar) + tall * Math.sin(polar) + 34;
-    target.y = -11; // leaves room below for the note on the shapes
-    return { target, distance: Math.max(up / (2 * half), across / (2 * half * stage.camera.aspect)) * 1.02 + deep * 0.3, azimuth: 0.24, polar };
+    // The whole picture from the front and a little above, in what the page's own furniture leaves of the window: on a narrow one the
+    // card is closed, and only its button stands above.
+    const { stage } = this, { fov, aspect } = stage.camera, free = stage.width < 760 ? { left: 0.02, right: 0.02, top: 124 / stage.height, bottom: 96 / stage.height } : freeOf(stage, { trail: false });
+    const across = 1 - free.left - free.right, tall = 1 - free.top - free.bottom;
+    const view = fitView(new THREE.Box3().setFromPoints(this.corners), { fov, aspect: (aspect * across) / tall, azimuth: 0.1, polar: 1.2, margin: 0, points: this.corners });
+    // Drawn into a part of the window: the camera stands so much farther out, and looks so much to one side.
+    const distance = view.distance / tall, high = 2 * distance * Math.tan((fov * Math.PI) / 360), aside = ((free.left - free.right) / 2) * high * aspect, up = ((free.top - free.bottom) / 2) * high;
+    const { azimuth, polar } = view;
+    view.target.add(new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth)).multiplyScalar(-aside));
+    view.target.add(new THREE.Vector3(-Math.cos(polar) * Math.sin(azimuth), Math.sin(polar), -Math.cos(polar) * Math.cos(azimuth)).multiplyScalar(up));
+    return { ...view, distance };
   }
 
   buildLabels() {
@@ -1158,9 +1167,7 @@ export class ProteinLens {
     labels.clear();
     labels.calloutFrame = null;
     if (this.mounted) return this.mounted.buildLabels(labels);
-    for (const district of this.districts) {
-      district.tag = labels.add({ text: district.label, anchor: district.anchor, priority: 500, kind: "layer label-district", lift: -8 });
-    }
+    for (const { text, anchor } of this.tags) labels.add({ text, anchor, priority: 500, kind: "layer label-district", lift: -8 });
     for (const side of this.sides) labels.add({ text: side.text, anchor: side.anchor, priority: 400, kind: "note", lift: 0 });
     for (const node of this.nodes.values()) {
       // Where the species shown differs, the name carries the same sign as the ring beside the unit.
@@ -1208,7 +1215,7 @@ export class ProteinLens {
       node.faint = this.quiet && Boolean(kind); // a quiet atlas draws the unit faint, and no ring
       if (!kind || this.quiet) continue;
       // Inside the ring of the unit in focus, and clear of the neighbouring units.
-      const radius = (node.reach.floats ? node.reach.radius : Math.min(node.reach.radius, 4.3)) + 0.7;
+      const radius = Math.min(node.reach.radius, 6) + 0.7;
       const mesh = new THREE.Mesh(findingMark(kind, radius), this.markMaterial);
       mesh.position.copy(node.ringAt);
       mesh.position.y -= 0.06;
@@ -1232,6 +1239,7 @@ export class ProteinLens {
     this.mounted?.setSelection(null);
     this.selected = id && this.nodes.has(id) ? id : null;
     this.refresh();
+    if (this.selected) this.closeUp?.(this.selected);
   }
 
   setHover(id) {
@@ -1356,12 +1364,25 @@ export class ProteinLens {
     const node = this.nodes.get(id);
     if (!node) return;
     const rig = this.stage.rig;
-    rig.flyTo({ target: node.group.position.clone().setY(node.group.position.y + 1), distance: Math.min(rig.distance, 78), polar: Math.min(rig.polar, 1.02) }, 1100);
+    rig.flyTo({ target: node.group.position.clone().setY(node.group.position.y + (node.reach.top + node.reach.bottom) / 2), distance: Math.min(rig.distance, 78), polar: 1.2 }, 1100);
   }
 
   update(dt) {
+    // A shadow is laid once and kept; it fades out and in again where the camera comes to rest over what it does not reach.
+    const shading = this.active && this.finery.tick(dt, !this.stage.rig.flight);
     const view = this.mounted;
-    if (!view) return false;
+    if (!view) {
+      if (!this.active || this.laidWide === this.wide) return shading;
+      // A window turned from wide to tall, or back: the units stand in the other rows.
+      this.lay();
+      this.applyPalette(this.stage.palette);
+      this.buildMarks();
+      this.finery.laid();
+      this.stage.rig.setView(this.homeView());
+      this.buildLabels();
+      this.refresh();
+      return true;
+    }
     // A window turned or resized across the two shapes: the shelves laid out for the other one.
     if (this.active && view !== this.ownView()) {
       const chosen = view.selected;
@@ -1369,34 +1390,20 @@ export class ProteinLens {
       if (chosen) this.mounted?.setSelection(chosen); // what was chosen, and the family it opened, on the new shelves
       return true;
     }
-    return view.update(dt);
+    return view.update(dt) || shading;
   }
 
   applyPalette(palette) {
-    const named = new THREE.Color(palette.bioProtein), generic = new THREE.Color(palette.atlasGeneric);
-    for (const { spec, lit, dim } of this.tones.values()) {
-      const colour = (spec.hue === "named" ? named : generic).clone();
-      if (spec.shade > 0) colour.lerp(WHITE, spec.shade);
-      else if (spec.shade < 0) colour.lerp(BLACK, -spec.shade);
-      lit.color.copy(colour);
-      dim.color.copy(colour);
-      lit.userData.rim?.uRimColor.value.copy(colour).lerp(WHITE, palette.dark ? 0.35 : 0.65);
-    }
-    for (const sheet of this.sheets) {
-      // On a dark page a membrane this large would glare, so it is drawn deeper there.
-      const colour = new THREE.Color(palette[sheet.hue] || palette.ghost);
-      sheet.body.color.copy(colour).lerp(BLACK, palette.dark ? 0.45 : 0);
-      sheet.body.opacity = palette.dark ? 0.55 : 0.45;
-      if (palette.dark) sheet.faces.color.copy(colour).lerp(BLACK, 0.42);
-      else sheet.faces.color.copy(colour).lerp(WHITE, 0.3);
-    }
-    this.lineMaterial.color.set(palette.edge);
+    this.painted = palette;
+    for (const tone of this.tones.values()) this.paintTone(tone, palette);
+    this.shapes.paint(palette.bioProtein);
+    for (const sheet of this.sheets) sheet.paint(new THREE.Color(palette[sheet.hue] || palette.ghost), palette.dark);
     this.dashes.color.set(palette.ghost);
     this.ring.material.color.set(palette.fg);
     this.hoverRing.material.color.set(palette.fg);
     this.markMaterial.color.set(palette.fg);
     for (const state of this.own.values()) for (const view of state.views.values()) view.applyPalette(palette);
-    if (this.active) this.light();
+    if (this.active) this.finery.light();
     this.stage.invalidate();
   }
 
@@ -1408,5 +1415,7 @@ export class ProteinLens {
       dim.dispose();
     }
     this.markMaterial.dispose();
+    this.shapes.dispose();
+    this.disposed = true;
   }
 }

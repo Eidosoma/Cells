@@ -66,11 +66,14 @@ export function splitUnitEvidence(scene) {
  * members. Those are not kept in the repository: they are written here, by the step the
  * catalogue itself names, when they are missing or older than the catalogue.
  * Returns { files: [{ path, source, species }], problems: [text] }; `path` is the address the
- * page fetches, `source` the file on disk. A species whose files are not there is left out
+ * page fetches, `source` the file on disk; `species` is null for what is of no species. A species whose files are not there is left out
  * and said in `problems`: the page then shows the atlas without its own proteins.
  */
 export async function proteinFiles(scene, { proteinsDir = DEFAULT_PROTEINS, membersDir = DEFAULT_MEMBERS, make = true } = {}) {
   const files = [], problems = [];
+  // The published shapes that the units of the law inventory wear (tools/shape_units.py), one file for them all, where the scene has units.
+  const worn = path.join(ROOT, "data", "proteins", "shapes", "units.json");
+  if (scene?.entities?.some((entity) => entity.kind === "unit") && (await modified(worn)) !== null) files.push({ path: "proteins/units/shapes.json", source: worn, species: null });
   for (const summary of scene?.proteins?.shelves || []) {
     const id = SHELVES_PATH.exec(summary.file || "")?.[1];
     if (!id || id !== summary.id) {

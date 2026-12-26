@@ -24,6 +24,7 @@ import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { showZone } from "../src/lenses/cell_dress.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
+import { PROTEINS_LEVELS } from "../src/lenses/proteins_levels.js";
 
 const text = (file) => readFileSync(path.join(ROOT, file), "utf8");
 
@@ -318,7 +319,7 @@ test("a browser that a program drives stays at Standard unless its address says 
 });
 
 test("every view's table of levels keeps within the budget of its level, and no table offers what Standard is", () => {
-  for (const [view, table] of Object.entries({ machines: MACHINES_LEVELS, cell: CELL_LEVELS })) {
+  for (const [view, table] of Object.entries({ machines: MACHINES_LEVELS, cell: CELL_LEVELS, proteins: PROTEINS_LEVELS })) {
     assert.deepEqual(Object.keys(table), LEVELS.slice(1), `${view}: what the page says is drawn is what it draws`);
     for (const [level, row] of Object.entries(table)) {
       assert.ok(level !== "standard" && LEVELS.includes(level), `${view}: ${level}`);
