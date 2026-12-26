@@ -2872,22 +2872,30 @@ def _add_subnormal_zero_safe(a, b, *, xp):
     return xp.where(a_sub_b0, a, xp.where(b_sub_a0, b, a + b))
 
 
+def _has_collective_teams(p) -> bool:
+    """Compile-time static check: True iff ``p`` declares at least one collective team."""
+    tp = getattr(p, "reaction_mod_team_params", None)
+    return tp is not None and tp.shape[0] > 0
+
+
 def node_amounts(state, p, *, xp, active=None, outside_active=None):
     """[rows, node] the network's amounts, cells then outside nodes (1 where masked: benign)."""
     rows = p.reaction_rows
-    amounts = xp.concatenate(
-        (
-            _add_subnormal_zero_safe(
-                p.amount_reference[rows], state.amount_increment[rows], xp=xp
-            ),
-            _add_subnormal_zero_safe(
-                p.extracellular_amount_reference[rows],
-                state.extracellular_amount_increment[rows],
-                xp=xp,
-            ),
-        ),
-        axis=1,
-    )
+    if _has_collective_teams(p):
+        cell_amt = _add_subnormal_zero_safe(
+            p.amount_reference[rows], state.amount_increment[rows], xp=xp
+        )
+        out_amt = _add_subnormal_zero_safe(
+            p.extracellular_amount_reference[rows],
+            state.extracellular_amount_increment[rows],
+            xp=xp,
+        )
+    else:
+        cell_amt = p.amount_reference[rows] + state.amount_increment[rows]
+        out_amt = (
+            p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
+        )
+    amounts = xp.concatenate((cell_amt, out_amt), axis=1)
     cell_active = p.active if active is None else active
     out_active = p.outside_active if outside_active is None else outside_active
     mask = xp.concatenate((cell_active, out_active & ~p.reservoir))
@@ -6174,36 +6182,48 @@ def evaluate_constitutive_modifiers(
             xp.ones(n_routes, dtype=bool),
             xp.asarray(True),
         )
+    n_teams = p.reaction_mod_team_params.shape[0]
     fin_v = xp.isfinite(net.volume)
     vol_ok = fin_v & (xp.where(fin_v, net.volume, 0.0) > 0.0)
     safe_vol_node = xp.where(vol_ok, net.volume, 1.0)
-    u0_m = xp.uint64(0)
-    u_min_m = xp.uint64(_F64_NORMAL_MIN_BITS)
-    u_inf_m = xp.uint64(_F64_INF_BITS)
-    bits_amt = _float64_raw_bits(amounts, xp=xp)
-    fin_a = (bits_amt & xp.uint64(_F64_MAG_MASK)) < u_inf_m
-    safe_fin_a = xp.where(fin_a, amounts, 0.0)
-    pos_a = fin_a & (safe_fin_a > 0.0)
-    amt_neg_bits = (bits_amt > xp.uint64(0x8000000000000000)) & (
-        bits_amt < xp.uint64(0xFFF0000000000000)
-    )
-    nonneg_a = fin_a & ~amt_neg_bits
+    if n_teams > 0:
+        u0_m = xp.uint64(0)
+        u_min_m = xp.uint64(_F64_NORMAL_MIN_BITS)
+        u_inf_m = xp.uint64(_F64_INF_BITS)
+        bits_amt = _float64_raw_bits(amounts, xp=xp)
+        fin_a = (bits_amt & xp.uint64(_F64_MAG_MASK)) < u_inf_m
+        safe_fin_a = xp.where(fin_a, amounts, 0.0)
+        pos_a = fin_a & (safe_fin_a > 0.0)
+        amt_neg_bits = (bits_amt > xp.uint64(0x8000000000000000)) & (
+            bits_amt < xp.uint64(0xFFF0000000000000)
+        )
+        nonneg_a = fin_a & ~amt_neg_bits
+    else:
+        fin_a = xp.isfinite(amounts)
+        safe_fin_a = xp.where(fin_a, amounts, 0.0)
+        pos_a = fin_a & (safe_fin_a > 0.0)
+        nonneg_a = fin_a & (safe_fin_a >= 0.0)
     safe_pos_a = xp.where(pos_a, amounts, 1.0)
     vol_2d = _mod_barrier(xp.broadcast_to(safe_vol_node[None, :], amounts.shape), xp)
     c = _mod_barrier(xp.where(pos_a, amounts, 0.0) / vol_2d, xp)
-    # Detect DAZ/FTZ-immune concentration underflow: positive finite amount (normal or subnormal)
-    # whose concentration c = amounts / vol is subnormal/flushed-to-zero or rounded up from
-    # strictly subnormal < 2^-1022 to 2^-1022.
-    amt_pos_bits = (bits_amt != u0_m) & (bits_amt < u_inf_m)
-    mag_c_m = _float64_mag_bits(c, xp=xp)
-    c_roundup_sub = (
-        amt_pos_bits
-        & vol_ok[None, :]
-        & (mag_c_m == u_min_m)
-        & (vol_2d > 1.0)
-        & (xp.where(amt_pos_bits, amounts, 0.0) < (vol_2d * _F64_NORMAL_MIN))
-    )
-    conc_underflow_m = amt_pos_bits & ((bits_amt < u_min_m) | (mag_c_m < u_min_m) | c_roundup_sub)
+    if n_teams > 0:
+        # Detect DAZ/FTZ-immune concentration underflow: positive finite amount (normal or
+        # subnormal) whose concentration c = amounts / vol is subnormal/flushed-to-zero or rounded
+        # up from strictly subnormal < 2^-1022 to 2^-1022.
+        amt_pos_bits = (bits_amt != u0_m) & (bits_amt < u_inf_m)
+        mag_c_m = _float64_mag_bits(c, xp=xp)
+        c_roundup_sub = (
+            amt_pos_bits
+            & vol_ok[None, :]
+            & (mag_c_m == u_min_m)
+            & (vol_2d > 1.0)
+            & (xp.where(amt_pos_bits, amounts, 0.0) < (vol_2d * _F64_NORMAL_MIN))
+        )
+        conc_underflow_m = amt_pos_bits & (
+            (bits_amt < u_min_m) | (mag_c_m < u_min_m) | c_roundup_sub
+        )
+    else:
+        conc_underflow_m = None
     log_c = xp.log(safe_pos_a) - xp.log(safe_vol_node)[None, :]
     n_nodes = c.shape[1]
 
@@ -6222,7 +6242,6 @@ def evaluate_constitutive_modifiers(
     mod_zero = xp.zeros(n_mod, dtype=bool)
 
     # 1 & 3: collective_team_activity and rational_activity_factor.
-    n_teams = p.reaction_mod_team_params.shape[0]
     if n_teams > 0:
         team_node_mask = (
             _node_sum(
