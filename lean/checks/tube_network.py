@@ -135,6 +135,132 @@ def carriage():
             yield compare(f"uniform {c}, flow {q}", actual, expected)
 
 
+def gradients():
+    """Use distinct donor concentrations, then reverse the edge declaration."""
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
+    mixed, core, rim = Pool(0, "mixed", "X"), Pool(1, "core", "X"), Pool(1, "rim", "X")
+    # Half-second packets in amol, tabulated for mixed/core/rim at 2/5/1 µM.
+    # Diffusion alone contributes (-3/8, 1/8, 1/2) at every flow. The
+    # last column is the reservoir receipt at 7 µM or withdrawal at 2 µM.
+    for q, fc, fr, cross, port in (
+        (-1, -9 / 4, 0, 3 / 8, -1),
+        (0, -3 / 8, 1 / 8, 1 / 2, 0),
+        (1, 3 / 8, 3 / 8, 9 / 8, 7 / 2),
+    ):
+        for sign in (-1, 1):
+            a, b = (0, 1) if sign == 1 else (1, 0)
+            out = carry(
+                Network(2, (Edge(a, b, 2),)),
+                0.5,
+                volume=(8, 12),
+                layered=(False, True),
+                species=("X",),
+                discharge=(sign * q,),
+                source=(q, 0),
+                amount={mixed: 16, core: 30, rim: 6},
+                axial=(0.5,),
+                radial=(0, 0.25),
+                inlet={(0, "X"): 7} if q > 0 else {},
+            )
+            volume = 6 + q / 4
+            expected = dict(
+                core_face=sign * fc,
+                rim_face=sign * fr,
+                radial=cross,
+                port=port,
+                mixed=16 + port - fc - fr,
+                core=30 + fc - cross,
+                rim=6 + fr + cross,
+                mixed_c=(16 + port - fc - fr) / 8,
+                core_c=(30 + fc - cross) / volume,
+                rim_c=(6 + fr + cross) / volume,
+            )
+            actual = dict(
+                core_face=out.faces[0, "core", "X"],
+                rim_face=out.faces[0, "rim", "X"],
+                radial=out.radial[core],
+                port=math.fsum(out.supplied.values()) - math.fsum(out.removed.values()),
+                mixed=out.amount[mixed],
+                core=out.amount[core],
+                rim=out.amount[rim],
+                mixed_c=out.concentration[mixed],
+                core_c=out.concentration[core],
+                rim_c=out.concentration[rim],
+            )
+            row = compare(f"gradient {q}, orientation {sign}", actual, expected)
+            row["within_donors"] = all(
+                1 <= x <= (7 if q > 0 else 5) for x in out.concentration.values()
+            )
+            row["passed"] &= row["within_donors"]
+            yield row
+
+
+def pulse_profile(n, p, sign, returned):
+    """Exact binomial packet weights. The pulse cannot reach the ring seam."""
+    m = n // 4
+    weights = [math.comb(m, i) * p**i * (1 - p) ** (m - i) for i in range(m + 1)]
+    profile = [Fraction(0)] * n
+    for i, forward in enumerate(weights):
+        for j, reverse in enumerate(weights if returned else (1,)):
+            profile[n // 2 + sign * (i - j)] += forward * reverse
+    assert sum(profile) == 1
+    return list(map(float, profile))
+
+
+def pulse():
+    """Compare every bin at both stroke ends. Even the full return profile hides a layer swap."""
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
+    for n, sign in product((16, 32, 64), (-1, 1)):
+        net = Network(n, tuple(Edge(i, (i + 1) % n, 1.0) for i in range(n)))
+        layers = {"core": Fraction(3, 4), "rim": Fraction(1, 4)}
+        stock = {Pool(i, layer, "X"): float(i == n // 2) for i in range(n) for layer in layers}
+        for returned in (False, True):
+            q = -sign if returned else sign
+            for _ in range(n // 4):
+                stock = carry(
+                    net,
+                    0.5 / n,
+                    volume=(1 / n,) * n,
+                    layered=(True,) * n,
+                    species=("X",),
+                    amount=stock,
+                    discharge=(q,) * n,
+                    source=(0.0,) * n,
+                ).amount
+            for layer, p in layers.items():
+                expected = pulse_profile(n, p, sign, returned)
+                measured = [stock[Pool(i, layer, "X")] for i in range(n)]
+                x = [i / n - 0.5 for i in range(n)]
+                mean = math.fsum(a * b for a, b in zip(measured, x, strict=True))
+                variance = math.fsum(a * (b - mean) ** 2 for a, b in zip(measured, x, strict=True))
+                actual = dict(mass=math.fsum(measured), mean=mean, variance=variance)
+                reference = dict(
+                    mass=1.0,
+                    mean=0.0 if returned else float(p) * sign / 4,
+                    variance=float(p * (1 - p)) / ((2 if returned else 4) * n),
+                )
+                row = compare(
+                    f"{n} {layer} {sign} " + ("return" if returned else "out"), actual, reference
+                )
+                row["profile_l1"] = math.fsum(
+                    abs(a - b) for a, b in zip(measured, expected, strict=True)
+                )
+                swapped = pulse_profile(n, 1 - p, sign, returned)
+                row["swapped_profile_l1"] = math.fsum(
+                    abs(a - b) for a, b in zip(measured, swapped, strict=True)
+                )
+                row["passed"] &= (
+                    min(measured) >= 0
+                    and row["profile_l1"] <= 2e-13
+                    and (row["swapped_profile_l1"] <= 2e-13) == returned
+                )
+                yield row
+
+
 def pin_checks():
     """Reindex the very same pinned network. Always compare to the original data."""
     from cells.models.tube_network import Edge, Network
@@ -363,6 +489,8 @@ def main():
     cases = {
         "pressure": pressure,
         "carriage": carriage,
+        "gradients": gradients,
+        "pulse": pulse,
         "pins": pin_checks,
         "walls": wall_checks,
         "debits": debit_checks,

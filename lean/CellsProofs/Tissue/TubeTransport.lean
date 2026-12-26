@@ -110,4 +110,100 @@ theorem local_total {P T : Type*} [Fintype P] [DecidableEq P] [Fintype T]
       ∑ p, old p + ∑ p, external p := by
   rw [Finset.sum_add_distrib, Finset.sum_add_distrib, Accounting.total_balance, add_zero]
 
+/-- Orient every incident face out of the layer. Subtract gross departures
+at the layer's old concentration and add each incoming donor separately. -/
+theorem passive_split {I : Type*} [Fintype I] (q d c : I → ℝ) (v h own : ℝ) :
+    v * own - h * (∑ i, packet (q i) (d i) own (c i)) =
+      (v - ∑ i, h * (d i + max (q i) 0)) * own +
+        ∑ i, h * (d i + max (-q i) 0) * c i := by
+  simp only [packet, Finset.sum_sub_distrib, mul_sub, Finset.mul_sum, sub_mul,
+    Finset.sum_mul, mul_assoc]
+  ring
+
+/-- Discrete maximum principle for one passive step, including both axial
+and radial faces. The denominator is the new volume. A reservoir can be
+an incident face, but a chemical reaction need not preserve this interval. -/
+theorem passive_bounds {I : Type*} [Fintype I] (q d c : I → ℝ) {v h own lo hi : ℝ}
+    (time : 0 ≤ h) (diff : ∀ i, 0 ≤ d i)
+    (reserve : (∑ i, h * (d i + max (q i) 0)) ≤ v)
+    (volume : 0 < v - h * (∑ i, q i))
+    (localRange : own ∈ Set.Icc lo hi) (donors : ∀ i, c i ∈ Set.Icc lo hi) :
+    (v * own - h * (∑ i, packet (q i) (d i) own (c i))) /
+      (v - h * (∑ i, q i)) ∈ Set.Icc lo hi := by
+  have weights := passive_split q d (fun _ => 1) v h 1
+  simp only [uniform_packet, mul_one] at weights
+  have incoming (i : I) : 0 ≤ h * (d i + max (-q i) 0) :=
+    mul_nonneg time (add_nonneg (diff i) (le_max_right _ _))
+  rw [passive_split]
+  constructor
+  · apply (le_div_iff₀ volume).mpr
+    rw [weights, mul_comm lo, add_mul, Finset.sum_mul]
+    exact add_le_add (mul_le_mul_of_nonneg_left localRange.1 (sub_nonneg.mpr reserve))
+      (Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (donors i).1 (incoming i))
+  · apply (div_le_iff₀ volume).mpr
+    rw [weights, mul_comm hi, add_mul, Finset.sum_mul]
+    exact add_le_add (mul_le_mul_of_nonneg_left localRange.2 (sub_nonneg.mpr reserve))
+      (Finset.sum_le_sum fun i _ => mul_le_mul_of_nonneg_left (donors i).2 (incoming i))
+
+/-- Read a weighted observable after a signed displacement d of the
+fraction p of each donor. Coordinates are unwrapped along the stroke. -/
+noncomputable def donor (p d : ℝ) (f : ℝ → ℝ) (x : ℝ) : ℝ :=
+  (1 - p) * f x + p * f (x + d)
+
+/-- Reindex the received term of the upwind step by its donor. This
+identity on the ring needs no assumption about the coordinate seam. -/
+theorem upwind_observable {I : Type*} [Fintype I] (next : Equiv.Perm I)
+    (mass f : I → ℝ) (p : ℝ) :
+    (∑ i, ((1-p) * mass i + p * mass (next.symm i)) * f i) =
+      ∑ i, mass i * ((1-p) * f i + p * f (next i)) := by
+  simp only [add_mul, mul_add, Finset.sum_add_distrib]
+  apply congrArg₂ (· + ·)
+  · apply Finset.sum_congr rfl
+    intro i _
+    ring
+  · apply Fintype.sum_equiv next.symm
+    intro i
+    rw [next.apply_symm_apply]
+    ring
+
+/-- A quadratic observable carries mass, first moment and second moment
+as three choices of its coefficients. Each step adds p(1-p)d² variance. -/
+theorem stroke_moments (p d : ℝ) (m : ℕ) (a b c offset : ℝ) :
+    (donor p d)^[m] (fun x => a * (x + offset)^2 + b * (x + offset) + c) =
+      fun x => a * (x + (offset + m*p*d))^2 + b * (x + (offset + m*p*d)) +
+        (c + a*m*p*(1-p)*d^2) := by
+  induction m with
+  | zero => simp
+  | succ m ih =>
+    rw [Function.iterate_succ_apply', ih]
+    funext x
+    simp only [donor, Nat.cast_succ]
+    ring
+
+/-- Equal and opposite strokes preserve both mass and centroid while
+adding numerical spread even when the physical diffusivity is zero. -/
+theorem return_moments (p d : ℝ) (m : ℕ) (a b c offset x : ℝ) :
+    (donor p d)^[m] ((donor p (-d))^[m]
+      (fun y => a * (y + offset)^2 + b * (y + offset) + c)) x =
+      a * (x + offset)^2 + b * (x + offset) + c + 2*a*m*p*(1-p)*d^2 := by
+  rw [stroke_moments, stroke_moments]
+  ring
+
+/-- Complementary fractions give the same complete return distribution,
+even for a non-polynomial readout. A measurement during the outward
+stroke is needed to distinguish the assigned core and rim fractions. -/
+theorem return_complement (p d : ℝ) (m : ℕ) :
+    (donor p d)^[m] ∘ (donor p (-d))^[m] =
+      (donor (1-p) d)^[m] ∘ (donor (1-p) (-d))^[m] := by
+  have commute (r : ℝ) : Function.Commute (donor r d) (donor r (-d)) := by
+    intro f
+    funext x
+    simp only [donor, add_assoc, add_neg_cancel, neg_add_cancel, add_zero]
+    ring
+  have pair : donor p d ∘ donor p (-d) = donor (1-p) d ∘ donor (1-p) (-d) := by
+    funext f x
+    simp only [Function.comp_apply, donor, add_assoc, add_neg_cancel, add_zero]
+    ring
+  rw [← (commute p).comp_iterate, ← (commute (1-p)).comp_iterate, pair]
+
 end CellsProofs.Tissue.TubeTransport
