@@ -24,7 +24,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
-[D566 receptor checks](PROGRESS.md#d566-coefficients) passed 22 of 28 CPU cases. Compiled JAX treated a tiny gain or site coefficient as zero in three accepted transfers. Three other internal rates were wrong but their steps refused. [Replay the controls](#replaying-the-d566-checks)
+The [D566 sensor input check](PROGRESS.md#d566-formation) matched 20 of 34 CPU stress cases. In a 3 pL cell, rounding 1/3 mM before subtracting a nearly equal contribution erased the signal. Both backends accepted a transfer 14% below the reference calculated from stored amounts. In the [coefficient check](PROGRESS.md#d566-coefficients), 22 of 28 cases matched. Compiled JAX treated a tiny gain or site coefficient as zero in three accepted transfers. [Replay both checks](#replaying-the-d566-checks)
 
 [Motor switching](PROGRESS.md#d564-switch) passed the ordinary CPU checks for event choices, heat and site counts. The [expanded D565 check](PROGRESS.md#d565-switch-limits) returned 31 expected decisions in 56 cases. At extreme rate ratios one inconsistent jump potential was accepted, 12 valid inputs were refused and 12 cases raised exceptions.
 
@@ -339,9 +339,10 @@ cells_python=${CELLS_PYTHON:-python}
 
 ### Replaying the D566 checks
 
-[Coefficient and sensor controls](PROGRESS.md#d566-coefficients) compare the routed rate and the accepted transfer separately. The two 2 pL cases differ only in sensor amount. The command exits 1 on D566. The JSON distinguishes an inaccurate rate from a refusal.
+The [sensor input check](PROGRESS.md#d566-formation) starts from exact sums of the reference and increment, including controlled state injections. The [coefficient check](PROGRESS.md#d566-coefficients) varies the gain, site factor and sensor amount. Run each separately. Both exit 1 on D566. The JSON distinguishes an incorrect rate before refusal from an incorrect accepted transfer.
 
 ```bash
+"$cells_python" -B checks/quad_fold.py --formation
 "$cells_python" -B checks/quad_fold.py --coefficients
 ```
 

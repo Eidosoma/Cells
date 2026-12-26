@@ -1,5 +1,28 @@
 # Cells proof comparisons
 
+<a id="d566-formation"></a>
+
+## 26 December 2026 · From sensor amounts to receptor activity on D566
+
+[Engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Frozen cases](https://github.com/Eidosoma/Cells/blob/f8d965291c6294962a1f4400af44aa3ce82bca54/lean/checks/quad_fold.py#L252) · [Input error bound](CellsProofs/Chemistry/QuadFold.lean#L238) · [Replay](README.md#replaying-the-d566-checks)
+
+**20 of 34 cases matched.** The 17 stress inputs ran on NumPy and compiled CPU JAX using clean snapshots, binary64 and a disabled compilation cache (26.7 s total). Eleven accepted transfers disagreed with the reference. The engine marked three other rates valid before refusing those steps. The coefficient and product checks reproduced their earlier D566 JSON byte for byte. These tests give no estimate of how often the discrepancies occur in a simulation.
+
+| CPU backend | Matched | Wrong transfer accepted | Wrong rate followed by refusal |
+| --- | ---: | ---: | ---: |
+| NumPy | 12 | 5 | 0 |
+| Compiled JAX | 8 | 6 | 3 |
+
+The reference starts from **stored amounts**. It adds the reference and increment as exact fractions, divides by volume, then forms the signed products and logit. For reference n, increment d, reconstructed amount a, volume V, concentration c, weight w and product p, Lean bounds the input error by
+
+$$\left|w\frac{n+d}{V}-p\right|\le\frac{|w|}{V}\bigl(|n+d-a|+|a-Vc|\bigr)+|wc-p|.$$
+
+Each residual uses real arithmetic. Computing a residual with the same rounded operations can hide it. The 5 ms half-step uses the [symmetric reaction pair](#d565-receptor-products). Evaluating the three stages separately with 85 decimal digits agreed with the closed form to relative tolerance 10⁻¹⁵. The CPU checks allow 10⁻¹³ absolute error in the logit and 10⁻¹³ relative error in the rate and transfer. The operator may refuse sensitive cases. Every rate it marks valid must still meet the reference.
+
+* **Division.** One fmol in 3 pL gives 1/3 mM. A second sensor at 1 mM contributes −q, where q = 6004799503160661 × 2⁻⁵⁴ is the nearest binary64 value to 1/3. At scale 2⁻⁵⁴ mM the exact logit is 1/3. Both backends used q for the first sensor too, gave logit zero and transferred 0.001498501 fmol against 0.001745676. Rescaling both weights and the scale by 2⁵⁴ gave the same discrepancy. At 10 pL the analogous 1/10 case gave zero against −1/5. These six differences arise before the concentration-only evaluator. Giving it q directly agrees with the zero result.
+* **Stored increments.** Let t = 2⁻¹⁰²² fmol with volume 1 pL and scale 2⁻¹⁰²² mM. The reference/increment pairs (1.5t, 0), (t, +t/2) and (2t, −t/2) all represent 1.5t exactly. NumPy transferred 0.000816239 fmol in all three. Compiled JAX accepted 0.000816239, 0.000729991 and 0.000879247 fmol respectively. Two more splits gave incorrect rates followed by refusals. We injected these states into the operator. Their reachability in a trajectory remains open.
+* **Lower normal boundary.** In the product and quotient cases the exact value lies halfway between the smallest positive normal and its predecessor. Subtracting the normal value and scaling should give −1. NumPy gave zero and accepted both steps. JAX gave −2⁵³, accepted the product step and refused the quotient step. The corresponding exact-normal controls passed. NumPy warned of overflow during the site multiplication in both quotient cases. In a separate diagnostic, copying the routed concentrations into the two unused columns removed those warnings and left the routed logits and validity flags unchanged.
+
 <a id="d566-coefficients"></a>
 
 ## 26 December 2026 · Tiny receptor coefficients on D566
