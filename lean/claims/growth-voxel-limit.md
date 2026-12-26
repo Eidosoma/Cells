@@ -25,7 +25,15 @@ Proof sources [Imported Mathlib Finset.sum_comm generated from prod_comm](https:
 
 ## Numerical comparison
 
-**Checked.** D512 and D513 repeated the 60/60 volume-limit decisions across NumPy and four compiled CPU JAX modes. On D505, `--voxel-cap` passed 60/60 decisions and 60/60 rounded fractions across NumPy and four compiled CPU JAX modes. Both storage modes admitted equality at 3/32 and refused one ULP above 0.10. Every refusal preserved the input state byte for byte. Without the barrier the scalar control still missed four decisions per fixed-denominator mode. [D503 failure](../PROGRESS.md#d503-voxel-limit)
+**Checked.** D563 matched all 60 decisions and all 60 reported fractions. D512 and D513 repeated the 60/60 volume-limit decisions across NumPy and four compiled CPU JAX modes. On D505, `--voxel-cap` passed 60/60 decisions and 60/60 rounded fractions across NumPy and four compiled CPU JAX modes. Both storage modes admitted equality at 3/32 and refused one ULP above 0.10. Every refusal preserved the input state byte for byte. Without the barrier the scalar control still missed four decisions per fixed-denominator mode. [D503 failure](../PROGRESS.md#d503-voxel-limit)
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.cell_growth@1`, `cells.operator.continuum_field_exchange@1`
+
+[Compensated voxel volumes](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/cell_growth.py#L738) · [Acceptance test](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/cell_growth.py#L856) · [Maximum fraction readout](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/cell_growth.py#L931) · [Growth half step](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/cell_growth.py#L1496) · [Field operator](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/continuum_field_exchange.py#L3513) · [Grounded fixture](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/tests/unit/test_pump_composite_writers.py#L258) · [Volume assignment and fraction limit](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/CellsProofs/Tissue/VoxelVolumeFraction.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/checks/cell_growth_accounting.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/PROGRESS.md#d563-replay)
+
+[Tested engine 9be158d9a20d](https://github.com/Eidosoma/Cells/commit/9be158d9a20d77ca1844c8819982e96870e8973b) · [Evidence checkpoint 2cc22c6b9f5c](https://github.com/Eidosoma/Cells/commit/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

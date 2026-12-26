@@ -26,9 +26,15 @@ Uses [Vertex areas and oriented volume of a triangulated membrane](triangulated-
 
 ## Numerical comparison
 
-**Checked.** The D556 replay produced identical output to D552 for all 32 cases. [Scheduled pressure work](coupled-membrane-pressure.md) has its own check at fixed geometry during a switch.
+**Checked.** All 32 D563 records matched D556 byte for byte. The D556 replay produced identical output to D552 for all 32 cases. [Scheduled pressure work](coupled-membrane-pressure.md) has its own check at fixed geometry during a switch.
 
 All 32 cases on two translated and scaled meshes passed on D552. NumPy and compiled CPU JAX agreed with the energy change within 3.56 × 10⁻¹⁵ pJ. The compiled force minus the force on the empty control gave the predicted moment within 7.11 × 10⁻¹⁵ pJ. A bulk-only formula missed all 16 cases with surface material. Transport between steps was outside this check.
+
+**Engine** `cells.model.coupled_membrane_transport@1`
+
+[Energy](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/laws/mechanics/coupled_membrane_surface.py#L449) · [Position potential](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/laws/mechanics/coupled_membrane_surface.py#L557) · [Force](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/laws/mechanics/coupled_membrane_surface.py#L570) · [Position step](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/models/coupled_membrane_transport.py#L416) · [Closed mesh fixture](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/validation/membrane/coupled_membrane_benchmarks.py#L51) · [Mesh construction](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/validation/membrane/helfrich_benchmarks.py#L39) · [Chemical dilation and force moment](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/CellsProofs/Tissue/CoupledMembrane.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/checks/coupled_membrane.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/PROGRESS.md#d563-replay)
+
+[Tested engine 9be158d9a20d](https://github.com/Eidosoma/Cells/commit/9be158d9a20d77ca1844c8819982e96870e8973b) · [Evidence checkpoint 2cc22c6b9f5c](https://github.com/Eidosoma/Cells/commit/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010)
 
 **Engine** `cells.model.coupled_membrane_transport@1`
 

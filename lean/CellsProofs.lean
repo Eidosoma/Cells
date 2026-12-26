@@ -17,6 +17,8 @@ import CellsProofs.Chemistry.ReactionDivision
 import CellsProofs.Chemistry.ReactionSpectralBound
 import CellsProofs.Chemistry.SaturableReaction
 import CellsProofs.Chemistry.ReactionModifiers
+import CellsProofs.Chemistry.CollectiveActivity
+import CellsProofs.Chemistry.DiscreteJump
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter
@@ -35,6 +37,7 @@ import CellsProofs.Chemistry.MitochondrialCharge
 import CellsProofs.Chemistry.MitochondrialReactions
 import CellsProofs.Chemistry.MitochondrialStall
 import CellsProofs.Chemistry.RespiratoryQuinone
+import CellsProofs.Chemistry.QuinolOxidaseMachine
 import CellsProofs.Chemistry.SugarPhosphotransfer
 import CellsProofs.Chemistry.ATPSynthase
 import CellsProofs.Chemistry.ATPSynthaseMachine

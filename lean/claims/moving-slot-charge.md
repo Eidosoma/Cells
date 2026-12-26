@@ -28,7 +28,15 @@ Uses [Charge carriers reconcile daughter volume and membrane shares at division]
 
 ## Numerical comparison
 
-**Checked.** D512, D513 and D534 each passed all 16 events on NumPy and compiled CPU JAX. Each event checks both slots. On D534 the maximum voltage error was below 3.62 × 10⁻¹⁴ V. Total split work including exterior chloride agreed with 60-digit endpoint arithmetic within 8.50 × 10⁻²⁰ pJ.
+**Checked.** D563 passed all 16 paired events after the change to the amount split. D512, D513 and D534 each passed all 16 events on NumPy and compiled CPU JAX. Each event checks both slots. On D534 the maximum voltage error was below 3.62 × 10⁻¹⁴ V. Total split work including exterior chloride agreed with 60-digit endpoint arithmetic within 8.50 × 10⁻²⁰ pJ.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.moving_slot_division@1`
+
+[Unmixing work](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/moving_slot_division.py#L2091) · [Split into two slots](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/moving_slot_division.py#L2127) · [Division and charge bookkeeping](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/src/cells/operators/moving_slot_division.py#L2142) · [Two-slot fixture](https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/tests/unit/test_pump_composite_writers.py#L1376) · [Exact comparison](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/CellsProofs/Tissue/MovingSlotDivision.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/checks/moving_slot_division.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010/lean/PROGRESS.md#d563-replay)
+
+[Tested engine 9be158d9a20d](https://github.com/Eidosoma/Cells/commit/9be158d9a20d77ca1844c8819982e96870e8973b) · [Evidence checkpoint 2cc22c6b9f5c](https://github.com/Eidosoma/Cells/commit/2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

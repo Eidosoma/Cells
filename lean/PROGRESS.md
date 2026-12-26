@@ -1,4 +1,101 @@
 # Cells proof comparisons
+<a id="d564-modifiers"></a>
+
+## 26 December 2026 · Receptor activity and discrete site transfers
+
+We replayed [D564](https://github.com/Eidosoma/Cells/commit/9881b89442b57a2d3e61225b4411cabbe251ac23) with [these two drivers](https://github.com/Eidosoma/Cells/tree/7ecae5ee54704d8d5bf0ea5bb59d7a3998e5b843/lean/checks). Both snapshots were clean. All 16 theorems built with the pinned Mathlib and only standard Lean axioms. [Reproduction commands](README.md#replaying-the-d564-checks) include both failing tests.
+
+### FR-89 signed scores and weighted activities
+
+[CollectiveActivity.lean](CellsProofs/Chemistry/CollectiveActivity.lean) extends the GARD grid argument to signed partial sums. On a common binary grid, start at zero and require the sum of absolute input ticks below 2¹⁰⁶. Each term must already fit a binary64 word. With finite nearest rounding and error-free TwoSum, the two words then represent the exact sum in every order. This bound is sufficient. Forming products, dividing by the scale and rounding the final response are separate operations.
+
+[The driver](checks/collective_activity.py) used five terms in all 120 orders, with zero padding to 16 and 17 terms to exercise both the unrolled reduction and the JAX scan. Each layout also had two signed controls with nonzero low words. We compared the sum of both output words to a rational reference. NumPy and compiled CPU JAX gave identical bits for the pairs, including the misses.
+
+| Terms in ticks | Exact orders at each width and on each backend | Net rate in the listed order |
+| --- | ---: | ---: |
+| 2¹⁰³, 2⁵², 1, −2⁵², −2¹⁰³ | 120/120 | 0.146211715726 fmol/s |
+| 2¹¹⁰, 2⁵⁵, 1, −2⁵⁵, −2¹¹⁰ | 72/120 | 0.100000000000 fmol/s |
+
+**Finding for Main.** Both rows have exact score 1. For the second row, the low word at the third addition rounds 2⁵⁵ + 1 to 2⁵⁵. The last two terms then leave zero. The parsed single-team route uses unit sensor concentrations, A = 1 and B = 0.5 mM, unit saturation scales and shared denominator 2.5. The activation goes from 0.73105858 to 0.5, and net flux is activation divided by five. Assigning cancelling terms to adjacent sensor slots restores the expected rate. This changes which equal-concentration sensor carries each coefficient. Dictionary insertion order was fixed. The stress case exceeds the proved bound and establishes a range limit for accepted inputs. An exact fallback for wide signed sums or a declared precision limit would address it.
+
+The separate [weighted log check](checks/collective_activity.py#L79) passed all 25 entries on each backend against 80-digit arithmetic, with maximum absolute error 4.45 × 10⁻¹⁶ or less. It retained a positive log near 1.11022 × 10⁻¹⁶ under a dedicated relative check. Zero-weight channels were excluded. Active and inactive sums add to the total weight, which equals one for normalized abundance rows.
+
+<a id="d564-jumps"></a>
+
+### Hook C jump and continuous energy
+
+[DiscreteJump.lean](CellsProofs/Chemistry/DiscreteJump.lean) separates integer copies z from a positive continuous remainder y = x − qz. Moving one copy at quantum q µM changes x by the same signed quantum. The continuous remainder stays fixed. The factorial term contributes ln(qz) at the old source count and ln(q(z + 1)) at the old destination count. Signed event heat and continuous secant heat add to the initial minus final site energy. Cofactor and bath contributions require their own entries.
+
+[The CPU reference](checks/discrete_jump.py) passed **128/128** closed two-site paths. We crossed two quanta, four initial copy pairs, midpoint and RK3/Simpson integration, a fixed or evolving continuous pool and four hazard choices. There were 48 paths without jumps, 48 with one and 32 with two. The comparator replayed the event log and computed endpoint energies using exact integer factorials and 70-digit decimal logarithms. Maximum errors were 5.75 × 10⁻¹⁹ pJ for total closure and 8.39 × 10⁻²⁰ pJ for jump heat. The smooth reversible pair has an exponential solution. Maximum remainder errors were 1.40 × 10⁻⁸ µM for midpoint and 2.05 × 10⁻¹¹ µM for RK3/Simpson over 1/512 s. No CUDA device execution was performed.
+
+<a id="d564-copy-audit"></a>
+
+### Hook C study audit
+
+**Finding for Main.** [Four of six controls](checks/discrete_jump.py#L164) gave the expected decision on the verified minimal swimmer with evolving remainders. In each test we held total concentrations, reaction extents, cycles and heat fixed at the no-change endpoint. We varied only the final copy record relative to its control.
+
+| Planted record | Expected | Study audit | Maximum world residual |
+| --- | --- | --- | ---: |
+| Two unchanged controls | Accept | Accepted both | 0 pJ |
+| Missing copy array | Refuse | Refused | 0 pJ |
+| One lost copy away from the energy equality | Refuse | Refused | 2.50 × 10⁻⁹ pJ |
+| Swap slots 0 and 4 across disconnected groups | Refuse | Accepted | 5.42 × 10⁻²⁰ pJ |
+| Lose one copy at equal energy | Refuse | Accepted | 5.42 × 10⁻²⁰ pJ |
+
+Every channel transfers one copy within its connected component. The swap changes component totals (1199, 1200) to (1200, 1199). Global count and energy cannot detect this swap at equal concentrations. In the loss case x = (1 + a)q, where (1 + a) ln(1 + a) − a ln a = 1 at a ≈ 0.54221142. Lean proves a positive root exists and the zero- and one-copy energies coincide there. Tightening the energy tolerance cannot fix either ambiguity.
+
+Compare initial and final integer sums for each connected component of the undirected source/destination graph in study mode, including isolated slots. Use a wide accumulation type and reject out-of-range counts before summing. The test demonstrates a gap in endpoint validation. It supplies no evidence of a spontaneous copy error during device execution.
+
+<a id="d564-receptors"></a>
+
+### What the receptor measurements support
+
+[Li and Hazelbauer](https://doi.org/10.1073/pnas.1415184111) found 0.15 ± 0.02 residual kinase activity in an aspartate saturation fit with 66.7% Tar. A simple rule leaving the Tsr fraction fully active predicts 0.333. [Neumann et al.](https://doi.org/10.1038/emboj.2010.224) measured near cancellation of opposite, approximately equipotent stimuli in intact cells. Both read pooled responses. The component activities within a mixed population remain unmeasured. The first result challenges independent receptor switching by abundance alone. FR-89 can couple team scores before averaging.
+
+[Lai and Hazelbauer](https://doi.org/10.1128/JB.187.15.5115-5121.2005) and [Lan et al.](https://doi.org/10.1038/msb.2011.8) independently observed increased Tar methylation after attractant addition using different ligands and backgrounds. [Toews and Adler](https://doi.org/10.1016/S0021-9258(17)37715-3) paired receptor label loss with increased volatile product on withdrawal. Different denominators and normalized lanes leave absolute copy conservation and per-event free energy open. [Assay data and limits](checks/data/receptor_modification.json)
+
+<a id="d563-quinol"></a>
+
+## 25 December 2026 · Quinol oxidase at zero net turnover
+
+On [D563](https://github.com/Eidosoma/Cells/commit/9be158d9a20d77ca1844c8819982e96870e8973b), the D561 machine passed **52 load settings and 90 vesicle cases**. Each vesicle was evaluated on NumPy and compiled CPU JAX in float64. The [eight proofs](CellsProofs/Chemistry/QuinolOxidaseMachine.lean) use the existing [four-electron law](CellsProofs/Chemistry/RespiratoryQuinone.lean) and only Lean’s standard axioms.
+
+Let h be outward proton equivalents per O₂, r the free Q/QH₂ ratio and β = F/(RT). Voltage and ΔpH are N minus P. At positive capacity, zero turnover means
+
+**b + 2 ln r + h (ln(10) ΔpH − β V) = 0**, where b = 2(μ°Q − μ°QH₂) − μ°O₂ + ln(c°/[O₂]) in RT units.
+
+This equation fixes one positive r for every h, including zero. For h = 0 it either holds at every voltage and pH or fails at every voltage and pH. For positive h it can instead be solved for V or ΔpH. Changing c° requires the matching shift of every standard potential.
+
+The [driver](https://github.com/Eidosoma/Cells/blob/edc4adcb83d1cfabbd72f64ebe2c5a92030542da/lean/checks/quinol_oxidase_machine.py) summed the five signed chemical rows at 60 decimal digits, with the engine’s declared standard potentials as inputs and RT/F from the elementary SI constants. It checked 13 proton counts at two voltage and pH settings and two references (1 and 1,000 mM). All 52 ratio results, 48 voltage results, 48 ΔpH results and eight expected refusals passed. Bounds were 2 × 10⁻¹³ relative for the ratio, 10⁻¹³ V and 10⁻¹² pH units.
+
+At 310 K with 1.4 mM QH₂, 0.6 mM Q, 0.2 mM O₂ and free pH 7.4 / 7.0, the E. coli bo₃ and bd-I settings stalled at −355.447 and −735.498 mV respectively. The other two presets used **synthetic** standard potentials to keep both gross rates resolvable and avoid assigning ubiquinol thermodynamics to a menaquinol preparation. All four presets specify stoichiometry only.
+
+| Change from the reference stall | Cases | Observed direction |
+| --- | ---: | --- |
+| None | 18 | Zero within tolerance |
+| Halve Q | 18 | Forward |
+| Double Q | 18 | Reverse |
+| Double Q and quadruple O₂ | 18 | Zero within tolerance |
+| Raise outside pH by one and lower V by 61.51064 mV | 18 | Zero within tolerance |
+
+All cases used the machine builder, its initialized potential and the stage read of free protons. Each preparation used two reference concentrations with and without rapid binding. Alternative oxidase also used the separate rapid proton buffer. Each active pH control used the ΔpH helper to set the new outside pH. The neutral control explicitly set outside pH to 8. Checks covered the gross rate ratio, net rate, material and charge rows and nonnegative heat at a clamped state. The largest absolute error in ΔG/RT was below 7.81 × 10⁻¹². At stall, |J|/J⁺ stayed below 7.81 × 10⁻¹² against a 10⁻⁹ limit. The driver took 73.12 s including compilation. These comparisons do not test full trajectories or GPU execution.
+
+<a id="d563-bd-pulses"></a>
+
+### What the oxygen pulses establish
+
+[Three primary records](checks/data/quinol_oxidase_machine.json) support outward proton release in the E. coli cytochrome d pathway. [Miller and Gennis](https://pubmed.ncbi.nlm.nih.gov/2414286/) report 0.6–1.2 H⁺ per oxygen atom in vesicles and 1.7 ± 0.2 after correcting for orientation, equivalent to 3.4 ± 0.4 per O₂. [Verkhovskaya et al.](https://doi.org/10.1016/S0021-9258(18)42076-5) report about one H⁺ per electron at acidic to neutral pH in Fig. 7A with the upstream proton-translocating enzyme inhibited. The two teams measured different samples. Gennis supplied the strains for the later study. The older cytochrome d designation limits isoform specificity.
+
+[Borisov et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC3198357/) isolated the bd-I contribution in Fig. 3A and obtained 1.00 ± 0.07 H⁺ per electron, equivalent to 4.00 ± 0.28 per O₂. There were 12 measurements across two preparations. This study shares authors with both earlier reports. The four-equivalent setting represents charge separation by chemistry on opposite sides. None of these experiments measured the voltage, ΔpH or Q/QH₂ ratio at a turnover reversal.
+
+<a id="d563-replay"></a>
+
+### D563 checks after the D557, D558 and D561 changes
+
+The four [D556 comparisons](#d556-pressure) produced byte-identical JSON on D563 using the [same drivers](https://github.com/Eidosoma/Cells/tree/1c5f9562c5c5d853262281851e0407fe9914bb21/lean/checks). This includes the pressure restart, all 32 membrane expansions, 576 modifier cases and the saturation, spectrum and heat controls. The two focused engine tests for compensating weights and refusing invalid membrane states passed. The latter emitted two overflow warnings under deliberate extreme inputs, in the bulk energy and material magnitude calculations.
+
+The [growth cap](checks/cell_growth_accounting.py) matched 60 decisions and 60 fractions. The [division driver](checks/moving_slot_division.py) passed 16 paired events, 48 rotor decisions and 32 precision cases. Five arithmetic modes each matched the exact floor on all 6,607 inputs. An ordinary rounded multiply followed by flooring missed 1,193. The longer window and live-session checks retain their [D534 results](#d534-division). All D563 runs used a clean CPU snapshot with float64 enabled and the compilation cache disabled.
+
 <a id="d556-pressure"></a>
 
 ## 24 December 2026 · Pressure changes at an observation or checkpoint

@@ -42,6 +42,286 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d564-collective-activity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "9881b89442b57a2d3e61225b4411cabbe251ac23",
+      "record_revision": "4ced1b14ec501818e0e8f072a952ba85b23cd340",
+      "sources": {
+        "Signed two-word update": "src/cells/operators/species_reactions.py#L5097",
+        "Scan or unrolled fold": "src/cells/operators/species_reactions.py#L5113",
+        "Weighted log activity": "src/cells/operators/species_reactions.py#L5152",
+        "Team score": "src/cells/operators/species_reactions.py#L5177",
+        "Complete reaction rates": "src/cells/operators/species_reactions.py#L5637",
+        "Scan threshold": "src/cells/numerics/species_sums.py#L39",
+        "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+        "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60"
+      },
+      "record_inputs": {
+        "Signed and weighted reductions": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
+        "Grid arithmetic": "lean/CellsProofs/Chemistry/GardCache.lean",
+        "Route construction": "lean/checks/saturable_reaction.py"
+      },
+      "driver": "lean/checks/collective_activity.py",
+      "record": "lean/PROGRESS.md#d564-modifiers"
+    },
+    "d564-jump-energy": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9881b89442b57a2d3e61225b4411cabbe251ac23",
+      "record_revision": "4ced1b14ec501818e0e8f072a952ba85b23cd340",
+      "sources": {
+        "Discrete site specification": "src/cells/execution/cuda_fused/hooks.py#L2654",
+        "Remainder and free energy": "src/cells/execution/cuda_fused/hooks.py#L3404",
+        "CPU event heat": "src/cells/execution/cuda_fused/hooks.py#L4085",
+        "CPU step": "src/cells/execution/cuda_fused/hooks.py#L4212",
+        "Parent reaction": "src/cells/execution/cuda_fused/graph_ir.py#L838",
+        "Corresponding device source, read only": "src/cells/execution/cuda_fused/kernels/discrete_jump.cuh#L1076"
+      },
+      "record_inputs": {
+        "Site energy and inventory identities": "lean/CellsProofs/Chemistry/DiscreteJump.lean"
+      },
+      "driver": "lean/checks/discrete_jump.py",
+      "record": "lean/PROGRESS.md#d564-jumps"
+    },
+    "d564-copy-audit": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9881b89442b57a2d3e61225b4411cabbe251ac23",
+      "record_revision": "4ced1b14ec501818e0e8f072a952ba85b23cd340",
+      "sources": {
+        "Study audit": "src/cells/execution/cuda_fused/graph_ir.py#L4040",
+        "Copy validation and energy": "src/cells/execution/cuda_fused/graph_ir.py#L4332",
+        "Minimal swimmer": "src/cells/execution/cuda_fused/graph_ir.py#L5086",
+        "Jump channels": "src/cells/execution/cuda_fused/hooks.py#L2863",
+        "Existing test fixture": "tests/unit/test_cuda_fused_backend.py#L1582"
+      },
+      "record_inputs": {
+        "Site energy and inventory identities": "lean/CellsProofs/Chemistry/DiscreteJump.lean"
+      },
+      "driver": "lean/checks/discrete_jump.py",
+      "record": "lean/PROGRESS.md#d564-copy-audit"
+    },
+    "quinol-oxidase-machine-d563": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.cycle.quinol_oxygen_proton_cycle@1",
+        "cells.binding.rapid_binding@1"
+      ],
+      "engine_revision": "9be158d9a20d77ca1844c8819982e96870e8973b",
+      "record_revision": "2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010",
+      "sources": {
+        "Declared presets": "src/cells/machines/quinol_oxidase.py#L65",
+        "Stall voltage": "src/cells/machines/quinol_oxidase.py#L400",
+        "Stall ΔpH": "src/cells/machines/quinol_oxidase.py#L461",
+        "Stall Q/QH₂ ratio": "src/cells/machines/quinol_oxidase.py#L516",
+        "Population and vesicle assembly": "src/cells/machines/quinol_oxidase.py#L602",
+        "Vesicle definition": "src/cells/machines/quinol_oxidase.py#L774",
+        "Standard potentials and reference shift": "src/cells/registry/species_registry.py#L1679",
+        "Four-electron cycle": "src/cells/laws/cycles/quinol_oxygen_proton_cycle.py#L47",
+        "Stage free concentrations": "src/cells/models/surface_pump_v3.py#L2159",
+        "Rates and material rows": "src/cells/kinds/transporter.py#L4773"
+      },
+      "record_inputs": {
+        "Machine proofs": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean",
+        "Cycle proofs": "lean/CellsProofs/Chemistry/RespiratoryQuinone.lean",
+        "Oxygen pulse records": "lean/checks/data/quinol_oxidase_machine.json"
+      },
+      "driver": "lean/checks/quinol_oxidase_machine.py",
+      "record": "lean/PROGRESS.md#d563-quinol"
+    },
+    "d563-growth-voxel-limit": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "engine_revision": "9be158d9a20d77ca1844c8819982e96870e8973b",
+      "record_revision": "2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010",
+      "driver": "lean/checks/cell_growth_accounting.py",
+      "operators": [
+        "cells.operator.cell_growth@1",
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Compensated voxel volumes": "src/cells/operators/cell_growth.py#L738",
+        "Acceptance test": "src/cells/operators/cell_growth.py#L856",
+        "Maximum fraction readout": "src/cells/operators/cell_growth.py#L931",
+        "Growth half step": "src/cells/operators/cell_growth.py#L1496",
+        "Field operator": "src/cells/operators/continuum_field_exchange.py#L3513",
+        "Grounded fixture": "tests/unit/test_pump_composite_writers.py#L258"
+      },
+      "record_inputs": {
+        "Volume assignment and fraction limit": "lean/CellsProofs/Tissue/VoxelVolumeFraction.lean"
+      },
+      "record": "lean/PROGRESS.md#d563-replay"
+    },
+    "d563-moving-slot-charge": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.moving_slot_division@1"
+      ],
+      "engine_revision": "9be158d9a20d77ca1844c8819982e96870e8973b",
+      "record_revision": "2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010",
+      "sources": {
+        "Unmixing work": "src/cells/operators/moving_slot_division.py#L2091",
+        "Split into two slots": "src/cells/operators/moving_slot_division.py#L2127",
+        "Division and charge bookkeeping": "src/cells/operators/moving_slot_division.py#L2142",
+        "Two-slot fixture": "tests/unit/test_pump_composite_writers.py#L1376"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Tissue/MovingSlotDivision.lean"
+      },
+      "driver": "lean/checks/moving_slot_division.py",
+      "record": "lean/PROGRESS.md#d563-replay"
+    },
+    "d563-moving-slot-rotors": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [],
+      "operators": [
+        "cells.operator.moving_slot_division@1"
+      ],
+      "engine_revision": "9be158d9a20d77ca1844c8819982e96870e8973b",
+      "record_revision": "2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010",
+      "sources": {
+        "Product split": "src/cells/operators/cell_growth.py#L671",
+        "Integer floor": "src/cells/operators/moving_slot_division.py#L2120",
+        "Rotor assignment": "src/cells/operators/moving_slot_division.py#L2480",
+        "Rotor fixture": "tests/unit/test_rotary_load_restart_part9.py#L14",
+        "Restart helper": "tests/unit/test_rotary_load_restart.py",
+        "Two-slot fixture": "tests/unit/test_pump_composite_writers.py#L1376"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Tissue/MovingSlotDivision.lean"
+      },
+      "driver": "lean/checks/moving_slot_division.py",
+      "record": "lean/PROGRESS.md#d563-replay"
+    },
+    "d563-pressure": {
+      "kind": "engine",
+      "models": [
+        "cells.model.coupled_membrane_transport@1"
+      ],
+      "engine_revision": "9be158d9a20d77ca1844c8819982e96870e8973b",
+      "record_revision": "2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010",
+      "laws": [],
+      "operators": [],
+      "sources": {
+        "Pressure potential": "src/cells/laws/mechanics/membrane_surface.py#L332",
+        "Right-continuous controls": "src/cells/definitions/coupled_membrane_spec.py#L876",
+        "Switch before motion": "src/cells/models/coupled_membrane_transport.py#L416",
+        "Observation at the event": "src/cells/models/coupled_membrane_transport.py#L1471",
+        "Checkpoint continuation": "src/cells/execution/runner.py#L487",
+        "Closed mesh fixture": "validation/membrane/coupled_membrane_benchmarks.py#L51",
+        "Invalid-state controls": "tests/unit/test_coupled_membrane_transport.py#L1198"
+      },
+      "record_inputs": {
+        "Pressure jump and full history proofs": "lean/CellsProofs/Tissue/MembranePressure.lean"
+      },
+      "driver": "lean/checks/membrane_pressure.py",
+      "record": "lean/PROGRESS.md#d563-replay"
+    },
+    "d563-coupled-membrane": {
+      "kind": "engine",
+      "models": [
+        "cells.model.coupled_membrane_transport@1"
+      ],
+      "engine_revision": "9be158d9a20d77ca1844c8819982e96870e8973b",
+      "record_revision": "2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010",
+      "laws": [],
+      "operators": [],
+      "sources": {
+        "Energy": "src/cells/laws/mechanics/coupled_membrane_surface.py#L449",
+        "Position potential": "src/cells/laws/mechanics/coupled_membrane_surface.py#L557",
+        "Force": "src/cells/laws/mechanics/coupled_membrane_surface.py#L570",
+        "Position step": "src/cells/models/coupled_membrane_transport.py#L416",
+        "Closed mesh fixture": "validation/membrane/coupled_membrane_benchmarks.py#L51",
+        "Mesh construction": "validation/membrane/helfrich_benchmarks.py#L39"
+      },
+      "record_inputs": {
+        "Chemical dilation and force moment": "lean/CellsProofs/Tissue/CoupledMembrane.lean"
+      },
+      "driver": "lean/checks/coupled_membrane.py",
+      "record": "lean/PROGRESS.md#d563-replay"
+    },
+    "d563-reaction-modifiers": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "9be158d9a20d77ca1844c8819982e96870e8973b",
+      "record_revision": "2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010",
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "sources": {
+        "Two-word accumulation": "src/cells/operators/species_reactions.py#L5113",
+        "Constitutive factors": "src/cells/operators/species_reactions.py#L5396",
+        "Gross and net rates": "src/cells/operators/species_reactions.py#L5637",
+        "Cancellation controls": "tests/unit/test_species_reactions.py#L2448",
+        "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L50",
+        "Reaction layout": "tests/unit/test_species_reactions_halfstep.py#L60"
+      },
+      "record_inputs": {
+        "Common-factor identities": "lean/CellsProofs/Chemistry/ReactionModifiers.lean",
+        "Reaction and evaluation helpers": "lean/checks/saturable_reaction.py"
+      },
+      "driver": "lean/checks/reaction_modifiers.py",
+      "record": "lean/PROGRESS.md#d563-replay"
+    },
+    "d563-reaction-parity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "9be158d9a20d77ca1844c8819982e96870e8973b",
+      "record_revision": "2cc22c6b9f5c2104ec7a7ed7b5cb413c77161010",
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "sources": {
+        "Rates": "src/cells/operators/species_reactions.py#L5637",
+        "Spectral bound": "src/cells/operators/species_reactions.py#L5957",
+        "Stage heat": "src/cells/operators/species_reactions.py#L6104",
+        "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L50",
+        "Reaction layout": "tests/unit/test_species_reactions_halfstep.py#L60"
+      },
+      "record_inputs": {
+        "Haldane and mixed heat proofs": "lean/CellsProofs/Chemistry/SaturableReaction.lean",
+        "Equilibrium spectrum proof": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Cases and publications": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/saturable_reaction.py",
+      "record": "lean/PROGRESS.md#d563-replay"
+    },
     "d512-ideal-mixed-heat": {
       "kind": "engine",
       "models": [
@@ -7497,6 +7777,264 @@
   },
   "claims": [
     {
+      "id": "collective-team-score",
+      "category": "reactions-and-binding",
+      "title": "Signed contributions to a receptor team score",
+      "statement": "Permuting exact contributions preserves the logistic response. For terms on a common binary grid, the engine’s two-word sum is exact if the absolute tick budget stays below 2¹⁰⁶.",
+      "assumptions": [
+        "Each formed term fits a 53-bit word shifted by a nonnegative power of two in common tick units. The budget counts the absolute initial score and the sum of absolute input ticks.",
+        "Assume nearest rounding and error-free TwoSum with finite intermediates and preserved low words. Products, scaling, exponent range and final conversion to one word are separate.",
+        "The permutation statement concerns contributions at the given state. The comparison changes the assignment to equal-concentration sensor slots and keeps the dictionary order fixed."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.CollectiveActivity.signed_add": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
+          "CellsProofs.Chemistry.CollectiveActivity.signed_fold": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
+          "CellsProofs.Chemistry.CollectiveActivity.relabel": "lean/CellsProofs/Chemistry/CollectiveActivity.lean"
+        },
+        "sources": {
+          "Local signed extension of the imported GARD high-word bound": "https://github.com/Eidosoma/Cells/blob/9881b89442b57a2d3e61225b4411cabbe251ac23/lean/CellsProofs/Chemistry/GardCache.lean#L56",
+          "Imported Mathlib List.Perm.sum_eq from the additive form of prod_eq": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d564-collective-activity"
+        ],
+        "result": "All 120 orders passed at widths 5, 16 and 17 on both backends inside the bound. In the wider accepted stress case, 48 orders at each width lost the unit term. The parsed route gave 0.1000 instead of 0.14621172 fmol/s. Adjacent cancelling terms restored the rate. NumPy and compiled CPU JAX agreed on the failure."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the signed input contributions and the combined team response under compensating perturbations. The binary precision limit itself is numerical.",
+        "unit": "fractional receptor activity",
+        "evidence": []
+      }
+    },
+    {
+      "id": "weighted-team-activity",
+      "category": "reactions-and-binding",
+      "title": "Weighted activity of receptor teams",
+      "statement": "With positive team activities and a nonzero row of nonnegative weights, the shifted logarithmic reduction equals the log of the weighted activity. Active and inactive sums together recover the row weight.",
+      "assumptions": [
+        "The pivot can be any contributing channel’s log term. Taking the largest bounds every exponential by one. A zero weight contributes nothing.",
+        "Only abundance rows normalized to one give complementary probabilities. Custom weights may have a different sum. The component activities may already include coupling."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.CollectiveActivity.pivot": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
+          "CellsProofs.Chemistry.CollectiveActivity.weighted_log": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
+          "CellsProofs.Chemistry.CollectiveActivity.complementary": "lean/CellsProofs/Chemistry/CollectiveActivity.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.exp_log, specialized to positive weights and activities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Imported Mathlib Real.log_div for pivot cancellation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d564-collective-activity"
+        ],
+        "result": "All 25 log outputs on each of NumPy and compiled CPU JAX matched 80-digit references to within 4.45 × 10⁻¹⁶ absolute. A separate relative check resolved the positive 1.11 × 10⁻¹⁶ result. This checks the reduction given component inputs."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure each component activity in the same mixture, its weight and the pooled kinase response.",
+        "unit": "fractional kinase activity or normalized FRET response",
+        "finding": "The aspartate residual in mixed Tar/Tsr complexes was 0.15 ± 0.02, below the 0.333 expected from uncoupled switching by receptor fraction. The general weighted rule needs the component activities in the mixed preparation.",
+        "evidence": [
+          {
+            "dataset_id": "li2014_tar_tsr_kinase@1",
+            "manifest": "lean/checks/data/receptor_modification.json",
+            "citation": "Li and Hazelbauer (2014)",
+            "doi": "10.1073/pnas.1415184111",
+            "locator": "Fig. 3A and Table 1.",
+            "context": "Nanodiscs with 66.7% Tar and 33.3% Tsr. A Hill fit to normalized kinase activity left 0.15 ± 0.02 at saturating aspartate.",
+            "role": "descriptive",
+            "uncertainty": "The reported spread belongs to the fitted residual. Most points represent three or four independent experiments. The highest ligand concentrations involved cross-receptor adjustments.",
+            "assessment": "An uncoupled model in which the full Tsr contribution survives predicts 0.333. This narrower hypothesis is challenged. The fitted plateau cannot independently identify both contributions.",
+            "report": "lean/PROGRESS.md#d564-receptors"
+          },
+          {
+            "dataset_id": "neumann2010_opposed_ligands@1",
+            "manifest": "lean/checks/data/receptor_modification.json",
+            "citation": "Neumann et al. (2010)",
+            "doi": "10.1038/emboj.2010.224",
+            "locator": "Fig. 6B and Results.",
+            "context": "In intact cells, adding 50 nM galactose while removing 8 µM MeAsp gave nearly zero net FRET response.",
+            "role": "descriptive",
+            "uncertainty": "Approximate cancellation reported at doses selected for similar response strengths. No quantitative zero bound was used.",
+            "assessment": "A whole-cell response after adaptation cannot supply the separate activities in the mixed Nanodiscs.",
+            "report": "lean/PROGRESS.md#d564-receptors"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "mixed-receptor-activity",
+            "assumption": "An abundance-weighted sum of measured team activities predicts the pooled signal in a mixed receptor preparation.",
+            "datasets": [
+              "li2014_tar_tsr_kinase@1",
+              "neumann2010_opposed_ligands@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Different teams and assays, isolated Tar/Tsr complexes versus whole-cell signaling. No shared experimental series identified.",
+            "comparison": "The Nanodisc residual challenges switching by receptor counts alone. Opposing signals nearly cancel in intact cells. Neither lab measured each component’s activity in the same mixture.",
+            "replay": {
+              "status": "partial",
+              "assessment": "Both have pooled outputs. A quantitative replay needs component activities after interactions, measured independently of the pooled signal."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "jump-site-energy",
+      "category": "reactions-and-binding",
+      "title": "Energy of a discrete site transfer beside a continuous pool",
+      "statement": "Each jump preserves the continuous remainders. The old source and new destination copy counts determine the signed site heat. Event and smooth secant heats telescope to the loss of site free energy.",
+      "assumptions": [
+        "Evolving Hook C uses x in µM, q > 0 in µM per copy and a strictly positive remainder x − qz. The scale for pJ is 0.001 times gibbs_scale.",
+        "One source copy moves to a different destination. The source starts nonempty. The discrete energy uses the logarithm of the exact factorial. A single random event may have either heat sign.",
+        "Continuous motion keeps the counts fixed. The endpoint identity applies to the site terms. Cofactors, port work and other energy stores require separate accounting."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.DiscreteJump.unchanged": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+          "CellsProofs.Chemistry.DiscreteJump.one_copy": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+          "CellsProofs.Chemistry.DiscreteJump.event_balance": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+          "CellsProofs.Chemistry.DiscreteJump.reverse_heat": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+          "CellsProofs.Chemistry.DiscreteJump.smooth_balance": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+          "CellsProofs.Chemistry.DiscreteJump.path_balance": "lean/CellsProofs/Chemistry/DiscreteJump.lean"
+        },
+        "sources": {
+          "Imported Mathlib Nat.factorial_succ for the one-copy potential": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Nat/Factorial/Basic.lean#L51",
+          "Imported Mathlib Real.log_mul for positive factors": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125",
+          "Imported Mathlib Finset.sum_range_sub' from the additive form of prod_range_div'": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L867"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d564-jump-energy"
+        ],
+        "result": "The CPU reference passed all 128 two-site cases with midpoint or RK3/Simpson integration. Against 70-digit decimal endpoint calculations the maximum absolute closure residual was 5.75 × 10⁻¹⁹ pJ or less. The discrete heat alone differed by at most 8.39 × 10⁻²⁰ pJ. CUDA kernels were inspected only."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Record receptor modification counts and the free-energy change in the same preparation, including methyl donor and product inventories.",
+        "unit": "pJ per event with paired chemical amounts",
+        "finding": "Toews and Adler paired a fall in receptor-bound tracer with increased volatile product. Different assay denominators prevent a per-event balance.",
+        "evidence": [
+          {
+            "dataset_id": "toews1979_methanol@1",
+            "manifest": "lean/checks/data/receptor_modification.json",
+            "citation": "Toews and Adler (1979)",
+            "doi": "10.1016/S0021-9258(17)37715-3",
+            "locator": "Table II, withdrawal of alpha-methylaspartate.",
+            "context": "After α-methylaspartate withdrawal, receptor tracer fell by 30 ± 8% of a separate reference and volatile tracer rose by 152 ± 41 cpm per 100 µL of capture solution.",
+            "role": "descriptive",
+            "uncertainty": "Two experiments. The spreads describe the deviation of each experiment from the mean.",
+            "assessment": "The pooled release signal is consistent with demethylation. It supplies neither a complete molecule count nor an independent energy measurement.",
+            "report": "lean/PROGRESS.md#d564-receptors"
+          }
+        ]
+      }
+    },
+    {
+      "id": "jump-copy-inventory",
+      "category": "reactions-and-binding",
+      "title": "Copy conservation within each connected group of sites",
+      "statement": "Every discrete transfer preserves the integer sum in each connected group. Equal free energy can conceal an impossible transfer or even a missing copy.",
+      "assumptions": [
+        "Use the undirected graph on discrete slots with an edge per source and destination pair. The component mask has the same value at both ends of every channel. Smooth motion changes only the remainder.",
+        "At equal total concentrations, two slots can exchange counts without changing their summed energy. For the one-copy loss, the continuous remainder is a positive multiple of q determined by a logarithmic equation.",
+        "The invariant checks the integer inventory. Neither energy equality nor this inventory alone verifies an entire jump history."
+      ],
+      "uses": [
+        "jump-site-energy"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.DiscreteJump.site_balance": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+          "CellsProofs.Chemistry.DiscreteJump.component_balance": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+          "CellsProofs.Chemistry.DiscreteJump.invisible_swap": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+          "CellsProofs.Chemistry.DiscreteJump.invisible_loss": "lean/CellsProofs/Chemistry/DiscreteJump.lean"
+        },
+        "sources": {
+          "Imported Mathlib intermediate_value_Ioo for the positive energy collision": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/IntermediateValue.lean#L537",
+          "Imported Mathlib Real.log_lt_sub_one_of_pos for the upper endpoint": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L242"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d564-copy-audit",
+          "d564-jump-energy"
+        ],
+        "result": "The D564 study audit passed four of six controls. It accepted a swap between disconnected groups and a single lost copy, each with residual 5.42 × 10⁻²⁰ pJ. These are planted endpoint faults. Actual CPU transfers conserved the counts across 128 paths."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Independently count the total receptor pool and each modification state through the same stimulus interval.",
+        "unit": "receptors per connected group",
+        "finding": "Two laboratories report increased Tar methylation after attractant addition. The label and normalized lane measurements leave absolute receptor counts open.",
+        "evidence": [
+          {
+            "dataset_id": "lai2005_tar_modification@1",
+            "manifest": "lean/checks/data/receptor_modification.json",
+            "citation": "Lai and Hazelbauer (2005)",
+            "doi": "10.1128/JB.187.15.5115-5121.2005",
+            "locator": "Fig. 4A, wild-type Tar control.",
+            "context": "A 10 mM aspartate stimulus increased receptor methylation in cells expressing wild-type Tar as the sole receptor species.",
+            "role": "descriptive",
+            "uncertainty": "A representative time course and normalized initial rates from at least three independent experiments, with SD bars.",
+            "assessment": "Pooled radiolabel establishes the direction. Relative expression and methylation rates do not measure all modification states over time.",
+            "report": "lean/PROGRESS.md#d564-receptors"
+          },
+          {
+            "dataset_id": "lan2011_methylation_profile@1",
+            "manifest": "lean/checks/data/receptor_modification.json",
+            "citation": "Lan et al. (2011)",
+            "doi": "10.1038/msb.2011.8",
+            "locator": "Figs. 4A, 4C and 5A, from the same experiment.",
+            "context": "After 1 mM MeAsp the relative population of Tar at higher methylation levels increased over a 600 s series. The mixed Tar/Tsr cells expressed CheR and constitutively active truncated CheB.",
+            "role": "descriptive",
+            "uncertainty": "Fig. 5A gives SD bars. The gel and its quantification share a series.",
+            "assessment": "Each lane was normalized to its own integral, and bands overlap. A lane total of one therefore cannot test absolute conservation.",
+            "report": "lean/PROGRESS.md#d564-receptors"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "tar-attractant-methylation",
+            "assumption": "An aspartate-family attractant shifts Tar toward higher methylation.",
+            "datasets": [
+              "lai2005_tar_modification@1",
+              "lan2011_methylation_profile@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate research groups and records, single-receptor radiolabel versus mixed-receptor gels. Lai shares Hazelbauer with Li, and Lan shares Sourjik with Neumann in the separate kinase comparison.",
+            "comparison": "Tar methyl label rises with aspartate. Higher Tar methylation states gain relative abundance with MeAsp. This agreement covers direction only.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The two-site control tests accounting. No ligand schedule, absolute state counts or matched transfer rates were fitted to these experiments."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "volume-surface-equilibrium",
       "category": "tissue-and-conservation",
       "title": "Binding equilibrium and lateral diffusion on unequal patches",
@@ -7731,9 +8269,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d563-pressure",
           "d556-pressure"
         ],
-        "result": "All seven D556 observations matched an independent determinant and volume-gradient calculation using the recorded tetrahedron positions. Four pressure changes left +0.0008143852 pJ of work. The largest work discrepancy was below 1.67 × 10⁻¹⁶ pJ. Adding the same work twice at any of the four switches failed the comparison. Restarting at the first return to zero reproduced the four remaining rows exactly. The separate disk checkpoint regression also passed."
+        "result": "D563 reproduced all seven observations and four restart rows byte for byte. All seven D556 observations matched an independent determinant and volume-gradient calculation using the recorded tetrahedron positions. Four pressure changes left +0.0008143852 pJ of work. The largest work discrepancy was below 1.67 × 10⁻¹⁶ pJ. Adding the same work twice at any of the four switches failed the comparison. Restarting at the first return to zero reproduced the four remaining rows exactly. The separate disk checkpoint regression also passed."
       },
       "biology": {
         "status": "open",
@@ -7773,10 +8312,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d563-coupled-membrane",
           "d556-coupled-membrane",
           "d552-coupled-membrane"
         ],
-        "result": "The D556 replay produced identical output to D552 for all 32 cases. [Scheduled pressure work](coupled-membrane-pressure.md) has its own check at fixed geometry during a switch.\n\nAll 32 cases on two translated and scaled meshes passed on D552. NumPy and compiled CPU JAX agreed with the energy change within 3.56 × 10⁻¹⁵ pJ. The compiled force minus the force on the empty control gave the predicted moment within 7.11 × 10⁻¹⁵ pJ. A bulk-only formula missed all 16 cases with surface material. Transport between steps was outside this check."
+        "result": "All 32 D563 records matched D556 byte for byte. The D556 replay produced identical output to D552 for all 32 cases. [Scheduled pressure work](coupled-membrane-pressure.md) has its own check at fixed geometry during a switch.\n\nAll 32 cases on two translated and scaled meshes passed on D552. NumPy and compiled CPU JAX agreed with the energy change within 3.56 × 10⁻¹⁵ pJ. The compiled force minus the force on the empty control gave the predicted moment within 7.11 × 10⁻¹⁵ pJ. A bulk-only formula missed all 16 cases with surface material. Transport between steps was outside this check."
       },
       "biology": {
         "status": "open",
@@ -7856,10 +8396,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d563-moving-slot-charge",
           "d534-moving-slot-charge",
           "d513-moving-slot-charge"
         ],
-        "result": "D512, D513 and D534 each passed all 16 events on NumPy and compiled CPU JAX. Each event checks both slots. On D534 the maximum voltage error was below 3.62 × 10⁻¹⁴ V. Total split work including exterior chloride agreed with 60-digit endpoint arithmetic within 8.50 × 10⁻²⁰ pJ."
+        "result": "D563 passed all 16 paired events after the change to the amount split. D512, D513 and D534 each passed all 16 events on NumPy and compiled CPU JAX. Each event checks both slots. On D534 the maximum voltage error was below 3.62 × 10⁻¹⁴ V. Total split work including exterior chloride agreed with 60-digit endpoint arithmetic within 8.50 × 10⁻²⁰ pJ."
       },
       "biology": {
         "status": "open",
@@ -7900,11 +8441,12 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d563-moving-slot-rotors",
           "d534-moving-slot-rotors",
           "d513-moving-slot-rotors",
           "d513-rotor-products"
         ],
-        "result": "D534 passed all 48 rotor cases, 32 precision cases, two compiled windows and six live sessions. Just below one half, the two-rotor division refused and the four-rotor division gave (1, 3). On D513 both were accepted as equal splits. The engine floor helper matched the exact floors of 6,607 rational products in each of five arithmetic modes. Flooring the rounded products alone missed 1,193 cases."
+        "result": "D563 passed the 48 rotor and 32 precision cases. Each of five modes matched 6,607 exact floors. Window and live replays remain at D534. D534 passed all 48 rotor cases, 32 precision cases, two compiled windows and six live sessions. Just below one half, the two-rotor division refused and the four-rotor division gave (1, 3). On D513 both were accepted as equal splits. The engine floor helper matched the exact floors of 6,607 rational products in each of five arithmetic modes. Flooring the rounded products alone missed 1,193 cases."
       },
       "biology": {
         "status": "open",
@@ -8349,6 +8891,8 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d563-reaction-modifiers",
+          "d563-reaction-parity",
           "d556-reaction-modifiers",
           "d556-reaction-parity",
           "d552-reaction-modifiers",
@@ -8358,7 +8902,7 @@
           "fr89-scaled-step-range",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "All 576 modifier cases and the baseline rate grid reproduced the D552 output on D556. The separate engine controls passed for all six permutations of cancelling weights, snapshot reload and refusal of nonfinite modifier observations.\n\nOn D552 all 576 cases with three simultaneous modifiers passed. Both CPU backends recovered the gross ratio in all 192 enabled cases. Of the 384 disabled cases, 256 had nonzero affinity. Both turnovers still vanished. The earlier rate grid and all six extreme-rate probes also passed.\n\nAfter D499, all 768 active and 128 disabled observations passed. NumPy and compiled CPU JAX matched the signed and one-way rates at both capacities for B = 3.96, 4.00 and 4.04 mM. At 10³⁰⁸ mM/s the previous +∞, NaN and −∞ became finite forward flux, exact zero and finite reverse flux. The equilibrium derivative test passed for shares 1 through 8."
+        "result": "The D563 rate and modifier outputs matched D556 byte for byte. The engine’s expanded cancellation regression also passed. All 576 modifier cases and the baseline rate grid reproduced the D552 output on D556. The separate engine controls passed for all six permutations of cancelling weights, snapshot reload and refusal of nonfinite modifier observations.\n\nOn D552 all 576 cases with three simultaneous modifiers passed. Both CPU backends recovered the gross ratio in all 192 enabled cases. Of the 384 disabled cases, 256 had nonzero affinity. Both turnovers still vanished. The earlier rate grid and all six extreme-rate probes also passed.\n\nAfter D499, all 768 active and 128 disabled observations passed. NumPy and compiled CPU JAX matched the signed and one-way rates at both capacities for B = 3.96, 4.00 and 4.04 mM. At 10³⁰⁸ mM/s the previous +∞, NaN and −∞ became finite forward flux, exact zero and finite reverse flux. The equilibrium derivative test passed for shares 1 through 8."
       },
       "biology": {
         "status": "open",
@@ -8527,6 +9071,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d563-reaction-parity",
           "d556-reaction-parity",
           "d552-reaction-parity",
           "d552-reaction-range",
@@ -8534,7 +9079,7 @@
           "fr89-scaled-step-range",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "On D556 the equilibrium spectrum and admission at hρ = 0.2 matched the D552 baseline. The five-mode range check remains pinned to D552.\n\nOn D552 the dense Jacobian, step-scaled spectrum and all seven admission and six transfer cases passed. The range driver covered five CPU execution modes. The complete composite runs below were last checked on D499.\n\nThe five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts."
+        "result": "The D563 spectrum and rate output matched D556 exactly. On D556 the equilibrium spectrum and admission at hρ = 0.2 matched the D552 baseline. The five-mode range check remains pinned to D552.\n\nOn D552 the dense Jacobian, step-scaled spectrum and all seven admission and six transfer cases passed. The range driver covered five CPU execution modes. The complete composite runs below were last checked on D499.\n\nThe five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts."
       },
       "biology": {
         "status": "open",
@@ -8573,12 +9118,13 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d563-reaction-parity",
           "d556-reaction-parity",
           "d552-reaction-parity",
           "fr89-repaired-reaction-parity",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "D552 and D556 reproduced the four-species result below on NumPy and compiled CPU JAX.\n\nIn the four-species example the sampled signs agreed. The passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ."
+        "result": "The D563 heat control reproduced D556 exactly. D552 and D556 reproduced the four-species result below on NumPy and compiled CPU JAX.\n\nIn the four-species example the sampled signs agreed. The passive route had endpoint share −1.56789 × 10⁻⁵ pJ and stage heat +2.13334 × 10⁻⁵ pJ. Both CPU backends booked the stage value, and the public operator accepted. The mixed-node energy residual was at most 1.11 × 10⁻¹⁵ pJ."
       },
       "biology": {
         "status": "open",
@@ -9294,6 +9840,112 @@
       }
     },
     {
+      "id": "quinol-oxidase-stall",
+      "category": "pumps-and-cotransport",
+      "title": "Stall voltage, pH difference and quinone ratio in the quinol oxidase machine",
+      "statement": "At positive capacity, the quinol oxidase cycle has a unique positive Q/QH₂ ratio at zero net turnover. With outward proton count h > 0, either voltage or ΔpH can also set stall. With h = 0 neither controls the zero. Quadrupling oxygen while doubling Q/QH₂ preserves stall for every h.",
+      "assumptions": [
+        "Use cells.machine.quinol_oxidase@1 with the four-electron cycle, implicit unit-activity water and h from 0 through 12. Count total outward proton equivalents per O₂, including charge separation by chemistry on opposite sides.",
+        "All free activities are positive in a common standard frame. Standard chemical potentials are in RT units. Use the same proton reference on both sides. V and ΔpH both mean N minus P, with β = F/(RT) > 0.",
+        "At fixed composition a change δ in ΔpH is compensated by a voltage change δ ln(10)/β. A change in reference concentration requires shifting standard potentials consistently.",
+        "The exact proof assumes a positive kinetic prefactor. Finite arithmetic, site occupancy dynamics and the effective coupling of a particular enzyme require separate checks."
+      ],
+      "uses": [
+        "quinol-oxygen-proton"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.cycle.quinol_oxygen_proton_cycle@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.QuinolOxidase.from_free_concentrations": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean",
+          "CellsProofs.Chemistry.QuinolOxidase.reference_change": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean",
+          "CellsProofs.Chemistry.QuinolOxidase.stall_voltage_iff": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean",
+          "CellsProofs.Chemistry.QuinolOxidase.stall_delta_pH_iff": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean",
+          "CellsProofs.Chemistry.QuinolOxidase.stall_ratio_iff": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean",
+          "CellsProofs.Chemistry.QuinolOxidase.matched_clamps": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean",
+          "CellsProofs.Chemistry.QuinolOxidase.fourfold_oxygen": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean",
+          "CellsProofs.Chemistry.QuinolOxidase.neutral_stall_iff": "lean/CellsProofs/Chemistry/QuinolOxidaseMachine.lean"
+        },
+        "sources": {
+          "Imported Cells four-electron stall criterion": "https://github.com/Eidosoma/Cells/blob/9be158d9a20d77ca1844c8819982e96870e8973b/lean/CellsProofs/Chemistry/RespiratoryQuinone.lean#L61",
+          "Imported Mathlib Real.log_div for the free activities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129",
+          "Imported Mathlib Real.log_pos for the pH scale": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L167",
+          "Imported Mathlib Real.exp_log for a positive ratio": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Imported Mathlib Real.log_exp for the converse": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L70"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "quinol-oxidase-machine-d563"
+        ],
+        "result": "All 52 analytical settings matched a 60-digit row sum, including eight refusals of voltage and pH roots at h = 0. All 90 clamped states passed on NumPy and compiled CPU JAX. Across 54 stall states the absolute net rate was below 7.81 × 10⁻¹² of the forward rate. Halving or doubling Q alone gave opposite directions. The two non-E. coli presets used synthetic potentials."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Locate the zero of net oxygen turnover and its two neighboring signs under a matched voltage, pH or Q/QH₂ clamp.",
+        "unit": "H⁺ equivalents per O₂",
+        "finding": "E. coli cytochrome d studies support outward release during forward turnover. None measured the predicted stall. The older experiments have limited isoform specificity.",
+        "evidence": [
+          {
+            "dataset_id": "miller1985_ec_d_pulse@1",
+            "manifest": "lean/checks/data/quinol_oxidase_machine.json",
+            "citation": "Miller and Gennis (1985)",
+            "doi": "10.1016/S0021-9258(17)38675-1",
+            "locator": "Abstract, PMID 2414286.",
+            "context": "E. coli cytochrome d vesicles released protons externally. The raw range was 0.6–1.2 H⁺ per oxygen atom.",
+            "role": "descriptive",
+            "uncertainty": "The orientation-corrected estimate was 1.7 ± 0.2 per oxygen atom. The abstract supplies no error convention.",
+            "assessment": "This gives 3.4 ± 0.4 outward equivalents per O₂ after correction. The sign is supported directly.",
+            "report": "lean/PROGRESS.md#d563-bd-pulses"
+          },
+          {
+            "dataset_id": "verkhovskaya1992_ec_d_pulse@1",
+            "manifest": "lean/checks/data/quinol_oxidase_machine.json",
+            "citation": "Verkhovskaya et al. (1992)",
+            "doi": "10.1016/S0021-9258(18)42076-5",
+            "locator": "Fig. 7A–B, squares.",
+            "context": "Oxygen pulses in GO 104 spheroplasts with the upstream proton-translocating enzyme inhibited gave about one outward H⁺ per electron at acidic to neutral pH.",
+            "role": "descriptive",
+            "uncertainty": "Approximate value from the text. The extrapolated ratio falls in alkaline medium. Panel B corrects for backflux in the same measurements.",
+            "assessment": "The near-neutral value corresponds to about four outward equivalents per O₂. The experiments do not locate a turnover zero.",
+            "report": "lean/PROGRESS.md#d563-bd-pulses"
+          },
+          {
+            "dataset_id": "borisov2011_ec_bd1_pulse@1",
+            "manifest": "lean/checks/data/quinol_oxidase_machine.json",
+            "citation": "Borisov et al. (2011)",
+            "doi": "10.1073/pnas.1108217108",
+            "locator": "Fig. 3A and accompanying text.",
+            "context": "In MB30 spheroplasts with bd-I as sole terminal oxidase, the external pH response gave 1.00 ± 0.07 H⁺ per electron.",
+            "role": "descriptive",
+            "uncertainty": "Twelve measurements across two preparations. The paragraph does not specify the spread statistic.",
+            "assessment": "This converts to 4.00 ± 0.28 outward equivalents per O₂. The study shares authors with both earlier reports. Panel B concerns bd-II.",
+            "report": "lean/PROGRESS.md#d563-bd-pulses"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "bd-outward-protons",
+            "assumption": "The E. coli cytochrome d pathway releases proton equivalents to the outside during forward quinol oxidation.",
+            "datasets": [
+              "miller1985_ec_d_pulse@1",
+              "verkhovskaya1992_ec_d_pulse@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate measurement teams and samples. Gennis supplied strains for the later study. Older cytochrome d designations limit isoform specificity.",
+            "comparison": "Vesicles released protons externally, with 3.4 ± 0.4 H⁺/O₂ inferred after orientation correction. Spheroplasts gave about 4 H⁺/O₂ at acidic to neutral pH after suppressing upstream proton transfer.",
+            "replay": {
+              "status": "reproduced",
+              "assessment": "The compiled four-equivalent E. coli bd-I preset gave a positive outside H⁺ row at forward turnover. This checks the sign only."
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "quinol-oxygen-proton",
       "category": "pumps-and-cotransport",
       "title": "Oxygen load shifts quinol-oxidase stall according to outward proton count",
@@ -9815,10 +10467,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d563-growth-voxel-limit",
           "d513-growth-voxel-limit",
           "fr65-growth-voxel-limit"
         ],
-        "result": "D512 and D513 repeated the 60/60 volume-limit decisions across NumPy and four compiled CPU JAX modes. On D505, `--voxel-cap` passed 60/60 decisions and 60/60 rounded fractions across NumPy and four compiled CPU JAX modes. Both storage modes admitted equality at 3/32 and refused one ULP above 0.10. Every refusal preserved the input state byte for byte. Without the barrier the scalar control still missed four decisions per fixed-denominator mode. [D503 failure](../PROGRESS.md#d503-voxel-limit)"
+        "result": "D563 matched all 60 decisions and all 60 reported fractions. D512 and D513 repeated the 60/60 volume-limit decisions across NumPy and four compiled CPU JAX modes. On D505, `--voxel-cap` passed 60/60 decisions and 60/60 rounded fractions across NumPy and four compiled CPU JAX modes. Both storage modes admitted equality at 3/32 and refused one ULP above 0.10. Every refusal preserved the input state byte for byte. Without the barrier the scalar control still missed four decisions per fixed-denominator mode. [D503 failure](../PROGRESS.md#d503-voxel-limit)"
       },
       "biology": {
         "status": "open",
