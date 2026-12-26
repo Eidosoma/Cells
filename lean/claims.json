@@ -42,6 +42,70 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d564-switch": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9881b89442b57a2d3e61225b4411cabbe251ac23",
+      "record_revision": "9693e68fb05d36e4fd1a76568948b5e9fad9ad83",
+      "sources": {
+        "Switch specification and host checks": "src/cells/execution/cuda_fused/hooks.py#L4678",
+        "Reversible marks": "src/cells/execution/cuda_fused/hooks.py#L5849",
+        "Imposed direction replay": "src/cells/execution/cuda_fused/hooks.py#L5909",
+        "Ring occupancy": "src/cells/execution/cuda_fused/hooks.py#L5987",
+        "Conditional redraw": "src/cells/execution/cuda_fused/hooks.py#L6135",
+        "Occupancy step": "src/cells/execution/cuda_fused/hooks.py#L6412",
+        "Corresponding device source, read only": "src/cells/execution/cuda_fused/kernels/poisson_stream.cuh#L1074"
+      },
+      "record_inputs": {
+        "Mark, redraw and site identities": "lean/CellsProofs/Transport/SwitchRing.lean",
+        "Reported motor signals and intervals": "lean/checks/data/motor_switch_swimming.json"
+      },
+      "driver": "lean/checks/switch_ring.py",
+      "record": "lean/PROGRESS.md#d564-switch"
+    },
+    "d564-logs": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9881b89442b57a2d3e61225b4411cabbe251ac23",
+      "record_revision": "9693e68fb05d36e4fd1a76568948b5e9fad9ad83",
+      "sources": {
+        "Discrete jump parent ratio": "src/cells/execution/cuda_fused/hooks.py#L3177",
+        "Discrete pair ratio": "src/cells/execution/cuda_fused/hooks.py#L3215",
+        "Reversible mark ratios": "src/cells/execution/cuda_fused/hooks.py#L4883",
+        "Parent reaction specification": "src/cells/execution/cuda_fused/graph_ir.py#L838"
+      },
+      "record_inputs": {
+        "Positive log ratios": "lean/CellsProofs/Transport/SwitchRing.lean"
+      },
+      "driver": "lean/checks/switch_ring.py",
+      "record": "lean/PROGRESS.md#d564-logs"
+    },
+    "d564-pivot": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9881b89442b57a2d3e61225b4411cabbe251ac23",
+      "record_revision": "9693e68fb05d36e4fd1a76568948b5e9fad9ad83",
+      "sources": {
+        "Assembly and mask selection": "src/cells/execution/cuda_fused/hooks.py#L1625",
+        "Stokes pivot solve": "src/cells/execution/cuda_fused/hooks.py#L1759",
+        "Power check": "src/cells/execution/cuda_fused/hooks.py#L2148",
+        "Rotation coefficients": "src/cells/execution/cuda_fused/hooks.py#L2188",
+        "Frame and position update": "src/cells/execution/cuda_fused/hooks.py#L2256",
+        "Corresponding device source, read only": "src/cells/execution/cuda_fused/kernels/hydro_5x5.cuh#L225"
+      },
+      "record_inputs": {
+        "Pivot identities and rigid motion": "lean/CellsProofs/Transport/StokesPivot.lean",
+        "Swimming observations": "lean/checks/data/motor_switch_swimming.json"
+      },
+      "driver": "lean/checks/stokes_pivot.py",
+      "record": "lean/PROGRESS.md#d564-pivot"
+    },
     "d564-collective-activity": {
       "kind": "engine",
       "models": [
@@ -7776,6 +7840,398 @@
     }
   },
   "claims": [
+    {
+      "id": "switch-mark-balance",
+      "category": "pumps-and-cotransport",
+      "title": "Motor switch bias and heat at fixed occupancy",
+      "statement": "At positive rates f into state 1 and r out, balance fixes its probability at f/(f+r). Bias rises exactly when f/r rises. Entry heat is kBT ln(f/r). A return at different inputs cancels it exactly when the rate ratio is unchanged.",
+      "assumptions": [
+        "Use a two-state mark process with a fixed ring input for each rate pair and positive thermal energy. Compare state 1 to clockwise rotation by convention.",
+        "A proposal ceiling b is positive and bounds the eligible rate. Uniform marks accept strictly below rate/b. A forced tape checks event bookkeeping only.",
+        "Recovering the rates from reversal frequency and bias in the same trace reproduces that bias algebraically. A change in occupancy may involve work outside the two marks."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.SwitchRing.thinned_rate": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.balance_iff": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.bias_increases": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.reconstructed_bias": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.heat_odds": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.cycle_iff": "lean/CellsProofs/Transport/SwitchRing.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.log_div for positive rates": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d564-switch"
+        ],
+        "result": "All 96 CPU mark and tape cases passed. Across 48 midpoint proposals, rates (1,4), (2,2) and (4,1) per second gave biases 0.2, 0.5 and 0.8. Three fixed-input round trips cancelled. Entering at (1,4) and exiting at (4,1) gave −ln(16) kBT."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure clockwise bias against a separate active signal assay at controlled load, with simultaneous ring occupancy and heat for a quantitative test.",
+        "unit": "clockwise fraction, µM and pJ per switch",
+        "finding": "Two studies support a rising clockwise fraction. Their signal scales cannot supply a shared molecular sensitivity.",
+        "evidence": [
+          {
+            "dataset_id": "scharf1998_motor_bias@1",
+            "manifest": "lean/checks/data/motor_switch_swimming.json",
+            "citation": "Scharf et al. (1998)",
+            "doi": "10.1073/pnas.95.1.201",
+            "locator": "Figs. 2 and 3A–C.",
+            "context": "Clockwise bias rises with active CheY variant expression. The midpoint is near 14 µM total variant, estimated for each culture by immunoblot and volume conversion.",
+            "role": "descriptive",
+            "uncertainty": "At least 30 tethered cells per induction level for circle means and SE. Concentration uncertainties describe spread across blot means.",
+            "assessment": "The circles in Fig. 3C infer rates from the same bias and reversal counts. The crosses reuse eligible traces for dwell fits. Total variant differs from free or motor-bound CheY-P.",
+            "report": "lean/PROGRESS.md#d564-motor-data"
+          },
+          {
+            "dataset_id": "yamakoshi2026_before_serine@1",
+            "manifest": "lean/checks/data/motor_switch_swimming.json",
+            "citation": "Yamakoshi et al. (2026)",
+            "doi": "10.1126/sciadv.aea7305",
+            "locator": "Figs. 6D and 7A–B, before serine.",
+            "context": "Clockwise bias rose with CheY-P estimated from a four-state FRET model. The fitted midpoint was 2.6 µM and the Hill coefficient was 9.8.",
+            "role": "descriptive",
+            "uncertainty": "56 cells, 6 s averages. Fit SE was 0.097 µM on the midpoint and 2.4 on the Hill coefficient.",
+            "assessment": "An optical channel provided the input. Sustained counterclockwise rotation after serine helped justify the low-FRET zero anchor. The assay leaves ring occupancy and subsecond hazards unresolved.",
+            "report": "lean/PROGRESS.md#d564-motor-data"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "motor-signal-bias",
+            "assumption": "A stronger active CheY signal increases the fraction of time the motor turns clockwise.",
+            "datasets": [
+              "scharf1998_motor_bias@1",
+              "yamakoshi2026_before_serine@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Harvard measured an active variant by immunoblot in induction groups. The Osaka team recorded separate individual cells with a tagged signaling pair and a motor readout.",
+            "comparison": "Both studies show the same direction. About 14 µM total variant and a fitted 2.6 µM CheY-P midpoint refer to different observables. The latter zero anchor draws partly on motor behavior.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The CPU calculation increases the forward to reverse rate ratio. Signal to rate conversion, occupancy and event heat remain uncalibrated."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "switch-dwell-survival",
+      "category": "pumps-and-cotransport",
+      "title": "Waiting time for a single fixed motor exit",
+      "statement": "Independent uniform acceptance at a fixed rate r on a Poisson clock gives survival exp(−rt). Successive equal-width bins of the uncensored dwell distribution cannot increase in probability.",
+      "assumptions": [
+        "For nonnegative time, let the only available exit have a constant rate between zero and the positive Poisson proposal rate. Each mark is independent of all preceding draws and proposal times.",
+        "Keep the input fixed throughout the dwell. A redraw stream, changed ligand occupancy, missed switches or a second motor state can change the observed distribution."
+      ],
+      "uses": [
+        "switch-mark-balance"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.SwitchRing.dwell_survival": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.dwell_bins": "lean/CellsProofs/Transport/SwitchRing.lean"
+        },
+        "sources": {
+          "Imported Mathlib NormedSpace.expSeries_div_hasSum_exp to sum the Poisson terms": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Normed/Algebra/Exponential.lean#L565",
+          "Imported Mathlib Real.exp_eq_exp_ℝ for real survival": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Exponential.lean#L212"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d564-switch"
+        ],
+        "result": "All 18 survival sums using CPU acceptance counts matched exp(−rt) within 10⁻⁶⁰ at 0.1, 0.5 and 1 s. The reference used 70 digits and proposal counts through 127. It checks thinning under a specified Poisson law without testing the random stream."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Record both directional dwell distributions with fixed active signal, load, switching thresholds and missed-event calibration.",
+        "unit": "seconds and probability per bin",
+        "finding": "Peaked and nearly exponential dwell distributions occur in different preparations. Bias matching leaves the exit hazard undetermined.",
+        "evidence": [
+          {
+            "dataset_id": "korobkova2006_motor_intervals@1",
+            "manifest": "lean/checks/data/motor_switch_swimming.json",
+            "citation": "Korobkova et al. (2006)",
+            "doi": "10.1103/PhysRevLett.96.058105",
+            "locator": "Figs. 1–3, central clockwise bias group.",
+            "context": "Near half clockwise bias, the two observed dwell histograms overlap and peak away from zero. Cells expressed an active CheY variant.",
+            "role": "descriptive",
+            "uncertainty": "Ten cells in the central bin, about 15 minutes each. Effective resolution and bin width about 0.1 s. The bias range 0.45–0.55 is a selection bin.",
+            "assessment": "The peak challenges a direct stationary exponential description of the recorded intervals. Short-event losses, filament mechanics and latent motor states limit the inference.",
+            "report": "lean/PROGRESS.md#d564-motor-data"
+          },
+          {
+            "dataset_id": "bai2010_complete_switches@1",
+            "manifest": "lean/checks/data/motor_switch_swimming.json",
+            "citation": "Bai et al. (2010)",
+            "doi": "10.1126/science.1182105",
+            "locator": "Fig. 4B, measured intervals between complete switches.",
+            "context": "Near half clockwise bias the intervals between complete switches were consistent with exponential distributions over the measured range up to about 10 s.",
+            "role": "descriptive",
+            "uncertainty": "Approximately 1 ms resolution and short records. The motor count for this bin is unclear. The 521 switch events in Fig. 4A belong to a different selection.",
+            "assessment": "Thresholds exclude incomplete switches. Use the measured series, separate from simulation and fitted curves. Bias grouping does not fix CheY-P or torque.",
+            "report": "lean/PROGRESS.md#d564-motor-data"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "motor-dwell-shape",
+            "assumption": "An exponential law describes the observed intervals in each direction near equal clockwise and counterclockwise bias.",
+            "datasets": [
+              "korobkova2006_motor_intervals@1",
+              "bai2010_complete_switches@1"
+            ],
+            "outcome": "different_results",
+            "independence": "The Cluzel group measured an active CheY variant with a filament bead. The Oxford group measured complete switches on truncated filaments in separate records.",
+            "comparison": "Both selected 0.45–0.55 clockwise bias. Korobkova found peaks away from zero. Bai observed approximately exponential intervals. Resolution, load and definitions of a completed switch differ.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The proof excludes a later peak for uncensored fixed-rate dwells. Neither experiment identifies all the inputs needed to replay the recorded intervals."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "switch-refresh",
+      "category": "pumps-and-cotransport",
+      "title": "Conditional switch redraw and signed heat",
+      "statement": "At fixed log weights a and b, the stable sigmoid of b−a draws state 1 with probability exp(b)/(exp(a)+exp(b)). The redraw balances these weights and a change from 0 to 1 books kBT(b−a).",
+      "assumptions": [
+        "Hold bound sites, direction and any direction coupling fixed during a redraw. Include all three contributions in the two log weights.",
+        "Use a uniform draw on [0,1). A repeat of the current state carries zero heat. Local balance here gives no joint stationary law for other input changes."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.SwitchRing.refresh_bias": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.refresh_balance": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.refresh_heat": "lean/CellsProofs/Transport/SwitchRing.lean"
+        },
+        "sources": {
+          "Specializes the local IonChannels.stable_sigmoid for log weights": "https://github.com/Eidosoma/Cells/blob/9881b89442b57a2d3e61225b4411cabbe251ac23/lean/CellsProofs/Transport/IonChannels.lean#L29",
+          "Imported Mathlib Real.log_exp for the odds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L70"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d564-switch"
+        ],
+        "result": "112 CPU redraws passed on both sides of the probability threshold at seven bound counts, both direction bits and initial states, with and without coupling. The draws differed from the reference threshold by 10⁻¹²."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure conformation probabilities and signed event energy at fixed bound count and direction.",
+        "unit": "fraction and pJ per event",
+        "evidence": []
+      }
+    },
+    {
+      "id": "switch-site-transfer",
+      "category": "pumps-and-cotransport",
+      "title": "Ring site inventory and ideal endpoint energy",
+      "statement": "An accepted one-site step between empty and occupied-unbound pools preserves the bound count and total. The empty-site complement tracks occupancy, and the two ideal energy secants give the exact energy change.",
+      "assumptions": [
+        "The three nonnegative integer counts sum to the declared capacity. The donor contains at least one copy. Enforce the configured floor for both changing counts.",
+        "Use the same positive concentration quantum on the two sites, fixed chemical offsets and the zero endpoint by continuity. This Hook D step uses smooth ideal energies without a factorial term."
+      ],
+      "uses": [
+        "jump-site-energy"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.SwitchRing.transfer": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.step_energy": "lean/CellsProofs/Transport/SwitchRing.lean"
+        },
+        "sources": {
+          "Specializes the local DiscreteJump.smooth_balance at zero discrete copies": "https://github.com/Eidosoma/Cells/blob/ee38902c87e0f3109e2e4316ea1497de8c82ea8c/lean/CellsProofs/Chemistry/DiscreteJump.lean#L77"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d564-switch"
+        ],
+        "result": "At 34 sites and 0.125 µM per copy, the CPU reference preserved the count and complement in 2,182 transfers. All 134 floor refusals left the inputs unchanged. Maximum heat error against direct endpoint energies was 1.65 × 10⁻¹⁹ pJ."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Resolve empty, occupied-unbound and bound sites before and after an individual transition with a separate energy readout.",
+        "unit": "sites and pJ per event",
+        "evidence": []
+      }
+    },
+    {
+      "id": "switch-rate-logarithm",
+      "category": "reactions-and-binding",
+      "title": "Reversible rate checks across the binary64 range",
+      "statement": "For positive rates the log ratio equals the difference of logs. Two such differences agree exactly when the cross products agree.",
+      "assumptions": [
+        "Both members of a rate pair are positive and expressed in the same units. Disabled and one-way channels need their own domain checks.",
+        "These identities hold in real arithmetic. The quotient and cross products may overflow or underflow in binary64 even when the log difference is finite."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.SwitchRing.log_ratio": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchRing.equal_ratios": "lean/CellsProofs/Transport/SwitchRing.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.log_div for positive rates": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d564-logs"
+        ],
+        "result": "On D564 the host verifiers returned the expected outcome in 14 of 24 controls. Extreme normal rates gave four false refusals and six math domain exceptions across switch marks and discrete jumps. Three exceptions involved valid inputs and three involved planted faults. No bad table was accepted."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Compare independently measured rates in both directions with the corresponding dimensionless energy difference under fixed conditions.",
+        "unit": "s⁻¹ and log rate ratio",
+        "evidence": []
+      }
+    },
+    {
+      "id": "stokes-pivot-power",
+      "category": "tissue-and-conservation",
+      "title": "Force-free motion and power at a swimmer pivot",
+      "statement": "Eliminating a free body velocity minimizes the resistance quadratic. Under the pivot equations, shaft power splits into nonnegative viscous and hinge losses plus signed elastic storage. The direct relaxation and the averaged midpoint rule each have an exact storage identity.",
+      "assumptions": [
+        "Use the same positive definite resistance for the reduced shaft block and the body map. The scalar completion of the square applies per eliminated direction. The general matrix reduction uses the shaft resistance result.",
+        "Work in one frame. Resolve the transverse equations componentwise with nonnegative drags, stiffness and weights. A direct compliant step holds the spring target fixed. The averaged hinge uses the midpoint shape.",
+        "Supply a solution of the force and hinge equations, including zero shear in the rigid case. The power identities do not establish solver convergence or compatibility of arbitrary supplied tables."
+      ],
+      "uses": [
+        "force-free-shaft-resistance"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.StokesPivot.force_free": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.direct_power": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.viscous_nonneg": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.direct_travel": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.averaged_power": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.slip": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.averaged_nonneg": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.midpoint_storage": "lean/CellsProofs/Transport/StokesPivot.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.exp_add for the relaxation energy": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L199",
+          "Imported Mathlib Real.exp_le_one_iff for nonnegative dissipation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L331"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d564-pivot"
+        ],
+        "result": "All 256 CPU solves passed for five shafts, 32 masks, two drives and both coupling modes with rigid or compliant hinges. Full-matrix body residuals stayed below 5.56 × 10⁻¹⁶ in scaled units. The flux, power and step residuals stayed below 1.43 × 10⁻¹⁴ s⁻¹, 2.55 × 10⁻²¹ pJ/s and 5.17 × 10⁻²⁶ pJ."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Pair signed body and bundle velocities with the same swimmer’s translation, independently calibrated resistance and pivot load.",
+        "unit": "Hz, µm/s and pJ/s",
+        "finding": "One study pairs translation and rotation by cell. The other gives population measurements. The force-free power prediction remains untested.",
+        "evidence": [
+          {
+            "dataset_id": "darnton2007_free_swimming@1",
+            "manifest": "lean/checks/data/motor_switch_swimming.json",
+            "citation": "Darnton et al. (2007)",
+            "doi": "10.1128/JB.01501-06",
+            "locator": "Figs. 1–2, Table 2 and Figs. 8–9.",
+            "context": "In motility buffer the same cells yielded mean body and bundle rotation magnitudes of 23 and 131 Hz and speed 29 µm/s. With methylcellulose the means were 21 and 67 Hz and 31 µm/s.",
+            "role": "descriptive",
+            "uncertainty": "Table 2, 32 cells per medium. SD in the same order was 8 Hz, 31 Hz and 6 µm/s in buffer, then 11 Hz, 24 Hz and 10 µm/s.",
+            "assessment": "The rotation magnitudes come from wobble and bundle phase. Body sign uses torque balance. The relative motor frequency is derived, as are thrust and drag from assumed geometries.",
+            "report": "lean/PROGRESS.md#d564-motor-data"
+          },
+          {
+            "dataset_id": "lisevich2025_ensemble_rotation@1",
+            "manifest": "lean/checks/data/motor_switch_swimming.json",
+            "citation": "Lisevich et al. (2025)",
+            "doi": "10.1038/s41467-025-56980-x",
+            "locator": "Fig. 2d–e, Supplementary Fig. 2 and Methods.",
+            "context": "Body and flagellar rotation spectra imply a relative motor frequency near 220 Hz. Translation came from separate movies across flagellar expression conditions.",
+            "role": "descriptive",
+            "uncertainty": "Approximate population value. No per-cell covariance with translation or measured torque is available from this comparison.",
+            "assessment": "The derived frequency also enters the model. Separate population readouts cannot establish the joint per-cell velocity map or dissipation.",
+            "report": "lean/PROGRESS.md#d564-motor-data"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "swimmer-body-bundle",
+            "assumption": "A force-free reduction predicts the joint motion and mechanical power of a freely swimming cell from its shaft rates.",
+            "datasets": [
+              "darnton2007_free_swimming@1",
+              "lisevich2025_ensemble_rotation@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Darnton and colleagues followed individual cells by fluorescence. Lisevich and colleagues measured independent populations by dark-field imaging and differential dynamic microscopy.",
+            "comparison": "Darnton paired body and bundle rotation with speed but assigned the body sign by torque balance. Lisevich derived a motor rate around 220 Hz from rotation spectra and measured speeds separately. Neither supplies a separate load measurement for each swimmer.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The CPU check reconstructs force and power for a synthetic resistance fixture. Transferring that matrix to either preparation would require measured geometry and load."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "stokes-pivot-travel",
+      "category": "tissue-and-conservation",
+      "title": "Frame rotation and helical displacement",
+      "statement": "In the plane normal to a fixed rotation axis, a turn preserves dot products. The mean heading coefficients for translation are sin θ/θ and (1−cos θ)/θ. The latter numerator also equals 2 sin²(θ/2).",
+      "assumptions": [
+        "Hold body-frame angular and forward velocity constant through the step. Resolve the axis and its perpendicular plane in an orthonormal basis.",
+        "Use nonzero angles for the quotient identities. Zero angle is a straight step. The midpoint option samples the heading at half time and has a separate reference.",
+        "The formal calculation covers exact rotation coefficients and the antiderivatives for travel. The numerical check also exercises the small-angle series and frame normalization."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.StokesPivot.rotate_dot": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.rodrigues": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.mean_heading": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.displacement": "lean/CellsProofs/Transport/StokesPivot.lean",
+          "CellsProofs.Transport.StokesPivot.half_angle": "lean/CellsProofs/Transport/StokesPivot.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.sin_sq_add_cos_sq for rotation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L601",
+          "Imported Mathlib Real.cos_two_mul' for the half angle": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L634",
+          "Imported Mathlib Real.hasDerivAt_sin for travel": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Deriv.lean#L488",
+          "Imported Mathlib Real.hasDerivAt_cos for travel": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Deriv.lean#L508"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d564-pivot"
+        ],
+        "result": "80 CPU poses matched matrix exponential references for the two travel rules. Maximum component errors were 1.04 × 10⁻¹⁴ in the frame and 4.14 × 10⁻¹³ µm in position. Four additional small turns passed the 10⁻¹⁰ µm bound. At 10⁻⁶ rad the transverse relative error reached 8.89 × 10⁻⁵ on a 1 µm path."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the three-dimensional body frame and displacement of a single swimmer at independently measured constant angular and forward speed.",
+        "unit": "radians and µm",
+        "evidence": []
+      }
+    },
     {
       "id": "collective-team-score",
       "category": "reactions-and-binding",
