@@ -54,7 +54,7 @@
         "cells.operator.local_species_reactions@1"
       ],
       "engine_revision": "82d141693434a208be39273eb34a86a894e35097",
-      "record_revision": "5cb95e042d513940c1e7fae924c402ff3847e3eb",
+      "record_revision": "3c3b8bb36649f16947625ae513206c5bb89ef53c",
       "sources": {
         "Weighted sensor products": "src/cells/operators/species_reactions.py#L5228",
         "Routed rates": "src/cells/operators/species_reactions.py#L5637",
