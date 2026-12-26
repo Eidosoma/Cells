@@ -57,6 +57,7 @@ import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE, ROOT } from "./lib/build_page.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 import { phraseOf } from "../src/lenses/law_port.js";
 import { fieldKey } from "../src/lenses/laws_connections.js";
 import { unitLaws } from "../src/lenses/laws_card.js";
@@ -516,6 +517,7 @@ try {
     check("the model families with no rows stand as closed cases, named in the legend", cases.drawn === CASES && cases.listed === CASES && cases.legend.some((text) => /^A closed case: a model family with no rows/.test(text)), JSON.stringify(cases));
     const rest = s;
     await shot(`${NAME}-rest`);
+    await seenRow({ check, evaluate, where: "the library at rest" });
 
     // ---------------------------------------------------------- a real press on a bar
     const id = "cells.cycle.nak_atp_mass_action_positive@1";
@@ -529,6 +531,7 @@ try {
     check(stated ? "and its level, with its scope in the engine's words and its record beside it" : "and that no level is stated, and says none", stated ? new RegExp(`Status${literally(stated)}[\\s\\S]*How it stands, in the engine's words[\\s\\S]*(Scope, in the engine's words: |Its scope is not given)`).test(s.panel) : /not stated: the engine's declarations give no level for it/.test(s.panel) && !/\b(established|qualified|landed)\b/i.test(s.panel), (s.panel.match(/.{0,60}(Status|established|qualified|landed).{0,80}/i) || [""])[0]);
     check("the panel links its Engine view box", /On the Engine view/.test(s.panel));
     await shot(`${NAME}-piece`);
+    await seenRow({ check, evaluate, where: "a piece, its panel open", plant: false });
     const order = await evaluate(`${L}.order()`);
     await evaluate(`${V}.canvas.focus({ preventScroll: true })`);
     await key("]");
@@ -854,6 +857,7 @@ try {
     const sheet = await evaluate(`(() => { const p = ${V}.shadowRoot.querySelector("cells-panel"); const r = p && !p.hidden ? p.getBoundingClientRect() : null; return r && r.height ? Math.round(r.top) : ${HEIGHT}; })()`);
     check("the piece named in the address stands in the picture, between the bar and the panel", Boolean(named) && named.x >= 0 && named.x <= WIDTH && named.y >= 56 && named.y <= sheet, JSON.stringify([named, sheet]));
     await shot(`${NAME}-named`);
+    await seenRow({ check, evaluate, where: "on a phone, the piece named in the address" });
     await shot(`${NAME}-rest`);
     await evaluate(`${V}.select("laws:cells.cycle.nak_atp_mass_action_positive@1", { fly: true })`);
     await sleep(2000);

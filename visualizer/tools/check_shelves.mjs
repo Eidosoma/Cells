@@ -38,6 +38,7 @@ import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { within } from "./lib/measures.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 
 const scenario = process.argv[2] || "syn3a";
 const scene = path.resolve(process.argv[3] || DEFAULT_SCENE);
@@ -630,6 +631,7 @@ try {
     check("pressing a shelf's name frames that shelf and names its districts", k.focused === "nucleus" && k.within === true && k.distance < far && k.districts.length > 0 && k.districts.every((id) => id === "nucleus"), JSON.stringify([k.focused, k.within, k.distance, far, k.districts.length]));
     check("the panel describes the shelf, and the legend counts its sides in its own words", s.panel?.title === "Nuclear envelope" && /one of 6 shelves/i.test(s.panel?.eyebrow || "") && /Nuclear envelope: sides/.test(k.legend) && /In the nucleus=[\d,]+/.test(s.legend) && /Nuclear envelope · [\d,]+\*/.test(s.map), JSON.stringify([s.panel?.title, s.panel?.eyebrow, k.legend, s.legend]));
     await shot("human-shelf-with-its-panel-wide");
+    await seenRow({ check, evaluate, where: "the human's stack, a shelf with its panel" });
 
     // A family opens over its own shelf, a lower one, and closes back to that shelf.
     const family = await pick(`(() => { const node = [...view.nodes.values()].filter((n) => n.frame.id === "mito" && n.item.type === "f").sort((a, b) => b.item.count - a.item.count)[0]; return { key: node.item.key, count: node.item.count, label: node.item.label }; })()`);
@@ -740,6 +742,7 @@ try {
     const heads = await evaluate(`[...${V}.shadowRoot.querySelectorAll("cells-index h3")].map((h) => h.textContent)`);
     check("the list has the shelves first and then each shelf's districts", /^Shelves/.test(heads[0] || "") && heads.some((head) => /^Cell membrane · /.test(head)) && heads.some((head) => /^Nuclear envelope · /.test(head)), JSON.stringify(heads.slice(0, 4)));
     await shot("human-list-wide");
+    await seenRow({ check, evaluate, where: "the human's list", plant: false });
     // A family with a line on more than one shelf, each on a shelf: one whose lines stand on
     // their own, and a smaller one whose lines stand gathered. Each with the shelves it is on.
     const twice = (gathered, long) =>
@@ -1103,6 +1106,7 @@ try {
     check("on a phone the field is put away until Find is pressed, which opens it with the keyboard in it", hidden === "none" && open_.display !== "none" && open_.focused === "atlas-find", JSON.stringify([hidden, open_]));
     found = await typeIn("SCN1B");
     await shot("search-phone-scn1b");
+    await seenRow({ check, evaluate, where: "on a phone, the search and what it finds", plant: false });
     await press(".atlas-results .atlas-hit", 600);
     s = await until((now) => now.selected === "own:human:p:Q07699", 20000);
     check("on a phone a press on a result chooses it and puts the field away", s.selected === "own:human:p:Q07699" && (await evaluate(`getComputedStyle(${V}.shadowRoot.querySelector(".atlas-findbox")).display`)) === "none", JSON.stringify([s.selected, found]));

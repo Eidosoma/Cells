@@ -54,6 +54,7 @@ import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { createServer } from "./serve.mjs";
 import { DEFAULT_RUNS } from "./lib/build_page.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 import { opensOf, addressOf, standingWords, landingOf, controlOf, bandHolding, CARD } from "../src/replay/landing.js";
 import { Catalogue } from "../src/replay/catalogue.js";
 import { STILL_MARGIN, LIST_ROOM } from "../src/ui/landing.js";
@@ -502,6 +503,7 @@ try {
       await until(STILLS_SETTLED, 10000);
       await picture(`${theme}-end`);
       if (k > 0) continue;
+      await seenRow({ check, evaluate, where: "the landing, every band open" });
 
       // ------------------------------------------------------------ with less motion, nothing on the landing moves
       await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
@@ -795,6 +797,7 @@ try {
       const keptHere = await evaluate(`(async () => ({ part: Boolean(${R}.querySelector("cells-panel .about-kept")), here: ${V}.keepsHere(), caches: globalThis.caches ? (await caches.keys()).filter((name) => name.startsWith("cells-keep-")) : [] }))()`);
       check("on a local page About has no part on what this browser keeps, and Cache Storage holds nothing of the keep's", !keptHere.part && !keptHere.here && keptHere.caches.length === 0, JSON.stringify(keptHere));
       await picture("about-open");
+      await seenRow({ check, evaluate, where: "About, over the landing", plant: false });
       await key("Escape", "Escape", 27);
       await until(`!${V}.state.about`, 5000);
       const closed = await evaluate(`({ about: ${V}.state.about, panel: ${R}.querySelector("cells-panel").hidden, focus: ${R}.activeElement === ${LINE}.button, lens: ${V}.state.lens, hasPanel: ${V}.frame.classList.contains("has-panel"), pressed: ${LINE}.button.getAttribute("aria-pressed") })`);
