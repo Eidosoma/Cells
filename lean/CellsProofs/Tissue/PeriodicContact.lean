@@ -147,5 +147,38 @@ theorem fold_peer (r a b q p : ℝ) :
   rw [add_div]
   ring
 
+/-- The normalization step turns coefficient error into mean error.
+Here r = √V and q is the true cumulative withdrawal. -/
+theorem export_error {r : ℝ} (hr : 0 < r) (q u : ℝ) :
+    |u / r - q / r^2| = |u - q/r| / r := by
+  rw [show u / r - q / r^2 = (u - q/r)/r by field_simp; ring,
+      abs_div, abs_of_pos hr]
+
+/-- A binary64 word between 256 and 512 lies on the lattice of
+multiples of 2⁻⁴⁴. Allow every real number outside that range as well.
+For a box of volume 5/4 and a single withdrawal of 300 zmol, even
+exact decoding of one such word misses the exact mean of 240 µM by
+more than 10⁻¹⁴ µM. This obstruction is independent of the accumulator. -/
+theorem export_spacing {r u : ℝ} (hr : 0 < r) (hv : r^2 = 5/4)
+    (grid : 256 ≤ u → u < 512 → ∃ k : ℤ, u = (k : ℝ) / 2^44) :
+    1 / 10^14 < |u / r - 240| := by
+  have h₁ : (4720478864176477 : ℝ) / 2^44 < (240 - 1 / 10^14) * r := by
+    apply (sq_lt_sq₀ (by norm_num) (mul_nonneg (by norm_num) hr.le)).mp
+    rw [mul_pow, hv]
+    norm_num
+  have h₂ : (240 + 1 / 10^14) * r < (4720478864176478 : ℝ) / 2^44 := by
+    apply (sq_lt_sq₀ (by positivity) (by norm_num)).mp
+    rw [mul_pow, hv]
+    norm_num
+  by_contra! h
+  rw [abs_le] at h
+  have low := (le_div_iff₀ hr).mp (show 240 - 1 / 10^14 ≤ u / r by linarith [h.1])
+  have high := (div_le_iff₀ hr).mp (show u / r ≤ 240 + 1 / 10^14 by linarith [h.2])
+  obtain ⟨k, rfl⟩ := grid (by linarith) (by linarith)
+  have lk : (4720478864176477 : ℝ) < k := by linarith
+  have uk : (k : ℝ) < 4720478864176478 := by linarith
+  norm_cast at lk uk
+  omega
+
 end
 end CellsProofs.Tissue.PeriodicContact

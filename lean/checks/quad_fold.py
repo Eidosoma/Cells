@@ -43,9 +43,15 @@ def fixture(terms, setpoint=0.0, rest=0.0, gain=1.0):
 
 def read(n, p, xp):
     net = sr._extended_network(p, xp.ones(1), xp=xp)
-    rates, _ = sr._extended_route_rates(n, net, p, xp=xp)
-    on, off, _, valid = sr.evaluate_collective_teams(n, xp.log(n), p, xp=xp)
-    return rates.rate[0], on[0, 0] - off[0, 0], valid
+    rates, _, valid = sr._extended_route_rates(n, net, p, xp=xp, return_mod_valid=True)
+    # Judge the actual modifier on the single routed cell. The unused bath
+    # has a different sensor concentration and its own rounding budget.
+    c = n / net.volume[None, :]
+    on, off, _, _ = sr.evaluate_collective_teams(
+        c, xp.log(c), p, xp=xp, node_mask=p.reaction_routed_node_mask & net.mask
+    )
+    node = net.node[0]
+    return rates.rate[0], on[0, node] - off[0, node], valid
 
 
 def fold_checks():

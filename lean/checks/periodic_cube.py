@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+from fractions import Fraction
 from functools import cache
 from itertools import product
 
@@ -213,6 +214,54 @@ def mass():
     return rows
 
 
+def export_spacing():
+    # Bracket the exact coefficient q/sqrt(V) without trusting a floating
+    # sqrt. It lies below the midpoint, so lo is the unique nearest word.
+    vol, q, tol = Fraction(5, 4), 300, Fraction(1, 10**14)
+    target = q / vol
+    lo = Fraction(4720478864176477, 2**44)
+    hi = lo + Fraction(1, 2**44)
+    assert target == 240 and Fraction(math.nextafter(float(lo), math.inf)) == hi
+    assert lo**2 < vol * (target - tol) ** 2 < q**2 / vol < ((lo + hi) / 2) ** 2
+    assert vol * (target + tol) ** 2 < hi**2
+    rows = []
+    for mode in MODES:
+        s = spec(mode, 6000.0, lengths=(1.0, 1.0, float(vol)))
+        z = pc.PeriodicCubeContactCpu(s)
+        pos = np.zeros((1, 3))
+        offer = z.step(pos, [float(q)])
+        f = z.export_spectrum()
+        measured = f[..., 0, 0, 0].item()
+        meter = z.mean_deficit_uM()
+        kwargs = dict(withdrawals_history=[[float(q)]], offered_history=[offer])
+        actual = audit_zero(s, f, meter, kwargs, measured, meter.item())
+        adjacent = audit_zero(s, f, meter, kwargs, float(hi), float(target))
+        bad_mode = audit_zero(s, f, meter, kwargs, float(lo) + 1e-6, float(target))
+        bad_meter = audit_zero(s, f, meter, kwargs, float(lo), float(target) + 1e-6)
+        rows.append(
+            dict(
+                mode=mode,
+                expected_uM=float(target),
+                meter_uM=meter.item(),
+                nearest_mode=float(lo),
+                exported=measured,
+                adjacent_above=float(hi),
+                next_offer_uM=z.offer(pos).item(),
+                audit_ok=actual.ok,
+                adjacent_ok=adjacent.ok,
+                mass_residual_uM=actual.max_mass_residual_uM,
+                planted_mode_rejected=not bad_mode.ok,
+                planted_meter_rejected=not bad_meter.ok,
+                passed=measured == float(lo)
+                and meter.item() == float(target)
+                and actual.ok
+                and not bad_mode.ok
+                and not bad_meter.ok,
+            )
+        )
+    return rows
+
+
 def restart():
     rows = []
     for mode in MODES:
@@ -251,8 +300,18 @@ if __name__ == "__main__":
     group.add_argument(
         "--restart", action="store_true", help="Check the scope of spectrum-only restart"
     )
+    group.add_argument(
+        "--export", action="store_true", help="Check the audit on a correctly rounded zero mode"
+    )
     args = parser.parse_args()
-    rows = mass() if args.mass else restart() if args.restart else ordinary()
+    if args.mass:
+        rows = mass()
+    elif args.restart:
+        rows = restart()
+    elif args.export:
+        rows = export_spacing()
+    else:
+        rows = ordinary()
     passed = all(row["passed"] for row in rows)
     print(json.dumps(dict(rows=rows, passed=passed), indent=2, allow_nan=False))
     raise SystemExit(int(not passed))
