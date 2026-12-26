@@ -6,10 +6,10 @@ Each row names one Cells assumption and two public primary experimental records.
 
 | Outcome | Reviewed pairs |
 | --- | ---: |
-| Supported by both studies | 52 |
+| Supported by both studies | 53 |
 | Challenged by both studies | 11 |
 | Different experimental results | 7 |
-| Comparison unresolved | 23 |
+| Comparison unresolved | 24 |
 | Independent replication unconfirmed | 5 |
 
 ## Cells replay results
@@ -21,7 +21,7 @@ The last column records what Cells predicts for the observable the studies share
 | Replay discrepancy | 8 |
 | Shared observable reproduced | 18 |
 | Representable with declared inputs | 12 |
-| Partial replay or missing inputs | 30 |
+| Partial replay or missing inputs | 32 |
 | Replicated target unresolved | 28 |
 | Awaiting replay | 2 |
 
@@ -44,6 +44,7 @@ D351 requires at least two independent labs to measure the same quantity on the 
 
 | Assumption and claim | Measurements and scope | Independence and sources | Cells replay |
 | --- | --- | --- | --- |
+| <a id="pair-tar-attractant-methylation"></a>An aspartate-family attractant shifts Tar toward higher methylation. [Copy conservation within each connected group of sites](claims/jump-copy-inventory.md#biological-evidence) | Tar methyl label rises with aspartate. Higher Tar methylation states gain relative abundance with MeAsp. This agreement covers direction only. | Separate research groups and records, single-receptor radiolabel versus mixed-receptor gels. Lai shares Hazelbauer with Li, and Lan shares Sourjik with Neumann in the separate kinase comparison. [Lai and Hazelbauer (2005)](https://doi.org/10.1128/JB.187.15.5115-5121.2005) · [Lan et al. (2011)](https://doi.org/10.1038/msb.2011.8) | **Partial replay or missing inputs.** The two-site control tests accounting. No ligand schedule, absolute state counts or matched transfer rates were fitted to these experiments. |
 | <a id="pair-saturable-pgi-haldane-equilibrium"></a>Rabbit-muscle phosphoglucose isomerase approaches the same equilibrium from either reaction direction at 30 °C. [A saturable passive reaction keeps its Haldane equilibrium and flux direction](claims/saturable-reaction-balance.md#biological-evidence) | Direct F6P/G6P ratios were 0.298 and 0.300. The corresponding Haldane predictions using the published kinetic fits were 0.404 and 0.317. pH and assay additives differ between series. | Separate laboratories purified and assayed rabbit-muscle enzyme. Each measured directional kinetics and a separate equilibrium endpoint. [Kahana et al. (1960)](https://doi.org/10.1016/S0021-9258(18)64594-6) · [Dyson and Noltmann (1968)](https://doi.org/10.1016/S0021-9258(18)93559-3) | **Partial replay or missing inputs.** The compiled law stalls at each kinetic prediction. At both measured ratios it still gives a small forward affinity, +0.304 and +0.0557 in RT units. A common quantitative tolerance and evidence discriminating the two saturation denominators remain open. |
 | <a id="pair-fumarase-phosphate-two-hour-conversion"></a>Added phosphate increases two-hour conversion of sodium fumarate in the two tested preparations. [A saturable passive reaction keeps its Haldane equilibrium and flux direction](claims/saturable-reaction-balance.md#biological-evidence) | At two hours, consumption was about 40% and 63% at 0 and 47.6 mM added phosphate. The muscle assay gave 2.02 and 2.94 g malate at 0 and 52 mM. The temperatures, pH and denominators differ. | Separate laboratories used a bacterial preparation and muscle pulp and measured substrate consumption and product accumulation, respectively. [Kitahara, Fukui and Misawa (1960)](https://doi.org/10.2323/jgam.6.108) · [Clutterbuck (1928)](https://doi.org/10.1042/bj0221193) | **Representable with declared inputs.** A positive FR-89 rate modifier can represent the direction. These measurements supply no common rate multiplier or fitted two-hour Cells trajectory. |
 | <a id="pair-cav12-calcium-conditioned-peak"></a>Conditioning at −20 mV reduces the next peak calcium test current compared with conditioning at −40 mV. [CaV1.2 gates and peak test current after conditioning](claims/cav12-test-current.md#biological-evidence) | The measured peak ratios are about 0.63 and 0.75. Both compare peaks at a common test voltage within their own preparation. | Separate laboratories and expression preparations. Li suppresses calcium-dependent inactivation using modified calmodulin. Lacinová and Hofmann use intracellular calcium buffering. [Li et al. (2010)](https://doi.org/10.1007/s00232-009-9221-1) · [Lacinová and Hofmann (2005)](https://doi.org/10.1016/j.abb.2005.02.025) | **Partial replay or missing inputs.** The immediate-test Li replay gives 0.055 and depends strongly on an unreported recovery interval. With Lacinová and Hofmann’s 5 ms recovery, Cells gives 0.992–0.993 across the reported population peak region. The central measurements decline appreciably more in that preparation. |
@@ -129,6 +130,7 @@ D351 requires at least two independent labs to measure the same quantity on the 
 
 | Assumption and claim | Measurements and scope | Independence and sources | Cells replay |
 | --- | --- | --- | --- |
+| <a id="pair-mixed-receptor-activity"></a>An abundance-weighted sum of measured team activities predicts the pooled signal in a mixed receptor preparation. [Weighted activity of receptor teams](claims/weighted-team-activity.md#biological-evidence) | The Nanodisc residual challenges switching by receptor counts alone. Opposing signals nearly cancel in intact cells. Neither lab measured each component’s activity in the same mixture. | Different teams and assays, isolated Tar/Tsr complexes versus whole-cell signaling. No shared experimental series identified. [Li and Hazelbauer (2014)](https://doi.org/10.1073/pnas.1415184111) · [Neumann et al. (2010)](https://doi.org/10.1038/emboj.2010.224) | **Partial replay or missing inputs.** Both have pooled outputs. A quantitative replay needs component activities after interactions, measured independently of the pooled signal. |
 | <a id="pair-fumarase-phosphate-rate-and-equilibrium"></a>Phosphate increases fumarase conversion while preserving the apparent equilibrium quotient under matched solution conditions. [A saturable passive reaction keeps its Haldane equilibrium and flux direction](claims/saturable-reaction-balance.md#biological-evidence) | The bacterial study measured faster conversion and a plateau malate/fumarate quotient of 4.4 in both arms. The pig-heart endpoints stayed near 4.8 when ionic strength was held fixed, and moved when ionic strength changed with phosphate. | Separate groups studied a bacterial preparation and purified pig-heart enzyme. [Kitahara, Fukui and Misawa (1960)](https://doi.org/10.2323/jgam.6.108) · [Bock and Alberty (1953)](https://doi.org/10.1021/ja01104a043) | **Replicated target unresolved.** The fixed-strength pig-heart endpoint series lacks matching rate measurements. A second independent preparation measuring both quantities under matched conditions is still needed. |
 | <a id="pair-buffered-field-mixing-energy"></a>The ideal chemical free energy falls by the amount Cells books when two buffered parcels mix and equilibrate at fixed total ligand and binder. [Equilibrating buffered parcels dissipates free energy at conserved ligand and binder totals](claims/buffered-field-mixing-heat.md#biological-evidence) | The measurements resolve ionization enthalpies and equilibrium constants. They supply no paired before-and-after free-energy inventories for the buffered mixing event. | Separate research groups performed calorimetric and potentiometric experiments on different aqueous compounds. The NIST entries reproduce the first study’s measurements. [Fukada and Takahashi (1998)](https://pubmed.ncbi.nlm.nih.gov/9779785/) · [Shoghi et al. (2009)](https://doi.org/10.1016/j.jpba.2009.01.037) | **Replicated target unresolved.** A whole-event comparison needs volumes, starting and final compositions and chemical potentials on one concentration scale at the same temperature. |
 | <a id="pair-ndh2-turnover-without-gradient"></a>Type-II NADH oxidation alone has zero transmembrane proton cost per turnover. [Nonpumping NADH oxidation stalls on chemical balance at every voltage](claims/nonpumping-nadh-quinone.md#biological-evidence) | Substrate and respiratory controls separate turnover from a sustained gradient in both studies. Neither publishes an isolated proton-flux/turnover ratio with an uncertainty bound on zero. | Independent groups studied a bacterial membrane preparation and a yeast-enzyme bypass in a human cell line. The preparations and measurement scales differ. [Matsushita, Ohnishi and Kaback (1987)](https://doi.org/10.1021/bi00398a029) · [Martínez-Reyes et al. (2016)](https://doi.org/10.1016/j.molcel.2015.12.002) | **Replicated target unresolved.** The compiled population moves exactly zero charge while oxidizing NADH. The two assays do not resolve an experimental upper limit for that quantity. |
@@ -182,7 +184,7 @@ Claims with at least two datasets awaiting their first paired review (12). Sever
 
 ## Seeking a second dataset
 
-<details><summary>Claims with one recorded dataset (27)</summary>
+<details><summary>Claims with one recorded dataset (28)</summary>
 
 - [A fixed-gate current curve identifies the product of channel abundance and availability](claims/clamped-channel-current.md#biological-evidence)
 - [A held bath can return to its original composition after supplying solute and work to tissue](claims/scheduled-bath-exchange.md#biological-evidence)
@@ -193,6 +195,7 @@ Claims with at least two datasets awaiting their first paired review (12). Sever
 - [Each compartment belongs to one cell and its charge sets its lumen voltage](claims/owned-compartment-inventory.md#biological-evidence)
 - [Electroneutral symport reverses when endpoint concentration products are equal](claims/reversible-electroneutral-symport.md#biological-evidence)
 - [Eliminating a force-free body preserves positive shaft resistance and power](claims/force-free-shaft-resistance.md#biological-evidence)
+- [Energy of a discrete site transfer beside a continuous pool](claims/jump-site-energy.md#biological-evidence)
 - [Finite molecule counts set stochastic encounter rates and paired event heat](claims/assembly-stochastic-encounter.md#biological-evidence)
 - [Independent channel counts determine relative availability from fixed-gate currents](claims/channel-density-availability.md#biological-evidence)
 - [Label remaining in a closed cell and clearance since the pulse account for the original cohort](claims/regional-pulse-balance.md#biological-evidence)
