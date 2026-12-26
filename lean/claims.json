@@ -42,6 +42,177 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d567-switch-square": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9d6c5218c4832e9a337a624956c17bdf9bfe871a",
+      "record_revision": "6ed1c6299b0f90c2da7f7a771cfc96967e63c75b",
+      "sources": {
+        "Host table checks": "src/cells/execution/cuda_fused/hooks.py#L4758",
+        "Mixed cycle closure": "src/cells/execution/cuda_fused/hooks.py#L5055",
+        "Reversible marks": "src/cells/execution/cuda_fused/hooks.py#L6060",
+        "Imposed direction replay": "src/cells/execution/cuda_fused/hooks.py#L6143",
+        "Conditional redraw": "src/cells/execution/cuda_fused/hooks.py#L6391",
+        "State differences": "src/cells/execution/cuda_fused/hooks.py#L6591"
+      },
+      "record_inputs": {
+        "Four-state identities": "lean/CellsProofs/Transport/SwitchSquare.lean",
+        "Mark fixtures": "lean/checks/switch_ring.py"
+      },
+      "driver": "lean/checks/switch_square.py",
+      "record": "lean/PROGRESS.md#d567-switch"
+    },
+    "d567-switch-rates": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9d6c5218c4832e9a337a624956c17bdf9bfe871a",
+      "record_revision": "6ed1c6299b0f90c2da7f7a771cfc96967e63c75b",
+      "sources": {
+        "Protected log ratio": "src/cells/execution/cuda_fused/hooks.py#L2654",
+        "Parent rate ratio": "src/cells/execution/cuda_fused/hooks.py#L3222",
+        "Jump channel ratio": "src/cells/execution/cuda_fused/hooks.py#L3260",
+        "Switch mark ratio": "src/cells/execution/cuda_fused/hooks.py#L5086",
+        "Parent reaction": "src/cells/execution/cuda_fused/graph_ir.py#L838"
+      },
+      "record_inputs": {
+        "Four-state identities": "lean/CellsProofs/Transport/SwitchSquare.lean",
+        "Mark fixtures": "lean/checks/switch_ring.py",
+        "Log ratio identities": "lean/CellsProofs/Transport/SwitchRing.lean"
+      },
+      "driver": "lean/checks/switch_square.py",
+      "record": "lean/PROGRESS.md#d567-log-ratios"
+    },
+    "d567-switch-ring": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9d6c5218c4832e9a337a624956c17bdf9bfe871a",
+      "record_revision": "6ed1c6299b0f90c2da7f7a771cfc96967e63c75b",
+      "sources": {
+        "Switch verifier": "src/cells/execution/cuda_fused/hooks.py#L4758",
+        "Thinning proposals": "src/cells/execution/cuda_fused/hooks.py#L5987",
+        "Reversible marks": "src/cells/execution/cuda_fused/hooks.py#L6060",
+        "Imposed direction replay": "src/cells/execution/cuda_fused/hooks.py#L6143",
+        "Ring occupancy": "src/cells/execution/cuda_fused/hooks.py#L6243",
+        "Conditional and site updates": "src/cells/execution/cuda_fused/hooks.py#L6391"
+      },
+      "record_inputs": {
+        "Mark, redraw and site identities": "lean/CellsProofs/Transport/SwitchRing.lean"
+      },
+      "driver": "lean/checks/switch_ring.py",
+      "record": "lean/PROGRESS.md#d567-switch"
+    },
+    "d567-copy-audit": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9d6c5218c4832e9a337a624956c17bdf9bfe871a",
+      "record_revision": "6ed1c6299b0f90c2da7f7a771cfc96967e63c75b",
+      "sources": {
+        "Study audit": "src/cells/execution/cuda_fused/graph_ir.py#L4043",
+        "Integer copy check": "src/cells/execution/cuda_fused/graph_ir.py#L4358",
+        "Connected sites": "src/cells/execution/cuda_fused/hooks.py#L2829",
+        "Minimal swimmer": "src/cells/execution/cuda_fused/graph_ir.py#L5142",
+        "Discrete jump fixture": "tests/unit/test_cuda_fused_backend.py#L1591"
+      },
+      "record_inputs": {
+        "Site energy and inventory identities": "lean/CellsProofs/Chemistry/DiscreteJump.lean"
+      },
+      "driver": "lean/checks/discrete_jump.py",
+      "record": "lean/PROGRESS.md#d567-copies"
+    },
+    "d567-jump-energy": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9d6c5218c4832e9a337a624956c17bdf9bfe871a",
+      "record_revision": "6ed1c6299b0f90c2da7f7a771cfc96967e63c75b",
+      "sources": {
+        "Discrete site specification": "src/cells/execution/cuda_fused/hooks.py#L2663",
+        "Continuous remainder": "src/cells/execution/cuda_fused/hooks.py#L3449",
+        "Site free energy": "src/cells/execution/cuda_fused/hooks.py#L3486",
+        "CPU event heat": "src/cells/execution/cuda_fused/hooks.py#L4136",
+        "CPU step": "src/cells/execution/cuda_fused/hooks.py#L4257",
+        "Parent reaction": "src/cells/execution/cuda_fused/graph_ir.py#L838"
+      },
+      "record_inputs": {
+        "Site energy and inventory identities": "lean/CellsProofs/Chemistry/DiscreteJump.lean"
+      },
+      "driver": "lean/checks/discrete_jump.py",
+      "record": "lean/PROGRESS.md#d567-copies"
+    },
+    "d567-pivot": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9d6c5218c4832e9a337a624956c17bdf9bfe871a",
+      "record_revision": "6ed1c6299b0f90c2da7f7a771cfc96967e63c75b",
+      "sources": {
+        "Assembly and mask selection": "src/cells/execution/cuda_fused/hooks.py#L1626",
+        "Stokes pivot solve": "src/cells/execution/cuda_fused/hooks.py#L1760",
+        "Power check": "src/cells/execution/cuda_fused/hooks.py#L2149",
+        "Rotation coefficients": "src/cells/execution/cuda_fused/hooks.py#L2189",
+        "Frame and position update": "src/cells/execution/cuda_fused/hooks.py#L2257"
+      },
+      "record_inputs": {
+        "Pivot identities and rigid motion": "lean/CellsProofs/Transport/StokesPivot.lean"
+      },
+      "driver": "lean/checks/stokes_pivot.py",
+      "record": "lean/PROGRESS.md#d567-pivot"
+    },
+    "d567-periodic-response": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9d6c5218c4832e9a337a624956c17bdf9bfe871a",
+      "record_revision": "6ed1c6299b0f90c2da7f7a771cfc96967e63c75b",
+      "sources": {
+        "Mode tables": "src/cells/execution/cuda_fused/periodic_contact.py#L609",
+        "Short lag kernels": "src/cells/execution/cuda_fused/periodic_contact.py#L768",
+        "Moving offer": "src/cells/execution/cuda_fused/periodic_contact.py#L1050",
+        "Withdrawal": "src/cells/execution/cuda_fused/periodic_contact.py#L1092",
+        "Full restart": "src/cells/execution/cuda_fused/periodic_contact.py#L1274"
+      },
+      "record_inputs": {
+        "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+      },
+      "driver": "lean/checks/periodic_cube.py",
+      "record": "lean/PROGRESS.md#d567-periodic-response"
+    },
+    "d567-periodic-mass": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "9d6c5218c4832e9a337a624956c17bdf9bfe871a",
+      "record_revision": "6ed1c6299b0f90c2da7f7a771cfc96967e63c75b",
+      "sources": {
+        "Compensated addition": "src/cells/execution/cuda_fused/periodic_contact.py#L170",
+        "Withdrawal": "src/cells/execution/cuda_fused/periodic_contact.py#L1092",
+        "Spectrum export": "src/cells/execution/cuda_fused/periodic_contact.py#L1199",
+        "Initial spectrum": "src/cells/execution/cuda_fused/periodic_contact.py#L1226",
+        "Stored amount words": "src/cells/execution/cuda_fused/periodic_contact.py#L1254",
+        "Reported mean": "src/cells/execution/cuda_fused/periodic_contact.py#L1326",
+        "Conservation check": "src/cells/execution/cuda_fused/periodic_contact.py#L1356",
+        "Reference precision": "src/cells/execution/cuda_fused/periodic_contact.py#L1462",
+        "Initial inventory": "src/cells/execution/cuda_fused/periodic_contact.py#L1474",
+        "Meter rounding": "src/cells/execution/cuda_fused/periodic_contact.py#L1480"
+      },
+      "record_inputs": {
+        "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+      },
+      "driver": "lean/checks/periodic_cube.py",
+      "record": "lean/PROGRESS.md#d567-periodic-mass"
+    },
     "d566-sensor-trajectory": {
       "kind": "engine",
       "models": [
@@ -8027,9 +8198,11 @@
         }
       },
       "numerical": {
-        "status": "open",
-        "comparisons": [],
-        "result": "Replay checks/switch_square.py with the conformational switch interface. Check coupled choices, interior bound counts after a common shift and refusal of unequal odds for an uncoupled passive cycle. The D565 rate-verifier test is separate."
+        "status": "checked",
+        "comparisons": [
+          "d567-switch-square"
+        ],
+        "result": "On D567 all 112 CPU cycles closed with zero residual across 56 occupancy and bound-count rows. All 1,792 mark choices and 448 conditional redraws matched. Both inconsistent tables were rejected. The four common-offset and four coupling controls passed, including rejection of unequal odds with an uncoupled redraw."
       },
       "biology": {
         "status": "open",
@@ -8199,9 +8372,11 @@
         }
       },
       "numerical": {
-        "status": "open",
-        "comparisons": [],
-        "result": "Use checks/periodic_cube.py on the periodic contact interface. It compares moving offers with independent truncated-normal moments and a sum over grouped harmonics, including translations across the boundary."
+        "status": "checked",
+        "comparisons": [
+          "d567-periodic-response"
+        ],
+        "result": "On D567 the 40 moving offers in four CPU runs agreed with an independent short-lag integral and grouped harmonic sum within 1.85 × 10⁻¹³ µM. A common shift with periodic wraps changed no offer. Full-state restart reproduced the remaining offers and final spectrum bit for bit. This checks the retained expansion."
       },
       "biology": {
         "status": "open",
@@ -8214,7 +8389,7 @@
       "id": "periodic-cube-mass",
       "category": "tissue-and-conservation",
       "title": "Mean depletion in shared and focal periodic fields",
-      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. The peer correction replaces local uptake by the matched total. After a zero-withdrawal step it can be folded into the uniform mode in real arithmetic. Rounding the history before adding the initial inventory can erase a representable residual. Even with an exact inventory, a single binary64 word can miss a 10⁻¹⁴ µM target in either the decoded spectrum or the reported mean. If the internal mean is within e of the exact mean, reporting a nearest word adds at most 2e to the minimum achievable absolute error. A single reading can correspond to two inventories more than twice the tolerance apart. At sufficiently large scales even two unscaled binary64 words cannot always encode the inventory to that tolerance.",
+      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. The peer correction replaces local uptake by the matched total. After a zero-withdrawal step it can be folded into the uniform mode in real arithmetic. Rounding the history before adding the initial inventory can erase a representable residual. Even with an exact inventory, a single binary64 word can miss a 10⁻¹⁴ µM target in either the decoded spectrum or the reported mean. If the internal mean is within e of the exact mean, reporting a nearest word adds at most 2e to the minimum achievable absolute error. A single reading can correspond to two inventories more than twice the tolerance apart. At sufficiently large scales even two unscaled binary64 words cannot always encode the inventory to that tolerance. For the initial spectrum and a signed withdrawal history, an exact comparison of signed squares identifies which adjacent meter reading is closer.",
       "assumptions": [
         "The volume is positive, the uniform basis value is the reciprocal square root of volume, and its averaging and decay factors both equal one.",
         "Sum all bodies per interval in shared mode, or only the local body in focal mode. In matched mode the reference total and local withdrawal cover the same intervals.",
@@ -8223,7 +8398,9 @@
         "For the cancellation example, V = 1 µm³, initial deficit = 512 µM and withdrawals = [−512, x] zmol with 10⁻¹⁴ < x < 2⁻⁴⁵. The rounded subtotal is at least as close as −512 and lies on the 2⁻⁴⁴ lattice in [−512, −256).",
         "Compare the distance from the reported word to the internal estimate with the distance from the reference word to the same estimate. Either nearest choice is allowed at an exact tie. This gives a necessary bound on the readout and cannot certify the hidden accumulator.",
         "The unit cube starts with zero deficit. A nearest reading in [512, 1024) µM lies on the 2⁻⁴³ grid. The reconstruction has only that reading, without its history.",
-        "For the history 2⁶², 256, 2⁻⁴⁵ zmol, assume every stored word of magnitude at least 256 is a multiple of 2⁻⁴⁴ and every word at least 2⁶² is a multiple of 1024. The bound allows either sign and either order."
+        "For the history 2⁶², 256, 2⁻⁴⁵ zmol, assume every stored word of magnitude at least 256 is a multiple of 2⁻⁴⁴ and every word at least 2⁶² is a multiple of 1024. The bound allows either sign and either order.",
+        "A 70-significant-digit decimal grid near 512 µM has step 10⁻⁶⁷. The reference limit concerns nearest rounding of the exact total to that grid. The final binary64 tie uses the even neighbor.",
+        "V is positive, a is the initial uniform coefficient, q is the exact signed withdrawal sum and b is a comparison boundary. The signed-square test uses exact arithmetic and the positive square root of V. The driver checks that the two candidate words are adjacent and bracket the mean."
       ],
       "uses": [
         "periodic-cube-response"
@@ -8244,7 +8421,10 @@
           "CellsProofs.Tissue.PeriodicContact.meter_rounding_bound": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.meter_midpoint": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.meter_alias": "lean/CellsProofs/Tissue/PeriodicContact.lean",
-          "CellsProofs.Tissue.PeriodicContact.inventory_pair_floor": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+          "CellsProofs.Tissue.PeriodicContact.inventory_pair_floor": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.meter_decimal_limit": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.meter_cut": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.meter_neighbors": "lean/CellsProofs/Tissue/PeriodicContact.lean"
         },
         "sources": {
           "Imported Mathlib Real.exp_zero for the uniform mode": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L197",
@@ -8256,13 +8436,20 @@
           "Imported Mathlib dist_triangle for the two rounding comparisons": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/MetricSpace/Pseudo/Defs.lean#L188",
           "Local bound for the reported mean and exact midpoint examples": "https://github.com/Eidosoma/Cells/blob/2edab9fa8ed685e5c7881e0ee06945b0a707d820/lean/CellsProofs/Tissue/PeriodicContact.lean#L227",
           "Local proof of ambiguity from a single meter reading": "https://github.com/Eidosoma/Cells/blob/65a3f292ecd21f59afce9abdbda30dc524c364c2/lean/CellsProofs/Tissue/PeriodicContact.lean#L258",
-          "Local lower bound for an inventory stored in two words": "https://github.com/Eidosoma/Cells/blob/65a3f292ecd21f59afce9abdbda30dc524c364c2/lean/CellsProofs/Tissue/PeriodicContact.lean#L290"
+          "Local lower bound for an inventory stored in two words": "https://github.com/Eidosoma/Cells/blob/65a3f292ecd21f59afce9abdbda30dc524c364c2/lean/CellsProofs/Tissue/PeriodicContact.lean#L290",
+          "Imported Mathlib StrictMono.le_iff_le for signed-square order": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Order/Monotone/Basic.lean#L384",
+          "Imported Mathlib sq_le_sq for the nearer of two readings": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Abs.lean#L104",
+          "Local proof of the decimal reference limit": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L320",
+          "Local comparison of the mean with a rational boundary": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L345",
+          "Local equivalence between the boundary test and nearest reading": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L372"
         }
       },
       "numerical": {
-        "status": "open",
-        "comparisons": [],
-        "result": "Awaiting a published periodic contact implementation. Run checks/periodic_cube.py with --mass, --restart, --export, --meter, --midpoint and --initial separately. Compare signed histories, restart behavior, rounding and planted errors. Use --inventory to check both saved uptake words and --meter-reference to test the audit against exact sums on either side of its precision limit."
+        "status": "failed",
+        "comparisons": [
+          "d567-periodic-mass"
+        ],
+        "result": "On D567 all 40 ordinary cases passed, including 36 inventory, output and restart checks. Near a midpoint the meter and audit agreed with exact rounding in 30 of 42 cases. All 42 decoded inventories met the absolute tolerance. When supplied both neighboring readings separately, the audit selected the nearest one in 24 of 42 zero-initial tests and 42 of 54 signed initial-coefficient tests. Separately, 18 of 30 stored pairs met 10⁻¹⁴ µM in the extreme storage test. The engine checks reported words and accepted all 30. These CPU resolution tests leave the exact mass identity intact."
       },
       "biology": {
         "status": "open",
@@ -8298,6 +8485,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d567-switch-ring",
           "d564-switch"
         ],
         "result": "All 96 CPU mark and tape cases passed. Across 48 midpoint proposals, rates (1,4), (2,2) and (4,1) per second gave biases 0.2, 0.5 and 0.8. Three fixed-input round trips cancelled. Entering at (1,4) and exiting at (4,1) gave −ln(16) kBT."
@@ -8378,6 +8566,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d567-switch-ring",
           "d564-switch"
         ],
         "result": "All 18 survival sums using CPU acceptance counts matched exp(−rt) within 10⁻⁶⁰ at 0.1, 0.5 and 1 s. The reference used 70 digits and proposal counts through 127. It checks thinning under a specified Poisson law without testing the random stream."
@@ -8456,6 +8645,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d567-switch-ring",
           "d564-switch"
         ],
         "result": "112 CPU redraws passed on both sides of the probability threshold at seven bound counts, both direction bits and initial states, with and without coupling. The draws differed from the reference threshold by 10⁻¹²."
@@ -8492,6 +8682,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d567-switch-ring",
           "d564-switch"
         ],
         "result": "At 34 sites and 0.125 µM per copy, the CPU reference preserved the count and complement in 2,182 transfers. All 134 floor refusals left the inputs unchanged. Maximum heat error against direct endpoint energies was 1.65 × 10⁻¹⁹ pJ."
@@ -8525,12 +8716,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d567-switch-rates",
           "d565-switch-limits",
           "d564-logs"
         ],
-        "result": "On D565 the expanded host check gave 31 expected decisions in 56 cases. There were 12 false refusals and 12 math domain exceptions. One incorrect discrete jump potential was accepted after a subnormal quotient shifted the log ratio by ln(3/2). The D564 subset gave 14 expected outcomes in 24 cases."
+        "result": "On D567 the mark and jump verifiers returned all 56 expected decisions, including the 24 original controls. The inconsistent shift of ln(3/2) was rejected. The earlier D565 result was 31 of 56, with 12 false refusals, 12 domain errors and one wrong acceptance. D564 gave 14 of 24 on the smaller set."
       },
       "biology": {
         "status": "open",
@@ -8572,6 +8764,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d567-pivot",
           "d564-pivot"
         ],
         "result": "All 256 CPU solves passed for five shafts, 32 masks, two drives and both coupling modes with rigid or compliant hinges. Full-matrix body residuals stayed below 5.56 × 10⁻¹⁶ in scaled units. The flux, power and step residuals stayed below 1.43 × 10⁻¹⁴ s⁻¹, 2.55 × 10⁻²¹ pJ/s and 5.17 × 10⁻²⁶ pJ."
@@ -8655,6 +8848,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d567-pivot",
           "d564-pivot"
         ],
         "result": "80 CPU poses matched matrix exponential references for the two travel rules. Maximum component errors were 1.04 × 10⁻¹⁴ in the frame and 4.14 × 10⁻¹³ µm in position. Four additional small turns passed the 10⁻¹⁰ µm bound. At 10⁻⁶ rad the transverse relative error reached 8.89 × 10⁻⁵ on a 1 µm path."
@@ -8847,6 +9041,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d567-jump-energy",
           "d564-jump-energy"
         ],
         "result": "The CPU reference passed all 128 two-site cases with midpoint or RK3/Simpson integration. Against 70-digit decimal endpoint calculations the maximum absolute closure residual was 5.75 × 10⁻¹⁹ pJ or less. The discrete heat alone differed by at most 8.39 × 10⁻²⁰ pJ. CUDA kernels were inspected only."
@@ -8899,12 +9094,14 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d567-copy-audit",
+          "d567-jump-energy",
           "d564-copy-audit",
           "d564-jump-energy"
         ],
-        "result": "The D564 study audit passed four of six controls. It accepted a swap between disconnected groups and a single lost copy, each with residual 5.42 × 10⁻²⁰ pJ. These are planted endpoint faults. Actual CPU transfers conserved the counts across 128 paths."
+        "result": "D567 checked integer totals in each connected group and returned all six expected decisions. It rejected the disconnected swap and single lost copy that D564 accepted at an energy residual of 5.42 × 10⁻²⁰ pJ each. All 128 unaltered CPU paths conserved the counts."
       },
       "biology": {
         "status": "open",

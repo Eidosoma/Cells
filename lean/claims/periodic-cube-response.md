@@ -27,7 +27,13 @@ Proof sources [Imported Mathlib Real.cos_sub to contract each sine and cosine pa
 
 ## Numerical comparison
 
-**Open.** Use checks/periodic_cube.py on the periodic contact interface. It compares moving offers with independent truncated-normal moments and a sum over grouped harmonics, including translations across the boundary.
+**Checked.** On D567 the 40 moving offers in four CPU runs agreed with an independent short-lag integral and grouped harmonic sum within 1.85 × 10⁻¹³ µM. A common shift with periodic wraps changed no offer. Full-state restart reproduced the remaining offers and final spectrum bit for bit. This checks the retained expansion.
+
+**Engine**
+
+[Mode tables](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L609) · [Short lag kernels](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L768) · [Moving offer](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L1050) · [Withdrawal](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L1092) · [Full restart](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L1274) · [Retained modes and inventory identities](https://github.com/Eidosoma/Cells/blob/6ed1c6299b0f90c2da7f7a771cfc96967e63c75b/lean/CellsProofs/Tissue/PeriodicContact.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/6ed1c6299b0f90c2da7f7a771cfc96967e63c75b/lean/checks/periodic_cube.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/6ed1c6299b0f90c2da7f7a771cfc96967e63c75b/lean/PROGRESS.md#d567-periodic-response)
+
+[Tested engine 9d6c5218c483](https://github.com/Eidosoma/Cells/commit/9d6c5218c4832e9a337a624956c17bdf9bfe871a) · [Evidence checkpoint 6ed1c6299b0f](https://github.com/Eidosoma/Cells/commit/6ed1c6299b0f90c2da7f7a771cfc96967e63c75b)
 
 ## Biological evidence
 
