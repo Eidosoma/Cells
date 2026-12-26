@@ -220,5 +220,37 @@ theorem meter_spacing {m : ℝ}
   norm_num at lo hi
   omega
 
+/-- The internal mean z is within e of the exact mean x. A reported
+word m at least as close to z as the reference word r can miss x by
+at most the reference error plus 2e. This implication also covers ties.
+It gives a necessary check, not an upper bound on the hidden error. -/
+theorem meter_rounding_bound {x z m r e : ℝ}
+    (acc : |x - z| ≤ e) (nearest : |z - m| ≤ |z - r|) :
+    |x - m| - |x - r| ≤ 2 * e := by
+  have hm := dist_triangle x z m
+  have hr := dist_triangle z x r
+  rw [dist_comm z x] at hr
+  simp only [Real.dist_eq] at hm hr
+  linarith
+
+/-- For withdrawals 544 and 32 + 9·2⁻⁴⁷ in a box of volume 9/8 the
+mean is exactly halfway between two meter words. With unit volume,
+withdrawals 512, 2⁻⁴⁴ and t shift the mean t above that midpoint.
+Reporting the lower word costs exactly 2t in excess absolute error,
+although the distance between the words exceeds the audit tolerance.
+The bound above is tight if the accumulator loses t and rounds down. -/
+theorem meter_midpoint {t : ℝ} (ht : 0 ≤ t) (hs : t ≤ 1 / 2^44) :
+    let mid : ℝ := 512 + 1 / 2^44
+    let upper : ℝ := 512 + 1 / 2^43
+    (544 + (32 + 9 / 2^47)) / (9/8) = mid ∧
+    |mid - 512| = |mid - upper| ∧
+    |(mid + t) - 512| - |(mid + t) - upper| = 2 * t ∧
+    1 / 10^14 < upper - 512 := by
+  dsimp only
+  refine ⟨by norm_num, by norm_num, ?_, by norm_num⟩
+  rw [abs_of_nonneg (by linarith : 0 ≤ 512 + (1:ℝ) / 2^44 + t - 512),
+      abs_of_nonpos (by linarith : 512 + (1:ℝ) / 2^44 + t - (512 + 1 / 2^43) ≤ 0)]
+  ring
+
 end
 end CellsProofs.Tissue.PeriodicContact

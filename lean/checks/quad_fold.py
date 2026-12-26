@@ -15,7 +15,7 @@ from saturable_reaction import bind, fx, route
 from cells.operators import species_reactions as sr
 
 
-def bind_team(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, first=1.0):
+def bind_team(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, first=1.0, site=1.0):
     sensors = [f"S{i:02}" for i in range(len(terms))]
     names = ["A", "B", *sensors]
     raw = fx.species_world(names, faces=False, dt=0.01, end=0.02)
@@ -31,7 +31,7 @@ def bind_team(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, first=1.0):
         id="t",
         abundance=1.0,
         rest_logit=rest,
-        site_logit=1.0,
+        site_logit=site,
         setpoint=setpoint,
         total_scale_mM=scale,
         species_weights=dict(zip(sensors, terms, strict=True)),
@@ -208,6 +208,32 @@ def products():
         ("tiny_product", (t, 0.0), 0.5, t, False),
         ("tiny_weight", (t / 2, 0.0), 1.0, t, False),
     ]
+    return reaction_rows((*case, 1.0, 1.0) for case in cases)
+
+
+def coefficients():
+    # Weight, concentration, total scale, acceptance required, gain, site logit.
+    # A subnormal multiplier can still make a unit contribution. Keep the
+    # zero controls and the smallest normal multipliers as required successes.
+    t, big = 2.0**-1022, 2.0**1023
+    cases = [
+        ("unit", 1.0, 1.0, 1.0, True, 1.0, 1.0),
+        ("normal_gain", big / 2, 1.0, 1.0, True, t, 1.0),
+        ("normal_site", big / 2, 1.0, 1.0, True, 1.0, t),
+        ("zero_gain", big, 1.0, 1.0, True, 0.0, 1.0),
+        ("zero_site", big, 1.0, 1.0, True, 1.0, 0.0),
+        ("small_gain", big, 1.0, 1.0, False, t / 2, 1.0),
+        ("small_site", big, 1.0, 1.0, False, 1.0, t / 2),
+        ("rescaled_gain", 2.0**50, 1.0, 2.0**-973, False, t / 2, 1.0),
+        ("small_sensor", big, t / 2, 1.0, False, 1.0, 1.0),
+        ("rescaled_sensor", 1.0, t / 2, t, False, 1.0, 1.0),
+        ("small_scale", t, 1.0, t / 2, False, 1.0, 1.0),
+        ("small_weight_and_scale", t / 2, 1.0, t / 2, False, 1.0, 1.0),
+    ]
+    return reaction_rows((name, (w, 0.0), *row) for name, w, *row in cases)
+
+
+def reaction_rows(cases):
     h = 0.005
 
     def run(state, p, xp):
@@ -220,15 +246,15 @@ def products():
     _, _, op, _, _ = bind_team((1.0, 0.0))
     compiled = jax.jit(lambda state, p: run(state, p, jnp))
     rows = []
-    for name, weights, c, scale, required in cases:
-        spec, _, operator, state, p = bind_team(weights, scale=scale, first=c)
+    for name, weights, c, scale, required, gain, site in cases:
+        spec, _, operator, state, p = bind_team(weights, gain=gain, scale=scale, first=c, site=site)
         assert type(operator) is type(op)
         ids = list(spec.model.species_ids)
         i, j = ids.index("A"), ids.index("B")
         assert list(p.reaction_mod_team_weight_val[0, :2]) == list(weights)
-        assert list(p.reaction_mod_team_params[0, :5]) == [0.0, 1.0, 0.0, scale, 1.0]
+        assert list(p.reaction_mod_team_params[0, :5]) == [0.0, site, 0.0, scale, gain]
         assert list(sr.node_amounts(state, p, xp=np)[:, 0]) == [1.0, 0.5, c, 1.0]
-        truth = (F(weights[0]) * F(c) + F(weights[1])) / F(scale)
+        truth = F(gain) * F(site) * (F(weights[0]) * F(c) + F(weights[1])) / F(scale)
         # A+B = 1.5 in a 1 pL cell, so both coefficients equal sigmoid(z)/2.5.
         # Apply ReactionSpectralBound.linear_pair_extent to the initial
         # difference 1/2, without the engine's stage calls.
@@ -289,6 +315,11 @@ if __name__ == "__main__":
         help="Check sensor products and accepted half-step amounts on either reducer",
     )
     mode.add_argument(
+        "--coefficients",
+        action="store_true",
+        help="Check subnormal coefficients and sensors against true zeros and normal controls",
+    )
+    mode.add_argument(
         "--budget",
         action="store_true",
         help="Check scaled loss against the exact binary64 cutoff and adjacent controls",
@@ -299,10 +330,12 @@ if __name__ == "__main__":
         help="Check the final logit after applying setpoint and rest",
     )
     args = parser.parse_args()
-    if not args.products and not hasattr(sr, "_compensated_fold_quad"):
+    if not (args.products or args.coefficients) and not hasattr(sr, "_compensated_fold_quad"):
         parser.error("The four-word FR-89 reducer is required")
     if args.products:
         report = products()
+    elif args.coefficients:
+        report = coefficients()
     elif args.budget:
         report = budget()
     elif args.offsets:

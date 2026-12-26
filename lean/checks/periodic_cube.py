@@ -349,6 +349,64 @@ def meter_spacing():
     return rows
 
 
+def meter_midpoint():
+    # Compare against the exact rational result rounded once, ties to even.
+    # Keep the excess over the nearest error separate from the word mismatch.
+    b = 32.0 + 9 * 2.0**-47
+    half = 2.0**-44
+    histories = (
+        ("exact", 1.0, [256.0, 256.0]),
+        ("unit_tie", 1.0, [512.0, half]),
+        ("unit_above", 1.0, [512.0, half, 2.0**-97]),
+        ("unit_resolved", 1.0, [512.0, half, 2.0**-96]),
+        ("box_below", 1.125, [544.0, math.nextafter(b, 0.0)]),
+        ("box_tie", 1.125, [544.0, b]),
+        ("box_above", 1.125, [544.0, math.nextafter(b, math.inf)]),
+    )
+    mid = Fraction(512) + Fraction(half)
+    lower, upper = 512.0, math.nextafter(512.0, math.inf)
+    assert Fraction(lower) + Fraction(upper) == 2 * mid
+    rows = []
+    for mode, (name, vol, values) in product(MODES, histories):
+        s = spec(mode, 6000.0, lengths=(1.0, 1.0, vol))
+        exact = sum(map(Fraction, values)) / Fraction(vol)
+        assert lower <= exact <= upper
+        nearest = lower if exact <= mid else upper
+        assert float(exact) == nearest
+        for order, history in (("forward", values), ("reverse", values[::-1])):
+            z = pc.PeriodicCubeContactCpu(s)
+            offers = [z.step(np.zeros((1, 3)), [q]) for q in history]
+            f = z.export_spectrum()
+            meter = z.mean_deficit_uM()
+            mode0 = f[..., 0, 0, 0].item()
+            kwargs = dict(withdrawals_history=np.array(history)[:, None], offered_history=offers)
+            actual = audit_zero(s, f, meter, kwargs, mode0, meter.item())
+            control = audit_zero(s, f, meter, kwargs, mode0, nearest)
+            # At an exactly representable mean, even one extra ULP is detectable.
+            bad = upper if exact == lower else nearest + 1e-6
+            planted = audit_zero(s, f, meter, kwargs, mode0, bad)
+            excess = abs(exact - Fraction(meter.item())) - abs(exact - Fraction(nearest))
+            rows.append(
+                dict(
+                    mode=mode,
+                    case=name,
+                    order=order,
+                    volume_um3=vol,
+                    withdrawals_zmol=history,
+                    exact_uM=str(exact),
+                    from_midpoint_uM=str(exact - mid),
+                    nearest_even_uM=nearest,
+                    meter_uM=meter.item(),
+                    excess_error_uM=str(excess),
+                    audit_ok=actual.ok,
+                    reference_ok=control.ok,
+                    planted_meter_rejected=not planted.ok,
+                    passed=meter.item() == nearest and actual.ok and control.ok and not planted.ok,
+                )
+            )
+    return rows
+
+
 def restart():
     rows = []
     for mode in MODES:
@@ -400,6 +458,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Check the nearest meter reading against an exact inventory",
     )
+    group.add_argument(
+        "--midpoint",
+        action="store_true",
+        help="Check rounding to nearest even at a meter midpoint and on either side",
+    )
     args = parser.parse_args()
     if args.mass:
         rows = mass()
@@ -411,6 +474,8 @@ if __name__ == "__main__":
         rows = initial_balance()
     elif args.meter:
         rows = meter_spacing()
+    elif args.midpoint:
+        rows = meter_midpoint()
     else:
         rows = ordinary()
     passed = all(row["passed"] for row in rows)
