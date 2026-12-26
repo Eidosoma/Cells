@@ -129,15 +129,24 @@ own total uptake) or may be supplied explicitly via `matched_totals`.
 ### Conservation & Fail-Closed Guards
 
 - **Zero-frequency mass balance:** Because $\psi_{\mathbf{0}} = V^{-1/2}$ and
-  $\text{decay}_{\mathbf{0}} = \text{carry}_{\mathbf{0}} = 1$, the exported
-  spectrum's zero mode satisfies $u_{\mathbf{0}} / \sqrt{V} = \bar{u}_{\text{cum}}$
-  to $< 10^{-14}\,\mu\text{M}$ across all modes, volumes, and horizons.
-  The $k = 0$ spectral mode (`delayed`, `recent`), cumulative uptake meter, and
+  $\text{decay}_{\mathbf{0}} = \text{carry}_{\mathbf{0}} = 1$, the $k = 0$
+  spectral mode (`delayed`, `recent`), cumulative uptake meter, and
   `FOCAL_MATCHED` peer accumulators all use FMA-immune 106-bit double-double
   (`two_sum` / `two_prod`) arithmetic (`__dadd_rn`, `__dsub_rn`, `__dmul_rn`,
   `__fma_rn` on device), preserving exact precision across long horizons and
   severe signed cancellation. `audit_periodic_contact_conservation` computes
-  independent reference history totals via `math.fsum`.
+  independent reference totals and decoded zero-mode concentrations in 70-digit
+  exact decimal arithmetic (`decimal.Decimal(float)`), including any
+  `initial_spectrum` inventory in the same high-precision sum before rounding,
+  and separates two checks:
+  - **Internal mass meter:** $|\bar{u}_{\text{cum}} - \bar{u}_{\text{ref}}| \le \text{mass\_tol\_uM}$
+    (default $10^{-14}\,\mu\text{M}$, strict absolute tolerance with no export
+    rounding relaxation).
+  - **Exported single-binary64 zero mode:**
+    $|u_{\mathbf{0}} / \sqrt{V} - \bar{u}_{\text{ref}}| \le \text{mass\_tol\_uM} + \text{export\_rel\_tol} \cdot \max(|\bar{u}_{\text{ref}}|, |u_{\mathbf{0}} / \sqrt{V}|)$
+    with default $\text{export\_rel\_tol} = 2\varepsilon_{\text{FP64}} \approx 4.44 \times 10^{-16}$,
+    budgeting single-binary64 coefficient spacing and $\sqrt{V}$ decoding
+    separately from the internal mass check.
 - **Positivity & finiteness:** `k_eval_offer` validates every offered
   concentration on device and fails closed (`PCC_ERR_NONPOSITIVE_OFFER = -20`)
   if any value is non-finite or $\le 0$.
@@ -165,8 +174,8 @@ with zero non-deterministic atomics in the numeric path:
 | `k_short_lag_shared` | 1 warp (`32` threads) per `(m, i)` | Deterministic warp-reduced pairwise lag 0+1 integral |
 | `k_short_lag_focal` | `128` threads/block over `M * N` | Diagonal self lag 0+1 integral |
 | `k_eval_offer` | `128` threads (4 warps) per `(m, i)` | Spectral contraction + short-lag + positivity guard |
-| `k_update_matched_port` | 1 warp (`32` threads) per chamber `m` | Deterministic chamber sum + Kahan matched shift |
-| `k_take_shared` / `k_take_focal` | `256` threads/block over `n_spectra * n_modes` | Spectral damping/projection + Kahan mass accounting |
+| `k_update_matched_port` | 1 warp (`32` threads) per chamber `m` | Deterministic double-double chamber sum + matched shift |
+| `k_take_shared` / `k_take_focal` | `256` threads/block over `n_spectra * n_modes` | Spectral damping/projection + 106-bit double-double mass accounting |
 | `k_assemble_spectrum` / `k_init_cum_from_spectrum` | `256` / `128` threads/block | Spectrum export assembly & import initialization |
 
 ### C ABI & Device-Pointer Coupling

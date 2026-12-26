@@ -32,6 +32,7 @@ Units:
 from __future__ import annotations
 
 import ctypes as ct
+import decimal
 import hashlib
 import json
 import math
@@ -39,6 +40,7 @@ import os
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 from enum import IntEnum
 from pathlib import Path
 from typing import Any
@@ -1334,6 +1336,9 @@ class PeriodicCubeContactCpu:
         return np.asarray(def_hi, dtype=np.float64).copy()
 
 
+_DEFAULT_EXPORT_REL_TOL = 2.0 * float(np.finfo(np.float64).eps)
+
+
 @dataclass(frozen=True)
 class PeriodicContactConservationReport:
     """Independent mass conservation, positivity, and kernel-symmetry audit report."""
@@ -1344,6 +1349,8 @@ class PeriodicContactConservationReport:
     min_offered_conc_uM: float
     max_kernel_asymmetry: float
     errors: tuple[str, ...]
+    max_zero_mode_residual_uM: float = 0.0
+    max_meter_residual_uM: float = 0.0
 
 
 def audit_periodic_contact_conservation(
@@ -1357,13 +1364,18 @@ def audit_periodic_contact_conservation(
     initial_spectrum: np.ndarray | None = None,
     sample_positions_um: np.ndarray | None = None,
     mass_tol_uM: float = 1e-14,
+    export_rel_tol: float = _DEFAULT_EXPORT_REL_TOL,
     symmetry_tol: float = 1e-15,
 ) -> PeriodicContactConservationReport:
     """Independently audit total dissolved mass conservation, positivity, and kernel symmetry.
 
     Checks:
-      1. ``|k=0 mode / sqrt(V) - expected_cumulative_uptake / V| <= mass_tol_uM``,
-      2. ``|mean_deficit_uM - expected_cumulative_uptake / V| <= mass_tol_uM``,
+      1. Internal mass meter: ``|mean_deficit_uM - expected_mean| <= mass_tol_uM``
+         (strict absolute tolerance with zero export-rounding relaxation),
+      2. Exported single-binary64 spectral zero mode:
+         ``|k=0 mode / sqrt(V) - expected_mean| <= mass_tol_uM + export_rel_tol * scale``
+         where ``scale = max(|expected_mean|, |k=0 mode / sqrt(V)|)`` budgets single-binary64
+         coefficient rounding and ``sqrt(V)`` decoding separately from the internal meter,
       3. Strict positivity and finiteness of all recorded offered concentrations
          and finiteness of the exported spectrum,
       4. Green's kernel symmetry ``G(x_i, x_j) == G(x_j, x_i)`` on sampled body
@@ -1372,6 +1384,8 @@ def audit_periodic_contact_conservation(
     spec.validate()
     if not (_is_real_finite(mass_tol_uM) and float(mass_tol_uM) >= 0.0):
         raise ValueError(f"mass_tol_uM must be finite and >= 0, got {mass_tol_uM!r}")
+    if not (_is_real_finite(export_rel_tol) and float(export_rel_tol) >= 0.0):
+        raise ValueError(f"export_rel_tol must be finite and >= 0, got {export_rel_tol!r}")
     if not (_is_real_finite(symmetry_tol) and float(symmetry_tol) >= 0.0):
         raise ValueError(f"symmetry_tol must be finite and >= 0, got {symmetry_tol!r}")
     if (
@@ -1383,6 +1397,7 @@ def audit_periodic_contact_conservation(
             f"got mode={spec.mode!r}"
         )
     mass_tol = float(mass_tol_uM)
+    exp_rel_tol = float(export_rel_tol)
     sym_tol = float(symmetry_tol)
     errors: list[str] = []
 
@@ -1409,87 +1424,110 @@ def audit_periodic_contact_conservation(
     elif not np.all(np.isfinite(q_hist)):
         errors.append("withdrawals_history contains non-finite values")
 
-    vol = spec.box_volume_um3
-    sqrt_vol = math.sqrt(vol)
     max_mass_res = math.inf
+    max_zero_res = math.inf
     max_def_res = math.inf
 
     if not errors:
-        init_mean = np.zeros(spec.deficit_shape, dtype=np.float64)
+        init_m0_arr = np.zeros(spec.deficit_shape, dtype=np.float64)
         if initial_spectrum is not None:
             init_arr = np.asarray(initial_spectrum, dtype=np.float64)
             if init_arr.shape != spec.spectrum_shape or not np.all(np.isfinite(init_arr)):
                 errors.append("initial_spectrum has invalid shape or non-finite values")
             else:
-                init_mean = init_arr[..., 0, 0, 0] / sqrt_vol
+                init_m0_arr = np.asarray(init_arr[..., 0, 0, 0], dtype=np.float64)
+
+        hist_per_ch: list[list[float]] | None = None
+        if not errors and spec.mode_enum == PeriodicCubeContactMode.FOCAL_MATCHED:
+            if matched_totals_history is None:
+                hist_per_ch = [q_hist[:, ch, :].ravel().tolist() for ch in range(m)]
+            else:
+                mt_arr = np.asarray(matched_totals_history, dtype=np.float64)
+                if mt_arr.ndim == 1 and m == 1:
+                    mt_arr = mt_arr[:, None]
+                if mt_arr.shape != (q_hist.shape[0], m) or not np.all(np.isfinite(mt_arr)):
+                    errors.append("matched_totals_history has invalid shape or NaNs")
+                else:
+                    hist_per_ch = [mt_arr[:, ch].tolist() for ch in range(m)]
 
         if not errors:
-            if spec.mode_enum == PeriodicCubeContactMode.SHARED:
-                cum_q = np.array(
-                    [math.fsum(q_hist[:, ch, :].ravel().tolist()) for ch in range(m)],
-                    dtype=np.float64,
-                )
-                expected_mean = np.array(
-                    [
-                        math.fsum([float(init_mean[ch]), float(cum_q[ch]) / vol])
-                        for ch in range(m)
-                    ],
-                    dtype=np.float64,
-                )
-            elif spec.mode_enum == PeriodicCubeContactMode.FOCAL_SELF:
-                cum_q = np.array(
-                    [
-                        [math.fsum(q_hist[:, ch, i].tolist()) for i in range(n)]
-                        for ch in range(m)
-                    ],
-                    dtype=np.float64,
-                )
-                expected_mean = np.array(
-                    [
-                        [
-                            math.fsum([float(init_mean[ch, i]), float(cum_q[ch, i]) / vol])
-                            for i in range(n)
-                        ]
-                        for ch in range(m)
-                    ],
-                    dtype=np.float64,
-                )
-            else:
-                if matched_totals_history is None:
-                    cum_tot = np.array(
-                        [math.fsum(q_hist[:, ch, :].ravel().tolist()) for ch in range(m)],
-                        dtype=np.float64,
-                    )
-                else:
-                    mt_arr = np.asarray(matched_totals_history, dtype=np.float64)
-                    if mt_arr.ndim == 1 and m == 1:
-                        mt_arr = mt_arr[:, None]
-                    if mt_arr.shape != (q_hist.shape[0], m) or not np.all(np.isfinite(mt_arr)):
-                        errors.append("matched_totals_history has invalid shape or NaNs")
-                        cum_tot = np.zeros(m, dtype=np.float64)
-                    else:
-                        cum_tot = np.array(
-                            [math.fsum(mt_arr[:, ch].tolist()) for ch in range(m)],
-                            dtype=np.float64,
-                        )
-                expected_mean = np.array(
-                    [
-                        [
-                            math.fsum([float(init_mean[ch, i]), float(cum_tot[ch]) / vol])
-                            for i in range(n)
-                        ]
-                        for ch in range(m)
-                    ],
-                    dtype=np.float64,
-                )
+            k0_arr = np.asarray(spec_arr[..., 0, 0, 0], dtype=np.float64)
+            z_diffs = np.empty(spec.deficit_shape, dtype=np.float64)
+            m_diffs = np.empty(spec.deficit_shape, dtype=np.float64)
+            z_scales = np.empty(spec.deficit_shape, dtype=np.float64)
 
-            k0_mean = spec_arr[..., 0, 0, 0] / sqrt_vol
-            max_mass_res = float(np.max(np.abs(k0_mean - expected_mean)))
-            max_def_res = float(np.max(np.abs(def_arr - expected_mean)))
-            if max_mass_res > mass_tol:
+            with decimal.localcontext() as ctx:
+                ctx.prec = 70
+                lx_d, ly_d, lz_d = (Decimal(float(v)) for v in spec.box_lengths_um)
+                vol_d = lx_d * ly_d * lz_d
+                sqrt_v_d = vol_d.sqrt()
+                zero_d = Decimal(0)
+
+                def _audit_entry(
+                    init_a0: float,
+                    hist_vals: list[float],
+                    exported_a0: float,
+                    meter_uM: float,
+                ) -> tuple[float, float, float]:
+                    total_zmol = Decimal(init_a0) * sqrt_v_d if init_a0 != 0.0 else zero_d
+                    for w in hist_vals:
+                        total_zmol += Decimal(w)
+                    expected_uM = total_zmol / vol_d
+                    decoded_uM = Decimal(exported_a0) / sqrt_v_d
+                    z_res = float(abs(decoded_uM - expected_uM))
+                    m_res = float(abs(Decimal(meter_uM) - expected_uM))
+                    scale = float(max(abs(expected_uM), abs(decoded_uM)))
+                    return z_res, m_res, scale
+
+                if spec.mode_enum == PeriodicCubeContactMode.SHARED:
+                    for ch in range(m):
+                        zr, mr, sc = _audit_entry(
+                            float(init_m0_arr[ch]),
+                            q_hist[:, ch, :].ravel().tolist(),
+                            float(k0_arr[ch]),
+                            float(def_arr[ch]),
+                        )
+                        z_diffs[ch] = zr
+                        m_diffs[ch] = mr
+                        z_scales[ch] = sc
+                elif spec.mode_enum == PeriodicCubeContactMode.FOCAL_SELF:
+                    for ch in range(m):
+                        for i in range(n):
+                            zr, mr, sc = _audit_entry(
+                                float(init_m0_arr[ch, i]),
+                                q_hist[:, ch, i].tolist(),
+                                float(k0_arr[ch, i]),
+                                float(def_arr[ch, i]),
+                            )
+                            z_diffs[ch, i] = zr
+                            m_diffs[ch, i] = mr
+                            z_scales[ch, i] = sc
+                else:
+                    assert hist_per_ch is not None
+                    for ch in range(m):
+                        ch_hist = hist_per_ch[ch]
+                        for i in range(n):
+                            zr, mr, sc = _audit_entry(
+                                float(init_m0_arr[ch, i]),
+                                ch_hist,
+                                float(k0_arr[ch, i]),
+                                float(def_arr[ch, i]),
+                            )
+                            z_diffs[ch, i] = zr
+                            m_diffs[ch, i] = mr
+                            z_scales[ch, i] = sc
+
+            k0_tol = mass_tol + exp_rel_tol * z_scales
+            max_zero_res = float(np.max(z_diffs))
+            max_def_res = float(np.max(m_diffs))
+            max_mass_res = max(max_zero_res, max_def_res)
+            if bool(np.any(z_diffs > k0_tol)):
+                worst_idx = int(np.argmax(z_diffs - k0_tol))
+                worst_res = float(z_diffs.ravel()[worst_idx])
+                worst_tol = float(k0_tol.ravel()[worst_idx])
                 errors.append(
-                    f"Spectral k=0 mass conservation residual {max_mass_res:.3e} uM > "
-                    f"tol {mass_tol:.3e} uM"
+                    f"Spectral k=0 mass conservation residual {worst_res:.3e} uM > "
+                    f"tol {worst_tol:.3e} uM"
                 )
             if max_def_res > mass_tol:
                 errors.append(
@@ -1552,6 +1590,8 @@ def audit_periodic_contact_conservation(
         min_offered_conc_uM=min_offer,
         max_kernel_asymmetry=max_asym,
         errors=tuple(errors),
+        max_zero_mode_residual_uM=max_zero_res,
+        max_meter_residual_uM=max_def_res,
     )
 
 

@@ -493,7 +493,7 @@ class TestPeriodicCubeContactCpu:
             ("small_tail", 6000.0, [128.0, 2.0**-46, 2.0**-46], 128.0),
         )
         pos = np.zeros((1, 3), dtype=np.float64)
-        for _name, c_bg, hist, wrong_val in cases:
+        for name, c_bg, hist, wrong_val in cases:
             spec = _base_spec(
                 box_lengths_um=(1.0, 1.0, 1.0),
                 cube_side_um=0.5,
@@ -522,7 +522,9 @@ class TestPeriodicCubeContactCpu:
                 withdrawals_history=q_arr,
                 offered_history=offers,
             )
-            assert rep_ok.ok and rep_ok.max_mass_residual_uM == 0.0
+            assert rep_ok.ok and rep_ok.max_mass_residual_uM < 1e-15
+            if name != "long_horizon":
+                assert rep_ok.max_mass_residual_uM == 0.0
 
             # Auditor MUST reject naive-sum wrong values (e.g. 0.0 for signed cancellation)
             bad_sp = sp.copy()
@@ -725,6 +727,14 @@ class TestPeriodicCubeContactCpu:
                         spectrum=good_spec,
                         mean_deficit_uM=good_def,
                         withdrawals_history=q_hist,
+                        export_rel_tol=bad_tol,
+                    )
+                with pytest.raises(ValueError):
+                    audit_periodic_contact_conservation(
+                        spec2,
+                        spectrum=good_spec,
+                        mean_deficit_uM=good_def,
+                        withdrawals_history=q_hist,
                         symmetry_tol=bad_tol,
                     )
 
@@ -749,6 +759,118 @@ class TestPeriodicCubeContactCpu:
                     withdrawals_history=q_hist,
                     matched_totals_history=np.array([1.0, 1.0]),
                 )
+
+    @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
+    def test_audit_export_spacing_and_initial_spectrum_cancellation(self, mode: str) -> None:
+        """Export binary64 spacing (V=1.25, q=300) and imported-spectrum signed cancellation."""
+        pos = np.zeros((1, 3), dtype=np.float64)
+
+        # 1. Irrational sqrt(V) binary64 export spacing: V = 1.25, q = 300 -> exact meter 240 uM
+        spec_exp = _base_spec(
+            box_lengths_um=(1.0, 1.0, 1.25),
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=6000.0,
+            n_bodies=1,
+            mode=mode,
+            gl_inner_nodes=8,
+            gl_outer_nodes=8,
+            k_max=1,
+        )
+        lo = 4720478864176477.0 / float(1 << 44)
+        hi = math.nextafter(lo, math.inf)
+        with PeriodicCubeContactCpu(spec_exp) as s_exp:
+            offer = s_exp.step(pos, [300.0])
+            sp = s_exp.export_spectrum()
+            meter = s_exp.mean_deficit_uM()
+        assert sp[..., 0, 0, 0].item() == lo
+        assert meter.item() == 240.0
+
+        kwargs_exp = dict(withdrawals_history=[[300.0]], offered_history=[offer])
+        rep_act = audit_periodic_contact_conservation(
+            spec_exp, spectrum=sp, mean_deficit_uM=meter, **kwargs_exp
+        )
+        assert rep_act.ok and rep_act.max_meter_residual_uM == 0.0
+
+        sp_adj = sp.copy()
+        sp_adj[..., 0, 0, 0] = hi
+        assert audit_periodic_contact_conservation(
+            spec_exp, spectrum=sp_adj, mean_deficit_uM=meter, **kwargs_exp
+        ).ok
+
+        sp_bad = sp.copy()
+        sp_bad[..., 0, 0, 0] = lo + 1e-6
+        assert not audit_periodic_contact_conservation(
+            spec_exp, spectrum=sp_bad, mean_deficit_uM=meter, **kwargs_exp
+        ).ok
+        assert not audit_periodic_contact_conservation(
+            spec_exp,
+            spectrum=sp,
+            mean_deficit_uM=np.full_like(meter, 240.0 + 1e-6),
+            **kwargs_exp,
+        ).ok
+
+        # 2. Imported initial inventory cancellation: init k0=512, withdrawals [-512, eps]
+        spec_init = _base_spec(
+            box_lengths_um=(1.0, 1.0, 1.0),
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=6000.0,
+            n_bodies=1,
+            mode=mode,
+            gl_inner_nodes=8,
+            gl_outer_nodes=8,
+            k_max=1,
+        )
+        init_sp = np.zeros(spec_init.spectrum_shape, dtype=np.float64)
+        init_sp[..., 0, 0, 0] = 512.0
+        variants = (False, True) if mode == "focal_matched" else (False,)
+        for use_explicit_mt in variants:
+            for eps in (2.0**-46, 2.0**-45, 2.0**-44):
+                hist = [-512.0, eps]
+                mt_hist = [-512.0, eps] if use_explicit_mt else None
+                with PeriodicCubeContactCpu(spec_init) as s_init:
+                    s_init.import_spectrum(init_sp)
+                    offers_i = [
+                        s_init.step(
+                            pos,
+                            [0.0] if use_explicit_mt else [q_v],
+                            matched_totals=q_v if use_explicit_mt else None,
+                        )
+                        for q_v in hist
+                    ]
+                    sp_i = s_init.export_spectrum()
+                    meter_i = s_init.mean_deficit_uM()
+                assert sp_i[..., 0, 0, 0].item() == eps
+                assert meter_i.item() == eps
+                q_arr_i = np.zeros((2, 1)) if use_explicit_mt else np.array(hist)[:, None]
+                rep_i_ok = audit_periodic_contact_conservation(
+                    spec_init,
+                    spectrum=sp_i,
+                    mean_deficit_uM=meter_i,
+                    withdrawals_history=q_arr_i,
+                    offered_history=offers_i,
+                    matched_totals_history=mt_hist,
+                    initial_spectrum=init_sp,
+                )
+                assert rep_i_ok.ok and rep_i_ok.max_mass_residual_uM == 0.0
+
+                sp_zero = sp_i.copy()
+                sp_zero[..., 0, 0, 0] = 0.0
+                rep_i_zero = audit_periodic_contact_conservation(
+                    spec_init,
+                    spectrum=sp_zero,
+                    mean_deficit_uM=np.zeros_like(meter_i),
+                    withdrawals_history=q_arr_i,
+                    offered_history=offers_i,
+                    matched_totals_history=mt_hist,
+                    initial_spectrum=init_sp,
+                )
+                assert not rep_i_zero.ok
+                assert rep_i_zero.max_zero_mode_residual_uM == eps
+                assert rep_i_zero.max_meter_residual_uM == eps
 
 
 # ===========================================================================
