@@ -221,6 +221,7 @@ class ReactionCase(NamedTuple):
     gain: float = 1.0
     site: float = 1.0
     volume: float = 1.0  # pL
+    increment: float = 0.0  # S00 amount added to the stored reference, fmol
 
 
 def coefficients():
@@ -248,6 +249,37 @@ def coefficients():
     return reaction_rows(cases)
 
 
+def formation():
+    # Compare from the two amount words, before division and sensor products.
+    t, m = 2.0**-1022, 2.0**53
+    a, q = math.nextafter(2.0, 0.0), 1.0 / 3
+    unit = (1.0, 0.0)
+    cases = [
+        # The product or quotient is half a subnormal spacing below t.
+        ReactionCase("product_tie", (a * 2.0**-512, -t), 2.0**-511, t, False, site=m),
+        ReactionCase("product_exact", (2.0**-511, -t), 2.0**-511, t, site=m),
+        ReactionCase("quotient_tie", (1.0, -t), a * t, t, False, site=m, volume=2.0),
+        ReactionCase("quotient_exact", (1.0, -t), 2 * t, t, site=m, volume=2.0),
+        # Rounding 1/3 before cancellation loses a third of one grid spacing.
+        ReactionCase("third_unscaled", (1.0, -q), volume=3.0),
+        ReactionCase("third", (1.0, -q), scale=2.0**-54, volume=3.0, required=False),
+        ReactionCase("third_weights", (2.0**54, -q * 2.0**54), volume=3.0, required=False),
+        ReactionCase("tenth", (1.0, -0.1), scale=2.0**-55, volume=10.0, required=False),
+        ReactionCase("rounded_third", (1.0, -q), q, 2.0**-54),
+        ReactionCase("quarter", (1.0, -0.25), scale=2.0**-54, volume=4.0),
+        # Changing the split of an exactly representable total must not
+        # change the rate or the amount transferred in an accepted step.
+        ReactionCase("unsplit", unit, 1.5 * t, t),
+        ReactionCase("add_half", unit, t, t, False, increment=t / 2),
+        ReactionCase("subtract_half", unit, 2 * t, t, False, increment=-t / 2),
+        ReactionCase("two_halves", unit, t / 2, t, False, increment=t / 2),
+        ReactionCase("cancel_to_half", unit, 1.5 * t, t, False, increment=-t),
+        ReactionCase("two_normals", unit, t, t, increment=t),
+        ReactionCase("normal_difference", unit, 2 * t, t, increment=-t),
+    ]
+    return dict(inputs=[c._asdict() for c in cases], **reaction_rows(cases))
+
+
 def reaction_rows(cases):
     h = 0.005
 
@@ -261,7 +293,7 @@ def reaction_rows(cases):
     _, _, op, _, _ = bind_team((1.0, 0.0))
     compiled = jax.jit(lambda state, p: run(state, p, jnp))
     rows = []
-    for name, weights, first, scale, required, gain, site, vol in cases:
+    for name, weights, first, scale, required, gain, site, vol, inc in cases:
         spec, _, operator, state, p = bind_team(
             weights, gain=gain, scale=scale, first=first, site=site, volume=vol
         )
@@ -271,7 +303,12 @@ def reaction_rows(cases):
         assert list(p.reaction_mod_team_weight_val[0, :2]) == list(weights)
         assert list(p.reaction_mod_team_params[0, :5]) == [0.0, site, 0.0, scale, gain]
         assert list(sr.node_amounts(state, p, xp=np)[:, 0]) == [vol, vol / 2, first, vol]
-        c = F(first) / F(vol)
+        if inc:
+            # Inject a checkpoint state. No claim that a trajectory reached it.
+            increments = np.array(state.amount_increment, copy=True)
+            increments[ids.index("S00"), 0] = inc
+            state = state._replace(amount_increment=increments)
+        c = (F(first) + F(inc)) / F(vol)
         truth = F(gain) * F(site) * (F(weights[0]) * c + F(weights[1])) / F(scale)
         # A+B = 1.5 mM, so both coefficients equal sigmoid(z)/2.5.
         # ReactionSpectralBound.linear_pair_extent starts at a difference
@@ -280,7 +317,7 @@ def reaction_rows(cases):
         rate_ref = vol * speed
         kh = 2 * speed * h
         extent = vol * 0.5 * kh * (1 - kh + 2 * kh**2 / 3)
-        expected = np.zeros(len(ids))
+        expected = np.array(state.amount_increment[:, 0], copy=True)
         expected[i], expected[j] = -extent, extent
         for backend, result in (("numpy", run(state, p, np)), ("jax_cpu", compiled(state, p))):
             rate, z, valid, delta, ok = result
@@ -339,6 +376,11 @@ if __name__ == "__main__":
         help="Check subnormal coefficients and sensors against true zeros and normal controls",
     )
     mode.add_argument(
+        "--formation",
+        action="store_true",
+        help="Compare from stored amounts through concentration, sensor product and transfer",
+    )
+    mode.add_argument(
         "--budget",
         action="store_true",
         help="Check scaled loss against the exact binary64 cutoff and adjacent controls",
@@ -349,12 +391,16 @@ if __name__ == "__main__":
         help="Check the final logit after applying setpoint and rest",
     )
     args = parser.parse_args()
-    if not (args.products or args.coefficients) and not hasattr(sr, "_compensated_fold_quad"):
+    if not (args.products or args.coefficients or args.formation) and not hasattr(
+        sr, "_compensated_fold_quad"
+    ):
         parser.error("The four-word FR-89 reducer is required")
     if args.products:
         report = products()
     elif args.coefficients:
         report = coefficients()
+    elif args.formation:
+        report = formation()
     elif args.budget:
         report = budget()
     elif args.offsets:

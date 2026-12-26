@@ -232,5 +232,45 @@ theorem lost_unit (op : Arithmetic) :
       omega
   exact ⟨hfix, by rw [hfix]; ring, by ring⟩
 
+/-- Before insertion the engine reconstructs an amount a from a reference n
+and increment d, divides by volume v to get c, then forms a product p.
+Keep all three residuals even if a subsequent sum is exact. -/
+theorem sensor_input_bound {v : ℝ} (hv : 0 < v) (n d a c w p : ℝ) :
+    |w * ((n+d)/v) - p| ≤ |w| * ((|n+d-a| + |a-v*c|)/v) + |w*c-p| := by
+  have h : |(n+d)/v - c| ≤ (|n+d-a| + |a-v*c|)/v := by
+    calc
+      _ = |(n+d-v*c)/v| := by rw [sub_div, mul_div_cancel_left₀ _ hv.ne']
+      _ ≤ _ := by
+        rw [abs_div, abs_of_pos hv]
+        exact div_le_div_of_nonneg_right (abs_sub_le _ _ _) hv.le
+  apply (abs_sub_le _ (w*c) _).trans
+  rw [← mul_sub, abs_mul]
+  exact add_le_add (mul_le_mul_of_nonneg_left h (abs_nonneg w)) le_rfl
+
+/-- A 1 fmol sensor in 3 pL rounds down on the binary64 grid near 1/3.
+Subtract the representable q via a second sensor at 1 mM. With scale
+one grid spacing, the exact and pre-rounded scores differ by 1/3. -/
+theorem third_gap {a : ℝ} :
+    let δ : ℝ := 1 / 2^54
+    let q := 6004799503160661 * δ
+    (∃ k : ℤ, a = q + (k : ℝ)*δ) → |a - 1/3| ≤ |q - 1/3| →
+    a = q ∧ (1/3 - q)/δ = 1/3 ∧ (a - q)/δ = 0 := by
+  intro δ q grid near
+  have h := nearest_hides_excess (t := q) (δ := δ) (y := 1/3)
+    (by norm_num [δ]) (by norm_num [q, δ]) (by norm_num [q, δ]) grid near
+  exact ⟨h, by norm_num [q, δ], by rw [h, sub_self, zero_div]⟩
+
+/-- At the smallest positive normal t, the lower spacing is t / 2^52.
+Rounding the midpoint up to t erases a unit of scaled signal. The same
+midpoint occurs in (2 − 2⁻⁵²) × (t/2) and ((2 − 2⁻⁵²) × t) / 2. -/
+theorem normal_midpoint {t : ℝ} (ht : 0 < t) :
+    let δ := t / 2^52
+    let y := (2 - 1 / 2^52) * (t/2)
+    y - (t - δ) = δ/2 ∧ t - y = δ/2 ∧ 2^53 * ((y - t)/t) = -1 := by
+  dsimp only
+  refine ⟨by ring, by ring, ?_⟩
+  rw [← mul_div_assoc, div_eq_iff ht.ne']
+  ring
+
 end
 end CellsProofs.Chemistry.QuadFold
