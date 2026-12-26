@@ -53,7 +53,8 @@ export const originCss = `
    example's mark can stand clear of it (placeExample in lineage.js finds that place for the mark with its margins, up to three
    lines and a step of the search); what is more of the card scrolls inside it. The timeline stands 80 px over the window's foot (styles.js). */
 .card-folds.view-open.has-timeline:not(.has-panel):not(.has-trail) .view:has(.seg[aria-label^="Packing"]):has(.view-notice) { max-height: calc(100% - max(118px, calc(var(--bar-height, 0px) + 58px)) - 236px); }
-.label-wrap { white-space: normal; max-width: 178px; text-align: center; line-height: 1.25; }
+/* As wide as its longest word at the least: a law's name is one word of 230 px, and ran out past the note's own ground. */
+.label-wrap { white-space: normal; min-width: min-content; max-width: 178px; text-align: center; line-height: 1.17; }
 .label-own { white-space: normal; max-width: min(440px, 80vw); text-align: center; font-size: 12px; line-height: 1.3; padding: 3px 8px; border-radius: 6px; color: var(--fg); background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .swatch-origin-ramp { width: 46px; background: linear-gradient(90deg, var(--origin-ramp-0), var(--origin-ramp-1), var(--origin-ramp-2), var(--origin-ramp-3), var(--origin-ramp-4), var(--origin-ramp-5)); }
 .origin-strengths{font-size:12px;line-height:1.45;font-variant-numeric:tabular-nums}.origin-strengths summary{cursor:pointer;font-weight:650}.origin-strengths strong{display:block;margin-top:6px}
