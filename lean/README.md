@@ -24,7 +24,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
-The [D566 sensor input check](PROGRESS.md#d566-formation) matched 20 of 34 CPU stress cases. In a 3 pL cell, rounding 1/3 mM before subtracting a nearly equal contribution erased the signal. Both backends accepted a transfer 14% below the reference calculated from stored amounts. In the [coefficient check](PROGRESS.md#d566-coefficients), 22 of 28 cases matched. Compiled JAX treated a tiny gain or site coefficient as zero in three accepted transfers. [Replay both checks](#replaying-the-d566-checks)
+The [D566 scheduled sensor replay](PROGRESS.md#d566-sensor-trajectory) matched 16 of 20 transfers, including all ten ordinary controls. At a scale of 2⁻⁵⁷ mM, rounding erased the difference between three sensor inputs. The compiled runner accepted the same transfer for all three with zero mass and energy residuals. [Replay the sensor checks](#replaying-the-d566-checks)
 
 [Motor switching](PROGRESS.md#d564-switch) passed the ordinary CPU checks for event choices, heat and site counts. The [expanded D565 check](PROGRESS.md#d565-switch-limits) returned 31 expected decisions in 56 cases. At extreme rate ratios one inconsistent jump potential was accepted, 12 valid inputs were refused and 12 cases raised exceptions.
 
@@ -339,9 +339,16 @@ cells_python=${CELLS_PYTHON:-python}
 
 ### Replaying the D566 checks
 
-The [sensor input check](PROGRESS.md#d566-formation) starts from exact sums of the reference and increment, including controlled state injections. The [coefficient check](PROGRESS.md#d566-coefficients) varies the gain, site factor and sensor amount. Run each separately. Both exit 1 on D566. The JSON distinguishes an incorrect rate before refusal from an incorrect accepted transfer.
+Run each check separately. Each reports discrepancies in JSON and exits 1 on D566.
+
+| Check | Measured against | Matched on D566 |
+| --- | --- | ---: |
+| [Scheduled transfer](PROGRESS.md#d566-sensor-trajectory) | A loss, B gain and booked extent after a source interval in a parsed model | 16 of 20 |
+| [Sensor input](PROGRESS.md#d566-formation) | The exact sum of both stored words divided by volume, including injected states | 20 of 34 |
+| [Coefficients](PROGRESS.md#d566-coefficients) | The response with the declared gain, site factor and sensor amount | 22 of 28 |
 
 ```bash
+"$cells_python" -B checks/quad_fold.py --trajectory
 "$cells_python" -B checks/quad_fold.py --formation
 "$cells_python" -B checks/quad_fold.py --coefficients
 ```
@@ -361,7 +368,7 @@ The [remaining checks](PROGRESS.md#d565-development) require newer interfaces. R
 | --- | --- | --- |
 | Conformational direction table | `switch_square.py` | `--offsets` checks common shifts at interior counts. `--uncoupled` checks the passive cycle. |
 | Four-word receptor reduction | `quad_fold.py` | `--offsets` checks the routed logit and net rate after cancellation. `--budget` compares the error with the exact cutoff for four gains and scales and their neighboring inputs. |
-| Periodic cube contact | `periodic_cube.py` | `--mass` audits signed and positive withdrawals. `--export` checks the nearest coefficient. `--meter` checks rounding of the reported mean. `--midpoint` tests ties and nearby values in both withdrawal orders. `--initial` tests cancellation against the initial inventory and a false zero. `--restart` compares a restored spectrum with a full checkpoint after a zero step. |
+| Periodic cube contact | `periodic_cube.py` | `--mass` audits withdrawals. `--initial` checks cancellation against the initial inventory. `--restart` compares spectrum-only and full restarts. `--export` and `--meter` test rounding. `--midpoint` tests nearby values in both orders. [Stored totals and audit reference](PROGRESS.md#what-the-stored-words-can-resolve) are checked separately with `--inventory` and `--meter-reference`. |
 
 ### Replaying the D564 checks
 

@@ -42,6 +42,41 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d566-sensor-trajectory": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "a2995a3aea7575b0cf4f46744542266241f97d3d",
+      "record_revision": "d035677e3abf77d8320b459b31fbe9e4a2bf78cd",
+      "sources": {
+        "Reference plus increment": "src/cells/operators/species_reactions.py#L2847",
+        "Volume division": "src/cells/operators/species_reactions.py#L5428",
+        "Weighted sensor products": "src/cells/operators/species_reactions.py#L5228",
+        "Routed rates": "src/cells/operators/species_reactions.py#L5637",
+        "Stage validity": "src/cells/operators/species_reactions.py#L5987",
+        "Third-order extent": "src/cells/operators/species_reactions.py#L6172",
+        "Applied half-step": "src/cells/operators/species_reactions.py#L6427",
+        "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+        "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Scheduled source": "validation/tissue/species_reactions_fixtures.py#L77",
+        "Parsed run": "src/cells/execution/runner.py#L487",
+        "Accepted state": "src/cells/execution/runner.py#L456"
+      },
+      "record_inputs": {
+        "Stored amount spacing": "lean/CellsProofs/Chemistry/QuadFold.lean",
+        "Two reaction halves": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Route construction": "lean/checks/saturable_reaction.py"
+      },
+      "driver": "lean/checks/quad_fold.py",
+      "record": "lean/PROGRESS.md#d566-sensor-trajectory"
+    },
     "d566-sensor-inputs": {
       "kind": "engine",
       "models": [
@@ -8179,14 +8214,16 @@
       "id": "periodic-cube-mass",
       "category": "tissue-and-conservation",
       "title": "Mean depletion in shared and focal periodic fields",
-      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. The peer correction replaces local uptake by the matched total. After a zero-withdrawal step it can be folded into the uniform mode in real arithmetic. Rounding the history before adding the initial inventory can erase a representable residual. Even with an exact inventory, a single binary64 word can miss a 10⁻¹⁴ µM target in either the decoded spectrum or the reported mean. If the internal mean is within e of the exact mean, reporting a nearest word adds at most 2e to the minimum achievable absolute error.",
+      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. The peer correction replaces local uptake by the matched total. After a zero-withdrawal step it can be folded into the uniform mode in real arithmetic. Rounding the history before adding the initial inventory can erase a representable residual. Even with an exact inventory, a single binary64 word can miss a 10⁻¹⁴ µM target in either the decoded spectrum or the reported mean. If the internal mean is within e of the exact mean, reporting a nearest word adds at most 2e to the minimum achievable absolute error. A single reading can correspond to two inventories more than twice the tolerance apart. At sufficiently large scales even two unscaled binary64 words cannot always encode the inventory to that tolerance.",
       "assumptions": [
         "The volume is positive, the uniform basis value is the reciprocal square root of volume, and its averaging and decay factors both equal one.",
         "Sum all bodies per interval in shared mode, or only the local body in focal mode. In matched mode the reference total and local withdrawal cover the same intervals.",
         "Resetting the short-lag history requires zero last withdrawal and zero last peer difference. Regrouping exact terms alone gives no bitwise restart guarantee.",
         "For either readout, coefficients or meter values in [256, 512) are integer multiples of 2⁻⁴⁴. Start with zero deficit and withdraw 300 zmol. At 1.25 µm³ even exact division of the stored coefficient by √V misses 240 µM by more than 10⁻¹⁴ µM. At 1.125 µm³ the meter alone misses 800/3 µM by at least 2⁻⁴⁴/3 µM.",
         "For the cancellation example, V = 1 µm³, initial deficit = 512 µM and withdrawals = [−512, x] zmol with 10⁻¹⁴ < x < 2⁻⁴⁵. The rounded subtotal is at least as close as −512 and lies on the 2⁻⁴⁴ lattice in [−512, −256).",
-        "Compare the distance from the reported word to the internal estimate with the distance from the reference word to the same estimate. Either nearest choice is allowed at an exact tie. This gives a necessary bound on the readout and cannot certify the hidden accumulator."
+        "Compare the distance from the reported word to the internal estimate with the distance from the reference word to the same estimate. Either nearest choice is allowed at an exact tie. This gives a necessary bound on the readout and cannot certify the hidden accumulator.",
+        "The unit cube starts with zero deficit. A nearest reading in [512, 1024) µM lies on the 2⁻⁴³ grid. The reconstruction has only that reading, without its history.",
+        "For the history 2⁶², 256, 2⁻⁴⁵ zmol, assume every stored word of magnitude at least 256 is a multiple of 2⁻⁴⁴ and every word at least 2⁶² is a multiple of 1024. The bound allows either sign and either order."
       ],
       "uses": [
         "periodic-cube-response"
@@ -8205,7 +8242,9 @@
           "CellsProofs.Tissue.PeriodicContact.initial_cancellation": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.meter_spacing": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.meter_rounding_bound": "lean/CellsProofs/Tissue/PeriodicContact.lean",
-          "CellsProofs.Tissue.PeriodicContact.meter_midpoint": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+          "CellsProofs.Tissue.PeriodicContact.meter_midpoint": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.meter_alias": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.inventory_pair_floor": "lean/CellsProofs/Tissue/PeriodicContact.lean"
         },
         "sources": {
           "Imported Mathlib Real.exp_zero for the uniform mode": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L197",
@@ -8215,13 +8254,15 @@
           "Local proof of cancellation after rounding the history subtotal": "https://github.com/Eidosoma/Cells/blob/c20c4c8117efbba8db9dac537659d3d13bcbdcc8/lean/CellsProofs/Tissue/PeriodicContact.lean#L187",
           "Local lower bound on single-word meter error": "https://github.com/Eidosoma/Cells/blob/412f8c4cbd62dfc5a58855bceec19f018e723986/lean/CellsProofs/Tissue/PeriodicContact.lean#L209",
           "Imported Mathlib dist_triangle for the two rounding comparisons": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/MetricSpace/Pseudo/Defs.lean#L188",
-          "Local bound for the reported mean and exact midpoint examples": "https://github.com/Eidosoma/Cells/blob/2edab9fa8ed685e5c7881e0ee06945b0a707d820/lean/CellsProofs/Tissue/PeriodicContact.lean#L227"
+          "Local bound for the reported mean and exact midpoint examples": "https://github.com/Eidosoma/Cells/blob/2edab9fa8ed685e5c7881e0ee06945b0a707d820/lean/CellsProofs/Tissue/PeriodicContact.lean#L227",
+          "Local proof of ambiguity from a single meter reading": "https://github.com/Eidosoma/Cells/blob/65a3f292ecd21f59afce9abdbda30dc524c364c2/lean/CellsProofs/Tissue/PeriodicContact.lean#L258",
+          "Local lower bound for an inventory stored in two words": "https://github.com/Eidosoma/Cells/blob/65a3f292ecd21f59afce9abdbda30dc524c364c2/lean/CellsProofs/Tissue/PeriodicContact.lean#L290"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "Run checks/periodic_cube.py with --mass, --restart, --export, --meter, --midpoint and --initial separately on a published periodic contact implementation. Compare signed histories, full-state and spectrum-only restarts, and the two readouts. Track the distance from the nearest-even word and the extra absolute error separately. Check sensitivity to planted errors and a false zero after cancellation."
+        "result": "Awaiting a published periodic contact implementation. Run checks/periodic_cube.py with --mass, --restart, --export, --meter, --midpoint and --initial separately. Compare signed histories, restart behavior, rounding and planted errors. Use --inventory to check both saved uptake words and --meter-reference to test the audit against exact sums on either side of its precision limit."
       },
       "biology": {
         "status": "open",
@@ -8629,7 +8670,7 @@
       "id": "collective-team-score",
       "category": "reactions-and-binding",
       "title": "Signed contributions to a receptor team score",
-      "statement": "Permuting exact contributions preserves the logistic response. On a common binary grid the two-word sum is exact if the absolute tick budget stays below 2¹⁰⁶. A sensor contribution also depends on reconstructing its amount, dividing by volume and multiplying by its weight. Lean bounds the combined error using the three residuals and shows how rounding 1/3 mM before cancellation can erase a third of a logit unit. For a single team at positive scale, dropping a multiplicative contribution preserves the response exactly when one factor is zero.",
+      "statement": "Permuting exact contributions preserves the logistic response. On a common binary grid the two-word sum is exact if the absolute tick budget stays below 2¹⁰⁶. A sensor contribution also depends on reconstructing its amount, dividing by volume and multiplying by its weight. Lean bounds the combined error using the three residuals and shows how rounding 1/3 mM before cancellation can erase a third of a logit unit. For a single team at positive scale, dropping a multiplicative contribution preserves the response exactly when one factor is zero. With fixed sensors and the scheduled symmetric reaction pair, the transfer over two reaction halves increases strictly with the logit. Rounding the sum of two stored amounts can erase that ordering.",
       "assumptions": [
         "Each formed term fits a 53-bit word shifted by a nonnegative power of two in common tick units. The budget counts the absolute initial score and the sum of absolute input ticks.",
         "Assume nearest rounding and error-free TwoSum with finite intermediates and preserved low words. Products, scaling, exponent range and final conversion to one word are separate.",
@@ -8637,7 +8678,8 @@
         "The product example uses nearest rounding on a binary grid in units of 2⁻⁵⁴. The four-word bound adds the absolute product errors to the discarded magnitudes, assuming error-free residuals during summation.",
         "For the half-step reference, A and B start at 1 and 0.5 mM, each saturation scale is 1 mM and sensors stay fixed. The conserved concentration sum keeps the denominator at 2.5. The sensor input cases use volumes of 1, 2, 3, 4 or 10 pL.",
         "The input bound assumes a positive volume and real residuals. The 1/3 example assumes nearest rounding on the local binary64 grid. The midpoint example specifies the spacing below the smallest normal value. The split-amount cases inject states directly into the operator.",
-        "The masking identity uses gain × site × (d / scale) + offset in real arithmetic, with positive scale and d the weighted input less the setpoint in numerator units. The numerical inputs include both true zeros and subnormal values."
+        "The masking identity uses gain × site × (d / scale) + offset in real arithmetic, with positive scale and d the weighted input less the setpoint in numerator units. The numerical inputs include both true zeros and subnormal values.",
+        "The scheduled case uses 1 pL cells, a source of 1 mM/s for 1/8 s and then two 1/16 s reaction halves with idle transport. The comparison uses the exact sum of the reference and increment. Near 5/32 mM the assumed binary64 spacing is 2⁻⁵⁵ mM, four times the stress scale."
       ],
       "formal": {
         "status": "proved",
@@ -8653,7 +8695,10 @@
           "CellsProofs.Chemistry.CollectiveActivity.mask_iff": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
           "CellsProofs.Chemistry.QuadFold.sensor_input_bound": "lean/CellsProofs/Chemistry/QuadFold.lean",
           "CellsProofs.Chemistry.QuadFold.third_gap": "lean/CellsProofs/Chemistry/QuadFold.lean",
-          "CellsProofs.Chemistry.QuadFold.normal_midpoint": "lean/CellsProofs/Chemistry/QuadFold.lean"
+          "CellsProofs.Chemistry.QuadFold.normal_midpoint": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.QuadFold.stored_increment_gap": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.two_half_transfer": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "CellsProofs.Chemistry.ReactionSpectralBound.sensor_transfer_strict": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean"
         },
         "sources": {
           "Local signed extension of the imported GARD high-word bound": "https://github.com/Eidosoma/Cells/blob/9881b89442b57a2d3e61225b4411cabbe251ac23/lean/CellsProofs/Chemistry/GardCache.lean#L56",
@@ -8664,18 +8709,23 @@
           "Imported Mathlib Real.exp_eq_exp to distinguish responses": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L315",
           "Local criterion for ignoring a single team contribution": "https://github.com/Eidosoma/Cells/blob/2edab9fa8ed685e5c7881e0ee06945b0a707d820/lean/CellsProofs/Chemistry/CollectiveActivity.lean#L112",
           "Imported Mathlib triangle inequality abs_sub_le, the additive form of mabs_div_le": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Group/Abs.lean#L177",
-          "Local bound from stored amounts and two rounding examples": "https://github.com/Eidosoma/Cells/blob/f8d965291c6294962a1f4400af44aa3ce82bca54/lean/CellsProofs/Chemistry/QuadFold.lean#L238"
+          "Local bound from stored amounts and two rounding examples": "https://github.com/Eidosoma/Cells/blob/f8d965291c6294962a1f4400af44aa3ce82bca54/lean/CellsProofs/Chemistry/QuadFold.lean#L238",
+          "Imported Mathlib Real.exp_lt_exp for strict response ordering": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L304",
+          "Imported Mathlib one_div_lt_one_div_of_lt for positive denominators": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Field/Basic.lean#L113",
+          "Local spacing proof after a scheduled increment": "https://github.com/Eidosoma/Cells/blob/7c7136b6784bf6819e9ce5d596e9af6282fccdb2/lean/CellsProofs/Chemistry/QuadFold.lean#L279",
+          "Local composition of two half-steps and strict transfer ordering": "https://github.com/Eidosoma/Cells/blob/7c7136b6784bf6819e9ce5d596e9af6282fccdb2/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean#L157"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d566-sensor-trajectory",
           "d566-sensor-inputs",
           "d566-receptor-coefficients",
           "d565-receptor-products",
           "d564-collective-activity"
         ],
-        "result": "The D566 input check matched 20 of 34 cases. Eleven accepted transfers differed from the stored-amount reference. Three other steps refused after an incorrect internal rate. The separate coefficient check matched 22 of 28 cases, with three wrong accepted transfers on compiled CPU JAX. D566 reproduced all eight accepted product discrepancies from D565. The order test passed all 120 permutations per width inside the bound and lost the unit term in 48 outside it on both backends."
+        "result": "The D566 scheduled run matched 16 of 20 transfers. All ten ordinary controls matched. With a scale of 2⁻⁵⁷ mM, both CPU paths accepted the same transfer for three distinct stored inputs. The D566 input check matched 20 of 34 cases. Eleven accepted transfers differed from the stored-amount reference. Three other steps refused after an incorrect internal rate. The separate coefficient check matched 22 of 28 cases, with three wrong accepted transfers on compiled CPU JAX. D566 reproduced all eight accepted product discrepancies from D565. The order test passed all 120 permutations per width inside the bound and lost the unit term in 48 outside it on both backends."
       },
       "biology": {
         "status": "open",
