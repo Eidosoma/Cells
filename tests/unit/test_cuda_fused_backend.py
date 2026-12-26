@@ -54,6 +54,7 @@ from cells.execution.cuda_fused import (
     StokesPivotSpec,
     StreamingRefreshQueueCpu,
     SwitchRingSpec,
+    SwitchTableMode,
     ThinningTrackerCpu,
     WorldFieldMode,
     WorldFieldParams,
@@ -4154,6 +4155,265 @@ int main() {
         assert s3_calls == []
 
 
+def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
+    """Verify Hook D conformational switch-table indexing & Hook C copy-conservation audit."""
+    base = build_minimal_swimmer_ir(name="s4_a_base", include_site_classes=True)
+    ns = base.n_shafts
+    ms = 6
+
+    # 1. Build a valid conformational-state switch-ring spec with asymmetric rates across conf_s
+    rw = np.zeros((ns, ms + 1, 2, 2), dtype=np.float64)
+    sr = np.zeros((ns, ms + 1, 2, 2), dtype=np.float64)
+    sl = np.zeros((ns, ms + 1, 2, 2), dtype=np.float64)
+    for sh in range(ns):
+        for n in range(ms + 1):
+            rw[sh, n, 0, 0] = -0.25 - 0.02 * sh
+            rw[sh, n, 0, 1] = 0.08
+            rw[sh, n, 1, 0] = 0.35 + 0.03 * sh
+            rw[sh, n, 1, 1] = -0.05
+            # Conformation 0 favors CCW (kr > kf); conformation 1 favors CW (kf > kr)
+            kf0 = 0.6 + 0.1 * n
+            kr0 = 3.2 + 0.05 * n
+            kf1 = 4.1 + 0.12 * n
+            kr1 = 0.9 + 0.04 * n
+            sr[sh, n, 0, 0], sr[sh, n, 0, 1] = kf0, kr0
+            sr[sh, n, 1, 0], sr[sh, n, 1, 1] = kf1, kr1
+            # State log-potentials L[sh, n, conf_s, dir_bit] with L[s, 1] - L[s, 0] = ln(kf/kr)
+            sl[sh, n, 0, 0] = 0.15 * (sh + 1)
+            sl[sh, n, 0, 1] = sl[sh, n, 0, 0] + math.log(kf0 / kr0)
+            sl[sh, n, 1, 0] = -0.22 * (sh + 1) + 0.05 * n
+            sl[sh, n, 1, 1] = sl[sh, n, 1, 0] + math.log(kf1 / kr1)
+
+    eb = float(np.max(sr[..., 0])) + 1.0
+    xb = float(np.max(sr[..., 1])) + 1.0
+    sw_conf = SwitchRingSpec.create(
+        n_shafts=ns,
+        max_ring_sites=ms,
+        refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 4.0, dtype=np.float64),
+        ring_weight_table=rw,
+        switch_rate_table=sr,
+        switch_log_table=sl,
+        entry_bound_rate_s=eb,
+        exit_bound_rate_s=xb,
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=True,
+        switch_table_mode=SwitchTableMode.CONFORMATIONAL,
+    )
+    assert sw_conf.switch_table_mode == "conformational"
+    assert sw_conf.switch_table_mode_enum == SwitchTableMode.CONFORMATIONAL
+    assert sw_conf.has_stage3_extensions
+    assert sw_conf.verify(ns) == ()
+
+    # Serialization roundtrip + legacy payload without switch_table_mode defaults to "direction"
+    d_conf = sw_conf.to_dict(sidecar_dir=tmp_path, save_external=True)
+    assert d_conf["switch_table_mode"] == "conformational"
+    sw_conf_rt = SwitchRingSpec.from_dict(d_conf, sidecar_dir=tmp_path)
+    assert sw_conf_rt.switch_table_mode == "conformational"
+    assert sw_conf_rt.verify(ns) == ()
+
+    # Default "direction" IR SHA-256 & codegen invariance
+    sw_dir = _make_hook_d_ir(base, max_ring_sites=ms).switch_rings
+    assert sw_dir is not None
+    d_dir_legacy = sw_dir.to_dict(sidecar_dir=tmp_path, save_external=True, table_prefix="leg")
+    d_dir_legacy.pop("switch_table_mode", None)
+    sw_dir_rt = SwitchRingSpec.from_dict(d_dir_legacy, sidecar_dir=tmp_path)
+    assert sw_dir_rt.switch_table_mode == "direction"
+    ir_dir = replace(base, switch_rings=sw_dir)._rehash()
+    ir_dir_rt = replace(base, switch_rings=sw_dir_rt)._rehash()
+    assert ir_dir.sha256 == ir_dir_rt.sha256
+    hdr_dir = render_graph_header(ir_dir)
+    assert "constexpr int RING_SWITCH_TABLE_MODE = 0;" in hdr_dir
+    sig_conf = base.signal0.copy()
+    sp_conf = list(base.species)
+    rf_c = base.signal_roles.ring_first
+    for sh in range(ns):
+        for off in range(3):
+            idx_r = rf_c + 3 * sh + off
+            sig_conf[idx_r] = min(float(sig_conf[idx_r]), 2.0 * base.motor.unit_to_uM)
+            sp_conf[idx_r] = replace(sp_conf[idx_r], initial=float(sig_conf[idx_r]))
+    ir_conf = replace(
+        base,
+        signal0=sig_conf,
+        species=tuple(sp_conf),
+        switch_rings=sw_conf,
+    )._rehash()
+    assert ir_conf.verify().ok, ir_conf.verify().errors
+    hdr_conf = render_graph_header(ir_conf)
+    assert "constexpr int RING_SWITCH_TABLE_MODE = 1;" in hdr_conf
+    assert _build_cache_header_bytes(hdr_conf) != _build_cache_header_bytes(hdr_dir)
+
+    # Negative verify() checks: invalid mode combo, broken detailed balance, one-sided zero,
+    # non-zero dL at zero rate, and catastrophic cancellation breaking 4-state cycle closure
+    sw_bad_combo = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 4.0), ring_weight_table=np.abs(rw),
+        switch_rate_table=sr, switch_log_table=sl,
+        entry_bound_rate_s=eb, exit_bound_rate_s=xb,
+        refresh_transition_mode="audit_only",
+        switch_table_mode="conformational",
+    )
+    assert any("boltzmann_ring_flip" in e for e in sw_bad_combo.verify(ns))
+
+    sl_bad_db = sl.copy()
+    sl_bad_db[0, 2, 1, 1] += 0.25
+    sw_bad_db = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 4.0), ring_weight_table=rw,
+        switch_rate_table=sr, switch_log_table=sl_bad_db,
+        entry_bound_rate_s=eb, exit_bound_rate_s=xb,
+        refresh_transition_mode="boltzmann_ring_flip",
+        switch_table_mode="conformational",
+    )
+    errs_db = sw_bad_db.verify(ns)
+    assert any("ln(k_entry/k_exit)" in e for e in errs_db)
+    assert any("4-state kinetic cycle" in e for e in errs_db)
+
+    sr_onesided = sr.copy()
+    sr_onesided[1, 1, 0, 1] = 0.0
+    sw_onesided = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 4.0), ring_weight_table=rw,
+        switch_rate_table=sr_onesided, switch_log_table=sl,
+        entry_bound_rate_s=eb, exit_bound_rate_s=xb,
+        refresh_transition_mode="boltzmann_ring_flip",
+        switch_table_mode="conformational",
+    )
+    assert any("one-sided zero" in e for e in sw_onesided.verify(ns))
+
+    rw_huge = rw.copy()
+    rw_huge[0, 0, 1, 0] = 1.0e14
+    rw_huge[0, 0, 0, 0] = 1.0e14 + 0.5
+    sw_bad_cyc = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 4.0), ring_weight_table=rw_huge,
+        switch_rate_table=sr, switch_log_table=sl,
+        entry_bound_rate_s=eb, exit_bound_rate_s=xb,
+        refresh_transition_mode="boltzmann_ring_flip",
+        switch_table_mode="conformational",
+    )
+    assert any("4-state cycle" in e for e in sw_bad_cyc.verify(ns))
+
+    # CPU conformational switch + mixed 4-state cycle (0,0)->(1,0)->(1,1)->(0,1)->(0,0) == 0
+    kbt = base.capacitor.kb_pJ
+    sh_t, n_t = 2, 3
+    stream_t = sh_t * sw_conf.refresh_streams_per_shaft
+    x_cyc = sig_conf.copy()
+    x_cyc[rf_c + 3 * sh_t + 2] = float(n_t) * base.motor.unit_to_uM
+    trk = ThinningTrackerCpu()
+    r1 = apply_refresh_transition_cpu(
+        sw_conf, trk, 0.01, stream_t, 0.0, x_cyc, 0,
+        ring_first=rf_c, unit_to_uM=base.motor.unit_to_uM,
+        native_dir_bit=0, kb_t_pJ=kbt,
+    )
+    assert r1.ok and r1.did_transition and r1.new_ring_state == 1
+    ok2, sw2, d2, tok2, q2, err2 = eval_reversible_mark_switch_cpu(
+        sw_conf, sh_t, n_t, 0, +1, 0.0, kb_t_pJ=kbt, ring_conf_state=1,
+    )
+    assert ok2 and sw2 and d2 == 1 and tok2 == 1 and err2 == 0
+    r3 = apply_refresh_transition_cpu(
+        sw_conf, trk, 0.02, stream_t, 1.0, x_cyc, 1,
+        ring_first=rf_c, unit_to_uM=base.motor.unit_to_uM,
+        native_dir_bit=1, kb_t_pJ=kbt,
+    )
+    assert r3.ok and r3.did_transition and r3.new_ring_state == 0
+    ok4, sw4, d4, tok4, q4, err4 = eval_reversible_mark_switch_cpu(
+        sw_conf, sh_t, n_t, 1, -1, 0.0, kb_t_pJ=kbt, ring_conf_state=0,
+    )
+    assert ok4 and sw4 and d4 == 0 and tok4 == -1 and err4 == 0
+    assert abs(r1.transition_heat_pJ + q2 + r3.transition_heat_pJ + q4) < 1e-22
+
+    # Imposed tape & decoupled replay parity + fail-closed on missing ring_conf_state
+    ok_imp, did_imp, st_imp, q_imp, err_imp = eval_imposed_direction_tape_cpu(
+        np.array([1, -1], dtype=np.int32), 0, sw_conf, sh_t, n_t, 0,
+        kb_t_pJ=kbt, ring_conf_state=1,
+    )
+    assert ok_imp and did_imp and st_imp == 1 and err_imp == 0 and q_imp == q2
+    ok_dec = eval_decoupled_direction_tape_cpu(
+        np.array([0], dtype=np.int32), 0, sw_conf, sh_t, n_t, 0, 0, +1, 0.0,
+        kb_t_pJ=kbt, ring_conf_state=1,
+    )
+    assert ok_dec.ok and ok_dec.native_did_switch and ok_dec.native_heat_pJ == q2
+    assert not ok_dec.mech_did_switch and ok_dec.mech_heat_pJ == 0.0
+    ok_miss, *_ = eval_reversible_mark_switch_cpu(sw_conf, sh_t, n_t, 0, +1, 0.0, kb_t_pJ=kbt)
+    assert not ok_miss
+
+    # 2. Hook C connected-component copy conservation in FusedGraphIR.audit_batch(mode="study")
+    base_c = _make_hook_c_ir(base)
+    dj0 = base_c.discrete_jumps
+    assert dj0 is not None
+    assert dj0.connected_components() == ((0, 1, 2, 3), (4, 5, 6, 7))
+    dj_ev = replace(
+        dj0,
+        replaces_continuous_site_pairs=False,
+        remainder_mode="evolving",
+        chemistry_integrator="rk3_simpson",
+    )
+    q_uM = float(dj_ev.molecule_quantum_uM)
+
+    def _run_copy_audit(
+        init_cp: np.ndarray, final_cp: np.ndarray | None, alpha: float | None = None
+    ):
+        x_s = base_c.signal0.copy()
+        sp_list = list(base_c.species)
+        if alpha is not None:
+            sp0 = int(dj_ev.species_indices[0])
+            x_s[sp0] = q_uM * (1.0 + alpha)
+            sp_list[sp0] = replace(sp_list[sp0], initial=float(x_s[sp0]))
+        ir_t = replace(
+            base_c,
+            signal0=x_s,
+            species=tuple(sp_list),
+            discrete_jumps=replace(dj_ev, initial_copies=init_cp),
+        )._rehash()
+        assert ir_t.verify().ok, ir_t.verify().errors
+        sd = ir_t.start_delta
+        fv = np.zeros((1, len(VIEW_ROW)), dtype=np.float64)
+        fv[0, VIEW_ROW["voltage_mV"]] = ir_t.capacitor.v0 * 1000.0
+        fv[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+        fv[0, VIEW_ROW["minimum_biochemical_uM"]] = float(
+            np.min(continuous_remainder_concentrations(ir_t.discrete_jumps, x_s, init_cp))
+        )
+        return ir_t.audit_batch(
+            x_s, sd, fv, sd[None, :], x_s[None, :],
+            np.zeros((1, ir_t.n_reactions), dtype=np.float64),
+            final_cycles=np.zeros((1, ir_t.n_cycles), dtype=np.float64),
+            mode="study", view_row=VIEW_ROW,
+            final_jump_copies=None if final_cp is None else final_cp[None, :],
+        )
+
+    z = dj_ev.initial_copies.copy()
+    z[0] -= 1
+    a_ok = _run_copy_audit(z, z)
+    assert a_ok.passed and a_ok.max_jump_copy_err == 0
+    a_miss = _run_copy_audit(z, None)
+    assert not a_miss.passed and a_miss.max_jump_copy_err is None
+    assert "jump_copy_conservation" in a_miss.unmeasured_checks
+    z_swap = z.copy()
+    z_swap[[0, 4]] = z[[4, 0]]
+    a_swap = _run_copy_audit(z, z_swap)
+    assert not a_swap.passed and a_swap.max_jump_copy_err == 1
+
+    # Equal-free-energy remainder root where 1-copy and 0-copy separable free energies match
+    lo, hi = 0.0, 1.0
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if (mid + 1.0) * math.log1p(mid) - mid * math.log(mid) < 1.0:
+            lo = mid
+        else:
+            hi = mid
+    z1 = z.copy()
+    z1[0] = 1
+    z_lost = z1.copy()
+    z_lost[0] = 0
+    a_one_ok = _run_copy_audit(z1, z1, alpha=mid)
+    assert a_one_ok.passed and a_one_ok.max_jump_copy_err == 0
+    a_one_lost = _run_copy_audit(z1, z_lost, alpha=mid)
+    assert not a_one_lost.passed and a_one_lost.max_jump_copy_err == 1
+    a_off_lost = _run_copy_audit(z1, z_lost, alpha=0.125)
+    assert not a_off_lost.passed and a_off_lost.max_jump_copy_err == 1
+
+
 # ============================================================================
 # Real L4 CUDA compile & execution tests (auto-skipped on CPU-only hosts)
 # ============================================================================
@@ -5041,8 +5301,9 @@ def test_cuda_l4_hooks_a_b_c_parity(tmp_path: Path) -> None:
             ir_c.signal0, ir_c.start_delta, rc_th.final_view, rc_th.final_delta,
             rc_th.final_x, rc_th.final_extents, final_cycles=rc_th.final_cycles,
             mode="study", view_row=VIEW_ROW,
+            final_jump_copies=rc_th.final_jump_copies,
         )
-        assert aud_c.passed and aud_c.max_world_pJ < 1e-14
+        assert aud_c.passed and aud_c.max_world_pJ < 1e-14 and aud_c.max_jump_copy_err == 0
         fault_c = ir_c.verify_planted_fault(
             ir_c.signal0, ir_c.start_delta, rc_th.final_view, rc_th.final_delta,
             rc_th.final_x, rc_th.final_extents, final_cycles=rc_th.final_cycles,
@@ -5065,8 +5326,9 @@ def test_cuda_l4_hooks_a_b_c_parity(tmp_path: Path) -> None:
                 mode="study", view_row=VIEW_ROW,
                 hinge_heat_pJ=r_abc.final_hinge_heat_pJ,
                 elastic_storage_pJ=r_abc.final_elastic_storage_pJ,
+                final_jump_copies=r_abc.final_jump_copies,
             )
-            assert aud_abc.passed
+            assert aud_abc.passed and aud_abc.max_jump_copy_err == 0
             assert aud_abc.max_world_pJ < 1e-14
             assert aud_abc.max_mechanical_work_pJ is not None
             assert aud_abc.max_mechanical_work_pJ < 1e-13
@@ -5326,8 +5588,13 @@ def test_cuda_l4_hook_d_parity(tmp_path: Path) -> None:
                 elastic_storage_pJ=r_all.final_elastic_storage_pJ,
                 switch_heat_pJ=r_all.final_switch_heat_pJ,
                 switch_dG_pJ=r_all.final_switch_dG_pJ,
+                final_jump_copies=r_all.final_jump_copies,
             )
-            assert aud_all.passed and aud_all.max_world_pJ < 1e-14
+            assert (
+                aud_all.passed
+                and aud_all.max_world_pJ < 1e-14
+                and aud_all.max_jump_copy_err == 0
+            )
             assert aud_all.max_mechanical_work_pJ is not None
             assert aud_all.max_mechanical_work_pJ < 1e-13
             assert aud_all.max_switch_work_pJ is not None

@@ -713,12 +713,25 @@ __global__ void k_probe_switch_rings(
         int32_t rec_tok = 0;
         double heat = 0.0;
         int err_c = 0;
-        const bool ok = eval_reversible_mark_switch(
-            d_switch_rate, d_switch_log,
-            shaft_in[i], nsites_in[i], MAX_RING_SITES, state_in[i],
-            token_in[i], draw_in[i], entry_bound, exit_bound,
-            did_sw, new_st, rec_tok, heat, err_c, kb_pJ
-        );
+        bool ok = false;
+        if constexpr (ring_cfg::SWITCH_TABLE_MODE == RING_SWITCH_TABLE_CONFORMATIONAL) {
+            const int raw_st = state_in[i];
+            const int dir_bit = (raw_st >= 0 && raw_st <= 3) ? (raw_st & 1) : raw_st;
+            const int conf_s = (raw_st >= 0 && raw_st <= 3) ? ((raw_st >> 1) & 1) : -1;
+            ok = eval_reversible_mark_switch(
+                d_switch_rate, d_switch_log,
+                shaft_in[i], nsites_in[i], MAX_RING_SITES, dir_bit,
+                token_in[i], draw_in[i], entry_bound, exit_bound,
+                did_sw, new_st, rec_tok, heat, err_c, kb_pJ, conf_s
+            );
+        } else {
+            ok = eval_reversible_mark_switch(
+                d_switch_rate, d_switch_log,
+                shaft_in[i], nsites_in[i], MAX_RING_SITES, state_in[i],
+                token_in[i], draw_in[i], entry_bound, exit_bound,
+                did_sw, new_st, rec_tok, heat, err_c, kb_pJ
+            );
+        }
         did_switch_out[i] = did_sw ? 1 : 0;
         new_state_out[i] = new_st;
         rec_dir_out[i] = rec_tok;
@@ -1628,11 +1641,16 @@ __device__ __noinline__ int process_switch_ring_event_device(
             cur_state = aux.ring_state_at(j);
         }
 
+        const int ring_conf_state = aux.ring_state_at(j);
+        const int rate_axis2 =
+            (ring_cfg::SWITCH_TABLE_MODE == RING_SWITCH_TABLE_CONFORMATIONAL)
+                ? ring_conf_state
+                : cur_state;
         double eval_rate = 0.0;
         if (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH || is_decoupled_replay) {
             const int dir_idx = (token > 0) ? 0 : 1;
             read_ring_table_entry(
-                db.switch_rate_table, j, n_sites, cur_state, dir_idx, MAX_RING_SITES, eval_rate
+                db.switch_rate_table, j, n_sites, rate_axis2, dir_idx, MAX_RING_SITES, eval_rate
             );
         }
         if (e) {
@@ -1674,7 +1692,8 @@ __device__ __noinline__ int process_switch_ring_event_device(
                     dir_in_b, mark_idx, db.switch_rate_table, db.switch_log_table,
                     j, n_sites, MAX_RING_SITES, cur_state, mech_state, token, r[3],
                     db.proposal_bound_rate_s, db.exit_bound_rate_s,
-                    nat_sw, new_nat, nat_rec, nat_heat, mech_sw, new_mech, dec_err, kb_pJ)) {
+                    nat_sw, new_nat, nat_rec, nat_heat, mech_sw, new_mech, dec_err,
+                    kb_pJ, ring_conf_state)) {
                 return dec_err;
             }
             if (dir_out_b) {
@@ -1725,14 +1744,16 @@ __device__ __noinline__ int process_switch_ring_event_device(
                     db.switch_rate_table, db.switch_log_table,
                     j, n_sites, MAX_RING_SITES, cur_state, token, r[3],
                     db.proposal_bound_rate_s, db.exit_bound_rate_s,
-                    did_switch, new_state, rec_dir_tok, trans_heat_pJ, sw_err, kb_pJ)) {
+                    did_switch, new_state, rec_dir_tok, trans_heat_pJ, sw_err,
+                    kb_pJ, ring_conf_state)) {
                 return sw_err;
             }
         } else {
             if (!eval_imposed_direction_tape(
                     dir_in_b, mark_idx, db.switch_log_table,
                     j, n_sites, MAX_RING_SITES, cur_state,
-                    did_switch, new_state, trans_heat_pJ, sw_err, kb_pJ)) {
+                    did_switch, new_state, trans_heat_pJ, sw_err,
+                    kb_pJ, ring_conf_state)) {
                 return sw_err;
             }
             rec_dir_tok = did_switch ? ((new_state != 0) ? 1 : -1) : 0;

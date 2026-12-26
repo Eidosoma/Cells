@@ -60,6 +60,9 @@ constexpr int RING_REFRESH_AUDIT_ONLY          = 0;
 constexpr int RING_REFRESH_BOLTZMANN_RING_FLIP = 1;
 constexpr int RING_REFRESH_OCCUPANCY_STEP      = 2;
 
+constexpr int RING_SWITCH_TABLE_DIRECTION      = 0;
+constexpr int RING_SWITCH_TABLE_CONFORMATIONAL = 1;
+
 constexpr int MAX_REFRESH_STREAMS = 20;
 
 // ---------------------------------------------------------------------------
@@ -608,6 +611,7 @@ __device__ __forceinline__ bool thinning_support_ok(
 //   - `transition_heat_pJ`: `-kb_t_pJ * log_q` on accepted switch, `0.0` otherwise
 //   - `err_code`: `0` on success, `12` on invalid shaft/token, `22` on null table,
 //     out-of-range site count/state, invalid bound/draw, or rate outside `[0, bound]`.
+template <int SWITCH_TABLE_MODE = ring_cfg::SWITCH_TABLE_MODE>
 __device__ __forceinline__ bool eval_reversible_mark_switch(
     const double* __restrict__ d_switch_rate,
     const double* __restrict__ d_switch_log,
@@ -624,7 +628,8 @@ __device__ __forceinline__ bool eval_reversible_mark_switch(
     int32_t &recorded_dir_token,
     double &transition_heat_pJ,
     int &err_code,
-    double kb_t_pJ = kb_pJ
+    double kb_t_pJ = kb_pJ,
+    int ring_conf_state = -1
 ) {
     did_switch = false;
     new_state = ring_state;
@@ -636,7 +641,7 @@ __device__ __forceinline__ bool eval_reversible_mark_switch(
         (void)d_switch_rate; (void)d_switch_log; (void)shaft;
         (void)n_sites; (void)max_ring_sites; (void)mark_token;
         (void)mark_draw; (void)entry_bound_rate_s; (void)exit_bound_rate_s;
-        (void)kb_t_pJ;
+        (void)kb_t_pJ; (void)ring_conf_state;
         return true;
     } else {
         if (shaft < 0 || shaft >= N_SHAFTS || mark_token == 0) {
@@ -659,31 +664,77 @@ __device__ __forceinline__ bool eval_reversible_mark_switch(
             return false;
         }
 
-        const int idx = switch_table_index(shaft, n_sites, ring_state, dir, max_ring_sites);
-        const double rate = ldg_f64(&d_switch_rate[idx]);
-        if (!(poisson_detail::is_finite_f64(rate) && rate >= 0.0 && rate <= bound)) {
-            err_code = RING_ERR_RATE_BOUND_VIOLATION;
-            return false;
-        }
+        if constexpr (SWITCH_TABLE_MODE == RING_SWITCH_TABLE_CONFORMATIONAL) {
+            if (ring_conf_state != 0 && ring_conf_state != 1) {
+                err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                return false;
+            }
+            const int rate_idx = switch_table_index(
+                shaft, n_sites, ring_conf_state, dir, max_ring_sites
+            );
+            const double rate = ldg_f64(&d_switch_rate[rate_idx]);
+            if (!(poisson_detail::is_finite_f64(rate) && rate >= 0.0 && rate <= bound)) {
+                err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                return false;
+            }
 
-        const bool eligible = (dir == 0 && ring_state == 0) || (dir == 1 && ring_state == 1);
-        if (eligible && (dmul_rn(mark_draw, bound) < rate)) {
-            const double log_q = ldg_f64(&d_switch_log[idx]);
-            if (!poisson_detail::is_finite_f64(log_q)) {
+            const bool eligible = (dir == 0 && ring_state == 0) || (dir == 1 && ring_state == 1);
+            if (eligible && (dmul_rn(mark_draw, bound) < rate)) {
+                const int ns_dir = (dir == 0) ? 1 : 0;
+                const int log_cur_idx = switch_table_index(
+                    shaft, n_sites, ring_conf_state, ring_state, max_ring_sites
+                );
+                const int log_new_idx = switch_table_index(
+                    shaft, n_sites, ring_conf_state, ns_dir, max_ring_sites
+                );
+                const double log_cur = ldg_f64(&d_switch_log[log_cur_idx]);
+                const double log_new = ldg_f64(&d_switch_log[log_new_idx]);
+                if (!(poisson_detail::is_finite_f64(log_cur) &&
+                      poisson_detail::is_finite_f64(log_new))) {
+                    err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                    return false;
+                }
+                const double d_log = dsub_rn(log_new, log_cur);
+                const double heat = dmul_rn(kb_t_pJ, d_log);
+                if (!(poisson_detail::is_finite_f64(d_log) &&
+                      poisson_detail::is_finite_f64(heat))) {
+                    err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                    return false;
+                }
+                did_switch = true;
+                new_state = ns_dir;
+                recorded_dir_token = (dir == 0) ? 1 : -1;
+                transition_heat_pJ = heat;
+            }
+            return true;
+        } else {
+            (void)ring_conf_state;
+            const int idx = switch_table_index(shaft, n_sites, ring_state, dir, max_ring_sites);
+            const double rate = ldg_f64(&d_switch_rate[idx]);
+            if (!(poisson_detail::is_finite_f64(rate) && rate >= 0.0 && rate <= bound)) {
                 err_code = RING_ERR_RATE_BOUND_VIOLATION;
                 return false;
             }
-            const double heat = dmul_rn(-kb_t_pJ, log_q);
-            if (!poisson_detail::is_finite_f64(heat)) {
-                err_code = RING_ERR_RATE_BOUND_VIOLATION;
-                return false;
+
+            const bool eligible = (dir == 0 && ring_state == 0) || (dir == 1 && ring_state == 1);
+            if (eligible && (dmul_rn(mark_draw, bound) < rate)) {
+                const double log_q = ldg_f64(&d_switch_log[idx]);
+                if (!poisson_detail::is_finite_f64(log_q)) {
+                    err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                    return false;
+                }
+                const double heat = dmul_rn(-kb_t_pJ, log_q);
+                if (!poisson_detail::is_finite_f64(heat)) {
+                    err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                    return false;
+                }
+                did_switch = true;
+                new_state = (dir == 0) ? 1 : 0;
+                recorded_dir_token = (dir == 0) ? 1 : -1;
+                transition_heat_pJ = heat;
             }
-            did_switch = true;
-            new_state = (dir == 0) ? 1 : 0;
-            recorded_dir_token = (dir == 0) ? 1 : -1;
-            transition_heat_pJ = heat;
+            return true;
         }
-        return true;
     }
 }
 
@@ -695,8 +746,9 @@ __device__ __forceinline__ bool eval_reversible_mark_switch(
 // Fails closed with `RING_ERR_DIRECTION_TAPE_INVALID (29)` on null tape,
 // negative `mark_idx`, token outside `{-1, 0, +1}`, invalid `ring_state`, or
 // incompatible transition (`+1` from state `1`, or `-1` from state `0`).
-// Books exact thermodynamic transition heat `-kb_t_pJ * ldg_f64(&d_switch_log[idx])`
-// whenever `did_switch` is true (zero missing heat accounting on imposed replay).
+// Books exact thermodynamic transition heat whenever `did_switch` is true
+// (zero missing heat accounting on imposed replay).
+template <int SWITCH_TABLE_MODE = ring_cfg::SWITCH_TABLE_MODE>
 __device__ __forceinline__ bool eval_imposed_direction_tape(
     const int32_t* __restrict__ direction_tape,
     int mark_idx,
@@ -709,7 +761,8 @@ __device__ __forceinline__ bool eval_imposed_direction_tape(
     int &new_state,
     double &transition_heat_pJ,
     int &err_code,
-    double kb_t_pJ = kb_pJ
+    double kb_t_pJ = kb_pJ,
+    int ring_conf_state = -1
 ) {
     did_switch = false;
     new_state = ring_state;
@@ -719,6 +772,7 @@ __device__ __forceinline__ bool eval_imposed_direction_tape(
     if constexpr (HAS_SWITCH_RINGS == 0) {
         (void)direction_tape; (void)mark_idx; (void)d_switch_log;
         (void)shaft; (void)n_sites; (void)max_ring_sites; (void)kb_t_pJ;
+        (void)ring_conf_state;
         return true;
     } else {
         if (!direction_tape || mark_idx < 0 || (ring_state != 0 && ring_state != 1)) {
@@ -734,6 +788,12 @@ __device__ __forceinline__ bool eval_imposed_direction_tape(
             err_code = RING_ERR_RATE_BOUND_VIOLATION;
             return false;
         }
+        if constexpr (SWITCH_TABLE_MODE == RING_SWITCH_TABLE_CONFORMATIONAL) {
+            if (ring_conf_state != 0 && ring_conf_state != 1) {
+                err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                return false;
+            }
+        }
 
         const int32_t dir_tok = ldg_i32(&direction_tape[mark_idx]);
         if (dir_tok == 0) {
@@ -748,21 +808,47 @@ __device__ __forceinline__ bool eval_imposed_direction_tape(
             return false;
         }
 
-        const int dir = (dir_tok == 1) ? 0 : 1;
-        const int idx = switch_table_index(shaft, n_sites, ring_state, dir, max_ring_sites);
-        const double log_q = ldg_f64(&d_switch_log[idx]);
-        if (!poisson_detail::is_finite_f64(log_q)) {
-            err_code = RING_ERR_RATE_BOUND_VIOLATION;
-            return false;
-        }
-        const double heat = dmul_rn(-kb_t_pJ, log_q);
-        if (!poisson_detail::is_finite_f64(heat)) {
-            err_code = RING_ERR_RATE_BOUND_VIOLATION;
-            return false;
+        const int ns_dir = (dir_tok == 1) ? 1 : 0;
+        double heat = 0.0;
+        if constexpr (SWITCH_TABLE_MODE == RING_SWITCH_TABLE_CONFORMATIONAL) {
+            const int log_cur_idx = switch_table_index(
+                shaft, n_sites, ring_conf_state, ring_state, max_ring_sites
+            );
+            const int log_new_idx = switch_table_index(
+                shaft, n_sites, ring_conf_state, ns_dir, max_ring_sites
+            );
+            const double log_cur = ldg_f64(&d_switch_log[log_cur_idx]);
+            const double log_new = ldg_f64(&d_switch_log[log_new_idx]);
+            if (!(poisson_detail::is_finite_f64(log_cur) &&
+                  poisson_detail::is_finite_f64(log_new))) {
+                err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                return false;
+            }
+            const double d_log = dsub_rn(log_new, log_cur);
+            heat = dmul_rn(kb_t_pJ, d_log);
+            if (!(poisson_detail::is_finite_f64(d_log) &&
+                  poisson_detail::is_finite_f64(heat))) {
+                err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                return false;
+            }
+        } else {
+            (void)ring_conf_state;
+            const int dir = (dir_tok == 1) ? 0 : 1;
+            const int idx = switch_table_index(shaft, n_sites, ring_state, dir, max_ring_sites);
+            const double log_q = ldg_f64(&d_switch_log[idx]);
+            if (!poisson_detail::is_finite_f64(log_q)) {
+                err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                return false;
+            }
+            heat = dmul_rn(-kb_t_pJ, log_q);
+            if (!poisson_detail::is_finite_f64(heat)) {
+                err_code = RING_ERR_RATE_BOUND_VIOLATION;
+                return false;
+            }
         }
 
         did_switch = true;
-        new_state = (dir_tok == 1) ? 1 : 0;
+        new_state = ns_dir;
         transition_heat_pJ = heat;
         return true;
     }
@@ -1380,6 +1466,7 @@ __device__ __forceinline__ bool process_refresh_transition_device(
 //      strictly against mechanical shaft state `mech_state` (failing closed with
 //      `RING_ERR_DIRECTION_TAPE_INVALID = 29` on illegal `+1` when active or `-1` when
 //      inactive) and injects ZERO chemical switch heat (zero double-counting).
+template <int SWITCH_TABLE_MODE = ring_cfg::SWITCH_TABLE_MODE>
 __device__ __forceinline__ bool eval_decoupled_direction_tape_device(
     const int32_t* __restrict__ direction_tape,
     int mark_idx,
@@ -1401,7 +1488,8 @@ __device__ __forceinline__ bool eval_decoupled_direction_tape_device(
     bool &mech_did_switch,
     int &new_mech_state,
     int &err_code,
-    double kb_t_pJ = kb_pJ
+    double kb_t_pJ = kb_pJ,
+    int ring_conf_state = -1
 ) {
     native_did_switch = false;
     new_native_state = native_state;
@@ -1414,7 +1502,8 @@ __device__ __forceinline__ bool eval_decoupled_direction_tape_device(
     if constexpr (HAS_SWITCH_RINGS == 0) {
         (void)direction_tape; (void)mark_idx; (void)d_switch_rate; (void)d_switch_log;
         (void)shaft; (void)n_sites; (void)max_ring_sites; (void)mark_token;
-        (void)mark_draw; (void)entry_bound_rate_s; (void)exit_bound_rate_s; (void)kb_t_pJ;
+        (void)mark_draw; (void)entry_bound_rate_s; (void)exit_bound_rate_s;
+        (void)kb_t_pJ; (void)ring_conf_state;
         return true;
     } else {
         if (shaft < 0 || shaft >= N_SHAFTS || mark_token == 0) {
@@ -1442,11 +1531,11 @@ __device__ __forceinline__ bool eval_decoupled_direction_tape_device(
         int32_t nat_rec = 0;
         double nat_heat = 0.0;
         int nat_err = 0;
-        if (!eval_reversible_mark_switch(
+        if (!eval_reversible_mark_switch<SWITCH_TABLE_MODE>(
                 d_switch_rate, d_switch_log,
                 shaft, n_sites, max_ring_sites, native_state,
                 mark_token, mark_draw, entry_bound_rate_s, exit_bound_rate_s,
-                nat_sw, nat_new, nat_rec, nat_heat, nat_err, kb_t_pJ)) {
+                nat_sw, nat_new, nat_rec, nat_heat, nat_err, kb_t_pJ, ring_conf_state)) {
             err_code = nat_err;
             return false;
         }
