@@ -1,4 +1,62 @@
 # Cells proof comparisons
+
+<a id="d564-switch"></a>
+
+## 26 December 2026 · Motor switching and swimmer motion
+
+[Engine D564](https://github.com/Eidosoma/Cells/commit/9881b89442b57a2d3e61225b4411cabbe251ac23) and the [drivers](https://github.com/Eidosoma/Cells/tree/d59f80c3babb78ec4aa75592962f26f585229cb4/lean/checks) came from clean snapshots. D565 retained those engine sources. All 28 new theorems built with the pinned Mathlib and used only standard Lean axioms. The [replay commands](README.md#replaying-the-d564-checks) exercise the CPU reference functions and host input checks. Device execution, random streams and quantitative fits to swimming experiments remain separate.
+
+### Hook D at fixed ring inputs
+
+[SwitchRing.lean](CellsProofs/Transport/SwitchRing.lean) treats the two marked exits, the conditional redraw and the site transfer separately. Let f and r be the rates into and out of state 1. At fixed occupancy the stationary fraction is f/(f+r). If both rates are reconstructed from a single trace's bias and reversal frequency, substituting them recovers the bias identically. That calculation supplies no independent evidence for microscopic equilibrium.
+
+[The switch replay](checks/switch_ring.py) passed in 3.39 s.
+
+| Check | Result |
+| --- | --- |
+| Mark decisions and imposed tokens | 96 cases agreed, including disabled rates and exact threshold draws. The imposed tokens check replay only. |
+| Bias and heat | 48 midpoint proposals at an 8/s ceiling recovered fractions 0.2, 0.5 and 0.8 for (f,r) = (1,4), (2,2) and (4,1) per second. All three same-input cycles cancelled exactly. Entering at (1,4) and leaving at (4,1) gave −ln(16) kBT. Only the switch bit returned to its starting value. |
+| Dwell survival | For one fixed exit rate r, independent marks on Poisson proposals give exp(−rt). All 18 sums using the measured acceptance fractions, 70-digit arithmetic and 0 to 127 proposals at 0.1, 0.5 and 1 s agreed within 10⁻⁶⁰. |
+| Conditional redraw | 112 choices bracketed the Gibbs threshold by 10⁻¹² across seven bound counts, both initial states and both direction bits, with and without direction coupling. Heat is kBT times the change in log weight. |
+| Occupancy step | All 2,182 accepted transfers between empty and occupied-unbound sites preserved 34 total copies and the bound count. All 134 refusals left the state unchanged. Both zero policies were tested at 0.125 µM per copy. |
+
+The site test compares the empty-site complement to the sum of occupied-unbound and bound counts. For heat it evaluates the ideal endpoint energy directly at 70 digits, taking x(μ + ln x − 1) to be zero at x = 0. Maximum absolute heat error was 1.65 × 10⁻¹⁹ pJ. This step uses smooth concentrations, whereas Hook C's discrete sites include a factorial term.
+
+<a id="d564-logs"></a>
+
+### Finding for Main · Finite rates can have an unrepresentable quotient
+
+The [Hook D verifier](https://github.com/Eidosoma/Cells/blob/9881b89442b57a2d3e61225b4411cabbe251ac23/src/cells/execution/cuda_fused/hooks.py#L4883) and [Hook C verifier](https://github.com/Eidosoma/Cells/blob/9881b89442b57a2d3e61225b4411cabbe251ac23/src/cells/execution/cuda_fused/hooks.py#L3177) divide before taking logs. For (2⁻¹⁰²², 8) the reciprocal quotient overflows. For (2⁻⁵⁴⁰, 2⁵⁴⁰) the forward quotient rounds to zero. All inputs are normal positive binary64 numbers. The corresponding absolute log differences are about 710.476 and 748.599.
+
+The `--limits` run exited 1 in 0.73 s. It checked each extreme pair in both orders, plus (1,1) and (4,1). It compared each valid table to a planted 0.25 error. The mark fault preserved cancellation on a round trip.
+
+| Verifier | Expected decisions | Valid tables refused | Math domain errors |
+| --- | ---: | ---: | ---: |
+| Switch marks | 6/12 | 2 | 4 |
+| Discrete jumps | 8/12 | 2 | 2 |
+
+Of six exceptions, three involved valid inputs and three involved planted faults. No corrupted table was accepted. The failure occurred before simulation. On positive pairs, ln f − ln r avoids the quotient range limit. Keep the existing checks for zero rates. The [logarithm claim](claims/switch-rate-logarithm.md) retains a failed numerical check until a published fix passes these controls.
+
+<a id="d564-pivot"></a>
+
+### Hook B force balance, power and pose
+
+[StokesPivot.lean](CellsProofs/Transport/StokesPivot.lean) splits shaft power into viscous loss and spring storage under the direct or mask-averaged pivot equations. The spring may release energy. The [CPU replay](checks/stokes_pivot.py) derived the body map and reduced axial resistance from one positive definite 7 × 7 matrix with two body and five shaft coordinates. It checked the unreduced force and torque, reconstructed loads, flux equation and power, including the change in stored energy. Supplying unrelated maps would remove the force-free guarantee.
+
+All 256 solves passed across 32 active masks, two coupling modes, rigid and compliant hinges, and drives −2 and +6 at a 2 ms step. Maximum absolute residuals were 5.56 × 10⁻¹⁶ in the fixture's scaled body equations, 1.43 × 10⁻¹⁴ s⁻¹ for flux, 2.55 × 10⁻²¹ pJ/s for power and 5.17 × 10⁻²⁶ pJ for step energy.
+
+For 80 poses on a 1 µm path, a homogeneous matrix exponential supplied the exact helical reference. The midpoint option used the half-time heading. Maximum frame entry error was 1.04 × 10⁻¹⁴ and maximum position component error was 4.14 × 10⁻¹³ µm. Four additional small-turn probes passed an absolute 10⁻¹⁰ µm bound. At 10⁻⁶ rad the transverse component was 5.0004445 × 10⁻⁷ µm against 5.0000000 × 10⁻⁷ µm from 2 sin²(θ/2)/θ. The 8.89 × 10⁻⁵ relative error applies only to that tiny component. The combined mechanics and travel run took 1.72 s.
+
+<a id="d564-motor-data"></a>
+
+### What the six experiments establish
+
+The [measurement records](checks/data/motor_switch_swimming.json) give sample sizes, uncertainty and panel locators for [three pairs](WET_LAB_EVIDENCE.md#pair-motor-signal-bias). We interpret state 1 as clockwise for the direction comparison.
+
+* **Direction agrees.** [Scharf et al., Figs. 2–3](https://doi.org/10.1073/pnas.95.1.201) found rising clockwise bias near 14 µM total active CheY variant. [Yamakoshi et al., Fig. 7B](https://doi.org/10.1126/sciadv.aea7305) fitted a midpoint of 2.6 ± 0.097 µM (SE) against a CheY-P estimate from FRET before serine. Sustained counterclockwise rotation helped justify the latter assay's zero anchor. The concentration scales differ.
+* **Dwell shapes differ.** In the 0.45–0.55 clockwise bias group, [Korobkova et al., Fig. 1](https://doi.org/10.1103/PhysRevLett.96.058105) found peaked intervals. [Bai et al., Fig. 4B](https://doi.org/10.1126/science.1182105) found approximately exponential intervals between complete switches. The first preparation used a filament bead with about 0.1 s effective resolution. The second used a truncated filament and dual thresholds at about 1 ms resolution. No shared clamp on signal or load establishes a comparable single exit rate.
+* **Mechanical power remains open.** [Darnton et al., Table 2](https://doi.org/10.1128/JB.01501-06) measured body and bundle rotation and speed in the same cells. Mean bundle rotation fell from 131 to 67 Hz with methylcellulose while mean speed went from 29 to 31 µm/s. Body direction relies on torque balance. [Lisevich et al., Fig. 2d–e](https://doi.org/10.1038/s41467-025-56980-x) used separate population movies for rotation and translation. Neither study independently measured the simultaneous shaft load, viscous loss and hinge storage.
+
 <a id="d564-modifiers"></a>
 
 ## 26 December 2026 · Receptor activity and discrete site transfers

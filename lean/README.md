@@ -24,6 +24,10 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
+[Motor switching](PROGRESS.md#d564-switch) passed the ordinary CPU checks for event choices, heat and site counts. At extreme finite rates, [the input verifiers](PROGRESS.md#d564-logs) refused four valid tables and raised six exceptions in 24 controls. [Two independent studies](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) agree that increasing active CheY signal raises clockwise bias. [Dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
+
+[Swimmer mechanics](PROGRESS.md#d564-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open. [Replay these checks](#replaying-the-d564-checks)
+
 [Hook C jump accounting](PROGRESS.md#d564-jumps) passed 128 CPU reference paths. In a separate [study audit](PROGRESS.md#d564-copy-audit), two impossible count records passed the energy check. Lean proves that different copy counts can have identical free energy. Check the integer sum separately in each connected group of sites.
 
 The [FR-89 receptor score](PROGRESS.md#d564-modifiers) was exact in all 120 tested orders within the proved range. At an extreme coefficient spread, 48 orders lost a unit term. Both CPU backends gave the same result. The [receptor studies](PROGRESS.md#d564-receptors) distinguish measured ensemble responses from inferred team activities.
@@ -329,13 +333,21 @@ cells_python=${CELLS_PYTHON:-python}
 
 ### Replaying the D564 checks
 
-The first two commands check [weighted activities](PROGRESS.md#d564-modifiers) and [discrete transfers](PROGRESS.md#d564-jumps). The last two exit 1 on D564 when they reproduce the wide signed sum error and the [two missed count errors](PROGRESS.md#d564-copy-audit). The Hook C commands exercise the host reference and study audit without a GPU.
+The first four commands check [weighted activities](PROGRESS.md#d564-modifiers), [discrete transfers](PROGRESS.md#d564-jumps), [motor switching](PROGRESS.md#d564-switch) and [swimming](PROGRESS.md#d564-pivot). Hooks B, C and D use the CPU reference paths. These replays do not qualify the CUDA kernels.
 
 ```bash
 "$cells_python" -B checks/collective_activity.py
 "$cells_python" -B checks/discrete_jump.py
+"$cells_python" -B checks/switch_ring.py
+"$cells_python" -B checks/stokes_pivot.py
+```
+
+Run these diagnostics individually. Each exits 1 on D564, reproducing the wide signed sum error, [two missed count errors](PROGRESS.md#d564-copy-audit) and [rate quotient failures](PROGRESS.md#d564-logs), respectively.
+
+```bash
 "$cells_python" -B checks/collective_activity.py --limits
 "$cells_python" -B checks/discrete_jump.py --audit
+"$cells_python" -B checks/switch_ring.py --limits
 ```
 
 ### Replaying the D563 checks
