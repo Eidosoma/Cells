@@ -631,8 +631,9 @@ try {
       const pairs = [];
       for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (meet(labels[i], labels[j])) pairs.push([labels[i].text, labels[j].text]);
       const onCells = labels.filter((label) => !/tissue-change|tissue-state/.test(label.kind) && cells.some((cell) => meet(label, cell))).map((label) => label.text);
+      const room = lens.room(), x0 = room.left + room.margin, covered = cells.filter((cell) => { const x = (cell.l + cell.r) / 2, y = (cell.t + cell.b) / 2; return x < x0 || x > x0 + room.width || y < room.top || y > room.top + room.height; }).length;
       const outside = labels.filter((label) => label.l < box.left - 1 || label.r > box.right + 1 || label.t < box.top - 1 || label.b > box.bottom + 1).map((label) => label.text);
-      return { labels: labels.length, changes: labels.filter((label) => /tissue-change/.test(label.kind)).length, pairs: pairs.slice(0, 4), onCells: onCells.slice(0, 4), outside: outside.slice(0, 4), sizes: { line: Math.round(sizes.line), sheet: Math.round(sizes.sheet), sheets: sizes.sheets } };
+      return { labels: labels.length, changes: labels.filter((label) => /tissue-change/.test(label.kind)).length, pairs: pairs.slice(0, 4), onCells: onCells.slice(0, 4), outside: outside.slice(0, 4), covered, sizes: { line: Math.round(sizes.line), sheet: Math.round(sizes.sheet), sheets: sizes.sheets } };
     })()`);
     const firstChange = changesOf(ARMS).sort((a, b) => a.time - b.time)[0];
     const sheetChange = changesOf(SHEETS.runs.map((slot) => slot.arm).filter((arm) => (SHEET_ENTRY.tissue.front || []).includes(arm))).sort((a, b) => a.time - b.time)[0];
@@ -679,9 +680,12 @@ try {
         const c = await crowd();
         const tag = `${width} by ${height}, ${name}`;
         check(`${tag}: no two names meet, none but a change's or a chosen cell's lies on a cell, all inside the window (${c.labels} names${c.changes ? `, ${c.changes} of changes` : ""})`, c.labels > 0 && !c.pairs.length && !c.onCells.length && !c.outside.length && (!/change/.test(name) || c.changes > 0), JSON.stringify(c));
-        // Zoomed out as far as it goes, the words and the charts keep their size: they still stand apart.
-        const out = await wheelOut(), away = await crowd();
-        check(`${tag}: zoomed out with the wheel as far as the view goes, still no two names meet and all are inside the window`, Boolean(out) && out.near < 0.9 && Math.abs(out.far - out.most) < 0.001 && away.labels > 0 && !away.pairs.length && !away.outside.length, JSON.stringify([out, away]));
+        // Zoomed out as far as it goes, the words and the charts keep their size: where the layout stood in its room they
+        // still stand apart. Where it did not (a low window, or a panel open on a narrow one) the view goes on until it does,
+        // and every cell comes out from under the cards.
+        const out = await wheelOut(), away = await crowd(), turned = Boolean(out) && out.near < 0.9 && Math.abs(out.far - out.most) < 0.001 && away.labels > 0;
+        if (out?.most > 1.001) check(`${tag}: the layout is over its room; zoomed out as far as the view goes, every cell stands clear of the cards (${c.covered} did not)`, turned && out.most < 1.5 && away.covered === 0, JSON.stringify([out, away]));
+        else check(`${tag}: zoomed out with the wheel as far as the view goes, still no two names meet and all are inside the window`, turned && !away.pairs.length && !away.outside.length && away.covered === 0, JSON.stringify([out, away]));
         if (width === 1280 && name === "the line") {
           await evaluate(`(() => { const { limits } = ${V}.stage.rig; limits.maxDistance *= 3; return true; })()`);
           const plant = await wheelOut(), crowded = await crowd();
