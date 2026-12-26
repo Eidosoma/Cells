@@ -18,7 +18,7 @@
 // proteins, each of which names its family; it is never called a family.
 
 import { addressOf, readFiles } from "../core/files.js";
-import { BODIES_FILE, BODIES_FORMAT, bodiesFrom, bodyOf, field, groundOf, heap, roomOf, stand, strip } from "./protein_bodies.js";
+import { BODIES_FORMAT, bodiesFrom, bodyOf, field, groundOf, heap, roomOf, stand, strip } from "./protein_bodies.js";
 
 export const SHELVES_FORMAT = "cells.visualizer.species_proteins@1";
 export const MEMBERS_FORMAT = "cells.visualizer.species_protein_members@1";
@@ -543,16 +543,16 @@ export class Shelves {
     this.loaded.set(name, { columns: file.columns, members: file.members });
   }
 
-  /** Take in the file that says how each protein of a large catalogue is drawn (protein_bodies.js), beside its members' files. */
+  /** Take in how each protein of a large catalogue is drawn (protein_bodies.js), which its published file carries under `bodies`. */
   addBodies(file) {
-    if (file?.format !== BODIES_FORMAT || !file.bodies) throw new Error(`${BODIES_FILE} is not a file of bodies`);
+    if (file?.format !== BODIES_FORMAT || !file.bodies) throw new Error("the shelves' `bodies` are not bodies");
     this.bodies = file.bodies;
   }
 
   /**
    * How what an item holds is drawn, as a list of lists: the bodies of its one family, or of each family it gathers, in the
-   * order `membersOf` gives the members; of proteins that share no family, each its own list. Where the bodies' file is not
-   * there, or not of this catalogue, each stands on the side its line counts, all of one middling size.
+   * order `membersOf` gives the members; of proteins that share no family, each its own list. Where the shelves came
+   * without them, or with another catalogue's, each stands on the side its line counts, all of one middling size.
    */
   bodiesOf(item) {
     if (item.type === "p") return [[bodyOf(item)]];

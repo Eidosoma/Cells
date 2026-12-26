@@ -270,10 +270,11 @@ its members, each a protein of the catalogue.
   column of the names file for each such mark, after the four, holding the member's values of
   it joined by ", "; the page's search finds a member by them too, and a hit found by them alone
   says so, in the mark's label. A file that declares none is written as before.
-- **The bodies file** (26 December 2026), `bodies.json` beside a large catalogue's members' files, is written by the
-  page builder in the same way, never by hand: two characters a member (its size, its side, the shape its identifier
-  deals it), so that every body is drawn without fetching the members (9 KB for E. coli to 70 KB for the frog). Where
-  it cannot be read, all are drawn one size.
+- **The bodies** (26 December 2026), `bodies` in a large catalogue's `shelves.json` as it is published, are written by the
+  page builder from the members' files and never by hand: the committed file does not hold them. Two characters a member,
+  in the files' order (its size, its side, the shape its identifier deals it), so that every body is drawn without
+  fetching the members: 9 KB more for E. coli to 70 KB more for the frog. The rest of the published file is the committed
+  one, byte for byte. Where the bodies are missing, all are drawn one size.
 - **`by_basis`**, for each side how many proteins have it by each basis, is given by
   every catalogue in families: the page's words on how sides are known rest on it.
 

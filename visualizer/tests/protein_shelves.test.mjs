@@ -49,7 +49,7 @@ import {
   validateShelves,
   scattered,
 } from "../src/lenses/protein_shelves.js";
-import { BODIES_FILE, Crowd, MOST_FACES, bodiesFrom, bodyOf, codeOf, geometryOf, makeForm, shaped, stand } from "../src/lenses/protein_bodies.js";
+import { Crowd, MOST_FACES, bodiesFrom, bodyOf, codeOf, geometryOf, makeForm, shaped, stand } from "../src/lenses/protein_bodies.js";
 
 const PROTEINS = path.join(ROOT, "data", "proteins");
 const OVERLAY = JSON.parse(await readFile(path.join(PROTEINS, "overlay.json"), "utf8"));
@@ -1874,7 +1874,7 @@ test("a large catalogue's members are cut into files by the step it names, and e
   assert.deepEqual(found.problems, []);
   for (const summary of big) {
     const shelves = new Shelves(JSON.parse(await readFile(path.join(PROTEINS, summary.id, "shelves.json"), "utf8")), { units: UNITS });
-    const files = found.files.filter((file) => file.species === summary.id && !["shelves.json", NAMES_FILE, BODIES_FILE].some((name) => file.path.endsWith(name)));
+    const files = found.files.filter((file) => file.species === summary.id && !["shelves.json", NAMES_FILE].some((name) => file.path.endsWith(name)));
     assert.deepEqual(files.map((file) => path.basename(file.path)), summary.members);
     assert.ok(files.length <= 40, "a few files, of a few thousand proteins each");
     let bytes = 0;
@@ -1894,10 +1894,10 @@ test("a large catalogue's members are cut into files by the step it names, and e
     assert.equal(seen.size, shelves.total, `${summary.id}: every protein is reached, once`);
     // The largest thing that opens still stands as rings on its own shelves.
     const largest = shelves.markers.reduce((best, item) => (item.count > best.count ? item : best));
-    // The file of bodies beside them says of every member what its own line does: its side, and a size for its length.
-    const drawn = found.files.filter((file) => file.species === summary.id && file.path.endsWith(BODIES_FILE));
-    assert.equal(drawn.length, 1, `${summary.id}: one file of bodies beside the members`);
-    shelves.addBodies(JSON.parse(await readFile(drawn[0].source, "utf8")));
+    // The bodies in the shelves as they are published say of every member what its own line does: its side, and a size for its length. The rest is the catalogue's file.
+    const { bodies: drawn, ...rest } = JSON.parse(await readFile(found.files.find((file) => file.path === `proteins/${summary.id}/shelves.json`).source, "utf8"));
+    assert.deepEqual(rest, JSON.parse(await readFile(path.join(PROTEINS, summary.id, "shelves.json"), "utf8")));
+    shelves.addBodies(drawn);
     for (const marker of shelves.markers) {
       const bodies = shelves.bodiesOf(marker).flat(), own = shelves.membersOf(marker).map(bodyOf);
       assert.ok(bodies.length === own.length && bodies.every((body, at) => body.side === own[at].side && body.shape === own[at].shape && Math.abs(body.across / own[at].across - 1) < 0.03), `${summary.id}: the bodies of ${marker.label}`);
@@ -1992,6 +1992,5 @@ test("the build puts each species' summary and the patterns of the addresses in 
   for (const item of scene.proteins.shelves) assert.ok(["own", "units"].includes(firstMode(scene.proteins, item.id)));
   const files = await proteinFiles(scene, { membersDir: path.join(folder, "cut") });
   assert.deepEqual(files.problems, []);
-  // 88 since 26 December 2026: the bodies' file of each large catalogue and the units' shapes beside them (80 was the bound before).
-  assert.ok(files.files.length <= 90, `${files.files.length} files beside the page: a version holds at most 511, a publish sends 255 at a time, and the runs need theirs`);
+  assert.ok(files.files.length <= 81, `${files.files.length} files beside the page: a version holds at most 511, a publish sends 255 at a time, and the runs need theirs`);
 });

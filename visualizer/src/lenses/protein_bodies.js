@@ -24,7 +24,6 @@ const SIDES = ["outside", "in", "inside", "not known"];
 
 // ---------------------------------------------------------------- a body in two characters
 
-export const BODIES_FILE = "bodies.json"; // beside a large catalogue's members' files
 export const BODIES_FORMAT = "cells.visualizer.protein-bodies@1";
 export const SHAPES = 4, TURNS = 5;
 // Printable characters that JSON writes as themselves, from the space on.

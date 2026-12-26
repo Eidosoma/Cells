@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { PARTS_FORMAT, validatePart } from "../../src/replay/run.js";
 import { UNIT_EVIDENCE_FORMAT } from "../../src/scene/model.js";
-import { BODIES_FILE, BODIES_FORMAT, codeOf } from "../../src/lenses/protein_bodies.js";
+import { BODIES_FORMAT, codeOf } from "../../src/lenses/protein_bodies.js";
 
 import { canonicalAddress } from "../../src/lenses/laws_data.js";
 
@@ -117,13 +117,14 @@ export async function proteinFiles(scene, { proteinsDir = DEFAULT_PROTEINS, memb
       }
       if ((await modified(list)) >= newest) own.push({ path: `proteins/${id}/${NAMES_FILE}`, source: list, species: id });
       // How large each protein is drawn, and on which side, in two characters each (src/lenses/protein_bodies.js): so that a
-      // family stands as its members before any of their files is fetched. Written and left out by the same rule as the names.
-      const sizes = path.join(folder, BODIES_FILE);
-      if (make && !((await modified(sizes)) >= newest)) {
-        const failure = await writeBodies(id, folder, names).catch((error) => error.message);
+      // family stands as its members before any of their files is fetched. They are published in the shelves' own file, whose
+      // copy with them is written by the same rule as the names; without it the catalogue's file goes out as it is.
+      const whole = path.join(folder, SHELVES_WITH_BODIES);
+      if (make && !((await modified(whole)) >= newest)) {
+        const failure = await writeBodies(shelves, folder, names).catch((error) => error.message);
         if (failure) problems.push(`${id}: its proteins' sizes could not be written (${failure})`);
       }
-      if ((await modified(sizes)) >= newest) own.push({ path: `proteins/${id}/${BODIES_FILE}`, source: sizes, species: id });
+      if ((await modified(whole)) >= newest) own[0].source = whole;
     }
     files.push(...own);
   }
@@ -320,12 +321,16 @@ export async function writeNames(species, folder, files, searched = []) {
   return null;
 }
 
+/** A large catalogue's shelves as they are published: the catalogue's own file, and the bodies of its proteins (writeBodies). */
+export const SHELVES_WITH_BODIES = "shelves.published.json";
+
 /**
- * The bodies file of a large catalogue: for each file of members, two characters a member in the file's own order
- * (codeOf, src/lenses/protein_bodies.js: how large it is drawn, its side, and which shape its identifier deals it), so
- * that a line finds its own by the same `file` and `at` as the shelves give. Returns what went wrong, or null.
+ * A large catalogue's shelves with the bodies of its proteins in them, under `bodies`: for each file of members, two characters
+ * a member in the file's own order (codeOf, src/lenses/protein_bodies.js: how large it is drawn, its side, and which shape its
+ * identifier deals it), so that a line finds its own by the same `file` and `at` as the shelves give. The rest is the
+ * catalogue's file, byte for byte. Returns what went wrong, or null.
  */
-export async function writeBodies(species, folder, files) {
+export async function writeBodies(shelves, folder, files) {
   const bodies = {};
   for (const name of files) {
     const file = JSON.parse(await readFile(path.join(folder, name), "utf8"));
@@ -333,9 +338,11 @@ export async function writeBodies(species, folder, files) {
     if (!("id" in at) || !("side" in at)) return `${name} has no column of identifiers or sides`;
     bodies[name] = file.members.map((member) => codeOf({ id: member[at.id], length: member[at.length], side: member[at.side] })).join("");
   }
-  const writing = path.join(folder, `.${BODIES_FILE}.${process.pid}`);
-  await writeFile(writing, JSON.stringify({ format: BODIES_FORMAT, species, bodies }));
-  await rename(writing, path.join(folder, BODIES_FILE));
+  const text = (await readFile(shelves, "utf8")).trimEnd();
+  if (!text.endsWith("}") || "bodies" in JSON.parse(text)) return `${path.basename(shelves)} is not a catalogue's own file`;
+  const writing = path.join(folder, `.${SHELVES_WITH_BODIES}.${process.pid}`);
+  await writeFile(writing, `${text.slice(0, -1)},"bodies":${JSON.stringify({ format: BODIES_FORMAT, bodies })}}\n`);
+  await rename(writing, path.join(folder, SHELVES_WITH_BODIES));
   return null;
 }
 

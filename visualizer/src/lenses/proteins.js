@@ -25,7 +25,6 @@ import * as THREE from "../three.js";
 import { disposeTree } from "../core/stage.js";
 import { SHEET, UPPER, findingMark, membrane, schematic } from "./protein_parts.js";
 import { BASES, LICENCE_NOTE, LICENCE_TAG, NAMES_FILE, NO_SHELF, SIDES, Shelves, keyOf, licenceClass, loadBeside, parseKey, plural } from "./protein_shelves.js";
-import { BODIES_FILE } from "./protein_bodies.js";
 import { NM, ProteinFinery, matter, painted, stands } from "./proteins_levels.js";
 import { UnitShapes, layoutUnits } from "./protein_units.js";
 import { fitView } from "./laws_marks.js";
@@ -530,14 +529,13 @@ export class ProteinLens {
     if (state || !summary) return state || null;
     const named = this.list.find((item) => item.id === id) || atlasOf(this.atlas, id);
     state = { status: "loading", error: null, shelves: null, views: new Map() };
-    // With a large catalogue, how large each of its proteins is drawn (protein_bodies.js): without that file all are one size.
-    const bodies = summary.members?.length ? loadBeside(summary.file.replace(/[^/]*$/, BODIES_FILE)).catch(() => null) : null;
-    state.promise = Promise.all([loadBeside(summary.file), bodies])
-      .then(([data, sizes]) => {
+    state.promise = loadBeside(summary.file)
+      .then((data) => {
         if (data.species !== id) throw new Error(`${summary.file} holds the proteins of ${data.species}`);
         const units = new Map(this.model.inGroup("proteins").map((unit) => [unit.id.replace(/^unit\./, ""), unit.id]));
         state.shelves = new Shelves(data, { label: named?.label, organism: named?.organism, links: this.atlas.shelf_links, units, found: this.atlas.product_found_by });
-        if (sizes) state.shelves.addBodies(sizes);
+        // Of a large catalogue, how large each of its proteins is drawn (protein_bodies.js): without it all are one size.
+        if (data.bodies) state.shelves.addBodies(data.bodies);
         state.status = "ready";
       })
       .catch((error) => {
