@@ -4,7 +4,7 @@
 
 ## 26 December 2026 · Four-state motor switching, reaction sums and periodic contacts
 
-The three modules add 36 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
+The three modules add 37 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
 
 ### A rounded quotient can admit an inconsistent potential
 
@@ -46,6 +46,14 @@ The spectral identities concern the retained basis. They give no bound on omitte
 Start with zero deficit in a 1.25 µm³ box. Withdrawing 300 zmol gives a mean deficit of exactly 240 µM. The spectrum stores a coefficient that the reader divides by √1.25. [Lean proves](claims/periodic-cube-mass.md) that even an exact division cannot recover 240 µM within 10⁻¹⁴ µM from any single binary64 coefficient. The whole acceptable interval lies strictly between two adjacent multiples of 2⁻⁴⁴. Extra precision in the running sum alone cannot remove this final rounding error.
 
 [The export check](checks/periodic_cube.py) brackets the coefficient with exact fractions and identifies the closer neighbor by squaring the midpoint. It checks the exported coefficient and the separate meter in all three modes. The audit should accept the nearest coefficient and reject a 10⁻⁶ perturbation to either quantity separately. This test leaves the internal mass budget unchanged.
+
+<a id="periodic-initial-balance"></a>
+
+### Account for the initial inventory before rounding
+
+A separate problem arises when an initial deficit cancels the withdrawal history. In a unit box, start at 512 µM and use signed withdrawals [−512, x] zmol. The final mean is x. If 10⁻¹⁴ < x < 2⁻⁴⁵, rounding the history subtotal to nearest binary64 yields −512. Adding 512 afterward gives zero. [The proof](CellsProofs/Tissue/PeriodicContact.lean#L187) needs no rule for ties.
+
+The `--initial` check uses 2⁻⁴⁶, the tie at 2⁻⁴⁵ and one full spacing at 2⁻⁴⁴. It derives the reference with exact fractions including the initial inventory, then checks the solver and audit separately. The audit must accept the correct output and reject a fabricated zero in both readings. The explicit matched case puts both transfers on the peers. An export allowance cannot repair a reference that already lost the residual.
 
 <a id="d564-switch"></a>
 
