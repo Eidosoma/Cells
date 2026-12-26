@@ -10253,6 +10253,338 @@
       }
     },
     {
+      "id": "tube-pressure-flow",
+      "category": "tissue-and-conservation",
+      "title": "Unique edge flows and pressure power in a liquid network",
+      "statement": "Node storage rates sum to net port inflow. For each solution, pressure power left after storage equals the sum of Q²/g over edges and is nonnegative. With the same boundary data and monotone walls, all solutions have identical edge flows. A common pressure offset cancels from each pressure difference.",
+      "assumptions": [
+        "The graph is finite. Edge flow Q is positive from tail to head and equals positive conductance g times the pressure drop. Existence of a solution is assumed. Floating components may have an arbitrary pressure reference.",
+        "Each node has either the same imposed pressure or the same injected flow in the two solutions. Differences in pressure and storage rate have nonnegative product.",
+        "Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64."
+      ],
+      "uses": [
+        "reservoir-face-balance"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TubeNetwork.volume_rate": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.pressure_power": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.liquid_dissipation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.discharge_unique": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.shift_invariant": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeTransport.profile_integral": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.tube_discharge": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.darcy_reynolds": "lean/CellsProofs/Tissue/TubeTransport.lean"
+        },
+        "about": [],
+        "sources": {
+          "Cells face power specialized to hydraulic ports": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91",
+          "Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145",
+          "Imported Mathlib fundamental theorem for the radial profile": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134",
+          "Local hydraulic balance and uniqueness proof": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "The FR-67 [host checks](../checks/tube_network.py) test SI conductance, pressure work and both edge orientations. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Pressure drop and volumetric flow in rigid circular tubes with measured diameter and fluid properties.",
+        "unit": "Resistance relative to Poiseuille prediction, or dimensionless Darcy f × Re",
+        "evidence": [
+          {
+            "dataset_id": "neuhaus2023_soda_glass@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Neuhaus et al. (2023)",
+            "doi": "10.3390/app13105984",
+            "locator": "Figs. 3, 4 and 6, Table 6, §§3.1.1 and 3.1.3.",
+            "context": "For water in soda glass, CT gave a bore of 126.9 ± 1.0 µm. The measured pressure–flow slope expressed as a hydraulic diameter gave 126.7 ± 0.3 µm.",
+            "role": "descriptive",
+            "uncertainty": "The diameter uncertainties have coverage factor 2. CT sampled nine positions along the tube. These are spatial samples.",
+            "assessment": "The ratio of observed to predicted resistance is (126.9/126.7)⁴ ≈ 1.006. Use the CT bore as input. The hydraulic diameter already uses Poiseuille’s equation.",
+            "report": "lean/PROGRESS.md#fr67-rigid"
+          },
+          {
+            "dataset_id": "tang2007_glass_water@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Tang et al. (2007)",
+            "doi": "10.1088/0960-1317/17/3/017",
+            "locator": "§2, Figs. 1–3, glass tubes D1–D4.",
+            "context": "In four glass tubes with bores from 50.55 to 530.3 µm, the laminar points follow the Darcy f × Re = 64 line approximately. The team measured pressure, flow and inlet and outlet temperatures.",
+            "role": "descriptive",
+            "uncertainty": "The paper gives mean uncertainties of 4.6% for Reynolds number and 6.3% for friction factor. The two estimates share inputs. No pointwise error for their product is inferred.",
+            "assessment": "The comparison uses the smooth glass series. Transition and the rough steel tubes have different flow conditions.",
+            "report": "lean/PROGRESS.md#fr67-rigid"
+          },
+          {
+            "dataset_id": "brutin2003_silica_tap@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Brutin and Tadrist (2003)",
+            "doi": "10.1063/1.1538612",
+            "locator": "Tables III–V and Figs. 3–4, tap water.",
+            "context": "The measured pressure losses and collected water mass imply Darcy f × Re of 81.5 in the 52.81 µm bore and 66.7 in the 539.69 µm bore. The four intermediate values also exceed 64.",
+            "role": "descriptive",
+            "uncertainty": "The reported relative uncertainties at those endpoints are 3.56% and 2.29%. They do not include the full absolute uncertainty of the bore measurement.",
+            "assessment": "The smallest bore gives 27.3% more resistance than the ideal law predicts. Diameter errors enter to fourth order. The tap-water series cannot isolate the cause of the difference.",
+            "report": "lean/PROGRESS.md#fr67-rigid"
+          }
+        ],
+        "finding": "Two glass-tube experiments support the ideal resistance approximation under their conditions. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. None measured power dissipation independently.",
+        "pairs": [
+          {
+            "id": "tube-glass-resistance",
+            "assumption": "Laminar water flow in smooth round glass tubes approximately follows Poiseuille resistance.",
+            "datasets": [
+              "neuhaus2023_soda_glass@1",
+              "tang2007_glass_water@1"
+            ],
+            "outcome": "both_support",
+            "independence": "METAS measured a soda glass bore by CT. Tang and colleagues measured four glass tubes in a separate apparatus with independent pressure, temperature and flow readings.",
+            "comparison": "The METAS slope gives 1.006 times the CT-based prediction. The four glass series in Tang Fig. 3 track Darcy f × Re ≈ 64 before transition.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The ideal coefficient is derived in Lean. The study comparison rescales reported values without a pointwise host simulation."
+            }
+          },
+          {
+            "id": "tube-small-bore-resistance",
+            "assumption": "Poiseuille resistance approximates both water series in bores near 50 µm.",
+            "datasets": [
+              "tang2007_glass_water@1",
+              "brutin2003_silica_tap@1"
+            ],
+            "outcome": "different_results",
+            "independence": "Separate groups, apparatus and tube sets. Tang used deionized water in glass and Brutin and Tadrist used tap water in fused silica.",
+            "comparison": "Tang’s 50.55 µm series lies near 64. Brutin and Tadrist report 81.5 at 52.81 µm. Fluid composition, surface properties and dimensional uncertainty limit a direct comparison.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The measurements differ under different conditions. They do not establish a common correction factor."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tube-wall-work",
+      "category": "tissue-and-conservation",
+      "title": "Pressure work with a moving rest volume",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine.",
+      "assumptions": [
+        "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. Volumes stay positive.",
+        "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
+        "Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting."
+      ],
+      "uses": [
+        "tube-pressure-flow"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TubeNetwork.wall_monotone": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.static_increments": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.wall_work": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.wall_dissipation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.step_work": "lean/CellsProofs/Tissue/TubeNetwork.lean"
+        },
+        "about": [],
+        "sources": {
+          "Local wall identity and network sum": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L109",
+          "Imported Mathlib sum_add_distrib via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. A published engine replay is pending."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Liquid volume, pressure, rest volume, applied load and heat over one common interval.",
+        "unit": "Pa, pL and fJ in the model. Bench values retain the reported units.",
+        "evidence": [
+          {
+            "dataset_id": "rubio2026_latex@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Rubio et al. (2026)",
+            "doi": "10.1038/s41598-026-57450-0",
+            "locator": "Table 1, Fig. 5 and the inflation experiment.",
+            "context": "The photographed latex tube is labeled 42.7, 58.7 and 69.7 mL at 0, 14 and 20 kPa. Initial volume comes from geometry. A syringe supplies volume increments and a manometer measures pressure.",
+            "role": "descriptive",
+            "uncertainty": "The stated uncertainties are 0.5 kPa and 1 mL. The labels refer to the experimental conditions with simulated contours superimposed. They do not provide per-cycle covariance.",
+            "assessment": "The central slopes are 1.14 then 1.83 mL/kPa. The paper reports near-linearity below about 15 kPa in latex. These static points provide no relaxation time or heat measurement.",
+            "report": "lean/PROGRESS.md#fr67-wall"
+          },
+          {
+            "dataset_id": "kitawaki2006_silicone@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Kitawaki and Shimizu (2006)",
+            "doi": "10.1299/jbse.1.183",
+            "locator": "Fig. 3, static silicone tube calibration.",
+            "context": "A 30-minute piston sweep paired volume with pressure. Local area slopes at 2.5, 5, 7.5 and 10 kPa baseline were 0.1883, 0.1790, 0.1856 and 0.1957 mm²/kPa.",
+            "role": "descriptive",
+            "uncertainty": "The local slopes are linear fits over pressure windows. The first window is 2.5–4.3 kPa. No errors for these fitted slopes were reported in Fig. 3.",
+            "assessment": "All slopes are positive. Converting an area slope to volume compliance requires the deforming length. The fitted slopes served as inputs to the subsequent pulse model.",
+            "report": "lean/PROGRESS.md#fr67-wall"
+          },
+          {
+            "dataset_id": "overvelde2015_bare_latex@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Overvelde et al. (2015)",
+            "doi": "10.1073/pnas.1504947112",
+            "locator": "Supplement Fig. S3, solid traces for individual latex tubes.",
+            "context": "The team measured pressure against supplied volume for 22, 26 and 30 mm tubes. The 22 mm photos correspond to 0, 20 and 40 mL supplied. The pressure coordinates are plotted only.",
+            "role": "descriptive",
+            "uncertainty": "The general methods specify a 0–100 kPa transducer with ±2.5% accuracy. Fig. S3 supplies no pointwise errors.",
+            "assessment": "Use the bare tube traces separately from the braided actuator experiments. Supplied volume is an increment. The photographs alone do not determine compliance.",
+            "report": "lean/PROGRESS.md#fr67-wall"
+          }
+        ],
+        "finding": "Two static experiments support positive local compliance. The labels for the latex tube give different slopes at different pressures. A common compliance across a wide range and the dynamic energy balance remain open.",
+        "pairs": [
+          {
+            "id": "tube-static-compliance",
+            "assumption": "Increasing transmural pressure increases stored liquid volume over a low-pressure interval.",
+            "datasets": [
+              "rubio2026_latex@1",
+              "kitawaki2006_silicone@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Independent tests with different tube materials. Rubio used syringe increments in a water-filled latex tube. Kitawaki and Shimizu used a slow piston sweep in silicone.",
+            "comparison": "Latex gained 16 mL as pressure rose from 0 to 14 kPa. The silicone area slopes are positive at all four baseline pressures. At fixed length, area and volume slopes have the same sign.",
+            "replay": {
+              "status": "partial",
+              "assessment": "Only the sign is shared. There is no shared numerical compliance and neither static record tests work or relaxation under flow."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tube-layer-carriage",
+      "category": "tissue-and-conservation",
+      "title": "Transport in equal-volume core and rim layers",
+      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A uniform concentration stays uniform as both layer volumes change.",
+      "assumptions": [
+        "Area fraction is squared radial distance divided by squared tube radius. The speed profile is linear in this fraction and vanishes at the wall.",
+        "Each layer occupies half the volume. A signed packet uses the upstream concentration. Diffusive withdrawals act in both directions on the same old state.",
+        "The concentration result requires a common initial and inlet concentration, no reaction, and a positive final volume."
+      ],
+      "uses": [
+        "tube-pressure-flow"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TubeTransport.layer_discharge": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.packet_reverse": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.uniform_packet": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.cross_rate": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.uniform_layers": "lean/CellsProofs/Tissue/TubeTransport.lean"
+        },
+        "about": [],
+        "sources": {
+          "Local core and rim integrals and transport": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L55",
+          "Imported Mathlib interval integral of a derivative": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "The [carriage section](../checks/tube_network.py) checks a mixed reservoir and two changing layers at zero and positive concentration, with flow in both directions and at rest. A published engine replay is pending."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Radial velocity, separate core and rim discharges, layer amounts and volume changes in the same tube.",
+        "unit": "mm/s for speed, pL/s for flow and amol for solute",
+        "evidence": [
+          {
+            "dataset_id": "kloosterman2011_capillary@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Kloosterman et al. (2011)",
+            "doi": "10.1007/s00348-010-1015-9",
+            "locator": "Figs. 8–11, especially Fig. 8 with 10× inverted optics.",
+            "context": "At 5 µL/min in a 148 µm capillary, the measured peak speed was 99% of the predicted 9.7 mm/s with 10× inverted optics. A separate one-hour collection checked pump throughput to within 1%.",
+            "role": "descriptive",
+            "uncertainty": "The 1% throughput check is separate from imaging error. Estimated peak speeds depend on depth of correlation and magnification.",
+            "assessment": "The observed radial profile supports the parabolic approximation in this optical setup. Other optics in the paper underestimate the peak. The study did not collect two separate layer discharges.",
+            "report": "lean/PROGRESS.md#fr67-layers"
+          },
+          {
+            "dataset_id": "park2018_circular_piv@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Park et al. (2018)",
+            "doi": "10.1107/S1600577517017398",
+            "locator": "§§2–3, Figs. 4–5, circular pipe.",
+            "context": "At a pump setting of 0.75 mL/min the center-plane speed peaked at 14.15 mm/s. The central region followed the parabolic profile. Projected velocities were lower.",
+            "role": "descriptive",
+            "uncertainty": "The average uses 400 consecutive velocity fields. The authors report increasing near-wall error in the optical profile. The frames are temporally related.",
+            "assessment": "The flow inferred from the peak reuses the profile assumption. No separate core and rim fluxes were measured. This comparison excludes the stenosis.",
+            "report": "lean/PROGRESS.md#fr67-layers"
+          }
+        ],
+        "finding": "Two velocity profiles support the assumed shape in the central region. Both measurements depend on optical sampling. Neither study resolved the layer inventories or the signed radial transfer.",
+        "pairs": [
+          {
+            "id": "tube-central-profile",
+            "assumption": "The central velocity profile in steady laminar round-tube flow is approximately parabolic.",
+            "datasets": [
+              "kloosterman2011_capillary@1",
+              "park2018_circular_piv@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Different groups and experiments. Park cites the earlier optical method and reports a separate measurement in a Newtonian blood analogue.",
+            "comparison": "Kloosterman’s selected optics recovered 99% of the predicted peak. Park measured a center-plane peak of 14.15 mm/s and found larger errors near the wall. The center-plane profiles are the relevant measurements.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The two-layer model integrates the assumed profile. Neither paper measures the ¾ and ¼ discharges or a changing wall’s radial transfer directly."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tube-donor-reserve",
+      "category": "tissue-and-conservation",
+      "title": "Gross withdrawal limits before credits",
+      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools.",
+      "assumptions": [
+        "The gross debit sums outward packets from the old state. Check liquid against old volume and each solute against its own old amount. Incoming credits are nonnegative.",
+        "The cap is the maximum fraction that can leave, between zero and one. A cap of one permits exact depletion. Local transfers use the same molecular units on both sides.",
+        "The order proof applies to an unchanged multiset of packet values. Binary64 additions may round before the test."
+      ],
+      "uses": [
+        "transfer-inventory"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TubeTransport.reserve_order": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.reserve_floor": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.local_total": "lean/CellsProofs/Tissue/TubeTransport.lean"
+        },
+        "about": [],
+        "sources": {
+          "Imported Mathlib List.Perm.sum_eq via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242",
+          "Cells finite transfer cancellation": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Accounting/Transfer.lean#L53",
+          "Local donor bound": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L95"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "The numerical cap is a step safeguard. Physical transport would require simultaneous observations of old stock and gross outflow, with credits recorded separately.",
+        "unit": "pL or amol",
+        "evidence": []
+      }
+    },
+    {
       "id": "reservoir-face-balance",
       "category": "tissue-and-conservation",
       "title": "Signed face transfers close each voxel and finite reservoirs dissipate energy",

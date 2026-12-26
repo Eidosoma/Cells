@@ -1,0 +1,168 @@
+{
+  "scope": "Physical bench measurements for FR-67. Each entry describes one experimental series. Pressure drop in rigid tubes, static compliance and velocity profiles constrain different assumptions. The measurements do not establish heat production, hydrodynamics in living tissue or a solute exchange coefficient.",
+  "datasets": [
+    {
+      "id": "neuhaus2023_soda_glass@1",
+      "citation": "Neuhaus et al. (2023)",
+      "doi": "10.3390/app13105984",
+      "locator": "Figs. 3, 4 and 6, Table 6, §§3.1.1 and 3.1.3.",
+      "system": "METAS water flow through soda glass",
+      "ct_diameter_um": 126.9,
+      "ct_expanded_um": 1,
+      "ct_positions": 9,
+      "hydraulic_diameter_um": 126.7,
+      "hydraulic_expanded_um": 0.3,
+      "context": "For water in soda glass, CT gave a bore of 126.9 ± 1.0 µm. The measured pressure–flow slope expressed as a hydraulic diameter gave 126.7 ± 0.3 µm.",
+      "uncertainty": "The diameter uncertainties have coverage factor 2. CT sampled nine positions along the tube. These are spatial samples.",
+      "assessment": "The ratio of observed to predicted resistance is (126.9/126.7)⁴ ≈ 1.006. Use the CT bore as input. The hydraulic diameter already uses Poiseuille’s equation."
+    },
+    {
+      "id": "tang2007_glass_water@1",
+      "citation": "Tang et al. (2007)",
+      "doi": "10.1088/0960-1317/17/3/017",
+      "locator": "§2, Figs. 1–3, glass tubes D1–D4.",
+      "system": "Deionized water, smooth circular glass tubes",
+      "diameter_um": [
+        50.55,
+        74.36,
+        102.74,
+        530.3
+      ],
+      "uncertainty_pct": {
+        "Re": 4.6,
+        "Darcy_f": 6.3
+      },
+      "context": "In four glass tubes with bores from 50.55 to 530.3 µm, the laminar points follow the Darcy f × Re = 64 line approximately. The team measured pressure, flow and inlet and outlet temperatures.",
+      "uncertainty": "The paper gives mean uncertainties of 4.6% for Reynolds number and 6.3% for friction factor. The two estimates share inputs. No pointwise error for their product is inferred.",
+      "assessment": "The comparison uses the smooth glass series. Transition and the rough steel tubes have different flow conditions."
+    },
+    {
+      "id": "brutin2003_silica_tap@1",
+      "citation": "Brutin and Tadrist (2003)",
+      "doi": "10.1063/1.1538612",
+      "locator": "Tables III–V and Figs. 3–4, tap water.",
+      "system": "Tap water in fused silica capillaries",
+      "diameter_um": [
+        52.81,
+        107.45,
+        152.28,
+        262,
+        320.7,
+        539.69
+      ],
+      "darcy_f_Re": [
+        81.5,
+        79.6,
+        77.7,
+        71.2,
+        68,
+        66.7
+      ],
+      "relative_uncertainty_pct": [
+        3.56,
+        4.83,
+        3.59,
+        2.64,
+        1.7,
+        2.29
+      ],
+      "context": "The measured pressure losses and collected water mass imply Darcy f × Re of 81.5 in the 52.81 µm bore and 66.7 in the 539.69 µm bore. The four intermediate values also exceed 64.",
+      "uncertainty": "The reported relative uncertainties at those endpoints are 3.56% and 2.29%. They do not include the full absolute uncertainty of the bore measurement.",
+      "assessment": "The smallest bore gives 27.3% more resistance than the ideal law predicts. Diameter errors enter to fourth order. The tap-water series cannot isolate the cause of the difference."
+    },
+    {
+      "id": "rubio2026_latex@1",
+      "citation": "Rubio et al. (2026)",
+      "doi": "10.1038/s41598-026-57450-0",
+      "locator": "Table 1, Fig. 5 and the inflation experiment.",
+      "system": "Water-filled latex tube fixed at both ends",
+      "diameter_mm": 20,
+      "length_mm": 136,
+      "pressure_kPa": [
+        0,
+        14,
+        20
+      ],
+      "volume_mL": [
+        42.7,
+        58.7,
+        69.7
+      ],
+      "pressure_uncertainty_kPa": 0.5,
+      "volume_uncertainty_mL": 1,
+      "context": "The photographed latex tube is labeled 42.7, 58.7 and 69.7 mL at 0, 14 and 20 kPa. Initial volume comes from geometry. A syringe supplies volume increments and a manometer measures pressure.",
+      "uncertainty": "The stated uncertainties are 0.5 kPa and 1 mL. The labels refer to the experimental conditions with simulated contours superimposed. They do not provide per-cycle covariance.",
+      "assessment": "The central slopes are 1.14 then 1.83 mL/kPa. The paper reports near-linearity below about 15 kPa in latex. These static points provide no relaxation time or heat measurement."
+    },
+    {
+      "id": "kitawaki2006_silicone@1",
+      "citation": "Kitawaki and Shimizu (2006)",
+      "doi": "10.1299/jbse.1.183",
+      "locator": "Fig. 3, static silicone tube calibration.",
+      "system": "Silicone tube, slow piston sweep",
+      "baseline_kPa": [
+        2.5,
+        5,
+        7.5,
+        10
+      ],
+      "local_area_compliance_mm2_per_kPa": [
+        0.1883,
+        0.179,
+        0.1856,
+        0.1957
+      ],
+      "context": "A 30-minute piston sweep paired volume with pressure. Local area slopes at 2.5, 5, 7.5 and 10 kPa baseline were 0.1883, 0.1790, 0.1856 and 0.1957 mm²/kPa.",
+      "uncertainty": "The local slopes are linear fits over pressure windows. The first window is 2.5–4.3 kPa. No errors for these fitted slopes were reported in Fig. 3.",
+      "assessment": "All slopes are positive. Converting an area slope to volume compliance requires the deforming length. The fitted slopes served as inputs to the subsequent pulse model."
+    },
+    {
+      "id": "overvelde2015_bare_latex@1",
+      "citation": "Overvelde et al. (2015)",
+      "doi": "10.1073/pnas.1504947112",
+      "locator": "Supplement Fig. S3, solid traces for individual latex tubes.",
+      "system": "Bare latex tubes, quasi-static inflation with water",
+      "length_mm": [
+        22,
+        26,
+        30
+      ],
+      "photo_supplied_volume_mL": [
+        0,
+        20,
+        40
+      ],
+      "context": "The team measured pressure against supplied volume for 22, 26 and 30 mm tubes. The 22 mm photos correspond to 0, 20 and 40 mL supplied. The pressure coordinates are plotted only.",
+      "uncertainty": "The general methods specify a 0–100 kPa transducer with ±2.5% accuracy. Fig. S3 supplies no pointwise errors.",
+      "assessment": "Use the bare tube traces separately from the braided actuator experiments. Supplied volume is an increment. The photographs alone do not determine compliance."
+    },
+    {
+      "id": "kloosterman2011_capillary@1",
+      "citation": "Kloosterman et al. (2011)",
+      "doi": "10.1007/s00348-010-1015-9",
+      "locator": "Figs. 8–11, especially Fig. 8 with 10× inverted optics.",
+      "system": "Center-plane micro-PIV in a circular capillary",
+      "diameter_um": 148,
+      "nominal_uL_min": 5,
+      "peak_theory_mm_s": 9.7,
+      "peak_fraction_of_theory": 0.99,
+      "context": "At 5 µL/min in a 148 µm capillary, the measured peak speed was 99% of the predicted 9.7 mm/s with 10× inverted optics. A separate one-hour collection checked pump throughput to within 1%.",
+      "uncertainty": "The 1% throughput check is separate from imaging error. Estimated peak speeds depend on depth of correlation and magnification.",
+      "assessment": "The observed radial profile supports the parabolic approximation in this optical setup. Other optics in the paper underestimate the peak. The study did not collect two separate layer discharges."
+    },
+    {
+      "id": "park2018_circular_piv@1",
+      "citation": "Park et al. (2018)",
+      "doi": "10.1107/S1600577517017398",
+      "locator": "§§2–3, Figs. 4–5, circular pipe.",
+      "system": "Newtonian blood analogue in a round pipe, center-plane and projected velocities",
+      "nominal_mL_min": 0.75,
+      "measured_peak_mm_s": 14.15,
+      "Re": 5.48,
+      "velocity_fields": 400,
+      "context": "At a pump setting of 0.75 mL/min the center-plane speed peaked at 14.15 mm/s. The central region followed the parabolic profile. Projected velocities were lower.",
+      "uncertainty": "The average uses 400 consecutive velocity fields. The authors report increasing near-wall error in the optical profile. The frames are temporally related.",
+      "assessment": "The flow inferred from the peak reuses the profile assumption. No separate core and rim fluxes were measured. This comparison excludes the stenosis."
+    }
+  ]
+}

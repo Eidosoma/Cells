@@ -8,10 +8,8 @@ import argparse
 import json
 import math
 from fractions import Fraction
-from itertools import permutations
-
-from cells.models.tube_network import Edge, Network, Wall
-from cells.models.tube_transport import Pool, Transfer, carry, redistribute
+from itertools import permutations, product
+from pathlib import Path
 
 
 def compare(case, actual, reference):
@@ -28,6 +26,8 @@ def compare(case, actual, reference):
 
 
 def pressure():
+    from cells.models.tube_network import Edge, Network, Wall
+
     # Diameter form, converting m³ to pL after computing SI resistance.
     for diameter in (50e-6, 100e-6):
         edge = Edge.tube(0, 1, radius_m=diameter / 2, length_m=0.2, viscosity_pa_s=1e-3)
@@ -84,6 +84,9 @@ def pressure():
 
 
 def carriage():
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
     # One mixed reservoir and one layered chamber. Reverse both port and edge.
     mixed, core, rim = Pool(0, "mixed", "X"), Pool(1, "core", "X"), Pool(1, "rim", "X")
     for q in (-1, 0, 1):
@@ -134,6 +137,8 @@ def carriage():
 
 def pin_checks():
     """Reindex the very same pinned network. Always compare to the original data."""
+    from cells.models.tube_network import Edge, Network
+
     for b_pressure in (2.0**-40, 2.0**-44, -(2.0**-44)):
         for a, b, c in permutations(range(3)):
             pins = {a: 1024.0, b: b_pressure, c: 0.0}
@@ -159,6 +164,9 @@ def pin_checks():
 
 def withdrawal(kind, rates, order):
     """Every permutation preserves the physical graph and recipient of each rate."""
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, Transfer, carry, redistribute
+
     if kind == "axial":
         # Use diffusion alone. Each term splits into two exact binary halves.
         edges = tuple(Edge(0, i + 1, 1.0) for i in order)
@@ -230,12 +238,69 @@ def debit_checks():
                 )
 
 
+def bench():
+    """Rescale printed observations. No engine call or acceptance threshold."""
+    path = Path(__file__).with_name("data") / "tube_observations.json"
+    rows = {row["id"]: row for row in json.loads(path.read_text())["datasets"]}
+    glass = rows["neuhaus2023_soda_glass@1"]
+    tap = rows["brutin2003_silica_tap@1"]
+    profile = rows["kloosterman2011_capillary@1"]
+    latex = rows["rubio2026_latex@1"]
+    # An independent bore predicts the pressure/flow slope up to common factors.
+    resistance = (glass["ct_diameter_um"] / glass["hydraulic_diameter_um"]) ** 4
+    speed = (
+        2 * (profile["nominal_uL_min"] * 1e9 / 60) / (math.pi * (profile["diameter_um"] / 2) ** 2)
+    )
+    p, v = latex["pressure_kPa"], latex["volume_mL"]
+
+    def chord(x, y):
+        return y[1] - (y[0] + (y[2] - y[0]) * (x[1] - x[0]) / (x[2] - x[0]))
+
+    # Sensitivity to independent extremes of the stated errors. The reference
+    # volume comes from geometry, so also show the fixed-origin alternative.
+    def span(fix_reference):
+        residuals = []
+        for signs in product((-1, 1), repeat=6):
+            x = [
+                value + sign * latex["pressure_uncertainty_kPa"]
+                for value, sign in zip(p, signs[:3], strict=True)
+            ]
+            y = [
+                value + sign * latex["volume_uncertainty_mL"]
+                for value, sign in zip(v, signs[3:], strict=True)
+            ]
+            if fix_reference:
+                x[0], y[0] = p[0], v[0]
+            residuals.append(chord(x, y))
+        return [min(residuals), max(residuals)]
+
+    return {
+        "scope": "Published values. Varying errors independently tests sensitivity.",
+        "glass_resistance_over_prediction": resistance,
+        "tap_diameter_um": tap["diameter_um"],
+        "tap_resistance_over_prediction": [x / 64 for x in tap["darcy_f_Re"]],
+        "profile_predicted_peak_mm_s": speed / 1000,
+        "latex_secants_mL_per_kPa": [(v[i + 1] - v[i]) / (p[i + 1] - p[i]) for i in range(2)],
+        "latex_middle_minus_chord_mL": chord(p, v),
+        "latex_all_labels_varied_mL": span(False),
+        "latex_reference_fixed_mL": span(True),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("section", choices=("pressure", "carriage", "pins", "debits"))
+    parser.add_argument("section", choices=("pressure", "carriage", "pins", "debits", "bench"))
     section = parser.parse_args().section
+    if section == "bench":
+        print(json.dumps(bench(), indent=2, allow_nan=False))
+        return 0
     cases = {"pressure": pressure, "carriage": carriage, "pins": pin_checks, "debits": debit_checks}
-    rows = list(cases[section]())
+    try:
+        rows = list(cases[section]())
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"cells.models.tube_network", "cells.models.tube_transport"}:
+            raise
+        parser.error("this section needs the FR-67 host kernels on PYTHONPATH")
     passed = sum(row["passed"] for row in rows)
     print(
         json.dumps(

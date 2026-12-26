@@ -1,5 +1,44 @@
 # Cells proof comparisons
 
+<a id="fr67-tubes"></a>
+
+## 26 December 2026 · Liquid networks and two-layer transport
+
+[TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 21 new declarations use only the standard Lean axioms.
+
+The [driver](checks/tube_network.py) separates ordinary inputs from boundary cases. The following are development checks for FR-67. Published engine comparisons remain open.
+
+| Section | Independent expectation |
+| --- | --- |
+| `pressure` | Use diameter in the SI resistance formula. Set the port pressure to 1 + 3u/4 Pa for storage rates u = −1, 0, 1 pL/s. Test both orientations and check each work term and heat separately. |
+| `carriage` | Run both signs and zero flow with a mixed reservoir and a layered chamber at 0 and 3 µM. Check layer amounts, signed packets and the gross debit even in solute-free liquid. |
+| `pins` | Relabel all three nodes with imposed pressures (1024, b, 0) Pa and conductances (2⁻¹⁰, 1/abs(b)) pL/(Pa s). With b = ±2⁻⁴⁴ Pa, the second flow must be ±1 pL/s or the solve must refuse unresolved pressure. The 2⁻⁴⁰ control must resolve. |
+| `debits` | Permute three transfers while preserving recipients. Compare the exact sum of the binary64 inputs with the limit before incoming credits. From one unit, 0.3 + 0.4 + 0.2 equals the stored 0.90 cap exactly. Moving 0.2 by one representable step tests either side. Repeat with axial exchange alone, then use a cap of one for local partition. |
+
+<a id="fr67-rigid"></a>
+
+### Pressure and flow in rigid tubes
+
+Run `python3 -I -B checks/tube_network.py bench` from `lean/` for the calculations below. The [eight records](checks/data/tube_observations.json) keep experimental observations separate from model-derived quantities.
+
+* [Neuhaus et al., Figs. 4 and 6](https://doi.org/10.3390/app13105984) measured the glass bore by CT. The measured resistance divided by the prediction from that bore is (126.9/126.7)⁴ = 1.0063. Only the numerator diameter is independent of the pressure–flow fit.
+* [Tang et al., Fig. 3](https://doi.org/10.1088/0960-1317/17/3/017) measured deionized water in four smooth glass tubes. Their laminar points approximately follow Darcy f × Re = 64. They report uncertainties for the two factors separately.
+* [Brutin and Tadrist, Tables III–V](https://doi.org/10.1063/1.1538612) found values from 81.5 to 66.7 in tap water as silica bore increased from 52.81 to 539.69 µm. The implied excess resistance falls from 27.3% to 4.2%. Fluid and bore differences leave the mechanism unresolved.
+
+<a id="fr67-wall"></a>
+
+### Pressure and volume in compliant tubes
+
+[Rubio et al., Fig. 5](https://doi.org/10.1038/s41598-026-57450-0) label three latex tube observations. The slopes between adjacent points are 1.14 and 1.83 mL/kPa. At 14 kPa the middle volume is 2.9 mL below the straight line through the endpoints. Varying all three pressure and volume labels independently by the reported 0.5 kPa and 1 mL gives a residual range of −6.25 to +0.45 mL. Fixing both initial coordinates gives −5.82 to −0.12 mL. These are sensitivity calculations. The initial volume comes from geometry and the experiment supplies no error covariance to choose between those scenarios.
+
+[Kitawaki and Shimizu, Fig. 3](https://doi.org/10.1299/jbse.1.183) obtained positive local area slopes in a slow silicone tube sweep. [Overvelde et al., Fig. S3](https://doi.org/10.1073/pnas.1504947112) plot pressure against supplied water volume for three bare latex tubes. These studies constrain static response. They leave the dynamic drag coefficient and work balance open.
+
+<a id="fr67-layers"></a>
+
+### Core and rim flow
+
+[Kloosterman et al., Fig. 8](https://doi.org/10.1007/s00348-010-1015-9) measured 99% of the theoretical peak with the stated optics. At 5 µL/min through a 148 µm bore the parabolic prediction is 9.69 mm/s. [Park et al., Figs. 4–5](https://doi.org/10.1107/S1600577517017398) report greater optical errors near the wall in a separate circular tube. Both measured velocity profiles. The ¾ and ¼ flow fractions follow from integrating the ideal profile. Neither paper collected separate layer flows or measured radial solute exchange.
+
 <a id="d567-switch"></a>
 
 ## 26 December 2026 · Stage 4 motor, copy and periodic contact checks

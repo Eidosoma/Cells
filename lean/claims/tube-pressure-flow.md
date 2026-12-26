@@ -1,0 +1,75 @@
+<!-- Generated from lean/claims.json by scripts/generate_claims.py. -->
+
+# Unique edge flows and pressure power in a liquid network
+
+Node storage rates sum to net port inflow. For each solution, pressure power left after storage equals the sum of Q²/g over edges and is nonnegative. With the same boundary data and monotone walls, all solutions have identical edge flows. A common pressure offset cancels from each pressure difference.
+
+## Assumptions
+
+- The graph is finite. Edge flow Q is positive from tail to head and equals positive conductance g times the pressure drop. Existence of a solution is assumed. Floating components may have an arbitrary pressure reference.
+- Each node has either the same imposed pressure or the same injected flow in the two solutions. Differences in pressure and storage rate have nonnegative product.
+- Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64.
+
+## Lean proof
+
+**Proved**
+
+- [CellsProofs.Tissue.TubeNetwork.volume_rate](../CellsProofs/Tissue/TubeNetwork.lean#L28)
+- [CellsProofs.Tissue.TubeNetwork.pressure_power](../CellsProofs/Tissue/TubeNetwork.lean#L35)
+- [CellsProofs.Tissue.TubeNetwork.liquid_dissipation](../CellsProofs/Tissue/TubeNetwork.lean#L44)
+- [CellsProofs.Tissue.TubeNetwork.discharge_unique](../CellsProofs/Tissue/TubeNetwork.lean#L52)
+- [CellsProofs.Tissue.TubeNetwork.shift_invariant](../CellsProofs/Tissue/TubeNetwork.lean#L86)
+- [CellsProofs.Tissue.TubeTransport.profile_integral](../CellsProofs/Tissue/TubeTransport.lean#L20)
+- [CellsProofs.Tissue.TubeTransport.tube_discharge](../CellsProofs/Tissue/TubeTransport.lean#L31)
+- [CellsProofs.Tissue.TubeTransport.darcy_reynolds](../CellsProofs/Tissue/TubeTransport.lean#L44)
+
+Proof sources [Cells face power specialized to hydraulic ports](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91) · [Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145) · [Imported Mathlib fundamental theorem for the radial profile](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local hydraulic balance and uniqueness proof](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28)
+
+Uses [Signed face transfers close each voxel and finite reservoirs dissipate energy](reservoir-face-balance.md)
+
+## Numerical comparison
+
+**Open.** The FR-67 [host checks](../checks/tube_network.py) test SI conductance, pressure work and both edge orientations. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending.
+
+## Biological evidence
+
+**Mixed.** Pressure drop and volumetric flow in rigid circular tubes with measured diameter and fluid properties.
+
+- [Laminar water flow in smooth round glass tubes approximately follows Poiseuille resistance.](../WET_LAB_EVIDENCE.md#pair-tube-glass-resistance) · Supported by both studies
+- [Poiseuille resistance approximates both water series in bores near 50 µm.](../WET_LAB_EVIDENCE.md#pair-tube-small-bore-resistance) · Different experimental results
+
+Two glass-tube experiments support the ideal resistance approximation under their conditions. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. None measured power dissipation independently.
+
+**Unit** Resistance relative to Poiseuille prediction, or dimensionless Darcy f × Re
+
+### neuhaus2023_soda_glass@1
+
+For water in soda glass, CT gave a bore of 126.9 ± 1.0 µm. The measured pressure–flow slope expressed as a hydraulic diameter gave 126.7 ± 0.3 µm. Figs. 3, 4 and 6, Table 6, §§3.1.1 and 3.1.3. [Neuhaus et al. (2023)](https://doi.org/10.3390/app13105984)
+
+- **Evidence role** descriptive
+
+The diameter uncertainties have coverage factor 2. CT sampled nine positions along the tube. These are spatial samples.
+
+The ratio of observed to predicted resistance is (126.9/126.7)⁴ ≈ 1.006. Use the CT bore as input. The hydraulic diameter already uses Poiseuille’s equation. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-rigid)
+
+### tang2007_glass_water@1
+
+In four glass tubes with bores from 50.55 to 530.3 µm, the laminar points follow the Darcy f × Re = 64 line approximately. The team measured pressure, flow and inlet and outlet temperatures. §2, Figs. 1–3, glass tubes D1–D4. [Tang et al. (2007)](https://doi.org/10.1088/0960-1317/17/3/017)
+
+- **Evidence role** descriptive
+
+The paper gives mean uncertainties of 4.6% for Reynolds number and 6.3% for friction factor. The two estimates share inputs. No pointwise error for their product is inferred.
+
+The comparison uses the smooth glass series. Transition and the rough steel tubes have different flow conditions. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-rigid)
+
+### brutin2003_silica_tap@1
+
+The measured pressure losses and collected water mass imply Darcy f × Re of 81.5 in the 52.81 µm bore and 66.7 in the 539.69 µm bore. The four intermediate values also exceed 64. Tables III–V and Figs. 3–4, tap water. [Brutin and Tadrist (2003)](https://doi.org/10.1063/1.1538612)
+
+- **Evidence role** descriptive
+
+The reported relative uncertainties at those endpoints are 3.56% and 2.29%. They do not include the full absolute uncertainty of the bore measurement.
+
+The smallest bore gives 27.3% more resistance than the ideal law predicts. Diameter errors enter to fourth order. The tap-water series cannot isolate the cause of the difference. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-rigid)
+
+[Claim index](../README.md#proof-index) · [Editable register](../claims.json)
