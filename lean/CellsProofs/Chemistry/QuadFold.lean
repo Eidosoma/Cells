@@ -1,0 +1,150 @@
+import CellsProofs.Chemistry.GardCache
+import Mathlib.Data.Real.Basic
+import Mathlib.Tactic.Linarith
+
+/-! # Accounting for the four-word compensated fold
+
+This is a real-arithmetic model of the error-free TwoSum interface, with
+an arbitrary high-word rounding function r. Each low word must carry the
+exact residual. This excludes overflow and a lost subnormal. The bound
+on dropped words presumes exact or outward accumulation of their magnitudes.
+Multiplication and the final two-word conversion need separate budgets.
+-/
+
+namespace CellsProofs.Chemistry.QuadFold
+noncomputable section
+
+/-- On insertion, emit the rounded sum and pass the residual to the next
+word. On the upward sweep, emit the residual and carry the rounded sum. -/
+def sweep (r : ℝ → ℝ) (up : Bool) : List ℝ → ℝ → List ℝ
+  | [], x => [x]
+  | a :: al, x =>
+    let s := r (a+x)
+    let e := a+x-s
+    if up then e :: sweep r up al s else s :: sweep r up al e
+
+theorem sweep_sum (r : ℝ → ℝ) (up : Bool) (l : List ℝ) (x : ℝ) :
+    (sweep r up l x).sum = l.sum + x := by
+  induction l generalizing x with
+  | nil => simp [sweep]
+  | cons a al ih =>
+    cases up <;> simp [sweep, ih] <;> ring
+
+theorem sweep_length (r : ℝ → ℝ) (up : Bool) (l : List ℝ) (x : ℝ) :
+    (sweep r up l x).length = l.length + 1 := by
+  induction l generalizing x with
+  | nil => rfl
+  | cons a al ih => cases up <;> simp [sweep, ih]
+
+/-- Compaction retains a high word only when its residual is nonzero.
+Trailing padding is immaterial to the sum. -/
+def compact (r : ℝ → ℝ) : List ℝ → ℝ → List ℝ
+  | [], x => [x]
+  | a :: al, x =>
+    let s := r (x+a)
+    let e := x+a-s
+    if e = 0 then compact r al s else s :: compact r al e
+
+theorem compact_spec (r : ℝ → ℝ) (l : List ℝ) (x : ℝ) :
+    (compact r l x).sum = l.sum + x ∧ (compact r l x).length ≤ l.length + 1 := by
+  induction l generalizing x with
+  | nil => simp [compact]
+  | cons a al ih =>
+    simp only [compact, List.sum_cons, List.length_cons]
+    split
+    · have h := ih (r (x+a))
+      exact ⟨by linarith [h.1], by omega⟩
+    · have h := ih (x+a-r (x+a))
+      rw [List.sum_cons, List.length_cons]
+      exact ⟨by linarith [h.1], by omega⟩
+
+def pass (f : List ℝ → ℝ → List ℝ) : List ℝ → List ℝ
+  | [] => []
+  | x :: xs => f xs x
+
+private theorem pass_spec (f : List ℝ → ℝ → List ℝ) (l : List ℝ)
+    (h : ∀ xs x, (f xs x).sum = xs.sum + x ∧ (f xs x).length ≤ xs.length + 1) :
+    (pass f l).sum = l.sum ∧ (pass f l).length ≤ l.length := by
+  cases l with
+  | nil => exact ⟨rfl, le_rfl⟩
+  | cons x xs => simpa only [pass, List.sum_cons, List.length_cons, add_comm x] using h xs x
+
+/-- The cascade, reverse accumulation and forward compaction precede truncation. -/
+def words (r : ℝ → ℝ) (l : List ℝ) (x : ℝ) : List ℝ :=
+  pass (compact r) (pass (sweep r true) (sweep r false l x).reverse).reverse
+
+theorem renorm (r : ℝ → ℝ) {l : List ℝ} (hl : l.length ≤ 4) (x : ℝ) :
+    (words r l x).sum = l.sum + x ∧ ((words r l x).drop 4).length ≤ 1 := by
+  have up := pass_spec (sweep r true) (sweep r false l x).reverse
+    (fun xs a => ⟨sweep_sum r true xs a, (sweep_length r true xs a).le⟩)
+  have down := pass_spec (compact r)
+    (pass (sweep r true) (sweep r false l x).reverse).reverse (compact_spec r)
+  simp only [List.sum_reverse, List.length_reverse, sweep_sum, sweep_length] at up down
+  unfold words
+  rw [List.length_drop]
+  exact ⟨down.1.trans up.1, by omega⟩
+
+def step (r : ℝ → ℝ) (a : List ℝ × ℝ) (x : ℝ) : List ℝ × ℝ :=
+  let w := words r a.1 x
+  (w.take 4, a.2 + |(w.drop 4).sum|)
+
+/-- Summing magnitudes covers even repeated losses with opposite signs.
+The unsigned budget is for the four retained words, before conversion. -/
+theorem fold_bound (r : ℝ → ℝ) (xs : List ℝ) (a : List ℝ × ℝ) (ha : a.1.length ≤ 4) :
+    let b := xs.foldl (step r) a
+    |a.1.sum + xs.sum - b.1.sum| ≤ b.2 - a.2 := by
+  induction xs generalizing a with
+  | nil => simp
+  | cons x xs ih =>
+    have hl : (step r a x).1.length ≤ 4 := by simp [step]
+    have hstep : a.1.sum + x = (step r a x).1.sum + ((words r a.1 x).drop 4).sum := by
+      rw [← (renorm r ha x).1]
+      simp only [step, ← List.sum_append, List.take_append_drop]
+    have hrest := ih (step r a x) hl
+    dsimp only at hrest ⊢
+    rw [List.foldl_cons, List.sum_cons, ← add_assoc, hstep]
+    rw [show ∀ a b c d : ℝ, a+b+c-d = (a+c-d)+b from by intros; ring]
+    apply (abs_add_le _ _).trans
+    apply (add_le_add_right hrest _).trans
+    simp only [step]
+    linarith
+
+/-- The collapse tail has two ordinary additions. Their errors remain
+even if the last TwoSum returning hi and lo is error-free. -/
+theorem pair_bound {total w x y z t u hi lo budget : ℝ}
+    (h : |total - (w+x+y+z)| ≤ budget) (pair : hi + lo = w + u) :
+    |total - (hi + lo)| ≤ budget + |y+z-t| + |x+t-u| := by
+  rw [pair, show total - (w + u) =
+    (total - (w+x+y+z) + (y+z-t)) + (x+t-u) by ring]
+  exact (abs_add_le _ _).trans
+    (add_le_add_right ((abs_add_le _ _).trans (add_le_add_right h _)) _)
+
+theorem propagate {a b e : ℝ} (h : |a-b| ≤ e) (m c : ℝ) :
+    |(m*a+c) - (m*b+c)| ≤ |m| * e := by
+  rw [add_sub_add_right_eq_sub, ← mul_sub, abs_mul]
+  exact mul_le_mul_of_nonneg_left h (abs_nonneg m)
+
+open CellsProofs.Chemistry.GardCache in
+/-- After lossless storage of (2^110, 2^55, 1, 0), collapsing the
+tail rounds 2^55+1 to 2^55. Subtracting the two larger powers exposes
+the lost unit. No tie rule is needed. -/
+theorem lost_unit (op : Arithmetic) :
+    op.round (2^55 + 1) = 2^55 ∧
+    (2^110 + op.round (2^55 + 1)) - 2^110 - 2^55 = 0 ∧
+    (2^110 + (2^55 + 1) : ℤ) - 2^110 - 2^55 = 1 := by
+  have h := op.nearest (2^55+1) (2^55) ⟨1,55,by norm_num,by ring⟩
+  obtain ⟨m, e, hm, he⟩ := op.represented (2^55+1)
+  rw [show |(2:ℤ)^55 + 1 - 2^55| = 1 by norm_num, abs_le] at h
+  rw [abs_le] at hm
+  have hfix : op.round (2^55+1) = 2^55 := by
+    rcases e with _|_|e
+    · simp only [pow_zero, pow_one, mul_one] at he
+      omega
+    · simp only [pow_zero, pow_one, mul_one] at he
+      omega
+    · rw [pow_succ (2:ℤ) (e+1), pow_succ (2:ℤ) e, ← mul_assoc, ← mul_assoc] at he
+      omega
+  exact ⟨hfix, by rw [hfix]; ring, by ring⟩
+
+end
+end CellsProofs.Chemistry.QuadFold
