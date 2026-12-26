@@ -4,7 +4,7 @@
 
 ## 26 December 2026 · Four-state motor switching, reaction sums and periodic contacts
 
-The three modules add 38 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
+The three modules add 41 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
 
 ### A rounded quotient can admit an inconsistent potential
 
@@ -38,6 +38,25 @@ At fixed occupancy let the two bits denote conformation and direction. In the lo
 | [Periodic cube](CellsProofs/Tissue/PeriodicContact.lean) | Matched sine and cosine modes depend only on displacement. At lag m ≥ 2 the response is carry² × decay^(m−1). The uniform mode accumulates the net withdrawal divided by volume. | [The check](checks/periodic_cube.py) compares moving offers against truncated Gaussian moments and an explicit harmonic sum. It independently checks signed uptake, zero-mode export, the audit and the effect of restoring only the spectrum. |
 
 The spectral identities concern the retained basis. They give no bound on omitted modes, quadrature error, binary64 summation or bitwise continuation. The checks above require their corresponding development interfaces. Their numerical verdicts remain open in this register until a published engine revision is replayed. No GPU execution is claimed.
+
+<a id="fr89-budget"></a>
+
+### A rounded error bound can hide an excess
+
+In the [routed receptor check](checks/quad_fold.py), the four positive terms 2²²⁰, 2¹⁶⁵, 2¹¹⁰ and 2⁵⁵ are followed by a small term d and the negatives in reverse order. The large terms cancel. If the fold drops d, its retained logit is zero, and the absolute error is exactly d × gain / scale.
+
+Let t be the **binary64** value of 10⁻¹³. The spacing at t is 2⁻⁹⁶. For each row, form d once in binary64 and evaluate the loss as a rational number.
+
+| Gain | Scale (mM) | d | Exact loss minus t |
+| ---: | ---: | --- | ---: |
+| 9 | 1 | t / 9 | 3 / 2⁹⁹ |
+| 1 | 7 | t × 7 | 1 / (7 × 2⁹⁵) |
+| 8 | 1 | t / 8 | 0 |
+| 1 | 8 | t × 8 | 0 |
+
+[Lean proves](claims/collective-team-roundoff.md) that both positive excesses are less than half a spacing. Nearest rounding maps both losses back to t. Rounding the bound outward preserves the distinction. The proof also requires an allowance for any error in the final arithmetic.
+
+Run `quad_fold.py --budget` with the four-word reducer. Each row includes the adjacent smaller and larger d on NumPy and compiled CPU JAX, giving 24 cases. Every accepted logit must meet the exact cutoff. The power-of-two cases at and below t must succeed, so refusing every input cannot pass. The comparison covers a single routed reaction.
 
 <a id="periodic-export-spacing"></a>
 

@@ -28,7 +28,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 [Two structural studies](WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
-[Four-word error bounds](claims/collective-team-roundoff.md), [periodic contact symmetry](claims/periodic-cube-response.md) and [mean depletion](claims/periodic-cube-mass.md) have exact proofs. The [export bound](PROGRESS.md#periodic-export-spacing) shows why both the uniform coefficient and the reported mean need rounding allowances even if the withdrawal sum is exact. [Rounding the history subtotal](PROGRESS.md#periodic-initial-balance) can also erase a small final deficit. The [new drivers](PROGRESS.md#d565-development) still need published engine comparisons.
+[Four-word error bounds](claims/collective-team-roundoff.md), [periodic contact symmetry](claims/periodic-cube-response.md) and [mean depletion](claims/periodic-cube-mass.md) have exact proofs. The [receptor cutoff check](PROGRESS.md#fr89-budget) shows how rounding the error estimate can hide a small excess. The [export bound](PROGRESS.md#periodic-export-spacing) shows why both the uniform coefficient and the reported mean need rounding allowances even if the withdrawal sum is exact. [Rounding the history subtotal](PROGRESS.md#periodic-initial-balance) can also erase a small final deficit. The [new drivers](PROGRESS.md#d565-development) still need published engine comparisons.
 
 [Swimmer mechanics](PROGRESS.md#d564-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open. [Replay these checks](#replaying-the-d564-checks)
 
@@ -348,7 +348,7 @@ The [remaining checks](PROGRESS.md#d565-development) require newer interfaces. R
 | Interface | CPU driver in `checks/` | Additional diagnostics |
 | --- | --- | --- |
 | Conformational direction table | `switch_square.py` | `--offsets` checks common shifts at interior counts. `--uncoupled` checks the passive cycle. |
-| Four-word receptor reduction | `quad_fold.py` | `--offsets` checks the routed cell’s validity, logit and net rate after subtracting both large offsets. |
+| Four-word receptor reduction | `quad_fold.py` | `--offsets` checks the routed logit and net rate after cancellation. `--budget` compares the error with the exact cutoff for four gains and scales and their neighboring inputs. |
 | Periodic cube contact | `periodic_cube.py` | `--mass` audits signed and positive withdrawals. `--export` checks the nearest coefficient. `--meter` checks rounding of the reported mean. `--initial` tests cancellation against the initial inventory and a false zero. `--restart` compares a restored spectrum with a full checkpoint after a zero step. |
 
 ### Replaying the D564 checks
