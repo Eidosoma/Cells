@@ -31,7 +31,8 @@ import { doorsFor as machinesDoors, textSections as machinesSections, textDescri
 import { MACHINES_CSS } from "../lenses/machines_styles.js";
 import { standingBeside } from "../lenses/map_standing.js";
 import { Catalogue } from "../replay/catalogue.js";
-import { chartOf, tableOf, armWords, unitSign } from "../replay/sweep.js";
+import { chartOf, tableOf, armWords, unitSign, wordedTicks } from "../replay/sweep.js";
+import { SMALL, widthOf } from "../charts/scene.js";
 import { renderAtlasNav } from "./atlas_nav.js";
 import { nameProtein, renderProteinKey, PROTEIN_KEY_CSS } from "./protein_key.js";
 import { modelSystemOf, modelSystems, switchRows, switchSections } from "../scene/entries.js";
@@ -2174,7 +2175,10 @@ class CellsViewer extends HTMLElement {
    */
   sweepChart(sweep, pick) {
     const write = (value) => (Math.abs(value) >= 1e4 || (Math.abs(value) < 1e-3 && value !== 0) ? value.toExponential(2) : String(Number(value.toPrecision(4))));
-    const chart = chartOf(sweep, { width: 240, height: 140 });
+    // Drawn as wide as the card gives it (212 px on a phone, 240 on any other window), so that its words are seen at the size
+    // they are written; the room at its left is as wide as its longest number.
+    const words = (tick) => widthOf(write(tick.value), SMALL), left = Math.ceil(Math.max(...chartOf(sweep).yTicks.map(words))) + 6;
+    const chart = chartOf(sweep, { width: this.offsetWidth < 760 ? 212 : 240, height: 130, pad: { left, right: 10, top: 10, bottom: 20 } });
     const { inner } = chart;
     const unit = (item) => (item.unit && item.unit !== "1" ? ` (${unitSign(item.unit)})` : "");
     const lines = sweep.readouts.map((readout, line) => {
@@ -2187,9 +2191,8 @@ class CellsViewer extends HTMLElement {
     const axes = [
       svg("line", { x1: inner.left, y1: inner.bottom, x2: inner.right, y2: inner.bottom, class: "sweep-axis" }),
       svg("line", { x1: inner.left, y1: inner.top, x2: inner.left, y2: inner.bottom, class: "sweep-axis" }),
-      ...chart.yTicks.map((tick) => svg("text", { x: inner.left - 4, y: tick.at + 3, "text-anchor": "end", class: "sweep-tick" }, write(tick.value))),
-      ...chart.xTicks.map((tick) => svg("text", { x: tick.at, y: inner.bottom + 12, "text-anchor": "middle", class: "sweep-tick" }, write(tick.value))),
-      svg("text", { x: (inner.left + inner.right) / 2, y: inner.bottom + 25, "text-anchor": "middle", class: "sweep-axis-label" }, `${sweep.parameter.label}${unit(sweep.parameter)}${sweep.log ? ", log scale" : ""}`),
+      ...chart.yTicks.map((tick) => svg("text", { x: inner.left - 4, y: tick.at + 4, "text-anchor": "end", class: "sweep-tick" }, write(tick.value))),
+      ...wordedTicks(chart.xTicks, (tick) => words(tick) + 4, shownArm?.parameter).map((tick) => svg("text", { x: tick.at, y: inner.bottom + 15, "text-anchor": "middle", class: "sweep-tick" }, write(tick.value))),
     ];
     const picture = svg("svg", { viewBox: `0 0 ${chart.width} ${chart.height}`, class: "sweep-svg", role: "img", "aria-label": `${sweep.label}: ${sweep.readouts.map((readout) => readout.label).join(", ")} against ${sweep.parameter.label}` }, band, ...axes, ...rings, ...lines);
     // A button over each arm's column: the press shows its run; an arm with no packaged run is said so and cannot be pressed.
@@ -2205,6 +2208,7 @@ class CellsViewer extends HTMLElement {
       h("span", { class: "seg-label" }, sweep.label),
       sweep.plain ? h("p", { class: "card-text" }, sweep.plain) : null,
       h("div", { class: "sweep-chart" }, picture, ...buttons),
+      h("p", { class: "sweep-axis-label" }, `${sweep.parameter.label}${unit(sweep.parameter)}${sweep.log ? ", log scale" : ""}`),
       key,
       h("p", { class: "card-text sweep-note" }, `Each point is an arm, as the experiment's summary gives it; the arm shown is marked. Press a point to show that arm.${sweep.reference ? ` Rings: ${sweep.reference.label}, as the summary states it.` : ""}`),
       h(

@@ -29,6 +29,11 @@ export const THEMES = Object.freeze({
 /** The dashes that tell series apart where colour already tells the runs apart: unbroken, long, short. */
 export const DASHES = Object.freeze([null, "7 4", "2 3"]);
 
+/** The size of a chart's words, in pixels: none is smaller. What says less is told by the muted ink, never by its size. */
+export const SMALL = 12;
+/** From one line of a chart's small words to the next. */
+export const LINE = 15;
+
 /** How wide a text is, about, in pixels: estimated on the wide side, since nothing here can measure it. */
 export const widthOf = (text, size) => String(text).length * size * 0.62;
 
@@ -68,7 +73,7 @@ export const line = (x1, y1, x2, y2, stroke, more = {}) => ({ kind: "line", x1, 
 export const path = (lines, stroke, more = {}) => ({ kind: "path", lines, stroke, width: 2, ...more });
 /** Dots: `points` is a flat list of x, y. */
 export const dots = (points, fill, more = {}) => ({ kind: "dots", points, fill, r: 1.5, ...more });
-export const text = (x, y, words, fill, more = {}) => ({ kind: "text", x, y, text: String(words), fill, size: 11, ...more });
+export const text = (x, y, words, fill, more = {}) => ({ kind: "text", x, y, text: String(words), fill, size: SMALL, ...more });
 /** A window of its own at (x, y): what is drawn in it is in its own coordinates and is cut to its box. */
 export const view = (x, y, w, h, items, more = {}) => ({ kind: "view", x, y, w, h, items, ...more });
 /** Items moved together. */

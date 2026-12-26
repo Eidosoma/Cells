@@ -740,7 +740,7 @@ export const MODELLED_STYLES = `
 .sp-modelled{margin:0 0 10px;display:grid;gap:6px}
 .sp-modelled h3{margin:4px 0 0;font-size:13px}
 .sp-modelled h4{margin:6px 0 2px;font-size:12px}
-.sp-modelled h5{margin:6px 0 2px;font-size:11.5px;font-weight:600;color:var(--muted)}
+.sp-modelled h5{margin:6px 0 2px;font-size:12px;font-weight:600;color:var(--muted)}
 .sp-modelled-illustration{margin:0;padding:6px 8px;border-left:3px solid var(--line);font-size:12.5px}
 .sp-modelled-why,.sp-modelled-none,.sp-modelled-marked,.sp-run-whose,.sp-modelled-id{margin:0;font-size:12px;color:var(--muted)}
 .sp-modelled-name{margin:0;font-size:12.5px;font-weight:600}
@@ -759,10 +759,10 @@ export const MODELLED_STYLES = `
 .sp-pieces-list{margin:0;padding:0;list-style:none;display:grid;gap:6px}
 .sp-piece{margin:0;padding:5px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px;min-width:0;overflow-wrap:anywhere}
 .sp-piece p{margin:0}
-.sp-piece-id{font-size:11.5px}
+.sp-piece-id{font-size:12px}
 .sp-piece-not-held{color:var(--muted)}
 .sp-library{display:grid;gap:3px;margin-top:3px;padding-left:8px;border-left:3px dotted var(--line)}
-.sp-library-whose{color:var(--muted);font-size:11.5px}
+.sp-library-whose{color:var(--muted);font-size:12px}
 .sp-library-label{font-weight:600}
 .sp-library-declares{display:grid;grid-template-columns:minmax(52px,max-content) minmax(0,1fr);gap:2px 8px;margin:0}
 .sp-library-declares dt{color:var(--muted)}
@@ -780,9 +780,9 @@ export const MODELLED_STYLES = `
 .sp-rs-said{display:flex;flex-wrap:wrap;gap:0 6px}
 .sp-rs-value{font-variant-numeric:tabular-nums}
 .sp-rs-time,.sp-rs-cause,.sp-rs-how,.sp-rs-head{color:var(--muted);margin:0}
-.sp-rs-head{font-size:11px;text-transform:uppercase;letter-spacing:.04em}
-.sp-rs-how{font-size:11.5px}
-.sp-rs-cause{font-size:11.5px;margin-top:2px}
+.sp-rs-head{font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.sp-rs-how{font-size:12px}
+.sp-rs-cause{font-size:12px;margin-top:2px}
 .sp-rs-component{margin:2px 0 2px 1.1em;padding:3px 8px;border-radius:5px;background:color-mix(in srgb,var(--accent) 14%,transparent);font-weight:600;justify-self:start}
 .sp-rs-arrow{color:var(--accent);font-weight:700;text-align:center}
 .sp-rs-next{display:grid;gap:2px}
@@ -792,9 +792,9 @@ export const MODELLED_STYLES = `
 .sp-models-head{margin:0;font-size:12px;color:var(--muted)}
 .sp-models-list{margin:0;padding-left:16px;font-size:12.5px}
 .sp-models-words{color:var(--muted)}
-.sp-bench-modelled{border:0;background:none;padding:0 4px;color:var(--accent);font:inherit;font-size:11.5px;text-decoration:underline;cursor:pointer}
+.sp-bench-modelled{border:0;background:none;padding:0 4px;color:var(--accent);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer}
 .sp-turning,.sp-motor{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}
-.sp-turning-whose,.sp-ts-time,.sp-ts-how{margin:0;font-size:11.5px;color:var(--muted)}
+.sp-turning-whose,.sp-ts-time,.sp-ts-how{margin:0;font-size:12px;color:var(--muted)}
 .sp-ts-list,.sp-motor-parts{display:grid;grid-template-columns:minmax(0,1fr);gap:1px;margin:0;font-size:12.5px;line-height:1.4}
 .sp-ts-list dt,.sp-motor-parts dt{color:var(--muted)}
 .sp-ts-list dd,.sp-motor-parts dd{margin:0 0 5px;padding-left:10px;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:0 6px;overflow-wrap:anywhere}

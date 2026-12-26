@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_SCENE } from "./lib/build_page.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
@@ -639,6 +640,7 @@ try {
   await openList();
   l = await list();
   check("a press opens the list under the pill, inside the window", l.open && l.expanded === "true" && l.inside && l.under, JSON.stringify([l.open, l.expanded, l.inside, l.under, l.box]));
+  await seenRow({ check, evaluate, where: "the list of species open" });
   check("it is announced as a combobox that owns a listbox, with the species in view its selected and active row", l.roles === "combobox listbox species-list listbox species-list" && l.active === "species-option-planarian" && l.marked === "species-option-planarian" && l.rows.filter((row) => row.selected === "true").map((row) => row.id).join() === "planarian", JSON.stringify([l.roles, l.active, l.marked]));
   check("a row for every species and model system of the scene: its name, its organism in italics (a model system's line upright), and what Cells models of it", l.rows.length === scene.length && scene.every((item) => { const row = l.rows.find((r) => r.id === item.id); return row && row.name === item.label && row.organism === item.organism && row.italic === (item.model ? "normal" : "italic") && row.state === WORDS[item.state] && row.label === [item.label, item.organism, WORDS[item.state]].join(", "); }), JSON.stringify(l.rows.map((row) => [row.id, row.name, row.organism, row.italic, row.state])));
   const headings = [...new Set(scene.map((item) => item.group).filter(Boolean))];

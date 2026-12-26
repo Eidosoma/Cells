@@ -329,7 +329,8 @@ export async function populationRows(t) {
   await open(`package=${POPULATION_PACKAGE}&time=0.75&charts=${encodeURIComponent("line(sizes@bodies:15);line(sizes)")}`);
   await until(`${LENS}.workbench.open && !${LENS}.workbench.busy`, 30000);
   await atRest();
-  const bench = await evaluate(`${ROOT_}.querySelector(".sp-bench")?.textContent ?? ""`);
+  // Its words with a space between one piece and the next: a chart writes a sentence as lines, broken where its width asks.
+  const bench = await evaluate(`(() => { const box = ${ROOT_}.querySelector(".sp-bench"), said = []; if (box) for (const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT); walk.nextNode(); ) said.push(walk.currentNode.data.trim()); return said.filter(Boolean).join(" "); })()`);
   check("populations: 8. a chart of a body's quantity names the body (track@bodies:15 in the address), and one on the population's track that names none is left out and said, never spread over the bodies", bench.includes("Body 15") && bench.includes("It is never spread over a population's members") && !bench.includes("this viewer reads no population"), bench.slice(0, 400));
   await picture("spatial-population-chart");
 

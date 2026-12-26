@@ -85,6 +85,17 @@ export function chartOf(sweep, { width = 240, height = 150, pad = { left: 38, ri
   return { width, height, inner, x, y, points, references, xTicks, yTicks, range };
 }
 
+/**
+ * Which ticks along a chart have their words written, where there is not room for them all: the one at `first` (the arm
+ * shown), then the two ends, then each in turn whose words meet none already kept. `wide` gives the room a tick's words take.
+ * The others keep their place on the axis; their values are in the arms' buttons and in the table under the chart.
+ */
+export function wordedTicks(ticks, wide, first = null) {
+  const kept = [], order = [ticks.find((tick) => tick.value === first), ticks[0], ticks.at(-1), ...ticks];
+  for (const tick of order) if (tick && !kept.some((other) => other === tick || Math.abs(other.at - tick.at) < (wide(other) + wide(tick)) / 2)) kept.push(tick);
+  return kept.sort((p, q) => p.at - q.at);
+}
+
 /** A sweep as a table: a row for each arm, its parameter, its readouts and, where stated, the reference. */
 export function tableOf(sweep, write = String) {
   const unit = (item) => (item.unit && item.unit !== "1" ? ` (${unitSign(item.unit)})` : "");

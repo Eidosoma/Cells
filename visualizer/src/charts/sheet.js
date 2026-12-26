@@ -27,9 +27,8 @@ import { sampledName } from "../spatial/fields.js";
 import { TURNS, emptySeries, extentOf, rateOf } from "../spatial/series.js";
 import { GUTTER, KINDS, PAD, defaultKind, niceTicks } from "./kinds.js";
 import { WORKED } from "./request.js";
-import { group, line, path, rect, svgOf, text, widthOf, wrap } from "./scene.js";
+import { LINE, SMALL, group, line, path, rect, svgOf, text, widthOf, wrap } from "./scene.js";
 
-const SMALL = 10.5;
 const extents = new WeakMap(), rates = new WeakMap();
 const extentCached = (series) => extents.get(series) ?? (extents.set(series, extentOf(series)), extents.get(series));
 function workedCached(series, worked) {
@@ -261,7 +260,7 @@ export function drawChart(spec, env) {
     const lines = spec.problems.length ? spec.problems : ["Nothing is asked of this chart."];
     const items = [];
     let y = 0;
-    for (const note of lines) for (const words of wrap(note, env.width - 8, SMALL)) (y += 14), items.push(text(4, y - 3, words, env.theme.muted, { size: SMALL, cls: "ch-chart-note" }));
+    for (const note of lines) for (const words of wrap(note, env.width - 8, SMALL)) (y += LINE), items.push(text(4, y - 3, words, env.theme.muted, { size: SMALL, cls: "ch-chart-note" }));
     return { kind: spec.kind, timed: false, height: y + 6, items, plot: null, from: env.from, to: env.to, notes: lines, refused: lines.join(" "), title: "A chart of nothing", says: lines.join(" ") };
   }
   const built = new Kind(spec).build(env), more = [...(spec.notes ?? []), ...spec.problems];
@@ -269,7 +268,7 @@ export function drawChart(spec, env) {
   // What could not be charted, and what was drawn otherwise than asked, is said under the chart, as its other notes are.
   let y = built.height - 6;
   const items = [...built.items];
-  for (const note of more) for (const words of wrap(note, env.width - 8, SMALL)) (y += 14), items.push(text(4, y - 3, words, env.theme.muted, { size: SMALL, cls: "ch-chart-note" }));
+  for (const note of more) for (const words of wrap(note, env.width - 8, SMALL)) (y += LINE), items.push(text(4, y - 3, words, env.theme.muted, { size: SMALL, cls: "ch-chart-note" }));
   return { ...built, items, height: y + 6, notes: [...built.notes, ...more], says: `${built.says} ${more.join(" ")}` };
 }
 
@@ -314,17 +313,17 @@ export function drawAxis(env, { lineup = null, most = Infinity } = {}) {
     }
     k = m + 1;
   }
-  if (times.length) y += 13 * ends.length;
-  for (const one of numbers) items.push(text(one.at, y - 2 - 13 * one.row, one.words, theme.ink, { size: SMALL, weight: 600, anchor: "middle", cls: "ch-event-number" }));
+  if (times.length) y += LINE * ends.length;
+  for (const one of numbers) items.push(text(one.at, y - 2 - LINE * one.row, one.words, theme.ink, { size: SMALL, weight: 600, anchor: "middle", cls: "ch-event-number" }));
   for (const event of times) items.push(line(x(event.time), y, x(event.time), y + 6, theme.ink, { opacity: 0.5, cls: "ch-event" }));
   for (const span of env.intervals) items.push(rect(x(Math.max(from, span.earliest)), y, Math.max(1, x(Math.min(to, span.latest)) - x(Math.max(from, span.earliest))), 6, theme.ink, { opacity: 0.1, cls: "ch-interval" }));
   items.push(line(GUTTER, y + 6, GUTTER + w, y + 6, theme.muted, { cls: "ch-axis" }));
   for (const tick of env.ticks) items.push(line(x(tick), y + 6, x(tick), y + 10, theme.muted, { cls: "ch-axis" }), text(x(tick), y + 22, number(tick), theme.muted, { size: SMALL, anchor: "middle", cls: "ch-tick" }));
-  y += 38;
+  y += 40;
   items.push(text(GUTTER + w / 2, y - 3, `Time, s${lineup ? ": the playhead's, the runs lined up" : ""}`, theme.muted, { size: SMALL, anchor: "middle", cls: "ch-axis-name" }));
   const lines = [...times.map((event, k) => `${k + 1}: ${seconds(event.time)} · ${[...new Set(event.labels)].join("; ")}`), ...env.intervals.map((span) => `Some time between ${seconds(span.earliest)} and ${seconds(span.latest)} · ${span.label}`)];
   const shown = most === 0 ? [] : lines.length > most ? [...lines.slice(0, most), `And ${lines.length - most} more.`] : lines;
-  for (const words of shown.flatMap((words) => wrap(words, width - 8, SMALL))) (y += 14), items.push(text(4, y - 3, words, theme.muted, { size: SMALL, cls: "ch-event-name" }));
+  for (const words of shown.flatMap((words) => wrap(words, width - 8, SMALL))) (y += LINE), items.push(text(4, y - 3, words, theme.muted, { size: SMALL, cls: "ch-event-name" }));
   return { height: y + 4, items };
 }
 
@@ -346,16 +345,16 @@ export function drawSheet(specs, context) {
   if (words.example) {
     const wide = Math.min(width - 8, widthOf(words.example, SMALL) + 14);
     y += 6;
-    items.push(rect(4, y, wide, 18, theme.surface, { rx: 4, stroke: theme.ink, cls: "ch-sheet-example" }), text(11, y + 12.5, words.example, theme.ink, { size: SMALL, weight: 600, cls: "ch-sheet-example-words" }));
+    items.push(rect(4, y, wide, 18, theme.surface, { rx: 4, stroke: theme.ink, cls: "ch-sheet-example" }), text(11, y + 13, words.example, theme.ink, { size: SMALL, weight: 600, cls: "ch-sheet-example-words" }));
     y += 22;
   }
   // The runs, each beside the tone that is its own in every chart.
   y += 6;
   let x = 4;
-  y += 14;
+  y += LINE;
   for (const [k, arm] of context.arms.entries()) {
     const said = `${arm.label} (run ${context.runs[k].id})`, wide = 26 + widthOf(said, SMALL) + 14;
-    if (x > 4 && x + wide > width - 4) (x = 4), (y += 14);
+    if (x > 4 && x + wide > width - 4) (x = 4), (y += LINE);
     items.push(path([[x, y - 4, x + 20, y - 4]], theme.arms[k], { cls: `ch-key ch-arm-${k}` }), text(x + 26, y, said, theme.ink, { size: SMALL, cls: "ch-key-words" }));
     x += wide;
   }

@@ -671,7 +671,9 @@ window  = "t(" number "," number ")"
   address's `charts=none` keeps it closed over a hint's charts (section 18.26).
 - **Where it stands.** On a wide window, at the picture's right, and the picture is fitted to the room it leaves;
   "Wide" lays it over the picture. On a phone it lies over the picture. It sets its own foot above the timeline's
-  head, wherever the page has put the timeline, so it never covers it.
+  head, wherever the page has put the timeline, so it never covers it. With a part's panel open on a phone the room
+  left is less than the bench's own head: the whole card then scrolls (until 26 December 2026 its rows ran on over
+  the timeline).
 - **One cursor, the playhead,** on every chart with the time axis: one line moved at each move of the playhead, and
   nothing drawn again for it. On a chart of one quantity against another a ring marks, for each run, the pair saved
   last at or before the playhead.

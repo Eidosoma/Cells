@@ -22,11 +22,10 @@
 
 import { number } from "../lenses/spatial_words.js";
 import { GUTTER, PAD, niceTicks } from "./kinds.js";
-import { dots, line, path, rect, text, view, wrap } from "./scene.js";
+import { LINE, SMALL, dots, line, path, rect, text, view, wrap } from "./scene.js";
 
 /** The limits COMPARISONS.md gives ("What the reader keeps, and what it fetches"; provisional): runs on one chart, arms in space. */
 export const LIMITS = Object.freeze({ charted: 32, inSpace: 2 });
-const SMALL = 10.5;
 
 /** The value of a track at a time, its resources read first (`run.touch`, then the store's reads: no seek of the run's own). */
 export async function sampleAt(run, trackId, time, side = "at", options = {}) {
@@ -240,13 +239,13 @@ export function sweepScene(model, values, { width = 420, plotHeight = 140, theme
   for (const tick of niceTicks(placed.across.low, placed.across.high, Math.max(2, Math.floor(w / 80)))) {
     const at = placed.across.high > placed.across.low ? 8 + ((tick - placed.across.low) * (w - 16)) / (placed.across.high - placed.across.low) : w / 2;
     marks.push(line(at, 0, at, h, theme.line, { cls: "ch-grid" }));
-    items.push(text(GUTTER + at, y + h + 13, number(tick), theme.muted, { size: SMALL, anchor: "middle", cls: "ch-tick" }));
+    items.push(text(GUTTER + at, y + h + 14, number(tick), theme.muted, { size: SMALL, anchor: "middle", cls: "ch-tick" }));
   }
   const upRange = placed.up;
   if (Number.isFinite(upRange.low)) for (const tick of upRange.high > upRange.low ? niceTicks(upRange.low, upRange.high, 3) : [upRange.low]) {
     const at = upRange.high > upRange.low ? h - 8 - ((tick - upRange.low) * (h - 16)) / (upRange.high - upRange.low) : h / 2;
     marks.push(line(0, at, w, at, theme.line, { cls: "ch-grid" }));
-    items.push(text(GUTTER - 6, y + at + 3.5, number(tick), theme.muted, { size: SMALL, anchor: "end", cls: "ch-tick" }));
+    items.push(text(GUTTER - 6, y + at + 4, number(tick), theme.muted, { size: SMALL, anchor: "end", cls: "ch-tick" }));
   }
   for (const mark of placed.marks) {
     const tone = mark.fill ?? theme.ink;
@@ -255,8 +254,8 @@ export function sweepScene(model, values, { width = 420, plotHeight = 140, theme
     else marks.push(dots([mark.x, mark.y], model.two ? theme.ink : tone, { r: model.two ? 4.6 : 3.2, cls: "ch-sweep-mark" }), ...(model.two ? [dots([mark.x, mark.y], tone, { r: 3.6, cls: "ch-sweep-fill" })] : []));
   }
   items.push(view(GUTTER, y, w, h, marks, { cls: "ch-plot ch-sweep" }));
-  items.push(text(GUTTER + w / 2, y + h + 27, `${model.parameters[0].label}${model.parameters[0].unit && model.parameters[0].unit !== "1" ? ` (${model.parameters[0].unit})` : ""}`, theme.muted, { size: SMALL, anchor: "middle", cls: "ch-axis-name" }));
-  y += h + 32;
-  for (const note of notes) for (const words of wrap(note, width - 8, SMALL)) (y += 14), items.push(text(4, y - 3, words, theme.muted, { size: SMALL, cls: "ch-chart-note" }));
+  items.push(text(GUTTER + w / 2, y + h + 30, `${model.parameters[0].label}${model.parameters[0].unit && model.parameters[0].unit !== "1" ? ` (${model.parameters[0].unit})` : ""}`, theme.muted, { size: SMALL, anchor: "middle", cls: "ch-axis-name" }));
+  y += h + 35;
+  for (const note of notes) for (const words of wrap(note, width - 8, SMALL)) (y += LINE), items.push(text(4, y - 3, words, theme.muted, { size: SMALL, cls: "ch-chart-note" }));
   return { scene: { width, height: y + 6, items: [rect(0, 0, width, y + 6, theme.surface, { cls: "ch-surface" }), ...items] }, placed };
 }

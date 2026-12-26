@@ -1014,10 +1014,11 @@ export class SpatialLens {
     const { width = 0, insets = {}, cardsLeft = 0 } = this.stage ?? {}, free = Math.max(200, width - Math.max(insets.left || 0, cardsLeft) - (insets.right || 0) - 24);
     for (const tag of this.tags ?? []) {
       if (!String(tag.kind ?? "").includes("label-region") || !tag.element) continue;
-      tag.element.style.maxWidth = `${Math.round(free)}px`;
+      Object.assign(tag.element.style, { maxWidth: `${Math.round(free)}px`, whiteSpace: "normal", textAlign: "center" });
       tag.width = tag.element.offsetWidth;
       tag.height = tag.element.offsetHeight;
     }
+    this.seen = null; // their height may have changed, and with it where they are held (spatial_body.js, pin)
   }
 
   /** What the words over the picture are fitted to: the room, and where the cards on the left end (the stage's `cardsLeft`). */
@@ -1082,7 +1083,7 @@ export class SpatialLens {
     } else this.noteAt = null;
     // And, where a body model is drawn, that it is an illustration (rule 11): over the picture too, above those words.
     // Both then keep their place on the screen however near the camera comes (spatial_body.js, pin).
-    const model = this.bodies.names(this.labels, new T.Vector3(0, this.noteRise(), 0));
+    const model = this.bodies.names(this.labels, new T.Vector3(0, this.noteRise(), 0), this.tags[0]);
     if (model) this.tags.push(model);
     this.fitNotes(); // within the room the cards leave, from their first frame
     this.pinned = model ? [...this.tags] : null;

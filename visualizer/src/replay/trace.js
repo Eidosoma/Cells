@@ -8,9 +8,10 @@
 import { h, svg } from "../ui/dom.js";
 import { clock, display, niceDomain, number } from "./format.js";
 import { recordAt, traceReading } from "./trace_reading.js";
+import { SMALL, widthOf } from "../charts/scene.js";
 
-const W = 328, H = 136;
-const PAD = { left: 38, right: 10, top: 16, bottom: 20 };
+// Drawn as wide as the narrowest panel gives it (313 px, beside a scroll bar), so that its words are nowhere seen smaller than written.
+const W = 312, H = 126;
 const TIME_STEPS = [10, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
 
 class CellsTrace extends HTMLElement {
@@ -45,20 +46,30 @@ class CellsTrace extends HTMLElement {
     // The same limits as the sheet's colour scale, so the chart and the legend agree.
     const nice = niceDomain(record.range[0] * this.shown.factor, record.range[1] * this.shown.factor);
     const domain = { low: nice.low, high: nice.high, step: (nice.high - nice.low) / 2 };
+    const levelsAt = [];
+    for (let value = domain.low; value <= domain.high + domain.step / 2; value += domain.step) levelsAt.push([value, number(value, Number.isInteger(value) ? 0 : 1)]);
+    // The room at the left is as wide as the scale's longest number.
+    const PAD = { left: Math.max(36, Math.ceil(Math.max(...levelsAt.map(([, words]) => widthOf(words, SMALL)))) + 8), right: 10, top: 18, bottom: 22 };
     this.x = (seconds) => PAD.left + ((seconds - run.start) / (run.end - run.start || 1)) * (W - PAD.left - PAD.right);
     this.y = (value) => H - PAD.bottom - ((value - domain.low) / (domain.high - domain.low)) * (H - PAD.top - PAD.bottom);
     this.value = (step) => record.at(step, index) * this.shown.factor;
     this.pinned = null; // a record under the pointer or the keys, shown in place of the playhead's
 
     const grid = [], labels = [];
-    for (let value = domain.low; value <= domain.high + domain.step / 2; value += domain.step) {
+    for (const [value, words] of levelsAt) {
       const y = this.y(value);
       grid.push(svg("line", { class: "trace-grid", x1: PAD.left, x2: W - PAD.right, y1: y, y2: y }));
-      labels.push(svg("text", { class: "trace-tick", x: PAD.left - 6, y: y + 3.5, "text-anchor": "end" }, number(value, Number.isInteger(value) ? 0 : 1)));
+      labels.push(svg("text", { class: "trace-tick", x: PAD.left - 6, y: y + 4, "text-anchor": "end" }, words));
     }
+    // The times under the plot: the closest steps whose words stand clear of one another.
     const span = run.end - run.start;
-    const step = TIME_STEPS.find((size) => span / size <= 4.5) || span;
-    for (let seconds = Math.ceil(run.start / step) * step; seconds <= run.end + 1e-6; seconds += step) {
+    const timesAt = (step) => {
+      const times = [];
+      for (let seconds = Math.ceil(run.start / step) * step; seconds <= run.end + 1e-6; seconds += step) times.push(seconds);
+      return times;
+    };
+    const step = TIME_STEPS.find((size) => span / size <= 4.5 && Math.max(...timesAt(size).map((seconds) => widthOf(clock(seconds), SMALL))) + 8 <= (size / (span || 1)) * (W - PAD.left - PAD.right)) || span;
+    for (const seconds of timesAt(step)) {
       const x = this.x(seconds);
       grid.push(svg("line", { class: "trace-grid", x1: x, x2: x, y1: H - PAD.bottom, y2: H - PAD.bottom + 4 }));
       labels.push(svg("text", { class: "trace-tick", x, y: H - 5, "text-anchor": seconds === run.start ? "start" : "middle" }, seconds === 0 ? "0" : clock(seconds)));

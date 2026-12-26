@@ -23,6 +23,7 @@ import { MEDIUM_PACKAGE, MODELLED_PACKAGE, WORDED_PIECE, modelledPackage } from 
 import { STATUS, seconds } from "../../src/lenses/spatial_words.js";
 import { pageId as machinePageId } from "../../src/lenses/machines_data.js";
 import { motorPress } from "./spatial_bodies_rows.mjs";
+import { seenRow } from "./seen_text.mjs";
 
 /** How the card's line of what made a package begins, in each of the recorder's three forms (spatial_modelled.js, sourceWords). */
 const SOURCE_LEADS = Object.freeze({ snapshot: "Made from a frozen snapshot of revision", checkout: "Made from a checkout", producer: "Made by" });
@@ -486,6 +487,7 @@ export async function modelledRows(t) {
     check("modelled: an arrow stands only where the package states one: what a component reads, what it sets, and the next component that reads a track it sets; with the words that it is no account of cause", (await arrowsOk()) && (await stated()).every((block) => !block.picture || block.picture.cause.startsWith("What the package states this component reads and sets")), JSON.stringify(await arrowsStated()));
     await caught("an arrow the package does not state (the rule's work read from its equations' words)", arrowsOk, wrap(`(stated) => { if (stated.id === "speed-rule" && stated.readsSets) { const work = stated.readsSets.sets.find((item) => item.id === "shaft-heat"); stated.readsSets.reads.push({ ...work, id: "shaft-work", label: "Work done on the shaft" }); } }`), unwrap);
     await picture("spatial-modelled-pieces");
+    await seenRow({ check, evaluate, where: "how a part is modelled, its pieces", plant: false });
   }
 
   // ---- A value on the picture of what is read and set is the recorded one at the time shown, by its track's own policy:

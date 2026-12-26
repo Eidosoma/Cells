@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { createServer } from "./serve.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CASE = process.env.CASE || "network";
@@ -227,6 +228,7 @@ try {
       const panel = await evaluate(`${V}.shadowRoot.querySelector("cells-panel")?.textContent || ""`);
       check(`${label}: the chosen cell's panel gives each of its junctions' number`, /On its junctions at/.test(panel) && /junction gate: 1(\.0+)?/.test(panel), panel.slice(0, 200));
       await shot(label.includes("fixture") ? "fixture" : "sheet");
+      await seenRow({ check, evaluate, where: `${label}: a cell chosen` });
       check(`${label}: the page logged no error`, !(s.errors || []).length, JSON.stringify(s.errors));
     }
     // A made-up criterion with two thresholds beside the fixture: the cells coloured by its values, both thresholds ticked on the
@@ -244,6 +246,7 @@ try {
       const panel = await evaluate(`${V}.shadowRoot.querySelector("cells-panel")?.textContent || ""`);
       check("a chosen cell's panel gives its state as the driver states it", /state X/.test(panel), panel.slice(0, 240));
       await shot("criterion");
+      await seenRow({ check, evaluate, where: "the criterion, a cell chosen", plant: false });
     }
   } else if (CASE === "levin" && levin) {
     const R = "gap-junction-linear-network";
@@ -387,6 +390,16 @@ try {
     check("the numbers stand in a table, as the summary gives them", s && s.rows.length === 4 && JSON.stringify(s.rows[0]) === JSON.stringify(["secreting", "0.5", "6.2", "8.8", "6.25", "8.75"]), JSON.stringify(s?.rows));
     check("nothing on the chart judges the numbers", s && !/agree|replicat|reproduc/i.test(s.text), "");
     await shot("chart");
+    await seenRow({ check, evaluate, where: "the sweep's chart" });
+    // On a phone the chart is in the run's card, which then is longer than the room over the timeline: it ends above it and scrolls inside.
+    if (WIDTH < 760) {
+      const ends = () => evaluate(`(() => { const root = ${V}.shadowRoot, card = root.querySelector(".view.run-card"); return { card: Math.round(card.getBoundingClientRect().bottom), timeline: Math.round(root.querySelector("cells-timeline").getBoundingClientRect().top), more: card.scrollHeight - card.offsetHeight }; })()`);
+      const held = await ends();
+      await evaluate(`${V}.shadowRoot.querySelector(".view.run-card").style.maxHeight = "none"`);
+      const loose = await ends();
+      await evaluate(`${V}.shadowRoot.querySelector(".view.run-card").style.maxHeight = ""`);
+      check("the run's card with its sweep ends above the timeline; without its height's limit it lies over it", held.card <= held.timeline && held.more > 0 && loose.card > loose.timeline, JSON.stringify([held, loose]));
+    }
     // A real press on the arm 'secreting' shows its run.
     const at = await placeOf(`root.querySelector('.sweep-arm[data-arm="secreting"]')`);
     if (at) await click(at.x, at.y, 1500);

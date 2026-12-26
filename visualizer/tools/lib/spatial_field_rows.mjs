@@ -7,6 +7,8 @@
 // Its own module, beside the check, so that the rows are read in one place: the check gives it its page, its waits and
 // its `check`, and they run in its order, under its one browser.
 
+import { seenRow } from "./seen_text.mjs";
+
 /** The packages the rows need, by the names the check serves them under. */
 export const FIELD_PACKAGE = "field-rule";
 export const fieldPackage = (variant) => `${FIELD_PACKAGE}-${variant}`;
@@ -359,6 +361,7 @@ export async function fieldRows(t) {
   const narrow = await evaluate(`(() => { const seen = ${seen}; return { choice: seen('select[aria-label="Field"]'), now: seen(".sp-field-now"), drawn: seen(".sp-field-drawn"), place: seen(".sp-field-at"), turn: seen(".sp-field-turn"), level: seen(".sp-field-value"), ends: seen(".sp-field-ends"), dark: matchMedia("(prefers-color-scheme: dark)").matches, wide: document.documentElement.scrollWidth <= innerWidth }; })()`);
   check("fields: on a phone's window in the dark theme, the card's field section stands in the window, and the slice is the scale's colour in that theme", Object.values(narrow).every(Boolean) && valued(darkPixel), JSON.stringify({ narrow, darkPixel }));
   await picture("spatial-field-phone-card");
+  await seenRow({ check, evaluate, where: "on a phone, a field's choices", plant: false });
   // The legend, opened: the field's scale with its words, and its keys, each read whole in the window.
   await evaluate(`${ROOT_}.querySelector(".view-toggle").click()`);
   await atRest();

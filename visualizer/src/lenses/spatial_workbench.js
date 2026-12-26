@@ -354,7 +354,8 @@ export class SpatialWorkbench {
 
   /** The width a chart is drawn at: the room the charts have across, in whole pixels. */
   width() {
-    return Math.floor(this.ruler?.offsetWidth ?? 0);
+    // Of the exact width: offsetWidth is rounded, and a chart drawn a part of a pixel wider than its place is shown scaled down.
+    return Math.floor(this.ruler?.getBoundingClientRect().width ?? 0);
   }
 
   /** The bench's head: what can be added, the stretch of time, saving all, its size, and the way out; then the runs. */
@@ -377,7 +378,7 @@ export class SpatialWorkbench {
     );
     // The runs, told apart as the card tells them apart; lined up, how, in the card's own words.
     const words = this.context().words;
-    this.runsLine.replaceChildren(...view.arms.flatMap((arm, k) => [h("span", { class: `sp-bench-key sp-arm-${k}`, "aria-hidden": "true" }), h("span", { class: "sp-bench-run" }, arm.label)]), ...(words.lineup ? [h("span", { class: "sp-bench-lineup" }, words.lineup)] : []));
+    this.runsLine.replaceChildren(...view.arms.map((arm, k) => h("span", { class: "sp-bench-arm" }, h("span", { class: `sp-bench-key sp-arm-${k}`, "aria-hidden": "true" }), h("span", { class: "sp-bench-run" }, arm.label))), ...(words.lineup ? [h("span", { class: "sp-bench-lineup" }, words.lineup)] : []));
   }
 
   /** The three controls that save: every chart (`index` null), or one. */

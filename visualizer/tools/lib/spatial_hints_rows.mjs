@@ -22,6 +22,8 @@
 
 export const SECTIONS = Object.freeze(["opens", "camera", "address", "own", "once", "back", "dropped", "four", "whole", "link", "phone"]);
 
+import { seenRow } from "./seen_text.mjs";
+
 /** Run the rows. `t` is what the check gives: { page, evaluate, check, until, settled, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED, UNREAD, RULE, PAIR, LEVELS, MANY }, and `sizes`, the sizes whose rows of the whole picture are run (the check's parts run those at 256 bodies in a part of their own). */
 export async function hintsRows(t) {
   const { page, evaluate, check, until, atRest, picture, base, VIEWER, WIDTH, HEIGHT, MEDIUM, COMPARED, TAXON, DROPPED = "medium-dropped", UNREAD = "medium-unread", RULE = "rule-drawn", PAIR = "exchange-pair", LEVELS = "level-pair", MANY = null, sizes = [32, 256] } = t;
@@ -383,6 +385,7 @@ export async function hintsRows(t) {
       && pSaid.left.some((line) => line.startsWith(`Left out for “${second.label}”: `) && line.includes(leftOf(pHint.opening.select, second.run)));
     check("four: two runs shown, each giving alone what the document names: what moved, the trails and the part's card are each applied where a run gives them, and left out for the other run, said where the exchange's and the trails' lines stand and in the card's section, in the reader's words", pairOk, JSON.stringify({ p2: { ...p2, card: undefined }, left: pSaid.left }));
     await picture("spatial-four-pair");
+    await seenRow({ check, evaluate, where: "the whole picture of a pair", plant: false });
 
     // Two arms and a volume one alone can take (LEVELS, level-pair: bodies-in-medium's swimming, its level on a grid, beside
     // field-rule's level, given by a rule; section 18.21): the volume chosen, the first arm draws it and the second its

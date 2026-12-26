@@ -413,10 +413,12 @@ export class TissueLineLens {
         const at = this.switchCell();
         const figure = at && this.switchFigure(at.item, at.k, "stage", { compact: true, title: `The switch of ${this.cellName(at.item, at.k)}${at.says ? `, ${at.says}` : ""}` });
         if (figure) block.switch = made("tissue-switch-label", [figure]);
-        // And the walk (the line's couplings and its ladder's), pressed as the card's.
-        const walk = this.walkFigure({ compact: true });
+        // And the walk (the line's couplings and its ladder's), pressed as the card's: as wide as the room leaves it beside the
+        // switch (300 px and the 16 between them), 440 at the most.
+        const walkWidth = Math.max(288, Math.min(440, Math.floor(roomWidth - 316)));
+        const walk = this.walkFigure({ compact: walkWidth - 18 });
         if (walk) {
-          block.walk = made("tissue-walk-label", [walk]);
+          block.walk = made("tissue-walk-label", [walk], { maxWidth: walkWidth });
           block.walk.element.style.pointerEvents = "auto";
         }
       }
@@ -571,14 +573,15 @@ export class TissueLineLens {
           const bracket = block.group.line.entry.tissue?.bracket?.between || [];
           const sheetWidth = Math.max(...block.rows.filter((row) => row.sheet).map((row) => row.across)) * s;
           // A name's value is drawn where it fits the sheet's width; the end words wrap to it.
-          // A sheet's value stands under its place where it fits the sheet's width, and while the sheets stand in one row
+          // A sheet's value stands under its place where it fits the sheet's width (on a wide window, that and a part of the
+          // room between two sheets), and while the sheets stand in one row
           // (with every arm in view the room goes to the sheets; the values are in the card and each cell's panel).
           for (const row of block.rows) {
             if (!row.sheet) continue;
             const value = row.head.element.querySelector(".is-value");
             if (value) {
               value.hidden = false;
-              value.hidden = block.rows.length > columns || value.offsetWidth > Math.max(sheetWidth, 96) + 1;
+              value.hidden = block.rows.length > columns || value.offsetWidth > Math.max(sheetWidth, 96) + (narrow ? 1 : 20);
             }
             fit(row.head, null);
           }
@@ -586,8 +589,9 @@ export class TissueLineLens {
           const named = Math.max(sheetWidth, ...block.rows.map((row) => row.head?.width || 0));
           for (const row of block.rows) if (row.end) fit(row.end, Math.max(named, narrow ? Math.max(72, Math.floor((roomWidth - (columns - 1) * 14) / columns) - 2) : sideBySide ? 150 : 180));
           const colWidth = Math.max(named, ...block.rows.map((row) => row.end?.width || 0));
-          // Between two columns: room for the dashed line, less on a narrow window.
-          const between = narrow ? 14 : 2 * SIDE;
+          // Between two columns: room for the dashed line, less on a narrow window. Where a name is wider than its sheet it takes
+          // of that room, and leaves the line its own.
+          const between = narrow ? 14 : Math.max(16, 2 * SIDE - Math.max(0, colWidth - sheetWidth));
           const lines = [];
           block.rows.forEach((row, k) => (lines[Math.floor(k / columns)] ||= []).push(row));
           block.divider = null;
@@ -742,7 +746,7 @@ export class TissueLineLens {
         if (at === "beside") return fit(credit, Math.max(110, roomWidth - plain.width - SIDE - 2));
         fit(credit, roomWidth);
         // A line that would take two, and every line on a narrow window, leaves its venue to the card's sources and is drawn
-        // small (16 px tall: the band a phone's room and its timeline leave is about 12 px, with the room's own margin).
+        // close (18 px tall: the band a phone's room and its timeline leave is about 12 px, with the room's own margin).
         if (narrow || credit.height > ONE_LINE) {
           credit.element.classList.add("is-short");
           fit(credit, roomWidth);
@@ -1245,11 +1249,22 @@ export class TissueLineLens {
     const { stage } = this;
     this.build();
     this.home = this.homeView();
-    stage.rig.limits = { minDistance: this.home.distance * 0.15, maxDistance: this.home.distance * 3, minPolar: POLAR, maxPolar: 1.45 };
+    stage.rig.limits = { ...this.reach(this.home), minPolar: POLAR, maxPolar: 1.45 };
     stage.rig.setView(this.home);
     this.sized = { width: stage.width, height: stage.height, insets: JSON.stringify(stage.insets || {}) };
     if (!this.autoplayed && !stage.reducedMotion && !stage.rig.instant && this.player.time === this.player.start && !Number.isFinite(this.pendingTime)) this.player.play();
     this.autoplayed = true;
+  }
+
+  /**
+   * How near and how far the camera goes. No further than where the whole picture, as laid out, stands in its room: its
+   * words and its two charts keep their size in pixels, so further away they would slide over one another, and there is
+   * nothing more to see. That is where it opens, but for a window too low or too narrow for it: there, as far as it is over.
+   */
+  reach({ distance }) {
+    const room = this.room(), { x0, x1, z0, z1 } = this.box;
+    const over = Math.max(1, ((x1 - x0) * this.pxScale) / room.width, ((z1 - z0) * this.pxScale) / room.height);
+    return { minDistance: distance * 0.15, maxDistance: distance * over };
   }
 
   deactivate() {
@@ -1279,7 +1294,7 @@ export class TissueLineLens {
     this.build();
     const next = this.homeView();
     this.home = next;
-    rig.limits = { ...rig.limits, minDistance: next.distance * 0.15, maxDistance: next.distance * 3 };
+    rig.limits = { ...rig.limits, ...this.reach(next) };
     rig.setView(next);
     this.draw();
   }
@@ -1645,6 +1660,11 @@ export class TissueLineLens {
     return item && k >= 0 ? { item, k, says } : null;
   }
 
+  /** The room across the card for a drawing, in pixels: a phone's card, and any other window's. */
+  cardWidth() {
+    return this.stage?.width < 760 ? 192 : 244;
+  }
+
   /**
    * The switch of one cell (the entry's `tissue.switch`: two stated concentrations, x and y): every saved record of the
    * cell a point in their plane, coloured as the cell is at that record; the criterion's two lines (x minus y at its two
@@ -1658,7 +1678,8 @@ export class TissueLineLens {
     const column = item.cells.columns[k], n = item.run.count;
     const xs = Array.from({ length: n }, (_, i) => xr.at(i, column)), ys = Array.from({ length: n }, (_, i) => yr.at(i, column));
     const top = Math.max(10, Math.ceil(Math.max(...xs, ...ys) / 10) * 10);
-    const W = compact ? 200 : 260, H = compact ? 162 : 226, left = 38, bottom = 34, right = 10, upper = 10;
+    // As wide as its place gives it, so that its words are seen at the size they are written.
+    const W = compact ? 200 : place === "panel" ? 260 : this.cardWidth(), H = compact ? 162 : Math.round(0.87 * W), left = 42, bottom = 34, right = 10, upper = 10;
     const sx = (v) => left + (Math.max(0, v) / top) * (W - left - right), sy = (v) => H - bottom - (Math.max(0, v) / top) * (H - bottom - upper);
     const marks = item.record.marks.map((mark) => mark.value).sort((a, b) => a - b);
     const [low, high] = [marks[0], marks[marks.length - 1]];
@@ -1687,10 +1708,10 @@ export class TissueLineLens {
         svg("text", { x: sx(top * 0.62), y: sy(top * 0.62) - 9, "text-anchor": "middle", transform: `rotate(-${(Math.atan2(H - bottom - upper, W - left - right) * 180) / Math.PI} ${sx(top * 0.62)} ${sy(top * 0.62) - 9})`, class: "tissue-switch-band" }, `${letter(between, "X")} · ${between.replace(/\s*\([A-Z]\)$/, "")}`),
         ...dots,
         ring,
-        ...[0, top / 2, top].map((v) => svg("text", { x: sx(v), y: H - bottom + 13, "text-anchor": "middle", class: "tissue-switch-tick" }, String(v))),
-        ...[0, top / 2, top].map((v) => svg("text", { x: left - 5, y: sy(v) + 3, "text-anchor": "end", class: "tissue-switch-tick" }, String(v))),
+        ...[0, top / 2, top].map((v) => svg("text", { x: sx(v), y: H - bottom + 14, "text-anchor": "middle", class: "tissue-switch-tick" }, String(v))),
+        ...[0, top / 2, top].map((v) => svg("text", { x: left - 5, y: sy(v) + 4, "text-anchor": "end", class: "tissue-switch-tick" }, String(v))),
         svg("text", { x: (left + W - right) / 2, y: H - 4, "text-anchor": "middle", class: "tissue-switch-axis" }, `${xr.label ? headOf(xr.label) : "x"} (${unitSign(xr.unit)})`),
-        svg("text", { x: 10, y: (upper + H - bottom) / 2, "text-anchor": "middle", transform: `rotate(-90 10 ${(upper + H - bottom) / 2})`, class: "tissue-switch-axis" }, `${yr.label ? headOf(yr.label) : "y"} (${unitSign(yr.unit)})`)
+        svg("text", { x: 11, y: (upper + H - bottom) / 2, "text-anchor": "middle", transform: `rotate(-90 11 ${(upper + H - bottom) / 2})`, class: "tissue-switch-axis" }, `${yr.label ? headOf(yr.label) : "y"} (${unitSign(yr.unit)})`)
       ),
       compact
         ? h("figcaption", {}, title || `The switch of ${this.cellName(item, k)} at ${item.slot.short}: each saved record a point; the ring, the record shown`)
@@ -1708,7 +1729,7 @@ export class TissueLineLens {
    * catalogue's (no run is fetched to draw it); a point pressed brings its run into the line's rows (walkTo), fetched
    * then. Nothing is drawn between two couplings.
    */
-  walkFigure({ compact = false } = {}) {
+  walkFigure({ compact = 0 } = {}) {
     const walk = this.line?.entry.tissue?.walk, other = this.walkLine();
     if (!walk || !other) return null;
     const slots = [...this.line.runs, ...other.runs];
@@ -1720,7 +1741,9 @@ export class TissueLineLens {
     const x2 = points.find((point) => point.slot.place?.x2)?.slot.place.x2;
     const positive = points.filter((point) => point.slot.value > 0).map((point) => Math.log10(point.slot.value));
     const lo = Math.min(...positive) - 0.08, hi = Math.max(...positive) + 0.08;
-    const W = 270, left = compact ? 46 : 40, right = 10, zeroGap = 22, top1 = 8, h1 = compact ? 42 : 96, gap = compact ? 18 : 28, h2 = compact ? 34 : 80, H = top1 + h1 + gap + h2 + (compact ? 24 : 38);
+    // As wide as its place gives it, so that its words are seen at the size they are written. Each chart's name stands over
+    // it, at its left. On the picture (`compact`: its width there) it is wide and low, so that the lines over it keep their height.
+    const W = compact || this.cardWidth(), left = 44, right = 10, zeroGap = 22, top1 = 19, h1 = compact ? 32 : 78, gap = compact ? 19 : 26, h2 = compact ? 30 : 64, H = top1 + h1 + gap + h2 + (compact ? 34 : 50);
     // D on a log scale, its ticks at 1, 2 and 5 of each power of ten in the walk's range, read in the power of its least
     // value ("5, 10, 20, 50" for 5e-15 to 5e-14); D = 0 stands apart at the left, past a break.
     const sx = (value) => (value > 0 ? left + zeroGap + ((Math.log10(value) - lo) / (hi - lo)) * (W - left - zeroGap - right) : left + 6);
@@ -1728,7 +1751,7 @@ export class TissueLineLens {
     const ticks = [];
     for (let e = Math.floor(lo); e <= Math.ceil(hi); e++) for (const m of [1, 2, 5]) if (Math.log10(m * 10 ** e) >= lo && Math.log10(m * 10 ** e) <= hi) ticks.push(m * 10 ** e);
     // The power of ten raised in the drawing itself (the font may lack superscript signs).
-    const tenTo = (rest) => ["10", svg("tspan", { dy: -4, "font-size": "0.8em" }, String(power).replace("-", "−")), svg("tspan", { dy: 4 }, rest)];
+    const tenTo = (rest) => ["10", svg("tspan", { dy: -5 }, String(power).replace("-", "−")), svg("tspan", { dy: 5 }, rest)];
     // The tumor's cells as the packages state them (its summary's tumor_cells).
     const tumor = this.line.tumor?.cells?.length || Math.max(1, ...points.map((point) => point.end.tumor_E));
     const sy1 = (n) => top1 + h1 - (n / Math.max(1, tumor)) * h1;
@@ -1766,22 +1789,23 @@ export class TissueLineLens {
         { viewBox: `0 0 ${W} ${H}`, width: W, height: H, role: "group", "aria-label": walk.title },
         // The upper chart: the tumor's cells E at the end.
         svg("rect", { x: left, y: top1, width: W - left - right, height: h1, fill: "none", stroke: muted, "stroke-opacity": 0.35 }),
-        ...[0, tumor / 2, tumor].map((n) => svg("text", { x: left - 5, y: sy1(n) + 3, "text-anchor": "end", class: "tissue-switch-tick" }, String(n))),
-        svg("text", { x: 9, y: top1 + h1 / 2, "text-anchor": "middle", transform: `rotate(-90 9 ${top1 + h1 / 2})`, class: "tissue-switch-axis" }, "tumor cells E"),
+        ...[0, tumor / 2, tumor].map((n) => svg("text", { x: left - 5, y: sy1(n) + 4, "text-anchor": "end", class: "tissue-switch-tick" }, String(n))),
+        svg("text", { x: left, y: top1 - 8, class: "tissue-switch-axis" }, "tumor cells E"),
         // The lower chart: the first record with every cell E, where every cell ends E (a log scale of time).
         svg("rect", { x: left, y: top1 + h1 + gap, width: W - left - right, height: h2, fill: "none", stroke: muted, "stroke-opacity": 0.35 }),
-        ...[Math.min(...times), Math.max(...times)].map((time) => svg("text", { x: left - 5, y: sy2(time) + 3, "text-anchor": "end", class: "tissue-switch-tick" }, tick(time))),
-        svg("text", { x: 9, y: top1 + h1 + gap + h2 / 2, "text-anchor": "middle", transform: `rotate(-90 9 ${top1 + h1 + gap + h2 / 2})`, class: "tissue-switch-axis" }, "all E first"),
+        ...[Math.min(...times), Math.max(...times)].map((time) => svg("text", { x: left - 5, y: sy2(time) + 4, "text-anchor": "end", class: "tissue-switch-tick" }, tick(time))),
+        svg("text", { x: left, y: top1 + h1 + gap - 4, class: "tissue-switch-axis" }, "all E first"),
         // The threshold the search reported.
-        ...(xLine ? [svg("line", { x1: xLine, x2: xLine, y1: top1 - 4, y2: top1 + h1 + gap + h2, stroke: ink, "stroke-dasharray": "3 3", "stroke-width": 1.1 }), svg("text", { x: xLine + 3, y: top1 + h1 + 14, class: "tissue-switch-band" }, "x2")] : []),
+        ...(xLine ? [svg("line", { x1: xLine, x2: xLine, y1: top1 - 4, y2: top1 + h1 + gap + h2, stroke: ink, "stroke-dasharray": "3 3", "stroke-width": 1.1 }), svg("text", { x: xLine + 4, y: top1 + h1 + gap - 4, class: "tissue-switch-band" }, "x2")] : []),
         // D's axis: 0 apart at the left past a break, then a log scale with its ticks.
         ...[top1, top1 + h1 + gap].map((y0, k) => svg("line", { x1: left + zeroGap - 5, x2: left + zeroGap - 5, y1: y0, y2: y0 + (k ? h2 : h1), stroke: muted, "stroke-opacity": 0.6, "stroke-dasharray": "2 2" })),
-        svg("text", { x: left + 6, y: top1 + h1 + gap + h2 + 13, "text-anchor": "middle", class: "tissue-switch-tick" }, "0"),
+        svg("text", { x: left + 6, y: top1 + h1 + gap + h2 + 14, "text-anchor": "middle", class: "tissue-switch-tick" }, "0"),
         ...ticks.flatMap((value) => [
           svg("line", { x1: sx(value), x2: sx(value), y1: top1 + h1 + gap + h2, y2: top1 + h1 + gap + h2 + 3, stroke: muted }),
-          svg("text", { x: sx(value), y: top1 + h1 + gap + h2 + 13, "text-anchor": "middle", class: "tissue-switch-tick" }, number(value / 10 ** power, 0)),
+          svg("text", { x: sx(value), y: top1 + h1 + gap + h2 + 14, "text-anchor": "middle", class: "tissue-switch-tick" }, number(value / 10 ** power, 0)),
         ]),
-        svg("text", { x: (left + W - right) / 2, y: H - (compact ? 2 : 6), "text-anchor": "middle", class: "tissue-switch-axis" }, "D (", ...tenTo(` ${this.line.parameter.unit})${compact ? ", log; 0 apart" : ", a log scale; D = 0 apart at the left"}`)),
+        svg("text", { x: W / 2, y: H - (compact ? 3 : 19), "text-anchor": "middle", class: "tissue-switch-axis" }, "D (", ...tenTo(` ${this.line.parameter.unit})${compact ? ", log; 0 apart" : ", a log scale;"}`)),
+        compact ? null : svg("text", { x: W / 2, y: H - 4, "text-anchor": "middle", class: "tissue-switch-axis" }, "D = 0 apart at the left"),
         ...points.map((point) => dot(point, sx(point.slot.value), sy1(point.end.tumor_E))),
         ...points.filter((point) => point.end.all_E_first_s).map((point) => dot(point, sx(point.slot.value), sy2(point.end.all_E_first_s)))
       ),

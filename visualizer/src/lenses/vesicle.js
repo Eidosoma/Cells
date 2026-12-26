@@ -683,17 +683,17 @@ export class VesicleLens {
   }
 }
 const styles = `
-.v-controls{display:grid;gap:8px}.v-choice{display:grid;gap:3px}.v-choice>span,.v-chart figcaption{font-size:11px;font-weight:650;color:var(--muted)}
+.v-controls{display:grid;gap:8px}.v-choice{display:grid;gap:3px}.v-choice>span,.v-chart figcaption{font-size:12px;font-weight:650;color:var(--muted)}
 .v-controls .run-select{width:100%;min-width:0}.v-metrics{display:grid;gap:4px;font-size:12px;font-variant-numeric:tabular-nums}
 .v-boundary{display:flex;gap:5px}.v-boundary button{border:1px solid var(--line);border-radius:6px;background:var(--bg-raised);color:var(--fg);padding:5px;flex:1}
-.v-standing{font-size:11px;line-height:1.4;color:var(--muted);margin:0}
+.v-standing{font-size:12px;line-height:1.4;color:var(--muted);margin:0}
 .v-metrics>div{display:flex;justify-content:space-between;align-items:baseline;gap:6px}.v-metrics strong{text-align:right}.v-metrics span,.v-explain,.v-record{color:var(--muted)}
-.v-chart{margin:1px 0}.v-chart .v-choice{grid-template-columns:auto 1fr;align-items:center;gap:6px;margin-bottom:4px}.v-chart .run-select{font-size:11px}.v-chart svg{width:100%;height:38px;display:block}.v-chart>div{display:flex;justify-content:space-between;color:var(--muted);font-size:10px}
+.v-chart{margin:1px 0}.v-chart .v-choice{grid-template-columns:auto 1fr;align-items:center;gap:6px;margin-bottom:4px}.v-chart .run-select{font-size:12px}.v-chart svg{width:100%;height:38px;display:block}.v-chart>div{display:flex;justify-content:space-between;color:var(--muted);font-size:12px}
 .v-event,.v-record,.v-explain{margin:0;font-size:12px;line-height:1.4}.v-event{border-left:2px solid #459c90;padding-left:7px}.v-record-details{font-size:12px;overflow-wrap:anywhere}
 .v-traffic,.v-catalysis{font-size:12px}.v-traffic summary{cursor:pointer;font-weight:600}.v-traffic[open]>*{margin-bottom:5px}.v-catalysis{border-top:1px solid var(--line);padding-top:5px}.v-catalysis a{color:var(--fg);text-underline-offset:3px;font-weight:650}.v-catalysis p{margin-top:3px}.v-boundary button:disabled{opacity:.5}
 .view:has(.v-controls){max-height:calc(100% - 148px);overflow:auto}.swatch-ves-head,.swatch-ves-species-0{background:#50c6b3}.swatch-ves-species-1{background:#aa9bd6}.swatch-ves-species-2{background:#70a8d3}.swatch-ves-species-3{background:#e58c3e}.swatch-ves-high{background:#e88b4c}.swatch-ves-carbon{background:#72a7a4}.swatch-ves-oxygen{background:#ed785f}.swatch-ves-nitrogen{background:#5476d4}.swatch-ves-phosphorus{background:#eeb64f}.swatch-ves-tail{background:#b89670}.swatch-ves-lumen{background:#489fbe}
 .frame:has(.v-controls) .caveat{display:none}
-@media(max-width:759px){.frame:has(.v-controls) .caveat{display:block;left:50%;top:119px;bottom:auto;margin:0;width:min(330px,calc(100% - 38px));font-size:11px}.frame.view-open:has(.v-controls) .caveat{display:none}.card-folds.view-open .view:has(.v-controls){max-height:min(45%,360px);}.v-controls{gap:6px}.v-boundary button{min-height:42px}}
+@media(max-width:759px){.frame:has(.v-controls) .caveat{display:block;left:50%;top:119px;bottom:auto;margin:0;width:min(330px,calc(100% - 38px));font-size:12px}.frame.view-open:has(.v-controls) .caveat{display:none}.card-folds.view-open .view:has(.v-controls){max-height:min(45%,360px);}.v-controls{gap:6px}.v-boundary button{min-height:42px}}
 `;
 registerEntryView("vesicle", {
   label: "Vesicle replay",

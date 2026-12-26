@@ -10,6 +10,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import * as THREE from "three";
 import { ROOT } from "../tools/lib/build_page.mjs";
+import { LEAST, declaredSizes } from "../tools/lib/seen_text.mjs";
 import { LEVELS, GRADES, GROUNDS, RULES, CHOICES, Quality, ruledOut, pixelsFor, contactFor } from "../src/core/quality.js";
 import { GpuTimer } from "../src/core/gpu_timer.js";
 import { finer, finerTimes } from "../src/core/finer.js";
@@ -677,4 +678,40 @@ test("the switch stands beside the look's, on a view with levels, and says what 
   assert.match(viewer, /this\.graphicsToggle\.setAttribute\("aria-label", `Graphics: /);
   const styles = text("src/ui/styles.js");
   for (const rule of [/\.graphics-switch \.seg button \{[^}]*font-size: (\d+)px/, /\.graphics-note \{[^}]*font-size: (\d+)px/]) assert.ok(Number(rule.exec(styles)[1]) >= 12);
+});
+
+// How large the page's words are seen is a browser's to say (tools/lib/seen_text.mjs, seenRow: a row in each family of
+// views). Here: that no size is written under the least, and that no size hangs on something else, but those named.
+test(`no word of the page is written under ${LEAST} px`, () => {
+  const LET_BY = [
+    // [the file, the size as written, why]
+    ["src/charts/scene.js", "fix(item.size)", "a scene's text as an SVG element: its size is the scene's own, read where each is given"],
+    ["src/charts/scene.js", "${item.size}px", "the same, painted for a saved picture"],
+  ];
+  const files = readdirSync(path.join(ROOT, "src"), { recursive: true }).filter((file) => /\.(js|css|html)$/.test(file)).map((file) => `src/${file.split(path.sep).join("/")}`);
+  const underIn = (file, source) => declaredSizes(source).filter((one) => one.size !== null && !(one.size >= LEAST)).filter((one) => !LET_BY.some(([where, words]) => where === file && one.words === words)).map((one) => `${file}:${one.line}: ${one.words}`);
+  const read = files.map((file) => [file, text(file)]);
+  assert.ok(read.flatMap(([, source]) => declaredSizes(source)).length > 300, "the page's sizes are read");
+  assert.deepEqual(read.flatMap(([file, source]) => underIn(file, source)), []);
+  for (const [file, words] of LET_BY) assert.ok(declaredSizes(text(file)).some((one) => one.words === words), `${file} still writes ${words}`);
+  // Planted: each way a size can be written, a little too small, is caught; the same at the least is not.
+  for (const [plant, least] of [
+    [".a { font-size: 11.5px; }", ".a { font-size: 12px; }"],
+    [".a{font-size:11px}", ".a{font-size:12px}"],
+    [".a { font: 600 10.5px/1.2 var(--font-mono); }", ".a { font: 600 12px/1.2 var(--font-mono); }"],
+    [".a { font: italic 500 11px var(--font-body); }", ".a { font: italic 500 12px var(--font-body); }"],
+    [".labels { --label: 11.5px; }", ".labels { --label: 12px; }"],
+    [".labels { --label-least: 0px; }", ".labels { --label-least: 12px; }"],
+    [".a { font-size: calc(11 * var(--label-px)); }", ".a { font-size: max(var(--label-least), calc(11 * var(--label-px))); }"],
+    [".a { font-size: clamp(11px, 2vw, 16px); }", ".a { font-size: clamp(12px, 2vw, 16px); }"],
+    [".a { font-size: .8em; }", ".a { font-size: inherit; }"],
+    [".a { font-size: 85%; }", ".a { font: inherit; }"],
+    [".a { font-size: smaller; }", ".a { font-size: 13px; }"],
+    ['h("div", { style: "height: 22px; font-size: 10.5px; line-height: 1.2" })', 'h("div", { style: "height: 22px; font-size: 12px; line-height: 1.2" })'],
+    ['svg("tspan", { dy: -4, "font-size": "0.8em" }, words)', 'svg("tspan", { dy: -4, "font-size": "12" }, words)'],
+    ['Object.assign(box.style, { font: "11px/1.3 var(--font-body)" });', 'Object.assign(box.style, { font: "12px/1.3 var(--font-body)" });'],
+    ['box.style.fontSize = "11px";', 'box.style.fontSize = "12px";'],
+    ["export const SMALL = 10.5;", "export const SMALL = 12;"],
+    ['items.push(text(4, y, words, ink, { size: 11, cls: "ch-row-name" }));', 'items.push(text(4, y, words, ink, { size: 12, cls: "ch-row-name" }));'],
+  ]) assert.deepEqual([underIn("src/a.js", plant).length, underIn("src/a.js", least).length], [1, 0], plant);
 });

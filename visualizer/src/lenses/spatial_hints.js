@@ -483,7 +483,7 @@ export const HINT_STYLES = `
 .sp-hint-says q{font-style:italic}
 .sp-hint-own,.sp-hint-preset{font-size:12px;padding:3px 10px;justify-self:start}
 .sp-hint-presets{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
-.sp-hint-presets-head{color:var(--muted);font-size:11px}
+.sp-hint-presets-head{color:var(--muted);font-size:12px}
 .sp-hint-preset[aria-pressed="true"]{background:color-mix(in srgb,var(--fg) 12%,transparent)}
 .sp-hint-left,.sp-hint-listed,.sp-hint-kept,.sp-hint-camera{overflow-wrap:anywhere}
 `;

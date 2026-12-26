@@ -26,7 +26,7 @@
 //   layout   at 1280 by 720, 1024 by 768, 1440 by 900, 400 by 860 and 360 by 780: in every state a press reaches (the
 //            line; at a change; a pressed cell; the sheet; the sheet at a change; the sheet with every arm; playing at a
 //            change) no two names on the picture meet, no name but a change's or a chosen cell's lies on a cell, every
-//            name is inside the window; and the tissues are large enough (a line's cell 28 px at 1280 by 720 and 36 at 1440
+//            name is inside the window, as the view opens and zoomed out as far as it goes; and the tissues are large enough (a line's cell 28 px at 1280 by 720 and 36 at 1440
 //            by 900, three sheets 200 px each at 1280 by 720, six 130); on a wide window the way back to the networks is
 //            whole above the card's fold, with the line and with the sheet shown.
 //
@@ -48,6 +48,7 @@ import { clock } from "../src/replay/format.js";
 import { DWELL } from "../src/replay/tissue_play.js";
 import { within } from "./lib/measures.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 import { forRelease } from "./lib/check_tiers.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -401,6 +402,7 @@ try {
     check("and at the last record", allClose(last, 12) && last.some((c, k) => c.wanted.join() !== colours[k]?.wanted.join()), JSON.stringify(last.filter((c) => !close(c))));
     await evaluate(`${L}.seek(0)`);
     await shot("line");
+    await seenRow({ check, evaluate, where: "the line" });
     // A real press on a map, at a cell and record where the driver states a cell between its two states.
     const target = await evaluate(`(() => { const v = ${V}, lens = v.current, piece = lens.pieces.get(${JSON.stringify(PRESS.arm)}), V3 = lens.root.position.constructor; lens.root.updateMatrixWorld(true); const band = piece.bands[${PRESS.record}]; const local = new V3(((${PRESS.cell} + 0.5) / piece.item.cells.count) * piece.mapWidth, 0, ((band.from + band.to) / 2) * piece.mapDepth); const p = v.stage.project(piece.board.localToWorld(local), new V3()); return { x: p.x, y: p.y, time: piece.item.run.t[${PRESS.record}], tall: (band.to - band.from) }; })()`);
     await click(target.x, target.y, 1600);
@@ -412,6 +414,7 @@ try {
     check("a line's cell has one name where a visitor reads it: its panel is headed by its number along the line, with the driver's id beside it once", s.panel.includes(`cell ${PRESS.cell + 1}, at `) && s.panel.includes(`cell ${PRESS.cell + 1}, the driver's ${PRESS.name}`) && !s.panel.includes(`${PRESS.name}, at `), s.panel.slice(0, 240));
     check("the pressed cell is told apart on the picture: ringed, and named with the driver's state", s.chosenRing?.visible && s.chosenRing.cell === PRESS.cell && s.chosen.length === 1 && s.chosen[0].text === `cell ${PRESS.cell + 1} · ${PRESS.state}`, JSON.stringify([s.chosenRing, s.chosen]));
     await shot("pressed");
+    await seenRow({ check, evaluate, where: "a cell pressed, its panel open", plant: false });
     // The timeline's next change: the clock goes to the first stated change, which is named over its cell.
     await evaluate(`${V}.select(null)`);
     await evaluate(`${L}.seek(0)`);
@@ -470,6 +473,7 @@ try {
     check("the sheet's caption stands over it in full, in sight: \"Development work, not judged.\" and the extension sentence", s.caption.length === 1 && s.caption[0].text === SHEET_ENTRY.tissue.caption && s.caption[0].inside, JSON.stringify(s.caption));
     note(`the sheet fetched ${bytes().total.toLocaleString("en-US")} bytes more (the line's arms in view were in already)`);
     await shot("sheet");
+    await seenRow({ check, evaluate, where: "the sheet", plant: false });
     // The page's theme turns dark while the line is shown: the cells take the dark tokens.
     await page("Page.navigate", { url: `${base}?lens=experiments&still=1&part=${PART}` });
     await until(shownPart(PART), 240);
@@ -547,6 +551,7 @@ try {
     s = await state();
     check("a real press opens the card: the record's lines and the arms", JSON.stringify(s.says) === JSON.stringify(ENTRY.tissue.says) && s.slotsCard.length >= LINE.slots.length, JSON.stringify([s.says, s.slotsCard.length]));
     await shot("card");
+    await seenRow({ check, evaluate, where: "on a phone, the line with its card open" });
     const back = await placeOf(`root.querySelector(".view .tissue-back:not(.tissue-sibling)")`);
     if (back) await click(back.x, back.y, 1500);
     check("and a real press on the card's button gives the tab to the networks", Boolean(back) && (await until(networks, 240)), "");
@@ -626,11 +631,28 @@ try {
       const pairs = [];
       for (let i = 0; i < labels.length; i++) for (let j = i + 1; j < labels.length; j++) if (meet(labels[i], labels[j])) pairs.push([labels[i].text, labels[j].text]);
       const onCells = labels.filter((label) => !/tissue-change|tissue-state/.test(label.kind) && cells.some((cell) => meet(label, cell))).map((label) => label.text);
+      const room = lens.room(), x0 = room.left + room.margin, covered = cells.filter((cell) => { const x = (cell.l + cell.r) / 2, y = (cell.t + cell.b) / 2; return x < x0 || x > x0 + room.width || y < room.top || y > room.top + room.height; }).length;
       const outside = labels.filter((label) => label.l < box.left - 1 || label.r > box.right + 1 || label.t < box.top - 1 || label.b > box.bottom + 1).map((label) => label.text);
-      return { labels: labels.length, changes: labels.filter((label) => /tissue-change/.test(label.kind)).length, pairs: pairs.slice(0, 4), onCells: onCells.slice(0, 4), outside: outside.slice(0, 4), sizes: { line: Math.round(sizes.line), sheet: Math.round(sizes.sheet), sheets: sizes.sheets } };
+      return { labels: labels.length, changes: labels.filter((label) => /tissue-change/.test(label.kind)).length, pairs: pairs.slice(0, 4), onCells: onCells.slice(0, 4), outside: outside.slice(0, 4), covered, sizes: { line: Math.round(sizes.line), sheet: Math.round(sizes.sheet), sheets: sizes.sheets } };
     })()`);
     const firstChange = changesOf(ARMS).sort((a, b) => a.time - b.time)[0];
     const sheetChange = changesOf(SHEETS.runs.map((slot) => slot.arm).filter((arm) => (SHEET_ENTRY.tissue.front || []).includes(arm))).sort((a, b) => a.time - b.time)[0];
+    /**
+     * The wheel turned in by a step and then out as far as the view lets it, over the bare picture: how far the camera
+     * stood, came in and went, as shares of the whole picture's distance, and the farthest the view allows.
+     */
+    const wheelOut = async () => {
+      const at = await evaluate(`(() => { const v = ${V}, canvas = v.stage.renderer.domElement, box = v.getBoundingClientRect(); for (let y = 0.3; y < 0.8; y += 0.04) for (let x = 0.3; x < 0.95; x += 0.05) { const p = [box.left + x * box.width, box.top + y * box.height]; if (v.shadowRoot.elementFromPoint(...p) === canvas) return p; } return null; })()`);
+      if (!at) return null;
+      const share = () => evaluate(`${V}.stage.rig.distance / ${L}.home.distance`);
+      const turn = async (deltaY, times) => {
+        for (let k = 0; k < times; k++) await page("Input.dispatchMouseEvent", { type: "mouseWheel", x: at[0], y: at[1], deltaX: 0, deltaY, button: "none", buttons: 0 });
+        await settled({ moving: "auto" });
+        return share();
+      };
+      const stood = await share(), near = await turn(-240, 1), far = await turn(240, 8);
+      return { stood, near, far, most: await evaluate(`${V}.stage.rig.limits.maxDistance / ${L}.home.distance`) };
+    };
     const states = [
       ["the line", `lens=experiments&still=1&part=${PART}`, null],
       ["the line at a change", `lens=experiments&still=1&time=${firstChange.time}`, null],
@@ -658,6 +680,19 @@ try {
         const c = await crowd();
         const tag = `${width} by ${height}, ${name}`;
         check(`${tag}: no two names meet, none but a change's or a chosen cell's lies on a cell, all inside the window (${c.labels} names${c.changes ? `, ${c.changes} of changes` : ""})`, c.labels > 0 && !c.pairs.length && !c.onCells.length && !c.outside.length && (!/change/.test(name) || c.changes > 0), JSON.stringify(c));
+        // Zoomed out as far as it goes, the words and the charts keep their size: where the layout stood in its room they
+        // still stand apart. Where it did not (a low window, or a panel open on a narrow one) the view goes on until it does,
+        // and every cell comes out from under the cards.
+        const out = await wheelOut(), away = await crowd(), turned = Boolean(out) && out.near < 0.9 && Math.abs(out.far - out.most) < 0.001 && away.labels > 0;
+        if (out?.most > 1.001) check(`${tag}: the layout is over its room; zoomed out as far as the view goes, every cell stands clear of the cards (${c.covered} did not)`, turned && out.most < 1.5 && away.covered === 0, JSON.stringify([out, away]));
+        else check(`${tag}: zoomed out with the wheel as far as the view goes, still no two names meet and all are inside the window`, turned && !away.pairs.length && !away.outside.length && away.covered === 0, JSON.stringify([out, away]));
+        if (width === 1280 && name === "the line") {
+          await evaluate(`(() => { const { limits } = ${V}.stage.rig; limits.maxDistance *= 3; return true; })()`);
+          const plant = await wheelOut(), crowded = await crowd();
+          check(`${tag}: the reading is not blind: let out three times as far, names do meet`, Boolean(plant) && plant.far > 2.9 && crowded.pairs.length > 0, JSON.stringify([plant, crowded]));
+          await evaluate(`(() => { const { rig } = ${V}.stage; rig.limits.maxDistance /= 3; rig.setView(${L}.home); return true; })()`);
+          await settled({ moving: "auto" });
+        }
         if (width === 1280 && name === "the line") check(`${tag}: a line's cell is drawn 28 px across or more (${c.sizes.line} px)`, c.sizes.line >= 28, JSON.stringify(c.sizes));
         if (width === 1440 && name === "the line") check(`${tag}: a line's cell is drawn 36 px across or more (${c.sizes.line} px)`, c.sizes.line >= 36, JSON.stringify(c.sizes));
         if (width === 1280 && name === "the sheet") check(`${tag}: each of the ${c.sizes.sheets} sheets is 200 px across or more (${c.sizes.sheet} px)`, c.sizes.sheets === 3 && c.sizes.sheet >= 200, JSON.stringify(c.sizes));

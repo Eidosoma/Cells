@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
+import { seenRow, seenText } from "./lib/seen_text.mjs";
 
 const chromeBinary = process.env.CHROME || "google-chrome";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -183,6 +184,7 @@ try {
     await click(block.x, block.y);
     check("engine: clicking a block selects it", (await selected()) === block.id, `${block.id} -> ${await selected()}`);
     check("engine: the panel opens", await evaluate(`!${VIEWER}.shadowRoot.querySelector("cells-panel").hidden`));
+    await seenRow({ check, evaluate, where: "engine: a block's panel open" });
     // Empty space is asked of the page as the block is: a point at the picture's left, from (40, 400) down, where
     // nothing of the scene is picked and the picture itself lies under the pointer. A fixed point holds only while the
     // stack keeps its height: on 3 December 2026, with the plan's gates and (until main restored its table) its
@@ -783,13 +785,12 @@ try {
     const beside = Object.fromEntries([["bar", viewer.bar], ["scale", viewer.rail], ["scale button", viewer.railToggle], ["graphics", viewer.graphicsToggle], ["look", root.querySelector(".look-switch")], ["scale bar", root.querySelector(".scalebar-line")], ["view", viewer.viewCard], ["legend", viewer.legend], ["timeline", viewer.timeline], ["first line", root.querySelector(".intro")], ["caveat", root.querySelector(".caveat")]].map(([name, element]) => [name, box(element)]).filter(([, at]) => at));
     for (const label of viewer.labels.labels) if (!label.hidden && !label.element.classList.contains("is-off")) { const at = box(label.element); if (at) beside["name " + label.element.textContent] = at; }
     const mine = [box(toggle), box(body)].filter(Boolean), meets = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-    const words = body && box(body) ? [...body.querySelectorAll("*")].filter((element) => element.getClientRects().length && [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())) : [];
     const part = crowd.part, colours = new Set();
     for (const mesh of part.meshes) for (let at = 0; at < mesh.count; at++) colours.add([0, 1, 2].map((k) => mesh.instanceColor.getComponent(at, k).toFixed(3)).join());
     return {
       shown: mine.length > 0, form: key ? key.className.replace("protein-key", "").trim() : null, box: mine, names: Object.keys(beside).filter((name) => name.startsWith("name ")).length,
       over: Object.keys(beside).filter((name) => mine.some((at) => meets(at, beside[name]))), inside: mine.every((at) => at[0] >= 0 && at[1] >= 0 && at[2] <= innerWidth && at[3] <= innerHeight),
-      rows: body && box(body) ? body.querySelectorAll(".protein-row").length : 0, least: words.length ? Math.min(...words.map((element) => parseFloat(getComputedStyle(element).fontSize))) : null,
+      rows: body && box(body) ? body.querySelectorAll(".protein-row").length : 0,
       jobs: crowd.kinds.jobs.length, colours: colours.size, count: part.meshes.reduce((sum, mesh) => sum + mesh.count, 0), selected: viewer.state.selected,
       name: box(root.querySelector(".protein-name")) && root.querySelector(".protein-name").textContent, nameBox: box(root.querySelector(".protein-name")),
     };
@@ -822,7 +823,9 @@ try {
       s = await kept();
       check(`proteins: at ${at} its button opens it, inside the window and over no card, switch or name`, s.rows === s.jobs + 1 && s.inside && !s.over.length, JSON.stringify([s.form, s.box, s.over, s.rows]));
     } else check(`proteins: at ${at} it says every job and the ribosomes without a press`, s.rows === s.jobs + 1, JSON.stringify([s.form, s.rows, s.jobs]));
-    check(`proteins: at ${at} none of its words is under 12 px`, s.least >= 12, String(s.least));
+    const words = await evaluate(seenText({ scope: `${VIEWER}.shadowRoot.querySelector(".protein-key")` }));
+    check(`proteins: at ${at} none of its words is under 12 px`, words.count >= s.rows && !words.under.length, JSON.stringify([words.count, words.least]));
+    await seenRow({ check, evaluate, where: `proteins: at ${at} the page about it`, plant: width === 1280 });
   }
   await page("Emulation.setDeviceMetricsOverride", { width: 1600, height: 900, deviceScaleFactor: 1, mobile: false });
   await open(toScale);

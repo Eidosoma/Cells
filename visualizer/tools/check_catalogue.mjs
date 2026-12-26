@@ -44,6 +44,7 @@ import { machineStanding, signWords, standingOf } from "../src/lenses/laws_stand
 import { within } from "./lib/measures.mjs";
 import { forRelease } from "./lib/check_tiers.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 import { CEILING } from "../src/lenses/machines_layout.js";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
@@ -204,6 +205,7 @@ try {
     check("E. coli's bench: a tray for each of its groups (Dividing the cell among them); every machine drawn to scale, measured from structures and the flagellar motor from its own file, and no card; the scale bar", allDrawn(layout) && layout.trays.length === layout.groups && layout.groups >= 10 && layout.trays.includes("dividing") && ["machine:flagellar-motor", "machine:ftsz"].every((id) => layout.shapes.includes(id)) && layout.machines >= 24 && layout.scale && layout.measured.includes("machine:flagellar-motor"), JSON.stringify(layout));
     check("the legend names the shape and the choice, and each group; with no card on the bench, no card mark", ["mach-sized", "mach-chosen"].every((id) => layout.legend.includes(id)) && cardMarkHeld(layout) && !layout.legend.includes("mach-card") && layout.legend.filter((id) => id.startsWith("mach-g-")).length === layout.groups, layout.legend.join(" "));
     await shot(`${NAME}-bench`);
+    await seenRow({ check, evaluate, where: "E. coli's bench" });
     // A planted fault: one machine's size taken away in the page, and the bench built again. Both rules above must see
     // it: a card on the bench, so not every machine drawn, and the card mark back in the legend. Then put back.
     const planted = await evaluate(`(() => { const lens = ${L}, c = lens.catalogue, entry = c.benchState("ecoli").entries.find((value) => value.id === "porin"), kept = entry.size;
@@ -307,6 +309,7 @@ try {
     const membrane = await evaluate(`(() => { const root = ${V}.shadowRoot, label = [...root.querySelectorAll(".label")].find((el) => /Its membrane/.test(el.textContent)); return { label: label?.textContent || null, button: label?.tagName === "BUTTON", slab: Boolean(${L}.built.get("machine:atp-synthase")?.group?.children.some((child) => child.userData.slab)) }; })()`);
     check("where its membrane lies: a thin slab at the ring, named an illustration on the picture", membrane.slab && /illustration/.test(membrane.label || "") && !membrane.button, JSON.stringify(membrane));
     await shot(`${NAME}-atp-parts`);
+    await seenRow({ check, evaluate, where: "ATP synthase, its parts and its panel", plant: false });
     const chains = await placeOf(`root.querySelector('[data-show="3"]')`);
     if (chains) await click(chains.x, chains.y, 1500);
     atp = await evaluate(`(() => { const b = ${L}.built.get("machine:atp-synthase"); return { level: b?.level, ids: b?.ids.size }; })()`);
@@ -785,6 +788,7 @@ try {
     check(`on a ${WIDTH} px phone the bar keeps to one row, each button at least 44 px, the Machines tab in sight`, bar.row && bar.least >= 44 && bar.seen && !bar.sideways, JSON.stringify(bar));
     check("the card is folded to one line under the bar, naming the catalogue", /Machines/.test(bar.folded || ""), JSON.stringify(bar.folded));
     await shot(`${NAME}-rest`);
+    await seenRow({ check, evaluate, where: "on a phone, the bench at rest" });
     await evaluate(`${V}.select("machine:flagellar-motor", { fly: true })`);
     await sleep(2500);
     const s = await state();

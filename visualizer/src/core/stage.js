@@ -163,7 +163,7 @@ export class Stage {
     const box = document.createElement("div");
     box.className = "frame-readout";
     box.setAttribute("role", "status");
-    Object.assign(box.style, { position: "absolute", left: "max(16px, env(safe-area-inset-left, 0px))", bottom: "4px", zIndex: "6", padding: "1px 6px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg-raised)", color: "var(--muted)", font: "11px/1.3 var(--font-body, system-ui, sans-serif)", fontVariantNumeric: "tabular-nums", pointerEvents: "none" });
+    Object.assign(box.style, { position: "absolute", left: "max(16px, env(safe-area-inset-left, 0px))", bottom: "4px", zIndex: "6", padding: "1px 6px", borderRadius: "6px", border: "1px solid var(--line)", background: "var(--bg-raised)", color: "var(--muted)", font: "12px/1.3 var(--font-body, system-ui, sans-serif)", fontVariantNumeric: "tabular-nums", pointerEvents: "none" });
     (parent || this.canvas.parentNode || this.host).append(box);
     const drawn = [];
     const watch = () => drawn.push(performance.now());

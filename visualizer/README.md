@@ -680,7 +680,9 @@ system, played in the tab's place).
   work, not judged." itself. The note's question stands as the line's head line on the
   picture where the room allows. A chosen cell's chart reads its own run's record at the
   clock (`src/replay/trace_reading.js`), the view's clock being the union of the runs'
-  times. The model's source stands on the picture at every size in few words (its venue and its authors, the link to the
+  times. The view zooms out no further than the whole picture, whose words and charts keep their
+  size in pixels (further out they would slide over one another).
+  The model's source stands on the picture at every size in few words (its venue and its authors, the link to the
   paper), in the band under the tissues that nothing else uses, else where it costs them least; its title is in the
   card's sources (the owner's decision of 2 December 2026, in place of a box with the whole title over the tissues).
   Only the arms in view and only what the picture draws are fetched (the voltages, gates
@@ -1617,7 +1619,7 @@ Ideas kept for after the basics (the user, 14 November 2026):
   or a panel open; a replay with its speed list and a cell's panel; the atlas's card. Not
   measured: links inside a panel's text, the List, the Engine view, and the atlas's shelves
   with a family open. The names on the picture are smaller (about 20 px high in the Engine
-  map, Scope, the Laws library and the Machines bench, about 18 px elsewhere); the List
+  map, Scope, the Laws library and the Machines bench, 14 to 20 px a line elsewhere); the List
   gives every part as a row to press.
 - A name on the picture is not drawn where a card lies over it or where the window's edge
   would cut it, so a small window shows fewer names than a large one, and the List has
@@ -1625,8 +1627,13 @@ Ideas kept for after the basics (the user, 14 November 2026):
   is 14 px in a window up to 1440 px wide, grows with the window to 17 px at 2560 and is
   13 px on a phone, every other name there in proportion and none under 12 px (set once,
   in `src/ui/styles.js`); since 18 December 2026 those names are larger, and a window shows
-  fewer of them than before (the Engine map whole at 1440 by 900: 26 parts' names of 39). The chosen part's name is always drawn, and may stand over a card in a wide
-  window; in a replay on a phone with a cell chosen it can stand under the timeline.
+  fewer of them than before (the Engine map whole at 1440 by 900: 26 parts' names of 39). In
+  the other views a name on the picture is 12 px in every window. No word of the page is seen
+  under 12 px, a chart's among them, whatever the window; the signs of charge painted in the
+  3D cell are a part of the picture and are smaller on a phone (`docs/FLUX_AND_LOOK.md`,
+  section 14; 25 December 2026). The chosen part's name is always
+  drawn, and may stand over a card in a wide window; in a replay on a phone with a cell
+  chosen it can stand under the timeline.
 - On a phone the closed choosers of the experiment and the run show only the start of a
   long name (a press opens the list with every name whole); an opened run card over a
   panel covers the replay's statement of what a bead stands for until it is closed; and

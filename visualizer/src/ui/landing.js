@@ -570,7 +570,7 @@ export const LANDING_CSS = /* css */ `
 .landing-still-box.is-missing { display: none; }
 /* Which part of its experiment a card opens (and its still pictures), in the part's own name. */
 .landing-part { font-size: 12px; line-height: 1.35; color: var(--muted); }
-.landing-part-label { margin-right: 7px; font-family: var(--font-display); font-size: 10.5px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
+.landing-part-label { margin-right: 7px; font-family: var(--font-display); font-size: 12px; font-weight: 600; letter-spacing: .07em; text-transform: uppercase; }
 .landing-still { display: block; width: 100%; height: 100%; object-fit: cover; }
 .landing-title { font-family: var(--font-display); font-size: 16px; font-weight: 600; line-height: 1.25; text-wrap: balance; }
 .landing-band.is-first .landing-title { font-size: 19px; }
@@ -613,6 +613,8 @@ export const LANDING_CSS = /* css */ `
 @media (max-width: 760px) {
   .exp-back { top: max(68px, calc(var(--bar-height, 0px) + 8px)); }
   .has-back .view { top: max(120px, calc(var(--bar-height, 0px) + 60px)); max-height: calc(100% - 120px - 160px); }
+  /* A run's card ends above the timeline and scrolls inside: the rule for a wide window, written of .view.card, was the stronger here, and a card with a sweep's chart lay over the timeline. */
+  .has-back:not(.has-panel) .view.run-card { max-height: calc(100% - max(120px, calc(var(--bar-height, 0px) + 60px)) - 160px); }
   .has-back.has-panel .view-toggle, .has-back.card-folds .view-toggle { left: calc(max(16px, env(safe-area-inset-left, 0px)) + var(--back-width, 0px) + 8px); max-width: calc(100% - 40px - var(--back-width, 0px)); }
 }
 
