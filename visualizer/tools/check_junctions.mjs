@@ -391,6 +391,15 @@ try {
     check("nothing on the chart judges the numbers", s && !/agree|replicat|reproduc/i.test(s.text), "");
     await shot("chart");
     await seenRow({ check, evaluate, where: "the sweep's chart" });
+    // On a phone the chart is in the run's card, which then is longer than the room over the timeline: it ends above it and scrolls inside.
+    if (WIDTH < 760) {
+      const ends = () => evaluate(`(() => { const root = ${V}.shadowRoot, card = root.querySelector(".view.run-card"); return { card: Math.round(card.getBoundingClientRect().bottom), timeline: Math.round(root.querySelector("cells-timeline").getBoundingClientRect().top), more: card.scrollHeight - card.offsetHeight }; })()`);
+      const held = await ends();
+      await evaluate(`${V}.shadowRoot.querySelector(".view.run-card").style.maxHeight = "none"`);
+      const loose = await ends();
+      await evaluate(`${V}.shadowRoot.querySelector(".view.run-card").style.maxHeight = ""`);
+      check("the run's card with its sweep ends above the timeline; without its height's limit it lies over it", held.card <= held.timeline && held.more > 0 && loose.card > loose.timeline, JSON.stringify([held, loose]));
+    }
     // A real press on the arm 'secreting' shows its run.
     const at = await placeOf(`root.querySelector('.sweep-arm[data-arm="secreting"]')`);
     if (at) await click(at.x, at.y, 1500);
