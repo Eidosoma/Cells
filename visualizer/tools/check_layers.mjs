@@ -43,6 +43,7 @@ import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 
 const scenario = process.argv[2] || "zero";
 const runs = path.resolve(process.argv[3] || DEFAULT_RUNS);
@@ -510,6 +511,7 @@ try {
     check("the chosen cell's panel gives the numbers of the moment, each with the way it drives the ion", /On its membrane at 19 min 30 s/.test(s.panel?.text || "") && /Push of the concentration difference: [\d.]+ mV (into|out of) the cell/.test(s.panel.text) && /marks stand at the inner face/.test(s.panel.text), (s.panel?.text || "").slice(0, 400));
     note(`a frame with the close-up: ${s.frame} ms`);
     await shot("closeup");
+    await seenRow({ check, evaluate, where: "a sheet, a cell chosen, its close-up and its panel" });
     // What stands behind them: the panel opens, and the cell stays chosen.
     await press("cells-legend .layer-details");
     s = await until((seen) => seen.panel?.title === "What the layers show");

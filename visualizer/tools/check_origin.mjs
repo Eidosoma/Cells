@@ -65,6 +65,7 @@ import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE, ROOT } from "./lib/build_page.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (outDir) await mkdir(outDir, { recursive: true });
@@ -438,6 +439,7 @@ try {
       if (hide) await evaluate(`${V}.shadowRoot.querySelector(".view-toggle").click()`);
     };
     if (PHONE) await evaluate(`if(!${V}.state.viewOpen) ${V}.shadowRoot.querySelector(".view-toggle").click()`);
+    await seenRow({ check, evaluate, where: "the vesicles, their card open" });
     check(
       "both development runs are navigable",
       await evaluate(`${L}.entries.length>=2 && ${L}.run.file.development.says.includes("not judged.")`),
@@ -544,6 +546,7 @@ try {
     check("the page's one timeline is the view's", s.timeline?.shown && s.timeline.bound, JSON.stringify(s.timeline));
     check("at the run's start the founder gathers, and the clock stands", s.gathering && s.time === 0, JSON.stringify([s.gathering, s.time]));
     await shot(`${NAME}-gathering`);
+    await seenRow({ check, evaluate, where: "the origin of life, at the run's start" });
     check("once gathered, the page plays the marked example by itself", await until(`${L}.player.playing && ${L}.player.time > 0.05`, 80), JSON.stringify(await state()));
     // The protocell, playing: the run's joins and leaves are seen coming and going, and its inside is lit from the run's table.
     const stream = await evaluate(`(async () => { const l = ${L}; let seen = 0; for (let i = 0; i < 20; i++) { await new Promise((r) => setTimeout(r, 100)); if (l.sides[0].layout.inMotion().flying > 0) seen++; } return { shape: l.shape, seen, links: l.sides[0].network.drawn[0]?.links.length ?? 0, key: l.streamWords() }; })()`);
@@ -627,6 +630,7 @@ try {
       // The opened card says the example's mark itself: at 390 px and under, the card leaves the mark on the picture no room beside it.
       const inCard = await evaluate(`(() => { const el = ${V}.shadowRoot.querySelector("#cells-view .view-notice"); return el && el.getClientRects().length ? el.textContent : null; })()`);
       check("and the opened card carries the example's mark itself", inCard === EXAMPLE, String(inCard));
+      await seenRow({ check, evaluate, where: "the origin of life on a phone, its card open", plant: false });
       await shot(`${NAME}-card-open`);
     }
     const similarity = await placeOf(`root.querySelector('[data-choice="compare"]')`);
