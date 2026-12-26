@@ -215,6 +215,7 @@ import * as T from "three";
 import { chartSheet, openRuns } from "./chart_replay.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 import { contrast } from "./lib/colour_vision.mjs";
 import { VIEWER, pageWaits, sleep } from "./lib/page_waits.mjs";
 import { createServer } from "./serve.mjs";
@@ -605,6 +606,7 @@ try {
     check("the card gives the package's own question, and the timeline stands with the run's two events", words.question === "How does twice the drag change the turning of a shaft under one set torque?" && Boolean(words.timeline) && events === 2, JSON.stringify({ question: words.question, timeline: Boolean(words.timeline), events }));
     check("that the numbers are invented stands on the picture and in the legend", words.labels.some((text) => text.includes("Invented numbers · no run of Cells' engine")) && words.legend.includes("Invented numbers · no run of Cells' engine"), `labels: ${words.labels.join(" | ")}; legend: ${words.legend.slice(0, 120)}`);
     await picture("spatial-opened");
+    await seenRow({ check, evaluate, where: "a replay open" });
 
     // ---- the values at a time, at an event and just before it: the fixture's own rule, by hand.
     // Torque 64 pN nm until 2 s, then -64 until 3 s, then 0; speed = torque / drag; work = heat = torque * speed * time.
@@ -848,6 +850,7 @@ try {
     const declared = await evaluate(`(() => { const root = ${VIEWER}.shadowRoot, terms = [...root.querySelectorAll("cells-panel .facts > dt")]; return { lead: root.querySelector("cells-panel .sp-modelled h3")?.textContent ?? null, entries: [...root.querySelectorAll("cells-panel .sp-modelled-entry")].map((entry) => entry.dataset.entry), terms: terms.map((term) => term.textContent).filter((term) => term.startsWith("How it ")), recorded: terms.find((term) => term.textContent === "How it was recorded")?.nextElementSibling?.textContent || "" }; })()`);
     check("the inspector says how a part is modelled, recorded and drawn, in the run's own words", declared.lead === "How it is modelled" && same(declared.entries, ["invented", "speed-rule"]) && same(declared.terms, ["How it was recorded", "How it is drawn"]) && declared.recorded.startsWith("The mechanics are kept at every step of 0.015625 s in 64-bit numbers"), JSON.stringify(declared));
     await picture("spatial-detail");
+    await seenRow({ check, evaluate, where: "a part's panel, how it is modelled", plant: false });
 
     // ---- colour by value, chosen on the card. Its colours are written down by hand from the tones they are made of: the
     // viewer's diverging tones (src/ui/tissue_styles.js, light: strong blue #174a8f at the top, grey #cdd2d8 at zero), the
@@ -1392,6 +1395,7 @@ try {
     const rodPanel = await evaluate(`(() => { const panel = ${VIEWER}.shadowRoot.querySelector("cells-panel"), terms = [...panel.querySelectorAll(".facts dt")], fact = (name) => terms.find((term) => term.textContent === name)?.nextElementSibling?.textContent || ""; return { drawn: fact("Drawn as"), plain: panel.textContent.includes("Invented numbers · no run of Cells' engine. Nothing here is a finding."), heads: [...panel.querySelectorAll(".panel-list h4")].map((head) => head.textContent.trim()), labels: [...panel.querySelectorAll(".item-label")].map((label) => label.textContent), links: panel.querySelectorAll(".item-links a").length, text: panel.textContent }; })()`);
     check("a press on the model chooses the run's own part; its panel says it is drawn as the viewer's model, an illustration, with each size and its source, the picture's own choices, and that the run's shapes are a press away", rodChosen && rodPanel.drawn === "The viewer's model of E. coli, a rod-shaped bacterium with flagella: an illustration of the form, not recorded by the run. The run's own shapes (capsule, marker (an illustration)) are a press away, under “Drawn as” on the card." && rodPanel.plain && rodPanel.heads.includes("The model drawn · An illustration, not recorded by the run") && ["What it is", "What the run records of it", "The rod", "Its envelope", "Its flagella", "Its ribosomes", "The picture's own choices", "Sources of its sizes"].every((label) => rodPanel.labels.includes(label)) && rodPanel.links >= 8 && rodPanel.text.includes("it does not bend at a hook, trail behind the cell or join a bundle"), JSON.stringify({ ...rodPanel, text: rodPanel.text.slice(0, 200) }));
     await picture("spatial-body-panel");
+    await seenRow({ check, evaluate, where: "a body's panel", plant: false });
     // Measured from the rod to a turning part: between their recorded places, the origins of their recorded frames; part
     // 2's mount is 500 nm back and 500 nm out, 707.11 nm from the rod's middle at every time.
     await press(".sp-measure-from");
@@ -1750,6 +1754,7 @@ try {
     await opened();
     const narrowTraces = await inSight(".sp-traces");
     await picture("spatial-traces-narrow-dark");
+    await seenRow({ check, evaluate, where: "on a phone, the traces", plant: false });
     await openAt("lined-up", 0.875);
     await evaluate(`${LENS}.setLineup("example.switched#1")`);
     await atRest();
@@ -1868,8 +1873,8 @@ try {
     await until(`${BENCH}.drawn.length === 5 && !${BENCH}.busy`, 30000);
     await benchRest();
     b = await bench();
-    // By hand: a plot starts 56 pixels in and ends 10 short of the chart's width, and shows 0 s to 4 s; 1.25 s is 5/16 of the way across.
-    const cursorAt = (r, time) => 56 + (time / 4) * (r.width - 66);
+    // By hand: a plot starts 62 pixels in (56 before its scale's numbers were 12 px high) and ends 10 short of the chart's width, and shows 0 s to 4 s; 1.25 s is 5/16 of the way across.
+    const cursorAt = (r, time) => 62 + (time / 4) * (r.width - 72);
     // The cursor is read where the browser laid it out, which it does to a sixty-fourth of a pixel: a twentieth is allowed.
     const underOne = (r) => r.charts.length === 5 && r.charts.filter((c) => c.cursor !== undefined).length === 4 && r.charts.every((c) => c.cursor === undefined || (c.cursor !== null && Math.abs(c.cursor - cursorAt(r, r.time)) < 0.05)) && same(r.charts[4].rings, [true, true]);
     check("five charts stand under one cursor: on each chart with the time axis it is at the playhead's 1.25 s, 5/16 of the way across, and the chart of one quantity against another marks each run's pair", b.time === 1.25 && underOne(b) && same(b.charts.map((c) => c.kind), ["line", "line", "strip", "rows", "pair"]), JSON.stringify({ time: b.time, width: b.width, cursors: b.charts.map((c) => c.cursor), rings: b.charts[4]?.rings }));
@@ -1909,7 +1914,7 @@ try {
     await benchRest();
     b = await bench();
     // Three quarters of the way across 0 s to 4 s is 3 s. A press is good to half a pixel: 4 s over the plot's width.
-    const sought = (r, time) => Math.abs(r.time - time) <= 2 / (r.width - 66) + 1e-9 && !r.playing && underOne(r);
+    const sought = (r, time) => Math.abs(r.time - time) <= 2 / (r.width - 72) + 1e-9 && !r.playing && underOne(r);
     check("a press on a chart goes to its time: three quarters of the way across is 3 s, and every cursor follows", sought(b, 3), JSON.stringify({ time: b.time, width: b.width }));
     await pressPlot(1, 0.25);
     await until(`${LENS}.player.time < 1.1`, 10000);
@@ -1924,7 +1929,7 @@ try {
     await benchRest();
     b = await bench();
     // A quarter to three quarters of the way across is 1 s to 3 s, each end to half a pixel.
-    const stretched = (r, least, most) => Array.isArray(r.window) && Math.abs(r.window[0] - least) <= 2 / (r.width - 66) + 1e-9 && Math.abs(r.window[1] - most) <= 2 / (r.width - 66) + 1e-9 && r.charts.filter((c) => c.cursor !== undefined).every((c) => c.from === r.window[0] && c.to === r.window[1]) && r.said.startsWith(`Showing ${r.window[0].toLocaleString("en-US", { maximumSignificantDigits: 5 })} s to ${r.window[1].toLocaleString("en-US", { maximumSignificantDigits: 5 })} s of 0 s to 4 s.`) && r.address === `${CHARTS};t(${r.window[0]},${r.window[1]})`;
+    const stretched = (r, least, most) => Array.isArray(r.window) && Math.abs(r.window[0] - least) <= 2 / (r.width - 72) + 1e-9 && Math.abs(r.window[1] - most) <= 2 / (r.width - 72) + 1e-9 && r.charts.filter((c) => c.cursor !== undefined).every((c) => c.from === r.window[0] && c.to === r.window[1]) && r.said.startsWith(`Showing ${r.window[0].toLocaleString("en-US", { maximumSignificantDigits: 5 })} s to ${r.window[1].toLocaleString("en-US", { maximumSignificantDigits: 5 })} s of 0 s to 4 s.`) && r.address === `${CHARTS};t(${r.window[0]},${r.window[1]})`;
     check("a drag across a chart shows that stretch of time alone on every chart, 1 s to 3 s; the bench says so and the address carries it", stretched(b, 1, 3), JSON.stringify({ window: b.window, said: b.said.slice(0, 60), address: b.address?.slice(-40) }));
     await evaluate(`${BENCH}.window = [0, 2]`);
     planted("a stretch of time the charts were not drawn for is caught", !stretched(await bench(), 0, 2));
@@ -2060,6 +2065,7 @@ try {
     b = await bench();
     const light = inTheme(b, "#12283a", ARM_TONES.light, await groundOf());
     await picture("spatial-bench");
+    await seenRow({ check, evaluate, where: "the charts' workbench", plant: false });
     await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
     await until(`${BENCH}.drawn[0]?.pic.querySelector(".ch-chart-title")?.getAttribute("fill") === "#e6edf3"`, 10000);
     await benchRest();
@@ -2121,6 +2127,7 @@ try {
     await until(`${BENCH}.drawn[0]?.pic.querySelector(".ch-chart-title")?.getAttribute("fill") === "#12283a"`, 10000);
     await benchRest();
     await picture("spatial-bench-narrow");
+    await seenRow({ check, evaluate, where: "on a phone, the charts' workbench", plant: false });
     check("on a phone's window the workbench lies between the bar and the timeline with every control inside it, in both themes, under the one cursor", narrowBench && clear(await bench()), JSON.stringify({ box: b.box, timeline: b.timeline.top, bar: b.bar.bottom, inside: b.inside, width: b.width }));
     await evaluate(`${BENCH}.box.style.bottom = "0px"`);
     await evaluate(`${BENCH}.place()`);
@@ -2734,6 +2741,7 @@ try {
     planted("the opening read with its two arms the other way round", !(await (async () => { await evaluate(`${LENS}.setArms(["as-set-0", "setting-held"])`); await atRest(); return openingRead(); })()));
     await openCompared(`${COMPARED}&time=0.75`);
     await picture("spatial-compare-opening");
+    await seenRow({ check, evaluate, where: "a comparison of two runs", plant: false });
     // 1. The comparisons listed on the card by their labels with their kind; one chosen sets its arms, and the address carries it.
     const listedComparisons = await evaluate(`[...${ROOT_}.querySelectorAll('select[aria-label="Comparison"] option')].map((option) => [option.value, option.textContent, option.selected])`);
     await chooseOn("Comparison", "across-drag");
