@@ -10371,9 +10371,9 @@
       "id": "tube-wall-work",
       "category": "tissue-and-conservation",
       "title": "Pressure work with a moving rest volume",
-      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine.",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion.",
       "assumptions": [
-        "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. Volumes stay positive.",
+        "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.",
         "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
         "Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting."
       ],
@@ -10387,18 +10387,21 @@
           "CellsProofs.Tissue.TubeNetwork.static_increments": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeNetwork.wall_work": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeNetwork.wall_dissipation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
-          "CellsProofs.Tissue.TubeNetwork.step_work": "lean/CellsProofs/Tissue/TubeNetwork.lean"
+          "CellsProofs.Tissue.TubeNetwork.step_work": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.two_port_rate": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.depleted_wall": "lean/CellsProofs/Tissue/TubeNetwork.lean"
         },
         "about": [],
         "sources": {
           "Local wall identity and network sum": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L109",
+          "Local two-port rate and depletion example": "https://github.com/Eidosoma/Cells/blob/11710d39cc0226357f6ea2c254c2168b27554ba9/lean/CellsProofs/Tissue/TubeNetwork.lean#L139",
           "Imported Mathlib sum_add_distrib via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. A published engine replay is pending."
+        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. A published engine replay is pending."
       },
       "biology": {
         "status": "open",
@@ -10466,11 +10469,12 @@
       "id": "tube-layer-carriage",
       "category": "tissue-and-conservation",
       "title": "Transport in equal-volume core and rim layers",
-      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A uniform concentration stays uniform as both layer volumes change.",
+      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A passive step stays within the range of the old and incoming concentrations. After m upwind steps of spacing d in each direction, a pulse returns to its original centroid with added variance 2mp(1 − p)d². Complementary donor fractions produce the same return profile.",
       "assumptions": [
         "Area fraction is squared radial distance divided by squared tube radius. The speed profile is linear in this fraction and vanishes at the wall.",
         "Each layer occupies half the volume. A signed packet uses the upstream concentration. Diffusive withdrawals act in both directions on the same old state.",
-        "The concentration result requires a common initial and inlet concentration, no reaction, and a positive final volume."
+        "The concentration bound requires nonnegative exchange conductances, gross outward volume at most the old volume, no reaction and a positive final volume. A common initial and inlet concentration then stays uniform.",
+        "The pulse has constant spacing, fixed volumes and no physical diffusion, radial exchange or external source. Each step moves a fixed fraction p between 0 and 1 by one cell. The return takes equally many opposite steps. Moments use unwrapped coordinates."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -10482,18 +10486,29 @@
           "CellsProofs.Tissue.TubeTransport.packet_reverse": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.uniform_packet": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.cross_rate": "lean/CellsProofs/Tissue/TubeTransport.lean",
-          "CellsProofs.Tissue.TubeTransport.uniform_layers": "lean/CellsProofs/Tissue/TubeTransport.lean"
+          "CellsProofs.Tissue.TubeTransport.uniform_layers": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.passive_split": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.passive_bounds": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.upwind_observable": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.stroke_moments": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.return_moments": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.return_complement": "lean/CellsProofs/Tissue/TubeTransport.lean"
         },
         "about": [],
         "sources": {
           "Local core and rim integrals and transport": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L55",
+          "Local donor bounds and reversal of the pulse": "https://github.com/Eidosoma/Cells/blob/b08b2cf27b968f6cafbe4038ab7b9250a353cda8/lean/CellsProofs/Tissue/TubeTransport.lean#L115",
+          "Imported Mathlib Finset.sum_le_sum via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104",
+          "Imported Mathlib Fintype.sum_equiv via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L651",
+          "Imported Mathlib Function.iterate_succ_apply'": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L163",
+          "Imported Mathlib Function.Commute.comp_iterate": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L134",
           "Imported Mathlib interval integral of a derivative": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [carriage section](../checks/tube_network.py) checks a mixed reservoir and two changing layers at zero and positive concentration, with flow in both directions and at rest. A published engine replay is pending."
+        "result": "The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending."
       },
       "biology": {
         "status": "open",

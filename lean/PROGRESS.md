@@ -4,7 +4,7 @@
 
 ## 26 December 2026 · Liquid networks and two-layer transport
 
-[TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 21 new declarations use only the standard Lean axioms.
+[TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 29 new theorems use only the standard Lean axioms.
 
 The [driver](checks/tube_network.py) separates ordinary inputs from boundary cases. The following are development checks for FR-67. Published engine comparisons remain open.
 
@@ -12,8 +12,35 @@ The [driver](checks/tube_network.py) separates ordinary inputs from boundary cas
 | --- | --- |
 | `pressure` | Use diameter in the SI resistance formula. Set the port pressure to 1 + 3u/4 Pa for storage rates u = −1, 0, 1 pL/s. Test both orientations and check each work term and heat separately. |
 | `carriage` | Run both signs and zero flow with a mixed reservoir and a layered chamber at 0 and 3 µM. Check layer amounts, signed packets and the gross debit even in solute-free liquid. |
+| `gradients` | Set mixed, core and rim concentrations to 2, 5 and 1 µM and supply 7 µM during inflow. Compare each packet, amount and final concentration to a hand calculation under both edge orientations. |
+| `pulse` | Transport one pulse on a ring of 16, 32 or 64 cells. Compare every bin to exact binomial weights at the outward and return times, starting in each direction. |
 | `pins` | Relabel all three nodes with imposed pressures (1024, b, 0) Pa and conductances (2⁻¹⁰, 1/abs(b)) pL/(Pa s). With b = ±2⁻⁴⁴ Pa, the second flow must be ±1 pL/s or the solve must refuse unresolved pressure. The 2⁻⁴⁰ control must resolve. |
+| `walls` | Keep both end pressures fixed. Check the rate against the original wall load. At each of three load magnitudes, test both signs at ample volume and a positive load at low volume for all six node orders. |
 | `debits` | Permute three transfers while preserving recipients. Compare the exact sum of the binary64 inputs with the limit before incoming credits. From one unit, 0.3 + 0.4 + 0.2 equals the stored 0.90 cap exactly. Moving 0.2 by one representable step tests either side. Repeat with axial exchange alone, then use a cap of one for local partition. |
+
+<a id="fr67-wall-trial"></a>
+
+### A wall between two pressure ports
+
+Let the port pressures be a and b, the conductances L and R, and the injection at the wall s. If the wall pressure is p = p₀ + zu, then the balance u = s + L(a − p) + R(b − p) gives
+
+```text
+u = (s + L(a − p₀) + R(b − p₀)) / (1 + (L + R)z).
+```
+
+For a 1 s step, set (a, b) = (1024, 0) Pa, (L, R) = (2⁻¹⁰, 2⁴⁵) pL/(Pa s), s = −1 pL/s, p₀ = 2⁻⁴⁴ Pa and z = 2⁻⁴⁵ Pa s/pL. Substitution gives u = −1 − 1/(2⁵⁶ + 1) pL/s. From 0.5 pL, [Lean proves that the trial volume is negative](CellsProofs/Tissue/TubeNetwork.lean#L150), so the solver must reject the step. Starting from 8 pL instead gives about 7 pL, or about 9 pL after reversing the load.
+
+Subtracting 1024 Pa can erase the small load in binary64. Both imposed pressures can still be exact, and the resulting zero rate can balance the mechanical ledger. The driver checks the rate implied by the **original** load as well as the unshifted balance. It distinguishes an explicit refusal for unresolved pressure or node balance from an accepted wrong volume. The larger 2⁻⁴¹ Pa control must resolve.
+
+<a id="fr67-pulse"></a>
+
+### Why measure before reversal
+
+For a passive layer, subtracting all outward volumes leaves a nonnegative weight on its old concentration. Each incoming packet contributes its own donor concentration. Dividing by the **new** volume keeps the result [within the donor range](CellsProofs/Tissue/TubeTransport.lean#L126). This requires enough old liquid to pay every debit before credits. Reactions can change that range.
+
+With fixed volume and no exchange or physical diffusion, a first-order upwind step transfers a fraction p to the next cell. On a unit ring with N cells the driver uses N/4 steps per stroke and spacing 1/N. The outward displacement has magnitude p/4. Reversing for the same number of steps restores the centroid and adds variance p(1 − p)/(2N) relative to the initial pulse. The chosen pulse stays clear of the seam.
+
+Swapping p = ¾ and ¼ changes the outward centroid by ⅛ of a turn. [Lean proves](CellsProofs/Tissue/TubeTransport.lean#L195) that **every return bin is identical** for the two choices in exact arithmetic. The check scores the profiles against both assignments. The sum of absolute errors must be at most 2 × 10⁻¹³ amol for the correct assignment at both readings and for the swapped assignment only on return. This spreading comes from the numerical update.
 
 <a id="fr67-rigid"></a>
 

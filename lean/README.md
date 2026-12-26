@@ -24,7 +24,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
-[Tube networks](PROGRESS.md#fr67-tubes) have proofs of [unique edge flows](claims/tube-pressure-flow.md), [wall work](claims/tube-wall-work.md), [core and rim transport](claims/tube-layer-carriage.md) and [gross withdrawal limits](claims/tube-donor-reserve.md). The [bench measurements](PROGRESS.md#fr67-rigid) include higher resistance than predicted in small silica tubes. The FR-67 host comparisons await a published engine revision.
+[Tube networks](PROGRESS.md#fr67-tubes) have proofs of [unique edge flows](claims/tube-pressure-flow.md), [wall work](claims/tube-wall-work.md), [core and rim transport](claims/tube-layer-carriage.md) and [gross withdrawal limits](claims/tube-donor-reserve.md). Two examples show why to check the [original wall load](PROGRESS.md#fr67-wall-trial) and [the tracer profile before reversal](PROGRESS.md#fr67-pulse). The [bench measurements](PROGRESS.md#fr67-rigid) include higher resistance than predicted in small silica tubes. The FR-67 host comparisons await a published engine revision.
 
 [D567 CPU replays](PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](PROGRESS.md#d564-copy-audit). [Run the checks](#replaying-the-d567-checks)
 
@@ -339,7 +339,7 @@ cells_python=${CELLS_PYTHON:-python}
 
 Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](PROGRESS.md#fr67-rigid) from the [published values](checks/data/tube_observations.json). It uses only the Python standard library.
 
-The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for each of `pressure`, `carriage`, `pins` and `debits`. Each section prints JSON and exits 1 for any failed comparison. [Inputs and decision rules](PROGRESS.md#fr67-tubes)
+The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for each of `pressure`, `carriage`, `gradients`, `pulse`, `pins`, `walls` and `debits`. Each section prints JSON and exits 1 for any failed comparison. Missing host modules give exit 2. [Inputs and decision rules](PROGRESS.md#fr67-tubes)
 
 ### Replaying the D567 checks
 

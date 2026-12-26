@@ -2,11 +2,11 @@
 
 # Pressure work with a moving rest volume
 
-At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine.
+At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion.
 
 ## Assumptions
 
-- One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. Volumes stay positive.
+- One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.
 - Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).
 - Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting.
 
@@ -19,14 +19,16 @@ At a compliant node, midpoint pressure work plus exterior, active and rest-volum
 - [CellsProofs.Tissue.TubeNetwork.wall_work](../CellsProofs/Tissue/TubeNetwork.lean#L109)
 - [CellsProofs.Tissue.TubeNetwork.wall_dissipation](../CellsProofs/Tissue/TubeNetwork.lean#L119)
 - [CellsProofs.Tissue.TubeNetwork.step_work](../CellsProofs/Tissue/TubeNetwork.lean#L124)
+- [CellsProofs.Tissue.TubeNetwork.two_port_rate](../CellsProofs/Tissue/TubeNetwork.lean#L139)
+- [CellsProofs.Tissue.TubeNetwork.depleted_wall](../CellsProofs/Tissue/TubeNetwork.lean#L150)
 
-Proof sources [Local wall identity and network sum](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L109) · [Imported Mathlib sum_add_distrib via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268)
+Proof sources [Local wall identity and network sum](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L109) · [Local two-port rate and depletion example](https://github.com/Eidosoma/Cells/blob/11710d39cc0226357f6ea2c254c2168b27554ba9/lean/CellsProofs/Tissue/TubeNetwork.lean#L139) · [Imported Mathlib sum_add_distrib via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268)
 
 Uses [Unique edge flows and pressure power in a liquid network](tube-pressure-flow.md)
 
 ## Numerical comparison
 
-**Open.** The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. A published engine replay is pending.
+**Open.** The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. A published engine replay is pending.
 
 ## Biological evidence
 
