@@ -28,6 +28,11 @@ def bind_team(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, first=1.0, sit
     r = route("r", {"A": 1}, {"B": 1}, km={"A": 1.0, "B": 1.0})
     r["modifiers"] = [dict(kind="collective_team_activity", channel="t", mode="active")]
     data = fx.with_reactions(raw, species, [r], [("r", None, [(0.0, 1.0)])])
+    set_team(data, dict(zip(sensors, terms, strict=True)), setpoint, rest, gain, scale, site)
+    return bind(data)
+
+
+def set_team(data, weights, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, site=1.0):
     team = dict(
         id="t",
         abundance=1.0,
@@ -35,12 +40,11 @@ def bind_team(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, first=1.0, sit
         site_logit=site,
         setpoint=setpoint,
         total_scale_mM=scale,
-        species_weights=dict(zip(sensors, terms, strict=True)),
+        species_weights=weights,
     )
     data["model"]["operators"][0]["collective_teams"] = [
         dict(id="ensemble", team_gain=gain, mixture=[[1.0]], teams=[team])
     ]
-    return bind(data)
 
 
 def fixture(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0):
@@ -355,6 +359,133 @@ def reaction_rows(cases):
     return dict(h_s=h, rows=rows, passed=all(row["passed"] for row in rows))
 
 
+def source_then_response(scale):
+    # A one-tick change to the reference survives in the two stored words.
+    # The outer cells differ by a full spacing even after adding the source.
+    ticks = (-4, -1, 0, 1, 4)
+    dt, unit = 1 / 8, 2.0**-57
+    names = ("A", "B", "S00", "S01")
+    cells = [(f"cell_{i}", 1.0) for i in range(len(ticks))]
+    raw = fx.species_world(
+        names,
+        faces=False,
+        cells=cells,
+        contacts=[(f"contact_{i}", cell, "ecs_0") for i, (cell, _) in enumerate(cells)],
+        dt=dt,
+        end=2 * dt,
+        observation_times=[0.0, dt, 2 * dt],
+    )
+    for cell, k in zip(raw["model"]["cells"], ticks, strict=True):
+        cell["initial_amount_fmol"].update(A=1.0, B=0.5, S00=1 / 32 + k * unit, S01=5 / 32)
+    listed = [fx.species(s, moieties={"unit": 1}, mu=0.0) for s in names]
+    fill = fx.mass_action("fill", {"cells": "all"}, {}, {"S00": 1}, 1.0)
+    readout = route("read", {"A": 1}, {"B": 1}, km={"A": 1.0, "B": 1.0})
+    readout["sites"] = {"cells": "all"}
+    readout["modifiers"] = [dict(kind="collective_team_activity", channel="t", mode="active")]
+    controls = [
+        ("fill", None, [(0.0, 1.0), (dt, 0.0)]),
+        ("read", None, [(0.0, 0.0), (dt, 1.0)]),
+    ]
+    data = fx.with_reactions(raw, listed, [fill, readout], controls)
+    set_team(data, {"S00": 1.0, "S01": -1.0}, scale=scale)
+    return bind(data), ticks, dt, unit
+
+
+def trajectory():
+    """Start with a parsed world. Compare stored inputs, booked extent and both species."""
+    from cells.execution.runner import NumericalError, run
+
+    rows, runs = [], []
+    for scale in (1.0, 2.0**-57):
+        (spec, _, op, initial, p), ticks, dt, unit = source_then_response(scale)
+        assert spec.execution.backend == "cpu" and spec.execution.jit
+        a, b, s, t = (list(spec.model.species_ids).index(n) for n in ("A", "B", "S00", "S01"))
+        count = len(ticks)
+        np.testing.assert_array_equal(p.reaction_route_node, list(range(count)) * 2)
+        np.testing.assert_array_equal(p.amount_reference[s], [1 / 32 + k * unit for k in ticks])
+
+        # The transport interval is idle. Apply just the four reaction halves
+        # on NumPy, then run the complete scheduled composite through JAX.
+        fill = np.repeat([1.0, 0.0], count)
+        host = [initial]
+        state = initial
+        for mult in (fill, 1 - fill):
+            control = SimpleNamespace(reaction_multiplier=mult)
+            for _ in range(2):
+                state, ok = op.half_step(state, dt / 2, control, p, xp=np)
+                if not ok:
+                    break
+            if not ok:
+                break
+            host.append(state)
+        outcomes = {"numpy_halves": host if len(host) == 3 else None}
+        try:
+            result = run(spec)
+        except NumericalError as exc:
+            if " domain failure on [" not in str(exc):
+                raise
+            outcomes["jax_cpu_runner"] = None
+        else:
+            np.testing.assert_array_equal(result.times, [0.0, dt, 2 * dt])
+            outcomes["jax_cpu_runner"] = [result.checkpoint_at(x).state for x in result.times]
+        for backend, history in outcomes.items():
+            summary = dict(backend=backend, scale_mM=scale, accepted=history is not None)
+            runs.append(summary)
+            if history is None:
+                # A whole-run refusal does not establish agreement on the control cells.
+                continue
+            if backend == "jax_cpu_runner":
+                summary["max_balance_error_fmol"] = float(result.max_balance_error)
+                summary["max_energy_balance_error_pJ"] = float(
+                    result.diagnostics["max_energy_balance_error_pJ"]
+                )
+            start, middle, end = history
+            np.testing.assert_array_equal(start.amount_increment, 0.0)
+            for state in (middle, end):
+                np.testing.assert_array_equal(state.amount_increment[s], dt)
+                np.testing.assert_array_equal(state.amount_increment[t], 0.0)
+                np.testing.assert_array_equal(state.reaction_extent_fmol[:count], dt)
+            np.testing.assert_array_equal(middle.amount_increment[a], 0.0)
+            np.testing.assert_array_equal(middle.amount_increment[b], 0.0)
+            np.testing.assert_array_equal(middle.reaction_extent_fmol[count:], 0.0)
+            for i, k in enumerate(ticks):
+                n, dn = float(p.amount_reference[s, i]), float(middle.amount_increment[s, i])
+                other = float(p.amount_reference[t, i])
+                z = (F(n) + F(dn) - F(other)) / F(scale)
+                assert z == k * F(unit) / F(scale)
+                # c = half-step × sigmoid(z) / (1 + A + B), with A+B fixed at 1.5.
+                # ReactionSpectralBound.two_half_transfer, with A-B initially 0.5.
+                c = 1 / (40 * (1 + math.exp(-float(z))))
+                u = c * (1 - c + 2 * c**2 / 3)
+                expected = u * (1 - u)
+                booked = float(end.reaction_extent_fmol[count + i])
+                loss, gain = -float(end.amount_increment[a, i]), float(end.amount_increment[b, i])
+                rows.append(
+                    dict(
+                        backend=backend,
+                        scale_mM=scale,
+                        ticks=k,
+                        reference_fmol=n,
+                        increment_fmol=dn,
+                        exact_logit=str(z),
+                        rounded_amount_logit=(n + dn - other) / scale,
+                        expected_fmol=expected,
+                        booked_fmol=booked,
+                        loss_fmol=loss,
+                        gain_fmol=gain,
+                        passed=all(
+                            math.isclose(x, expected, rel_tol=1e-13, abs_tol=0.0)
+                            for x in (booked, loss, gain)
+                        ),
+                    )
+                )
+    return dict(
+        runs=runs,
+        rows=rows,
+        passed=all(r["accepted"] for r in runs) and all(r["passed"] for r in rows),
+    )
+
+
 if __name__ == "__main__":
     if not (
         __debug__
@@ -381,6 +512,11 @@ if __name__ == "__main__":
         help="Compare from stored amounts through concentration, sensor product and transfer",
     )
     mode.add_argument(
+        "--trajectory",
+        action="store_true",
+        help="Supply a sensor in one interval, then read it in a compiled composite run",
+    )
+    mode.add_argument(
         "--budget",
         action="store_true",
         help="Check scaled loss against the exact binary64 cutoff and adjacent controls",
@@ -391,9 +527,8 @@ if __name__ == "__main__":
         help="Check the final logit after applying setpoint and rest",
     )
     args = parser.parse_args()
-    if not (args.products or args.coefficients or args.formation) and not hasattr(
-        sr, "_compensated_fold_quad"
-    ):
+    uses_fold = not (args.products or args.coefficients or args.formation or args.trajectory)
+    if uses_fold and not hasattr(sr, "_compensated_fold_quad"):
         parser.error("The four-word FR-89 reducer is required")
     if args.products:
         report = products()
@@ -401,6 +536,8 @@ if __name__ == "__main__":
         report = coefficients()
     elif args.formation:
         report = formation()
+    elif args.trajectory:
+        report = trajectory()
     elif args.budget:
         report = budget()
     elif args.offsets:

@@ -152,5 +152,48 @@ theorem linear_pair_extent_pos {a b c : ℝ} (hab : b < a) (hc : 0 < c) (hu : 2 
       div_pos (mul_pos (sub_pos.mpr hab) (sub_pos.mpr hg)) (by norm_num)
     _ = _ := by ring
 
+/-- Apply linear_pair_extent on both sides of an idle transport interval.
+The second half starts from the amounts left by the first half. -/
+theorem two_half_transfer (a b c : ℝ) :
+    let u := c * (1 - c + 2*c^2/3)
+    let d := (a-b) * u
+    d + ((a-d)-(b+d)) * u = 2*(a-b)*u*(1-u) := by
+  intro u d
+  unfold d
+  ring
+
+/-- With A = 1, B = 1/2, denominator 5/2 and two 1/16 s halves,
+the exact SSPRK transfer strictly orders any two distinct sensor logits. -/
+theorem sensor_transfer_strict :
+    StrictMono (fun z : ℝ =>
+      let c := (1 / (1 + Real.exp (-z))) / 40
+      let u := c * (1 - c + 2*c^2/3)
+      u * (1-u)) := by
+  intro x y h
+  let c := (1 / (1 + Real.exp (-x))) / 40
+  let d := (1 / (1 + Real.exp (-y))) / 40
+  let u := fun t : ℝ => t * (1 - t + 2*t^2/3)
+  change u c * (1-u c) < u d * (1-u d)
+  have hc : 0 < c := by unfold c; positivity
+  have hcd : c < d := by
+    apply div_lt_div_of_pos_right _ (by norm_num : (0:ℝ) < 40)
+    exact one_div_lt_one_div_of_lt (by positivity)
+      (add_lt_add_left (Real.exp_lt_exp.mpr (neg_lt_neg h)) 1)
+  have hd : d < 1/2 := by
+    have he := one_div_lt_one_div_of_lt (by norm_num : (0:ℝ) < 1)
+      (show 1 < 1 + Real.exp (-y) by linarith [Real.exp_pos (-y)])
+    unfold d
+    linarith
+  have hd0 := hc.trans hcd
+  have hu : u c < u d := by
+    have h₁ : 0 < 1 - d - c := by linarith
+    have h₂ : 0 < 1 - d - c + 2*(d^2+d*c+c^2)/3 := by positivity
+    unfold u
+    linarith only [mul_pos (sub_pos.mpr hcd) h₂]
+  have bound : u d ≤ d := by
+    apply mul_le_of_le_one_right hd0.le
+    nlinarith
+  linarith only [mul_pos (sub_pos.mpr hu) (show 0 < 1-u d-u c by linarith)]
+
 end
 end CellsProofs.Chemistry.ReactionSpectralBound

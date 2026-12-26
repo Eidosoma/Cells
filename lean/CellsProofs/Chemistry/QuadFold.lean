@@ -272,5 +272,35 @@ theorem normal_midpoint {t : ℝ} (ht : 0 < t) :
   rw [← mul_div_assoc, div_eq_iff ht.ne']
   ring
 
+/-- A constant source adds 1/8 fmol to a stored reference near 1/32 fmol.
+At the new total the grid spacing is four times the sensor scale δ. For
+|z| ≤ 1 every nearest word gives zero after subtraction, even though
+both amount words and their exact scaled difference remain available. -/
+theorem stored_increment_gap {a z : ℝ} (hz : |z| ≤ 1) :
+    let δ : ℝ := 1 / 2^57
+    let n := 1/32 + z*δ
+    let q : ℝ := 5/32
+    (∃ k : ℤ, a = q + (k : ℝ)*(4*δ)) →
+    |a-(n+1/8)| ≤ |q-(n+1/8)| →
+    a = q ∧ (n+1/8-q)/δ = z ∧ (a-q)/δ = 0 := by
+  intro δ n q grid nearest
+  have pos : 0 < δ := by norm_num [δ]
+  have diff : n+1/8-q = z*δ := by unfold n q; ring
+  have small : |n+1/8-q| ≤ δ := by
+    rw [diff, abs_mul, abs_of_pos pos]
+    exact mul_le_of_le_one_left pos.le hz
+  rw [abs_sub_comm q] at nearest
+  have close := (abs_sub_le a (n+1/8) q).trans (add_le_add (nearest.trans small) small)
+  have h : a = q := by
+    obtain ⟨k, hk⟩ := grid
+    rw [hk, add_sub_cancel_left, abs_mul, abs_of_pos (show 0 < 4*δ by positivity)] at close
+    have hi : |(k : ℝ)| < 1 := (mul_lt_mul_iff_of_pos_right
+      (show 0 < 4*δ by positivity)).mp (by linarith)
+    have : |k| < 1 := by exact_mod_cast hi
+    obtain ⟨_, _⟩ := abs_lt.mp this
+    rw [show k = 0 by omega] at hk
+    simpa using hk
+  exact ⟨h, by rw [diff, mul_div_cancel_right₀ _ pos.ne'], by rw [h, sub_self, zero_div]⟩
+
 end
 end CellsProofs.Chemistry.QuadFold
