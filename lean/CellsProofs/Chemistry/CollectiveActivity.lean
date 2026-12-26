@@ -106,5 +106,13 @@ theorem complementary :
   rw [← Finset.sum_add_distrib]
   exact Finset.sum_congr rfl fun _ _ => by ring
 
+/-- For one team, let d be the weighted sensor sum less the setpoint
+in numerator units. Masking the response changes nothing exactly when
+at least one factor is zero. This remains true at any finite offset. -/
+theorem mask_iff (gain site d offset : ℝ) {scale : ℝ} (hs : 0 < scale) :
+    1 / (1 + Real.exp (-(gain * (site * (d / scale)) + offset))) =
+      1 / (1 + Real.exp (-offset)) ↔ gain = 0 ∨ site = 0 ∨ d = 0 := by
+  simp [one_div, Real.exp_eq_exp, mul_eq_zero, div_eq_zero_iff, hs.ne']
+
 end
 end CellsProofs.Chemistry.CollectiveActivity

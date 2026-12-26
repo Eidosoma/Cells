@@ -125,6 +125,28 @@ def check_sources(lane, since=None):
             if checkout_file(name) != expected:
                 for comparison in comparisons:
                     changed[comparison].add(name)
+    # Result links point to the historical report. Later edits to today's
+    # progress log are not a change to the calculation. A --since comparison
+    # only needs the selected baseline, which may predate the reports.
+    if base is None:
+        results = defaultdict(list)
+        for name, row in register["comparisons"].items():
+            path, _ = source_path(row["record"])
+            results[row["record_revision"], path].append((name, row["record"]))
+        for (revision, path), refs in results.items():
+            text = git(repo, "cat-file", "blob", f"{revision}:{path}").decode()
+            # Current notes use stable HTML anchors. Older reports link
+            # directly to simple Markdown headings, including dated entries.
+            anchors = set(re.findall(r'<a (?:id|name)="([^"]+)">', text))
+            anchors.update(
+                re.sub(r"[^\w -]", "", heading.lower()).replace(" ", "-")
+                for heading in re.findall(r"^#{1,6} +(.+)$", text, re.MULTILINE)
+            )
+            for name, target in refs:
+                anchor = target.partition("#")[2]
+                if anchor and anchor not in anchors:
+                    raise ValueError(f"{name}: missing result anchor {target} at {revision}")
+
     if git(repo, "rev-parse", "HEAD").decode().strip() != head:
         raise ValueError("checkout revision changed during the source comparison")
     claims = register["claims"]
@@ -731,7 +753,7 @@ if __name__ == "__main__":
     mode.add_argument(
         "--check-sources",
         action="store_true",
-        help="report changes to cited source files and comparison drivers as JSON",
+        help="check pinned results and report changes to cited inputs and drivers as JSON",
     )
     parser.add_argument("--since", metavar="REV", help="compare all cited files to REV")
     parser.add_argument(

@@ -16,7 +16,7 @@ MODES = ("shared", "focal_self", "focal_matched")
 ATOL = 1e-14  # µM, the design's absolute zero-mode tolerance
 
 
-def spec(mode, background=20.0, n=1, lengths=(1, 1, 1), width=0.5):
+def spec(mode, background=20.0, n=1, lengths=(1, 1, 1), width=0.5, *, k_max=2):
     return pc.PeriodicCubeContactSpec.create(
         box_lengths_um=lengths,
         cube_side_um=width,
@@ -25,7 +25,7 @@ def spec(mode, background=20.0, n=1, lengths=(1, 1, 1), width=0.5):
         background_conc_uM=background,
         n_bodies=n,
         mode=mode,
-        k_max=2,
+        k_max=k_max,
     )
 
 
@@ -349,6 +349,167 @@ def meter_spacing():
     return rows
 
 
+def meter_midpoint():
+    # Compare against the exact rational result rounded once, ties to even.
+    # Keep the excess over the nearest error separate from the word mismatch.
+    b = 32.0 + 9 * 2.0**-47
+    half = 2.0**-44
+    histories = (
+        ("exact", 1.0, [256.0, 256.0]),
+        ("unit_tie", 1.0, [512.0, half]),
+        ("unit_above", 1.0, [512.0, half, 2.0**-97]),
+        ("unit_resolved", 1.0, [512.0, half, 2.0**-96]),
+        ("box_below", 1.125, [544.0, math.nextafter(b, 0.0)]),
+        ("box_tie", 1.125, [544.0, b]),
+        ("box_above", 1.125, [544.0, math.nextafter(b, math.inf)]),
+    )
+    mid = Fraction(512) + Fraction(half)
+    lower, upper = 512.0, math.nextafter(512.0, math.inf)
+    assert Fraction(lower) + Fraction(upper) == 2 * mid
+    rows = []
+    for mode, (name, vol, values) in product(MODES, histories):
+        s = spec(mode, 6000.0, lengths=(1.0, 1.0, vol))
+        exact = sum(map(Fraction, values)) / Fraction(vol)
+        assert lower <= exact <= upper
+        nearest = lower if exact <= mid else upper
+        assert float(exact) == nearest
+        for order, history in (("forward", values), ("reverse", values[::-1])):
+            z = pc.PeriodicCubeContactCpu(s)
+            offers = [z.step(np.zeros((1, 3)), [q]) for q in history]
+            f = z.export_spectrum()
+            meter = z.mean_deficit_uM()
+            mode0 = f[..., 0, 0, 0].item()
+            kwargs = dict(withdrawals_history=np.array(history)[:, None], offered_history=offers)
+            actual = audit_zero(s, f, meter, kwargs, mode0, meter.item())
+            control = audit_zero(s, f, meter, kwargs, mode0, nearest)
+            # At an exactly representable mean, even one extra ULP is detectable.
+            bad = upper if exact == lower else nearest + 1e-6
+            planted = audit_zero(s, f, meter, kwargs, mode0, bad)
+            excess = abs(exact - Fraction(meter.item())) - abs(exact - Fraction(nearest))
+            saved = cumulative(z) / Fraction(vol)
+            rows.append(
+                dict(
+                    mode=mode,
+                    case=name,
+                    order=order,
+                    volume_um3=vol,
+                    withdrawals_zmol=history,
+                    exact_uM=str(exact),
+                    from_midpoint_uM=str(exact - mid),
+                    nearest_even_uM=nearest,
+                    meter_uM=meter.item(),
+                    excess_error_uM=str(excess),
+                    stored_error_uM=str(saved - exact),
+                    within_inventory_bound=abs(saved - exact) <= Fraction(1, 10**14),
+                    audit_ok=actual.ok,
+                    reference_ok=control.ok,
+                    planted_meter_rejected=not planted.ok,
+                    passed=meter.item() == nearest and actual.ok and control.ok and not planted.ok,
+                )
+            )
+    return rows
+
+
+def cumulative(z):
+    # Single body, measured in zmol. In matched mode its peer term vanishes
+    # for our implicit totals. Sum the words exactly before any conversion.
+    state = z.export_state()
+    assert state["incoming"].item() == state["incoming_err"].item() == 0
+    return Fraction(state["cum_uptake"].item()) + Fraction(state["cum_err"].item())
+
+
+def single_history(s, history):
+    z = pc.PeriodicCubeContactCpu(s)
+    pos = np.zeros((1, 3))
+    offers = [z.step(pos, [q]) for q in history]
+    kwargs = dict(withdrawals_history=np.array(history)[:, None], offered_history=offers)
+    return z.export_spectrum(), z.mean_deficit_uM(), kwargs, cumulative(z)
+
+
+def inventory():
+    """Judge stored amounts separately from the engine's reported-word audit."""
+    rows = []
+    delta, tol = 2.0**-45, Fraction(1, 10**14)
+    for mode, k, large in product(MODES, (0, 2), (False, True)):
+        s = spec(mode, 2.0**67 if large else 6000.0, k_max=k)
+        prefix = [2.0**62, 256.0] if large else [512.0]
+        histories = [("control", [*prefix, 0.0]), ("extra", [*prefix, delta])]
+        if large:
+            histories.append(("reordered", [prefix[0], delta, prefix[1]]))
+        ref, baseline, base_inputs, stored0 = single_history(s, histories[0][1])
+        for name, history in histories:
+            f, meter, inputs, stored = single_history(s, history)
+            expected = sum(map(Fraction, history))
+            actual = pc.audit_periodic_contact_conservation(
+                s, spectrum=f, mean_deficit_uM=meter, **inputs
+            )
+            # Swap the entire audit history with that of the reference run.
+            # Identical public readouts cannot distinguish these two histories.
+            crossed = pc.audit_periodic_contact_conservation(
+                s, spectrum=ref, mean_deficit_uM=baseline, **inputs
+            )
+            same = (
+                f.tobytes() == ref.tobytes()
+                and meter.tobytes() == baseline.tobytes()
+                and np.array_equal(inputs["offered_history"], base_inputs["offered_history"])
+            )
+            rows.append(
+                dict(
+                    mode=mode,
+                    k_max=k,
+                    extreme=large,
+                    case=name,
+                    withdrawals_zmol=history,
+                    exact_uM=str(expected),
+                    stored_uM=str(stored),
+                    stored_error_uM=str(stored - expected),
+                    meter_uM=meter.item(),
+                    audit_ok=actual.ok,
+                    same_readouts=same,
+                    audit_with_control_readouts_ok=crossed.ok,
+                    control_inventory_fits=abs(stored0 - expected) <= tol,
+                    passed=abs(stored - expected) <= tol,
+                )
+            )
+    return rows
+
+
+def meter_reference():
+    """Test the audit just above a binary midpoint, using exact sums as the reference."""
+    rows = []
+    half = Fraction(1, 2**44)
+    for mode, power, reverse in product(MODES, (96, 97, 220, 223, 224, 225, 250), (False, True)):
+        history = [512.0, float(half), 2.0**-power]
+        if reverse:
+            history.reverse()
+        s = spec(mode, 6000.0)
+        f, meter, inputs, _ = single_history(s, history)
+        exact = sum(map(Fraction, history))
+        # Strictly above the midpoint. Do not use a finite-precision decimal
+        # sum or the meter itself as the judge for which neighbor is closer.
+        upper = math.nextafter(512.0, math.inf)
+        assert Fraction(512) + half < exact < Fraction(upper)
+        assert float(exact) == upper and upper - 512.0 > ATOL
+        mode0 = f[..., 0, 0, 0].item()
+        nearest = audit_zero(s, f, meter, inputs, mode0, upper)
+        lower = audit_zero(s, f, meter, inputs, mode0, 512.0)
+        rows.append(
+            dict(
+                mode=mode,
+                order="reverse" if reverse else "forward",
+                excess_power=power,
+                withdrawals_zmol=history,
+                actual_meter_uM=meter.item(),
+                exact_uM=str(exact),
+                nearest_uM=upper,
+                nearest_ok=nearest.ok,
+                lower_ok=lower.ok,
+                passed=nearest.ok and not lower.ok,
+            )
+        )
+    return rows
+
+
 def restart():
     rows = []
     for mode in MODES:
@@ -400,6 +561,21 @@ if __name__ == "__main__":
         action="store_true",
         help="Check the nearest meter reading against an exact inventory",
     )
+    group.add_argument(
+        "--inventory",
+        action="store_true",
+        help="Compare both saved uptake words against the exact history in a unit cube",
+    )
+    group.add_argument(
+        "--meter-reference",
+        action="store_true",
+        help="Check the audit against the two adjacent meter words near a midpoint",
+    )
+    group.add_argument(
+        "--midpoint",
+        action="store_true",
+        help="Check rounding to nearest even at a meter midpoint and on either side",
+    )
     args = parser.parse_args()
     if args.mass:
         rows = mass()
@@ -411,6 +587,12 @@ if __name__ == "__main__":
         rows = initial_balance()
     elif args.meter:
         rows = meter_spacing()
+    elif args.midpoint:
+        rows = meter_midpoint()
+    elif args.inventory:
+        rows = inventory()
+    elif args.meter_reference:
+        rows = meter_reference()
     else:
         rows = ordinary()
     passed = all(row["passed"] for row in rows)
