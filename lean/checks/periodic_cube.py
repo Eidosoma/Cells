@@ -312,6 +312,43 @@ def initial_balance():
     return rows
 
 
+def meter_spacing():
+    # A compensated internal inventory can still have a one-word readout.
+    # Check that rounding only the final reference permits the nearest word.
+    rows = []
+    for mode in MODES:
+        for vol, history in ((Fraction(9, 8), [300.0]), (Fraction(1), [512.0, 2.0**-45])):
+            s = spec(mode, 6000.0, lengths=(1.0, 1.0, float(vol)))
+            z = pc.PeriodicCubeContactCpu(s)
+            offers = [z.step(np.zeros((1, 3)), [q]) for q in history]
+            f = z.export_spectrum()
+            meter = z.mean_deficit_uM()
+            mode0 = f[..., 0, 0, 0].item()
+            exact = sum(map(Fraction, history)) / vol
+            nearest = float(exact)
+            error = abs(Fraction(nearest) - exact)
+            assert error > Fraction(1, 10**14)
+            for towards in (-math.inf, math.inf):
+                assert error < abs(Fraction(math.nextafter(nearest, towards)) - exact)
+            kwargs = dict(withdrawals_history=np.array(history)[:, None], offered_history=offers)
+            actual = audit_zero(s, f, meter, kwargs, mode0, meter.item())
+            planted = audit_zero(s, f, meter, kwargs, mode0, nearest + 1e-6)
+            rows.append(
+                dict(
+                    mode=mode,
+                    volume_um3=float(vol),
+                    exact_uM=str(exact),
+                    nearest_uM=nearest,
+                    unavoidable_error_uM=float(error),
+                    meter_uM=meter.item(),
+                    audit_ok=actual.ok,
+                    planted_meter_rejected=not planted.ok,
+                    passed=meter.item() == nearest and actual.ok and not planted.ok,
+                )
+            )
+    return rows
+
+
 def restart():
     rows = []
     for mode in MODES:
@@ -358,6 +395,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Cancel an initial inventory against signed withdrawals",
     )
+    group.add_argument(
+        "--meter",
+        action="store_true",
+        help="Check the nearest meter reading against an exact inventory",
+    )
     args = parser.parse_args()
     if args.mass:
         rows = mass()
@@ -367,6 +409,8 @@ if __name__ == "__main__":
         rows = export_spacing()
     elif args.initial:
         rows = initial_balance()
+    elif args.meter:
+        rows = meter_spacing()
     else:
         rows = ordinary()
     passed = all(row["passed"] for row in rows)

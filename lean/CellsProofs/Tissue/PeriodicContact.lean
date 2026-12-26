@@ -203,5 +203,22 @@ theorem initial_cancellation {x y : ℝ}
   rw [h, sub_zero, show 512 + (-512 + x) = x by ring, abs_of_pos hx]
   exact htol
 
+/-- With a box volume of 9/8 and withdrawal of 300, the exact mean
+is 800/3. Even if the running inventory has no error, a single-word
+meter lies at least one third of a local spacing from that mean. -/
+theorem meter_spacing {m : ℝ}
+    (grid : 256 ≤ m → m < 512 → ∃ k : ℤ, m = (k : ℝ) / 2^44) :
+    1 / 10^14 < (1 : ℝ) / (3 * 2^44) ∧
+    1 / (3 * 2^44) ≤ |m - 300 / (9/8)| := by
+  refine ⟨by norm_num, ?_⟩
+  by_contra! h
+  rw [abs_lt] at h
+  obtain ⟨k, rfl⟩ := grid (by linarith [h.1]) (by linarith [h.2])
+  have lo : (800 : ℝ) * 2^44 < 3 * k + 1 := by linarith [h.1]
+  have hi : 3 * (k : ℝ) < 800 * 2^44 + 1 := by linarith [h.2]
+  norm_cast at lo hi
+  norm_num at lo hi
+  omega
+
 end
 end CellsProofs.Tissue.PeriodicContact
