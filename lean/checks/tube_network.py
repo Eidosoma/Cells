@@ -83,6 +83,86 @@ def pressure():
             yield compare(f"wall {u}, orientation {sign}", actual, expected)
 
 
+def bridge():
+    """A compliant bridge with an exact scalar relaxation and steady through-flow."""
+    from cells.models.tube_network import Edge, Network, Wall
+
+    # Edges AB, AC, CB, BD, CD. Eliminate rigid C. The resistance seen
+    # by wall B is 8/31 and its equilibrium pressure is 19/8 Pa.
+    edges = ((0, 1, 2), (0, 2, 3), (2, 1, 1), (1, 3, 1), (2, 3, 4))
+    pins = {0: 31 / 8, 3: 0.0}
+    steady_heat = 2325 / 64
+    for sign in (-1, 1):
+        net = Network(4, tuple(Edge(a, b, g) if sign == 1 else Edge(b, a, g) for a, b, g in edges))
+        f = net.steady(pressure=pins)
+        yield compare(
+            f"steady bridge {sign}",
+            dict(
+                b=f.pressure[1],
+                c=f.pressure[2],
+                q=f.discharge[2],
+                supply=f.source[0],
+                exit=f.source[3],
+                heat=f.heat_rate,
+            ),
+            dict(
+                b=19 / 8, c=14 / 8, q=-sign * 5 / 8, supply=75 / 8, exit=-75 / 8, heat=steady_heat
+            ),
+        )
+
+        # Choose C=31/16, rest=33/8, external + active = 3/8. Thus V*=8.
+        # Vary the dimensionless step h/tau across the sign-change threshold,
+        # then refine a fixed duration of one tau in each direction.
+        for drag, delta in product((0.0, 0.25), (-2, 2)):
+            tau = Fraction(31, 16) * (Fraction(8, 31) + Fraction(drag))
+            for duration, n in ((4, 1), (2, 1), (1, 1), (1, 4), (1, 8), (1, 16)):
+                h = duration * tau / n
+                factor = (2 * tau - h) / (2 * tau + h)
+                v = 8.0 + delta
+                for _ in range(n):
+                    step = net.step(
+                        float(h),
+                        {1: Wall(v, 33 / 8, 31 / 16, drag=drag, exterior=1 / 8, active=1 / 4)},
+                        pressure=pins,
+                    )
+                    v = step.volume[1]
+                # Use a power of the exact multiplier, never the preceding
+                # engine value, to predict the pressure and rate in the last interval.
+                u = -2 * delta * factor ** (n - 1) / (2 * tau + h)
+                b = Fraction(19, 8) - Fraction(8, 31) * u
+                c = (3 * Fraction(31, 8) + b) / 8
+                f = step.flow
+                actual = dict(
+                    volume=v,
+                    rate=f.rate[1],
+                    b=f.pressure[1],
+                    c=f.pressure[2],
+                    q=f.discharge[2],
+                    liquid=step.liquid_heat,
+                    wall=step.wall_heat,
+                )
+                expected = dict(
+                    volume=float(8 + delta * factor**n),
+                    rate=float(u),
+                    b=float(b),
+                    c=float(c),
+                    q=sign * float(c - b),
+                    liquid=float(h * (Fraction(steady_heat) + Fraction(8, 31) * u**2)),
+                    wall=float(h * Fraction(drag) * u**2),
+                )
+                row = compare(
+                    f"bridge {sign}, drag {drag}, offset {delta}, {duration} tau in {n}",
+                    actual,
+                    expected,
+                )
+                row.update(
+                    tau_s=float(tau),
+                    multiplier=float(factor),
+                    continuous_volume=8 + delta * math.exp(-duration),
+                )
+                yield row
+
+
 def carriage():
     from cells.models.tube_network import Edge, Network
     from cells.models.tube_transport import Pool, carry
@@ -488,6 +568,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cases = {
         "pressure": pressure,
+        "bridge": bridge,
         "carriage": carriage,
         "gradients": gradients,
         "pulse": pulse,

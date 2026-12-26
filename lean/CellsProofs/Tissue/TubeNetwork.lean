@@ -154,5 +154,53 @@ theorem depleted_wall {p u : ℝ}
   rw [two_port_rate (by norm_num) (by norm_num) (by norm_num) wall flow]
   norm_num
 
+/-- Two loops sharing the edge C→B. The port pressures are a and d, C
+has no storage and B stores at rate u. Eliminating C reduces five edges
+to a single conductance 31/8 and pressure (19a+12d)/31 as seen from B. -/
+theorem bridge_reduction {a b c d u : ℝ}
+    (rigid : 3*(a-c) = (c-b) + 4*(c-d))
+    (store : u = 2*(a-b) + (c-b) - (b-d)) :
+    c = (3*a+b+4*d)/8 ∧ u = (31/8) * ((19*a+12*d)/31 - b) := by
+  constructor <;> linarith
+
+/-- At fixed rest, load and port pressure the time constant is compliance
+times the sum of hydraulic resistance and wall drag. The multiplier acts
+on displacement from the pressure-dependent equilibrium. -/
+theorem wall_relaxation {g c η h pin load rest v u p : ℝ}
+    (hg : 0 < g) (hc : 0 < c) (hd : 0 ≤ η) (hh : 0 < h)
+    (flow : u = g * (pin - p))
+    (wall : p = load + (v-rest)/c + (η + h/(2*c))*u) :
+    v + h*u - (rest + c*(pin-load)) =
+      (2*c*(1/g+η) - h) / (2*c*(1/g+η) + h) * (v - (rest + c*(pin-load))) := by
+  have hp : pin = p + u/g := by
+    rw [flow, mul_div_cancel_left₀ _ hg.ne']
+    ring
+  have denom : 0 < 2*c*(1/g+η) + h := by positivity
+  rw [div_mul_eq_mul_div, eq_div_iff denom.ne', hp, wall]
+  field_simp
+  ring
+
+/-- Strict contraction at any positive step still permits crossing the
+equilibrium. The exact crossing threshold is twice the time constant. -/
+theorem midpoint_multiplier {τ h : ℝ} (ht : 0 < τ) (hh : 0 < h) :
+    |(2*τ-h)/(2*τ+h)| < 1 ∧ ((2*τ-h)/(2*τ+h) < 0 ↔ 2*τ < h) := by
+  have hd : 0 < 2*τ+h := by positivity
+  rw [abs_lt, lt_div_iff₀ hd, div_lt_iff₀ hd, div_lt_iff₀ hd]
+  constructor
+  · constructor <;> linarith
+  · constructor <;> intro h₁ <;> linarith
+
+/-- The pressure ports keep driving the bridge after B stops moving.
+Eliminating the interior pressures isolates this steady heat from the
+extra hydraulic dissipation due to storage. -/
+theorem bridge_heat {a b c d u : ℝ}
+    (rigid : 3*(a-c) = (c-b) + 4*(c-d))
+    (store : u = 2*(a-b) + (c-b) - (b-d)) :
+    2*(a-b)^2 + 3*(a-c)^2 + (c-b)^2 + (b-d)^2 + 4*(c-d)^2 =
+      (75/31)*(a-d)^2 + (8/31)*u^2 := by
+  obtain ⟨hc, hu⟩ := bridge_reduction rigid store
+  rw [hc, hu]
+  ring
+
 end
 end CellsProofs.Tissue.TubeNetwork
