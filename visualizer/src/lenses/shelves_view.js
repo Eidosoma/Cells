@@ -389,7 +389,7 @@ export class ShelvesView {
   }
 
   /** The units' published shapes asked for, now that one of them is to be seen from near, and put on once they are in. Until then, and where they cannot be had, the schematics stand there. */
-  dress() {
+  clothe() {
     const { shapes } = this.lens;
     if (this.dressed || ![...this.protos.values()].some(({ entity }) => shapes.of(entity))) return Promise.resolve();
     return (this.dressing ??= shapes.load().then((got) => {
@@ -722,7 +722,7 @@ export class ShelvesView {
       for (let n = 16 * at; n < 16 * at + 12; n++) this.caps.instanceMatrix.array[n] = form.group.visible ? 0 : this.capped[n];
     });
     if (this.caps) this.caps.instanceMatrix.needsUpdate = true;
-    if (!this.lens.shapes?.failed && this.forms.some((form) => form.group.visible && inside(form.group.position, view))) this.dress();
+    if (!this.lens.shapes?.failed && this.forms.some((form) => form.group.visible && inside(form.group.position, view))) this.clothe();
     return false;
   }
 
@@ -958,7 +958,7 @@ export class ShelvesView {
     this.group.add(group, crowd.group, met, thread);
     this.dish = { item, group, crowd, met, thread, nodes, machines: [], floor, from, to, lean: node?.lean || 0, start, delay, away: node && node.to - node.from === members.length ? [node.from, node.to] : null, reach: layout.reach, high, sheet, under, owned, count: members.length, grown: 0 };
     this.raise(this.dish);
-    this.dress();
+    this.clothe();
     // The camera goes to it with the next frame, when the panel that opens with it has its place.
     this.framing = { of: "dish", view: null, key: null };
     this.dealt = null;
@@ -1248,7 +1248,7 @@ export class ShelvesView {
     if (item?.type !== "p") return null;
     if (fine) await shaped(item);
     const colour = this.colourOf(item), unit = this.unitOf(item), worn = unit && (await this.lens.formWorn(unit, item.side));
-    if (worn) this.dress(); // the file is in: also where it could not be had when its family opened
+    if (worn) this.clothe(); // the file is in: also where it could not be had when its family opened
     const beside = item.under ? this.shelves.membersOf(item.under) || [] : this.shelves.proteins?.filter((other) => other.group === item.group && other.shelf === item.shelf) || [];
     return {
       id: key,

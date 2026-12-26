@@ -481,6 +481,10 @@ test("the cell's parts ask for the look where the user chose it, and for nothing
 test("the Cell view and the Laws library ask for the look; the page says what is scenery and what is given up", () => {
   const asking = ["proteins.js", "shelves_view.js", "stack.js", "replay.js"].filter((name) => /\.dress\(|enrich\(|jostle\(|makeStudio\(/.test(read(path.join("src", "lenses", name))));
   assert.deepEqual(asking, [], "the other views keep the look they had");
+  // The Proteins tab has a look of its own, asked for in one place whichever of its pictures is drawn, and hands the stage back as well.
+  const proteins = read("src/lenses/proteins_levels.js");
+  assert.match(proteins, /stage\.dress\?\.\(\{ \.\.\.PROTEINS_LOOK,/);
+  assert.match(proteins, /leave\(\) \{[^}]*\} = this\.lens[^]*?stage\.dress\?\.\(\{ rich: false \}\);/, "and the Proteins tab hands the stage back as it found it");
   const lens = read("src/lenses/cell.js");
   assert.match(lens, /this\.stage\.dress\(\{ rich: false \}\)/, "and the Cell view hands the stage back as it found it");
   // The Laws library asks too (src/lenses/laws.js, LAWS_LOOK), and hands the stage back as it found it.
