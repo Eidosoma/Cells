@@ -157,6 +157,8 @@ const STAGING_OWN = /^upload-\d+\.json$/;
 const PUBLISHED = [
   /^runs\/[a-z0-9][a-z0-9._-]*\.json$/,
   /^proteins\/[a-z0-9][a-z0-9_-]*\/(?:shelves|names|members-\d+|unit-evidence)\.json$/,
+  // The published structures the protein atlas's units stand in, one file for them all (tools/shape_units.py).
+  /^proteins\/units\/shapes\.json$/,
   /^machines\/[a-z0-9][a-z0-9_-]*\.[a-z0-9][a-z0-9_-]*\.json$/,
   // The machines' shapes, in the packs the export publishes them in (lib/build_page.mjs, shapePacks), and not one file a
   // machine: those are the tree's, and no export since 13 December 2026 publishes them.
@@ -170,6 +172,8 @@ const PUBLISHED = [
   /^cards\.details\.json$/,
   /^stills\/[a-z0-9][a-z0-9._-]*\.(?:jpg|jpeg|png|webp)$/,
 ];
+/** Whether a path beside the page is one the site takes. */
+export const isPublished = (path) => PUBLISHED.some((pattern) => pattern.test(path));
 const ID = /^[a-z0-9][a-z0-9.-]{0,63}$/;
 /**
  * The files worth a compressed copy: HTML, JSON, JavaScript and CSS, and a replay package's binary resources (.bin), not
@@ -1141,7 +1145,7 @@ export async function stageRelease({ staged, site, id, fineShapes = null, compre
     const folder = path.posix.dirname(name) === "." ? "the staged folder" : path.posix.dirname(name);
     fail(stagingRefusal(manifest, folder) ?? `${folder} is a play package of the spatial replay standing in the staged folder: a package enters a release by the site's list (data/site/packages.json) and --packages alone, never by standing in a folder`);
   }
-  const unknown = beside.filter((name) => !PUBLISHED.some((pattern) => pattern.test(name)));
+  const unknown = beside.filter((name) => !isPublished(name));
   if (unknown.length) fail(`the staged folder holds ${unknown.length} file(s) the export does not publish, for one ${unknown[0]}: a staged folder holds the page, its files and the staging's own upload-N.json, and nothing else`);
   if (listPath) {
     const listed = new Set(Object.keys(JSON.parse(await readFile(listPath, "utf8"))));

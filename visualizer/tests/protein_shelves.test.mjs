@@ -49,6 +49,7 @@ import {
   validateShelves,
   scattered,
 } from "../src/lenses/protein_shelves.js";
+import { isPublished } from "../tools/stage_site.mjs";
 import { Crowd, MOST_FACES, bodiesFrom, bodyOf, codeOf, geometryOf, makeForm, shaped, stand } from "../src/lenses/protein_bodies.js";
 
 const PROTEINS = path.join(ROOT, "data", "proteins");
@@ -1992,5 +1993,6 @@ test("the build puts each species' summary and the patterns of the addresses in 
   for (const item of scene.proteins.shelves) assert.ok(["own", "units"].includes(firstMode(scene.proteins, item.id)));
   const files = await proteinFiles(scene, { membersDir: path.join(folder, "cut") });
   assert.deepEqual(files.problems, []);
+  assert.deepEqual(files.files.map((file) => file.path).filter((name) => !isPublished(name)), [], "the site's staging takes every one of them");
   assert.ok(files.files.length <= 81, `${files.files.length} files beside the page: a version holds at most 511, a publish sends 255 at a time, and the runs need theirs`);
 });
