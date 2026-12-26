@@ -382,3 +382,45 @@ default values, preserving exact `0-ULP` backward compatibility and unchanged
      energy arrays; any missing check fails closed (`passed=False`).
    - Hook A LUT evaluators (`hooks.py` and `lut_hook.cuh`) enforce physical `[0, 1]`
      activity bounds identically across single-class and all-class paths.
+
+## 16. Stage 4 Extensions (Conformational Switch Tables, Copy Conservation & Stateful Sessions)
+
+1. **Hook D Conformational-State Switch Indexing (`SwitchTableMode`):**
+   - `SwitchRingSpec.switch_table_mode` selects `"direction"` (`SwitchTableMode.DIRECTION = 0`,
+     default, `0-ULP` backward compatible with unchanged IR/cache hashes) or
+     `"conformational"` (`SwitchTableMode.CONFORMATIONAL = 1`, permitted only when
+     `refresh_transition_mode == "boltzmann_ring_flip"`).
+   - Under `"conformational"`, `switch_rate_table[sh, n_sites, conf_s, dir_idx]` and state
+     log-potentials `switch_log_table[sh, n_sites, conf_s, dir_bit]` are indexed by the
+     shaft's independent conformational ring state `conf_s` while direction eligibility
+     remains strictly governed by mechanical/native direction bit `dir_bit`.
+   - `SwitchRingSpec.verify()` enforces exact detailed balance
+     `L[conf_s, 1] - L[conf_s, 0] == ln(k_entry / k_exit)` (using overflow-safe log ratios),
+     fixed-conformation `0 -> 1 -> 0` cycle closure, and mixed 4-state `(conf_s, dir_bit)`
+     cycle `(0,0) -> (1,0) -> (1,1) -> (0,1) -> (0,0)` closure to `<= 1e-10 k_B T`.
+2. **Hook C Connected-Component Copy Conservation (`DiscreteJumpSpec.connected_components`):**
+   - `FusedGraphIR.audit_batch` independently computes undirected connected components of
+     discrete species `0..n_jump_species-1` under `(src_species, dst_species)` and checks
+     exact `int64` copy-count conservation per cell and component (`AuditSummary.max_jump_copy_err == 0`),
+     blocking cross-component swaps and lost copies even at equal-free-energy remainder roots.
+3. **Persistent GPU-Resident Stateful Step Session (`FusedCudaEngine.open_session`, `FusedCudaSession`):**
+   - Exposes six `extern "C"` C ABI entrypoints (`cells_cf_session_open`, `cells_cf_session_step`,
+     `cells_cf_session_step_prescribed`, `cells_cf_session_step_device_ptrs`,
+     `cells_cf_session_finish`, `cells_cf_session_close`) backed by an opaque `CellsCfSession`
+     handle that keeps all per-cell state, Kahan compensations, `WarpCellCold`, discrete jump
+     state, refresh queues, and pinned staging buffers resident across calls with `0 B` growth
+     in `WarpSwimSmem`.
+   - Unified frame-bounded stepping in `k_advance_issues_{thread,warp}` supports both 80 Hz
+     (`n_frames=2`) and 160 Hz (`n_frames=1`) increments, single-launch prescribed bath tapes
+     `step_prescribed(bath_uM_frames[n_frames, B])`, and zero-copy GPU continuum coupling
+     `step_device(d_bath_ptr, n_frames, d_pos_ptr, d_uptake_ptr)` matching monolithic
+     `run_trajectories` bit-for-bit (`0-ULP`), returning a full `BatchResult` from `finish()`
+     compatible with `FusedGraphIR.audit_batch(mode="study")`.
+   - `step_device` writes **cumulative** `view_molecular_substrate_mM` (not a per-step delta) to
+     `d_uptake_ptr`, synchronizes the session stream to inspect per-cell device error codes, and
+     fails closed immediately with a sticky error latch on any non-zero device error. Calling
+     `step()` immediately after `step_prescribed()` or `step_device()` reports `uptake_mM = NaN`
+     while `cumulative_uptake_mM` remains exact; subsequent `step()` calls resume exact deltas.
+     Early `finish(require_complete=False)` on an odd `frame_index` skips re-issuing the
+     mid-issue motor command so previously recorded command schedules remain intact.
+

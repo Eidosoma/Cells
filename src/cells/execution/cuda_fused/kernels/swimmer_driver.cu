@@ -713,12 +713,25 @@ __global__ void k_probe_switch_rings(
         int32_t rec_tok = 0;
         double heat = 0.0;
         int err_c = 0;
-        const bool ok = eval_reversible_mark_switch(
-            d_switch_rate, d_switch_log,
-            shaft_in[i], nsites_in[i], MAX_RING_SITES, state_in[i],
-            token_in[i], draw_in[i], entry_bound, exit_bound,
-            did_sw, new_st, rec_tok, heat, err_c, kb_pJ
-        );
+        bool ok = false;
+        if constexpr (ring_cfg::SWITCH_TABLE_MODE == RING_SWITCH_TABLE_CONFORMATIONAL) {
+            const int raw_st = state_in[i];
+            const int dir_bit = (raw_st >= 0 && raw_st <= 3) ? (raw_st & 1) : raw_st;
+            const int conf_s = (raw_st >= 0 && raw_st <= 3) ? ((raw_st >> 1) & 1) : -1;
+            ok = eval_reversible_mark_switch(
+                d_switch_rate, d_switch_log,
+                shaft_in[i], nsites_in[i], MAX_RING_SITES, dir_bit,
+                token_in[i], draw_in[i], entry_bound, exit_bound,
+                did_sw, new_st, rec_tok, heat, err_c, kb_pJ, conf_s
+            );
+        } else {
+            ok = eval_reversible_mark_switch(
+                d_switch_rate, d_switch_log,
+                shaft_in[i], nsites_in[i], MAX_RING_SITES, state_in[i],
+                token_in[i], draw_in[i], entry_bound, exit_bound,
+                did_sw, new_st, rec_tok, heat, err_c, kb_pJ
+            );
+        }
         did_switch_out[i] = did_sw ? 1 : 0;
         new_state_out[i] = new_st;
         rec_dir_out[i] = rec_tok;
@@ -1628,11 +1641,16 @@ __device__ __noinline__ int process_switch_ring_event_device(
             cur_state = aux.ring_state_at(j);
         }
 
+        const int ring_conf_state = aux.ring_state_at(j);
+        const int rate_axis2 =
+            (ring_cfg::SWITCH_TABLE_MODE == RING_SWITCH_TABLE_CONFORMATIONAL)
+                ? ring_conf_state
+                : cur_state;
         double eval_rate = 0.0;
         if (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH || is_decoupled_replay) {
             const int dir_idx = (token > 0) ? 0 : 1;
             read_ring_table_entry(
-                db.switch_rate_table, j, n_sites, cur_state, dir_idx, MAX_RING_SITES, eval_rate
+                db.switch_rate_table, j, n_sites, rate_axis2, dir_idx, MAX_RING_SITES, eval_rate
             );
         }
         if (e) {
@@ -1674,7 +1692,8 @@ __device__ __noinline__ int process_switch_ring_event_device(
                     dir_in_b, mark_idx, db.switch_rate_table, db.switch_log_table,
                     j, n_sites, MAX_RING_SITES, cur_state, mech_state, token, r[3],
                     db.proposal_bound_rate_s, db.exit_bound_rate_s,
-                    nat_sw, new_nat, nat_rec, nat_heat, mech_sw, new_mech, dec_err, kb_pJ)) {
+                    nat_sw, new_nat, nat_rec, nat_heat, mech_sw, new_mech, dec_err,
+                    kb_pJ, ring_conf_state)) {
                 return dec_err;
             }
             if (dir_out_b) {
@@ -1725,14 +1744,16 @@ __device__ __noinline__ int process_switch_ring_event_device(
                     db.switch_rate_table, db.switch_log_table,
                     j, n_sites, MAX_RING_SITES, cur_state, token, r[3],
                     db.proposal_bound_rate_s, db.exit_bound_rate_s,
-                    did_switch, new_state, rec_dir_tok, trans_heat_pJ, sw_err, kb_pJ)) {
+                    did_switch, new_state, rec_dir_tok, trans_heat_pJ, sw_err,
+                    kb_pJ, ring_conf_state)) {
                 return sw_err;
             }
         } else {
             if (!eval_imposed_direction_tape(
                     dir_in_b, mark_idx, db.switch_log_table,
                     j, n_sites, MAX_RING_SITES, cur_state,
-                    did_switch, new_state, trans_heat_pJ, sw_err, kb_pJ)) {
+                    did_switch, new_state, trans_heat_pJ, sw_err,
+                    kb_pJ, ring_conf_state)) {
                 return sw_err;
             }
             rec_dir_tok = did_switch ? ((new_state != 0) ? 1 : -1) : 0;
@@ -2707,19 +2728,29 @@ __device__ __noinline__ int integrate_step_thread(
 template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES = false>
 __global__ void k_advance_issues_thread(
     DeviceBatch db,
-    int issue_start,
-    int issue_count,
+    int frame_start,
+    int frame_count,
     double h_phys,
     int step_ticks,
     int exchange_ticks,
-    int chem_subdiv
+    int chem_subdiv,
+    const double* __restrict__ step_bath = nullptr,
+    int bath_stride = 0,
+    int allow_finalize = 1,
+    double* __restrict__ step_pos_out = nullptr,
+    double* __restrict__ step_heading_out = nullptr,
+    double* __restrict__ step_uptake_out = nullptr,
+    int* __restrict__ step_err_out = nullptr
 ) {
     const int b = blockIdx.x * blockDim.x + threadIdx.x;
     if (b >= db.B) return;
     const int B = db.B;
 
     CellAux aux = db.aux[b];
-    if (aux.err_code != 0) return;
+    if (aux.err_code != 0) {
+        if (step_err_out) step_err_out[b] = aux.err_code;
+        return;
+    }
     const WorldFieldParams my_world = load_cell_world(db, b);
 
     SoA x{db.x + b, B}, xc{db.xc + b, B}, log_x{db.log_x + b, B}, inv_x{db.inv_x + b, B};
@@ -2734,51 +2765,74 @@ __global__ void k_advance_issues_thread(
     const double* noise_b = db.noise + static_cast<size_t>(b) * (db.n_kicks + 1);
     const double* levels_b = db.levels ? (db.levels + static_cast<size_t>(b) * db.n_frames) : nullptr;
     const double exch_dt = exchange_ticks * h_phys;
+    const int half_ticks = step_ticks / 2;
 
     double cmd[N_SHAFTS];
-    for (int io = 0; io < issue_count && aux.err_code == 0; ++io) {
-        const int issue = issue_start + io;
-        if (!issue_command_device(db, b, issue, ConstSoA(x), aux.g, cmd)) {
-            aux.err_code = 21;
-            break;
+    if ((frame_start & 1) != 0) {
+        #pragma unroll
+        for (int k = 0; k < N_SHAFTS; ++k) {
+            cmd[k] = db.cmd[static_cast<ptrdiff_t>(k) * B + b];
         }
+    }
 
-        // Periodic exact (log_x, inv_x) refresh at every issue boundary (zero drift)
-        if constexpr (FAST_LOG) {
-            if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
-                ConstJumpSoA<int32_t> j_cop_c{db.jump_copies + b, B};
-                for (int i = 0; i < MOL; ++i) {
-                    const double ri = continuous_conc(ConstSoA(x), j_cop_c, i);
-                    if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
-                        log_x[i] = (ri > 0.0) ? log(ri) : 0.0;
-                        inv_x[i] = (ri > 0.0) ? (1.0 / ri) : 0.0;
-                    } else {
-                        log_x[i] = log(ri);
-                        inv_x[i] = 1.0 / ri;
+    for (int df = 0; df < frame_count && aux.err_code == 0; ++df) {
+        const int fr = frame_start + df;
+        const int issue = fr >> 1;
+        const int half_idx = fr & 1;
+
+        if (half_idx == 0) {
+            if (!issue_command_device(db, b, issue, ConstSoA(x), aux.g, cmd)) {
+                aux.err_code = 21;
+                break;
+            }
+
+            // Periodic exact (log_x, inv_x) refresh at every issue boundary (zero drift)
+            if constexpr (FAST_LOG) {
+                if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+                    ConstJumpSoA<int32_t> j_cop_c{db.jump_copies + b, B};
+                    for (int i = 0; i < MOL; ++i) {
+                        const double ri = continuous_conc(ConstSoA(x), j_cop_c, i);
+                        if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                            log_x[i] = (ri > 0.0) ? log(ri) : 0.0;
+                            inv_x[i] = (ri > 0.0) ? (1.0 / ri) : 0.0;
+                        } else {
+                            log_x[i] = log(ri);
+                            inv_x[i] = 1.0 / ri;
+                        }
                     }
-                }
-            } else {
-                for (int i = 0; i < MOL; ++i) {
-                    const double xi = x[i];
-                    if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
-                        log_x[i] = (xi > 0.0) ? log(xi) : 0.0;
-                        inv_x[i] = (xi > 0.0) ? (1.0 / xi) : 0.0;
-                    } else {
-                        log_x[i] = log(xi);
-                        inv_x[i] = 1.0 / xi;
+                } else {
+                    for (int i = 0; i < MOL; ++i) {
+                        const double xi = x[i];
+                        if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                            log_x[i] = (xi > 0.0) ? log(xi) : 0.0;
+                            inv_x[i] = (xi > 0.0) ? (1.0 / xi) : 0.0;
+                        } else {
+                            log_x[i] = log(xi);
+                            inv_x[i] = 1.0 / xi;
+                        }
                     }
                 }
             }
         }
 
-        for (int j = 0; j < step_ticks && aux.err_code == 0; j += exchange_ticks) {
+        double forced_uM = 0.0;
+        if (step_bath) {
+            const double b_uM = step_bath[bath_stride ? (static_cast<size_t>(df) * B + b) : b];
+            if (!(isfinite(b_uM) && b_uM > 0.0)) {
+                aux.err_code = 17;
+                break;
+            }
+            forced_uM = b_uM;
+            aux.g = forced_uM * 0.001;
+        } else {
+            forced_uM = (aux.sign == 0 && aux.has_levels && levels_b) ? levels_b[fr] : 0.0;
+            if (forced_uM > 0.0) aux.g = forced_uM * 0.001;
+        }
+
+        for (int j_sub = 0; j_sub < half_ticks && aux.err_code == 0; j_sub += exchange_ticks) {
+            const int j = half_idx * half_ticks + j_sub;
             const int tick_from = issue * step_ticks + j;
             const int tick_last = tick_from + exchange_ticks;
-            const int half_idx = (j >= step_ticks / 2) ? 1 : 0;
-            const int frame_idx = 2 * issue + half_idx;
-            const double forced_uM = (aux.sign == 0 && aux.has_levels && levels_b)
-                ? levels_b[frame_idx] : 0.0;
-            if (forced_uM > 0.0) aux.g = forced_uM * 0.001;
 
             double t = tick_from * h_phys;
             for (int ti = tick_from + 1; ti <= tick_last && aux.err_code == 0; ++ti) {
@@ -2914,35 +2968,33 @@ __global__ void k_advance_issues_thread(
             aux.tick = tick_last;
             aux.fluctuation = noise_b[tick_last / step_ticks];
             v[view_time_s] = t;
+        }
+        if (aux.err_code != 0) break;
 
-            const bool is_frame = ((j + exchange_ticks) % (step_ticks / 2)) == 0;
-            if (is_frame) {
-                const int out_frame = 2 * issue + 1 + half_idx;
-                if (db.frames_low) {
-                    db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + out_frame] = err[view_exposure_uM_s];
-                }
-                const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
-                if (db.record_frames || do_viz) {
-                    const int obs_rc = observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v, db.coupled_lut);
-                    if (obs_rc != 0) {
-                        aux.err_code = obs_rc;
-                        break;
-                    }
-                    if (do_viz) {
-                        write_viz_frame_device(db, b, out_frame / db.viz_stride, aux, ConstSoA(v), ConstSoA(err));
-                    }
-                    if (db.record_frames) {
-                        const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
-                        for (int i = 0; i < view_COUNT; ++i) db.frames_view[fidx * view_COUNT + i] = v[i];
-                        for (int i = 0; i < NS; ++i) db.frames_delta[fidx * NS + i] = delta[i];
-                        for (int i = 0; i < MOL; ++i) db.frames_x[fidx * MOL + i] = x[i];
-                        for (int i = 0; i < NR; ++i) db.frames_cycles[fidx * NR + i] = ext[i];
-                        if constexpr (TRACK_EXTENTS) {
-                            if (db.frames_extents) {
-                                for (int i = 0; i < CHANNELS; ++i) {
-                                    db.frames_extents[fidx * CHANNELS + i] = db.reactions[static_cast<ptrdiff_t>(i) * B + b];
-                                }
-                            }
+        const int out_frame = fr + 1;
+        if (db.frames_low) {
+            db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + out_frame] = err[view_exposure_uM_s];
+        }
+        const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
+        if (db.record_frames || do_viz) {
+            const int obs_rc = observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v, db.coupled_lut);
+            if (obs_rc != 0) {
+                aux.err_code = obs_rc;
+                break;
+            }
+            if (do_viz) {
+                write_viz_frame_device(db, b, out_frame / db.viz_stride, aux, ConstSoA(v), ConstSoA(err));
+            }
+            if (db.record_frames) {
+                const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
+                for (int i = 0; i < view_COUNT; ++i) db.frames_view[fidx * view_COUNT + i] = v[i];
+                for (int i = 0; i < NS; ++i) db.frames_delta[fidx * NS + i] = delta[i];
+                for (int i = 0; i < MOL; ++i) db.frames_x[fidx * MOL + i] = x[i];
+                for (int i = 0; i < NR; ++i) db.frames_cycles[fidx * NR + i] = ext[i];
+                if constexpr (TRACK_EXTENTS) {
+                    if (db.frames_extents) {
+                        for (int i = 0; i < CHANNELS; ++i) {
+                            db.frames_extents[fidx * CHANNELS + i] = db.reactions[static_cast<ptrdiff_t>(i) * B + b];
                         }
                     }
                 }
@@ -2950,7 +3002,15 @@ __global__ void k_advance_issues_thread(
         }
     }
 
-    if ((aux.err_code == 0 && issue_start + issue_count == db.n_issues) || aux.err_code != 0) {
+    if (((frame_start + frame_count) & 1) != 0 && aux.err_code == 0) {
+        #pragma unroll
+        for (int k = 0; k < N_SHAFTS; ++k) {
+            db.cmd[static_cast<ptrdiff_t>(k) * B + b] = cmd[k];
+        }
+    }
+
+    if (allow_finalize != 0 &&
+        ((aux.err_code == 0 && frame_start + frame_count == db.n_frames) || aux.err_code != 0)) {
         if (aux.err_code == 0) {
             if (!issue_command_device(db, b, db.n_issues, ConstSoA(x), aux.g, cmd)) {
                 aux.err_code = 21;
@@ -3021,6 +3081,23 @@ __global__ void k_advance_issues_thread(
             db.final_heat[static_cast<size_t>(b) * 3 + 2] = aux.lowest_channel_heat;
         }
         if (db.final_low) db.final_low[b] = err[view_exposure_uM_s];
+    }
+
+    if (step_pos_out) {
+        step_pos_out[static_cast<size_t>(b) * 3 + 0] = aux.m.x[0];
+        step_pos_out[static_cast<size_t>(b) * 3 + 1] = aux.m.x[1];
+        step_pos_out[static_cast<size_t>(b) * 3 + 2] = aux.m.x[2];
+    }
+    if (step_heading_out) {
+        step_heading_out[static_cast<size_t>(b) * 3 + 0] = aux.m.h[0];
+        step_heading_out[static_cast<size_t>(b) * 3 + 1] = aux.m.h[1];
+        step_heading_out[static_cast<size_t>(b) * 3 + 2] = aux.m.h[2];
+    }
+    if (step_uptake_out) {
+        step_uptake_out[b] = v[view_molecular_substrate_mM];
+    }
+    if (step_err_out) {
+        step_err_out[b] = aux.err_code;
     }
 
     db.aux[b] = aux;
@@ -3685,12 +3762,19 @@ __device__ __noinline__ int integrate_step_warp(
 template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES = false>
 __global__ void k_advance_issues_warp(
     DeviceBatch db,
-    int issue_start,
-    int issue_count,
+    int frame_start,
+    int frame_count,
     double h_phys,
     int step_ticks,
     int exchange_ticks,
-    int chem_subdiv
+    int chem_subdiv,
+    const double* __restrict__ step_bath = nullptr,
+    int bath_stride = 0,
+    int allow_finalize = 1,
+    double* __restrict__ step_pos_out = nullptr,
+    double* __restrict__ step_heading_out = nullptr,
+    double* __restrict__ step_uptake_out = nullptr,
+    int* __restrict__ step_err_out = nullptr
 ) {
     extern __shared__ unsigned char smem_raw[];
     WarpSwimSmem* sm_arr = reinterpret_cast<WarpSwimSmem*>(smem_raw);
@@ -3703,10 +3787,13 @@ __global__ void k_advance_issues_warp(
     WarpSwimSmem &s = sm_arr[warp_local];
     WarpCellCold &c = db.warp_cold[b];
 
-    if (issue_start == 0) {
+    if (frame_start == 0) {
         if (lane == 0) c.aux = db.aux[b];
         __syncwarp();
-        if (c.aux.err_code != 0) return;
+        if (c.aux.err_code != 0) {
+            if (lane == 0 && step_err_out) step_err_out[b] = c.aux.err_code;
+            return;
+        }
 
         for (int i = lane; i < MOL; i += 32) {
             const size_t idx = static_cast<size_t>(i) * B + b;
@@ -3739,7 +3826,10 @@ __global__ void k_advance_issues_warp(
     } else {
         int err_init = (lane == 0) ? c.aux.err_code : 0;
         err_init = __shfl_sync(0xffffffffu, err_init, 0);
-        if (err_init != 0) return;
+        if (err_init != 0) {
+            if (lane == 0 && step_err_out) step_err_out[b] = err_init;
+            return;
+        }
     }
 
     for (int i = lane; i < MOL; i += 32) {
@@ -3749,6 +3839,9 @@ __global__ void k_advance_issues_warp(
         load_jump_hot_smem_warp(
             lane, *s.jump_hot_ptr(), db.jump_copies, db.jump_rem_conc, B, b
         );
+    }
+    if ((frame_start & 1) != 0 && lane < N_SHAFTS) {
+        s.cmd[lane] = db.cmd[static_cast<ptrdiff_t>(lane) * B + b];
     }
     __syncwarp();
 
@@ -3761,51 +3854,68 @@ __global__ void k_advance_issues_warp(
     const double* noise_b = db.noise + static_cast<size_t>(b) * (db.n_kicks + 1);
     const double* levels_b = db.levels ? (db.levels + static_cast<size_t>(b) * db.n_frames) : nullptr;
     const double exch_dt = exchange_ticks * h_phys;
+    const int half_ticks = step_ticks / 2;
 
-    for (int io = 0; io < issue_count && c.aux.err_code == 0; ++io) {
-        const int issue = issue_start + io;
-        if (lane == 0) {
-            if (!issue_command_device(db, b, issue, s.x, c.aux.g, s.cmd)) {
-                c.aux.err_code = 21;
+    for (int df = 0; df < frame_count && c.aux.err_code == 0; ++df) {
+        const int fr = frame_start + df;
+        const int issue = fr >> 1;
+        const int half_idx = fr & 1;
+
+        if (half_idx == 0) {
+            if (lane == 0) {
+                if (!issue_command_device(db, b, issue, s.x, c.aux.g, s.cmd)) {
+                    c.aux.err_code = 21;
+                }
             }
+            if constexpr (FAST_LOG) {
+                if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
+                    for (int i = lane; i < MOL; i += 32) {
+                        const double ri = continuous_conc(s.x, s.jump_hot_ptr()->copies, i);
+                        if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                            c.log_x[i] = (ri > 0.0) ? log(ri) : 0.0;
+                            c.inv_x[i] = (ri > 0.0) ? (1.0 / ri) : 0.0;
+                        } else {
+                            c.log_x[i] = log(ri);
+                            c.inv_x[i] = 1.0 / ri;
+                        }
+                    }
+                } else {
+                    for (int i = lane; i < MOL; i += 32) {
+                        const double xi = s.x[i];
+                        if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
+                            c.log_x[i] = (xi > 0.0) ? log(xi) : 0.0;
+                            c.inv_x[i] = (xi > 0.0) ? (1.0 / xi) : 0.0;
+                        } else {
+                            c.log_x[i] = log(xi);
+                            c.inv_x[i] = 1.0 / xi;
+                        }
+                    }
+                }
+            }
+            __syncwarp();
+            if (c.aux.err_code != 0) break;
         }
-        if constexpr (FAST_LOG) {
-            if constexpr (HAS_DISCRETE_JUMPS && jump_cfg::REMAINDER_MODE == 1) {
-                for (int i = lane; i < MOL; i += 32) {
-                    const double ri = continuous_conc(s.x, s.jump_hot_ptr()->copies, i);
-                    if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
-                        c.log_x[i] = (ri > 0.0) ? log(ri) : 0.0;
-                        c.inv_x[i] = (ri > 0.0) ? (1.0 / ri) : 0.0;
-                    } else {
-                        c.log_x[i] = log(ri);
-                        c.inv_x[i] = 1.0 / ri;
-                    }
-                }
-            } else {
-                for (int i = lane; i < MOL; i += 32) {
-                    const double xi = s.x[i];
-                    if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
-                        c.log_x[i] = (xi > 0.0) ? log(xi) : 0.0;
-                        c.inv_x[i] = (xi > 0.0) ? (1.0 / xi) : 0.0;
-                    } else {
-                        c.log_x[i] = log(xi);
-                        c.inv_x[i] = 1.0 / xi;
-                    }
-                }
+
+        double forced_uM = 0.0;
+        if (step_bath) {
+            const double b_uM = step_bath[bath_stride ? (static_cast<size_t>(df) * B + b) : b];
+            if (!(isfinite(b_uM) && b_uM > 0.0)) {
+                if (lane == 0) c.aux.err_code = 17;
+                __syncwarp();
+                break;
             }
+            forced_uM = b_uM;
+            if (lane == 0) c.aux.g = forced_uM * 0.001;
+        } else {
+            forced_uM = (c.aux.sign == 0 && c.aux.has_levels && levels_b) ? levels_b[fr] : 0.0;
+            if (lane == 0 && forced_uM > 0.0) c.aux.g = forced_uM * 0.001;
         }
         __syncwarp();
-        if (c.aux.err_code != 0) break;
 
-        for (int j = 0; j < step_ticks && c.aux.err_code == 0; j += exchange_ticks) {
+        for (int j_sub = 0; j_sub < half_ticks && c.aux.err_code == 0; j_sub += exchange_ticks) {
+            const int j = half_idx * half_ticks + j_sub;
             const int tick_from = issue * step_ticks + j;
             const int tick_last = tick_from + exchange_ticks;
-            const int half_idx = (j >= step_ticks / 2) ? 1 : 0;
-            const int frame_idx = 2 * issue + half_idx;
-            const double forced_uM = (c.aux.sign == 0 && c.aux.has_levels && levels_b)
-                ? levels_b[frame_idx] : 0.0;
-            if (lane == 0 && forced_uM > 0.0) c.aux.g = forced_uM * 0.001;
-            __syncwarp();
 
             double t = tick_from * h_phys;
             for (int ti = tick_from + 1; ti <= tick_last && c.aux.err_code == 0; ++ti) {
@@ -3947,37 +4057,35 @@ __global__ void k_advance_issues_warp(
                 c.v[view_time_s] = t;
             }
             __syncwarp();
+        }
+        if (c.aux.err_code != 0) break;
 
-            const bool is_frame = ((j + exchange_ticks) % (step_ticks / 2)) == 0;
-            if (is_frame) {
-                const int out_frame = 2 * issue + 1 + half_idx;
-                if (lane == 0 && db.frames_low) {
-                    db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + out_frame] = c.err[view_exposure_uM_s];
+        const int out_frame = fr + 1;
+        if (lane == 0 && db.frames_low) {
+            db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + out_frame] = c.err[view_exposure_uM_s];
+        }
+        const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
+        if (db.record_frames || do_viz) {
+            if (lane == 0) {
+                const int obs_rc = observe_into_v(s.x, c.delta, c.aux, c.v, db.coupled_lut);
+                if (obs_rc != 0) {
+                    c.aux.err_code = obs_rc;
+                } else if (do_viz) {
+                    write_viz_frame_device(db, b, out_frame / db.viz_stride, c.aux, c.v, c.err);
                 }
-                const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
-                if (db.record_frames || do_viz) {
-                    if (lane == 0) {
-                        const int obs_rc = observe_into_v(s.x, c.delta, c.aux, c.v, db.coupled_lut);
-                        if (obs_rc != 0) {
-                            c.aux.err_code = obs_rc;
-                        } else if (do_viz) {
-                            write_viz_frame_device(db, b, out_frame / db.viz_stride, c.aux, c.v, c.err);
-                        }
-                    }
-                    __syncwarp();
-                    if (c.aux.err_code != 0) break;
-                    if (db.record_frames) {
-                        const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
-                        for (int i = lane; i < view_COUNT; i += 32) db.frames_view[fidx * view_COUNT + i] = c.v[i];
-                        for (int i = lane; i < NS; i += 32) db.frames_delta[fidx * NS + i] = c.delta[i];
-                        for (int i = lane; i < MOL; i += 32) db.frames_x[fidx * MOL + i] = s.x[i];
-                        for (int i = lane; i < NR; i += 32) db.frames_cycles[fidx * NR + i] = c.ext[i];
-                        if constexpr (TRACK_EXTENTS) {
-                            if (db.frames_extents) {
-                                for (int i = lane; i < CHANNELS; i += 32) {
-                                    db.frames_extents[fidx * CHANNELS + i] = db.reactions[static_cast<size_t>(i) * B + b];
-                                }
-                            }
+            }
+            __syncwarp();
+            if (c.aux.err_code != 0) break;
+            if (db.record_frames) {
+                const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
+                for (int i = lane; i < view_COUNT; i += 32) db.frames_view[fidx * view_COUNT + i] = c.v[i];
+                for (int i = lane; i < NS; i += 32) db.frames_delta[fidx * NS + i] = c.delta[i];
+                for (int i = lane; i < MOL; i += 32) db.frames_x[fidx * MOL + i] = s.x[i];
+                for (int i = lane; i < NR; i += 32) db.frames_cycles[fidx * NR + i] = c.ext[i];
+                if constexpr (TRACK_EXTENTS) {
+                    if (db.frames_extents) {
+                        for (int i = lane; i < CHANNELS; i += 32) {
+                            db.frames_extents[fidx * CHANNELS + i] = db.reactions[static_cast<size_t>(i) * B + b];
                         }
                     }
                 }
@@ -3985,7 +4093,12 @@ __global__ void k_advance_issues_warp(
         }
     }
 
-    const bool finished = (c.aux.err_code != 0) || (issue_start + issue_count == db.n_issues);
+    if (((frame_start + frame_count) & 1) != 0 && c.aux.err_code == 0 && lane < N_SHAFTS) {
+        db.cmd[static_cast<ptrdiff_t>(lane) * B + b] = s.cmd[lane];
+    }
+
+    const bool finished = (allow_finalize != 0) &&
+        ((c.aux.err_code != 0) || (frame_start + frame_count == db.n_frames));
     if (finished) {
         if (lane == 0 && c.aux.err_code == 0) {
             if (!issue_command_device(db, b, db.n_issues, s.x, c.aux.g, s.cmd)) {
@@ -4104,25 +4217,216 @@ __global__ void k_advance_issues_warp(
         }
         if (lane == 0) db.aux[b] = c.aux;
     }
+    if (lane == 0) {
+        if (step_pos_out) {
+            step_pos_out[static_cast<size_t>(b) * 3 + 0] = c.aux.m.x[0];
+            step_pos_out[static_cast<size_t>(b) * 3 + 1] = c.aux.m.x[1];
+            step_pos_out[static_cast<size_t>(b) * 3 + 2] = c.aux.m.x[2];
+        }
+        if (step_heading_out) {
+            step_heading_out[static_cast<size_t>(b) * 3 + 0] = c.aux.m.h[0];
+            step_heading_out[static_cast<size_t>(b) * 3 + 1] = c.aux.m.h[1];
+            step_heading_out[static_cast<size_t>(b) * 3 + 2] = c.aux.m.h[2];
+        }
+        if (step_uptake_out) {
+            step_uptake_out[b] = c.v[view_molecular_substrate_mM];
+        }
+        if (step_err_out) {
+            step_err_out[b] = c.aux.err_code;
+        }
+    }
+}
+
+template <bool TRACK_EXTENTS, bool ACCUM_PHASES>
+__global__ void k_finalize_session(
+    DeviceBatch db,
+    int cur_issue,
+    int from_warp_cold
+) {
+    const int b = blockIdx.x * blockDim.x + threadIdx.x;
+    if (b >= db.B) return;
+    const int B = db.B;
+    ConstSoA x{db.x + b, B};
+    double cmd[N_SHAFTS];
+
+    if (from_warp_cold != 0) {
+        WarpCellCold &c = db.warp_cold[b];
+        if (cur_issue >= 0 && c.aux.err_code == 0) {
+            if (!issue_command_device(db, b, cur_issue, x, c.aux.g, cmd)) {
+                c.aux.err_code = 21;
+            }
+        }
+        if (c.aux.err_code == 0) {
+            const int obs_rc = observe_into_v(x, c.delta, c.aux, c.v, db.coupled_lut);
+            if (obs_rc != 0) c.aux.err_code = obs_rc;
+        }
+        if (db.final_view) {
+            for (int i = 0; i < view_COUNT; ++i) db.final_view[static_cast<size_t>(b) * view_COUNT + i] = c.v[i];
+        }
+        if (db.final_delta) {
+            for (int i = 0; i < NS; ++i) db.final_delta[static_cast<size_t>(b) * NS + i] = c.delta[i];
+        }
+        if (db.final_x) {
+            for (int i = 0; i < MOL; ++i) db.final_x[static_cast<size_t>(b) * MOL + i] = x[i];
+        }
+        if (db.final_cycles) {
+            for (int i = 0; i < NR; ++i) db.final_cycles[static_cast<size_t>(b) * NR + i] = c.ext[i];
+        }
+        if constexpr (TRACK_EXTENTS) {
+            if (db.final_extents && db.reactions) {
+                for (int i = 0; i < CHANNELS; ++i) {
+                    db.final_extents[static_cast<size_t>(b) * CHANNELS + i] =
+                        db.reactions[static_cast<ptrdiff_t>(i) * B + b];
+                }
+            }
+        }
+        if constexpr (ACCUM_PHASES) {
+            if (db.final_rotor_phases && db.rotor_phase) {
+                for (int j = 0; j <= N_SHAFTS; ++j) {
+                    db.final_rotor_phases[static_cast<size_t>(b) * (N_SHAFTS + 1) + j] =
+                        db.rotor_phase[static_cast<ptrdiff_t>(j) * B + b];
+                }
+            }
+        }
+        if constexpr (HAS_STOKES_PIVOT != 0) {
+            if (db.final_pivot_aux) {
+                double* pa = db.final_pivot_aux + static_cast<size_t>(b) * 4;
+                pa[0] = c.aux.m.shape_at(0);
+                pa[1] = c.aux.m.shape_at(1);
+                pa[2] = c.aux.elastic_storage();
+                pa[3] = c.aux.hinge_heat();
+            }
+        }
+        if constexpr (HAS_DISCRETE_JUMPS != 0) {
+            if (db.final_jump_stats) {
+                c.aux.write_jump_stats(db.final_jump_stats + static_cast<size_t>(b) * 4);
+            }
+            if (db.final_jump_copies && db.jump_copies) {
+                int32_t* cp_dst = db.final_jump_copies + static_cast<size_t>(b) * N_JUMP_SPECIES;
+                for (int s_i = 0; s_i < N_JUMP_SPECIES; ++s_i) {
+                    cp_dst[s_i] = db.jump_copies[static_cast<ptrdiff_t>(s_i) * B + b];
+                }
+            }
+        }
+        if constexpr (HAS_SWITCH_RINGS != 0) {
+            if (db.final_switch_stats) {
+                c.aux.write_switch_stats(db.final_switch_stats + static_cast<size_t>(b) * 5);
+            }
+            if (db.final_ring_states) {
+                c.aux.write_ring_states(db.final_ring_states + static_cast<size_t>(b) * N_SHAFTS);
+            }
+        }
+        if (db.final_heat) {
+            db.final_heat[static_cast<size_t>(b) * 3 + 0] = c.aux.body_mid;
+            db.final_heat[static_cast<size_t>(b) * 3 + 1] = c.aux.signal_mid;
+            db.final_heat[static_cast<size_t>(b) * 3 + 2] = c.aux.lowest_channel_heat;
+        }
+        if (db.final_low) db.final_low[b] = c.err[view_exposure_uM_s];
+        db.aux[b] = c.aux;
+    } else {
+        CellAux aux = db.aux[b];
+        SoA delta{db.delta + b, B}, ext{db.ext + b, B}, v{db.v + b, B}, err{db.err + b, B};
+        if (cur_issue >= 0 && aux.err_code == 0) {
+            if (!issue_command_device(db, b, cur_issue, x, aux.g, cmd)) {
+                aux.err_code = 21;
+            }
+        }
+        if (aux.err_code == 0) {
+            const int obs_rc = observe_into_v(x, ConstSoA(delta), aux, v, db.coupled_lut);
+            if (obs_rc != 0) aux.err_code = obs_rc;
+        }
+        if (db.final_view) {
+            for (int i = 0; i < view_COUNT; ++i) db.final_view[static_cast<size_t>(b) * view_COUNT + i] = v[i];
+        }
+        if (db.final_delta) {
+            for (int i = 0; i < NS; ++i) db.final_delta[static_cast<size_t>(b) * NS + i] = delta[i];
+        }
+        if (db.final_x) {
+            for (int i = 0; i < MOL; ++i) db.final_x[static_cast<size_t>(b) * MOL + i] = x[i];
+        }
+        if (db.final_cycles) {
+            for (int i = 0; i < NR; ++i) db.final_cycles[static_cast<size_t>(b) * NR + i] = ext[i];
+        }
+        if constexpr (TRACK_EXTENTS) {
+            if (db.final_extents && db.reactions) {
+                for (int i = 0; i < CHANNELS; ++i) {
+                    db.final_extents[static_cast<size_t>(b) * CHANNELS + i] =
+                        db.reactions[static_cast<ptrdiff_t>(i) * B + b];
+                }
+            }
+        }
+        if constexpr (ACCUM_PHASES) {
+            if (db.final_rotor_phases && db.rotor_phase) {
+                for (int j = 0; j <= N_SHAFTS; ++j) {
+                    db.final_rotor_phases[static_cast<size_t>(b) * (N_SHAFTS + 1) + j] =
+                        db.rotor_phase[static_cast<ptrdiff_t>(j) * B + b];
+                }
+            }
+        }
+        if constexpr (HAS_STOKES_PIVOT != 0) {
+            if (db.final_pivot_aux) {
+                double* pa = db.final_pivot_aux + static_cast<size_t>(b) * 4;
+                pa[0] = aux.m.shape_at(0);
+                pa[1] = aux.m.shape_at(1);
+                pa[2] = aux.elastic_storage();
+                pa[3] = aux.hinge_heat();
+            }
+        }
+        if constexpr (HAS_DISCRETE_JUMPS != 0) {
+            if (db.final_jump_stats) {
+                aux.write_jump_stats(db.final_jump_stats + static_cast<size_t>(b) * 4);
+            }
+            if (db.final_jump_copies && db.jump_copies) {
+                int32_t* cp_dst = db.final_jump_copies + static_cast<size_t>(b) * N_JUMP_SPECIES;
+                for (int s_i = 0; s_i < N_JUMP_SPECIES; ++s_i) {
+                    cp_dst[s_i] = db.jump_copies[static_cast<ptrdiff_t>(s_i) * B + b];
+                }
+            }
+        }
+        if constexpr (HAS_SWITCH_RINGS != 0) {
+            if (db.final_switch_stats) {
+                aux.write_switch_stats(db.final_switch_stats + static_cast<size_t>(b) * 5);
+            }
+            if (db.final_ring_states) {
+                aux.write_ring_states(db.final_ring_states + static_cast<size_t>(b) * N_SHAFTS);
+            }
+        }
+        if (db.final_heat) {
+            db.final_heat[static_cast<size_t>(b) * 3 + 0] = aux.body_mid;
+            db.final_heat[static_cast<size_t>(b) * 3 + 1] = aux.signal_mid;
+            db.final_heat[static_cast<size_t>(b) * 3 + 2] = aux.lowest_channel_heat;
+        }
+        if (db.final_low) db.final_low[b] = err[view_exposure_uM_s];
+        db.aux[b] = aux;
+    }
 }
 
 template <bool TRACK_EXTENTS, bool FAST_LOG, bool ACCUM_PHASES>
-void launch_advance(
+void launch_advance_frames(
     cudaStream_t stream,
     const DeviceBatch &db,
     int kernel_mode,
-    int issue_start,
-    int issue_count,
+    int frame_start,
+    int frame_count,
     double h_phys,
     int step_ticks,
     int exchange_ticks,
     int chem_subdiv,
-    int threads_per_block
+    int threads_per_block,
+    const double* step_bath = nullptr,
+    int bath_stride = 0,
+    int allow_finalize = 1,
+    double* step_pos_out = nullptr,
+    double* step_heading_out = nullptr,
+    double* step_uptake_out = nullptr,
+    int* step_err_out = nullptr
 ) {
     if (kernel_mode == 0) {
         const int blocks = (db.B + threads_per_block - 1) / threads_per_block;
         k_advance_issues_thread<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES><<<blocks, threads_per_block, 0, stream>>>(
-            db, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv
+            db, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv,
+            step_bath, bath_stride, allow_finalize,
+            step_pos_out, step_heading_out, step_uptake_out, step_err_out
         );
     } else {
         // warps_per_blk = 1 spreads small/medium batches (B <= auto_warp_max_batch) across all SMs
@@ -4130,8 +4434,28 @@ void launch_advance(
         const size_t smem_bytes = sizeof(WarpSwimSmem) * warps_per_blk;
         const int blocks = (db.B + warps_per_blk - 1) / warps_per_blk;
         k_advance_issues_warp<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES><<<blocks, warps_per_blk * 32, smem_bytes, stream>>>(
-            db, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv
+            db, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv,
+            step_bath, bath_stride, allow_finalize,
+            step_pos_out, step_heading_out, step_uptake_out, step_err_out
         );
+    }
+}
+
+void dispatch_finalize_session(
+    cudaStream_t stream,
+    const DeviceBatch &db,
+    int track_extents,
+    int accum_phases,
+    int cur_issue,
+    int from_warp_cold
+) {
+    const int blk = (db.B + 64 - 1) / 64;
+    const int key = ((track_extents != 0) << 1) | (accum_phases != 0);
+    switch (key) {
+        case 0: k_finalize_session<false, false><<<blk, 64, 0, stream>>>(db, cur_issue, from_warp_cold); break;
+        case 1: k_finalize_session<false, true ><<<blk, 64, 0, stream>>>(db, cur_issue, from_warp_cold); break;
+        case 2: k_finalize_session<true,  false><<<blk, 64, 0, stream>>>(db, cur_issue, from_warp_cold); break;
+        default: k_finalize_session<true, true ><<<blk, 64, 0, stream>>>(db, cur_issue, from_warp_cold); break;
     }
 }
 
@@ -4183,6 +4507,41 @@ cudaError_t prepare_kernel_attrs(int kernel_mode, int track_extents, int fast_lo
     }
 }
 
+void dispatch_advance_frames(
+    cudaStream_t stream,
+    const DeviceBatch &db,
+    int kernel_mode,
+    int track_extents,
+    int fast_log,
+    int accum_phases,
+    int frame_start,
+    int frame_count,
+    double h_phys,
+    int step_ticks,
+    int exchange_ticks,
+    int chem_subdiv,
+    int threads_per_block,
+    const double* step_bath = nullptr,
+    int bath_stride = 0,
+    int allow_finalize = 1,
+    double* step_pos_out = nullptr,
+    double* step_heading_out = nullptr,
+    double* step_uptake_out = nullptr,
+    int* step_err_out = nullptr
+) {
+    const int key = ((track_extents != 0) << 2) | ((fast_log != 0) << 1) | (accum_phases != 0);
+    switch (key) {
+        case 0: launch_advance_frames<false, false, false>(stream, db, kernel_mode, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block, step_bath, bath_stride, allow_finalize, step_pos_out, step_heading_out, step_uptake_out, step_err_out); break;
+        case 1: launch_advance_frames<false, false, true >(stream, db, kernel_mode, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block, step_bath, bath_stride, allow_finalize, step_pos_out, step_heading_out, step_uptake_out, step_err_out); break;
+        case 2: launch_advance_frames<false, true,  false>(stream, db, kernel_mode, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block, step_bath, bath_stride, allow_finalize, step_pos_out, step_heading_out, step_uptake_out, step_err_out); break;
+        case 3: launch_advance_frames<false, true,  true >(stream, db, kernel_mode, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block, step_bath, bath_stride, allow_finalize, step_pos_out, step_heading_out, step_uptake_out, step_err_out); break;
+        case 4: launch_advance_frames<true,  false, false>(stream, db, kernel_mode, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block, step_bath, bath_stride, allow_finalize, step_pos_out, step_heading_out, step_uptake_out, step_err_out); break;
+        case 5: launch_advance_frames<true,  false, true >(stream, db, kernel_mode, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block, step_bath, bath_stride, allow_finalize, step_pos_out, step_heading_out, step_uptake_out, step_err_out); break;
+        case 6: launch_advance_frames<true,  true,  false>(stream, db, kernel_mode, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block, step_bath, bath_stride, allow_finalize, step_pos_out, step_heading_out, step_uptake_out, step_err_out); break;
+        default: launch_advance_frames<true, true,  true >(stream, db, kernel_mode, frame_start, frame_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block, step_bath, bath_stride, allow_finalize, step_pos_out, step_heading_out, step_uptake_out, step_err_out); break;
+    }
+}
+
 void dispatch_advance(
     cudaStream_t stream,
     const DeviceBatch &db,
@@ -4198,18 +4557,76 @@ void dispatch_advance(
     int chem_subdiv,
     int threads_per_block
 ) {
-    const int key = ((track_extents != 0) << 2) | ((fast_log != 0) << 1) | (accum_phases != 0);
-    switch (key) {
-        case 0: launch_advance<false, false, false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
-        case 1: launch_advance<false, false, true >(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
-        case 2: launch_advance<false, true,  false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
-        case 3: launch_advance<false, true,  true >(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
-        case 4: launch_advance<true,  false, false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
-        case 5: launch_advance<true,  false, true >(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
-        case 6: launch_advance<true,  true,  false>(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
-        default: launch_advance<true, true,  true >(stream, db, kernel_mode, issue_start, issue_count, h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block); break;
-    }
+    dispatch_advance_frames(
+        stream, db, kernel_mode, track_extents, fast_log, accum_phases,
+        2 * issue_start, 2 * issue_count,
+        h_phys, step_ticks, exchange_ticks, chem_subdiv, threads_per_block
+    );
 }
+
+struct CellsCfSession {
+    int device_id = 0;
+    int B = 0;
+    int n_issues = 0;
+    int n_frames = 0;
+    int total_marks = 0;
+    double h_phys = 0.0;
+    int step_ticks = 0;
+    int exchange_ticks = 0;
+    int chem_subdiv = 0;
+    int kernel_mode = 0;
+    int track_extents = 1;
+    int fast_log = 1;
+    int threads_per_block = 64;
+    int record_frames = 0;
+    int viz_stride = 0;
+    int n_viz_frames = 0;
+    int n_viz_channels = 0;
+    int max_switch_events = 0;
+    int accumulate_rotor_phases = 0;
+    int max_jump_log = 0;
+    int max_thinned_log = 0;
+    int use_gpu_philox = 0;
+    int cur_frame = 0;
+    int finished = 0;
+    int first_err_code = 0;
+
+    DeviceBatch db{};
+    CudaResources res;
+    cudaEvent_t ev0 = nullptr;
+    cudaEvent_t ev1 = nullptr;
+    cudaEvent_t ev2 = nullptr;
+    cudaEvent_t ev3 = nullptr;
+
+    double* d_step_bath = nullptr;
+    size_t d_step_bath_cap = 0;
+    double* d_step_pos = nullptr;
+    double* d_step_heading = nullptr;
+    double* d_step_uptake = nullptr;
+    int* d_step_err = nullptr;
+
+    double* h_pin_bath = nullptr;
+    size_t h_pin_bath_cap = 0;
+    double* h_pin_pos = nullptr;
+    double* h_pin_heading = nullptr;
+    double* h_pin_uptake = nullptr;
+    int* h_pin_err = nullptr;
+
+    double sum_h2d_ms = 0.0;
+    double sum_kernel_ms = 0.0;
+    double sum_d2h_ms = 0.0;
+
+    ~CellsCfSession() {
+        if (device_id >= 0) cudaSetDevice(device_id);
+        if (res.stream) cudaStreamSynchronize(res.stream);
+        if (d_step_bath) { cudaFree(d_step_bath); d_step_bath = nullptr; }
+        if (h_pin_bath) { cudaFreeHost(h_pin_bath); h_pin_bath = nullptr; }
+        if (h_pin_pos) { cudaFreeHost(h_pin_pos); h_pin_pos = nullptr; }
+        if (h_pin_heading) { cudaFreeHost(h_pin_heading); h_pin_heading = nullptr; }
+        if (h_pin_uptake) { cudaFreeHost(h_pin_uptake); h_pin_uptake = nullptr; }
+        if (h_pin_err) { cudaFreeHost(h_pin_err); h_pin_err = nullptr; }
+    }
+};
 
 } // namespace driver_detail
 
@@ -5371,5 +5788,1004 @@ extern "C" int cells_cf_run_trajectories_batch(
     #undef ALLOC
     #undef H2D
     #undef D2H
+    return 0;
+}
+
+// ============================================================================
+// Track B: Persistent GPU-Resident Stateful Step Session C ABI
+// ============================================================================
+
+extern "C" int cells_cf_session_open(
+    int device_id,
+    int B,
+    const double* h_world_params, // [10]
+    int n_issues,
+    double h_phys,
+    int step_ticks,
+    int exchange_ticks,
+    int chem_subdiv,
+    int kernel_mode,              // 0=thread, 1=warp
+    int track_extents,            // 0=lean, 1=full extents
+    int fast_log,                 // 0=exact_log, 1=cached_log
+    int threads_per_block,
+    int record_frames,            // 0=off, 1=full forensic frames
+    int record_events,            // 0=off, 1=per-mark events
+    int record_cmd_schedules,     // 0=off, 1=proposed+applied schedules
+    int record_frames_low,        // 0=off, 1=exposure low words
+    int record_frames_extents,    // 0=off, 1=per-frame reaction extents
+    int viz_stride,               // 0=off, >0=decimated frame stride
+    int n_viz_channels,
+    const int* h_viz_col_ids,     // [n_viz_channels] or nullptr
+    int max_switch_events,
+    int accumulate_rotor_phases,
+    // Initial conditions & per-trajectory inputs
+    const double* h_seed_x,       // [MOL]
+    const double* h_seed_delta,   // [NS]
+    const double* h_headings,     // [B, 3]
+    const double* h_bath_uM,      // [B]
+    const int* h_signs,           // [B]
+    const int* h_policies,        // [B]
+    const int* h_table_ids,       // [B]
+    const int* h_has_levels,      // [B]
+    int total_marks,
+    const double* h_marks,        // [total_marks * 7]
+    const int* h_mark_offsets,    // [B + 1]
+    const double* h_kicks,        // [B * n_issues]
+    const double* h_noise,        // [B * (n_issues + 1)]
+    const double* h_imposed,      // [B * (n_issues + 1) * N_SHAFTS] or nullptr
+    const double* h_levels,       // [B * (2 * n_issues)] or nullptr
+    // Optional on-GPU Philox-4x32-10 tape generation
+    int use_gpu_philox,
+    const uint64_t* h_philox_keys,    // [B] or nullptr
+    const double* h_philox_params,    // [7] or nullptr
+    int max_marks_per_shaft,
+    double proposal_bound_rate_s,
+    // Chebyshev lookup tables (nullable if n_tables == 0)
+    int n_tables,
+    const double* h_n_grid,
+    const double* h_n_nodes,
+    const double* h_n_weights,
+    const double* h_n_data,
+    const double* h_n_values,
+    const uint8_t* h_n_same,
+    double n_upper,
+    // Hooks A, B, C optional arguments
+    uint64_t d_coupled_lut_addr,
+    const double* h_initial_tangents,
+    int max_jump_log,
+    // Hook D optional arguments
+    double exit_bound_rate_s,
+    uint64_t d_ring_weight_addr,
+    uint64_t d_switch_rate_addr,
+    uint64_t d_switch_log_addr,
+    const int32_t* h_direction_tape,
+    const int* h_direction_tape_offsets,
+    int record_direction_tape,
+    int max_thinned_log,
+    // Stage 3 optional arguments
+    int decoupled_native_ring,
+    int launch_double_first_exchange,
+    double post_switch_window_s,
+    int post_switch_substep_factor,
+    const double* h_worlds_batch,
+    // Init frame-0 readouts & opaque handle output
+    double* h_init_pos_out,       // [B, 3] or nullptr
+    double* h_init_heading_out,   // [B, 3] or nullptr
+    double* h_init_uptake_out,    // [B] or nullptr
+    int* h_init_err_out,          // [B]
+    void** handle_out
+) {
+    if (!handle_out || !h_init_err_out ||
+        B <= 0 || n_issues <= 0 || step_ticks <= 0 || exchange_ticks <= 0 || chem_subdiv <= 0 ||
+        !h_world_params || !h_seed_x || !h_seed_delta || !h_bath_uM || !h_signs || !h_policies ||
+        !h_table_ids || !h_has_levels) {
+        return -1;
+    }
+    *handle_out = nullptr;
+    if (post_switch_substep_factor < 1 || post_switch_substep_factor > 16 ||
+        !isfinite(post_switch_window_s) || post_switch_window_s < 0.0 ||
+        (post_switch_substep_factor > 1 && !(post_switch_window_s > 0.0)) ||
+        (post_switch_window_s > 0.0 && post_switch_substep_factor == 1)) {
+        return -1;
+    }
+    if (decoupled_native_ring != 0) {
+        if constexpr (HAS_SWITCH_RINGS == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+    }
+    if constexpr (HAS_COUPLED_LUT != 0 && LUT_HAS_COEFFS != 0) {
+        if (d_coupled_lut_addr == 0ull) return HOST_ERR_DEVICE_TABLE_MISSING;
+    }
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        if (!h_philox_keys) return -1;
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        if (d_ring_weight_addr == 0ull || d_switch_rate_addr == 0ull || d_switch_log_addr == 0ull) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+        if (!h_philox_keys) return -1;
+    }
+    if (max_jump_log < 0 || max_thinned_log < 0) return -1;
+    if (!(isfinite(exit_bound_rate_s) && exit_bound_rate_s >= 0.0)) return -11;
+    for (int b = 0; b < B; ++b) {
+        if (h_policies[b] == 2 && !h_imposed) return -2;
+        if (h_policies[b] == 3 && (n_tables <= 0 || h_table_ids[b] < 0 || h_table_ids[b] >= n_tables)) {
+            return -3;
+        }
+        if (h_policies[b] == RING_POLICY_REVERSIBLE_MARK_SWITCH ||
+            h_policies[b] == RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+            if constexpr (HAS_SWITCH_RINGS == 0) {
+                return HOST_ERR_DEVICE_TABLE_MISSING;
+            }
+        }
+        if (h_policies[b] == RING_POLICY_REVERSIBLE_MARK_SWITCH && !(exit_bound_rate_s > 0.0)) {
+            return -11;
+        }
+        if (h_policies[b] == RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+            if (!h_direction_tape) return HOST_ERR_DIRECTION_TAPE_LENGTH;
+            if (decoupled_native_ring != 0 && !(exit_bound_rate_s > 0.0)) return -11;
+        }
+        if (h_has_levels[b] != 0 && !h_levels) return -7;
+    }
+    if (viz_stride < 0 || (viz_stride > 0 && (n_viz_channels <= 0 || !h_viz_col_ids))) {
+        return -8;
+    }
+    if (max_switch_events < 0) return -9;
+    if (!(proposal_bound_rate_s > 0.0 && isfinite(proposal_bound_rate_s))) return -11;
+    if (use_gpu_philox && h_philox_params) {
+        if (fabs(h_philox_params[0] - proposal_bound_rate_s) >
+            1.0e-12 * fmax(1.0, proposal_bound_rate_s)) {
+            return -11;
+        }
+    }
+    const int fm = static_cast<int>(llround(h_world_params[0]));
+    if (fm != FIELD_MODE_GAUSSIAN_PLUME && fm != FIELD_MODE_LOGISTIC_SLOPE &&
+        fm != FIELD_MODE_CONSTANT) {
+        return -10;
+    }
+    if (!(h_world_params[9] > 0.0 && isfinite(h_world_params[9]))) return -10;
+    if (h_worlds_batch) {
+        for (int b = 0; b < B; ++b) {
+            const double* wb = h_worlds_batch + static_cast<size_t>(b) * 10u;
+            const int fmb = static_cast<int>(llround(wb[0]));
+            if (fmb != FIELD_MODE_GAUSSIAN_PLUME && fmb != FIELD_MODE_LOGISTIC_SLOPE &&
+                fmb != FIELD_MODE_CONSTANT) {
+                return -10;
+            }
+            if (!(wb[9] > 0.0 && isfinite(wb[9]))) return -10;
+        }
+    }
+
+    if (device_id >= 0) CUDA_CHECK(cudaSetDevice(device_id));
+    int eff_dev = device_id;
+    if (eff_dev < 0) CUDA_CHECK(cudaGetDevice(&eff_dev));
+    if (kernel_mode == 1) {
+        cudaDeviceProp prop{};
+        CUDA_CHECK(cudaGetDeviceProperties(&prop, eff_dev));
+        if (sizeof(WarpSwimSmem) > static_cast<size_t>(prop.sharedMemPerBlockOptin)) {
+            return HOST_ERR_SMEM_EXCEEDED;
+        }
+    }
+
+    const int n_frames = 2 * n_issues;
+    const int n_viz_frames = (viz_stride > 0) ? ((n_frames / viz_stride) + 1) : 0;
+    const int tpb = (threads_per_block > 0) ? threads_per_block : 64;
+
+    auto* sess = new CellsCfSession();
+    auto fail = [&](int code) -> int { delete sess; return code; };
+
+    sess->device_id = eff_dev;
+    sess->B = B;
+    sess->n_issues = n_issues;
+    sess->n_frames = n_frames;
+    sess->total_marks = total_marks;
+    sess->h_phys = h_phys;
+    sess->step_ticks = step_ticks;
+    sess->exchange_ticks = exchange_ticks;
+    sess->chem_subdiv = chem_subdiv;
+    sess->kernel_mode = kernel_mode;
+    sess->track_extents = track_extents;
+    sess->fast_log = fast_log;
+    sess->threads_per_block = tpb;
+    sess->record_frames = record_frames;
+    sess->viz_stride = viz_stride;
+    sess->n_viz_frames = n_viz_frames;
+    sess->n_viz_channels = n_viz_channels;
+    sess->max_switch_events = max_switch_events;
+    sess->accumulate_rotor_phases = accumulate_rotor_phases;
+    sess->max_jump_log = (HAS_DISCRETE_JUMPS != 0) ? max_jump_log : 0;
+    sess->max_thinned_log = (HAS_SWITCH_RINGS != 0) ? max_thinned_log : 0;
+    sess->use_gpu_philox = use_gpu_philox;
+
+    #define S_CHECK(call) do { cudaError_t _e = (call); if (_e != cudaSuccess) return fail(-1000 - int(_e)); } while (0)
+    #define S_ALLOC(ptr, cnt) S_CHECK(sess->res.malloc_dev((ptr), (cnt)))
+    #define S_H2D(dst, src, cnt) do { if ((cnt) > 0 && (src)) { S_CHECK(cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyHostToDevice, sess->res.stream)); } } while (0)
+    #define S_D2H(dst, src, cnt) do { if ((cnt) > 0 && (dst) && (src)) { S_CHECK(cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyDeviceToHost, sess->res.stream)); } } while (0)
+
+    S_CHECK(sess->res.create_stream());
+    S_CHECK(sess->res.create_event(sess->ev0));
+    S_CHECK(sess->res.create_event(sess->ev1));
+    S_CHECK(sess->res.create_event(sess->ev2));
+    S_CHECK(sess->res.create_event(sess->ev3));
+
+    DeviceBatch &db = sess->db;
+    db.B = B;
+    db.world.field_mode = fm;
+    db.world.offset   = h_world_params[1];
+    db.world.scale    = h_world_params[2];
+    db.world.velocity = h_world_params[3];
+    db.world.diff     = h_world_params[4];
+    db.world.sigma    = h_world_params[5];
+    db.world.c0       = h_world_params[6];
+    db.world.floor    = h_world_params[7];
+    db.world.amp      = h_world_params[8];
+    db.world.base     = h_world_params[9];
+    db.proposal_bound_rate_s = proposal_bound_rate_s;
+    db.n_kicks = n_issues;
+    db.n_issues = n_issues;
+    db.n_frames = n_frames;
+    db.n_upper = n_upper;
+    db.record_frames = record_frames;
+    db.viz_stride = viz_stride;
+    db.n_viz_frames = n_viz_frames;
+    db.n_viz_channels = n_viz_channels;
+    db.max_switch_events = max_switch_events;
+    db.coupled_lut = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_coupled_lut_addr));
+    db.max_jump_log = sess->max_jump_log;
+    db.exit_bound_rate_s = exit_bound_rate_s;
+    db.ring_weight_table = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_ring_weight_addr));
+    db.switch_rate_table = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_switch_rate_addr));
+    db.switch_log_table = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_switch_log_addr));
+    db.max_thinned_log = sess->max_thinned_log;
+    db.decoupled_native_ring = (HAS_SWITCH_RINGS != 0 && decoupled_native_ring != 0) ? 1 : 0;
+    db.launch_double_first_exchange = (launch_double_first_exchange != 0) ? 1 : 0;
+    db.post_switch_substep_factor = post_switch_substep_factor;
+    db.post_switch_window_s = post_switch_window_s;
+
+    // Persistent device state allocations (identical layout to monolithic run)
+    S_ALLOC(db.x, size_t(MOL) * B);
+    S_ALLOC(db.xc, size_t(MOL) * B);
+    S_ALLOC(db.log_x, size_t(MOL) * B);
+    S_ALLOC(db.inv_x, size_t(MOL) * B);
+    if (kernel_mode == 0) {
+        S_ALLOC(db.pred, size_t(MOL) * B);
+        S_ALLOC(db.d_buf, size_t(NV) * B);
+    } else {
+        S_ALLOC(db.warp_cold, size_t(B));
+    }
+    S_ALLOC(db.delta, size_t(NS) * B);
+    S_ALLOC(db.dc, size_t(NS) * B);
+    S_ALLOC(db.ext, size_t(NR > 0 ? NR : 1) * B);
+    S_ALLOC(db.ec, size_t(NR > 0 ? NR : 1) * B);
+    if (track_extents) {
+        S_ALLOC(db.reactions, size_t(CHANNELS) * B);
+        S_ALLOC(db.rc, size_t(CHANNELS) * B);
+    }
+    S_ALLOC(db.v, size_t(view_COUNT) * B);
+    S_ALLOC(db.err, size_t(view_COUNT) * B);
+    S_ALLOC(db.cmd, size_t(N_SHAFTS) * B);
+    S_ALLOC(db.prop0, size_t(N_SHAFTS) * B);
+    S_ALLOC(db.aux, size_t(B));
+    if (accumulate_rotor_phases) {
+        S_ALLOC(db.rotor_phase, size_t(N_SHAFTS + 1) * B);
+        S_ALLOC(db.rotor_phase_e, size_t(N_SHAFTS + 1) * B);
+        S_ALLOC(db.final_rotor_phases, size_t(B) * (N_SHAFTS + 1));
+    }
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        S_ALLOC(db.final_pivot_aux, size_t(B) * 4);
+    }
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        S_ALLOC(db.jump_remaining, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+        S_ALLOC(db.jump_fired, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+        if (kernel_mode == 1) {
+            S_ALLOC(db.jump_rate, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+        }
+        S_ALLOC(db.jump_copies, size_t(N_JUMP_SPECIES > 0 ? N_JUMP_SPECIES : 1) * B);
+        S_ALLOC(db.jump_rem_conc, size_t(N_JUMP_SPECIES > 0 ? N_JUMP_SPECIES : 1) * B);
+        if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+            if (kernel_mode == 0) {
+                S_ALLOC(db.d_a_buf, size_t(NV) * B);
+                S_ALLOC(db.d_b_buf, size_t(NV) * B);
+            }
+            if (track_extents) {
+                S_ALLOC(db.rk3_net_a, size_t(CHANNELS) * B);
+                S_ALLOC(db.rk3_net_b, size_t(CHANNELS) * B);
+            }
+        }
+        if (sess->max_jump_log > 0) {
+            S_ALLOC(db.jump_log_out, size_t(B) * sess->max_jump_log * 2);
+            S_ALLOC(db.jump_log_counts, size_t(B));
+            S_ALLOC(db.jump_log_overflow, size_t(B));
+        }
+        S_ALLOC(db.final_jump_stats, size_t(B) * 4);
+        if constexpr (N_JUMP_SPECIES > 0) {
+            S_ALLOC(db.final_jump_copies, size_t(B) * N_JUMP_SPECIES);
+        }
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+            S_ALLOC(db.refresh_queues, size_t(B));
+        }
+        if (sess->max_thinned_log > 0) {
+            S_ALLOC(db.thinned_log_out, size_t(B) * sess->max_thinned_log * 3);
+            S_ALLOC(db.thinned_log_counts, size_t(B));
+            S_ALLOC(db.thinned_log_overflow, size_t(B));
+        }
+        S_ALLOC(db.final_switch_stats, size_t(B) * 5);
+        S_ALLOC(db.final_ring_states, size_t(B) * N_SHAFTS);
+    }
+
+    // Persistent step readout device buffers + pinned host staging buffers
+    S_ALLOC(sess->d_step_pos, size_t(B) * 3);
+    S_ALLOC(sess->d_step_heading, size_t(B) * 3);
+    S_ALLOC(sess->d_step_uptake, size_t(B));
+    S_ALLOC(sess->d_step_err, size_t(B));
+    S_CHECK(cudaMalloc(&sess->d_step_bath, size_t(B) * sizeof(double)));
+    sess->d_step_bath_cap = size_t(B);
+    S_CHECK(cudaHostAlloc(&sess->h_pin_bath, size_t(B) * sizeof(double), cudaHostAllocDefault));
+    sess->h_pin_bath_cap = size_t(B);
+    S_CHECK(cudaHostAlloc(&sess->h_pin_pos, size_t(B) * 3 * sizeof(double), cudaHostAllocDefault));
+    S_CHECK(cudaHostAlloc(&sess->h_pin_heading, size_t(B) * 3 * sizeof(double), cudaHostAllocDefault));
+    S_CHECK(cudaHostAlloc(&sess->h_pin_uptake, size_t(B) * sizeof(double), cudaHostAllocDefault));
+    S_CHECK(cudaHostAlloc(&sess->h_pin_err, size_t(B) * sizeof(int), cudaHostAllocDefault));
+
+    // Input allocations
+    double *d_seed_x = nullptr, *d_seed_delta = nullptr, *d_headings = nullptr, *d_bath = nullptr;
+    double *d_initial_tangents = nullptr, *d_worlds_batch = nullptr;
+    int *d_signs = nullptr, *d_policies = nullptr, *d_table_ids = nullptr, *d_has_levels = nullptr;
+    double *d_marks = nullptr, *d_kicks = nullptr, *d_noise = nullptr, *d_imposed = nullptr, *d_levels = nullptr;
+    int *d_mark_offsets = nullptr, *d_viz_col_ids = nullptr;
+
+    S_ALLOC(d_seed_x, MOL);
+    S_ALLOC(d_seed_delta, NS);
+    S_ALLOC(d_headings, size_t(B) * 3);
+    if (h_initial_tangents) S_ALLOC(d_initial_tangents, size_t(B) * 3);
+    if (h_worlds_batch) S_ALLOC(d_worlds_batch, size_t(B) * 10u);
+    S_ALLOC(d_bath, size_t(B));
+    S_ALLOC(d_signs, size_t(B));
+    S_ALLOC(d_policies, size_t(B));
+    S_ALLOC(d_table_ids, size_t(B));
+    S_ALLOC(d_has_levels, size_t(B));
+    S_ALLOC(d_mark_offsets, size_t(B + 1));
+    S_ALLOC(d_kicks, size_t(B) * n_issues);
+    S_ALLOC(d_noise, size_t(B) * (n_issues + 1));
+    if (h_imposed) S_ALLOC(d_imposed, size_t(B) * (n_issues + 1) * N_SHAFTS);
+    if (h_levels) S_ALLOC(d_levels, size_t(B) * n_frames);
+    if (viz_stride > 0) {
+        S_ALLOC(d_viz_col_ids, size_t(n_viz_channels));
+        S_ALLOC(db.viz_frames, size_t(B) * n_viz_frames * n_viz_channels);
+    }
+    if (max_switch_events > 0) {
+        S_ALLOC(db.switch_events_out, size_t(B) * max_switch_events * 4);
+        S_ALLOC(db.switch_counts_out, size_t(B));
+    }
+
+    uint64_t* d_philox_keys = nullptr;
+    uint64_t* d_cell_keys = nullptr;
+    int* d_philox_counts = nullptr;
+    int actual_total_marks = total_marks;
+    if (use_gpu_philox) {
+        if (!h_philox_keys || !h_philox_params || max_marks_per_shaft <= 0) return fail(-4);
+        S_ALLOC(d_philox_keys, size_t(B));
+        S_ALLOC(d_philox_counts, size_t(B));
+    } else {
+        if (!h_headings || !h_mark_offsets || !h_kicks || !h_noise || (total_marks > 0 && !h_marks)) {
+            return fail(-1);
+        }
+        S_ALLOC(d_marks, size_t(total_marks > 0 ? total_marks : 1) * EVENT_COLUMNS);
+        if constexpr (HAS_DISCRETE_JUMPS != 0 || HAS_SWITCH_RINGS != 0) {
+            S_ALLOC(d_cell_keys, size_t(B));
+        }
+    }
+
+    double *d_n_grid = nullptr, *d_n_nodes = nullptr, *d_n_weights = nullptr, *d_n_data = nullptr, *d_n_values = nullptr;
+    uint8_t *d_n_same = nullptr;
+    if (n_tables > 0) {
+        const size_t ni = size_t(n_issues) + 1;
+        S_ALLOC(d_n_grid, 16);
+        S_ALLOC(d_n_nodes, 16);
+        S_ALLOC(d_n_weights, 6);
+        S_ALLOC(d_n_data, size_t(n_tables) * 16 * ni * N_SHAFTS);
+        S_ALLOC(d_n_values, size_t(n_tables) * 16 * ni * N_SHAFTS);
+        S_ALLOC(d_n_same, size_t(n_tables) * ni * N_SHAFTS);
+    }
+
+    // H2D & optional on-GPU Philox mark generation
+    S_CHECK(cudaEventRecord(sess->ev0, sess->res.stream));
+    S_H2D(d_seed_x, h_seed_x, MOL);
+    S_H2D(d_seed_delta, h_seed_delta, NS);
+    if (h_initial_tangents) S_H2D(d_initial_tangents, h_initial_tangents, size_t(B) * 3);
+    if (h_worlds_batch) S_H2D(d_worlds_batch, h_worlds_batch, size_t(B) * 10u);
+    db.worlds_arr = d_worlds_batch;
+    S_H2D(d_bath, h_bath_uM, size_t(B));
+    S_H2D(d_signs, h_signs, size_t(B));
+    S_H2D(d_policies, h_policies, size_t(B));
+    S_H2D(d_table_ids, h_table_ids, size_t(B));
+    S_H2D(d_has_levels, h_has_levels, size_t(B));
+    if (viz_stride > 0) S_H2D(d_viz_col_ids, h_viz_col_ids, size_t(n_viz_channels));
+
+    std::vector<int> actual_offsets_vec;
+    if (use_gpu_philox) {
+        S_H2D(d_philox_keys, h_philox_keys, size_t(B));
+        PhiloxTapeParams tp{
+            h_philox_params[0], exit_bound_rate_s, h_philox_params[1], h_philox_params[2],
+            h_philox_params[3], h_philox_params[4], h_philox_params[5],
+            h_philox_params[6], max_marks_per_shaft
+        };
+        const double horizon = n_issues * tp.issue_dt_s;
+        const int pblk = (B + 63) / 64;
+        k_philox_count_and_streams<<<pblk, 64, 0, sess->res.stream>>>(
+            B, n_issues, horizon, tp, d_philox_keys, d_headings, d_kicks, d_noise, d_philox_counts
+        );
+        S_CHECK(cudaGetLastError());
+        std::vector<int> h_counts(B);
+        actual_offsets_vec.assign(B + 1, 0);
+        S_D2H(h_counts.data(), d_philox_counts, size_t(B));
+        S_CHECK(cudaStreamSynchronize(sess->res.stream));
+        int64_t running = 0;
+        for (int b = 0; b < B; ++b) {
+            if (h_counts[b] < 0) return fail(-5);
+            running += static_cast<int64_t>(h_counts[b]);
+            if (running > static_cast<int64_t>(INT_MAX)) return fail(-6);
+            actual_offsets_vec[b + 1] = static_cast<int>(running);
+        }
+        actual_total_marks = actual_offsets_vec[B];
+        S_ALLOC(d_marks, size_t(actual_total_marks > 0 ? actual_total_marks : 1) * EVENT_COLUMNS);
+        S_H2D(d_mark_offsets, actual_offsets_vec.data(), size_t(B + 1));
+        if (actual_total_marks > 0) {
+            k_philox_fill_marks<<<pblk, 64, 0, sess->res.stream>>>(
+                B, horizon, tp, d_philox_keys, d_mark_offsets, d_marks
+            );
+            S_CHECK(cudaGetLastError());
+        }
+    } else {
+        S_H2D(d_headings, h_headings, size_t(B) * 3);
+        if (total_marks > 0) S_H2D(d_marks, h_marks, size_t(total_marks) * EVENT_COLUMNS);
+        S_H2D(d_mark_offsets, h_mark_offsets, size_t(B + 1));
+        S_H2D(d_kicks, h_kicks, size_t(B) * n_issues);
+        S_H2D(d_noise, h_noise, size_t(B) * (n_issues + 1));
+        if constexpr (HAS_DISCRETE_JUMPS != 0 || HAS_SWITCH_RINGS != 0) {
+            S_H2D(d_cell_keys, h_philox_keys, size_t(B));
+        }
+    }
+    sess->total_marks = actual_total_marks;
+
+    int32_t* d_direction_tape_in = nullptr;
+    int32_t* d_direction_tape_out = nullptr;
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        const int* chk_offs = use_gpu_philox ? actual_offsets_vec.data() : h_mark_offsets;
+        if (h_direction_tape) {
+            if (!h_direction_tape_offsets) return fail(HOST_ERR_DIRECTION_TAPE_LENGTH);
+            for (int b = 0; b < B; ++b) {
+                const int exp_len = chk_offs[b + 1] - chk_offs[b];
+                const int got_len = h_direction_tape_offsets[b + 1] - h_direction_tape_offsets[b];
+                if (got_len != exp_len) return fail(HOST_ERR_DIRECTION_TAPE_LENGTH);
+            }
+            if (actual_total_marks > 0) {
+                S_ALLOC(d_direction_tape_in, size_t(actual_total_marks));
+                S_H2D(d_direction_tape_in, h_direction_tape, size_t(actual_total_marks));
+            }
+        }
+        if (record_direction_tape && actual_total_marks > 0) {
+            S_ALLOC(d_direction_tape_out, size_t(actual_total_marks));
+            S_CHECK(cudaMemsetAsync(
+                d_direction_tape_out, 0, size_t(actual_total_marks) * sizeof(int32_t), sess->res.stream
+            ));
+        }
+    } else {
+        (void)h_direction_tape;
+        (void)h_direction_tape_offsets;
+        (void)record_direction_tape;
+    }
+
+    if (h_imposed) S_H2D(d_imposed, h_imposed, size_t(B) * (n_issues + 1) * N_SHAFTS);
+    if (h_levels) S_H2D(d_levels, h_levels, size_t(B) * n_frames);
+    if (n_tables > 0) {
+        const size_t ni = size_t(n_issues) + 1;
+        S_H2D(d_n_grid, h_n_grid, 16);
+        S_H2D(d_n_nodes, h_n_nodes, 16);
+        S_H2D(d_n_weights, h_n_weights, 6);
+        S_H2D(d_n_data, h_n_data, size_t(n_tables) * 16 * ni * N_SHAFTS);
+        S_H2D(d_n_values, h_n_values, size_t(n_tables) * 16 * ni * N_SHAFTS);
+        S_H2D(d_n_same, h_n_same, size_t(n_tables) * ni * N_SHAFTS);
+    }
+
+    // Recording & final output buffers
+    if (record_events && !use_gpu_philox) {
+        S_ALLOC(db.events_out, size_t(actual_total_marks > 0 ? actual_total_marks : 1) * event_COUNT);
+    }
+    if (record_cmd_schedules) {
+        S_ALLOC(db.proposed_out, size_t(B) * (n_issues + 1) * N_SHAFTS);
+        S_ALLOC(db.applied_out, size_t(B) * (n_issues + 1) * N_SHAFTS);
+    }
+    if (record_frames_low) {
+        S_ALLOC(db.frames_low, size_t(B) * (n_frames + 1));
+    }
+    if (record_frames) {
+        S_ALLOC(db.frames_view, size_t(B) * (n_frames + 1) * view_COUNT);
+        S_ALLOC(db.frames_delta, size_t(B) * (n_frames + 1) * NS);
+        S_ALLOC(db.frames_x, size_t(B) * (n_frames + 1) * MOL);
+        S_ALLOC(db.frames_cycles, size_t(B) * (n_frames + 1) * (NR > 0 ? NR : 1));
+        if (track_extents && record_frames_extents) {
+            S_ALLOC(db.frames_extents, size_t(B) * (n_frames + 1) * CHANNELS);
+        }
+    }
+    S_ALLOC(db.final_view, size_t(B) * view_COUNT);
+    S_ALLOC(db.final_delta, size_t(B) * NS);
+    S_ALLOC(db.final_x, size_t(B) * MOL);
+    S_ALLOC(db.final_cycles, size_t(B) * (NR > 0 ? NR : 1));
+    if (track_extents) S_ALLOC(db.final_extents, size_t(B) * CHANNELS);
+    S_ALLOC(db.final_heat, size_t(B) * 3);
+    S_ALLOC(db.final_low, size_t(B));
+
+    db.marks = d_marks;
+    db.mark_offsets = d_mark_offsets;
+    db.kicks = d_kicks;
+    db.noise = d_noise;
+    db.imposed = d_imposed;
+    db.levels = d_levels;
+    db.n_grid = d_n_grid;
+    db.n_nodes = d_n_nodes;
+    db.n_weights = d_n_weights;
+    db.n_data = d_n_data;
+    db.n_values = d_n_values;
+    db.n_same = d_n_same;
+    db.viz_col_ids = d_viz_col_ids;
+    db.cell_keys = use_gpu_philox ? d_philox_keys : d_cell_keys;
+    db.direction_tape_in = d_direction_tape_in;
+    db.direction_tape_out = d_direction_tape_out;
+    S_CHECK(cudaEventRecord(sess->ev1, sess->res.stream));
+
+    S_CHECK(prepare_kernel_attrs(kernel_mode, track_extents, fast_log, accumulate_rotor_phases));
+
+    const int init_blk = (B + 64 - 1) / 64;
+    const int warp_jump_layout = (kernel_mode == 1) ? 1 : 0;
+    k_init_cells<<<init_blk, 64, 0, sess->res.stream>>>(
+        db, d_seed_x, d_seed_delta, d_headings, d_initial_tangents, d_bath,
+        d_signs, d_policies, d_table_ids, d_has_levels, track_extents, warp_jump_layout
+    );
+    S_CHECK(cudaGetLastError());
+    S_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
+
+    std::vector<CellAux> h_aux(B);
+    S_D2H(h_aux.data(), db.aux, size_t(B));
+    S_CHECK(cudaEventRecord(sess->ev3, sess->res.stream));
+    S_CHECK(cudaStreamSynchronize(sess->res.stream));
+
+    for (int b = 0; b < B; ++b) {
+        h_init_err_out[b] = h_aux[b].err_code;
+        if (sess->first_err_code == 0 && h_aux[b].err_code != 0) {
+            sess->first_err_code = h_aux[b].err_code;
+        }
+        if (h_init_pos_out) {
+            h_init_pos_out[static_cast<size_t>(b) * 3 + 0] = h_aux[b].m.x.a[0];
+            h_init_pos_out[static_cast<size_t>(b) * 3 + 1] = h_aux[b].m.x.a[1];
+            h_init_pos_out[static_cast<size_t>(b) * 3 + 2] = h_aux[b].m.x.a[2];
+        }
+        if (h_init_heading_out) {
+            h_init_heading_out[static_cast<size_t>(b) * 3 + 0] = h_aux[b].m.h.a[0];
+            h_init_heading_out[static_cast<size_t>(b) * 3 + 1] = h_aux[b].m.h.a[1];
+            h_init_heading_out[static_cast<size_t>(b) * 3 + 2] = h_aux[b].m.h.a[2];
+        }
+        if (h_init_uptake_out) {
+            h_init_uptake_out[b] = 0.0;
+        }
+    }
+
+    float t01 = 0.0f, t12 = 0.0f, t23 = 0.0f;
+    cudaEventElapsedTime(&t01, sess->ev0, sess->ev1);
+    cudaEventElapsedTime(&t12, sess->ev1, sess->ev2);
+    cudaEventElapsedTime(&t23, sess->ev2, sess->ev3);
+    sess->sum_h2d_ms += double(t01);
+    sess->sum_kernel_ms += double(t12);
+    sess->sum_d2h_ms += double(t23);
+
+    *handle_out = static_cast<void*>(sess);
+    #undef S_CHECK
+    #undef S_ALLOC
+    #undef S_H2D
+    #undef S_D2H
+    return 0;
+}
+
+extern "C" int cells_cf_session_step(
+    void* handle,
+    const double* h_bath_uM,      // [B] or nullptr (world-driven)
+    int n_frames,
+    double* h_out_pos,            // [B, 3] or nullptr
+    double* h_out_heading,        // [B, 3] or nullptr
+    double* h_out_uptake,         // [B] or nullptr
+    int* h_err_codes,             // [B] or nullptr
+    double* out_kern_ms           // scalar or nullptr
+) {
+    if (!handle || n_frames <= 0) return -1;
+    auto* sess = static_cast<CellsCfSession*>(handle);
+    if (sess->finished || sess->cur_frame + n_frames > sess->n_frames) return -1;
+    if (sess->first_err_code != 0) return sess->first_err_code;
+    CUDA_CHECK(cudaSetDevice(sess->device_id));
+
+    const int B = sess->B;
+    const double* d_bath = nullptr;
+    CUDA_CHECK(cudaEventRecord(sess->ev0, sess->res.stream));
+    if (h_bath_uM) {
+        std::memcpy(sess->h_pin_bath, h_bath_uM, size_t(B) * sizeof(double));
+        CUDA_CHECK(cudaMemcpyAsync(
+            sess->d_step_bath, sess->h_pin_bath, size_t(B) * sizeof(double),
+            cudaMemcpyHostToDevice, sess->res.stream
+        ));
+        d_bath = sess->d_step_bath;
+    }
+    CUDA_CHECK(cudaEventRecord(sess->ev1, sess->res.stream));
+
+    dispatch_advance_frames(
+        sess->res.stream, sess->db, sess->kernel_mode,
+        sess->track_extents, sess->fast_log, sess->accumulate_rotor_phases,
+        sess->cur_frame, n_frames,
+        sess->h_phys, sess->step_ticks, sess->exchange_ticks, sess->chem_subdiv,
+        sess->threads_per_block,
+        d_bath, 0, 0,
+        h_out_pos ? sess->d_step_pos : nullptr,
+        h_out_heading ? sess->d_step_heading : nullptr,
+        h_out_uptake ? sess->d_step_uptake : nullptr,
+        sess->d_step_err
+    );
+    CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
+
+    if (h_out_pos) {
+        CUDA_CHECK(cudaMemcpyAsync(
+            sess->h_pin_pos, sess->d_step_pos, size_t(B) * 3 * sizeof(double),
+            cudaMemcpyDeviceToHost, sess->res.stream
+        ));
+    }
+    if (h_out_heading) {
+        CUDA_CHECK(cudaMemcpyAsync(
+            sess->h_pin_heading, sess->d_step_heading, size_t(B) * 3 * sizeof(double),
+            cudaMemcpyDeviceToHost, sess->res.stream
+        ));
+    }
+    if (h_out_uptake) {
+        CUDA_CHECK(cudaMemcpyAsync(
+            sess->h_pin_uptake, sess->d_step_uptake, size_t(B) * sizeof(double),
+            cudaMemcpyDeviceToHost, sess->res.stream
+        ));
+    }
+    CUDA_CHECK(cudaMemcpyAsync(
+        sess->h_pin_err, sess->d_step_err, size_t(B) * sizeof(int),
+        cudaMemcpyDeviceToHost, sess->res.stream
+    ));
+    CUDA_CHECK(cudaEventRecord(sess->ev3, sess->res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(sess->res.stream));
+
+    int first_err = 0;
+    for (int b = 0; b < B; ++b) {
+        if (sess->h_pin_err[b] != 0) {
+            first_err = sess->h_pin_err[b];
+            break;
+        }
+    }
+    if (first_err != 0) sess->first_err_code = first_err;
+
+    if (h_out_pos) std::memcpy(h_out_pos, sess->h_pin_pos, size_t(B) * 3 * sizeof(double));
+    if (h_out_heading) std::memcpy(h_out_heading, sess->h_pin_heading, size_t(B) * 3 * sizeof(double));
+    if (h_out_uptake) std::memcpy(h_out_uptake, sess->h_pin_uptake, size_t(B) * sizeof(double));
+    if (h_err_codes) std::memcpy(h_err_codes, sess->h_pin_err, size_t(B) * sizeof(int));
+
+    float t01 = 0.0f, t12 = 0.0f, t23 = 0.0f;
+    cudaEventElapsedTime(&t01, sess->ev0, sess->ev1);
+    cudaEventElapsedTime(&t12, sess->ev1, sess->ev2);
+    cudaEventElapsedTime(&t23, sess->ev2, sess->ev3);
+    sess->sum_h2d_ms += double(t01);
+    sess->sum_kernel_ms += double(t12);
+    sess->sum_d2h_ms += double(t23);
+    if (out_kern_ms) *out_kern_ms = double(t12);
+    sess->cur_frame += n_frames;
+    if (first_err != 0 && !h_err_codes) return first_err;
+    return 0;
+}
+
+extern "C" int cells_cf_session_step_prescribed(
+    void* handle,
+    const double* h_bath_frames,  // [n_frames, B] frame-major C-contiguous
+    int n_frames,
+    int* h_err_codes,             // [B] or nullptr
+    double* out_kern_ms           // scalar or nullptr
+) {
+    if (!handle || !h_bath_frames || n_frames <= 0) return -1;
+    auto* sess = static_cast<CellsCfSession*>(handle);
+    if (sess->finished || sess->cur_frame + n_frames > sess->n_frames) return -1;
+    if (sess->first_err_code != 0) return sess->first_err_code;
+    CUDA_CHECK(cudaSetDevice(sess->device_id));
+
+    const int B = sess->B;
+    const size_t need = size_t(n_frames) * size_t(B);
+    if (need > sess->d_step_bath_cap) {
+        double* new_bath = nullptr;
+        CUDA_CHECK(cudaMalloc(&new_bath, need * sizeof(double)));
+        if (sess->d_step_bath) {
+            cudaFree(sess->d_step_bath);
+        }
+        sess->d_step_bath = new_bath;
+        sess->d_step_bath_cap = need;
+    }
+
+    CUDA_CHECK(cudaEventRecord(sess->ev0, sess->res.stream));
+    if (need <= sess->h_pin_bath_cap) {
+        std::memcpy(sess->h_pin_bath, h_bath_frames, need * sizeof(double));
+        CUDA_CHECK(cudaMemcpyAsync(
+            sess->d_step_bath, sess->h_pin_bath, need * sizeof(double),
+            cudaMemcpyHostToDevice, sess->res.stream
+        ));
+    } else {
+        CUDA_CHECK(cudaMemcpyAsync(
+            sess->d_step_bath, h_bath_frames, need * sizeof(double),
+            cudaMemcpyHostToDevice, sess->res.stream
+        ));
+    }
+    CUDA_CHECK(cudaEventRecord(sess->ev1, sess->res.stream));
+
+    dispatch_advance_frames(
+        sess->res.stream, sess->db, sess->kernel_mode,
+        sess->track_extents, sess->fast_log, sess->accumulate_rotor_phases,
+        sess->cur_frame, n_frames,
+        sess->h_phys, sess->step_ticks, sess->exchange_ticks, sess->chem_subdiv,
+        sess->threads_per_block,
+        sess->d_step_bath, 1, 0,
+        nullptr, nullptr, nullptr,
+        sess->d_step_err
+    );
+    CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
+
+    CUDA_CHECK(cudaMemcpyAsync(
+        sess->h_pin_err, sess->d_step_err, size_t(B) * sizeof(int),
+        cudaMemcpyDeviceToHost, sess->res.stream
+    ));
+    CUDA_CHECK(cudaEventRecord(sess->ev3, sess->res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(sess->res.stream));
+
+    int first_err = 0;
+    for (int b = 0; b < B; ++b) {
+        if (sess->h_pin_err[b] != 0) {
+            first_err = sess->h_pin_err[b];
+            break;
+        }
+    }
+    if (first_err != 0) sess->first_err_code = first_err;
+    if (h_err_codes) std::memcpy(h_err_codes, sess->h_pin_err, size_t(B) * sizeof(int));
+
+    float t01 = 0.0f, t12 = 0.0f, t23 = 0.0f;
+    cudaEventElapsedTime(&t01, sess->ev0, sess->ev1);
+    cudaEventElapsedTime(&t12, sess->ev1, sess->ev2);
+    cudaEventElapsedTime(&t23, sess->ev2, sess->ev3);
+    sess->sum_h2d_ms += double(t01);
+    sess->sum_kernel_ms += double(t12);
+    sess->sum_d2h_ms += double(t23);
+    if (out_kern_ms) *out_kern_ms = double(t12);
+    sess->cur_frame += n_frames;
+    if (first_err != 0 && !h_err_codes) return first_err;
+    return 0;
+}
+
+extern "C" int cells_cf_session_step_device_ptrs(
+    void* handle,
+    uint64_t d_bath_uM_addr,      // [B] device double* or 0 (world-driven)
+    int n_frames,
+    uint64_t d_out_pos_addr,      // [B, 3] device double* or 0
+    uint64_t d_out_uptake_addr,   // [B] device double* or 0
+    double* out_kern_ms           // scalar or nullptr
+) {
+    if (!handle || n_frames <= 0) return -1;
+    auto* sess = static_cast<CellsCfSession*>(handle);
+    if (sess->finished || sess->cur_frame + n_frames > sess->n_frames) return -1;
+    if (sess->first_err_code != 0) return sess->first_err_code;
+    CUDA_CHECK(cudaSetDevice(sess->device_id));
+
+    const int B = sess->B;
+    const double* d_bath = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_bath_uM_addr));
+    double* d_pos = reinterpret_cast<double*>(static_cast<uintptr_t>(d_out_pos_addr));
+    double* d_upt = reinterpret_cast<double*>(static_cast<uintptr_t>(d_out_uptake_addr));
+
+    CUDA_CHECK(cudaEventRecord(sess->ev1, sess->res.stream));
+    dispatch_advance_frames(
+        sess->res.stream, sess->db, sess->kernel_mode,
+        sess->track_extents, sess->fast_log, sess->accumulate_rotor_phases,
+        sess->cur_frame, n_frames,
+        sess->h_phys, sess->step_ticks, sess->exchange_ticks, sess->chem_subdiv,
+        sess->threads_per_block,
+        d_bath, 0, 0,
+        d_pos, nullptr, d_upt, sess->d_step_err
+    );
+    CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(
+        sess->h_pin_err, sess->d_step_err, size_t(B) * sizeof(int),
+        cudaMemcpyDeviceToHost, sess->res.stream
+    ));
+    CUDA_CHECK(cudaEventRecord(sess->ev3, sess->res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(sess->res.stream));
+
+    int first_err = 0;
+    for (int b = 0; b < B; ++b) {
+        if (sess->h_pin_err[b] != 0) {
+            first_err = sess->h_pin_err[b];
+            break;
+        }
+    }
+    if (first_err != 0) sess->first_err_code = first_err;
+
+    float t12 = 0.0f, t23 = 0.0f;
+    cudaEventElapsedTime(&t12, sess->ev1, sess->ev2);
+    cudaEventElapsedTime(&t23, sess->ev2, sess->ev3);
+    sess->sum_kernel_ms += double(t12);
+    sess->sum_d2h_ms += double(t23);
+    if (out_kern_ms) *out_kern_ms = double(t12);
+    sess->cur_frame += n_frames;
+    if (first_err != 0) return first_err;
+    return 0;
+}
+
+extern "C" int cells_cf_session_finish(
+    void* handle,
+    double* h_events_out,
+    double* h_proposed_out,
+    double* h_applied_out,
+    double* h_frames_view,
+    double* h_frames_low,
+    double* h_frames_delta,
+    double* h_frames_x,
+    double* h_frames_cycles,
+    double* h_frames_extents,
+    double* h_viz_frames,
+    double* h_switch_events_out,
+    int* h_switch_counts_out,
+    double* h_final_rotor_phases,
+    double* h_final_view,
+    double* h_final_delta,
+    double* h_final_x,
+    double* h_final_cycles,
+    double* h_final_extents,
+    double* h_final_heat,
+    double* h_final_low,
+    int* h_err_codes,
+    double* h_timings_ms,
+    // Hooks B, C, D outputs
+    double* h_final_pivot_aux,
+    double* h_jump_log_out,
+    int* h_jump_log_counts,
+    int* h_jump_log_overflow,
+    double* h_final_jump_stats,
+    int32_t* h_direction_tape_out,
+    int max_direction_tape_out,
+    double* h_thinned_log_out,
+    uint32_t* h_thinned_log_counts,
+    int* h_thinned_log_overflow,
+    double* h_final_switch_stats,
+    int* h_final_ring_states,
+    int32_t* h_final_jump_copies
+) {
+    if (!handle || !h_err_codes) return -1;
+    auto* sess = static_cast<CellsCfSession*>(handle);
+    if (sess->finished) return -1;
+    CUDA_CHECK(cudaSetDevice(sess->device_id));
+
+    const int B = sess->B;
+    const int n_issues = sess->n_issues;
+    const int n_frames = sess->n_frames;
+    const int actual_total_marks = sess->total_marks;
+    DeviceBatch &db = sess->db;
+
+    if (h_direction_tape_out && actual_total_marks > max_direction_tape_out) {
+        return HOST_ERR_DIRECTION_TAPE_LENGTH;
+    }
+
+    const int cur_issue = ((sess->cur_frame & 1) == 0) ? (sess->cur_frame / 2) : -1;
+    const int from_warp_cold = (sess->kernel_mode == 1 && sess->cur_frame > 0) ? 1 : 0;
+
+    CUDA_CHECK(cudaEventRecord(sess->ev1, sess->res.stream));
+    dispatch_finalize_session(
+        sess->res.stream, db, sess->track_extents, sess->accumulate_rotor_phases,
+        cur_issue, from_warp_cold
+    );
+    CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
+
+    #define F_D2H(dst, src, cnt) do { if ((cnt) > 0 && (dst) && (src)) { CUDA_CHECK(cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyDeviceToHost, sess->res.stream)); } } while (0)
+
+    if (actual_total_marks > 0 && db.events_out && h_events_out) {
+        F_D2H(h_events_out, db.events_out, size_t(actual_total_marks) * event_COUNT);
+    }
+    F_D2H(h_proposed_out, db.proposed_out, size_t(B) * (n_issues + 1) * N_SHAFTS);
+    F_D2H(h_applied_out, db.applied_out, size_t(B) * (n_issues + 1) * N_SHAFTS);
+    F_D2H(h_frames_low, db.frames_low, size_t(B) * (n_frames + 1));
+    if (sess->record_frames) {
+        F_D2H(h_frames_view, db.frames_view, size_t(B) * (n_frames + 1) * view_COUNT);
+        F_D2H(h_frames_delta, db.frames_delta, size_t(B) * (n_frames + 1) * NS);
+        F_D2H(h_frames_x, db.frames_x, size_t(B) * (n_frames + 1) * MOL);
+        if (NR > 0) F_D2H(h_frames_cycles, db.frames_cycles, size_t(B) * (n_frames + 1) * NR);
+        if (sess->track_extents) {
+            F_D2H(h_frames_extents, db.frames_extents, size_t(B) * (n_frames + 1) * CHANNELS);
+        }
+    }
+    if (sess->viz_stride > 0) {
+        F_D2H(h_viz_frames, db.viz_frames, size_t(B) * sess->n_viz_frames * sess->n_viz_channels);
+    }
+    if (sess->max_switch_events > 0) {
+        F_D2H(h_switch_events_out, db.switch_events_out, size_t(B) * sess->max_switch_events * 4);
+        F_D2H(h_switch_counts_out, db.switch_counts_out, size_t(B));
+    }
+    if (sess->accumulate_rotor_phases && h_final_rotor_phases) {
+        F_D2H(h_final_rotor_phases, db.final_rotor_phases, size_t(B) * (N_SHAFTS + 1));
+    }
+    F_D2H(h_final_view, db.final_view, size_t(B) * view_COUNT);
+    F_D2H(h_final_delta, db.final_delta, size_t(B) * NS);
+    F_D2H(h_final_x, db.final_x, size_t(B) * MOL);
+    if (NR > 0) F_D2H(h_final_cycles, db.final_cycles, size_t(B) * NR);
+    if (sess->track_extents) F_D2H(h_final_extents, db.final_extents, size_t(B) * CHANNELS);
+    F_D2H(h_final_heat, db.final_heat, size_t(B) * 3);
+    F_D2H(h_final_low, db.final_low, size_t(B));
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        F_D2H(h_final_pivot_aux, db.final_pivot_aux, size_t(B) * 4);
+    } else {
+        (void)h_final_pivot_aux;
+    }
+    if constexpr (HAS_DISCRETE_JUMPS != 0) {
+        if (sess->max_jump_log > 0) {
+            F_D2H(h_jump_log_out, db.jump_log_out, size_t(B) * sess->max_jump_log * 2);
+            F_D2H(h_jump_log_counts, db.jump_log_counts, size_t(B));
+            F_D2H(h_jump_log_overflow, db.jump_log_overflow, size_t(B));
+        }
+        F_D2H(h_final_jump_stats, db.final_jump_stats, size_t(B) * 4);
+        if constexpr (N_JUMP_SPECIES > 0) {
+            F_D2H(h_final_jump_copies, db.final_jump_copies, size_t(B) * N_JUMP_SPECIES);
+        }
+    } else {
+        (void)h_jump_log_out; (void)h_jump_log_counts; (void)h_jump_log_overflow;
+        (void)h_final_jump_stats; (void)h_final_jump_copies;
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        if (actual_total_marks > 0 && h_direction_tape_out && db.direction_tape_out) {
+            F_D2H(h_direction_tape_out, db.direction_tape_out, size_t(actual_total_marks));
+        }
+        if (sess->max_thinned_log > 0) {
+            F_D2H(h_thinned_log_out, db.thinned_log_out, size_t(B) * sess->max_thinned_log * 3);
+            F_D2H(h_thinned_log_counts, db.thinned_log_counts, size_t(B));
+            F_D2H(h_thinned_log_overflow, db.thinned_log_overflow, size_t(B));
+        }
+        F_D2H(h_final_switch_stats, db.final_switch_stats, size_t(B) * 5);
+        F_D2H(h_final_ring_states, db.final_ring_states, size_t(B) * N_SHAFTS);
+    } else {
+        (void)h_direction_tape_out; (void)max_direction_tape_out;
+        (void)h_thinned_log_out; (void)h_thinned_log_counts; (void)h_thinned_log_overflow;
+        (void)h_final_switch_stats; (void)h_final_ring_states;
+    }
+
+    std::vector<CellAux> h_aux(B);
+    F_D2H(h_aux.data(), db.aux, size_t(B));
+    CUDA_CHECK(cudaEventRecord(sess->ev3, sess->res.stream));
+    CUDA_CHECK(cudaStreamSynchronize(sess->res.stream));
+    CUDA_CHECK(cudaGetLastError());
+
+    for (int b = 0; b < B; ++b) h_err_codes[b] = h_aux[b].err_code;
+
+    float t12 = 0.0f, t23 = 0.0f;
+    cudaEventElapsedTime(&t12, sess->ev1, sess->ev2);
+    cudaEventElapsedTime(&t23, sess->ev2, sess->ev3);
+    sess->sum_kernel_ms += double(t12);
+    sess->sum_d2h_ms += double(t23);
+    if (h_timings_ms) {
+        h_timings_ms[0] = sess->sum_h2d_ms;
+        h_timings_ms[1] = 0.0;
+        h_timings_ms[2] = sess->sum_kernel_ms;
+        h_timings_ms[3] = sess->sum_d2h_ms;
+    }
+    sess->finished = 1;
+    #undef F_D2H
+    return 0;
+}
+
+extern "C" int cells_cf_session_close(void* handle) {
+    if (!handle) return 0;
+    delete static_cast<CellsCfSession*>(handle);
     return 0;
 }

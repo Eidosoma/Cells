@@ -499,6 +499,7 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     disable_cont_ring_exch = (
         int(bool(sw.continuous_ring_exchange_disabled)) if sw is not None else 0
     )
+    sw_tbl_mode = int(sw.switch_table_mode_enum) if sw is not None else 0
     for cname, val in (
         ("MAX_RING_SITES", int(sw.max_ring_sites) if sw else 0),
         ("REFRESH_STREAMS_PER_SHAFT", int(sw.refresh_streams_per_shaft) if sw else 0),
@@ -508,6 +509,7 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         ("REFRESH_COUPLE_DIR_LOG", ref_couple_dir),
         ("ALLOW_ZERO_RING_SPECIES", allow_zero_ring),
         ("DISABLE_CONT_RING_EXCHANGE", disable_cont_ring_exch),
+        ("RING_SWITCH_TABLE_MODE", sw_tbl_mode),
     ):
         w(f"constexpr int {cname} = {val};")
     prng_base = int(sw.refresh_prng_channel_base) if sw else 0

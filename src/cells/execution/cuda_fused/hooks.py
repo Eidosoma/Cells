@@ -163,6 +163,7 @@ import hashlib
 import math
 import os
 import re
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
@@ -2650,6 +2651,14 @@ _VALID_JUMP_REMAINDER_MODES = ("frozen", "evolving")
 _VALID_CHEMISTRY_INTEGRATORS = ("midpoint", "rk3_simpson")
 
 
+def _safe_log_ratio(num: float, den: float) -> float:
+    """Compute ``ln(num / den)`` for positive ``num, den`` without overflow or subnormal loss."""
+    ratio = num / den
+    if math.isfinite(ratio) and ratio >= sys.float_info.min:
+        return math.log(ratio)
+    return math.log(num) - math.log(den)
+
+
 @dataclass(frozen=True)
 class DiscreteJumpSpec:
     """Hybrid continuous-ODE + discrete integer-molecule Poisson jump specification."""
@@ -2816,6 +2825,42 @@ class DiscreteJumpSpec:
     @property
     def n_jump_channels(self) -> int:
         return int(self.src_species.shape[0]) if self.src_species.ndim == 1 else 0
+
+    def connected_components(self) -> tuple[tuple[int, ...], ...]:
+        """Undirected connected components of discrete species ``0..n_jump_species-1``."""
+        n_sp = int(self.n_jump_species)
+        if n_sp <= 0:
+            return ()
+        adj: list[list[int]] = [[] for _ in range(n_sp)]
+        n_ch = int(self.n_jump_channels)
+        for e in range(n_ch):
+            u = int(self.src_species[e])
+            v = int(self.dst_species[e])
+            if not (0 <= u < n_sp and 0 <= v < n_sp):
+                raise ValueError(
+                    f"DiscreteJumpSpec channel {e} endpoint ({u}, {v}) out of [0, {n_sp})"
+                )
+            if u != v:
+                adj[u].append(v)
+                adj[v].append(u)
+        visited = [False] * n_sp
+        comps: list[tuple[int, ...]] = []
+        for start in range(n_sp):
+            if visited[start]:
+                continue
+            stack = [start]
+            visited[start] = True
+            comp: list[int] = []
+            while stack:
+                cur = stack.pop()
+                comp.append(cur)
+                for nxt in adj[cur]:
+                    if not visited[nxt]:
+                        visited[nxt] = True
+                        stack.append(nxt)
+            comp.sort()
+            comps.append(tuple(comp))
+        return tuple(comps)
 
     @property
     def remainder_mode_enum(self) -> JumpRemainderMode:
@@ -3174,7 +3219,7 @@ class DiscreteJumpSpec:
                             f"channel counts ({len(fwd_chs)} vs {len(rev_chs)})"
                         )
                     used_rev: set[int] = set()
-                    parent_log_ratio = math.log(kf / kr)
+                    parent_log_ratio = _safe_log_ratio(kf, kr)
                     for ef in fwd_chs:
                         sf = int(self.src_species[ef])
                         df = int(self.dst_species[ef])
@@ -3212,7 +3257,7 @@ class DiscreteJumpSpec:
                                 f"({rc_f!r}, {rc_r!r})"
                             )
                             continue
-                        log_pair = math.log(rc_f / rc_r)
+                        log_pair = _safe_log_ratio(rc_f, rc_r)
                         if abs(log_pair - parent_log_ratio) > 1.0e-10:
                             errors.append(
                                 f"Reversible jump pair ({ef}, {partner}) detailed-balance ratio "
@@ -4363,6 +4408,13 @@ class RefreshTransitionMode(IntEnum):
     OCCUPANCY_STEP = 2
 
 
+class SwitchTableMode(IntEnum):
+    """Hook D switch-table 3rd-axis indexing mode (matches ``RING_SWITCH_TABLE_MODE``)."""
+
+    DIRECTION = 0
+    CONFORMATIONAL = 1
+
+
 _RING_OCCUPANCY_MODE_MAP: dict[str, RingOccupancyMode] = {
     "bound_species": RingOccupancyMode.BOUND_SPECIES,
     "complement_empty": RingOccupancyMode.COMPLEMENT_EMPTY,
@@ -4371,6 +4423,10 @@ _REFRESH_TRANSITION_MODE_MAP: dict[str, RefreshTransitionMode] = {
     "audit_only": RefreshTransitionMode.AUDIT_ONLY,
     "boltzmann_ring_flip": RefreshTransitionMode.BOLTZMANN_RING_FLIP,
     "occupancy_step": RefreshTransitionMode.OCCUPANCY_STEP,
+}
+_SWITCH_TABLE_MODE_MAP: dict[str, SwitchTableMode] = {
+    "direction": SwitchTableMode.DIRECTION,
+    "conformational": SwitchTableMode.CONFORMATIONAL,
 }
 
 
@@ -4481,6 +4537,7 @@ class SwitchRingSpec:
     refresh_step_deltas: tuple[int, ...] | None = None
     allow_zero_ring_species: bool = False
     continuous_ring_exchange_disabled: bool = False
+    switch_table_mode: str = "direction"
 
     def __post_init__(self) -> None:
         for fname in (
@@ -4550,6 +4607,7 @@ class SwitchRingSpec:
         refresh_step_deltas: Sequence[int] | None = None,
         allow_zero_ring_species: bool = False,
         continuous_ring_exchange_disabled: bool = False,
+        switch_table_mode: str | SwitchTableMode = "direction",
     ) -> SwitchRingSpec:
         """Factory normalizing tables to contiguous float64 and computing ``tables_sha256``."""
         rr = np.ascontiguousarray(refresh_rates_s, dtype=np.float64)
@@ -4594,6 +4652,14 @@ class SwitchRingSpec:
         ):
             if not isinstance(bval, bool):
                 raise ValueError(f"SwitchRingSpec.{bname} must be a bool, got {bval!r}")
+        if isinstance(switch_table_mode, SwitchTableMode):
+            sw_tbl_mode_val: Any = (
+                "conformational"
+                if switch_table_mode == SwitchTableMode.CONFORMATIONAL
+                else "direction"
+            )
+        else:
+            sw_tbl_mode_val = switch_table_mode
         return cls(
             n_shafts=ns,
             max_ring_sites=int(max_ring_sites),
@@ -4616,6 +4682,7 @@ class SwitchRingSpec:
             refresh_step_deltas=deltas_t,
             allow_zero_ring_species=allow_zero_ring_species,
             continuous_ring_exchange_disabled=continuous_ring_exchange_disabled,
+            switch_table_mode=sw_tbl_mode_val,
         )
 
     @property
@@ -4664,8 +4731,20 @@ class SwitchRingSpec:
         return tuple(1 if (i % 2 == 0) else -1 for i in range(mref))
 
     @property
+    def switch_table_mode_enum(self) -> SwitchTableMode:
+        """Enum code for ``switch_table_mode`` (raises ``ValueError`` if invalid)."""
+        if (
+            not isinstance(self.switch_table_mode, str)
+            or self.switch_table_mode not in _SWITCH_TABLE_MODE_MAP
+        ):
+            raise ValueError(
+                f"Invalid SwitchRingSpec.switch_table_mode: {self.switch_table_mode!r}"
+            )
+        return _SWITCH_TABLE_MODE_MAP[self.switch_table_mode]
+
+    @property
     def has_stage3_extensions(self) -> bool:
-        """True iff any Stage 3 Hook D option differs from its D560 default."""
+        """True iff any Stage 3/4 Hook D option differs from its D560 default."""
         return (
             self.ring_occupancy_mode != "bound_species"
             or self.refresh_transition_mode != "audit_only"
@@ -4673,6 +4752,7 @@ class SwitchRingSpec:
             or self.refresh_step_deltas is not None
             or self.allow_zero_ring_species
             or self.continuous_ring_exchange_disabled
+            or self.switch_table_mode != "direction"
         )
 
     def verify(
@@ -4705,6 +4785,25 @@ class SwitchRingSpec:
             errors.append(
                 f"SwitchRingSpec.refresh_transition_mode must be one of "
                 f"{tuple(_REFRESH_TRANSITION_MODE_MAP)}, got {self.refresh_transition_mode!r}"
+            )
+
+        sw_tbl_mode_ok = (
+            isinstance(self.switch_table_mode, str)
+            and self.switch_table_mode in _SWITCH_TABLE_MODE_MAP
+        )
+        if not sw_tbl_mode_ok:
+            errors.append(
+                f"SwitchRingSpec.switch_table_mode must be one of "
+                f"{tuple(_SWITCH_TABLE_MODE_MAP)}, got {self.switch_table_mode!r}"
+            )
+        elif (
+            self.switch_table_mode == "conformational"
+            and self.refresh_transition_mode != "boltzmann_ring_flip"
+        ):
+            errors.append(
+                "SwitchRingSpec.switch_table_mode='conformational' requires "
+                "refresh_transition_mode='boltzmann_ring_flip', got "
+                f"refresh_transition_mode={self.refresh_transition_mode!r}"
             )
 
         for bname in (
@@ -4866,6 +4965,7 @@ class SwitchRingSpec:
         if (
             rate_tbl_ok
             and tables_f64_ok
+            and sw_tbl_mode_ok
             and ns_ok
             and ms_ok
             and self.switch_rate_table.shape == exp_tbl_shape
@@ -4873,54 +4973,158 @@ class SwitchRingSpec:
             and bool(np.all(np.isfinite(self.switch_log_table)))
         ):
             rec_errs = 0
-            for sh in range(ns):
-                for n_occ in range(ms + 1):
-                    kf = float(self.switch_rate_table[sh, n_occ, 0, 0])
-                    kr = float(self.switch_rate_table[sh, n_occ, 1, 1])
-                    log_en = float(self.switch_log_table[sh, n_occ, 0, 0])
-                    log_ex = float(self.switch_log_table[sh, n_occ, 1, 1])
-                    if kf > 0.0 and kr > 0.0:
-                        exp_en = math.log(kr / kf)
-                        exp_ex = math.log(kf / kr)
-                        cyc_sum = (-log_en) + (-log_ex)
-                        if abs(log_en - exp_en) > 1.0e-10:
-                            errors.append(
-                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ},0,0]="
-                                f"{log_en:.12f} disagrees with ln(k_exit/k_entry)="
-                                f"{exp_en:.12f}"
+            if self.switch_table_mode == "conformational":
+                rw_ok = (
+                    self.ring_weight_table.shape == exp_tbl_shape
+                    and bool(np.all(np.isfinite(self.ring_weight_table)))
+                )
+                k_samples = (0, 1, ms) if ms >= 2 else ((0, ms) if ms > 0 else (0,))
+                for sh in range(ns):
+                    for n_occ in range(ms + 1):
+                        kf_s = [0.0, 0.0]
+                        kr_s = [0.0, 0.0]
+                        l0_s = [0.0, 0.0]
+                        l1_s = [0.0, 0.0]
+                        for conf_s in (0, 1):
+                            kf = float(self.switch_rate_table[sh, n_occ, conf_s, 0])
+                            kr = float(self.switch_rate_table[sh, n_occ, conf_s, 1])
+                            l0 = float(self.switch_log_table[sh, n_occ, conf_s, 0])
+                            l1 = float(self.switch_log_table[sh, n_occ, conf_s, 1])
+                            kf_s[conf_s] = kf
+                            kr_s[conf_s] = kr
+                            l0_s[conf_s] = l0
+                            l1_s[conf_s] = l1
+                            dL = l1 - l0
+                            if kf > 0.0 and kr > 0.0:
+                                exp_dL = _safe_log_ratio(kf, kr)
+                                if abs(dL - exp_dL) > 1.0e-10:
+                                    errors.append(
+                                        f"SwitchRingSpec conformational switch_log_table"
+                                        f"[{sh},{n_occ},{conf_s},1]-[...,0]={dL:.12f} "
+                                        f"disagrees with ln(k_entry/k_exit)={exp_dL:.12f}"
+                                    )
+                                    rec_errs += 1
+                                cyc2 = (l1 - l0) + (l0 - l1)
+                                if abs(cyc2) > 1.0e-10:
+                                    errors.append(
+                                        f"SwitchRingSpec fixed-conformation 0->1->0 cycle heat "
+                                        f"at ({sh},{n_occ},{conf_s}) is non-zero: {cyc2:.3e} k_B T"
+                                    )
+                                    rec_errs += 1
+                            elif (kf > 0.0) != (kr > 0.0):
+                                errors.append(
+                                    f"SwitchRingSpec.switch_rate_table[{sh},{n_occ},{conf_s}] "
+                                    f"has one-sided zero rate (k_entry={kf!r}, k_exit={kr!r}), "
+                                    "violating microscopic reversibility"
+                                )
+                                rec_errs += 1
+                            else:
+                                if abs(dL) > 1.0e-10:
+                                    errors.append(
+                                        f"SwitchRingSpec conformational switch_log_table "
+                                        f"difference at ({sh},{n_occ},{conf_s}) must be 0.0 when "
+                                        f"both transition rates are 0.0, got {dL!r}"
+                                    )
+                                    rec_errs += 1
+                        # Mixed 4-state cycle (0,0)->(1,0)->(1,1)->(0,1)->(0,0)
+                        if rw_ok and rec_errs < 8:
+                            w00 = float(self.ring_weight_table[sh, n_occ, 0, 0])
+                            w01 = float(self.ring_weight_table[sh, n_occ, 0, 1])
+                            w10 = float(self.ring_weight_table[sh, n_occ, 1, 0])
+                            w11 = float(self.ring_weight_table[sh, n_occ, 1, 1])
+                            couple_dir = bool(self.refresh_couple_direction_log)
+                            q2_kT = l1_s[1] - l0_s[1]
+                            q4_kT = l0_s[0] - l1_s[0]
+                            all_pos = (
+                                kf_s[0] > 0.0
+                                and kr_s[0] > 0.0
+                                and kf_s[1] > 0.0
+                                and kr_s[1] > 0.0
                             )
-                            rec_errs += 1
-                        if abs(log_ex - exp_ex) > 1.0e-10:
-                            errors.append(
-                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ},1,1]="
-                                f"{log_ex:.12f} disagrees with ln(k_entry/k_exit)="
-                                f"{exp_ex:.12f}"
-                            )
-                            rec_errs += 1
-                        if abs(cyc_sum) > 1.0e-10:
-                            errors.append(
-                                f"SwitchRingSpec closed 0->1->0 cycle heat at ({sh},{n_occ}) "
-                                f"is non-zero: (-log_entry - log_exit)={cyc_sum:.3e} k_B T"
-                            )
-                            rec_errs += 1
-                    elif (kf > 0.0) != (kr > 0.0):
-                        errors.append(
-                            f"SwitchRingSpec.switch_rate_table[{sh},{n_occ}] has one-sided "
-                            f"zero rate (k_entry={kf!r}, k_exit={kr!r}), violating microscopic "
-                            "reversibility"
-                        )
-                        rec_errs += 1
-                    else:
-                        if log_en != 0.0 or log_ex != 0.0:
-                            errors.append(
-                                f"SwitchRingSpec.switch_log_table[{sh},{n_occ}] must be 0.0 "
-                                f"when both transition rates are 0.0, got ({log_en!r}, {log_ex!r})"
-                            )
-                            rec_errs += 1
+                            kin2_kT = _safe_log_ratio(kf_s[1], kr_s[1]) if all_pos else 0.0
+                            kin4_kT = _safe_log_ratio(kr_s[0], kf_s[0]) if all_pos else 0.0
+                            dw0 = w10 - w00
+                            dw1 = w11 - w01
+                            dl0 = (l0_s[1] - l0_s[0]) if couple_dir else 0.0
+                            dl1 = (l1_s[1] - l1_s[0]) if couple_dir else 0.0
+                            for k_val in k_samples:
+                                kf_b = float(k_val)
+                                base_d = dw0 + (dw1 * kf_b)
+                                q1_kT = base_d + dl0
+                                q3_kT = -(base_d + dl1)
+                                cyc4 = q1_kT + q2_kT + q3_kT + q4_kT
+                                if not math.isfinite(cyc4) or abs(cyc4) > 1.0e-10:
+                                    errors.append(
+                                        f"SwitchRingSpec mixed 4-state cycle heat at "
+                                        f"({sh},{n_occ},k={k_val}) fails closure: "
+                                        f"{cyc4:.3e} k_B T"
+                                    )
+                                    rec_errs += 1
+                                    break
+                                if all_pos:
+                                    kin_cyc4 = q1_kT + kin2_kT + q3_kT + kin4_kT
+                                    if not math.isfinite(kin_cyc4) or abs(kin_cyc4) > 1.0e-10:
+                                        errors.append(
+                                            f"SwitchRingSpec mixed 4-state kinetic cycle at "
+                                            f"({sh},{n_occ},k={k_val}) fails closure: "
+                                            f"{kin_cyc4:.3e} k_B T"
+                                        )
+                                        rec_errs += 1
+                                        break
+                        if rec_errs >= 8:
+                            break
                     if rec_errs >= 8:
                         break
-                if rec_errs >= 8:
-                    break
+            else:
+                for sh in range(ns):
+                    for n_occ in range(ms + 1):
+                        kf = float(self.switch_rate_table[sh, n_occ, 0, 0])
+                        kr = float(self.switch_rate_table[sh, n_occ, 1, 1])
+                        log_en = float(self.switch_log_table[sh, n_occ, 0, 0])
+                        log_ex = float(self.switch_log_table[sh, n_occ, 1, 1])
+                        if kf > 0.0 and kr > 0.0:
+                            exp_en = _safe_log_ratio(kr, kf)
+                            exp_ex = _safe_log_ratio(kf, kr)
+                            cyc_sum = (-log_en) + (-log_ex)
+                            if abs(log_en - exp_en) > 1.0e-10:
+                                errors.append(
+                                    f"SwitchRingSpec.switch_log_table[{sh},{n_occ},0,0]="
+                                    f"{log_en:.12f} disagrees with ln(k_exit/k_entry)="
+                                    f"{exp_en:.12f}"
+                                )
+                                rec_errs += 1
+                            if abs(log_ex - exp_ex) > 1.0e-10:
+                                errors.append(
+                                    f"SwitchRingSpec.switch_log_table[{sh},{n_occ},1,1]="
+                                    f"{log_ex:.12f} disagrees with ln(k_entry/k_exit)="
+                                    f"{exp_ex:.12f}"
+                                )
+                                rec_errs += 1
+                            if abs(cyc_sum) > 1.0e-10:
+                                errors.append(
+                                    f"SwitchRingSpec closed 0->1->0 cycle heat at ({sh},{n_occ}) "
+                                    f"is non-zero: (-log_entry - log_exit)={cyc_sum:.3e} k_B T"
+                                )
+                                rec_errs += 1
+                        elif (kf > 0.0) != (kr > 0.0):
+                            errors.append(
+                                f"SwitchRingSpec.switch_rate_table[{sh},{n_occ}] has one-sided "
+                                f"zero rate (k_entry={kf!r}, k_exit={kr!r}), violating microscopic "
+                                "reversibility"
+                            )
+                            rec_errs += 1
+                        else:
+                            if log_en != 0.0 or log_ex != 0.0:
+                                errors.append(
+                                    f"SwitchRingSpec.switch_log_table[{sh},{n_occ}] must be 0.0 "
+                                    "when both transition rates are 0.0, "
+                                    f"got ({log_en!r}, {log_ex!r})"
+                                )
+                                rec_errs += 1
+                        if rec_errs >= 8:
+                            break
+                    if rec_errs >= 8:
+                        break
 
         # Validate optional thinned_channel_mask
         if self.thinned_channel_mask is not None:
@@ -5100,6 +5304,7 @@ class SwitchRingSpec:
             ),
             "allow_zero_ring_species": bool(self.allow_zero_ring_species),
             "continuous_ring_exchange_disabled": bool(self.continuous_ring_exchange_disabled),
+            "switch_table_mode": str(self.switch_table_mode),
         }
 
     @classmethod
@@ -5189,6 +5394,11 @@ class SwitchRingSpec:
                 f"SwitchRingSpec.continuous_ring_exchange_disabled must be a bool, "
                 f"got {disable_exch_raw!r}"
             )
+        sw_tbl_raw = payload.get("switch_table_mode", "direction")
+        if not isinstance(sw_tbl_raw, str):
+            raise ValueError(
+                f"SwitchRingSpec.switch_table_mode must be a str, got {sw_tbl_raw!r}"
+            )
         return cls(
             n_shafts=ns,
             max_ring_sites=int(payload["max_ring_sites"]),
@@ -5211,6 +5421,7 @@ class SwitchRingSpec:
             refresh_step_deltas=deltas_t,
             allow_zero_ring_species=allow_zero_raw,
             continuous_ring_exchange_disabled=disable_exch_raw,
+            switch_table_mode=sw_tbl_raw,
         )
 
 
@@ -5857,6 +6068,7 @@ def eval_reversible_mark_switch_cpu(
     entry_bound_rate_s: float | None = None,
     exit_bound_rate_s: float | None = None,
     kb_t_pJ: float = _DEFAULT_KB_PJ,
+    ring_conf_state: int | None = None,
 ) -> tuple[bool, bool, int, int, float, int]:
     """CPU reference matching ``poisson_stream.cuh::eval_reversible_mark_switch`` bit-for-bit.
 
@@ -5883,24 +6095,46 @@ def eval_reversible_mark_switch_cpu(
     ):
         return False, False, st, 0, 0.0, 22
 
+    use_conf = spec.switch_table_mode == "conformational"
+    if use_conf:
+        if (
+            ring_conf_state is None
+            or not _is_strict_int(ring_conf_state)
+            or int(ring_conf_state) not in (0, 1)
+        ):
+            return False, False, st, 0, 0.0, 22
+        tbl_s = int(ring_conf_state)
+    else:
+        tbl_s = st
+
     dir_idx = 0 if tok > 0 else 1
     bound = eb if dir_idx == 0 else xb
     if not (math.isfinite(bound) and bound > 0.0):
         return False, False, st, 0, 0.0, 22
 
-    rate = float(spec.switch_rate_table[sh, ns, st, dir_idx])
+    rate = float(spec.switch_rate_table[sh, ns, tbl_s, dir_idx])
     if not (math.isfinite(rate) and 0.0 <= rate <= bound):
         return False, False, st, 0, 0.0, 22
 
     eligible = (dir_idx == 0 and st == 0) or (dir_idx == 1 and st == 1)
     if eligible and ((dr * bound) < rate):
-        log_q = float(spec.switch_log_table[sh, ns, st, dir_idx])
-        if not math.isfinite(log_q):
-            return False, False, st, 0, 0.0, 22
-        heat = (-kbt) * log_q
+        new_st = 1 if dir_idx == 0 else 0
+        if use_conf:
+            log_cur = float(spec.switch_log_table[sh, ns, tbl_s, st])
+            log_new = float(spec.switch_log_table[sh, ns, tbl_s, new_st])
+            if not (math.isfinite(log_cur) and math.isfinite(log_new)):
+                return False, False, st, 0, 0.0, 22
+            d_log = log_new - log_cur
+            if not math.isfinite(d_log):
+                return False, False, st, 0, 0.0, 22
+            heat = kbt * d_log
+        else:
+            log_q = float(spec.switch_log_table[sh, ns, st, dir_idx])
+            if not math.isfinite(log_q):
+                return False, False, st, 0, 0.0, 22
+            heat = (-kbt) * log_q
         if not math.isfinite(heat):
             return False, False, st, 0, 0.0, 22
-        new_st = 1 if dir_idx == 0 else 0
         rec_tok = 1 if dir_idx == 0 else -1
         return True, True, new_st, rec_tok, heat, 0
     return True, False, st, 0, 0.0, 0
@@ -5920,6 +6154,7 @@ def eval_imposed_direction_tape_cpu(
     expected_schedule: np.ndarray | None = None,
     allow_cross_schedule_intervention: bool = False,
     schedule_time_tol_s: float = 1.0e-12,
+    ring_conf_state: int | None = None,
 ) -> tuple[bool, bool, int, float, int]:
     """CPU reference matching ``poisson_stream.cuh::eval_imposed_direction_tape`` bit-for-bit.
 
@@ -5947,6 +6182,17 @@ def eval_imposed_direction_tape_cpu(
         or not (math.isfinite(kbt) and kbt > 0.0)
     ):
         return False, False, st, 0.0, 22
+    use_conf = spec.switch_table_mode == "conformational"
+    if use_conf:
+        if (
+            ring_conf_state is None
+            or not _is_strict_int(ring_conf_state)
+            or int(ring_conf_state) not in (0, 1)
+        ):
+            return False, False, st, 0.0, 22
+        tbl_s = int(ring_conf_state)
+    else:
+        tbl_s = st
     if expected_schedule is not None and not allow_cross_schedule_intervention:
         sc = np.asarray(expected_schedule, dtype=np.float64)
         if sc.ndim != 2 or sc.shape[1] != 3 or mi >= sc.shape[0]:
@@ -5973,14 +6219,24 @@ def eval_imposed_direction_tape_cpu(
     if (dir_tok == 1 and st != 0) or (dir_tok == -1 and st != 1):
         return False, False, st, 0.0, ERR_DIRECTION_TAPE_INVALID
 
-    dir_idx = 0 if dir_tok == 1 else 1
-    log_q = float(spec.switch_log_table[sh, ns, st, dir_idx])
-    if not math.isfinite(log_q):
-        return False, False, st, 0.0, 22
-    heat = (-kbt) * log_q
+    new_st = 1 if dir_tok == 1 else 0
+    if use_conf:
+        log_cur = float(spec.switch_log_table[sh, ns, tbl_s, st])
+        log_new = float(spec.switch_log_table[sh, ns, tbl_s, new_st])
+        if not (math.isfinite(log_cur) and math.isfinite(log_new)):
+            return False, False, st, 0.0, 22
+        d_log = log_new - log_cur
+        if not math.isfinite(d_log):
+            return False, False, st, 0.0, 22
+        heat = kbt * d_log
+    else:
+        dir_idx = 0 if dir_tok == 1 else 1
+        log_q = float(spec.switch_log_table[sh, ns, st, dir_idx])
+        if not math.isfinite(log_q):
+            return False, False, st, 0.0, 22
+        heat = (-kbt) * log_q
     if not math.isfinite(heat):
         return False, False, st, 0.0, 22
-    new_st = 1 if dir_tok == 1 else 0
     return True, True, new_st, heat, 0
 
 
@@ -6330,8 +6586,9 @@ def apply_refresh_transition_cpu(
                 err_code=ERR_SUPPORT_BOUND_VIOLATION,
             )
         kf = float(k_bound)
-        ell0 = w00 + (w01 * kf)
-        ell1 = w10 + (w11 * kf)
+        dw0 = w10 - w00
+        dw1 = w11 - w01
+        delta_ell = dw0 + (dw1 * kf)
         if spec.refresh_couple_direction_log:
             l0 = float(spec.switch_log_table[shaft, n_sites, 0, d_bit])
             l1 = float(spec.switch_log_table[shaft, n_sites, 1, d_bit])
@@ -6346,11 +6603,9 @@ def apply_refresh_transition_cpu(
                     delta_G_pJ=0.0,
                     err_code=ERR_SUPPORT_BOUND_VIOLATION,
                 )
-            ell0 = ell0 + l0
-            ell1 = ell1 + l1
+            delta_ell = delta_ell + (l1 - l0)
 
-        delta_ell = ell1 - ell0
-        if not (math.isfinite(ell0) and math.isfinite(ell1) and math.isfinite(delta_ell)):
+        if not math.isfinite(delta_ell):
             return RefreshTransitionResult(
                 ok=False,
                 accepted=False,
@@ -6367,7 +6622,7 @@ def apply_refresh_transition_cpu(
         trk.thinned_count += 1
 
         if s_new != st:
-            d_ell = (ell1 - ell0) if s_new == 1 else (ell0 - ell1)
+            d_ell = delta_ell if s_new == 1 else (-delta_ell)
             q_flip = kbt * d_ell
             if not math.isfinite(q_flip):
                 return RefreshTransitionResult(
@@ -6675,6 +6930,7 @@ def eval_decoupled_direction_tape_cpu(
     entry_bound_rate_s: float | None = None,
     exit_bound_rate_s: float | None = None,
     kb_t_pJ: float = _DEFAULT_KB_PJ,
+    ring_conf_state: int | None = None,
 ) -> DecoupledDirectionStepResult:
     """CPU reference matching ``poisson_stream.cuh::eval_decoupled_direction_tape_device``.
 
@@ -6727,6 +6983,7 @@ def eval_decoupled_direction_tape_cpu(
         entry_bound_rate_s=entry_bound_rate_s,
         exit_bound_rate_s=exit_bound_rate_s,
         kb_t_pJ=kb_t_pJ,
+        ring_conf_state=ring_conf_state,
     )
     if not ok_nat:
         return _fail(err_nat)
@@ -6777,6 +7034,7 @@ __all__ = [
     "StokesPivotSpec",
     "StreamingRefreshQueueCpu",
     "SwitchRingSpec",
+    "SwitchTableMode",
     "ThinningTrackerCpu",
     "apply_refresh_transition_cpu",
     "array_sha256",

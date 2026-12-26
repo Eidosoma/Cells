@@ -2292,6 +2292,7 @@ class AuditSummary:
     unmeasured_checks: tuple[str, ...] = ()
     max_mechanical_work_pJ: float | None = None
     max_switch_work_pJ: float | None = None
+    max_jump_copy_err: int | None = None
 
 
 def _compute_ir_sha256(
@@ -2446,6 +2447,8 @@ def _compute_ir_sha256(
             meta["switch_rings"]["allow_zero_ring_species"] = True
         if sw.continuous_ring_exchange_disabled:
             meta["switch_rings"]["continuous_ring_exchange_disabled"] = True
+        if sw.switch_table_mode != "direction":
+            meta["switch_rings"]["switch_table_mode"] = str(sw.switch_table_mode)
     h.update(json.dumps(meta, sort_keys=True).encode("utf-8"))
     for arr in arrays:
         a = np.ascontiguousarray(arr)
@@ -4062,6 +4065,7 @@ class FusedGraphIR:
         switch_heat_pJ: np.ndarray | None = None,
         switch_dG_pJ: np.ndarray | None = None,
         final_jump_copies: np.ndarray | None = None,
+        seed_jump_copies: np.ndarray | None = None,
     ) -> AuditSummary:
         """Vectorized independent CPU ledger check across B completed trajectories.
 
@@ -4325,12 +4329,53 @@ class FusedGraphIR:
             raise ValueError(
                 "final_jump_copies was provided, but this FusedGraphIR has discrete_jumps=None"
             )
+        if seed_jump_copies is not None and self.discrete_jumps is None:
+            raise ValueError(
+                "seed_jump_copies was provided, but this FusedGraphIR has discrete_jumps=None"
+            )
+
+        jump_copy_err: int | None = None
+        init_cp_arr: np.ndarray | None = None
+        if self.discrete_jumps is not None:
+            dj_chk = self.discrete_jumps
+            if seed_jump_copies is not None:
+                scp_raw = np.asarray(seed_jump_copies)
+                if scp_raw.dtype == np.bool_ or not np.issubdtype(scp_raw.dtype, np.integer):
+                    raise ValueError(
+                        f"seed_jump_copies must have an integer dtype, got {scp_raw.dtype}"
+                    )
+                init_cp_arr = scp_raw.astype(np.int64, copy=False)
+                if init_cp_arr.ndim != 1 or init_cp_arr.shape != (dj_chk.n_jump_species,):
+                    raise ValueError(
+                        f"seed_jump_copies shape {init_cp_arr.shape} != expected "
+                        f"({dj_chk.n_jump_species},)"
+                    )
+                if np.any(init_cp_arr < 0):
+                    raise ValueError("seed_jump_copies must be non-negative")
+            else:
+                init_cp_arr = dj_chk.initial_copies.astype(np.int64, copy=False)
+
+        def _check_jump_copy_conservation(
+            dj_spec: DiscreteJumpSpec,
+            seed_cp: np.ndarray,
+            final_cp: np.ndarray,
+        ) -> int:
+            comps = dj_spec.connected_components()
+            max_err = 0
+            for comp in comps:
+                c_idx = np.asarray(comp, dtype=np.intp)
+                seed_sum = int(np.sum(seed_cp[c_idx], dtype=np.int64))
+                final_sums = np.sum(final_cp[:, c_idx], axis=1, dtype=np.int64)
+                comp_err = int(np.max(np.abs(final_sums - seed_sum)))
+                if comp_err > max_err:
+                    max_err = comp_err
+            return max_err
 
         if is_evolving_jump:
-            assert self.discrete_jumps is not None
+            assert self.discrete_jumps is not None and init_cp_arr is not None
             dj = self.discrete_jumps
             if final_jump_copies is None:
-                unmeasured.append("separable_jump_free_energy_pJ")
+                unmeasured.extend(("separable_jump_free_energy_pJ", "jump_copy_conservation"))
                 g_sig_seed = _cont_gibbs_row(seed_x_arr)
                 g_sig_final = _cont_gibbs_batch(final_x_arr)
             else:
@@ -4347,10 +4392,11 @@ class FusedGraphIR:
                     )
                 if np.any(cp_arr < 0):
                     x_phys_ok = False
+                jump_copy_err = _check_jump_copy_conservation(dj, init_cp_arr, cp_arr)
                 q_uM = float(dj.molecule_quantum_uM)
                 ln_q = math.log(q_uM)
                 sp_idx = dj.species_indices.astype(np.intp, copy=False)
-                init_cp = dj.initial_copies.astype(np.int64, copy=False)
+                init_cp = init_cp_arr
 
                 seed_y = seed_x_arr.copy()
                 seed_y[sp_idx] = seed_y[sp_idx] - init_cp.astype(np.float64) * q_uM
@@ -4397,17 +4443,25 @@ class FusedGraphIR:
                     g_sig_final = np.full(B, math.nan, dtype=np.float64)
         else:
             if final_jump_copies is not None:
-                assert self.discrete_jumps is not None
+                assert self.discrete_jumps is not None and init_cp_arr is not None
                 cp_raw = np.asarray(final_jump_copies)
                 if cp_raw.dtype == np.bool_ or not np.issubdtype(cp_raw.dtype, np.integer):
                     raise ValueError(
                         f"final_jump_copies must have an integer dtype, got {cp_raw.dtype}"
                     )
-                if cp_raw.ndim != 2 or cp_raw.shape != (B, self.discrete_jumps.n_jump_species):
+                cp_arr = cp_raw.astype(np.int64, copy=False)
+                if cp_arr.ndim != 2 or cp_arr.shape != (B, self.discrete_jumps.n_jump_species):
                     raise ValueError(
-                        f"final_jump_copies shape {cp_raw.shape} != expected "
+                        f"final_jump_copies shape {cp_arr.shape} != expected "
                         f"({B}, {self.discrete_jumps.n_jump_species})"
                     )
+                if np.any(cp_arr < 0):
+                    x_phys_ok = False
+                jump_copy_err = _check_jump_copy_conservation(
+                    self.discrete_jumps, init_cp_arr, cp_arr
+                )
+            elif self.discrete_jumps is not None:
+                unmeasured.append("jump_copy_conservation")
             g_sig_seed = _cont_gibbs_row(seed_x_arr)
             g_sig_final = _cont_gibbs_batch(final_x_arr)
 
@@ -4703,6 +4757,7 @@ class FusedGraphIR:
                 switch_work_err is None
                 or (math.isfinite(switch_work_err) and switch_work_err < work_tol_pJ)
             )
+            and (jump_copy_err is None or jump_copy_err == 0)
             and (eff_mode != "study" or len(unmeasured) == 0)
         )
         return AuditSummary(
@@ -4722,6 +4777,7 @@ class FusedGraphIR:
             unmeasured_checks=tuple(unmeasured),
             max_mechanical_work_pJ=mech_work_err,
             max_switch_work_pJ=switch_work_err,
+            max_jump_copy_err=jump_copy_err,
         )
 
     def verify_planted_fault(

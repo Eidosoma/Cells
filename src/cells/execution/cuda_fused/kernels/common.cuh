@@ -69,7 +69,8 @@ enum : int {
     REFRESH_TRANSITION_MODE = 0,
     REFRESH_COUPLE_DIR_LOG = 1,
     ALLOW_ZERO_RING_SPECIES = 0,
-    DISABLE_CONT_RING_EXCHANGE = 0
+    DISABLE_CONT_RING_EXCHANGE = 0,
+    RING_SWITCH_TABLE_MODE = 0
 };
 [[maybe_unused]] inline constexpr int8_t c_refresh_step_delta[1] = {0};
 } // namespace cells_cuda_fused_ring_defaults
@@ -83,6 +84,7 @@ constexpr int REFRESH_MODE = REFRESH_TRANSITION_MODE;
 constexpr int COUPLE_DIR_LOG = REFRESH_COUPLE_DIR_LOG;
 constexpr int ALLOW_ZERO_RING = ALLOW_ZERO_RING_SPECIES;
 constexpr int DISABLE_CONT_EXCHANGE = DISABLE_CONT_RING_EXCHANGE;
+constexpr int SWITCH_TABLE_MODE = RING_SWITCH_TABLE_MODE;
 __device__ __forceinline__ const int8_t* refresh_step_deltas() {
     return c_refresh_step_delta;
 }
