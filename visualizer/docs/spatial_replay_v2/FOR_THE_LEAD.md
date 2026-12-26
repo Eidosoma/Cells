@@ -3805,18 +3805,23 @@ One push over the twenty-ninth head. It needs a gate and a merge, and no decisio
 - **Two faults on a phone's window mended beside it.** The words over a replay's picture that say its bodies' form is an illustration stood partly behind the second row of controls, at 740 px before this
   head and at 360 with the larger words: they are held under it. With a part's panel open the charts' controls ran on over the timeline, since the charts' workbench was made: its card scrolls. The old row had compared the card's box
   and not what stands out of it; the new one reads what is on top at the timeline's own place.
+- **The tissue line and the tissue sheet zoom out no further than their whole picture**, after the owner's report that the two graphs under the line blend into each other. Their words and charts keep
+  their size in pixels while the tissues shrink, so from further away they slid over one another; it was so before this head, and its wider chart made it a little worse. Where a window is too low or too narrow
+  for the layout, the view still goes out as far as it takes to see all of it. The layout case of the tissue check reads every state zoomed out as well, with a planted fault.
 
 **How it was checked.**
 
-- **The Node release set at `b106ff3ff`**, from which this head differs in this note alone: 1,269 rows in 91 files, 1,268 passed, none failed, 1 not run (it needs a folder of a real run's
+- **The Node release set at `ca23ff862`**, from which this head differs in this note alone: 1,269 rows in 91 files, 1,268 passed, none failed, 1 not run (it needs a folder of a real run's
   output). Five of them ran on an unpacked copy of the packed November runs, as for the last heads.
 - **The files of rows that read the engine, against main's own engine at `9881b8944`** (D564), the two merged on trial: 449 rows, 442 passed, none failed, 7 not run.
-- **The whole browser release set at `c9d59a62b`**: 131 scenarios, 3,897 of 3,897 checks, all on the graphics card.
+- **The whole browser release set at `c9d59a62b`**: 131 scenarios, 3,897 of 3,897 checks, all on the graphics card. After it came the zoom's change alone (`src/lenses/tissue_line.js`, its case in
+  `tools/check_tissue.mjs`, a sentence of the README). The 12 scenarios that `npm run select` names for that change were run again with it: 540 of 540 checks, on the graphics card; so were 27 others of the
+  set, all passed. The whole set was not run a second time, the machine being busy.
 - **The size as seen.** Over 112 states of the page at four widths, 24,260 of 221,701 pieces of text were under 12 px before, and none of 221,740 at `9ad634624`, before the two mends on a phone. In
   nine views opened narrow and made wide and narrow again, and the other way about, none (the same commit). And on the site as it would be served, staged from `b106ff3ff`: 40 pages at three
   widths, its nine packages and a run of each experiment among them, 23,414 pieces, none.
-- **The site's check on that staged release**: 272 of 272.
+- **The site's check on the release staged from `ca23ff862`**: 272 of 272.
 - **Looked at** wide and on a phone, before and after, side by side: the tissue line, a sweep, the charts' workbench, the proteins, the cell, the life stages, a sheet's cell.
 
 **Not mended, and there before**: on a phone a package's card, opened, covers the timeline; a long legend, opened, covers nearly all of the illustration's words, which its own first lines say too; and in the GARD view at 960 by 700 "List" and
-"About" stand outside the window.
+"About" stand outside the window; on a phone about 670 pixels tall or less the tissue sheet's cells are too small to see, its layout not fitting; and, tilted, the tissue sheet's names lie over one another.
