@@ -4,7 +4,7 @@
 
 ## 26 December 2026 · A scheduled source exposes sensor rounding on D566
 
-[Published engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Inputs and checks](https://github.com/Eidosoma/Cells/blob/7c7136b6784bf6819e9ce5d596e9af6282fccdb2/lean/checks/quad_fold.py#L362) · [Replay](README.md#replaying-the-d566-checks)
+[Published engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Inputs and checks](https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/checks/quad_fold.py#L363) · [Independent stages](https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/checks/quad_fold.py#L395) · [Replay](README.md#replaying-the-d566-checks)
 
 **16 of 20 transfers matched the reference from stored amounts.** All ten controls at 1 mM matched. At the deliberately small scale δ = 2⁻⁵⁷ mM, each CPU path accepted two transfers outside tolerance. The compiled runner reported zero mass and energy residuals for both runs. This example tests numerical resolution. It gives no estimate of the error in an ordinary biological preparation.
 
@@ -18,9 +18,15 @@ Five 1 pL cells start with S00 = (1/32) mM + kδ and S01 = (5/32) mM. A source a
 | +1 | 0.0176244282 | 0.0121926518 |
 | +4 | 0.0233835286 | 0.0233835286 |
 
-The reference first computes z = (S00 − S01) / scale from exact fractions. A and B start at 1 and 0.5 mM, with a fixed denominator of 5/2. For each 1/16 s reaction half set c = 1 / (40(1 + exp(−z))) and u = c(1 − c + 2c²/3). The [two halves](CellsProofs/Chemistry/ReactionSpectralBound.lean#L157) give a net transfer u(1 − u) fmol with idle intervening transport. Lean proves this expression [strictly increases with z](CellsProofs/Chemistry/ReactionSpectralBound.lean#L167).
+The reference first computes z = (S00 − S01) / scale from exact fractions. A and B start at 1 and 0.5 mM, with a fixed denominator of 5/2. For each 1/16 s reaction half set c = 1 / (40(1 + exp(−z))) and u = c(1 − c + 2c²/3). The [two halves](CellsProofs/Chemistry/ReactionSpectralBound.lean#L157) give a net transfer F(z) = u(1 − u) fmol with idle intervening transport. Lean proves that F [strictly increases with z](CellsProofs/Chemistry/ReactionSpectralBound.lean#L224).
 
-The check compares A loss, B gain and booked extent separately at relative tolerance 10⁻¹³ and zero absolute tolerance. NumPy applies four operator halves. Compiled CPU JAX runs both intervals through the composite runner. The clean binary64 replay took 58.3 s with the compilation cache disabled. The discrepancy arises when the score is judged against the two stored words. A score defined on an already rounded concentration would have a different reference.
+The check compares A loss, B gain and booked extent separately at relative tolerance 10⁻¹³ and zero absolute tolerance. NumPy applies four operator halves. Compiled CPU JAX runs both intervals through the composite runner. The clean binary64 replay took 76.2 s with the compilation cache disabled. It reproduced all 20 [original results](https://github.com/Eidosoma/Cells/blob/d035677e3abf77d8320b459b31fbe9e4a2bf78cd/lean/PROGRESS.md#d566-sensor-trajectory) after the independent stage check was added. The discrepancy arises when the score is judged against the two stored words. A score defined on an already rounded concentration would have a different reference.
+
+**How much input rounding matters.** For this reaction pair, [Lean bounds the error](CellsProofs/Chemistry/ReactionSpectralBound.lean#L230) on the same symmetric scale as the comparison.
+
+$$|F(x)-F(y)| \le |x-y|\,\max(F(x),F(y)).$$
+
+Here x is the logit from the stored pair and y uses the rounded amount. Their absolute difference is zero in 12 rows and 2⁻⁵⁷ in four ordinary controls. In those 16 rows the effect of input rounding alone is below 10⁻¹³ relative. The four remaining rows lose one full logit unit. The bound gives no assurance there. Evaluating all six reaction stages independently at 120 decimal digits agrees with the closed-form reference within 2.5 × 10⁻¹⁶ relative. Using y in those stages reproduces every booked extent within 2.84 × 10⁻¹⁶ relative. The theorem concerns exact transfers and leaves stage and output rounding to the numerical check.
 
 <a id="d566-formation"></a>
 
