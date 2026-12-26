@@ -3994,6 +3994,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-modifiers-hook-c-20261226/qualification`):**
   - Exact-tip `lean-ready.sh` against `origin/main` (`9881b8944`): **`GO`** (`gate done = 0` on `ee38902c87e0`, empty patch, clean trial merge, `28` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`).
 
+## D566: Lean switch-ring, Stokes-pivot, switch-square, quad-fold & periodic-cube proofs (`5b7b0711b` → `da456a3e4`) landed
+
+2026-12-26.
+
+- **Lean proofs, checks & Stage 4 formal coverage (`lean-stage4-followup-20261226` `5b7b0711bd46`, superseding `lean-switch-ring-20261226` `02dbd0f9a` and `lean-switch-precision-contact-20261226` `80037ccac` → `da456a3e4`, `14` commits, `29` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds Lean proofs, independent CPU check drivers, and registered claims for switch-ring detailed balance & rate-ratio logarithms (`CellsProofs/Transport/SwitchRing.lean`, `checks/switch_ring.py`), five-axis Stokes-pivot mechanics (`CellsProofs/Transport/StokesPivot.lean`, `checks/stokes_pivot.py`), four-state conformational switch-square balance & common-shift precision (`CellsProofs/Transport/SwitchSquare.lean`, `checks/switch_square.py`), four-word team reduction & truncation bounds (`CellsProofs/Chemistry/QuadFold.lean`, `checks/quad_fold.py`), and continuous periodic cube-contact mass/export/meter conservation (`CellsProofs/Tissue/PeriodicContact.lean`, `checks/periodic_cube.py`).
+  - Updates `lean/COVERAGE.md`, `lean/README.md`, `lean/PROGRESS.md`, `lean/WET_LAB_EVIDENCE.md`, and `lean/claims.json`, pairing independent literature comparisons (`motor_switch_swimming.json`, `switch_conformations.json`) and reproducers that directly validated and hardened our Stage 4 engine tracks prior to landing.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-stage4-followup-20261226/qualification-physical`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`82d141693`): **`GO`** (`gate done = 0` on `5b7b0711bd46`, `60/60` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock, `test_cycle_kind.py` `222/222` in `253.18 s`, empty patch, clean trial merge, `29` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0`).
+
+
 
 
 
