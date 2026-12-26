@@ -919,7 +919,23 @@ try {
     const tilted = await seat();
     check("(planted: a camera that leans of itself is seen by that row)", !seated([...seats.slice(1), tilted]), JSON.stringify(tilted));
     await line("The whole stack");
-    check("over the whole stack the camera stands upright again", await evaluate(`${V}.stage.camera.up.x === 0 && ${V}.stage.camera.up.y === 1`));
+    // Upright again over the whole stack, and for every other picture that takes the same camera from a shelf that leans.
+    const up = () => evaluate(`${V}.stage.camera.up.toArray()`), upright = ([x, y, z]) => x === 0 && y === 1 && z === 0, ups = { "the whole stack": await up() };
+    const lean = file.shelves[seats.length - 1], leant = [];
+    for (const [name, go] of [["the units", `${L}.setMode("units", { user: true })`], ["another tab", `${V}.setLens("machines")`], ["another species", `${V}.setSpecies(${JSON.stringify(id === "human" ? "mouse" : "human")})`]]) {
+      await evaluate(`(async () => { const v = ${V}; if (v.state.lens !== "proteins") v.setLens("proteins"); v.setSpecies(${JSON.stringify(id)}); ${L}.setMode("own", { user: true }); })()`);
+      for (let tries = 0; tries < 240 && !(await evaluate(`${L}.mounted?.shelves.id === ${JSON.stringify(id)}`)); tries++) await sleep(100);
+      await still();
+      await line(lean.label);
+      leant.push(await up());
+      await evaluate(`(${go}, true)`);
+      await sleep(700);
+      ups[name] = await up();
+    }
+    check("the camera stands upright again over the whole stack, over the units, in another tab and with another species", Object.values(ups).every(upright), JSON.stringify([ups, leant]));
+    await open(`lens=proteins&species=${id}&show=own`);
+    for (let tries = 0; tries < 480 && !(await evaluate(`Boolean(${L}.mounted)`)); tries++) await sleep(250);
+    await still();
     d = await drawn();
     s = await state();
     check("a press on the whole stack brings the stack back", d.focused === "stack" && /(^| \| )The whole stack · [\d,]+\*/.test(s.map), JSON.stringify([d.focused, s.map]));
@@ -971,6 +987,10 @@ try {
     const counts = (plant = "") => evaluate(`(() => { const v = ${V}, info = v.stage.renderer.info; ${plant} v.stage.draw(); return { triangles: info.render.triangles, draws: info.render.calls }; })()`);
     const fits = ({ triangles, draws }) => triangles > 0 && triangles <= LIMITS.triangles && draws <= LIMITS.draws;
     const views = { "the whole stack": await counts() };
+    // Each unit's form is drawn or its ring is filled, one of the two; from here none is drawn.
+    const marked = () => evaluate(`(() => { const view = ${L}.mounted, m = view.caps?.instanceMatrix.array ?? [], full = view.forms.map((form, at) => Math.hypot(m[16 * at], m[16 * at + 1], m[16 * at + 2]) > 0.1); return { forms: view.forms.length, drawn: view.forms.filter((form) => form.group.visible).length, filled: full.filter(Boolean).length, one: view.forms.every((form, at) => form.group.visible !== full[at]) }; })()`);
+    const marks = await marked();
+    check("over the whole stack every unit's place is told by its filled ring", marks.forms > 0 && marks.drawn === 0 && marks.filled === marks.forms && marks.one, JSON.stringify(marks));
     const files = await evaluate(`performance.getEntriesByType("resource").filter((entry) => /proteins\\/(?:${id}|units)\\//.test(entry.name)).map((entry) => [entry.name.split("/").pop(), entry.decodedBodySize])`);
     const several = await evaluate(`${L}.mounted.shelves.several`);
     if (several) {
@@ -1010,6 +1030,22 @@ try {
     check("an open family's members stand in it and are gone from the shelves", open_.risen + open_.forms === open_.members && open_.left === total - open_.members, JSON.stringify(open_));
     views["the largest family open"] = await counts();
     await shot(`crowd-${id}-open`);
+    // The dearest of them to draw: what holds the most units, each member that makes one in its shape. At Standard, whose budget this is.
+    const richest = await evaluate(`(() => { const view = ${L}.mounted; return view.shelves.markers.filter((item) => view.makes(item)).reduce((best, item) => (item.units.length > best.units.length ? item : best)).key; })()`);
+    await evaluate(`${V}.setQuality("standard")`);
+    await evaluate(`${V}.select(${JSON.stringify(richest)}, { fly: true })`);
+    await until((now) => now.opened === richest, 30000);
+    for (let tries = 0; tries < 200 && !(await evaluate(`${L}.mounted.dressed`)); tries++) await sleep(100);
+    await still();
+    await sleep(600);
+    views["what holds the most units open, at Standard"] = await counts();
+    await shot(`crowd-${id}-units`);
+    const near = await evaluate(`(() => { const v = ${V}, view = ${L}.mounted, form = view.forms[0]; v.stage.rig.setView({ target: form.group.position.clone(), distance: 60 }); view.dealt = null; view.look(); return form.group.visible; })()`), seen = await marked();
+    check("seen from near its form is drawn and its ring is open", near && seen.one && seen.filled < seen.forms, JSON.stringify(seen));
+    await evaluate(`${V}.setQuality("auto")`);
+    await evaluate(`${V}.select(${JSON.stringify(largest)}, { fly: true })`);
+    await until((now) => now.opened === largest, 30000);
+    await still();
     for (const [name, cost] of Object.entries(views)) check(`${name} is drawn within the budget: at most ${LIMITS.triangles.toLocaleString("en-US")} triangles and ${LIMITS.draws} draws`, fits(cost), JSON.stringify(cost));
     const fine = await counts(`const { crowd } = ${L}.mounted; crowd.deal({ eye: v.stage.camera.position, ahead: v.stage.camera.getWorldDirection(v.stage.camera.position.clone()), focal: 1e9, wide: 1e9 }, Infinity);`);
     check("the reader of the budget finds every body drawn at its finest (planted)", !fits(fine), JSON.stringify(fine));
@@ -1773,6 +1809,13 @@ try {
     check("a protein that would make a unit stands in its unit's published structure, and says whose that is", worn.landed && dressed.its && /has the shape of its unit, .*Protein Data Bank entry 3LUT/.test(worn.words) && fits(dear), JSON.stringify([worn.words, dear]));
     check("so does every one of its gathering that makes a unit with a structure; the file of shapes was fetched for them, once, and not for the shelves", dressed.makes > 10 && dressed.published === dressed.makes && before === 0 && (await shapes()) === 1, JSON.stringify([dressed, before, await shapes()]));
     await shot("closeup-worn");
+    // Put back, the picture behind is as fine as it is when it is dealt out anew for where the camera stands.
+    await evaluate(`${V}.select(null)`);
+    await come(null);
+    await still();
+    await sleep(500);
+    const dealtAnew = await evaluate(`(() => { const view = ${L}.mounted, kept = view.dish.crowd.cost.faces; view.dealt = null; view.look(); return [kept, view.dish.crowd.cost.faces]; })()`);
+    check("when it is put back its family is drawn as finely as before", dealtAnew[1] > 5000 && Math.abs(dealtAnew[0] - dealtAnew[1]) < 0.15 * dealtAnew[1], JSON.stringify(dealtAnew));
 
     await size(390, 844);
     await open("lens=proteins&species=syn3a&show=own&select=own:syn3a:p:JCVISYN3A_0039&close=1");

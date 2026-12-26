@@ -50,6 +50,7 @@ function shapes() {
   cache = {
     bead: new THREE.SphereGeometry(1, 18, 12),
     foot: lathe([[1, -0.5], [1.09, -0.5], [1.09, 0.2], [1.06, 0.5], [1.02, 0.5], [1, 0.2], [1, -0.5]]), // the ring round what makes a unit of the law inventory; 1 is the opening's edge
+    cap: lathe([[0, -0.5], [1.09, -0.5], [1.09, 0.2], [1.02, 0.5], [0, 0.5]]), // the same filled, while what stands in it is too small to be drawn
     ring: new THREE.TorusGeometry(1, 0.02, 8, 72),
     disc: new THREE.CylinderGeometry(1, 1, 1, 72),
     flat: new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
@@ -561,7 +562,11 @@ export class ShelvesView {
     }
     for (const lay of sheets) lay();
     if (dark) this.group.add(Object.assign(instanced(G.flat, this.materials.under, shaded, dark), { renderOrder: 3 }));
-    if (feet.length) this.group.add(Object.assign(instanced(G.foot, this.materials.unit, feet), { renderOrder: 4 }));
+    if (feet.length) {
+      this.caps = Object.assign(instanced(G.cap, this.materials.unit, feet), { renderOrder: 4 });
+      this.capped = this.caps.instanceMatrix.array.slice(); // each where it lies; the one of a form that is drawn has no size
+      this.group.add(Object.assign(instanced(G.foot, this.materials.unit, feet), { renderOrder: 4 }), this.caps);
+    }
     if (pips.length) this.group.add(Object.assign(instanced(G.bead, this.materials.unit, pips), { renderOrder: 4 }));
     if (dashed.length) this.group.add(Object.assign(loops(dashed, this.dashes, { bend, step }), { renderOrder: 3 }));
     this.group.add(crowd.group, new Met((ray) => this.meets(ray)));
@@ -690,7 +695,8 @@ export class ShelvesView {
    * still to come.
    */
   look(dt = Infinity) {
-    const { rig } = this.stage, to = rig.flight?.to || rig, last = this.dealt;
+    // While one of them is looked at closely the camera is the close-up's, and this picture is seen from where its own stood.
+    const { near } = this.lens, rig = near?.up ? near.rig.under : this.stage.rig, to = rig.flight?.to || rig, last = this.dealt;
     const apart = (one) => !one || one.dish !== this.dish || one.height !== this.stage.height ? Infinity : Math.max(Math.abs(Math.log(to.distance / one.distance)), to.target.distanceTo(one.target) / to.distance, Math.abs(to.azimuth - one.azimuth) / 2, Math.abs(to.polar - one.polar) / 2);
     const far = apart(last);
     if (far < 0.12) return false;
@@ -710,8 +716,12 @@ export class ShelvesView {
     this.dish?.crowd.deal(view, MOST_FACES / 2);
     this.lens.finery?.renew(); // of other shapes the shadow is another
     this.written();
-    // A unit's own shape is drawn where it is large enough to be told; further off its ring alone says it is there.
-    for (const form of this.forms) form.group.visible = (2 * form.reach.radius * focal) / eye.distanceTo(form.group.position) > 14;
+    // A unit's own shape is drawn where it is large enough to be told; further off its ring, filled, says it is there.
+    this.forms.forEach((form, at) => {
+      form.group.visible = (2 * form.reach.radius * focal) / eye.distanceTo(form.group.position) > 14;
+      for (let n = 16 * at; n < 16 * at + 12; n++) this.caps.instanceMatrix.array[n] = form.group.visible ? 0 : this.capped[n];
+    });
+    if (this.caps) this.caps.instanceMatrix.needsUpdate = true;
     if (!this.lens.shapes?.failed && this.forms.some((form) => form.group.visible && inside(form.group.position, view))) this.dress();
     return false;
   }
@@ -1238,6 +1248,7 @@ export class ShelvesView {
     if (item?.type !== "p") return null;
     if (fine) await shaped(item);
     const colour = this.colourOf(item), unit = this.unitOf(item), worn = unit && (await this.lens.formWorn(unit, item.side));
+    if (worn) this.dress(); // the file is in: also where it could not be had when its family opened
     const beside = item.under ? this.shelves.membersOf(item.under) || [] : this.shelves.proteins?.filter((other) => other.group === item.group && other.shelf === item.shelf) || [];
     return {
       id: key,

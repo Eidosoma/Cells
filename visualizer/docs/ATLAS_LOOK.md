@@ -84,11 +84,12 @@ also". What is built:
   7.4, its code; the units' shapes are 1.09 MB (393 kB as gzip serves them). The rows are in `tools/check_shelves.mjs` (`crowd`, `closeup`) and `tools/check_input.mjs` (`units`).
 - **Solid blue is a published structure**, in the units' picture and on the shelves alike. On a species' shelves, in an
   open family and in the close-up, a protein that would make a unit has the shape its unit wears there, or the unit's
-  schematic where it wears none (the user, 26 December 2026). It stands in a blue ring, in an opening cut through its
-  membrane: most of a potassium channel lies below the outer face, and a base over it hid it. The room for a shape is kept
+  schematic where it wears none (the user, 26 December 2026). The lane's own choice is how it stands there: in a blue ring,
+  in an opening cut through its membrane, since most of a potassium channel lies below the outer face and a base over it
+  hid it. From so far off that a shape is not drawn, its ring is filled. The room for a shape is kept
   before its file is in (`WORN` in `src/lenses/protein_units.js`), so nothing moves when it arrives; the file is asked for
   when the first such form is seen from near, a family that holds one opens, or one is looked at closely.
-- **A pressed shelf stands in the middle and level.** The shelves lie on one curve, so one beside its top is seen
+- **A pressed shelf stands in the middle** (the user, 26 December 2026) **and level.** The shelves lie on one curve, so one beside its top is seen
   leaning; the camera leans with it (`fitView`, `level` in `src/lenses/shelves_view.js`), and stands upright again over
   the whole stack and an open family.
 
