@@ -1617,7 +1617,7 @@ Ideas kept for after the basics (the user, 14 November 2026):
   or a panel open; a replay with its speed list and a cell's panel; the atlas's card. Not
   measured: links inside a panel's text, the List, the Engine view, and the atlas's shelves
   with a family open. The names on the picture are smaller (about 20 px high in the Engine
-  map, Scope, the Laws library and the Machines bench, 14 to 19 px elsewhere); the List
+  map, Scope, the Laws library and the Machines bench, 14 to 20 px a line elsewhere); the List
   gives every part as a row to press.
 - A name on the picture is not drawn where a card lies over it or where the window's edge
   would cut it, so a small window shows fewer names than a large one, and the List has

@@ -24,9 +24,10 @@
 //
 // A species' life stages (src/scene/life_stages.js, journeyOf) are bound the same way, with a few words more: `label`
 // names the slider ("Life stage"), `read(time)` gives the read-out's words, `play: false` hides play where nothing
-// plays, `named: true` writes each stop's short name under it, and `onStop(event)` is called when a stop is pressed
-// (or Page Up and Page Down reach one) in place of moving there. A stop whose event says `enterable: false` (a stage
-// named and not drawn) is hollow, says so, and Page Up and Page Down pass over it.
+// plays, `named: true` writes each stop's short name under it (the one shown alone where they would meet: styles.js),
+// and `onStop(event)` is called when a stop is pressed (or Page Up and Page Down reach one) in place of moving
+// there. A stop whose event says `enterable: false` (a stage named and not drawn) is hollow, says so, and Page Up and
+// Page Down pass over it.
 
 import { h, svg } from "./dom.js";
 import { clock, duration } from "../replay/format.js";
