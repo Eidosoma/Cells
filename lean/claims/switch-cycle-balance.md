@@ -1,0 +1,87 @@
+<!-- Generated from lean/claims.json by scripts/generate_claims.py. -->
+
+# Heat around the four-state motor switch
+
+At fixed occupancy, a joint potential balances the direction marks and conformational redraws. The signed heat around the square vanishes. If the redraw omits direction, closure holds exactly when the two directional rate ratios agree. A common additive weight shift leaves each conditional decision unchanged.
+
+## Assumptions
+
+- The two bits specify conformation and direction. Occupancy and bound count stay fixed around the loop. All four direction rates are strictly positive.
+- Each direction gap equals its log rate ratio. The redraw uses a shared two-state logistic law. If the discrepancy in each row is bounded by ε, the two mark edges together introduce at most 2ε of cycle error in exact arithmetic.
+- Heat is measured in units of kBT. External driving, hidden transitions and time-dependent loads require additional accounting.
+
+## Lean proof
+
+**Proved**
+
+- [CellsProofs.Transport.SwitchSquare.redraw](../CellsProofs/Transport/SwitchSquare.lean#L17)
+- [CellsProofs.Transport.SwitchSquare.mark](../CellsProofs/Transport/SwitchSquare.lean#L23)
+- [CellsProofs.Transport.SwitchSquare.centered](../CellsProofs/Transport/SwitchSquare.lean#L32)
+- [CellsProofs.Transport.SwitchSquare.shift_invariant](../CellsProofs/Transport/SwitchSquare.lean#L38)
+- [CellsProofs.Transport.SwitchSquare.potential_iff](../CellsProofs/Transport/SwitchSquare.lean#L44)
+- [CellsProofs.Transport.SwitchSquare.coupled_cycle](../CellsProofs/Transport/SwitchSquare.lean#L60)
+- [CellsProofs.Transport.SwitchSquare.uncoupled_cycle](../CellsProofs/Transport/SwitchSquare.lean#L65)
+- [CellsProofs.Transport.SwitchSquare.uncoupled_iff](../CellsProofs/Transport/SwitchSquare.lean#L72)
+- [CellsProofs.Transport.SwitchSquare.odds_interaction](../CellsProofs/Transport/SwitchSquare.lean#L80)
+- [CellsProofs.Transport.SwitchSquare.kinetic_error](../CellsProofs/Transport/SwitchSquare.lean#L89)
+
+Proof sources [Imported Mathlib Real.exp_log for positive odds](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54) · [Imported Mathlib Real.exp_sub for the joint cross ratio](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L231) · [Local four-state cycle with a conditional redraw](https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Transport/SwitchSquare.lean#L55)
+
+Uses [Motor switch bias and heat at fixed occupancy](switch-mark-balance.md) · [Conditional switch redraw and signed heat](switch-refresh.md) · [Reversible rate checks across the binary64 range](switch-rate-logarithm.md)
+
+## Numerical comparison
+
+**Open.** Replay checks/switch_square.py with the conformational switch interface. Check coupled choices, interior bound counts after a common shift and refusal of unequal odds for an uncoupled passive cycle. The D565 rate-verifier test is separate.
+
+## Biological evidence
+
+**Open.** Simultaneous direction and independent ring conformation over repeated switches in one motor, with fixed occupancy and resolved counts and dwell times on each edge.
+
+- [The torque-bearing part of FliG has different orientations in clockwise and counterclockwise motor structures.](../WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) · Supported by both studies
+- [One motor has a separately detectable switch-ring conformation during each change of direction.](../WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) · Comparison unresolved
+
+Two independent structures show a direction-associated change of FliG orientation. The live measurements lack either a joint trajectory or an independent conformation readout. Four-state cycle closure remains open.
+
+**Unit** state, s and transitions per second
+
+### johnson2024_switch_endpoints@1
+
+The C-terminal domain of FliG turns by about half a turn in the clockwise (CW) structure compared with the counterclockwise (CCW) structure. Figs. 1 and 2e. PDB 8UMD and 8UMX. [Johnson et al. (2024)](https://doi.org/10.1038/s41564-024-01630-z)
+
+- **Evidence role** descriptive
+
+The CCW and CW subunit maps have resolutions of 3.6 and 4.0 Å, respectively. The paper gives no interval for the angle.
+
+Direction is assigned from different preparations. The overlay compares structures and supplies no within-motor transition rates. [Dataset manifest](../checks/data/switch_conformations.json) · [Comparison verdict](../PROGRESS.md#d565-switch-endpoints)
+
+### tan2024_switch_endpoints@1
+
+The distal torque-bearing part of FliG changes orientation by roughly half a turn in the two direction assignments. Figs. 5g–h and 6a. PDB 8XP0 and 8XP1. [Tan et al. (2024)](https://doi.org/10.1038/s41422-024-01017-z)
+
+- **Evidence role** descriptive
+
+The protomer maps have resolutions of 4.0 and 4.4 Å. The overlay gives no angle confidence interval.
+
+The deposited CW structure is 8XP1. Ligand binding distinguishes the preparations. No motor trajectory links them. [Dataset manifest](../checks/data/switch_conformations.json) · [Comparison verdict](../PROGRESS.md#d565-switch-endpoints)
+
+### hosu2018_flin_anisotropy@1
+
+Mean fluorescence anisotropy of tagged FliN was 0.205 in the CW group and 0.234 in the CCW group. The FliM readout showed no resolved difference in anisotropy. Fig. 3 and Table 1, 50 µs exposure. [Hosu and Berg (2018)](https://doi.org/10.1016/j.bpj.2017.12.001)
+
+- **Evidence role** descriptive
+
+At 50 µs the CW and CCW groups have SE 0.005 and 0.006 with n = 94 and 93, respectively.
+
+The difference is sensitive to fluorophore spacing and orientation. Separate motor groups cannot establish the ordering of individual switch events. [Dataset manifest](../checks/data/switch_conformations.json) · [Comparison verdict](../PROGRESS.md#d565-switch-endpoints)
+
+### tao2023_flim_frame_ratio@1
+
+The bleach-corrected ratio of total FliM brightness in adjacent CCW and CW frames peaked near one. Supplementary Fig. S3, adjacent frames. [Tao et al. (2023)](https://doi.org/10.1128/mbio.00189-23)
+
+- **Evidence role** descriptive
+
+The caption reports 1.02 ± 0.06 from a Gaussian fit. It supplies no independent interval for a conformational transition rate.
+
+The brightness control pairs direction with total tag signal. It does not identify FliN anisotropy or an independent conformational state. [Dataset manifest](../checks/data/switch_conformations.json) · [Comparison verdict](../PROGRESS.md#d565-switch-endpoints)
+
+[Claim index](../README.md#proof-index) · [Editable register](../claims.json)

@@ -1,0 +1,279 @@
+"""Stage 4 switch. Compare four-state heat, conditional choices and verifier decisions on CPU."""
+
+import argparse
+import json
+import math
+from decimal import Decimal as D
+from decimal import localcontext
+from itertools import product
+
+import numpy as np
+import switch_ring as legacy
+
+from cells.execution.cuda_fused import hooks
+
+KB_T = legacy.KBT
+Q = legacy.Q
+N = 6
+CYCLE = ((0, 0), (1, 0), (1, 1), (0, 1))
+
+
+def table(coupled, *, equal=False, flat=False, fault=0.0):
+    shape = (1, N + 1, 2, 2)
+    rates = np.empty(shape)
+    logs = np.zeros(shape)
+    weights = np.zeros(shape)
+    for n in range(N + 1):
+        # Distinct rate pairs, including different clocks with the same odds.
+        rates[0, n] = ((1, 4), (2, 8) if equal else (4, 1))
+        if not flat:
+            weights[0, n] = ((n / 8, -0.125), (-n / 8, 0.25))
+            logs[0, n, :, 0] = [0.25, -0.125]
+        logs[0, n, :, 1] = logs[0, n, :, 0] + np.log(rates[0, n, :, 0] / rates[0, n, :, 1])
+    logs[0, 2, 1, 1] += fault
+    return make_spec(coupled, rates, logs, weights)
+
+
+def make_spec(coupled, rates, logs, weights):
+    return hooks.SwitchRingSpec.create(
+        n_shafts=1,
+        max_ring_sites=N,
+        refresh_streams_per_shaft=2,
+        refresh_rates_s=[4.0],
+        ring_weight_table=weights,
+        switch_rate_table=rates,
+        switch_log_table=logs,
+        entry_bound_rate_s=8.0,
+        exit_bound_rate_s=8.0,
+        refresh_transition_mode="boltzmann_ring_flip",
+        ring_occupancy_mode="complement_empty",
+        refresh_couple_direction_log=coupled,
+        switch_table_mode="conformational",
+        allow_zero_ring_species=True,
+    )
+
+
+def redraw(spec, n, k, c, d, draw):
+    state = Q * np.array([N - n, n - k, k])
+    before = state.copy()
+    result = hooks.apply_refresh_transition_cpu(
+        spec,
+        hooks.ThinningTrackerCpu(),
+        0.01,
+        0,
+        draw,
+        state,
+        c,
+        ring_first=0,
+        unit_to_uM=Q,
+        native_dir_bit=d,
+        kb_t_pJ=KB_T,
+    )
+    assert result.ok and result.delta_G_pJ == -result.transition_heat_pJ
+    assert result.did_transition == (result.new_ring_state != c)
+    assert np.array_equal(state, before)
+    return result.new_ring_state, result.transition_heat_pJ / KB_T
+
+
+def mark(spec, n, c, d, draw):
+    sign = 1 - 2 * d
+    args = (spec, 0, n, d, sign, draw)
+    ok, hit, nxt, token, q, err = hooks.eval_reversible_mark_switch_cpu(
+        *args, kb_t_pJ=KB_T, ring_conf_state=c
+    )
+    assert ok and err == 0 and token == (sign if hit else 0)
+    assert (nxt != d) == hit
+    replay = hooks.eval_imposed_direction_tape_cpu(
+        [token], 0, spec, 0, n, d, kb_t_pJ=KB_T, ring_conf_state=c
+    )
+    assert replay == (True, hit, nxt, q, 0)
+    separate = hooks.eval_decoupled_direction_tape_cpu(
+        [0], 0, spec, 0, n, d, d, sign, draw, kb_t_pJ=KB_T, ring_conf_state=c
+    )
+    assert separate.ok and separate.native_heat_pJ == q and separate.new_native_state == nxt
+    assert not separate.mech_did_switch and separate.mech_heat_pJ == 0
+    return nxt, q / KB_T
+
+
+def cycle(spec, n, k, reverse=False):
+    points = CYCLE[::-1] if reverse else CYCLE
+    heats = []
+    for (c, d), (u, v) in zip(points, points[1:] + points[:1], strict=True):
+        if c != u:
+            nxt, heat = redraw(spec, n, k, c, d, 0.01 if u else 0.9999)
+            assert nxt == u
+        else:
+            nxt, heat = mark(spec, n, c, d, 0.01)
+            assert nxt == v
+        heats.append(heat)
+    return heats
+
+
+def offsets():
+    # A common additive constant leaves every Gibbs probability unchanged.
+    # At k=1 a half-ulp in each absolute log weight rounds in opposite directions.
+    rows = []
+    for exponent in (19, 52):
+        base = 2.0**exponent
+        u = math.ulp(base)
+        for b in (0.0, base):
+            shape = (1, N + 1, 2, 2)
+            rates = np.empty(shape)
+            rates[:] = [math.exp(u), 1.0]
+            logs = np.empty(shape)
+            logs[:] = [u / 2, 3 * u / 2]
+            weights = np.empty(shape)
+            weights[:] = ((b, 0.0), (b, u))
+            spec = make_spec(True, rates, logs, weights)
+            errors = spec.verify(1)
+            row = dict(common=b, unit=u, errors=errors, passed=bool(b))
+            if not errors:
+                heat = [math.fsum(cycle(spec, N, k)) for k in range(N + 1)]
+                edges = cycle(spec, 2, 1)
+                bit = [redraw(spec, 2, 1, 0, d, 0.8)[0] for d in (0, 1)]
+                # The exact probability is logistic(u), below 0.8 for both u.
+                assert D(u).exp() < 4
+                row.update(
+                    heat_by_k=heat,
+                    edges_k1=edges,
+                    draw_08=bit,
+                    passed=max(map(abs, heat + [math.fsum(edges)])) <= 1e-10 and bit == [0, 0],
+                )
+            rows.append(row)
+    return dict(rows=rows, passed=all(r["passed"] for r in rows))
+
+
+def ordinary():
+    rows = marks = redraws = cycles = 0
+    worst = 0.0
+    # Build the joint weights independently, using the exact odds, in 70 digits.
+    for equal in (False, True):
+        spec = table(True, equal=equal)
+        assert not spec.verify(1)
+        assert table(True, equal=equal, fault=0.125).verify(1)
+        for n in range(N + 1):
+            for k in range(n + 1):
+                rows += 1
+                u, v = ((D(n - k) / 8 + D("0.25")).exp(), (D(2 * k - n) / 8 - D("0.125")).exp())
+                w = ((u, u / 4), (v, v / 4 if equal else 4 * v))
+                for c, d in product((0, 1), repeat=2):
+                    # Exact midpoint count in eight proposals recovers each integer rate.
+                    rate = ((1, 4), (2, 8) if equal else (4, 1))[c][d]
+                    for i in range(8):
+                        nxt, q = mark(spec, n, c, d, (i + 0.5) / 8)
+                        assert nxt == (1 - d if i < rate else d)
+                        assert abs(q - float((w[c][nxt] / w[c][d]).ln())) < 2e-14
+                        marks += 1
+                    p = w[1][d] / (w[0][d] + w[1][d])
+                    for delta in (-1e-12, 1e-12):
+                        nxt, q = redraw(spec, n, k, c, d, float(p) + delta)
+                        assert nxt == int(delta < 0)
+                        assert abs(q - float((w[nxt][d] / w[c][d]).ln())) < 2e-14
+                        redraws += 1
+                for rev in (False, True):
+                    worst = max(worst, abs(math.fsum(cycle(spec, n, k, rev))))
+                    cycles += 1
+    assert worst < 2e-14
+    return dict(
+        rows=rows,
+        marks=marks,
+        redraws=redraws,
+        cycles=cycles,
+        max_abs_kBT=worst,
+        planted_rejected=2,
+        passed=True,
+    )
+
+
+def uncoupled():
+    rows = []
+    for coupled, equal in product((True, False), repeat=2):
+        spec = table(coupled, equal=equal, flat=True)
+        errors = spec.verify(1)
+        must_refuse = not coupled and not equal
+        # The two coupled and equal-odds cases are controls. A blanket
+        # refusal of uncoupled inputs also prevents a spurious passive cycle.
+        ok = not coupled if errors else not must_refuse
+        row = dict(coupled=coupled, equal_odds=equal, errors=errors, passed=ok)
+        if not errors:
+            backward = cycle(spec, 2, 1, True)
+            forward = cycle(spec, 2, 1)
+            row.update(
+                edges_kBT=forward, total_kBT=math.fsum(forward), reverse_kBT=math.fsum(backward)
+            )
+            assert abs(math.fsum(forward + backward)) < 2e-14
+            assert abs(math.fsum(forward) - (math.log(16) if must_refuse else 0.0)) < 2e-14
+        rows.append(row)
+    return dict(rows=rows, passed=all(row["passed"] for row in rows))
+
+
+def limits():
+    # The ordinary, overflow and zero-quotient controls live in the original driver.
+    rows = legacy.limits()["rows"]
+    for a, b in (
+        (2.0**-511, 2.0**511),
+        (2.0**-537, 2.0**537),
+        (2.0**-537, 3.0 * 2.0**536),
+        (2.0**-537, 2.0**538),
+    ):
+        for f, r in ((a, b), (b, a)):
+            ref = float((D(f) / D(r)).ln())
+            for mode, offset in product(
+                ("mark", "jump"), (0.0, math.copysign(math.log(1.5), -ref))
+            ):
+                try:
+                    errors = (
+                        legacy.ring([(f, r)] * 2, offset=offset).verify(1)
+                        if mode == "mark"
+                        else legacy.jump_errors(f, r, offset)
+                    )
+                    actual = "refused" if errors else "accepted"
+                except ValueError as exc:
+                    actual = str(exc)
+                expected = "refused" if offset else "accepted"
+                rows.append(
+                    dict(
+                        pair=mode,
+                        f=f,
+                        r=r,
+                        offset=offset,
+                        log_ratio=ref,
+                        expected=expected,
+                        actual=actual,
+                        passed=actual == expected,
+                    )
+                )
+    return dict(
+        cases=len(rows),
+        failures=[row for row in rows if not row["passed"]],
+        passed=all(row["passed"] for row in rows),
+    )
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Run with assertions enabled")
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--limits", action="store_true", help="Test rate verifiers including subnormal quotients"
+    )
+    mode.add_argument("--uncoupled", action="store_true", help="Check the uncoupled passive cycle")
+    mode.add_argument(
+        "--offsets", action="store_true", help="Check common shifts at interior bound counts"
+    )
+    args = parser.parse_args()
+    if not args.limits and not hasattr(hooks, "SwitchTableMode"):
+        parser.error("This replay needs the conformational switch tables from Stage 4")
+    with localcontext() as ctx:
+        ctx.prec = 70
+        if args.limits:
+            report = limits()
+        elif args.uncoupled:
+            report = uncoupled()
+        elif args.offsets:
+            report = offsets()
+        else:
+            report = ordinary()
+    print(json.dumps(report, indent=2, allow_nan=False))
+    raise SystemExit(int(not report["passed"]))

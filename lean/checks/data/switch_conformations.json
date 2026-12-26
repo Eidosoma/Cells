@@ -1,0 +1,69 @@
+{
+  "scope": "Structural and optical observations of motor switch rings. CW and CCW denote clockwise and counterclockwise rotation. The structural entries describe distinct preparations assigned to those directions. No kinetic or heat parameter was fitted.",
+  "datasets": [
+    {
+      "id": "johnson2024_switch_endpoints@1",
+      "citation": "Johnson et al. (2024)",
+      "doi": "10.1038/s41564-024-01630-z",
+      "locator": "Figs. 1 and 2e. PDB 8UMD and 8UMX.",
+      "system": "Salmonella Typhimurium basal bodies, CCW assigned to the CheY deletion and CW to the FliG ΔPAA deletion",
+      "ccw_pdb": "8UMD",
+      "cw_pdb": "8UMX",
+      "resolution_A": [
+        3.6,
+        4
+      ],
+      "context": "The C-terminal domain of FliG turns by about half a turn in the clockwise (CW) structure compared with the counterclockwise (CCW) structure.",
+      "uncertainty": "The CCW and CW subunit maps have resolutions of 3.6 and 4.0 Å, respectively. The paper gives no interval for the angle.",
+      "assessment": "Direction is assigned from different preparations. The overlay compares structures and supplies no within-motor transition rates."
+    },
+    {
+      "id": "tan2024_switch_endpoints@1",
+      "citation": "Tan et al. (2024)",
+      "doi": "10.1038/s41422-024-01017-z",
+      "locator": "Figs. 5g–h and 6a. PDB 8XP0 and 8XP1.",
+      "system": "Salmonella Typhimurium LT2 basal body–hook complexes, unbound CCW and active CheY-bound CW",
+      "ccw_pdb": "8XP0",
+      "cw_pdb": "8XP1",
+      "resolution_A": [
+        4,
+        4.4
+      ],
+      "context": "The distal torque-bearing part of FliG changes orientation by roughly half a turn in the two direction assignments.",
+      "uncertainty": "The protomer maps have resolutions of 4.0 and 4.4 Å. The overlay gives no angle confidence interval.",
+      "assessment": "The deposited CW structure is 8XP1. Ligand binding distinguishes the preparations. No motor trajectory links them."
+    },
+    {
+      "id": "hosu2018_flin_anisotropy@1",
+      "citation": "Hosu and Berg (2018)",
+      "doi": "10.1016/j.bpj.2017.12.001",
+      "locator": "Fig. 3 and Table 1, 50 µs exposure.",
+      "system": "E. coli, motors with FliN-YFP, separate direction-locked groups",
+      "cw": {
+        "mean": 0.205,
+        "se": 0.005,
+        "n": 94
+      },
+      "ccw": {
+        "mean": 0.234,
+        "se": 0.006,
+        "n": 93
+      },
+      "context": "Mean fluorescence anisotropy of tagged FliN was 0.205 in the CW group and 0.234 in the CCW group. The FliM readout showed no resolved difference in anisotropy.",
+      "uncertainty": "At 50 µs the CW and CCW groups have SE 0.005 and 0.006 with n = 94 and 93, respectively.",
+      "assessment": "The difference is sensitive to fluorophore spacing and orientation. Separate motor groups cannot establish the ordering of individual switch events."
+    },
+    {
+      "id": "tao2023_flim_frame_ratio@1",
+      "citation": "Tao et al. (2023)",
+      "doi": "10.1128/mbio.00189-23",
+      "locator": "Supplementary Fig. S3, adjacent frames.",
+      "system": "E. coli, same tethered motor with FliM-mEGFP across direction changes",
+      "ccw_over_cw_peak": 1.02,
+      "reported_plus_minus": 0.06,
+      "context": "The bleach-corrected ratio of total FliM brightness in adjacent CCW and CW frames peaked near one.",
+      "uncertainty": "The caption reports 1.02 ± 0.06 from a Gaussian fit. It supplies no independent interval for a conformational transition rate.",
+      "assessment": "The brightness control pairs direction with total tag signal. It does not identify FliN anisotropy or an independent conformational state."
+    }
+  ]
+}

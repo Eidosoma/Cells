@@ -18,6 +18,7 @@ import CellsProofs.Chemistry.ReactionSpectralBound
 import CellsProofs.Chemistry.SaturableReaction
 import CellsProofs.Chemistry.ReactionModifiers
 import CellsProofs.Chemistry.CollectiveActivity
+import CellsProofs.Chemistry.QuadFold
 import CellsProofs.Chemistry.DiscreteJump
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
@@ -75,6 +76,7 @@ import CellsProofs.Tissue.ReservoirFaceBalance
 import CellsProofs.Tissue.BufferedFieldMixing
 import CellsProofs.Tissue.OverlappingFieldExchange
 import CellsProofs.Tissue.BoxContact
+import CellsProofs.Tissue.PeriodicContact
 import CellsProofs.Tissue.MovingPortInventory
 import CellsProofs.Tissue.FieldClock
 import CellsProofs.Tissue.FieldIncrement
@@ -117,6 +119,9 @@ import CellsProofs.Transport.LabelMixingPower
 import CellsProofs.Transport.LogMeanFace
 import CellsProofs.Transport.LoadedRotor
 import CellsProofs.Transport.SerialRotor
+import CellsProofs.Transport.StokesPivot
+import CellsProofs.Transport.SwitchRing
+import CellsProofs.Transport.SwitchSquare
 import CellsProofs.Transport.MixedMembrane
 import CellsProofs.Transport.NeutralPermeation
 import CellsProofs.Transport.OsmoticWater

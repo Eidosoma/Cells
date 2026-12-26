@@ -1,0 +1,224 @@
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
+import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
+import Mathlib.Tactic.Ring
+
+/-! # Periodic cube contact
+
+Exact identities for a finite real Fourier basis and the delayed and
+recent mode recurrence. Distances are in µm, withdrawals in zmol and
+concentrations in µM. These identities are independent of the lag-zero
+and lag-one quadrature, the number of retained modes and machine rounding.
+-/
+
+namespace CellsProofs.Tissue.PeriodicContact
+noncomputable section
+
+/-- One matched cosine and sine pair on an axis. The factor a includes
+the common cube sinc and the normalization for a nonzero frequency. -/
+def pair (a x y : ℝ) :=
+  (a * Real.cos x) * (a * Real.cos y) + (a * Real.sin x) * (a * Real.sin y)
+
+theorem difference (a x y : ℝ) : pair a x y = a^2 * Real.cos (x-y) := by
+  rw [pair, Real.cos_sub]
+  ring
+
+theorem translate (a x y t : ℝ) (n : ℤ) :
+    pair a (x+t+n*(2*Real.pi)) (y+t) = pair a x y := by
+  rw [difference, difference, show x+t+n*(2*Real.pi) - (y+t) =
+    x-y+n*(2*Real.pi) by ring, Real.cos_add_int_mul_two_pi]
+
+/-- A zero frequency uses phase zero and scale 1/√L. Each triple
+denotes a whole group of sine and cosine components sharing a decay. -/
+def kernel {ι : Type} (s : Finset ι) (w : ι → ℝ)
+    (a x y : ι → Fin 3 → ℝ) : ℝ :=
+  ∑ i ∈ s, w i * ∏ j, pair (a i j) (x i j) (y i j)
+
+theorem symmetric {ι : Type} (s : Finset ι) (w : ι → ℝ) (a x y : ι → Fin 3 → ℝ) :
+    kernel s w a x y = kernel s w a y x := by
+  unfold kernel
+  refine Finset.sum_congr rfl fun i _ => congrArg (w i * ·) ?_
+  refine Finset.prod_congr rfl fun j _ => ?_
+  unfold pair
+  ring
+
+theorem shift_kernel {ι : Type} (s : Finset ι) (w : ι → ℝ)
+    (a x y t : ι → Fin 3 → ℝ) (n : ι → Fin 3 → ℤ) :
+    kernel s w a (fun i j => x i j + t i j + n i j * (2*Real.pi))
+      (fun i j => y i j + t i j) = kernel s w a x y := by
+  unfold kernel
+  refine Finset.sum_congr rfl fun i _ => congrArg (w i * ·) ?_
+  exact Finset.prod_congr rfl fun j _ => translate _ _ _ _ _
+
+/-- x = 4π² D Δt |f|². Carry is the time-averaged exponential factor. -/
+def carry (x : ℝ) : ℝ := if x = 0 then 1 else (1 - Real.exp (-x)) / x
+
+theorem weights {x : ℝ} (h : 0 ≤ x) :
+    0 < Real.exp (-x) ∧ Real.exp (-x) ≤ 1 ∧ 0 < carry x ∧ carry x ≤ 1 := by
+  refine ⟨Real.exp_pos _, Real.exp_le_one_iff.mpr (by linarith), ?_⟩
+  rcases h.eq_or_lt with h0 | hx
+  · simp [← h0, carry]
+  rw [carry, if_neg hx.ne']
+  refine ⟨div_pos (sub_pos.mpr (Real.exp_lt_one_iff.mpr (by linarith))) hx, ?_⟩
+  apply (div_le_iff₀ hx).mpr
+  linarith [Real.add_one_le_exp (-x)]
+
+/-- At lag one the impulse is still in recent, so its spectral
+contribution to the offer must vanish. The short-lag term is separate. -/
+def step (x q : ℝ) (s : ℝ × ℝ) : ℝ × ℝ :=
+  (Real.exp (-x) * (s.1 + s.2), carry x * q)
+
+def pulse (x q : ℝ) : ℕ → ℝ × ℝ
+  | 0 => step x q (0, 0)
+  | n+1 => step x 0 (pulse x q n)
+
+theorem recent_only (x q : ℝ) : pulse x q 0 = (0, carry x * q) := by
+  simp [pulse, step]
+
+theorem delay (x q : ℝ) (n : ℕ) :
+    pulse x q (n+1) = (Real.exp (-x)^(n+1) * (carry x * q), 0) := by
+  induction n with
+  | zero => simp [pulse, step]
+  | succ n ih =>
+    rw [pulse, ih, step, pow_succ _ (n+1)]
+    simp only [add_zero, mul_zero, Prod.mk.injEq, and_true]
+    ring
+
+/-- At lag n+2, projection and readout each supply one carry factor. -/
+theorem readout (x q : ℝ) (n : ℕ) :
+    carry x * (pulse x q (n+1)).1 = carry x^2 * Real.exp (-x)^(n+1) * q := by
+  rw [delay]
+  dsimp
+  ring
+
+/-- r = √V. Each entry is one interval's total, either shared by the
+chamber or local to a single focal spectrum. -/
+def deposit (r : ℝ) (s : ℝ × ℝ) (q : ℝ) := step 0 (q/r) s
+
+theorem zero_sum (r : ℝ) (s : ℝ × ℝ) (q : List ℝ) :
+    let u := q.foldl (deposit r) s
+    u.1 + u.2 = s.1 + s.2 + q.sum/r := by
+  induction q generalizing s with
+  | nil => simp
+  | cons a q ih =>
+    rw [List.foldl_cons]
+    dsimp only
+    rw [ih]
+    simp only [deposit, step, carry, ite_true, neg_zero, Real.exp_zero, one_mul,
+      List.sum_cons, add_div]
+    ring
+
+theorem mean_balance {r : ℝ} (hr : 0 < r) (s : ℝ × ℝ) (q : List ℝ) :
+    let u := q.foldl (deposit r) s
+    (u.1+u.2)/r = (s.1+s.2)/r + q.sum/r^2 := by
+  dsimp only
+  rw [zero_sum]
+  field_simp
+  ring
+
+/-- For a sequence of (own, reference) withdrawals, adding each
+peer difference and subtracting the totals give the same exact amount. -/
+theorem peer_sum (q : List (ℝ × ℝ)) :
+    (q.map (fun t => t.2 - t.1)).sum = (q.map Prod.snd).sum - (q.map Prod.fst).sum := by
+  induction q with
+  | nil => simp
+  | cons a q ih =>
+    simp only [List.map_cons, List.sum_cons, ih]
+    ring
+
+/-- A possibly signed peer amount Qref − q is added exactly once.
+It changes the homogeneous mode and leaves all higher modes untouched. -/
+theorem matched_mean {r : ℝ} (hr : 0 < r) (s : ℝ × ℝ) (q ref : List ℝ) :
+    let u := q.foldl (deposit r) s
+    (u.1 + u.2 + (ref.sum - q.sum)/r)/r = (s.1+s.2)/r + ref.sum/r^2 := by
+  dsimp only
+  rw [zero_sum]
+  field_simp
+  ring
+
+/-- Once q and the previous peer difference vanish, a relaxation
+step leaves only delayed modes. In exact arithmetic the peer shift can
+be folded into the uniform mode before the following step. -/
+theorem relax (x : ℝ) (s : ℝ × ℝ) : step x 0 s = (Real.exp (-x)*(s.1+s.2), 0) := by
+  simp [step]
+
+theorem fold_peer (r a b q p : ℝ) :
+    (a + q/r) + (b+p)/r = (a+b/r) + q/r + p/r := by
+  rw [add_div]
+  ring
+
+/-- The normalization step turns coefficient error into mean error.
+Here r = √V and q is the true cumulative withdrawal. -/
+theorem export_error {r : ℝ} (hr : 0 < r) (q u : ℝ) :
+    |u / r - q / r^2| = |u - q/r| / r := by
+  rw [show u / r - q / r^2 = (u - q/r)/r by field_simp; ring,
+      abs_div, abs_of_pos hr]
+
+/-- A binary64 word between 256 and 512 lies on the lattice of
+multiples of 2⁻⁴⁴. Allow every real number outside that range as well.
+For a box of volume 5/4 and a single withdrawal of 300 zmol, even
+exact decoding of one such word misses the exact mean of 240 µM by
+more than 10⁻¹⁴ µM. This obstruction is independent of the accumulator. -/
+theorem export_spacing {r u : ℝ} (hr : 0 < r) (hv : r^2 = 5/4)
+    (grid : 256 ≤ u → u < 512 → ∃ k : ℤ, u = (k : ℝ) / 2^44) :
+    1 / 10^14 < |u / r - 240| := by
+  have h₁ : (4720478864176477 : ℝ) / 2^44 < (240 - 1 / 10^14) * r := by
+    apply (sq_lt_sq₀ (by norm_num) (mul_nonneg (by norm_num) hr.le)).mp
+    rw [mul_pow, hv]
+    norm_num
+  have h₂ : (240 + 1 / 10^14) * r < (4720478864176478 : ℝ) / 2^44 := by
+    apply (sq_lt_sq₀ (by positivity) (by norm_num)).mp
+    rw [mul_pow, hv]
+    norm_num
+  by_contra! h
+  rw [abs_le] at h
+  have low := (le_div_iff₀ hr).mp (show 240 - 1 / 10^14 ≤ u / r by linarith [h.1])
+  have high := (div_le_iff₀ hr).mp (show u / r ≤ 240 + 1 / 10^14 by linarith [h.2])
+  obtain ⟨k, rfl⟩ := grid (by linarith) (by linarith)
+  have lk : (4720478864176477 : ℝ) < k := by linarith
+  have uk : (k : ℝ) < 4720478864176478 := by linarith
+  norm_cast at lk uk
+  omega
+
+/-- At unit volume, an initial uniform deficit of 512 cancels a
+withdrawal of -512. A further withdrawal x can exceed the audit tolerance
+yet be lost if the history is rounded before adding that initial inventory.
+In this interval the rounding is strict, so no tie convention is needed. -/
+theorem initial_cancellation {x y : ℝ}
+    (htol : 1 / 10^14 < x) (hsmall : x < 1 / 2^45)
+    (grid : -512 ≤ y → y < -256 → ∃ k : ℤ, y = (k : ℝ) / 2^44)
+    (nearest : |y - (-512 + x)| ≤ |-512 - (-512 + x)|) :
+    512 + y = 0 ∧ 1 / 10^14 < |(512 + (-512 + x)) - (512 + y)| := by
+  have hx : 0 < x := lt_trans (by norm_num) htol
+  rw [show -512 - (-512 + x) = -x by ring, abs_neg, abs_of_pos hx, abs_le] at nearest
+  have h : 512 + y = 0 := by
+    obtain ⟨k, rfl⟩ := grid (by linarith [nearest.1]) (by linarith [nearest.2])
+    have lo : -(2^53 : ℝ) ≤ k := by linarith [nearest.1]
+    have hi : (k : ℝ) < -(2^53 : ℝ) + 1 := by linarith [nearest.2]
+    norm_cast at lo hi
+    have hk : k = -(2^53 : ℤ) := by omega
+    rw [hk]
+    norm_num
+  refine ⟨h, ?_⟩
+  rw [h, sub_zero, show 512 + (-512 + x) = x by ring, abs_of_pos hx]
+  exact htol
+
+/-- With a box volume of 9/8 and withdrawal of 300, the exact mean
+is 800/3. Even if the running inventory has no error, a single-word
+meter lies at least one third of a local spacing from that mean. -/
+theorem meter_spacing {m : ℝ}
+    (grid : 256 ≤ m → m < 512 → ∃ k : ℤ, m = (k : ℝ) / 2^44) :
+    1 / 10^14 < (1 : ℝ) / (3 * 2^44) ∧
+    1 / (3 * 2^44) ≤ |m - 300 / (9/8)| := by
+  refine ⟨by norm_num, ?_⟩
+  by_contra! h
+  rw [abs_lt] at h
+  obtain ⟨k, rfl⟩ := grid (by linarith [h.1]) (by linarith [h.2])
+  have lo : (800 : ℝ) * 2^44 < 3 * k + 1 := by linarith [h.1]
+  have hi : 3 * (k : ℝ) < 800 * 2^44 + 1 := by linarith [h.2]
+  norm_cast at lo hi
+  norm_num at lo hi
+  omega
+
+end
+end CellsProofs.Tissue.PeriodicContact

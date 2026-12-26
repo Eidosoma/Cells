@@ -1,0 +1,122 @@
+{
+  "scope": "Descriptive measurements for motor switching and swimmer kinematics. No experimental parameter was fitted in the CPU controls. Bias intervals identify groups of records.",
+  "datasets": [
+    {
+      "id": "scharf1998_motor_bias@1",
+      "citation": "Scharf et al. (1998)",
+      "doi": "10.1073/pnas.95.1.201",
+      "locator": "Figs. 2 and 3A–C.",
+      "system": "Tethered E. coli HCB902, active CheY(D13K/Y106W) variant",
+      "minimum_cells_per_induction": 30,
+      "mid_bias_total_variant_uM_approx": 14,
+      "context": "Clockwise bias rises with active CheY variant expression. The midpoint is near 14 µM total variant, estimated for each culture by immunoblot and volume conversion.",
+      "uncertainty": "At least 30 tethered cells per induction level for circle means and SE. Concentration uncertainties describe spread across blot means.",
+      "assessment": "The circles in Fig. 3C infer rates from the same bias and reversal counts. The crosses reuse eligible traces for dwell fits. Total variant differs from free or motor-bound CheY-P."
+    },
+    {
+      "id": "yamakoshi2026_before_serine@1",
+      "citation": "Yamakoshi et al. (2026)",
+      "doi": "10.1126/sciadv.aea7305",
+      "locator": "Figs. 6D and 7A–B, before serine.",
+      "system": "E. coli, single-cell motor rotation and CheY-YFP/CheZ-CFP FRET",
+      "cells": 56,
+      "average_s": 6,
+      "midpoint_fit_uM": 2.6,
+      "midpoint_se_uM": 0.097,
+      "hill_fit": 9.8,
+      "hill_se": 2.4,
+      "context": "Clockwise bias rose with CheY-P estimated from a four-state FRET model. The fitted midpoint was 2.6 µM and the Hill coefficient was 9.8.",
+      "uncertainty": "56 cells, 6 s averages. Fit SE was 0.097 µM on the midpoint and 2.4 on the Hill coefficient.",
+      "assessment": "An optical channel provided the input. Sustained counterclockwise rotation after serine helped justify the low-FRET zero anchor. The assay leaves ring occupancy and subsecond hazards unresolved."
+    },
+    {
+      "id": "korobkova2006_motor_intervals@1",
+      "citation": "Korobkova et al. (2006)",
+      "doi": "10.1103/PhysRevLett.96.058105",
+      "locator": "Figs. 1–3, central clockwise bias group.",
+      "system": "E. coli PS2001, CheY-D13K, filament with a latex bead",
+      "cells_central_bin": 10,
+      "clockwise_bias_bin": [
+        0.45,
+        0.55
+      ],
+      "bead_um": 0.5,
+      "sampling_Hz": 100,
+      "effective_resolution_s_approx": 0.1,
+      "context": "Near half clockwise bias, the two observed dwell histograms overlap and peak away from zero. Cells expressed an active CheY variant.",
+      "uncertainty": "Ten cells in the central bin, about 15 minutes each. Effective resolution and bin width about 0.1 s. The bias range 0.45–0.55 is a selection bin.",
+      "assessment": "The peak challenges a direct stationary exponential description of the recorded intervals. Short-event losses, filament mechanics and latent motor states limit the inference."
+    },
+    {
+      "id": "bai2010_complete_switches@1",
+      "citation": "Bai et al. (2010)",
+      "doi": "10.1126/science.1182105",
+      "locator": "Fig. 4B, measured intervals between complete switches.",
+      "system": "E. coli, bead on a truncated filament, dual speed thresholds",
+      "clockwise_bias_bin": [
+        0.45,
+        0.55
+      ],
+      "record_s_approx": 30,
+      "resolution_s_approx": 0.001,
+      "observed_range_s_approx": 10,
+      "context": "Near half clockwise bias the intervals between complete switches were consistent with exponential distributions over the measured range up to about 10 s.",
+      "uncertainty": "Approximately 1 ms resolution and short records. The motor count for this bin is unclear. The 521 switch events in Fig. 4A belong to a different selection.",
+      "assessment": "Thresholds exclude incomplete switches. Use the measured series, separate from simulation and fitted curves. Bias grouping does not fix CheY-P or torque."
+    },
+    {
+      "id": "darnton2007_free_swimming@1",
+      "citation": "Darnton et al. (2007)",
+      "doi": "10.1128/JB.01501-06",
+      "locator": "Figs. 1–2, Table 2 and Figs. 8–9.",
+      "system": "Free-swimming E. coli AW405, fluorescent flagella",
+      "cells_per_medium": 32,
+      "imaging_Hz": 500,
+      "columns": [
+        "body_Hz",
+        "bundle_Hz",
+        "translation_um_s"
+      ],
+      "buffer": {
+        "mean": [
+          23,
+          131,
+          29
+        ],
+        "sd": [
+          8,
+          31,
+          6
+        ]
+      },
+      "methylcellulose_0_18_percent": {
+        "mean": [
+          21,
+          67,
+          31
+        ],
+        "sd": [
+          11,
+          24,
+          10
+        ]
+      },
+      "context": "In motility buffer the same cells yielded mean body and bundle rotation magnitudes of 23 and 131 Hz and speed 29 µm/s. With methylcellulose the means were 21 and 67 Hz and 31 µm/s.",
+      "uncertainty": "Table 2, 32 cells per medium. SD in the same order was 8 Hz, 31 Hz and 6 µm/s in buffer, then 11 Hz, 24 Hz and 10 µm/s.",
+      "assessment": "The rotation magnitudes come from wobble and bundle phase. Body sign uses torque balance. The relative motor frequency is derived, as are thrust and drag from assumed geometries."
+    },
+    {
+      "id": "lisevich2025_ensemble_rotation@1",
+      "citation": "Lisevich et al. (2025)",
+      "doi": "10.1038/s41467-025-56980-x",
+      "locator": "Fig. 2d–e, Supplementary Fig. 2 and Methods.",
+      "system": "Free-swimming E. coli, ensemble rotation spectra and differential dynamic microscopy",
+      "rotation_imaging_Hz": 800,
+      "speed_imaging_Hz": 100,
+      "derived_motor_Hz_approx": 220,
+      "context": "Body and flagellar rotation spectra imply a relative motor frequency near 220 Hz. Translation came from separate movies across flagellar expression conditions.",
+      "uncertainty": "Approximate population value. No per-cell covariance with translation or measured torque is available from this comparison.",
+      "assessment": "The derived frequency also enters the model. Separate population readouts cannot establish the joint per-cell velocity map or dissipation."
+    }
+  ]
+}
