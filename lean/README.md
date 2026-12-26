@@ -24,11 +24,13 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
+[D566 receptor checks](PROGRESS.md#d566-coefficients) passed 22 of 28 CPU cases. Compiled JAX treated a tiny gain or site coefficient as zero in three accepted transfers. Three other internal rates were wrong but their steps refused. [Replay the controls](#replaying-the-d566-checks)
+
 [Motor switching](PROGRESS.md#d564-switch) passed the ordinary CPU checks for event choices, heat and site counts. The [expanded D565 check](PROGRESS.md#d565-switch-limits) returned 31 expected decisions in 56 cases. At extreme rate ratios one inconsistent jump potential was accepted, 12 valid inputs were refused and 12 cases raised exceptions.
 
 [Two structural studies](WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
-[Four-word error bounds](claims/collective-team-roundoff.md), [periodic contact symmetry](claims/periodic-cube-response.md) and [mean depletion](claims/periodic-cube-mass.md) have exact proofs. The [receptor cutoff check](PROGRESS.md#fr89-budget) shows how rounding the error estimate can hide a small excess. The [export bound](PROGRESS.md#periodic-export-spacing) shows why both the uniform coefficient and the reported mean need rounding allowances even if the withdrawal sum is exact. [Rounding the history subtotal](PROGRESS.md#periodic-initial-balance) can also erase a small final deficit. The [new drivers](PROGRESS.md#d565-development) still need published engine comparisons.
+[Four-word error bounds](claims/collective-team-roundoff.md), [periodic contact symmetry](claims/periodic-cube-response.md) and [mean depletion](claims/periodic-cube-mass.md) have exact proofs. The [receptor cutoff check](PROGRESS.md#fr89-budget) shows how rounding the error estimate can hide a small excess. The [export bound](PROGRESS.md#periodic-export-spacing) shows why both the uniform coefficient and the reported mean need rounding allowances even if the withdrawal sum is exact. [Midpoint cases](PROGRESS.md#periodic-meter-midpoint) separate reported rounding from accumulated error. [Rounding the history subtotal](PROGRESS.md#periodic-initial-balance) can also erase a small final deficit. The [new drivers](PROGRESS.md#d565-development) still need published engine comparisons.
 
 [Swimmer mechanics](PROGRESS.md#d564-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open. [Replay these checks](#replaying-the-d564-checks)
 
@@ -335,6 +337,14 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
 
+### Replaying the D566 checks
+
+[Coefficient and sensor controls](PROGRESS.md#d566-coefficients) compare the routed rate and the accepted transfer separately. The two 2 pL cases differ only in sensor amount. The command exits 1 on D566. The JSON distinguishes an inaccurate rate from a refusal.
+
+```bash
+"$cells_python" -B checks/quad_fold.py --coefficients
+```
+
 ### Replaying the D565 checks
 
 The [expanded switch check](PROGRESS.md#d565-switch-limits) includes the earlier 24 controls. The [sensor-product check](PROGRESS.md#d565-receptor-products) compares logit, rate and the accepted half-step state. Run them separately. Both exit 1 on D565 and report the discrepancies in JSON.
@@ -350,7 +360,7 @@ The [remaining checks](PROGRESS.md#d565-development) require newer interfaces. R
 | --- | --- | --- |
 | Conformational direction table | `switch_square.py` | `--offsets` checks common shifts at interior counts. `--uncoupled` checks the passive cycle. |
 | Four-word receptor reduction | `quad_fold.py` | `--offsets` checks the routed logit and net rate after cancellation. `--budget` compares the error with the exact cutoff for four gains and scales and their neighboring inputs. |
-| Periodic cube contact | `periodic_cube.py` | `--mass` audits signed and positive withdrawals. `--export` checks the nearest coefficient. `--meter` checks rounding of the reported mean. `--initial` tests cancellation against the initial inventory and a false zero. `--restart` compares a restored spectrum with a full checkpoint after a zero step. |
+| Periodic cube contact | `periodic_cube.py` | `--mass` audits signed and positive withdrawals. `--export` checks the nearest coefficient. `--meter` checks rounding of the reported mean. `--midpoint` tests ties and nearby values in both withdrawal orders. `--initial` tests cancellation against the initial inventory and a false zero. `--restart` compares a restored spectrum with a full checkpoint after a zero step. |
 
 ### Replaying the D564 checks
 

@@ -1,10 +1,32 @@
 # Cells proof comparisons
 
+<a id="d566-coefficients"></a>
+
+## 26 December 2026 · Tiny receptor coefficients on D566
+
+[Published engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Frozen driver](https://github.com/Eidosoma/Cells/blob/2a97611fc11400b73cddb042b801da59d99210a9/lean/checks/quad_fold.py) · [Masking proof](CellsProofs/Chemistry/CollectiveActivity.lean#L112)
+
+**Three 5 ms transfers were wrong and accepted.** Three other internal rates were wrong but the full steps refused. All six discrepancies occurred on compiled CPU JAX. The `--coefficients` replay used 14 inputs per backend (26.5 s total). NumPy matched all 14. JAX accepted six correct controls and safely refused two extreme cases. Each replay used clean snapshots, float64 and a disabled compilation cache. These are numerical stress tests. They do not estimate the errors' frequency in experiments.
+
+For one team the exact logit is gain × site × (d / scale) + offset, with d the weighted sum minus the setpoint in numerator units. Lean proves that ignoring this contribution preserves the logistic response exactly when gain, site or d is zero. A subnormal coefficient can still give a unit contribution.
+
+| Input | Expected rate (fmol/s) | Compiled rate (fmol/s) | Compiled half-step |
+| --- | ---: | ---: | --- |
+| Weight 2¹⁰²³, gain or site 2⁻¹⁰²³ (two cases) | 0.14621172 | 0.1 | Both accepted |
+| Weight 2⁵⁰, scale 2⁻⁹⁷³ mM, gain 2⁻¹⁰²³ | 0.14621172 | 0.1 | Accepted |
+| Sensor 2⁻¹⁰²³ fmol, weight 2¹⁰²³ | 0.14621172 | 0.1 | Refused |
+| Sensor 2⁻¹⁰²³ fmol, scale 2⁻¹⁰²² mM | 0.12449187 | 0.1 | Refused |
+| Sensor 2⁻¹⁰²² fmol, scale 2⁻¹⁰²² mM, volume 2 pL | 0.24898373 | 0.2 | Refused |
+
+Unlisted factors are one, offsets and the second sensor weight are zero. Default sensor amount is 1 fmol and volume is 1 pL. All three accepted discrepancies returned 0.0004995003 fmol against 0.0007299907 fmol. In the last row every nonzero input is normal. Forming the concentration gives 2⁻¹⁰²³ mM. Doubling that sensor amount restores agreement. The three refused rows concern internal rate evaluations marked valid. They establish no incorrect committed transfer.
+
+The reference divides the exact input amounts by volume before forming products. It starts A and B at 1 and 0.5 mM and scales the [symmetric pair calculation](#d565-receptor-products) by the cell volume. A sensitive case may be refused. Any rate marked valid must meet the reference even if the step refuses. The unit, zero, minimum normal and normal quotient controls require success. The original 18 product rows reproduced their D565 results byte for byte. In the [permutation test](#d564-modifiers) both backends again returned all 120 exact sums per width within the bound and 72 of 120 outside it.
+
 <a id="d565-switch-limits"></a>
 
 ## 26 December 2026 · Four-state motor switching, reaction sums and periodic contacts
 
-The three modules add 43 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The switch comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
+The three modules contain 45 public theorems. Those results and the [coefficient theorem](#d566-coefficients) built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The switch comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
 
 ### A rounded quotient can admit an inconsistent potential
 
@@ -87,6 +109,23 @@ Start with zero deficit in a 1.25 µm³ box. Withdrawing 300 zmol gives a mean d
 [The export check](checks/periodic_cube.py) brackets the coefficient with exact fractions and identifies the closer neighbor by squaring the midpoint. It checks the exported coefficient and the separate meter in all three modes. The audit should accept the nearest coefficient and reject a 10⁻⁶ perturbation to either quantity separately. This test leaves the internal mass budget unchanged.
 
 The meter has its own output rounding. With a 1.125 µm³ box, the same 300 zmol withdrawal gives 800/3 µM. [The nearest binary64 reading](CellsProofs/Tissue/PeriodicContact.lean#L209) differs by at least 2⁻⁴⁴/3 µM, about 1.895 × 10⁻¹⁴ µM. The `--meter` check computes the rational mean, checks both neighbors and requires the audit to accept the nearest reading and reject a planted error. Checking internal accuracy at a finer resolution requires access to the compensation term.
+
+<a id="periodic-meter-midpoint"></a>
+
+### Two answers can straddle a rounding midpoint
+
+A meter returning one binary64 value answers a different question from an audit of the internal sum. Let x be the exact mean, z the internal estimate, r the nearest reference word and m a nearest word to z. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L227) that if |x − z| ≤ e then |x − m| − |x − r| ≤ 2e.
+
+This bounds the extra absolute error of the report. It does not certify the internal error from the reported word. At 512 µM, consecutive words going upward differ by 2⁻⁴³ µM, more than the 10⁻¹⁴ µM audit tolerance. The [midpoint identity](CellsProofs/Tissue/PeriodicContact.lean#L242) gives two controls.
+
+| Box volume (µm³) | Withdrawals (zmol) | Exact mean relative to 512 + 2⁻⁴⁴ µM | Nearest word, ties to even (µM) |
+| ---: | --- | ---: | ---: |
+| 9/8 | 544, 32 + 9 × 2⁻⁴⁷ | Exactly at midpoint | 512 |
+| 1 | 512, 2⁻⁴⁴, 2⁻⁹⁷ | 2⁻⁹⁷ above midpoint | 512 + 2⁻⁴³ |
+
+In the first case either word is equally close. In the second, losing the last withdrawal and rounding down costs just 2⁻⁹⁶ µM of extra absolute error. At exactly 512, moving up one word costs the entire 2⁻⁴³ µM. A uniform one-word allowance would hide the last error.
+
+Run [`periodic_cube.py --midpoint`](checks/periodic_cube.py) on a published periodic implementation. It checks seven histories in both orders and all three CPU modes. Each row compares the reported mean with the exact rational answer rounded once, repeats the audit with only the meter corrected, then plants a wrong reading. The numerical comparison remains open.
 
 <a id="periodic-initial-balance"></a>
 
