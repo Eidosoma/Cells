@@ -364,7 +364,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .sweep-ring { width: 9px; height: 9px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.2px var(--muted); }
 .sweep-note { font-size: 12px; color: var(--muted); }
 .sweep-table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
-.sweep-table th, .sweep-table td { text-align: right; padding: 2px 4px; border-bottom: 1px solid var(--line); }
+.sweep-table th, .sweep-table td { text-align: right; padding: 2px 3px; border-bottom: 1px solid var(--line); }
 .sweep-table th[scope="row"], .sweep-table thead th:first-child { text-align: left; }
 .sweep-table tr.is-shown { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .run-row[aria-pressed="true"] { background: color-mix(in srgb, var(--fg) 10%, transparent); box-shadow: inset 0 0 0 1.5px var(--fg); }
