@@ -18,6 +18,7 @@ export class LabelLayer {
     this.container = container;
     this.stage = stage;
     this.labels = [];
+    this.unread = new Set(); // labels whose size is not measured yet (read)
     this.keepClear = { top: 56 }; // the top bar: labels stay out from under it
     this.calloutFrame = null; // () => { x, y, radius } in pixels, or null
     this.blocked = null; // () => [{ left, top, right, bottom }] of panels labels must avoid
@@ -49,17 +50,30 @@ export class LabelLayer {
       element.tabIndex = -1;
     }
     this.container.append(element);
+    const measured = { width: 0, height: 0 }, layer = this;
     const label = {
       ...spec,
       element,
       priority: spec.priority ?? 0,
       lift: spec.lift ?? 10,
-      width: element.offsetWidth,
-      height: element.offsetHeight,
+      measured,
+      get width() {
+        return layer.read(), measured.width;
+      },
+      set width(pixels) {
+        measured.width = pixels;
+      },
+      get height() {
+        return layer.read(), measured.height;
+      },
+      set height(pixels) {
+        measured.height = pixels;
+      },
       shown: false,
       hidden: false,
       boost: 0,
     };
+    this.unread.add(label);
     if (spec.callout) {
       label.path = document.createElementNS(SVG, "path");
       label.dot = document.createElementNS(SVG, "circle");
@@ -77,14 +91,24 @@ export class LabelLayer {
     if (label.text === text) return;
     label.text = text;
     label.element.lastChild.textContent = text;
-    label.width = label.element.offsetWidth;
-    label.height = label.element.offsetHeight;
+    this.unread.add(label);
+  }
+
+  /**
+   * Measure the labels added or changed since the last time, all at once, when the first size is asked for: the browser lays
+   * the page out once for them all. (Measured one by one as they were added, a view of some hundred names took it half a second.)
+   */
+  read() {
+    if (!this.unread.size) return;
+    for (const { element, measured } of this.unread) Object.assign(measured, { width: element.offsetWidth, height: element.offsetHeight });
+    this.unread.clear();
   }
 
   remove(label) {
     const index = this.labels.indexOf(label);
     if (index < 0) return;
     this.labels.splice(index, 1);
+    this.unread.delete(label);
     label.element.remove();
     label.path?.remove();
     label.dot?.remove();
@@ -97,14 +121,13 @@ export class LabelLayer {
       label.dot?.remove();
     }
     this.labels = [];
+    this.unread.clear();
   }
 
   /** Re-measure after fonts load or text changes. */
   measure() {
-    for (const label of this.labels) {
-      label.width = label.element.offsetWidth;
-      label.height = label.element.offsetHeight;
-    }
+    for (const label of this.labels) this.unread.add(label);
+    this.read();
   }
 
   /** Whether any label stands to be placed (one not hidden): where none does, nothing of the page's layout is read for them. */
@@ -120,6 +143,7 @@ export class LabelLayer {
       for (const label of this.labels) this.show(label, false);
       return;
     }
+    this.read(); // before anything of the page is written
     const { stage, scratch } = this;
     const { width, height } = stage;
     const frame = this.calloutFrame ? this.calloutFrame() : null;
