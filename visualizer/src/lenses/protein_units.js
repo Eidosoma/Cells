@@ -107,6 +107,9 @@ export function layoutUnits(districts, { wide = true } = {}) {
 // ------------------------------------------------------------ the published shapes
 
 /** How the subunits of a structure are told apart: its largest chains in two shades, one beside the other round its axis, and those that go with them in two lighter ones; `second` for the other half of a channel of two kinds. */
+/** What the published shapes may take, by the form of the units that wear them: how far up, down and out from the middle of a membrane, in nanometres. A test holds the file to it, so that room is kept for a shape that is not in yet. */
+export const WORN = { chain: { top: 11.8, bottom: -10.1, radius: 7 }, ring: { top: 5.7, bottom: -11, radius: 6 }, junction: { top: 10.9, bottom: -3.3, radius: 4.2 } };
+
 const SHADES = { main: [0.04, -0.2], beside: [0.46, 0.3], second: [0.5, 0.32] };
 
 export class UnitShapes {
@@ -149,6 +152,19 @@ export class UnitShapes {
       ].filter(Boolean),
       links,
     };
+  }
+
+  /** The room a unit takes however it is drawn: that of its schematic (`reach`), and of a published shape where it is to wear one. */
+  roomFor(unit, reach) {
+    const most = this.of(unit) ? WORN[unit.form.shape] : null;
+    return most ? { top: Math.max(reach.top, most.top), bottom: Math.min(reach.bottom, most.bottom), radius: Math.max(reach.radius, most.radius) } : reach;
+  }
+
+  /** Its words where a protein that is listed with it is drawn as it. */
+  wornBy(unit) {
+    const { size } = this.of(unit), entry = size.entry.replace(/-assembly.*/, ""), stand = size.stand_in;
+    const whose = stand ? `not a structure of ${stand.not}, but ${stand.stands} (Protein Data Bank entry ${entry}), an approximation` : `the viewer's own smooth surface of Protein Data Bank entry ${entry}, from ${size.of}`;
+    return `It has the shape of its unit, ${unit.label}: ${whose}. Every protein listed with that unit is drawn the same.`;
   }
 
   /** The file of shapes, asked for once; asked for again where it could not be read. Resolves to whether it is in. */

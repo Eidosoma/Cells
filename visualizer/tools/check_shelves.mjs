@@ -899,7 +899,27 @@ try {
     s = await state();
     check("a press on a shelf's row brings that shelf into focus", d.focused === one.id && s.map.includes(`${one.label} · ${n(one.proteins)}*`) && s.trail.endsWith(one.label), JSON.stringify([d.focused, s.map, s.trail]));
     await shot(`stack-${id}-shelf`);
+    // Each in turn is in the middle of what the page leaves free, and level, as the camera stands when it has come: its membrane's two ends are equally high.
+    const seat = () => evaluate(`(() => {
+      const v = ${V}, view = ${L}.mounted, { stage } = v, frame = view.focusFrame(), box = [1e9, 1e9, -1e9, -1e9], see = (p) => { const at = stage.project(p, p.clone()); return [at.x, at.y]; };
+      stage.camera.updateMatrixWorld();
+      for (const [x, y] of frame.points.map(see)) (box[0] = Math.min(box[0], x)), (box[1] = Math.min(box[1], y)), (box[2] = Math.max(box[2], x)), (box[3] = Math.max(box[3], y));
+      const area = frame.areas.find((one) => one.id === "plate") || frame.areas[0], [a, b] = [-0.3, 0.3].map((share) => see(view.bend(frame.origin.x + share * Math.min(area.width, 120), 0, area.z, area.base)));
+      return { id: frame.id, box: box.map(Math.round), slope: Math.round((1800 / Math.PI) * Math.atan2(b[1] - a[1], b[0] - a[0])) / 10 };
+    })()`);
+    const seats = [];
+    for (const shelf of file.shelves) {
+      await line(shelf.label);
+      seats.push(await seat());
+    }
+    const middle = (one, k) => (one.box[k] + one.box[k + 2]) / 2, first = seats[0];
+    const seated = (all) => all.length === file.shelves.length && all.every((one) => Math.abs(middle(one, 0) - middle(first, 0)) <= 6 && Math.abs(middle(one, 1) - middle(first, 1)) <= 6 && Math.abs(one.slope) < 0.6);
+    check("every shelf pressed stands in one and the same place, the middle of what is free, and level", seated(seats) && middle(first, 1) > 0.42 * HEIGHT && middle(first, 1) < 0.6 * HEIGHT, JSON.stringify(seats));
+    await evaluate(`(() => { const v = ${V}; v.stage.camera.up.set(0.1, 1, 0).normalize(); v.stage.rig.apply(); })()`);
+    const tilted = await seat();
+    check("(planted: a camera that leans of itself is seen by that row)", !seated([...seats.slice(1), tilted]), JSON.stringify(tilted));
     await line("The whole stack");
+    check("over the whole stack the camera stands upright again", await evaluate(`${V}.stage.camera.up.x === 0 && ${V}.stage.camera.up.y === 1`));
     d = await drawn();
     s = await state();
     check("a press on the whole stack brings the stack back", d.focused === "stack" && /(^| \| )The whole stack · [\d,]+\*/.test(s.map), JSON.stringify([d.focused, s.map]));
@@ -1071,7 +1091,7 @@ try {
     const lines = await evaluate(`(() => { const view = ${L}.mounted; return [...view.nodes.values()].filter((node) => node.item.type === "f" && !node.many && node.item.units.length).map((node) => ({ key: node.item.key, id: node.item.id, form: Boolean(node.form), shaped: Boolean(view.unitOf(node.item)), foot: Boolean(node.foot), goes: view.shelves.goesWithOnly(node.item) })); })()`);
     const plain = lines.filter((line) => goes.includes(line.id)), making = lines.filter((line) => !goes.includes(line.id));
     check("every line of a family that only goes with a machine is drawn plain, without a form and without a base", plain.length > 0 && plain.every((line) => line.goes && !line.form && !line.shaped && !line.foot), JSON.stringify(plain.filter((line) => !line.goes || line.form || line.foot).slice(0, 4)));
-    check("every other line with a unit has the machine's form in its middle, on a base of the units' colour, where the scene has one", making.length > 0 && making.every((line) => !line.goes && line.foot === line.shaped && line.form === line.shaped) && making.some((line) => line.form), JSON.stringify({ wrong: making.filter((line) => line.goes || line.foot !== line.shaped || line.form !== line.shaped).slice(0, 4), counts: [plain.length, making.length, making.filter((line) => line.form).length] }));
+    check("every other line with a unit has the machine's form in its middle, in a ring of the units' colour, where the scene has one", making.length > 0 && making.every((line) => !line.goes && line.foot === line.shaped && line.form === line.shaped) && making.some((line) => line.form), JSON.stringify({ wrong: making.filter((line) => line.goes || line.foot !== line.shaped || line.form !== line.shaped).slice(0, 4), counts: [plain.length, making.length, making.filter((line) => line.form).length] }));
     const family = plain[0];
     await evaluate(`${V}.select(${JSON.stringify(family?.key)}, { fly: true })`);
     let s = await until((now) => now.panel?.chips?.includes("go with"));
@@ -1740,6 +1760,20 @@ try {
     const linked = await come("own:human:p:P10147");
     check("an address opens on a protein whose family was not open, close up, with its family beside it", linked.up && linked.landed && linked.name.startsWith("CCL3") && linked.small > 4 && Boolean(linked.opened), JSON.stringify([linked.name, linked.small, linked.opened]));
 
+    // One that would make a unit: in its unit's published structure, whose it is said, and so are those of its gathering that make one, each in an opening of
+    // the membrane. The file of shapes is fetched for the first of them, once, and not before.
+    const shapes = () => evaluate(`performance.getEntriesByType("resource").filter((entry) => /proteins\\/units\\/shapes/.test(entry.name)).length`);
+    await open("lens=proteins&species=human&show=own");
+    for (let tries = 0; tries < 480 && !(await evaluate(`Boolean(${L}.mounted)`)); tries++) await sleep(250);
+    await still();
+    const before = await shapes();
+    await evaluate(`${V}.select("own:human:p:P16389")`);
+    const worn = await come("own:human:p:P16389"), dear = await costs();
+    const dressed = await evaluate(`(() => { const lens = ${L}, view = lens.mounted, main = [...lens.near.items.values()].find((one) => one.slot === null), mesh = main.form.group.children[0], shape = lens.shapes.shapeFor(view.unitOf(view.shelves.get(main.form.id))); return { its: mesh.geometry === shape.geometry, published: view.dish.machines.reduce((sum, made, at) => sum + (made.parts[0].lit.geometry.getAttribute("color") ? made.count : 0), 0), makes: [...view.dish.nodes.values()].filter((entry) => entry.unit && lens.shapes.of(entry.unit)).length, rims: view.dish.sheet.group.children[0].geometry.getAttribute("position").count }; })()`);
+    check("a protein that would make a unit stands in its unit's published structure, and says whose that is", worn.landed && dressed.its && /has the shape of its unit, .*Protein Data Bank entry 3LUT/.test(worn.words) && fits(dear), JSON.stringify([worn.words, dear]));
+    check("so does every one of its gathering that makes a unit with a structure; the file of shapes was fetched for them, once, and not for the shelves", dressed.makes > 10 && dressed.published === dressed.makes && before === 0 && (await shapes()) === 1, JSON.stringify([dressed, before, await shapes()]));
+    await shot("closeup-worn");
+
     await size(390, 844);
     await open("lens=proteins&species=syn3a&show=own&select=own:syn3a:p:JCVISYN3A_0039&close=1");
     const phone = await come("own:syn3a:p:JCVISYN3A_0039");
@@ -1881,10 +1915,10 @@ try {
       return { given, drawn: lens.mounted.drawn(), feet: [...lens.mounted.nodes.values()].filter((node) => node.foot).length };
     })()`);
     await sleep(900);
-    check("a protein of a small catalogue that has a unit is drawn as that unit, on a base of the units' colour", made.drawn.forms === 3 && made.feet === 3 && made.drawn.markers === 455, JSON.stringify(made));
+    check("a protein of a small catalogue that has a unit is drawn as that unit, in a ring of the units' colour", made.drawn.forms === 3 && made.feet === 3 && made.drawn.markers === 455, JSON.stringify(made));
     let s = await state();
     note(`card: ${s.stats}; caveat: ${s.caveat}`);
-    check("the page then says how many are drawn as a unit of the law inventory", /3with a unit of the law inventory/.test(s.stats) && /on a blue base would make a unit of Cells' law inventory/.test(s.caveat || ""), JSON.stringify([s.stats, s.caveat]));
+    check("the page then says how many are drawn as a unit of the law inventory", /3with a unit of the law inventory/.test(s.stats) && /in a blue ring would make a unit of Cells' law inventory/.test(s.caveat || ""), JSON.stringify([s.stats, s.caveat]));
     const spot = await at(`own:syn3a:p:${made.given[0]}`);
     check("its form can be found under the pointer", Boolean(spot), JSON.stringify(spot));
     if (spot) {

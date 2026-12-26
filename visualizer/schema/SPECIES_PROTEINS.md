@@ -74,7 +74,8 @@ catalogue table, the same bytes every time.
   is itself a prediction, from a genome or from transcripts, with none measured. The page
   then calls each a predicted protein and its side a prediction on a predicted protein.
 - **`unit`** is the inventory unit the atlas already draws for this protein, or null. A
-  protein with a unit is drawn in that unit's schematic form; every other protein is a plain body,
+  protein with a unit is drawn in that unit's shape, in a blue ring: the published structure the
+  unit wears in the atlas, or its schematic where it wears none; every other protein is a plain body,
   labelled as not modelled. A protein that the species' atlas lists with a unit only as
   going with the machine (below, `found_by`) is a plain body too, and its panel says so.
 - **`found_by`** (16 November 2026): how the species' atlas found each protein it lists

@@ -28,7 +28,8 @@ import { createServer } from "../tools/serve.mjs";
 import { validate } from "../src/scene/model.js";
 import { css } from "../src/ui/styles.js";
 import { firstMode, shelvesOf } from "../src/lenses/proteins.js";
-import { columnsFor, freeOf, opensFor, shapeFor } from "../src/lenses/shelves_view.js";
+import { cleared, columnsFor, fitView, freeOf, opensFor, shapeFor } from "../src/lenses/shelves_view.js";
+import { membrane } from "../src/lenses/protein_parts.js";
 import {
   BASES,
   MEMBERS_FORMAT,
@@ -1995,4 +1996,43 @@ test("the build puts each species' summary and the patterns of the addresses in 
   assert.deepEqual(files.problems, []);
   assert.deepEqual(files.files.map((file) => file.path).filter((name) => !isPublished(name)), [], "the site's staging takes every one of them");
   assert.ok(files.files.length <= 81, `${files.files.length} files beside the page: a version holds at most 511, a publish sends 255 at a time, and the runs need theirs`);
+});
+
+test("a shelf that leans on the curve is seen in the middle of what the page leaves free, and level", () => {
+  const camera = new THREE.PerspectiveCamera(36, 1440 / 900, 1, 5000), stage = { camera, width: 1440, height: 900 }, free = { left: 304 / 1440, right: 84 / 1440, top: 118 / 900, bottom: 0.11 };
+  // A strip bent round a curve of 400, its middle a fifth of a turn's radian to one side: its two ends lean as its middle does.
+  const curve = 400, on = (x, y, z) => new THREE.Vector3((curve + y) * Math.sin(x / curve), (curve + y) * Math.cos(x / curve) - curve, z);
+  const seen = (middle, lean) => {
+    const points = [-60, 0, 60].flatMap((x) => [-3, 12].flatMap((y) => [-40, 40].map((z) => on(middle + x, y, z)))), view = fitView(stage, points, { polar: 0.96, lean, free });
+    camera.up.copy(view.up);
+    camera.position.set(Math.sin(view.polar) * Math.sin(view.azimuth), Math.cos(view.polar), Math.sin(view.polar) * Math.cos(view.azimuth)).multiplyScalar(view.distance).add(view.target);
+    camera.lookAt(view.target);
+    camera.updateMatrixWorld(true);
+    const at = (p) => { const q = p.clone().project(camera); return [(q.x + 1) / 2, (1 - q.y) / 2]; }, all = points.map(at), side = (k) => (Math.min(...all.map((p) => p[k])) + Math.max(...all.map((p) => p[k]))) / 2;
+    const [a, b] = [at(on(middle - 60, 0, 0)), at(on(middle + 60, 0, 0))];
+    return { off: [side(0) - (free.left + 1 - free.right) / 2, side(1) - (free.top + 1 - free.bottom) / 2], slope: (b[1] - a[1]) / (b[0] - a[0]), aside: view.aside };
+  };
+  for (const middle of [-120, 0, 80]) {
+    const { off, slope } = seen(middle, middle / curve);
+    assert.ok(Math.hypot(...off) < 2e-3 && Math.abs(slope) < 1e-3, `${middle}: ${JSON.stringify([off, slope])}`);
+  }
+  assert.ok(Math.abs(seen(80, 0).slope) > 0.05, "faced as if it did not lean, it is seen tilted");
+  assert.ok(seen(0, 0).aside === 0 && Math.abs(seen(80, 0.2).aside) > 0.05, "how far round the camera went for it is told");
+});
+
+test("a membrane is cut open round what stands in it: closed all round, and no opening on another or over the edge", () => {
+  const openings = cleared([{ x: 0, z: 0, radius: 7 }, { x: 10, z: 0, radius: 7 }, { x: -18, z: 4, radius: 7 }, { x: 29.5, z: 0, radius: 7 }], ({ x, z }) => 30 - Math.hypot(x, z));
+  assert.deepEqual(openings.map(({ radius }) => Number(radius.toFixed(2))), [4.4, 4.4, 7], "two that would meet are made smaller, and one at the edge is left out");
+  const areaOf = (geometry, up) => { const { array } = geometry.attributes.position, { index } = geometry; let sum = 0; for (let k = 0; k < index.count; k += 3) { const [a, b, c] = [0, 1, 2].map((n) => new THREE.Vector3().fromArray(array, 3 * index.getX(k + n))), n = b.sub(a).cross(c.sub(a)); if (n.y * up > 0) sum += n.length() / 2; } return sum; };
+  const [wall, faces] = membrane(60, 60, 30, openings).group.children.map((mesh) => mesh.geometry), [, whole] = membrane(60, 60, 30).group.children.map((mesh) => mesh.geometry);
+  for (const up of [1, -1]) {
+    const lost = areaOf(whole, up) - areaOf(faces, up), cut = openings.reduce((sum, { radius }) => sum + Math.PI * (radius + 0.42) ** 2, 0);
+    assert.ok(Math.abs(lost - cut) < 0.02 * cut, `the face is less by the openings: ${lost}, ${cut}`);
+  }
+  // Every piece of the cut faces away from the membrane: out at its rim, into the opening at an opening's.
+  const { position, normal } = wall.attributes, { index } = wall, at = (attribute, k) => new THREE.Vector3().fromBufferAttribute(attribute, k);
+  for (let k = 0; k < index.count; k += 3) {
+    const [a, b, c] = [0, 1, 2].map((n) => index.getX(k + n)), face = at(position, b).sub(at(position, a)).cross(at(position, c).sub(at(position, a)));
+    if (face.length() > 1e-6) assert.ok(face.dot(at(normal, a)) > 0, `a piece of the cut faces the wrong way, at ${at(position, a).toArray()}`);
+  }
 });

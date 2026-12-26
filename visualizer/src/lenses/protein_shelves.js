@@ -1065,19 +1065,19 @@ export class Shelves {
     return { query: q, proteins: proteins.slice(0, limit), more: Math.max(0, proteins.length - limit), total: proteins.length, families: families.slice(0, limit), familiesMore: Math.max(0, families.length - limit), shelves, namesMissing: this.kind === "families" && !this.names };
   }
 
-  /** What the page says of its picture: `each` what one body is, `card` where they stand, `unit` what a blue base is, `made` how size and shape came about. */
+  /** What the page says of its picture: `each` what one body is, `card` where they stand, `unit` what a blue ring is, `made` how size and shape came about. */
   pictureWords(withUnit) {
     const each = "Each body is one protein, as large as its length makes it.", families = this.kind === "families";
     return {
       each: families ? `${each} A cluster is a family: press it to open it.` : each,
-      unit: withUnit ? "What stands on a blue base would make a unit of Cells' law inventory." : "None of them is listed with a unit of Cells' law inventory.",
+      unit: withUnit ? "What stands in a blue ring would make a unit of Cells' law inventory." : "None of them is listed with a unit of Cells' law inventory.",
       card: !families
         ? `Every protein of the catalogue is here, in the district of its function: on the membrane if it is outside the cell, through it if it spans it, on the floor below if it is inside. ${each}`
         : this.several
           ? `Every protein of the catalogue is here, on ${this.shelves.length.toLocaleString("en-US")} shelves: a shelf is a membrane, and a protein stands outside it, in it or inside it. ${each} A cluster is a family; the smaller families stand together in loose fields.`
           : `Every protein of the catalogue is here. ${each} A cluster is a family: press it and it opens to every member. The smaller families of a district stand together in a loose field. "${this.noFamily.label}" holds the ${this.noFamily.count.toLocaleString("en-US")} that have none, by what else they share.`,
       made: "Size and shape: a body has the volume that its protein's length gives (110 daltons an amino acid, 1.21 cubic ångströms a dalton), at one scale with the thickness of the membrane; one whose length is not given has a middling size. The shapes are not the proteins' own: a few plain ones are dealt out by identifier. How often a protein crosses its membrane is not drawn."
-        + (withUnit ? " What stands on a blue base has the unit's schematic form instead, drawn from what the law names: that is not the protein's own shape either." : ""),
+        + (withUnit ? " What stands in a blue ring has the shape of its unit instead, the same for every protein listed with that unit: a published structure, the unit's own protein's or its nearest relative's, or else a schematic drawn from what the law names. The opening round it is cut for it to be seen." : ""),
     };
   }
 

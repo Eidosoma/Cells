@@ -225,6 +225,15 @@ function edgeOf(width, depth, radius) {
   return points;
 }
 
+/** The points round an opening, the other way about, as `edgeOf` has them: what is cut faces into it. */
+function edgeIn({ x, z, radius }) {
+  const steps = Math.max(24, Math.round(radius * 6));
+  return Array.from({ length: steps + 1 }, (_, step) => {
+    const angle = -(step / steps) * TAU, nx = Math.cos(angle), nz = Math.sin(angle);
+    return { x: x - radius * nx, z: z - radius * nz, nx, nz, at: (step / steps) * TAU * radius };
+  });
+}
+
 export function outline(width, depth, radius = 3) {
   return new THREE.BufferGeometry().setFromPoints(edgeOf(width, depth, radius).slice(0, -1).map(({ x, z }) => new THREE.Vector3(x, 0, z)));
 }
@@ -291,10 +300,11 @@ function lipids() {
 /**
  * A stretch of membrane: a wet slab of two layers of lipids, each head a bead of its faces, and the two layers seen where it is
  * cut. Returns { group, body, faces, paint }: `body` the cut's surface and `faces` the two faces' (one mesh each, one material
- * each, to be disposed of with the group), and paint(colour, dark) which colours both by the theme.
+ * each, to be disposed of with the group), and paint(colour, dark) which colours both by the theme. `openings` ({ x, z, radius },
+ * apart from each other and from the rim) are cut through it, for what stands in them to be seen whole.
  */
-export function membrane(width, depth, radius = 6) {
-  const { faceShade, faceFacing, cutShade, cutFacing } = lipids(), rim = edgeOf(width, depth, radius), count = rim.length;
+export function membrane(width, depth, radius = 6, openings = []) {
+  const { faceShade, faceFacing, cutShade, cutFacing } = lipids(), rim = edgeOf(width, depth, radius), count = rim.length, rims = [rim, ...openings.map(edgeIn)];
   const faces = matter("membrane", { map: faceShade, normalMap: faceFacing, transparent: true, opacity: 0.86, depthWrite: false });
   const body = matter("cut", { map: cutShade, normalMap: cutFacing, transparent: true, opacity: 0.95, depthWrite: false });
   // What stands in the slab is seen through it, and yet it is a thing: it takes contact shade (core/passes.js, solid).
@@ -303,6 +313,13 @@ export function membrane(width, depth, radius = 6) {
   const face = new THREE.BufferGeometry(), points = [], normals = [], places = [], index = [];
   for (const side of [1, -1]) {
     const first = points.length / 3;
+    if (openings.length) {
+      // Each point once: two of a rim's corners may meet in one.
+      const round = rims.map((one) => one.map(({ x, z, nx, nz }) => new THREE.Vector2(x - LIP * nx, z - LIP * nz)).filter((point, at, all) => point.distanceTo(all[(at || all.length) - 1]) > 1e-6));
+      for (const { x, y: z } of round.flat()) points.push(x, side * HALF, z), normals.push(0, side, 0), places.push(x, z);
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(round[0], round.slice(1))) index.push(first + a, first + (side > 0 ? c : b), first + (side > 0 ? b : c));
+      continue;
+    }
     points.push(0, side * HALF, 0), normals.push(0, side, 0), places.push(0, 0);
     for (const { x, z, nx, nz } of rim) points.push(x - LIP * nx, side * HALF, z - LIP * nz), normals.push(0, side, 0), places.push(x - LIP * nx, z - LIP * nz);
     for (let n = 1; n < count; n++) index.push(first, first + (side > 0 ? n + 1 : n), first + (side > 0 ? n : n + 1));
@@ -311,8 +328,11 @@ export function membrane(width, depth, radius = 6) {
   const wall = new THREE.BufferGeometry(), wallPoints = [], wallNormals = [], wallPlaces = [], wallIndex = [], profile = [];
   for (let n = 0; n <= 4; n++) { const turn = (n / 4) * (Math.PI / 2); profile.push([LIP * (Math.sin(turn) - 1), HALF - LIP * (1 - Math.cos(turn)), Math.sin(turn), Math.cos(turn)]); }
   profile.push(...[...profile].reverse().map(([out, y, across, up]) => [out, -y, across, -up]));
-  for (const [out, y, across, up] of profile) for (const { x, z, nx, nz, at } of rim) wallPoints.push(x + out * nx, y, z + out * nz), wallNormals.push(across * nx, up, across * nz), wallPlaces.push(at, y + HALF);
-  for (let row = 0; row + 1 < profile.length; row++) for (let n = 0; n + 1 < count; n++) { const a = row * count + n, b = a + count; wallIndex.push(a, a + 1, b, a + 1, b + 1, b); }
+  for (const one of rims) {
+    const first = wallPoints.length / 3, count = one.length;
+    for (const [out, y, across, up] of profile) for (const { x, z, nx, nz, at } of one) wallPoints.push(x + out * nx, y, z + out * nz), wallNormals.push(across * nx, up, across * nz), wallPlaces.push(at, y + HALF);
+    for (let row = 0; row + 1 < profile.length; row++) for (let n = 0; n + 1 < count; n++) { const a = first + row * count + n, b = a + count; wallIndex.push(a, a + 1, b, a + 1, b + 1, b); }
+  }
   for (const [geometry, p, n, uv, i] of [[face, points, normals, places, index], [wall, wallPoints, wallNormals, wallPlaces, wallIndex]]) {
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
     geometry.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3));

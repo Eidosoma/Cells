@@ -35,7 +35,7 @@ const STAGGER = 0.4; // of that, the time between the first body to leave and th
 const NAMED = 60; // the members of an open family are named where they stand, if they are no more than this
 const VEIL = 0.8; // how much of the shelves the page's own colour covers while a family is open
 const RISE = HALF + 30; // how high above everything that stands an open family comes to stand, at the least
-const ALONG = new THREE.Vector3(0, 0, 1); // the way the curve's own axis lies
+const ALONG = new THREE.Vector3(0, 0, 1), UP = new THREE.Vector3(0, 1, 0); // the way the curve's own axis lies, and the page's up
 const WHITE = new THREE.Color(0xffffff), BLACK = new THREE.Color(0x000000);
 // The marks whose values are an order, surest first, so that a ramp of colour can carry them: essentiality
 // (essential, quasi-essential or fitness, non-essential). A further value past the third takes the third's step.
@@ -49,7 +49,7 @@ function shapes() {
   const lathe = (points, segments = 40) => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments);
   cache = {
     bead: new THREE.SphereGeometry(1, 18, 12),
-    foot: lathe([[0, -0.5], [1, -0.5], [1, 0.28], [0.9, 0.5], [0, 0.5]]), // the base of what makes a unit of the law inventory
+    foot: lathe([[1, -0.5], [1.09, -0.5], [1.09, 0.2], [1.06, 0.5], [1.02, 0.5], [1, 0.2], [1, -0.5]]), // the ring round what makes a unit of the law inventory; 1 is the opening's edge
     ring: new THREE.TorusGeometry(1, 0.02, 8, 72),
     disc: new THREE.CylinderGeometry(1, 1, 1, 72),
     flat: new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2),
@@ -71,14 +71,15 @@ function ground(width, depth, radius) {
 }
 
 /**
- * The view from a given direction that shows all of some points within the part of the screen that
- * is free. `free` gives, as shares of the screen, what is covered at each edge; `down`, where they stand in room
- * that is left over: 0 at its top, 1 at its foot.
+ * The view from a given direction that shows all of some points in the middle of the part of the screen that is free. `free`
+ * gives, as shares of the screen, what is covered at each edge. `lean`: how far over to the right what is shown leans on the
+ * curve; the camera then goes over with it, so that it is seen level and from straight before it, as what stands on the curve's
+ * top is. The view's `up` is the camera's own up there, and `aside` how far round it went for that.
  */
-function fitView(stage, points, { polar, azimuth, free, down = 0.5 }) {
+export function fitView(stage, points, { polar, azimuth = 0, lean = 0, free }) {
   const half = Math.tan((stage.camera.fov * Math.PI) / 360), aspect = stage.camera.aspect;
-  const away = new THREE.Vector3(Math.sin(polar) * Math.sin(azimuth), Math.cos(polar), Math.sin(polar) * Math.cos(azimuth)); // from the target to the camera
-  const right = new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth));
+  const away = new THREE.Vector3(Math.sin(polar) * Math.sin(azimuth), Math.cos(polar), Math.sin(polar) * Math.cos(azimuth)).applyAxisAngle(ALONG, -lean); // from the target to the camera
+  const right = new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth)).applyAxisAngle(ALONG, -lean);
   const up = new THREE.Vector3().crossVectors(away, right);
   const box = new THREE.Box3().setFromPoints(points), target = box.getCenter(new THREE.Vector3());
   // The free part of the screen, in the camera's own measure (-1 to 1 each way).
@@ -99,9 +100,10 @@ function fitView(stage, points, { polar, azimuth, free, down = 0.5 }) {
     // Further away or nearer until it fills the free part, then moved so that it is in its middle.
     distance *= Math.max((maxX - minX) / (rightEdge - left), (maxY - minY) / (top - bottom));
     target.addScaledVector(right, ((minX + maxX) / 2 - (left + rightEdge) / 2) * distance * half * aspect);
-    target.addScaledVector(up, (maxY - top + down * (top - bottom - maxY + minY)) * distance * half);
+    target.addScaledVector(up, ((minY + maxY) / 2 - (bottom + top) / 2) * distance * half);
   }
-  return { target, distance, azimuth, polar };
+  const round = Math.atan2(away.x, away.z);
+  return { target, distance, azimuth: round, polar: Math.acos(away.y), up: UP.clone().applyAxisAngle(ALONG, -lean), aside: round - azimuth };
 }
 
 /**
@@ -256,6 +258,14 @@ function meetsRound({ origin, direction }, x, y, z, wide, high) {
 }
 
 /** A little over the top of what stands at a node. */
+/** Openings for one piece of membrane, each as large as leaves it clear of its neighbours and of the edge (`edgeOf` says how far that is); one with no room is left out. */
+export const cleared = (openings, edgeOf) => openings.map((one) => ({ ...one, radius: Math.min(one.radius, edgeOf(one) - 1, ...openings.filter((other) => other !== one).map((other) => Math.hypot(one.x - other.x, one.z - other.z) / 2 - 0.6)) })).filter(({ radius }) => radius > 1.5);
+
+/** Whether a place is in sight from where a view stands ({ eye, ahead, wide }). */
+const inside = (place, { eye, ahead, wide }) => {
+  const way = place.clone().sub(eye), far = way.dot(ahead);
+  return far > 0 && way.addScaledVector(ahead, -far).length() < wide * far;
+};
 const over = (node, up) => node.top.clone().setY(node.top.y + up);
 
 /** A unit's shape many times over, for the members of an open family that make it: one draw for each of its parts, and one for those of them that stand back. */
@@ -327,6 +337,8 @@ export class ShelvesView {
     this.hovered = null;
     this.focused = undefined; // the shelf in focus: its id, null for what is on no shelf, undefined for the whole stack
     this.here = null; // the district one has gone down to, of the shelf in focus
+    this.aside = 0; // how far round the camera went for the lean of what it was last sent to
+    this.leaning = null; // the camera's up on its way: { flight, from, to, elapsed }
     this.isolate = null; // a side
     this.basis = null; // how a side is known
     this.mark = null; // { name, value }, and `ids` where a door names some proteins of the set
@@ -369,10 +381,53 @@ export class ShelvesView {
     return Boolean(item.units?.length) && !this.shelves.goesWithOnly(item);
   }
 
-  /** A unit's form, copied from one made once: { entity, group, meshes, reach }. */
+  /** A unit's form, copied from one made once: { entity, group, meshes, reach, room }. */
   protoOf(entity) {
-    if (!this.protos.has(entity.id)) this.protos.set(entity.id, this.lens.makeUnit(entity));
+    if (!this.protos.has(entity.id)) this.protos.set(entity.id, this.lens.unitOnShelf(entity));
     return this.protos.get(entity.id);
+  }
+
+  /** The units' published shapes asked for, now that one of them is to be seen from near, and put on once they are in. Until then, and where they cannot be had, the schematics stand there. */
+  dress() {
+    const { shapes } = this.lens;
+    if (this.dressed || ![...this.protos.values()].some(({ entity }) => shapes.of(entity))) return Promise.resolve();
+    return (this.dressing ??= shapes.load().then((got) => {
+      this.dressing = null;
+      if (got && !this.disposed) this.wear();
+    }));
+  }
+
+  /** The published shapes put on what wears one, in the room that was kept for them: on the shelves, and in what is open. */
+  wear() {
+    const { shapes } = this.lens, before = [...this.protos].filter(([, { entity }]) => shapes.shapeFor(entity));
+    this.dressed = true;
+    for (const [id] of before) this.protos.delete(id);
+    this.forms = this.forms.map((form) => {
+      if (this.protos.has(form.entity.id) && !shapes.shapeFor(form.entity)) return form;
+      const next = Object.assign(this.formFor(form.entity), { at: form.at });
+      next.group.visible = form.group.visible;
+      this.group.remove(form.group);
+      this.group.add(next.group);
+      this.seat(next);
+      return next;
+    });
+    if (this.dish) this.raise(this.dish);
+    for (const [, { group }] of before) group.traverse((object) => object.geometry?.dispose());
+    this.lens.finery?.renew(); // of other shapes the shadow is another
+    this.paint();
+    this.stage.invalidate();
+  }
+
+  /** A unit's form set where its item stands: through its membrane, or on what is there. */
+  seat(form) {
+    const { item, node, x, z, base, ground, top } = form.at, stood = item.side === "in" ? 0 : ground - form.reach.bottom + 0.2;
+    this.bend(x, stood, z, base, form.group.position);
+    form.group.rotation.z = -this.lean(x);
+    form.group.userData.pick = item.key;
+    node.form = form;
+    node.painted = null;
+    this.bend(x, Math.max(top, stood + form.reach.top), z, base, node.top);
+    node.label?.anchor.copy(over(node, 0.4));
   }
 
   formFor(entity) {
@@ -380,14 +435,15 @@ export class ShelvesView {
     const group = proto.group.clone(true);
     const meshes = [];
     group.traverse((object) => object.isMesh && meshes.push(object));
-    return { entity, group, meshes, reach: proto.reach };
+    return { entity, group, meshes, reach: proto.reach, room: proto.room };
   }
 
   build() {
     const { shelves } = this, G = shapes(), several = shelves.several, families = shelves.kind === "families";
     const unitIn = (item) => (scattered(item) ? null : this.unitOf(item));
-    const stack = layoutStack(shelves, { shape: this.shape, columns: several ? this.columns : 1, coreOf: (item) => (unitIn(item) ? this.protoOf(unitIn(item)).reach.radius + 0.6 : 0) });
+    const stack = layoutStack(shelves, { shape: this.shape, columns: several ? this.columns : 1, coreOf: (item) => (unitIn(item) ? this.protoOf(unitIn(item)).room.radius + 0.6 : 0) });
     this.stack = stack;
+    this.dressed = Boolean(this.lens.shapes?.pack); // whether the units that wear a published shape have it on
 
     this.curve = CURVE * stack.width;
     const step = 0.05 * this.curve, bend = (...place) => this.bend(...place), bent = (geometry, x, y, z, base) => this.onCurve(finer(geometry, step), x, y, z, base);
@@ -409,12 +465,14 @@ export class ShelvesView {
     this.materials = { body: matter("body", { vertexColors: true }), under: underneath(), unit: matter("standin") };
 
     this.sheets = [];
+    const sheets = [];
     const present = this.frames.flatMap((frame) => frame.areas.map((area) => ((area.frame = frame), area)));
     const dashed = [];
     for (const area of present) {
       const { x, y, z, base } = area;
-      if (area.id === "plate") {
-        const sheet = membrane(area.width, area.depth, ROOM.margin);
+      area.openings = []; // cut through a membrane for the units' forms that go through it, once all have their places
+      if (area.id === "plate") sheets.push(() => {
+        const sheet = membrane(area.width, area.depth, ROOM.margin, cleared(area.openings, (opening) => Math.min(area.width / 2 - Math.abs(opening.x), area.depth / 2 - Math.abs(opening.z))));
         const made = new Map(); // a geometry two of its meshes share is bent once for each
         sheet.group.traverse((object) => {
           if (!object.isMesh) return;
@@ -425,7 +483,8 @@ export class ShelvesView {
         for (const geometry of made.keys()) geometry.dispose();
         this.sheets.push(sheet);
         this.group.add(sheet.group);
-      } else if (area.id === "tray") {
+      });
+      else if (area.id === "tray") {
         // The floor runs back under the membrane over it: what stands on it stands in the room that membrane closes.
         const over = area.frame.areas.find((other) => other.id === "plate"), back = over ? area.z - area.depth / 2 - (over.z - over.depth / 2) : 0;
         const flat = ground(area.width, area.depth + back, ROOM.margin), floor = new THREE.Mesh(bent(flat, x, y, z - back / 2, base), this.trayMaterial);
@@ -447,7 +506,7 @@ export class ShelvesView {
     for (const area of present) {
       const { frame, base } = area, plate = area.id === "plate", ground = plate ? 0 : area.top;
       for (const district of area.districts) {
-        this.districts.push({ id: `${several ? `${frame.id ?? ""}/` : ""}${area.id}:${district.district}`, frame, area: area.id, district: district.district, label: district.label, path: shelves.districtPath(district.items[0]), count: district.count, items: district.items, anchor: bend(area.x + district.x, area.top, area.z + district.z + district.depth / 2 + 1, base), points: this.stretch(area, district), wide: district.width });
+        this.districts.push({ id: `${several ? `${frame.id ?? ""}/` : ""}${area.id}:${district.district}`, frame, area: area.id, district: district.district, label: district.label, path: shelves.districtPath(district.items[0]), count: district.count, items: district.items, anchor: bend(area.x + district.x, area.top, area.z + district.z + district.depth / 2 + 1, base), points: this.stretch(area, district), wide: district.width, lean: this.lean(area.x + district.x) });
         for (const { items, families: held, laid, field = false, x: dx, z: dz } of district.stands) {
           const x = area.x + dx, z = area.z + dz, first = from;
           held.forEach((family, turn) => {
@@ -464,15 +523,14 @@ export class ShelvesView {
           const half = field ? { x: laid.width / 2 + 1, z: laid.depth / 2 + 1 } : { x: laid.radius, z: laid.radius }, lean = this.lean(x), top = ground + laid.top, high = Math.max(3, top - area.top);
           this.stands.push({ from: first, to: from, middle: bend(x, (area.top + top) / 2, z, base), foot: bend(x, area.top, z, base), lean, high, half, field, items });
           const single = items.length > 1 || !families;
-          // What makes a unit Cells has a law for keeps its machine's shape, on its base: a protein's in its place, a family's in the middle of its members.
+          // What makes a unit Cells has a law for keeps its machine's shape, in its ring: a protein's in its place, a family's in the middle of its members.
           const shaped = (item, node, x, z) => {
-            const form = this.formFor(unitIn(item)), radius = form.reach.radius, stood = item.side === "in" ? 0 : area.top - form.reach.bottom + 0.2;
-            bend(x, stood, z, base, form.group.position);
-            form.group.rotation.z = -this.lean(x);
-            form.group.userData.pick = item.key;
-            feet.push({ position: bend(x, area.top + 0.12, z, base), scale: [radius + 0.4, 0.3, radius + 0.4], lean: this.lean(x) });
-            Object.assign(node, { form, foot: true });
-            if (stood + form.reach.top > top) node.top = bend(x, stood + form.reach.top, z, base);
+            const form = this.formFor(unitIn(item)), { radius } = form.room;
+            form.at = { item, node, x, z, base, ground: area.top, top };
+            feet.push({ position: bend(x, area.top + 0.12, z, base), scale: [radius, 0.5, radius], lean: this.lean(x) });
+            if (plate && item.side === "in") area.openings.push({ x: x - area.x, z: z - area.z, radius });
+            node.foot = true;
+            this.seat(form);
             this.forms.push(form);
             this.group.add(form.group);
           };
@@ -501,6 +559,7 @@ export class ShelvesView {
         }
       }
     }
+    for (const lay of sheets) lay();
     if (dark) this.group.add(Object.assign(instanced(G.flat, this.materials.under, shaded, dark), { renderOrder: 3 }));
     if (feet.length) this.group.add(Object.assign(instanced(G.foot, this.materials.unit, feet), { renderOrder: 4 }));
     if (pips.length) this.group.add(Object.assign(instanced(G.bead, this.materials.unit, pips), { renderOrder: 4 }));
@@ -651,8 +710,9 @@ export class ShelvesView {
     this.dish?.crowd.deal(view, MOST_FACES / 2);
     this.lens.finery?.renew(); // of other shapes the shadow is another
     this.written();
-    // A unit's own shape is drawn where it is large enough to be told; further off its base alone says it is there.
+    // A unit's own shape is drawn where it is large enough to be told; further off its ring alone says it is there.
     for (const form of this.forms) form.group.visible = (2 * form.reach.radius * focal) / eye.distanceTo(form.group.position) > 14;
+    if (!this.lens.shapes?.failed && this.forms.some((form) => form.group.visible && inside(form.group.position, view))) this.dress();
     return false;
   }
 
@@ -824,59 +884,56 @@ export class ShelvesView {
     let first = 0;
     const held = this.shelves.bodiesOf(item).map((family) => family.map((body) => {
       const proto = protos[first++];
-      return proto ? { ...body, size: roomOf(proto.reach.radius) } : body; // the shape of its unit stands in its place
+      return proto ? { ...body, size: roomOf(proto.room.radius) } : body; // the shape of its unit stands in its place
     })), layout = layoutDish(held);
+    // Its floor lies clear of what hangs from the membrane above it.
+    const floor = Math.min(GLASS, ...members.map((member, at) => (protos[at] && member.side === "in" ? protos[at].room.bottom - 1 : 0)));
     const group = new THREE.Group(), owned = []; // the piece it lies on, and what this dish alone uses, to free when it closes
     // What is see-through is drawn in this order: the veil over the shelves, the floor, the piece of membrane, then the members.
     let sheet = null;
     if (layout.plate) {
-      sheet = membrane(2 * layout.plate, 2 * layout.plate, layout.plate);
+      const openings = layout.places.filter(({ at, zone }) => protos[at] && zone === "plate" && members[at].side === "in").map(({ dx, dz, size }) => ({ x: dx, z: dz, radius: size.wide }));
+      sheet = membrane(2 * layout.plate, 2 * layout.plate, layout.plate, cleared(openings, ({ x, z }) => layout.plate - Math.hypot(x, z)));
       sheet.group.traverse((object) => (object.renderOrder = 7));
       group.add(sheet.group);
     }
     if (layout.tray) {
       const glass = new THREE.Mesh(G.round, this.trayMaterial);
       glass.scale.set(layout.tray, 1, layout.tray);
-      glass.position.y = GLASS;
+      glass.position.y = floor;
       glass.renderOrder = 6;
       glass.userData.unpickable = true;
       group.add(stands(glass));
     }
     if (layout.reach > Math.max(layout.plate, layout.tray) + 0.01) {
-      const edge = loops([{ geometry: circle(layout.reach + 0.6), at: new THREE.Vector3(0, GLASS, 0) }], this.dashes);
+      const edge = loops([{ geometry: circle(layout.reach + 0.6), at: new THREE.Vector3(0, floor, 0) }], this.dashes);
       group.add(edge);
       owned.push(edge.geometry);
     }
     // Over everything that stands here, above its own place; the camera goes there with it.
     const from = node ? node.top.clone() : new THREE.Vector3(), to = new THREE.Vector3(from.x, this.bounds.maxY + RISE + layout.reach * 0.12, from.z);
-    const crowd = new Crowd(members.length, this.materials.body), nodes = new Map(), shaded = [], feet = [], onTop = { plate: HALF, tray: GLASS, apart: GLASS };
+    const crowd = new Crowd(members.length, this.materials.body), nodes = new Map(), shaded = [], feet = [], onTop = { plate: HALF, tray: floor, apart: floor };
     crowd.order = 8;
     const start = new Float32Array(3 * members.length), delay = new Float32Array(members.length);
     let high = HALF + 4;
-    const shaped = new Map(); // each unit's shape, and where it stands
     for (const { at, dx, dz, zone, size, body, family } of layout.places) {
-      const member = members[at], proto = protos[at], y = proto ? (member.side === "in" ? 0 : (zone === "plate" ? HALF : GLASS) - proto.reach.bottom + 0.2) : heightOf(body, size, zone === "plate" ? null : GLASS), position = new THREE.Vector3(dx, y, dz).add(to), ground = onTop[zone];
+      const member = members[at], proto = protos[at], ground = onTop[zone], y = proto ? 0 : heightOf(body, size, zone === "plate" ? null : floor), position = new THREE.Vector3(dx, y, dz).add(to);
       crowd.put(at, body, size, position);
       if (proto) {
         crowd.leave(at);
-        if (!shaped.has(proto)) shaped.set(proto, { places: [], members: [] });
-        shaped.get(proto).places.push(new THREE.Vector3(dx, y, dz));
-        shaped.get(proto).members.push(member.key);
-        high = Math.max(high, y + proto.reach.top + 1);
+        high = Math.max(high, (member.side === "in" ? 0 : ground - proto.room.bottom) + proto.room.top + 1);
       } else shaded.push({ position: new THREE.Vector3(dx, ground + 0.1, dz), scale: [size.wide * 1.7, 1, size.wide * 1.7] });
-      if (proto) feet.push({ position: new THREE.Vector3(dx, ground + 0.14, dz), scale: [size.wide + 0.6, 0.3, size.wide + 0.6] });
+      if (proto) feet.push({ position: new THREE.Vector3(dx, ground + 0.14, dz), scale: [size.wide, 0.5, size.wide] });
       // Each comes from its own place in the cluster it stood in; the middle ones leave first.
       const own = node && node.to - node.from === members.length ? node.from + at : null;
       start.set(own === null ? from.toArray() : this.crowd.matrix.subarray(16 * own + 12, 16 * own + 15), 3 * at);
       delay[at] = STAGGER * Math.min(1, Math.hypot(dx, dz) / layout.reach);
       high = Math.max(high, y + size.high + 1);
-      nodes.set(member.key, { item: member, at, proto, position, radius: size.wide, half: { x: size.wide, z: size.wide }, top: new THREE.Vector3(position.x, position.y + size.high, position.z), ringAt: new THREE.Vector3(position.x, to.y + ground + 0.25, position.z), zone, size, shade: item.holds ? family % 2 : 0 });
+      nodes.set(member.key, { item: member, at, unit: units[at], position, radius: size.wide, half: { x: size.wide, z: size.wide }, top: new THREE.Vector3(position.x, position.y + size.high, position.z), ringAt: new THREE.Vector3(position.x, to.y + ground + 0.25, position.z), zone, size, shade: item.holds ? family % 2 : 0 });
     }
     const under = Object.assign(instanced(G.flat, this.materials.under, shaded), { renderOrder: 7 });
     group.add(under);
     if (feet.length) group.add(Object.assign(instanced(G.foot, this.materials.unit, feet), { renderOrder: 8 }));
-    const machines = [...shaped].map(([proto, { places, members: keys }]) => Object.assign(new Machines(proto, places, this.lens.tones), { keys }));
-    for (const made of machines) group.add(made.group);
     const met = new Met((ray) => {
       let key = null, distance = Infinity;
       for (const entry of nodes.values()) {
@@ -889,7 +946,9 @@ export class ShelvesView {
     thread.userData.unpickable = true;
     owned.push(thread.geometry);
     this.group.add(group, crowd.group, met, thread);
-    this.dish = { item, group, crowd, met, thread, nodes, machines, from, to, lean: node?.lean || 0, start, delay, away: node && node.to - node.from === members.length ? [node.from, node.to] : null, reach: layout.reach, high, sheet, under, owned, count: members.length, grown: 0 };
+    this.dish = { item, group, crowd, met, thread, nodes, machines: [], floor, from, to, lean: node?.lean || 0, start, delay, away: node && node.to - node.from === members.length ? [node.from, node.to] : null, reach: layout.reach, high, sheet, under, owned, count: members.length, grown: 0 };
+    this.raise(this.dish);
+    this.dress();
     // The camera goes to it with the next frame, when the panel that opens with it has its place.
     this.framing = { of: "dish", view: null, key: null };
     this.dealt = null;
@@ -903,11 +962,37 @@ export class ShelvesView {
     this.stage.invalidate();
   }
 
+  /** The units' forms in an open family, each in its member's place, many of one unit drawn as one. */
+  raise(dish) {
+    for (const { group } of dish.machines) {
+      dish.group.remove(group);
+      group.traverse((object) => object.isInstancedMesh && object.dispose());
+    }
+    const shaped = new Map(); // each unit's form, where it stands, and for whom
+    for (const [key, entry] of dish.nodes) {
+      if (!entry.unit) continue;
+      const proto = this.protoOf(entry.unit), { top, bottom } = proto.reach, y = entry.item.side === "in" ? 0 : (entry.zone === "plate" ? HALF : dish.floor) - bottom + 0.2;
+      if (!shaped.has(proto)) shaped.set(proto, { places: [], keys: [] });
+      shaped.get(proto).places.push(new THREE.Vector3(entry.position.x - dish.to.x, y, entry.position.z - dish.to.z));
+      shaped.get(proto).keys.push(key);
+      // What a pointer meets, and what its name stands over, is as high as what is drawn.
+      entry.size = { ...entry.size, high: (top - bottom) / 2 };
+      entry.position.y = dish.to.y + y + (top + bottom) / 2;
+      entry.top.y = dish.to.y + y + top;
+    }
+    for (const name of dish.names || []) name.anchor.copy(over(name.entry, 0.3));
+    dish.machines = [...shaped].map(([proto, { places, keys }]) => Object.assign(new Machines(proto, places, this.lens.tones), { keys }));
+    for (const { group } of dish.machines) dish.group.add(group);
+  }
+
   /** The members of a family that is not a large one have their names, once they stand still. */
   nameMembers() {
     const { dish, labelLayer: labels } = this;
     if (!labels || !dish || dish.count > NAMED) return;
-    dish.names = [...dish.nodes.values()].map((entry) => Object.assign(labels.add({ text: entry.item.gene || entry.item.label, anchor: over(entry, 0.3), priority: 10 + entry.size.wide, kind: "part label-unit", lift: 4 }), { entry, hidden: Boolean(dish.tween) }));
+    // Several of one name (a family's predicted proteins) are told apart by the ends of their identifiers, as in the close-up.
+    const called = ({ item }) => item.gene || item.label, many = new Map();
+    for (const entry of dish.nodes.values()) many.set(called(entry), (many.get(called(entry)) || 0) + 1);
+    dish.names = [...dish.nodes.values()].map((entry) => Object.assign(labels.add({ text: many.get(called(entry)) > 1 ? `…${entry.item.id.slice(-6)}` : called(entry), anchor: over(entry, 0.3), priority: 10 + entry.size.wide, kind: "part label-unit", lift: 4 }), { entry, hidden: Boolean(dish.tween) }));
   }
 
   /** Place a dish along its way: 0 with every member where it stood on its shelf; 1 above the shelves, each in its own place. */
@@ -924,7 +1009,7 @@ export class ShelvesView {
       crowd.move(at, start[s] * back + matrix[o] * along, start[s + 1] * back + matrix[o + 1] * along + 0.4 * dish.reach * along * back, start[s + 2] * back + matrix[o + 2] * along, dish.lean * back);
     }
     const ends = dish.thread.geometry.attributes.position;
-    ends.setXYZ(1, dish.to.x, dish.from.y + (dish.to.y + GLASS - dish.from.y) * k, dish.to.z);
+    ends.setXYZ(1, dish.to.x, dish.from.y + (dish.to.y + dish.floor - dish.from.y) * k, dish.to.z);
     ends.needsUpdate = true;
   }
 
@@ -953,7 +1038,7 @@ export class ShelvesView {
     if (!quiet) {
       this.lens.onOpen?.();
       // Back to where it stood: the shelf in focus, or the whole.
-      this.stage.rig.flyTo(this.here ? this.frame("district") : this.focused === undefined ? this.lens.homeView() : this.frame("shelf"), 800);
+      this.fly(this.here ? this.frame("district") : this.focused === undefined ? this.lens.homeView() : this.frame("shelf"), 800);
     }
     this.stage.invalidate();
   }
@@ -989,11 +1074,12 @@ export class ShelvesView {
     // unless the camera was moved by hand since it was last framed.
     const framing = this.framing;
     if (framing && framing.key !== this.frameKey()) {
-      if (framing.view === null) this.stage.rig.flyTo(this.frame(framing.of), 900);
-      else if (this.rigAt(framing.view)) this.stage.rig.flyTo(this.frame(framing.of), 420);
+      if (framing.view === null) this.fly(this.frame(framing.of), 900);
+      else if (this.rigAt(framing.view)) this.fly(this.frame(framing.of), 420);
       else framing.key = this.frameKey();
       moving = true;
     }
+    moving = this.level(dt) || moving;
     moving = this.look(dt) || moving;
     const { dish, leaving } = this;
     if (dish?.tween) {
@@ -1056,7 +1142,7 @@ export class ShelvesView {
       if (moved || item.type === "s") this.here = null;
       if (item.type === "s") {
         if (this.opened || this.wanted) this.close({ quiet: true });
-        this.stage.rig.flyTo(this.frame("shelf"), 900);
+        this.fly(this.frame("shelf"), 900);
       } else if (moved) this.framing = null; // the opening family, or the fly to a protein, frames the picture
       if (moved) this.lens.onChrome?.(); // the legend's words and its row for the shelf follow
     }
@@ -1077,7 +1163,7 @@ export class ShelvesView {
     if (this.opened || this.wanted) this.close({ quiet: true });
     this.focused = id;
     this.here = null;
-    this.stage.rig.flyTo(this.frame(id === undefined ? "home" : "shelf"), 900);
+    this.fly(this.frame(id === undefined ? "home" : "shelf"), 900);
     this.paint();
     this.lens.onChrome?.();
     // A shelf's own panel, if it is the one open, goes with the focus: to the new shelf, or away with the whole stack.
@@ -1104,7 +1190,7 @@ export class ShelvesView {
     }
     this.here = district;
     this.paint();
-    this.stage.rig.flyTo(this.frame("district"), 900);
+    this.fly(this.frame("district"), 900);
     return true;
   }
 
@@ -1126,7 +1212,7 @@ export class ShelvesView {
   goUp() {
     if (!this.here || this.opened) return false;
     this.here = null;
-    this.stage.rig.flyTo(this.frame(this.focused === undefined ? "home" : "shelf"), 900);
+    this.fly(this.frame(this.focused === undefined ? "home" : "shelf"), 900);
     return true;
   }
 
@@ -1144,18 +1230,19 @@ export class ShelvesView {
 
   /**
    * One protein for the close-up (protein_stage.js): its body alone and large, how it sits, how its side is known, how its
-   * shape was come by, and what stands beside it. Null for what is no protein. Whoever asks lets go of the group's material.
+   * shape was come by, and what stands beside it. What would make a unit that wears a published shape is drawn in it. Null for
+   * what is no protein. Whoever asks lets go of the group's material.
    */
   async formOf(key, { fine = true } = {}) {
     const item = this.shelves.get(key);
     if (item?.type !== "p") return null;
     if (fine) await shaped(item);
-    const colour = this.colourOf(item);
+    const colour = this.colourOf(item), unit = this.unitOf(item), worn = unit && (await this.lens.formWorn(unit, item.side));
     const beside = item.under ? this.shelves.membersOf(item.under) || [] : this.shelves.proteins?.filter((other) => other.group === item.group && other.shelf === item.shelf) || [];
     return {
       id: key,
       name: item.gene && item.gene !== item.label ? `${item.gene} · ${item.label}` : item.label,
-      ...makeForm(item, { fine, colour }),
+      ...(worn || makeForm(item, { fine, colour })),
       standing: null,
       basis: this.shelves.basisWords(item.basis).sentence,
       family: beside.filter((other) => other !== item).map((other) => ({ id: other.key, name: other.gene || other.label })),
@@ -1368,7 +1455,7 @@ export class ShelvesView {
     const node = item?.type === "p" ? this.nodeOf(key) : null;
     if (!node || node.item !== item) return;
     const rig = this.stage.rig;
-    rig.flyTo({ target: node.position.clone(), distance: Math.min(rig.distance, this.dish ? Math.max(40, this.dish.reach * 2.2) : 90), polar: Math.min(rig.polar, 1.02) }, 900);
+    this.fly({ target: node.position.clone(), distance: Math.min(rig.distance, this.dish ? Math.max(40, this.dish.reach * 2.2) : 90), polar: Math.min(rig.polar, 1.02), up: this.stage.camera.up.clone() }, 900);
   }
 
   /**
@@ -1400,22 +1487,57 @@ export class ShelvesView {
     const free = freeOf(stage, { panel: true, map: this.shelves.several });
     let view;
     if (of === "dish" && this.dish) {
-      const { to, reach, high } = this.dish, r = reach + 2.5;
-      view = fitView(stage, [-r, r].flatMap((x) => [GLASS - 1, high].flatMap((y) => [-r, r].map((z) => new THREE.Vector3(x, y, z).add(to)))), { polar: narrow ? 0.62 : 0.74, azimuth: stage.rig.azimuth, free });
+      const { to, reach, high, floor } = this.dish, r = reach + 2.5;
+      // As far round as a hand has turned the picture: what the camera went round for a leaning shelf is not of that.
+      view = fitView(stage, [-r, r].flatMap((x) => [floor - 1, high].flatMap((y) => [-r, r].map((z) => new THREE.Vector3(x, y, z).add(to)))), { polar: narrow ? 0.62 : 0.74, azimuth: stage.rig.azimuth - this.aside, free });
       view.distance = Math.max(view.distance, 56);
     } else if (of === "district" && this.here) {
       // Low, at the height of what stands there: across it, not down on it.
-      view = fitView(stage, this.here.points, { polar: narrow ? 1.0 : 1.18, azimuth: 0, free });
+      view = fitView(stage, this.here.points, { polar: narrow ? 1.0 : 1.18, lean: this.here.lean, free });
     } else if (of === "shelf" && this.focusFrame()) {
-      // The first pieces high in the picture, the last ones low: the others are seen before them, or behind.
-      const row = this.focusFrame().row, last = Math.max(...this.frames.map((frame) => frame.row));
-      view = fitView(stage, this.focusFrame().points, { polar: narrow ? 0.75 : 0.96, azimuth: 0, free, down: last ? 0.12 + (0.76 * row) / last : 0.5 });
+      // In the middle, and level: a shelf beside the curve's top is faced as one on it is.
+      view = fitView(stage, this.focusFrame().points, { polar: narrow ? 0.75 : 0.96, lean: this.lean(this.focusFrame().origin.x), free });
     } else {
       of = "home";
-      view = fitView(stage, this.points, { polar: narrow ? 0.7 : 0.86, azimuth: 0, free });
+      view = fitView(stage, this.points, { polar: narrow ? 0.7 : 0.86, free });
     }
+    this.aside = of === "dish" ? 0 : view.aside;
     this.framing = { of, view, key: this.frameKey() };
     return view;
+  }
+
+  /** The camera sent to a view, its own up with it. */
+  fly(view, ms) {
+    const { rig, camera } = this.stage, to = view.up || UP;
+    rig.flyTo(view, ms);
+    this.leaning = rig.flight ? { flight: rig.flight, from: camera.up.clone(), to, elapsed: 0 } : null;
+    if (this.leaning) return;
+    camera.up.copy(to); // it is there at once
+    rig.apply();
+  }
+
+  /** Its up is where it was going, at once: the close-up is about to take the camera (protein_stage.js), and draws this picture from where it was sent. */
+  arrive() {
+    if (this.leaning) this.stage.camera.up.copy(this.leaning.to);
+    this.leaning = null;
+  }
+
+  /** The camera's up on its way with the camera. A view that others send it to stands upright, but for the one asked of this class (`home`). Whether it is still turning. */
+  level(dt) {
+    const { rig, camera } = this.stage, { flight } = rig, asked = this.framing?.view;
+    if (this.lens.near?.up) return false; // the close-up has the camera
+    if (flight && this.leaning?.flight !== flight) this.leaning = { flight, from: camera.up.clone(), to: (asked && this.rigAt(asked) && asked.up) || UP, elapsed: 0 };
+    const { leaning } = this;
+    if (leaning) {
+      leaning.elapsed += dt;
+      const t = Math.min(1, leaning.elapsed / leaning.flight.duration);
+      camera.up.lerpVectors(leaning.from, leaning.to, ease(t)).normalize();
+      if (t >= 1) this.leaning = null;
+    } else if (asked?.up && !camera.up.equals(asked.up) && this.rigAt(asked)) camera.up.copy(asked.up); // sent there without a flight
+    else return false;
+    camera.lookAt(rig.target);
+    camera.updateMatrixWorld();
+    return Boolean(this.leaning);
   }
 
   /** What a picture was framed for: the window and what the panel covers of it. */
@@ -1476,6 +1598,8 @@ export class ShelvesView {
 
   /** Out of the picture: the card gives back what it held of it. Shown again, it is sent anew. */
   release() {
+    this.leaning = null;
+    this.stage.camera.up.copy(UP);
     this.group.traverse((object) => {
       object.geometry?.dispose();
       if (object.isInstancedMesh) object.dispose();
@@ -1483,6 +1607,7 @@ export class ShelvesView {
   }
 
   dispose() {
+    this.disposed = true;
     for (const dish of [this.dish, this.leaving]) if (dish) this.drop(dish);
     this.crowd.dispose();
     this.group.traverse((object) => object.isInstancedMesh && object.dispose());

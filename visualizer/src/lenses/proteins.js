@@ -429,6 +429,25 @@ export class ProteinLens {
     };
   }
 
+  /** The published shape of a unit for the close-up of a protein that would make it, where the protein sits; null where the unit wears none, or it cannot be had. */
+  async formWorn(unit, side) {
+    if (!this.shapes.of(unit) || !(await this.shapes.load())) return null;
+    const { group, perNm, reach, other } = await this.formOfUnit(unit.id), { top, bottom, radius } = reach;
+    // Through its membrane as the unit stands in it; else as a body stands that is on its membrane, under it, or by itself.
+    const up = { in: 0, outside: HALF + 0.2 - bottom, inside: -HALF - 0.2 - top }[side] ?? -(top + bottom) / 2;
+    for (const mesh of group.children) mesh.position.y += up * perNm;
+    return { group, perNm, reach: { top: top + up, bottom: bottom + up, radius }, other: side === "in" ? other : null, sits: side, said: this.shapes.wornBy(unit) };
+  }
+
+  /** A unit as the shelves draw it: { entity, group, meshes, reach, room }, in its published shape where it wears one and that is in, else its schematic. `room` is what it takes either way. */
+  unitOnShelf(entity) {
+    const made = this.makeUnit(entity), shape = this.shapes.shapeFor(entity), room = this.shapes.roomFor(entity, made.reach);
+    if (!shape) return { ...made, room };
+    const group = new THREE.Group(), meshes = [this.part(shape.geometry, "structure")];
+    group.add(...meshes);
+    return { entity, group, meshes, reach: shape.reach, room };
+  }
+
   /** A unit's schematic as a group of its own, not yet placed: { entity, group, meshes, reach }. */
   makeUnit(entity) {
     const { form } = entity, { surfaces, lines, reach } = schematic(form), group = new THREE.Group();
@@ -1010,8 +1029,8 @@ export class ProteinLens {
       ? families
         ? several
           ? `${[plural(lawFamilies, "family", "families"), lawLone ? `${plural(lawLone, "gathering")} of families of one` : "", lawParts ? `${plural(lawParts, "group")} of proteins with no family` : ""].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1")} hold proteins listed with units of Cells' law inventory. No other protein here is listed with one.`
-          : `${number(withUnit)} families hold proteins listed with units of Cells' law inventory: one that makes a unit has its shape in the middle, on a blue base; one that only goes with it is drawn plain. No other protein here is listed with one.`
-        : `${number(withUnit)} of them are drawn as a unit of Cells' law inventory, on a blue base. Every other is a plain body: it is listed with no unit of the inventory.`
+          : `${number(withUnit)} families hold proteins listed with units of Cells' law inventory: one that makes a unit has its shape in the middle, in a blue ring; one that only goes with it is drawn plain. No other protein here is listed with one.`
+        : `${number(withUnit)} of them are drawn as a unit of Cells' law inventory, in a blue ring. Every other is a plain body: it is listed with no unit of the inventory.`
       : "None of these proteins is listed with a unit of Cells' law inventory: every one is a plain body.";
     const sides =
       [
@@ -1076,13 +1095,21 @@ export class ProteinLens {
         // A catalogue of one marker each shows its marks by the legend's "Colour" instead.
         marks: families && marks.length ? { label: "Show by", options: [["", several ? "Shelves" : "Families"], ...marks.map((item) => [item.id, item.label])], active: mark ? mark.id : "" } : null,
         method: made,
-        sources: shelves.sources.map((source) => {
+        sources: [...shelves.sources, ...this.shapeSources()].map((source) => {
           const kind = licenceClass(source);
           return { ...source, tag: LICENCE_TAG[kind] || null, tag_title: LICENCE_NOTE[kind] || "" };
         }),
         notCopied: null,
       },
     };
+  }
+
+  /** What the units' published shapes were worked out from, for shelves with a unit that wears one: beside the species' own sources, and none named twice. */
+  shapeSources() {
+    const { shelves } = this.mounted, items = shelves.kind === "families" ? [...shelves.families, ...shelves.parts] : shelves.proteins;
+    this.mounted.wears ??= items.some((item) => ((unit) => unit && this.shapes.of(unit))(this.mounted.unitOf(item)));
+    if (!this.mounted.wears) return [];
+    return this.atlas.sources.filter(({ name }) => SHAPES_FROM[name] && !shelves.sources.some((source) => source.name === name)).map((source) => ({ ...source, holds: SHAPES_FROM[source.name] }));
   }
 
   chrome() {

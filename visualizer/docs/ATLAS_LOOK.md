@@ -25,7 +25,7 @@ recommended, and built as the page's own (not the prototypes):
    of its members sit (as the file states it; right for 96% of the human's proteins, 81% of the planarian's); a
    gathering its side's own colour too (paler, it fell under 3 : 1 as drawn), told by its dashed ring and its
    name; what has no known side stays hollow and grey. What makes a unit Cells has a law for keeps
-   its machine's shape and its blue base. (Since 26 December 2026 every protein is a body of its own, in the
+   its machine's shape and its blue base (a blue ring since head 31). (Since 26 December 2026 every protein is a body of its own, in the
    colour of its own side; a family is a cluster of them, and a gathering is told by its dashed edge and its name:
    see "The next level" below.) Light theme: plum `#57295d` beyond, violet `#4a4cd0` in, burnt orange
    `#a04600` enclosed; dark theme: rose `#efb9e4`, violet `#7c6cf2`, orange `#ef6c1a` (`src/page.css`, `--own-*`).
@@ -82,8 +82,15 @@ also". What is built:
 - **What it may cost** at 1440 by 900: at Standard at most 150 draw calls and 1.5 million triangles, nothing drawn while
   nothing moves, and no shape fetched until the picture that wears it is opened. The page itself grew by about 0.1 MB of
   7.4, its code; the units' shapes are 1.09 MB (393 kB as gzip serves them). The rows are in `tools/check_shelves.mjs` (`crowd`, `closeup`) and `tools/check_input.mjs` (`units`).
-- **Solid blue means two things**, and each picture says its own: in the units' picture a published structure, on a
-  species' shelves the schematic form of what would make a unit, on a blue base.
+- **Solid blue is a published structure**, in the units' picture and on the shelves alike. On a species' shelves, in an
+  open family and in the close-up, a protein that would make a unit has the shape its unit wears there, or the unit's
+  schematic where it wears none (the user, 26 December 2026). It stands in a blue ring, in an opening cut through its
+  membrane: most of a potassium channel lies below the outer face, and a base over it hid it. The room for a shape is kept
+  before its file is in (`WORN` in `src/lenses/protein_units.js`), so nothing moves when it arrives; the file is asked for
+  when the first such form is seen from near, a family that holds one opens, or one is looked at closely.
+- **A pressed shelf stands in the middle and level.** The shelves lie on one curve, so one beside its top is seen
+  leaning; the camera leans with it (`fitView`, `level` in `src/lenses/shelves_view.js`), and stands upright again over
+  the whole stack and an open family.
 
 ## What the page holds
 

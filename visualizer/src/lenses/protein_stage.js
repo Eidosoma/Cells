@@ -475,6 +475,7 @@ export class ProteinStage {
   take() {
     const { stage, lens } = this;
     this.roots = lens.pickRoots;
+    lens.mounted?.arrive?.();
     const rig = (this.rig = new Turntable(stage.rig, () => stage.invalidate()));
     this.share = 0;
     this.look();

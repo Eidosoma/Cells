@@ -317,7 +317,7 @@ must bve configurable as well based on our different species as we add them".
   ones of a district and side stand together in a loose field with a dashed edge, and "No family
   assigned" stands in parts in the same way. A body's shape is not the protein's own: a few plain
   ones are dealt out by identifier, and the page says so. A protein with a `unit` that would make
-  that machine has that unit's schematic form on a blue base. One that the
+  that machine has that unit's shape in a blue ring, its published structure or its schematic. One that the
   species' atlas lists with the unit only by the signature of a family that goes with the
   machine, such as a beta subunit or a regulator, is a plain body, and its panel
   says how the atlas found it and that it goes with the machine (`found_by`,

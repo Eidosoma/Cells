@@ -17,7 +17,7 @@ import * as THREE from "../src/three.js";
 import { UPPER } from "../src/lenses/protein_parts.js";
 import { NM } from "../src/lenses/proteins_levels.js";
 import { ProteinLens, inSpecies } from "../src/lenses/proteins.js";
-import { ROOM, SHAPES_FORMAT, UnitShapes, layoutUnits } from "../src/lenses/protein_units.js";
+import { ROOM, SHAPES_FORMAT, UnitShapes, WORN, layoutUnits } from "../src/lenses/protein_units.js";
 
 const scene = JSON.parse(await readFile(DEFAULT_SCENE, "utf8"));
 const overlay = JSON.parse(await readFile(path.join(ROOT, "data", "architecture", "overlay.json"), "utf8"));
@@ -548,6 +548,12 @@ test("a unit assigned in source wears a published structure, whole and the right
     const { up, down } = ROOM[unit.district];
     assert.ok(stands.reach.top > 2 && stands.reach.bottom < -2 && stands.reach.top <= up && -stands.reach.bottom <= down, `${unit.id}: ${JSON.stringify(stands.reach)}`);
     assert.ok(Math.abs(stands.told.across[0]) < 0.75 && stands.told.inside[0] < stands.told.across[0], unit.id);
+    // The shelves keep room for it before its file is in.
+    const most = WORN[unit.form.shape], small = { top: 1, bottom: -1, radius: 9 };
+    assert.ok(stands.reach.top <= most.top && stands.reach.bottom >= most.bottom && stands.reach.radius <= most.radius, `${unit.id}: ${JSON.stringify([stands.reach, most])}`);
+    assert.deepEqual(wornBy.roomFor(unit, small), { ...most, radius: 9 });
+    // A protein that is drawn as it says so, and whose structure it is.
+    assert.ok(wornBy.wornBy(unit).includes(shape.entry) && wornBy.wornBy(unit).includes(unit.label) && /not a structure of/.test(wornBy.wornBy(unit)) === Boolean(has.size.stand_in), wornBy.wornBy(unit));
   }
   assert.deepEqual(Object.keys(shapes).sort(), [...worn].sort(), "every shape in the file is worn");
   // Planted: a face taken away, and a channel stood on its head.
@@ -575,6 +581,13 @@ test("one unit is given to the close-up whole and by itself: its structure or it
     const kept = new Set([...lens.tones.values()].flatMap(({ lit, dim }) => [lit, dim]));
     assert.ok(meshes.every((mesh) => mesh.geometry.userData.shared && !kept.has(mesh.material)), id);
   }
+  // A protein that would make a unit is given its unit's structure, where the protein sits: through its membrane, clear of it on the side it is on, or by itself.
+  const channel = lens.nodes.get("unit.U06").entity, HALF = 2.1;
+  for (const [side, sits] of [["in", ({ top, bottom }) => top > HALF && bottom < -HALF], ["outside", ({ bottom }) => bottom > HALF], ["inside", ({ top }) => top < -HALF], ["not known", ({ top, bottom }) => Math.abs(top + bottom) < 1e-9]]) {
+    const form = await lens.formWorn(channel, side), { min, max } = new THREE.Box3().setFromObject(form.group);
+    assert.ok(form.sits === side && sits(form.reach) && Math.abs(max.y - form.reach.top) < 0.3 && Math.abs(min.y - form.reach.bottom) < 0.3, `${side}: ${JSON.stringify(form.reach)}`);
+  }
+  assert.equal(await lens.formWorn(lens.nodes.get("unit.U39").entity, "in"), null, "a schematic is not worn: such a protein is a plain body");
 });
 
 test("each protein unit is linked to the engine part that holds its law", () => {
