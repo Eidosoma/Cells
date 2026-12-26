@@ -312,5 +312,78 @@ theorem inventory_pair_floor {a b : ℝ} (ha : inventoryGrid a) (hb : inventoryG
   norm_num at kl kh
   omega
 
+/-- At the binary midpoint M = 512 + 2⁻⁴⁴ the 70-significant-digit
+decimal grid has spacing 10⁻⁶⁷, and M itself is on the grid. A positive
+excess up to 2⁻²²⁴ rounds to zero in units relative to M, even though
+the upper binary64 neighbor is strictly closer to the exact mean.
+The 2⁻²²³ control lies above the decimal half-spacing. -/
+theorem meter_decimal_limit {t : ℝ} (ht : 0 < t) (hs : t ≤ 1 / 2^224) :
+    let mid : ℝ := 512 + 1/2^44
+    let upper : ℝ := 512 + 1/2^43
+    (∃ i : ℤ, mid = (i : ℝ) / 10^67) ∧
+    t < 1 / (2 * 10^67) ∧ (1:ℝ) / (2 * 10^67) < 1 / 2^223 ∧
+    (∀ k : ℤ, |t - (k : ℝ) / 10^67| ≤ 1 / (2 * 10^67) → k = 0) ∧
+    |mid + t - upper| < |mid + t - 512| := by
+  dsimp only
+  have h := lt_of_le_of_lt hs (by norm_num : (1:ℝ) / 2^224 < 1 / (2 * 10^67))
+  refine ⟨⟨512 * 10^67 + 5^44 * 10^23, by norm_num⟩, h, by norm_num, ?_, ?_⟩
+  · intro k hk
+    rw [abs_le] at hk
+    have lo : (-1:ℝ) < k := by linarith [hk.2]
+    have hi : (k:ℝ) < 1 := by linarith [hk.1]
+    norm_cast at lo hi
+    omega
+  · have gap := (meter_midpoint ht.le (by linarith)).2.2.1
+    linarith
+
+/-- Compare an exact chamber mean with a proposed rounding boundary b.
+Here r = √V, a is the initial zero-mode coefficient and q the signed
+sum of withdrawals. Both comparisons use only rational operations when
+the inputs V, a, q, b are rational. Checking both detects an exact tie.
+The signed squares preserve order even when the initial deficit or net
+withdrawal is negative. -/
+theorem meter_cut {r V : ℝ} (hr : 0 < r) (hv : r^2 = V) (a q b : ℝ) :
+    let d := b * V - q
+    let mean := (a * r + q) / V
+    (mean ≤ b ↔ a * |a| * V ≤ d * |d|) ∧
+    (b ≤ mean ↔ d * |d| ≤ a * |a| * V) := by
+  have mono : StrictMono (fun x : ℝ => x * |x|) := by
+    intro x y h
+    dsimp only
+    rcases le_or_gt 0 x with hx | hx
+    · rw [abs_of_nonneg hx, abs_of_pos (lt_of_le_of_lt hx h)]
+      exact mul_self_lt_mul_self hx h
+    rcases le_or_gt y 0 with hy | hy
+    · rw [abs_of_neg hx, abs_of_nonpos hy, mul_neg, mul_neg, neg_lt_neg_iff]
+      simpa using mul_self_lt_mul_self (neg_nonneg.mpr hy) (neg_lt_neg h)
+    exact lt_trans (mul_neg_of_neg_of_pos hx (abs_pos.mpr hx.ne))
+      (mul_pos hy (abs_pos.mpr hy.ne'))
+  have pos : 0 < V := hv ▸ sq_pos_of_pos hr
+  have eq : a * r * |a * r| = a * |a| * V := by
+    rw [abs_mul, abs_of_pos hr, ← hv]
+    ring
+  dsimp only
+  rw [div_le_iff₀ pos, le_div_iff₀ pos, ← le_sub_iff_add_le, ← sub_le_iff_le_add, ← eq]
+  exact ⟨mono.le_iff_le.symm, mono.le_iff_le.symm⟩
+
+/-- Decide which of two meter readings is closer by testing the total
+at their midpoint. Equality of the signed squares is precisely the tie
+where the reader needs the parity of the adjacent words. -/
+theorem meter_neighbors {r V lo hi : ℝ} (hr : 0 < r) (hv : r^2 = V)
+    (h : lo < hi) (a q : ℝ) :
+    let d := (lo + hi) / 2 * V - q
+    let mean := (a * r + q) / V
+    (|mean - lo| ≤ |mean - hi| ↔ a * |a| * V ≤ d * |d|) ∧
+    (|mean - hi| ≤ |mean - lo| ↔ d * |d| ≤ a * |a| * V) := by
+  have cut := meter_cut hr hv a q ((lo + hi) / 2)
+  have pos : 0 < 2 * (hi - lo) := mul_pos two_pos (sub_pos.mpr h)
+  have scale (x y : ℝ) : x ≤ y ↔ 2 * (hi - lo) * x ≤ 2 * (hi - lo) * y :=
+    (mul_le_mul_iff_of_pos_left pos).symm
+  intro d mean
+  change (mean ≤ _ ↔ _ ≤ d * |d|) ∧ (_ ≤ mean ↔ d * |d| ≤ _) at cut
+  rw [← cut.1, ← cut.2, ← sq_le_sq, ← sq_le_sq,
+    scale mean ((lo + hi) / 2), scale ((lo + hi) / 2) mean]
+  constructor <;> constructor <;> intro h' <;> linarith
+
 end
 end CellsProofs.Tissue.PeriodicContact

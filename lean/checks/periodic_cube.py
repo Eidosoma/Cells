@@ -474,6 +474,79 @@ def inventory():
     return rows
 
 
+def nearest_meter(volume, initial, history, lower):
+    """Select between adjacent meter words bracketing (initial*sqrt(V) + sum(q))/V."""
+    v, a = Fraction(volume), Fraction(initial)
+    q = sum(map(Fraction, history))
+    assert v > 0
+
+    def compare(boundary):
+        # PeriodicContact.meter_cut. Signed squares retain the order on both
+        # sides of zero and eliminate sqrt(V) without approximating it.
+        d = boundary * v - q
+        return a * abs(a) * v - d * abs(d)
+
+    upper = math.nextafter(lower, math.inf)
+    lo, hi = Fraction(lower), Fraction(upper)
+    assert compare(lo) >= 0 and compare(hi) <= 0
+    side = compare((lo + hi) / 2)
+    if side:
+        return upper if side > 0 else lower
+    index = lo / (hi - lo)
+    assert index.denominator == 1
+    return lower if index.numerator % 2 == 0 else upper
+
+
+def initial_boundary():
+    """Check the audit of a nonzero initial spectrum in a box of volume 5/4."""
+    rows = []
+    # q0/V is an exact midpoint. Add a*sqrt(V) via the initial spectrum
+    # and subtract a*factor in the history. The two factors straddle sqrt(V).
+    cases = [(0.0, 1.0)]
+    cases.extend(product((2.0**-44, -(2.0**-44), 2.0**-224, -(2.0**-224)), (1.0, 1.25)))
+    for mode, parity, (a, factor) in product(MODES, (0, 1), cases):
+        lower = 512.0 + parity * 2.0**-43
+        upper = math.nextafter(lower, math.inf)
+        history = [640.0, (2 * parity + 1) * 5 * 2.0**-46, -a * factor]
+        nearest = nearest_meter(1.25, a, history, lower)
+        if a == 0:
+            assert nearest == (upper if parity else lower)
+        else:
+            assert (nearest == upper) == ((a > 0) == (factor == 1.0))
+        s = spec(mode, 6000.0, lengths=(1.0, 1.0, 1.25))
+        z = pc.PeriodicCubeContactCpu(s)
+        initial = np.zeros(s.spectrum_shape)
+        initial[..., 0, 0, 0] = a
+        z.import_spectrum(initial)
+        offers = [z.step(np.zeros((1, 3)), [q]) for q in history]
+        inputs = dict(
+            withdrawals_history=np.array(history)[:, None],
+            offered_history=offers,
+            initial_spectrum=initial,
+        )
+        f, meter = z.export_spectrum(), z.mean_deficit_uM()
+        zero = f[..., 0, 0, 0].item()
+        other = lower if nearest == upper else upper
+        correct = audit_zero(s, f, meter, inputs, zero, nearest)
+        wrong = audit_zero(s, f, meter, inputs, zero, other)
+        rows.append(
+            dict(
+                mode=mode,
+                lower_parity=parity,
+                initial_coefficient=a,
+                factor=factor,
+                withdrawals_zmol=history,
+                nearest_uM=nearest,
+                other_uM=other,
+                actual_meter_uM=meter.item(),
+                nearest_ok=correct.ok,
+                other_ok=wrong.ok,
+                passed=correct.ok and not wrong.ok,
+            )
+        )
+    return rows
+
+
 def meter_reference():
     """Test the audit just above a binary midpoint, using exact sums as the reference."""
     rows = []
@@ -490,6 +563,7 @@ def meter_reference():
         upper = math.nextafter(512.0, math.inf)
         assert Fraction(512) + half < exact < Fraction(upper)
         assert float(exact) == upper and upper - 512.0 > ATOL
+        assert nearest_meter(1, 0, history, 512.0) == upper
         mode0 = f[..., 0, 0, 0].item()
         nearest = audit_zero(s, f, meter, inputs, mode0, upper)
         lower = audit_zero(s, f, meter, inputs, mode0, 512.0)
@@ -572,6 +646,11 @@ if __name__ == "__main__":
         help="Check the audit against the two adjacent meter words near a midpoint",
     )
     group.add_argument(
+        "--initial-boundary",
+        action="store_true",
+        help="Check both midpoint parities with signed initial coefficients at volume 5/4",
+    )
+    group.add_argument(
         "--midpoint",
         action="store_true",
         help="Check rounding to nearest even at a meter midpoint and on either side",
@@ -593,6 +672,8 @@ if __name__ == "__main__":
         rows = inventory()
     elif args.meter_reference:
         rows = meter_reference()
+    elif args.initial_boundary:
+        rows = initial_boundary()
     else:
         rows = ordinary()
     passed = all(row["passed"] for row in rows)
