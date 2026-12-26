@@ -6,6 +6,7 @@ import json
 import math
 from fractions import Fraction as F
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import jax
 import jax.numpy as jnp
@@ -15,13 +16,13 @@ from saturable_reaction import bind, fx, route
 from cells.operators import species_reactions as sr
 
 
-def bind_team(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, first=1.0, site=1.0):
+def bind_team(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, first=1.0, site=1.0, volume=1.0):
     sensors = [f"S{i:02}" for i in range(len(terms))]
     names = ["A", "B", *sensors]
     raw = fx.species_world(names, faces=False, dt=0.01, end=0.02)
     cell = raw["model"]["cells"][0]
-    cell["volume_pL"] = 1.0
-    cell["initial_amount_fmol"].update({k: 0.5 if k == "B" else 1.0 for k in names})
+    cell["volume_pL"] = volume
+    cell["initial_amount_fmol"].update({k: volume / 2 if k == "B" else volume for k in names})
     cell["initial_amount_fmol"][sensors[0]] = first
     species = [fx.species(s, moieties={"unit": 1}, mu=0.0) for s in names]
     r = route("r", {"A": 1}, {"B": 1}, km={"A": 1.0, "B": 1.0})
@@ -208,29 +209,43 @@ def products():
         ("tiny_product", (t, 0.0), 0.5, t, False),
         ("tiny_weight", (t / 2, 0.0), 1.0, t, False),
     ]
-    return reaction_rows((*case, 1.0, 1.0) for case in cases)
+    return reaction_rows(ReactionCase(*case) for case in cases)
+
+
+class ReactionCase(NamedTuple):
+    name: str
+    weights: tuple[float, float]
+    first: float = 1.0  # S00 amount in fmol
+    scale: float = 1.0  # mM
+    required: bool = True
+    gain: float = 1.0
+    site: float = 1.0
+    volume: float = 1.0  # pL
 
 
 def coefficients():
-    # Weight, concentration, total scale, acceptance required, gain, site logit.
     # A subnormal multiplier can still make a unit contribution. Keep the
     # zero controls and the smallest normal multipliers as required successes.
     t, big = 2.0**-1022, 2.0**1023
+    unit = (1.0, 0.0)
     cases = [
-        ("unit", 1.0, 1.0, 1.0, True, 1.0, 1.0),
-        ("normal_gain", big / 2, 1.0, 1.0, True, t, 1.0),
-        ("normal_site", big / 2, 1.0, 1.0, True, 1.0, t),
-        ("zero_gain", big, 1.0, 1.0, True, 0.0, 1.0),
-        ("zero_site", big, 1.0, 1.0, True, 1.0, 0.0),
-        ("small_gain", big, 1.0, 1.0, False, t / 2, 1.0),
-        ("small_site", big, 1.0, 1.0, False, 1.0, t / 2),
-        ("rescaled_gain", 2.0**50, 1.0, 2.0**-973, False, t / 2, 1.0),
-        ("small_sensor", big, t / 2, 1.0, False, 1.0, 1.0),
-        ("rescaled_sensor", 1.0, t / 2, t, False, 1.0, 1.0),
-        ("small_scale", t, 1.0, t / 2, False, 1.0, 1.0),
-        ("small_weight_and_scale", t / 2, 1.0, t / 2, False, 1.0, 1.0),
+        ReactionCase("unit", unit),
+        ReactionCase("normal_gain", (big / 2, 0.0), gain=t),
+        ReactionCase("normal_site", (big / 2, 0.0), site=t),
+        ReactionCase("zero_gain", (big, 0.0), gain=0.0),
+        ReactionCase("zero_site", (big, 0.0), site=0.0),
+        ReactionCase("small_gain", (big, 0.0), gain=t / 2, required=False),
+        ReactionCase("small_site", (big, 0.0), site=t / 2, required=False),
+        ReactionCase("rescaled_gain", (2.0**50, 0.0), scale=2.0**-973, gain=t / 2, required=False),
+        ReactionCase("small_sensor", (big, 0.0), first=t / 2, required=False),
+        ReactionCase("rescaled_sensor", unit, first=t / 2, scale=t, required=False),
+        ReactionCase("small_scale", (t, 0.0), scale=t / 2, required=False),
+        ReactionCase("small_weight_and_scale", (t / 2, 0.0), scale=t / 2, required=False),
+        # Both start with normal inputs. Only the second concentration is subnormal.
+        ReactionCase("normal_quotient", unit, first=2 * t, scale=t, volume=2.0),
+        ReactionCase("small_quotient", unit, first=t, scale=t, volume=2.0, required=False),
     ]
-    return reaction_rows((name, (w, 0.0), *row) for name, w, *row in cases)
+    return reaction_rows(cases)
 
 
 def reaction_rows(cases):
@@ -246,21 +261,25 @@ def reaction_rows(cases):
     _, _, op, _, _ = bind_team((1.0, 0.0))
     compiled = jax.jit(lambda state, p: run(state, p, jnp))
     rows = []
-    for name, weights, c, scale, required, gain, site in cases:
-        spec, _, operator, state, p = bind_team(weights, gain=gain, scale=scale, first=c, site=site)
+    for name, weights, first, scale, required, gain, site, vol in cases:
+        spec, _, operator, state, p = bind_team(
+            weights, gain=gain, scale=scale, first=first, site=site, volume=vol
+        )
         assert type(operator) is type(op)
         ids = list(spec.model.species_ids)
         i, j = ids.index("A"), ids.index("B")
         assert list(p.reaction_mod_team_weight_val[0, :2]) == list(weights)
         assert list(p.reaction_mod_team_params[0, :5]) == [0.0, site, 0.0, scale, gain]
-        assert list(sr.node_amounts(state, p, xp=np)[:, 0]) == [1.0, 0.5, c, 1.0]
-        truth = F(gain) * F(site) * (F(weights[0]) * F(c) + F(weights[1])) / F(scale)
-        # A+B = 1.5 in a 1 pL cell, so both coefficients equal sigmoid(z)/2.5.
-        # Apply ReactionSpectralBound.linear_pair_extent to the initial
-        # difference 1/2, without the engine's stage calls.
-        rate_ref = 1 / (5 * (1 + math.exp(-float(truth))))
-        kh = 2 * rate_ref * h
-        extent = 0.5 * kh * (1 - kh + 2 * kh**2 / 3)
+        assert list(sr.node_amounts(state, p, xp=np)[:, 0]) == [vol, vol / 2, first, vol]
+        c = F(first) / F(vol)
+        truth = F(gain) * F(site) * (F(weights[0]) * c + F(weights[1])) / F(scale)
+        # A+B = 1.5 mM, so both coefficients equal sigmoid(z)/2.5.
+        # ReactionSpectralBound.linear_pair_extent starts at a difference
+        # of 0.5 mM. Convert both rate and extent to amounts using volume.
+        speed = 1 / (5 * (1 + math.exp(-float(truth))))
+        rate_ref = vol * speed
+        kh = 2 * speed * h
+        extent = vol * 0.5 * kh * (1 - kh + 2 * kh**2 / 3)
         expected = np.zeros(len(ids))
         expected[i], expected[j] = -extent, extent
         for backend, result in (("numpy", run(state, p, np)), ("jax_cpu", compiled(state, p))):
