@@ -176,4 +176,10 @@ Exported symbols:
 Passing `stream=session_stream, sync=False` couples directly to
 `FusedCudaSession.step_device` in a single GPU stream with zero host-device
 synchronization per exchange step, copying `d_pos` and `d_q` device-to-device into
-internal history buffers to prevent caller buffer aliasing.
+internal history buffers to prevent caller buffer aliasing. Cross-stream calls
+(including host readbacks, spectrum export/import, error queries, or `close()`)
+automatically chain via an internal timing-disabled `cudaEvent_t` without adding
+overhead on same-stream loops. During consecutive `sync=False` steps, the device
+error flag (`d_err_flag`) remains sticky until explicitly observed (`sync=True`,
+host `offer`, `last_error_flag()`, or `import_spectrum`), so a positivity failure
+(`-20`) on step $k$ can never be overwritten by step $k + 1$.

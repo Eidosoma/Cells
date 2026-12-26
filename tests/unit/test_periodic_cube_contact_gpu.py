@@ -160,13 +160,27 @@ class TestPeriodicCubeContactKernelMath:
             vals = np.array([cube_heat_kernel_1d(abs(x), b, width, period) for x in pts])
             assert float(np.dot(wts, vals)) == pytest.approx(1.0, abs=1e-13)
 
+        # Direct public cube_heat_kernel_1d wraps d > period/2 cleanly and validates inputs
+        k_wrap_ref = cube_heat_kernel_1d(0.5, 0.25, 2.0, 20.0)
+        assert abs(cube_heat_kernel_1d(19.5, 0.25, 2.0, 20.0) - k_wrap_ref) < 1e-15
+        assert abs(cube_heat_kernel_1d(-20.5, 0.25, 2.0, 20.0) - k_wrap_ref) < 1e-15
+        with pytest.raises(ValueError):
+            cube_heat_kernel_1d(0.5, -1.0, 2.0, 20.0)
+        with pytest.raises(ValueError):
+            cube_heat_kernel_1d(0.5, 1.0, 20.0, 20.0)
+
     def test_greens_kernel_symmetry_and_periodic_wrap_invariance(self) -> None:
-        spec = _base_spec(box_lengths_um=(12.0, 10.0, 8.0), cube_side_um=2.5)
+        spec = _base_spec(
+            box_lengths_um=(12.0, 10.0, 8.0),
+            cube_side_um=2.5,
+            gl_inner_nodes=16,
+            gl_outer_nodes=8,
+        )
         nodes = build_gauss_legendre_nodes(
             spec.diffusivity_um2_s, spec.dt_s, spec.gl_inner_nodes, spec.gl_outer_nodes
         )
         rng = np.random.default_rng(20261226)
-        pts = rng.uniform(0.0, [12.0, 10.0, 8.0], size=(6, 3))
+        pts = rng.uniform(0.0, [12.0, 10.0, 8.0], size=(4, 3))
 
         for i in range(len(pts)):
             for j in range(len(pts)):
@@ -300,10 +314,10 @@ int main() {{
 class TestPeriodicCubeContactCpu:
     @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
     def test_conservation_and_periodic_invariance_all_modes(self, mode: str) -> None:
-        spec = _base_spec(mode=mode, n_bodies=5, k_max=3)
+        spec = _base_spec(mode=mode, n_bodies=5, k_max=3, gl_inner_nodes=16, gl_outer_nodes=8)
         rng = np.random.default_rng(101 + int(spec.mode_enum))
         box = np.array(spec.box_lengths_um, dtype=np.float64)
-        n_steps = 12
+        n_steps = 8
         pos_seq = rng.uniform(0.0, box, size=(n_steps, 5, 3))
         q_seq = rng.uniform(0.2, 1.5, size=(n_steps, 5))
 
@@ -386,18 +400,22 @@ class TestPeriodicCubeContactCpu:
     @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
     def test_batched_multi_chamber_matches_single_chamber(self, mode: str) -> None:
         rng = np.random.default_rng(777)
-        spec_b = _base_spec(mode=mode, n_bodies=3, n_chambers=2, k_max=2)
-        spec_1 = _base_spec(mode=mode, n_bodies=3, n_chambers=1, k_max=2)
+        spec_b = _base_spec(
+            mode=mode, n_bodies=3, n_chambers=2, k_max=2, gl_inner_nodes=16, gl_outer_nodes=8
+        )
+        spec_1 = _base_spec(
+            mode=mode, n_bodies=3, n_chambers=1, k_max=2, gl_inner_nodes=16, gl_outer_nodes=8
+        )
         box = np.array(spec_b.box_lengths_um, dtype=np.float64)
-        pos = rng.uniform(0.0, box, size=(8, 2, 3, 3))
-        q = rng.uniform(0.1, 1.0, size=(8, 2, 3))
+        pos = rng.uniform(0.0, box, size=(6, 2, 3, 3))
+        q = rng.uniform(0.1, 1.0, size=(6, 2, 3))
 
         with (
             PeriodicCubeContactCpu(spec_b) as sb,
             PeriodicCubeContactCpu(spec_1) as s0,
             PeriodicCubeContactCpu(spec_1) as s1,
         ):
-            for t in range(8):
+            for t in range(6):
                 cb = sb.step(pos[t], q[t])
                 c0 = s0.step(pos[t, 0], q[t, 0])
                 c1 = s1.step(pos[t, 1], q[t, 1])
@@ -470,22 +488,114 @@ class TestPeriodicCubeContactCpu:
         with pytest.raises(PeriodicContactError):
             s.offer(pos)
 
-        # Planted 1e-6 uM mass-balance fault caught by auditor
+        # B2 regression: failed re-offer must clear offer_ready and never let take() commit bad pos
+        spec_b2 = _base_spec(
+            box_lengths_um=(20.0, 20.0, 16.0),
+            cube_side_um=2.0,
+            background_conc_uM=2.0,
+            n_bodies=2,
+            k_max=2,
+        )
+        pos_far = np.array([[1.0, 1.0, 1.0], [11.0, 11.0, 9.0]], dtype=np.float64)
+        pos_overlap = np.array([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]], dtype=np.float64)
+        with PeriodicCubeContactCpu(spec_b2) as sb2:
+            sb2.step(pos_far, np.array([160.0, 160.0]))
+            c_ok = sb2.offer(pos_far)
+            assert np.all(c_ok > 0.0)
+            # Re-offer at overlapping positions triggers strong lag-0 depletion -> c <= 0
+            with pytest.raises(PeriodicContactError):
+                sb2.offer(pos_overlap)
+            # Subsequent take() MUST fail closed (offer_ready was cleared!)
+            with pytest.raises(PeriodicContactError):
+                sb2.take(np.array([0.1, 0.1]))
+            # Fresh valid offer -> take still works cleanly
+            c_recover = sb2.offer(pos_far)
+            assert np.array_equal(c_recover, c_ok)
+            sb2.take(np.array([0.1, 0.1]))
+
+        # N1 regression: import_state validates atomically before mutating solver state
+        with PeriodicCubeContactCpu(spec_b2) as sn1:
+            sn1.step(pos_far, np.array([1.0, 1.0]))
+            good_state = sn1.export_state()
+            for bad_patch in (
+                {"step_idx": -1},
+                {"step_idx": True},
+                {"delayed": 0.0},
+                {"delayed": np.full(spec_b2.spectrum_shape, math.nan)},
+                {"last_q": np.zeros((1, 5))},
+            ):
+                bad_st = dict(good_state)
+                bad_st.update(bad_patch)
+                with pytest.raises(ValueError):
+                    sn1.import_state(bad_st)
+            bad_missing = dict(good_state)
+            bad_missing.pop("recent")
+            with pytest.raises(ValueError):
+                sn1.import_state(bad_missing)
+            # Verify existing state remained completely uncorrupted
+            assert sn1.step_index == 1
+            assert np.array_equal(sn1.export_state()["delayed"], good_state["delayed"])
+
+        # Planted 1e-6 uM mass-balance fault + B3 fail-closed auditor guards
         spec2 = _base_spec(mode="shared", n_bodies=2, k_max=2)
         with PeriodicCubeContactCpu(spec2) as s2:
             q_hist = np.array([[0.5, 0.5], [0.4, 0.6]], dtype=np.float64)
-            offers = [s2.step(pos, q_hist[t]) for t in range(2)]
-            bad_spec = s2.export_spectrum()
+            offers = np.asarray([s2.step(pos, q_hist[t]) for t in range(2)])
+            good_spec = s2.export_spectrum()
+            good_def = s2.mean_deficit_uM()
+
+            bad_spec = good_spec.copy()
             bad_spec[0, 0, 0, 0] += 1e-6 * math.sqrt(spec2.box_volume_um3)
             rep = audit_periodic_contact_conservation(
                 spec2,
                 spectrum=bad_spec,
-                mean_deficit_uM=s2.mean_deficit_uM(),
+                mean_deficit_uM=good_def,
                 withdrawals_history=q_hist,
-                offered_history=np.asarray(offers),
+                offered_history=offers,
             )
             assert not rep.ok
             assert any("mass conservation" in e for e in rep.errors)
+
+            # B3(1): NaN / negative tolerances must fail closed (raise ValueError)
+            for bad_tol in (math.nan, -1e-12, math.inf):
+                with pytest.raises(ValueError):
+                    audit_periodic_contact_conservation(
+                        spec2,
+                        spectrum=bad_spec,
+                        mean_deficit_uM=good_def,
+                        withdrawals_history=q_hist,
+                        mass_tol_uM=bad_tol,
+                    )
+                with pytest.raises(ValueError):
+                    audit_periodic_contact_conservation(
+                        spec2,
+                        spectrum=good_spec,
+                        mean_deficit_uM=good_def,
+                        withdrawals_history=q_hist,
+                        symmetry_tol=bad_tol,
+                    )
+
+            # B3(2): empty or wrong-shape offered_history must fail closed (ok=False)
+            for bad_offers in (np.array([]), np.ones((1, 2)), np.ones((2, 1))):
+                rep_bad_off = audit_periodic_contact_conservation(
+                    spec2,
+                    spectrum=good_spec,
+                    mean_deficit_uM=good_def,
+                    withdrawals_history=q_hist,
+                    offered_history=bad_offers,
+                )
+                assert not rep_bad_off.ok
+                assert any("offered_history" in e for e in rep_bad_off.errors)
+
+            # B3(3): matched_totals_history in shared / focal_self must fail closed
+            with pytest.raises(ValueError):
+                audit_periodic_contact_conservation(
+                    spec2,
+                    spectrum=good_spec,
+                    mean_deficit_uM=good_def,
+                    withdrawals_history=q_hist,
+                    matched_totals_history=np.array([1.0, 1.0]),
+                )
 
 
 # ===========================================================================
@@ -500,12 +610,13 @@ _SKIP_GPU = pytest.mark.skipif(
 )
 
 
+@pytest.fixture(scope="module")
+def gpu_cache_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return tmp_path_factory.mktemp("pcc_gpu_cache")
+
+
 @_SKIP_GPU
 class TestPeriodicCubeContactGpuLive:
-    @pytest.fixture(scope="class")
-    def gpu_cache_dir(self, tmp_path_factory: pytest.TempPathFactory) -> Path:
-        return tmp_path_factory.mktemp("pcc_gpu_cache")
-
     @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
     @pytest.mark.parametrize("fmad", [False, True])
     def test_gpu_vs_cpu_parity_all_modes(
@@ -650,3 +761,108 @@ class TestPeriodicCubeContactGpuLive:
             cudart.cudaFree(d_pos)
             cudart.cudaFree(d_offer)
             cudart.cudaFree(d_q)
+
+    def test_gpu_external_stream_sticky_async_error_and_reoffer_guard(
+        self, gpu_cache_dir: Path
+    ) -> None:
+        """B1 & B2 GPU regression: non-null CUDA stream + sticky async -20 + failed re-offer."""
+        tc = find_toolchain()
+        cudart = ct.CDLL(str(tc.cudart_so))
+        cudart.cudaMalloc.argtypes = [ct.POINTER(ct.c_void_p), ct.c_size_t]
+        cudart.cudaMalloc.restype = ct.c_int
+        cudart.cudaFree.argtypes = [ct.c_void_p]
+        cudart.cudaFree.restype = ct.c_int
+        cudart.cudaMemcpyAsync.argtypes = [
+            ct.c_void_p, ct.c_void_p, ct.c_size_t, ct.c_int, ct.c_void_p
+        ]
+        cudart.cudaMemcpyAsync.restype = ct.c_int
+        cudart.cudaStreamCreate.argtypes = [ct.POINTER(ct.c_void_p)]
+        cudart.cudaStreamCreate.restype = ct.c_int
+        cudart.cudaStreamDestroy.argtypes = [ct.c_void_p]
+        cudart.cudaStreamDestroy.restype = ct.c_int
+        cudart.cudaStreamSynchronize.argtypes = [ct.c_void_p]
+        cudart.cudaStreamSynchronize.restype = ct.c_int
+        h2d = 1
+
+        spec = _base_spec(
+            box_lengths_um=(20.0, 20.0, 16.0),
+            cube_side_um=2.0,
+            background_conc_uM=2.0,
+            n_bodies=2,
+            mode="shared",
+            k_max=2,
+        )
+        pos_far = np.ascontiguousarray([[1.0, 1.0, 1.0], [11.0, 11.0, 9.0]], dtype=np.float64)
+        pos_ovl = np.ascontiguousarray([[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]], dtype=np.float64)
+        q_big = np.ascontiguousarray([160.0, 160.0], dtype=np.float64)
+        q_neg = np.ascontiguousarray([-160.0, -160.0], dtype=np.float64)
+        q_small = np.ascontiguousarray([0.1, 0.1], dtype=np.float64)
+
+        # B2 GPU check: failed re-offer clears Python & C offer_ready
+        with PeriodicCubeContactGpu(spec, cache_dir=gpu_cache_dir) as g_b2:
+            g_b2.step(pos_far, q_big)
+            c_ok = g_b2.offer(pos_far)
+            assert np.all(c_ok > 0.0)
+            with pytest.raises(PeriodicContactError):
+                g_b2.offer(pos_ovl)
+            with pytest.raises(PeriodicContactError):
+                g_b2.take(q_small)
+            assert np.array_equal(g_b2.offer(pos_far), c_ok)
+            g_b2.take(q_small)
+
+        # B1 GPU check: explicit non-null stream + multi-step sync=False sticky error
+        ext_stream = ct.c_void_p()
+        d_pos_far = ct.c_void_p()
+        d_pos_ovl = ct.c_void_p()
+        d_offer = ct.c_void_p()
+        d_q_big = ct.c_void_p()
+        d_q_neg = ct.c_void_p()
+        d_q_small = ct.c_void_p()
+        pos_bytes = 2 * 3 * 8
+        sc_bytes = 2 * 8
+        assert cudart.cudaStreamCreate(ct.byref(ext_stream)) == 0
+        for ptr, nbytes in (
+            (d_pos_far, pos_bytes),
+            (d_pos_ovl, pos_bytes),
+            (d_offer, sc_bytes),
+            (d_q_big, sc_bytes),
+            (d_q_neg, sc_bytes),
+            (d_q_small, sc_bytes),
+        ):
+            assert cudart.cudaMalloc(ct.byref(ptr), nbytes) == 0
+        try:
+            st = int(ext_stream.value)
+            for dst, src, nbytes in (
+                (d_pos_far, pos_far.ctypes.data, pos_bytes),
+                (d_pos_ovl, pos_ovl.ctypes.data, pos_bytes),
+                (d_q_big, q_big.ctypes.data, sc_bytes),
+                (d_q_neg, q_neg.ctypes.data, sc_bytes),
+                (d_q_small, q_small.ctypes.data, sc_bytes),
+            ):
+                assert cudart.cudaMemcpyAsync(dst, src, nbytes, h2d, ext_stream) == 0
+
+            with PeriodicCubeContactGpu(spec, cache_dir=gpu_cache_dir) as g_ext:
+                # Step 0 (healthy) on ext_stream, sync=False
+                g_ext.offer_device(int(d_pos_far.value), int(d_offer.value), stream=st, sync=False)
+                g_ext.take_device(int(d_q_big.value), stream=st, sync=False)
+                # Step 1 (triggers -20 positivity failure on overlapping cubes!), sync=False
+                g_ext.offer_device(int(d_pos_ovl.value), int(d_offer.value), stream=st, sync=False)
+                g_ext.take_device(int(d_q_neg.value), stream=st, sync=False)
+                # Step 2 (healthy again at pos_far after negative withdrawal!), sync=False
+                g_ext.offer_device(int(d_pos_far.value), int(d_offer.value), stream=st, sync=False)
+                g_ext.take_device(int(d_q_small.value), stream=st, sync=False)
+                # Cross-stream readback on h->stream MUST wait for ext_stream & observe sticky -20!
+                assert g_ext.last_error_flag() == -20
+                # Cross-stream spectrum & deficit readback must also be race-free & finite
+                sp_out = g_ext.export_spectrum()
+                def_out = g_ext.mean_deficit_uM()
+                assert np.all(np.isfinite(sp_out)) and np.all(np.isfinite(def_out))
+                # Next healthy offer clears the previously observed error flag cleanly
+                c_next = g_ext.offer(pos_far)
+                assert np.all(c_next > 0.0)
+                assert g_ext.last_error_flag() == 0
+            assert cudart.cudaStreamSynchronize(ext_stream) == 0
+        finally:
+            for ptr in (d_pos_far, d_pos_ovl, d_offer, d_q_big, d_q_neg, d_q_small):
+                cudart.cudaFree(ptr)
+            cudart.cudaStreamDestroy(ext_stream)

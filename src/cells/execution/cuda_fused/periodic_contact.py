@@ -588,11 +588,23 @@ def antiderivative_1d(x: float, b: float) -> float:
 
 
 def cube_heat_kernel_1d(d: float, b: float, width: float, period: float) -> float:
-    """Exact 1D periodic cube-to-cube heat kernel at shortest separation ``d in [0, period/2]``."""
-    d_val = abs(float(d))
+    """Exact 1D periodic cube-to-cube heat kernel at separation ``d`` (wrapped mod ``period``)."""
+    if not (
+        _is_real_finite(d)
+        and _is_real_finite(b)
+        and float(b) >= 0.0
+        and _is_real_finite(width)
+        and float(width) > 0.0
+        and _is_real_finite(period)
+        and float(period) > float(width)
+    ):
+        raise ValueError(
+            "cube_heat_kernel_1d requires finite d, b >= 0, width > 0, and period > width"
+        )
     b_val = float(b)
     w = float(width)
     p = float(period)
+    d_val = abs(math.remainder(float(d), p))
     lim = w + _TAIL_SIGMA_CUTOFF * b_val
     if d_val > lim:
         return 0.0
@@ -973,8 +985,6 @@ class PeriodicCubeContactCpu:
         ax = _eval_form_factors_1d(pos[:, :, 0], lx, fx, sx)  # [M, N, nx]
         ay = _eval_form_factors_1d(pos[:, :, 1], ly, fy, sy)  # [M, N, ny]
         az = _eval_form_factors_1d(pos[:, :, 2], lz, fz, sz)  # [M, N, nz]
-        self._cur_pos[...] = pos
-        self._cur_factors = (ax, ay, az)
 
         short_val = self._eval_short_range(pos)
         carry = self._tables.carry
@@ -996,9 +1006,13 @@ class PeriodicCubeContactCpu:
 
         conc = float(self._spec.background_conc_uM) - (old_val + short_val + shift)
         if not np.all(np.isfinite(conc)) or float(np.min(conc)) <= 0.0:
+            self._offer_ready = False
+            self._cur_factors = None
             raise PeriodicContactError(
                 f"{decode_pcc_error(-20)}: min_conc={float(np.min(conc)):.6e} uM"
             )
+        self._cur_pos[...] = pos
+        self._cur_factors = (ax, ay, az)
         self._offer_ready = True
         return conc[0].copy() if squeezed else conc.copy()
 
@@ -1034,11 +1048,8 @@ class PeriodicCubeContactCpu:
             qz = az * q[:, :, None]  # [M, N, nz]
             ch = np.einsum("mix,miy,miz->mxyz", ax, ay, qz)
             self._recent = ch * carry[None, :, :, :]
-            q_tot = np.zeros(self._spec.n_chambers, dtype=np.float64)
-            q_err = np.zeros(self._spec.n_chambers, dtype=np.float64)
             for i in range(self._spec.n_bodies):
-                _kahan_add_inplace(q_tot, q_err, q[:, i])
-            _kahan_add_inplace(self._cum_uptake, self._cum_err, q_tot)
+                _kahan_add_inplace(self._cum_uptake, self._cum_err, q[:, i])
         else:
             if has_prev:
                 self._delayed += self._recent
@@ -1117,21 +1128,52 @@ class PeriodicCubeContactCpu:
         }
 
     def import_state(self, state: Mapping[str, Any]) -> None:
-        """Restore exact mid-trajectory state exported by ``export_state()``."""
+        """Atomically validate and restore exact mid-trajectory state from ``export_state()``."""
         self._ensure_open()
         if state.get("spec_sha256") != self._spec.sha256:
             raise ValueError("State spec_sha256 does not match solver specification")
-        self._delayed[...] = np.asarray(state["delayed"], dtype=np.float64)
-        self._recent[...] = np.asarray(state["recent"], dtype=np.float64)
-        self._prev_pos[...] = np.asarray(state["prev_pos"], dtype=np.float64)
-        self._last_q[...] = np.asarray(state["last_q"], dtype=np.float64)
-        self._cum_uptake[...] = np.asarray(state["cum_uptake"], dtype=np.float64)
-        self._cum_err[...] = np.asarray(state["cum_err"], dtype=np.float64)
-        self._incoming[...] = np.asarray(state["incoming"], dtype=np.float64)
-        self._incoming_err[...] = np.asarray(state["incoming_err"], dtype=np.float64)
-        self._prior_u[...] = np.asarray(state["prior_u"], dtype=np.float64)
-        self._step_idx = int(state["step_idx"])
+        step_raw = state.get("step_idx")
+        if not (_is_strict_int(step_raw) and int(step_raw) >= 0):
+            raise ValueError(f"State step_idx must be a strict int >= 0, got {step_raw!r}")
+
+        m, n = self._spec.n_chambers, self._spec.n_bodies
+        expected_shapes: dict[str, tuple[int, ...]] = {
+            "delayed": self._spec.spectrum_shape,
+            "recent": self._spec.spectrum_shape,
+            "prev_pos": (m, n, 3),
+            "last_q": (m, n),
+            "cum_uptake": self._spec.deficit_shape,
+            "cum_err": self._spec.deficit_shape,
+            "incoming": (m, n),
+            "incoming_err": (m, n),
+            "prior_u": (m, n),
+        }
+        parsed: dict[str, np.ndarray] = {}
+        for key, exp_shape in expected_shapes.items():
+            if key not in state:
+                raise ValueError(f"State missing required key {key!r}")
+            raw_val = state[key]
+            arr = np.asarray(raw_val, dtype=np.float64)
+            if arr.shape != exp_shape:
+                raise ValueError(
+                    f"State[{key!r}] must have shape {exp_shape}, got {arr.shape}"
+                )
+            if not np.all(np.isfinite(arr)):
+                raise ValueError(f"State[{key!r}] contains non-finite values")
+            parsed[key] = arr
+
+        self._delayed[...] = parsed["delayed"]
+        self._recent[...] = parsed["recent"]
+        self._prev_pos[...] = parsed["prev_pos"]
+        self._last_q[...] = parsed["last_q"]
+        self._cum_uptake[...] = parsed["cum_uptake"]
+        self._cum_err[...] = parsed["cum_err"]
+        self._incoming[...] = parsed["incoming"]
+        self._incoming_err[...] = parsed["incoming_err"]
+        self._prior_u[...] = parsed["prior_u"]
+        self._step_idx = int(step_raw)
         self._offer_ready = False
+        self._cur_factors = None
 
     def mean_deficit_uM(self) -> np.ndarray:
         """Return compensated chamber-mean deficit (uM): shape ``(M,)`` or ``(M, N)``."""
@@ -1177,6 +1219,20 @@ def audit_periodic_contact_conservation(
          positions (when ``sample_positions_um`` is supplied).
     """
     spec.validate()
+    if not (_is_real_finite(mass_tol_uM) and float(mass_tol_uM) >= 0.0):
+        raise ValueError(f"mass_tol_uM must be finite and >= 0, got {mass_tol_uM!r}")
+    if not (_is_real_finite(symmetry_tol) and float(symmetry_tol) >= 0.0):
+        raise ValueError(f"symmetry_tol must be finite and >= 0, got {symmetry_tol!r}")
+    if (
+        matched_totals_history is not None
+        and spec.mode_enum != PeriodicCubeContactMode.FOCAL_MATCHED
+    ):
+        raise ValueError(
+            "matched_totals_history is only valid in mode='focal_matched', "
+            f"got mode={spec.mode!r}"
+        )
+    mass_tol = float(mass_tol_uM)
+    sym_tol = float(symmetry_tol)
     errors: list[str] = []
 
     spec_arr = np.asarray(spectrum, dtype=np.float64)
@@ -1194,7 +1250,8 @@ def audit_periodic_contact_conservation(
     q_hist = np.asarray(withdrawals_history, dtype=np.float64)
     if q_hist.ndim == 2 and m == 1 and q_hist.shape[1] == n:
         q_hist = q_hist[:, None, :]
-    if q_hist.ndim != 3 or q_hist.shape[1:] != (m, n):
+    q_hist_valid = q_hist.ndim == 3 and q_hist.shape[1:] == (m, n)
+    if not q_hist_valid:
         errors.append(
             f"withdrawals_history must have shape (T, {m}, {n}), got {q_hist.shape}"
         )
@@ -1240,23 +1297,39 @@ def audit_periodic_contact_conservation(
             k0_mean = spec_arr[..., 0, 0, 0] / sqrt_vol
             max_mass_res = float(np.max(np.abs(k0_mean - expected_mean)))
             max_def_res = float(np.max(np.abs(def_arr - expected_mean)))
-            if max_mass_res > mass_tol_uM:
+            if max_mass_res > mass_tol:
                 errors.append(
                     f"Spectral k=0 mass conservation residual {max_mass_res:.3e} uM > "
-                    f"tol {mass_tol_uM:.3e} uM"
+                    f"tol {mass_tol:.3e} uM"
                 )
-            if max_def_res > mass_tol_uM:
+            if max_def_res > mass_tol:
                 errors.append(
-                    f"mean_deficit_uM residual {max_def_res:.3e} uM > tol {mass_tol_uM:.3e} uM"
+                    f"mean_deficit_uM residual {max_def_res:.3e} uM > tol {mass_tol:.3e} uM"
                 )
 
     min_offer = math.inf
     if offered_history is not None:
-        off_arr = np.asarray(offered_history, dtype=np.float64)
-        if not np.all(np.isfinite(off_arr)):
+        raw_off = np.asarray(offered_history, dtype=np.float64)
+        off_arr = raw_off
+        if off_arr.ndim == 2 and m == 1 and off_arr.shape[1] == n:
+            off_arr = off_arr[:, None, :]
+        exp_t = q_hist.shape[0] if q_hist_valid else None
+        shape_ok = (
+            off_arr.ndim == 3
+            and off_arr.shape[1:] == (m, n)
+            and off_arr.size > 0
+            and (exp_t is None or off_arr.shape[0] == exp_t)
+        )
+        if not shape_ok:
+            exp_desc = f"({exp_t}, {m}, {n})" if exp_t is not None else f"(T>0, {m}, {n})"
+            errors.append(
+                f"offered_history must be non-empty with shape {exp_desc}, got {raw_off.shape}"
+            )
+            min_offer = math.nan
+        elif not np.all(np.isfinite(off_arr)):
             errors.append("offered_history contains non-finite concentrations")
             min_offer = math.nan
-        elif off_arr.size > 0:
+        else:
             min_offer = float(np.min(off_arr))
             if min_offer <= 0.0:
                 errors.append(f"Non-positive offered concentration {min_offer:.6e} uM detected")
@@ -1278,9 +1351,9 @@ def audit_periodic_contact_conservation(
                     k0_ij, k1_ij = eval_short_lag_kernels(pos[i], pos[j], spec, nodes=nodes)
                     k0_ji, k1_ji = eval_short_lag_kernels(pos[j], pos[i], spec, nodes=nodes)
                     max_asym = max(max_asym, abs(k0_ij - k0_ji), abs(k1_ij - k1_ji))
-            if max_asym > symmetry_tol:
+            if max_asym > sym_tol:
                 errors.append(
-                    f"Short-lag Green's kernel asymmetry {max_asym:.3e} > tol {symmetry_tol:.3e}"
+                    f"Short-lag Green's kernel asymmetry {max_asym:.3e} > tol {sym_tol:.3e}"
                 )
 
     return PeriodicContactConservationReport(
@@ -1415,7 +1488,7 @@ def _load_pcc_dll(
     cache_key = (
         tc.arch,
         bool(fmad),
-        f"{root.resolve()}|{spec_sha256 or ''}",
+        f"{tc.nvcc_version}|{root.resolve()}|{spec_sha256 or ''}",
     )
     with _DLL_CACHE_LOCK:
         cached = _DLL_CACHE.get(cache_key)
@@ -1560,8 +1633,10 @@ class PeriodicCubeContactGpu:
             _as_double_ptr(self._offer_buf),
         )
         if rc != 0:
+            self._offer_ready = False
             raise PeriodicContactError(f"cells_pcc_offer failed ({rc}): {decode_pcc_error(rc)}")
         if not np.all(np.isfinite(self._offer_buf)) or float(np.min(self._offer_buf)) <= 0.0:
+            self._offer_ready = False
             raise PeriodicContactError(
                 f"{decode_pcc_error(-20)}: min_conc={float(np.min(self._offer_buf)):.6e} uM"
             )
@@ -1636,6 +1711,7 @@ class PeriodicCubeContactGpu:
             1 if sync else 0,
         )
         if rc != 0:
+            self._offer_ready = False
             raise PeriodicContactError(
                 f"cells_pcc_offer_device failed ({rc}): {decode_pcc_error(rc)}"
             )

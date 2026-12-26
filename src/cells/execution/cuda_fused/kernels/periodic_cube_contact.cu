@@ -149,6 +149,7 @@ PCC_HD double eval_short_pair_lag1(
 #ifndef PCC_HOST_MATH_ONLY
 
 #include <cuda_runtime.h>
+#include <climits>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -469,8 +470,8 @@ __global__ void k_take_shared(
 
     const size_t base_cell = static_cast<size_t>(m) * static_cast<size_t>(N);
     double ch = 0.0;
-    double q_sum = 0.0;
-    double q_sum_err = 0.0;
+    double cu = (k == 0) ? cum_uptake[m] : 0.0;
+    double ce = (k == 0) ? cum_err[m] : 0.0;
     for (int i = 0; i < N; ++i) {
         const size_t c = base_cell + static_cast<size_t>(i);
         const double qc = q[c];
@@ -478,7 +479,7 @@ __global__ void k_take_shared(
                           * ay[c * static_cast<size_t>(ny) + iy];
         ch += b_xy * (az[c * static_cast<size_t>(nz) + iz] * qc);
         if (k == 0) {
-            cells_pcc_math::kahan_add(q_sum, q_sum_err, qc);
+            cells_pcc_math::kahan_add(cu, ce, qc);
         }
     }
     const double r = carry[k] * ch;
@@ -486,9 +487,6 @@ __global__ void k_take_shared(
     recent[gid] = r;
 
     if (k == 0) {
-        double cu = cum_uptake[m];
-        double ce = cum_err[m];
-        cells_pcc_math::kahan_add(cu, ce, q_sum);
         cum_uptake[m] = cu;
         cum_err[m] = ce;
         deficit_mean[m] = cu * inv_vol;
@@ -625,16 +623,39 @@ struct PccHandle {
     int *d_err_flag = nullptr;
 
     cudaStream_t stream = nullptr;
+    cudaStream_t last_stream = nullptr;
+    cudaEvent_t sync_ev = nullptr;
+    int has_stream_work = 0;
+    int err_unchecked = 0;
     std::vector<void*> allocs;
 };
 
 void pcc_destroy(PccHandle* h) {
     if (!h) return;
     cudaSetDevice(h->device_id);
+    if (h->has_stream_work && h->sync_ev && h->last_stream && h->last_stream != h->stream) {
+        if (cudaEventRecord(h->sync_ev, h->last_stream) == cudaSuccess) {
+            cudaEventSynchronize(h->sync_ev);
+        }
+    }
     if (h->stream) cudaStreamSynchronize(h->stream);
     for (void* p : h->allocs) cudaFree(p);
+    if (h->sync_ev) cudaEventDestroy(h->sync_ev);
     if (h->stream) cudaStreamDestroy(h->stream);
     delete h;
+}
+
+int pcc_wait_for_prev_stream(PccHandle* h, cudaStream_t target) {
+    if (h->has_stream_work && h->last_stream != target) {
+        PCC_CUDA_CHECK(cudaEventRecord(h->sync_ev, h->last_stream));
+        PCC_CUDA_CHECK(cudaStreamWaitEvent(target, h->sync_ev, 0));
+    }
+    return 0;
+}
+
+void pcc_mark_stream_work(PccHandle* h, cudaStream_t st, bool synced) {
+    h->last_stream = st;
+    h->has_stream_work = synced ? 0 : 1;
 }
 
 bool host_all_finite(const double* arr, size_t n) {
@@ -656,7 +677,11 @@ int pcc_launch_offer(
             h->d_pos, d_pos_src, mn * 3u * sizeof(double), cudaMemcpyDeviceToDevice, stream
         ));
     }
-    PCC_CUDA_CHECK(cudaMemsetAsync(h->d_err_flag, 0, sizeof(int), stream));
+    // Preserve sticky device error flag across consecutive unchecked async steps
+    // so an earlier positivity violation (-20) can never be erased by a later step.
+    if (!h->err_unchecked) {
+        PCC_CUDA_CHECK(cudaMemsetAsync(h->d_err_flag, 0, sizeof(int), stream));
+    }
 
     const int max_n = (h->nx > h->ny ? (h->nx > h->nz ? h->nx : h->nz)
                                      : (h->ny > h->nz ? h->ny : h->nz));
@@ -773,6 +798,13 @@ int cells_pcc_open(
     if (M <= 0 || N <= 0 || nx <= 0 || ny <= 0 || nz <= 0 || n_nodes <= 0) {
         return PCC_ERR_INVALID_ARG;
     }
+    const int64_t mn64 = static_cast<int64_t>(M) * static_cast<int64_t>(N);
+    const int64_t nyz64 = static_cast<int64_t>(ny) * static_cast<int64_t>(nz);
+    const int64_t nmodes64 = static_cast<int64_t>(nx) * nyz64;
+    if (mn64 <= 0 || mn64 > INT_MAX || nyz64 <= 0 || nyz64 > INT_MAX ||
+        nmodes64 <= 0 || nmodes64 > INT_MAX) {
+        return PCC_ERR_INVALID_ARG;
+    }
     if (!(std::isfinite(lx) && lx > 0.0 && std::isfinite(ly) && ly > 0.0 &&
           std::isfinite(lz) && lz > 0.0 && std::isfinite(width) && width > 0.0 &&
           width < lx && width < ly && width < lz &&
@@ -795,9 +827,9 @@ int cells_pcc_open(
     h->nx = nx;
     h->ny = ny;
     h->nz = nz;
-    h->n_modes = nx * ny * nz;
+    h->n_modes = static_cast<int>(nmodes64);
     h->n_nodes = n_nodes;
-    h->n_spectra = (mode == PCC_MODE_SHARED) ? M : (M * N);
+    h->n_spectra = (mode == PCC_MODE_SHARED) ? M : static_cast<int>(mn64);
     h->lx = lx;
     h->ly = ly;
     h->lz = lz;
@@ -811,10 +843,17 @@ int cells_pcc_open(
     h->inv_sqrt_vol = 1.0 / h->sqrt_vol;
 
     auto fail = [&](int rc) {
+        (void)cudaGetLastError();
         pcc_destroy(h);
         return rc;
     };
     if (cudaStreamCreate(&h->stream) != cudaSuccess) return fail(-1001);
+    if (cudaEventCreateWithFlags(&h->sync_ev, cudaEventDisableTiming) != cudaSuccess) {
+        return fail(-1001);
+    }
+    h->last_stream = h->stream;
+    h->has_stream_work = 0;
+    h->err_unchecked = 0;
 
     auto dalloc_f64 = [&](size_t count) -> double* {
         if (count == 0) return nullptr;
@@ -922,6 +961,10 @@ int cells_pcc_offer(
     if (!host_all_finite(h_pos, mn * 3u)) return PCC_ERR_NONFINITE_INPUT;
 
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
+    {
+        const int w_rc = pcc_wait_for_prev_stream(h, h->stream);
+        if (w_rc != 0) return w_rc;
+    }
     PCC_CUDA_CHECK(cudaMemcpyAsync(
         h->d_pos, h_pos, mn * 3u * sizeof(double), cudaMemcpyHostToDevice, h->stream
     ));
@@ -936,6 +979,8 @@ int cells_pcc_offer(
         &err_flag, h->d_err_flag, sizeof(int), cudaMemcpyDeviceToHost, h->stream
     ));
     PCC_CUDA_CHECK(cudaStreamSynchronize(h->stream));
+    pcc_mark_stream_work(h, h->stream, true);
+    h->err_unchecked = 0;
     if (err_flag != 0) {
         h->offer_ready = 0;
         return err_flag;
@@ -961,6 +1006,10 @@ int cells_pcc_take(
     }
 
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
+    {
+        const int w_rc = pcc_wait_for_prev_stream(h, h->stream);
+        if (w_rc != 0) return w_rc;
+    }
     PCC_CUDA_CHECK(cudaMemcpyAsync(
         h->d_q, h_q, mn * sizeof(double), cudaMemcpyHostToDevice, h->stream
     ));
@@ -975,6 +1024,7 @@ int cells_pcc_take(
     const int rc = pcc_launch_take(h, h->d_q, d_mt, h->stream);
     if (rc != 0) return rc;
     PCC_CUDA_CHECK(cudaStreamSynchronize(h->stream));
+    pcc_mark_stream_work(h, h->stream, true);
     return 0;
 }
 
@@ -1001,6 +1051,10 @@ int cells_pcc_offer_device(
     auto* h = static_cast<PccHandle*>(handle);
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
     cudaStream_t st = cuda_stream ? static_cast<cudaStream_t>(cuda_stream) : h->stream;
+    {
+        const int w_rc = pcc_wait_for_prev_stream(h, st);
+        if (w_rc != 0) return w_rc;
+    }
 
     const int rc = pcc_launch_offer(h, d_pos, d_offer_out, st);
     if (rc != 0) return rc;
@@ -1010,10 +1064,15 @@ int cells_pcc_offer_device(
             &err_flag, h->d_err_flag, sizeof(int), cudaMemcpyDeviceToHost, st
         ));
         PCC_CUDA_CHECK(cudaStreamSynchronize(st));
+        pcc_mark_stream_work(h, st, true);
+        h->err_unchecked = 0;
         if (err_flag != 0) {
             h->offer_ready = 0;
             return err_flag;
         }
+    } else {
+        pcc_mark_stream_work(h, st, false);
+        h->err_unchecked = 1;
     }
     return 0;
 }
@@ -1033,11 +1092,18 @@ int cells_pcc_take_device(
     }
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
     cudaStream_t st = cuda_stream ? static_cast<cudaStream_t>(cuda_stream) : h->stream;
+    {
+        const int w_rc = pcc_wait_for_prev_stream(h, st);
+        if (w_rc != 0) return w_rc;
+    }
 
     const int rc = pcc_launch_take(h, d_q, d_matched_totals, st);
     if (rc != 0) return rc;
     if (sync) {
         PCC_CUDA_CHECK(cudaStreamSynchronize(st));
+        pcc_mark_stream_work(h, st, true);
+    } else {
+        pcc_mark_stream_work(h, st, false);
     }
     return 0;
 }
@@ -1049,6 +1115,10 @@ int cells_pcc_get_spectrum(
     if (!handle || !h_spectrum_out) return PCC_ERR_INVALID_ARG;
     auto* h = static_cast<PccHandle*>(handle);
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
+    {
+        const int w_rc = pcc_wait_for_prev_stream(h, h->stream);
+        if (w_rc != 0) return w_rc;
+    }
 
     const size_t total = static_cast<size_t>(h->n_spectra) * static_cast<size_t>(h->n_modes);
     const unsigned int blocks = static_cast<unsigned int>((total + 255u) / 256u);
@@ -1062,6 +1132,7 @@ int cells_pcc_get_spectrum(
         h_spectrum_out, h->d_spectrum, total * sizeof(double), cudaMemcpyDeviceToHost, h->stream
     ));
     PCC_CUDA_CHECK(cudaStreamSynchronize(h->stream));
+    pcc_mark_stream_work(h, h->stream, true);
     return 0;
 }
 
@@ -1075,6 +1146,10 @@ int cells_pcc_set_spectrum(
     if (!host_all_finite(h_spectrum_in, total)) return PCC_ERR_NONFINITE_INPUT;
 
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
+    {
+        const int w_rc = pcc_wait_for_prev_stream(h, h->stream);
+        if (w_rc != 0) return w_rc;
+    }
     const size_t mn = static_cast<size_t>(h->M) * static_cast<size_t>(h->N);
 
     PCC_CUDA_CHECK(cudaMemcpyAsync(
@@ -1083,6 +1158,7 @@ int cells_pcc_set_spectrum(
     PCC_CUDA_CHECK(cudaMemsetAsync(h->d_recent, 0, total * sizeof(double), h->stream));
     PCC_CUDA_CHECK(cudaMemsetAsync(h->d_prev, 0, mn * 3u * sizeof(double), h->stream));
     PCC_CUDA_CHECK(cudaMemsetAsync(h->d_last, 0, mn * sizeof(double), h->stream));
+    PCC_CUDA_CHECK(cudaMemsetAsync(h->d_err_flag, 0, sizeof(int), h->stream));
     if (h->mode == PCC_MODE_FOCAL_MATCHED) {
         PCC_CUDA_CHECK(cudaMemsetAsync(h->d_incoming, 0, mn * sizeof(double), h->stream));
         PCC_CUDA_CHECK(cudaMemsetAsync(h->d_incoming_err, 0, mn * sizeof(double), h->stream));
@@ -1096,8 +1172,10 @@ int cells_pcc_set_spectrum(
     );
     PCC_CUDA_CHECK(cudaGetLastError());
     PCC_CUDA_CHECK(cudaStreamSynchronize(h->stream));
+    pcc_mark_stream_work(h, h->stream, true);
     h->step_idx = 0;
     h->offer_ready = 0;
+    h->err_unchecked = 0;
     return 0;
 }
 
@@ -1108,12 +1186,17 @@ int cells_pcc_get_deficit(
     if (!handle || !h_deficit_mean_out) return PCC_ERR_INVALID_ARG;
     auto* h = static_cast<PccHandle*>(handle);
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
+    {
+        const int w_rc = pcc_wait_for_prev_stream(h, h->stream);
+        if (w_rc != 0) return w_rc;
+    }
     PCC_CUDA_CHECK(cudaMemcpyAsync(
         h_deficit_mean_out, h->d_deficit_mean,
         static_cast<size_t>(h->n_spectra) * sizeof(double),
         cudaMemcpyDeviceToHost, h->stream
     ));
     PCC_CUDA_CHECK(cudaStreamSynchronize(h->stream));
+    pcc_mark_stream_work(h, h->stream, true);
     return 0;
 }
 
@@ -1121,10 +1204,16 @@ int cells_pcc_get_last_error(void* handle, int* h_err_flag_out) {
     if (!handle || !h_err_flag_out) return PCC_ERR_INVALID_ARG;
     auto* h = static_cast<PccHandle*>(handle);
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
+    {
+        const int w_rc = pcc_wait_for_prev_stream(h, h->stream);
+        if (w_rc != 0) return w_rc;
+    }
     PCC_CUDA_CHECK(cudaMemcpyAsync(
         h_err_flag_out, h->d_err_flag, sizeof(int), cudaMemcpyDeviceToHost, h->stream
     ));
     PCC_CUDA_CHECK(cudaStreamSynchronize(h->stream));
+    pcc_mark_stream_work(h, h->stream, true);
+    h->err_unchecked = 0;
     return 0;
 }
 
