@@ -3509,6 +3509,66 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         ok_p_j = _eval_prod_j(jnp.asarray(n_p), pp_j)
         assert bool(ok_p_j) is p_expect, p_name
 
+    # B1-R5 subnormal-to-normal-min round-up cliff (exact 2^-1022 - 2^-1075), subnormal
+    # site_logit/team_gain/sensor-quotient refusals, and runtime _safe_nonneg_div(2^-1074, 2^-1074).
+    b1r5_doc = make_weighted_cancel_world(
+        [(2.0 - 2.0**-52) * (2.0**-512), -t_min],
+        total_scale_mM=t_min,
+        site_logit=2.0**53,
+    )
+    b1r5_doc["model"]["cells"][0]["initial_amount_fmol"]["W00"] = 2.0**-511
+    sp_b1r5 = parse_spec(b1r5_doc)
+    m_b1r5 = get_model(sp_b1r5.model)
+    st_b1r5, p_b1r5 = m_b1r5.initial_values(sp_b1r5)
+    n_b1r5 = species_reactions.node_amounts(st_b1r5, p_b1r5, xp=np)
+    net_b1r5 = species_reactions._extended_network(p_b1r5, np.array([1.0]), xp=np)
+    _, _, ok_b1r5_np = species_reactions._extended_route_rates(
+        n_b1r5, net_b1r5, p_b1r5, xp=np, return_mod_valid=True
+    )
+    ok_b1r5_j = _eval_prod_j(
+        jnp.asarray(n_b1r5), type(p_b1r5)(*(jnp.asarray(v) for v in p_b1r5))
+    )
+    assert not bool(ok_b1r5_np) and not bool(ok_b1r5_j)
+
+    _node_amounts_j = jax.jit(lambda s, pp: species_reactions.node_amounts(s, pp, xp=jnp))
+    big_c = 2.0**1023
+    for c_label, c_doc, c_expect in (
+        ("sub_site", make_weighted_cancel_world([big_c, 0.0], site_logit=t_min / 2.0), False),
+        ("sub_gain", make_weighted_cancel_world([big_c, 0.0], team_gain=t_min / 2.0), False),
+        ("sub_sensor", make_weighted_cancel_world([big_c, 0.0]), False),
+        ("sub_quot", make_weighted_cancel_world([1.0, 0.0], total_scale_mM=t_min), False),
+        ("norm_quot", make_weighted_cancel_world([1.0, 0.0], total_scale_mM=t_min), True),
+    ):
+        if c_label == "sub_sensor":
+            c_doc["model"]["cells"][0]["initial_amount_fmol"]["W00"] = t_min / 2.0
+        elif c_label in ("sub_quot", "norm_quot"):
+            c_doc["model"]["cells"][0]["volume_pL"] = 2.0
+            c_doc["model"]["cells"][0]["initial_amount_fmol"]["W00"] = (
+                t_min if c_label == "sub_quot" else 2.0 * t_min
+            )
+        sp_cc = parse_spec(c_doc)
+        m_cc = get_model(sp_cc.model)
+        st_cc, p_cc = m_cc.initial_values(sp_cc)
+        n_cc = species_reactions.node_amounts(st_cc, p_cc, xp=np)
+        p_cc_j = type(p_cc)(*(jnp.asarray(v) for v in p_cc))
+        st_cc_j = type(st_cc)(*(jnp.asarray(v) for v in st_cc))
+        n_cc_j = _node_amounts_j(st_cc_j, p_cc_j)
+        net_cc = species_reactions._extended_network(p_cc, np.array([1.0]), xp=np)
+        _, _, ok_cc_np = species_reactions._extended_route_rates(
+            n_cc, net_cc, p_cc, xp=np, return_mod_valid=True
+        )
+        ok_cc_j = _eval_prod_j(n_cc_j, p_cc_j)
+        assert bool(ok_cc_np) is c_expect and bool(ok_cc_j) is c_expect, c_label
+
+    ulp0 = np.array([math.ulp(0.0)], dtype=np.float64)
+    div_rt_np = species_reactions._safe_nonneg_div(ulp0, ulp0, np.array([True]), xp=np)
+    div_rt_j = np.asarray(
+        jax.jit(lambda a, b: species_reactions._safe_nonneg_div(a, b, jnp.array([True]), xp=jnp))(
+            jnp.asarray(ulp0), jnp.asarray(ulp0)
+        )
+    )
+    assert np.isinf(div_rt_np[0]) and np.isinf(div_rt_j[0]) and bits(div_rt_np) == bits(div_rt_j)
+
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():
     """Other #6 regression: extreme allowed power_binding modifiers whose power, modified rate,
