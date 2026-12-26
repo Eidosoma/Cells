@@ -128,7 +128,8 @@ const SHAPES = [0.65, 0.8, 1.25, 2.4];
 export function shapeFor(stage) {
   const free = freeOf(stage, { trail: false });
   const ratio = ((1 - free.top - free.bottom) * stage.height) / Math.max(1, (1 - free.left - free.right) * stage.width);
-  const wanted = ratio / 0.75 - 0.1;
+  // A phone held upright has the height for a deep one, however short it is.
+  const wanted = Math.max(ratio / 0.75 - 0.1, stage.width < 760 && stage.height > 1.5 * stage.width ? 1.25 : 0);
   return SHAPES.reduce((best, shape) => (Math.abs(shape - wanted) < Math.abs(best - wanted) ? shape : best));
 }
 
@@ -446,7 +447,7 @@ export class ShelvesView {
     for (const area of present) {
       const { frame, base } = area, plate = area.id === "plate", ground = plate ? 0 : area.top;
       for (const district of area.districts) {
-        this.districts.push({ id: `${several ? `${frame.id ?? ""}/` : ""}${area.id}:${district.district}`, frame, area: area.id, district: district.district, label: district.label, path: shelves.districtPath(district.items[0]), count: district.count, items: district.items, anchor: bend(area.x + district.x, area.top, area.z + district.z + district.depth / 2 + 1, base), points: this.stretch(area, district) });
+        this.districts.push({ id: `${several ? `${frame.id ?? ""}/` : ""}${area.id}:${district.district}`, frame, area: area.id, district: district.district, label: district.label, path: shelves.districtPath(district.items[0]), count: district.count, items: district.items, anchor: bend(area.x + district.x, area.top, area.z + district.z + district.depth / 2 + 1, base), points: this.stretch(area, district), wide: district.width });
         for (const { items, families: held, laid, field = false, x: dx, z: dz } of district.stands) {
           const x = area.x + dx, z = area.z + dz, first = from;
           held.forEach((family, turn) => {
@@ -541,7 +542,7 @@ export class ShelvesView {
         const at = (up, z) => bend(area.x - area.width / 2 + 3, area.top + up, z, area.base), back = area.z - area.depth / 2, front = area.z + area.depth / 2;
         if (area.id === "plate") this.sides.push({ frame, text: words.outside.short, anchor: at(9, back + 2) });
         else if (area.id === "tray") this.sides.push({ frame, text: words.inside.short, anchor: at(3, front - 2) });
-        else if (area.loose) this.sides.push({ frame, text: `No place known: set apart from every shelf · ${frame.proteins.toLocaleString("en-US")}`, anchor: at(5, back + 1), shelf: true, id: frame.item?.key });
+        else if (area.loose) this.sides.push({ frame, text: `No place known${this.opens === "shelf" ? "" : ": set apart from every shelf"} · ${frame.proteins.toLocaleString("en-US")}`, anchor: bend(area.x, area.top + 6, back + 1, area.base), shelf: true, id: frame.item?.key });
         else this.sides.push({ frame, text: several ? "Side not known: set apart beside its shelf" : "Side not known: set apart", anchor: at(3, front) });
       }
       // The first area carries the shelf's own name, as the file gives it: it may stand for several membranes. Of several
@@ -643,7 +644,8 @@ export class ShelvesView {
     this.dealt = { target: to.target.clone(), distance: to.distance, azimuth: to.azimuth, polar: to.polar, height: this.stage.height, dish: this.dish };
     const sin = Math.sin(to.polar), away = new THREE.Vector3(sin * Math.sin(to.azimuth), Math.cos(to.polar), sin * Math.cos(to.azimuth)), eye = away.clone().multiplyScalar(to.distance).add(to.target), focal = this.focal();
     // A little more than the picture's own corners, as it is shifted beside a panel and a hand moves it.
-    const view = { eye, ahead: away.negate(), focal, wide: (1.25 * Math.hypot(this.stage.width, this.stage.height)) / (2 * focal) };
+    const view = (this.view = { eye, ahead: away.negate(), focal, wide: (1.25 * Math.hypot(this.stage.width, this.stage.height)) / (2 * focal) });
+    this.nameWhatHasRoom();
     // Behind a veil the shelves are seen as in a mist: the finer shapes are then the open family's.
     this.crowd.deal(view, this.dish ? MOST_FACES / 2 : MOST_FACES);
     this.dish?.crowd.deal(view, MOST_FACES / 2);
@@ -1106,6 +1108,14 @@ export class ShelvesView {
     return true;
   }
 
+  /** A name of the picture was pressed (the page hands every press on one to its view first). Whether it was a district's: one goes down to it, and the keys go on from there. */
+  openOnMap(id) {
+    const district = id?.startsWith("district:") && this.districts.find((one) => `district:${one.id}` === id);
+    if (!district) return false;
+    this.stage.renderer.domElement.focus({ preventScroll: true });
+    return this.goDown(district);
+  }
+
   /** Along the piece: to the next district (1), or the one before (-1), on the membrane first and then on the floor below it. Whether there was one. */
   goAlong(direction) {
     const all = this.districts.filter((district) => this.inFocus(district.frame)), at = this.here ? all.indexOf(this.here) : direction > 0 ? -1 : all.length;
@@ -1170,7 +1180,6 @@ export class ShelvesView {
       // Its name can be pressed: one goes down to it.
       district.tag = labels.add({ id: `district:${district.id}`, text: district.label, anchor: district.anchor, priority: 500 + Math.min(190, Math.sqrt(district.count) * 6), kind: "layer label-district label-shelf", lift: -8 });
       district.tag.element.title = `Go to ${district.label}`;
-      district.tag.element.addEventListener("click", (event) => (event.stopPropagation(), this.goDown(district), this.stage.renderer.domElement.focus({ preventScroll: true }))); // the keys go on from there
     }
     // A shelf's own name is always there. Of several shelves it can be pressed, so it is a
     // label of the kind that takes the pointer (a note does not); the names of its sides are notes of its frame.
@@ -1205,7 +1214,34 @@ export class ShelvesView {
     this.dishLabel = labels.add({ text: "", anchor: new THREE.Vector3(), priority: 4000, kind: "layer label-district label-shelf", lift: -10 });
     this.dishLabel.hidden = true;
     this.nameMembers();
+    // How wide a thing must be for its name: a family's may stand out over its neighbours, what gathers many is named where the name lies within it, and a side's name lies in a corner of its piece.
+    this.namedWith = [
+      ...this.districts.map(({ tag: label, anchor: at, wide }) => ({ label, at, wide, least: 0.6, phone: 1.2 })), // on a phone it covers more of the few bodies there are
+      ...[...this.nodes.values()].filter((node) => node.label).map((node) => ({ label: node.label, at: node.position, wide: 2 * node.radius, least: node.item.type === "f" ? 0.12 : 1 })),
+      ...this.notes.filter(({ side }) => !side.shelf).map((label) => ({ label, at: label.side.anchor, wide: Math.max(...label.side.frame.areas.map((area) => area.width)), least: 4 })),
+    ];
     this.paint();
+    this.nameWhatHasRoom();
+  }
+
+  /** From afar a name covers more than it names: it is shown only where that is wide enough in the picture to carry it. Further off the pointer and the list give it. */
+  nameWhatHasRoom() {
+    if (!this.view || !this.namedWith) return;
+    const { eye, focal } = this.view, narrow = this.stage.width < 760;
+    for (const { label, at, wide, least, phone = least } of this.namedWith) label.far = (wide * focal) / eye.distanceTo(at) < (narrow ? phone : least) * label.width;
+    this.hideNames();
+  }
+
+  /**
+   * The names on the shelves give way to an open family's. Of several shelves a shelf's own name stays whatever is in focus; the names of
+   * its districts, its sides and its families are shown with it, and the greatest families of all whatever is shown.
+   */
+  hideNames() {
+    const rest = Boolean(this.opened);
+    for (const node of this.nodes.values()) if (node.label) node.label.hidden = rest || node.label.far || !this.lit(node.item) || Boolean(this.tagged) || !(this.inFocus(node.frame) || node.great);
+    for (const { tag, frame } of this.districts) if (tag) tag.hidden = rest || tag.far || !this.inFocus(frame);
+    for (const { tag, frame } of this.assemblies) if (tag) tag.hidden = rest || !this.inFocus(frame);
+    for (const label of this.notes || []) label.hidden = rest || !(label.side.shelf || (!label.far && this.inFocus(label.side.frame)));
   }
 
   /** Colour what has changed for what is lit, what is open and what is in focus, and place the rings and labels. */
@@ -1231,14 +1267,8 @@ export class ShelvesView {
         });
         if (node.form) for (const mesh of node.form.meshes) mesh.material = tones.get(mesh.userData.tone)?.[show ? "lit" : "dim"] || mesh.material;
       }
-      // Of several shelves, the families of the shelf in focus are named, and the greatest of all whatever is shown.
-      if (node.label) node.label.hidden = rest || !lit || Boolean(this.tagged) || !(this.inFocus(node.frame) || node.great);
     }
-    // The names on the shelves give way to the open family's. Of several shelves, a shelf's
-    // own name stays whatever is in focus; the names of its districts and sides are shown with it.
-    for (const district of this.districts) if (district.tag) district.tag.hidden = rest || !this.inFocus(district.frame);
-    for (const cluster of this.assemblies) if (cluster.tag) cluster.tag.hidden = rest || !this.inFocus(cluster.frame);
-    for (const label of this.notes || []) label.hidden = rest || !(label.side.shelf || this.inFocus(label.side.frame));
+    this.hideNames();
     const dish = this.dish;
     if (dish) {
       // A smaller family chosen within its gathering: its members alone are lit.

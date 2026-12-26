@@ -24,12 +24,13 @@
 import * as THREE from "../three.js";
 import { disposeTree } from "../core/stage.js";
 import { SHEET, UPPER, findingMark, membrane, schematic } from "./protein_parts.js";
-import { BASES, LICENCE_NOTE, LICENCE_TAG, NAMES_FILE, NO_SHELF, SIDES, Shelves, keyOf, licenceClass, loadBeside, plural } from "./protein_shelves.js";
+import { BASES, LICENCE_NOTE, LICENCE_TAG, NAMES_FILE, NO_SHELF, SIDES, Shelves, keyOf, licenceClass, loadBeside, parseKey, plural } from "./protein_shelves.js";
 import { BODIES_FILE } from "./protein_bodies.js";
 import { NM, ProteinFinery, matter, painted, stands } from "./proteins_levels.js";
 import { UnitShapes, layoutUnits } from "./protein_units.js";
 import { fitView } from "./laws_marks.js";
 import { ORDERED_MARKS, ShelvesView, columnsFor, freeOf, opensFor, shapeFor } from "./shelves_view.js";
+import { ProteinStage } from "./protein_stage.js"; // the close-up
 
 // The legend's row for the whole stack of a species with several shelves, beside its shelves' rows.
 const WHOLE = "stack";
@@ -791,6 +792,18 @@ export class ProteinLens {
     return shelves.search(query);
   }
 
+  /** A protein named by its key (an address: `select=own:human:p:P10147`) whose family is not open is known once its family's members are in: the page's choice waits for them. */
+  waitsFor(id) {
+    const shelves = this.ownData(), named = parseKey(id);
+    if (shelves?.kind !== "families" || named?.type !== "p" || named.species !== shelves.id || shelves.resolve(id)) return null;
+    return this.loadNames(shelves).then(async () => {
+      const name = shelves.names?.find((one) => one.id === named.id), line = name && shelves.lineOfName(name);
+      if (!line) return;
+      await this.loadMembers(shelves, shelves.filesOf(line));
+      shelves.membersOf(line);
+    }).catch((error) => console.warn(`no protein by ${id}`, error));
+  }
+
   /** Choose what the search found: a protein (its family's members are fetched first, then it opens with the protein chosen), a family's line, or a shelf. */
   async reveal(found) {
     const view = this.mounted, shelves = view?.shelves;
@@ -1248,6 +1261,11 @@ export class ProteinLens {
     if (this.selected) this.closeUp?.(this.selected);
   }
 
+  /** A press on the picture, handed here before it is a choice: a district's name on the shelves is a place to go down to. */
+  openOnMap(id) {
+    return this.mounted?.openOnMap?.(id) || false;
+  }
+
   setHover(id) {
     if (this.mounted) return this.mounted.setHover(id);
     const next = id && this.nodes.has(id) ? id : null;
@@ -1372,6 +1390,12 @@ export class ProteinLens {
     const rig = this.stage.rig;
     rig.flyTo({ target: node.group.position.clone().setY(node.group.position.y + (node.reach.top + node.reach.bottom) / 2), distance: Math.min(rig.distance, 78), polar: 1.2 }, 1100);
   }
+
+  // ---- the close-up (protein_stage.js): one protein or unit, chosen in either picture, large and lit before it
+  closeUp(id) {
+    (this.near ??= new ProteinStage(this)).show(id);
+  }
+  // ---- the close-up ends
 
   update(dt) {
     // A shadow is laid once and kept; it fades out and in again where the camera comes to rest over what it does not reach.

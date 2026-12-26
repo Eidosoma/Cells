@@ -619,6 +619,7 @@ test("the stack is laid out for the shape of the screen: wide for a wide one, de
   assert.equal(shapeFor({ width: 1400, height: 900 }), 0.8);
   assert.equal(shapeFor({ width: 1280, height: 800 }), 0.8);
   assert.equal(shapeFor({ width: 400, height: 800 }), 1.25);
+  assert.equal(shapeFor({ width: 360, height: 640 }), 1.25);
   assert.equal(shapeFor({ width: 768, height: 1024 }), 2.4);
   const free = freeOf({ width: 1400, height: 900, insets: { right: 376 } }, { panel: true });
   assert.ok(free.left > freeOf({ width: 1400, height: 900 }).left && free.right > freeOf({ width: 1400, height: 900 }).right, "an open panel takes from both sides: the stage shifts its picture by half of it");
@@ -1991,5 +1992,6 @@ test("the build puts each species' summary and the patterns of the addresses in 
   for (const item of scene.proteins.shelves) assert.ok(["own", "units"].includes(firstMode(scene.proteins, item.id)));
   const files = await proteinFiles(scene, { membersDir: path.join(folder, "cut") });
   assert.deepEqual(files.problems, []);
-  assert.ok(files.files.length <= 80, `${files.files.length} files beside the page: a version holds at most 511, a publish sends 255 at a time, and the runs need theirs`);
+  // 88 since 26 December 2026: the bodies' file of each large catalogue and the units' shapes beside them (80 was the bound before).
+  assert.ok(files.files.length <= 90, `${files.files.length} files beside the page: a version holds at most 511, a publish sends 255 at a time, and the runs need theirs`);
 });

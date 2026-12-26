@@ -276,6 +276,9 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
   .frame:not(.has-panel) .picks { top: max(64px, calc(var(--bar-height, 0px) + 2px)); }
 }
 @media (min-width: 761px) and (max-width: 1099px) { .has-panel .graphics-pick { display: none; } }
+/* A species' own proteins have their trail in the row under the bar: where the two would meet, the choices stand under it. */
+@media (min-width: 761px) and (max-width: 1429px) { .frame.has-trail:not(.has-panel) .picks { top: max(116px, calc(var(--bar-height, 0px) + 54px)); } }
+@media (min-width: 761px) and (max-width: 1829px) { .frame.has-trail.has-panel .picks { top: max(116px, calc(var(--bar-height, 0px) + 54px)); } }
 .graphics-list { position: absolute; top: calc(100% + 6px); right: 0; width: max-content; min-width: 100%; max-width: 230px; display: grid; gap: 2px; padding: 6px; }
 .look-row .graphics-list { top: auto; bottom: calc(100% + 6px); }
 .graphics-list[hidden] { display: none; }

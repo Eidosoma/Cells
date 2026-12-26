@@ -806,7 +806,23 @@ try {
     for (let tries = 0; tries < 160 && !(await evaluate(`Boolean(${L}.mounted)`)); tries++) await sleep(250);
     await still();
     k = await stack();
-    check("a phone-sized window opens on the first shelf, one piece before another", k?.columns === 1 && k.opens === "shelf" && k.focused === "cell" && k.districts.length > 0 && k.districts.every((id) => id === "cell"), JSON.stringify([k?.columns, k?.opens, k?.focused, k?.districts.length]));
+    check("a phone-sized window opens on the first shelf, one piece before another", k?.columns === 1 && k.opens === "shelf" && k.focused === "cell", JSON.stringify([k?.columns, k?.opens, k?.focused, k?.districts.length]));
+    // So small a picture has room for the names of its pieces, each in the room before its own; the districts are named from nearer.
+    const boxes = () => evaluate(`[...${V}.shadowRoot.querySelectorAll(".label")].filter((el) => !el.classList.contains("is-off") && !el.hidden && el.textContent).map((el) => { const r = el.getBoundingClientRect(); return [el.textContent, r.left, r.top, r.right, r.bottom, el.dataset.label || ""]; })`);
+    const meeting = (all) => all.flatMap((a, at) => all.slice(at + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]).map((b) => `${a[0]} | ${b[0]}`));
+    await named("cell");
+    const names = await boxes(), meet = meeting(names), alone = (all) => all.length === k.frames.length && all.every(([, , , , , id]) => id.startsWith(S));
+    await evaluate(`(() => { const v = ${V}, view = ${L}.mounted; for (const { label } of view.namedWith) label.far = false; view.hideNames(); v.stage.invalidate(); })()`);
+    await sleep(600);
+    const crowded = await boxes();
+    await evaluate(`(() => { ${L}.mounted.nameWhatHasRoom(); ${V}.stage.invalidate(); })()`);
+    check("on it every piece is named, and nothing else that has no room for its name; no two names meet; names without room are noticed (planted)", alone(names) && k.districts.length === 0 && meet.length === 0 && meeting([...names, names[0]]).length === 1 && !alone(crowded), JSON.stringify([names.map(([text]) => text), meet, crowded.map(([text]) => text)]));
+    await evaluate(`(() => { const { rig } = ${V}.stage, { distance, azimuth, polar } = rig, own = ${L}.mounted.districts.filter((one) => one.frame.id === "cell"); rig.flyTo({ target: own[own.length >> 1].anchor.clone(), distance: distance / 4, azimuth, polar }, 300); })()`);
+    await still();
+    const near = await stack(), nearer = await boxes();
+    check("from nearer the districts of that shelf are named, and of no other, and no two names meet", near.districts.length > 0 && near.districts.every((id) => id === "cell") && nearer.some(([, , , , , id]) => id.startsWith("district:")) && meeting(nearer).length === 0, JSON.stringify([near.districts.length, nearer.map(([text]) => text), meeting(nearer)]));
+    await evaluate(`${L}.mounted.focusOn("cell")`);
+    await still();
     if (outDir) {
       await named("cell");
       await both("human-shelf-phone");
@@ -977,7 +993,9 @@ try {
     for (const [name, cost] of Object.entries(views)) check(`${name} is drawn within the budget: at most ${LIMITS.triangles.toLocaleString("en-US")} triangles and ${LIMITS.draws} draws`, fits(cost), JSON.stringify(cost));
     const fine = await counts(`const { crowd } = ${L}.mounted; crowd.deal({ eye: v.stage.camera.position, ahead: v.stage.camera.getWorldDirection(v.stage.camera.position.clone()), focal: 1e9, wide: 1e9 }, Infinity);`);
     check("the reader of the budget finds every body drawn at its finest (planted)", !fits(fine), JSON.stringify(fine));
+    // The bodies dealt out again for where the camera stands. That asks for a frame of its own: it is drawn before the next rows read.
     await evaluate(`(() => { const view = ${L}.mounted; view.dealt = null; view.look(); })()`);
+    await still();
     const extra = files.filter(([name]) => !["shelves.json", "names.json"].includes(name));
     check("what the bodies add to the files fetched is under 90 KB, and none of the members' files is fetched for them", extra.length === (shipped.member_columns ? 1 : 0) && extra.every(([name, bytes]) => name === "bodies.json" && bytes > 0 && bytes < 90_000), JSON.stringify(files));
     // At rest nothing is drawn, and nothing is written to the card; the reader is tried with a frame asked for.
@@ -1011,6 +1029,7 @@ try {
       view.isolate = null; view.paint();
       return { before: Math.round(before), first: Math.round(first), settled: Math.round(settled) };
     })()`);
+    await evaluate(`${V}.select(null)`); // the largest family may be the one looked at: closed, it stands on its shelf again
     await evaluate(`${V}.setQuality("film")`); // at Standard the bodies cast no shadow
     await still();
     const shown = await next(false), late = await next(true), prompt = ({ before, first, settled }) => Math.abs(settled - before) > 8 && Math.abs(first - settled) <= 2;
@@ -1566,6 +1585,167 @@ try {
       check(`${width} by ${height}: the view's own work on a frame leaves room at 60 frames a second`, within(`${width} by ${height}: the view's own work on a frame, its update and the labels' layout (the medians, summed)`, cost.update + cost.labels, 8), JSON.stringify(cost));
       check(`${width} by ${height}: a repaint of every marker's colour, as a hover asks, takes under 8 ms`, within(`${width} by ${height}: a repaint of every marker's colour (the median)`, cost.paint, 8), JSON.stringify(cost));
     }
+    await size(WIDTH, HEIGHT);
+  }
+
+  // SCENARIO closeup: the one that is chosen and comes forward (src/lenses/protein_stage.js). With real presses it comes, turns, gives its place
+  // to one of its family and goes back, in budget and with nothing drawn at rest; opened and closed ten times it leaves nothing behind; and on a phone.
+  if (scenario === "closeup") {
+    // What stands before the visitor, and what the page then holds.
+    const near = () =>
+      evaluate(`(() => {
+        const v = ${V}, lens = ${L}, n = lens.near, s = v.stage, root = v.shadowRoot, info = s.renderer.info, box = root.querySelector(".closeup"), panel = root.querySelector("cells-panel");
+        const main = n?.up ? [...n.items.values()].filter((item) => item.slot === null) : [], rect = (el) => { const r = el?.getBoundingClientRect(); return r?.width ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null; };
+        return {
+          up: Boolean(n?.up), id: n?.id ?? null, main: main.map((item) => item.form.id), fine: main[0]?.form.fine ?? null, landed: Boolean(n?.up) && n.share === 1 && n.grown === 1 && main[0]?.t === 1, coming: n ? n.share : 0,
+          beside: n?.up ? n.beside.map((one) => one.id) : [], small: n?.up ? n.items.size - 1 : 0, chosen: v.state.selected, opened: lens.mounted?.opened?.key ?? null, behind: lens.pickRoots.some((one) => one.visible),
+          azimuth: s.rig.azimuth, words: box?.hidden === false ? box.querySelector(".closeup-said").textContent : "", name: box?.hidden === false ? box.querySelector(".closeup-name").textContent : "", bar: box?.querySelector(".closeup-length")?.textContent ?? "",
+          type: box ? Math.min(...[...box.querySelectorAll("*")].filter((el) => el.offsetParent && el.childNodes.length && [...el.childNodes].some((one) => one.nodeType === 3)).map((el) => parseFloat(getComputedStyle(el).fontSize))) : 0,
+          box: box?.hidden === false ? rect(box) : null, panel: panel.hidden ? null : rect(panel), trail: rect(root.querySelector(".atlas-trail")), body: main[0]?.pose && { x: main[0].pose.x, y: main[0].pose.y, wide: main[0].pose.k * main[0].form.reach.radius, high: (main[0].pose.k * (main[0].form.reach.top - main[0].form.reach.bottom)) / 2 },
+          held: { geometries: info.memory.geometries, textures: info.memory.textures, programs: info.programs.length, scene: s.scene.children.length, ticks: s.listeners.size, pictures: root.querySelectorAll(".closeup-behind").length, answers: lens.pickRoots.filter((one) => Object.hasOwn(one, "raycast")).length },
+        };
+      })()`);
+    const come = async (id, ms = 60000) => {
+      for (const began = Date.now(); ; ) {
+        const now = await near();
+        if ((id ? now.id === id && now.main[0] === id && now.landed && now.fine && now.small === now.beside.length : !now.up) || Date.now() - began > ms) return now;
+        await sleep(100);
+      }
+    };
+    // The pictures made in a while, and what one of them draws.
+    const drawn = (ms) => evaluate(`(async () => { const s = ${V}.stage, draw = s.draw; let count = 0; s.draw = function () { count += 1; return draw.call(this); }; await new Promise((go) => setTimeout(go, ${ms})); s.draw = draw; return count; })()`);
+    const costs = () => evaluate(`(() => { const s = ${V}.stage; s.draw(); const { calls, triangles } = s.renderer.info.render; return { calls, triangles }; })()`);
+    const BUDGET = { calls: 40, triangles: 600_000 }; // of the tab's 150 and 1.5 million (at Standard)
+    const fits = (cost) => cost.calls <= BUDGET.calls && cost.triangles <= BUDGET.triangles;
+
+    await open("lens=proteins&species=human&show=own", false);
+    for (let tries = 0; tries < 480 && !(await evaluate(`Boolean(${L}.mounted)`)); tries++) await sleep(250);
+    const family = await evaluate(`(() => { const all = ${L}.mounted.shelves.families; return all.filter((one) => one.count > 9 && one.count < 60 && one.sides?.in === one.count).sort((a, b) => b.count - a.count)[0].key; })()`);
+    await evaluate(`${V}.select(${JSON.stringify(family)}, { fly: true })`);
+    await until((now) => now.opened === family, 30000);
+    await still();
+    await rest();
+    // One of the family's members, where a press on it finds it, as soon as the family has come that far.
+    const find = () => evaluate(`(() => {
+      const v = ${V}, lens = ${L};
+      for (const [key, node] of lens.mounted.dish?.nodes ?? []) {
+        const at = v.stage.project(node.position, node.position.clone());
+        if (at.x > 400 && at.x < 1000 && at.y > 200 && at.y < 700 && v.stage.pick(at.x, at.y, lens.pickRoots)?.id === key && v.shadowRoot.elementFromPoint(at.x, at.y) === v.canvas) return { key, x: at.x, y: at.y };
+      }
+    })()`);
+    let place = await find();
+    for (let tries = 0; tries < 480 && !place; tries++) await sleep(250), (place = await find());
+    await still();
+    place = (await find()) ?? place;
+    const behind = await costs(), pressed = Date.now();
+    await click(place.x, place.y, 0);
+    for (; Date.now() - pressed < 60000 && !(await near()).up; ) await sleep(10);
+    note(`from the press to the body coming forward: ${Date.now() - pressed} ms (with the way to the browser and back; the light body)`);
+    const first = await come(place.key);
+    check("one pressed among its family comes forward: large, before a picture that is hidden, with its name, its words and a bar in nanometres", first.up && first.landed && !first.behind && first.chosen === place.key && first.name.length > 2 && first.words.length > 40 && /^[\d.]+ nm$/.test(first.bar), JSON.stringify({ key: place.key, name: first.name, bar: first.bar, words: first.words.slice(0, 90) }));
+    check("the light body stood first and the fine one has its place; as many of its family stand beside it as have a place there", first.fine === true && first.small === first.beside.length && first.small === (await evaluate(`${L}.near.places`)) && first.small > 4, `${first.small} beside it`);
+    check("it stands clear of the panel, the trail and its own words", first.body.x + first.body.wide < first.panel[0] && first.body.y + first.body.high <= first.box[1] + 6 && first.body.y - first.body.high >= first.trail[3] - 6 && first.box[2] <= first.panel[0], JSON.stringify([first.body, first.box, first.panel, first.trail]));
+    await shot("closeup");
+    await sleep(600);
+    check("nothing is drawn while it stands still", (await drawn(1500)) === 0);
+    // (Alone: with well under the calls of what lies behind, whether or not the page has its contact shade, which draws everything twice.)
+    const cost = await costs(), alone = (one) => 2 * one.calls < behind.calls;
+    await evaluate(`${L}.pickRoots.forEach((one) => (one.visible = true))`);
+    const both = await costs();
+    await evaluate(`${L}.pickRoots.forEach((one) => (one.visible = false))`);
+    check("a picture of it draws it alone, within its share of the tab's budget, and one that drew what lies behind too would be found out", fits(cost) && alone(cost) && !alone(both), `${JSON.stringify(cost)} of ${JSON.stringify(BUDGET)}; with what lies behind ${JSON.stringify(both)}; that alone ${JSON.stringify(behind)}`);
+
+    // Under the hand it turns; a press on it changes nothing.
+    await mouse("mousePressed", 640, 380);
+    for (let step = 1; step <= 6; step++) await mouse("mouseMoved", 640 + 25 * step, 380);
+    await mouse("mouseReleased", 790, 380, { buttons: 0 });
+    await sleep(900);
+    const turned = await near();
+    check("it turns under the hand, and stays", Math.abs(turned.azimuth - first.azimuth) > 0.2 && turned.id === place.key, `${first.azimuth} to ${turned.azimuth}`);
+    await sleep(1200);
+    check("and is at rest again when the hand has gone", (await drawn(1200)) === 0);
+
+    // One of its family takes its place, and it goes to the place left free.
+    const other = first.beside[2];
+    await press(`.closeup-members [data-id=${JSON.stringify(other)}]`, 0);
+    const second = await come(other);
+    check("one of its family, pressed, takes its place, and it stands where that one stood", second.main[0] === other && second.main.length === 1 && second.chosen === other && second.beside[2] === place.key && second.beside.length === first.beside.length, JSON.stringify(second.beside));
+    // Two choices at once: only the last one stands, whichever's form comes first.
+    await evaluate(`(() => { const v = ${V}; v.select(${JSON.stringify(first.beside[0])}); v.select(${JSON.stringify(first.beside[4])}); })()`);
+    const last = await come(first.beside[4]);
+    check("of two chosen at once only the last comes forward", last.main.length === 1 && last.main[0] === first.beside[4] && last.small === last.beside.length, JSON.stringify(last.main));
+
+    // Another window while it stands there: the picture behind is seen anew, and stays behind.
+    const seated = async (yes) => {
+      for (const began = Date.now(); ; await sleep(100)) {
+        const now = await near();
+        if ((yes(now) && now.landed && now.small === now.beside.length && now.box[2] <= now.panel[0] && now.held.pictures === 1) || // the older picture has gone when the new one has come up over it
+          Date.now() - began > 60000) return now;
+      }
+    };
+    await size(1100, 800);
+    const again = await seated((now) => now.small < first.small), soft = await evaluate(`[...${V}.shadowRoot.querySelectorAll(".closeup-behind")].map((one) => one.className + " " + one.style.opacity).join()`);
+    await size(WIDTH, HEIGHT);
+    await seated((now) => now.small === first.small);
+    check("in a smaller window it finds its room, with fewer of its family beside it, and what lies behind is taken anew, soft and pale as before", again.landed && again.small < first.small && again.small === again.beside.length && again.box[2] <= again.panel[0] && again.held.pictures === 1 && /is-soft 0\.34$/.test(soft) && again.body.x + again.body.wide < again.panel[0] && again.body.y + again.body.high <= again.box[1] + 6, `${soft} ${JSON.stringify([again.body, again.box, again.panel])}`);
+
+    await key("Escape", "Escape", 27);
+    const gone = await come(null);
+    check("Escape puts it back: the picture stands there as it was, with the family still open", !gone.up && gone.behind && gone.opened === family && gone.held.pictures === 0 && gone.held.answers === 0 && !gone.box, JSON.stringify(gone.held));
+
+    // In and out ten times, with real choices: what the page holds is what it held after the first.
+    const cycle = async (id) => {
+      await evaluate(`${V}.select(${JSON.stringify(id)})`);
+      await come(id);
+      await evaluate(`${V}.select(${JSON.stringify(family)})`);
+      await come(null);
+      await sleep(120);
+      return (await near()).held;
+    };
+    const holds = [];
+    for (let time = 0; time < 11; time++) holds.push(await cycle(place.key));
+    check("opened and closed ten times more it leaves the page holding what it held after the first", JSON.stringify(holds.at(-1)) === JSON.stringify(holds[0]), `${JSON.stringify(holds[0])} then ${JSON.stringify(holds.at(-1))}`);
+    // The same with the letting go left out: the row above would see it.
+    await evaluate(`(() => { const n = ${L}.near; n.behind.clear = () => {}; })()`);
+    const kept = await cycle(place.key);
+    await evaluate(`(() => { const n = ${L}.near; delete n.behind.clear; n.behind.clear(); ${V}.shadowRoot.querySelectorAll(".closeup-behind").forEach((one) => one.remove()); })()`);
+    check("(a planted fault: what lies behind not let go is seen by that count)", JSON.stringify(kept) !== JSON.stringify(holds[0]), JSON.stringify(kept));
+
+    // The widest body of all, titin's, has the widest piece of membrane: found by its name, as a visitor would.
+    const widest = await evaluate(`(async () => { const lens = ${L}, hit = (await lens.searchOwn("TTN")).proteins.find((one) => one.id === "Q8WZ42"); await lens.reveal(hit); return "own:human:p:" + hit.id; })()`);
+    const wide = await come(widest), dearest = await costs();
+    check("the widest body there is keeps to the same budget with its piece of membrane", wide.landed && wide.main[0] === widest && fits(dearest), JSON.stringify([await evaluate(`${L}.near.sheet.children.map((one) => one.count)`), dearest]));
+
+    // Another tab while it stands there: the page is given back at once.
+    await press('.switch [data-lens="laws"]', 1500);
+    const away = await evaluate(`(() => { const s = ${V}.stage, n = ${L}.near; return { up: n.up, rig: s.rig === n.rig, enabled: s.rig.enabled, hung: Boolean(n.group.parent), pictures: ${V}.shadowRoot.querySelectorAll(".closeup-behind").length }; })()`);
+    check("another tab opened while it stands there finds the stage as it is without it", !away.up && !away.rig && away.enabled && !away.hung && away.pictures === 0, JSON.stringify(away));
+
+    // A unit of the law inventory, in the other picture; and a press on the ground.
+    await open("lens=proteins&species=human&show=units&select=unit.U06");
+    check("an address that names one shows it where it stands, as it always did", !(await near()).up && (await near()).chosen === "unit.U06");
+    await open("lens=proteins&species=human&show=units&select=unit.U06&close=1");
+    const unit = await come("unit.U06");
+    check("with close=1 it opens on it, close up, simply there where motion is stilled", unit.up && unit.landed && unit.name.length > 2 && unit.words.length > 20, JSON.stringify([unit.name, unit.words]));
+    await shot("closeup-unit");
+    // The dearest of them: a channel through two membranes. Its words and its bar are its own, and it is within the same share.
+    await evaluate(`${V}.select("unit.U37")`);
+    const channel = await come("unit.U37"), sheets = await evaluate(`${L}.near.sheet.children.length`), price = await costs();
+    check("a channel through two membranes stands in both, within the same budget, and again nothing is drawn while it stands still", channel.landed && sheets === 2 && fits(price) && (await drawn(1200)) === 0, `${sheets} sheets, ${JSON.stringify(price)}`);
+    await click(330, 150);
+    const off = await come(null);
+    check("a press on the ground beside it puts it back", !off.up && off.behind && off.chosen === null);
+    // A protein of a family that is not open, named by an address: its family's members are fetched first, and the page opens on it.
+    await open("lens=proteins&species=human&show=own&select=own:human:p:P10147&close=1");
+    const linked = await come("own:human:p:P10147");
+    check("an address opens on a protein whose family was not open, close up, with its family beside it", linked.up && linked.landed && linked.name.startsWith("CCL3") && linked.small > 4 && Boolean(linked.opened), JSON.stringify([linked.name, linked.small, linked.opened]));
+
+    await size(390, 844);
+    await open("lens=proteins&species=syn3a&show=own&select=own:syn3a:p:JCVISYN3A_0039&close=1");
+    const phone = await come("own:syn3a:p:JCVISYN3A_0039");
+    check("on a phone it stands over its words, and they over the panel, none on another", phone.up && phone.box[3] <= phone.panel[1] && phone.body.y + phone.body.high <= phone.box[1] + 6 && phone.body.y - phone.body.high >= phone.trail[3] - 6, JSON.stringify([phone.body, phone.box, phone.panel, phone.trail]));
+    check("no word of it is under 12 px, wide or on a phone", phone.type >= 12 && first.type >= 12, `${first.type} and ${phone.type}`);
+    await shot("closeup-phone");
     await size(WIDTH, HEIGHT);
   }
 

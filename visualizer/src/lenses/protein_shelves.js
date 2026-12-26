@@ -1250,9 +1250,11 @@ export function layoutStack(shelves, { shape = 1.15, columns = 1, coreOf = () =>
     const free = width - ROOM.beside * (row.length - 1), all = row.reduce((sum, one) => sum + one.ground, 0), asked = row.map((one) => Math.max(0.17, one.ground / all)), sum = asked.reduce((a, b) => a + b, 0);
     return asked.map((share) => (share / sum) * free);
   };
-  const deep = (width) => rows.reduce((sum, row) => sum + Math.max(...sharesOf(row, width).map((own, at) => row[at].ground / Math.max(20, own - 2 * ROOM.margin) + row[at].areas.length * (2 * ROOM.margin + ROOM.step))) + ROOM.between, -ROOM.between);
+  // One piece before another, on a narrow screen: each piece's name stands in the room before it, and takes more of so small a picture.
+  const single = columns === 1 && shelves.several, between = (width) => (single ? Math.max(ROOM.between, 0.13 * shape * width) : ROOM.between);
+  const deep = (width) => rows.reduce((sum, row) => sum + Math.max(...sharesOf(row, width).map((own, at) => row[at].ground / Math.max(20, own - 2 * ROOM.margin) + row[at].areas.length * (2 * ROOM.margin + ROOM.step))) + between(width), -between(width));
   let width = 70;
-  while (deep(width) > shape * width && width < 20000) width *= 1.04;
+  while (deep(width) > (single ? 1.3 : 1) * shape * width && width < 20000) width *= 1.04;
   const out = { width: 0, depth: 0, shelves: [] };
   let back = 0;
   rows.forEach((row, at) => {
@@ -1276,9 +1278,9 @@ export function layoutStack(shelves, { shape = 1.15, columns = 1, coreOf = () =>
       left += own + ROOM.beside;
     });
     out.width = Math.max(out.width, whole);
-    back = front + ROOM.between;
+    back = front + between(width);
   });
-  out.depth = back - ROOM.between;
+  out.depth = back - between(width);
   // What bounds the cell spans the picture from side to side.
   for (const one of out.shelves) {
     if (one.row >= bounds.length) continue;

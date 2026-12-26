@@ -222,6 +222,11 @@ const SUITE = [
   { name: "shelves-frame", tool: "check_shelves.mjs", args: ["frame"], minutes: 2, alone: true },
   { name: "shelves-accessory-human", tool: "check_shelves.mjs", args: ["accessory"], env: { SPECIES: "human" }, minutes: 2 },
   { name: "shelves-doors", tool: "check_shelves.mjs", args: ["doors"], minutes: 2 },
+  // Every protein a body of its own (26 December 2026): each drawn once in its own colour, the budget, rest and memory; the one chosen, close up; Cells' units in their structures.
+  { name: "shelves-crowd-xenopus", tool: "check_shelves.mjs", args: ["crowd"], env: { SPECIES: "xenopus" }, minutes: 3 },
+  { name: "shelves-crowd-human", tool: "check_shelves.mjs", args: ["crowd"], env: { SPECIES: "human" }, minutes: 3 },
+  { name: "shelves-closeup", tool: "check_shelves.mjs", args: ["closeup"], minutes: 3 },
+  { name: "input-units", tool: "check_input.mjs", env: { CHECK_ONLY: "units" }, minutes: 2 },
   { name: "layers-zero", tool: "check_layers.mjs", args: ["zero"], env: { RUN: SHEET }, minutes: 1 },
   { name: "layers-switch", tool: "check_layers.mjs", args: ["switch"], env: { RUN: SHEET }, minutes: 1 },
   { name: "layers-flow", tool: "check_layers.mjs", args: ["flow", DEFAULT_RUNS, pictures], env: { RUN: DEV, REFERENCE: path.join(ROOT, "tools", "references", "secreted-species-dev-run-0.4.json") }, minutes: 1 },
