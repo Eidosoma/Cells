@@ -467,7 +467,8 @@
   "/mnt/workspaces/Cells/cuda-hooks-ad-measure-20261224/measure/measured.json",
   "/mnt/workspaces/Cells/o2-quinol-oxidase-measure-20261225/out-v2/measured.json",
   "/mnt/workspaces/Cells/cuda-hooks-stage3-measure-20261225/out-f0bb3b13c/measured.json",
-  "/mnt/workspaces/Cells/stage4-trackAB-measure-308ef12f7/out/measured.json"
+  "/mnt/workspaces/Cells/stage4-trackAB-measure-308ef12f7/out/measured.json",
+  "/mnt/workspaces/Cells/stage4-trackC-measure-7d9df0476/out/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3984,6 +3985,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/cuda-fused-stage4-ab-session-20261226",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-26T15:28:50+00:00"
+  },
+  {
+   "git_revision": "7d9df0476b1826d53bad53e2bb455292ecaa1ca8",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/cuda-fused-stage4-c-periodic-contact-20261226",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-26T15:29:10+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -5928,6 +5936,15 @@
     "exit_code": 0,
     "counts": {
      "passed": 11
+    }
+   },
+   {
+    "file": "tests/unit/test_periodic_cube_contact_gpu.py",
+    "seconds": 19.78,
+    "exit_code": 0,
+    "counts": {
+     "passed": 49,
+     "skipped": 12
     }
    },
    {
