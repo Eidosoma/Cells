@@ -4,7 +4,7 @@
 
 ## 26 December 2026 · Four-state motor switching, reaction sums and periodic contacts
 
-The three modules add 34 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
+The three modules add 36 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
 
 ### A rounded quotient can admit an inconsistent potential
 
@@ -34,10 +34,18 @@ At fixed occupancy let the two bits denote conformation and direction. In the lo
 | Check | Exact result | Numerical question |
 | --- | --- | --- |
 | [Switch square](checks/switch_square.py) | One consistent joint table balances both the direction marks and the conditional redraw. Two row errors bounded by ε contribute at most 2ε to the cycle at fixed inputs. | Do decisions and heat stay invariant under a common shift at every admissible bound count? Does the verifier exclude an unpowered cycle with unequal odds? |
-| [Four-word sum](CellsProofs/Chemistry/QuadFold.lean) | With exact residuals, the sum of discarded magnitudes bounds the error of the retained four words. Converting to two words requires two more tail error terms. | [The check](checks/quad_fold.py) separates the fold from the parsed reaction rate. For 2¹¹⁰, 2⁵⁵ and 1, subtracting both large offsets must expose a unit logit. A collapsed tail can round 2⁵⁵ + 1 to 2⁵⁵. |
+| [Four-word sum](CellsProofs/Chemistry/QuadFold.lean) | With exact residuals, the sum of discarded magnitudes bounds the error of the retained four words. Converting to two words requires two more tail error terms. | [The check](checks/quad_fold.py) separates the fold from the parsed reaction rate. For 2¹¹⁰, 2⁵⁵ and 1, subtracting both large offsets must expose a unit logit. A collapsed tail can round 2⁵⁵ + 1 to 2⁵⁵. The driver reads validity from the reaction itself and evaluates the logit only on its routed cell. Including the unused bath can trigger an unrelated precision refusal. |
 | [Periodic cube](CellsProofs/Tissue/PeriodicContact.lean) | Matched sine and cosine modes depend only on displacement. At lag m ≥ 2 the response is carry² × decay^(m−1). The uniform mode accumulates the net withdrawal divided by volume. | [The check](checks/periodic_cube.py) compares moving offers against truncated Gaussian moments and an explicit harmonic sum. It independently checks signed uptake, zero-mode export, the audit and the effect of restoring only the spectrum. |
 
 The spectral identities concern the retained basis. They give no bound on omitted modes, quadrature error, binary64 summation or bitwise continuation. The checks above require their corresponding development interfaces. Their numerical verdicts remain open in this register until a published engine revision is replayed. No GPU execution is claimed.
+
+<a id="periodic-export-spacing"></a>
+
+### A limit on the precision of the exported mean
+
+Start with zero deficit in a 1.25 µm³ box. Withdrawing 300 zmol gives a mean deficit of exactly 240 µM. The spectrum stores a coefficient that the reader divides by √1.25. [Lean proves](claims/periodic-cube-mass.md) that even an exact division cannot recover 240 µM within 10⁻¹⁴ µM from any single binary64 coefficient. The whole acceptable interval lies strictly between two adjacent multiples of 2⁻⁴⁴. Extra precision in the running sum alone cannot remove this final rounding error.
+
+[The export check](checks/periodic_cube.py) brackets the coefficient with exact fractions and identifies the closer neighbor by squaring the midpoint. It checks the exported coefficient and the separate meter in all three modes. The audit should accept the nearest coefficient and reject a 10⁻⁶ perturbation to either quantity separately. This test leaves the internal mass budget unchanged.
 
 <a id="d564-switch"></a>
 
