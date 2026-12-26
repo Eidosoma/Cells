@@ -14,7 +14,7 @@ from saturable_reaction import bind, fx, route
 from cells.operators import species_reactions as sr
 
 
-def fixture(terms, setpoint=0.0, rest=0.0, gain=1.0):
+def fixture(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0):
     sensors = [f"S{i:02}" for i in range(len(terms))]
     names = ["A", "B", *sensors]
     raw = fx.species_world(names, faces=False, dt=0.01, end=0.02)
@@ -31,7 +31,7 @@ def fixture(terms, setpoint=0.0, rest=0.0, gain=1.0):
         rest_logit=rest,
         site_logit=1.0,
         setpoint=setpoint,
-        total_scale_mM=1.0,
+        total_scale_mM=scale,
         species_weights=dict(zip(sensors, terms, strict=True)),
     )
     data["model"]["operators"][0]["collective_teams"] = [
@@ -139,6 +139,53 @@ def offsets():
     return dict(rows=rows, passed=all(row["passed"] for row in rows))
 
 
+def budget():
+    # Unit concentrations and a zero offset leave d * gain / scale as the
+    # exact logit. The four larger words cancel after the fold has seen d.
+    # Computing this reference in float64 would round the two misses away.
+    t = 1.0e-13
+    assert sr.COMPENSATED_FOLD_PRECISION_TOL == t
+    powers = [2.0**k for k in (220, 165, 110, 55)]
+    compiled = jax.jit(lambda x, p: read(x, p, jnp))
+    rows = []
+    for gain, scale in ((8.0, 1.0), (9.0, 1.0), (1.0, 8.0), (1.0, 7.0)):
+        center = t * scale / gain
+        for point, d in (
+            ("low", math.nextafter(center, 0.0)),
+            ("center", center),
+            ("high", math.nextafter(center, math.inf)),
+        ):
+            terms = [*powers, d, *(-a for a in reversed(powers))]
+            truth = sum(map(F, terms)) * F(gain) / F(scale)
+            x, p = fixture(terms, gain=gain, scale=scale)
+            assert list(p.reaction_mod_team_params[0, :5]) == [0.0, 1.0, 0.0, scale, gain]
+            assert list(p.reaction_mod_team_weight_val[0, : len(terms)]) == terms
+            # Enforce acceptance on the exact in-budget controls. A conservative
+            # refusal is allowed when a non-power-of-two operation needs slack.
+            required = (gain == 8.0 or scale == 8.0) and truth <= F(t)
+            for name, output in (("numpy", read(x, p, np)), ("jax_cpu", compiled(x, p))):
+                flux, z, valid = output
+                finite = math.isfinite(float(z)) and math.isfinite(float(flux))
+                error = abs(truth - F(float(z))) if valid and finite else None
+                passed = (error is not None and error <= F(t)) if valid else not required
+                rows.append(
+                    dict(
+                        backend=name,
+                        gain=gain,
+                        scale_mM=scale,
+                        point=point,
+                        dropped_hex=d.hex(),
+                        exact_logit_minus_limit=str(truth - F(t)),
+                        acceptance_required=required,
+                        valid=bool(valid),
+                        logit=float(z) if valid and finite else None,
+                        error_minus_limit=str(error - F(t)) if error is not None else None,
+                        passed=passed,
+                    )
+                )
+    return dict(limit_hex=t.hex(), rows=rows, passed=all(row["passed"] for row in rows))
+
+
 if __name__ == "__main__":
     if not (
         __debug__
@@ -148,7 +195,13 @@ if __name__ == "__main__":
     ):
         raise RuntimeError("Use float64 CPU JAX with compilation and assertions enabled")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--budget",
+        action="store_true",
+        help="Check scaled loss against the exact binary64 cutoff and adjacent controls",
+    )
+    mode.add_argument(
         "--offsets",
         action="store_true",
         help="Check the final logit after applying setpoint and rest",
@@ -156,6 +209,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not hasattr(sr, "_compensated_fold_quad"):
         parser.error("The four-word FR-89 reducer is required")
-    report = offsets() if args.offsets else fold_checks()
+    report = budget() if args.budget else offsets() if args.offsets else fold_checks()
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(int(not report["passed"]))

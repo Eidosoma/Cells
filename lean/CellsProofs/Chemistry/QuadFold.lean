@@ -1,4 +1,5 @@
 import CellsProofs.Chemistry.GardCache
+import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Real.Basic
 import Mathlib.Tactic.Linarith
 
@@ -123,6 +124,49 @@ theorem propagate {a b e : ℝ} (h : |a-b| ≤ e) (m c : ℝ) :
     |(m*a+c) - (m*b+c)| ≤ |m| * e := by
   rw [add_sub_add_right_eq_sub, ← mul_sub, abs_mul]
   exact mul_le_mul_of_nonneg_left h (abs_nonneg m)
+
+/-- If both propagated bounds round outwards, a cutoff check covers the
+scaled loss plus a separate allowance for the final logit arithmetic. -/
+theorem budget_sound {a b e s g c u v z r t : ℝ}
+    (loss : |a-b| ≤ e) (hs : 0 < s)
+    (divide : e / s ≤ u) (gain : |g| * u ≤ v)
+    (other : |(g*(b/s)+c)-z| ≤ r) (accept : v+r ≤ t) :
+    |(g*(a/s)+c)-z| ≤ t := by
+  have scaled : |a/s-b/s| ≤ u := by
+    rw [← sub_div, abs_div, abs_of_pos hs]
+    exact (div_le_div_of_nonneg_right loss hs.le).trans divide
+  exact (abs_sub_le _ (g*(b/s)+c) _).trans
+    ((add_le_add ((propagate scaled g c).trans gain) other).trans accept)
+
+/-- On a uniform grid around a representable cutoff t, the nearest
+word can conceal a strict overshoot. No choice of tie rule helps. -/
+theorem nearest_hides_excess {t y δ a : ℝ} (hδ : 0 < δ)
+    (over : t < y) (small : y < t + δ/2)
+    (grid : ∃ k : ℤ, a = t + (k : ℝ)*δ) (near : |a-y| ≤ |t-y|) :
+    a = t := by
+  obtain ⟨k, rfl⟩ := grid
+  rw [abs_of_neg (sub_neg.mpr over), abs_le] at near
+  have lo : (0 : ℝ) ≤ k := by
+    by_contra! h
+    linarith [mul_neg_of_neg_of_pos h hδ, near.1]
+  have hi : (k : ℝ) < 1 := by
+    by_contra! h
+    linarith [mul_le_mul_of_nonneg_right h hδ.le, near.2]
+  have h0 : (0 : ℤ) ≤ k := by exact_mod_cast lo
+  have h1 : k < 1 := by exact_mod_cast hi
+  simp [show k = 0 by omega]
+
+/-- The binary64 cutoff, its rounded ninth and its rounded sevenfold
+multiple are given as exact significands and powers of two. Both
+propagated losses lie strictly below the next midpoint (spacing 2⁻⁹⁶). -/
+theorem budget_witnesses :
+    let t : ℝ := 7922816251426434 / 2^96
+    let d₉ : ℝ := 7042503334601275 / 2^99
+    let d₇ : ℝ := 6932464219998130 / 2^93
+    let δ : ℝ := 1 / 2^96
+    9*d₉-t = 3/2^99 ∧ d₇/7-t = 1/(7*2^95) ∧
+    (t < 9*d₉ ∧ 9*d₉ < t+δ/2) ∧ (t < d₇/7 ∧ d₇/7 < t+δ/2) := by
+  norm_num
 
 open CellsProofs.Chemistry.GardCache in
 /-- After lossless storage of (2^110, 2^55, 1, 0), collapsing the
