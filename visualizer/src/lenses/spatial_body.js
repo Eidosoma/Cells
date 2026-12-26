@@ -61,7 +61,7 @@ const PINNED_AT = 150;
  * On a window narrower than this the picture's words of a model take two lines (spatial_legend.js, .label-model wraps
  * them inside the window), and are held lower by that much more, so that the upper line stays clear of the page's controls.
  */
-const WRAPS_UNDER = 664, WRAPPED_LOWER = 30;
+const WRAPS_UNDER = 664, WRAPPED_LOWER = 29;
 /** What the picture, the legend and a panel all say of a model drawn (rule 11). */
 export const ILLUSTRATION = "An illustration, not recorded by the run";
 /**

@@ -234,7 +234,7 @@ export const LEGEND_STYLES = `
 .sp-path-views{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
 .sp-path-views .pill-button{font-size:12px;padding:3px 10px}
 .sp-path-views .pill-button[aria-pressed="true"]{background:color-mix(in srgb,var(--fg) 12%,transparent)}
-.label-model{white-space:normal;max-width:min(640px,calc(100vw - 24px));text-align:center;line-height:1.25}
+.label-model{white-space:normal;max-width:min(640px,calc(100vw - 24px));text-align:center;line-height:1.17}
 .swatch-sp-junction{background:linear-gradient(90deg,var(--accent) 0 36%,#eef3f6 36% 64%,var(--accent) 64%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fg) 25%,transparent)}
 .swatch-sp-junction-form{background:linear-gradient(90deg,var(--plate-edge) 0 36%,#fff 36% 64%,var(--plate-edge) 64%);box-shadow:inset 0 0 0 1px var(--muted)}
 .swatch-sp-way{background:var(--fg);clip-path:polygon(8% 6%,96% 50%,8% 94%,34% 50%)}
