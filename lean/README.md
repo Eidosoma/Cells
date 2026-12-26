@@ -202,7 +202,9 @@ To review two experiments together, add a `biology.pairs` entry to the claim and
 
 When a pair has been assessed against Cells, record the result in `replay.status` and explain it in `replay.assessment`. Name the shared observable, which inputs came from fitting and which measurements a replay still needs. Pairs awaiting assessment appear as “Awaiting replay”. [Replay verdicts and examples](WET_LAB_EVIDENCE.md#cells-replay-results)
 
-A normal `lake build` checks that each named theorem exists in its declared module, then regenerates the topic overview, claim notes, coverage catalog and paired wet-lab register. With `CELLS_PYTHON` set to the Cells Python interpreter, the build also refreshes the registry inventory from the active checkout. A build using standard-library Python reads the last exported inventory and the checkout’s ID translation table. Commit the generated files alongside edits to the register. The documentation commands below run from `lean/`.
+A normal `lake build` checks that each named theorem exists in its declared module. The [claim checker](scripts/CheckClaims.lean) uses [Lean’s axiom collector](https://github.com/leanprover/lean4/blob/6caaee842e9495688c1567e78c0e68dbb96942aa/src/Lean/Util/CollectAxioms.lean#L21) once across the register, sharing already visited dependencies. The build rejects a proof that depends on a placeholder (`sorryAx`), including through an import. It reports any axioms beyond `propext`, `Classical.choice` and `Quot.sound` for review. Use `#print axioms` on individual theorems to locate any additional physical postulates and record them with the claim.
+
+The build then regenerates the topic overview, claim notes, coverage catalog and paired wet-lab register. With `CELLS_PYTHON` set to the Cells Python interpreter, the build also refreshes the registry inventory from the active checkout. A build using standard-library Python reads the last exported inventory and the checkout’s ID translation table. Commit the generated files alongside edits to the register. The documentation commands below run from `lean/`.
 
 ```bash
 python3 scripts/generate_claims.py
