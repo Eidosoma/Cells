@@ -19,9 +19,10 @@
 
 export const LEAST = 12;
 
-/** Run in the page. Self-contained: it is handed over as its own text. */
-function read({ least, scope, hidden }) {
+/** Run in the page. Self-contained: it is handed over as its own text. With `pick` it gives the first element whose own words are seen, for a plant. */
+function read({ least, scope, hidden, pick }) {
   const pieces = [], scales = new Map();
+  let picked = null;
   const up = (node) => node.parentNode instanceof ShadowRoot ? node.parentNode.host : node.parentElement;
   const slanted = (m) => Math.min(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
   const scaleOf = (element) => {
@@ -62,6 +63,7 @@ function read({ least, scope, hidden }) {
     const why = kept(element);
     if (why && !hidden) return;
     const written = parseFloat(style.fontSize), size = Math.round(written * drawnAt(element) * 100) / 100;
+    if (!why && kind === "html" && /\p{L}{3}/u.test(words)) picked ??= element;
     pieces.push({ text: words.trim().replace(/\s+/g, " ").slice(0, 60), size, written, kind, at: name(element), ...(why ? { why } : {}) });
   };
   const WORDS = /[\p{L}\p{N}\p{P}\p{S}]/u;
@@ -92,6 +94,7 @@ function read({ least, scope, hidden }) {
     }
   };
   walk(scope ?? document);
+  if (pick) return picked;
   const seen = pieces.filter((one) => !one.why);
   return { count: seen.length, least: seen.length ? Math.min(...seen.map((one) => one.size)) : null, under: seen.filter((one) => one.size < least), pieces };
 }
@@ -109,23 +112,22 @@ export const seenText = ({ least = LEAST - 0.01, scope = "null", hidden = false,
  * every size as it is written; each must be caught, and the page read well again after it.
  */
 export async function seenRow({ check, evaluate, where = "the page", scope = "null", plant = true }) {
-  const read = () => evaluate(seenText({ scope }));
-  const seen = await read(), least = Math.floor(seen.least * 100) / 100;
+  const reading = () => evaluate(seenText({ scope }));
+  const seen = await reading(), least = Math.floor(seen.least * 100) / 100;
   const smallest = [...new Map(seen.under.map((one) => [one.at, one])).values()].sort((a, b) => a.size - b.size).slice(0, 12);
   console.log(`note  ${where}: ${seen.count} pieces of text, the smallest seen at ${least} px`);
   check(`${where}: every word is seen at ${LEAST} px or more`, seen.count > 0 && !seen.under.length, JSON.stringify([seen.under.length, ...smallest.map((one) => [one.size, one.text, one.at])]));
   if (!plant || seen.under.length) return seen;
   const planted = async (put, back) => {
     await evaluate(put);
-    const found = (await read()).under.length;
+    const found = (await reading()).under.length;
     await evaluate(back);
     return found;
   };
-  const root = scope === "null" ? "document.querySelector('cells-viewer').shadowRoot" : scope;
-  const word = `(() => { const walk = (at) => { for (const one of at.querySelectorAll("*")) { if (!(one instanceof SVGElement) && !one.shadowRoot && one.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && one.offsetWidth > 20 && [...one.childNodes].some((node) => node.nodeType === 3 && /\\p{L}{3}/u.test(node.data))) return one; const inside = one.shadowRoot && walk(one.shadowRoot); if (inside) return inside; } return null; }; return walk(${root}); })()`;
+  const word = `(${read})({ least: 0, scope: ${scope}, hidden: false, pick: true })`;
   const written = await planted(`(() => { const one = (window.seenPlant = ${word}); one.dataset.was = one.style.fontSize; one.style.setProperty("font-size", "11.5px", "important"); return true; })()`, `(() => { const one = window.seenPlant; one.style.fontSize = one.dataset.was; delete one.dataset.was; delete window.seenPlant; return true; })()`);
   const drawn = await planted(`(() => { document.documentElement.style.transform = "scale(.95)"; return true; })()`, `(() => { document.documentElement.style.transform = ""; return true; })()`);
-  const after = (await read()).under.length;
+  const after = (await reading()).under.length;
   check(`${where}: a planted fault is caught: a word written at 11.5 px, and the page drawn at 95 % with every size as written`, written > 0 && drawn > 0 && after === 0, JSON.stringify([written, drawn, after]));
   return seen;
 }

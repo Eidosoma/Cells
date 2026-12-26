@@ -25,6 +25,7 @@ import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_SCENE, ROOT } from "./lib/build_page.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 import { syntheticIndex, syntheticRun } from "../tests/helpers/synthetic_replay.mjs";
 
 const CASES = { wide: [1440, 900], 720: [1280, 720], phone: [400, 844], 360: [360, 780] };
@@ -192,6 +193,7 @@ try {
   check("the strip stands inside the window, and neither the picture's words nor the scale bar with the look's note lie over it", s.box && s.box[0] >= 0 && s.box[2] <= WIDTH && s.box[3] <= HEIGHT && !overlaps(s.box, s.caveatBox) && !overlaps(s.box, s.barBox), JSON.stringify([s.box, s.caveatBox, s.barBox]));
   check("play shows at the egg, where a run fills the span that follows it", (await waitFor(`!${V}.shadowRoot.querySelector("cells-timeline .tl-play").hidden`, 8000)) && (await strip()).play);
   await shot("egg");
+  await seenRow({ check, evaluate, where: "the strip of stages, at the egg" });
 
   // A press on the adult's stop: the plain change, with its words on the picture, through an empty picture.
   await pressStop("adult");
@@ -222,6 +224,7 @@ try {
   s = await strip();
   check("a press on the named stage opens what is known of it, and does not enter it", card && s.stage === "larva" && /Named, not drawn/.test(s.panel || ""), JSON.stringify([s.stage, (s.panel || "").slice(0, 120)]));
   await shot("named-card");
+  await seenRow({ check, evaluate, where: "the named stage, its card open", plant: false });
   await evaluate(`${V}.select(null)`);
 
   // The keyboard: stage by stage, named ones too, read out.

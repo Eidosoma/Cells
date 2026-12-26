@@ -48,6 +48,7 @@ import { clock } from "../src/replay/format.js";
 import { DWELL } from "../src/replay/tissue_play.js";
 import { within } from "./lib/measures.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 import { forRelease } from "./lib/check_tiers.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -401,6 +402,7 @@ try {
     check("and at the last record", allClose(last, 12) && last.some((c, k) => c.wanted.join() !== colours[k]?.wanted.join()), JSON.stringify(last.filter((c) => !close(c))));
     await evaluate(`${L}.seek(0)`);
     await shot("line");
+    await seenRow({ check, evaluate, where: "the line" });
     // A real press on a map, at a cell and record where the driver states a cell between its two states.
     const target = await evaluate(`(() => { const v = ${V}, lens = v.current, piece = lens.pieces.get(${JSON.stringify(PRESS.arm)}), V3 = lens.root.position.constructor; lens.root.updateMatrixWorld(true); const band = piece.bands[${PRESS.record}]; const local = new V3(((${PRESS.cell} + 0.5) / piece.item.cells.count) * piece.mapWidth, 0, ((band.from + band.to) / 2) * piece.mapDepth); const p = v.stage.project(piece.board.localToWorld(local), new V3()); return { x: p.x, y: p.y, time: piece.item.run.t[${PRESS.record}], tall: (band.to - band.from) }; })()`);
     await click(target.x, target.y, 1600);
@@ -412,6 +414,7 @@ try {
     check("a line's cell has one name where a visitor reads it: its panel is headed by its number along the line, with the driver's id beside it once", s.panel.includes(`cell ${PRESS.cell + 1}, at `) && s.panel.includes(`cell ${PRESS.cell + 1}, the driver's ${PRESS.name}`) && !s.panel.includes(`${PRESS.name}, at `), s.panel.slice(0, 240));
     check("the pressed cell is told apart on the picture: ringed, and named with the driver's state", s.chosenRing?.visible && s.chosenRing.cell === PRESS.cell && s.chosen.length === 1 && s.chosen[0].text === `cell ${PRESS.cell + 1} · ${PRESS.state}`, JSON.stringify([s.chosenRing, s.chosen]));
     await shot("pressed");
+    await seenRow({ check, evaluate, where: "a cell pressed, its panel open", plant: false });
     // The timeline's next change: the clock goes to the first stated change, which is named over its cell.
     await evaluate(`${V}.select(null)`);
     await evaluate(`${L}.seek(0)`);
@@ -470,6 +473,7 @@ try {
     check("the sheet's caption stands over it in full, in sight: \"Development work, not judged.\" and the extension sentence", s.caption.length === 1 && s.caption[0].text === SHEET_ENTRY.tissue.caption && s.caption[0].inside, JSON.stringify(s.caption));
     note(`the sheet fetched ${bytes().total.toLocaleString("en-US")} bytes more (the line's arms in view were in already)`);
     await shot("sheet");
+    await seenRow({ check, evaluate, where: "the sheet", plant: false });
     // The page's theme turns dark while the line is shown: the cells take the dark tokens.
     await page("Page.navigate", { url: `${base}?lens=experiments&still=1&part=${PART}` });
     await until(shownPart(PART), 240);
@@ -547,6 +551,7 @@ try {
     s = await state();
     check("a real press opens the card: the record's lines and the arms", JSON.stringify(s.says) === JSON.stringify(ENTRY.tissue.says) && s.slotsCard.length >= LINE.slots.length, JSON.stringify([s.says, s.slotsCard.length]));
     await shot("card");
+    await seenRow({ check, evaluate, where: "on a phone, the line with its card open" });
     const back = await placeOf(`root.querySelector(".view .tissue-back:not(.tissue-sibling)")`);
     if (back) await click(back.x, back.y, 1500);
     check("and a real press on the card's button gives the tab to the networks", Boolean(back) && (await until(networks, 240)), "");

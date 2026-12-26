@@ -38,6 +38,7 @@ import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { distance, leastDeficient, THRESHOLDS } from "./lib/colour_vision.mjs";
+import { seenRow } from "./lib/seen_text.mjs";
 
 const scenarios = (process.argv[2] || "look").split(",");
 const outDir = process.argv[3] ? path.resolve(process.argv[3]) : null;
@@ -980,6 +981,7 @@ try {
       await sleep(500);
       sights.push(await inSight());
       await shot(`quality-720-${query ? "cell" : "loupe"}`);
+      await seenRow({ check, evaluate, where: `at 1280 by 720 with a panel open, ${query ? "in the Scope view" : "the loupe held"}`, plant: false });
     }
     check("at 1280 by 720 with a panel open, the loupe held and in the Cell view: every name and control in sight without the switch is in sight with it", sights[0].loupe && sights.every((sight) => sight.shown && sight.count > 10 && !sight.gone.length && !sight.more.length), JSON.stringify(sights));
     // In a window as small as this scenario's own the Cell view's names reach up to the bar: there it stands beside the look's switch.
@@ -990,6 +992,7 @@ try {
     await pressLevel("Standard");
     q = await levelled();
     await shot("quality-640-cell");
+    await seenRow({ check, evaluate, where: "at 1040 by 640, the switch in the look's row" });
     check("at 1040 by 640 in the Cell view it stands beside the look's switch, no name or control gives way to it, and it is pressed there", beside && small.shown && small.count > 10 && !small.gone.length && !small.more.length && q.level === "standard" && q.folded, JSON.stringify([beside, small, q.level]));
     // Its other form: four words side by side, in a wide window with no panel; and the folded one by the keyboard, with its name.
     await open("lens=machines&quality=high");
