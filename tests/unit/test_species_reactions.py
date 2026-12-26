@@ -3007,7 +3007,15 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     assert float(drop5_np[0]) >= 1.0 and float(h5_np[0]) == 0.0 and float(l5_np[0]) == 0.0
     assert not bool(ok5_np[0]) and not bool(np.asarray(ok5_j)[0])
 
-    def make_weighted_cancel_world(weights, *, as_shifts: bool = False):
+    def make_weighted_cancel_world(
+        weights,
+        *,
+        as_shifts: bool = False,
+        total_scale_mM: float = 1.0,
+        site_logit: float = 1.0,
+        team_gain: float = 1.0,
+        mixture_val: float = 1.0,
+    ):
         site_ids = [f"W{i:02d}" for i in range(len(weights))]
         names = ["A", "B", *site_ids]
         raw_w = rfx.species_world(names, faces=False, dt=0.01, end=0.02)
@@ -3038,7 +3046,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                 "rest_logit": 0.0,
                 "site_logit": 0.0,
                 "setpoint": 0.0,
-                "total_scale_mM": 1.0,
+                "total_scale_mM": float(total_scale_mM),
                 "species_weights": {},
                 "shifts": [
                     {
@@ -3056,13 +3064,18 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                 "id": "t0",
                 "abundance": 1.0,
                 "rest_logit": 0.0,
-                "site_logit": 1.0,
+                "site_logit": float(site_logit),
                 "setpoint": 0.0,
-                "total_scale_mM": 1.0,
+                "total_scale_mM": float(total_scale_mM),
                 "species_weights": dict(zip(site_ids, weights, strict=True)),
             }
         doc["model"]["operators"][0]["collective_teams"] = [
-            {"id": "ens", "team_gain": 1.0, "mixture": [[1.0]], "teams": [team_cfg]}
+            {
+                "id": "ens",
+                "team_gain": float(team_gain),
+                "mixture": [[float(mixture_val)]],
+                "teams": [team_cfg],
+            }
         ]
         return doc
 
@@ -3114,6 +3127,82 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             hist_5 = type(st_5)(*(np.asarray(v)[None] for v in st_5))
             with pytest.raises(ConfigError, match="non-finite modifier evaluation in observe"):
                 m_5.observe_history(np.array([0.0]), hist_5, p_5, np.array([0.0]), sp_5)
+
+    # B1 scale-bypass regression: 1e-14-scaled 5-tier cancellation amplified by
+    # total_scale_mM=1e-14, site_logit=1e14, mixture=1e14, or team_gain=1e14 MUST fail closed
+    # (never silent 31.6% flux error), while trace total_scale_mM=1e-14 succeeds with exact AD.
+    from cells.execution import runner as exec_runner
+
+    t5_trace = [1e-14 * v for v in t5]
+    _, _, ok_tr_direct = species_reactions._compensated_fold_pair_checked(
+        np.array(t5_trace, dtype=np.float64)[:, None], xp=np
+    )
+    assert not bool(ok_tr_direct[0])
+    for scale_kw in (
+        {"as_shifts": False, "total_scale_mM": 1e-14, "site_logit": 1.0, "team_gain": 1.0},
+        {"as_shifts": False, "total_scale_mM": 1.0, "site_logit": 1e14, "team_gain": 1.0},
+        {"as_shifts": False, "total_scale_mM": 1.0, "site_logit": 1.0, "mixture_val": 1e14},
+        {"as_shifts": True, "total_scale_mM": 1.0, "team_gain": 1e14},
+    ):
+        doc_sc = make_weighted_cancel_world(t5_trace, **scale_kw)
+        doc_sc["execution"]["jit"] = False
+        sp_sc = parse_spec(doc_sc)
+        m_sc = get_model(sp_sc.model)
+        op_sc = m_sc.operators[0]
+        st_sc, p_sc = m_sc.initial_values(sp_sc)
+        n_sc = species_reactions.node_amounts(st_sc, p_sc, xp=np)
+        _, _, _, tv_sc = species_reactions.evaluate_collective_teams(
+            n_sc, np.log(n_sc), p_sc, xp=np
+        )
+        assert not bool(tv_sc), f"Scale-bypass not caught for {scale_kw}"
+        _, hs_sc = op_sc.half_step(st_sc, 0.005, ctrl_w, p_sc, xp=np)
+        assert not bool(hs_sc), f"Scale-bypass half_step not refused for {scale_kw}"
+        if scale_kw.get("total_scale_mM") == 1e-14:
+            with pytest.raises(NumericalError):
+                exec_runner.run(sp_sc)
+
+    # Well-conditioned trace ligand (total_scale_mM=1e-14, no 5-tier cancellation) succeeds cleanly
+    # with exact activity and finite jax.grad / jax.jacfwd.
+    sp_trace_ok = parse_spec(
+        make_weighted_cancel_world(
+            [1e-14 * big3, 1e-14 * mid3, 1e-14, -1e-14 * mid3, -1e-14 * big3],
+            total_scale_mM=1e-14,
+        )
+    )
+    m_tok = get_model(sp_trace_ok.model)
+    st_tok, p_tok = m_tok.initial_values(sp_trace_ok)
+    n_tok = species_reactions.node_amounts(st_tok, p_tok, xp=np)
+    la_tok, _, _, tv_tok = species_reactions.evaluate_collective_teams(
+        n_tok, np.log(n_tok), p_tok, xp=np
+    )
+    assert bool(tv_tok)
+    assert math.isclose(math.exp(float(la_tok[0, 0])), target_act, rel_tol=1e-13, abs_tol=0.0)
+    p_tok_j = type(p_tok)(*(jnp.asarray(v) for v in p_tok))
+    n_tok_j = jnp.asarray(n_tok)
+
+    def _trace_log_a0(nv):
+        la, _, _, _ = species_reactions.evaluate_collective_teams(
+            nv, jnp.log(nv), p_tok_j, xp=jnp
+        )
+        return la[0, 0]
+
+    g_rev_tok = np.asarray(jax.grad(_trace_log_a0)(n_tok_j))
+    g_fwd_tok = np.asarray(jax.jacfwd(_trace_log_a0)(n_tok_j))
+    assert np.all(np.isfinite(g_rev_tok)) and np.all(np.isfinite(g_fwd_tok))
+
+    # NB1: direct NumPy _safe_two_sum / _compensated_fold_pair_checked on overflow / +Inf + (-Inf)
+    # emits zero RuntimeWarning under strict warning mode and fails closed cleanly.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", RuntimeWarning)
+        s_ov, e_ov = species_reactions._safe_two_sum(
+            np.array([1e308, np.inf]), np.array([1e308, -np.inf]), xp=np
+        )
+        _, _, ok_ov = species_reactions._compensated_fold_pair_checked(
+            np.array([[1e308, np.inf], [1e308, -np.inf], [-1e308, 1.0]]), xp=np
+        )
+    assert not caught
+    assert np.isinf(s_ov[0]) and np.isnan(s_ov[1]) and np.all(e_ov == 0.0)
+    assert not bool(np.any(ok_ov))
 
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():

@@ -5081,7 +5081,11 @@ def _safe_two_sum(a, b, *, xp):
     never generates ``inf - inf = NaN`` or raises ``invalid`` under strict ``np.errstate`` or JAX
     AD.
     """
-    s = _mod_barrier(a + b, xp)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            s = a + b
+    else:
+        s = _mod_barrier(a + b, xp)
     fin = xp.isfinite(s) & xp.isfinite(a) & xp.isfinite(b)
     safe_s = xp.where(fin, s, 0.0)
     safe_a = xp.where(fin, a, 0.0)
@@ -5154,7 +5158,12 @@ def _quad_add(carry, term, *, xp):
     s3, e3 = _safe_two_sum(w3, e2, xp=xp)
     b0, b1, b2, b3, e_drop = _renorm_quad_5(s0, s1, s2, s3, e3, xp=xp)
     fin = xp.isfinite(b0) & xp.isfinite(term) & xp.isfinite(w0)
-    drop_next = xp.where(fin, _mod_barrier(drop_abs + xp.abs(e_drop), xp), drop_abs)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            drop_sum = drop_abs + np.abs(e_drop)
+    else:
+        drop_sum = _mod_barrier(drop_abs + xp.abs(e_drop), xp)
+    drop_next = xp.where(fin, drop_sum, drop_abs)
     return b0, b1, b2, b3, drop_next
 
 
@@ -5213,21 +5222,63 @@ def _compensated_fold_pair(values, *, xp):
     return hi, lo
 
 
-def _compensated_fold_pair_checked(values, *, xp):
+def _compensated_fold_pair_checked(
+    values,
+    *,
+    xp,
+    abs_tol: float = 0.0,
+    rel_tol: float = COMPENSATED_FOLD_PRECISION_TOL,
+):
     """Checked 4-limb (~212-bit) compensated fold returning ``(hi, lo, precision_ok)``.
 
     ``precision_ok`` fails closed (``False``) whenever any operand/result is non-finite or the
-    accumulated dropped-limb bound exceeds ``COMPENSATED_FOLD_PRECISION_TOL * max(|hi|, 1.0)``,
-    preventing silent flux corruption from catastrophic cancellation beyond 4 limbs (~212 bits).
+    accumulated dropped-limb bound exceeds ``max(abs_tol, rel_tol * |hi|)``.
+
+    Default ``abs_tol=0.0, rel_tol=COMPENSATED_FOLD_PRECISION_TOL`` is strictly scale-invariant
+    (any non-zero dropped 5th limb against ``hi == 0`` fails closed regardless of unit scale).
+    Callers in dimensionless log/logit space pass explicit ``abs_tol=COMPENSATED_FOLD_PRECISION_TOL,
+    rel_tol=0.0``.
     """
     hi, lo, drop_abs = _compensated_fold_quad(values, xp=xp)
     fin = xp.isfinite(hi) & xp.isfinite(lo) & xp.isfinite(drop_abs)
-    safe_abs_hi = xp.where(fin, xp.abs(hi), 1.0)
+    safe_abs_hi = xp.where(fin, xp.abs(hi), 0.0)
     safe_drop = xp.where(fin, drop_abs, 0.0)
-    precision_ok = fin & (
-        safe_drop <= COMPENSATED_FOLD_PRECISION_TOL * xp.maximum(safe_abs_hi, 1.0)
-    )
+    if rel_tol == 0.0:
+        limit = abs_tol
+    elif abs_tol == 0.0:
+        limit = rel_tol * safe_abs_hi
+    else:
+        limit = xp.maximum(abs_tol, rel_tol * safe_abs_hi)
+    precision_ok = fin & (safe_drop <= limit)
     return hi, lo, precision_ok
+
+
+def _safe_nonneg_scale(scale, value, mask, *, xp):
+    """Compute ``|scale| * value`` on ``mask & (value > 0) & isfinite(value)`` else ``0.0``
+    without ``0 * inf = NaN`` or NumPy overflow warnings (overflows propagate as ``+inf``)."""
+    active = mask & (value > 0.0) & xp.isfinite(value)
+    s_safe = xp.where(active, scale, 0.0)
+    v_safe = xp.where(active, value, 0.0)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            prod = np.abs(s_safe) * v_safe
+    else:
+        prod = _mod_barrier(xp.abs(s_safe) * v_safe, xp)
+    return xp.where(active, prod, 0.0)
+
+
+def _safe_nonneg_div(value, scale, mask, *, xp):
+    """Compute ``value / scale`` on ``mask & (value > 0) & isfinite(value)`` else ``0.0``
+    without ``0 / 0`` or NumPy overflow warnings (overflows propagate as ``+inf``)."""
+    active = mask & (value > 0.0) & xp.isfinite(value)
+    v_safe = xp.where(active, value, 0.0)
+    s_safe = xp.where(active, scale, 1.0)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            quot = v_safe / s_safe
+    else:
+        quot = _mod_barrier(v_safe / s_safe, xp)
+    return xp.where(active, quot, 0.0)
 
 
 def _compensated_fold(values, *, xp):
@@ -5287,9 +5338,9 @@ def evaluate_collective_teams(
     - ``log_wt`` [N_wt, node]: custom non-negative weighted team combinations ``ln(sum w_t a_t)``;
     - ``team_valid``: scalar bool, True iff runtime external signals, referenced species inputs
       (non-negative finite, non-0/0 ratios, strictly positive proton sensors), team logits, and
-      4-limb (~212-bit) compensated fold precision-loss bounds
-      (``drop_abs <= COMPENSATED_FOLD_PRECISION_TOL * max(|hi|, 1.0)``) are all valid on
-      ``node_mask``.
+      4-limb (~212-bit) compensated fold precision-loss bounds linearly propagated through
+      ``site_logit / total_scale``, ``mixture``, and ``team_gain`` into dimensionless logit ``z``
+      space (``z_drop <= COMPENSATED_FOLD_PRECISION_TOL``) are all valid on ``node_mask``.
     """
     n_teams = p.reaction_mod_team_params.shape[0]
     n_nodes = c.shape[1]
@@ -5321,11 +5372,18 @@ def evaluate_collective_teams(
         )
         w_active = w_valid & (w_val != 0.0)
         w_terms = xp.where(w_active, w_val * xp.where(w_active, c_safe[w_sp, :], 0.0), 0.0)
-        w_hi, w_lo, w_fold_ok = _compensated_fold_pair_checked(xp.moveaxis(w_terms, 1, 0), xp=xp)
-        fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], w_fold_ok, True))
+        w_hi, w_lo, w_drop = _compensated_fold_quad(xp.moveaxis(w_terms, 1, 0), xp=xp)
+        fold_ok = fold_ok & xp.all(
+            xp.where(
+                node_mask[None, :],
+                xp.isfinite(w_hi) & xp.isfinite(w_lo) & xp.isfinite(w_drop),
+                True,
+            )
+        )
     else:
         w_hi = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
         w_lo = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+        w_drop = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
 
     params = p.reaction_mod_team_params
     rest_logit = params[:, 0:1]
@@ -5345,6 +5403,11 @@ def evaluate_collective_teams(
     rs_lo_mask = sl_nz & xp.isfinite(rs_hi)
     rs_lo = xp.where(
         rs_lo_mask, _mod_barrier(site_logit * xp.where(rs_lo_mask, d_lo, 0.0), xp), 0.0
+    )
+    q_drop = _safe_nonneg_div(w_drop, scale_2d, sl_nz, xp=xp)
+    w_logit_drop = _safe_nonneg_scale(site_logit, q_drop, sl_nz, xp=xp)
+    fold_ok = fold_ok & xp.all(
+        xp.where(node_mask[None, :], xp.isfinite(q_drop) & xp.isfinite(w_logit_drop), True)
     )
 
     n_shift = p.reaction_mod_team_shift_kind.shape[0]
@@ -5437,20 +5500,33 @@ def evaluate_collective_teams(
             ),
             axis=0,
         )
-        st_fold_hi, st_fold_lo, st_fold_ok = _compensated_fold_pair_checked(
+        st_fold_hi, st_fold_lo, st_fold_drop = _compensated_fold_quad(
             xp.moveaxis(stage_terms, 2, 0), xp=xp
         )
         local_hi, shared_hi, logit_hi = st_fold_hi[0], st_fold_hi[1], st_fold_hi[2]
         local_lo, shared_lo, logit_lo = st_fold_lo[0], st_fold_lo[1], st_fold_lo[2]
+        local_drop, shared_drop, logit_drop = st_fold_drop[0], st_fold_drop[1], st_fold_drop[2]
         fold_ok = fold_ok & xp.all(
-            xp.where(node_mask[None, None, :], st_fold_ok, True)
+            xp.where(
+                node_mask[None, None, :],
+                xp.isfinite(st_fold_hi) & xp.isfinite(st_fold_lo) & xp.isfinite(st_fold_drop),
+                True,
+            )
         )
         rs_hi, rs_lo = _safe_pair_add((rs_hi, rs_lo), (local_hi, local_lo), xp=xp)
+        if xp is np:
+            with np.errstate(over="ignore", invalid="ignore"):
+                rs_drop = w_logit_drop + local_drop
+        else:
+            rs_drop = _mod_barrier(w_logit_drop + local_drop, xp)
     else:
         zeros = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
         shared_hi = shared_lo = zeros
         logit_hi = logit_lo = zeros
+        shared_drop = logit_drop = zeros
+        rs_drop = w_logit_drop
 
+    fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], xp.isfinite(rs_drop), True))
     raw_shift = _mod_barrier(rs_hi + rs_lo, xp)
     mix = p.reaction_mod_team_mixture[:, :, None]
     mix_nz = mix != 0.0
@@ -5459,26 +5535,67 @@ def evaluate_collective_teams(
     mix_lo_terms = xp.where(
         mix_lo_mask, mix * xp.where(mix_lo_mask, rs_lo[None, :, :], 0.0), 0.0
     )
-    mix_stacked = xp.stack((mix_hi_terms, mix_lo_terms), axis=0)
-    mix_fold_hi, mix_fold_lo, mix_fold_ok = _compensated_fold_pair_checked(
+    mix_drop_terms = _safe_nonneg_scale(mix, rs_drop[None, :, :], mix_nz, xp=xp)
+    mix_stacked = xp.stack((mix_hi_terms, mix_lo_terms, mix_drop_terms), axis=0)
+    mix_fold_hi, mix_fold_lo, mix_fold_drop = _compensated_fold_quad(
         xp.moveaxis(mix_stacked, 2, 0), xp=xp
     )
     coupled_hi, coupled_lo = mix_fold_hi[0], mix_fold_lo[0]
     coupled_lo_hi, coupled_lo_lo = mix_fold_hi[1], mix_fold_lo[1]
-    fold_ok = fold_ok & xp.all(xp.where(node_mask[None, None, :], mix_fold_ok, True))
+    fold_ok = fold_ok & xp.all(
+        xp.where(
+            node_mask[None, None, :],
+            xp.isfinite(mix_fold_hi) & xp.isfinite(mix_fold_lo) & xp.isfinite(mix_fold_drop),
+            True,
+        )
+    )
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            prop_rs_drop = mix_fold_hi[2] + mix_fold_lo[2]
+            coupled_drop = prop_rs_drop + mix_fold_drop[0] + mix_fold_drop[1] + mix_fold_drop[2]
+    else:
+        prop_rs_drop = _mod_barrier(mix_fold_hi[2] + mix_fold_lo[2], xp)
+        coupled_drop = _mod_barrier(
+            prop_rs_drop
+            + _mod_barrier(
+                mix_fold_drop[0] + _mod_barrier(mix_fold_drop[1] + mix_fold_drop[2], xp), xp
+            ),
+            xp,
+        )
     coupled_hi, coupled_lo = _safe_pair_add(
         (coupled_hi, coupled_lo), (coupled_lo_hi, coupled_lo_lo), xp=xp
     )
     if n_shift > 0:
         pre_hi, pre_lo = _safe_pair_add((coupled_hi, coupled_lo), (shared_hi, shared_lo), xp=xp)
+        if xp is np:
+            with np.errstate(over="ignore", invalid="ignore"):
+                pre_drop = coupled_drop + shared_drop
+        else:
+            pre_drop = _mod_barrier(coupled_drop + shared_drop, xp)
     else:
         pre_hi, pre_lo = coupled_hi, coupled_lo
+        pre_drop = coupled_drop
     tg_nz = team_gain != 0.0
     st_hi = xp.where(tg_nz, _mod_barrier(team_gain * xp.where(tg_nz, pre_hi, 0.0), xp), 0.0)
     st_lo_mask = tg_nz & xp.isfinite(st_hi)
     st_lo = xp.where(
         st_lo_mask, _mod_barrier(team_gain * xp.where(st_lo_mask, pre_lo, 0.0), xp), 0.0
     )
+    scaled_pre_drop = _safe_nonneg_scale(team_gain, pre_drop, tg_nz, xp=xp)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            z_drop = scaled_pre_drop + logit_drop
+    else:
+        z_drop = _mod_barrier(scaled_pre_drop + logit_drop, xp)
+    z_drop_fin = xp.isfinite(pre_drop) & xp.isfinite(z_drop)
+    z_drop_ok = xp.all(
+        xp.where(
+            node_mask[None, :],
+            z_drop_fin & (xp.where(z_drop_fin, z_drop, 0.0) <= COMPENSATED_FOLD_PRECISION_TOL),
+            True,
+        )
+    )
+    fold_ok = fold_ok & z_drop_ok
     z_hi, z_lo = _safe_two_word_add(st_hi, st_lo, rest_logit, xp=xp)
     if n_shift > 0:
         z_hi, z_lo = _safe_pair_add((z_hi, z_lo), (logit_hi, logit_lo), xp=xp)
@@ -5712,7 +5829,10 @@ def evaluate_constitutive_modifiers(
         n_i = p.reaction_mod_pr_exponent[:, :, None]
         pr_terms = xp.where(valid_pr, n_i * (log_p_i - log_denom_i), 0.0)
         pr_hi, pr_lo, pr_fold_ok = _compensated_fold_pair_checked(
-            xp.moveaxis(pr_terms, 1, 0), xp=xp
+            xp.moveaxis(pr_terms, 1, 0),
+            xp=xp,
+            abs_tol=COMPENSATED_FOLD_PRECISION_TOL,
+            rel_tol=0.0,
         )
         log_pr = pr_hi if pr_terms.shape[1] <= 1 else _mod_barrier(pr_hi + pr_lo, xp)
         is_pr = kind == 6
@@ -5734,7 +5854,10 @@ def evaluate_constitutive_modifiers(
     gathered_zero = pad_zero[slots]
     route_mod_active = ~xp.any(gathered_zero, axis=1)
     rm_hi, rm_lo, rm_fold_ok = _compensated_fold_pair_checked(
-        xp.moveaxis(gathered_log, 1, 0), xp=xp
+        xp.moveaxis(gathered_log, 1, 0),
+        xp=xp,
+        abs_tol=COMPENSATED_FOLD_PRECISION_TOL,
+        rel_tol=0.0,
     )
     route_log_mod = xp.where(
         route_mod_active,
