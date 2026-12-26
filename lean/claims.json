@@ -10375,12 +10375,13 @@
       "id": "tube-wall-work",
       "category": "tissue-and-conservation",
       "title": "Pressure work with a moving rest volume",
-      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side.",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate.",
       "assumptions": [
         "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.",
         "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
         "Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting.",
-        "For relaxation alone, fix rest volume, load and effective port pressure. One wall sees a conductance g > 0 with τ = C(1/g + η). The comparison with a continuous exponential is a numerical diagnostic."
+        "For relaxation alone, fix rest volume, load and effective port pressure. One wall sees a conductance g > 0 with τ = C(1/g + η). The comparison with a continuous exponential is a numerical diagnostic.",
+        "The one-port sign test has a single edge with positive conductance and no other injection. It permits different rest volumes at the start and end of the step."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -10396,7 +10397,8 @@
           "CellsProofs.Tissue.TubeNetwork.two_port_rate": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeNetwork.depleted_wall": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeNetwork.wall_relaxation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
-          "CellsProofs.Tissue.TubeNetwork.midpoint_multiplier": "lean/CellsProofs/Tissue/TubeNetwork.lean"
+          "CellsProofs.Tissue.TubeNetwork.midpoint_multiplier": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.wall_positive_iff": "lean/CellsProofs/Tissue/TubeNetwork.lean"
         },
         "about": [],
         "sources": {
@@ -10405,13 +10407,15 @@
           "Imported Mathlib sum_add_distrib via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268",
           "Local constant-load relaxation and crossing threshold": "https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L169",
           "Imported Mathlib mul_div_cancel_left₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Defs.lean#L186",
-          "Imported Mathlib lt_div_iff₀ and div_lt_iff₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1076"
+          "Imported Mathlib lt_div_iff₀ and div_lt_iff₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1076",
+          "Local one-port depletion test with changing rest volume": "https://github.com/Eidosoma/Cells/blob/a7f5e73173a20f9d0d75d0a0cd2d73bab773140f/lean/CellsProofs/Tissue/TubeNetwork.lean#L208",
+          "Imported Mathlib mul_pos_iff_of_pos_left": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L43"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. A published engine replay is pending."
+        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending."
       },
       "biology": {
         "status": "open",

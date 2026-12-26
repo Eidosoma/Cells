@@ -341,7 +341,7 @@ cells_python=${CELLS_PYTHON:-python}
 
 Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](PROGRESS.md#fr67-rigid) from the [published values](checks/data/tube_observations.json). It uses only the Python standard library.
 
-The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for each of `pressure`, `bridge`, `carriage`, `gradients`, `pulse`, `pins`, `walls` and `debits`. Each section prints JSON and exits 1 for any failed comparison. Missing host modules give exit 2. [Inputs and decision rules](PROGRESS.md#fr67-tubes)
+The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for each of `pressure`, `bridge`, `carriage`, `gradients`, `pulse`, `pins`, `walls`, `endpoints` and `debits`. The [one-port check](PROGRESS.md#fr67-wall-endpoints) tests whether the original loads leave strictly positive liquid volume. Each section prints JSON and exits 1 for any failed comparison. Missing host modules give exit 2. [Inputs and decision rules](PROGRESS.md#fr67-tubes)
 
 ### Replaying the D567 checks
 

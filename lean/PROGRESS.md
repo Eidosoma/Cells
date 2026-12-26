@@ -1,10 +1,12 @@
 # Cells proof comparisons
 
+**Claim checks, 26 December 2026.** The [build check](scripts/CheckClaims.lean) rejected a direct placeholder and a theorem that used one through an imported proof. The earlier check accepted the latter. An isolated clean theorem passed, an explicit test axiom was reported and a missing theorem was refused. The test module was separate from the library.
+
 <a id="fr67-tubes"></a>
 
 ## 26 December 2026 · Liquid networks and two-layer transport
 
-[TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 33 new theorems use only the standard Lean axioms.
+[TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 34 new theorems use only the standard Lean axioms.
 
 The [driver](checks/tube_network.py) separates ordinary inputs from boundary cases. The following are development checks for FR-67. Published engine comparisons remain open.
 
@@ -17,6 +19,7 @@ The [driver](checks/tube_network.py) separates ordinary inputs from boundary cas
 | `pulse` | Transport one pulse on a ring of 16, 32 or 64 cells. Compare every bin to exact binomial weights at the outward and return times, starting in each direction. |
 | `pins` | Relabel all three nodes with imposed pressures (1024, b, 0) Pa and conductances (2⁻¹⁰, 1/abs(b)) pL/(Pa s). With b = ±2⁻⁴⁴ Pa, the second flow must be ±1 pL/s or the solve must refuse unresolved pressure. The 2⁻⁴⁰ control must resolve. |
 | `walls` | Keep both end pressures fixed. Check the rate against the original wall load. At each of three load magnitudes, test both signs at ample volume and a positive load at low volume for all six node orders. |
+| `endpoints` | Check a single pressure port and one wall against two exact forms of the volume test. Reverse the edge and exchange the node labels independently. Include exact depletion, common pressure offsets and cancellation in the elastic load. |
 | `debits` | Permute three transfers while preserving recipients. Compare the exact sum of the binary64 inputs with the limit before incoming credits. From one unit, 0.3 + 0.4 + 0.2 equals the stored 0.90 cap exactly. Moving 0.2 by one representable step tests either side. Repeat with axial exchange alone, then use a cap of one for local partition. |
 
 <a id="fr67-bridge"></a>
@@ -42,6 +45,20 @@ u = (s + L(a − p₀) + R(b − p₀)) / (1 + (L + R)z).
 For a 1 s step, set (a, b) = (1024, 0) Pa, (L, R) = (2⁻¹⁰, 2⁴⁵) pL/(Pa s), s = −1 pL/s, p₀ = 2⁻⁴⁴ Pa and z = 2⁻⁴⁵ Pa s/pL. Substitution gives u = −1 − 1/(2⁵⁶ + 1) pL/s. From 0.5 pL, [Lean proves that the trial volume is negative](CellsProofs/Tissue/TubeNetwork.lean#L150), so the solver must reject the step. Starting from 8 pL instead gives about 7 pL, or about 9 pL after reversing the load.
 
 Subtracting 1024 Pa can erase the small load in binary64. Both imposed pressures can still be exact, and the resulting zero rate can balance the mechanical ledger. The driver checks the rate implied by the **original** load as well as the unshifted balance. It distinguishes an explicit refusal for unresolved pressure or node balance from an accepted wrong volume. The larger 2⁻⁴¹ Pa control must resolve.
+
+<a id="fr67-wall-endpoints"></a>
+
+### A single port and the dry endpoint
+
+Let P be the port pressure, E the exterior pressure and A the active pressure. With conductance g, compliance C, drag η and rest volumes R₀ and R₁, [the exact sign test](CellsProofs/Tissue/TubeNetwork.lean#L208) multiplies the final volume by a strictly positive factor.
+
+```text
+(2C + g(2Cη + h)) V₁ = (2C + g(2Cη − h)) V₀ + hg(R₀ + R₁ + 2C(P − E − A)).
+```
+
+The driver evaluates the right side on the exact binary64 inputs and independently solves for the rate. A zero or negative trial must be refused. A small positive rounded result can hide an exactly empty wall. At h = g = C = V₀ = R₀ = 1 and P = E = 0, the exact emptying load A is 1.5 with fixed rest and zero drag. It is 2.5 with R₁ = 2 and η = 0.5. Loads 0.25 below these limits leave 1/6 and 1/8 pL respectively.
+
+Two further controls isolate lost inputs. Setting P = E = 1024 Pa must give the same volume as P = E = 0. For g = 2⁴⁵, C = 2⁴⁴, h = 1, zero drag, V₀ = R₀ = R₁ = 0.5 and A = 2⁻⁴⁴, the trial is −0.5 pL. Rounding E + A first loses the load. Separately, for P = E = η = 0, g = 6, h = C = R₀ = R₁ = A = 1, the trial is −V₀/2. Forming V₀ − 1 first can lose V₀ at 2⁻⁵⁴ pL. An explicit refusal for insufficient resolution is safe on a nonpositive trial or a shifted nonzero load. The balanced controls require unchanged volume.
 
 <a id="fr67-pulse"></a>
 
@@ -80,7 +97,7 @@ The [two studies](WET_LAB_EVIDENCE.md#pair-tube-pressure-decay) give only one in
 * [Coughlin et al., journal Figs. 7 and 11](https://pmc.ncbi.nlm.nih.gov/articles/PMC13347772/) used independent steady gravimetry and optical pressure transients. The ratio of mean calibration slopes gives 1.21/151 ≈ 0.0080 µL/Pa across 14 pumps. Use each pump’s own calibration for a paired prediction. From Fig. 11(b), optical resistance divided by steady resistance is about 3.3/3.9 ≈ 0.85 at 32 mm and 6.8/9.6 ≈ 0.71 for two capillaries in series at 64 mm. These are ratios of plotted means. At 64 mm the two SDs are about 2.2 and 1.6 × 10³ Pa s/µL (n = 5). The authors report closer agreement of the optical value with smooth-tube theory. The preprint repeats this experiment.
 * [Gong et al., Methods and Fig. 8](https://pmc.ncbi.nlm.nih.gov/articles/PMC3487897/) obtained 22, 62 and 121 s from collected water volumes with one, three and six pumps. At common resistance with identical pumps in parallel, scaling 22 s gives 66 and 132 s for the larger groups. The paper inferred resistance using the fitted time and membrane compliance. Reusing that resistance would make the absolute comparison circular.
 
-Neither experiment determines the wall drag and heat balance of the two-loop example.
+Two further experiments help identify the missing measurement. [Kung and Taylor, Table 2 and Fig. 10](https://doi.org/10.1007/s13239-010-0030-6) measured steady resistance in their renal circuit but evaluated pulsatile flow. [Elgack and Abdelgawad, Fig. 7(b)](https://doi.org/10.1002/smtd.202401773) measured delays around twenty times the estimate using the literature liquid modulus. They inferred effective compressibility from the response. Neither supplies an independent prediction of the single discharge or measures wall drag and heat together.
 
 <a id="fr67-layers"></a>
 
