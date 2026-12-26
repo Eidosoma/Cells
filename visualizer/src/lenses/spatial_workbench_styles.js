@@ -28,7 +28,8 @@ export const WORKBENCH_STYLES = `
 .sp-bench button:focus-visible,.sp-bench select:focus-visible,.sp-bench summary:focus-visible,.sp-bench input:focus-visible,.sp-bench-chart:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .sp-bench-close{margin-left:auto}
 .sp-bench-runs{margin:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:12px;line-height:1.4}
-.sp-bench-key{width:18px;height:0;border-top:2.6px solid var(--sp-arm-0);border-radius:2px}
+.sp-bench-arm{display:inline-flex;align-items:center;gap:6px;min-width:0}
+.sp-bench-key{flex:none;width:18px;height:0;border-top:2.6px solid var(--sp-arm-0);border-radius:2px}
 .sp-bench-key.sp-arm-1{border-top:1.4px solid var(--sp-arm-1);box-shadow:0 0 0 .6px var(--sp-arm-1)}
 .sp-bench-run{margin-right:8px;font-weight:600}
 .sp-bench-lineup{flex-basis:100%;color:var(--muted);font-size:12px}

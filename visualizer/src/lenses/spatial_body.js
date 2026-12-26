@@ -1096,12 +1096,15 @@ export class BodyChoice {
     return this.view.arms.some((arm) => this.bindingsOf(arm.run).guessed);
   }
 
-  /** What the picture says of a model drawn, for as long as it is: that it is an illustration and whose model, over the picture (rule 11). */
-  names(labels, anchor) {
+  /**
+   * What the picture says of a model drawn, for as long as it is: that it is an illustration and whose model, over the
+   * picture (rule 11). It stands over `below`, the words that the numbers are invented, on however many lines those are.
+   */
+  names(labels, anchor, below = null) {
     const choice = this.choice;
     if (!choice) return null;
     const many = this.view.arms.some((arm) => (this.of(arm)?.model.bodies ?? 0) > 1);
-    const note = labels.add({ text: formWords(many, choice.params.species.label), anchor, priority: 975, kind: "note label-region label-model", lift: 34 });
+    const note = labels.add({ text: formWords(many, choice.params.species.label), anchor, priority: 975, kind: "note label-region label-model", lift: () => Math.max(34, 12 + (below?.height || 0)) });
     note.boost = 1000;
     return note;
   }
@@ -1109,13 +1112,16 @@ export class BodyChoice {
   /**
    * While a model is drawn the camera may come close, and words that stand at a point above the arms would leave the
    * screen with it. The picture's words (that the numbers are invented, that the model is an illustration) are then
-   * held at one place of the screen: the top of the room the cards leave, at the distance of the picture's middle.
+   * held at one place of the screen: the top of the room the cards leave, at the distance of the picture's middle. Where
+   * that room is narrow they take more lines, and are held as much lower as keeps the first of them under the bar.
    */
   pin(notes, stage) {
     if (!this.id || !stage?.camera) return;
     // Clear of the cards on the left too, where the view keeps no room of its own for them (the stage's `cardsLeft`).
     const { right = 0 } = stage.insets || {}, left = Math.max(stage.insets?.left || 0, stage.cardsLeft || 0), camera = stage.camera;
-    const x = left + (stage.width - left - right) / 2, y = PINNED_AT + (stage.width < WRAPS_UNDER ? WRAPPED_LOWER : 0);
+    const x = left + (stage.width - left - right) / 2, bar = this.view?.labels?.keepClear?.top || 0;
+    const tall = Math.max(0, ...notes.map((note) => (note.height || 0) + (typeof note.lift === "function" ? note.lift(note) : note.lift || 0)));
+    const y = Math.max(PINNED_AT + (stage.width < WRAPS_UNDER ? WRAPPED_LOWER : 0), bar + tall + 2);
     const at = (this.pinnedAt ??= new T.Vector3());
     // From where the camera stands now: the rig moves it before the lens's step, and its matrices are made only when the
     // frame is drawn, after. From those of the frame before, a move with no frame after it (a preset or the address placed
