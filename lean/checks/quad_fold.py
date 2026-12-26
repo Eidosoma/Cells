@@ -4,6 +4,7 @@ import argparse
 import itertools
 import json
 import math
+from decimal import Decimal, localcontext
 from fractions import Fraction as F
 from types import SimpleNamespace
 from typing import NamedTuple
@@ -391,6 +392,44 @@ def source_then_response(scale):
     return bind(data), ticks, dt, unit
 
 
+def transfer_diagnostic(z, rounded, expected, booked):
+    # Solve the same isolated reaction by SSPRK stages, independently of
+    # the closed-form polynomial. Only the stored-input reference is scored.
+    def stages(logit):
+        value = Decimal(logit.numerator) / Decimal(logit.denominator)
+        activity = 1 / (1 + (-value).exp())
+
+        def euler(a, b):
+            transfer = activity * (a - b) / (1 + a + b) / 16
+            return a - transfer, b + transfer
+
+        a, b = Decimal(1), Decimal("0.5")
+        for _ in range(2):
+            x, y = euler(a, b)
+            x, y = euler(x, y)
+            x, y = euler((3 * a + x) / 4, (3 * b + y) / 4)
+            a, b = (a + 2 * x) / 3, (b + 2 * y) / 3
+        return b - Decimal("0.5")
+
+    with localcontext() as ctx:
+        ctx.prec = 120
+        reference, alternative = stages(z), stages(F(rounded))
+        assert min(reference, alternative) > 0
+        gap = abs(z - F(rounded))
+        change = abs(reference - alternative) / max(reference, alternative)
+        assert F(change) <= gap  # ReactionSpectralBound.sensor_transfer_budget
+        error = abs(Decimal(expected) - reference) / reference
+        assert error < Decimal("1e-15")
+        return dict(
+            logit_gap=str(gap),
+            relative_input_effect=float(change),
+            relative_reference_error=float(error),
+            relative_error_from_rounded_input=float(
+                abs(Decimal(booked) - alternative) / alternative
+            ),
+        )
+
+
 def trajectory():
     """Start with a parsed world. Compare stored inputs, booked extent and both species."""
     from cells.execution.runner import NumericalError, run
@@ -460,6 +499,7 @@ def trajectory():
                 expected = u * (1 - u)
                 booked = float(end.reaction_extent_fmol[count + i])
                 loss, gain = -float(end.amount_increment[a, i]), float(end.amount_increment[b, i])
+                rounded = (n + dn - other) / scale
                 rows.append(
                     dict(
                         backend=backend,
@@ -468,7 +508,8 @@ def trajectory():
                         reference_fmol=n,
                         increment_fmol=dn,
                         exact_logit=str(z),
-                        rounded_amount_logit=(n + dn - other) / scale,
+                        rounded_amount_logit=rounded,
+                        **transfer_diagnostic(z, rounded, expected, booked),
                         expected_fmol=expected,
                         booked_fmol=booked,
                         loss_fmol=loss,
