@@ -3808,14 +3808,15 @@ One push over the twenty-ninth head. It needs a gate and a merge, and no decisio
 
 **How it was checked.**
 
-- **The Node release set at `60fd7780d`**: 1,269 rows in 91 files, 1,262 passed, one failed and 6 not run there (the packed November runs, unpacked, were given to their file apart: its five rows
-  passed). The one that failed was the producer's guide's example, whose picture is taller now: the guide's number is mended at `c9d59a62b`, and the 47 files of rows that read a document or a check, that one
-  among them, ran again there: 772 rows, 771 passed, none failed, 1 not run. This head differs from `c9d59a62b` in this note alone.
+- **The Node release set at `b106ff3ff`**, from which this head differs in this note alone: 1,269 rows in 91 files, 1,268 passed, none failed, 1 not run (it needs a folder of a real run's
+  output). Five of them ran on an unpacked copy of the packed November runs, as for the last heads.
 - **The files of rows that read the engine, against main's own engine at `9881b8944`** (D564), the two merged on trial: 449 rows, 442 passed, none failed, 7 not run.
 - **The whole browser release set at `c9d59a62b`**: 131 scenarios, 3,897 of 3,897 checks, all on the graphics card.
-- **The size as seen**, by the lane's own count over 112 states of the page at four widths: 24,260 of 221,701 pieces of text under 12 px before, none of 221,740 after; and with the window made
-  narrower and wider again in nine views, none.
+- **The size as seen.** Over 112 states of the page at four widths, 24,260 of 221,701 pieces of text were under 12 px before, and none of 221,740 at `9ad634624`, before the two mends on a phone. In
+  nine views opened narrow and made wide and narrow again, and the other way about, none (the same commit). And on the site as it would be served, staged from `b106ff3ff`: 40 pages at three
+  widths, its nine packages and a run of each experiment among them, 23,414 pieces, none.
+- **The site's check on that staged release**: 272 of 272.
 - **Looked at** wide and on a phone, before and after, side by side: the tissue line, a sweep, the charts' workbench, the proteins, the cell, the life stages, a sheet's cell.
 
-**Not mended, and there before**: on a phone a package's card, opened, covers the timeline; an opened legend may cover the second line of the illustration's words; and in the GARD view at 960 by 700 "List" and
+**Not mended, and there before**: on a phone a package's card, opened, covers the timeline; a long legend, opened, covers nearly all of the illustration's words, which its own first lines say too; and in the GARD view at 960 by 700 "List" and
 "About" stand outside the window.
