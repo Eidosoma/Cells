@@ -488,7 +488,7 @@ node tools/chart_replay.mjs out/packages/turning-part --charts 'line(speed);line
    `line(speed)  Angular speed (rad/s), held`, and for the angle also
    `worked out by the viewer: line(angle~rate), line(angle~turns)`.
 2. **Chart.** The second writes three charts under one time axis, both runs in each, and prints
-   `wrote out/charts/turning-part.svg: 3 charts of as-set and drag-doubled, 960 by 663 pixels` and
+   `wrote out/charts/turning-part.svg: 3 charts of as-set and drag-doubled, 960 by 687 pixels` and
    `wrote out/charts/turning-part.csv: 31 lines`.
    - **It is the picture the page draws.** The same code draws both, so the file is, byte for byte, what
      "Save all" on the page's workbench hands on for the same charts at the same width.

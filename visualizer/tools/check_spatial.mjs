@@ -1782,21 +1782,25 @@ try {
       const words = await wordsRead();
       return words?.text === modelWords && words.left >= 0 && words.right <= words.window && words.uncovered;
     };
-    const wordsNarrow = [await wordsRead()];
-    let wordsNarrowClear = await wordsClear();
-    // On the narrowest phone they take three lines, and on the widest window of this kind one: under the controls at both.
-    for (const [width, height] of [[360, 780], [740, 900], [390, 844]]) {
-      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-      await atRest();
-      if (width !== 390) wordsNarrow.push(await wordsRead());
-      wordsNarrowClear &&= await wordsClear();
-    }
+    const wordsNarrow = await wordsRead(), wordsNarrowClear = await wordsClear();
     await caught("the picture's words of the model on the phone, read with them drawn 40 pixels higher, where the page's controls are", wordsClear, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = "-40px"`, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = ""`);
     await picture("spatial-body-legend-narrow-dark");
     await page("Emulation.setEmulatedMedia", { features: [] });
     await atRest();
     const keyNarrowLight = await keyWhole();
     check("on a phone's window, with the legend opened, the model's key is read whole without scrolling inside the legend, in the dark theme and in the light one; and the picture's own words of the model lie inside the window, with none of the page's controls over them", keyNarrowDark && keyNarrowLight && wordsNarrowClear, JSON.stringify({ dark: keyNarrowDarkRead, light: await keyRead(), words: wordsNarrow }));
+    // On the narrowest phone the words take three lines, and on the widest window of this kind one: the legend folded, they stand under the controls at both.
+    await press(".legend-toggle");
+    await until(`!${VIEWER}.shadowRoot.querySelector("cells-legend").classList.contains("is-open")`, 10000);
+    const wordsAt = [];
+    let wordsAtClear = true;
+    for (const [width, height] of [[320, 700], [740, 900], [390, 844]]) {
+      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await atRest();
+      wordsAt.push(await wordsRead());
+      wordsAtClear &&= await wordsClear();
+    }
+    check("the picture's words of the model stand clear of the page's controls on the narrowest phone too, on three lines, and on a window of 740 pixels, on one", wordsAtClear && wordsAt[0].bottom - wordsAt[0].top > 40 && wordsAt[1].bottom - wordsAt[1].top < 20, JSON.stringify(wordsAt));
     // The run with schematic mounts on the phone: its legend is the longest, and the key and the words on the mounts are both in view.
     await open(`${base}?lens=experiments&package=schematic-mounts&body=${MODEL}&time=${5 * STEP}&still=1`);
     await until(`${LENS}.id === "spatial" && ${LENS}.built`, 60000);
