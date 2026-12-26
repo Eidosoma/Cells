@@ -202,5 +202,23 @@ theorem bridge_heat {a b c d u : ℝ}
   rw [hc, hu]
   ring
 
+/-- A pressure port feeding one wall, with no other supply. Clear the
+positive denominator before testing the endpoint. The sign test uses
+the original pressures and both rest volumes, even during activation. -/
+theorem wall_positive_iff {g c η h pin exterior active r r' v u p : ℝ}
+    (hg : 0 < g) (hc : 0 < c) (hd : 0 ≤ η) (hh : 0 < h)
+    (flow : u = g * (pin - p))
+    (wall : p = active + exterior + (v - (r+r')/2)/c + (η + h/(2*c))*u) :
+    0 < v + h*u ↔
+      0 < (2*c + g*(2*c*η-h))*v + h*g*(r+r' + 2*c*(pin-exterior-active)) := by
+  have hp : 0 < 2*c + g*(2*c*η+h) := by positivity
+  rw [wall] at flow
+  field_simp at flow
+  rw [← mul_pos_iff_of_pos_left hp]
+  have eq : (2*c + g*(2*c*η+h))*(v + h*u) =
+      (2*c + g*(2*c*η-h))*v + h*g*(r+r' + 2*c*(pin-exterior-active)) := by
+    linear_combination h * flow
+  rw [eq]
+
 end
 end CellsProofs.Tissue.TubeNetwork

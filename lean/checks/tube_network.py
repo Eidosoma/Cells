@@ -439,6 +439,98 @@ def wall_checks():
                 )
 
 
+def endpoints():
+    """A single port and one wall. Require strictly positive final volume."""
+    from dataclasses import asdict
+
+    from cells.models.tube_network import Edge, Network, Wall
+
+    def trials():
+        # At unit step, g, C and V, a = 3/2 empties the wall exactly.
+        # Changing rest and drag moves the boundary to 5/2.
+        for delta in (-0.25, 0.0, 0.25):
+            yield "static", 0.0, 1.0, Wall(1.0, 1.0, 1.0, active=1.5 + delta)
+            yield (
+                "moving",
+                0.0,
+                1.0,
+                Wall(1.0, 1.0, 1.0, drag=0.5, rest_end=2.0, active=2.5 + delta),
+            )
+        # A common port/exterior shift leaves every exact trial unchanged.
+        for pin in (0.0, 1024.0):
+            yield "balanced", pin, 2.0**45, Wall(0.5, 0.5, 2.0**44, exterior=pin)
+            for v, active in ((0.5, 2.0**-44), (8.0, 2.0**-44), (8.0, -(2.0**-44))):
+                yield "offset", pin, 2.0**45, Wall(v, v, 2.0**44, exterior=pin, active=active)
+        # Here V - R loses V before the active term can cancel -R.
+        for v in (2.0**-53, 2.0**-54):
+            yield "elastic", 0.0, 6.0, Wall(v, 1.0, 1.0, active=1.0)
+
+    for name, pin, g, wall in trials():
+        # These two forms agree exactly on the original binary64 inputs.
+        # Neither consumes the engine's reduced wall pressure or solved rate.
+        v, c, r, target, drag, active, exterior = map(
+            Fraction,
+            (
+                wall.volume,
+                wall.compliance,
+                wall.rest,
+                wall.target,
+                wall.drag,
+                wall.active,
+                wall.exterior,
+            ),
+        )
+        gap = Fraction(pin) - exterior - active
+        conductance = Fraction(g)
+        u = (gap - (v - (r + target) / 2) / c) / (1 / conductance + drag + 1 / (2 * c))
+        end = v + u
+        margin = (2 * c + conductance * (2 * c * drag - 1)) * v + conductance * (
+            r + target + 2 * c * gap
+        )
+        assert margin == end * (2 * c + conductance * (2 * c * drag + 1))
+        for a, b in permutations(range(2)):
+            for sign in (-1, 1):
+                edge = Edge(a, b, g) if sign > 0 else Edge(b, a, g)
+                net = Network(2, (edge,))
+                row = dict(
+                    case=name,
+                    port_node=a,
+                    orientation=sign,
+                    port_Pa=pin,
+                    conductance=g,
+                    wall=asdict(wall),
+                    exact_rate=str(u),
+                    trial_volume=str(end),
+                    margin=str(margin),
+                    positive_trial=end > 0,
+                )
+                try:
+                    step = net.step(1.0, {b: wall}, pressure={a: pin})
+                except ValueError as exc:
+                    msg = str(exc).lower()
+                    unresolved = "unresolved" in msg and any(
+                        term in msg for term in ("pressure", "balance", "volume", "wall")
+                    )
+                    ok = (end <= 0 and "depleted volume" in msg) or (
+                        unresolved and (end <= 0 or (name == "offset" and pin != 0))
+                    )
+                    yield dict(row, refused=str(exc), passed=ok)
+                    continue
+                ok = (
+                    end > 0
+                    and step.flow.pressure[a] == pin
+                    and math.isclose(step.flow.rate[b], float(u), rel_tol=2e-13)
+                    and math.isclose(step.volume[b], float(end), rel_tol=2e-13)
+                )
+                yield dict(
+                    row,
+                    rate=step.flow.rate[b],
+                    returned_volume=step.volume[b],
+                    energy_residual=step.residual,
+                    passed=ok,
+                )
+
+
 def withdrawal(kind, rates, order):
     """Every permutation preserves the physical graph and recipient of each rate."""
     from cells.models.tube_network import Edge, Network
@@ -600,6 +692,7 @@ def main():
         "pulse": pulse,
         "pins": pin_checks,
         "walls": wall_checks,
+        "endpoints": endpoints,
         "debits": debit_checks,
     }
     parser.add_argument("section", choices=(*cases, "bench"))
