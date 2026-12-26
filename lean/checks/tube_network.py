@@ -150,7 +150,11 @@ def pin_checks():
                 flow = net.steady(pressure=pins)
             except ValueError as exc:
                 # A specific resolution refusal is safe for the stress inputs only.
-                ok = abs(b_pressure) == 2.0**-44 and "pressure" in str(exc).lower()
+                ok = (
+                    abs(b_pressure) == 2.0**-44
+                    and "pressure" in str(exc).lower()
+                    and "unresolved" in str(exc).lower()
+                )
                 yield dict(row, refused=str(exc), passed=ok)
                 continue
             ok = all(flow.pressure[i] == p for i, p in pins.items())
@@ -160,6 +164,73 @@ def pin_checks():
                 actual=flow.discharge[1],
                 passed=ok and flow.discharge[1] == expected,
             )
+
+
+def wall_checks():
+    """Two exact pins can coexist with a lost wall load. Test the original law."""
+    from cells.models.tube_network import Edge, Network, Wall
+
+    left, right = 2.0**-10, 2.0**45
+    compliance = 2.0**44
+    # At h = 1, V = R and zero drag the pressure is base + z*u. The
+    # unshifted two-edge balance with injection -1 fixes u independently.
+    z = Fraction(1, 2) / Fraction(compliance)
+    g = Fraction(left) + Fraction(right)
+    for scale in (2.0**-41, 2.0**-42, 2.0**-44):
+        full = 16.0 if scale == 2.0**-41 else 8.0
+        for old, base in ((full, scale), (full, -scale), (0.5, scale)):
+            drive = Fraction(left) * 1024 - 1 - g * Fraction(base)
+            u = drive / (1 + g * z)
+            end = Fraction(old) + u
+            target = float(Fraction(base) + z * u)
+            # Around -1024 the spacing doubles on the negative side. At a
+            # negative load of 2^-42 the solved head can be lost even when
+            # the load survives. Retain this as a distinct refusal case.
+            vulnerable = any((p - 1024.0) + 1024.0 != p for p in (base, target))
+            for a, b, c in permutations(range(3)):
+                net = Network(3, (Edge(a, b, left), Edge(b, c, right)))
+                pins = {a: 1024.0, c: 0.0}
+                wall = Wall(old, old, compliance, active=base)
+                source = tuple(-1.0 if i == b else 0.0 for i in range(3))
+                row = dict(
+                    case="wall",
+                    abc=[a, b, c],
+                    old=old,
+                    base=base,
+                    exact_rate=str(u),
+                    trial_volume=float(end),
+                    positive_trial=end > 0,
+                    allow_resolution_refusal=vulnerable,
+                )
+                try:
+                    step = net.step(1.0, {b: wall}, pressure=pins, injection=source)
+                except ValueError as exc:
+                    unresolved = "unresolved" in str(exc).lower() and (
+                        "pressure" in str(exc).lower() or "balance" in str(exc).lower()
+                    )
+                    ok = (end <= 0 and "depleted volume" in str(exc)) or (vulnerable and unresolved)
+                    yield dict(row, refused=str(exc), resolution_refusal=unresolved, passed=ok)
+                    continue
+                f = step.flow
+                # Measure a pressure residual in rate units. An absolute
+                # tolerance in Pa alone hides the effect of a very soft wall.
+                implied_rate = (Fraction(f.pressure[b]) - Fraction(base)) / z
+                ok = (
+                    end > 0
+                    and all(f.pressure[i] == p for i, p in pins.items())
+                    and math.isclose(f.pressure[b], target, rel_tol=2e-13)
+                    and math.isclose(f.rate[b], float(u), rel_tol=2e-13)
+                    and math.isclose(f.rate[b], float(implied_rate), rel_tol=2e-13)
+                    and math.isclose(step.volume[b], float(end), rel_tol=2e-13)
+                )
+                yield dict(
+                    row,
+                    rate=f.rate[b],
+                    wall_rate=float(implied_rate),
+                    returned_volume=step.volume[b],
+                    energy_residual=step.residual,
+                    passed=ok,
+                )
 
 
 def withdrawal(kind, rates, order):
@@ -289,12 +360,18 @@ def bench():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("section", choices=("pressure", "carriage", "pins", "debits", "bench"))
+    cases = {
+        "pressure": pressure,
+        "carriage": carriage,
+        "pins": pin_checks,
+        "walls": wall_checks,
+        "debits": debit_checks,
+    }
+    parser.add_argument("section", choices=(*cases, "bench"))
     section = parser.parse_args().section
     if section == "bench":
         print(json.dumps(bench(), indent=2, allow_nan=False))
         return 0
-    cases = {"pressure": pressure, "carriage": carriage, "pins": pin_checks, "debits": debit_checks}
     try:
         rows = list(cases[section]())
     except ModuleNotFoundError as exc:

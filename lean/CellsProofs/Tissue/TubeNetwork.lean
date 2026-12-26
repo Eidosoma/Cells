@@ -134,5 +134,25 @@ theorem step_work (h : ℝ) (extraWork storedChange wallHeat : N → ℝ)
   simp only [mul_sub, Finset.sum_sub_distrib]
   linarith only [hw]
 
+/-- An independently checkable wall between two pressure ports. Eliminate
+the pressure using the original load and resistance before testing volume. -/
+theorem two_port_rate {left right z load s a b p u : ℝ}
+    (hl : 0 < left) (hr : 0 < right) (hz : 0 < z)
+    (wall : p = load + z * u) (flow : u = s + left * (a-p) + right * (b-p)) :
+    u = (s + left * (a-load) + right * (b-load)) / (1 + (left+right)*z) := by
+  apply (eq_div_iff (by positivity : 1 + (left+right)*z ≠ 0)).mpr
+  rw [wall] at flow
+  linarith only [flow]
+
+/-- Both imposed pressures can be represented exactly while a lost wall
+load changes the depletion decision. Time and initial volume are 1 s
+and 1/2 pL. The exact trial must be rejected. -/
+theorem depleted_wall {p u : ℝ}
+    (wall : p = 1/2^44 + (1/2^45)*u)
+    (flow : u = -1 + (1/2^10)*(1024-p) + 2^45*(0-p)) :
+    1/2 + u < 0 := by
+  rw [two_port_rate (by norm_num) (by norm_num) (by norm_num) wall flow]
+  norm_num
+
 end
 end CellsProofs.Tissue.TubeNetwork
