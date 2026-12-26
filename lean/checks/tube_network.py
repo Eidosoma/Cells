@@ -516,19 +516,35 @@ def debit_checks():
 
 
 def bench():
-    """Rescale printed observations. No engine call or acceptance threshold."""
+    """Rescale published observations. No engine call or acceptance threshold."""
     path = Path(__file__).with_name("data") / "tube_observations.json"
     rows = {row["id"]: row for row in json.loads(path.read_text())["datasets"]}
     glass = rows["neuhaus2023_soda_glass@1"]
     tap = rows["brutin2003_silica_tap@1"]
     profile = rows["kloosterman2011_capillary@1"]
     latex = rows["rubio2026_latex@1"]
+    capillary = rows["coughlin2026_capillary_decay@1"]
+    parallel = rows["gong2012_parallel_membranes@1"]
     # An independent bore predicts the pressure/flow slope up to common factors.
     resistance = (glass["ct_diameter_um"] / glass["hydraulic_diameter_um"]) ** 4
     speed = (
         2 * (profile["nominal_uL_min"] * 1e9 / 60) / (math.pi * (profile["diameter_um"] / 2) ** 2)
     )
     p, v = latex["pressure_kPa"], latex["volume_mL"]
+    # Ratios of plotted means. No pairing of individual calibrations or traces.
+    ratios = [
+        optical / hydro
+        for optical, hydro in zip(
+            capillary["optical_approx_Pa_s_per_uL"],
+            capillary["hydrostatic_approx_Pa_s_per_uL"],
+            strict=True,
+        )
+    ]
+    # The paper inferred R from the discharge. Test scaling at common R
+    # using the first reported time, without feeding that R back into RC.
+    times = parallel["fitted_tau_s"]
+    counts = parallel["parallel_pumps"]
+    scaled = [times[0] * n / counts[0] for n in counts[1:]]
 
     def chord(x, y):
         return y[1] - (y[0] + (y[2] - y[0]) * (x[1] - x[0]) / (x[2] - x[0]))
@@ -561,6 +577,16 @@ def bench():
         "latex_middle_minus_chord_mL": chord(p, v),
         "latex_all_labels_varied_mL": span(False),
         "latex_reference_fixed_mL": span(True),
+        "capillary_length_mm": capillary["capillary_length_mm"],
+        "capillary_optical_over_steady_approx": ratios,
+        "pooled_calibration_ratio_uL_per_Pa": (
+            capillary["static_uL_per_pixel"] / capillary["static_Pa_per_pixel"]
+        ),
+        "parallel_pumps_compared": counts[1:],
+        "parallel_scaled_tau_s": scaled,
+        "parallel_observed_minus_scaled_s": [
+            t - t_ref for t, t_ref in zip(times[1:], scaled, strict=True)
+        ],
     }
 
 

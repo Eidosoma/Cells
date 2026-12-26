@@ -10256,11 +10256,12 @@
       "id": "tube-pressure-flow",
       "category": "tissue-and-conservation",
       "title": "Unique edge flows and pressure power in a liquid network",
-      "statement": "Node storage rates sum to net port inflow. For each solution, pressure power left after storage equals the sum of Q²/g over edges and is nonnegative. With the same boundary data and monotone walls, all solutions have identical edge flows. A common pressure offset cancels from each pressure difference.",
+      "statement": "Node storage rates sum to net port inflow. For each solution, pressure power left after storage equals the sum of Q²/g over edges and is nonnegative. With the same boundary data and monotone walls, all solutions have identical edge flows. A common pressure offset cancels from each pressure difference. In a five-edge bridge, liquid heat per unit time splits into steady through-flow and a term proportional to the square of the storage rate.",
       "assumptions": [
         "The graph is finite. Edge flow Q is positive from tail to head and equals positive conductance g times the pressure drop. Existence of a solution is assumed. Floating components may have an arbitrary pressure reference.",
         "Each node has either the same imposed pressure or the same injected flow in the two solutions. Differences in pressure and storage rate have nonnegative product.",
-        "Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64."
+        "Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64.",
+        "The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection."
       ],
       "uses": [
         "reservoir-face-balance"
@@ -10275,20 +10276,23 @@
           "CellsProofs.Tissue.TubeNetwork.shift_invariant": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeTransport.profile_integral": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.tube_discharge": "lean/CellsProofs/Tissue/TubeTransport.lean",
-          "CellsProofs.Tissue.TubeTransport.darcy_reynolds": "lean/CellsProofs/Tissue/TubeTransport.lean"
+          "CellsProofs.Tissue.TubeTransport.darcy_reynolds": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeNetwork.bridge_reduction": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.bridge_heat": "lean/CellsProofs/Tissue/TubeNetwork.lean"
         },
         "about": [],
         "sources": {
           "Cells face power specialized to hydraulic ports": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91",
           "Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145",
           "Imported Mathlib fundamental theorem for the radial profile": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134",
-          "Local hydraulic balance and uniqueness proof": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28"
+          "Local hydraulic balance and uniqueness proof": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28",
+          "Local two-loop reduction and heat split": "https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L160"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The FR-67 [host checks](../checks/tube_network.py) test SI conductance, pressure work and both edge orientations. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending."
+        "result": "The FR-67 [host checks](../checks/tube_network.py) test SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending."
       },
       "biology": {
         "status": "mixed",
@@ -10371,11 +10375,12 @@
       "id": "tube-wall-work",
       "category": "tissue-and-conservation",
       "title": "Pressure work with a moving rest volume",
-      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion.",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side.",
       "assumptions": [
         "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.",
         "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
-        "Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting."
+        "Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting.",
+        "For relaxation alone, fix rest volume, load and effective port pressure. One wall sees a conductance g > 0 with τ = C(1/g + η). The comparison with a continuous exponential is a numerical diagnostic."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -10389,19 +10394,24 @@
           "CellsProofs.Tissue.TubeNetwork.wall_dissipation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeNetwork.step_work": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeNetwork.two_port_rate": "lean/CellsProofs/Tissue/TubeNetwork.lean",
-          "CellsProofs.Tissue.TubeNetwork.depleted_wall": "lean/CellsProofs/Tissue/TubeNetwork.lean"
+          "CellsProofs.Tissue.TubeNetwork.depleted_wall": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.wall_relaxation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.midpoint_multiplier": "lean/CellsProofs/Tissue/TubeNetwork.lean"
         },
         "about": [],
         "sources": {
           "Local wall identity and network sum": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L109",
           "Local two-port rate and depletion example": "https://github.com/Eidosoma/Cells/blob/11710d39cc0226357f6ea2c254c2168b27554ba9/lean/CellsProofs/Tissue/TubeNetwork.lean#L139",
-          "Imported Mathlib sum_add_distrib via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268"
+          "Imported Mathlib sum_add_distrib via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268",
+          "Local constant-load relaxation and crossing threshold": "https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L169",
+          "Imported Mathlib mul_div_cancel_left₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Defs.lean#L186",
+          "Imported Mathlib lt_div_iff₀ and div_lt_iff₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1076"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. A published engine replay is pending."
+        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. A published engine replay is pending."
       },
       "biology": {
         "status": "open",
@@ -10443,9 +10453,33 @@
             "uncertainty": "The general methods specify a 0–100 kPa transducer with ±2.5% accuracy. Fig. S3 supplies no pointwise errors.",
             "assessment": "Use the bare tube traces separately from the braided actuator experiments. Supplied volume is an increment. The photographs alone do not determine compliance.",
             "report": "lean/PROGRESS.md#fr67-wall"
+          },
+          {
+            "dataset_id": "coughlin2026_capillary_decay@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Coughlin et al. (2026)",
+            "doi": "10.1115/1.4071497",
+            "locator": "Journal Figs. 7 and 11(a–c) and Discussion. The preprint shows the same capillary experiment in Fig. 10.",
+            "context": "Steady pressure and collected mass give resistance independently of the optical pressure decay. At 64 mm total length, the graph gives about 9.6 × 10³ Pa s/µL by steady flow and 6.8 × 10³ by decay time divided by static compliance.",
+            "role": "descriptive",
+            "uncertainty": "Fig. 11(b) gives means and SD for n = 5. At 64 mm the SDs read about 1.6 and 2.2 × 10³ Pa s/µL, respectively. Approximate reading precision is 0.2 × 10³. The 14-pump calibration averages are separate.",
+            "assessment": "The optical estimate is about 29% lower for the two capillaries in series. It is closer to the authors’ smooth-tube prediction. The discrepancy alone cannot identify which measurement or assumption accounts for the difference.",
+            "report": "lean/PROGRESS.md#fr67-dynamic"
+          },
+          {
+            "dataset_id": "gong2012_parallel_membranes@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Gong et al. (2012)",
+            "doi": "10.1063/1.4762851",
+            "locator": "Methods around Fig. 4 and Eqs. 7–9, Fig. 8(a–b), deionized water.",
+            "context": "For one, three and six parallel pumps the fitted times are 22, 62 and 121 s. Two of three collected volumes at 0.5, 1 and 2 min determined the time constant. The third checked it. The pressure gauge added compliance, so the direct pressure readings were unreliable.",
+            "role": "descriptive",
+            "uncertainty": "Fig. 8 gives no replicate counts or uncertainties for the individual time constants. Compliance comes from the membrane properties and geometry.",
+            "assessment": "At fixed resistance and identical compliance per pump, scaling the single-pump time gives 66 and 132 s. The reported resistance uses the fitted time, so multiplying it back by compliance would reuse the measurement.",
+            "report": "lean/PROGRESS.md#fr67-dynamic"
           }
         ],
-        "finding": "Two static experiments support positive local compliance. The labels for the latex tube give different slopes at different pressures. A common compliance across a wide range and the dynamic energy balance remain open.",
+        "finding": "Two static studies support positive local compliance. One dynamic study found a discrepancy between resistance measurements at 64 mm. A second inferred resistance from the decay time. A single compliance over a wide range, an independently predicted decay time across labs and the full energy balance remain open.",
         "pairs": [
           {
             "id": "tube-static-compliance",
@@ -10460,6 +10494,21 @@
             "replay": {
               "status": "partial",
               "assessment": "Only the sign is shared. There is no shared numerical compliance and neither static record tests work or relaxation under flow."
+            }
+          },
+          {
+            "id": "tube-pressure-decay",
+            "assumption": "With negligible wall drag, independently measured hydraulic resistance and static compliance predict the decay time after pumping stops.",
+            "datasets": [
+              "coughlin2026_capillary_decay@1",
+              "gong2012_parallel_membranes@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Separate groups and devices. Coughlin measured steady resistance independently. Gong inferred resistance from the same discharge that supplied the decay time.",
+            "comparison": "At 64 mm the optical resistance is about 29% below the steady value. Gong found 62 and 121 s with three and six pumps, compared with 66 and 132 s from scaling the single pump at fixed resistance.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "Only one study supplies an independent resistance check. Neither resolves wall drag and mechanical heat over the same interval. The bridge check uses synthetic loads."
             }
           }
         ]

@@ -4,19 +4,30 @@
 
 ## 26 December 2026 · Liquid networks and two-layer transport
 
-[TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 29 new theorems use only the standard Lean axioms.
+[TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 33 new theorems use only the standard Lean axioms.
 
 The [driver](checks/tube_network.py) separates ordinary inputs from boundary cases. The following are development checks for FR-67. Published engine comparisons remain open.
 
 | Section | Independent expectation |
 | --- | --- |
 | `pressure` | Use diameter in the SI resistance formula. Set the port pressure to 1 + 3u/4 Pa for storage rates u = −1, 0, 1 pL/s. Test both orientations and check each work term and heat separately. |
+| `bridge` | Eliminate the rigid junction of a two-loop network. Check both orientations, both sides of equilibrium, two wall drags and six step schedules against the exact midpoint formula. |
 | `carriage` | Run both signs and zero flow with a mixed reservoir and a layered chamber at 0 and 3 µM. Check layer amounts, signed packets and the gross debit even in solute-free liquid. |
 | `gradients` | Set mixed, core and rim concentrations to 2, 5 and 1 µM and supply 7 µM during inflow. Compare each packet, amount and final concentration to a hand calculation under both edge orientations. |
 | `pulse` | Transport one pulse on a ring of 16, 32 or 64 cells. Compare every bin to exact binomial weights at the outward and return times, starting in each direction. |
 | `pins` | Relabel all three nodes with imposed pressures (1024, b, 0) Pa and conductances (2⁻¹⁰, 1/abs(b)) pL/(Pa s). With b = ±2⁻⁴⁴ Pa, the second flow must be ±1 pL/s or the solve must refuse unresolved pressure. The 2⁻⁴⁰ control must resolve. |
 | `walls` | Keep both end pressures fixed. Check the rate against the original wall load. At each of three load magnitudes, test both signs at ample volume and a positive load at low volume for all six node orders. |
 | `debits` | Permute three transfers while preserving recipients. Compare the exact sum of the binary64 inputs with the limit before incoming credits. From one unit, 0.3 + 0.4 + 0.2 equals the stored 0.90 cap exactly. Moving 0.2 by one representable step tests either side. Repeat with axial exchange alone, then use a cap of one for local partition. |
+
+<a id="fr67-bridge"></a>
+
+### A relaxing wall with steady flow through two loops
+
+Take pressure ports A and D, a compliant B and a rigid C. Set conductances on AB, AC, CB, BD and CD to 2, 3, 1, 1 and 4 pL/(Pa s). In Pa, [eliminating C](CellsProofs/Tissue/TubeNetwork.lean#L160) gives c = (3a + b + 4d)/8. The storage rate at B is u = (31/8)((19a + 12d)/31 − b) pL/s. The [liquid heat rate](CellsProofs/Tissue/TubeNetwork.lean#L196) is (75/31)(a − d)² + (8/31)u² fJ/s. The first term persists at u = 0 when the port pressures differ.
+
+Set a = 31/8 Pa and d = 0. With compliance 31/16 pL/Pa, rest volume 33/8 pL and constant load 3/8 Pa, equilibrium volume is 8 pL. The time constant τ is compliance times the sum of hydraulic resistance 8/31 and wall drag η, both in Pa s/pL. The driver uses η = 0 and ¼, giving τ = 0.5 and 0.984375 s. After n steps of duration h, the displacement from equilibrium equals its initial value times [(2τ − h)/(2τ + h)]ⁿ.
+
+[The multiplier](CellsProofs/Tissue/TubeNetwork.lean#L169) contracts displacement but changes sign when h exceeds 2τ. Starting at 6 pL, one step of 4τ gives 8.667 pL while continuous relaxation gives 7.963 pL. Over one τ, using 4, 8 and 16 steps reduces the absolute difference from the exponential to 0.00386, 0.000960 and 0.000240 pL. The driver scores the discrete solution and reports the continuous value separately.
 
 <a id="fr67-wall-trial"></a>
 
@@ -46,7 +57,7 @@ Swapping p = ¾ and ¼ changes the outward centroid by ⅛ of a turn. [Lean prov
 
 ### Pressure and flow in rigid tubes
 
-Run `python3 -I -B checks/tube_network.py bench` from `lean/` for the calculations below. The [eight records](checks/data/tube_observations.json) keep experimental observations separate from model-derived quantities.
+Run `python3 -I -B checks/tube_network.py bench` from `lean/` for the calculations below. The [ten records](checks/data/tube_observations.json) keep experimental observations separate from model-derived quantities.
 
 * [Neuhaus et al., Figs. 4 and 6](https://doi.org/10.3390/app13105984) measured the glass bore by CT. The measured resistance divided by the prediction from that bore is (126.9/126.7)⁴ = 1.0063. Only the numerator diameter is independent of the pressure–flow fit.
 * [Tang et al., Fig. 3](https://doi.org/10.1088/0960-1317/17/3/017) measured deionized water in four smooth glass tubes. Their laminar points approximately follow Darcy f × Re = 64. They report uncertainties for the two factors separately.
@@ -59,6 +70,17 @@ Run `python3 -I -B checks/tube_network.py bench` from `lean/` for the calculatio
 [Rubio et al., Fig. 5](https://doi.org/10.1038/s41598-026-57450-0) label three latex tube observations. The slopes between adjacent points are 1.14 and 1.83 mL/kPa. At 14 kPa the middle volume is 2.9 mL below the straight line through the endpoints. Varying all three pressure and volume labels independently by the reported 0.5 kPa and 1 mL gives a residual range of −6.25 to +0.45 mL. Fixing both initial coordinates gives −5.82 to −0.12 mL. These are sensitivity calculations. The initial volume comes from geometry and the experiment supplies no error covariance to choose between those scenarios.
 
 [Kitawaki and Shimizu, Fig. 3](https://doi.org/10.1299/jbse.1.183) obtained positive local area slopes in a slow silicone tube sweep. [Overvelde et al., Fig. S3](https://doi.org/10.1073/pnas.1504947112) plot pressure against supplied water volume for three bare latex tubes. These studies constrain static response. They leave the dynamic drag coefficient and work balance open.
+
+<a id="fr67-dynamic"></a>
+
+### Can static measurements predict pressure decay?
+
+The [two studies](WET_LAB_EVIDENCE.md#pair-tube-pressure-decay) give only one independent resistance check. For a single linear storage element with negligible wall drag, the predicted time is hydraulic resistance times compliance. An independent test needs both inputs measured separately from the decay.
+
+* [Coughlin et al., journal Figs. 7 and 11](https://pmc.ncbi.nlm.nih.gov/articles/PMC13347772/) used independent steady gravimetry and optical pressure transients. The ratio of mean calibration slopes gives 1.21/151 ≈ 0.0080 µL/Pa across 14 pumps. Use each pump’s own calibration for a paired prediction. From Fig. 11(b), optical resistance divided by steady resistance is about 3.3/3.9 ≈ 0.85 at 32 mm and 6.8/9.6 ≈ 0.71 for two capillaries in series at 64 mm. These are ratios of plotted means. At 64 mm the two SDs are about 2.2 and 1.6 × 10³ Pa s/µL (n = 5). The authors report closer agreement of the optical value with smooth-tube theory. The preprint repeats this experiment.
+* [Gong et al., Methods and Fig. 8](https://pmc.ncbi.nlm.nih.gov/articles/PMC3487897/) obtained 22, 62 and 121 s from collected water volumes with one, three and six pumps. At common resistance with identical pumps in parallel, scaling 22 s gives 66 and 132 s for the larger groups. The paper inferred resistance using the fitted time and membrane compliance. Reusing that resistance would make the absolute comparison circular.
+
+Neither experiment determines the wall drag and heat balance of the two-loop example.
 
 <a id="fr67-layers"></a>
 

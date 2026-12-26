@@ -1,5 +1,5 @@
 {
-  "scope": "Physical bench measurements for FR-67. Each entry describes one experimental series. Pressure drop in rigid tubes, static compliance and velocity profiles constrain different assumptions. The measurements do not establish heat production, hydrodynamics in living tissue or a solute exchange coefficient.",
+  "scope": "Physical bench measurements for FR-67. Each entry describes one experimental series. Pressure drop in rigid tubes, static compliance, transient response and velocity profiles constrain different assumptions. The measurements do not establish heat production, hydrodynamics in living tissue or a solute exchange coefficient.",
   "datasets": [
     {
       "id": "neuhaus2023_soda_glass@1",
@@ -163,6 +163,55 @@
       "context": "At a pump setting of 0.75 mL/min the center-plane speed peaked at 14.15 mm/s. The central region followed the parabolic profile. Projected velocities were lower.",
       "uncertainty": "The average uses 400 consecutive velocity fields. The authors report increasing near-wall error in the optical profile. The frames are temporally related.",
       "assessment": "The flow inferred from the peak reuses the profile assumption. No separate core and rim fluxes were measured. This comparison excludes the stenosis."
+    },
+    {
+      "id": "coughlin2026_capillary_decay@1",
+      "citation": "Coughlin et al. (2026)",
+      "doi": "10.1115/1.4071497",
+      "locator": "Journal Figs. 7 and 11(a–c) and Discussion. The preprint shows the same capillary experiment in Fig. 10.",
+      "system": "Water in glass capillaries and tubing with a calibrated membrane and an atmospheric reference",
+      "capillary_length_mm": [
+        32,
+        64
+      ],
+      "hydrostatic_approx_Pa_s_per_uL": [
+        3900,
+        9600
+      ],
+      "optical_approx_Pa_s_per_uL": [
+        3300,
+        6800
+      ],
+      "static_Pa_per_pixel": 151,
+      "static_uL_per_pixel": 1.21,
+      "context": "Steady pressure and collected mass give resistance independently of the optical pressure decay. At 64 mm total length, the graph gives about 9.6 × 10³ Pa s/µL by steady flow and 6.8 × 10³ by decay time divided by static compliance.",
+      "uncertainty": "Fig. 11(b) gives means and SD for n = 5. At 64 mm the SDs read about 1.6 and 2.2 × 10³ Pa s/µL, respectively. Approximate reading precision is 0.2 × 10³. The 14-pump calibration averages are separate.",
+      "assessment": "The optical estimate is about 29% lower for the two capillaries in series. It is closer to the authors’ smooth-tube prediction. The discrepancy alone cannot identify which measurement or assumption accounts for the difference."
+    },
+    {
+      "id": "gong2012_parallel_membranes@1",
+      "citation": "Gong et al. (2012)",
+      "doi": "10.1063/1.4762851",
+      "locator": "Methods around Fig. 4 and Eqs. 7–9, Fig. 8(a–b), deionized water.",
+      "system": "Silicone membrane pumps discharging water through a common downstream resistance",
+      "parallel_pumps": [
+        1,
+        3,
+        6
+      ],
+      "nominal_compliance_uL_per_kPa": [
+        0.4,
+        1.2,
+        2.4
+      ],
+      "fitted_tau_s": [
+        22,
+        62,
+        121
+      ],
+      "context": "For one, three and six parallel pumps the fitted times are 22, 62 and 121 s. Two of three collected volumes at 0.5, 1 and 2 min determined the time constant. The third checked it. The pressure gauge added compliance, so the direct pressure readings were unreliable.",
+      "uncertainty": "Fig. 8 gives no replicate counts or uncertainties for the individual time constants. Compliance comes from the membrane properties and geometry.",
+      "assessment": "At fixed resistance and identical compliance per pump, scaling the single-pump time gives 66 and 132 s. The reported resistance uses the fitted time, so multiplying it back by compliance would reuse the measurement."
     }
   ]
 }
