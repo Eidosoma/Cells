@@ -1,0 +1,251 @@
+"""Independent FR-67 host comparisons. Run one section at a time.
+
+Pressure is in Pa, time in s, volume in pL, work in fJ and amount in amol.
+The boundary comparisons use the exact binary64 inputs, including the cap.
+"""
+
+import argparse
+import json
+import math
+from fractions import Fraction
+from itertools import permutations
+
+from cells.models.tube_network import Edge, Network, Wall
+from cells.models.tube_transport import Pool, Transfer, carry, redistribute
+
+
+def compare(case, actual, reference):
+    """Ordinary cases have unit-scale inputs. Test each signed term separately."""
+    return {
+        "case": case,
+        "actual": actual,
+        "expected": reference,
+        "passed": actual.keys() == reference.keys()
+        and all(
+            math.isclose(actual[k], v, rel_tol=2e-13, abs_tol=2e-14) for k, v in reference.items()
+        ),
+    }
+
+
+def pressure():
+    # Diameter form, converting m³ to pL after computing SI resistance.
+    for diameter in (50e-6, 100e-6):
+        edge = Edge.tube(0, 1, radius_m=diameter / 2, length_m=0.2, viscosity_pa_s=1e-3)
+        resistance = 128 * 1e-3 * 0.2 / (math.pi * diameter**4)
+        g = 1e15 / resistance
+        flow = Network(2, (edge,)).steady(pressure={0: -1.0, 1: 2.0})
+        yield compare(
+            f"diameter {diameter} m",
+            dict(g=edge.conductance, q=flow.discharge[0], heat=flow.heat_rate),
+            dict(g=g, q=-3 * g, heat=9 * g),
+        )
+    # Manufacture the pin from a chosen storage rate. Midpoint wall pressure
+    # is 1 + u/4. The tube adds u/2. Reverse the edge without changing the wall.
+    wall = Wall(12, 10, 2, drag=1 / 8, exterior=1 / 2, active=-1 / 4, rest_end=11)
+    for u in (-1, 0, 1):
+        for sign in (-1, 1):
+            a, b = (0, 1) if sign == 1 else (1, 0)
+            pin = 1 + 3 * u / 4
+            step = Network(2, (Edge(a, b, 2),)).step(0.5, {1: wall}, pressure={0: pin})
+            f = step.flow
+            actual = dict(
+                p=f.pressure[1],
+                q=f.discharge[0],
+                port=f.source[0],
+                u=f.rate[1],
+                volume=step.volume[1],
+                boundary=step.boundary_work,
+                rest=step.rest_work,
+                active=step.active_work,
+                exterior=step.exterior_work,
+                before=step.stored_start,
+                after=step.stored_end,
+                liquid=step.liquid_heat,
+                wall=step.wall_heat,
+                residual=step.residual,
+            )
+            expected = dict(
+                p=1 + u / 4,
+                q=sign * u,
+                port=u,
+                u=u,
+                volume=12 + u / 2,
+                boundary=pin * u / 2,
+                rest=-(3 + u / 2) / 4,
+                active=u / 8,
+                exterior=-u / 4,
+                before=1,
+                after=(1 + u / 2) ** 2 / 4,
+                liquid=u**2 / 4,
+                wall=u**2 / 16,
+                residual=0,
+            )
+            yield compare(f"wall {u}, orientation {sign}", actual, expected)
+
+
+def carriage():
+    # One mixed reservoir and one layered chamber. Reverse both port and edge.
+    mixed, core, rim = Pool(0, "mixed", "X"), Pool(1, "core", "X"), Pool(1, "rim", "X")
+    for q in (-1, 0, 1):
+        for c in (0, 3):
+            out = carry(
+                Network(2, (Edge(0, 1, 2.0),)),
+                0.5,
+                volume=(8, 12),
+                layered=(False, True),
+                species=("X",),
+                discharge=(q,),
+                source=(q, 0),
+                amount={mixed: 8 * c, core: 6 * c, rim: 6 * c},
+                axial=(0.5,),
+                radial=(0, 0.25),
+                inlet={(0, "X"): c} if q > 0 else {},
+            )
+            actual = dict(
+                mixed=out.amount[mixed],
+                core=out.amount[core],
+                rim=out.amount[rim],
+                volume=out.volume[1],
+                core_c=out.concentration[core],
+                rim_c=out.concentration[rim],
+                core_face=out.faces[0, "core", "X"],
+                rim_face=out.faces[0, "rim", "X"],
+                radial=out.radial[core],
+                boundary=sum(out.supplied.values()) - sum(out.removed.values()),
+                peak=out.max_debit,
+            )
+            # Gross liquid debits still count at zero concentration.
+            peak = max((abs(q) + 0.5) / 16, (0.5 + max(q / 4, -3 * q / 4)) / 12)
+            expected = dict(
+                mixed=8 * c,
+                core=(6 + q / 4) * c,
+                rim=(6 + q / 4) * c,
+                volume=12 + q / 2,
+                core_c=c,
+                rim_c=c,
+                core_face=3 * q * c / 8,
+                rim_face=q * c / 8,
+                radial=q * c / 8,
+                boundary=q * c / 2,
+                peak=peak,
+            )
+            yield compare(f"uniform {c}, flow {q}", actual, expected)
+
+
+def pin_checks():
+    """Reindex the very same pinned network. Always compare to the original data."""
+    for b_pressure in (2.0**-40, 2.0**-44, -(2.0**-44)):
+        for a, b, c in permutations(range(3)):
+            pins = {a: 1024.0, b: b_pressure, c: 0.0}
+            g = 1 / abs(b_pressure)
+            net = Network(3, (Edge(a, b, 2.0**-10), Edge(b, c, g)))
+            expected = float(Fraction(g) * (Fraction(pins[b]) - Fraction(pins[c])))
+            row = dict(case="pins", abc=[a, b, c], middle=b_pressure, expected=expected)
+            try:
+                flow = net.steady(pressure=pins)
+            except ValueError as exc:
+                # A specific resolution refusal is safe for the stress inputs only.
+                ok = abs(b_pressure) == 2.0**-44 and "pressure" in str(exc).lower()
+                yield dict(row, refused=str(exc), passed=ok)
+                continue
+            ok = all(flow.pressure[i] == p for i, p in pins.items())
+            yield dict(
+                row,
+                returned=flow.pressure[b],
+                actual=flow.discharge[1],
+                passed=ok and flow.discharge[1] == expected,
+            )
+
+
+def withdrawal(kind, rates, order):
+    """Every permutation preserves the physical graph and recipient of each rate."""
+    if kind == "axial":
+        # Use diffusion alone. Each term splits into two exact binary halves.
+        edges = tuple(Edge(0, i + 1, 1.0) for i in order)
+        carry(
+            Network(4, edges),
+            1.0,
+            volume=(1.0,) * 4,
+            layered=(False,) * 4,
+            species=("X",),
+            amount={Pool(i, "mixed", "X"): 0.0 for i in range(4)},
+            discharge=(0.0,) * 3,
+            source=(0.0,) * 4,
+            axial=tuple(rates[i] for i in order),
+        )
+        return
+    species = ("A", "B", "C", "D")
+    donor, *dest = [Pool(0, "mixed", s) for s in species]
+    amount = {donor: 1.0, **{p: 0.0 for p in dest}}
+    transfers = tuple(Transfer(donor, dest[i], rates[i]) for i in order)
+    if kind == "partition":
+        redistribute(amount, transfers, 1.0)
+    else:
+        carry(
+            Network(1, ()),
+            1.0,
+            volume=(1.0,),
+            layered=(False,),
+            species=species,
+            amount=amount,
+            discharge=(),
+            source=(0.0,),
+            reaction=lambda *_: transfers,
+        )
+
+
+def debit_checks():
+    # Moving the last rate by one representable step crosses the exact limit
+    # even when rounding the final sum once would still give the same word.
+    for kind, first, cap in (
+        ("reaction", 0.4, 0.90),
+        ("axial", 0.4, 0.90),
+        ("partition", 0.5, 1.0),
+    ):
+        triples = [
+            (0.3, first, t)
+            for t in (0.125, math.nextafter(0.2, 0.0), 0.2, math.nextafter(0.2, math.inf), 0.25)
+        ]
+        if kind == "partition":
+            triples.append((1.0, 2.0**-54, 2.0**-54))
+        for rates in triples:
+            excess = sum(map(Fraction, rates)) - Fraction(cap)
+            for order in permutations(range(3)):
+                refusal = None
+                try:
+                    withdrawal(kind, rates, order)
+                except ValueError as exc:
+                    refusal = str(exc)
+                reason = "outgoing liquid" if kind == "axial" else "gross debit"
+                ok = refusal is None if excess <= 0 else reason in (refusal or "")
+                yield dict(
+                    case=kind,
+                    rates=rates,
+                    order=order,
+                    cap=cap,
+                    exact_excess=str(excess),
+                    expect_accept=excess <= 0,
+                    refused=refusal,
+                    passed=ok,
+                )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("section", choices=("pressure", "carriage", "pins", "debits"))
+    section = parser.parse_args().section
+    cases = {"pressure": pressure, "carriage": carriage, "pins": pin_checks, "debits": debit_checks}
+    rows = list(cases[section]())
+    passed = sum(row["passed"] for row in rows)
+    print(
+        json.dumps(
+            dict(section=section, passed=passed, total=len(rows), rows=rows),
+            indent=2,
+            allow_nan=False,
+        )
+    )
+    return int(passed != len(rows))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
