@@ -244,7 +244,7 @@ class FusedCudaSession:
             proposal_bound_rate_s=proposal_bound_rate_s,
             exit_bound_rate_s=exit_bound_rate_s,
             direction_tape=direction_tape,
-            allow_per_cell_bath_override=False,
+            allow_per_cell_bath_override=(world is None and bath_uM is not None),
             keys_arr=keys_arr,
             allow_cross_schedule_intervention=allow_cross_schedule_intervention,
             world_params_batch=world_params_batch,

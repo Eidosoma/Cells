@@ -116,6 +116,7 @@ _BASELINE_ERROR_MESSAGES: dict[int, str] = {
     8: "Chemistry substep species concentration became non-positive or non-finite",
     12: "Invalid motor event shaft index or zero token",
     13: "Inconsistent motor entry acceptance state transition",
+    17: "External step bath concentration was non-positive or non-finite",
     18: "Non-monotonic event/arc integration timestamp",
     19: "Non-finite physical or chemical secant heat",
     20: "Negative secant channel heat exceeded -1e-13 pJ guard",

@@ -4813,6 +4813,34 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
         finally:
             dll.cells_cf_session_step_device_ptrs._fn = orig_dev_fn
 
+        # N-L4-1: decode_cuda_error(17) decodes non-positive/non-finite external step bath cleanly
+        from cells.execution.cuda_fused.engine import decode_cuda_error
+
+        err17_msg = decode_cuda_error(17)
+        assert "Unknown" not in err17_msg and "bath" in err17_msg.lower()
+
+        # B-L4-1: open_session(world=None, bath_uM=...) cleanly overrides default_world for
+        # externally driven sessions, while explicit contradictory world + bath_uM still refuses!
+        eng_def_w = FusedCudaEngine(
+            base,
+            default_world=WorldFieldParams.logistic_slope(
+                offset=15.0, scale=1.0, floor=5.0, base=18.5
+            ),
+            toolchain=fake_tc,
+        )
+        per_cell_b0 = np.array([14.0, 14.3, 14.6, 14.9], dtype=np.float64)
+        with eng_def_w.open_session(
+            keys=[1, 2, 3, 4], signs=[0, 0, 0, 0], policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=None, bath_uM=per_cell_b0, seconds=0.05, tier="endpoint", record_events=False,
+        ) as sess_ovr:
+            assert sess_ovr.batch_size == 4
+        with pytest.raises(ValueError, match="Contradictory"):
+            eng_def_w.open_session(
+                keys=[1, 2, 3, 4], signs=[0, 0, 0, 0], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=WorldFieldParams.constant_bath(18.5), bath_uM=per_cell_b0,
+                seconds=0.05, tier="endpoint", record_events=False,
+            )
+
         # Calling step() after explicit close() without finish() fails closed
         sess2 = eng.open_session(
             keys=[1, 2, 3, 4], signs=[0, 0, 0, 0], policies=[PolicyMode.CLOSED_LOOP] * 4,
@@ -4821,7 +4849,7 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
         )
         sess2.close()
         sess2.close()
-        assert closed_handles == [0x1234, 0x1235, 0x1236]
+        assert closed_handles == [0x1234, 0x1235, 0x1236, 0x1237]
         with pytest.raises(RuntimeError, match="closed"):
             sess2.step(18.5, n_frames=1)
         with pytest.raises(RuntimeError, match="closed"):
@@ -6294,11 +6322,11 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
             # Prescribed per-frame bath: monolithic levels vs step(1-frame) vs step_prescribed
             ref_p = eng_b.run_trajectories(
                 keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
-                world=world_const, levels=levels_mat, seconds=sec, tier="study", kernel_mode=km,
+                world=None, levels=levels_mat, seconds=sec, tier="study", kernel_mode=km,
             )
             with eng_b.open_session(
                 keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
-                world=world_const, bath_uM=levels_mat[:, 0], seconds=sec, tier="study",
+                world=None, bath_uM=levels_mat[:, 0], seconds=sec, tier="study",
                 kernel_mode=km,
             ) as sess_p1:
                 for fi in range(n_fr):
@@ -6310,7 +6338,7 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
 
             with eng_b.open_session(
                 keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
-                world=world_const, bath_uM=levels_mat[:, 0], seconds=sec, tier="study",
+                world=None, bath_uM=levels_mat[:, 0], seconds=sec, tier="study",
                 kernel_mode=km,
             ) as sess_pp:
                 sess_pp.step_prescribed(np.ascontiguousarray(levels_mat.T))
