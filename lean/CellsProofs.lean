@@ -117,6 +117,8 @@ import CellsProofs.Transport.LabelMixingPower
 import CellsProofs.Transport.LogMeanFace
 import CellsProofs.Transport.LoadedRotor
 import CellsProofs.Transport.SerialRotor
+import CellsProofs.Transport.StokesPivot
+import CellsProofs.Transport.SwitchRing
 import CellsProofs.Transport.MixedMembrane
 import CellsProofs.Transport.NeutralPermeation
 import CellsProofs.Transport.OsmoticWater
