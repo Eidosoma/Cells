@@ -5854,7 +5854,7 @@
     "moves": "inward-positive, per forward cycle"
    },
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083",
+   "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed",
    "test": "tests/unit/test_cycle_kind.py::test_coupled_rotors_and_serial_loaded_motor_match_reference_and_close_ledgers",
    "units": {},
    "version": 1,
@@ -12872,7 +12872,7 @@
    "ledgers": [
     "growth_volume"
    ],
-   "line": 1686,
+   "line": 1716,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -13460,7 +13460,7 @@
     }
    },
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed",
+   "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed",
    "test": null,
    "units": {
     "extracellular_amount_increment": null,
@@ -14751,7 +14751,7 @@
    "kernels": null,
    "laws": null,
    "ledgers": [],
-   "line": 3775,
+   "line": 3794,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -14876,8 +14876,8 @@
      "to": "products"
     }
    },
-   "status": null,
-   "status_source": null,
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d555-24-dec-external-review-remediation-wave-2--fused-cuda-auditenvclockverifiervram-2d60921f3--c5eaa18c9-fr-89-canonical-reload--observation-finiteness-ef8f1ce3e--b7c601fcc-and-visualizer-head-26-d552-refresh-88cf21e46--a8b5d6087-landed",
    "test": null,
    "units": {
     "active": "1",
@@ -15064,7 +15064,7 @@
     "division_material_split",
     "division_geometry_split"
    ],
-   "line": 2688,
+   "line": 2734,
    "models": [
     "cells.model.resolved_pump_composite@1"
    ],
@@ -15142,7 +15142,7 @@
    },
    "signs": {},
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed",
+   "status_source": "docs/DECISIONS.md#d548-23-dec-external-review-wave-a2--manual-division-historical-propulsion-replay-7d1f0059e--8fa16e9e6-closing-finding-4--88-engine-findings-landed",
    "test": null,
    "units": {
     "amount_increment": null,
@@ -18702,5 +18702,5 @@
    }
   }
  ],
- "revision": "a50fe008606de940dd27d6e7720cee2426a789fb"
+ "revision": "3073b34e3543cb1ab23f0626b8557ebdef98e96e"
 }

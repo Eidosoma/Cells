@@ -3,9 +3,21 @@
  "format": "cells.standing_manifest@1",
  "models": {
   "cells.model.coupled_membrane_transport@1": {
-   "scope": "Coupled moving 3-D Helfrich triangulated membrane mechanics and conservative neutral bulk-surface binding/unbinding + Delaunay cotangent lateral diffusion in physical units (um, s, fmol, pJ, K; CPU float64 only, Strang-split SSPRK(3,3) transport + RK4/Euler mechanics, exact total free energy + mechanical/chemical dissipation + Knuth TwoSum material/moiety + momentum + Gauss-Bonnet ledgers, Loewner coupled stiffness bound and Delaunay positivity guard); development status pending independent non-builder review and full engine gate; leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), charged electrostatics, stochastic undulations, and pre-registered biological comparisons.",
-   "status": "development",
-   "status_source": "docs/COUPLED_MEMBRANE_TRANSPORT_M2_DESIGN.md#standing-record"
+   "records": [
+    {
+     "scope": "M2 coupled moving 3-D Helfrich triangulated membrane mechanics and FR-69 conservative bulk-surface transport landed on CPU after 3-round independent non-builder audit (APPROVE), analytical/SciPy benchmarks, and full Lane B engine gate.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d549-m2-coupled-moving-triangulated-helfrich-membrane--fr-69-volumesurface-exchange-m2-coupled-membrane-surface-20261223-fabd926ae--8c6d23ed5-landed"
+    },
+    {
+     "scope": "Canonical sorted moiety/dict snapshot reload, right-continuous event-time pressure/work/force readouts in observe_history, disabled/enabled checkpoint route reconciliation, and periodic seam source_vertex_id plus unique physical surface totals in pure-host @3 replay completed independent non-builder audit (APPROVE) and full Lane B engine gate on CPU.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d554-24-dec-external-review-remediation-wave-1--hybrid-auditgroupingpipeline-25b51c4fd--8c260a905-replay-refusaleventhero-parity-a2d1a1f94--018bf6b2a-and-m2-coupled-membrane-fixes-a37528a91--f8024f04c-landed"
+    }
+   ],
+   "scope": "Coupled moving 3-D Helfrich triangulated membrane mechanics and conservative neutral bulk-surface binding/unbinding + Delaunay cotangent lateral diffusion in physical units (um, s, fmol, pJ, K; CPU float64 only, Strang-split SSPRK(3,3) transport + RK4/Euler mechanics, exact total free energy + mechanical/chemical dissipation + Knuth TwoSum material/moiety + momentum + Gauss-Bonnet ledgers, Loewner coupled stiffness bound, Delaunay positivity guard, canonical sorted moiety/dict reload, event-time pressure/work/force readouts, checkpoint route reconciliation, and periodic seam source_vertex_id in pure-host @3 replay); landed on main with independent non-builder audits, analytical/SciPy benchmarks, and full Lane B engine gates (D549, D554); leaves out GPU execution, dynamic edge flips, topology changes (fission/fusion/pores), charged electrostatics, stochastic undulations, and pre-registered biological comparisons.",
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d554-24-dec-external-review-remediation-wave-1--hybrid-auditgroupingpipeline-25b51c4fd--8c260a905-replay-refusaleventhero-parity-a2d1a1f94--018bf6b2a-and-m2-coupled-membrane-fixes-a37528a91--f8024f04c-landed"
   },
   "cells.model.resolved_pump_composite@1": {
    "records": [
@@ -18,9 +30,14 @@
      "scope": "Pre-registered NVIDIA L4 GPU device row checks and composite vector windows qualified under dense @2 and sparse @1 strictly with --xla_gpu_deterministic_ops=true (live retiring operators refused).",
      "status": "qualified",
      "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
+    },
+    {
+     "scope": "Moving-swimmer deterministic GPU FP64 admission lifted across continuum_field_exchange@1, buffered-proton/passive-reaction composition, LiveMotorSession, and transporter@1 rotor extensions strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (refused without flag; outside D482's pre-registered scope; cell_growth@1 and moving_slot_division@1 beside rotors stay CPU-only).",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed"
     }
    ],
-   "scope": "Core composite tissue model hosting resolved_pump_tissue@3 plus declared operators (D143): qualified on CPU within each operator's registered protocol scope and on NVIDIA L4 GPU under D482 strictly for dense @2 and sparse @1 solvers with unambiguous --xla_gpu_deterministic_ops=true (refusing live retiring operators, unqualified solvers, and jit=False); unqualified operator combinations remain development-only.",
+   "scope": "Core composite tissue model hosting resolved_pump_tissue@3 plus declared operators (D143): qualified on CPU within each operator's registered protocol scope and on NVIDIA L4 GPU under D482 strictly for dense @2 and sparse @1 solvers with unambiguous --xla_gpu_deterministic_ops=true (refusing live retiring operators, unqualified solvers, and jit=False); D550 additionally landed deterministic GPU FP64 admission for moving-swimmer continuum_field_exchange@1, buffered-proton/passive-reaction, and transporter rotor-extension compositions strictly under unambiguous --xla_gpu_deterministic_ops=true (outside D482's pre-registered scope; missing/conflicting flag remains refused, cell_growth@1/moving_slot_division@1 beside rotors stay CPU-only, and unqualified operator combinations remain development-only).",
    "status": "qualified",
    "status_source": "docs/DECISIONS.md#d482-pre-registered-nvidia-l4-gpu-device-row-checks-and-composite-vector-windows-qualified-and-landed-1e475e0b2"
   },
@@ -121,9 +138,21 @@
    "status_source": "docs/history/DECISIONS_D001_D400.md#d268-lanes-paused-again-for-fr-work-four-fr-choices-decided-with-the-advisor"
   },
   "cells.cycle.ion_rotary_serial@1": {
-   "scope": "Landed on CPU with 4-round independent non-builder review (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, joint SPD viscous rotor loads, buffered and trapezoid-heat composition); outside rotary-load-v3 and not yet tested in a registered comparison protocol.",
+   "records": [
+    {
+     "scope": "FR-78 joint SPD viscous rotor loads and ion_rotary_serial@1 landed on CPU with 4-round independent non-builder review (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, buffered and trapezoid-heat composition).",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083"
+    },
+    {
+     "scope": "Deterministic GPU FP64 admission lifted for serial_loaded kinetics, coupled rotors, scheduled direction/drag/resistance controls, and buffered proton rows strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (refused without flag and beside execution.projective; live NVIDIA L4 GPU < 1e-12 parity vs CPU).",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed"
+    }
+   ],
+   "scope": "Landed on CPU (D481) and deterministic GPU FP64 when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (D550; refused without flag and beside execution.projective) with independent non-builder reviews (60-digit Decimal audit < 1e-13, local detailed balance across ARGUMENT_BOUND=60, joint SPD viscous rotor loads, buffered and trapezoid-heat composition, live L4 GPU < 1e-12 parity vs CPU); outside rotary-load-v3 and not yet tested in a registered comparison protocol.",
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d481-fr-78-joint-spd-viscous-rotor-loads-and-cellscycleion_rotary_serial1-landed-1fdcbf083"
+   "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed"
   },
   "cells.cycle.ion_rotary_step@1": {
    "records": [
@@ -131,6 +160,11 @@
      "scope": "rotary-load-v3 passed all 16,740 entries and 22/22 plants with code-blind checker sign-off within its registered generic-rotor CPU scope.",
      "status": "qualified",
      "status_source": "docs/DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed-registered-judgement--independent-code-blind-check-rotary-load-v3-registered-2026-12-02-at-20ac6c5a0"
+    },
+    {
+     "scope": "Deterministic GPU FP64 admission lifted for coupled-rotor, scheduled-control, and buffered-proton transporter extensions strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (outside rotary-load-v3's registered CPU scope; refused without flag and beside execution.projective).",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed"
     },
     {
      "scope": "rotary-load-v2 failed solely on Arm 3 P h=0.0625 X2 step-1 root-solve residual (49/50 honest runs passed); kept permanently on record.",
@@ -143,7 +177,7 @@
      "status_source": "docs/DECISIONS.md#d439-rotary-load-v1s-registered-judgement-fr-61-and-fr-62-fail-on-arm-3s-line-arms-4-5-and-6-pass"
     }
    ],
-   "scope": "Qualified under rotary-load-v3 (16,740/16,740 entries, 22/22 plants, code-blind checker PASS) strictly within its registered generic overdamped-rotor CPU scope (tight 1-ion-per-step coupling without slip or inertia); does NOT validate a complete E. coli flagellar motor or any biological motor's measured parameters; failed rotary-load-v1 (D439) and rotary-load-v2 (D459) stay on record.",
+   "scope": "Qualified under rotary-load-v3 (16,740/16,740 entries, 22/22 plants, code-blind checker PASS) strictly within its registered generic overdamped-rotor CPU scope (tight 1-ion-per-step coupling without slip or inertia); D550 additionally landed deterministic GPU FP64 admission for coupled-rotor, scheduled-control, and buffered-proton transporter extensions strictly under unambiguous --xla_gpu_deterministic_ops=true (outside rotary-load-v3's registered CPU scope; refused without flag and beside execution.projective); does NOT validate a complete E. coli flagellar motor or any biological motor's measured parameters; failed rotary-load-v1 (D439) and rotary-load-v2 (D459) stay on record.",
    "status": "qualified",
    "status_source": "docs/DECISIONS.md#d463-rotary-load-v3-fr-61-fr-62-passed-registered-judgement--independent-code-blind-check-rotary-load-v3-registered-2026-12-02-at-20ac6c5a0"
   },
@@ -256,11 +290,21 @@
      "scope": "Exact motor-event sub-stepping on a fixed continuum field clock (field_substep_elapsed_s), Knuth (hi, lo) compensated restaging totals and static opt-in compensated outside balance (< 4.75e-20 fmol Water across repeated moving/stationary port contact), and physical 'box' contact footprint (FOOTPRINT_BOX = 3; 2 um cube across 2 um and 1 um meshes with 1D pre-merged unique overlaps and generalized Law A* competition) landed on CPU with independent non-builder reviews and full stack gate.",
      "status": "landed",
      "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed"
+    },
+    {
+     "scope": "Compiled CPU JAX box-contact FMA sampling fix (D546), unified double-double box-contact geometry and translation hardening, and O(PK log(PK)) linear-memory footprints_overlap disjointness checks (D547) landed with independent non-builder audits and full Lane B stack gates.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d547-23-dec-external-review-wave-a1-36fc5593a-f3d118f22--box-contact-geometrymemory-hardening-2nd-o2-machine-bacterial_flagellar_motor1-and-o2-validationatomic-publish-landed"
+    },
+    {
+     "scope": "Deterministic GPU FP64 admission (backend='gpu' strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true; refused without flag) plus dynamic GPU-compatible analytical (slope/band) and 3D grid sampling/uptake helpers landed with 3-round independent audit and live NVIDIA L4 GPU < 1e-12 parity vs CPU.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed"
     }
    ],
-   "scope": "Landed on CPU with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502) and moving-swimmer upgrades (D540): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, increment storage, exact motor-event sub-stepping on a fixed field clock, Knuth (hi, lo) compensated restaging and outside balance across repeated contact, and physical 'box' contact across mesh sizes; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet.",
+   "scope": "Landed on CPU and deterministic GPU FP64 (backend='gpu' strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true, D550; refused without flag) with independent non-builder reviews across FR-84 Phases 1 through 2d (D491-D502), moving-swimmer upgrades (D540), box-contact FMA/double-double geometry and linear-memory overlap hardening (D546, D547), and dynamic GPU analytical/grid exchange helpers (D550): conservative 3D ADI-CN diffusion, Law A* overlapping ports, buffered/charged voxels under uniform exterior potential phi_o = 0, face flux/finite-reservoir boundaries, increment storage, exact motor-event sub-stepping on a fixed field clock, Knuth (hi, lo) compensated restaging and outside balance across repeated contact, and physical 'box' contact across mesh sizes; cell_growth@1 and moving_slot_division@1 beside rotors stay CPU-only; leaves out spatially varying exterior potential, fluid advection, and buffered finite reservoirs; no pre-registered comparison yet.",
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed"
+   "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed"
   },
   "cells.operator.liquid_routing@1": {
    "records": [
@@ -284,6 +328,28 @@
    "status": "qualified",
    "status_source": "docs/DECISIONS.md#d435-liquid-routings-registered-comparison-passes-fr-54-and-fr-57-confirmed-by-the-independent-checker"
   },
+  "cells.operator.local_species_reactions@1": {
+   "records": [
+    {
+     "scope": "FR-89 static-dispatched ExtendedLocalSpeciesReactions (reversible_saturable_detailed_balance@1, common_modular/independent denominators, affinity share 1..8, Hill/basal-Hill factors, spectral contraction bound, per-route reaction_route_heat_pJ, and bioenergetic/rotor/buffered/continuum composition) landed on CPU with independent review and full stack gate (later float64/subnormal hardened in D499, D504, D512, D518).",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d497-wave-2-landed-via-3-head-lane-a-full-src-stack-gate--fr-89-e4b1ed8a3-fr-88-0e8d3a4eb-and-fr-84-phase-2c-f0ad458b4"
+    },
+    {
+     "scope": "Raised EXTENDED_MAX_MOLECULARITY from 12 to 16 with parse-validated lumped_elementary_witness decompositions, six detailed-balance-preserving symmetric kinetic modifiers (collective_team_activity, workload_competition, rational_activity_factor, power_binding, discrete_motor_gate, precursor_renewal), declarative export_extended_reaction_graph, and deterministic GPU FP64 admission beside proton buffers/rotors strictly under unambiguous --xla_gpu_deterministic_ops=true (refused without flag).",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed"
+    },
+    {
+     "scope": "Canonical sorted dict key ordering across FR-89 modifier parsers, lumped_elementary_witness, saturable reactions, and graph exports for bitwise snapshot reload and permutation-invariant team sums, plus LOG_EXP_MAX and finiteness enforcement on power_binding and composed modifiers across step and observation paths.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d555-24-dec-external-review-remediation-wave-2--fused-cuda-auditenvclockverifiervram-2d60921f3--c5eaa18c9-fr-89-canonical-reload--observation-finiteness-ef8f1ce3e--b7c601fcc-and-visualizer-head-26-d552-refresh-88cf21e46--a8b5d6087-landed"
+    }
+   ],
+   "scope": "Landed on CPU FP64 and, beside proton buffers/rotors, deterministic GPU FP64 strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (D550; refused without flag; neutral initially_empty, moving_slot_division@1, and isopotential_partition@1 compositions stay CPU-only) with independent non-builder reviews and full stack gates (D497, D512, D518, D550, D555): Strang-split SSPRK(3,3) local reactions on the shared species inventory covering driven mass_action/michaelis_menten, passive ideal_detailed_balance_mass_action@1 (cap 3), and FR-89 reversible_saturable_detailed_balance@1 (EXTENDED_MAX_MOLECULARITY = 16, validated lumped_elementary_witness, 6 detailed-balance symmetric kinetic modifiers, export_extended_reaction_graph, canonical sorted dict ordering, and observation-path finiteness); leaves out held-bath reactions, RK4, stiff implicit integration, multi-ligand reacting speciation, and direct reactions on continuum staging ports; no pre-registered biological comparison yet.",
+   "status": "landed",
+   "status_source": "docs/DECISIONS.md#d555-24-dec-external-review-remediation-wave-2--fused-cuda-auditenvclockverifiervram-2d60921f3--c5eaa18c9-fr-89-canonical-reload--observation-finiteness-ef8f1ce3e--b7c601fcc-and-visualizer-head-26-d552-refresh-88cf21e46--a8b5d6087-landed"
+  },
   "cells.operator.moving_slot_division@1": {
    "records": [
     {
@@ -305,11 +371,16 @@
      "scope": "Mid-step field sub-tick division guard (field_substep_elapsed_s == 0.0) landed alongside exact motor-event sub-stepping on CPU with independent non-builder review and full stack gate.",
      "status": "landed",
      "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed"
+    },
+    {
+     "scope": "Manual-division historical propulsion replay hardening in LiveMotorSession (sparse boundary snapshots, explicit empty propulsion sub-segments, session-token reload guard, immutable base port positions) landed on CPU with 2-round independent non-builder audit and full Lane B stack gate.",
+     "status": "landed",
+     "status_source": "docs/DECISIONS.md#d548-23-dec-external-review-wave-a2--manual-division-historical-propulsion-replay-7d1f0059e--8fa16e9e6-closing-finding-4--88-engine-findings-landed"
     }
    ],
-   "scope": "Landed on CPU with independent non-builder reviews for fixed preallocated slot capacity (monotonic dormant-slot awakening), LiveMotorSession online division with chronological daughter placement and observation-invariant propulsion (D513, D534), exact Dekker/Veltkamp motor-allocation floor (D534), and mid-step field sub-tick division guard (D540); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet.",
+   "scope": "Landed on CPU with independent non-builder reviews for fixed preallocated slot capacity (monotonic dormant-slot awakening), LiveMotorSession online division with chronological daughter placement and observation-invariant propulsion (D513, D534, D548), exact Dekker/Veltkamp motor-allocation floor (D534), and mid-step field sub-tick division guard (D540); leaves out cell death, intercellular junctions on dormant slots, mechanical septum contraction, and non-CPU/RK4/X2/Phase-2c-continuum modes; no pre-registered comparison yet.",
    "status": "landed",
-   "status_source": "docs/DECISIONS.md#d540-three-priority-moving-swimmer-upgrades--exact-motor-timing-4c3f536ce-compensated-restaging-accounting-eb075ed13-and-one-physical-box-contact-across-mesh-sizes-fe6bcd526-landed"
+   "status_source": "docs/DECISIONS.md#d548-23-dec-external-review-wave-a2--manual-division-historical-propulsion-replay-7d1f0059e--8fa16e9e6-closing-finding-4--88-engine-findings-landed"
   },
   "cells.operator.shear_fission@1": {
    "records": [
@@ -373,7 +444,7 @@
    "status_source": "docs/DECISIONS.md#d534-20-december-external-review-wave-all-8-engine-findings--lean-motor-allocation-rounding-landed-as-3-head-stack-5925f9107-e67424344-b580f46fe"
   }
  },
- "revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+ "revision": "3073b34e3543cb1ab23f0626b8557ebdef98e96e",
  "status_vocabulary": {
   "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
   "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",

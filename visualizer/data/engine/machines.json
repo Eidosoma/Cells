@@ -610,16 +610,337 @@
    "representation": "overdamped_ion_rotary_motor",
    "runnable": true,
    "standing": {
-    "scope": "Overdamped ion-driven bacterial flagellar rotary motor machine declaration binding cells.cycle.ion_rotary_step@1 (qualified rotary-load-v3 D463), cells.cycle.ion_rotary_serial@1 (landed D481), and optional rapid proton buffering (cells.binding.rapid_binding@1 / cells.kind.rapid_proton_buffer@1) on cells.model.resolved_pump_tissue@3 and cells.model.resolved_pump_composite@1 via cells.kind.transporter@1 with 4 stoichiometry_only biological reference preparations (Salmonella enterica C34 H+, Campylobacter jejuni C38 H+, Vibrio alginolyticus C34 Na+, Escherichia coli single-stator 26-step Na+ chimera), conserved material/charge/energy/rotor_energy/rotor_turns ledgers, and exact thermodynamic stall torque, stall potential, rotational-sense reversal, and back-driven ion pumping checks on CPU; leaves out rotor inertia, uncoupled ion slip, stochastic single-stator stepping, angle-dependent torque ripple, load-dependent stator recruitment/remodeling, chemotaxis CheY-P switching kinetics, 3D flagellar filament hydrodynamics, and polypeptide assembly; no pre-registered biological comparison yet.",
+    "records": [
+     {
+      "scope": "2nd O2 declared runnable molecular machine binding cells.cycle.ion_rotary_step@1, cells.cycle.ion_rotary_serial@1, cells.kind.transporter@1, and optional rapid proton buffering with 4 stoichiometry_only preparations landed on CPU (default vesicle builder emits backend='cpu') with 2-round independent audit and full Lane B stack gate.",
+      "status": "landed",
+      "status_source": "docs/DECISIONS.md#d547-23-dec-external-review-wave-a1-36fc5593a-f3d118f22--box-contact-geometrymemory-hardening-2nd-o2-machine-bacterial_flagellar_motor1-and-o2-validationatomic-publish-landed"
+     },
+     {
+      "scope": "Bound rotary laws (ion_rotary_step@1, ion_rotary_serial@1), transporter@1 rotor extensions (coupled rotors, scheduled direction/drag/resistance controls, serial_loaded, buffered proton rows), and rapid proton buffer closures admitted on backend='gpu' FP64 strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (refused without flag and beside execution.projective; live NVIDIA L4 GPU < 1e-12 parity vs CPU).",
+      "status": "landed",
+      "status_source": "docs/DECISIONS.md#d550-native-gpu-swimmer-support-wave-1--deterministic-gpu-swimmer-gates-7d500b85f--8e56b0419-and-fr-89-detailed-balance-constitutive-modifiers-faa0f4fac--b527e9aa5-landed"
+     }
+    ],
+    "scope": "Overdamped ion-driven bacterial flagellar rotary motor machine declaration binding cells.cycle.ion_rotary_step@1 (qualified rotary-load-v3 D463), cells.cycle.ion_rotary_serial@1 (landed D481, D550), and optional rapid proton buffering (cells.binding.rapid_binding@1 / cells.kind.rapid_proton_buffer@1) on cells.model.resolved_pump_tissue@3 and cells.model.resolved_pump_composite@1 via cells.kind.transporter@1 with 4 stoichiometry_only biological reference preparations (Salmonella enterica C34 H+, Campylobacter jejuni C38 H+, Vibrio alginolyticus C34 Na+, Escherichia coli single-stator 26-step Na+ chimera), conserved material/charge/energy/rotor_energy/rotor_turns ledgers, and exact thermodynamic stall torque, stall potential, rotational-sense reversal, and back-driven ion pumping checks on CPU (D547; default vesicle builder emits backend='cpu'); under D550 its bound rotary laws, transporter rotor extensions, and buffered proton closures also admit backend='gpu' FP64 strictly when XLA_FLAGS unambiguously sets --xla_gpu_deterministic_ops=true (refused without flag and beside execution.projective); leaves out rotor inertia, uncoupled ion slip, stochastic single-stator stepping, angle-dependent torque ripple, load-dependent stator recruitment/remodeling, chemotaxis switching kinetics, 3D flagellar filament hydrodynamics, and polypeptide assembly; no pre-registered biological comparison yet.",
     "status": "landed",
     "status_source": "docs/O2_DECLARED_MACHINES_DESIGN.md#standing-record"
    },
    "test": "tests/unit/test_bacterial_flagellar_motor_machine.py",
    "version": 1
+  },
+  {
+   "bound_pieces": [
+    {
+     "id": "cells.cycle.quinol_oxygen_proton_cycle@1",
+     "piece": "law",
+     "required": true,
+     "role": "primary_respiratory_cycle",
+     "summary": "Reversible Frame-B quinol:O2 terminal oxidase cycle law coupling four-electron O2 reduction (2 QH2 + O2 -> 2 Q + 2 H2O) to declared integer n_H in [0, 12] proton translocation N -> P with affinity share 4, O2 saturation, and exact local detailed balance (landed D488)."
+    },
+    {
+     "id": "cells.kind.transporter@1",
+     "piece": "kind",
+     "required": true,
+     "role": "membrane_cycle_host",
+     "summary": "Membrane cycle kind hosting transporter populations, thermodynamic affinities, one-way records, trapezoid heat booking, and conserved material, charge, and energy ledgers."
+    },
+    {
+     "id": "cells.binding.rapid_binding@1",
+     "piece": "law",
+     "required": false,
+     "role": "proton_and_ligand_speciation_read",
+     "summary": "General multi-ligand rapid binding stage read resolving free proton concentration, speciation free energy, and closure derivatives for material_term across all n_H in [0, 12]."
+    },
+    {
+     "id": "cells.kind.rapid_proton_buffer@1",
+     "piece": "kind",
+     "required": false,
+     "role": "proton_buffer_composition",
+     "summary": "Rapid monoprotic proton buffer host kind supporting stage-read buffering on buffered compartments (general rapid_binding read for all n_H, and direct monoprotic rapid_proton_buffer read for electroneutral n_H=0 AOX)."
+    }
+   ],
+   "declared_id": "cells.machine.quinol_oxidase@1",
+   "doc": null,
+   "host": {
+    "ends": {
+     "N": "cytoplasm_or_matrix",
+     "P": "periplasm_or_intermembrane_space"
+    },
+    "kind": "cells.kind.transporter@1",
+    "location": "membrane_patch"
+   },
+   "id": "cells.machine.quinol_oxidase@1",
+   "identity": {
+    "canonical_name": "Quinol:O2 respiratory terminal oxidase (cytochrome bo3 / cytochrome bd / alternative oxidase)",
+    "complex_class": "quinol_oxygen_terminal_oxidase",
+    "ec_number": "7.1.1.3 / 7.1.1.7 / 1.10.3.11",
+    "go_complex_id": "GO:0098803 (respiratory chain complex; GO:0009319 for cytochrome bo3)",
+    "preparations": [
+     {
+      "c_ring_subunits": null,
+      "citation": "Puustinen A, Finel M, Haltia T, Gennis RB, Wikstrom M (1991) Biochemistry 30(16):3936-3942; structure PDB:7N9Z Li J et al. (2021) PNAS 118(34):e2106750118",
+      "compartment": "inner_membrane",
+      "doi": "10.1021/bi00230a019",
+      "notes": "Four-subunit proton-pumping heme-copper ubiquinol oxidase (CyoA/CyoB/CyoC/CyoD; low-spin heme b and high-spin heme o3-CuB binuclear center; cryo-EM in MSP nanodisc PDB:7N9Z, doi:10.1073/pnas.2106750118). Tight-coupling stoichiometry of 2 H+/e- = 8 H+/O2 (4 vectorial chemical charges separated plus 4 pumped protons per O2, q=+8) from Puustinen et al. (1991, doi:10.1021/bi00230a019). stoichiometry_only: kinetic parameters (k_O2_M, rate_constant, abundance) are explicit user/model inputs, and standard chemical potentials come from species_registry (BEARD_2005 ubiquinol/O2 potentials by default).",
+      "organism": "Escherichia coli",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "ecoli_cytochrome_bo3",
+      "stoichiometry": {
+       "n_H": 8,
+       "n_O2": 1,
+       "n_QH2": 2
+      },
+      "taxon_id": 562
+     },
+     {
+      "c_ring_subunits": null,
+      "citation": "Puustinen A, Finel M, Haltia T, Gennis RB, Wikstrom M (1991) Biochemistry 30(16):3936-3942; structure PDB:6RKO Safarian S et al. (2019) Science 366(6461):100-104",
+      "compartment": "inner_membrane",
+      "doi": "10.1021/bi00230a019",
+      "notes": "Four-subunit electrogenic non-pumping cytochrome bd-I ubiquinol oxidase (CydA/CydB/CydX/CydH; hemes b558, b595, and d; cryo-EM PDB:6RKO, doi:10.1126/science.aay0967). Generates PMF purely by vectorial Q-loop charge separation at 1 H+/e- = 4 H+/O2 (q=+4) without active proton pumping (Puustinen et al. 1991, doi:10.1021/bi00230a019). stoichiometry_only: kinetic parameters (k_O2_M, rate_constant, abundance) are explicit user/model inputs.",
+      "organism": "Escherichia coli",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "ecoli_cytochrome_bd1",
+      "stoichiometry": {
+       "n_H": 4,
+       "n_O2": 1,
+       "n_QH2": 2
+      },
+      "taxon_id": 562
+     },
+     {
+      "c_ring_subunits": null,
+      "citation": "Safarian S, Opel-Reading HK, Wu D, Mehdipour AR, Hards K, Harold LK, Radloff M, Stewart I, Welsch S, Hummer G, Cook GM, Krause KL, Michel H (2021) Nat Commun 12:5236 (structure PDB:7NKZ)",
+      "compartment": "plasma_membrane",
+      "doi": "10.1038/s41467-021-25537-z",
+      "notes": "Actinobacterial cytochrome bd-type menaquinol oxidase (CydA/CydB; hemes b558, b595, and d; cryo-EM PDB:7NKZ, doi:10.1038/s41467-021-25537-z, resolving the actinobacterial Q-loop disulfide and MK-9 binding site near heme b595) using non-pumping electrogenic Q-loop stoichiometry of 1 H+/e- = 4 H+/O2 (q=+4). Important thermodynamic caveat: default cells.potential_set.beard2005@1 potentials represent ubiquinol/ubiquinone rather than menaquinol/menaquinone; pass explicit `potentials` to override QH2/Q for menaquinol thermodynamics. stoichiometry_only: kinetic parameters remain explicit user/model inputs.",
+      "organism": "Mycobacterium tuberculosis",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "mtb_cytochrome_bd",
+      "stoichiometry": {
+       "n_H": 4,
+       "n_O2": 1,
+       "n_QH2": 2
+      },
+      "taxon_id": 1773
+     },
+     {
+      "c_ring_subunits": null,
+      "citation": "Shiba T, Kido Y, Sakamoto K, Inaoka DK, Tsuge C, Tatsumi R, Takahashi G, Balogun EO, Nara T, Aoki T, Honma T, Tanaka A, Inoue M, Matsuoka S, Saimoto H, Moore AL, Harada S, Kita K (2013) PNAS 110(12):4580-4585 (structure PDB:3VV9)",
+      "compartment": "mitochondrial_inner_membrane",
+      "doi": "10.1073/pnas.1218386110",
+      "notes": "Cyanide-insensitive non-electrogenic alternative oxidase (AOX; monotopic homodimer hosting a non-heme diiron carboxylate active site in a four-helix bundle; crystal structure PDB:3VV9, doi:10.1073/pnas.1218386110). Couples 2 QH2 + O2 -> 2 Q (+ 2 H2O) with n_H = 0 translocated protons (q = 0; `n_H` is omitted from the strictly positive stoichiometry mapping and resolved as 0 by `_preparation_n_H`), dissipating the redox free energy as heat without generating PMF. stoichiometry_only: kinetic parameters remain explicit user/model inputs.",
+      "organism": "Trypanosoma brucei",
+      "parameter_status": "stoichiometry_only",
+      "preparation_id": "tbrucei_alternative_oxidase",
+      "stoichiometry": {
+       "n_O2": 1,
+       "n_QH2": 2
+      },
+      "taxon_id": 5691
+     }
+    ],
+    "subunit_architecture": {
+     "alternative_oxidase": "Monotopic homodimeric non-heme diiron carboxylate quinol oxidase (Trypanosoma brucei AOX [PDB:3VV9], four-helix bundle diiron active site; non-electrogenic 0 H+/e- = 0 H+/O2)",
+     "cytochrome_bd_oxidase": "Non-pumping electrogenic cytochrome bd-type quinol oxidase with vectorial Q-loop charge separation (CydA/CydB/CydX/CydH in Escherichia coli [PDB:6RKO] and CydA/CydB in Mycobacterium tuberculosis [PDB:7NKZ], carrying hemes b558, b595, and d; 1 H+/e- = 4 H+/O2)",
+     "heme_copper_bo3_oxidase": "Four-subunit proton-pumping heme-copper ubiquinol oxidase (CyoA/CyoB/CyoC/CyoD in Escherichia coli [PDB:7N9Z], carrying low-spin heme b, high-spin heme o3-CuB binuclear center, and proton-conducting D- and K-channels; 2 H+/e- = 8 H+/O2)"
+    }
+   },
+   "kernels": {
+    "build_transporter": {
+     "function": "cells.machines.quinol_oxidase.build_quinol_oxidase_transporter",
+     "line": 602,
+     "module_path": "src/cells/machines/quinol_oxidase.py"
+    },
+    "build_world_definition": {
+     "function": "cells.machines.quinol_oxidase.build_quinol_oxidase_vesicle_definition",
+     "line": 774,
+     "module_path": "src/cells/machines/quinol_oxidase.py"
+    }
+   },
+   "line": 1127,
+   "models": [
+    "cells.model.resolved_pump_composite@1",
+    "cells.model.resolved_pump_tissue@3"
+   ],
+   "models_explicitly": [
+    "integer_proton_o2_stoichiometry",
+    "electrogenic_and_electroneutral_respiratory_branches",
+    "four_electron_affinity_sharing",
+    "oxygen_michaelis_saturation_and_quinone_pool_fraction",
+    "exact_local_detailed_balance",
+    "zero_parameter_thermodynamic_stall_potential_delta_ph_and_quinone_ratio",
+    "strongly_exergonic_one_sided_monomial_domain",
+    "conserved_quinone_moiety_charge_and_energy_ledgers"
+   ],
+   "module": "cells.machines.quinol_oxidase",
+   "module_path": "src/cells/machines/quinol_oxidase.py",
+   "name": "quinol_oxidase",
+   "namespace": "cells",
+   "omits": [
+    "single_electron_semiquinone_and_heme_intermediates",
+    "reactive_oxygen_and_peroxide_side_reactions",
+    "uncoupled_proton_slip",
+    "intramembrane_o2_channel_diffusion_limitation",
+    "menaquinol_specific_standard_potentials_in_default_set",
+    "enzyme_specific_calibrated_kinetics",
+    "subunit_assembly_from_polypeptides",
+    "3d_spatial_placement_within_membrane"
+   ],
+   "provenance": {
+    "citation": {
+     "departures": [
+      "aggregate four-electron reversible cycle flux without explicit single-electron semiquinone, heme, CuB, or diiron catalytic intermediates",
+      "tight integer coupling of n_H protons per O2 (0..12) with no uncoupled proton slip, peroxide, or reactive oxygen side reactions",
+      "default BEARD_2005 potentials represent ubiquinol/ubiquinone rather than menaquinol/menaquinone (explicit `potentials` override required for menaquinol)",
+      "O2 saturation and quinol-fraction prefactor with affinity share 4 is a synthetic detailed-balance form, not enzyme-specific calibrated kinetics or intramembrane channel diffusion"
+     ],
+     "licence": "stoichiometry_only: only integer (n_QH2, n_O2, n_H) stoichiometries are taken from cited biochemical and structural studies; kinetic parameters (k_O2_M, rate_constant, abundance) are declared user/model inputs and standard chemical potentials come from species_registry (BEARD_2005 ubiquinol/O2 by default)",
+     "place": "docs/O2_DECLARED_MACHINES_DESIGN.md; docs/STOICHIOMETRIC_BIOENERGETIC_CYCLES_DESIGN.md §2.3",
+     "source": "aggregate Frame-B respiratory quinol:O2 terminal oxidase declaration binding cited integer proton-to-O2 stoichiometries (cytochrome bo3, cytochrome bd, alternative oxidase) to a reversible four-electron detailed-balance cycle law",
+     "works": [
+      {
+       "authors": [
+        "Puustinen A",
+        "Finel M",
+        "Haltia T",
+        "Gennis RB",
+        "Wikstrom M"
+       ],
+       "doi": "10.1021/bi00230a019",
+       "title": "Properties of the two terminal oxidases of Escherichia coli",
+       "url": null,
+       "year": 1991
+      },
+      {
+       "authors": [
+        "Li J",
+        "Han L",
+        "Vallese F",
+        "Ding Z",
+        "Choi SK",
+        "Hong S",
+        "Luo Y",
+        "Liu B",
+        "Chan CK",
+        "Tajkhorshid E",
+        "Zhu J",
+        "Clarke O",
+        "Zhang K",
+        "Gennis R"
+       ],
+       "doi": "10.1073/pnas.2106750118",
+       "title": "Cryo-EM structures of Escherichia coli cytochrome bo3 reveal bound phospholipids and ubiquinone-8 in a dynamic substrate binding site (PDB:7N9Z)",
+       "url": null,
+       "year": 2021
+      },
+      {
+       "authors": [
+        "Safarian S",
+        "Hahn A",
+        "Mills DJ",
+        "Radloff M",
+        "Eisinger ML",
+        "Nikolaev A",
+        "Meier-Credo J",
+        "Melin F",
+        "Miyoshi H",
+        "Gennis RB",
+        "Sakamoto J",
+        "Langer JD",
+        "Hellwig P",
+        "Kuhlbrandt W",
+        "Michel H"
+       ],
+       "doi": "10.1126/science.aay0967",
+       "title": "Active site rearrangement and structural divergence in prokaryotic respiratory oxidases (PDB:6RKO)",
+       "url": null,
+       "year": 2019
+      },
+      {
+       "authors": [
+        "Safarian S",
+        "Opel-Reading HK",
+        "Wu D",
+        "Mehdipour AR",
+        "Hards K",
+        "Harold LK",
+        "Radloff M",
+        "Stewart I",
+        "Welsch S",
+        "Hummer G",
+        "Cook GM",
+        "Krause KL",
+        "Michel H"
+       ],
+       "doi": "10.1038/s41467-021-25537-z",
+       "title": "The cryo-EM structure of the bd oxidase from M. tuberculosis reveals a unique structural framework and enables rational drug design to combat TB (PDB:7NKZ)",
+       "url": null,
+       "year": 2021
+      },
+      {
+       "authors": [
+        "Shiba T",
+        "Kido Y",
+        "Sakamoto K",
+        "Inaoka DK",
+        "Tsuge C",
+        "Tatsumi R",
+        "Takahashi G",
+        "Balogun EO",
+        "Nara T",
+        "Aoki T",
+        "Honma T",
+        "Tanaka A",
+        "Inoue M",
+        "Matsuoka S",
+        "Saimoto H",
+        "Moore AL",
+        "Harada S",
+        "Kita K"
+       ],
+       "doi": "10.1073/pnas.1218386110",
+       "title": "Structure of the trypanosome cyanide-insensitive alternative oxidase (PDB:3VV9)",
+       "url": null,
+       "year": 2013
+      },
+      {
+       "authors": [
+        "Beard DA"
+       ],
+       "doi": "10.1371/journal.pcbi.0010036",
+       "title": "A biophysical model of the mitochondrial respiratory system and oxidative phosphorylation",
+       "url": null,
+       "year": 2005
+      },
+      {
+       "authors": [
+        "Seifert U"
+       ],
+       "doi": "10.1088/0034-4885/75/12/126001",
+       "title": "Stochastic thermodynamics, fluctuation theorems and molecular machines",
+       "url": null,
+       "year": 2012
+      }
+     ]
+    },
+    "source": null,
+    "tag": "cited"
+   },
+   "representation": "aggregate_cycle",
+   "runnable": true,
+   "standing": {
+    "scope": "Aggregate Frame-B respiratory quinol:O2 terminal oxidase machine declaration binding cells.cycle.quinol_oxygen_proton_cycle@1 (landed D488), cells.kind.transporter@1, and optional rapid proton buffering (cells.binding.rapid_binding@1 for all n_H in 0..12 and cells.kind.rapid_proton_buffer@1 for electroneutral n_H=0) on cells.model.resolved_pump_tissue@3 and cells.model.resolved_pump_composite@1 with 4 stoichiometry_only biological reference preparations (Escherichia coli cytochrome bo3 n_H=8, Escherichia coli cytochrome bd-I n_H=4, Mycobacterium tuberculosis cytochrome bd n_H=4, Trypanosoma brucei alternative oxidase n_H=0), conserved quinone moiety/material/charge/energy ledgers, and exact zero-parameter thermodynamic stall potential, stall delta-pH, stall quinone ratio, forward/reverse respiration, and electroneutral AOX checks on CPU (default vesicle builder emits backend='cpu' with BEARD_2005 ubiquinol/O2 potentials, overridable via potentials for menaquinol); leaves out single-electron semiquinone/heme intermediates, reactive oxygen and peroxide side reactions, uncoupled proton slip, intramembrane O2 channel diffusion limitation, menaquinol-specific default potentials, enzyme-specific calibrated kinetics, polypeptide assembly, and 3D membrane placement; no pre-registered biological comparison yet.",
+    "status": "landed",
+    "status_source": "docs/O2_DECLARED_MACHINES_DESIGN.md#standing-record"
+   },
+   "test": "tests/unit/test_quinol_oxidase_machine.py",
+   "version": 1
   }
  ],
  "origin": "git checkout",
- "revision": "a50fe008606de940dd27d6e7720cee2426a789fb",
+ "revision": "3073b34e3543cb1ab23f0626b8557ebdef98e96e",
  "status_vocabulary": {
   "development": "Implemented on main for development and testing, or explicitly held development-only for its stated scope.",
   "established": "Passed independent non-builder acceptance or a blind benchmark against outside references within its stated scope.",

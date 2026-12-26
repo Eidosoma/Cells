@@ -3746,3 +3746,42 @@ cell, and left the choice between them to the viewer lane, which took the slice 
   opening holds it some 2 s, as before this head.
 - **The six job colours pass the palette's own limits with little to spare**, as tokens and as drawn; a protein seen through the clear membrane takes its tint.
 - **What stands in the slice is one draw by lot** from an average cell's estimates. It is no snapshot of a cell and the page does not call it one.
+
+### The twenty-ninth head: the engine and laws refresh at `3073b34e3`, 25 December 2026
+
+One push over the twenty-eighth head, at the lead's one target commit, `3073b34e3` (D561). It needs a gate and a merge, and no decision. Everything is
+under `visualizer/`; no file the gate watches changes.
+
+**What it holds.**
+
+- **The made files, at that commit** (`data/engine/`, `data/laws/`, the map, the bench, the cards): 75 laws, six kinds, 40 operators and 16 models as before; 24
+  pieces stated where there were 23, and 4 models; three declared machines where there were two. The three exported files are byte for byte the engine's. Nothing under `lean/`
+  changed, and the claims come out the same file.
+- **The third declared machine**, `cells.machine.quinol_oxidase@1` (D561), beside the other two on the map, and on the bench's one oxidase of its kind, *E. coli*'s cytochrome bo3: its
+  form, the four pieces it runs on, what it leaves out, and its four preparations. One of them is *E. coli*'s own cytochrome bo3, which gives the count of protons for each O2, 8, and
+  nothing of its rates: the card says that the enzyme itself is not modelled. Complex IV takes its electrons from cytochrome c and gets no such line. It took a record and a line, and no code.
+- **The coupled membrane model is said one way now**, landed, in two records (D549, D554), since D559 made the record level with the decisions.
+- **Cell growth and the division into slots on a GPU** (D561), each with its condition: XLA's deterministic flag, and refused without it.
+- **The fused CUDA back end's four optional additions** (D560), and what the outside reviews of 24 December mended in it, the hybrid executor, the recording, the reactions and the coupled
+  membrane (D554 to D558). No time and no error from the decisions is shown.
+- **One more part is tied to the engine's standing**, the shared-inventory reactions, which D559 began to state.
+- FR-13's line on cytochrome bo3 keeps that FR-13's own machine of this kind is not on the engine's plan, and says beside it that the declared one is not such a machine.
+
+**How it was checked.**
+
+- **The Node release set at `980cbd04f`**, from which this head differs in this note alone: 1,268 rows in 91 files, 1,267 passed, none failed, 1 not run (it needs a folder of a real run's
+  output). Five of them ran on an unpacked copy of the packed November runs, as for the last heads.
+- **The files of rows that read the engine, against main's own engine at `de48f7246`** (D562), the two merged on trial: 449 rows, 442 passed, none failed, 7 not run.
+- **The whole browser release set at the same commit**: 131 scenarios, 3,777 of 3,777 checks, all on the graphics card.
+- **Looked at** wide and on a phone: the declared machines, the fused back end, the coupled membrane, the oxidase on *E. coli*'s bench and its law's card.
+
+**For the lead, in the engine's own record and documents** (read at `3073b34e3`; none of it is mended in our words):
+
+- **`standing.json` was written before D561.** `cell_growth@1` is "Landed on CPU"; `moving_slot_division@1` leaves out every device but the CPU, and its library page lists the others as refused; the
+  composite model and `continuum_field_exchange@1` keep growth and division beside rotors on the CPU, and `local_species_reactions@1` the reactions beside the division. The map gives D561 and the
+  record apart, each with its source.
+- **One status of the map is no longer level with the record.** The map has `local_species_reactions@1` at "Registered pass or judgement", from 15 November, for the scope that was judged; the record
+  says `landed`, with no pre-registered biological comparison yet, of the operator with its later forms. The panel shows both. It waits for the next review of the statuses, entry by entry.
+- The oxidase's standing cites its design note, whose status line says "implemented on CPU" where its section says landed. `doc` is null for all three machines, though their pages exist.
+- `AGENTS.md` gives tier 2 as 216 files in one place, where `tests/test_tiers.json` has 217. `docs/CURRENT_PLAN.md` and `docs/FEATURE_REQUESTS.md` stand at D556.
+- **D562 is not in it.** It landed after the target and changes the fused CUDA back end alone; its words wait for the next refresh.
