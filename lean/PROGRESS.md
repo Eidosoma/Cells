@@ -1,4 +1,59 @@
 # Cells proof comparisons
+<a id="d564-modifiers"></a>
+
+## 26 December 2026 · Receptor activity and discrete site transfers
+
+We replayed [D564](https://github.com/Eidosoma/Cells/commit/9881b89442b57a2d3e61225b4411cabbe251ac23) with [these two drivers](https://github.com/Eidosoma/Cells/tree/7ecae5ee54704d8d5bf0ea5bb59d7a3998e5b843/lean/checks). Both snapshots were clean. All 16 theorems built with the pinned Mathlib and only standard Lean axioms. [Reproduction commands](README.md#replaying-the-d564-checks) include both failing tests.
+
+### FR-89 signed scores and weighted activities
+
+[CollectiveActivity.lean](CellsProofs/Chemistry/CollectiveActivity.lean) extends the GARD grid argument to signed partial sums. On a common binary grid, start at zero and require the sum of absolute input ticks below 2¹⁰⁶. Each term must already fit a binary64 word. With finite nearest rounding and error-free TwoSum, the two words then represent the exact sum in every order. This bound is sufficient. Forming products, dividing by the scale and rounding the final response are separate operations.
+
+[The driver](checks/collective_activity.py) used five terms in all 120 orders, with zero padding to 16 and 17 terms to exercise both the unrolled reduction and the JAX scan. Each layout also had two signed controls with nonzero low words. We compared the sum of both output words to a rational reference. NumPy and compiled CPU JAX gave identical bits for the pairs, including the misses.
+
+| Terms in ticks | Exact orders at each width and on each backend | Net rate in the listed order |
+| --- | ---: | ---: |
+| 2¹⁰³, 2⁵², 1, −2⁵², −2¹⁰³ | 120/120 | 0.146211715726 fmol/s |
+| 2¹¹⁰, 2⁵⁵, 1, −2⁵⁵, −2¹¹⁰ | 72/120 | 0.100000000000 fmol/s |
+
+**Finding for Main.** Both rows have exact score 1. For the second row, the low word at the third addition rounds 2⁵⁵ + 1 to 2⁵⁵. The last two terms then leave zero. The parsed single-team route uses unit sensor concentrations, A = 1 and B = 0.5 mM, unit saturation scales and shared denominator 2.5. The activation goes from 0.73105858 to 0.5, and net flux is activation divided by five. Assigning cancelling terms to adjacent sensor slots restores the expected rate. This changes which equal-concentration sensor carries each coefficient. Dictionary insertion order was fixed. The stress case exceeds the proved bound and establishes a range limit for accepted inputs. An exact fallback for wide signed sums or a declared precision limit would address it.
+
+The separate [weighted log check](checks/collective_activity.py#L79) passed all 25 entries on each backend against 80-digit arithmetic, with maximum absolute error 4.45 × 10⁻¹⁶ or less. It retained a positive log near 1.11022 × 10⁻¹⁶ under a dedicated relative check. Zero-weight channels were excluded. Active and inactive sums add to the total weight, which equals one for normalized abundance rows.
+
+<a id="d564-jumps"></a>
+
+### Hook C jump and continuous energy
+
+[DiscreteJump.lean](CellsProofs/Chemistry/DiscreteJump.lean) separates integer copies z from a positive continuous remainder y = x − qz. Moving one copy at quantum q µM changes x by the same signed quantum. The continuous remainder stays fixed. The factorial term contributes ln(qz) at the old source count and ln(q(z + 1)) at the old destination count. Signed event heat and continuous secant heat add to the initial minus final site energy. Cofactor and bath contributions require their own entries.
+
+[The CPU reference](checks/discrete_jump.py) passed **128/128** closed two-site paths. We crossed two quanta, four initial copy pairs, midpoint and RK3/Simpson integration, a fixed or evolving continuous pool and four hazard choices. There were 48 paths without jumps, 48 with one and 32 with two. The comparator replayed the event log and computed endpoint energies using exact integer factorials and 70-digit decimal logarithms. Maximum errors were 5.75 × 10⁻¹⁹ pJ for total closure and 8.39 × 10⁻²⁰ pJ for jump heat. The smooth reversible pair has an exponential solution. Maximum remainder errors were 1.40 × 10⁻⁸ µM for midpoint and 2.05 × 10⁻¹¹ µM for RK3/Simpson over 1/512 s. No CUDA device execution was performed.
+
+<a id="d564-copy-audit"></a>
+
+### Hook C study audit
+
+**Finding for Main.** [Four of six controls](checks/discrete_jump.py#L164) gave the expected decision on the verified minimal swimmer with evolving remainders. In each test we held total concentrations, reaction extents, cycles and heat fixed at the no-change endpoint. We varied only the final copy record relative to its control.
+
+| Planted record | Expected | Study audit | Maximum world residual |
+| --- | --- | --- | ---: |
+| Two unchanged controls | Accept | Accepted both | 0 pJ |
+| Missing copy array | Refuse | Refused | 0 pJ |
+| One lost copy away from the energy equality | Refuse | Refused | 2.50 × 10⁻⁹ pJ |
+| Swap slots 0 and 4 across disconnected groups | Refuse | Accepted | 5.42 × 10⁻²⁰ pJ |
+| Lose one copy at equal energy | Refuse | Accepted | 5.42 × 10⁻²⁰ pJ |
+
+Every channel transfers one copy within its connected component. The swap changes component totals (1199, 1200) to (1200, 1199). Global count and energy cannot detect this swap at equal concentrations. In the loss case x = (1 + a)q, where (1 + a) ln(1 + a) − a ln a = 1 at a ≈ 0.54221142. Lean proves a positive root exists and the zero- and one-copy energies coincide there. Tightening the energy tolerance cannot fix either ambiguity.
+
+Compare initial and final integer sums for each connected component of the undirected source/destination graph in study mode, including isolated slots. Use a wide accumulation type and reject out-of-range counts before summing. The test demonstrates a gap in endpoint validation. It supplies no evidence of a spontaneous copy error during device execution.
+
+<a id="d564-receptors"></a>
+
+### What the receptor measurements support
+
+[Li and Hazelbauer](https://doi.org/10.1073/pnas.1415184111) found 0.15 ± 0.02 residual kinase activity in an aspartate saturation fit with 66.7% Tar. A simple rule leaving the Tsr fraction fully active predicts 0.333. [Neumann et al.](https://doi.org/10.1038/emboj.2010.224) measured near cancellation of opposite, approximately equipotent stimuli in intact cells. Both read pooled responses. The component activities within a mixed population remain unmeasured. The first result challenges independent receptor switching by abundance alone. FR-89 can couple team scores before averaging.
+
+[Lai and Hazelbauer](https://doi.org/10.1128/JB.187.15.5115-5121.2005) and [Lan et al.](https://doi.org/10.1038/msb.2011.8) independently observed increased Tar methylation after attractant addition using different ligands and backgrounds. [Toews and Adler](https://doi.org/10.1016/S0021-9258(17)37715-3) paired receptor label loss with increased volatile product on withdrawal. Different denominators and normalized lanes leave absolute copy conservation and per-event free energy open. [Assay data and limits](checks/data/receptor_modification.json)
+
 <a id="d563-quinol"></a>
 
 ## 25 December 2026 · Quinol oxidase at zero net turnover

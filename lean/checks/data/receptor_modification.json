@@ -1,0 +1,88 @@
+{
+  "scope": "Bacterial receptor activity and covalent modification. Descriptive evidence only. No parameters fitted to the CPU checks.",
+  "datasets": [
+    {
+      "id": "li2014_tar_tsr_kinase@1",
+      "doi": "10.1073/pnas.1415184111",
+      "locator": "Fig. 3A and Table 1",
+      "system": "Mixed receptor Nanodiscs, kinase readout via initial CheY phosphorylation",
+      "tar_fraction": 0.667,
+      "tsr_fraction": 0.333,
+      "aspartate_residual_fit": 0.15,
+      "reported_fit_spread": 0.02,
+      "independent_switching_prediction": 0.333,
+      "limit": "The residual comes from a Hill fit. Receptor fractions do not identify separate activities inside the complex."
+    },
+    {
+      "id": "neumann2010_opposed_ligands@1",
+      "doi": "10.1038/emboj.2010.224",
+      "locator": "Fig. 6B and Results",
+      "system": "E. coli whole-cell FRET",
+      "remove_MeAsp_uM": 8,
+      "add_galactose_nM": 50,
+      "response": "Nearly zero for the approximately equipotent pair",
+      "limit": "Aggregate response to opposing stimuli after adaptation. No matched component activities or quantitative zero bound."
+    },
+    {
+      "id": "lai2005_tar_modification@1",
+      "doi": "10.1128/JB.187.15.5115-5121.2005",
+      "locator": "Fig. 4A, wild-type Tar control",
+      "system": "E. coli expressing Tar alone, receptor methyl label by vapor diffusion",
+      "aspartate_mM": 10,
+      "minimum_independent_runs_for_rate_summary": 3,
+      "statistic": "SD for rate summary",
+      "response": "Methylation increases",
+      "limit": "The displayed course is representative. Normalized rate summaries and expression estimates do not close individual copy inventories."
+    },
+    {
+      "id": "lan2011_methylation_profile@1",
+      "doi": "10.1038/msb.2011.8",
+      "locator": "Figs. 4A, 4C and 5A, from the same experiment",
+      "system": "E. coli RP2893 with CheR and constitutively active truncated CheB, receptor mobility calibration by modification mimics",
+      "MeAsp_mM": 1,
+      "time_s": [
+        0,
+        30,
+        60,
+        180,
+        360,
+        600
+      ],
+      "tar_methyl_levels": [
+        2,
+        3,
+        4
+      ],
+      "statistic": "SD bars in Fig. 5A",
+      "response": "Increased relative high-methylation Tar population",
+      "limit": "Each lane normalized by its integral. Some Tar and Tsr peaks overlap. No absolute receptor sum."
+    },
+    {
+      "id": "toews1979_methanol@1",
+      "doi": "10.1016/S0021-9258(17)37715-3",
+      "locator": "Table II, withdrawal of alpha-methylaspartate",
+      "system": "E. coli RP487, pooled receptor-bound tracer and volatile product",
+      "experiments": 2,
+      "statistic": "Deviation of each observation from its two-experiment mean",
+      "volatile_cpm_per_100_uL": {
+        "control": [
+          96,
+          14
+        ],
+        "stimulus": [
+          248,
+          27
+        ],
+        "difference": [
+          152,
+          41
+        ]
+      },
+      "receptor_tracer_loss_percent_of_reference": [
+        30,
+        8
+      ],
+      "limit": "The loss denominator is a separate no-added-stimulus label reference. Capture counts and receptor-label percentages cannot be compared one for one."
+    }
+  ]
+}

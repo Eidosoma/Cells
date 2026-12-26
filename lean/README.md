@@ -24,6 +24,10 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 <!-- /generated -->
 
+[Hook C jump accounting](PROGRESS.md#d564-jumps) passed 128 CPU reference paths. In a separate [study audit](PROGRESS.md#d564-copy-audit), two impossible count records passed the energy check. Lean proves that different copy counts can have identical free energy. Check the integer sum separately in each connected group of sites.
+
+The [FR-89 receptor score](PROGRESS.md#d564-modifiers) was exact in all 120 tested orders within the proved range. At an extreme coefficient spread, 48 orders lost a unit term. Both CPU backends gave the same result. The [receptor studies](PROGRESS.md#d564-receptors) distinguish measured ensemble responses from inferred team activities.
+
 [Quinol oxidase](claims/quinol-oxidase-stall.md) passed all 90 CPU cases on D563. Doubling the quinone-to-quinol ratio at stall drove the reaction in reverse. Quadrupling oxygen at the same time restored stall. The [oxygen pulse studies](PROGRESS.md#d563-bd-pulses) support outward proton release. A direct measurement of the reversal remains open. [Proof and replay](PROGRESS.md#d563-quinol) · [Commands](#replaying-the-d563-checks)
 
 [Pressure changes on D556](PROGRESS.md#d556-pressure) returned a closed membrane to zero applied pressure twice. Its volume changed during each pulse, leaving +0.0008144 pJ of cumulative work. A restart reproduced the row at the first return to zero and the three later rows exactly. [Pressure proof](claims/coupled-membrane-pressure.md) · [CPU replay](#replaying-the-d556-checks)
@@ -40,7 +44,7 @@ The [ATP synthase machine on D539](PROGRESS.md#d539-atp-synthase) passed 30 conf
 
 On [D534](PROGRESS.md#d534-membrane), all 76 membrane cases pass. The two [power and heat failures on D530](PROGRESS.md#fr69-limits) and the [integer rotor allocation failure on D513](PROGRESS.md#d513-rotor-products) now have passing replays. The [division comparison](PROGRESS.md#d534-division) checks both slots in 16 events and tests 6,607 products in each of five execution modes.
 
-Five claims retain [failed numerical checks](COVERAGE.md#failing-numerical-checks). On D552 the single-port and shared-voxel controls still miss some exact endpoints under extreme depletion. Binding feasibility, GARD v1 and the equilibrium derivative of the standalone reaction helpers retain their earlier results.
+The [failed numerical checks](COVERAGE.md#failing-numerical-checks) also include the earlier single-port and shared-voxel misses under extreme depletion on D552, binding feasibility, GARD v1 and the equilibrium derivative of the standalone reaction helpers.
 
 All [nine checks that failed on D508](PROGRESS.md#d512-replay) pass on D512. The [D513 replay](PROGRESS.md#d513-replay) confirms the field results.
 
@@ -321,6 +325,17 @@ export PYTHONPATH="../src:.." PYTHONDONTWRITEBYTECODE=1
 export JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 JAX_ENABLE_COMPILATION_CACHE=0
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
+```
+
+### Replaying the D564 checks
+
+The first two commands check [weighted activities](PROGRESS.md#d564-modifiers) and [discrete transfers](PROGRESS.md#d564-jumps). The last two exit 1 on D564 when they reproduce the wide signed sum error and the [two missed count errors](PROGRESS.md#d564-copy-audit). The Hook C commands exercise the host reference and study audit without a GPU.
+
+```bash
+"$cells_python" -B checks/collective_activity.py
+"$cells_python" -B checks/discrete_jump.py
+"$cells_python" -B checks/collective_activity.py --limits
+"$cells_python" -B checks/discrete_jump.py --audit
 ```
 
 ### Replaying the D563 checks
