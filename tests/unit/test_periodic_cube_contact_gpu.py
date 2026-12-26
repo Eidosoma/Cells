@@ -872,6 +872,46 @@ class TestPeriodicCubeContactCpu:
                 assert rep_i_zero.max_zero_mode_residual_uM == eps
                 assert rep_i_zero.max_meter_residual_uM == eps
 
+        # 3. Single-binary64 meter spacing (V = 1.125 -> 800/3 uM; V = 1.0 -> 512 + 2^-45)
+        for lz_val, hist_m, nearest_m in (
+            (1.125, [300.0], 800.0 / 3.0),
+            (1.0, [512.0, 2.0**-45], 512.0),
+        ):
+            spec_m = _base_spec(
+                box_lengths_um=(1.0, 1.0, lz_val),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=6000.0,
+                n_bodies=1,
+                mode=mode,
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=1,
+            )
+            with PeriodicCubeContactCpu(spec_m) as s_m:
+                offers_m = [s_m.step(pos, [q_v]) for q_v in hist_m]
+                sp_m = s_m.export_spectrum()
+                meter_m = s_m.mean_deficit_uM()
+            assert meter_m.item() == nearest_m
+            q_arr_m = np.asarray(hist_m, dtype=np.float64)[:, None]
+            rep_m_ok = audit_periodic_contact_conservation(
+                spec_m,
+                spectrum=sp_m,
+                mean_deficit_uM=meter_m,
+                withdrawals_history=q_arr_m,
+                offered_history=offers_m,
+            )
+            assert rep_m_ok.ok and rep_m_ok.max_meter_residual_uM == 0.0
+            rep_m_bad = audit_periodic_contact_conservation(
+                spec_m,
+                spectrum=sp_m,
+                mean_deficit_uM=np.full_like(meter_m, nearest_m + 1e-6),
+                withdrawals_history=q_arr_m,
+                offered_history=offers_m,
+            )
+            assert not rep_m_bad.ok
+
 
 # ===========================================================================
 # 4. Guarded Live-GPU Integration Tests (Skipped cleanly without CUDA GPU)

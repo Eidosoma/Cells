@@ -139,9 +139,10 @@ own total uptake) or may be supplied explicitly via `matched_totals`.
   exact decimal arithmetic (`decimal.Decimal(float)`), including any
   `initial_spectrum` inventory in the same high-precision sum before rounding,
   and separates two checks:
-  - **Internal mass meter:** $|\bar{u}_{\text{cum}} - \bar{u}_{\text{ref}}| \le \text{mass\_tol\_uM}$
-    (default $10^{-14}\,\mu\text{M}$, strict absolute tolerance with no export
-    rounding relaxation).
+  - **Internal mass meter:** $|\bar{u}_{\text{cum}} - \operatorname{fl}_{64}(\bar{u}_{\text{ref}})| \le \text{mass\_tol\_uM}$
+    (default $10^{-14}\,\mu\text{M}$, comparing the single-binary64 meter
+    readout against the 70-digit exact reference rounded once to binary64 with
+    no export rounding relaxation).
   - **Exported single-binary64 zero mode:**
     $|u_{\mathbf{0}} / \sqrt{V} - \bar{u}_{\text{ref}}| \le \text{mass\_tol\_uM} + \text{export\_rel\_tol} \cdot \max(|\bar{u}_{\text{ref}}|, |u_{\mathbf{0}} / \sqrt{V}|)$
     with default $\text{export\_rel\_tol} = 2\varepsilon_{\text{FP64}} \approx 4.44 \times 10^{-16}$,

@@ -1370,8 +1370,10 @@ def audit_periodic_contact_conservation(
     """Independently audit total dissolved mass conservation, positivity, and kernel symmetry.
 
     Checks:
-      1. Internal mass meter: ``|mean_deficit_uM - expected_mean| <= mass_tol_uM``
-         (strict absolute tolerance with zero export-rounding relaxation),
+      1. Internal mass meter: ``|mean_deficit_uM - float(expected_mean)| <= mass_tol_uM``
+         where ``expected_mean`` is computed in 70-digit exact decimal arithmetic and
+         rounded once to binary64 (strict absolute tolerance with zero export-rounding
+         relaxation),
       2. Exported single-binary64 spectral zero mode:
          ``|k=0 mode / sqrt(V) - expected_mean| <= mass_tol_uM + export_rel_tol * scale``
          where ``scale = max(|expected_mean|, |k=0 mode / sqrt(V)|)`` budgets single-binary64
@@ -1475,7 +1477,11 @@ def audit_periodic_contact_conservation(
                     expected_uM = total_zmol / vol_d
                     decoded_uM = Decimal(exported_a0) / sqrt_v_d
                     z_res = float(abs(decoded_uM - expected_uM))
-                    m_res = float(abs(Decimal(meter_uM) - expected_uM))
+                    expected_meter_f64 = float(expected_uM)
+                    if math.isfinite(expected_meter_f64):
+                        m_res = float(abs(Decimal(meter_uM) - Decimal(expected_meter_f64)))
+                    else:
+                        m_res = math.inf
                     scale = float(max(abs(expected_uM), abs(decoded_uM)))
                     return z_res, m_res, scale
 
