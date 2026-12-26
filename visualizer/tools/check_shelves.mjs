@@ -951,7 +951,7 @@ try {
     const counts = (plant = "") => evaluate(`(() => { const v = ${V}, info = v.stage.renderer.info; ${plant} v.stage.draw(); return { triangles: info.render.triangles, draws: info.render.calls }; })()`);
     const fits = ({ triangles, draws }) => triangles > 0 && triangles <= LIMITS.triangles && draws <= LIMITS.draws;
     const views = { "the whole stack": await counts() };
-    const files = await evaluate(`performance.getEntriesByType("resource").filter((entry) => /proteins\\/${id}\\//.test(entry.name)).map((entry) => [entry.name.split("/").pop(), entry.decodedBodySize])`);
+    const files = await evaluate(`performance.getEntriesByType("resource").filter((entry) => /proteins\\/(?:${id}|units)\\//.test(entry.name)).map((entry) => [entry.name.split("/").pop(), entry.decodedBodySize])`);
     const several = await evaluate(`${L}.mounted.shelves.several`);
     if (several) {
       await evaluate(`${L}.mounted.focusOn(${L}.mounted.frames[0].id)`);
@@ -997,7 +997,7 @@ try {
     await evaluate(`(() => { const view = ${L}.mounted; view.dealt = null; view.look(); })()`);
     await still();
     const extra = files.filter(([name]) => !["shelves.json", "names.json"].includes(name)), added = files.find(([name]) => name === "shelves.json")[1] - Buffer.byteLength(source);
-    check("what the bodies add to the shelves' own file is under 90 KB, and no other file is fetched for them", extra.length === 0 && (shipped.member_columns ? added >= 2 * total && added < 90_000 : added === 0), `${added} bytes; ${JSON.stringify(files)}`);
+    check("what the bodies add to the shelves' own file is under 90 KB, and no other file is fetched for them, nor the units' shapes", extra.length === 0 && (shipped.member_columns ? added >= 2 * total && added < 90_000 : added === 0), `${added} bytes; ${JSON.stringify(files)}`);
     // At rest nothing is drawn, and nothing is written to the card; the reader is tried with a frame asked for.
     const resting = (plant) => evaluate(`(async () => { const { stage } = ${V}, { info } = stage.renderer, from = info.render.frame, began = performance.now(), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); ${plant ? "stage.invalidate(); while (info.render.frame === from && performance.now() - began < 15000) await wait(50);" : "await wait(1500);"} return { frames: info.render.frame - from, running: stage.running }; })()`);
     const rest = await resting(false), asked = await resting(true);

@@ -348,7 +348,8 @@ export class ProteinLens {
 
   /** The published structures fetched, the first time the units' picture is what is shown, and put on the units that wear one. Settles once that is done. */
   wearShapes() {
-    const own = !this.mounted && (this.wanted || firstMode(this.atlas, this.page)) === "own" && this.own.get(this.page)?.status === "loading"; // the units stand in for the species' own proteins until those are in
+    // The units stand in for the species' own proteins until those are in, and put up: not dressed for that moment, only where they could not be read.
+    const own = !this.mounted && (this.wanted || firstMode(this.atlas, this.page)) === "own" && ["loading", "ready"].includes(this.own.get(this.page)?.status);
     if (this.dressed || !this.active || this.mounted || own) return Promise.resolve();
     return (this.shaping ??= this.shapes.load().then((got) => {
       this.shaping = null;
@@ -1147,7 +1148,7 @@ export class ProteinLens {
     stage.rig.setView(this.homeView());
     this.buildLabels();
     this.refresh();
-    this.wearShapes();
+    queueMicrotask(() => this.wearShapes()); // once the page's address has said which of the two is shown: beside the shelves no unit's shape is fetched
     // The picture's own keys, while this view is shown.
     this.keys ??= (event) => this.onKey(event);
     stage.renderer.domElement.addEventListener("keydown", this.keys);
