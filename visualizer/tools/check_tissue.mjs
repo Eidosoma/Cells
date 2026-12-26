@@ -26,7 +26,7 @@
 //   layout   at 1280 by 720, 1024 by 768, 1440 by 900, 400 by 860 and 360 by 780: in every state a press reaches (the
 //            line; at a change; a pressed cell; the sheet; the sheet at a change; the sheet with every arm; playing at a
 //            change) no two names on the picture meet, no name but a change's or a chosen cell's lies on a cell, every
-//            name is inside the window; and the tissues are large enough (a line's cell 28 px at 1280 by 720 and 36 at 1440
+//            name is inside the window, as the view opens and zoomed out as far as it goes; and the tissues are large enough (a line's cell 28 px at 1280 by 720 and 36 at 1440
 //            by 900, three sheets 200 px each at 1280 by 720, six 130); on a wide window the way back to the networks is
 //            whole above the card's fold, with the line and with the sheet shown.
 //
@@ -636,6 +636,22 @@ try {
     })()`);
     const firstChange = changesOf(ARMS).sort((a, b) => a.time - b.time)[0];
     const sheetChange = changesOf(SHEETS.runs.map((slot) => slot.arm).filter((arm) => (SHEET_ENTRY.tissue.front || []).includes(arm))).sort((a, b) => a.time - b.time)[0];
+    /**
+     * The wheel turned in by a step and then out as far as the view lets it, over the bare picture: how far the camera
+     * stood, came in and went, as shares of the whole picture's distance, and the farthest the view allows.
+     */
+    const wheelOut = async () => {
+      const at = await evaluate(`(() => { const v = ${V}, canvas = v.stage.renderer.domElement, box = v.getBoundingClientRect(); for (let y = 0.3; y < 0.8; y += 0.04) for (let x = 0.3; x < 0.95; x += 0.05) { const p = [box.left + x * box.width, box.top + y * box.height]; if (v.shadowRoot.elementFromPoint(...p) === canvas) return p; } return null; })()`);
+      if (!at) return null;
+      const share = () => evaluate(`${V}.stage.rig.distance / ${L}.home.distance`);
+      const turn = async (deltaY, times) => {
+        for (let k = 0; k < times; k++) await page("Input.dispatchMouseEvent", { type: "mouseWheel", x: at[0], y: at[1], deltaX: 0, deltaY, button: "none", buttons: 0 });
+        await settled({ moving: "auto" });
+        return share();
+      };
+      const stood = await share(), near = await turn(-240, 1), far = await turn(240, 8);
+      return { stood, near, far, most: await evaluate(`${V}.stage.rig.limits.maxDistance / ${L}.home.distance`) };
+    };
     const states = [
       ["the line", `lens=experiments&still=1&part=${PART}`, null],
       ["the line at a change", `lens=experiments&still=1&time=${firstChange.time}`, null],
@@ -663,6 +679,16 @@ try {
         const c = await crowd();
         const tag = `${width} by ${height}, ${name}`;
         check(`${tag}: no two names meet, none but a change's or a chosen cell's lies on a cell, all inside the window (${c.labels} names${c.changes ? `, ${c.changes} of changes` : ""})`, c.labels > 0 && !c.pairs.length && !c.onCells.length && !c.outside.length && (!/change/.test(name) || c.changes > 0), JSON.stringify(c));
+        // Zoomed out as far as it goes, the words and the charts keep their size: they still stand apart.
+        const out = await wheelOut(), away = await crowd();
+        check(`${tag}: zoomed out with the wheel as far as the view goes, still no two names meet and all are inside the window`, Boolean(out) && out.near < 0.9 && Math.abs(out.far - out.most) < 0.001 && away.labels > 0 && !away.pairs.length && !away.outside.length, JSON.stringify([out, away]));
+        if (width === 1280 && name === "the line") {
+          await evaluate(`(() => { const { limits } = ${V}.stage.rig; limits.maxDistance *= 3; return true; })()`);
+          const plant = await wheelOut(), crowded = await crowd();
+          check(`${tag}: the reading is not blind: let out three times as far, names do meet`, Boolean(plant) && plant.far > 2.9 && crowded.pairs.length > 0, JSON.stringify([plant, crowded]));
+          await evaluate(`(() => { const { rig } = ${V}.stage; rig.limits.maxDistance /= 3; rig.setView(${L}.home); return true; })()`);
+          await settled({ moving: "auto" });
+        }
         if (width === 1280 && name === "the line") check(`${tag}: a line's cell is drawn 28 px across or more (${c.sizes.line} px)`, c.sizes.line >= 28, JSON.stringify(c.sizes));
         if (width === 1440 && name === "the line") check(`${tag}: a line's cell is drawn 36 px across or more (${c.sizes.line} px)`, c.sizes.line >= 36, JSON.stringify(c.sizes));
         if (width === 1280 && name === "the sheet") check(`${tag}: each of the ${c.sizes.sheets} sheets is 200 px across or more (${c.sizes.sheet} px)`, c.sizes.sheets === 3 && c.sizes.sheet >= 200, JSON.stringify(c.sizes));

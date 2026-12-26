@@ -680,7 +680,9 @@ system, played in the tab's place).
   work, not judged." itself. The note's question stands as the line's head line on the
   picture where the room allows. A chosen cell's chart reads its own run's record at the
   clock (`src/replay/trace_reading.js`), the view's clock being the union of the runs'
-  times. The model's source stands on the picture at every size in few words (its venue and its authors, the link to the
+  times. The view zooms out no further than the whole picture, whose words and charts keep their
+  size in pixels (further out they would slide over one another).
+  The model's source stands on the picture at every size in few words (its venue and its authors, the link to the
   paper), in the band under the tissues that nothing else uses, else where it costs them least; its title is in the
   card's sources (the owner's decision of 2 December 2026, in place of a box with the whole title over the tissues).
   Only the arms in view and only what the picture draws are fetched (the voltages, gates

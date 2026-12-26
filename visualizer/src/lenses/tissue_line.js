@@ -1249,11 +1249,22 @@ export class TissueLineLens {
     const { stage } = this;
     this.build();
     this.home = this.homeView();
-    stage.rig.limits = { minDistance: this.home.distance * 0.15, maxDistance: this.home.distance * 3, minPolar: POLAR, maxPolar: 1.45 };
+    stage.rig.limits = { ...this.reach(this.home), minPolar: POLAR, maxPolar: 1.45 };
     stage.rig.setView(this.home);
     this.sized = { width: stage.width, height: stage.height, insets: JSON.stringify(stage.insets || {}) };
     if (!this.autoplayed && !stage.reducedMotion && !stage.rig.instant && this.player.time === this.player.start && !Number.isFinite(this.pendingTime)) this.player.play();
     this.autoplayed = true;
+  }
+
+  /**
+   * How near and how far the camera goes. No further than where the whole picture, as laid out, stands in its room: its
+   * words and its two charts keep their size in pixels, so further away they would slide over one another, and there is
+   * nothing more to see. That is where it opens, but for a window too low or too narrow for it: there, as far as it is over.
+   */
+  reach({ distance }) {
+    const room = this.room(), { x0, x1, z0, z1 } = this.box;
+    const over = Math.max(1, ((x1 - x0) * this.pxScale) / room.width, ((z1 - z0) * this.pxScale) / room.height);
+    return { minDistance: distance * 0.15, maxDistance: distance * over };
   }
 
   deactivate() {
@@ -1283,7 +1294,7 @@ export class TissueLineLens {
     this.build();
     const next = this.homeView();
     this.home = next;
-    rig.limits = { ...rig.limits, minDistance: next.distance * 0.15, maxDistance: next.distance * 3 };
+    rig.limits = { ...rig.limits, ...this.reach(next) };
     rig.setView(next);
     this.draw();
   }
