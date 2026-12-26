@@ -1,5 +1,56 @@
 # Cells proof comparisons
 
+<a id="d567-switch"></a>
+
+## 26 December 2026 · Stage 4 motor, copy and periodic contact checks
+
+[Engine](https://github.com/Eidosoma/Cells/commit/9d6c5218c4832e9a337a624956c17bdf9bfe871a) · [D567](https://github.com/Eidosoma/Cells/commit/8329d73cdf9d4931df214dca857ee30d32348ba2) · [Frozen drivers](https://github.com/Eidosoma/Cells/tree/e46240c4ab855431a65bef31e0538d17c9960f46/lean/checks) · [Replay commands](README.md#replaying-the-d567-checks)
+
+**The rate and copy checks now pass.** All 40 ordinary periodic cases passed too. Four additional checks distinguish the rounding of a reported mean, the accuracy of the reference and the amount retained in storage. All 19 commands used clean snapshots and CPU binary64 with the compilation cache off (40.9 s). The 18 pre-existing outputs reproduced byte for byte after adding the signed initial-inventory test. These comparisons exercise host checks and CPU reference functions. They leave device execution and experimental validation separate.
+
+| CPU comparison | Result on D567 |
+| --- | --- |
+| [Four-state switch](checks/switch_square.py) | Across 56 occupancy and bound-count rows, 1,792 direction choices, 448 conditional redraws and 112 oriented cycles matched the reference. Maximum absolute cycle heat was zero. Both deliberately inconsistent tables were rejected. |
+| Common shift and coupling | Four offset controls passed, including 2¹⁹ and 2⁵² shifts. All four coupling controls passed. The uncoupled table with unequal directional odds was rejected. Its predicted loop heat was ln(16) kBT. |
+| [Ordinary marks and occupancy](checks/switch_ring.py) | All 96 mark and replay cases, 18 survival sums and 112 conditional choices passed. The 2,182 moves conserved sites and 134 refusals preserved the state. Maximum heat error was 1.65 × 10⁻¹⁹ pJ. |
+
+<a id="d567-log-ratios"></a>
+
+**Rate ratios.** The [host verifier](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/hooks.py#L2654) returned all 56 expected decisions, including the 24 [earlier cases](#d564-logs). The [D565 result](#d565-switch-limits) was 31 of 56. The verifier now refuses the potential shifted by ln(3/2) and accepts the consistent pair when the quotient rounds to the least positive binary64 number.
+
+<a id="d567-copies"></a>
+
+**Discrete copies.** The [study audit](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/graph_ir.py#L4358) passed all six controls. It rejected the disconnected swap and single lost copy that [escaped the earlier check](#d564-copy-audit) at an energy residual of 5.42 × 10⁻²⁰ pJ each. A missing record was also refused. Across 128 actual CPU paths the maximum closure residual was 5.75 × 10⁻¹⁹ pJ or less.
+
+<a id="d567-pivot"></a>
+
+**Swimming mechanics.** All 256 solves, 80 poses and four small turns repeated the [D564 checks](#d564-pivot). Maximum absolute power error was 2.55 × 10⁻²¹ pJ/s or less and maximum position error was 4.14 × 10⁻¹³ µm or less. The independent reference uses the full resistance matrix and a matrix exponential.
+
+<a id="d567-periodic-response"></a>
+
+### Periodic contact and mass conservation
+
+**Moving offers.** [Four runs](checks/periodic_cube.py#L104) covered shared, focal self and focal matched contact, the last with both implicit and explicit totals. Ten offers per run agreed with truncated normal moments and an explicit sum over the retained harmonics to within 1.85 × 10⁻¹³ µM. A common translation across the boundary left the offers unchanged. These tests give no truncation bound for the infinite expansion.
+
+<a id="d567-periodic-mass"></a>
+
+**Ordinary inventory checks.** The other 36 cases passed across 12 signed or positive histories, 12 cancellations against initial inventory, three restarts, three exported coefficients and six meter-spacing cases. The spectrum-only restart comparisons use a preceding step with zero withdrawal and zero peer difference. A full state preserves the lag history.
+
+**Stress checks.** Each row below compares a different quantity. The [engine contract](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L137) compares the reported mean to a rounded reference with a 10⁻¹⁴ µM tolerance. The last row imposes that tolerance on the decoded pair itself as a separate diagnostic.
+
+| Driver option | Matched | Observation |
+| --- | ---: | --- |
+| [`--midpoint`](checks/periodic_cube.py#L352) | 30/42 | The engine refused 12 readings one binary64 spacing from the nearest-even reference. All 42 stored pairs were within 10⁻¹⁴ µM. Replacing just the reading with the nearest word passed every audit. All planted errors were rejected. |
+| [`--meter-reference`](checks/periodic_cube.py#L550) | 24/42 | For 18 histories the audit accepted the lower word and rejected the closer upper word. Both orders and all three modes showed the same boundary. |
+| [`--initial-boundary`](checks/periodic_cube.py#L500) | 42/54 | With a nonzero initial coefficient and volume 5/4 µm³ the audit preferred the farther word in 12 of 24 tiny perturbations. All 24 larger controls and six exact ties passed. |
+| [`--inventory`](checks/periodic_cube.py#L429) | 18/30 | The native readout audit accepted all 30. Decoding both saved words exactly exposed a 2⁻⁴⁵ µM loss in 12 extreme cases. The [representation bound](#what-the-stored-words-can-resolve) applies to every pair of unscaled binary64 words. |
+
+At the [midpoint](#periodic-meter-midpoint) M = 512 + 2⁻⁴⁴ µM the nearest-even choice is 512. In the 9/8 µm³ box the meter returned the upper word at this exact tie. In the unit box it returned 512 for M + 2⁻⁹⁷. The audit refused both cases across two orders and three modes. The separation of the reported words is 2⁻⁴³ µM. The extra absolute error over the best reading is zero at the tie and only 2⁻⁹⁶ µM in the second case.
+
+**Where the reference loses the distinction.** The [70-digit calculation](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L1462) has spacing 10⁻⁶⁷ near M. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L320) that a positive excess up to 2⁻²²⁴ disappears when rounded to this grid, although the upper binary64 word is closer. The test at 2⁻²²³ passed. Those at 2⁻²²⁴, 2⁻²²⁵ and 2⁻²⁵⁰ failed.
+
+**An exact reference including initial inventory.** For volume V > 0, initial zero-mode coefficient a and signed withdrawal sum q, the mean is (a√V + q)/V. To compare it with a boundary b, form d = bV − q. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L345) that comparing a|a|V with d|d| gives the same ordering. At the [midpoint of two neighbors](CellsProofs/Tissue/PeriodicContact.lean#L372) this selects the closer word using rational arithmetic. Equality requires a parity check. The [driver](checks/periodic_cube.py#L477) checks the bracket first, then supplies each neighbor to the audit with all other inputs fixed. For V = 5/4 it uses both signs of a, magnitudes 2⁻⁴⁴ and 2⁻²²⁴, and subtracts either a or 5a/4 from a history centered on the midpoint. These are numerical resolution tests. They give no frequency estimate for ordinary runs.
+
 <a id="d566-sensor-trajectory"></a>
 
 ## 26 December 2026 · A scheduled source exposes sensor rounding on D566
@@ -122,7 +173,7 @@ Every miss returned logit zero and a rate of 0.1 fmol/s. The first two should gi
 
 <a id="d565-development"></a>
 
-### Additional proofs awaiting published engine comparisons
+### Additional proofs and the questions posed on D565
 
 | Check | Exact result | Numerical question |
 | --- | --- | --- |
@@ -130,7 +181,7 @@ Every miss returned logit zero and a rate of 0.1 fmol/s. The first two should gi
 | [Four-word sum](CellsProofs/Chemistry/QuadFold.lean) | With exact residuals, the sum of discarded magnitudes bounds the error of the retained four words. Converting to two words requires two more tail error terms. | [The check](checks/quad_fold.py) separates the fold from the parsed reaction rate. For 2¹¹⁰, 2⁵⁵ and 1, subtracting both large offsets must expose a unit logit. A collapsed tail can round 2⁵⁵ + 1 to 2⁵⁵. The driver reads validity from the reaction itself and evaluates the logit only on its routed cell. Including the unused bath can trigger an unrelated precision refusal. |
 | [Periodic cube](CellsProofs/Tissue/PeriodicContact.lean) | Matched sine and cosine modes depend only on displacement. At lag m ≥ 2 the response is carry² × decay^(m−1). The uniform mode accumulates the net withdrawal divided by volume. | [The check](checks/periodic_cube.py) compares moving offers against truncated Gaussian moments and an explicit harmonic sum. It independently checks signed uptake, zero-mode export, the audit and the effect of restoring only the spectrum. |
 
-The spectral identities concern the retained basis. They give no bound on omitted modes, quadrature error, binary64 summation or bitwise continuation. The checks above require their corresponding development interfaces. Their numerical verdicts remain open in this register until a published engine revision is replayed. No GPU execution is claimed.
+The spectral identities concern the retained basis. They give no bound on omitted modes, quadrature error, binary64 summation or bitwise continuation. D567 supplied the [switch](#d567-switch) and [periodic](#d567-periodic-response) interfaces. The four-word reducer remains separate. No GPU execution is claimed.
 
 <a id="fr89-budget"></a>
 
@@ -176,7 +227,7 @@ This bounds the extra absolute error of the report. It does not certify the inte
 
 In the first case either word is equally close. In the second, losing the last withdrawal and rounding down costs just 2⁻⁹⁶ µM of extra absolute error. At exactly 512, moving up one word costs the entire 2⁻⁴³ µM. A uniform one-word allowance would hide the last error.
 
-Run [`periodic_cube.py --midpoint`](checks/periodic_cube.py) on a published periodic implementation. It checks seven histories in both orders and all three CPU modes. Each row compares the reported mean with the exact rational answer rounded once, repeats the audit with only the meter corrected, then plants a wrong reading. The numerical comparison remains open.
+[`periodic_cube.py --midpoint`](checks/periodic_cube.py) checks seven histories in both orders and all three CPU modes. Each row compares the reported mean with the exact rational answer rounded once, repeats the audit with only the meter corrected, then plants a wrong reading. [D567 results](#d567-periodic-mass)
 
 ### What the stored words can resolve
 
@@ -184,7 +235,7 @@ The [single reading](CellsProofs/Tissue/PeriodicContact.lean#L258) 512 µM is ne
 
 Even [two unscaled binary64 words](CellsProofs/Tissue/PeriodicContact.lean#L290) have a limit. In a unit cube, the withdrawals 2⁶², 256 and 2⁻⁴⁵ zmol give an exact total at least 2⁻⁴⁵ µM from any such pair. The bound is attained by retaining the first two terms. It is independent of summation order. This is an extreme input, included to identify where an absolute tolerance requires a restricted range or more precision.
 
-The `--inventory` check decodes both saved uptake words as exact fractions. The `--meter-reference` check gives the audit each neighboring word for histories just above a binary midpoint. These are separate questions, and both await a published implementation.
+The `--inventory` check decodes both saved uptake words as exact fractions. The `--meter-reference` check gives the audit each neighboring word for histories just above a binary midpoint. [D567 results](#d567-periodic-mass) separate the two questions.
 
 <a id="periodic-initial-balance"></a>
 
