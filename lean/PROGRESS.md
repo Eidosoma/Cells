@@ -1,5 +1,27 @@
 # Cells proof comparisons
 
+<a id="d566-sensor-trajectory"></a>
+
+## 26 December 2026 · A scheduled source exposes sensor rounding on D566
+
+[Published engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Inputs and checks](https://github.com/Eidosoma/Cells/blob/7c7136b6784bf6819e9ce5d596e9af6282fccdb2/lean/checks/quad_fold.py#L362) · [Replay](README.md#replaying-the-d566-checks)
+
+**16 of 20 transfers matched the reference from stored amounts.** All ten controls at 1 mM matched. At the deliberately small scale δ = 2⁻⁵⁷ mM, each CPU path accepted two transfers outside tolerance. The compiled runner reported zero mass and energy residuals for both runs. This example tests numerical resolution. It gives no estimate of the error in an ordinary biological preparation.
+
+Five 1 pL cells start with S00 = (1/32) mM + kδ and S01 = (5/32) mM. A source adds 1/8 fmol of S00 in 125 ms. Over the next 125 ms the source is off and the receptor controls A ⇌ B. Both amount words survive the first interval. [Rounding their sum](CellsProofs/Chemistry/QuadFold.lean#L279) to the nearest binary64 value at 5/32 erases the difference for k = ±1 because the spacing is 4δ. All nonzero inputs in this example are normal. The model starts from parsed initial conditions without injected increments or a restart.
+
+| k | Expected B gain at scale δ (fmol) | Observed B gain on each CPU path (fmol) |
+| ---: | ---: | ---: |
+| −4 | 0.0004492511 | 0.0004492511 |
+| −1 | 0.0066339294 | 0.0121926518 |
+| 0 | 0.0121926518 | 0.0121926518 |
+| +1 | 0.0176244282 | 0.0121926518 |
+| +4 | 0.0233835286 | 0.0233835286 |
+
+The reference first computes z = (S00 − S01) / scale from exact fractions. A and B start at 1 and 0.5 mM, with a fixed denominator of 5/2. For each 1/16 s reaction half set c = 1 / (40(1 + exp(−z))) and u = c(1 − c + 2c²/3). The [two halves](CellsProofs/Chemistry/ReactionSpectralBound.lean#L157) give a net transfer u(1 − u) fmol with idle intervening transport. Lean proves this expression [strictly increases with z](CellsProofs/Chemistry/ReactionSpectralBound.lean#L167).
+
+The check compares A loss, B gain and booked extent separately at relative tolerance 10⁻¹³ and zero absolute tolerance. NumPy applies four operator halves. Compiled CPU JAX runs both intervals through the composite runner. The clean binary64 replay took 58.3 s with the compilation cache disabled. The discrepancy arises when the score is judged against the two stored words. A score defined on an already rounded concentration would have a different reference.
+
 <a id="d566-formation"></a>
 
 ## 26 December 2026 · From sensor amounts to receptor activity on D566
@@ -149,6 +171,14 @@ This bounds the extra absolute error of the report. It does not certify the inte
 In the first case either word is equally close. In the second, losing the last withdrawal and rounding down costs just 2⁻⁹⁶ µM of extra absolute error. At exactly 512, moving up one word costs the entire 2⁻⁴³ µM. A uniform one-word allowance would hide the last error.
 
 Run [`periodic_cube.py --midpoint`](checks/periodic_cube.py) on a published periodic implementation. It checks seven histories in both orders and all three CPU modes. Each row compares the reported mean with the exact rational answer rounded once, repeats the audit with only the meter corrected, then plants a wrong reading. The numerical comparison remains open.
+
+### What the stored words can resolve
+
+The [single reading](CellsProofs/Tissue/PeriodicContact.lean#L258) 512 µM is nearest to both 512 and 512 + 2⁻⁴⁵ µM. Those two targets are more than twice 10⁻¹⁴ µM apart. No reconstruction from this reading alone can certify that tolerance in both cases.
+
+Even [two unscaled binary64 words](CellsProofs/Tissue/PeriodicContact.lean#L290) have a limit. In a unit cube, the withdrawals 2⁶², 256 and 2⁻⁴⁵ zmol give an exact total at least 2⁻⁴⁵ µM from any such pair. The bound is attained by retaining the first two terms. It is independent of summation order. This is an extreme input, included to identify where an absolute tolerance requires a restricted range or more precision.
+
+The `--inventory` check decodes both saved uptake words as exact fractions. The `--meter-reference` check gives the audit each neighboring word for histories just above a binary midpoint. These are separate questions, and both await a published implementation.
 
 <a id="periodic-initial-balance"></a>
 
