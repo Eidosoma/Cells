@@ -42,6 +42,26 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d565-switch-limits": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "82d141693434a208be39273eb34a86a894e35097",
+      "record_revision": "6ebfde09d1e5cde925f4a9f893aa207958bc256a",
+      "sources": {
+        "Parent rate quotient": "src/cells/execution/cuda_fused/hooks.py#L3177",
+        "Discrete jump quotient": "src/cells/execution/cuda_fused/hooks.py#L3215",
+        "Switch mark quotient": "src/cells/execution/cuda_fused/hooks.py#L4883",
+        "Parent reaction": "src/cells/execution/cuda_fused/graph_ir.py#L838"
+      },
+      "record_inputs": {
+        "Rounded quotient and log gap": "lean/CellsProofs/Transport/SwitchSquare.lean",
+        "Host verifier fixtures": "lean/checks/switch_ring.py"
+      },
+      "driver": "lean/checks/switch_square.py",
+      "record": "lean/PROGRESS.md#d565-switch-limits"
+    },
     "d564-switch": {
       "kind": "engine",
       "models": [],
@@ -7841,6 +7861,259 @@
   },
   "claims": [
     {
+      "id": "switch-cycle-balance",
+      "category": "pumps-and-cotransport",
+      "title": "Heat around the four-state motor switch",
+      "statement": "At fixed occupancy, a joint potential balances the direction marks and conformational redraws. The signed heat around the square vanishes. If the redraw omits direction, closure holds exactly when the two directional rate ratios agree. A common additive weight shift leaves each conditional decision unchanged.",
+      "assumptions": [
+        "The two bits specify conformation and direction. Occupancy and bound count stay fixed around the loop. All four direction rates are strictly positive.",
+        "Each direction gap equals its log rate ratio. The redraw uses a shared two-state logistic law. If the discrepancy in each row is bounded by ε, the two mark edges together introduce at most 2ε of cycle error in exact arithmetic.",
+        "Heat is measured in units of kBT. External driving, hidden transitions and time-dependent loads require additional accounting."
+      ],
+      "uses": [
+        "switch-mark-balance",
+        "switch-refresh",
+        "switch-rate-logarithm"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.SwitchSquare.redraw": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.mark": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.centered": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.shift_invariant": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.potential_iff": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.coupled_cycle": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.uncoupled_cycle": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.uncoupled_iff": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.odds_interaction": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.kinetic_error": "lean/CellsProofs/Transport/SwitchSquare.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.exp_log for positive odds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Imported Mathlib Real.exp_sub for the joint cross ratio": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L231",
+          "Local four-state cycle with a conditional redraw": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Transport/SwitchSquare.lean#L55"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "Replay checks/switch_square.py with the conformational switch interface. Check coupled choices, interior bound counts after a common shift and refusal of unequal odds for an uncoupled passive cycle. The D565 rate-verifier test is separate."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Simultaneous direction and independent ring conformation over repeated switches in one motor, with fixed occupancy and resolved counts and dwell times on each edge.",
+        "unit": "state, s and transitions per second",
+        "evidence": [
+          {
+            "dataset_id": "johnson2024_switch_endpoints@1",
+            "manifest": "lean/checks/data/switch_conformations.json",
+            "citation": "Johnson et al. (2024)",
+            "doi": "10.1038/s41564-024-01630-z",
+            "locator": "Figs. 1 and 2e. PDB 8UMD and 8UMX.",
+            "context": "The C-terminal domain of FliG turns by about half a turn in the clockwise (CW) structure compared with the counterclockwise (CCW) structure.",
+            "role": "descriptive",
+            "uncertainty": "The CCW and CW subunit maps have resolutions of 3.6 and 4.0 Å, respectively. The paper gives no interval for the angle.",
+            "assessment": "Direction is assigned from different preparations. The overlay compares structures and supplies no within-motor transition rates.",
+            "report": "lean/PROGRESS.md#d565-switch-endpoints"
+          },
+          {
+            "dataset_id": "tan2024_switch_endpoints@1",
+            "manifest": "lean/checks/data/switch_conformations.json",
+            "citation": "Tan et al. (2024)",
+            "doi": "10.1038/s41422-024-01017-z",
+            "locator": "Figs. 5g–h and 6a. PDB 8XP0 and 8XP1.",
+            "context": "The distal torque-bearing part of FliG changes orientation by roughly half a turn in the two direction assignments.",
+            "role": "descriptive",
+            "uncertainty": "The protomer maps have resolutions of 4.0 and 4.4 Å. The overlay gives no angle confidence interval.",
+            "assessment": "The deposited CW structure is 8XP1. Ligand binding distinguishes the preparations. No motor trajectory links them.",
+            "report": "lean/PROGRESS.md#d565-switch-endpoints"
+          },
+          {
+            "dataset_id": "hosu2018_flin_anisotropy@1",
+            "manifest": "lean/checks/data/switch_conformations.json",
+            "citation": "Hosu and Berg (2018)",
+            "doi": "10.1016/j.bpj.2017.12.001",
+            "locator": "Fig. 3 and Table 1, 50 µs exposure.",
+            "context": "Mean fluorescence anisotropy of tagged FliN was 0.205 in the CW group and 0.234 in the CCW group. The FliM readout showed no resolved difference in anisotropy.",
+            "role": "descriptive",
+            "uncertainty": "At 50 µs the CW and CCW groups have SE 0.005 and 0.006 with n = 94 and 93, respectively.",
+            "assessment": "The difference is sensitive to fluorophore spacing and orientation. Separate motor groups cannot establish the ordering of individual switch events.",
+            "report": "lean/PROGRESS.md#d565-switch-endpoints"
+          },
+          {
+            "dataset_id": "tao2023_flim_frame_ratio@1",
+            "manifest": "lean/checks/data/switch_conformations.json",
+            "citation": "Tao et al. (2023)",
+            "doi": "10.1128/mbio.00189-23",
+            "locator": "Supplementary Fig. S3, adjacent frames.",
+            "context": "The bleach-corrected ratio of total FliM brightness in adjacent CCW and CW frames peaked near one.",
+            "role": "descriptive",
+            "uncertainty": "The caption reports 1.02 ± 0.06 from a Gaussian fit. It supplies no independent interval for a conformational transition rate.",
+            "assessment": "The brightness control pairs direction with total tag signal. It does not identify FliN anisotropy or an independent conformational state.",
+            "report": "lean/PROGRESS.md#d565-switch-endpoints"
+          }
+        ],
+        "finding": "Two independent structures show a direction-associated change of FliG orientation. The live measurements lack either a joint trajectory or an independent conformation readout. Four-state cycle closure remains open.",
+        "pairs": [
+          {
+            "id": "switch-ring-orientation",
+            "assumption": "The torque-bearing part of FliG has different orientations in clockwise and counterclockwise motor structures.",
+            "datasets": [
+              "johnson2024_switch_endpoints@1",
+              "tan2024_switch_endpoints@1"
+            ],
+            "outcome": "both_support",
+            "independence": "The two teams used distinct samples and deposited separate maps. Johnson used direction-locked mutants. Tan compared unbound and active CheY-bound complexes.",
+            "comparison": "Both overlays show roughly half a turn in the distal region of FliG. Domain boundaries and alignments differ. These are structural endpoints with direction assigned by preparation.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The model labels the states but predicts no atomic coordinates or rotation angle. No four-edge rate or heat measurement is available."
+            }
+          },
+          {
+            "id": "switch-ring-joint-trace",
+            "assumption": "One motor has a separately detectable switch-ring conformation during each change of direction.",
+            "datasets": [
+              "hosu2018_flin_anisotropy@1",
+              "tao2023_flim_frame_ratio@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Independent E. coli recordings used different fluorescent reporters. Hosu and Berg compared locked groups. Tao followed the same motor across switches.",
+            "comparison": "FliN anisotropy differed between locked groups (0.205 versus 0.234). The adjacent-frame FliM brightness ratio peaked at 1.02. The assays measure different optical properties.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "Neither study independently labels all four joint states in a single trace. Brightness alone cannot determine conformational transition counts."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "collective-team-roundoff",
+      "category": "reactions-and-binding",
+      "title": "Error after reducing a four-word receptor score",
+      "statement": "The four retained words differ from the exact sum by at most the total magnitude discarded in the fold. Two further rounding errors enter when the last three words are combined into one. A subsequent offset can reveal a lost unit even when the fold discarded nothing.",
+      "assumptions": [
+        "Each addition returns a rounded high word and an exact residual. The proof assumes no overflow or loss of subnormal residuals. It starts from the already formed terms.",
+        "The discarded magnitudes are accumulated exactly or rounded outward. A gain multiplies the error bound by its magnitude. Further arithmetic needs its own rounding budget.",
+        "For the explicit lost-unit example, words are on a common binary grid with a nearest 53-bit significand."
+      ],
+      "uses": [
+        "collective-team-score"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Chemistry.QuadFold.sweep_sum": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.QuadFold.sweep_length": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.QuadFold.compact_spec": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.QuadFold.renorm": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.QuadFold.fold_bound": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.QuadFold.pair_bound": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.QuadFold.propagate": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "CellsProofs.Chemistry.QuadFold.lost_unit": "lean/CellsProofs/Chemistry/QuadFold.lean"
+        },
+        "sources": {
+          "Imported Mathlib triangle inequality abs_add_le via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Group/Unbundled/Abs.lean#L119",
+          "Local nearest-word assumptions on an integer grid": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Chemistry/GardCache.lean#L27",
+          "Local four-word truncation and tail accounting": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Chemistry/QuadFold.lean#L93"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "Use checks/quad_fold.py with the four-word reducer. Its --offsets check requires the parsed reaction to return sigmoid(1)/5 fmol/s after cancellation, or explicitly reject an unsafe intermediate. The smaller control must return the rate."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Numerical precision is an implementation property. Receptor abundance and response measurements can constrain the underlying model separately.",
+        "unit": "dimensionless logit and fmol/s",
+        "evidence": []
+      }
+    },
+    {
+      "id": "periodic-cube-response",
+      "category": "tissue-and-conservation",
+      "title": "Symmetry and memory of periodic cube contacts",
+      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1.",
+      "assumptions": [
+        "Source and reader use equal real form factors on each axis. Each matched sine and cosine group has one modal weight, including the common decay.",
+        "The timestep and diffusivity give a nonnegative modal exponent. At zero, the averaging factor is one. The first two lags have a separate short-range calculation.",
+        "The proof concerns retained modes. No bound on omitted modes or numerical quadrature is assumed."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.PeriodicContact.difference": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.translate": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.symmetric": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.shift_kernel": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.weights": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.recent_only": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.delay": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.readout": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.cos_sub to contract each sine and cosine pair": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L560",
+          "Imported Mathlib Real.cos_add_int_mul_two_pi for periodicity": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L345",
+          "Imported Mathlib Real.add_one_le_exp for the averaging bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L641",
+          "Local delayed-mode recurrence": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Tissue/PeriodicContact.lean#L68"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "Use checks/periodic_cube.py on the periodic contact interface. It compares moving offers with independent truncated-normal moments and a sum over grouped harmonics, including translations across the boundary."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the concentration averaged over a moving contact after a known localized change, with positions, diffusivity and boundary conditions recorded independently.",
+        "unit": "µM, µm and s",
+        "evidence": []
+      }
+    },
+    {
+      "id": "periodic-cube-mass",
+      "category": "tissue-and-conservation",
+      "title": "Mean depletion in shared and focal periodic fields",
+      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. For a focal field, adding each reference total minus the local withdrawal once recovers the reference mean. After a zero-withdrawal step the peer correction can be folded into the uniform mode in real arithmetic.",
+      "assumptions": [
+        "The volume is positive, the uniform basis value is the reciprocal square root of volume, and its averaging and decay factors both equal one.",
+        "Sum all bodies per interval in shared mode, or only the local body in focal mode. In matched mode the reference total and local withdrawal cover the same intervals.",
+        "Resetting the short-lag history requires zero last withdrawal and zero last peer difference. Regrouping exact terms alone gives no bitwise restart guarantee."
+      ],
+      "uses": [
+        "periodic-cube-response"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.PeriodicContact.zero_sum": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.mean_balance": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.peer_sum": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.matched_mean": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.relax": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.fold_peer": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+        },
+        "sources": {
+          "Imported Mathlib Real.exp_zero for the uniform mode": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L197",
+          "Local withdrawal sum and peer correction": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Tissue/PeriodicContact.lean#L98"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "Run checks/periodic_cube.py --mass and --restart separately on a published periodic contact implementation. The checks distinguish agreement with the signed withdrawal history, audit decisions, spectrum-only restoration and full-state continuation."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Record individual withdrawals and the independent chamber-wide inventory on the same time grid. Matched peer totals must be identified separately.",
+        "unit": "zmol and µM",
+        "evidence": []
+      }
+    },
+    {
       "id": "switch-mark-balance",
       "category": "pumps-and-cotransport",
       "title": "Motor switch bias and heat at fixed occupancy",
@@ -8076,7 +8349,7 @@
       "id": "switch-rate-logarithm",
       "category": "reactions-and-binding",
       "title": "Reversible rate checks across the binary64 range",
-      "statement": "For positive rates the log ratio equals the difference of logs. Two such differences agree exactly when the cross products agree.",
+      "statement": "For positive rates the difference of logs gives the log ratio. Two such differences agree exactly when the cross products agree. Rounding a quotient of two thirds of the least positive binary64 quantum to that quantum adds ln(3/2) to its logarithm.",
       "assumptions": [
         "Both members of a rate pair are positive and expressed in the same units. Disabled and one-way channels need their own domain checks.",
         "These identities hold in real arithmetic. The quotient and cross products may overflow or underflow in binary64 even when the log difference is finite."
@@ -8085,7 +8358,9 @@
         "status": "proved",
         "theorems": {
           "CellsProofs.Transport.SwitchRing.log_ratio": "lean/CellsProofs/Transport/SwitchRing.lean",
-          "CellsProofs.Transport.SwitchRing.equal_ratios": "lean/CellsProofs/Transport/SwitchRing.lean"
+          "CellsProofs.Transport.SwitchRing.equal_ratios": "lean/CellsProofs/Transport/SwitchRing.lean",
+          "CellsProofs.Transport.SwitchSquare.subnormal_nearest": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "CellsProofs.Transport.SwitchSquare.subnormal_gap": "lean/CellsProofs/Transport/SwitchSquare.lean"
         },
         "sources": {
           "Imported Mathlib Real.log_div for positive rates": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129"
@@ -8094,9 +8369,10 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d565-switch-limits",
           "d564-logs"
         ],
-        "result": "On D564 the host verifiers returned the expected outcome in 14 of 24 controls. Extreme normal rates gave four false refusals and six math domain exceptions across switch marks and discrete jumps. Three exceptions involved valid inputs and three involved planted faults. No bad table was accepted."
+        "result": "On D565 the expanded host check gave 31 expected decisions in 56 cases. There were 12 false refusals and 12 math domain exceptions. One incorrect discrete jump potential was accepted after a subnormal quotient shifted the log ratio by ln(3/2). The D564 subset gave 14 expected outcomes in 24 cases."
       },
       "biology": {
         "status": "open",

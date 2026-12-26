@@ -14,17 +14,21 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 24 of 24 | 24 checked | 22 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 35 of 35 | 30 checked · 5 failed | 23 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 24 checked · 1 open | 23 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 36 of 36 | 30 checked · 5 failed · 1 open | 23 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 59 of 59 | 57 checked · 2 failed | 33 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 61 of 61 | 57 checked · 2 failed · 2 open | 33 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 72 of 203 claims. Across 103 comparisons, two independent studies support the stated assumption in 54 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 73 of 207 claims. Across 105 comparisons, two independent studies support the stated assumption in 55 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
-[Motor switching](PROGRESS.md#d564-switch) passed the ordinary CPU checks for event choices, heat and site counts. At extreme finite rates, [the input verifiers](PROGRESS.md#d564-logs) refused four valid tables and raised six exceptions in 24 controls. [Two independent studies](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) agree that increasing active CheY signal raises clockwise bias. [Dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
+[Motor switching](PROGRESS.md#d564-switch) passed the ordinary CPU checks for event choices, heat and site counts. The [expanded D565 check](PROGRESS.md#d565-switch-limits) returned 31 expected decisions in 56 cases. At extreme rate ratios one inconsistent jump potential was accepted, 12 valid inputs were refused and 12 cases raised exceptions.
+
+[Two structural studies](WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
+
+[Four-word error bounds](claims/collective-team-roundoff.md), [periodic contact symmetry](claims/periodic-cube-response.md) and [mean depletion](claims/periodic-cube-mass.md) have exact proofs. The [new drivers](PROGRESS.md#d565-development) still need published engine comparisons.
 
 [Swimmer mechanics](PROGRESS.md#d564-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open. [Replay these checks](#replaying-the-d564-checks)
 
@@ -330,6 +334,22 @@ export JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 JAX_ENABLE_COMPILATION_CACHE=0
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
+
+### Replaying the D565 checks
+
+[The expanded rate check](PROGRESS.md#d565-switch-limits) runs on D565. It includes the earlier 24 controls. It exits 1 on this revision and records unexpected decisions in JSON.
+
+```bash
+"$cells_python" -B checks/switch_square.py --limits
+```
+
+The [remaining checks](PROGRESS.md#d565-development) require newer interfaces. Run each command separately once the matching implementation is available.
+
+| Interface | CPU driver in `checks/` | Additional diagnostics |
+| --- | --- | --- |
+| Conformational direction table | `switch_square.py` | `--offsets` checks common shifts at interior counts. `--uncoupled` checks the passive cycle. |
+| Four-word receptor reduction | `quad_fold.py` | `--offsets` reads the net rate after subtracting both large offsets. |
+| Periodic cube contact | `periodic_cube.py` | `--mass` audits signed and positive withdrawals. `--restart` compares a restored spectrum with a full checkpoint after a zero step. |
 
 ### Replaying the D564 checks
 
