@@ -4,7 +4,7 @@
 
 ## 26 December 2026 · Four-state motor switching, reaction sums and periodic contacts
 
-The three modules add 41 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
+The three modules add 43 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The switch comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
 
 ### A rounded quotient can admit an inconsistent potential
 
@@ -26,6 +26,26 @@ At fixed occupancy let the two bits denote conformation and direction. In the lo
 [Johnson et al., Fig. 2e](https://doi.org/10.1038/s41564-024-01630-z) and [Tan et al., Figs. 5–6](https://doi.org/10.1038/s41422-024-01017-z) independently found a large change in FliG orientation. The deposited counterclockwise and clockwise pairs are [8UMD](https://www.rcsb.org/structure/8UMD) and [8UMX](https://www.rcsb.org/structure/8UMX), then [8XP0](https://www.rcsb.org/structure/8XP0) and [8XP1](https://www.rcsb.org/structure/8XP1). Different constructs, binding states and alignments limit the comparison to a structural change. The two endpoints alone cannot identify the transition rates around the square.
 
 [Hosu and Berg, Table 1](https://doi.org/10.1016/j.bpj.2017.12.001) distinguish direction-locked groups by FliN anisotropy. [Tao et al., Fig. S3](https://doi.org/10.1128/mbio.00189-23) follow the same motor across adjacent frames but measure total FliM brightness. Neither tracks both direction and an independently resolved conformation across all four edges at fixed occupancy. The [measurement notes](checks/data/switch_conformations.json) preserve these differences. No biological rate or cycle heat was fitted.
+
+<a id="d565-receptor-products"></a>
+
+### Sensor multiplication changes an accepted transfer
+
+On D565, [the product check](https://github.com/Eidosoma/Cells/blob/5cb95e042d513940c1e7fae924c402ff3847e3eb/lean/checks/quad_fold.py) tested nine inputs each on NumPy and compiled CPU JAX (29.1 s total) to see whether losing a product residual changes the accepted state. The engine accepted all 18. **Eight missed both the rate and the amount transferred.** This check starts with the two input weights and concentrations. The [earlier order test](#d564-modifiers) started with products already formed.
+
+Let u = 2⁻²⁷. A single team has weights (1+u, −(1+2u)), concentrations (1+u, 1) mM, total scale u² mM, unit gain and zero offsets. The exact numerator is u². [Lean proves](claims/collective-team-score.md) that the first product rounds to 1+2u, so the two terms cancel exactly and the unit logit disappears. All nonzero inputs and both rounded products are normal binary64 numbers. Retaining more terms in the sum cannot recover a loss that occurred in multiplication.
+
+| Case | Backend with a miss | Expected logit | Expected transfer (fmol) | Accepted transfer (fmol) |
+| --- | --- | ---: | ---: | ---: |
+| Cancellation above | Both | 1 | 0.0007299907 | 0.0004995003 |
+| Same weights and scale multiplied by 2⁵⁴ | Both | 1 | 0.0007299907 | 0.0004995003 |
+| Both weights negated | Both | −1 | 0.0002687968 | 0.0004995003 |
+| Weight and scale 2⁻¹⁰²², concentration 0.5 mM | Compiled JAX | 0.5 | 0.0006216851 | 0.0004995003 |
+| Weight 2⁻¹⁰²³, scale 2⁻¹⁰²², concentration 1 mM | Compiled JAX | 0.5 | 0.0006216851 | 0.0004995003 |
+
+Every miss returned logit zero and a rate of 0.1 fmol/s. The first two should give 0.14621172 fmol/s. Both backends passed the unit, unamplified, exactly representable and minimum-normal product controls. NumPy also passed both subnormal cases. These deliberately sensitive inputs establish an error in a single half-step. They do not estimate its frequency in biological runs.
+
+**Independent reference.** The driver forms each sensor product with exact fractions. For logit z the initial rate is sigmoid(z)/5 fmol/s. The sensors stay fixed, and A + B stays at 1.5 mM in 1 pL. The common denominator stays at 2.5. The first-order coefficient is sigmoid(z)/2.5 s⁻¹. With c equal to that coefficient times 0.005 s, the [symmetric pair formula](CellsProofs/Chemistry/ReactionSpectralBound.lean#L131) gives 0.5 c (1 − c + 2 c²/3) fmol. The driver checks the rate, both signed changes in the returned state and zero change in the other species. It requires acceptance of the four controls and permits an explicit refusal of an unsafe case. The absolute logit tolerance is 10⁻¹³. The relative tolerance for rates and transfers is 10⁻¹³ with no absolute floor.
 
 <a id="d565-development"></a>
 

@@ -34,7 +34,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 [Hook C jump accounting](PROGRESS.md#d564-jumps) passed 128 CPU reference paths. In a separate [study audit](PROGRESS.md#d564-copy-audit), two impossible count records passed the energy check. Lean proves that different copy counts can have identical free energy. Check the integer sum separately in each connected group of sites.
 
-The [FR-89 receptor score](PROGRESS.md#d564-modifiers) was exact in all 120 tested orders within the proved range. At an extreme coefficient spread, 48 orders lost a unit term. Both CPU backends gave the same result. The [receptor studies](PROGRESS.md#d564-receptors) distinguish measured ensemble responses from inferred team activities.
+In the [D565 sensor-product test](PROGRESS.md#d565-receptor-products), 8 of 18 stress cases returned an incorrect rate and transferred an incorrect amount. Multiplication can lose the signal before summation. The [FR-89 receptor score](PROGRESS.md#d564-modifiers) was exact in all 120 tested orders within the proved range. At an extreme coefficient spread, 48 orders lost a unit term. Both CPU backends gave the same result. The [receptor studies](PROGRESS.md#d564-receptors) distinguish measured ensemble responses from inferred team activities.
 
 [Quinol oxidase](claims/quinol-oxidase-stall.md) passed all 90 CPU cases on D563. Doubling the quinone-to-quinol ratio at stall drove the reaction in reverse. Quadrupling oxygen at the same time restored stall. The [oxygen pulse studies](PROGRESS.md#d563-bd-pulses) support outward proton release. A direct measurement of the reversal remains open. [Proof and replay](PROGRESS.md#d563-quinol) · [Commands](#replaying-the-d563-checks)
 
@@ -337,10 +337,11 @@ cells_python=${CELLS_PYTHON:-python}
 
 ### Replaying the D565 checks
 
-[The expanded rate check](PROGRESS.md#d565-switch-limits) runs on D565. It includes the earlier 24 controls. It exits 1 on this revision and records unexpected decisions in JSON.
+The [expanded switch check](PROGRESS.md#d565-switch-limits) includes the earlier 24 controls. The [sensor-product check](PROGRESS.md#d565-receptor-products) compares logit, rate and the accepted half-step state. Run them separately. Both exit 1 on D565 and report the discrepancies in JSON.
 
 ```bash
 "$cells_python" -B checks/switch_square.py --limits
+"$cells_python" -B checks/quad_fold.py --products
 ```
 
 The [remaining checks](PROGRESS.md#d565-development) require newer interfaces. Run each command separately once the matching implementation is available.

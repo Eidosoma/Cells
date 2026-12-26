@@ -25,7 +25,7 @@ The four retained words differ from the exact sum by at most the total magnitude
 - [CellsProofs.Chemistry.QuadFold.budget_sound](../CellsProofs/Chemistry/QuadFold.lean#L130)
 - [CellsProofs.Chemistry.QuadFold.nearest_hides_excess](../CellsProofs/Chemistry/QuadFold.lean#L143)
 - [CellsProofs.Chemistry.QuadFold.budget_witnesses](../CellsProofs/Chemistry/QuadFold.lean#L162)
-- [CellsProofs.Chemistry.QuadFold.lost_unit](../CellsProofs/Chemistry/QuadFold.lean#L175)
+- [CellsProofs.Chemistry.QuadFold.lost_unit](../CellsProofs/Chemistry/QuadFold.lean#L217)
 
 Proof sources [Imported Mathlib triangle inequality abs_add_le via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Group/Unbundled/Abs.lean#L119) · [Local nearest-word assumptions on an integer grid](https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Chemistry/GardCache.lean#L27) · [Local four-word truncation and tail accounting](https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Chemistry/QuadFold.lean#L93) · [Imported Mathlib absolute value of a quotient, abs_div](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Field/Basic.lean#L650) · [Local logit cutoff proof and exact rounding examples](https://github.com/Eidosoma/Cells/blob/173799b02f3388ee508ab690e5de9dea43b6b400/lean/CellsProofs/Chemistry/QuadFold.lean#L130)
 
