@@ -24,6 +24,7 @@ export const NM = 1;
 /** The look the tab asks of the stage at every level (Stage.dress). `reach` and `shade` are contact shade's: how far, in the scene's units, and how dark. */
 export const PROTEINS_LOOK = { rich: true, filmic: true, exposure: 1.02, contact: true, reach: 2.6 * NM, shade: 0.62 };
 
+const FAR = 900; // from how far a protein is four pixels or fewer: contact shade is not seen there, and would draw every one of them a second time
 const ON_SCREEN = 0.011; // the least contact shade reaches, as a share of how far the camera stands
 
 /** The light by theme, as Standard has it: the studio's share, the sky's, the sun's, and a weak one from below and in front. */
@@ -206,10 +207,10 @@ export class ProteinFinery extends Finery {
     this.renew();
   }
 
-  /** The tab's look, asked of the stage: contact shade reaches PROTEINS_LOOK's own way, and seen from far no less than a few pixels. */
+  /** The tab's look, asked of the stage: contact shade reaches PROTEINS_LOOK's own way, seen from further off no less than a few pixels, and from FAR on it is left out. */
   look() {
     this.reached = Math.max(PROTEINS_LOOK.reach, ON_SCREEN * this.lens.stage.rig.distance);
-    this.lens.stage.dress?.({ ...PROTEINS_LOOK, reach: this.reached }, PROTEINS_LEVELS);
+    this.lens.stage.dress?.({ ...PROTEINS_LOOK, contact: this.lens.stage.rig.distance < FAR, reach: this.reached }, PROTEINS_LEVELS);
   }
 
   /** One frame (Finery.tick), contact shade following the camera out and in a step at a time. */

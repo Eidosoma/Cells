@@ -72,6 +72,8 @@ canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .label-layer { font-family: var(--font-display); font-size: calc(12 * var(--label-px)); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
 .label-district { font-size: max(var(--label-least), calc(11 * var(--label-px))); color: var(--fg); padding: var(--label-px) calc(7 * var(--label-px)); border-radius: 5px; background: color-mix(in srgb, var(--bg) 58%, transparent); }
 :where(.labels:not(.is-large)) .label-district { padding: 0 4px; }
+button.label-district { pointer-events: auto; cursor: pointer; }
+button.label-district:hover { background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); }
 .label-scale { font-family: var(--font-display); font-size: calc(13 * var(--label-px)); font-weight: 600; color: var(--fg); padding: calc(3 * var(--label-px)) calc(9 * var(--label-px)); border-radius: 999px; border: 1px dashed var(--ghost); background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .label-note { font-size: max(var(--label-least), calc(11 * var(--label-px))); color: var(--muted); font-style: italic; pointer-events: none; }
 @media (max-width: 759px) { .label-note { max-width: min(300px, calc(100% - 16px)); white-space: normal; text-wrap: pretty; text-align: center; } }

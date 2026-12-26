@@ -272,6 +272,8 @@ function lipids() {
     if (deep < HEAD || deep > SHEET / 2 - 0.12) return 0;
     let near = 1;
     for (const [place, turn] of pairs) for (const side of [-0.2, 0.2]) {
+      const apart = Math.abs(u - place - side);
+      if (apart > 0.22 && apart < CUT - 0.22) continue; // too far off, however it winds
       const off = Math.abs(u - place - side - 0.07 * Math.sin(5.2 * deep + turn + side * 9));
       near = Math.min(near, Math.min(off, CUT - off) / 0.15);
     }

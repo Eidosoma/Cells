@@ -25,6 +25,7 @@ import * as THREE from "../three.js";
 import { disposeTree } from "../core/stage.js";
 import { SHEET, UPPER, findingMark, membrane, schematic } from "./protein_parts.js";
 import { BASES, LICENCE_NOTE, LICENCE_TAG, NAMES_FILE, NO_SHELF, SIDES, Shelves, keyOf, licenceClass, loadBeside, plural } from "./protein_shelves.js";
+import { BODIES_FILE } from "./protein_bodies.js";
 import { NM, ProteinFinery, matter, painted, stands } from "./proteins_levels.js";
 import { UnitShapes, layoutUnits } from "./protein_units.js";
 import { fitView } from "./laws_marks.js";
@@ -528,11 +529,14 @@ export class ProteinLens {
     if (state || !summary) return state || null;
     const named = this.list.find((item) => item.id === id) || atlasOf(this.atlas, id);
     state = { status: "loading", error: null, shelves: null, views: new Map() };
-    state.promise = loadBeside(summary.file)
-      .then((data) => {
+    // With a large catalogue, how large each of its proteins is drawn (protein_bodies.js): without that file all are one size.
+    const bodies = summary.members?.length ? loadBeside(summary.file.replace(/[^/]*$/, BODIES_FILE)).catch(() => null) : null;
+    state.promise = Promise.all([loadBeside(summary.file), bodies])
+      .then(([data, sizes]) => {
         if (data.species !== id) throw new Error(`${summary.file} holds the proteins of ${data.species}`);
         const units = new Map(this.model.inGroup("proteins").map((unit) => [unit.id.replace(/^unit\./, ""), unit.id]));
         state.shelves = new Shelves(data, { label: named?.label, organism: named?.organism, links: this.atlas.shelf_links, units, found: this.atlas.product_found_by });
+        if (sizes) state.shelves.addBodies(sizes);
         state.status = "ready";
       })
       .catch((error) => {
@@ -604,6 +608,7 @@ export class ProteinLens {
     this.mounted = next;
     if (this.active) {
       this.stage.scene.remove(before ? before.group : this.root);
+      before?.release();
       this.stage.scene.add(next ? next.group : this.root);
       this.stage.rig.limits = this.rigLimits();
       this.stage.rig.setView(this.homeView());
@@ -618,7 +623,7 @@ export class ProteinLens {
   /** How near and how far the camera may go: far enough to see whatever is drawn whole (several shelves reach far). */
   rigLimits() {
     const bounds = this.bounds;
-    const reach = this.mounted?.shelves.several ? Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) : 0;
+    const reach = this.mounted ? Math.max(bounds.maxX - bounds.minX, bounds.maxZ - bounds.minZ) : 0;
     return { minDistance: 16, maxDistance: Math.max(900, reach * 4), minPolar: 0.12, maxPolar: 2.5 };
   }
 
@@ -687,7 +692,7 @@ export class ProteinLens {
     const sideTitle = !several ? "Side of the membrane" : near ? (near.id === null ? "No place known" : `${near.label}: sides`) : "Side of its membrane";
     if (by === "basis") {
       const items = [...BASES.filter((id) => id !== "none"), "none"].filter((id) => basis[id]).map((id, index) => ({ id, label: shelves.basisWords(id).label, description: shelves.basisWords(id).sentence, count: basis[id], swatch: id === "none" ? "own-unknown" : `own-basis-${["stated", "predicted", "by function"].indexOf(id) + 1}` }));
-      return { title: "How the side is known", items, colour, note: families ? { text: "A family's marker carries no basis and stays grey: open it to see each member's." } : null };
+      return { title: "How the side is known", items, colour, note: families ? { text: "A family's cluster carries no basis and stays grey: open it to see each member's." } : null };
     }
     if (by === "mark") {
       const mark = shelves.filterable().find((item) => item.id === view.markName);
@@ -763,6 +768,7 @@ export class ProteinLens {
   /** Escape in the atlas: one level of the trail back. Returns whether there was one. */
   escape() {
     if (!this.active || !this.mounted) return false;
+    if (this.mounted.goUp()) return true; // from a district up to its shelf, which the trail does not tell apart
     const levels = this.trailLevels();
     return levels.length > 1 && this.goTo(levels[levels.length - 2].id);
   }
@@ -827,12 +833,14 @@ export class ProteinLens {
   /**
    * The keys that move between the shelves of a species with several, when the picture has
    * the keyboard: Page Down to the next shelf, Page Up to the one before, Home to the whole
-   * stack. (Escape closes what is open, then leaves the shelf: see back().)
+   * stack; and on every species' own proteins ] and [ go along the shelf, from one district to the next. (Escape closes what is open, then leaves the shelf: see back().)
    */
   onKey(event) {
     const view = this.mounted;
-    if (!this.active || !view?.shelves.several || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.key === "PageDown") view.stepShelf(1);
+    if (!this.active || !view || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "]" || event.key === "[") view.goAlong(event.key === "]" ? 1 : -1);
+    else if (!view.shelves.several) return;
+    else if (event.key === "PageDown") view.stepShelf(1);
     else if (event.key === "PageUp") view.stepShelf(-1);
     else if (event.key === "Home") view.focusOn(undefined);
     else return;
@@ -946,7 +954,7 @@ export class ProteinLens {
     const holders = families && several ? shelves.lawHolders() : null;
     const lawFamilies = holders ? holders.families : withUnit, lawLone = holders ? holders.lone : 0, lawParts = holders ? holders.parts : 0;
     const lawMarkers = holders ? holders.markers : withUnit;
-    const unknown = shelves.counts["not known"];
+    const unknown = shelves.counts["not known"], picture = shelves.pictureWords(withUnit);
     const soft = basis.predicted + basis["by function"];
     const counted = !families || Boolean(data.by_basis); // a large catalogue counts its sides by basis in the file, or not at all
     const some = (count, all) => (count === all ? (all === 1 ? "its one" : `all ${number(all)}`) : `${number(count)} of the ${number(all)}`);
@@ -958,7 +966,7 @@ export class ProteinLens {
     // while colour itself is that).
     const filter = families
       ? withUnit
-        ? { title: "Cells' law inventory", unit: several ? "markers" : "families", items: [{ id: "units", label: "Holds parts of a unit of the law inventory", title: "Families that hold proteins listed with a unit of the law inventory: candidates for its unit, or parts that go with it. No other is listed with a unit of the inventory.", count: lawMarkers }], active: view.units ? "units" : null }
+        ? { title: "Cells' law inventory", unit: several ? "places" : "families", items: [{ id: "units", label: "Holds parts of a unit of the law inventory", title: "Families that hold proteins listed with a unit of the law inventory: candidates for its unit, or parts that go with it. No other is listed with a unit of the inventory.", count: lawMarkers }], active: view.units ? "units" : null }
         : null
       : view.colourBy === "basis"
         ? null
@@ -990,9 +998,9 @@ export class ProteinLens {
       ? families
         ? several
           ? `${[plural(lawFamilies, "family", "families"), lawLone ? `${plural(lawLone, "gathering")} of families of one` : "", lawParts ? `${plural(lawParts, "group")} of proteins with no family` : ""].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1")} hold proteins listed with units of Cells' law inventory. No other protein here is listed with one.`
-          : `${number(withUnit)} families hold proteins listed with units of Cells' law inventory: one that makes a unit carries its shape, one that only goes with it is drawn plain. No other protein here is listed with one.`
-        : `${number(withUnit)} of them are drawn as a unit of Cells' law inventory. Every other is a plain marker: it is listed with no unit of the inventory.`
-      : "None of these proteins is listed with a unit of Cells' law inventory: every one is a plain marker.";
+          : `${number(withUnit)} families hold proteins listed with units of Cells' law inventory: one that makes a unit has its shape in the middle, on a blue base; one that only goes with it is drawn plain. No other protein here is listed with one.`
+        : `${number(withUnit)} of them are drawn as a unit of Cells' law inventory, on a blue base. Every other is a plain body: it is listed with no unit of the inventory.`
+      : "None of these proteins is listed with a unit of Cells' law inventory: every one is a plain body.";
     const sides =
       [
         basis.stated ? `${number(basis.stated)} stated by a curated entry or a paper` : "",
@@ -1008,22 +1016,23 @@ export class ProteinLens {
     const made = [
       shelf,
       `Sides: ${sides}.${apart}`,
+      picture.made,
       data.from ? `The catalogue: ${data.from}` : null,
       ...notes,
       // Of several shelves the card itself is kept short, beside the legend's list of shelves: what it leaves out is said here.
-      several && families ? `A family has a marker on each shelf that holds members of it, and stands there on the side where most of those members sit. Every line of a family of five or more opens on its own; smaller families are gathered by district and side. "${shelves.noFamily.label}" holds the ${number(shelves.noFamily.count)} proteins that have none, by what else they share.` : null,
-      several && families && shelves.loneAll.count ? `Families of one: ${number(shelves.loneAll.count)} families have a single member in this catalogue. Their proteins stand together, by shelf, district and side, in ringed markers that open straight to them; each names its family.` : null,
+      several && families ? `A family has a cluster on each shelf that holds members of it, and stands there where most of those members sit, each body in the colour of its own side. Every line of a family of five or more opens on its own; smaller families are gathered by district and side. "${shelves.noFamily.label}" holds the ${number(shelves.noFamily.count)} proteins that have none, by what else they share.` : null,
+      several && families && shelves.loneAll.count ? `Families of one: ${number(shelves.loneAll.count)} families have a single member in this catalogue. Their proteins stand together, by shelf, district and side, in fields that open straight to them; each names its family.` : null,
       data.family_from ? `Families: ${data.family_from}` : null,
       data.no_family?.parts_from ? `No family: ${data.no_family.parts_from}` : null,
       data.groups_from ? `Districts: ${data.groups_from}` : null,
     ].filter(Boolean);
-    const opened = view.opened;
+    const opened = view.opened, inferred = soft ? `${soft >= total / 2 ? "Most sides" : `${number(soft)} sides`} are predicted or inferred, not measured.` : "";
     return {
       caveat: view.status
         ? null
         : families
-        ? `A round marker is a family of ${shelves.predicted ? "predicted proteins" : "proteins"}: press it to open it. ${shelves.predicted ? "Sides are predictions on predicted proteins." : counted ? `${soft >= total / 2 ? "Most sides" : `${number(soft)} sides`} are predicted or inferred, not measured.` : "Each protein's panel says how its side is known."} ${fuller ? `The shelf: ${lower(shelves.shelf.label)}. ` : ""}${withUnit ? "A drawn shape is a unit of Cells' law inventory; a plain marker is listed with none." : "None of them is listed with a unit of Cells' law inventory."}`
-        : `Each marker is one protein of ${shelves.label}, by its side of the membrane. ${soft >= total / 2 ? "Most sides" : `${number(soft)} sides`} are predicted or inferred, not measured. ${fuller ? `The shelf: ${lower(shelves.shelf.label)}. ` : ""}${withUnit ? "A drawn shape is a unit of Cells' law inventory; a plain marker is listed with none." : "None of them is listed with a unit of Cells' law inventory."}`,
+        ? `${picture.each} ${shelves.predicted ? "Sides are predictions on predicted proteins." : counted ? inferred : "Each protein's panel says how its side is known."} ${fuller ? `The shelf: ${lower(shelves.shelf.label)}. ` : ""}${picture.unit}`
+        : `${picture.each} ${inferred} ${fuller ? `The shelf: ${lower(shelves.shelf.label)}. ` : ""}${picture.unit}`,
       status: view.status || null,
       stamp: `${shelves.label} proteins${data.made ? ` of ${day(data.made)}` : ""} · ${number(total)}`,
       legend,
@@ -1045,11 +1054,7 @@ export class ProteinLens {
             : [[number(total), shelves.predicted ? "proteins, all predicted" : "proteins"], [number(shelves.familyCount), "families that open"], [number(shelves.noFamily.count), "with no family"]]
           : [[number(total), "proteins"], [number(shelves.counts.in + shelves.counts.outside), several ? "in a membrane or beyond one" : "in or on the membrane"], [number(withUnit), "with a unit of the law inventory"]],
         open: opened ? { label: opened.label, count: `${number(opened.count)} ${opened.count === 1 ? "protein" : "proteins"}`, id: opened.key } : null,
-        text: families
-          ? several
-            ? `Every protein of the catalogue is here, on ${number(shelves.shelves.length)} shelves: a shelf is a membrane, and a protein stands outside it, in it or inside it. A round marker is a family on that shelf; a ringed one gathers smaller families, or families of one.`
-            : `Every protein of the catalogue is here, in families. A round marker is one family, sized by its members: press it and it opens to every one of them. A ringed marker gathers a district's smaller families. "${shelves.noFamily.label}" holds the ${number(shelves.noFamily.count)} that have none, by what else they share.`
-          : "Every protein of the catalogue is one marker, in the district of its function: on the membrane if it is outside the cell, through it if it spans it, on the glass below if it is inside.",
+        text: picture.card,
         check: families
           ? several
             ? law
@@ -1142,6 +1147,7 @@ export class ProteinLens {
     if (this.keys) this.stage.renderer.domElement.removeEventListener("keydown", this.keys);
     this.mounted?.reset(); // an open family closes with the view
     this.stage.scene.remove(this.mounted ? this.mounted.group : this.root);
+    this.mounted?.release();
     this.finery.leave();
     this.stage.applyPalette(); // back to the stage's own lighting
     this.labels.clear();

@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { PARTS_FORMAT, validatePart } from "../../src/replay/run.js";
 import { UNIT_EVIDENCE_FORMAT } from "../../src/scene/model.js";
+import { BODIES_FILE, BODIES_FORMAT, codeOf } from "../../src/lenses/protein_bodies.js";
 
 import { canonicalAddress } from "../../src/lenses/laws_data.js";
 
@@ -115,6 +116,14 @@ export async function proteinFiles(scene, { proteinsDir = DEFAULT_PROTEINS, memb
         if (failure) problems.push(`${id}: its proteins' names could not be written (${failure})`);
       }
       if ((await modified(list)) >= newest) own.push({ path: `proteins/${id}/${NAMES_FILE}`, source: list, species: id });
+      // How large each protein is drawn, and on which side, in two characters each (src/lenses/protein_bodies.js): so that a
+      // family stands as its members before any of their files is fetched. Written and left out by the same rule as the names.
+      const sizes = path.join(folder, BODIES_FILE);
+      if (make && !((await modified(sizes)) >= newest)) {
+        const failure = await writeBodies(id, folder, names).catch((error) => error.message);
+        if (failure) problems.push(`${id}: its proteins' sizes could not be written (${failure})`);
+      }
+      if ((await modified(sizes)) >= newest) own.push({ path: `proteins/${id}/${BODIES_FILE}`, source: sizes, species: id });
     }
     files.push(...own);
   }
@@ -308,6 +317,25 @@ export async function writeNames(species, folder, files, searched = []) {
   const writing = path.join(folder, `.${NAMES_FILE}.${process.pid}`);
   await writeFile(writing, text);
   await rename(writing, path.join(folder, NAMES_FILE));
+  return null;
+}
+
+/**
+ * The bodies file of a large catalogue: for each file of members, two characters a member in the file's own order
+ * (codeOf, src/lenses/protein_bodies.js: how large it is drawn, its side, and which shape its identifier deals it), so
+ * that a line finds its own by the same `file` and `at` as the shelves give. Returns what went wrong, or null.
+ */
+export async function writeBodies(species, folder, files) {
+  const bodies = {};
+  for (const name of files) {
+    const file = JSON.parse(await readFile(path.join(folder, name), "utf8"));
+    const at = Object.fromEntries((file.columns || []).map((column, i) => [column, i]));
+    if (!("id" in at) || !("side" in at)) return `${name} has no column of identifiers or sides`;
+    bodies[name] = file.members.map((member) => codeOf({ id: member[at.id], length: member[at.length], side: member[at.side] })).join("");
+  }
+  const writing = path.join(folder, `.${BODIES_FILE}.${process.pid}`);
+  await writeFile(writing, JSON.stringify({ format: BODIES_FORMAT, species, bodies }));
+  await rename(writing, path.join(folder, BODIES_FILE));
   return null;
 }
 
