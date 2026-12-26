@@ -2650,6 +2650,14 @@ _VALID_JUMP_REMAINDER_MODES = ("frozen", "evolving")
 _VALID_CHEMISTRY_INTEGRATORS = ("midpoint", "rk3_simpson")
 
 
+def _safe_log_ratio(num: float, den: float) -> float:
+    """Compute ``ln(num / den)`` for finite positive ``num, den`` without overflow/underflow."""
+    ratio = num / den
+    if math.isfinite(ratio) and ratio > 0.0:
+        return math.log(ratio)
+    return math.log(num) - math.log(den)
+
+
 @dataclass(frozen=True)
 class DiscreteJumpSpec:
     """Hybrid continuous-ODE + discrete integer-molecule Poisson jump specification."""
@@ -3210,7 +3218,7 @@ class DiscreteJumpSpec:
                             f"channel counts ({len(fwd_chs)} vs {len(rev_chs)})"
                         )
                     used_rev: set[int] = set()
-                    parent_log_ratio = math.log(kf / kr)
+                    parent_log_ratio = _safe_log_ratio(kf, kr)
                     for ef in fwd_chs:
                         sf = int(self.src_species[ef])
                         df = int(self.dst_species[ef])
@@ -3248,7 +3256,7 @@ class DiscreteJumpSpec:
                                 f"({rc_f!r}, {rc_r!r})"
                             )
                             continue
-                        log_pair = math.log(rc_f / rc_r)
+                        log_pair = _safe_log_ratio(rc_f, rc_r)
                         if abs(log_pair - parent_log_ratio) > 1.0e-10:
                             errors.append(
                                 f"Reversible jump pair ({ef}, {partner}) detailed-balance ratio "
@@ -4987,7 +4995,7 @@ class SwitchRingSpec:
                             l1_s[conf_s] = l1
                             dL = l1 - l0
                             if kf > 0.0 and kr > 0.0:
-                                exp_dL = math.log(kf / kr)
+                                exp_dL = _safe_log_ratio(kf, kr)
                                 if abs(dL - exp_dL) > 1.0e-10:
                                     errors.append(
                                         f"SwitchRingSpec conformational switch_log_table"
@@ -5031,8 +5039,8 @@ class SwitchRingSpec:
                                 and kf_s[1] > 0.0
                                 and kr_s[1] > 0.0
                             )
-                            kin2_kT = math.log(kf_s[1] / kr_s[1]) if all_pos else 0.0
-                            kin4_kT = math.log(kr_s[0] / kf_s[0]) if all_pos else 0.0
+                            kin2_kT = _safe_log_ratio(kf_s[1], kr_s[1]) if all_pos else 0.0
+                            kin4_kT = _safe_log_ratio(kr_s[0], kf_s[0]) if all_pos else 0.0
                             for k_val in k_samples:
                                 kf_b = float(k_val)
                                 ell0_0 = (w00 + w01 * kf_b) + l0_s[0]
@@ -5072,8 +5080,8 @@ class SwitchRingSpec:
                         log_en = float(self.switch_log_table[sh, n_occ, 0, 0])
                         log_ex = float(self.switch_log_table[sh, n_occ, 1, 1])
                         if kf > 0.0 and kr > 0.0:
-                            exp_en = math.log(kr / kf)
-                            exp_ex = math.log(kf / kr)
+                            exp_en = _safe_log_ratio(kr, kf)
+                            exp_ex = _safe_log_ratio(kf, kr)
                             cyc_sum = (-log_en) + (-log_ex)
                             if abs(log_en - exp_en) > 1.0e-10:
                                 errors.append(

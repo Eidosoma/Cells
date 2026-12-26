@@ -1990,6 +1990,60 @@ class FusedCudaEngine:
         ]
         self.dll.cells_cf_run_trajectories_batch.restype = ct.c_int
 
+        # Track B: Persistent GPU-resident stateful step session ABI
+        vp = ct.c_void_p
+        vpp = ct.POINTER(ct.c_void_p)
+        self.dll.cells_cf_session_open.argtypes = [
+            ct.c_int, ct.c_int, dp, ct.c_int, ct.c_double, ct.c_int, ct.c_int, ct.c_int,
+            ct.c_int, ct.c_int, ct.c_int, ct.c_int,
+            ct.c_int, ct.c_int, ct.c_int, ct.c_int, ct.c_int,
+            ct.c_int, ct.c_int, ip, ct.c_int, ct.c_int,
+            # initial conditions & per-trajectory inputs
+            dp, dp, dp, dp, ip, ip, ip, ip,
+            ct.c_int, dp, ip, dp, dp, dp, dp,
+            # Philox & motor proposal bound
+            ct.c_int, u64p, dp, ct.c_int, ct.c_double,
+            # Chebyshev tables
+            ct.c_int, dp, dp, dp, dp, dp, u8p, ct.c_double,
+            # Hooks A, B, C
+            ct.c_uint64, dp, ct.c_int,
+            # Hook D
+            ct.c_double, ct.c_uint64, ct.c_uint64, ct.c_uint64,
+            i32p, ip, ct.c_int, ct.c_int,
+            # Stage 3
+            ct.c_int, ct.c_int, ct.c_double, ct.c_int, dp,
+            # Init frame-0 readouts & opaque handle output
+            dp, dp, dp, ip, vpp,
+        ]
+        self.dll.cells_cf_session_open.restype = ct.c_int
+
+        self.dll.cells_cf_session_step.argtypes = [
+            vp, dp, ct.c_int, dp, dp, dp, ip, dp,
+        ]
+        self.dll.cells_cf_session_step.restype = ct.c_int
+
+        self.dll.cells_cf_session_step_prescribed.argtypes = [
+            vp, dp, ct.c_int, ip, dp,
+        ]
+        self.dll.cells_cf_session_step_prescribed.restype = ct.c_int
+
+        self.dll.cells_cf_session_step_device_ptrs.argtypes = [
+            vp, ct.c_uint64, ct.c_int, ct.c_uint64, ct.c_uint64, dp,
+        ]
+        self.dll.cells_cf_session_step_device_ptrs.restype = ct.c_int
+
+        self.dll.cells_cf_session_finish.argtypes = [
+            vp,
+            dp, dp, dp, dp, dp, dp, dp, dp, dp,
+            dp, dp, ip, dp,
+            dp, dp, dp, dp, dp, dp, dp, ip, dp,
+            dp, dp, ip, ip, dp, i32p, ct.c_int, dp, u32p, ip, dp, ip, i32p,
+        ]
+        self.dll.cells_cf_session_finish.restype = ct.c_int
+
+        self.dll.cells_cf_session_close.argtypes = [vp]
+        self.dll.cells_cf_session_close.restype = ct.c_int
+
     def _ensure_device_tables(self, device_id: int) -> _DeviceReadOnlyTables:
         """Ensure per-device persistent read-only global tables are resident on ``device_id``.
 
@@ -4014,6 +4068,113 @@ class FusedCudaEngine:
             thinned_logs=thinned_logs,
             recording_tier=resolved_tier,
             metadata=meta,
+        )
+
+    def open_session(
+        self,
+        *,
+        keys: Sequence[int] | np.ndarray,
+        signs: Sequence[int] | np.ndarray,
+        policies: Sequence[int | str | PolicyMode] | np.ndarray,
+        world: WorldFieldParams | None = None,
+        world_params_batch: Sequence[WorldFieldParams] | None = None,
+        seconds: float = 25.0,
+        physics: int = 1,
+        bath: int = 1,
+        chemistry: int = 2,
+        bath_uM: np.ndarray | float | None = None,
+        seed_x: np.ndarray | None = None,
+        seed_delta: np.ndarray | None = None,
+        imposed: np.ndarray | None = None,
+        levels: np.ndarray | None = None,
+        chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
+        table_ids: Sequence[int] | np.ndarray | None = None,
+        precomputed_tapes: PrecomputedTapeInput | None = None,
+        tape_spec: PhiloxTapeSpec | None = None,
+        proposal_bound_rate_s: float | None = None,
+        exit_bound_rate_s: float | None = None,
+        direction_tape: DirectionTapeInput | None = None,
+        record_direction_tape: bool = False,
+        decoupled_native_ring: bool = False,
+        allow_cross_schedule_intervention: bool = False,
+        adaptive_substep: AdaptiveSubstepConfig | None = None,
+        max_thinned_log: int = 0,
+        record_events: bool | None = None,
+        kernel_mode: int | str = "auto",
+        track_extents: bool | None = None,
+        exact_log: bool = False,
+        threads_per_block: int = 64,
+        record_frames: bool | None = None,
+        record_exposure_frames: bool | None = None,
+        record_command_schedules: bool | None = None,
+        recording_policy: RecordingPolicy | None = None,
+        tier: str | None = None,
+        recording: str | None = None,
+        base_tier: str | None = None,
+        viz_stride: int | None = None,
+        viz_hz: float | None = None,
+        viz_channels: Sequence[str] | None = None,
+        channel_mask: Mapping[str, bool] | int | None = None,
+        accumulate_rotor_phases: bool | None = None,
+        capture_discrete_events: bool | None = None,
+        max_switch_events: int | None = None,
+        initial_tangents: np.ndarray | None = None,
+        max_jump_log: int = 0,
+        device_id: int | None = None,
+    ):
+        """Open a persistent GPU-resident stateful step session for incremental stepping."""
+        from .session import FusedCudaSession
+
+        return FusedCudaSession(
+            self,
+            keys=keys,
+            signs=signs,
+            policies=policies,
+            world=world,
+            world_params_batch=world_params_batch,
+            seconds=seconds,
+            physics=physics,
+            bath=bath,
+            chemistry=chemistry,
+            bath_uM=bath_uM,
+            seed_x=seed_x,
+            seed_delta=seed_delta,
+            imposed=imposed,
+            levels=levels,
+            chebyshev_tables=chebyshev_tables,
+            table_ids=table_ids,
+            precomputed_tapes=precomputed_tapes,
+            tape_spec=tape_spec,
+            proposal_bound_rate_s=proposal_bound_rate_s,
+            exit_bound_rate_s=exit_bound_rate_s,
+            direction_tape=direction_tape,
+            record_direction_tape=record_direction_tape,
+            decoupled_native_ring=decoupled_native_ring,
+            allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+            adaptive_substep=adaptive_substep,
+            max_thinned_log=max_thinned_log,
+            record_events=record_events,
+            kernel_mode=kernel_mode,
+            track_extents=track_extents,
+            exact_log=exact_log,
+            threads_per_block=threads_per_block,
+            record_frames=record_frames,
+            record_exposure_frames=record_exposure_frames,
+            record_command_schedules=record_command_schedules,
+            recording_policy=recording_policy,
+            tier=tier,
+            recording=recording,
+            base_tier=base_tier,
+            viz_stride=viz_stride,
+            viz_hz=viz_hz,
+            viz_channels=viz_channels,
+            channel_mask=channel_mask,
+            accumulate_rotor_phases=accumulate_rotor_phases,
+            capture_discrete_events=capture_discrete_events,
+            max_switch_events=max_switch_events,
+            initial_tangents=initial_tangents,
+            max_jump_log=max_jump_log,
+            device_id=device_id,
         )
 
     def calibrate_chebyshev_tables(

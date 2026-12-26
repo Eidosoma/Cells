@@ -143,6 +143,7 @@ from .hooks import (
     validate_direction_tape_schedules,
     verify_ion_readout_params,
 )
+from .session import FusedCudaSession, SessionStepSnapshot
 from .toolchain import (
     CudaToolchain,
     CudaToolchainError,
@@ -194,6 +195,7 @@ __all__ = [
     "EVENT_COL",
     "EVENT_NAMES",
     "FusedCudaEngine",
+    "FusedCudaSession",
     "FusedGraphIR",
     "GpuArchProfile",
     "GraphVerificationReport",
@@ -227,6 +229,7 @@ __all__ = [
     "RefreshTransitionResult",
     "RingOccupancyMode",
     "SCHEMA_VERSION",
+    "SessionStepSnapshot",
     "SignalRoleBindings",
     "SignalingArrayParams",
     "SpeciesSpec",

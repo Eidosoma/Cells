@@ -40,6 +40,7 @@ from cells.execution.cuda_fused import (
     DirectionTapeBundle,
     DiscreteJumpSpec,
     FusedCudaEngine,
+    FusedCudaSession,
     FusedGraphIR,
     IonReadoutMode,
     ModifierSpec,
@@ -50,6 +51,7 @@ from cells.execution.cuda_fused import (
     PtxasDiagnostics,
     ReactionSpec,
     RecordingPolicy,
+    SessionStepSnapshot,
     SpeciesSpec,
     StokesPivotSpec,
     StreamingRefreshQueueCpu,
@@ -1109,6 +1111,12 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
             self.cells_cf_probe_switch_rings = _FakeFn(lambda *args: 0)
             self.cells_cf_eval_rhs_batch = _FakeFn(_eval_rhs)
             self.cells_cf_run_trajectories_batch = _FakeFn(_run_traj)
+            self.cells_cf_session_open = _FakeFn(lambda *args: 0)
+            self.cells_cf_session_step = _FakeFn(lambda *args: 0)
+            self.cells_cf_session_step_prescribed = _FakeFn(lambda *args: 0)
+            self.cells_cf_session_step_device_ptrs = _FakeFn(lambda *args: 0)
+            self.cells_cf_session_finish = _FakeFn(lambda *args: 0)
+            self.cells_cf_session_close = _FakeFn(lambda *args: 0)
 
     fake_dll = _FakeDll()
     fake_tc = type("_FakeTc", (), {"arch_profile": arch_profile_for("sm_89")})()
@@ -2012,6 +2020,12 @@ def test_hooks_a_b_c_spec_verify_sidecar_codegen_and_audit(tmp_path: Path) -> No
             self.cells_cf_probe_switch_rings = _MinFn(lambda *a: 0)
             self.cells_cf_eval_rhs_batch = _MinFn(lambda *a: 0)
             self.cells_cf_run_trajectories_batch = _MinFn(_run)
+            self.cells_cf_session_open = _MinFn(lambda *a: 0)
+            self.cells_cf_session_step = _MinFn(lambda *a: 0)
+            self.cells_cf_session_step_prescribed = _MinFn(lambda *a: 0)
+            self.cells_cf_session_step_device_ptrs = _MinFn(lambda *a: 0)
+            self.cells_cf_session_finish = _MinFn(lambda *a: 0)
+            self.cells_cf_session_close = _MinFn(lambda *a: 0)
 
     fake_tc = type("_FakeTc", (), {"arch_profile": arch_profile_for("sm_89")})()
     k4 = [11, 22, 33, 44]
@@ -2658,6 +2672,12 @@ def test_hook_d_spec_tapes_bounds_codegen_and_audit(tmp_path: Path) -> None:
             self.cells_cf_probe_switch_rings = _MockFnD(lambda *a: 0)
             self.cells_cf_eval_rhs_batch = _MockFnD(lambda *a: 0)
             self.cells_cf_run_trajectories_batch = _MockFnD(_run)
+            self.cells_cf_session_open = _MockFnD(lambda *a: 0)
+            self.cells_cf_session_step = _MockFnD(lambda *a: 0)
+            self.cells_cf_session_step_prescribed = _MockFnD(lambda *a: 0)
+            self.cells_cf_session_step_device_ptrs = _MockFnD(lambda *a: 0)
+            self.cells_cf_session_finish = _MockFnD(lambda *a: 0)
+            self.cells_cf_session_close = _MockFnD(lambda *a: 0)
 
     fake_tc_d = type("_FakeTcD", (), {"arch_profile": arch_profile_for("sm_89")})()
     with pytest.MonkeyPatch.context() as mp:
@@ -4082,6 +4102,12 @@ int main() {
             self.cells_cf_probe_switch_rings = _S3Fn(lambda *a: 0)
             self.cells_cf_eval_rhs_batch = _S3Fn(lambda *a: 0)
             self.cells_cf_run_trajectories_batch = _S3Fn(_run)
+            self.cells_cf_session_open = _S3Fn(lambda *a: 0)
+            self.cells_cf_session_step = _S3Fn(lambda *a: 0)
+            self.cells_cf_session_step_prescribed = _S3Fn(lambda *a: 0)
+            self.cells_cf_session_step_device_ptrs = _S3Fn(lambda *a: 0)
+            self.cells_cf_session_finish = _S3Fn(lambda *a: 0)
+            self.cells_cf_session_close = _S3Fn(lambda *a: 0)
 
     fake_tc3 = type("_FakeTc3", (), {"arch_profile": arch_profile_for("sm_89")})()
     with pytest.MonkeyPatch.context() as mp:
@@ -4412,6 +4438,262 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
     assert not a_one_lost.passed and a_one_lost.max_jump_copy_err == 1
     a_off_lost = _run_copy_audit(z1, z_lost, alpha=0.125)
     assert not a_off_lost.passed and a_off_lost.max_jump_copy_err == 1
+
+    # 3. Overflow-safe extreme rate-ratio log handling (2^-540 vs 2^540) in verify()
+    k_lo, k_hi = math.ldexp(1.0, -540), math.ldexp(1.0, 540)
+    log_ex_hi = math.log(k_hi) - math.log(k_lo)  # +1080 * ln(2) ~= +748.598955
+    sr_ext = sr.copy()
+    sl_ext = sl.copy()
+    sr_ext[0, 0, 0, 0], sr_ext[0, 0, 0, 1] = k_lo, k_hi
+    sl_ext[0, 0, 0, 0], sl_ext[0, 0, 0, 1] = 0.0, -log_ex_hi
+    sw_ext = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 4.0), ring_weight_table=rw,
+        switch_rate_table=sr_ext, switch_log_table=sl_ext,
+        entry_bound_rate_s=k_hi, exit_bound_rate_s=k_hi,
+        refresh_transition_mode="boltzmann_ring_flip",
+        switch_table_mode="conformational",
+    )
+    assert sw_ext.verify(ns) == ()
+    dj_ext = DiscreteJumpSpec.create(
+        molecule_quantum_uM=1.0, species_indices=[0, 1], initial_copies=[2, 2],
+        src_species=[0, 1], dst_species=[1, 0], cofactor_in=[-1, -1], cofactor_out=[-1, -1],
+        parent_rxn_id=[0, 0], parent_rxn_sign=[1, -1], team_class=[0, 0],
+        direction=[0, 0], is_reverse=[0, 1], rate_const=[k_lo, k_hi],
+        n_activity_groups=1, channel_group=[0, 0], group_team_class=[0],
+        group_shift_delta=[[0.0]],
+    )
+    rxn_ext = ReactionSpec(0, "ext_pair", (0,), (1,), k_lo, k_hi)
+    assert dj_ext.verify(
+        2, 2, 1, 1, [rxn_ext], np.array([3.0, 3.0]), 1000.0,
+        signal_mu=np.array([-log_ex_hi, 0.0]),
+    ) == ()
+
+
+def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
+    """Verify FusedCudaSession ABI bindings, host pre-launch refusals, and step/finish lifecycle."""
+    from cells.execution.cuda_fused import engine as _eng_mod
+
+    base = build_minimal_swimmer_ir(name="s4_b_sess", include_site_classes=True)
+    calls: list[tuple[object, ...]] = []
+    cur_frame_dev = [0]
+    closed_handles: list[int] = []
+    next_handle = [0x1234]
+
+    class _SessFn:
+        def __init__(self, fn):
+            self._fn = fn
+            self.argtypes = None
+            self.restype = None
+
+        def __call__(self, *args):
+            return self._fn(*args)
+
+    def _info(dev, maj, mn, sm, l2, gmem, optin):
+        maj._obj.value, mn._obj.value, sm._obj.value = 8, 9, 58
+        l2._obj.value, gmem._obj.value, optin._obj.value = 48 * 1024 * 1024, 24 * 1024**3, 101376
+        return 0
+
+    def _sess_open(*args):
+        B = int(args[1])
+        h_pos, h_hdg, h_upt, h_err, h_out = args[-5:]
+        if h_pos:
+            arr_p = np.ctypeslib.as_array(h_pos, shape=(B, 3))
+            arr_p[:] = 0.0
+        if h_hdg:
+            arr_h = np.ctypeslib.as_array(h_hdg, shape=(B, 3))
+            arr_h[:] = [1.0, 0.0, 0.0]
+        if h_upt:
+            np.ctypeslib.as_array(h_upt, shape=(B,))[:] = 0.0
+        np.ctypeslib.as_array(h_err, shape=(B,))[:] = 0
+        hid = next_handle[0]
+        next_handle[0] += 1
+        h_out._obj.value = hid
+        cur_frame_dev[0] = 0
+        calls.append(("open", B, int(args[3]), hid))
+        return 0
+
+    def _sess_step(handle, h_bath, nf, h_pos, h_hdg, h_upt, h_err, out_ms):
+        B = 4
+        cur_frame_dev[0] += int(nf)
+        bath_vals = None
+        if h_bath:
+            bath_vals = np.ctypeslib.as_array(h_bath, shape=(B,)).copy()
+        np.ctypeslib.as_array(h_pos, shape=(B, 3))[:] = float(cur_frame_dev[0])
+        np.ctypeslib.as_array(h_hdg, shape=(B, 3))[:] = [0.0, 1.0, 0.0]
+        np.ctypeslib.as_array(h_upt, shape=(B,))[:] = 0.25 * float(cur_frame_dev[0])
+        np.ctypeslib.as_array(h_err, shape=(B,))[:] = 0
+        out_ms._obj.value = 1.25
+        calls.append(("step", int(nf), bath_vals))
+        return 0
+
+    def _sess_prescribed(handle, h_bf, nf, h_err, out_ms):
+        B = 4
+        arr = np.ctypeslib.as_array(h_bf, shape=(int(nf), B)).copy()
+        cur_frame_dev[0] += int(nf)
+        np.ctypeslib.as_array(h_err, shape=(B,))[:] = 0
+        out_ms._obj.value = 2.5
+        calls.append(("prescribed", int(nf), arr.shape))
+        return 0
+
+    def _sess_device(handle, d_bath, nf, d_pos, d_upt, out_ms):
+        cur_frame_dev[0] += int(nf)
+        out_ms._obj.value = 0.75
+        calls.append(("device", int(nf), int(d_bath.value), int(d_pos.value), int(d_upt.value)))
+        return 0
+
+    def _sess_finish(handle, *args):
+        B = 4
+        h_err = args[20]
+        h_tim = args[21]
+        np.ctypeslib.as_array(h_err, shape=(B,))[:] = 0
+        np.ctypeslib.as_array(h_tim, shape=(4,))[:] = [0.5, 0.0, 4.5, 0.3]
+        calls.append(("finish", cur_frame_dev[0]))
+        return 0
+
+    def _sess_close(handle):
+        closed_handles.append(int(handle.value))
+        calls.append(("close", int(handle.value)))
+        return 0
+
+    class _SessDll:
+        def __init__(self):
+            self.cells_cf_get_device_count = _SessFn(lambda: 1)
+            self.cells_cf_get_warp_smem_bytes = _SessFn(lambda: 1712)
+            self.cells_cf_get_warp_occupancy = _SessFn(lambda *a: 8)
+            self.cells_cf_get_device_info = _SessFn(_info)
+            self.cells_cf_generate_tapes = _SessFn(lambda *a: 0)
+            self.cells_cf_upload_readonly_f64 = _SessFn(lambda *a: 0)
+            self.cells_cf_free_readonly = _SessFn(lambda *a: 0)
+            self.cells_cf_probe_coupled_lut = _SessFn(lambda *a: 0)
+            self.cells_cf_probe_stokes_pivot = _SessFn(lambda *a: 0)
+            self.cells_cf_probe_refresh_queue = _SessFn(lambda *a: 0)
+            self.cells_cf_probe_switch_rings = _SessFn(lambda *a: 0)
+            self.cells_cf_eval_rhs_batch = _SessFn(lambda *a: 0)
+            self.cells_cf_run_trajectories_batch = _SessFn(lambda *a: 0)
+            self.cells_cf_session_open = _SessFn(_sess_open)
+            self.cells_cf_session_step = _SessFn(_sess_step)
+            self.cells_cf_session_step_prescribed = _SessFn(_sess_prescribed)
+            self.cells_cf_session_step_device_ptrs = _SessFn(_sess_device)
+            self.cells_cf_session_finish = _SessFn(_sess_finish)
+            self.cells_cf_session_close = _SessFn(_sess_close)
+
+    fake_tc = type("_FakeTcS", (), {"arch_profile": arch_profile_for("sm_89")})()
+    dll = _SessDll()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            FusedCudaEngine, "_build",
+            lambda self: (Path("fake.so"), 0.0, "fake_s4", PtxasDiagnostics("", ())),
+        )
+        mp.setattr(_eng_mod.ct, "CDLL", lambda path: dll)
+        eng = FusedCudaEngine(base, toolchain=fake_tc)
+
+        # Verify all 6 Track B session C ABI symbols are bound with argtypes/restype
+        for sym in (
+            "cells_cf_session_open",
+            "cells_cf_session_step",
+            "cells_cf_session_step_prescribed",
+            "cells_cf_session_step_device_ptrs",
+            "cells_cf_session_finish",
+            "cells_cf_session_close",
+        ):
+            fn = getattr(dll, sym)
+            assert fn.argtypes is not None and fn.restype == ct.c_int
+
+        # Total horizon: 0.05 s = 4 issues = 8 frames (160 Hz)
+        with eng.open_session(
+            keys=[1, 2, 3, 4],
+            signs=[0, 0, 0, 0],
+            policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=0.05,
+            tier="study",
+            record_events=False,
+        ) as sess:
+            assert isinstance(sess, FusedCudaSession)
+            assert sess.batch_size == 4 and sess.total_frames == 8 and sess.frame_index == 0
+            assert sess.initial_snapshot.frame_index == 0
+
+            # Host pre-launch refusals (zero CUDA step calls!)
+            n_before = len(calls)
+            for bad_nf in (0, -2, True, 1.5, 9):
+                with pytest.raises(ValueError):
+                    sess.step(18.5, n_frames=bad_nf)  # type: ignore[arg-type]
+            for bad_bath in (
+                0.0, -1.0, math.nan, math.inf, True,
+                np.array([18.5, 18.5]),
+                np.array([18.5, math.nan, 18.5, 18.5]),
+                np.array([18.5, 0.0, 18.5, 18.5]),
+                np.ones((4, 1)),
+            ):
+                with pytest.raises(ValueError):
+                    sess.step(bad_bath, n_frames=1)  # type: ignore[arg-type]
+            for bad_presc in (
+                np.ones((4, 2)),
+                np.ones((0, 4)),
+                np.ones((9, 4)),
+                np.full((2, 4), -1.0),
+                np.array([[1.0, math.nan, 1.0, 1.0]]),
+                np.ones((2, 4), dtype=bool),
+            ):
+                with pytest.raises(ValueError):
+                    sess.step_prescribed(bad_presc)
+            with pytest.raises(ValueError):
+                sess.step_device(d_bath_ptr=-1, n_frames=1)
+            with pytest.raises(ValueError):
+                sess.step_device(d_bath_ptr=True, n_frames=1)  # type: ignore[arg-type]
+            with pytest.raises(ValueError, match="incomplete"):
+                sess.finish()
+            assert len(calls) == n_before  # 0 invalid CUDA calls!
+
+            # 160 Hz 1-frame step, then 80 Hz 2-frame step, then prescribed 3 frames, then device 2
+            s1 = sess.step(np.full(4, 20.0), n_frames=1)
+            assert isinstance(s1, SessionStepSnapshot)
+            assert s1.frame_index == 1 and math.isclose(s1.time_s, 0.00625)
+            assert np.allclose(s1.uptake_mM, 0.25) and np.allclose(s1.cumulative_uptake_mM, 0.25)
+
+            s2 = sess.step(21.0, n_frames=2)
+            assert s2.frame_index == 3 and np.allclose(s2.uptake_mM, 0.50)
+            assert np.allclose(s2.cumulative_uptake_mM, 0.75)
+
+            k_ms_p = sess.step_prescribed(np.full((3, 4), 19.0))
+            assert sess.frame_index == 6 and k_ms_p == 2.5
+
+            k_ms_d = sess.step_device(d_bath_ptr=0xABCD, n_frames=2, d_pos_ptr=0xBEEF)
+            assert sess.frame_index == 8 and sess.remaining_frames == 0 and k_ms_d == 0.75
+
+            # Horizon overflow refused now that remaining_frames == 0
+            with pytest.raises(ValueError, match="exceeds"):
+                sess.step(18.5, n_frames=1)
+
+            res = sess.finish()
+            assert sess.is_finished and sess.is_closed
+            assert res.metadata["session_mode"] is True
+            assert res.metadata["completed_frames"] == 8
+            assert res.timings_ms["kernel_ms"] == 4.5
+
+            # Calling step / finish again after finish() fails closed
+            with pytest.raises(RuntimeError, match="finished"):
+                sess.step(18.5, n_frames=1)
+            with pytest.raises(RuntimeError, match="finished"):
+                sess.finish()
+
+        # Idempotent close() — handle freed exactly once
+        assert closed_handles == [0x1234]
+
+        # Calling step() after explicit close() without finish() fails closed
+        sess2 = eng.open_session(
+            keys=[1, 2, 3, 4], signs=[0, 0, 0, 0], policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=WorldFieldParams.constant_bath(18.5), seconds=0.025, tier="endpoint",
+            record_events=False,
+        )
+        sess2.close()
+        sess2.close()
+        assert closed_handles == [0x1234, 0x1235]
+        with pytest.raises(RuntimeError, match="closed"):
+            sess2.step(18.5, n_frames=1)
+        with pytest.raises(RuntimeError, match="closed"):
+            sess2.finish()
 
 
 # ============================================================================
@@ -5765,3 +6047,141 @@ def test_cuda_l4_stage3_occupancy_and_parity(tmp_path: Path) -> None:
             final_jump_copies=r3_dec_wp.final_jump_copies,
         )
         assert aud3_dec.passed and aud3_dec.max_world_pJ < 1e-14
+
+
+@pytest.mark.skipif(
+    not _has_cuda_l4(),
+    reason="Requires CUDA toolkit + NVIDIA GPU",
+)
+def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> None:
+    """Live L4 parity for Track A conformational switching & Track B 0-ULP persistent session."""
+    cache = tmp_path / "cuda_stage4_cache"
+    base = build_minimal_swimmer_ir(name="s4_l4_base", include_site_classes=True)
+    world_const = WorldFieldParams.constant_bath(18.5)
+    world_slope = WorldFieldParams.logistic_slope(offset=15.0, scale=1.0, floor=5.0, base=18.5)
+    keys = [101, 202, 303, 404]
+
+    # 1. Track A: Conformational switch-table indexing + boltzmann_ring_flip on live L4
+    ns, ms = base.n_shafts, 6
+    rw = np.zeros((ns, ms + 1, 2, 2), dtype=np.float64)
+    sr = np.zeros((ns, ms + 1, 2, 2), dtype=np.float64)
+    sl = np.zeros((ns, ms + 1, 2, 2), dtype=np.float64)
+    for sh in range(ns):
+        for n in range(ms + 1):
+            rw[sh, n, 0, 0], rw[sh, n, 0, 1] = -0.25, 0.08
+            rw[sh, n, 1, 0], rw[sh, n, 1, 1] = 0.35, -0.05
+            kf0, kr0 = 0.8 + 0.1 * n, 3.0 + 0.05 * n
+            kf1, kr1 = 4.2 + 0.12 * n, 0.9 + 0.04 * n
+            sr[sh, n, 0, 0], sr[sh, n, 0, 1] = kf0, kr0
+            sr[sh, n, 1, 0], sr[sh, n, 1, 1] = kf1, kr1
+            sl[sh, n, 0, 0] = 0.12 * (sh + 1)
+            sl[sh, n, 0, 1] = sl[sh, n, 0, 0] + math.log(kf0 / kr0)
+            sl[sh, n, 1, 0] = -0.18 * (sh + 1) + 0.03 * n
+            sl[sh, n, 1, 1] = sl[sh, n, 1, 0] + math.log(kf1 / kr1)
+    sw_conf = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 6.0), ring_weight_table=rw,
+        switch_rate_table=sr, switch_log_table=sl,
+        entry_bound_rate_s=float(np.max(sr[..., 0])) + 1.0,
+        exit_bound_rate_s=float(np.max(sr[..., 1])) + 1.0,
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=True,
+        switch_table_mode=SwitchTableMode.CONFORMATIONAL,
+    )
+    sig_c = base.signal0.copy()
+    sp_c = list(base.species)
+    rf = base.signal_roles.ring_first
+    for sh in range(ns):
+        for off in range(3):
+            idx_r = rf + 3 * sh + off
+            sig_c[idx_r] = min(float(sig_c[idx_r]), 2.0 * base.motor.unit_to_uM)
+            sp_c[idx_r] = replace(sp_c[idx_r], initial=float(sig_c[idx_r]))
+    ir_conf = replace(base, signal0=sig_c, species=tuple(sp_c), switch_rings=sw_conf)._rehash()
+    assert ir_conf.verify().ok, ir_conf.verify().errors
+
+    with FusedCudaEngine(ir_conf, default_world=world_const, fmad=True, cache_dir=cache) as eng_a:
+        assert eng_a.warp_smem_bytes <= 12288
+        assert eng_a.get_warp_occupancy() >= 8
+        ra_th = eng_a.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.1, tier="study", record_direction_tape=True,
+            kernel_mode="thread",
+        )
+        ra_wp = eng_a.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.1, tier="study", record_direction_tape=True,
+            kernel_mode="warp",
+        )
+        assert np.allclose(ra_th.final_view, ra_wp.final_view, rtol=1e-13, atol=1e-13)
+        aud_a = ir_conf.audit_batch(
+            ir_conf.signal0, ir_conf.start_delta, ra_wp.final_view, ra_wp.final_delta,
+            ra_wp.final_x, ra_wp.final_extents, final_cycles=ra_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            switch_heat_pJ=ra_wp.final_switch_heat_pJ, switch_dG_pJ=ra_wp.final_switch_dG_pJ,
+        )
+        assert aud_a.passed and aud_a.max_world_pJ < 1e-14
+
+    # 2. Track B: 0-ULP parity between monolithic run_trajectories and open_session
+    # (80 Hz n_frames=2, 160 Hz n_frames=1, and single-launch step_prescribed) on thread & warp
+    sec = 0.075  # 6 issues = 12 frames (160 Hz)
+    n_fr = 12
+    levels_mat = np.array(
+        [[14.0 + 0.5 * f + 0.3 * b for f in range(n_fr)] for b in range(4)],
+        dtype=np.float64,
+    )
+    with FusedCudaEngine(base, default_world=world_slope, fmad=True, cache_dir=cache) as eng_b:
+        assert eng_b.warp_smem_bytes <= 12288
+        assert eng_b.get_warp_occupancy() >= 8
+        for km in ("thread", "warp"):
+            # World-driven slope: monolithic vs n_frames=2 (80 Hz) vs n_frames=1 (160 Hz)
+            ref_w = eng_b.run_trajectories(
+                keys=keys, signs=[1, -1, 1, -1], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_slope, seconds=sec, tier="study", kernel_mode=km,
+            )
+            for step_nf in (2, 1):
+                with eng_b.open_session(
+                    keys=keys, signs=[1, -1, 1, -1], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                    world=world_slope, seconds=sec, tier="study", kernel_mode=km,
+                ) as sess:
+                    while sess.remaining_frames > 0:
+                        snap = sess.step(None, n_frames=step_nf)
+                        assert snap.positions.shape == (4, 3) and snap.headings.shape == (4, 3)
+                    got = sess.finish()
+                assert np.array_equal(got.final_view, ref_w.final_view)
+                assert np.array_equal(got.final_x, ref_w.final_x)
+                assert np.array_equal(got.final_delta, ref_w.final_delta)
+                assert np.array_equal(got.final_extents, ref_w.final_extents)
+                aud_s = base.audit_batch(
+                    base.signal0, base.start_delta, got.final_view, got.final_delta,
+                    got.final_x, got.final_extents, final_cycles=got.final_cycles,
+                    mode="study", view_row=VIEW_ROW,
+                )
+                assert aud_s.passed and aud_s.max_world_pJ < 1e-14
+
+            # Prescribed per-frame bath: monolithic levels vs step(1-frame) vs step_prescribed
+            ref_p = eng_b.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_const, levels=levels_mat, seconds=sec, tier="study", kernel_mode=km,
+            )
+            with eng_b.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_const, bath_uM=levels_mat[:, 0], seconds=sec, tier="study",
+                kernel_mode=km,
+            ) as sess_p1:
+                for fi in range(n_fr):
+                    sess_p1.step(levels_mat[:, fi], n_frames=1)
+                got_p1 = sess_p1.finish()
+            assert np.array_equal(got_p1.final_view, ref_p.final_view)
+            assert np.array_equal(got_p1.final_x, ref_p.final_x)
+            assert np.array_equal(got_p1.final_delta, ref_p.final_delta)
+
+            with eng_b.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_const, bath_uM=levels_mat[:, 0], seconds=sec, tier="study",
+                kernel_mode=km,
+            ) as sess_pp:
+                sess_pp.step_prescribed(np.ascontiguousarray(levels_mat.T))
+                got_pp = sess_pp.finish()
+            assert np.array_equal(got_pp.final_view, ref_p.final_view)
+            assert np.array_equal(got_pp.final_x, ref_p.final_x)
+            assert np.array_equal(got_pp.final_delta, ref_p.final_delta)
