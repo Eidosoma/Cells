@@ -45,7 +45,8 @@ class SessionStepSnapshot:
 
     positions: np.ndarray            # (B, 3) float64 in um
     headings: np.ndarray             # (B, 3) float64 unit vectors
-    uptake_mM: np.ndarray            # (B,) float64 per-step substrate uptake (cell-volume mM)
+    uptake_mM: np.ndarray            # (B,) float64 per-step substrate uptake (cell-volume mM);
+                                     # NaN on first step() after step_prescribed()/step_device()
     cumulative_uptake_mM: np.ndarray  # (B,) float64 cumulative molecular substrate uptake (mM)
     frame_index: int
     time_s: float
@@ -133,6 +134,7 @@ class FusedCudaSession:
         self._handle: ct.c_void_p | None = None
         self._closed = False
         self._finished = False
+        self._device_error: str | None = None
         self._engine = engine
         self._t_open0 = time.perf_counter()
         self._frame_dt_s = float(_FRAME_DT_S)
@@ -277,7 +279,14 @@ class FusedCudaSession:
         )
 
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
-        dev = engine.device_id if device_id is None else int(device_id)
+        if device_id is None:
+            dev = engine.device_id
+        else:
+            if not _is_strict_int(device_id) or int(device_id) < 0:
+                raise ValueError(
+                    f"device_id must be a non-negative integer, got {device_id!r}"
+                )
+            dev = int(device_id)
         dev_info = engine._get_cached_device_info(dev)
         eff_auto_warp = engine.effective_auto_warp_max_batch(dev)
         km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=eff_auto_warp)
@@ -648,7 +657,7 @@ class FusedCudaSession:
     def initial_snapshot(self) -> SessionStepSnapshot:
         return self._initial_snapshot
 
-    def _require_open(self) -> ct.c_void_p:
+    def _require_open(self, *, allow_errored: bool = False) -> ct.c_void_p:
         from .engine import CudaExecutionError
 
         if self._finished:
@@ -657,6 +666,10 @@ class FusedCudaSession:
             raise RuntimeError("FusedCudaSession has been closed")
         if self._engine._closed:
             raise CudaExecutionError("Parent FusedCudaEngine has been closed")
+        if not allow_errored and self._device_error is not None:
+            raise CudaExecutionError(
+                f"FusedCudaSession is halted after a prior device error: {self._device_error}"
+            )
         return self._handle
 
     def _validate_n_frames(self, n_frames: int) -> int:
@@ -707,6 +720,12 @@ class FusedCudaSession:
         bath concentration fixed over all ``n_frames`` frames; when ``None``, evaluates the
         configured ``world`` / ``world_params_batch`` / ``levels`` field identically to
         monolithic ``run_trajectories``.
+
+        Note: ``uptake_mM`` reports the delta of ``cumulative_uptake_mM`` since the previous
+        ``step()`` (or open). Because ``step_prescribed()`` and ``step_device()`` do not pull
+        cumulative uptake back to host, the first ``step()`` immediately after either call
+        reports ``uptake_mM = NaN`` while ``cumulative_uptake_mM`` remains exact, and
+        subsequent ``step()`` calls resume exact per-step deltas.
         """
         from .engine import CudaExecutionError, _ptr, decode_cuda_error
 
@@ -753,18 +772,21 @@ class FusedCudaSession:
             ct.byref(kern_ms),
         )
         if rc != 0:
-            raise CudaExecutionError(
-                f"cells_cf_session_step failed with rc={rc}: {decode_cuda_error(rc)}"
-            )
+            msg = f"cells_cf_session_step failed with rc={rc}: {decode_cuda_error(rc)}"
+            if rc > 0:
+                self._device_error = msg
+            raise CudaExecutionError(msg)
         self._cur_frame += nf
         if np.any(err_codes != 0):
             bad = np.flatnonzero(err_codes != 0)
             pairs = list(zip(bad.tolist(), err_codes[bad].tolist(), strict=True))[:10]
             first_code = int(err_codes[bad[0]])
-            raise CudaExecutionError(
+            msg = (
                 f"GPU session step error codes at frame {self._cur_frame}: {pairs} "
                 f"(first={first_code}: {decode_cuda_error(first_code)})"
             )
+            self._device_error = msg
+            raise CudaExecutionError(msg)
 
         if self._prev_cum_uptake_mM is not None:
             step_upt = cum_upt - self._prev_cum_uptake_mM
@@ -783,7 +805,11 @@ class FusedCudaSession:
         )
 
     def step_prescribed(self, bath_uM_frames: np.ndarray) -> float:
-        """Upload per-frame forced bath tape ``(n_frames, B)`` and advance in one GPU launch."""
+        """Upload per-frame forced bath tape ``(n_frames, B)`` and advance in one GPU launch.
+
+        Resets the host per-step uptake baseline so a subsequent ``step()`` reports
+        ``uptake_mM = NaN`` while ``cumulative_uptake_mM`` remains exact.
+        """
         from .engine import CudaExecutionError, _ptr, decode_cuda_error
 
         handle = self._require_open()
@@ -811,19 +837,22 @@ class FusedCudaSession:
             ct.byref(kern_ms),
         )
         if rc != 0:
-            raise CudaExecutionError(
-                f"cells_cf_session_step_prescribed failed with rc={rc}: {decode_cuda_error(rc)}"
-            )
+            msg = f"cells_cf_session_step_prescribed failed with rc={rc}: {decode_cuda_error(rc)}"
+            if rc > 0:
+                self._device_error = msg
+            raise CudaExecutionError(msg)
         self._cur_frame += nf
         self._prev_cum_uptake_mM = None
         if np.any(err_codes != 0):
             bad = np.flatnonzero(err_codes != 0)
             pairs = list(zip(bad.tolist(), err_codes[bad].tolist(), strict=True))[:10]
             first_code = int(err_codes[bad[0]])
-            raise CudaExecutionError(
+            msg = (
                 f"GPU session prescribed step error codes at frame {self._cur_frame}: {pairs} "
                 f"(first={first_code}: {decode_cuda_error(first_code)})"
             )
+            self._device_error = msg
+            raise CudaExecutionError(msg)
         return float(kern_ms.value)
 
     def step_device(
@@ -833,7 +862,17 @@ class FusedCudaSession:
         d_pos_ptr: int = 0,
         d_uptake_ptr: int = 0,
     ) -> float:
-        """Advance ``n_frames`` frames exchanging device-resident pointers with zero host copies."""
+        """Advance ``n_frames`` frames exchanging device-resident pointers with zero data copies.
+
+        When non-zero, ``d_pos_ptr`` receives ``(B, 3)`` float64 positions (um) and
+        ``d_uptake_ptr`` receives ``(B,)`` float64 **cumulative** ``view_molecular_substrate_mM``
+        (cell-volume mM, not a per-step delta; coupled solvers should difference against their
+        previous device snapshot to obtain per-step uptake). The session stream is synchronized
+        before returning so any non-zero device error code fails closed immediately with
+        ``CudaExecutionError`` and halts subsequent step calls. Also resets the host ``step()``
+        uptake baseline so a subsequent ``step()`` reports ``uptake_mM = NaN`` while
+        ``cumulative_uptake_mM`` remains exact.
+        """
         from .engine import CudaExecutionError, decode_cuda_error
 
         handle = self._require_open()
@@ -856,9 +895,15 @@ class FusedCudaSession:
             ct.byref(kern_ms),
         )
         if rc != 0:
-            raise CudaExecutionError(
-                f"cells_cf_session_step_device_ptrs failed with rc={rc}: {decode_cuda_error(rc)}"
+            msg = (
+                f"cells_cf_session_step_device_ptrs failed with rc={rc}: "
+                f"{decode_cuda_error(rc)}"
             )
+            if rc > 0:
+                self._cur_frame += nf
+                self._prev_cum_uptake_mM = None
+                self._device_error = msg
+            raise CudaExecutionError(msg)
         self._cur_frame += nf
         self._prev_cum_uptake_mM = None
         return float(kern_ms.value)
@@ -867,7 +912,7 @@ class FusedCudaSession:
         """Finalize session on GPU, copy outputs D2H, release VRAM, and return ``BatchResult``."""
         from .engine import BatchResult, CudaExecutionError, _ptr, decode_cuda_error
 
-        handle = self._require_open()
+        handle = self._require_open(allow_errored=True)
         if not isinstance(require_complete, bool):
             raise ValueError(f"require_complete must be a bool, got {require_complete!r}")
         if require_complete and self._cur_frame != self._n_frames:

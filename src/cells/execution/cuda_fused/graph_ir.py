@@ -4460,6 +4460,8 @@ class FusedGraphIR:
                 jump_copy_err = _check_jump_copy_conservation(
                     self.discrete_jumps, init_cp_arr, cp_arr
                 )
+            elif self.discrete_jumps is not None:
+                unmeasured.append("jump_copy_conservation")
             g_sig_seed = _cont_gibbs_row(seed_x_arr)
             g_sig_final = _cont_gibbs_batch(final_x_arr)
 

@@ -163,6 +163,7 @@ import hashlib
 import math
 import os
 import re
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
@@ -2651,9 +2652,9 @@ _VALID_CHEMISTRY_INTEGRATORS = ("midpoint", "rk3_simpson")
 
 
 def _safe_log_ratio(num: float, den: float) -> float:
-    """Compute ``ln(num / den)`` for finite positive ``num, den`` without overflow/underflow."""
+    """Compute ``ln(num / den)`` for positive ``num, den`` without overflow or subnormal loss."""
     ratio = num / den
-    if math.isfinite(ratio) and ratio > 0.0:
+    if math.isfinite(ratio) and ratio >= sys.float_info.min:
         return math.log(ratio)
     return math.log(num) - math.log(den)
 
@@ -4977,7 +4978,7 @@ class SwitchRingSpec:
                     self.ring_weight_table.shape == exp_tbl_shape
                     and bool(np.all(np.isfinite(self.ring_weight_table)))
                 )
-                k_samples = (0, ms) if ms > 0 else (0,)
+                k_samples = (0, 1, ms) if ms >= 2 else ((0, ms) if ms > 0 else (0,))
                 for sh in range(ns):
                     for n_occ in range(ms + 1):
                         kf_s = [0.0, 0.0]
@@ -5026,11 +5027,12 @@ class SwitchRingSpec:
                                     )
                                     rec_errs += 1
                         # Mixed 4-state cycle (0,0)->(1,0)->(1,1)->(0,1)->(0,0)
-                        if self.refresh_couple_direction_log and rw_ok and rec_errs < 8:
+                        if rw_ok and rec_errs < 8:
                             w00 = float(self.ring_weight_table[sh, n_occ, 0, 0])
                             w01 = float(self.ring_weight_table[sh, n_occ, 0, 1])
                             w10 = float(self.ring_weight_table[sh, n_occ, 1, 0])
                             w11 = float(self.ring_weight_table[sh, n_occ, 1, 1])
+                            couple_dir = bool(self.refresh_couple_direction_log)
                             q2_kT = l1_s[1] - l0_s[1]
                             q4_kT = l0_s[0] - l1_s[0]
                             all_pos = (
@@ -5041,14 +5043,15 @@ class SwitchRingSpec:
                             )
                             kin2_kT = _safe_log_ratio(kf_s[1], kr_s[1]) if all_pos else 0.0
                             kin4_kT = _safe_log_ratio(kr_s[0], kf_s[0]) if all_pos else 0.0
+                            dw0 = w10 - w00
+                            dw1 = w11 - w01
+                            dl0 = (l0_s[1] - l0_s[0]) if couple_dir else 0.0
+                            dl1 = (l1_s[1] - l1_s[0]) if couple_dir else 0.0
                             for k_val in k_samples:
                                 kf_b = float(k_val)
-                                ell0_0 = (w00 + w01 * kf_b) + l0_s[0]
-                                ell1_0 = (w10 + w11 * kf_b) + l0_s[1]
-                                ell0_1 = (w00 + w01 * kf_b) + l1_s[0]
-                                ell1_1 = (w10 + w11 * kf_b) + l1_s[1]
-                                q1_kT = ell1_0 - ell0_0
-                                q3_kT = ell0_1 - ell1_1
+                                base_d = dw0 + (dw1 * kf_b)
+                                q1_kT = base_d + dl0
+                                q3_kT = -(base_d + dl1)
                                 cyc4 = q1_kT + q2_kT + q3_kT + q4_kT
                                 if not math.isfinite(cyc4) or abs(cyc4) > 1.0e-10:
                                     errors.append(
@@ -6583,8 +6586,9 @@ def apply_refresh_transition_cpu(
                 err_code=ERR_SUPPORT_BOUND_VIOLATION,
             )
         kf = float(k_bound)
-        ell0 = w00 + (w01 * kf)
-        ell1 = w10 + (w11 * kf)
+        dw0 = w10 - w00
+        dw1 = w11 - w01
+        delta_ell = dw0 + (dw1 * kf)
         if spec.refresh_couple_direction_log:
             l0 = float(spec.switch_log_table[shaft, n_sites, 0, d_bit])
             l1 = float(spec.switch_log_table[shaft, n_sites, 1, d_bit])
@@ -6599,11 +6603,9 @@ def apply_refresh_transition_cpu(
                     delta_G_pJ=0.0,
                     err_code=ERR_SUPPORT_BOUND_VIOLATION,
                 )
-            ell0 = ell0 + l0
-            ell1 = ell1 + l1
+            delta_ell = delta_ell + (l1 - l0)
 
-        delta_ell = ell1 - ell0
-        if not (math.isfinite(ell0) and math.isfinite(ell1) and math.isfinite(delta_ell)):
+        if not math.isfinite(delta_ell):
             return RefreshTransitionResult(
                 ok=False,
                 accepted=False,
@@ -6620,7 +6622,7 @@ def apply_refresh_transition_cpu(
         trk.thinned_count += 1
 
         if s_new != st:
-            d_ell = (ell1 - ell0) if s_new == 1 else (ell0 - ell1)
+            d_ell = delta_ell if s_new == 1 else (-delta_ell)
             q_flip = kbt * d_ell
             if not math.isfinite(q_flip):
                 return RefreshTransitionResult(

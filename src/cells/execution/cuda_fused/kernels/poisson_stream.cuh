@@ -1277,8 +1277,9 @@ __device__ __forceinline__ bool process_refresh_transition_device(
         }
 
         const double kf = static_cast<double>(k_bound);
-        double ell0 = dadd_rn(w00, dmul_rn(w01, kf));
-        double ell1 = dadd_rn(w10, dmul_rn(w11, kf));
+        const double dw0 = dsub_rn(w10, w00);
+        const double dw1 = dsub_rn(w11, w01);
+        double delta_ell = dadd_rn(dw0, dmul_rn(dw1, kf));
 
         if constexpr (COUPLE_DIR_LOG != 0) {
             double l0 = 0.0, l1 = 0.0;
@@ -1287,16 +1288,13 @@ __device__ __forceinline__ bool process_refresh_transition_device(
                 err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
                 return false;
             }
-            ell0 = dadd_rn(ell0, l0);
-            ell1 = dadd_rn(ell1, l1);
+            const double d_log = dsub_rn(l1, l0);
+            delta_ell = dadd_rn(delta_ell, d_log);
         } else {
             (void)d_switch_log;
         }
 
-        const double delta_ell = dsub_rn(ell1, ell0);
-        if (!(poisson_detail::is_finite_f64(ell0) &&
-              poisson_detail::is_finite_f64(ell1) &&
-              poisson_detail::is_finite_f64(delta_ell))) {
+        if (!poisson_detail::is_finite_f64(delta_ell)) {
             err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
             return false;
         }
@@ -1309,7 +1307,7 @@ __device__ __forceinline__ bool process_refresh_transition_device(
         trk.thinned_count += 1u;
 
         if (s_new != ring_state) {
-            const double d_ell = (s_new == 1) ? dsub_rn(ell1, ell0) : dsub_rn(ell0, ell1);
+            const double d_ell = (s_new == 1) ? delta_ell : (-delta_ell);
             const double q_flip = dmul_rn(kb_t_pJ, d_ell);
             if (!poisson_detail::is_finite_f64(q_flip)) {
                 err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;

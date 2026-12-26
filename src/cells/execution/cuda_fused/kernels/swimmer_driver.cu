@@ -4251,7 +4251,7 @@ __global__ void k_finalize_session(
 
     if (from_warp_cold != 0) {
         WarpCellCold &c = db.warp_cold[b];
-        if (c.aux.err_code == 0) {
+        if (cur_issue >= 0 && c.aux.err_code == 0) {
             if (!issue_command_device(db, b, cur_issue, x, c.aux.g, cmd)) {
                 c.aux.err_code = 21;
             }
@@ -4326,7 +4326,7 @@ __global__ void k_finalize_session(
     } else {
         CellAux aux = db.aux[b];
         SoA delta{db.delta + b, B}, ext{db.ext + b, B}, v{db.v + b, B}, err{db.err + b, B};
-        if (aux.err_code == 0) {
+        if (cur_issue >= 0 && aux.err_code == 0) {
             if (!issue_command_device(db, b, cur_issue, x, aux.g, cmd)) {
                 aux.err_code = 21;
             }
@@ -4589,6 +4589,7 @@ struct CellsCfSession {
     int use_gpu_philox = 0;
     int cur_frame = 0;
     int finished = 0;
+    int first_err_code = 0;
 
     DeviceBatch db{};
     CudaResources res;
@@ -6353,6 +6354,9 @@ extern "C" int cells_cf_session_open(
 
     for (int b = 0; b < B; ++b) {
         h_init_err_out[b] = h_aux[b].err_code;
+        if (sess->first_err_code == 0 && h_aux[b].err_code != 0) {
+            sess->first_err_code = h_aux[b].err_code;
+        }
         if (h_init_pos_out) {
             h_init_pos_out[static_cast<size_t>(b) * 3 + 0] = h_aux[b].m.x.a[0];
             h_init_pos_out[static_cast<size_t>(b) * 3 + 1] = h_aux[b].m.x.a[1];
@@ -6397,6 +6401,7 @@ extern "C" int cells_cf_session_step(
     if (!handle || n_frames <= 0) return -1;
     auto* sess = static_cast<CellsCfSession*>(handle);
     if (sess->finished || sess->cur_frame + n_frames > sess->n_frames) return -1;
+    if (sess->first_err_code != 0) return sess->first_err_code;
     CUDA_CHECK(cudaSetDevice(sess->device_id));
 
     const int B = sess->B;
@@ -6422,7 +6427,7 @@ extern "C" int cells_cf_session_step(
         h_out_pos ? sess->d_step_pos : nullptr,
         h_out_heading ? sess->d_step_heading : nullptr,
         h_out_uptake ? sess->d_step_uptake : nullptr,
-        h_err_codes ? sess->d_step_err : nullptr
+        sess->d_step_err
     );
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
@@ -6445,14 +6450,21 @@ extern "C" int cells_cf_session_step(
             cudaMemcpyDeviceToHost, sess->res.stream
         ));
     }
-    if (h_err_codes) {
-        CUDA_CHECK(cudaMemcpyAsync(
-            sess->h_pin_err, sess->d_step_err, size_t(B) * sizeof(int),
-            cudaMemcpyDeviceToHost, sess->res.stream
-        ));
-    }
+    CUDA_CHECK(cudaMemcpyAsync(
+        sess->h_pin_err, sess->d_step_err, size_t(B) * sizeof(int),
+        cudaMemcpyDeviceToHost, sess->res.stream
+    ));
     CUDA_CHECK(cudaEventRecord(sess->ev3, sess->res.stream));
     CUDA_CHECK(cudaStreamSynchronize(sess->res.stream));
+
+    int first_err = 0;
+    for (int b = 0; b < B; ++b) {
+        if (sess->h_pin_err[b] != 0) {
+            first_err = sess->h_pin_err[b];
+            break;
+        }
+    }
+    if (first_err != 0) sess->first_err_code = first_err;
 
     if (h_out_pos) std::memcpy(h_out_pos, sess->h_pin_pos, size_t(B) * 3 * sizeof(double));
     if (h_out_heading) std::memcpy(h_out_heading, sess->h_pin_heading, size_t(B) * 3 * sizeof(double));
@@ -6468,6 +6480,7 @@ extern "C" int cells_cf_session_step(
     sess->sum_d2h_ms += double(t23);
     if (out_kern_ms) *out_kern_ms = double(t12);
     sess->cur_frame += n_frames;
+    if (first_err != 0 && !h_err_codes) return first_err;
     return 0;
 }
 
@@ -6481,17 +6494,18 @@ extern "C" int cells_cf_session_step_prescribed(
     if (!handle || !h_bath_frames || n_frames <= 0) return -1;
     auto* sess = static_cast<CellsCfSession*>(handle);
     if (sess->finished || sess->cur_frame + n_frames > sess->n_frames) return -1;
+    if (sess->first_err_code != 0) return sess->first_err_code;
     CUDA_CHECK(cudaSetDevice(sess->device_id));
 
     const int B = sess->B;
     const size_t need = size_t(n_frames) * size_t(B);
     if (need > sess->d_step_bath_cap) {
+        double* new_bath = nullptr;
+        CUDA_CHECK(cudaMalloc(&new_bath, need * sizeof(double)));
         if (sess->d_step_bath) {
             cudaFree(sess->d_step_bath);
-            sess->d_step_bath = nullptr;
-            sess->d_step_bath_cap = 0;
         }
-        CUDA_CHECK(cudaMalloc(&sess->d_step_bath, need * sizeof(double)));
+        sess->d_step_bath = new_bath;
         sess->d_step_bath_cap = need;
     }
 
@@ -6518,19 +6532,26 @@ extern "C" int cells_cf_session_step_prescribed(
         sess->threads_per_block,
         sess->d_step_bath, 1, 0,
         nullptr, nullptr, nullptr,
-        h_err_codes ? sess->d_step_err : nullptr
+        sess->d_step_err
     );
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
 
-    if (h_err_codes) {
-        CUDA_CHECK(cudaMemcpyAsync(
-            sess->h_pin_err, sess->d_step_err, size_t(B) * sizeof(int),
-            cudaMemcpyDeviceToHost, sess->res.stream
-        ));
-    }
+    CUDA_CHECK(cudaMemcpyAsync(
+        sess->h_pin_err, sess->d_step_err, size_t(B) * sizeof(int),
+        cudaMemcpyDeviceToHost, sess->res.stream
+    ));
     CUDA_CHECK(cudaEventRecord(sess->ev3, sess->res.stream));
     CUDA_CHECK(cudaStreamSynchronize(sess->res.stream));
+
+    int first_err = 0;
+    for (int b = 0; b < B; ++b) {
+        if (sess->h_pin_err[b] != 0) {
+            first_err = sess->h_pin_err[b];
+            break;
+        }
+    }
+    if (first_err != 0) sess->first_err_code = first_err;
     if (h_err_codes) std::memcpy(h_err_codes, sess->h_pin_err, size_t(B) * sizeof(int));
 
     float t01 = 0.0f, t12 = 0.0f, t23 = 0.0f;
@@ -6542,6 +6563,7 @@ extern "C" int cells_cf_session_step_prescribed(
     sess->sum_d2h_ms += double(t23);
     if (out_kern_ms) *out_kern_ms = double(t12);
     sess->cur_frame += n_frames;
+    if (first_err != 0 && !h_err_codes) return first_err;
     return 0;
 }
 
@@ -6556,8 +6578,10 @@ extern "C" int cells_cf_session_step_device_ptrs(
     if (!handle || n_frames <= 0) return -1;
     auto* sess = static_cast<CellsCfSession*>(handle);
     if (sess->finished || sess->cur_frame + n_frames > sess->n_frames) return -1;
+    if (sess->first_err_code != 0) return sess->first_err_code;
     CUDA_CHECK(cudaSetDevice(sess->device_id));
 
+    const int B = sess->B;
     const double* d_bath = reinterpret_cast<const double*>(static_cast<uintptr_t>(d_bath_uM_addr));
     double* d_pos = reinterpret_cast<double*>(static_cast<uintptr_t>(d_out_pos_addr));
     double* d_upt = reinterpret_cast<double*>(static_cast<uintptr_t>(d_out_uptake_addr));
@@ -6570,17 +6594,34 @@ extern "C" int cells_cf_session_step_device_ptrs(
         sess->h_phys, sess->step_ticks, sess->exchange_ticks, sess->chem_subdiv,
         sess->threads_per_block,
         d_bath, 0, 0,
-        d_pos, nullptr, d_upt, nullptr
+        d_pos, nullptr, d_upt, sess->d_step_err
     );
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
+    CUDA_CHECK(cudaMemcpyAsync(
+        sess->h_pin_err, sess->d_step_err, size_t(B) * sizeof(int),
+        cudaMemcpyDeviceToHost, sess->res.stream
+    ));
+    CUDA_CHECK(cudaEventRecord(sess->ev3, sess->res.stream));
     CUDA_CHECK(cudaStreamSynchronize(sess->res.stream));
 
-    float t12 = 0.0f;
+    int first_err = 0;
+    for (int b = 0; b < B; ++b) {
+        if (sess->h_pin_err[b] != 0) {
+            first_err = sess->h_pin_err[b];
+            break;
+        }
+    }
+    if (first_err != 0) sess->first_err_code = first_err;
+
+    float t12 = 0.0f, t23 = 0.0f;
     cudaEventElapsedTime(&t12, sess->ev1, sess->ev2);
+    cudaEventElapsedTime(&t23, sess->ev2, sess->ev3);
     sess->sum_kernel_ms += double(t12);
+    sess->sum_d2h_ms += double(t23);
     if (out_kern_ms) *out_kern_ms = double(t12);
     sess->cur_frame += n_frames;
+    if (first_err != 0) return first_err;
     return 0;
 }
 
@@ -6638,7 +6679,7 @@ extern "C" int cells_cf_session_finish(
         return HOST_ERR_DIRECTION_TAPE_LENGTH;
     }
 
-    const int cur_issue = sess->cur_frame / 2;
+    const int cur_issue = ((sess->cur_frame & 1) == 0) ? (sess->cur_frame / 2) : -1;
     const int from_warp_cold = (sess->kernel_mode == 1 && sess->cur_frame > 0) ? 1 : 0;
 
     CUDA_CHECK(cudaEventRecord(sess->ev1, sess->res.stream));

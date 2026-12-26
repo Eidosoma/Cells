@@ -4308,8 +4308,8 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
     assert any("one-sided zero" in e for e in sw_onesided.verify(ns))
 
     rw_huge = rw.copy()
+    rw_huge[0, 0, 0, 0] = 0.0
     rw_huge[0, 0, 1, 0] = 1.0e14
-    rw_huge[0, 0, 0, 0] = 1.0e14 + 0.5
     sw_bad_cyc = SwitchRingSpec.create(
         n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
         refresh_rates_s=np.full(ns, 4.0), ring_weight_table=rw_huge,
@@ -4319,6 +4319,61 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
         switch_table_mode="conformational",
     )
     assert any("4-state cycle" in e for e in sw_bad_cyc.verify(ns))
+
+    # Common additive offset in ring_weight_table cancels cleanly in state-difference log-ratio
+    for exp_b in (19, 52):
+        b_off = float(2.0**exp_b)
+        u_b = math.ulp(b_off)
+        rw_off = np.broadcast_to(np.array([[b_off, 0.0], [b_off, u_b]]), (1, ms + 1, 2, 2)).copy()
+        sr_off = np.broadcast_to(np.array([math.exp(u_b), 1.0]), (1, ms + 1, 2, 2)).copy()
+        sl_off = np.broadcast_to(np.array([0.5 * u_b, 1.5 * u_b]), (1, ms + 1, 2, 2)).copy()
+        sw_off = SwitchRingSpec.create(
+            n_shafts=1, max_ring_sites=ms, refresh_streams_per_shaft=2,
+            refresh_rates_s=[4.0], ring_weight_table=rw_off,
+            switch_rate_table=sr_off, switch_log_table=sl_off,
+            entry_bound_rate_s=8.0, exit_bound_rate_s=8.0,
+            refresh_transition_mode="boltzmann_ring_flip",
+            ring_occupancy_mode="complement_empty",
+            refresh_couple_direction_log=True,
+            switch_table_mode="conformational",
+            allow_zero_ring_species=True,
+        )
+        assert sw_off.verify(1) == ()
+        st_off = base.motor.unit_to_uM * np.array([ms - 2, 1, 1], dtype=np.float64)
+        for d_bit in (0, 1):
+            r_off = apply_refresh_transition_cpu(
+                sw_off, ThinningTrackerCpu(), 0.01, 0, 0.8, st_off, 0,
+                ring_first=0, unit_to_uM=base.motor.unit_to_uM,
+                native_dir_bit=d_bit, kb_t_pJ=base.capacitor.kb_pJ,
+            )
+            assert r_off.ok and r_off.new_ring_state == 0 and r_off.transition_heat_pJ == 0.0
+
+    # N1: switch_table_mode="conformational" + refresh_couple_direction_log=False MUST still
+    # reject broken 4-state cycles (asymmetric dL across conf_s) and accept consistent ones!
+    sw_uncoupled_bad = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 4.0), ring_weight_table=rw,
+        switch_rate_table=sr, switch_log_table=sl,
+        entry_bound_rate_s=eb, exit_bound_rate_s=xb,
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=False,
+        switch_table_mode="conformational",
+    )
+    assert any("4-state cycle" in e for e in sw_uncoupled_bad.verify(ns))
+    sr_unc = sr.copy()
+    sl_unc = sl.copy()
+    sr_unc[:, :, 1, :] = sr_unc[:, :, 0, :]
+    sl_unc[:, :, 1, 1] = sl_unc[:, :, 1, 0] + (sl_unc[:, :, 0, 1] - sl_unc[:, :, 0, 0])
+    sw_uncoupled_ok = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
+        refresh_rates_s=np.full(ns, 4.0), ring_weight_table=rw,
+        switch_rate_table=sr_unc, switch_log_table=sl_unc,
+        entry_bound_rate_s=eb, exit_bound_rate_s=xb,
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=False,
+        switch_table_mode="conformational",
+    )
+    assert sw_uncoupled_ok.verify(ns) == ()
 
     # CPU conformational switch + mixed 4-state cycle (0,0)->(1,0)->(1,1)->(0,1)->(0,0) == 0
     kbt = base.capacitor.kb_pJ
@@ -4439,13 +4494,46 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
     a_off_lost = _run_copy_audit(z1, z_lost, alpha=0.125)
     assert not a_off_lost.passed and a_off_lost.max_jump_copy_err == 1
 
-    # 3. Overflow-safe extreme rate-ratio log handling (2^-540 vs 2^540) in verify()
+    # B1: frozen-remainder Hook C omitting final_jump_copies MUST fail mode="study" and record
+    # "jump_copy_conservation" in unmeasured_checks for BOTH mode="study" and mode="quick"!
+    fv_frz = np.zeros((1, len(VIEW_ROW)), dtype=np.float64)
+    fv_frz[0, VIEW_ROW["voltage_mV"]] = base_c.capacitor.v0 * 1000.0
+    fv_frz[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+    fv_frz[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(base_c.signal0))
+    for aud_mode, expect_pass in (("study", False), ("quick", True)):
+        a_frz_miss = base_c.audit_batch(
+            base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+            base_c.signal0[None, :], np.zeros((1, base_c.n_reactions), dtype=np.float64),
+            final_cycles=np.zeros((1, base_c.n_cycles), dtype=np.float64),
+            mode=aud_mode, view_row=VIEW_ROW, final_jump_copies=None,
+        )
+        assert a_frz_miss.passed is expect_pass
+        assert a_frz_miss.max_jump_copy_err is None
+        assert "jump_copy_conservation" in a_frz_miss.unmeasured_checks
+    a_frz_ok = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], np.zeros((1, base_c.n_reactions), dtype=np.float64),
+        final_cycles=np.zeros((1, base_c.n_cycles), dtype=np.float64),
+        mode="study", view_row=VIEW_ROW, final_jump_copies=dj0.initial_copies[None, :],
+    )
+    assert a_frz_ok.passed and a_frz_ok.max_jump_copy_err == 0
+    assert "jump_copy_conservation" not in a_frz_ok.unmeasured_checks
+
+    # 3. Overflow- and subnormal-safe extreme rate-ratio log handling in verify() (B2)
+    from cells.execution.cuda_fused.hooks import _safe_log_ratio
+
     k_lo, k_hi = math.ldexp(1.0, -540), math.ldexp(1.0, 540)
     log_ex_hi = math.log(k_hi) - math.log(k_lo)  # +1080 * ln(2) ~= +748.598955
+    k_sub_num = 1.5 * math.ldexp(1.0, -1000)
+    k_sub_den = 1.3 * math.ldexp(1.0, 60)
+    exact_sub_log = math.log(k_sub_num) - math.log(k_sub_den)
+    assert abs(_safe_log_ratio(k_sub_num, k_sub_den) - exact_sub_log) < 1e-12
     sr_ext = sr.copy()
     sl_ext = sl.copy()
     sr_ext[0, 0, 0, 0], sr_ext[0, 0, 0, 1] = k_lo, k_hi
     sl_ext[0, 0, 0, 0], sl_ext[0, 0, 0, 1] = 0.0, -log_ex_hi
+    sr_ext[0, 1, 0, 0], sr_ext[0, 1, 0, 1] = k_sub_num, k_sub_den
+    sl_ext[0, 1, 0, 0], sl_ext[0, 1, 0, 1] = 0.0, exact_sub_log
     sw_ext = SwitchRingSpec.create(
         n_shafts=ns, max_ring_sites=ms, refresh_streams_per_shaft=2,
         refresh_rates_s=np.full(ns, 4.0), ring_weight_table=rw,
@@ -4600,6 +4688,17 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
             fn = getattr(dll, sym)
             assert fn.argtypes is not None and fn.restype == ct.c_int
 
+        # N3: open_session validates device_id strictly before touching CUDA
+        n_open_before = len(calls)
+        for bad_dev in (-1, True, 1.5, "0"):
+            with pytest.raises(ValueError, match="device_id"):
+                eng.open_session(
+                    keys=[1, 2, 3, 4], signs=[0, 0, 0, 0], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                    world=WorldFieldParams.constant_bath(18.5), seconds=0.05, tier="endpoint",
+                    record_events=False, device_id=bad_dev,  # type: ignore[arg-type]
+                )
+        assert len(calls) == n_open_before
+
         # Total horizon: 0.05 s = 4 issues = 8 frames (160 Hz)
         with eng.open_session(
             keys=[1, 2, 3, 4],
@@ -4646,7 +4745,8 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
                 sess.finish()
             assert len(calls) == n_before  # 0 invalid CUDA calls!
 
-            # 160 Hz 1-frame step, then 80 Hz 2-frame step, then prescribed 3 frames, then device 2
+            # 160 Hz 1-frame step, then 80 Hz 2-frame step, then prescribed 2 frames,
+            # then step() (verifying N4 NaN uptake delta after step_prescribed), then device 2
             s1 = sess.step(np.full(4, 20.0), n_frames=1)
             assert isinstance(s1, SessionStepSnapshot)
             assert s1.frame_index == 1 and math.isclose(s1.time_s, 0.00625)
@@ -4656,8 +4756,14 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
             assert s2.frame_index == 3 and np.allclose(s2.uptake_mM, 0.50)
             assert np.allclose(s2.cumulative_uptake_mM, 0.75)
 
-            k_ms_p = sess.step_prescribed(np.full((3, 4), 19.0))
-            assert sess.frame_index == 6 and k_ms_p == 2.5
+            k_ms_p = sess.step_prescribed(np.full((2, 4), 19.0))
+            assert sess.frame_index == 5 and k_ms_p == 2.5
+
+            # N4: step() immediately after step_prescribed reports NaN uptake_mM, exact cumulative
+            s3 = sess.step(20.0, n_frames=1)
+            assert s3.frame_index == 6
+            assert np.all(np.isnan(s3.uptake_mM))
+            assert np.allclose(s3.cumulative_uptake_mM, 1.50)
 
             k_ms_d = sess.step_device(d_bath_ptr=0xABCD, n_frames=2, d_pos_ptr=0xBEEF)
             assert sess.frame_index == 8 and sess.remaining_frames == 0 and k_ms_d == 0.75
@@ -4681,6 +4787,32 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
         # Idempotent close() — handle freed exactly once
         assert closed_handles == [0x1234]
 
+        # B4: step_device failing with non-zero device error code fails closed immediately
+        # and latches so subsequent step/step_prescribed/step_device calls are refused!
+        orig_dev_fn = dll.cells_cf_session_step_device_ptrs._fn
+        dll.cells_cf_session_step_device_ptrs._fn = lambda *a: 28
+        try:
+            with eng.open_session(
+                keys=[1, 2, 3, 4], signs=[0, 0, 0, 0], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=WorldFieldParams.constant_bath(18.5), seconds=0.05, tier="endpoint",
+                record_events=False,
+            ) as sess_err:
+                with pytest.raises(CudaExecutionError, match="rc=28"):
+                    sess_err.step_device(d_bath_ptr=0x1000, n_frames=2)
+                n_after_err = len(calls)
+                with pytest.raises(CudaExecutionError, match="halted after a prior device error"):
+                    sess_err.step(18.5, n_frames=1)
+                with pytest.raises(CudaExecutionError, match="halted after a prior device error"):
+                    sess_err.step_prescribed(np.full((1, 4), 18.5))
+                with pytest.raises(CudaExecutionError, match="halted after a prior device error"):
+                    sess_err.step_device(d_bath_ptr=0x1000, n_frames=1)
+                assert len(calls) == n_after_err
+                # Post-mortem early finish(require_complete=False) remains permitted
+                res_err = sess_err.finish(require_complete=False)
+                assert res_err.metadata["completed_frames"] == 2
+        finally:
+            dll.cells_cf_session_step_device_ptrs._fn = orig_dev_fn
+
         # Calling step() after explicit close() without finish() fails closed
         sess2 = eng.open_session(
             keys=[1, 2, 3, 4], signs=[0, 0, 0, 0], policies=[PolicyMode.CLOSED_LOOP] * 4,
@@ -4689,7 +4821,7 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
         )
         sess2.close()
         sess2.close()
-        assert closed_handles == [0x1234, 0x1235]
+        assert closed_handles == [0x1234, 0x1235, 0x1236]
         with pytest.raises(RuntimeError, match="closed"):
             sess2.step(18.5, n_frames=1)
         with pytest.raises(RuntimeError, match="closed"):
@@ -5590,6 +5722,7 @@ def test_cuda_l4_hooks_a_b_c_parity(tmp_path: Path) -> None:
             ir_c.signal0, ir_c.start_delta, rc_th.final_view, rc_th.final_delta,
             rc_th.final_x, rc_th.final_extents, final_cycles=rc_th.final_cycles,
             view_row=VIEW_ROW,
+            final_jump_copies=rc_th.final_jump_copies,
         )
         assert not fault_c.passed
 
@@ -6185,3 +6318,22 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
             assert np.array_equal(got_pp.final_view, ref_p.final_view)
             assert np.array_equal(got_pp.final_x, ref_p.final_x)
             assert np.array_equal(got_pp.final_delta, ref_p.final_delta)
+
+            # B3: Early finish(require_complete=False) on odd cur_frame must NOT overwrite
+            # the recorded proposed/applied command schedule at cur_issue = cur_frame // 2
+            with eng_b.open_session(
+                keys=keys, signs=[1, -1, 1, -1], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_slope, seconds=sec, tier="forensic",
+                record_command_schedules=True, kernel_mode=km,
+            ) as sess_odd:
+                sess_odd.step(None, n_frames=3)
+                got_odd = sess_odd.finish(require_complete=False)
+            assert got_odd.proposed is not None and got_odd.applied is not None
+            ref_for = eng_b.run_trajectories(
+                keys=keys, signs=[1, -1, 1, -1], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_slope, seconds=sec, tier="forensic",
+                record_command_schedules=True, kernel_mode=km,
+            )
+            assert ref_for.proposed is not None and ref_for.applied is not None
+            assert np.array_equal(got_odd.proposed[:, :2, :], ref_for.proposed[:, :2, :])
+            assert np.array_equal(got_odd.applied[:, :2, :], ref_for.applied[:, :2, :])

@@ -416,4 +416,11 @@ default values, preserving exact `0-ULP` backward compatibility and unchanged
      `step_device(d_bath_ptr, n_frames, d_pos_ptr, d_uptake_ptr)` matching monolithic
      `run_trajectories` bit-for-bit (`0-ULP`), returning a full `BatchResult` from `finish()`
      compatible with `FusedGraphIR.audit_batch(mode="study")`.
+   - `step_device` writes **cumulative** `view_molecular_substrate_mM` (not a per-step delta) to
+     `d_uptake_ptr`, synchronizes the session stream to inspect per-cell device error codes, and
+     fails closed immediately with a sticky error latch on any non-zero device error. Calling
+     `step()` immediately after `step_prescribed()` or `step_device()` reports `uptake_mM = NaN`
+     while `cumulative_uptake_mM` remains exact; subsequent `step()` calls resume exact deltas.
+     Early `finish(require_complete=False)` on an odd `frame_index` skips re-issuing the
+     mid-issue motor command so previously recorded command schedules remain intact.
 
