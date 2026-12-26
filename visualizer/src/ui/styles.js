@@ -527,7 +527,9 @@ cells-timeline.is-stages .tl-stop[aria-current] .tl-stop-name { color: var(--fg)
 /* The names at the two ends stand inside the track, clear of the buttons beside it. */
 cells-timeline.is-stages .tl-stop:first-child .tl-stop-name { transform: none; margin-left: -6px; }
 cells-timeline.is-stages .tl-stop:last-child .tl-stop-name { left: auto; right: 50%; transform: none; margin-right: -6px; }
-cells-timeline.is-stages.has-names .tl-track { margin-bottom: 12px; }
+cells-timeline.is-stages.has-names .tl-track { margin-bottom: 12px; container-type: inline-size; }
+/* Where the names would run into each other (the frog's six want 230 px: a window of about 920), the stage shown keeps its own; each dot says its name to the pointer and the reader. */
+@container (max-width: 230px) { .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
 .has-stages .caveat { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 /* In Scope the look's note stands at the right of the foot, up to 266 px from the edge: the strip ends before it (at 1280 px it ran under the note's first words). */
 @media (min-width: 761px) { .has-stages cells-timeline { right: 280px; } }
