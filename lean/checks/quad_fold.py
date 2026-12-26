@@ -5,6 +5,7 @@ import itertools
 import json
 import math
 from fractions import Fraction as F
+from types import SimpleNamespace
 
 import jax
 import jax.numpy as jnp
@@ -14,13 +15,14 @@ from saturable_reaction import bind, fx, route
 from cells.operators import species_reactions as sr
 
 
-def fixture(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0):
+def bind_team(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0, first=1.0):
     sensors = [f"S{i:02}" for i in range(len(terms))]
     names = ["A", "B", *sensors]
     raw = fx.species_world(names, faces=False, dt=0.01, end=0.02)
     cell = raw["model"]["cells"][0]
     cell["volume_pL"] = 1.0
     cell["initial_amount_fmol"].update({k: 0.5 if k == "B" else 1.0 for k in names})
+    cell["initial_amount_fmol"][sensors[0]] = first
     species = [fx.species(s, moieties={"unit": 1}, mu=0.0) for s in names]
     r = route("r", {"A": 1}, {"B": 1}, km={"A": 1.0, "B": 1.0})
     r["modifiers"] = [dict(kind="collective_team_activity", channel="t", mode="active")]
@@ -37,7 +39,11 @@ def fixture(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0):
     data["model"]["operators"][0]["collective_teams"] = [
         dict(id="ensemble", team_gain=gain, mixture=[[1.0]], teams=[team])
     ]
-    _, _, _, state, p = bind(data)
+    return bind(data)
+
+
+def fixture(terms, setpoint=0.0, rest=0.0, gain=1.0, scale=1.0):
+    _, _, _, state, p = bind_team(terms, setpoint, rest, gain, scale)
     return sr.node_amounts(state, p, xp=np), p
 
 
@@ -186,6 +192,87 @@ def budget():
     return dict(limit_hex=t.hex(), rows=rows, passed=all(row["passed"] for row in rows))
 
 
+def products():
+    # Exact rational products start *before* the engine's compensated sum.
+    # t is the smallest positive normal binary64. All input values are normal
+    # except for the explicit subnormal-weight control and exact zeros.
+    t, u = 2.0**-1022, 2.0**-27
+    cases = [
+        ("unit", (1.0, 0.0), 1.0, 1.0, True),
+        ("unamplified", (1 + u, -(1 + 2 * u)), 1 + u, 1.0, True),
+        ("exact_product", (1 + 2 * u, -(1 + 4 * u)), 1 + 2 * u, 4 * u * u, True),
+        ("cancellation", (1 + u, -(1 + 2 * u)), 1 + u, u * u, False),
+        ("unit_scale", (2.0**54 * (1 + u), -(2.0**54) * (1 + 2 * u)), 1 + u, 1.0, False),
+        ("negative", (-(1 + u), 1 + 2 * u), 1 + u, u * u, False),
+        ("normal_product", (2 * t, 0.0), 0.5, t, True),
+        ("tiny_product", (t, 0.0), 0.5, t, False),
+        ("tiny_weight", (t / 2, 0.0), 1.0, t, False),
+    ]
+    h = 0.005
+
+    def run(state, p, xp):
+        rate, z, valid = read(sr.node_amounts(state, p, xp=xp), p, xp)
+        control = SimpleNamespace(reaction_multiplier=xp.ones(1))
+        after, ok = op.half_step(state, h, control, p, xp=xp)
+        return rate, z, valid, after.amount_increment[:, 0], ok
+
+    # Every case binds the same stateless operator and species ordering.
+    _, _, op, _, _ = bind_team((1.0, 0.0))
+    compiled = jax.jit(lambda state, p: run(state, p, jnp))
+    rows = []
+    for name, weights, c, scale, required in cases:
+        spec, _, operator, state, p = bind_team(weights, scale=scale, first=c)
+        assert type(operator) is type(op)
+        ids = list(spec.model.species_ids)
+        i, j = ids.index("A"), ids.index("B")
+        assert list(p.reaction_mod_team_weight_val[0, :2]) == list(weights)
+        assert list(p.reaction_mod_team_params[0, :5]) == [0.0, 1.0, 0.0, scale, 1.0]
+        assert list(sr.node_amounts(state, p, xp=np)[:, 0]) == [1.0, 0.5, c, 1.0]
+        truth = (F(weights[0]) * F(c) + F(weights[1])) / F(scale)
+        # A+B = 1.5 in a 1 pL cell, so both coefficients equal sigmoid(z)/2.5.
+        # Apply ReactionSpectralBound.linear_pair_extent to the initial
+        # difference 1/2, without the engine's stage calls.
+        rate_ref = 1 / (5 * (1 + math.exp(-float(truth))))
+        kh = 2 * rate_ref * h
+        extent = 0.5 * kh * (1 - kh + 2 * kh**2 / 3)
+        expected = np.zeros(len(ids))
+        expected[i], expected[j] = -extent, extent
+        for backend, result in (("numpy", run(state, p, np)), ("jax_cpu", compiled(state, p))):
+            rate, z, valid, delta, ok = result
+            route_ok = (
+                (
+                    abs(float(z) - float(truth)) <= 1e-13
+                    and math.isclose(float(rate), rate_ref, rel_tol=1e-13)
+                )
+                if valid
+                else not required
+            )
+            step_ok = (
+                (bool(valid) and np.allclose(np.asarray(delta), expected, rtol=1e-13, atol=0.0))
+                if ok
+                else not required
+            )
+            rows.append(
+                dict(
+                    backend=backend,
+                    case=name,
+                    expected_logit=str(truth),
+                    expected_rate_fmol_s=rate_ref,
+                    expected_extent_fmol=extent,
+                    acceptance_required=required,
+                    valid=bool(valid),
+                    logit=float(z) if valid else None,
+                    rate_fmol_s=float(rate) if valid else None,
+                    accepted=bool(ok),
+                    extent_fmol=float(delta[j]) if ok else None,
+                    route_passed=bool(route_ok),
+                    step_passed=bool(step_ok),
+                    passed=bool(route_ok and step_ok),
+                )
+            )
+    return dict(h_s=h, rows=rows, passed=all(row["passed"] for row in rows))
+
+
 if __name__ == "__main__":
     if not (
         __debug__
@@ -197,6 +284,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
+        "--products",
+        action="store_true",
+        help="Check sensor products and accepted half-step amounts on either reducer",
+    )
+    mode.add_argument(
         "--budget",
         action="store_true",
         help="Check scaled loss against the exact binary64 cutoff and adjacent controls",
@@ -207,8 +299,15 @@ if __name__ == "__main__":
         help="Check the final logit after applying setpoint and rest",
     )
     args = parser.parse_args()
-    if not hasattr(sr, "_compensated_fold_quad"):
+    if not args.products and not hasattr(sr, "_compensated_fold_quad"):
         parser.error("The four-word FR-89 reducer is required")
-    report = budget() if args.budget else offsets() if args.offsets else fold_checks()
+    if args.products:
+        report = products()
+    elif args.budget:
+        report = budget()
+    elif args.offsets:
+        report = offsets()
+    else:
+        report = fold_checks()
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(int(not report["passed"]))

@@ -168,6 +168,48 @@ theorem budget_witnesses :
     (t < 9*d₉ ∧ 9*d₉ < t+δ/2) ∧ (t < d₇/7 ∧ d₇/7 < t+δ/2) := by
   norm_num
 
+/-- Let xs be the exact sensor products and p their rounding rule. The
+fold's discarded words do not cover errors made before the first insertion. -/
+theorem product_bound (r p : ℝ → ℝ) (xs : List ℝ) :
+    let b := (xs.map p).foldl (step r) ([], 0)
+    |xs.sum - b.1.sum| ≤ (xs.map (fun x => |x - p x|)).sum + b.2 := by
+  have lost := fold_bound r (xs.map p) ([], 0) (by simp)
+  simp only [List.sum_nil, zero_add, sub_zero] at lost
+  have h : xs.sum - (xs.map p).sum = (xs.map (fun x => x - p x)).sum := by
+    rw [sub_eq_iff_eq_add, ← List.sum_map_add]
+    simp
+  have input := Multiset.abs_sum_le_sum_abs
+    (s := (xs.map (fun x => x - p x) : Multiset ℝ))
+  apply (abs_sub_le _ (xs.map p).sum _).trans
+  refine add_le_add ?_ lost
+  rw [h]
+  simpa [Function.comp_def] using input
+
+open CellsProofs.Chemistry.GardCache in
+/-- Measure the sensor products in ticks of 2⁻⁵⁴. The nearest word to
+(1+2⁻²⁷)² cancels the second contribution, although the exact dot product
+is one tick. Dividing by one tick converts this into a whole unit of logit. -/
+theorem product_gap (op : Arithmetic) :
+    let a : ℤ := 2^27 + 1
+    let b : ℤ := 2^54 + 2^28
+    a*a - b = 1 ∧ op.round (a*a) - b = 0 := by
+  intro a b
+  have he : a*a - b = 1 := by norm_num [a, b]
+  have hb : Word b := ⟨2^26 + 1, 28, by norm_num, by norm_num [b]⟩
+  have h := op.nearest (a*a) b hb
+  rw [he, abs_one, abs_le] at h
+  obtain ⟨m, e, hm, hr⟩ := op.represented (a*a)
+  rw [abs_le] at hm
+  refine ⟨he, ?_⟩
+  unfold b at *
+  rcases e with _|_|e
+  · rw [pow_zero, mul_one] at hr
+    omega
+  · rw [pow_one] at hr
+    omega
+  · rw [pow_succ (2 : ℤ) (e+1), pow_succ (2 : ℤ) e, ← mul_assoc, ← mul_assoc] at hr
+    omega
+
 open CellsProofs.Chemistry.GardCache in
 /-- After lossless storage of (2^110, 2^55, 1, 0), collapsing the
 tail rounds 2^55+1 to 2^55. Subtracting the two larger powers exposes
