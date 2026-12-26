@@ -1,6 +1,6 @@
 """Unit and guarded live-GPU tests for the periodic cube-contact continuum operator.
 
-Cold CPU runtime: ~2.2 s (Tier 1, < 4 s budget).
+Cold CPU runtime: ~4.5 s (Tier 1).
 Reason: validates PeriodicCubeContactSpec schema/refusals, exact 1D/3D periodic
 cube heat kernel symmetry & wrap invariance, host C++17 (g++) parity of the
 production real-space kernel math vs Python CPU reference (< 1e-15), multi-step
@@ -270,7 +270,27 @@ int main() {{
                 f"{pa[0]:.17g}, {pa[1]:.17g}, {pa[2]:.17g}, "
                 f"{pb[0]:.17g}, {pb[1]:.17g}, {pb[2]:.17g}, W, LX, LY, LZ, n_nodes, nodes));\n"
             )
-        cpp_src += "    return 0;\n}\n"
+        cpp_src += """
+    {
+        double hi = 0.0, lo = 0.0;
+        for (int r = 0; r < 100; ++r) cells_pcc_math::dd_add_d(hi, lo, 0.1);
+        std::printf("D 0 %.17g\\n", hi);
+    }
+    {
+        double hi = 0.0, lo = 0.0;
+        const double seq[3] = {512.0, std::ldexp(1.0, -45), -512.0};
+        for (double v : seq) cells_pcc_math::dd_add_d(hi, lo, v);
+        std::printf("D 1 %.17g\\n", hi);
+    }
+    {
+        double hi = 0.0, lo = 0.0;
+        const double seq[3] = {128.0, std::ldexp(1.0, -46), std::ldexp(1.0, -46)};
+        for (double v : seq) cells_pcc_math::dd_add_d(hi, lo, v);
+        std::printf("D 2 %.17g\\n", hi);
+    }
+    return 0;
+}
+"""
 
         with tempfile.TemporaryDirectory(prefix="pcc_host_cpp_") as td:
             src_path = Path(td) / "verify_pcc_math.cpp"
@@ -303,6 +323,13 @@ int main() {{
                     abs(float(parts[2]) - k0_ref),
                     abs(float(parts[3]) - k1_ref),
                 )
+            elif tag == "D":
+                dd_refs = (
+                    math.fsum([0.1] * 100),
+                    math.fsum([512.0, 2.0**-45, -512.0]),
+                    math.fsum([128.0, 2.0**-46, 2.0**-46]),
+                )
+                assert float(parts[2]) == dd_refs[idx]
         assert max_err < 1e-15, f"Host C++17 vs Python kernel mismatch: {max_err:.3e}"
 
 
@@ -427,7 +454,7 @@ class TestPeriodicCubeContactCpu:
             assert np.array_equal(sb.mean_deficit_uM()[1], s1.mean_deficit_uM()[0])
 
     @pytest.mark.parametrize("mode", ["shared", "focal_self"])
-    def test_spectrum_export_import_zero_ulp_continuation(self, mode: str) -> None:
+    def test_spectrum_export_import_continuation(self, mode: str) -> None:
         rng = np.random.default_rng(31415)
         spec = _base_spec(mode=mode, n_bodies=3, k_max=2)
         box = np.array(spec.box_lengths_um, dtype=np.float64)
@@ -440,12 +467,138 @@ class TestPeriodicCubeContactCpu:
                 s_full.step(pos[t], q[t])
             ckpt = s_full.export_spectrum()
             s_resume.import_spectrum(ckpt)
+            # Round-trip of the exported FP64 mode array is bitwise exact (0 ULP)
             assert np.array_equal(s_resume.export_spectrum(), ckpt)
             for t in range(5, 10):
                 c_full = s_full.step(pos[t], q[t])
                 c_res = s_resume.step(pos[t], q[t])
-                assert np.array_equal(c_full, c_res)
-            assert np.array_equal(s_full.export_spectrum(), s_resume.export_spectrum())
+                assert float(np.max(np.abs(c_full - c_res))) <= 1e-15
+            sp_full = s_full.export_spectrum()
+            sp_res = s_resume.export_spectrum()
+            # Spectrum-only import omits the prior sub-ULP k=0 tail (<= 1 ULP on k=0);
+            # all non-zero spatial modes remain 0-ULP bitwise identical.
+            assert float(np.max(np.abs(sp_full[..., 0, 0, 0] - sp_res[..., 0, 0, 0]))) <= 1e-15
+            sp_full_nz = sp_full.copy()
+            sp_res_nz = sp_res.copy()
+            sp_full_nz[..., 0, 0, 0] = 0.0
+            sp_res_nz[..., 0, 0, 0] = 0.0
+            assert np.array_equal(sp_full_nz, sp_res_nz)
+
+    @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
+    def test_compensated_zero_mode_and_signed_audit_verdicts(self, mode: str) -> None:
+        """Double-double k=0/meter compensation and exact math.fsum conservation verdicts."""
+        cases = (
+            ("long_horizon", 20.0, [0.1] * 100, 10.0 + 2.0**-42),
+            ("signed_cancel", 6000.0, [512.0, 2.0**-45, -512.0], 0.0),
+            ("small_tail", 6000.0, [128.0, 2.0**-46, 2.0**-46], 128.0),
+        )
+        pos = np.zeros((1, 3), dtype=np.float64)
+        for _name, c_bg, hist, wrong_val in cases:
+            spec = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=c_bg,
+                n_bodies=1,
+                mode=mode,
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=1,
+            )
+            with PeriodicCubeContactCpu(spec) as solver:
+                offers = [solver.step(pos, np.array([q_val])) for q_val in hist]
+                sp = solver.export_spectrum()
+                meter = solver.mean_deficit_uM()
+            expected = math.fsum(hist)
+            assert sp[..., 0, 0, 0].item() == expected
+            assert meter.item() == expected
+
+            q_arr = np.asarray(hist, dtype=np.float64)[:, None]
+            rep_ok = audit_periodic_contact_conservation(
+                spec,
+                spectrum=sp,
+                mean_deficit_uM=meter,
+                withdrawals_history=q_arr,
+                offered_history=offers,
+            )
+            assert rep_ok.ok and rep_ok.max_mass_residual_uM == 0.0
+
+            # Auditor MUST reject naive-sum wrong values (e.g. 0.0 for signed cancellation)
+            bad_sp = sp.copy()
+            bad_sp[..., 0, 0, 0] = wrong_val
+            rep_bad = audit_periodic_contact_conservation(
+                spec,
+                spectrum=bad_sp,
+                mean_deficit_uM=np.full_like(meter, wrong_val),
+                withdrawals_history=q_arr,
+                offered_history=offers,
+            )
+            assert not rep_bad.ok
+
+        # Non-unit volume long-horizon check (V = 1.875, irrational sqrt(V))
+        if mode == "focal_matched":
+            spec_v = _base_spec(
+                box_lengths_um=(1.0, 1.25, 1.5),
+                cube_side_um=0.25,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=20.0,
+                n_bodies=1,
+                mode=mode,
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=1,
+            )
+            with PeriodicCubeContactCpu(spec_v) as sv:
+                q_seq = np.full((100, 1), 0.1, dtype=np.float64)
+                offers_v = [sv.step(pos, q_seq[t]) for t in range(100)]
+                rep_v = audit_periodic_contact_conservation(
+                    spec_v,
+                    spectrum=sv.export_spectrum(),
+                    mean_deficit_uM=sv.mean_deficit_uM(),
+                    withdrawals_history=q_seq,
+                    offered_history=offers_v,
+                )
+                assert rep_v.ok and rep_v.max_mass_residual_uM < 1e-14
+
+    @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
+    def test_spectrum_and_full_state_restart_all_modes(self, mode: str) -> None:
+        """Exact spectrum-only restart (exact checkpoint) and full-state 0-ULP restart."""
+        spec = _base_spec(
+            box_lengths_um=(1.0, 1.0, 1.0),
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=5.0,
+            n_bodies=1,
+            mode=mode,
+            gl_inner_nodes=16,
+            gl_outer_nodes=8,
+            k_max=2,
+        )
+        pos = np.zeros((1, 3), dtype=np.float64)
+        mt = mode == "focal_matched"
+        with (
+            PeriodicCubeContactCpu(spec) as s_orig,
+            PeriodicCubeContactCpu(spec) as s_spec,
+            PeriodicCubeContactCpu(spec) as s_full,
+        ):
+            s_orig.step(pos, [0.1], matched_totals=0.2 if mt else None)
+            s_orig.step(pos, [0.0], matched_totals=0.0 if mt else None)
+            s_spec.import_spectrum(s_orig.export_spectrum())
+            assert np.array_equal(s_orig.export_spectrum(), s_spec.export_spectrum())
+            s_full.import_state(s_orig.export_state())
+
+            c_orig = s_orig.step(pos, [0.1], matched_totals=0.5 if mt else None)
+            c_spec = s_spec.step(pos, [0.1], matched_totals=0.5 if mt else None)
+            c_full = s_full.step(pos, [0.1], matched_totals=0.5 if mt else None)
+            assert np.array_equal(c_orig, c_full)
+            assert np.array_equal(c_orig, c_spec)
+            assert np.array_equal(s_orig.export_spectrum(), s_full.export_spectrum())
+            assert np.array_equal(s_orig.export_spectrum(), s_spec.export_spectrum())
+            expected_k0 = 0.7 if mt else 0.2
+            assert s_orig.export_spectrum()[..., 0, 0, 0].item() == expected_k0
 
     def test_full_state_export_import_mid_trajectory_zero_ulp(self) -> None:
         rng = np.random.default_rng(27182)
@@ -707,8 +860,15 @@ class TestPeriodicCubeContactGpuLive:
             for t in range(6, 10):
                 c_ref = g3.step(pos[t], q[t])
                 c_res = g3_ckpt.step(pos[t], q[t])
-                assert np.array_equal(c_ref, c_res)
-            assert np.array_equal(g3.export_spectrum(), g3_ckpt.export_spectrum())
+                assert float(np.max(np.abs(c_ref - c_res))) <= 1e-15
+            sp_ref = g3.export_spectrum()
+            sp_res = g3_ckpt.export_spectrum()
+            assert float(np.max(np.abs(sp_ref[..., 0, 0, 0] - sp_res[..., 0, 0, 0]))) <= 1e-15
+            sp_ref_nz = sp_ref.copy()
+            sp_res_nz = sp_res.copy()
+            sp_ref_nz[..., 0, 0, 0] = 0.0
+            sp_res_nz[..., 0, 0, 0] = 0.0
+            assert np.array_equal(sp_ref_nz, sp_res_nz)
 
     def test_gpu_device_pointer_api_zero_ulp_vs_host_api(
         self, gpu_cache_dir: Path
@@ -866,3 +1026,64 @@ class TestPeriodicCubeContactGpuLive:
             for ptr in (d_pos_far, d_pos_ovl, d_offer, d_q_big, d_q_neg, d_q_small):
                 cudart.cudaFree(ptr)
             cudart.cudaStreamDestroy(ext_stream)
+
+    @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
+    def test_gpu_compensated_zero_mode_and_restart_parity(
+        self, mode: str, gpu_cache_dir: Path
+    ) -> None:
+        """GPU parity for 106-bit k=0/meter compensation and exact spectrum restart."""
+        pos = np.zeros((1, 3), dtype=np.float64)
+        for c_bg, hist in (
+            (20.0, [0.1] * 100),
+            (6000.0, [512.0, 2.0**-45, -512.0]),
+            (6000.0, [128.0, 2.0**-46, 2.0**-46]),
+        ):
+            spec = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=c_bg,
+                n_bodies=1,
+                mode=mode,
+                k_max=2,
+            )
+            with (
+                PeriodicCubeContactCpu(spec) as cpu,
+                PeriodicCubeContactGpu(spec, cache_dir=gpu_cache_dir) as gpu,
+            ):
+                for q_val in hist:
+                    cpu.step(pos, [q_val])
+                    gpu.step(pos, [q_val])
+                expected = math.fsum(hist)
+                assert gpu.export_spectrum()[..., 0, 0, 0].item() == expected
+                assert gpu.mean_deficit_uM().item() == expected
+                assert np.array_equal(
+                    gpu.export_spectrum()[..., 0, 0, 0], cpu.export_spectrum()[..., 0, 0, 0]
+                )
+                assert np.array_equal(gpu.mean_deficit_uM(), cpu.mean_deficit_uM())
+
+        # Exact spectrum restart parity on GPU
+        spec_r = _base_spec(
+            box_lengths_um=(1.0, 1.0, 1.0),
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=5.0,
+            n_bodies=1,
+            mode=mode,
+            k_max=2,
+        )
+        mt = mode == "focal_matched"
+        with (
+            PeriodicCubeContactGpu(spec_r, cache_dir=gpu_cache_dir) as g_orig,
+            PeriodicCubeContactGpu(spec_r, cache_dir=gpu_cache_dir) as g_spec,
+        ):
+            g_orig.step(pos, [0.1], matched_totals=0.2 if mt else None)
+            g_orig.step(pos, [0.0], matched_totals=0.0 if mt else None)
+            g_spec.import_spectrum(g_orig.export_spectrum())
+            c_orig = g_orig.step(pos, [0.1], matched_totals=0.5 if mt else None)
+            c_spec = g_spec.step(pos, [0.1], matched_totals=0.5 if mt else None)
+            assert np.array_equal(c_orig, c_spec)
+            assert np.array_equal(g_orig.export_spectrum(), g_spec.export_spectrum())
+            assert g_orig.export_spectrum()[..., 0, 0, 0].item() == (0.7 if mt else 0.2)

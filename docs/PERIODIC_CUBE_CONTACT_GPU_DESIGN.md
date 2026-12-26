@@ -131,17 +131,25 @@ own total uptake) or may be supplied explicitly via `matched_totals`.
 - **Zero-frequency mass balance:** Because $\psi_{\mathbf{0}} = V^{-1/2}$ and
   $\text{decay}_{\mathbf{0}} = \text{carry}_{\mathbf{0}} = 1$, the exported
   spectrum's zero mode satisfies $u_{\mathbf{0}} / \sqrt{V} = \bar{u}_{\text{cum}}$
-  to $< 10^{-14}\,\mu\text{M}$ across all modes and horizons. Cumulative uptakes
-  and matched peer accumulators use FMA-immune two-word Kahan EFT (`__dadd_rn` /
-  `__dsub_rn` on device).
+  to $< 10^{-14}\,\mu\text{M}$ across all modes, volumes, and horizons.
+  The $k = 0$ spectral mode (`delayed`, `recent`), cumulative uptake meter, and
+  `FOCAL_MATCHED` peer accumulators all use FMA-immune 106-bit double-double
+  (`two_sum` / `two_prod`) arithmetic (`__dadd_rn`, `__dsub_rn`, `__dmul_rn`,
+  `__fma_rn` on device), preserving exact precision across long horizons and
+  severe signed cancellation. `audit_periodic_contact_conservation` computes
+  independent reference history totals via `math.fsum`.
 - **Positivity & finiteness:** `k_eval_offer` validates every offered
   concentration on device and fails closed (`PCC_ERR_NONPOSITIVE_OFFER = -20`)
   if any value is non-finite or $\le 0$.
-- **Checkpointing:** `export_spectrum()` / `import_spectrum(modes)` exports and
-  restores the exact end-of-step deficit spectrum (`0-ULP` round-trip and exact
-  `0-ULP` continuation after a zero-withdrawal relaxation step). `PeriodicCubeContactCpu`
-  additionally exposes `export_state()` / `import_state()` for exact `0-ULP`
-  mid-trajectory resumption with active lag-1 buffers.
+- **Checkpointing:** `export_spectrum()` / `import_spectrum(modes)` performs an
+  exact `0-ULP` round-trip of the FP64 mode array and resets short-lag ring
+  buffers and sub-ULP compensation tails (continuing exact `0-ULP` on all
+  non-zero spatial modes after a zero-withdrawal relaxation step, and to within
+  sub-ULP rounding of the dropped $k = 0$ compensation word—or `0-ULP` when the
+  checkpoint $k = 0$ mode is exact). `PeriodicCubeContactCpu.export_state()` /
+  `import_state()` is the full-state bitwise checkpoint API, preserving sub-ULP
+  compensation words and lag-1 buffers for guaranteed `0-ULP` mid-trajectory
+  resumption across all modes.
 
 ---
 

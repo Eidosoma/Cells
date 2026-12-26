@@ -138,11 +138,74 @@ def _erfc_vec(u: np.ndarray) -> np.ndarray:
     return np.vectorize(math.erfc, otypes=[np.float64])(u)
 
 
-def _kahan_add_inplace(total: np.ndarray, err: np.ndarray, val: np.ndarray) -> None:
-    y = val - err
-    t = total + y
-    err[...] = (t - total) - y
-    total[...] = t
+_DD_SPLIT = 134217729.0  # 2**27 + 1 (Veltkamp / Dekker exact FP64 split)
+
+
+def _two_sum(a: Any, b: Any) -> tuple[Any, Any]:
+    s = a + b
+    bb = s - a
+    e = (a - (s - bb)) + (b - bb)
+    return s, e
+
+
+def _two_prod(a: Any, b: Any) -> tuple[Any, Any]:
+    p = a * b
+    ca = _DD_SPLIT * a
+    a_hi = ca - (ca - a)
+    a_lo = a - a_hi
+    cb = _DD_SPLIT * b
+    b_hi = cb - (cb - b)
+    b_lo = b - b_hi
+    e = ((a_hi * b_hi - p) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo
+    return p, e
+
+
+def _dd_add_d(a_hi: Any, a_lo: Any, b: Any) -> tuple[Any, Any]:
+    s, e = _two_sum(a_hi, b)
+    return _two_sum(s, a_lo + e)
+
+
+def _dd_add_dd(a_hi: Any, a_lo: Any, b_hi: Any, b_lo: Any) -> tuple[Any, Any]:
+    s, e = _two_sum(a_hi, b_hi)
+    t, f = _two_sum(a_lo, b_lo)
+    s2, e2 = _two_sum(s, e + t)
+    return _two_sum(s2, e2 + f)
+
+
+def _dd_mul_dd(a_hi: Any, a_lo: Any, b_hi: Any, b_lo: Any) -> tuple[Any, Any]:
+    p, e = _two_prod(a_hi, b_hi)
+    c = e + (a_hi * b_lo + a_lo * b_hi)
+    return _two_sum(p, c)
+
+
+def _dd_inv_scalar(a_hi: float, a_lo: float) -> tuple[float, float]:
+    q0 = 1.0 / a_hi
+    p_hi, p_lo = _dd_mul_dd(a_hi, a_lo, q0, 0.0)
+    r_hi, _ = _dd_add_dd(1.0, 0.0, -p_hi, -p_lo)
+    q1 = r_hi / a_hi
+    return _two_sum(q0, q1)
+
+
+def _dd_sqrt_scalar(a_hi: float, a_lo: float) -> tuple[float, float]:
+    s0 = math.sqrt(a_hi)
+    sq_hi, sq_lo = _two_prod(s0, s0)
+    r_hi, _ = _dd_add_dd(a_hi, a_lo, -sq_hi, -sq_lo)
+    s1 = r_hi / (2.0 * s0)
+    return _two_sum(s0, s1)
+
+
+def _dd_volume_constants(
+    box_lengths_um: tuple[float, float, float],
+) -> tuple[float, float, float, float, float, float]:
+    """Return 106-bit (sqrt_vol_hi, sqrt_vol_lo, inv_vol_hi, inv_vol_lo,
+    inv_sqrt_vol_hi, inv_sqrt_vol_lo) matching ``cells_pcc_open`` bitwise."""
+    lx, ly, lz = (float(v) for v in box_lengths_um)
+    xy_hi, xy_lo = _two_prod(lx, ly)
+    vol_hi, vol_lo = _dd_mul_dd(xy_hi, xy_lo, lz, 0.0)
+    sv_hi, sv_lo = _dd_sqrt_scalar(vol_hi, vol_lo)
+    iv_hi, iv_lo = _dd_inv_scalar(vol_hi, vol_lo)
+    isv_hi, isv_lo = _dd_inv_scalar(sv_hi, sv_lo)
+    return sv_hi, sv_lo, iv_hi, iv_lo, isv_hi, isv_lo
 
 
 def _as_double_ptr(arr: np.ndarray | None) -> ct.POINTER(ct.c_double):
@@ -852,14 +915,22 @@ class PeriodicCubeContactCpu:
             if self._spec.is_focal
             else 0.0
         )
+        (
+            self._sqrt_vol_hi,
+            self._sqrt_vol_lo,
+            self._inv_vol_hi,
+            self._inv_vol_lo,
+            self._inv_sqrt_vol_hi,
+            self._inv_sqrt_vol_lo,
+        ) = _dd_volume_constants(self._spec.box_lengths_um)
         self._vol = self._spec.box_volume_um3
-        self._sqrt_vol = math.sqrt(self._vol)
-        self._inv_vol = 1.0 / self._vol
-        self._inv_sqrt_vol = 1.0 / self._sqrt_vol
+        self._inv_vol = self._inv_vol_hi
 
         m, n = self._spec.n_chambers, self._spec.n_bodies
         self._delayed = np.zeros(self._spec.spectrum_shape, dtype=np.float64)
+        self._delayed_err = np.zeros(self._spec.deficit_shape, dtype=np.float64)
         self._recent = np.zeros(self._spec.spectrum_shape, dtype=np.float64)
+        self._recent_err = np.zeros(self._spec.deficit_shape, dtype=np.float64)
         self._prev_pos = np.zeros((m, n, 3), dtype=np.float64)
         self._cur_pos = np.zeros((m, n, 3), dtype=np.float64)
         self._last_q = np.zeros((m, n), dtype=np.float64)
@@ -1035,23 +1106,56 @@ class PeriodicCubeContactCpu:
         has_prev = self._step_idx > 0
 
         if self._spec.mode_enum == PeriodicCubeContactMode.FOCAL_MATCHED:
-            tot_m = q.sum(axis=1) if mt is None else mt
-            u = tot_m[:, None] - q
-            self._prior_u[...] = u
-            _kahan_add_inplace(self._incoming, self._incoming_err, u)
+            if mt is None:
+                tot_hi = np.zeros(self._spec.n_chambers, dtype=np.float64)
+                tot_lo = np.zeros(self._spec.n_chambers, dtype=np.float64)
+                for j in range(self._spec.n_bodies):
+                    tot_hi, tot_lo = _dd_add_d(tot_hi, tot_lo, q[:, j])
+            else:
+                tot_hi = mt
+                tot_lo = np.zeros(self._spec.n_chambers, dtype=np.float64)
+            u_hi, u_lo = _dd_add_d(tot_hi[:, None], tot_lo[:, None], -q)
+            self._prior_u[...] = u_hi
+            inc_hi, inc_lo = _dd_add_dd(self._incoming, self._incoming_err, u_hi, u_lo)
+            self._incoming[...] = inc_hi
+            self._incoming_err[...] = inc_lo
 
         if self._spec.mode_enum == PeriodicCubeContactMode.SHARED:
+            d0_hi = self._delayed[:, 0, 0, 0].copy()
+            d0_lo = self._delayed_err.copy()
             if has_prev:
+                d0_hi, d0_lo = _dd_add_dd(
+                    d0_hi, d0_lo, self._recent[:, 0, 0, 0], self._recent_err
+                )
                 self._delayed += self._recent
             self._delayed *= decay[None, :, :, :]
             # Project current withdrawals into orthonormal real trig modes
             qz = az * q[:, :, None]  # [M, N, nz]
             ch = np.einsum("mix,miy,miz->mxyz", ax, ay, qz)
             self._recent = ch * carry[None, :, :, :]
+
+            # Exact 106-bit double-double update for k = 0 spectral mode & cumulative mass
+            q_hi = np.zeros(self._spec.n_chambers, dtype=np.float64)
+            q_lo = np.zeros(self._spec.n_chambers, dtype=np.float64)
             for i in range(self._spec.n_bodies):
-                _kahan_add_inplace(self._cum_uptake, self._cum_err, q[:, i])
+                q_hi, q_lo = _dd_add_d(q_hi, q_lo, q[:, i])
+            r0_hi, r0_lo = _dd_mul_dd(
+                q_hi, q_lo, self._inv_sqrt_vol_hi, self._inv_sqrt_vol_lo
+            )
+            self._delayed[:, 0, 0, 0] = d0_hi
+            self._delayed_err[...] = d0_lo
+            self._recent[:, 0, 0, 0] = r0_hi
+            self._recent_err[...] = r0_lo
+            cu_hi, cu_lo = _dd_add_dd(self._cum_uptake, self._cum_err, q_hi, q_lo)
+            self._cum_uptake[...] = cu_hi
+            self._cum_err[...] = cu_lo
         else:
+            d0_hi = self._delayed[:, :, 0, 0, 0].copy()
+            d0_lo = self._delayed_err.copy()
             if has_prev:
+                d0_hi, d0_lo = _dd_add_dd(
+                    d0_hi, d0_lo, self._recent[:, :, 0, 0, 0], self._recent_err
+                )
                 self._delayed += self._recent
             self._delayed *= decay[None, None, :, :, :]
             ch = (
@@ -1060,7 +1164,18 @@ class PeriodicCubeContactCpu:
                 * (az[:, :, None, None, :] * q[:, :, None, None, None])
             )
             self._recent = ch * carry[None, None, :, :, :]
-            _kahan_add_inplace(self._cum_uptake, self._cum_err, q)
+
+            # Exact 106-bit double-double update for k = 0 spectral mode & cumulative mass
+            r0_hi, r0_lo = _dd_mul_dd(
+                q, np.zeros_like(q), self._inv_sqrt_vol_hi, self._inv_sqrt_vol_lo
+            )
+            self._delayed[:, :, 0, 0, 0] = d0_hi
+            self._delayed_err[...] = d0_lo
+            self._recent[:, :, 0, 0, 0] = r0_hi
+            self._recent_err[...] = r0_lo
+            cu_hi, cu_lo = _dd_add_d(self._cum_uptake, self._cum_err, q)
+            self._cum_uptake[...] = cu_hi
+            self._cum_err[...] = cu_lo
 
         self._prev_pos[...] = self._cur_pos
         self._last_q[...] = q
@@ -1080,15 +1195,34 @@ class PeriodicCubeContactCpu:
         return conc
 
     def export_spectrum(self) -> np.ndarray:
-        """Export end-of-step deficit spectrum ``delayed + recent`` (+ peer ``k=0`` if matched)."""
+        """Export end-of-step deficit spectrum ``delayed + recent`` (+ peer ``k=0`` if matched).
+
+        The ``k = 0`` mode is assembled in 106-bit double-double precision before
+        rounding to FP64. Note that the exported FP64 mode array omits sub-ULP
+        compensation words and lag-1 ring buffers; use ``export_state()`` /
+        ``import_state()`` for exact bitwise mid-trajectory checkpointing.
+        """
         self._ensure_open()
         spec_arr = (self._delayed + self._recent).copy()
+        v_hi, v_lo = _dd_add_dd(
+            self._delayed[..., 0, 0, 0],
+            self._delayed_err,
+            self._recent[..., 0, 0, 0],
+            self._recent_err,
+        )
         if self._spec.mode_enum == PeriodicCubeContactMode.FOCAL_MATCHED:
-            spec_arr[:, :, 0, 0, 0] += self._incoming * self._inv_sqrt_vol
+            inc_hi, inc_lo = _dd_mul_dd(
+                self._incoming,
+                self._incoming_err,
+                self._inv_sqrt_vol_hi,
+                self._inv_sqrt_vol_lo,
+            )
+            v_hi, _ = _dd_add_dd(v_hi, v_lo, inc_hi, inc_lo)
+        spec_arr[..., 0, 0, 0] = v_hi
         return spec_arr
 
     def import_spectrum(self, modes: np.ndarray) -> None:
-        """Import a deficit spectrum snapshot (resets short-lag ring history cleanly)."""
+        """Import a mode spectrum snapshot (resets short-lag history and sub-ULP tails)."""
         self._ensure_open()
         arr = np.asarray(modes, dtype=np.float64)
         if arr.shape != self._spec.spectrum_shape:
@@ -1098,26 +1232,34 @@ class PeriodicCubeContactCpu:
         if not np.all(np.isfinite(arr)):
             raise ValueError("modes contains non-finite values")
         self._delayed[...] = arr
+        self._delayed_err.fill(0.0)
         self._recent.fill(0.0)
+        self._recent_err.fill(0.0)
         self._prev_pos.fill(0.0)
         self._last_q.fill(0.0)
         self._incoming.fill(0.0)
         self._incoming_err.fill(0.0)
         self._prior_u.fill(0.0)
         m0 = self._delayed[..., 0, 0, 0]
-        self._cum_uptake[...] = m0 * self._sqrt_vol
-        self._cum_err.fill(0.0)
+        cu_hi, cu_lo = _dd_mul_dd(
+            m0, np.zeros_like(m0), self._sqrt_vol_hi, self._sqrt_vol_lo
+        )
+        self._cum_uptake[...] = cu_hi
+        self._cum_err[...] = cu_lo
         self._step_idx = 0
         self._offer_ready = False
 
     def export_state(self) -> dict[str, Any]:
-        """Export full solver state for exact 0-ULP mid-trajectory resumption."""
+        """Export full solver state (including sub-ULP compensation & lag-1 buffers) for
+        exact 0-ULP mid-trajectory resumption."""
         self._ensure_open()
         return {
             "spec_sha256": self._spec.sha256,
             "step_idx": int(self._step_idx),
             "delayed": self._delayed.copy(),
+            "delayed_err": self._delayed_err.copy(),
             "recent": self._recent.copy(),
+            "recent_err": self._recent_err.copy(),
             "prev_pos": self._prev_pos.copy(),
             "last_q": self._last_q.copy(),
             "cum_uptake": self._cum_uptake.copy(),
@@ -1139,7 +1281,9 @@ class PeriodicCubeContactCpu:
         m, n = self._spec.n_chambers, self._spec.n_bodies
         expected_shapes: dict[str, tuple[int, ...]] = {
             "delayed": self._spec.spectrum_shape,
+            "delayed_err": self._spec.deficit_shape,
             "recent": self._spec.spectrum_shape,
+            "recent_err": self._spec.deficit_shape,
             "prev_pos": (m, n, 3),
             "last_q": (m, n),
             "cum_uptake": self._spec.deficit_shape,
@@ -1163,7 +1307,9 @@ class PeriodicCubeContactCpu:
             parsed[key] = arr
 
         self._delayed[...] = parsed["delayed"]
+        self._delayed_err[...] = parsed["delayed_err"]
         self._recent[...] = parsed["recent"]
+        self._recent_err[...] = parsed["recent_err"]
         self._prev_pos[...] = parsed["prev_pos"]
         self._last_q[...] = parsed["last_q"]
         self._cum_uptake[...] = parsed["cum_uptake"]
@@ -1179,8 +1325,13 @@ class PeriodicCubeContactCpu:
         """Return compensated chamber-mean deficit (uM): shape ``(M,)`` or ``(M, N)``."""
         self._ensure_open()
         if self._spec.mode_enum == PeriodicCubeContactMode.FOCAL_MATCHED:
-            return ((self._cum_uptake + self._incoming) * self._inv_vol).copy()
-        return (self._cum_uptake * self._inv_vol).copy()
+            tot_hi, tot_lo = _dd_add_dd(
+                self._cum_uptake, self._cum_err, self._incoming, self._incoming_err
+            )
+        else:
+            tot_hi, tot_lo = self._cum_uptake, self._cum_err
+        def_hi, _ = _dd_mul_dd(tot_hi, tot_lo, self._inv_vol_hi, self._inv_vol_lo)
+        return np.asarray(def_hi, dtype=np.float64).copy()
 
 
 @dataclass(frozen=True)
@@ -1274,25 +1425,63 @@ def audit_periodic_contact_conservation(
 
         if not errors:
             if spec.mode_enum == PeriodicCubeContactMode.SHARED:
-                cum_q = np.sum(q_hist, axis=(0, 2))  # [M]
-                expected_mean = init_mean + cum_q / vol
+                cum_q = np.array(
+                    [math.fsum(q_hist[:, ch, :].ravel().tolist()) for ch in range(m)],
+                    dtype=np.float64,
+                )
+                expected_mean = np.array(
+                    [
+                        math.fsum([float(init_mean[ch]), float(cum_q[ch]) / vol])
+                        for ch in range(m)
+                    ],
+                    dtype=np.float64,
+                )
             elif spec.mode_enum == PeriodicCubeContactMode.FOCAL_SELF:
-                cum_q = np.sum(q_hist, axis=0)  # [M, N]
-                expected_mean = init_mean + cum_q / vol
+                cum_q = np.array(
+                    [
+                        [math.fsum(q_hist[:, ch, i].tolist()) for i in range(n)]
+                        for ch in range(m)
+                    ],
+                    dtype=np.float64,
+                )
+                expected_mean = np.array(
+                    [
+                        [
+                            math.fsum([float(init_mean[ch, i]), float(cum_q[ch, i]) / vol])
+                            for i in range(n)
+                        ]
+                        for ch in range(m)
+                    ],
+                    dtype=np.float64,
+                )
             else:
                 if matched_totals_history is None:
-                    tot_per_step = np.sum(q_hist, axis=2)  # [T, M]
+                    cum_tot = np.array(
+                        [math.fsum(q_hist[:, ch, :].ravel().tolist()) for ch in range(m)],
+                        dtype=np.float64,
+                    )
                 else:
                     mt_arr = np.asarray(matched_totals_history, dtype=np.float64)
                     if mt_arr.ndim == 1 and m == 1:
                         mt_arr = mt_arr[:, None]
                     if mt_arr.shape != (q_hist.shape[0], m) or not np.all(np.isfinite(mt_arr)):
                         errors.append("matched_totals_history has invalid shape or NaNs")
-                        tot_per_step = np.zeros((q_hist.shape[0], m), dtype=np.float64)
+                        cum_tot = np.zeros(m, dtype=np.float64)
                     else:
-                        tot_per_step = mt_arr
-                cum_tot = np.sum(tot_per_step, axis=0)  # [M]
-                expected_mean = init_mean + np.broadcast_to(cum_tot[:, None] / vol, (m, n))
+                        cum_tot = np.array(
+                            [math.fsum(mt_arr[:, ch].tolist()) for ch in range(m)],
+                            dtype=np.float64,
+                        )
+                expected_mean = np.array(
+                    [
+                        [
+                            math.fsum([float(init_mean[ch, i]), float(cum_tot[ch]) / vol])
+                            for i in range(n)
+                        ]
+                        for ch in range(m)
+                    ],
+                    dtype=np.float64,
+                )
 
             k0_mean = spec_arr[..., 0, 0, 0] / sqrt_vol
             max_mass_res = float(np.max(np.abs(k0_mean - expected_mean)))
@@ -1771,7 +1960,7 @@ class PeriodicCubeContactGpu:
         return self._spec_buf.copy()
 
     def import_spectrum(self, modes: np.ndarray) -> None:
-        """Upload a deficit spectrum snapshot to device memory (resets short-lag history)."""
+        """Upload a mode spectrum snapshot (resets short-lag history and sub-ULP tails)."""
         handle = self._ensure_open()
         arr = np.asarray(modes, dtype=np.float64)
         if arr.shape != self._spec.spectrum_shape:
