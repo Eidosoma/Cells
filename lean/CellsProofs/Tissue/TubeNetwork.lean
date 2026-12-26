@@ -1,0 +1,138 @@
+import CellsProofs.Tissue.ReservoirFaceBalance
+import Mathlib.Tactic.FieldSimp
+
+/-! # Hydraulic power and changing wall rest volume (FR-67)
+
+Pressure times volume is in fJ for Pa and pL. A port supplies positive flow.
+Edge flow is signed from tail to head. The graph may have parallel edges
+and multiple components. A flow solution is assumed, with no numerical
+linear-solver or conditioning assumption hidden in the balance law.
+-/
+
+namespace CellsProofs.Tissue.TubeNetwork
+
+open scoped BigOperators
+open CellsProofs.Tissue.ReservoirFaceBalance (face_power)
+
+noncomputable section
+
+variable {N E : Type*} [DecidableEq N] [Fintype E]
+
+/-- Liquid not stored at a node leaves through its oriented incident edges. -/
+def Balance (tail head : E → N) (s u : N → ℝ) (q : E → ℝ) : Prop :=
+  ∀ i, s i - u i = ∑ e, ((if i = tail e then q e else 0) -
+    (if i = head e then q e else 0))
+
+variable [Fintype N] {tail head : E → N} {s u p : N → ℝ} {q g : E → ℝ}
+
+theorem volume_rate (balance : Balance tail head s u q) :
+    ∑ i, u i = ∑ i, s i := by
+  have h := face_power (fun _ => 1) (fun i => s i - u i) tail head q balance
+  simpa [Finset.sum_sub_distrib, sub_eq_zero, eq_comm] using h
+
+/-- The potential-drop identity for a reservoir face also works for a
+hydraulic link. The division by conductance does not use a flow sign. -/
+theorem pressure_power (balance : Balance tail head s u q)
+    (hg : ∀ e, 0 < g e) (flow : ∀ e, q e = g e * (p (tail e) - p (head e))) :
+    ∑ i, p i * (s i - u i) = ∑ e, q e ^ 2 / g e := by
+  rw [face_power p (fun i => s i - u i) tail head q balance]
+  refine Finset.sum_congr rfl fun e _ => ?_
+  rw [flow e]
+  field_simp [(hg e).ne']
+  ring
+
+theorem liquid_dissipation (q : E → ℝ) (hg : ∀ e, 0 < g e) :
+    0 ≤ ∑ e, q e ^ 2 / g e :=
+  Finset.sum_nonneg fun e _ => div_nonneg (sq_nonneg _) (hg e).le
+
+/-- Subtract two solutions with the same data. Either the pressure or
+the injection is fixed at each node. A wall's pressure difference is a
+positive multiple of its storage-rate difference. Rigid nodes have zero
+storage rate. Hence each edge flow is unique even with floating gauges. -/
+theorem discharge_unique {s' u' p' : N → ℝ} {q' : E → ℝ}
+    (balance : Balance tail head s u q) (other : Balance tail head s' u' q')
+    (hg : ∀ e, 0 < g e) (flow : ∀ e, q e = g e * (p (tail e) - p (head e)))
+    (flow' : ∀ e, q' e = g e * (p' (tail e) - p' (head e)))
+    (boundary : ∀ i, p i = p' i ∨ s i = s' i)
+    (wall : ∀ i, 0 ≤ (p i - p' i) * (u i - u' i)) :
+    q = q' := by
+  have db : Balance tail head (s - s') (u - u') (q - q') := by
+    intro i
+    simp only [Pi.sub_apply]
+    rw [sub_sub_sub_comm, balance i, other i, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun e _ => ?_
+    split_ifs <;> ring
+  have df : ∀ e, (q - q') e = g e * ((p - p') (tail e) - (p - p') (head e)) := by
+    intro e
+    simp only [Pi.sub_apply, flow e, flow' e]
+    ring
+  have hzero : (∑ e, (q - q') e ^ 2 / g e) = 0 := by
+    apply le_antisymm _ (liquid_dissipation _ hg)
+    rw [← pressure_power db hg df]
+    apply Finset.sum_nonpos
+    intro i _
+    simp only [Pi.sub_apply]
+    rcases boundary i with h | h
+    · simp [h]
+    · rw [h, sub_self, zero_sub, mul_neg]
+      exact neg_nonpos.mpr (wall i)
+  have hz := (Finset.sum_eq_zero_iff_of_nonneg
+    (fun e _ => div_nonneg (sq_nonneg ((q - q') e)) (hg e).le)).mp hzero
+  funext e
+  simpa [(hg e).ne', sub_eq_zero] using hz e (Finset.mem_univ e)
+
+/-- A common pressure offset cancels before multiplication by conductance.
+The inputs to this identity are the imposed pressures. -/
+theorem shift_invariant (g a b offset : ℝ) :
+    g * ((a - offset) - (b - offset)) = g * (a - b) := by ring
+
+/-- A fixed wall law supplies the monotonicity used for uniqueness. -/
+theorem wall_monotone {h c η : ℝ} (hh : 0 < h) (hc : 0 < c) (hd : 0 ≤ η)
+    (base u v : ℝ) :
+    0 ≤ ((base + (η + h / (2*c)) * u) - (base + (η + h / (2*c)) * v)) * (u - v) := by
+  have hz : 0 ≤ η + h / (2*c) := by positivity
+  convert mul_nonneg hz (sq_nonneg (u - v)) using 1
+  ring
+
+def energy (v r c : ℝ) : ℝ := (v - r) ^ 2 / (2*c)
+
+/-- At rest and with fixed loads, a single constant compliance makes
+successive volume changes proportional to their pressure increments. -/
+theorem static_increments {c : ℝ} (hc : 0 < c) (base v₀ v₁ v₂ : ℝ) :
+    (v₁ - v₀) * ((base + v₂/c) - (base + v₁/c)) =
+    (v₂ - v₁) * ((base + v₁/c) - (base + v₀/c)) := by
+  field_simp [hc.ne']
+  ring
+
+/-- The wall work due to a change of rest volume uses the mean elastic
+pressure. The pressure load and the work of the active wall are signed. -/
+theorem wall_work (h v r r' u exterior active η : ℝ) {c : ℝ} (hc : 0 < c)
+    {p : ℝ} (hp : p = active + exterior + (v - (r+r')/2)/c + (η + h/(2*c))*u) :
+    h * (p * u) + (-h * exterior * u - h * active * u -
+        ((v-r) + (v+h*u-r')) / (2*c) * (r'-r)) =
+      (energy (v+h*u) r' c - energy v r c) + h * η * u^2 := by
+  rw [hp]
+  unfold energy
+  field_simp [hc.ne']
+  ring
+
+theorem wall_dissipation {h η : ℝ} (hh : 0 ≤ h) (hd : 0 ≤ η) (u : ℝ) :
+    0 ≤ h * η * u^2 := mul_nonneg (mul_nonneg hh hd) (sq_nonneg _)
+
+/-- Apply `wall_work` at each compliant node. For a node without a wall,
+`u`, extra work, energy change and wall heat are all zero. -/
+theorem step_work (h : ℝ) (extraWork storedChange wallHeat : N → ℝ)
+    (balance : Balance tail head s u q)
+    (hg : ∀ e, 0 < g e) (flow : ∀ e, q e = g e * (p (tail e) - p (head e)))
+    (localWork : ∀ i, h * (p i * u i) + extraWork i = storedChange i + wallHeat i) :
+    h * (∑ i, p i * s i) + ∑ i, extraWork i =
+      (∑ i, storedChange i) + h * (∑ e, q e ^ 2 / g e) + ∑ i, wallHeat i := by
+  rw [← pressure_power balance hg flow]
+  have hw := Finset.sum_congr (rfl : (Finset.univ : Finset N) = Finset.univ)
+    (fun i _ => localWork i)
+  simp only [Finset.sum_add_distrib, ← Finset.mul_sum] at hw
+  simp only [mul_sub, Finset.sum_sub_distrib]
+  linarith only [hw]
+
+end
+end CellsProofs.Tissue.TubeNetwork
