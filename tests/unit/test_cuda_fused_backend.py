@@ -4855,6 +4855,240 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
         with pytest.raises(RuntimeError, match="closed"):
             sess2.finish()
 
+        # Bug #2 (D571): DirectionTapeBundle.complete validation, serialization, slicing,
+        # upfront replay refusal on run_trajectories & open_session, and partial-run
+        # finish(require_complete=False) tape suppression & exact buffer trimming (CPU mock).
+        assert len(dll.cells_cf_session_finish.argtypes) == 37
+
+        dt_ok = DirectionTapeBundle(
+            tapes=(np.array([1, 0], dtype=np.int32), np.array([-1], dtype=np.int32)),
+            bound_rate_s=6.0,
+            exit_bound_rate_s=5.0,
+            n_shafts=5,
+            issue_dt_s=0.0125,
+            n_issues=2,
+            duration_s=0.025,
+        )
+        assert dt_ok.complete is True
+        dt_part = replace(dt_ok, complete=False)
+        assert dt_part.complete is False
+        assert dt_part.to_dict()["complete"] is False
+        assert DirectionTapeBundle.from_dict(dt_part.to_dict()).complete is False
+        dt_legacy_dict = dt_ok.to_dict()
+        dt_legacy_dict.pop("complete")
+        assert DirectionTapeBundle.from_dict(dt_legacy_dict).complete is True
+        assert dt_part.select([1]).complete is False
+        dt_part_cat = DirectionTapeBundle.concat([dt_part.select([0]), dt_part.select([1])])
+        assert dt_part_cat.complete is False
+        with pytest.raises(ValueError, match="complete"):
+            DirectionTapeBundle(tapes=dt_ok.tapes, bound_rate_s=6.0, complete=1)  # type: ignore[arg-type]
+        with pytest.raises(ValueError, match="complete"):
+            DirectionTapeBundle.from_dict({**dt_ok.to_dict(), "complete": "yes"})
+        with pytest.raises(ValueError, match="Contradictory complete"):
+            DirectionTapeBundle.concat([dt_ok, dt_part])
+        sliced_ok = _eng_mod._slice_direction_tapes(dt_ok.to_dict(), np.array([1]))
+        assert isinstance(sliced_ok, dict) and sliced_ok["complete"] is True
+        with pytest.raises(ValueError, match="incomplete"):
+            _eng_mod._slice_direction_tapes(dt_part.to_dict(), np.array([1]))
+
+        ns_r, ms_r = base.n_shafts, 4
+        rw_r = np.zeros((ns_r, ms_r + 1, 2, 2), dtype=np.float64)
+        sr_r = np.full((ns_r, ms_r + 1, 2, 2), 2.0, dtype=np.float64)
+        sl_r = np.zeros((ns_r, ms_r + 1, 2, 2), dtype=np.float64)
+        sw_r = SwitchRingSpec.create(
+            n_shafts=ns_r, max_ring_sites=ms_r, refresh_streams_per_shaft=0,
+            refresh_rates_s=np.zeros(ns_r), ring_weight_table=rw_r,
+            switch_rate_table=sr_r, switch_log_table=sl_r,
+            entry_bound_rate_s=6.0, exit_bound_rate_s=5.0,
+        )
+        ir_ring = replace(base, switch_rings=sw_r)._rehash()
+
+        finish_log: list[tuple[bool, int]] = []
+        mock_completed_marks: list[list[int] | None] = [None]
+
+        def _upload_ro(_dev, _ptr, _n, out_ptr):
+            out_ptr._obj.value = 0x9001
+            return 0
+
+        def _sess_finish_partial(handle, *args):
+            B = 4
+            h_ev, h_prop, h_app = args[0], args[1], args[2]
+            h_fv, h_fl, h_fd, h_fx, h_fc, h_fe, h_viz = args[3:10]
+            h_err, h_tim = args[20], args[21]
+            h_dt_out, max_dt = args[27], int(args[28])
+            h_cm = args[35]
+            finish_log.append((bool(h_dt_out), max_dt))
+            np.ctypeslib.as_array(h_err, shape=(B,))[:] = 0
+            np.ctypeslib.as_array(h_tim, shape=(4,))[:] = [0.1, 0.0, 1.0, 0.1]
+            if h_ev:
+                ev_arr = np.ctypeslib.as_array(h_ev, shape=(6, 30))
+                ev_arr[:] = np.arange(6, dtype=np.float64)[:, None]
+            if h_prop:
+                np.ctypeslib.as_array(h_prop, shape=(B, 3, 5))[:] = 1.0
+            if h_app:
+                np.ctypeslib.as_array(h_app, shape=(B, 3, 5))[:] = 2.0
+            if h_fv:
+                np.ctypeslib.as_array(h_fv, shape=(B, 5, 66))[:] = 3.0
+            if h_fl:
+                np.ctypeslib.as_array(h_fl, shape=(B, 5))[:] = 4.0
+            if h_fd:
+                np.ctypeslib.as_array(h_fd, shape=(B, 5, base.n_pools))[:] = 5.0
+            if h_fx:
+                np.ctypeslib.as_array(h_fx, shape=(B, 5, base.n_internal))[:] = 6.0
+            if h_fc:
+                np.ctypeslib.as_array(h_fc, shape=(B, 5, base.n_cycles))[:] = 7.0
+            if h_fe:
+                np.ctypeslib.as_array(h_fe, shape=(B, 5, base.n_reactions))[:] = 8.0
+            if h_viz:
+                np.ctypeslib.as_array(h_viz, shape=(B, 3, len(DEFAULT_VIZ_CHANNELS)))[:] = 9.0
+            if h_dt_out and max_dt > 0:
+                np.ctypeslib.as_array(h_dt_out, shape=(max_dt,))[:] = 1
+            if h_cm and mock_completed_marks[0] is not None:
+                np.ctypeslib.as_array(h_cm, shape=(B,))[:] = mock_completed_marks[0]
+            calls.append(("finish_partial", cur_frame_dev[0], bool(h_dt_out)))
+            return 0
+
+        orig_upload = dll.cells_cf_upload_readonly_f64._fn
+        orig_finish = dll.cells_cf_session_finish._fn
+        dll.cells_cf_upload_readonly_f64._fn = _upload_ro
+        dll.cells_cf_session_finish._fn = _sess_finish_partial
+        try:
+            eng_ring = FusedCudaEngine(ir_ring, toolchain=fake_tc)
+            # Precomputed 4-cell marks on 0.025 s (4 frames: 0, 6.25, 12.5, 18.75, 25 ms):
+            # cell 0: [0.002, 0.016091], cell 1: [0.016091],
+            # cell 2: [0.0125], cell 3: [0.004, 0.020]
+            def _mk_rows(ts: list[float]) -> np.ndarray:
+                if not ts:
+                    return np.zeros((0, 7), dtype=np.float64)
+                arr = np.zeros((len(ts), 7), dtype=np.float64)
+                arr[:, 0] = ts
+                arr[:, 1] = 0.0
+                arr[:, 2] = 1.0
+                arr[:, 3] = 0.5
+                return arr
+
+            pre_part = PrecomputedTapes(
+                headings=np.tile([1.0, 0.0, 0.0], (4, 1)),
+                marks=[
+                    _mk_rows([0.002, 0.016091]),
+                    _mk_rows([0.016091]),
+                    _mk_rows([0.0125]),
+                    _mk_rows([0.004, 0.020]),
+                ],
+                kicks=np.zeros((4, 2), dtype=np.float64),
+                noise=np.zeros((4, 3), dtype=np.float64),
+                bound_rate_s=6.0,
+                exit_bound_rate_s=5.0,
+                event_mode="reversible",
+                n_shafts=5,
+                issue_dt_s=0.0125,
+                n_issues=2,
+                duration_s=0.025,
+            )
+            dt_inc_4 = DirectionTapeBundle(
+                tapes=tuple(np.zeros(len(m), dtype=np.int32) for m in pre_part.marks),
+                bound_rate_s=6.0,
+                exit_bound_rate_s=5.0,
+                n_shafts=5,
+                issue_dt_s=0.0125,
+                n_issues=2,
+                duration_s=0.025,
+                complete=False,
+            )
+            n_calls_pre = len(calls)
+            for bad_dt in (dt_inc_4, dt_inc_4.to_dict(), {**dt_inc_4.to_dict(), "complete": 1}):
+                with pytest.raises(ValueError, match="complete"):
+                    eng_ring.run_trajectories(
+                        keys=[1, 2, 3, 4], signs=[0] * 4,
+                        policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                        world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                        precomputed_tapes=pre_part, direction_tape=bad_dt,
+                    )
+                with pytest.raises(ValueError, match="complete"):
+                    eng_ring.open_session(
+                        keys=[1, 2, 3, 4], signs=[0] * 4,
+                        policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                        world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                        precomputed_tapes=pre_part, direction_tape=bad_dt,
+                    )
+            assert len(calls) == n_calls_pre  # Refused upfront before CUDA!
+
+            # Test partial trimming at cur_frame = 0, 1 (device completed_marks), 1 (host fallback),
+            # 2 (boundary mark at 12.5 ms inclusive), and complete 4/4 with require_complete=False
+            for n_steps, dev_cm, exp_ev_lens, exp_fr, exp_iss in (
+                (0, [0, 0, 0, 0], [0, 0, 0, 0], 1, 1),
+                (1, [1, 0, 0, 1], [1, 0, 0, 1], 2, 1),
+                (1, None, [1, 0, 0, 1], 2, 1),
+                (2, None, [1, 0, 1, 1], 3, 2),
+            ):
+                mock_completed_marks[0] = dev_cm
+                with eng_ring.open_session(
+                    keys=[1, 2, 3, 4], signs=[0] * 4,
+                    policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                    world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                    precomputed_tapes=pre_part, tier="forensic",
+                    record_direction_tape=True, record_command_schedules=True,
+                ) as sp:
+                    if n_steps > 0:
+                        sp.step(None, n_frames=n_steps)
+                    rp = sp.finish(require_complete=False)
+                assert finish_log[-1] == (False, 0)  # Partial run suppresses C-ABI tape extraction
+                assert rp.direction_tape is None
+                assert rp.metadata["partial_run"] is True
+                assert rp.metadata["direction_tape_suppressed"] is True
+                assert rp.metadata["completed_frames"] == n_steps
+                assert rp.metadata["total_frames"] == 4
+                assert math.isclose(rp.metadata["completed_time_s"], n_steps * 0.00625)
+                assert math.isclose(rp.metadata["total_time_s"], 0.025)
+                assert rp.events is not None
+                assert [ev.shape for ev in rp.events] == [(k, 30) for k in exp_ev_lens]
+                assert rp.frames_view is not None and rp.frames_view.shape == (4, exp_fr, 66)
+                assert rp.frames_low is not None and rp.frames_low.shape == (4, exp_fr)
+                assert rp.frames_delta is not None
+                assert rp.frames_delta.shape == (4, exp_fr, base.n_pools)
+                assert rp.frames_x is not None and rp.frames_x.shape == (4, exp_fr, base.n_internal)
+                assert rp.frames_cycles is not None
+                assert rp.frames_cycles.shape == (4, exp_fr, base.n_cycles)
+                assert rp.frames_extents is not None
+                assert rp.frames_extents.shape == (4, exp_fr, base.n_reactions)
+                assert rp.proposed is not None and rp.proposed.shape == (4, exp_iss, 5)
+                assert rp.applied is not None and rp.applied.shape == (4, exp_iss, 5)
+
+            # Viz tier partial trimming (viz_stride=2 over 4 frames -> cur_frame=1->1, 2->2)
+            for n_steps, exp_viz in ((1, 1), (2, 2)):
+                with eng_ring.open_session(
+                    keys=[1, 2, 3, 4], signs=[0] * 4,
+                    policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                    world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                    precomputed_tapes=pre_part, tier="viz", viz_stride=2,
+                ) as sv:
+                    sv.step(None, n_frames=n_steps)
+                    rv = sv.finish(require_complete=False)
+                assert rv.viz_frames is not None and rv.viz_frames.shape[1] == exp_viz
+                assert rv.viz_times_s is not None and rv.viz_times_s.shape == (exp_viz,)
+
+            # Complete 4/4 run with require_complete=False still exports complete direction_tape
+            mock_completed_marks[0] = [2, 1, 1, 2]
+            with eng_ring.open_session(
+                keys=[1, 2, 3, 4], signs=[0] * 4,
+                policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                precomputed_tapes=pre_part, tier="forensic",
+                record_direction_tape=True, record_command_schedules=True,
+            ) as sc:
+                sc.step(None, n_frames=4)
+                rc_full = sc.finish(require_complete=False)
+            assert finish_log[-1] == (True, 6)
+            assert rc_full.direction_tape is not None and rc_full.direction_tape.complete is True
+            assert rc_full.metadata["partial_run"] is False
+            assert rc_full.metadata["direction_tape_suppressed"] is False
+            assert rc_full.frames_view is not None and rc_full.frames_view.shape == (4, 5, 66)
+            assert rc_full.proposed is not None and rc_full.proposed.shape == (4, 3, 5)
+            eng_ring.close()
+        finally:
+            dll.cells_cf_upload_readonly_f64._fn = orig_upload
+            dll.cells_cf_session_finish._fn = orig_finish
+
 
 # ============================================================================
 # Real L4 CUDA compile & execution tests (auto-skipped on CPU-only hosts)
@@ -6363,5 +6597,372 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
                 record_command_schedules=True, kernel_mode=km,
             )
             assert ref_for.proposed is not None and ref_for.applied is not None
-            assert np.array_equal(got_odd.proposed[:, :2, :], ref_for.proposed[:, :2, :])
-            assert np.array_equal(got_odd.applied[:, :2, :], ref_for.applied[:, :2, :])
+            assert got_odd.proposed.shape == (4, 2, 5) and got_odd.applied.shape == (4, 2, 5)
+            assert got_odd.frames_view is not None and got_odd.frames_view.shape == (4, 4, 66)
+            assert np.array_equal(got_odd.proposed, ref_for.proposed[:, :2, :])
+            assert np.array_equal(got_odd.applied, ref_for.applied[:, :2, :])
+
+            # Bug #1 (D571): Chemical exposure timing after explicit bath pulse -> None revert,
+            # covering constant bath, per-cell varying bath, logistic_slope, gaussian_plume,
+            # step_prescribed -> step(None), step_device(ptr) -> step_device(0), and
+            # CHEBYSHEV_LOOKUP command-selection ordering at fr=0 and fr=2 (both thread & warp).
+            world_10 = WorldFieldParams.constant_bath(10.0)
+            frame_dt = 0.00625
+            with eng_b.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_10, seconds=0.025, tier="forensic", kernel_mode=km,
+            ) as s_pulse:
+                s_pulse.step(bath_uM=30.0, n_frames=1)
+                s_pulse.step(bath_uM=None, n_frames=1)
+                r_pulse = s_pulse.finish(require_complete=False)
+            assert r_pulse.frames_view is not None and r_pulse.frames_view.shape == (4, 3, 66)
+            exp_col = VIEW_ROW["exposure_uM_s"]
+            held_col = VIEW_ROW["held_uM"]
+            fv_p = r_pulse.frames_view
+            f0_mean = (fv_p[:, 1, exp_col] - fv_p[:, 0, exp_col]) / frame_dt
+            f1_mean = (fv_p[:, 2, exp_col] - fv_p[:, 1, exp_col]) / frame_dt
+            assert np.allclose(f0_mean, 30.0, rtol=0.0, atol=1e-12)
+            assert np.allclose(f1_mean, 10.0, rtol=0.0, atol=1e-12)
+            assert np.allclose(r_pulse.frames_view[:, 1, held_col], 30.0, rtol=0.0, atol=1e-12)
+            assert np.allclose(r_pulse.frames_view[:, 2, held_col], 10.0, rtol=0.0, atol=1e-12)
+
+            # Per-cell varying bath override preserved on step(None) revert
+            per_cell_bath = np.array([10.0, 14.0, 18.0, 22.0], dtype=np.float64)
+            with eng_b.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=None, bath_uM=per_cell_bath, seconds=0.025, tier="forensic", kernel_mode=km,
+            ) as s_var:
+                s_var.step(bath_uM=30.0, n_frames=1)
+                s_var.step(bath_uM=None, n_frames=1)
+                r_var = s_var.finish(require_complete=False)
+            assert r_var.frames_view is not None
+            fv_v = r_var.frames_view
+            f1_var = (fv_v[:, 2, exp_col] - fv_v[:, 1, exp_col]) / frame_dt
+            assert np.allclose(f1_var, per_cell_bath, rtol=0.0, atol=1e-12)
+
+            # step_prescribed -> step(None) revert in 10 uM constant bath
+            with eng_b.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_10, seconds=0.025, tier="forensic", kernel_mode=km,
+            ) as s_pr:
+                s_pr.step_prescribed(np.full((1, 4), 30.0, dtype=np.float64))
+                s_pr.step(bath_uM=None, n_frames=1)
+                r_pr = s_pr.finish(require_complete=False)
+            assert r_pr.frames_view is not None
+            f1_pr = (r_pr.frames_view[:, 2, exp_col] - r_pr.frames_view[:, 1, exp_col]) / frame_dt
+            assert np.allclose(f1_pr, 10.0, rtol=0.0, atol=1e-12)
+            assert np.array_equal(r_pr.final_view, r_pulse.final_view)
+
+            # step_device(ptr) -> step_device(0) revert in 10 uM constant bath
+            d_bath_ptr = ct.c_uint64(0)
+            bath30 = np.full(4, 30.0, dtype=np.float64)
+            rc_up = eng_b.dll.cells_cf_upload_readonly_f64(
+                eng_b.device_id, bath30.ctypes.data_as(ct.POINTER(ct.c_double)),
+                ct.c_size_t(4), ct.byref(d_bath_ptr),
+            )
+            assert rc_up == 0 and d_bath_ptr.value != 0
+            try:
+                with eng_b.open_session(
+                    keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                    world=world_10, seconds=0.025, tier="forensic", kernel_mode=km,
+                ) as s_dev:
+                    s_dev.step_device(d_bath_ptr=int(d_bath_ptr.value), n_frames=1)
+                    s_dev.step_device(d_bath_ptr=0, n_frames=1)
+                    r_dev = s_dev.finish(require_complete=False)
+            finally:
+                eng_b.dll.cells_cf_free_readonly(eng_b.device_id, d_bath_ptr)
+            assert r_dev.frames_view is not None
+            fv_d = r_dev.frames_view
+            f1_dev = (fv_d[:, 2, exp_col] - fv_d[:, 1, exp_col]) / frame_dt
+            assert np.allclose(f1_dev, 10.0, rtol=0.0, atol=1e-12)
+            assert np.array_equal(r_dev.final_view, r_pulse.final_view)
+
+            # Spatial logistic_slope: pulse(30 uM) -> step(None) immediately reverts to slope field
+            with eng_b.open_session(
+                keys=keys, signs=[1, -1, 1, -1], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_slope, seconds=0.025, tier="forensic", kernel_mode=km,
+            ) as s_slp:
+                s_slp.step(bath_uM=30.0, n_frames=1)
+                s_slp.step(bath_uM=None, n_frames=1)
+                r_slp = s_slp.finish(require_complete=False)
+            assert r_slp.frames_view is not None
+            fv_s = r_slp.frames_view
+            f1_slp = (fv_s[:, 2, exp_col] - fv_s[:, 1, exp_col]) / frame_dt
+            # Compare against frame 1 end held_uM (slope changes < 0.05 uM over 6.25 ms,
+            # whereas stale 30 uM first-exchange carryover would add ~1.44 uM excess)
+            assert np.all(np.abs(f1_slp - r_slp.frames_view[:, 2, held_col]) < 0.05)
+
+            # Spatial gaussian_plume: (a) 0-ULP complete monolithic parity (preserves fr==0
+            # exchange_dt=0.0 init), and (b) pulse(30 uM) -> step(None) immediate revert
+            world_plume = WorldFieldParams.gaussian_plume(
+                offset=20.0, velocity=15.0, diff=40.0, sigma=64.0,
+                c0=0.0, floor=5.0, amp=640.0, base=18.5,
+            )
+            ref_pl = eng_b.run_trajectories(
+                keys=keys, signs=[1, -1, 1, -1], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_plume, seconds=0.025, tier="study", kernel_mode=km,
+            )
+            with eng_b.open_session(
+                keys=keys, signs=[1, -1, 1, -1], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_plume, seconds=0.025, tier="study", kernel_mode=km,
+            ) as s_pl_full:
+                for _ in range(4):
+                    s_pl_full.step(None, n_frames=1)
+                got_pl_full = s_pl_full.finish()
+            assert np.array_equal(got_pl_full.final_view, ref_pl.final_view)
+            assert np.array_equal(got_pl_full.final_x, ref_pl.final_x)
+            assert np.array_equal(got_pl_full.final_delta, ref_pl.final_delta)
+            with eng_b.open_session(
+                keys=keys, signs=[1, -1, 1, -1], policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_plume, seconds=0.025, tier="forensic", kernel_mode=km,
+            ) as s_pl_rev:
+                s_pl_rev.step(bath_uM=30.0, n_frames=1)
+                s_pl_rev.step(bath_uM=None, n_frames=1)
+                r_pl_rev = s_pl_rev.finish(require_complete=False)
+            assert r_pl_rev.frames_view is not None
+            fv_pl = r_pl_rev.frames_view
+            f1_pl = (fv_pl[:, 2, exp_col] - fv_pl[:, 1, exp_col]) / frame_dt
+            assert np.all(np.abs(f1_pl - r_pl_rev.frames_view[:, 2, held_col]) < 0.05)
+
+            # PolicyMode.CHEBYSHEV_LOOKUP command-selection ordering at fr=0 (explicit 30 uM)
+            # and fr=2 (restored 10 uM) matches monolithic levels to 0-ULP on both thread & warp
+            cheb_grid = np.asarray(
+                build_chebyshev_grid(5.0, 18.5, 32.0, degree=5), dtype=np.float64
+            )
+            cheb_upper = default_motor_bound_rate(base.motor.base_entry, base.motor.bias)
+            cheb_data = np.empty((16, 3, 5), dtype=np.float64)
+            for k_i, g_k in enumerate(cheb_grid):
+                lg_k = math.log(float(g_k))
+                for j_i in range(3):
+                    for s_i in range(5):
+                        yv = -1.2 + 0.9 * (lg_k - math.log(18.5)) + 0.1 * j_i - 0.08 * s_i
+                        cheb_data[k_i, j_i, s_i] = cheb_upper / (1.0 + math.exp(-yv))
+            cheb_p = cheb_data / cheb_upper
+            cheb_tbl = ChebyshevPolicyTable(
+                grid=cheb_grid,
+                nodes=np.ascontiguousarray(np.log(cheb_grid), dtype=np.float64),
+                weights=barycentric_weights(5),
+                data=np.ascontiguousarray(cheb_data, dtype=np.float64),
+                values=np.ascontiguousarray(np.log(cheb_p) - np.log1p(-cheb_p), dtype=np.float64),
+                same=np.zeros((3, 5), dtype=np.uint8),
+                upper=float(cheb_upper),
+                degree=5,
+            )
+            cheb_levels = np.tile(np.array([30.0, 30.0, 10.0, 10.0], dtype=np.float64), (4, 1))
+            ref_cheb = eng_b.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CHEBYSHEV_LOOKUP] * 4,
+                world=None, levels=cheb_levels, chebyshev_tables=[cheb_tbl],
+                table_ids=[0, 0, 0, 0], seconds=0.025, tier="forensic",
+                record_command_schedules=True, kernel_mode=km,
+            )
+            with eng_b.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CHEBYSHEV_LOOKUP] * 4,
+                world=world_10, chebyshev_tables=[cheb_tbl], table_ids=[0, 0, 0, 0],
+                seconds=0.025, tier="forensic", record_command_schedules=True, kernel_mode=km,
+            ) as s_cheb:
+                s_cheb.step(bath_uM=30.0, n_frames=2)
+                s_cheb.step(bath_uM=None, n_frames=2)
+                got_cheb = s_cheb.finish()
+            assert got_cheb.applied is not None and ref_cheb.applied is not None
+            assert np.array_equal(got_cheb.applied, ref_cheb.applied)
+            assert np.array_equal(got_cheb.final_view, ref_cheb.final_view)
+            assert np.array_equal(got_cheb.final_x, ref_cheb.final_x)
+            assert np.array_equal(got_cheb.final_delta, ref_cheb.final_delta)
+            exp_cmd_fr0 = cheb_tbl.eval_issue(0, 30.0)
+            exp_cmd_fr2 = cheb_tbl.eval_issue(1, 10.0)
+            assert not np.allclose(exp_cmd_fr0, cheb_tbl.eval_issue(0, 10.0), rtol=0.0, atol=1e-2)
+            assert not np.allclose(exp_cmd_fr2, cheb_tbl.eval_issue(1, 30.0), rtol=0.0, atol=1e-2)
+            assert np.allclose(got_cheb.applied[:, 0, :], exp_cmd_fr0, rtol=0.0, atol=1e-13)
+            assert np.allclose(got_cheb.applied[:, 1, :], exp_cmd_fr2, rtol=0.0, atol=1e-13)
+
+    # 3. Bug #2 (D571): Live L4 partial-run finish(require_complete=False) replay suppression,
+    # exact buffer trimming, C-ABI refusal, and complete 4/4 0-ULP replayable tape (thread & warp)
+    with FusedCudaEngine(ir_conf, default_world=world_const, fmad=True, cache_dir=cache) as eng_r:
+        tspec_r = PhiloxTapeSpec(
+            bound_rate_s=sw_conf.entry_bound_rate_s,
+            exit_bound_rate_s=sw_conf.exit_bound_rate_s,
+            n_shafts=ns,
+        )
+        base_tapes_r = eng_r.generate_tapes_gpu(keys, 0.025, tspec_r)
+
+        def _make_mark_arr(rows: list[tuple[float, int, int, float]]) -> np.ndarray:
+            if not rows:
+                return np.zeros((0, 7), dtype=np.float64)
+            arr = np.zeros((len(rows), 7), dtype=np.float64)
+            for idx_r, (tm, sh, tok, dr) in enumerate(rows):
+                arr[idx_r] = [tm, float(sh), float(tok), dr, 0.14, 1.0, 0.5]
+            return arr
+
+        det_tapes_r = PrecomputedTapes(
+            headings=base_tapes_r.headings.copy(),
+            marks=[
+                _make_mark_arr([(0.003, 0, 1, 0.1), (0.018, 1, 1, 0.2)]),
+                _make_mark_arr([(0.016091, 0, 1, 0.15)]),
+                _make_mark_arr([]),
+                _make_mark_arr([(0.002, 0, 1, 0.1), (0.010, 2, 1, 0.2), (0.021, 3, -1, 0.1)]),
+            ],
+            kicks=base_tapes_r.kicks.copy(),
+            noise=base_tapes_r.noise.copy(),
+            bound_rate_s=float(sw_conf.entry_bound_rate_s),
+            exit_bound_rate_s=float(sw_conf.exit_bound_rate_s),
+            event_mode="reversible",
+            n_shafts=ns,
+            issue_dt_s=0.0125,
+            n_issues=2,
+            duration_s=0.025,
+        )
+
+        # Defense-in-depth: DirectionTapeBundle(complete=False) refused upfront before CUDA
+        bad_dt_gpu = DirectionTapeBundle(
+            tapes=tuple(np.zeros(len(m), dtype=np.int32) for m in det_tapes_r.marks),
+            bound_rate_s=float(sw_conf.entry_bound_rate_s),
+            exit_bound_rate_s=float(sw_conf.exit_bound_rate_s),
+            n_shafts=ns,
+            issue_dt_s=0.0125,
+            n_issues=2,
+            duration_s=0.025,
+            complete=False,
+        )
+        with pytest.raises(ValueError, match="incomplete"):
+            eng_r.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                world=world_const, seconds=0.025, precomputed_tapes=det_tapes_r,
+                direction_tape=bad_dt_gpu,
+            )
+        with pytest.raises(ValueError, match="incomplete"):
+            eng_r.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                world=world_const, seconds=0.025, precomputed_tapes=det_tapes_r,
+                direction_tape=bad_dt_gpu,
+            )
+
+        for km in ("thread", "warp"):
+            ref_r = eng_r.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const, seconds=0.025, precomputed_tapes=det_tapes_r,
+                tier="forensic", record_direction_tape=True,
+                record_command_schedules=True, kernel_mode=km,
+            )
+            assert ref_r.direction_tape is not None and ref_r.direction_tape.complete is True
+            assert ref_r.events is not None
+
+            # Partial stops at 0, 1 (before 16.091 ms mark on cell 1), and 2 (even cut)
+            for cut_fr, exp_counts, exp_n_fr, exp_n_iss in (
+                (0, [0, 0, 0, 0], 1, 1),
+                (1, [1, 0, 0, 1], 2, 1),
+                (2, [1, 0, 0, 2], 3, 2),
+            ):
+                with eng_r.open_session(
+                    keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                    world=world_const, seconds=0.025, precomputed_tapes=det_tapes_r,
+                    tier="forensic", record_direction_tape=True,
+                    record_command_schedules=True, kernel_mode=km,
+                ) as s_cut:
+                    if cut_fr > 0:
+                        s_cut.step(None, n_frames=cut_fr)
+                    if cut_fr == 1:
+                        # Direct C-ABI refusal on partial direction-tape extraction
+                        dummy_err = np.zeros(4, dtype=np.int32)
+                        dummy_dt = np.zeros(6, dtype=np.int32)
+                        null_dp = ct.POINTER(ct.c_double)()
+                        null_ip = ct.POINTER(ct.c_int)()
+                        null_u32p = ct.POINTER(ct.c_uint32)()
+                        null_i32p = ct.POINTER(ct.c_int32)()
+                        rc_cabi = eng_r.dll.cells_cf_session_finish(
+                            s_cut._handle,
+                            null_dp, null_dp, null_dp, null_dp, null_dp,
+                            null_dp, null_dp, null_dp, null_dp, null_dp,
+                            null_dp, null_ip, null_dp, null_dp, null_dp,
+                            null_dp, null_dp, null_dp, null_dp, null_dp,
+                            dummy_err.ctypes.data_as(ct.POINTER(ct.c_int)),
+                            null_dp, null_dp, null_dp, null_ip, null_ip,
+                            null_dp, dummy_dt.ctypes.data_as(ct.POINTER(ct.c_int32)), 6,
+                            null_dp, null_u32p, null_ip, null_dp, null_ip,
+                            null_i32p, null_ip,
+                        )
+                        assert rc_cabi == HOST_ERR_DIRECTION_TAPE_LENGTH
+                    res_cut = s_cut.finish(require_complete=False)
+
+                assert res_cut.direction_tape is None
+                assert res_cut.metadata["partial_run"] is True
+                assert res_cut.metadata["direction_tape_suppressed"] is True
+                assert res_cut.metadata["completed_frames"] == cut_fr
+                assert math.isclose(res_cut.metadata["completed_time_s"], cut_fr * 0.00625)
+                assert math.isclose(res_cut.metadata["total_time_s"], 0.025)
+                assert res_cut.frames_view is not None
+                assert res_cut.frames_view.shape == (4, exp_n_fr, 66)
+                assert res_cut.frames_low is not None
+                assert res_cut.frames_low.shape == (4, exp_n_fr)
+                assert res_cut.frames_delta is not None
+                assert res_cut.frames_delta.shape[1] == exp_n_fr
+                assert res_cut.frames_x is not None
+                assert res_cut.frames_x.shape[1] == exp_n_fr
+                assert res_cut.frames_cycles is not None
+                assert res_cut.frames_cycles.shape[1] == exp_n_fr
+                assert res_cut.frames_extents is not None
+                assert res_cut.frames_extents.shape[1] == exp_n_fr
+                assert res_cut.proposed is not None and res_cut.proposed.shape == (4, exp_n_iss, 5)
+                assert res_cut.applied is not None and res_cut.applied.shape == (4, exp_n_iss, 5)
+                assert np.all(np.isfinite(res_cut.frames_view))
+                assert np.all(np.isfinite(res_cut.frames_low))
+                assert np.all(np.isfinite(res_cut.frames_delta))
+                assert np.all(np.isfinite(res_cut.frames_x))
+                assert np.all(np.isfinite(res_cut.frames_cycles))
+                assert np.all(np.isfinite(res_cut.frames_extents))
+                assert np.all(np.isfinite(res_cut.proposed))
+                assert np.all(np.isfinite(res_cut.applied))
+                assert res_cut.events is not None
+                for b_i, exp_n in enumerate(exp_counts):
+                    assert res_cut.events[b_i].shape == (exp_n, 30)
+                    assert np.all(np.isfinite(res_cut.events[b_i]))
+                    if exp_n > 0:
+                        assert np.array_equal(res_cut.events[b_i], ref_r.events[b_i][:exp_n])
+                aud_cut = ir_conf.audit_batch(
+                    ir_conf.signal0, ir_conf.start_delta, res_cut.final_view,
+                    res_cut.final_delta, res_cut.final_x, res_cut.final_extents,
+                    final_cycles=res_cut.final_cycles, mode="study", view_row=VIEW_ROW,
+                    switch_heat_pJ=res_cut.final_switch_heat_pJ,
+                    switch_dG_pJ=res_cut.final_switch_dG_pJ,
+                )
+                assert aud_cut.passed and aud_cut.max_world_pJ < 1e-14
+
+            # Partial viz tier trimming on live L4
+            with eng_r.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const, seconds=0.025, precomputed_tapes=det_tapes_r,
+                tier="viz", viz_stride=2, kernel_mode=km,
+            ) as s_viz:
+                s_viz.step(None, n_frames=2)
+                r_viz = s_viz.finish(require_complete=False)
+            assert r_viz.viz_frames is not None and r_viz.viz_frames.shape[1] == 2
+            assert r_viz.viz_times_s is not None and r_viz.viz_times_s.shape == (2,)
+            assert np.all(np.isfinite(r_viz.viz_frames))
+
+            # Complete 4/4 session exports replayable tape matching monolithic 0-ULP
+            with eng_r.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const, seconds=0.025, precomputed_tapes=det_tapes_r,
+                tier="forensic", record_direction_tape=True,
+                record_command_schedules=True, kernel_mode=km,
+            ) as s_full:
+                s_full.step(None, n_frames=2)
+                s_full.step(None, n_frames=2)
+                res_full = s_full.finish()
+            assert res_full.direction_tape is not None and res_full.direction_tape.complete is True
+            assert res_full.metadata["partial_run"] is False
+            assert res_full.metadata["direction_tape_suppressed"] is False
+            assert np.array_equal(res_full.final_view, ref_r.final_view)
+            assert np.array_equal(res_full.final_x, ref_r.final_x)
+            assert np.array_equal(res_full.final_delta, ref_r.final_delta)
+            for b_i in range(4):
+                assert np.array_equal(
+                    res_full.direction_tape.tapes[b_i], ref_r.direction_tape.tapes[b_i]
+                )
+            rep_full = eng_r.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                world=world_const, seconds=0.025, precomputed_tapes=det_tapes_r,
+                direction_tape=res_full.direction_tape, tier="study", kernel_mode=km,
+            )
+            assert np.array_equal(rep_full.final_view, ref_r.final_view)
+            assert np.array_equal(rep_full.final_x, ref_r.final_x)
+            assert np.array_equal(rep_full.final_delta, ref_r.final_delta)

@@ -581,6 +581,8 @@ class FusedCudaSession:
         self._eff_auto_warp = eff_auto_warp
         self._n_issues = n_issues
         self._n_frames = n_frames
+        self._step_ticks = step_ticks
+        self._h_phys = h_phys
         self._cur_frame = 0
         self._use_gpu_philox = use_gpu_philox
         self._total_marks = total_marks
@@ -925,6 +927,11 @@ class FusedCudaSession:
         B = self._B
         n_issues = self._n_issues
         n_frames = self._n_frames
+        is_partial = self._cur_frame < n_frames
+        n_done_frames = self._cur_frame + 1
+        n_done_issues = (self._cur_frame // 2) + 1
+        completed_time_s = float(self._cur_frame * self._frame_dt_s)
+        edge_time_s = float(self._cur_frame * (self._step_ticks // 2)) * self._h_phys
         total_marks = self._total_marks
         view_width = 51 + 3 * ir.n_shafts
         event_width = 20 + 2 * ir.n_shafts
@@ -1016,9 +1023,11 @@ class FusedCudaSession:
         )
         dir_tape_out_flat: np.ndarray | None = None
         max_dir_tape_out = 0
-        if self._eff_record_dir_tape:
+        if self._eff_record_dir_tape and not is_partial:
             max_dir_tape_out = max(total_marks, 1)
             dir_tape_out_flat = np.zeros(max_dir_tape_out, dtype=np.int32)
+
+        completed_marks = np.full(B, -1, dtype=np.int32)
 
         thinned_log_buf: np.ndarray | None = None
         thinned_log_counts: np.ndarray | None = None
@@ -1066,6 +1075,7 @@ class FusedCudaSession:
                 _ptr(final_switch_stats),
                 _ptr(final_ring_states, ct.c_int),
                 _ptr(final_jump_copies, ct.c_int32),
+                _ptr(completed_marks, ct.c_int),
             )
         finally:
             self._finished = True
@@ -1087,10 +1097,55 @@ class FusedCudaSession:
 
         events_per_cell: list[np.ndarray] | None = None
         if events_flat is not None and self._offsets is not None:
-            events_per_cell = [
-                events_flat[int(self._offsets[b]) : int(self._offsets[b + 1])].copy()
-                for b in range(B)
-            ]
+            if is_partial:
+                events_per_cell = []
+                for b in range(B):
+                    m_beg = int(self._offsets[b])
+                    m_end = int(self._offsets[b + 1])
+                    m_tot = m_end - m_beg
+                    if int(completed_marks[b]) >= 0:
+                        n_done = min(int(completed_marks[b]), m_tot)
+                    elif self._cur_frame == 0 or m_tot == 0 or self._marks_flat is None:
+                        n_done = 0
+                    else:
+                        n_done = int(
+                            np.searchsorted(
+                                self._marks_flat[m_beg:m_end, 0], edge_time_s, side="right"
+                            )
+                        )
+                    if n_done > 0:
+                        events_per_cell.append(events_flat[m_beg : m_beg + n_done].copy())
+                    else:
+                        events_per_cell.append(np.empty((0, event_width), dtype=np.float64))
+            else:
+                events_per_cell = [
+                    events_flat[int(self._offsets[b]) : int(self._offsets[b + 1])].copy()
+                    for b in range(B)
+                ]
+
+        viz_times_out = self._viz_times_s
+        if is_partial:
+            if proposed is not None:
+                proposed = proposed[:, :n_done_issues, :].copy()
+            if applied is not None:
+                applied = applied[:, :n_done_issues, :].copy()
+            if frames_low is not None:
+                frames_low = frames_low[:, :n_done_frames].copy()
+            if frames_view is not None:
+                frames_view = frames_view[:, :n_done_frames, :].copy()
+            if frames_delta is not None:
+                frames_delta = frames_delta[:, :n_done_frames, :].copy()
+            if frames_x is not None:
+                frames_x = frames_x[:, :n_done_frames, :].copy()
+            if frames_cycles is not None:
+                frames_cycles = frames_cycles[:, :n_done_frames, :].copy()
+            if frames_extents is not None:
+                frames_extents = frames_extents[:, :n_done_frames, :].copy()
+            if self._eff_viz_stride > 0 and self._viz_times_s is not None:
+                n_done_viz = (self._cur_frame // self._eff_viz_stride) + 1
+                if viz_frames is not None:
+                    viz_frames = viz_frames[:, :n_done_viz, :].copy()
+                viz_times_out = self._viz_times_s[:n_done_viz].copy()
 
         viz_switches: list[np.ndarray] | None = None
         sw_overflow = False
@@ -1200,6 +1255,10 @@ class FusedCudaSession:
             "session_mode": True,
             "completed_frames": int(self._cur_frame),
             "total_frames": int(n_frames),
+            "partial_run": bool(is_partial),
+            "completed_time_s": completed_time_s,
+            "total_time_s": float(n_frames * self._frame_dt_s),
+            "direction_tape_suppressed": bool(is_partial and self._eff_record_dir_tape),
         }
 
         return BatchResult(
@@ -1229,7 +1288,7 @@ class FusedCudaSession:
                 "wall_ms": wall_ms,
             },
             viz_frames=viz_frames,
-            viz_times_s=self._viz_times_s,
+            viz_times_s=viz_times_out,
             viz_channel_names=self._viz_ch_names,
             viz_switches=viz_switches,
             final_rotor_phases=final_rotor_phases,
