@@ -230,5 +230,16 @@ theorem time_interval {h x y : ℝ} (hh : 0 < h) (order : x ≤ y) (hy : y < 1) 
   rw [d]
   exact div_nonneg (mul_nonneg hh.le (sub_nonneg.mpr order)) (mul_pos hp hq).le
 
+/-- Equal bores with lengths in the ratio 1:2:4 have outlet
+resistances r, 2r and 4r. The same k converts a time constant
+to the time for a specified fractional pressure drop at each load.
+Any fixed extra resistance can be absorbed into η. -/
+theorem length_residual {t₁ t₂ t₄ k C r η ε : ℝ}
+    (a : |t₁ - k*C*(r+η)| ≤ ε) (b : |t₂ - k*C*(2*r+η)| ≤ ε)
+    (c : |t₄ - k*C*(4*r+η)| ≤ ε) :
+    |t₄ - (t₁ + 3*(t₂ - t₁))| ≤ 6*ε := by
+  rw [abs_le] at *
+  constructor <;> linarith only [a.1, a.2, b.1, b.2, c.1, c.2]
+
 end
 end CellsProofs.Tissue.TubeCycle

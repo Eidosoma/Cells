@@ -962,6 +962,7 @@ def bench():
     latex = rows["rubio2026_latex@1"]
     capillary = rows["coughlin2026_capillary_decay@1"]
     parallel = rows["gong2012_parallel_membranes@1"]
+    lengths = rows["beyer2014_capillary_lengths@1"]
     series = rows["kim2006_waveform@1"]
     vinyl = rows["sherwood2019_vinyl@1"]
     oscillation = rows["burgmann2009_oscillating@1"]
@@ -993,6 +994,13 @@ def bench():
     # a constant to tau. Only the first two reported times set this line.
     slope = (times[1] - times[0]) / (counts[1] - counts[0])
     third = times[0] + slope * (counts[2] - counts[0])
+    # At fixed storage the 63% crossing time has the same length scaling
+    # as tau for a single exponential. Use no reported hydraulic resistance.
+    short, middle, long = lengths["length_mm"]
+    t1, t2, t3 = lengths["t63_s_approx"]
+    scale = (long - short) / (middle - short)
+    t3_predicted = t1 + scale * (t2 - t1)
+    radius = (1 + abs(scale) + abs(1 - scale)) * lengths["reading_allowance_s"]
 
     def chord(x, y):
         return y[1] - (y[0] + (y[2] - y[0]) * (x[1] - x[0]) / (x[2] - x[0]))
@@ -1044,6 +1052,9 @@ def bench():
         "parallel_pumps_compared": counts[1:],
         "parallel_affine_third_s": third,
         "parallel_affine_observed_minus_predicted_s": times[2] - third,
+        "long_capillary_predicted_t63_s": t3_predicted,
+        "long_capillary_observed_minus_predicted_s": t3 - t3_predicted,
+        "long_capillary_difference_reading_allowance_s": radius,
         "parallel_scaled_tau_s": scaled,
         "parallel_observed_minus_scaled_s": [
             t - t_ref for t, t_ref in zip(times[1:], scaled, strict=True)

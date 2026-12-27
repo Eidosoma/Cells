@@ -284,6 +284,21 @@
       "context": "Outer tube radii supplied the inputs to a flow reconstruction. Tracked beads confirmed the timing of reversals and pauses without reversal. The predicted speeds were about tenfold below observations.",
       "uncertainty": "The authors summarize the speed discrepancy as a factor of ten. They give no uncertainty on this factor in the text.",
       "assessment": "The lumen radius and exchange with the outer layer are unresolved. The timing comparison does not measure net cycle transport, hydraulic work or core and rim inventories."
+    },
+    {
+      "id": "beyer2014_capillary_lengths@1",
+      "citation": "Beyer et al. (2014)",
+      "doi": "10.1177/1932296813516957",
+      "locator": "System characterization and Fig. 3, marked 63% pressure drops.",
+      "system": "Water, silicone compliance and fused silica outlets at 24.6 °C",
+      "nominal_bore_um": 75,
+      "length_mm": [50, 100, 200],
+      "burst_nL": [125, 250, 500, 1000],
+      "t63_s_approx": [1.9, 3.8, 7.7],
+      "reading_allowance_s": 0.2,
+      "context": "The same apparatus design uses a 10 mm length of flexible silicone tubing. For each nominal capillary length, four normalized pressure curves nearly coincide. The marked times to lose 63% of peak pressure are about 1.9, 3.8 and 7.7 s.",
+      "uncertainty": "Each curve is the median of three repeats. The paper supplies no uncertainty for the three vertical markers. An allowance of 0.2 s is about two pixels on the 0–60 s figure, a reading sensitivity only.",
+      "assessment": "Assuming resistance varies affinely with length at common bore, viscosity, compliance and drag, the first two times predict 7.6 s at 200 mm. This retrospective comparison cannot separate common resistance from wall drag or test an independently calibrated absolute time."
     }
   ]
 }
