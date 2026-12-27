@@ -2,6 +2,52 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d572-periodic-diffusion"></a>
+
+## 27 December 2026 · Decay of an unforced periodic field
+
+**D572 passed all 96 CPU intervals.** Each of the three contact modes ran four starting spectra for eight steps. The largest relative coefficient error was 4.45 × 10⁻¹⁵. All uniform coefficients stayed bitwise constant. Restoring a full checkpoint reproduced every spectrum and offer bit for bit. [Engine](https://github.com/Eidosoma/Cells/blob/84f14f523832854e682a12e02c50e5a7229e5789/src/cells/execution/cuda_fused/periodic_contact.py#L931) · [Lean proof](CellsProofs/Tissue/PeriodicDiffusion.lean) · [Driver](checks/periodic_diffusion.py) · [Replay](docs/CPU_REPLAYS.md#replaying-the-d572-checks)
+
+With no new withdrawals or outstanding peer shifts, add delayed and recent coefficients at the boundary. For frequency magnitude f in cycles/µm the heat equation gives u′ = −4π²Df²u. Lean shows that the recurrence samples the unique continuous solution on the simulated interval. Equal remaining fractions therefore require equal f²t within a preparation. At twice the frequency a pattern reaches the same fraction in a quarter of the time, regardless of its initial phase or amplitude.
+
+The sum of squared nonuniform coefficients decreases at least as fast as the squared amplitude of the slowest retained nonuniform mode. This is a bound on spatial variation. It makes no claim about heat, discarded modes or pointwise concentrations.
+
+| CPU input or check | What it distinguishes |
+| --- | --- |
+| Box 2 × 2.5 × 4 µm, cutoffs (3, 2, 1), D = 0.75 µm²/s and Δt = 1/32 s | The 105 real coefficients have distinct axis scales. A 65-digit decimal calculation evaluates each exponential at the elapsed time directly. |
+| Constant and longest-wavelength profiles | Exact zeros and an attained decay bound. The uniform mode is excluded from the variation sum. |
+| Signed mixed modes and one pulse before the quiet interval | Both sine and cosine partners, mixed axes and a nonzero recent term. The pulse projection itself belongs to the [earlier response check](#d571-periodic-response). |
+| Shared, focal self and focal matched, with equal own and prescribed totals for the pulse | Tests the unforced evolution without a new peer shift. The earlier sign and inventory-return findings remain separate. |
+| Relative tolerance 10⁻¹³ on nonzero coefficients and 3 × 10⁻¹³ on derived ratios and square bounds | The largest mismatch between normalized second-harmonic amplitude at step n and fundamental at 4n was 5.30 × 10⁻¹⁶ for n = 1 and 2. |
+
+A spectrum-only import resets the lag buffers. Its quiet end spectra also matched the independent calculation. Use a full checkpoint to recover the first short-lag offer. The CPU run took about 1.3 s. A separate in-memory control changed the harmonic factor, swapped two axial factors, dropped a recent term or moved the mean one binary64 spacing. Each change failed all eight affected intervals. GPU execution was outside this replay.
+
+<a id="pattern-pitch"></a>
+
+### Do shorter patterns fade faster?
+
+Use one time from each preparation and multiply by the squared ratio of target to starting pitch. No pooled diffusion coefficient enters these calculations. These are retrospective figure comparisons. Graph-reading ranges describe resolution only. [Measurement provenance](checks/data/periodic_profiles.json) · [Arithmetic](checks/periodic_diffusion.py)
+
+| Measurement and anchor | Prediction | Measurement at the second scale |
+| --- | --- | --- |
+| [Geiger et al., Fig. 3C](https://par.nsf.gov/servlets/purl/10209185#page=8), dextran in glycerol and water. Blue points reach half Fourier magnitude near 3.6–3.8 s at the fundamental. | 0.90–0.95 s at twice the spatial frequency | About 0.9–1.0 s. The simultaneous red fit imposes the quadratic law. Fig. 5 in hyaluronic acid shows nonexponential relaxation. |
+| [Davoust et al., p. 1236](https://cdn.ncbi.nlm.nih.gov/pmc/blobs/bbc3/553194/84de52988fb4/emboj00302-0089.png), albumin in glycerol and water. The 51 µm pitch has an e-fold time of 98.7 s. | 8.35, 25.8 and 63.4 s at pitch squares near 220, 680 and 1670 µm² | [Fig. 6](https://cdn.ncbi.nlm.nih.gov/pmc/blobs/bbc3/553194/676d3ce09aed/emboj00302-0090.png) shows about 9, 25 and 64 s. Fig. 5 uses the second temporal harmonic of a detector at one spatial pitch. |
+| [van Blaaderen et al., Fig. 4](https://web.science.uu.nl/SCM/Articles/1992/VanBlaaderen_JChemPhys_1992.pdf#page=8), concentrated silica colloids in cyclohexane. About 18–19 s at 21.7 µm. | 51–54 s at 36.6 µm | About 51 s. The visible bar spans about ±7 s, with an unspecified convention. This is a separate long-time self-diffusion comparison. |
+
+The first two independent experiments support the within-solution scaling at the precision of the plots. Their readouts do not establish whole-sample mass conservation or a common diffusivity across preparations.
+
+<a id="partial-channel-profiles"></a>
+
+### Can a partially visible profile establish conservation?
+
+[Hamada and de Anna, Fig. 4a](https://link.springer.com/article/10.1007/s11242-021-01704-0/figures/4) shows the transverse dye profile after flow stopped. The method uses stock and blank images. The authors describe wall-to-wall sampling, but the visible markers extend only to about 0.935 mm on a nominal 1 mm channel. We used the ten colored marker sets in order, excluding the solid fits and the dotted initial curve. The [adapted coordinates and attribution](checks/data/periodic_profiles.json) include the reading procedure. Each profile is integrated on the displayed window without rescaling its area.
+
+Write x for position divided by nominal width and c for concentration divided by stock. The full mean is ∫ c dx over [0, 1]. The first reflecting-wall coefficient is 2∫ c cos(πx) dx. On the missing right strip the cosine is nonpositive. If 0 ≤ c ≤ 1 there, the missing contributions lie in [0, 0.065] and [−0.130, 0], respectively. [Proof of the bounds and possible means](CellsProofs/Tissue/PartialProfile.lean)
+
+The visible mean contributions are 0.4955 and 0.4677 for the first and last colored profiles. All ten full-mean intervals overlap from 0.4955 to 0.5327. A fixed mean is compatible with the images. A changing mean fits them too.
+
+The partial cosine projections fall from 0.3646 to 0.1585. Even with different bounded completions the full coefficient decreases by at least 0.076 at the central readings. The sign survives if the error on **each partial projection** is below 0.038. This is a sensitivity threshold. No measured error bound for those projections is available. The calculation uses a reflecting wall and a finite optical window, so it cannot qualify periodic boundary conditions or a whole-volume inventory.
+
 <a id="d571-supply-read"></a>
 
 ## 27 December 2026 · Which dose reaches an active channel?

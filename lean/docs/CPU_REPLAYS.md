@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,17 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D572 checks
+
+Use the [D572 engine](https://github.com/Eidosoma/Cells/tree/84f14f523832854e682a12e02c50e5a7229e5789) for the CPU run. The second command needs only Python and NumPy with `trapezoid`. It reads the [published observations](../checks/data/periodic_profiles.json) and reports the arithmetic separately.
+
+```bash
+"$cells_python" -B checks/periodic_diffusion.py
+"$cells_python" -I -B checks/periodic_diffusion.py --observations
+```
+
+The CPU result counts 96 quiet intervals. A full checkpoint must recover the spectrum and offer bit for bit. A spectrum-only restart loses short-lag history. The measurement output contains graph readings, predictions from individual anchors and a missing-edge sensitivity calculation. [Results and scope](../PROGRESS.md#d572-periodic-diffusion) · [What the profile can establish](../PROGRESS.md#partial-channel-profiles)
 
 ### Replaying the D571 checks
 

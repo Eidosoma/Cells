@@ -146,6 +146,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D572 unforced diffusion and measured profiles](docs/CPU_REPLAYS.md#replaying-the-d572-checks)
 - <a id="replaying-the-d571-checks"></a>[D571 periodic contact and channel readout](docs/CPU_REPLAYS.md#replaying-the-d571-checks)
 - <a id="replaying-the-d569-checks"></a>[D569 sensor precision](docs/CPU_REPLAYS.md#replaying-the-d569-checks)
 - <a id="checking-tube-flow-and-storage"></a>[Tube flow and storage](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage)
