@@ -74,9 +74,10 @@ catalogue table, the same bytes every time.
   is itself a prediction, from a genome or from transcripts, with none measured. The page
   then calls each a predicted protein and its side a prediction on a predicted protein.
 - **`unit`** is the inventory unit the atlas already draws for this protein, or null. A
-  protein with a unit is drawn as that unit; every other protein is a plain marker,
+  protein with a unit is drawn in that unit's shape, in a blue ring: the published structure the
+  unit wears in the atlas, or its schematic where it wears none; every other protein is a plain body,
   labelled as not modelled. A protein that the species' atlas lists with a unit only as
-  going with the machine (below, `found_by`) is a plain marker too, and its panel says so.
+  going with the machine (below, `found_by`) is a plain body too, and its panel says so.
 - **`found_by`** (16 November 2026): how the species' atlas found each protein it lists
   with a unit, in the atlas's own words (`schema/SPECIES_ATLAS.md`, `found_by`). Optional,
   and given where the atlas lists any protein with a unit:
@@ -91,7 +92,7 @@ catalogue table, the same bytes every time.
   another; `families` names the families every one of whose proteins with a unit was found
   only by an accessory family's signature. Such a protein, and such a family's line, is
   listed with the unit and is no candidate for the machine's own work: the page draws it
-  plain, a grey marker in neither the unit's shape nor the units' tone (a gathering that
+  plain, a body in neither the unit's shape nor the units' tone (a gathering that
   holds such a family keeps its small sign of a unit), and its panel says how the atlas
   found it and what that makes it, in the atlas panel's words. The members' files are
   unchanged by it.
@@ -204,7 +205,7 @@ catalogue table, the same bytes every time.
 - A file may carry further keys of its own, such as the checks its tool ran. The drawing
   ignores what it does not know.
 - **Size.** A species' file stays under 1 MB. A catalogue too large for that, or for one
-  marker each to be read, is never cut down: it is shown whole, as families that open
+  shelf of single proteins to be read, is never cut down: it is shown whole, as families that open
   (below). Human is the last to be done. A species may have bounds of its own, for this file
   and for each file of its members, named with since when and why in the proteins' overlay
   (`data/proteins/overlay.json`, `shelves.limits`); the builder and the tests hold it to them.
@@ -215,9 +216,9 @@ catalogue table, the same bytes every time.
 
 ## Large catalogues: families that open
 
-Where a species has more proteins than can be read as one marker each (the planarian's
+Where a species has more proteins than can be read as one shelf of single proteins (the planarian's
 18,882; human), **every protein is still shown, grouped into families that open**. A
-family is one marker on its shelf, sized by how many proteins it holds; opening it shows
+family is a cluster on its shelf, one body for each protein it holds; opening it shows
 its members, each a protein of the catalogue.
 
 `shelves.json` then holds `families` in place of `proteins`:
@@ -270,6 +271,11 @@ its members, each a protein of the catalogue.
   column of the names file for each such mark, after the four, holding the member's values of
   it joined by ", "; the page's search finds a member by them too, and a hit found by them alone
   says so, in the mark's label. A file that declares none is written as before.
+- **The bodies** (26 December 2026), `bodies` in a large catalogue's `shelves.json` as it is published, are written by the
+  page builder from the members' files and never by hand: the committed file does not hold them. Two characters a member,
+  in the files' order (its size, its side, the shape its identifier deals it), so that every body is drawn without
+  fetching the members: 9 KB more for E. coli to 70 KB more for the frog. The rest of the published file is the committed
+  one, byte for byte. Where the bodies are missing, all are drawn one size.
 - **`by_basis`**, for each side how many proteins have it by each basis, is given by
   every catalogue in families: the page's words on how sides are known rest on it.
 
@@ -307,12 +313,12 @@ stacked in the page. Fixed on 15 November 2026, before the human data was made.
   otherwise `not known`, set apart.
 - **`unit`** is set by exact accession: the inventory's own candidate products name their
   human entries.
-- **One marker stands for one canonical protein.** Its isoforms are a count in the mark
+- **One body stands for one canonical protein.** Its isoforms are a count in the mark
   `isoforms`; unreviewed entries are not listed, and the file's `from` says how many of
   each there are.
 - **Families** are InterPro's, by the rule the planarian's file uses, so that a family has
   the same id in every species.
-- **A family has one line for each shelf that holds members of it,** so that a marker on
+- **A family has one line for each shelf that holds members of it,** so that a cluster on
   a shelf holds only proteins of that shelf, each shelf's count is what stands on it, and
   an opened family is drawn against one membrane. `id` and `label` are the family's own,
   the same on every shelf; `shelf` says which; `side`, `group`, `count`, `sides`, `file`,
@@ -378,7 +384,7 @@ stacked in the page. Fixed on 15 November 2026, before the human data was made.
 - **A whole reference proteome.** Where a species' catalogue is its whole reference
   proteome, reviewed and unreviewed entries together (the fruit fly, at the user's word of
   15 November 2026; the mouse, with that word taken as its default, 16 November 2026), one
-  marker stands for each gene: the protein that the database's own
+  body stands for each gene: the protein that the database's own
   gene-by-gene set gives for it. The mark `reviewed` says whether its entry was written by
   a curator, and the mark `entries` counts the proteome's entries for its gene. A place
   that a rule system states in an unreviewed entry is `stated` with the evidence `rule`.
@@ -400,7 +406,7 @@ stacked in the page. Fixed on 15 November 2026, before the human data was made.
   lies beyond the inner membrane. The file counts these apart, under `between`.
 - **`highlights`** lists, for a catalogue in families, each protein that carries one of
   the marks the page may pick out as a set (a pathway, an assembly), with its line, shelf
-  and side, so that the view can light the markers that hold them without fetching every
+  and side, so that the view can light the clusters that hold them without fetching every
   member.
 - **Counts on several shelves.** `counts` stays the four sides over the whole catalogue.
   `shelf_counts` gives the same four for each shelf, under the shelf's id, and under

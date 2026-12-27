@@ -72,6 +72,8 @@ canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .label-layer { font-family: var(--font-display); font-size: calc(12 * var(--label-px)); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
 .label-district { font-size: max(var(--label-least), calc(11 * var(--label-px))); color: var(--fg); padding: var(--label-px) calc(7 * var(--label-px)); border-radius: 5px; background: color-mix(in srgb, var(--bg) 58%, transparent); }
 :where(.labels:not(.is-large)) .label-district { padding: 0 4px; }
+button.label-district { pointer-events: auto; cursor: pointer; }
+button.label-district:hover { background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); }
 .label-scale { font-family: var(--font-display); font-size: calc(13 * var(--label-px)); font-weight: 600; color: var(--fg); padding: calc(3 * var(--label-px)) calc(9 * var(--label-px)); border-radius: 999px; border: 1px dashed var(--ghost); background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .label-note { font-size: max(var(--label-least), calc(11 * var(--label-px))); color: var(--muted); font-style: italic; pointer-events: none; }
 @media (max-width: 759px) { .label-note { max-width: min(300px, calc(100% - 16px)); white-space: normal; text-wrap: pretty; text-align: center; } }
@@ -274,6 +276,9 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
   .frame:not(.has-panel) .picks { top: max(64px, calc(var(--bar-height, 0px) + 2px)); }
 }
 @media (min-width: 761px) and (max-width: 1099px) { .has-panel .graphics-pick { display: none; } }
+/* A species' own proteins have their trail in the row under the bar: where the two would meet, the choices stand under it. */
+@media (min-width: 761px) and (max-width: 1429px) { .frame.has-trail:not(.has-panel) .picks { top: max(116px, calc(var(--bar-height, 0px) + 54px)); } }
+@media (min-width: 761px) and (max-width: 1829px) { .frame.has-trail.has-panel .picks { top: max(116px, calc(var(--bar-height, 0px) + 54px)); } }
 .graphics-list { position: absolute; top: calc(100% + 6px); right: 0; width: max-content; min-width: 100%; max-width: 230px; display: grid; gap: 2px; padding: 6px; }
 .look-row .graphics-list { top: auto; bottom: calc(100% + 6px); }
 .graphics-list[hidden] { display: none; }

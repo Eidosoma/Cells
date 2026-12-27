@@ -1,6 +1,7 @@
-// Shapes for the protein atlas. Every shape is schematic and drawn from counts the
-// inventory states: how many subunits, how many repeats, which auxiliary partners.
-// Nothing here is a measured structure, and nothing is to scale.
+// Shapes for the protein atlas: the membrane, and the units' schematics. A schematic is drawn from
+// counts the inventory states: how many subunits, how many repeats, which auxiliary partners. It is
+// no measured structure; its size is about such a protein's and stands for nothing. Where a unit
+// wears a published structure instead: protein_units.js.
 //
 // A unit's form (from the scene) says what to draw:
 //   ring      n subunits around one pore                      (Kv, Kir, HCN)
@@ -10,14 +11,16 @@
 // and, for a generic law, a plain stand-in with no subunits:
 //   pore, pump, carrier, patch, junction
 //
-// The builders call add(geometry, tone, position, options) and return how far the
-// shape reaches (top, bottom, radius), so the lens can place rings and labels.
+// The builders call add(geometry, tone, position, options) and return how far the shape
+// reaches (top, bottom, radius); schematic(form) gathers what they add into a surface a tone.
 
 import * as THREE from "../three.js";
-import { paintedTexture } from "../core/painted.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { NM, facing, matter, stands, tiled } from "./proteins_levels.js";
 
 const TAU = Math.PI * 2;
-export const SHEET = 4.2; // thickness of a membrane, in the lens's units (about a nanometre)
+const WHITE = new THREE.Color(0xffffff), BLACK = new THREE.Color(0x000000);
+export const SHEET = 4.2 * NM; // thickness of a membrane, heads and all
 const HALF = SHEET / 2;
 export const CLEFT = 3.4; // between the two membranes of a junction
 export const UPPER = SHEET + CLEFT; // height of the neighbouring cell's membrane above this one
@@ -133,7 +136,6 @@ const BUILDERS = {
       const point = new THREE.Vector3().fromBufferAttribute(source, index);
       if (!corners.some((other) => other.distanceTo(point) < 0.01)) corners.push(point);
     }
-    const points = [], shades = [];
     for (const corner of corners.slice(0, form.trimers)) {
       const out = corner.clone().normalize();
       const side = new THREE.Vector3(0, 1, 0).cross(out);
@@ -142,11 +144,9 @@ const BUILDERS = {
       const up = out.clone().cross(side);
       for (let k = 0; k < 3; k++) {
         const angle = (k / 3) * TAU;
-        points.push(corner.clone().addScaledVector(side, Math.cos(angle) * 1.0).addScaledVector(up, Math.sin(angle) * 1.0));
-        shades.push([1, 0.86, 0.74][k]);
+        add(shapes().ball, ["main", "alt", "secondAlt"][k], corner.clone().addScaledVector(side, Math.cos(angle)).addScaledVector(up, Math.sin(angle)).toArray(), { scale: 0.98 });
       }
     }
-    add(shapes().ball, "main", points, { scale: 0.98, shades });
     return { top: 6.5, bottom: -6.5, radius: 6.6, floats: true };
   },
 
@@ -179,81 +179,178 @@ const BUILDERS = {
   },
 };
 
-/** Draw one unit with the given add(); returns how far it reaches. */
-export function buildUnit(form, add) {
+const forms = new Map();
+/**
+ * A unit's schematic as few surfaces as it has tones, made once for each form: { surfaces: [{ tone, geometry }], lines:
+ * [geometry], reach }. The geometries are shared: a clone of a mesh of one is another drawing of it.
+ */
+export function schematic(form) {
+  const key = JSON.stringify(form);
+  if (forms.has(key)) return forms.get(key);
   const builder = BUILDERS[form.shape];
   if (!builder) throw new Error(`protein atlas: no shape called ${form.shape}`);
+  const parts = new Map(), lines = [], place = new THREE.Object3D(), turn = new THREE.Matrix4().makeRotationX(form.flip ? Math.PI : 0);
+  const add = (geometry, tone, at, { scale = 1, line = false } = {}) => {
+    place.position.fromArray(at);
+    place.scale.fromArray([].concat(scale, scale, scale).slice(0, 3));
+    place.updateMatrix();
+    const own = (line ? geometry.clone() : geometry.index ? geometry.toNonIndexed() : geometry.clone()).applyMatrix4(place.matrix).applyMatrix4(turn);
+    if (line) return lines.push(own);
+    own.deleteAttribute("uv");
+    parts.set(tone, [...(parts.get(tone) || []), own]);
+  };
   const reach = builder(form, add);
   if (form.flip) [reach.top, reach.bottom] = [-reach.bottom, -reach.top];
-  return reach;
-}
-
-/** A rounded rectangle in the xz plane, as a flat outline or a face. */
-function roundedShape(width, depth, radius) {
-  const shape = new THREE.Shape();
-  const x = -width / 2, y = -depth / 2, r = Math.min(radius, width / 2, depth / 2);
-  shape.moveTo(x + r, y);
-  shape.lineTo(x + width - r, y);
-  shape.quadraticCurveTo(x + width, y, x + width, y + r);
-  shape.lineTo(x + width, y + depth - r);
-  shape.quadraticCurveTo(x + width, y + depth, x + width - r, y + depth);
-  shape.lineTo(x + r, y + depth);
-  shape.quadraticCurveTo(x, y + depth, x, y + depth - r);
-  shape.lineTo(x, y + r);
-  shape.quadraticCurveTo(x, y, x + r, y);
-  return shape;
-}
-
-export function outline(width, depth, radius = 3) {
-  const points = roundedShape(width, depth, radius).getPoints(8).map((point) => new THREE.Vector3(point.x, 0, point.y));
-  return new THREE.BufferGeometry().setFromPoints(points);
-}
-
-let beads = null;
-/** Rows of round heads, the way a membrane's surface is usually drawn. */
-function beadTexture() {
-  if (beads) return beads;
-  // 64 by 111: one cell of a hexagonal packing. Kept as pixels, so that it comes back whole (core/painted.js).
-  beads = paintedTexture(64, 111, (context) => {
-    context.fillStyle = "#b4b4b4"; // between the heads the face is a little clearer
-    context.fillRect(0, 0, 64, 111);
-    context.fillStyle = "#ffffff";
-    for (const [x, y] of [[0, 0], [64, 0], [0, 111], [64, 111], [32, 55.5]]) {
-      context.beginPath();
-      context.arc(x, y, 23, 0, TAU);
-      context.fill();
-    }
-  });
-  beads.wrapS = beads.wrapT = THREE.RepeatWrapping;
-  beads.repeat.set(1 / 1.15, 1 / 2.0);
-  beads.colorSpace = THREE.NoColorSpace; // read as opacity, not colour
-  beads.anisotropy = 4;
-  return beads;
+  const made = { surfaces: [...parts].map(([tone, pieces]) => ({ tone, geometry: mergeGeometries(pieces) })), lines, reach };
+  forms.set(key, made);
+  return made;
 }
 
 /**
- * A stretch of membrane: a clear slab with a layer of heads on each face.
- * Returns { group, body, faces }, with materials for the lens to colour.
+ * The points round a rectangle with round corners in the xz plane, one after another: { x, z, nx, nz, at }, the way each faces out
+ * and how far along the edge it lies. Corners are true arcs, so a sheet twice as wide as its radius is a disc.
  */
-export function membrane(width, depth, radius = 6) {
+function edgeOf(width, depth, radius) {
+  const r = Math.min(radius, width / 2, depth / 2), steps = Math.max(6, Math.round(r * 1.6)), points = [];
+  for (let corner = 0; corner < 4; corner++) {
+    const cx = (corner === 0 || corner === 3 ? 1 : -1) * (width / 2 - r), cz = (corner < 2 ? 1 : -1) * (depth / 2 - r);
+    for (let step = 0; step <= steps; step++) {
+      const angle = ((corner + step / steps) * Math.PI) / 2, nx = Math.cos(angle), nz = Math.sin(angle);
+      points.push({ x: cx + r * nx, z: cz + r * nz, nx, nz });
+    }
+  }
+  points.push({ ...points[0] });
+  let at = 0;
+  points.forEach((point, index) => (point.at = index ? (at += Math.hypot(point.x - points[index - 1].x, point.z - points[index - 1].z)) : 0));
+  return points;
+}
+
+/** The points round an opening, the other way about, as `edgeOf` has them: what is cut faces into it. */
+function edgeIn({ x, z, radius }) {
+  const steps = Math.max(24, Math.round(radius * 6));
+  return Array.from({ length: steps + 1 }, (_, step) => {
+    const angle = -(step / steps) * TAU, nx = Math.cos(angle), nz = Math.sin(angle);
+    return { x: x - radius * nx, z: z - radius * nz, nx, nz, at: (step / steps) * TAU * radius };
+  });
+}
+
+export function outline(width, depth, radius = 3) {
+  return new THREE.BufferGeometry().setFromPoints(edgeOf(width, depth, radius).slice(0, -1).map(({ x, z }) => new THREE.Vector3(x, 0, z)));
+}
+
+// ---- the membrane: two layers of lipids, their heads out and their tails in
+const HEAD = 0.44 * NM; // a head's radius; one lipid covers about 0.65 square nanometres of a face
+const LIP = 0.42 * NM; // how round the cut's rims are
+const FACE = [16 * NM, 19.2 * NM]; // what one copy of a face's picture covers: twenty heads by twenty-eight rows
+const CUT = 8 * 0.86 * NM; // and of the cut's, along the edge: eight heads
+
+let pictures = null;
+/** The pictures of a face (heads seen from above) and of a cut (heads in two rows, tails between), as shade and as the way they face. */
+function lipids() {
+  if (pictures) return pictures;
+  let seed = 7; // a fixed stream of chance: the same membrane every time
+  const chance = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5);
+  /** How high round heads ([x, y, radius, tone]) stand over a tile, `scale` points to a unit, and the tone of the one on top; a head at the tile's edge goes on at the other. */
+  const domes = (width, height, scale, heads) => {
+    const high = new Float32Array(width * height), tone = new Float32Array(width * height);
+    for (const [cx, cy, radius, own] of heads) {
+      const r = radius * scale, x0 = Math.round(cx * scale), y0 = Math.round(cy * scale), reach = Math.ceil(r);
+      for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
+        const up = r * r - dx * dx - dy * dy;
+        if (up <= 0) continue;
+        const at = ((y0 + dy + height) % height) * width + ((x0 + dx + width) % width), stands = Math.sqrt(up);
+        if (stands > high[at]) (high[at] = stands), (tone[at] = own);
+      }
+    }
+    return { high, tone };
+  };
+  const shade = (width, height, value, across, along) => {
+    const pixels = new Uint8Array(4 * width * height).fill(255);
+    for (let at = 0; at < width * height; at++) pixels[4 * at] = pixels[4 * at + 1] = pixels[4 * at + 2] = Math.min(255, 255 * value(at));
+    return tiled(new THREE.DataTexture(pixels, width, height), across, along);
+  };
+  // A face: heads in a loose close packing, none quite in its place.
+  const [across, along] = FACE, scale = 20, w = Math.round(across * scale), h = Math.round(along * scale), rows = 28, each = 20, heads = [];
+  for (let row = 0; row < rows; row++) for (let n = 0; n < each; n++) heads.push([((n + (row % 2) / 2) * across) / each + 0.16 * chance(), ((row + 0.5) * along) / rows + 0.14 * chance(), HEAD * (1.02 + 0.14 * chance()), 1 + 0.08 * chance()]);
+  const face = domes(w, h, scale, heads), round = HEAD * scale;
+  // A cut: at each place along it a head at the top and one at the bottom, each with two tails that end short of the middle.
+  const fine = 32, cw = Math.round(CUT * fine), ch = Math.round(SHEET * fine), pairs = Array.from({ length: 8 }, (_, n) => [((n + 0.5) * CUT) / 8, 6 * chance()]);
+  const ends = domes(cw, ch, fine, pairs.flatMap(([x]) => [[x + 0.1 * chance(), HEAD, HEAD, 1], [x + 0.1 * chance(), SHEET - HEAD, HEAD, 1]]));
+  const tail = (at) => {
+    const u = (at % cw) / fine, v = Math.floor(at / cw) / fine, deep = Math.min(v, SHEET - v);
+    if (deep < HEAD || deep > SHEET / 2 - 0.12) return 0;
+    let near = 1;
+    for (const [place, turn] of pairs) for (const side of [-0.2, 0.2]) {
+      const apart = Math.abs(u - place - side);
+      if (apart > 0.22 && apart < CUT - 0.22) continue; // too far off, however it winds
+      const off = Math.abs(u - place - side - 0.07 * Math.sin(5.2 * deep + turn + side * 9));
+      near = Math.min(near, Math.min(off, CUT - off) / 0.15);
+    }
+    return near < 1 ? Math.sqrt(1 - near * near) : 0;
+  };
+  pictures = {
+    faceShade: shade(w, h, (at) => (face.high[at] ? face.tone[at] * (0.74 + 0.26 * Math.min(1, (1.5 * face.high[at]) / round)) : 0.64), across, along),
+    faceFacing: facing(face.high, w, h, 0.55, across, along),
+    cutShade: shade(cw, ch, (at) => (ends.high[at] ? 0.82 + (0.18 * ends.high[at]) / (HEAD * fine) : 0.44 + 0.26 * tail(at)), CUT, SHEET),
+    cutFacing: facing(ends.high, cw, ch, 0.6, CUT, SHEET),
+  };
+  return pictures;
+}
+
+/**
+ * A stretch of membrane: a wet slab of two layers of lipids, each head a bead of its faces, and the two layers seen where it is
+ * cut. Returns { group, body, faces, paint }: `body` the cut's surface and `faces` the two faces' (one mesh each, one material
+ * each, to be disposed of with the group), and paint(colour, dark) which colours both by the theme. `openings` ({ x, z, radius },
+ * apart from each other and from the rim) are cut through it, for what stands in them to be seen whole.
+ */
+export function membrane(width, depth, radius = 6, openings = []) {
+  const { faceShade, faceFacing, cutShade, cutFacing } = lipids(), rim = edgeOf(width, depth, radius), count = rim.length, rims = [rim, ...openings.map(edgeIn)];
+  const faces = matter("membrane", { map: faceShade, normalMap: faceFacing, transparent: true, opacity: 0.86, depthWrite: false });
+  const body = matter("cut", { map: cutShade, normalMap: cutFacing, transparent: true, opacity: 0.95, depthWrite: false });
+  // What stands in the slab is seen through it, and yet it is a thing: it takes contact shade (core/passes.js, solid).
+  faces.userData.solidDepth = body.userData.solidDepth = true;
+  // The two faces: a fan each, inside the round of the rims.
+  const face = new THREE.BufferGeometry(), points = [], normals = [], places = [], index = [];
+  for (const side of [1, -1]) {
+    const first = points.length / 3;
+    if (openings.length) {
+      // Each point once: two of a rim's corners may meet in one.
+      const round = rims.map((one) => one.map(({ x, z, nx, nz }) => new THREE.Vector2(x - LIP * nx, z - LIP * nz)).filter((point, at, all) => point.distanceTo(all[(at || all.length) - 1]) > 1e-6));
+      for (const { x, y: z } of round.flat()) points.push(x, side * HALF, z), normals.push(0, side, 0), places.push(x, z);
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(round[0], round.slice(1))) index.push(first + a, first + (side > 0 ? c : b), first + (side > 0 ? b : c));
+      continue;
+    }
+    points.push(0, side * HALF, 0), normals.push(0, side, 0), places.push(0, 0);
+    for (const { x, z, nx, nz } of rim) points.push(x - LIP * nx, side * HALF, z - LIP * nz), normals.push(0, side, 0), places.push(x - LIP * nx, z - LIP * nz);
+    for (let n = 1; n < count; n++) index.push(first, first + (side > 0 ? n + 1 : n), first + (side > 0 ? n : n + 1));
+  }
+  // The cut: from the upper face over a round rim down to the lower one.
+  const wall = new THREE.BufferGeometry(), wallPoints = [], wallNormals = [], wallPlaces = [], wallIndex = [], profile = [];
+  for (let n = 0; n <= 4; n++) { const turn = (n / 4) * (Math.PI / 2); profile.push([LIP * (Math.sin(turn) - 1), HALF - LIP * (1 - Math.cos(turn)), Math.sin(turn), Math.cos(turn)]); }
+  profile.push(...[...profile].reverse().map(([out, y, across, up]) => [out, -y, across, -up]));
+  for (const one of rims) {
+    const first = wallPoints.length / 3, count = one.length;
+    for (const [out, y, across, up] of profile) for (const { x, z, nx, nz, at } of one) wallPoints.push(x + out * nx, y, z + out * nz), wallNormals.push(across * nx, up, across * nz), wallPlaces.push(at, y + HALF);
+    for (let row = 0; row + 1 < profile.length; row++) for (let n = 0; n + 1 < count; n++) { const a = first + row * count + n, b = a + count; wallIndex.push(a, a + 1, b, a + 1, b + 1, b); }
+  }
+  for (const [geometry, p, n, uv, i] of [[face, points, normals, places, index], [wall, wallPoints, wallNormals, wallPlaces, wallIndex]]) {
+    geometry.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3));
+    geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(i);
+  }
   const group = new THREE.Group();
-  const shape = roundedShape(width, depth, radius);
-  const slab = new THREE.ExtrudeGeometry(shape, { depth: SHEET, bevelEnabled: false, curveSegments: 8 });
-  slab.rotateX(-Math.PI / 2);
-  slab.translate(0, -HALF, 0);
-  const body = new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0, transparent: true, opacity: 0.45, depthWrite: false });
-  const core = new THREE.Mesh(slab, body);
-  core.renderOrder = 2;
-  const faces = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0, alphaMap: beadTexture(), transparent: true, opacity: 0.94, depthWrite: false, side: THREE.DoubleSide });
-  const face = new THREE.ShapeGeometry(shape, 8);
-  face.rotateX(-Math.PI / 2);
-  const top = new THREE.Mesh(face, faces), bottom = new THREE.Mesh(face, faces);
-  top.position.y = HALF + 0.02;
-  bottom.position.y = -HALF - 0.02;
-  top.renderOrder = bottom.renderOrder = 2;
-  group.add(core, top, bottom);
+  for (const mesh of [new THREE.Mesh(wall, body), new THREE.Mesh(face, faces)]) {
+    mesh.renderOrder = 2;
+    group.add(stands(mesh));
+  }
   group.userData.unpickable = true; // a click on the membrane reaches what stands in it
-  return { group, body, faces };
+  const paint = (colour, dark = false) => {
+    // On a dark page a membrane this large would glare, so it is drawn deeper there.
+    faces.color.copy(colour).lerp(dark ? BLACK : WHITE, dark ? 0.42 : 0.24);
+    body.color.copy(faces.color).lerp(dark ? BLACK : WHITE, 0.12);
+  };
+  return { group, body, faces, paint };
 }
 
 const marks = new Map();

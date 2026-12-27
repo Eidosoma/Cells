@@ -52,6 +52,13 @@ numbers the viewer worked out itself.
   shape file and no Shape level: it is drawn from its measure's three numbers alone, and one spoke of its model holds some
   617,000 atoms.
 
+- **The protein atlas's units** (26 December 2026) are in one file of their own, `data/proteins/shapes/units.json`, by
+  `tools/shape_units.py`, published as `proteins/units/shapes.json` and fetched the first time the units' picture is
+  opened. Its format is `cells.visualizer.unit-shapes@1`: each shape in it is a `machine-shape@1` in its membrane's
+  frame, y the way out of the cell and 0 the membrane's middle, with `stands` saying how it was stood (`by`,
+  `lean_deg`), its `reach` in nm, the `other` membrane of a junction, and where UniProt's outside, crossing and inside
+  residues lie (`told`).
+
 ## What a file holds
 
 ```json

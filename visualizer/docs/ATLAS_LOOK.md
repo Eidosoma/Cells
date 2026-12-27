@@ -25,7 +25,9 @@ recommended, and built as the page's own (not the prototypes):
    of its members sit (as the file states it; right for 96% of the human's proteins, 81% of the planarian's); a
    gathering its side's own colour too (paler, it fell under 3 : 1 as drawn), told by its dashed ring and its
    name; what has no known side stays hollow and grey. What makes a unit Cells has a law for keeps
-   its machine's shape and its blue base. Light theme: plum `#57295d` beyond, violet `#4a4cd0` in, burnt orange
+   its machine's shape and its blue base (a blue ring since head 31). (Since 26 December 2026 every protein is a body of its own, in the
+   colour of its own side; a family is a cluster of them, and a gathering is told by its dashed edge and its name:
+   see "The next level" below.) Light theme: plum `#57295d` beyond, violet `#4a4cd0` in, burnt orange
    `#a04600` enclosed; dark theme: rose `#efb9e4`, violet `#7c6cf2`, orange `#ef6c1a` (`src/page.css`, `--own-*`).
 3. **"Colour" in the legend** offers the side (the default), how the side is known, essentiality where a species
    states it (Syn3A, M. pneumoniae), Cells' laws (one hue, as before), and a small catalogue's other marks: the
@@ -57,6 +59,39 @@ With it: a side shown alone is that side of the shelf in focus only (it used to 
 and the human's 27 entries that the law inventory names only as going with a machine (auxiliary subunits, the
 sodium pump's beta subunits, the uniplex's regulators, the pump's FXYD regulators) are drawn plain and say so,
 in the inventory's own words (`inventory_roles`, `schema/SPECIES_PROTEINS.md`).
+
+## The next level (26 December 2026)
+
+The user, 26 December 2026, of five ways to take the tab further (finish and light; each protein as itself; Protein
+Data Bank shapes; the cell's envelope; a close-up): all five, "needs to be fast and efficent while looking amazing
+also". What is built:
+
+- **One ground** (`src/lenses/proteins_levels.js`): what each kind of matter is like (a wet membrane with two leaflets
+  at its cut, a protein's skin), the light, and what the levels above Standard add. One scale for the whole tab: a
+  protein, a structure and the membrane's thickness are drawn in the same nanometres.
+- **Cells' units** (`protein_units.js`) stand in the cut of a few long pieces of membrane. The 28 assigned in source
+  wear a surface worked out from a Protein Data Bank entry, 16 of their own protein and 12 of its nearest relative;
+  the 4 candidates are clear schematics and the 16 generic laws grey stand-ins. Which entry, whose, and what of the
+  sequence it lacks, is in each panel. How high a structure stands is the viewer's estimate from where its oily
+  surface lies.
+- **A species' own proteins** (`protein_bodies.js`): every one is a body with the volume its length gives (110 daltons
+  an amino acid, 1.21 cubic ångströms a dalton). Its shape is not the protein's own: a few plain ones are dealt out by
+  identifier, so that no body is taken for a structure. The shelves are curved pieces of the cell, its envelope first.
+- **The close-up** (`protein_stage.js`): what is chosen comes forward in a piece of its own membrane, with a bar in
+  nanometres and its family beside it.
+- **What it may cost** at 1440 by 900: at Standard at most 150 draw calls and 1.5 million triangles, nothing drawn while
+  nothing moves, and no shape fetched until the picture that wears it is opened. The page itself grew by about 0.1 MB of
+  7.4, its code; the units' shapes are 1.09 MB (393 kB as gzip serves them). The rows are in `tools/check_shelves.mjs` (`crowd`, `closeup`) and `tools/check_input.mjs` (`units`).
+- **Solid blue is a published structure**, in the units' picture and on the shelves alike. On a species' shelves, in an
+  open family and in the close-up, a protein that would make a unit has the shape its unit wears there, or the unit's
+  schematic where it wears none (the user, 26 December 2026). The lane's own choice is how it stands there: in a blue ring,
+  in an opening cut through its membrane, since most of a potassium channel lies below the outer face and a base over it
+  hid it. From so far off that a shape is not drawn, its ring is filled. The room for a shape is kept
+  before its file is in (`WORN` in `src/lenses/protein_units.js`), so nothing moves when it arrives; the file is asked for
+  when the first such form is seen from near, a family that holds one opens, or one is looked at closely.
+- **A pressed shelf stands in the middle** (the user, 26 December 2026) **and level.** The shelves lie on one curve, so one beside its top is seen
+  leaning; the camera leans with it (`fitView`, `level` in `src/lenses/shelves_view.js`), and stands upright again over
+  the whole stack and an open family.
 
 ## What the page holds
 

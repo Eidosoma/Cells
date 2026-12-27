@@ -138,7 +138,7 @@ It keeps the inventory's own vocabulary, apart from the engine's statuses:
 
 | Mapping | Means | Drawn as |
 | --- | --- | --- |
-| **Assigned in source** | The law, its documents or its cited source names the protein | A solid blue assembly, from the stated subunit counts |
+| **Assigned in source** | The law, its documents or its cited source names the protein | In a published structure, solid blue: its own protein's, or its nearest relative's |
 | **Candidate** | The law models a named native current; the gene mapping is the inventory's inference | The candidate's assembly, clear |
 | **Generic** | The law is generic, phenomenological or manufactured | A plain grey stand-in with no subunits |
 
@@ -148,9 +148,13 @@ It keeps the inventory's own vocabulary, apart from the engine's statuses:
 - **"Assigned" records a label.** Each law also carries the kind of evidence behind it
   (expressed isoform, native current, neuron model, and so on). The legend's second block
   filters by it, and the panel states it per law.
-- **Every shape is schematic.** It is drawn from counts the inventory states, such as four
-  subunits or two rings of six, and the extractor warns if a drawn shape disagrees with the
-  stated stoichiometry. Nothing is a measured structure, and nothing is to scale.
+- **In the units' picture a shape is a published structure or says that it is not** (since 26
+  December 2026). A unit assigned in source wears the viewer's own surface of a Protein Data
+  Bank entry, of the protein itself or of its nearest relative, and its panel says which entry,
+  whose, and how much of the sequence it holds. A candidate is a clear schematic from the
+  stated subunit counts, and a generic law a plain grey stand-in. How high a structure stands
+  in its membrane is the viewer's estimate. The extractor still warns if a schematic disagrees
+  with the stated stoichiometry.
 - **The inventory has its own date.** It was made on 12 November 2026 at engine `fec863f`.
   The extractor checks every law record against the checkout it reads, and applies one
   recorded rename (`emt_mirna_pair@1`). The view states both revisions.
@@ -307,16 +311,18 @@ must bve configurable as well based on our different species as we add them".
   inside outside for syn3a and all of them"): a shelf is a membrane, with what is outside
   standing on it, what spans it standing in it, and what is inside on glass below; what
   has no known side is set apart, never placed by guess. Syn3A (455) and M. pneumoniae
-  (688) have one marker for each protein. The planarian's 18,882 stand as families that
-  open (the user: "we should show them all but maybe cool expandable protein families"):
-  a family of five or more has its own marker, the smaller ones of a district and side are
-  gathered in one ringed marker, and "No family assigned" stands in parts in the same way.
-  A protein with a `unit` that would make that machine is drawn as that unit. One that the
+  (688) have one body for each protein, as large as its length makes it. The planarian's 18,882
+  stand as families that open (the user: "we should show them all but maybe cool expandable
+  protein families"): a family of five or more is a cluster of its members' bodies, the smaller
+  ones of a district and side stand together in a loose field with a dashed edge, and "No family
+  assigned" stands in parts in the same way. A body's shape is not the protein's own: a few plain
+  ones are dealt out by identifier, and the page says so. A protein with a `unit` that would make
+  that machine has that unit's shape in a blue ring, its published structure or its schematic. One that the
   species' atlas lists with the unit only by the signature of a family that goes with the
-  machine, such as a beta subunit or a regulator, is a plain grey marker, and its panel
+  machine, such as a beta subunit or a regulator, is a plain body, and its panel
   says how the atlas found it and that it goes with the machine (`found_by`,
   `schema/SPECIES_PROTEINS.md`, since 16 November 2026). Every other protein is a plain
-  marker, and the page says it is listed with no unit of Cells' law inventory. The card's switch moves between "Cells' 48 units"
+  body, and the page says it is listed with no unit of Cells' law inventory. The card's switch moves between "Cells' 48 units"
   and "Its N proteins": Syn3A and M. pneumoniae open on their own proteins, the planarian
   on the machines.
 - **Colour says the side** (the user, 16 November 2026, choosing the atlas's look: colour by
@@ -325,14 +331,20 @@ must bve configurable as well based on our different species as we add them".
   where most of its members sit); what has no known side is hollow and grey. "Colour" at
   the head of the legend also shows how each side is known, essentiality where the
   species states it, and Cells' law inventory (one hue for what makes a unit of that
-  inventory). Each shelf's own words name its sides. A gathering takes its side's own colour
-  and is told by its dashed ring and its name.
+  inventory). Each shelf's own words name its sides. Each body takes its own side's colour; a
+  gathering is told by its dashed edge and its name.
 - **Finding your way.** A trail above the picture says where you are (species, shelf,
   side, family, protein); each step goes back to it, and its arrow and Escape go back one
   level. A search in the trail finds a protein by gene, name or identifier, also in a
   family not yet opened, from a names file beside a large catalogue's members
   (`names.json`, written by the page builder, one more published file each: 0.3 to
-  2.7 MB). A map of the stack at the right edge brings a shelf near.
+  2.7 MB). A map of the stack at the right edge brings a shelf near. A press on a district's
+  name goes down to it, `]` and `[` go along the shelf, and Escape goes up again.
+- **The one chosen comes forward** (26 December 2026). A protein or a unit that is chosen stands
+  large before the picture, in a piece of its own membrane, with a bar in nanometres, what its
+  shape rests on in words, and others of its family small beside it: press one and it takes the
+  place. Escape, the trail or a press beside it puts it back. An address opens on it with
+  `select=<id>&close=1`; without `close=1` it shows the protein where it stands.
 - **The human's entries that only go with a machine** (auxiliary subunits, the sodium
   pump's beta subunits, the uniplex's regulators, the pump's FXYD regulators: 27) are
   drawn plain and say so, in the inventory's own words (`inventory_roles`).
@@ -1036,7 +1048,7 @@ npm run select              # what to run after a change: the Node test files an
                             # before anything leaves the lane
 npm run check:input         # real clicks, drags and wheel in headless Chrome (picking, the cut-away, zoom, the atlas, its species sides and its links)
 npm run check:species       # real clicks on the species switch: each species' levels, cell and wording, in every view; CASE=model: a model system in the switch, through every tab and back
-npm run check:shelves       # real clicks on a species' own proteins: a marker, a family opening, closing, the legend and the list; the trail, the search, the map, the colours as drawn, a gathering, the cost of a frame, the doors (syn3a by default; planarian, nofiles, human, ecoli; stack holds any species with several shelves to its own file, SPECIES=thalecress by default; twins: a reviewed entry found by the twin of its gene that is not shown, SPECIES=xenopus)
+npm run check:shelves       # real clicks on a species' own proteins: a marker, a family opening, closing, the legend and the list; the trail, the search, the map, the colours as drawn, a gathering, the cost of a frame, the doors, the crowd (every protein drawn once in its own colour, the budget, rest, memory; SPECIES=xenopus by default), the close-up (syn3a by default; planarian, nofiles, human, ecoli; stack holds any species with several shelves to its own file, SPECIES=thalecress by default; twins: a reviewed entry found by the twin of its gene that is not shown, SPECIES=xenopus)
 npm run check:layers        # real clicks on a replay's quantity layers (zero, switch, closeup; flow and example for the newer layers)
                             # flow: RUN=secreted-species-dev-run--secreted-species-dev-run REFERENCE=tools/references/secreted-species-dev-run-0.4.json
                             # holds the page to numbers worked out from the run's own arrays (tools/reference_flow.py); example: RUN=example-sheet--invented-numbers
@@ -1185,7 +1197,8 @@ run outputs ──adapters (next)── run view ──────────�
 | `tools/lib/npy_reader.py` | Reads a run's `.npz` and `.npy` without numpy: little-endian numbers and booleans, and since 17 November 2026 little-endian fixed-width text (`<U`), which the engine's relationship tables use for their ids; text in another byte order is refused, never misread (`tests/npy_reader.test.mjs`; the patch came from the engine's side, at the lead's offer) |
 | `tools/build_view_page.mjs`, `src/standalone/` | A page that holds one view standing alone (the Laws library, the origin-of-life view): `node tools/build_view_page.mjs <view> --out FILE`. A view needs a mount module and a page file there; the page says on itself that it is a preview |
 | `src/core/` | Stage (renderer, camera, picking), camera control, labels, theme, status materials |
-| `src/lenses/` | `stack.js` (engine), `cell.js` and `cell_parts.js` (cell and scales), `proteins.js` and `protein_parts.js` (protein atlas) |
+| `src/lenses/` | `stack.js` (engine), `cell.js` and `cell_parts.js` (cell and scales), and the protein atlas: `proteins.js`, `protein_units.js` and `protein_parts.js` (Cells' units), `shelves_view.js`, `protein_shelves.js` and `protein_bodies.js` (a species' own proteins), `protein_stage.js` (the close-up), `proteins_levels.js` (its matter, light and levels) |
+| `tools/shape_units.py`, `data/proteins/shapes/units.json` | The published shapes of the protein atlas's units, worked out from Protein Data Bank entries (`schema/MACHINE_SHAPES.md`) |
 | `src/ui/` | `<cells-viewer>` and its parts: panel, legend, list |
 | `src/page.html`, `src/page.css` | The page and its colour tokens, light and dark |
 | `tools/lib/build_page.mjs`, `serve.mjs`, `export_page.mjs`, `screenshot.mjs` | One page builder for every delivery mode |
@@ -1429,8 +1442,6 @@ repository under the paper's present terms.
 For the protein atlas, each of these needs the user's approval first, because the plan
 counts fetching from the public atlases as data tooling (stage 5):
 
-- **Real structures:** draw the cited PDB or AlphaFold models in place of the schematic
-  shapes.
 - **Where each protein is found:** tissue and subcellular location from the Human Protein
   Atlas, kept apart from what the engine models.
 
@@ -1504,7 +1515,7 @@ Ideas kept for after the basics (the user, 14 November 2026):
   engine since then is not in it; the extractor only checks that the recorded laws still
   exist, and the scene says that the inventory no longer covers every law. The landing of
   16 November 2026 added laws it has no unit for, a proton pump, an ATP-driven
-  transporter and a proton leak among them. Its shapes are schematic, and where an
+  transporter and a proton leak among them. In a candidate's schematic, where an
   auxiliary subunit sits is textbook knowledge, not a field of the inventory.
 - The atlas's colours (sides, how known, essentiality) pass the palette check as tokens
   (`tests/palette.test.mjs`) and as drawn on the graphics card (`check_shelves.mjs

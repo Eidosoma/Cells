@@ -22,12 +22,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import * as THREE from "../src/three.js";
 import { ROOT, buildPage, proteinFiles } from "../tools/lib/build_page.mjs";
 import { createServer } from "../tools/serve.mjs";
 import { validate } from "../src/scene/model.js";
 import { css } from "../src/ui/styles.js";
 import { firstMode, shelvesOf } from "../src/lenses/proteins.js";
-import { columnsFor, freeOf, opensFor, shapeFor } from "../src/lenses/shelves_view.js";
+import { cleared, columnsFor, fitView, freeOf, opensFor, shapeFor } from "../src/lenses/shelves_view.js";
+import { membrane } from "../src/lenses/protein_parts.js";
 import {
   BASES,
   MEMBERS_FORMAT,
@@ -35,21 +37,21 @@ import {
   NO_SHELF,
   OWN_FAMILY,
   OWN_PART,
-  PITCH,
+  ROOM,
   SHELVES_FORMAT,
   SIDES,
   Shelves,
-  arrangeStack,
-  familyRadius,
   keyOf,
   layoutDish,
-  layoutShelves,
   layoutStack,
   licenceClass,
   loadBeside,
   parseKey,
   validateShelves,
+  scattered,
 } from "../src/lenses/protein_shelves.js";
+import { isPublished } from "../tools/stage_site.mjs";
+import { Crowd, MOST_FACES, bodiesFrom, bodyOf, codeOf, geometryOf, makeForm, shaped, stand } from "../src/lenses/protein_bodies.js";
 
 const PROTEINS = path.join(ROOT, "data", "proteins");
 const OVERLAY = JSON.parse(await readFile(path.join(PROTEINS, "overlay.json"), "utf8"));
@@ -57,7 +59,52 @@ const SNAPSHOT = JSON.parse(await readFile(path.join(PROTEINS, "inventory.snapsh
 const contract = await readFile(path.join(ROOT, "schema", "SPECIES_PROTEINS.md"), "utf8");
 const MACHINE = /\/home\/|\/mnt\/|\/Users\/|\/tmp\//;
 const UNITS = new Map(SNAPSHOT.units.map((unit) => [unit.id, `unit.${unit.id}`]));
-const distance = (a, b) => Math.hypot(a.dx - b.dx, a.dz - b.dz);
+const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const AREAS = { plate: ["in", "outside"], tray: ["inside"], apart: ["not known"] };
+
+/** Every body of a stack, as it stands: { x, z, wide, side, item, area, piece, district, stand } in the stack's own measure. */
+function bodiesIn(stack) {
+  return stack.shelves.flatMap((piece) => piece.areas.flatMap((area) => area.districts.flatMap((district) => district.stands.flatMap((one) => one.families.flat().map((body, at) => ({ x: piece.x + one.x + one.laid.x[at], z: piece.z + area.z + one.z + one.laid.z[at], wide: one.laid.sizes[at].wide, side: body.side, item: one.items[Math.min(at, one.items.length - 1)], area, piece, district, stand: one }))))));
+}
+
+/** What holds of every stack: each marker once and each protein one body, each piece's areas and districts apart from one another, and in a field no body over another. */
+function holds(shelves, stack, said) {
+  const all = bodiesIn(stack), near = (a, b, room = 1e-3) => a <= b + room;
+  assert.equal(all.length, shelves.total, `${said}: a body for every protein`);
+  const stood = stack.shelves.flatMap((piece) => piece.areas.flatMap((area) => area.districts.flatMap((district) => district.stands.flatMap((one) => one.items.map((item) => (assert.ok(!shelves.several || (item.shelf ?? null) === piece.id, item.key), item.key))))));
+  assert.deepEqual([...stood].sort(), shelves.markers.map((item) => item.key).sort(), `${said}: every marker, once`);
+  for (const piece of stack.shelves) {
+    assert.deepEqual(piece.areas.map((area) => area.id), Object.keys(AREAS).filter((id) => piece.areas.some((area) => area.id === id)), `${said}: the membrane, what it encloses, what is apart`);
+    assert.equal(piece.areas[0].z, 0, "a piece is told from its first area's middle");
+    for (const [index, area] of piece.areas.entries()) {
+      if (index) assert.ok(area.z - area.depth / 2 >= piece.areas[index - 1].z + piece.areas[index - 1].depth / 2 + ROOM.step - 1e-6, `${said}: ${piece.id}: the ${area.id} stands before the area behind it`);
+      for (const [at, a] of area.districts.entries()) {
+        assert.ok(a.label && a.count === a.stands.reduce((sum, one) => sum + one.items.reduce((n, item) => n + item.count, 0), 0), a.label);
+        if (piece.id !== null || !shelves.several) for (const one of a.stands) for (const item of one.items) assert.ok(AREAS[area.id].includes(item.side), `${item.key} stands in the ${area.id}`);
+        assert.ok(near(Math.abs(a.x) + a.width / 2, area.width / 2) && near(Math.abs(a.z) + a.depth / 2, area.depth / 2), `${said}: ${a.label} lies within its area`);
+        for (const b of area.districts.slice(at + 1)) assert.ok(near((a.width + b.width) / 2, Math.abs(a.x - b.x)) || near((a.depth + b.depth) / 2, Math.abs(a.z - b.z)), `${said}: ${a.label} lies over ${b.label}`);
+      }
+    }
+  }
+  for (const [at, a] of stack.shelves.entries()) for (const b of stack.shelves.slice(at + 1)) {
+    if (a.row === b.row) assert.ok(near((a.width + b.width) / 2, Math.abs(a.x - b.x)), `${said}: ${a.id} and ${b.id} stand beside each other`);
+    else assert.ok(a.z - a.areas[0].depth / 2 + a.depth <= b.z - b.areas[0].depth / 2 + 1e-6, `${said}: ${b.id} stands before ${a.id}`);
+  }
+  // In a field, and between one cluster and the next, nothing stands in anything else (a cluster's own members may lie on one another).
+  const places = new Map(), cell = (body) => [Math.floor(body.x / 16), Math.floor(body.z / 16)];
+  let deepest = 0;
+  for (const body of all) {
+    const [u, v] = cell(body);
+    for (let du = -1; du < 2; du++) for (let dv = -1; dv < 2; dv++) for (const other of places.get(`${u + du},${v + dv}`) || []) {
+      if (other.stand === body.stand && !body.stand.field) continue;
+      deepest = Math.max(deepest, (body.wide + other.wide - distance(body, other)) / Math.min(body.wide, other.wide));
+    }
+    const key = `${u},${v}`;
+    places.set(key, [...(places.get(key) || []), body]);
+  }
+  assert.ok(deepest < 0.75, `${said}: two bodies stand ${deepest.toFixed(2)} of a radius in each other`);
+  return all;
+}
 
 // ---------------------------------------------------------------- two made-up species
 
@@ -374,18 +421,18 @@ test("a protein the atlas lists with a unit only as going with its machine says 
   assert.deepEqual(channel.related, [{ title: "Drawn in the atlas as", ids: ["unit.U01"] }]);
   assert.deepEqual([Object.fromEntries(channel.facts)["How the atlas found it"], Object.fromEntries(channel.facts)["In the atlas"]], ["Family signature", "Candidate by family, not an established counterpart"]);
   assert.equal(regulator.chips[0].label, "Goes with a unit of the law inventory");
-  assert.match(regulator.chips[0].title, /no candidate for the machine's own work, and is drawn as a plain marker/);
+  assert.match(regulator.chips[0].title, /no candidate for the machine's own work, and is drawn as a plain body/);
   assert.deepEqual(regulator.related, [{ title: "Listed in the atlas with", ids: ["unit.U01"] }]);
   assert.deepEqual([Object.fromEntries(regulator.facts)["How the atlas found it"], Object.fromEntries(regulator.facts)["In the atlas"]], ["Accessory family", "Goes with the machine, no candidate for its own work"]);
   assert.ok(!regulator.chips.some((chip) => /Would make/.test(chip.label)));
   assert.deepEqual([channel.chips[0].swatch, regulator.chips[0].swatch], ["map-assigned", "own-plain"]);
-  // Drawn plain: the view gives it no unit's form and the plain grey tone, while the channel keeps its own form and the units' tone.
+  // Drawn plain: the view gives it no unit's form nor the units' colour, while the channel keeps its own form and, where colour tells the inventory, that colour.
   const { ShelvesView } = await import("../src/lenses/shelves_view.js");
-  const view = Object.assign(Object.create(ShelvesView.prototype), { shelves, lens: { model: { get: (id) => (id === "unit.U01" ? { id, form: {} } : null) } } });
+  const view = Object.assign(Object.create(ShelvesView.prototype), { shelves, lens: { model: { get: (id) => (id === "unit.U01" ? { id, form: {} } : null) } }, colours: { plain: "plain", plainAlt: "plainAlt", unit: "unit" }, colourBy: "law" });
   const byId = (id) => shelves.byKey.get(keyOf("testbug", "p", id));
   assert.equal(view.unitOf(byId("TB_010")), null);
   assert.equal(view.unitOf(byId("TB_001"))?.id, "unit.U01");
-  assert.deepEqual([view.toneOf(byId("TB_010")), view.toneOf(byId("TB_001")), view.toneOf(byId("TB_001"), true)], ["plain", "unit", "more"]);
+  assert.deepEqual([view.colourOf(byId("TB_010")), view.colourOf(byId("TB_001")), view.colourOf(byId("TB_010"), "in", 1)], ["plain", "unit", "plainAlt"]);
   // A file without the block says nothing of how its proteins were found, and draws them as before.
   const older = new Shelves(madeUpSmall(), { label: "Test bug", links: LINKS, units: UNITS, found: words });
   assert.equal(Object.fromEntries(older.describe(keyOf("testbug", "p", "TB_001")).facts)["How the atlas found it"], undefined);
@@ -552,94 +599,110 @@ test("the legend can show a mark's values alone: those with a short list of valu
 
 // ---------------------------------------------------------------- where the markers stand
 
-test("at rest every marker stands once: on the membrane, on the glass below, or set apart", () => {
-  const shelves = new Shelves(madeUpSmall({ more: 180 }), {});
-  const layout = layoutShelves(shelves);
-  const places = (area) => area.blocks.flatMap((block) => block.places);
-  assert.deepEqual([...new Set(places(layout.plate).map((place) => place.item.side))].sort(), ["in", "outside"]);
-  assert.deepEqual([...new Set(places(layout.tray).map((place) => place.item.side))], ["inside"]);
-  assert.deepEqual([...new Set(places(layout.apart).map((place) => place.item.side))], ["not known"], "no known side: set apart, never placed by guess");
-  const all = [layout.plate, layout.tray, layout.apart].flatMap(places);
-  assert.equal(all.length, shelves.total);
-  assert.equal(new Set(all.map((place) => place.item.key)).size, shelves.total);
-  // Districts are blocks, each named, none over another; markers keep their distance.
-  for (const area of [layout.plate, layout.tray, layout.apart]) {
-    for (const block of area.blocks) {
-      assert.ok(block.label && block.count === block.places.length);
-      for (const [index, a] of block.places.entries()) for (const b of block.places.slice(index + 1)) assert.ok(distance(a, b) >= PITCH - 1e-6, `${a.item.id} and ${b.item.id} stand on each other`);
-      assert.ok(Math.abs(block.x) + block.width / 2 <= area.width / 2 + 1e-6 && Math.abs(block.z) + block.depth / 2 <= area.depth / 2 + 1e-6, "a block lies within its shelf");
-    }
-    for (const [index, a] of area.blocks.entries()) {
-      for (const b of area.blocks.slice(index + 1)) assert.ok(Math.abs(a.x - b.x) >= (a.width + b.width) / 2 - 1e-6 || Math.abs(a.z - b.z) >= (a.depth + b.depth) / 2 - 1e-6, `${a.label} lies over ${b.label}`);
-    }
-  }
-  // The members of one assembly stand together.
-  const ribosome = places(layout.tray).filter((place) => place.item.marks.complex === "ribosome");
+test("at rest every protein is one body and stands once: on the membrane, on the floor below, or set apart", () => {
+  const shelves = new Shelves(madeUpSmall({ more: 180 }), {}), stack = layoutStack(shelves), all = holds(shelves, stack, "a small catalogue");
+  assert.deepEqual([stack.shelves.length, stack.shelves[0].id, stack.shelves[0].proteins, stack.shelves[0].markers], [1, "cell", 189, 189]);
+  assert.deepEqual(stack.shelves[0].areas.map((area) => area.id), ["plate", "tray", "apart"], "no known side: set apart, never placed by guess");
+  assert.equal(stack.shelves[0].areas[0].width, stack.shelves[0].areas[1].width, "the membrane and the floor of what it encloses are one width");
+  // The members of one assembly stand together, on a stand of their own.
+  const ribosome = all.filter((body) => body.item.marks.complex === "ribosome");
   assert.equal(ribosome.length, 3);
-  assert.ok(Math.max(...ribosome.map((a) => Math.max(...ribosome.map((b) => distance(a, b))))) <= 2 * PITCH + 1e-6);
+  assert.equal(new Set(ribosome.map((body) => body.stand)).size, 1);
+  assert.equal(ribosome[0].stand.items.length, 3, "and nothing else with them");
 });
 
 test("the stack is laid out for the shape of the screen: wide for a wide one, deep for a tall one", () => {
   const shelves = new Shelves(madeUpSmall({ more: 400 }), {});
-  const wide = layoutShelves(shelves, { shape: 0.65 }), deep = layoutShelves(shelves, { shape: 2.4 });
+  const wide = layoutStack(shelves, { shape: 0.65 }), deep = layoutStack(shelves, { shape: 2.4 });
   assert.ok(wide.width > deep.width && wide.depth < deep.depth, `${wide.width}x${wide.depth} against ${deep.width}x${deep.depth}`);
-  assert.ok(wide.depth <= wide.width * 0.65 + 1e-6 && deep.depth <= deep.width * 2.4 + 1e-6, "no deeper than its shape allows");
+  assert.ok(wide.depth <= wide.width * 0.75 && deep.depth <= deep.width * 2.6, "about as deep as its shape says");
   // The shape follows what the window leaves free: the card stands at the left on a wide window, above on a narrow one.
   assert.equal(shapeFor({ width: 1920, height: 1080 }), 0.65);
   assert.equal(shapeFor({ width: 1400, height: 900 }), 0.8);
   assert.equal(shapeFor({ width: 1280, height: 800 }), 0.8);
   assert.equal(shapeFor({ width: 400, height: 800 }), 1.25);
+  assert.equal(shapeFor({ width: 360, height: 640 }), 1.25);
   assert.equal(shapeFor({ width: 768, height: 1024 }), 2.4);
   const free = freeOf({ width: 1400, height: 900, insets: { right: 376 } }, { panel: true });
   assert.ok(free.left > freeOf({ width: 1400, height: 900 }).left && free.right > freeOf({ width: 1400, height: 900 }).right, "an open panel takes from both sides: the stage shifts its picture by half of it");
 });
 
-test("a family's marker grows with its members, and no two markers overlap", () => {
-  assert.ok(familyRadius(5) < familyRadius(50) && familyRadius(50) < familyRadius(5000));
-  assert.ok(familyRadius(5000) < 8 * familyRadius(5), "slowly, so that the largest stays on the shelf");
-  const shelves = large({ loaded: false });
-  const layout = layoutShelves(shelves);
-  const all = [layout.plate, layout.tray, layout.apart].flatMap((area) => area.blocks.flatMap((block) => block.places));
-  assert.equal(all.length, shelves.markers.length);
-  for (const area of [layout.plate, layout.tray, layout.apart]) {
-    for (const block of area.blocks) {
-      for (const place of block.places) assert.equal(place.radius, familyRadius(place.item.count));
-      for (const [index, a] of block.places.entries()) for (const b of block.places.slice(index + 1)) assert.ok(distance(a, b) >= a.radius + b.radius, `${a.item.label} and ${b.item.label} overlap`);
-    }
-  }
-  // "No family" has a district of its own, after the others.
-  assert.equal(layout.tray.blocks.at(-1).label, "No family assigned");
-  // A family stands where most of its members sit.
-  assert.ok(layout.plate.blocks.flatMap((block) => block.places).some((place) => place.item.id === "IPR000001"));
+test("a family is a cluster of its members' bodies, and smaller families are strewn in a field", () => {
+  const shelves = large({ loaded: false }), stack = layoutStack(shelves), all = holds(shelves, stack, "families");
+  for (const { stand: one, item } of all) assert.equal(one.field === true, scattered(item), `${item.label}: ${one.field ? "a field" : "a cluster"}`);
+  // A cluster grows with its members, and holds together: each is within reach of its middle, and a larger family's reaches further.
+  const clusters = [...new Set(all.map((body) => body.stand))].filter((one) => !one.field).sort((a, b) => a.families[0].length - b.families[0].length);
+  assert.ok(clusters.length > 2 && clusters[0].laid.radius < clusters.at(-1).laid.radius);
+  for (const { laid } of clusters) laid.x.forEach((x, at) => assert.ok(Math.hypot(x, laid.z[at]) + laid.sizes[at].wide <= laid.radius + 0.6));
+  // "No family" has a district of its own, after the others; a family stands where most of its members sit.
+  assert.equal(stack.shelves[0].areas.find((area) => area.id === "tray").districts.at(-1).label, "No family assigned");
+  assert.ok(all.some((body) => body.item.id === "IPR000001" && body.area.id === "plate"));
+  // Room left in a family's middle is left: that is where the shape of its unit stands.
+  const cored = layoutStack(shelves, { coreOf: (item) => (item.id === "IPR000001" ? 9 : 0) }).shelves[0].areas.flatMap((area) => area.districts.flatMap((district) => district.stands)).find((one) => one.items[0].id === "IPR000001");
+  cored.laid.x.forEach((x, at) => assert.ok(Math.hypot(x, cored.laid.z[at]) - cored.laid.sizes[at].wide >= 9 - 0.1, "a member stands in the room of the unit"));
 });
 
-test("an open family is a small set of shelves of its own: membrane in the middle, glass around it, the unknown beyond the rim", () => {
+test("a body is as large as its protein's length says, of a few shapes, and always the same for the same protein", () => {
+  const one = { id: "P12345", length: 400, side: "in" };
+  assert.deepEqual(bodyOf(one), bodyOf({ ...one }));
+  assert.ok(Math.abs((bodyOf({ ...one, length: 3200 }).across / bodyOf(one).across) - 2) < 0.02, "eight times the length: twice as far across");
+  assert.equal(bodyOf({ ...one, length: null }).sized, false, "a length that is not known is said to be none");
+  assert.equal(stand(bodyOf(one)).kind, "column", "what spans a membrane goes through it");
+  assert.equal(stand(bodyOf({ ...one, side: "inside" })).kind, "lump");
+  // The file of bodies says of each protein what its own line says, but for a size told in steps.
+  for (const length of [40, 400, 5000, 35000]) for (const side of SIDES) {
+    const body = bodyOf({ id: "Q9", length, side }), [read] = bodiesFrom(codeOf({ id: "Q9", length, side }), 0, 1);
+    assert.deepEqual([read.side, read.shape, read.turn], [body.side, body.shape, body.turn]);
+    assert.ok(Math.abs(read.across / body.across - 1) < 0.03, `${length}: ${read.across} for ${body.across}`);
+  }
+});
+
+test("very many bodies are few draws, few triangles, and all of them drawn once at every distance", async () => {
+  const count = 20000, crowd = new Crowd(count, new THREE.MeshBasicMaterial()), size = stand(bodyOf({ id: "a", length: 400, side: "inside" }));
+  for (let at = 0; at < count; at++) crowd.put(at, bodyOf({ id: `p${at}`, length: 100 + (at % 900), side: SIDES[at % 4] }), size, { x: (at % 200) * 7 - 700, y: 0, z: Math.floor(at / 200) * 7 - 350 });
+  for (const distance of [20, 60, 200, 700, 3000]) {
+    crowd.deal({ eye: new THREE.Vector3(0, distance * 0.7, distance * 0.7), ahead: new THREE.Vector3(0, -Math.SQRT1_2, -Math.SQRT1_2), focal: 1400, wide: 0.75 });
+    const { bodies, faces, draws } = crowd.cost;
+    assert.equal(bodies, count, `${distance} nm off`);
+    assert.ok(faces <= MOST_FACES && draws <= 32, `${distance} nm off: ${faces} triangles, ${draws} draws`);
+  }
+  // A colour and a place change for the bodies named and no other.
+  const red = new THREE.Color(1, 0, 0);
+  crowd.paint(10, 12, () => red);
+  assert.deepEqual([...crowd.colour.subarray(27, 39)], [1, 1, 1, 1, 0, 0, 1, 0, 0, 1, 1, 1]);
+  for (const kind of ["lump", "column"]) for (const level of ["speck", "far", "mid"]) assert.ok(geometryOf(kind, 0, level) === geometryOf(kind, 0, level), "one geometry for all of a shape");
+  // The fine shape of one looked at closely is made in pieces, the page's own work between them, and is then at hand; it fills the same room as the light one.
+  const one = { id: "P1", length: 900, side: "in" };
+  let turns = 0;
+  const beat = setInterval(() => turns++, 0);
+  await shaped(one);
+  clearInterval(beat);
+  const [fine, light] = [true, false].map((finely) => makeForm(one, { fine: finely })), { kind } = stand(bodyOf(one)), shape = bodyOf(one).shape;
+  assert.ok(turns > 3, `the page had ${turns} turns of its own`);
+  assert.ok(fine.group.children[0].geometry === geometryOf(kind, shape, "alone") && light.group.children[0].geometry === geometryOf(kind, shape, "near"));
+  for (const end of ["top", "bottom", "radius"]) assert.ok(Math.abs(fine.reach[end] / light.reach[end] - 1) < 0.1, `${end}: ${fine.reach[end]} and ${light.reach[end]}`);
+  crowd.dispose();
+});
+
+test("an open family lies on a piece of its own: membrane in the middle, floor around it, the unknown beyond the rim", () => {
   const sides = ["in", "outside", "inside", "not known"];
-  const members = Array.from({ length: 140 }, (_, index) => ({ id: `m${index}`, side: sides[index % 7 === 0 ? 3 : index % 3], wide: index % 20 === 1, under: `family ${Math.floor(index / 10)}` }));
-  const layout = layoutDish(members, PITCH, (member) => member.wide);
-  assert.equal(layout.places.length, members.length);
-  assert.equal(new Set(layout.places.map((place) => place.item.id)).size, members.length, "every member stands once");
-  const reach = (place) => Math.hypot(place.dx, place.dz);
+  const members = Array.from({ length: 140 }, (_, index) => bodyOf({ id: `m${index}`, length: 200 + 13 * index, side: sides[index % 7 === 0 ? 3 : index % 3] }));
+  const families = Array.from({ length: 14 }, (_, at) => members.slice(10 * at, 10 * at + 10)), layout = layoutDish(families);
+  assert.deepEqual(layout.places.map((place) => place.at).sort((a, b) => a - b), members.map((_, at) => at), "every member stands once");
   for (const place of layout.places) {
-    const side = place.item.side;
+    const { side } = members[place.at], reach = Math.hypot(place.dx, place.dz);
     assert.equal(place.zone, side === "inside" ? "tray" : side === "not known" ? "apart" : "plate");
-    if (place.zone === "plate") assert.ok(reach(place) <= layout.plate, "what is in the membrane or on it stands on the piece of membrane");
-    if (place.zone === "tray") assert.ok(reach(place) > layout.plate && reach(place) <= layout.tray, "what is inside stands on the glass around it");
-    if (place.zone === "apart") assert.ok(reach(place) > layout.tray && reach(place) <= layout.reach, "what has no known side stands beyond the rim");
-    assert.equal(place.size, place.item.wide ? 2 : 1);
+    if (place.zone === "plate") assert.ok(reach <= layout.plate, "what is in the membrane or on it stands on the piece of membrane");
+    if (place.zone === "tray") assert.ok(reach > layout.plate && reach <= layout.tray, "what is inside stands on the floor around it");
+    if (place.zone === "apart") assert.ok(reach > layout.tray && reach <= layout.reach, "what has no known side stands beyond the rim");
   }
-  for (const [index, a] of layout.places.entries()) {
-    for (const b of layout.places.slice(index + 1)) assert.ok(distance(a, b) >= (PITCH * (a.size + b.size)) / 2 - 0.3, `${a.item.id} and ${b.item.id} stand on each other`);
-  }
-  // Members that follow one another stand side by side, so a family of a gathering stays together.
-  const plain = layout.places.filter((place) => place.zone === "tray");
-  const beside = plain.slice(1).filter((place, index) => distance(place, plain[index]) <= PITCH * 2.2).length;
-  assert.ok(beside >= (plain.length - 1) * 0.85, `${beside} of ${plain.length - 1} stand beside the one before`);
+  const at = (place) => ({ x: place.dx, z: place.dz });
+  for (const [index, a] of layout.places.entries()) for (const b of layout.places.slice(index + 1)) assert.ok(distance(at(a), at(b)) >= a.size.wide + b.size.wide - 0.05, `${a.at} and ${b.at} stand on each other`);
   // A family with nothing in a membrane has no piece of membrane; one alone stands in the middle.
-  const inside = layoutDish([{ id: "a", side: "inside" }, { id: "b", side: "inside" }, { id: "c", side: "inside" }]);
+  const inside = layoutDish([["a", "b", "c"].map((id) => bodyOf({ id, length: 300, side: "inside" }))]);
   assert.equal(inside.plate, 0);
   assert.ok(inside.tray > 0);
-  const lone = layoutDish([{ id: "a", side: "in" }]);
+  const lone = layoutDish([[bodyOf({ id: "a", length: 300, side: "in" })]]);
   assert.deepEqual([lone.places[0].dx, lone.places[0].dz, lone.tray], [0, 0, 0]);
 });
 
@@ -1480,140 +1543,36 @@ test("several shelves: what breaks their rules is said, and such a file is not r
   assert.match(two.describe(keyOf("testbug", "p", "TB_009")).plain, /^Its side of the cell membrane is not known\./);
   // And it is laid out the same way: each protein on its own shelf, the one with no shelf apart from both.
   const stack = layoutStack(two);
-  const on = (area) => area.blocks.flatMap((block) => block.places.map((place) => place.item.id)).sort();
-  assert.deepEqual(stack.shelves.map((shelf) => [shelf.id, on(shelf.plate), on(shelf.tray), on(shelf.apart)]), [["cell", ["TB_001", "TB_002", "TB_003"], ["TB_005", "TB_006", "TB_007"], ["TB_009"]], ["inner", [], ["TB_004"], []]]);
-  assert.deepEqual(on(stack.apart), ["TB_008"]);
+  const on = (piece, id) => bodiesIn(stack).filter((body) => body.piece.id === piece && body.area.id === id).map((body) => body.item.id).sort();
+  assert.deepEqual(stack.shelves.map(({ id }) => [id, on(id, "plate"), on(id, "tray"), on(id, "apart")]), [["cell", ["TB_001", "TB_002", "TB_003"], ["TB_005", "TB_006", "TB_007"], ["TB_009"]], ["inner", [], ["TB_004"], []], [null, [], [], ["TB_008"]]]);
   assert.match(two.get(keyOf("testbug", "p", "TB_004")).key, /^own:testbug:p:TB_004$/, "a protein's key never carries a shelf");
 });
 
 // ---------------------------------------------------------------- where the markers stand, on several shelves
 
-const AREAS = [["plate", ["in", "outside"]], ["tray", ["inside"]], ["apart", ["not known"]]];
-/** An area's blocks, with every place in them, as plain numbers: what two layouts are compared by. */
-const flat = (area) => area.blocks.map((block) => [block.district, block.label, block.count, block.x, block.z, block.width, block.depth, block.places.map((place) => [place.item.key, place.dx, place.dz, place.radius])]);
-const VIEWS = [{}, { shape: 0.65, margin: 6, step: 9 }, { shape: 0.8, margin: 6, step: 9 }, { shape: 1.25, margin: 6, step: 9 }, { shape: 2.4, margin: 6, step: 9 }, { limit: 150 }];
-
-/** For a species with one shelf: the stack of shelves is the one-shelf layout, place for place. */
-function sameAsOneShelf(shelves, name) {
-  for (const options of VIEWS) {
-    const one = layoutShelves(shelves, options), stack = layoutStack(shelves, options);
-    const said = `${name}, ${JSON.stringify(options)}`;
-    assert.equal(stack.shelves.length, 1, said);
-    assert.equal(stack.apart, null, said);
-    const shelf = stack.shelves[0];
-    for (const [id] of AREAS) {
-      assert.deepEqual(flat(shelf[id]), flat(one[id]), `${said}: ${id}`);
-      assert.deepEqual([shelf[id].id, shelf[id].sides, shelf[id].width, shelf[id].depth], [one[id].id, one[id].sides, one[id].width, one[id].depth], `${said}: ${id}`);
-    }
-    assert.deepEqual([stack.limit, stack.width, stack.depth, shelf.width, shelf.depth, shelf.z], [one.limit, one.width, one.depth, one.width, one.depth, 0], said);
+test("several shelves: a piece for each, the cell's own membrane first and as wide as the whole, and what is on no shelf apart at the front", () => {
+  const shelves = several({ loaded: false }), stack = layoutStack(shelves, { columns: 3 });
+  holds(shelves, stack, "several shelves");
+  assert.deepEqual(stack.shelves.map(({ id, row, column }) => [id, row, column]), [["cell", 0, 0], ["er", 1, 0], ["mito", 1, 1], ["nucleus", 1, 2], ["other", 2, 0], ["membrane", 2, 1], [null, 2, 2]]);
+  assert.equal(stack.shelves[0].width, stack.width, "what bounds the cell spans the picture");
+  for (const piece of stack.shelves.slice(0, -1)) {
+    const counted = shelves.byShelf.find((entry) => entry.id === piece.id);
+    assert.deepEqual([piece.proteins, piece.markers, piece.shelf], [counted.proteins, shelves.markers.filter((item) => item.shelf === piece.id).length, shelves.shelfById.get(piece.id)], piece.id);
   }
-}
-
-test("one shelf: the stack of shelves puts every marker exactly where the one-shelf layout does", () => {
-  sameAsOneShelf(small(), "a small catalogue");
-  sameAsOneShelf(new Shelves(madeUpSmall({ more: 400 }), {}), "a small catalogue of 400");
-  sameAsOneShelf(large({ loaded: false }), "families");
-  // The shelf comes in its own frame, as the drawing has always built one: the membrane at the origin, each next area a step in front.
-  const shelves = new Shelves(madeUpSmall({ more: 180 }), {});
-  const stack = layoutStack(shelves, { margin: 6, step: 9 }), shelf = stack.shelves[0];
-  assert.deepEqual([shelf.id, shelf.index, shelf.proteins, shelf.markers], ["cell", 0, 189, 189]);
-  assert.deepEqual(shelf.areas.map((area) => area.id), ["plate", "tray", "apart"]);
-  assert.equal(shelf.areas[0].z, 0);
-  assert.equal(shelf.areas[0].width, Math.max(shelf.plate.width, shelf.tray.width) + 12, "the membrane and the glass are one width");
-  assert.equal(shelf.areas[1].width, shelf.areas[0].width);
-  assert.equal(shelf.areas[2].width, shelf.apart.width + 12, "what is set apart keeps its own width");
-});
-
-test("several shelves: a stack of shelves of one width, each in its own frame, with what is on no shelf apart in front", () => {
-  const shelves = several({ loaded: false });
-  const margin = 6, step = 9, between = 18;
-  const stack = layoutStack(shelves, { margin, step });
-  assert.deepEqual(stack.shelves.map((shelf) => shelf.id), ["cell", "er", "mito", "nucleus", "other", "membrane"], "in the file's order");
-  assert.deepEqual(stack.shelves.map((shelf) => shelf.index), [0, 1, 2, 3, 4, 5]);
-  // Every marker stands once: on its own shelf, on its side of it; or, with no shelf, in the page's one set-apart area.
-  const placed = [];
-  for (const shelf of stack.shelves) {
-    for (const [id, sides] of AREAS) {
-      assert.deepEqual([shelf[id].id, shelf[id].sides], [id, sides]);
-      for (const block of shelf[id].blocks) {
-        assert.ok(block.label && block.count === block.places.reduce((sum, place) => sum + place.item.count, 0));
-        for (const place of block.places) {
-          assert.equal(place.item.shelf, shelf.id, `${place.item.key} stands on the shelf ${shelf.id}`);
-          assert.ok(sides.includes(place.item.side), `${place.item.key} stands in the ${id}`);
-          placed.push(place.item.key);
-        }
-      }
-    }
-    const counted = shelves.byShelf.find((entry) => entry.id === shelf.id);
-    assert.deepEqual([shelf.proteins, shelf.markers], [counted.proteins, shelves.markers.filter((item) => item.shelf === shelf.id).length], shelf.id);
-    assert.equal(shelf.shelf, shelves.shelfById.get(shelf.id));
-  }
-  assert.deepEqual([stack.apart.id, stack.apart.sides, stack.apart.proteins], ["apart", ["not known"], 17]);
-  for (const block of stack.apart.blocks) for (const place of block.places) {
-    assert.equal(place.item.shelf, null);
-    placed.push(place.item.key);
-  }
-  assert.equal(placed.length, shelves.markers.length);
-  assert.deepEqual([...placed].sort(), shelves.markers.map((item) => item.key).sort(), "every marker, once");
   // A protein with a shelf and no known side is set apart beside that shelf; one with no shelf, apart from them all.
-  const nucleus = stack.shelves.find((shelf) => shelf.id === "nucleus");
-  assert.deepEqual(nucleus.apart.blocks.flatMap((block) => block.places.map((place) => place.item.key)), ["own:testcell:f@nucleus:IPR900007"]);
-  assert.deepEqual(stack.apart.blocks.flatMap((block) => block.places.map((place) => place.item.key)).sort(), ["own:testcell:f@:IPR900003", "own:testcell:f@:IPR900010", "own:testcell:g@:no-signature", "own:testcell:l@:lone-enzymes-not-known"]);
-  // One width: every membrane and every glass is as wide as the widest of them.
-  const widest = Math.max(...stack.shelves.flatMap((shelf) => [shelf.plate, shelf.tray].filter((band) => band.blocks.length).map((band) => band.width)));
-  assert.equal(stack.common, widest);
-  for (const shelf of stack.shelves) for (const area of shelf.areas) assert.equal(area.width, (area.id === "apart" ? shelf.apart.width : stack.common) + 2 * margin, `${shelf.id}: ${area.id}`);
-  // Each shelf in its own frame: the first area's middle is the origin, each next one a step in front of the one before.
-  const near = (a, b) => Math.abs(a - b) < 1e-9;
-  for (const shelf of stack.shelves) {
-    assert.deepEqual(shelf.areas.map((area) => area.id), AREAS.map(([id]) => id).filter((id) => shelf[id].blocks.length), shelf.id);
-    assert.equal(shelf.areas[0].z, 0);
-    for (const [index, area] of shelf.areas.entries()) {
-      assert.equal(area.depth, shelf[area.id].depth + 2 * margin);
-      if (index) assert.ok(near(area.z - area.depth / 2, shelf.areas[index - 1].z + shelf.areas[index - 1].depth / 2 + step), `${shelf.id}: ${area.id} stands a step in front`);
-      // A block lies within its area, clear of the margin; no block over another; no marker on another.
-      const blocks = shelf[area.id].blocks;
-      for (const block of blocks) {
-        assert.ok(Math.abs(block.x) + block.width / 2 <= area.width / 2 - margin + 1e-6 && Math.abs(block.z) + block.depth / 2 <= area.depth / 2 - margin + 1e-6, `${shelf.id}: ${block.label} lies within its area`);
-        for (const [at, a] of block.places.entries()) for (const b of block.places.slice(at + 1)) assert.ok(distance(a, b) >= a.radius + b.radius, `${a.item.key} and ${b.item.key} overlap`);
-        for (const item of block.places) assert.equal(item.radius, familyRadius(item.item.count));
-      }
-      for (const [at, a] of blocks.entries()) for (const b of blocks.slice(at + 1)) assert.ok(Math.abs(a.x - b.x) >= (a.width + b.width) / 2 - 1e-6 || Math.abs(a.z - b.z) >= (a.depth + b.depth) / 2 - 1e-6, `${a.label} lies over ${b.label}`);
-    }
-    assert.equal(shelf.back, -shelf.areas[0].depth / 2);
-    assert.ok(near(shelf.front, shelf.areas.at(-1).z + shelf.areas.at(-1).depth / 2));
-    assert.ok(near(shelf.depth, shelf.front - shelf.back), `${shelf.id}: its depth is that of its own areas`);
-    assert.equal(shelf.width, Math.max(...shelf.areas.map((area) => area.width)));
-  }
-  // The shelf's place in the stack is apart from its frame: each further to the front, with room between, and nothing over anything.
-  assert.equal(stack.shelves[0].z, 0);
-  for (const [index, shelf] of stack.shelves.entries()) {
-    if (index) assert.ok(near(shelf.z + shelf.back, stack.shelves[index - 1].z + stack.shelves[index - 1].front + between), `${shelf.id} stands in front of the shelf before it`);
-  }
-  const last = stack.shelves.at(-1);
-  assert.ok(near(stack.apart.z - stack.apart.size.depth / 2, last.z + last.front + between), "what is on no shelf stands in front of every shelf");
-  assert.deepEqual(stack.apart.size, { width: stack.apart.width + 2 * margin, depth: stack.apart.depth + 2 * margin });
-  assert.ok(near(stack.depth, stack.apart.z + stack.apart.size.depth / 2 - stack.shelves[0].back));
-  assert.equal(stack.width, Math.max(...stack.shelves.map((shelf) => shelf.width), stack.apart.size.width));
-  // The room between two shelves is the caller's to say.
-  const close = layoutStack(shelves, { margin, step, between: 4 });
-  assert.ok(near(close.depth, stack.depth - 6 * (between - 4)));
-  assert.deepEqual(close.shelves.map((shelf) => flat(shelf.plate)), stack.shelves.map((shelf) => flat(shelf.plate)), "the shelves themselves do not change");
-  // A shelf with nothing on it takes no place; a catalogue with a shelf for every protein has no set-apart area of the page.
-  const fewer = new Shelves(madeUpSeveral({ change: (data) => {
-    const at = data.family_columns.indexOf("shelf"), partAt = data.no_family.part_columns.indexOf("shelf");
-    data.families = data.families.filter((row) => row[at] !== null && row[at] !== "other");
-    data.no_family.parts = data.no_family.parts.filter((row) => row[partAt] !== null && row[partAt] !== "other");
-    data.no_family.count = data.no_family.parts.reduce((sum, row) => sum + row[6], 0);
-    data.lone.parts = data.lone.parts.filter((row) => row[3] !== null);
-    data.lone.count = data.lone.parts.reduce((sum, row) => sum + row[6], 0);
-    delete data.shelf_counts; delete data.distinct_families; delete data.families_in_all; delete data.counts;
+  const apart = (id) => [...new Set(bodiesIn(stack).filter((body) => body.piece.id === id && body.area.id === "apart").map((body) => body.item.key))].sort();
+  assert.deepEqual(apart("nucleus"), ["own:testcell:f@nucleus:IPR900007"]);
+  assert.deepEqual(apart(null), ["own:testcell:f@:IPR900003", "own:testcell:f@:IPR900010", "own:testcell:g@:no-signature", "own:testcell:l@:lone-enzymes-not-known"]);
+  // One piece before another on a narrow screen.
+  assert.deepEqual(layoutStack(shelves, { shape: 2.4 }).shelves.map((piece) => piece.row), [0, 1, 2, 3, 4, 5, 6]);
+  // The envelope of a cell with two membranes: the outer one first, whatever the file's order.
+  const renamed = new Shelves(madeUpSeveral({ change: (data) => {
+    const rename = (id) => ({ cell: "inner", er: "outer" })[id] ?? id;
+    for (const shelf of data.shelves) shelf.id = rename(shelf.id);
+    for (const [rows, columns] of [[data.families, data.family_columns], [data.no_family.parts, data.no_family.part_columns], [data.lone.parts, data.lone.part_columns || data.no_family.part_columns]]) for (const row of rows) row[columns.indexOf("shelf")] = rename(row[columns.indexOf("shelf")]);
+    delete data.shelf_counts; delete data.counts;
   } }).data, {});
-  const partial = layoutStack(fewer, { margin, step });
-  assert.deepEqual(partial.shelves.map((shelf) => [shelf.id, shelf.index]), [["cell", 0], ["er", 1], ["mito", 2], ["nucleus", 3], ["membrane", 5]]);
-  assert.equal(partial.apart, null);
-  // These shelves hold a few markers each: no width makes the deepest of them keep to a wide screen's shape, and none is stretched for it.
-  assert.equal(layoutStack(shelves, { shape: 0.65, margin, step }).limit, 60, "the narrowest stack that does as well as the widest");
+  assert.deepEqual(layoutStack(renamed, { columns: 3 }).shelves.slice(0, 2).map((piece) => [piece.id, piece.row]), [["outer", 0], ["inner", 1]]);
 });
 
 /**
@@ -1661,90 +1620,23 @@ function madeUpMany(lines = 1400) {
   };
 }
 
-test("several shelves: the stack is as wide as lets its largest shelf be framed alone, whatever the depth of the whole", (t) => {
+test("several shelves: a crowded cell is laid out whole for every shape of screen, and in time", (t) => {
   const data = madeUpMany();
   assert.deepEqual(validateShelves(data), []);
-  const shelves = new Shelves(data, { label: "Test crowd" });
+  const shelves = new Shelves(data, { label: "Test crowd" }), widths = [];
   assert.ok(shelves.total > 4000 && shelves.familyCount < shelves.families.length, `${shelves.total} proteins, ${shelves.familyCount} families in ${shelves.families.length} lines`);
-  const stacks = new Map();
-  for (const shape of [0.65, 0.8, 1.15, 1.25, 2.4]) {
-    const began = performance.now();
-    const stack = layoutStack(shelves, { shape, margin: 6, step: 9 });
-    const took = performance.now() - began;
-    stacks.set(shape, stack);
-    // Each shelf, with its own three areas, is no deeper than the screen's shape allows for its width: it can be framed alone.
-    for (const shelf of stack.shelves) assert.ok(shelf.depth <= shelf.width * shape + 1e-6, `shape ${shape}: the shelf ${shelf.id} is ${shelf.width.toFixed(0)} by ${shelf.depth.toFixed(0)}`);
-    // The whole stack is far deeper than that: it is not what the width is chosen from.
-    assert.ok(stack.depth > 2 * stack.width * shape, `shape ${shape}: the whole stack is ${stack.width.toFixed(0)} by ${stack.depth.toFixed(0)}`);
-    // The narrowest such: one step narrower, and the deepest shelf would not fit.
-    if (stack.limit > 60) {
-      const narrower = layoutStack(shelves, { shape, margin: 6, step: 9, limit: stack.limit - 10 });
-      assert.ok(narrower.shelves.some((shelf) => shelf.depth > shelf.width * shape), `shape ${shape}: ${stack.limit - 10} would have done`);
-    }
-    // Every marker once, none on another, every membrane and glass one width.
-    const places = stack.shelves.flatMap((shelf) => AREAS.flatMap(([id]) => shelf[id].blocks.flatMap((block) => block.places))).concat(stack.apart.blocks.flatMap((block) => block.places));
-    assert.equal(places.length, shelves.markers.length);
-    assert.equal(new Set(places.map((place) => place.item.key)).size, places.length);
-    for (const shelf of stack.shelves) {
-      for (const area of shelf.areas) if (area.id !== "apart") assert.equal(area.width, stack.common + 12);
-      for (const [id] of AREAS) for (const block of shelf[id].blocks) for (const [at, a] of block.places.entries()) for (const b of block.places.slice(at + 1)) assert.ok(distance(a, b) >= a.radius + b.radius, `${a.item.key} and ${b.item.key} overlap`);
-    }
-    const names = stack.shelves.reduce((sum, shelf) => sum + AREAS.reduce((n, [id]) => n + shelf[id].blocks.length, 0), 0) + stack.apart.blocks.length;
-    t.diagnostic(`shape ${shape}: ${shelves.total} proteins, ${shelves.markers.length} markers; one width ${stack.common.toFixed(0)} (limit ${stack.limit}); shelves ${stack.shelves.map((shelf) => `${shelf.id} ${shelf.width.toFixed(0)}x${shelf.depth.toFixed(0)}`).join(", ")}; the whole stack ${stack.width.toFixed(0)} by ${stack.depth.toFixed(0)}, ${names} district names; ${took.toFixed(0)} ms`);
+  for (const shape of [0.65, 0.8, 1.25, 2.4]) {
+    const columns = shape < 1 ? 3 : 1, began = performance.now(), stack = layoutStack(shelves, { shape, columns }), took = performance.now() - began;
+    holds(shelves, stack, `shape ${shape}`);
+    assert.ok(stack.depth < 1.4 * shape * stack.width && stack.depth > 0.5 * shape * stack.width, `shape ${shape}: ${stack.width.toFixed(0)} by ${stack.depth.toFixed(0)}`);
+    widths.push(stack.width);
+    t.diagnostic(`shape ${shape}: ${shelves.total} proteins, ${stack.width.toFixed(0)} by ${stack.depth.toFixed(0)}: ${stack.shelves.map((piece) => `${piece.id} ${piece.width.toFixed(0)}x${piece.depth.toFixed(0)}`).join(", ")}; ${took.toFixed(0)} ms`);
   }
-  // Wide for a wide screen, narrow and deep for a tall one, as with one shelf.
-  assert.ok(stacks.get(0.65).common > stacks.get(2.4).common && stacks.get(0.65).depth < stacks.get(2.4).depth);
-  // With several shelves the search of widths goes past where the one-shelf search stops, when the largest shelf needs it.
-  const crowd = new Shelves(madeUpMany(9000), {});
-  const wide = layoutStack(crowd, { shape: 0.65, margin: 6, step: 9 });
-  assert.ok(wide.limit > 320, `limit ${wide.limit} for ${crowd.total} proteins`);
-  for (const shelf of wide.shelves) assert.ok(shelf.depth <= shelf.width * 0.65 + 1e-6, `the shelf ${shelf.id} is ${shelf.width.toFixed(0)} by ${shelf.depth.toFixed(0)}`);
-  assert.ok(layoutStack(crowd, { shape: 0.65, margin: 6, step: 9, limit: 320 }).shelves.some((shelf) => shelf.depth > shelf.width * 0.65), "at 320, where the one-shelf search stops, its largest shelf would not fit");
-  t.diagnostic(`${crowd.total} proteins, ${crowd.markers.length} markers, shape 0.65: limit ${wide.limit}; the largest shelf ${wide.shelves[0].width.toFixed(0)} by ${wide.shelves[0].depth.toFixed(0)}; the whole stack ${wide.width.toFixed(0)} by ${wide.depth.toFixed(0)}`);
-});
-
-test("several shelves: the stack stands as one staircase, or as several side by side for a wide screen", () => {
-  const shelves = several({ loaded: false });
-  const between = 30, gap = 34, drop = 28;
-  const stack = layoutStack(shelves, { margin: 6, step: 9, between });
-  const near = (a, b) => Math.abs(a - b) < 1e-9;
-  // One staircase, in the file's order: each shelf where the layout has it and lower than the one before; what is on no shelf last and lowest.
-  const one = arrangeStack(stack, { columns: 1, between, gap, drop });
-  assert.equal(one.columns, 1);
-  assert.deepEqual(one.shelves.map((at) => [at.id, at.column, at.row, at.x, at.y]), [["cell", 0, 0, 0, 0], ["er", 0, 1, 0, -28], ["mito", 0, 2, 0, -56], ["nucleus", 0, 3, 0, -84], ["other", 0, 4, 0, -112], ["membrane", 0, 5, 0, -140]]);
-  for (const [index, at] of one.shelves.entries()) assert.ok(near(at.z, stack.shelves[index].z), at.id);
-  assert.deepEqual([one.apart.x, one.apart.y], [0, -168]);
-  assert.ok(near(one.apart.z, stack.apart.z) && near(one.depth, stack.depth) && one.width === stack.width);
-  // Two staircases side by side: consecutive shelves share one, cut where the deeper of the two is shallowest.
-  const two = arrangeStack(stack, { columns: 2, between, gap, drop });
-  const deep = (from, to) => stack.shelves.slice(from, to).reduce((sum, shelf) => sum + shelf.depth, 0) + between * (to - from - 1);
-  const cut = [1, 2, 3, 4, 5].reduce((best, at) => (Math.max(deep(0, at), deep(at, 6)) < Math.max(deep(0, best), deep(best, 6)) - 1e-9 ? at : best));
-  assert.deepEqual(two.shelves.map((at) => at.column), stack.shelves.map((_, index) => (index < cut ? 0 : 1)));
-  assert.deepEqual(two.shelves.map((at) => at.row), stack.shelves.map((_, index) => (index < cut ? index : index - cut)));
-  for (const [index, at] of two.shelves.entries()) {
-    const shelf = stack.shelves[index];
-    assert.equal(at.x, (at.column - 0.5) * (stack.width + gap), "the staircases stand side by side");
-    assert.ok(near(at.y, -at.row * drop), "each staircase starts at the top and goes down");
-    if (at.row === 0) assert.ok(near(at.z + shelf.back, stack.shelves[0].back), "their first shelves share a back edge");
-    else assert.ok(near(at.z + shelf.back, two.shelves[index - 1].z + stack.shelves[index - 1].front + between), `${at.id} stands in front of the shelf before it`);
-  }
-  // What is on no shelf stands in front of both staircases, in the middle, lower than any shelf.
-  const fronts = two.shelves.map((at, index) => at.z + stack.shelves[index].front);
-  assert.ok(near(two.apart.z - stack.apart.size.depth / 2, Math.max(...fronts) + between));
-  assert.deepEqual([two.apart.x, two.apart.y], [0, -Math.max(cut, 6 - cut) * drop]);
-  assert.equal(two.width, 2 * stack.width + gap);
-  assert.ok(two.depth < one.depth * 0.75, `two staircases are ${two.depth.toFixed(0)} deep, one is ${one.depth.toFixed(0)}`);
-  assert.ok(near(two.depth, Math.max(...fronts) + between + stack.apart.size.depth - stack.shelves[0].back));
-  // No more staircases than shelves; and with one shelf, it stands where it always has.
-  const many = arrangeStack(stack, { columns: 9, between, gap, drop });
-  assert.equal(many.columns, 6);
-  assert.deepEqual(many.shelves.map((at) => [at.column, at.row, at.y]), [0, 1, 2, 3, 4, 5].map((column) => [column, 0, 0]));
-  // How many staircases suit a screen: two on a wide one, one on a narrow or a tall one.
-  assert.deepEqual([{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 1024, height: 768 }, { width: 390, height: 844 }, { width: 1200, height: 1100 }].map(columnsFor), [2, 2, 1, 1, 1]);
+  assert.ok(widths[0] > widths[3], "wide for a wide screen, narrow and deep for a tall one");
+  // How many pieces stand beside each other: three on a wide screen, one on a narrow or a tall one.
+  assert.deepEqual([{ width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 1024, height: 768 }, { width: 390, height: 844 }, { width: 1200, height: 1100 }].map(columnsFor), [3, 3, 1, 1, 1]);
   // What the page opens on: the whole stack, as a map to pick a shelf from; on a narrow window, where that does not read, the first shelf.
   assert.deepEqual([{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }].map(opensFor), ["stack", "stack", "shelf"]);
-  const single = layoutStack(small(), { margin: 6, step: 9 });
-  assert.deepEqual(arrangeStack(single, { columns: 3, between, gap, drop }), { columns: 1, shelves: [{ id: "cell", column: 0, row: 0, x: 0, y: 0, z: 0 }], apart: null, width: single.width, depth: single.depth, drop });
 });
 
 test("several shelves: a shelf is itself a thing that can be chosen", () => {
@@ -1933,8 +1825,7 @@ test("every shelves file of the repository holds to the contract, as the builder
     assert.equal(shelves.markers.reduce((sum, item) => sum + item.count, 0), shelves.total, `${summary.id}: every protein is behind one marker`);
     // Every marker stands once in the stack of the species' shelves.
     const stack = layoutStack(shelves);
-    const areas = [...stack.shelves.flatMap((shelf) => AREAS.map(([id]) => shelf[id])), ...(stack.apart ? [stack.apart] : [])];
-    assert.equal(areas.reduce((sum, area) => sum + area.blocks.reduce((total, block) => total + block.places.length, 0), 0), shelves.markers.length, `${summary.id}: every marker stands once`);
+    holds(shelves, stack, summary.id);
     assert.equal(shelves.byShelf.reduce((sum, entry) => sum + entry.proteins, 0), shelves.total, `${summary.id}: every protein is on one shelf or on none`);
     if (shelves.several) {
       // Several shelves: what the scene says of each shelf is what the page counts on it, and every line has a key of its own.
@@ -1943,8 +1834,7 @@ test("every shelves file of the repository holds to the contract, as the builder
       if (shelves.kind === "families") assert.deepEqual([summary.families, summary.family_lines], [shelves.familyCount, shelves.families.length], `${summary.id}: its families, and their lines`);
       for (const shelf of shelves.shelves) assert.ok(!/undefined|\bthe (a|an|the) /i.test(JSON.stringify(shelves.sideWords(shelf.id))), `${summary.id}: the words of the shelf ${shelf.id} read ill: ${shelves.sideWords(shelf.id).in.short}`);
     } else {
-      // One shelf: the stack is the one-shelf layout, place for place; no key carries a shelf; the scene says nothing by shelf.
-      sameAsOneShelf(shelves, summary.id);
+      // One shelf: no key carries a shelf; the scene says nothing by shelf.
       for (const key of shelves.byKey.keys()) assert.ok(key.startsWith(`own:${summary.id}:`) && /^own:[^:]+:[a-z]:/.test(key), `${summary.id}: the key ${key}`);
       assert.ok(!("shelves" in summary) && !("no_shelf" in summary), `${summary.id}: a species with one shelf is summarised as it always was`);
     }
@@ -1986,7 +1876,7 @@ test("a large catalogue's members are cut into files by the step it names, and e
   assert.deepEqual(found.problems, []);
   for (const summary of big) {
     const shelves = new Shelves(JSON.parse(await readFile(path.join(PROTEINS, summary.id, "shelves.json"), "utf8")), { units: UNITS });
-    const files = found.files.filter((file) => file.species === summary.id && !file.path.endsWith("shelves.json") && !file.path.endsWith(NAMES_FILE));
+    const files = found.files.filter((file) => file.species === summary.id && !["shelves.json", NAMES_FILE].some((name) => file.path.endsWith(name)));
     assert.deepEqual(files.map((file) => path.basename(file.path)), summary.members);
     assert.ok(files.length <= 40, "a few files, of a few thousand proteins each");
     let bytes = 0;
@@ -2006,7 +1896,15 @@ test("a large catalogue's members are cut into files by the step it names, and e
     assert.equal(seen.size, shelves.total, `${summary.id}: every protein is reached, once`);
     // The largest thing that opens still stands as rings on its own shelves.
     const largest = shelves.markers.reduce((best, item) => (item.count > best.count ? item : best));
-    const dish = layoutDish(shelves.membersOf(largest));
+    // The bodies in the shelves as they are published say of every member what its own line does: its side, and a size for its length. The rest is the catalogue's file.
+    const { bodies: drawn, ...rest } = JSON.parse(await readFile(found.files.find((file) => file.path === `proteins/${summary.id}/shelves.json`).source, "utf8"));
+    assert.deepEqual(rest, JSON.parse(await readFile(path.join(PROTEINS, summary.id, "shelves.json"), "utf8")));
+    shelves.addBodies(drawn);
+    for (const marker of shelves.markers) {
+      const bodies = shelves.bodiesOf(marker).flat(), own = shelves.membersOf(marker).map(bodyOf);
+      assert.ok(bodies.length === own.length && bodies.every((body, at) => body.side === own[at].side && body.shape === own[at].shape && Math.abs(body.across / own[at].across - 1) < 0.03), `${summary.id}: the bodies of ${marker.label}`);
+    }
+    const dish = layoutDish(shelves.bodiesOf(largest));
     assert.equal(dish.places.length, largest.count);
     // A member that would make one of Cells' units names a unit of the inventory.
     const withUnit = [...seen].length && shelves.markers.flatMap((marker) => shelves.membersOf(marker)).filter((member) => member.units.length);
@@ -2096,5 +1994,45 @@ test("the build puts each species' summary and the patterns of the addresses in 
   for (const item of scene.proteins.shelves) assert.ok(["own", "units"].includes(firstMode(scene.proteins, item.id)));
   const files = await proteinFiles(scene, { membersDir: path.join(folder, "cut") });
   assert.deepEqual(files.problems, []);
-  assert.ok(files.files.length <= 80, `${files.files.length} files beside the page: a version holds at most 511, a publish sends 255 at a time, and the runs need theirs`);
+  assert.deepEqual(files.files.map((file) => file.path).filter((name) => !isPublished(name)), [], "the site's staging takes every one of them");
+  assert.ok(files.files.length <= 81, `${files.files.length} files beside the page: a version holds at most 511, a publish sends 255 at a time, and the runs need theirs`);
+});
+
+test("a shelf that leans on the curve is seen in the middle of what the page leaves free, and level", () => {
+  const camera = new THREE.PerspectiveCamera(36, 1440 / 900, 1, 5000), stage = { camera, width: 1440, height: 900 }, free = { left: 304 / 1440, right: 84 / 1440, top: 118 / 900, bottom: 0.11 };
+  // A strip bent round a curve of 400, its middle a fifth of a turn's radian to one side: its two ends lean as its middle does.
+  const curve = 400, on = (x, y, z) => new THREE.Vector3((curve + y) * Math.sin(x / curve), (curve + y) * Math.cos(x / curve) - curve, z);
+  const seen = (middle, lean) => {
+    const points = [-60, 0, 60].flatMap((x) => [-3, 12].flatMap((y) => [-40, 40].map((z) => on(middle + x, y, z)))), view = fitView(stage, points, { polar: 0.96, lean, free });
+    camera.up.copy(view.up);
+    camera.position.set(Math.sin(view.polar) * Math.sin(view.azimuth), Math.cos(view.polar), Math.sin(view.polar) * Math.cos(view.azimuth)).multiplyScalar(view.distance).add(view.target);
+    camera.lookAt(view.target);
+    camera.updateMatrixWorld(true);
+    const at = (p) => { const q = p.clone().project(camera); return [(q.x + 1) / 2, (1 - q.y) / 2]; }, all = points.map(at), side = (k) => (Math.min(...all.map((p) => p[k])) + Math.max(...all.map((p) => p[k]))) / 2;
+    const [a, b] = [at(on(middle - 60, 0, 0)), at(on(middle + 60, 0, 0))];
+    return { off: [side(0) - (free.left + 1 - free.right) / 2, side(1) - (free.top + 1 - free.bottom) / 2], slope: (b[1] - a[1]) / (b[0] - a[0]), aside: view.aside };
+  };
+  for (const middle of [-120, 0, 80]) {
+    const { off, slope } = seen(middle, middle / curve);
+    assert.ok(Math.hypot(...off) < 2e-3 && Math.abs(slope) < 1e-3, `${middle}: ${JSON.stringify([off, slope])}`);
+  }
+  assert.ok(Math.abs(seen(80, 0).slope) > 0.05, "faced as if it did not lean, it is seen tilted");
+  assert.ok(seen(0, 0).aside === 0 && Math.abs(seen(80, 0.2).aside) > 0.05, "how far round the camera went for it is told");
+});
+
+test("a membrane is cut open round what stands in it: closed all round, and no opening on another or over the edge", () => {
+  const openings = cleared([{ x: 0, z: 0, radius: 7 }, { x: 10, z: 0, radius: 7 }, { x: -18, z: 4, radius: 7 }, { x: 29.5, z: 0, radius: 7 }], ({ x, z }) => 30 - Math.hypot(x, z));
+  assert.deepEqual(openings.map(({ radius }) => Number(radius.toFixed(2))), [4.4, 4.4, 7], "two that would meet are made smaller, and one at the edge is left out");
+  const areaOf = (geometry, up) => { const { array } = geometry.attributes.position, { index } = geometry; let sum = 0; for (let k = 0; k < index.count; k += 3) { const [a, b, c] = [0, 1, 2].map((n) => new THREE.Vector3().fromArray(array, 3 * index.getX(k + n))), n = b.sub(a).cross(c.sub(a)); if (n.y * up > 0) sum += n.length() / 2; } return sum; };
+  const [wall, faces] = membrane(60, 60, 30, openings).group.children.map((mesh) => mesh.geometry), [, whole] = membrane(60, 60, 30).group.children.map((mesh) => mesh.geometry);
+  for (const up of [1, -1]) {
+    const lost = areaOf(whole, up) - areaOf(faces, up), cut = openings.reduce((sum, { radius }) => sum + Math.PI * (radius + 0.42) ** 2, 0);
+    assert.ok(Math.abs(lost - cut) < 0.02 * cut, `the face is less by the openings: ${lost}, ${cut}`);
+  }
+  // Every piece of the cut faces away from the membrane: out at its rim, into the opening at an opening's.
+  const { position, normal } = wall.attributes, { index } = wall, at = (attribute, k) => new THREE.Vector3().fromBufferAttribute(attribute, k);
+  for (let k = 0; k < index.count; k += 3) {
+    const [a, b, c] = [0, 1, 2].map((n) => index.getX(k + n)), face = at(position, b).sub(at(position, a)).cross(at(position, c).sub(at(position, a)));
+    if (face.length() > 1e-6) assert.ok(face.dot(at(normal, a)) > 0, `a piece of the cut faces the wrong way, at ${at(position, a).toArray()}`);
+  }
 });

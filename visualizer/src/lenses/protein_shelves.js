@@ -18,11 +18,15 @@
 // proteins, each of which names its family; it is never called a family.
 
 import { addressOf, readFiles } from "../core/files.js";
+import { BODIES_FORMAT, bodiesFrom, bodyOf, field, groundOf, heap, roomOf, stand, strip } from "./protein_bodies.js";
 
 export const SHELVES_FORMAT = "cells.visualizer.species_proteins@1";
 export const MEMBERS_FORMAT = "cells.visualizer.species_protein_members@1";
 export const NAMES_FORMAT = "cells.visualizer.species_protein_names@1";
 export const NAMES_FILE = "names.json";
+
+/** Whether what an item holds is not one family: it gathers small ones, or proteins alone in theirs, or with nothing shared. It stands as a field, not as a cluster. */
+export const scattered = (item) => Boolean(item.holds) || item.type === "l" || (item.type === "g" && item.kind !== "superfamily");
 export const SIDES = ["outside", "in", "inside", "not known"];
 export const BASES = ["stated", "predicted", "by function", "none"];
 
@@ -539,6 +543,29 @@ export class Shelves {
     this.loaded.set(name, { columns: file.columns, members: file.members });
   }
 
+  /** Take in how each protein of a large catalogue is drawn (protein_bodies.js), which its published file carries under `bodies`. */
+  addBodies(file) {
+    if (file?.format !== BODIES_FORMAT || !file.bodies) throw new Error("the shelves' `bodies` are not bodies");
+    this.bodies = file.bodies;
+  }
+
+  /**
+   * How what an item holds is drawn, as a list of lists: the bodies of its one family, or of each family it gathers, in the
+   * order `membersOf` gives the members; of proteins that share no family, each its own list. Where the shelves came
+   * without them, or with another catalogue's, each stands on the side its line counts, all of one middling size.
+   */
+  bodiesOf(item) {
+    if (item.type === "p") return [[bodyOf(item)]];
+    if (item.drawn) return item.drawn;
+    const families = (item.holds || [item]).map((line) => {
+      const text = this.bodies?.[line.file], [from, to] = line.at || [0, 0];
+      if (typeof text === "string" && to - from === line.count && text.length >= 2 * to) return bodiesFrom(text, from, to);
+      const plain = SIDES.flatMap((side) => Array.from({ length: line.sides[side] || 0 }, (_, at) => bodyOf({ id: `${line.id}/${side}/${at}`, side })));
+      return plain.length ? plain : [bodyOf({ id: line.id, side: line.side })];
+    });
+    return (item.drawn = scattered(item) && !item.holds ? families[0].map((body) => [body]) : families);
+  }
+
   /** The members of a family, a part or a gathering, once their files are in; null before. */
   membersOf(item) {
     if (this.kind === "proteins") return null;
@@ -711,11 +738,11 @@ export class Shelves {
     const goes = this.goesWithOnly(protein);
     const chips = [
       !modelled
-        ? { label: "Not in the law inventory", swatch: "own-plain", title: "This protein is listed with no unit of Cells' law inventory. It is one of the species' own proteins, drawn as a plain marker." }
+        ? { label: "Not in the law inventory", swatch: "own-plain", title: "This protein is listed with no unit of Cells' law inventory. It is one of the species' own proteins, drawn as a plain body." }
         : goes && this.roleOf.has(protein.id)
-          ? { label: "Goes with a unit of the law inventory", swatch: "own-plain", title: `The law inventory names it among the unit's products as ${this.roleOf.get(protein.id).map((role) => `"${role}"`).join(" and ")}: a part that goes with the machine, not the one that does its work. It is no candidate for the machine's own work, and is drawn as a plain marker. The law is the unit's: the engine does not model this protein.` }
+          ? { label: "Goes with a unit of the law inventory", swatch: "own-plain", title: `The law inventory names it among the unit's products as ${this.roleOf.get(protein.id).map((role) => `"${role}"`).join(" and ")}: a part that goes with the machine, not the one that does its work. It is no candidate for the machine's own work, and is drawn as a plain body. The law is the unit's: the engine does not model this protein.` }
           : goes
-          ? { label: "Goes with a unit of the law inventory", swatch: "own-plain", title: "The species' atlas lists it with a unit of the law inventory because its own record carries only the signature of a family that goes with the machine: a regulator, or a subunit that makes none by itself. It is no candidate for the machine's own work, and is drawn as a plain marker. The law is the unit's: the engine does not model this protein." }
+          ? { label: "Goes with a unit of the law inventory", swatch: "own-plain", title: "The species' atlas lists it with a unit of the law inventory because its own record carries only the signature of a family that goes with the machine: a regulator, or a subunit that makes none by itself. It is no candidate for the machine's own work, and is drawn as a plain body. The law is the unit's: the engine does not model this protein." }
           : { label: "Would make a unit of the law inventory", swatch: "map-assigned", title: "The species' atlas lists it among the gene products that would make a unit of the law inventory. The law is the unit's: the engine does not model this protein." },
       { label: words.short, swatch: words.swatch, title: words.long },
       { label: basis.label, title: basis.sentence },
@@ -1038,6 +1065,22 @@ export class Shelves {
     return { query: q, proteins: proteins.slice(0, limit), more: Math.max(0, proteins.length - limit), total: proteins.length, families: families.slice(0, limit), familiesMore: Math.max(0, families.length - limit), shelves, namesMissing: this.kind === "families" && !this.names };
   }
 
+  /** What the page says of its picture: `each` what one body is, `card` where they stand, `unit` what a blue ring is, `made` how size and shape came about. */
+  pictureWords(withUnit) {
+    const each = "Each body is one protein, as large as its length makes it.", families = this.kind === "families";
+    return {
+      each: families ? `${each} A cluster is a family: press it to open it.` : each,
+      unit: withUnit ? "What stands in a blue ring would make a unit of Cells' law inventory." : "None of them is listed with a unit of Cells' law inventory.",
+      card: !families
+        ? `Every protein of the catalogue is here, in the district of its function: on the membrane if it is outside the cell, through it if it spans it, on the floor below if it is inside. ${each}`
+        : this.several
+          ? `Every protein of the catalogue is here, on ${this.shelves.length.toLocaleString("en-US")} shelves: a shelf is a membrane, and a protein stands outside it, in it or inside it. ${each} A cluster is a family; the smaller families stand together in loose fields.`
+          : `Every protein of the catalogue is here. ${each} A cluster is a family: press it and it opens to every member. The smaller families of a district stand together in a loose field. "${this.noFamily.label}" holds the ${this.noFamily.count.toLocaleString("en-US")} that have none, by what else they share.`,
+      made: "Size and shape: a body has the volume that its protein's length gives (110 daltons an amino acid, 1.21 cubic ångströms a dalton), at one scale with the thickness of the membrane; one whose length is not given has a middling size. The shapes are not the proteins' own: a few plain ones are dealt out by identifier. How often a protein crosses its membrane is not drawn."
+        + (withUnit ? " What stands in a blue ring has the shape of its unit instead, the same for every protein listed with that unit: a published structure, the unit's own protein's or its nearest relative's, or else a schematic drawn from what the law names. The opening round it is cut for it to be seen." : ""),
+    };
+  }
+
   /** A row of the list for a marker or a protein. A member named only after its family is told apart by its identifier. */
   listed(item) {
     const label = item.type === "p" && item.under && item.label === item.under.label ? `${item.label} · ${item.id}` : item.type === "p" ? item.label : `${item.label} · ${item.count.toLocaleString("en-US")}`;
@@ -1059,105 +1102,10 @@ function majority(sides = {}) {
 
 // ---------------------------------------------------------------- where each marker stands
 
-const ORDER = (shelves) => {
-  const at = new Map([...shelves.groups.keys()].map((id, index) => [id, index]));
-  if (shelves.noGroup) at.set(shelves.noGroup.id, at.size);
-  return at;
-};
-
-/**
- * Pack blocks left to right in rows no wider than `limit`. Each block has width and depth.
- * Returns the band's size and sets each block's x and z (its centre, in the band's own frame).
- */
-export function packBand(blocks, limit, gap = 5, between = 9) {
-  const lines = [];
-  let line = { blocks: [], width: 0, depth: 0 };
-  for (const block of blocks) {
-    if (line.blocks.length && line.width + gap + block.width > limit) {
-      lines.push(line);
-      line = { blocks: [], width: 0, depth: 0 };
-    }
-    line.width += (line.blocks.length ? gap : 0) + block.width;
-    line.depth = Math.max(line.depth, block.depth);
-    line.blocks.push(block);
-  }
-  if (line.blocks.length) lines.push(line);
-  const width = Math.max(0, ...lines.map((item) => item.width));
-  const depth = lines.reduce((sum, item) => sum + item.depth, 0) + between * Math.max(0, lines.length - 1);
-  let z = -depth / 2;
-  for (const item of lines) {
-    let x = -item.width / 2;
-    for (const block of item.blocks) {
-      block.x = x + block.width / 2;
-      block.z = z + block.depth / 2; // blocks of one row share their back edge
-      x += block.width + gap;
-    }
-    z += item.depth + between;
-  }
-  return { width, depth };
-}
-
-export const PITCH = 3.1; // between two protein markers
-const BLOCK_PAD = 2.2;
-
-/** A block of equal markers in a grid of `deep` rows. Items get dx, dz from the block's centre. */
-function gridBlock(items, deep, pitch = PITCH) {
-  deep = Math.max(1, Math.min(deep, items.length));
-  const across = Math.ceil(items.length / deep);
-  deep = Math.ceil(items.length / across);
-  const places = items.map((item, index) => ({ item, dx: ((index % across) - (across - 1) / 2) * pitch, dz: (Math.floor(index / across) - (deep - 1) / 2) * pitch, radius: pitch * 0.34 }));
-  return { places, width: across * pitch + 2 * BLOCK_PAD, depth: deep * pitch + 2 * BLOCK_PAD };
-}
-
-/** How large a family's marker is: it grows with its members, slowly, so the largest stay on the shelf. */
-export const familyRadius = (members) => 0.6 + 0.9 * Math.cbrt(members);
-const PUCK_GAP = 1.2;
-const puckSize = (item) => 2 * familyRadius(item.count) + PUCK_GAP;
-
-/**
- * A block of round markers of several sizes, the largest first, about `deep` from back to
- * front. They stand in rows as deep as the row's first marker; a smaller one stands behind
- * the one before it while there is room.
- */
-function puckBlock(items, deep) {
-  const sized = items.map((item) => ({ item, radius: familyRadius(item.count), size: puckSize(item) })).sort((a, b) => b.radius - a.radius || a.item.label.localeCompare(b.item.label));
-  const area = sized.reduce((sum, place) => sum + place.size ** 2, 0);
-  const limit = Math.max(sized[0].size, (area * 1.12) / Math.max(deep, sized[0].size));
-  const lines = [];
-  let line = null, column = null;
-  for (const place of sized) {
-    const size = place.size;
-    if (column && column.height + size <= line.depth + 1e-9) {
-      column.height += size;
-      column.places.push(place);
-      continue;
-    }
-    if (!line || line.width + size > limit + 1e-9) {
-      line = { columns: [], width: 0, depth: size };
-      lines.push(line);
-    }
-    column = { at: line.width + size / 2, height: size, places: [place] };
-    line.columns.push(column);
-    line.width += size;
-  }
-  const width = Math.max(...lines.map((item) => item.width)), depth = lines.reduce((sum, item) => sum + item.depth, 0);
-  let z = -depth / 2;
-  const places = [];
-  for (const item of lines) {
-    for (const stack of item.columns) {
-      let at = z + (item.depth - stack.height) / 2;
-      for (const place of stack.places) {
-        places.push({ item: place.item, radius: place.radius, dx: stack.at - item.width / 2, dz: at + place.size / 2 });
-        at += place.size;
-      }
-    }
-    z += item.depth;
-  }
-  return { places, width: width + 2 * BLOCK_PAD, depth: depth + 2 * BLOCK_PAD };
-}
-
 // The three areas of one shelf, and the sides that stand in each.
 const AREAS = [["plate", ["in", "outside"]], ["tray", ["inside"]], ["apart", ["not known"]]];
+/** Nanometres left free: round what stands in an area, between two districts, two clusters, two areas of a shelf, two shelves. */
+export const ROOM = { margin: 7, district: 7, cluster: 1.8, step: 5, between: 16, beside: 18 };
 
 /** Of some markers, those on the given sides, by district: each district with its name, its count and its markers in their order. */
 function districtsOf(shelves, markers, sides, order) {
@@ -1170,280 +1118,228 @@ function districtsOf(shelves, markers, sides, order) {
   }
   return [...byDistrict.entries()]
     .sort((a, b) => (order.get(a[0]) ?? 99) - (order.get(b[0]) ?? 99))
-    .map(([district, items]) => ({
-      district,
-      label: shelves.districtLabel(items[0]),
-      count: items.reduce((sum, item) => sum + item.count, 0),
-      // What spans the membrane first, then what stands on it; members of one assembly together.
-      items: [...items].sort((a, b) => sides.indexOf(a.side) - sides.indexOf(b.side) || String(b.marks?.complex || "").localeCompare(String(a.marks?.complex || "")) || String(a.marks?.class || "").localeCompare(String(b.marks?.class || ""))),
-    }));
-}
-
-/** One area's districts as blocks, packed no wider than `across`: { blocks, width, depth }. */
-function bandOf(districts, across, families) {
-  const largest = Math.max(0, ...districts.flatMap((district) => district.items.map((item) => (families ? puckSize(item) : 0))));
-  const depths = families ? [1, 1.25, 1.5, 2, 2.5, 3, 4].map((times) => largest * times) : [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  let best = null;
-  for (const deep of depths) {
-    const blocks = districts.map(({ items, ...district }) => ({ ...(families ? puckBlock(items, deep) : gridBlock(items, deep)), ...district }));
-    const size = packBand(blocks, Math.max(across, ...blocks.map((block) => block.width)));
-    // The shallowest shelf that is no wider than asked; of equal ones, the narrowest. A district
-    // that would stand much deeper than it is wide counts against a choice: its name would not fit it.
-    const thin = blocks.reduce((sum, block) => sum + Math.max(0, block.depth - 1.25 * block.width), 0) / Math.max(1, blocks.length);
-    const cost = size.depth + Math.max(0, size.width - across) * 4 + size.width * 0.02 + thin * 1.5;
-    if (!best || cost < best.cost) best = { blocks, ...size, cost };
-  }
-  return best || { blocks: [], width: 0, depth: 0 };
-}
-
-/** One shelf's three areas at a width: their bands, and the shelf's size with what the drawing adds around each area and between two. */
-function stackOf(areas, across, families, margin, step) {
-  const bands = areas.map((area) => bandOf(area.districts, across, families));
-  const used = bands.filter((item) => item.blocks.length);
-  const width = Math.max(0, ...used.map((item) => item.width)) + 2 * margin;
-  const depth = used.reduce((sum, item) => sum + item.depth + 2 * margin, 0) + step * Math.max(0, used.length - 1);
-  return { bands, width, depth, across };
+    .map(([district, items]) => ({ district, items, label: shelves.districtLabel(items[0]), count: items.reduce((sum, item) => sum + item.count, 0) }));
 }
 
 /**
- * The first of `widths` whose stack fits, found by halving the range: a wider stack is a
- * shallower one. The widest, if none fits. `make` builds the stack for a width, once.
+ * What stands in one district, before it has a place: its clusters (a family's members; in a catalogue of one marker for each
+ * protein, those of one assembly the file names) and its fields (scattered; the other proteins of such a catalogue). Each
+ * { items, families, laid }: `items` is one marker, or a protein for every body.
  */
-function narrowest(widths, make, fits) {
-  const tried = new Map();
-  const at = (index) => {
-    if (!tried.has(index)) tried.set(index, make(widths[index]));
-    return tried.get(index);
-  };
-  let low = 0, high = widths.length - 1;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (fits(at(middle))) high = middle;
-    else low = middle + 1;
-  }
-  return at(low);
-}
-
-/**
- * Where everything stands at rest. Three areas, stacked like shelves:
- *   plate   the membrane: what spans it stands in it, what is outside stands on it;
- *   tray    below it, inside the cell;
- *   apart   to the front, set apart: what has no known side.
- * Each area holds blocks, one for a district; each block holds places { item, dx, dz, radius }.
- * `shape` is how deep the whole stack may be for its width: about 1 for a wide screen, which
- * sees it from the front and above, and more for a tall one. The stack is the narrowest that
- * keeps to it, and the districts of one shelf are as deep as lets that shelf be shallowest.
- * `margin` and `step` are what the drawing adds around each shelf and between two.
- *
- * This is the layout of a species with one shelf. For several shelves, see `layoutStack`,
- * which gives each shelf these three areas and, for one shelf, these same places.
- */
-export function layoutShelves(shelves, { shape = 1.15, margin = 6, step = 12, limit = null } = {}) {
-  const order = ORDER(shelves);
-  const families = shelves.kind === "families";
-  const areas = AREAS.map(([id, sides]) => ({ id, sides, districts: districtsOf(shelves, shelves.markers, sides, order) }));
-  // The narrowest stack that is no deeper than its shape allows; the widest tried, if none is.
-  const widths = limit ? [limit] : Array.from({ length: 27 }, (_, index) => 60 + index * 10);
-  const chosen = narrowest(widths, (across) => stackOf(areas, across, families, margin, step), (stack) => stack.depth <= stack.width * shape);
-  const out = { limit: chosen.across, width: chosen.width, depth: chosen.depth };
-  areas.forEach(({ id, sides }, index) => (out[id] = { id, sides, blocks: chosen.bands[index].blocks, width: chosen.bands[index].width, depth: chosen.bands[index].depth }));
-  return out;
-}
-
-/**
- * Where everything stands at rest where a species may have several shelves: a stack of
- * shelves in the file's order, each with the three areas above (its membrane; the glass
- * below it; and, set apart beside it, the proteins of that shelf whose side is not known),
- * and in front of them all the page's one set-apart area, for what is on no shelf.
- *
- *   - Every membrane and every glass is one width (`common`), so they read as one stack.
- *   - Each shelf can be framed alone: the width is the narrowest at which every shelf, with
- *     its own three areas, is no deeper than `shape` allows for its width. It is the largest
- *     shelf that decides, not the whole stack, which is far deeper than any screen.
- *   - Each shelf comes in its own frame, as `layoutShelves` gives one shelf: `plate`, `tray`
- *     and `apart` hold blocks whose places are told from the middle of their area. `areas`
- *     lists the areas that hold anything, with the middle of each (`z`, from the middle of
- *     the shelf's first area) and its size with the margin around it (`width`, `depth`).
- *     `back` and `front` are the shelf's edges in that frame, `width` and `depth` its size.
- *   - A shelf's place in the stack is apart from all that: `z`, where the origin of its
- *     frame stands, each shelf further to the front than the one before with `between`
- *     left free. The drawing moves a shelf there, and lower or higher as it likes.
- *   - `apart` is the page's one set-apart area (null where every protein has a shelf): its
- *     blocks, its size with the margin (`size`) and its place in the stack (`z`).
- *
- * For a species with one shelf, every marker stands exactly where `layoutShelves` puts it,
- * and the stack's width, depth and limit are that layout's.
- */
-export function layoutStack(shelves, { shape = 1.15, margin = 6, step = 12, between = 2 * step, limit = null } = {}) {
-  const order = ORDER(shelves);
-  const families = shelves.kind === "families";
-  // What stands on each shelf; with one shelf, everything stands on it.
-  const groups = shelves.several ? shelves.shelves.map((shelf) => ({ shelf, markers: shelves.markers.filter((item) => item.shelf === shelf.id) })) : [{ shelf: shelves.shelf, markers: shelves.markers }];
-  for (const group of groups) group.areas = AREAS.map(([id, sides]) => ({ id, sides, districts: districtsOf(shelves, group.markers, sides, order) }));
-  const loose = shelves.several ? districtsOf(shelves, shelves.markers.filter((item) => item.shelf === null || item.shelf === undefined), SIDES, order) : [];
-  // One width for all: the membranes and the glasses are as wide as the widest of them; a
-  // shelf's own set-apart area keeps its own width, and may reach past them. `over` is by
-  // how much the shelf that keeps to the shape least is too deep for its width.
-  const made = new Map();
-  const whole = (across) => {
-    if (made.has(across)) return made.get(across);
-    const each = groups.map((group) => stackOf(group.areas, across, families, margin, step));
-    const common = Math.max(0, ...each.flatMap((one) => one.bands.slice(0, 2).filter((band) => band.blocks.length).map((band) => band.width)));
-    for (const one of each) one.width = Math.max(common, one.bands[2].blocks.length ? one.bands[2].width : 0) + 2 * margin;
-    const stack = { each, common, across, over: Math.max(...each.map((one) => one.depth - one.width * shape)) };
-    made.set(across, stack);
-    return stack;
-  };
-  // With one shelf, the widths `layoutShelves` tries; with several, further: a shelf must fit alone.
-  const widths = limit ? [limit] : Array.from({ length: shelves.several ? 59 : 27 }, (_, index) => 60 + index * 10);
-  let chosen = narrowest(widths, whole, (stack) => stack.over <= 0);
-  if (shelves.several && chosen.over > 0) {
-    // No width lets every shelf keep to the shape: one of them is as shallow as its few
-    // markers let it be, and no wider for a wider stack. The narrowest that does as well
-    // as the widest, so that such a shelf does not stretch all the others.
-    const least = chosen.over;
-    chosen = narrowest(widths, whole, (stack) => stack.over <= least + 1e-9);
-  }
-  const out = { limit: chosen.across, common: chosen.common, width: 0, depth: 0, shelves: [], apart: null };
-  let front = null;
-  groups.forEach((group, index) => {
-    const one = chosen.each[index];
-    if (!one.bands.some((band) => band.blocks.length)) return; // a shelf with nothing on it takes no place
-    const shelf = { id: group.shelf.id, shelf: group.shelf, index, areas: [], width: one.width, depth: one.depth, proteins: group.markers.reduce((sum, item) => sum + item.count, 0), markers: group.markers.length };
-    let edge = null;
-    group.areas.forEach(({ id, sides }, at) => {
-      const band = one.bands[at];
-      shelf[id] = { id, sides, blocks: band.blocks, width: band.width, depth: band.depth };
-      if (!band.blocks.length) return;
-      // As the drawing has it: the first area's middle is the frame's origin; each next one stands a step in front.
-      const size = { width: (id === "apart" ? band.width : chosen.common) + 2 * margin, depth: band.depth + 2 * margin };
-      const z = edge === null ? 0 : edge + step + size.depth / 2;
-      edge = z + size.depth / 2;
-      shelf.areas.push({ id, z, ...size });
-    });
-    shelf.back = -shelf.areas[0].depth / 2;
-    shelf.front = edge;
-    shelf.z = front === null ? 0 : front + between - shelf.back;
-    front = shelf.z + shelf.front;
-    out.shelves.push(shelf);
-  });
-  if (loose.length) {
-    const band = bandOf(loose, chosen.across, families);
-    const size = { width: band.width + 2 * margin, depth: band.depth + 2 * margin };
-    const z = front === null ? 0 : front + between + size.depth / 2;
-    front = z + size.depth / 2;
-    out.apart = { id: "apart", sides: ["not known"], blocks: band.blocks, width: band.width, depth: band.depth, size, z, proteins: loose.reduce((sum, district) => sum + district.count, 0) };
-  }
-  out.width = Math.max(0, ...out.shelves.map((shelf) => shelf.width), out.apart ? out.apart.size.width : 0);
-  // From its first shelf's back edge to the front edge of what stands last: the shelves, what is between them, and the set-apart area.
-  const standing = [...out.shelves.map((shelf) => shelf.depth), ...(out.apart ? [out.apart.size.depth] : [])];
-  out.depth = standing.reduce((sum, depth) => sum + depth, 0) + between * Math.max(0, standing.length - 1);
-  return out;
-}
-
-/**
- * Where each shelf of a stack stands: one staircase in the file's order, each shelf lower
- * than the one before it and further to the front; or, for a wide screen, the same shelves
- * as several staircases side by side, so that the whole fills the screen instead of
- * running many times deeper than wide. `stack` is what `layoutStack` gives.
- *
- *   columns   how many staircases (no more than there are shelves); consecutive shelves
- *             share one, cut so that the deepest staircase is as shallow as can be
- *   between   the room between two shelves of a staircase, from one's front to the next's back
- *   gap       the room between two staircases
- *   drop      how much lower each shelf of a staircase stands than the one before it
- *
- * Returns { columns, shelves: [{ id, column, row, x, y, z }], apart, width, depth, drop }:
- * for each shelf where the origin of its own frame stands; `apart` likewise for the page's
- * one set-apart area (its middle), in front of every shelf and lower than all; and the size
- * of the whole on the ground. With one staircase the back of the first shelf's first area is
- * where `layoutStack` has it, so a species with one shelf stands where it always has.
- */
-export function arrangeStack(stack, { columns = 1, between = 24, gap = 30, drop = 28 } = {}) {
-  const shelves = stack.shelves;
-  const count = Math.max(1, Math.min(Math.floor(columns) || 1, shelves.length || 1));
-  const deep = (from, to) => shelves.slice(from, to).reduce((sum, shelf) => sum + shelf.depth, 0) + between * Math.max(0, to - from - 1);
-  // The cuts between staircases: every way of cutting is tried (there are few shelves), and the one whose deepest staircase is shallowest is kept.
-  let best = null;
-  const tryCuts = (cuts) => {
-    if (cuts.length === count - 1) {
-      const edges = [0, ...cuts, shelves.length];
-      const deepest = Math.max(...edges.slice(1).map((to, index) => deep(edges[index], to)));
-      if (!best || deepest < best.deepest - 1e-9) best = { edges, deepest };
-      return;
+function peopled(shelves, district, floor, coreOf) {
+  const clusters = [], fields = [];
+  const cluster = (items, families, core = 0) => clusters.push({ items, families, core, laid: heap(families[0], { floor, core }) });
+  if (shelves.kind === "families") {
+    for (const item of district.items) {
+      if (scattered(item)) fields.push({ items: [item], families: shelves.bodiesOf(item) });
+      else cluster([item], shelves.bodiesOf(item), coreOf(item));
     }
-    for (let cut = (cuts.at(-1) ?? 0) + 1; cut <= shelves.length - (count - 1 - cuts.length); cut++) tryCuts([...cuts, cut]);
-  };
-  tryCuts([]);
-  const edges = best ? best.edges : [0, shelves.length];
-  const pitch = stack.width + gap;
-  const back = shelves.length ? shelves[0].back : 0;
-  const out = { columns: count, shelves: [], apart: null, width: count * stack.width + (count - 1) * gap, depth: 0, drop };
-  let front = back, rows = 0;
-  for (let column = 0; column < count; column++) {
-    let edge = back;
-    shelves.slice(edges[column], edges[column + 1]).forEach((shelf, row) => {
-      const z = edge - shelf.back;
-      out.shelves.push({ id: shelf.id, column, row, x: (column - (count - 1) / 2) * pitch, y: row ? -row * drop : 0, z });
-      edge = z + shelf.front + between;
-      front = Math.max(front, z + shelf.front);
-      rows = Math.max(rows, row + 1);
-    });
+  } else {
+    // Where the shape of its unit stands in a protein's place, it takes that shape's room.
+    const own = (item) => ({ ...bodyOf(item), ...(coreOf(item) ? { size: roomOf(coreOf(item)) } : {}) });
+    const assemblies = new Map();
+    for (const item of district.items) {
+      const name = item.marks?.complex || "";
+      if (!assemblies.has(name)) assemblies.set(name, []);
+      assemblies.get(name).push(item);
+    }
+    const alone = [];
+    for (const [name, items] of assemblies) {
+      if (name && items.length > 2) cluster(items, [items.map(own)]);
+      else alone.push(...items);
+    }
+    if (alone.length) fields.push({ items: alone, families: alone.map((item) => [own(item)]) });
   }
-  if (stack.apart) {
-    const z = (shelves.length ? front + between : 0) + stack.apart.size.depth / 2;
-    out.apart = { x: 0, y: rows ? -rows * drop : 0, z };
-    out.width = Math.max(out.width, stack.apart.size.width);
-    front = z + stack.apart.size.depth / 2;
+  // What it is planned by, before anything is laid: the ground its clusters and its fields take, and how wide it is at a depth.
+  const round = clusters.reduce((sum, { laid }) => sum + (2 * laid.radius + ROOM.cluster) ** 2, 0), loose = fields.reduce((sum, { families }) => sum + groundOf(families), 0);
+  const widest = Math.max(0, ...clusters.map(({ laid }) => 2 * laid.radius + 1));
+  const wideAt = (depth) => Math.max(widest, (0.95 * round) / depth) + (loose ? Math.max(6, (0.93 * loose) / (depth - 2)) + 2 : 0);
+  return { ...district, clusters, fields, ground: round + loose, least: Math.max(widest, loose ? 9 : 0), wideAt };
+}
+
+/** One district at a depth: its clusters beside each other, then its fields. Sets where the middle of each stands, from the district's left edge; returns its width. */
+function settle(district, depth, floor) {
+  const { places, width } = strip(district.clusters.map(({ laid }) => laid.radius), depth, ROOM.cluster);
+  let edge = width;
+  const out = district.clusters.map((cluster, at) => ({ ...cluster, x: places[at].x, z: places[at].z }));
+  for (const each of district.fields) {
+    const laid = field(each.families, depth - 2, { floor }), before = edge ? ROOM.cluster + 1 : 1;
+    out.push({ ...each, field: true, laid, x: edge + before + laid.width / 2, z: 0 });
+    edge += before + laid.width + 1;
   }
-  out.depth = front - (shelves.length ? back : -(stack.apart ? stack.apart.size.depth / 2 : 0));
-  return out;
+  return { ...district, stands: out, width: edge };
+}
+
+/** How deep a line of districts must be to be no wider than `free`; infinite where no depth makes it so. */
+function depthFor(districts, free) {
+  const wide = (depth) => districts.reduce((sum, district) => sum + district.wideAt(depth), ROOM.district * (districts.length - 1)), least = Math.max(...districts.map((district) => district.least));
+  let depth = least;
+  while (wide(depth) > free) if ((depth *= 1.08) > 4 * free) return Infinity;
+  return depth;
 }
 
 /**
- * Where the members of an open family stand: on a small set of shelves of their own, round,
- * in rings from the middle. First those that span the membrane and those outside it (a round
- * piece of membrane), then those inside the cell (glass around it, a step lower), then those
- * with no known side (beyond the rim, set apart). Members that follow one another stand side
- * by side, so the families of a gathering stay together. A member with `wide` (one drawn as
- * a unit) takes a place twice as wide, and those stand first within their side.
- * Returns { places: [{ item, dx, dz, zone, size }], plate, tray, reach }: the radius of the
- * membrane piece and of the glass (0 where nothing stands on one), and of everything.
+ * One area at a width: its districts one after another from left to right, all of one depth, as stretches of one land, so that
+ * going along a piece is going from one to the next; in as few lines, one before another, as let the area be shallow.
  */
-export function layoutDish(members, pitch = PITCH, wide = () => false) {
-  const rank = { in: 0, outside: 1, inside: 2, "not known": 3 };
-  const zoneOf = (side) => (side === "inside" ? "tray" : side === "not known" ? "apart" : "plate");
-  const sized = members.map((item, index) => ({ item, index, size: wide(item) ? 2 : 1, zone: zoneOf(item.side) }));
-  sized.sort((a, b) => rank[a.item.side] - rank[b.item.side] || b.size - a.size || a.index - b.index);
-  const places = [];
-  const radius = { plate: 0, tray: 0, apart: 0 };
-  let edge = 0, ring = 0;
-  for (const zone of ["plate", "tray", "apart"]) {
-    const items = sized.filter((entry) => entry.zone === zone);
-    if (!items.length) continue;
-    // A step between two zones: past the rim of the one before.
-    if (edge > 0) edge += pitch * (zone === "apart" ? 1.5 : 1.1);
-    let index = 0;
-    while (index < items.length) {
-      const size = items[index].size, thick = pitch * size;
-      let run = 1;
-      while (index + run < items.length && items[index + run].size === size) run++;
-      const middle = edge + thick / 2;
-      const fits = Math.max(1, Math.floor((2 * Math.PI * middle) / thick));
-      const take = Math.min(fits, run);
-      // One alone in the very middle stands on the middle itself.
-      const at = edge === 0 && take === 1 && run === 1 ? 0 : middle;
-      const phase = ring * 2.39996;
-      for (let k = 0; k < take; k++) {
-        const angle = phase + (k / Math.max(take, Math.min(fits, 6))) * 2 * Math.PI;
-        places.push({ item: items[index + k].item, dx: Math.cos(angle) * at, dz: Math.sin(angle) * at, zone, size });
+function area({ id, sides, districts }, across) {
+  const floor = id !== "plate", free = across - 2 * ROOM.margin;
+  let best = null;
+  for (let count = 1; count <= Math.min(5, districts.length); count++) {
+    // Cut in their order, so that each line holds about as much ground as any other.
+    const lines = [], all = districts.reduce((sum, district) => sum + Math.sqrt(district.ground), 0);
+    let sum = 0;
+    for (const district of districts) {
+      (lines[Math.min(count - 1, Math.floor((count * (sum + Math.sqrt(district.ground) / 2)) / all))] ??= []).push(district);
+      sum += Math.sqrt(district.ground);
+    }
+    const plan = lines.filter(Boolean).map((line) => ({ line, depth: depthFor(line, free) })), depth = plan.reduce((total, one) => total + one.depth + ROOM.district, 0);
+    if (!best || depth < 0.97 * best.depth) best = { plan, depth };
+  }
+  const laid = [];
+  let inner = 0, back = 0;
+  for (const { line, depth } of best.plan) {
+    const deep = Number.isFinite(depth) ? depth : Math.max(...line.map((district) => district.least)), own = line.map((district) => settle(district, deep, floor));
+    const width = own.reduce((sum, district) => sum + district.width, ROOM.district * (own.length - 1));
+    let edge = -width / 2;
+    for (const district of own) {
+      laid.push(Object.assign(district, { x: edge + district.width / 2, z: back + deep / 2, depth: deep }));
+      for (const stands of district.stands) (stands.x += edge), (stands.z += back + deep / 2);
+      edge += district.width + ROOM.district;
+    }
+    inner = Math.max(inner, width);
+    back += deep + ROOM.district;
+  }
+  back -= ROOM.district;
+  for (const district of laid) {
+    district.z -= back / 2;
+    for (const stands of district.stands) stands.z -= back / 2;
+  }
+  return { id, sides, districts: laid, inner, depth: back + 2 * ROOM.margin };
+}
+
+/** The membranes that bound a cell, outermost first: they stand first and span the whole picture. A file names its shelves in its own order; what lies in the cell keeps that. */
+const ENVELOPE = ["outer", "cell", "inner"];
+
+/**
+ * Where everything stands at rest: the cell opened, seen from outside in. Each shelf is a piece: its membrane, with what spans
+ * it and what stands on its outer face; before it and a step lower the floor of what it encloses; before that, apart, what has
+ * no known side. The membranes of the cell's envelope stand first, each as wide as the whole; what lies within the cell stands
+ * before them and lower, `columns` pieces beside each other, each as wide as what stands there asks, so that a row is even; and
+ * what is on no shelf last. The whole is no deeper than `shape` allows for its width.
+ *
+ * Returns { width, depth, shelves }, each shelf { id, shelf, row, x, z, width, depth, areas }: `x` and `z` the middle of its
+ * first area, whose others are told from it (`z`); in an area each district has its `x` and width, and what stands in it
+ * (`stands`: see `peopled`) an `x` and `z`, all from the area's middle. `coreOf(item)` is the room a family leaves in its middle.
+ */
+export function layoutStack(shelves, { shape = 1.15, columns = 1, coreOf = () => 0 } = {}) {
+  const order = new Map([...shelves.groups.keys()].map((id, index) => [id, index]));
+  if (shelves.noGroup) order.set(shelves.noGroup.id, order.size);
+  const piece = (id, shelf, markers) => {
+    const areas = (id === null ? [["apart", SIDES]] : AREAS).map(([name, sides]) => ({ id: name, sides, districts: districtsOf(shelves, markers, sides, order).map((district) => peopled(shelves, district, name !== "plate", coreOf)) })).filter((one) => one.districts.length);
+    for (const one of areas) one.ground = one.districts.reduce((sum, district) => sum + district.ground, 0);
+    return { id, shelf, areas, ground: areas.reduce((sum, one) => sum + one.ground, 0), proteins: markers.reduce((sum, item) => sum + item.count, 0), markers: markers.length };
+  };
+  const pieces = (shelves.several ? shelves.shelves.map((shelf) => piece(shelf.id, shelf, shelves.markers.filter((item) => item.shelf === shelf.id))) : [piece(shelves.shelf.id, shelves.shelf, shelves.markers)]).filter(({ areas }) => areas.length);
+  if (shelves.several) pieces.push(...[piece(null, null, shelves.markers.filter((item) => item.shelf === null || item.shelf === undefined))].filter(({ areas }) => areas.length));
+  const bounds = pieces.filter(({ id }) => shelves.several && ENVELOPE.includes(id)).sort((a, b) => ENVELOPE.indexOf(a.id) - ENVELOPE.indexOf(b.id)), rest = pieces.filter((one) => !bounds.includes(one));
+  const rows = bounds.map((one) => [one]);
+  for (let at = 0; at < rest.length; at += columns) rows.push(rest.slice(at, at + columns));
+  // In a row each piece takes the width its ground asks for, and none so little that its name does not fit.
+  const sharesOf = (row, width) => {
+    const free = width - ROOM.beside * (row.length - 1), all = row.reduce((sum, one) => sum + one.ground, 0), asked = row.map((one) => Math.max(0.17, one.ground / all)), sum = asked.reduce((a, b) => a + b, 0);
+    return asked.map((share) => (share / sum) * free);
+  };
+  // One piece before another, on a narrow screen: each piece's name stands in the room before it, and takes more of so small a picture.
+  const single = columns === 1 && shelves.several, between = (width) => (single ? Math.max(ROOM.between, 0.13 * shape * width) : ROOM.between);
+  const deep = (width) => rows.reduce((sum, row) => sum + Math.max(...sharesOf(row, width).map((own, at) => row[at].ground / Math.max(20, own - 2 * ROOM.margin) + row[at].areas.length * (2 * ROOM.margin + ROOM.step))) + between(width), -between(width));
+  let width = 70;
+  while (deep(width) > (single ? 1.3 : 1) * shape * width && width < 20000) width *= 1.04;
+  const out = { width: 0, depth: 0, shelves: [] };
+  let back = 0;
+  rows.forEach((row, at) => {
+    const shares = sharesOf(row, width).map((own, index) => {
+      const areas = row[index].areas.map((one) => area(one, one.id === "apart" ? Math.min(own, Math.max(40, 2.2 * Math.sqrt(one.ground))) : own));
+      return { own: Math.max(own, ...areas.map((one) => one.inner + 2 * ROOM.margin)), areas };
+    });
+    const whole = shares.reduce((sum, { own }) => sum + own, 0) + ROOM.beside * (row.length - 1);
+    let left = -whole / 2, front = back;
+    row.forEach((one, index) => {
+      const { own, areas } = shares[index];
+      let edge = back;
+      const origin = back + areas[0].depth / 2;
+      for (const each of areas) {
+        each.width = each.id === "apart" ? each.inner + 2 * ROOM.margin : own;
+        each.z = edge + each.depth / 2 - origin;
+        edge += each.depth + ROOM.step;
       }
-      index += take;
-      edge = at === 0 ? thick / 2 : edge + thick;
-      ring += 1;
-    }
-    radius[zone] = edge + pitch * 0.55;
-    edge = radius[zone];
+      out.shelves.push({ id: one.id, shelf: one.shelf, proteins: one.proteins, markers: one.markers, row: at, column: index, x: left + own / 2, z: origin, width: own, depth: edge - ROOM.step - back, areas });
+      front = Math.max(front, edge - ROOM.step);
+      left += own + ROOM.beside;
+    });
+    out.width = Math.max(out.width, whole);
+    back = front + between(width);
+  });
+  out.depth = back - between(width);
+  // What bounds the cell spans the picture from side to side.
+  for (const one of out.shelves) {
+    if (one.row >= bounds.length) continue;
+    one.width = out.width;
+    for (const each of one.areas) if (each.id !== "apart") each.width = out.width;
   }
-  return { places, plate: radius.plate, tray: radius.tray, reach: Math.max(pitch * 1.6, edge) };
+  return out;
+}
+
+/**
+ * Where the members of an open family stand: on a small piece of their own, round, in rings from the middle. First those that
+ * span the membrane and those outside it (a round piece of membrane), then those inside (the floor round it, a step lower),
+ * then those with no known side (beyond the rim, set apart). `families` is how the members are drawn (bodiesOf): in rings the
+ * large ones come first, and the members of a small family stand side by side. `core`: room in the middle for a unit's form.
+ * Returns { places: [{ at, dx, dz, zone, size, family }], plate, tray, reach }: `at` counts the members in their order; the
+ * radius of the piece of membrane and of the floor (0 where nothing stands on one), and of everything.
+ */
+export function layoutDish(families, { core = 0, gap = 0.9 } = {}) {
+  const zoneOf = (side) => (side === "inside" ? "tray" : side === "not known" ? "apart" : "plate"), radius = { plate: 0, tray: 0, apart: 0 }, places = [];
+  const runs = [];
+  let from = 0;
+  families.forEach((family, index) => {
+    for (const side of ["in", "outside", "inside", "not known"]) {
+      const own = family.map((body, at) => ({ at: from + at, body, size: stand(body), family: index })).filter(({ body }) => body.side === side);
+      if (own.length) runs.push({ side, own: families.length > 1 ? own : own.sort((a, b) => b.size.wide - a.size.wide), wide: Math.max(...own.map(({ size }) => size.wide)) });
+    }
+    from += family.length;
+  });
+  const rank = { in: 0, outside: 1, inside: 2, "not known": 3 };
+  runs.sort((a, b) => rank[a.side] - rank[b.side] || b.wide - a.wide);
+  let edge = core, turn = 0;
+  for (const zone of ["plate", "tray", "apart"]) {
+    const items = runs.filter(({ side }) => zoneOf(side) === zone).flatMap(({ own }) => own);
+    if (!items.length) continue;
+    if (edge > core) edge += zone === "apart" ? 5 : 4; // a step between two zones: past the rim of the one before
+    const shareOf = ({ size }, out) => 2 * Math.asin(Math.min(1, (size.wide + gap / 2) / out)); // the turn one takes of a ring that far out
+    for (let at = 0; at < items.length; ) {
+      const ring = [], taken = (out) => ring.reduce((sum, one) => sum + shareOf(one, out), 0);
+      let wide = 0;
+      while (at < items.length) {
+        const thick = Math.max(wide, 2 * items[at].size.wide + gap), out = edge + thick / 2;
+        if (ring.length && taken(out) + shareOf(items[at], out) > 2 * Math.PI) break;
+        ring.push(items[at++]);
+        wide = thick;
+      }
+      // One alone in the very middle stands on the middle itself. A ring that is not full is opened a little.
+      const out = edge === 0 && ring.length === 1 ? 0 : edge + wide / 2, spread = out ? Math.max(1, Math.min((2 * Math.PI) / taken(out), 1.6)) : 0;
+      let along = turn * 2.39996;
+      for (const { at: own, body, size, family } of ring) {
+        const share = out ? shareOf({ size }, out) * spread : 0;
+        along += share / 2;
+        places.push({ at: own, dx: Math.cos(along) * out, dz: Math.sin(along) * out, zone, size, body, family });
+        along += share / 2;
+      }
+      edge = out === 0 ? wide / 2 : edge + wide;
+      turn += 1;
+    }
+    edge = radius[zone] = edge + 2;
+  }
+  if (core && !radius.plate) radius.plate = 0;
+  return { places, plate: radius.plate, tray: radius.tray, reach: Math.max(6, edge) };
 }

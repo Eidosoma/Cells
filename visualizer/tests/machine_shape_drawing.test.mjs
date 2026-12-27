@@ -4,6 +4,8 @@
 // vertices only; disposal frees what was built and nothing of the caller's; a machine with no file is said to have none.
 // It also notes what one chosen machine costs a frame at this level (draws and triangles).
 //
+// Below them, what the Protein atlas's close-up lays round one body (src/lenses/protein_stage.js): its lipids, its family's places, its words.
+//
 //   node --test tests/machine_shape_drawing.test.mjs
 //
 // Nothing needs a browser.
@@ -15,6 +17,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { SHAPE_FORMAT, SHAPE_PACK_FORMAT, buildShape, loadShape, shapeColours, shapePath, shapeProblems } from "../src/lenses/machine_shape.js";
+import { besideOf, letGo, lipidPlaces, widthIn, wordsOf } from "../src/lenses/protein_stage.js";
 import { shapePacks, SHAPE_PACK_FORMAT as PUBLISHED_PACK_FORMAT } from "../tools/lib/build_page.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -260,4 +263,48 @@ test("a machine with no shape file is said to have none; a file that cannot be d
   assert.equal(shapePath("ecoli", "ribosome", { from: "cell.parts.ribosome of the species' file" }), "shapes/ecoli.ribosome.json");
   assert.equal(shapePath("syn3a", "ribosome", { from: "cell.parts.ribosome of the species' file" }), "shapes/syn3a.ribosome.json");
   assert.throws(() => buildShape({ format: SHAPE_FORMAT, unit_nm: 0.01, meshes: [{ id: "x", vertices: [0, 0], triangles: [] }] }, { kind: "x" }), /cannot be drawn/);
+});
+
+// ---------------------------------------------------------------- the close-up of the Protein atlas (src/lenses/protein_stage.js)
+
+/** A made-up form of the shape both pictures give (ShelvesView.formOf, ProteinLens.formOfUnit): a post through the membrane, and a foot below it that is wider. */
+function madeUpForm(id, sits, family = []) {
+  const group = new THREE.Group(), post = new THREE.Mesh(new THREE.CylinderGeometry(20, 20, 60, 24), new THREE.MeshStandardMaterial()), foot = new THREE.Mesh(new THREE.SphereGeometry(40, 24, 12), new THREE.MeshStandardMaterial());
+  foot.position.y = -70;
+  foot.geometry.userData.shared = true;
+  group.add(post, foot);
+  return { id, name: id.toUpperCase(), group, perNm: 10, reach: { top: 3, bottom: -11, radius: 4 }, sits, standing: null, basis: "That is made up.", said: "A made-up body.", family };
+}
+
+test("the close-up's lipids stand clear of what goes through them, cover the sheet at a bilayer's own density, and are cut before the visitor", () => {
+  const form = madeUpForm("a", "in");
+  assert.ok(Math.abs(widthIn(form) - 2) < 0.01, "a body is measured in the oily middle of its membrane, in nanometres, and what is wider below it does not count");
+  const hole = widthIn(form) + 0.3, round = lipidPlaces({ hole, radius: 9 }), whole = lipidPlaces({ radius: 9 });
+  for (const [x, z] of round) assert.ok(Math.hypot(x, z) >= hole && Math.hypot(x, z) <= 9);
+  assert.ok(!round.some(([x, z]) => z > 0.2 && Math.abs(x) < hole), "nothing stands between the visitor and the body");
+  for (const face of [1, -1]) assert.ok(Math.abs((Math.PI * 81) / whole.filter((one) => one[4] === face).length - 0.64) < 0.04, "0.64 square nanometres a lipid, in each leaflet");
+  assert.ok(lipidPlaces({ radius: 9, front: 3 }).every(([, z]) => z <= 3), "under what stands on it the sheet is cut just before it");
+  const off = whole.map(([x, z]) => Math.hypot(x, z));
+  assert.deepEqual(off, [...off].sort((a, b) => a - b), "the nearest come first: a sheet grows outward by drawing more of them");
+  assert.deepEqual(lipidPlaces({ radius: 9 }), whole, "the same each time");
+});
+
+test("the close-up says only what its form says, trades places within a family, and lets go of what is the form's own", () => {
+  assert.equal(wordsOf(madeUpForm("a", "in"), "It spans the cell membrane."), "A made-up body. It spans the cell membrane. That is made up. The lipids are a drawing.");
+  assert.match(wordsOf(madeUpForm("a", "inside")), /It is inside its membrane\. That is made up\. The membrane is a drawing: how near it stands to one is not known\.$/);
+  assert.match(wordsOf({ ...madeUpForm("a", "in"), standing: "generic" }, ""), /^A made-up body\. That is made up\. The bar is the membrane's: what stands for this unit has no size of its own\./, "a stand-in is not measured by the bar");
+  assert.equal(wordsOf(madeUpForm("a", "not known")), "A made-up body. That is made up.", "where no side is known no membrane is drawn, and none is spoken of");
+  const names = (list) => list.map((one) => one.id).join("");
+  const family = (id) => madeUpForm(id, "in", [..."abcde"].filter((one) => one !== id).map((one) => ({ id: one, name: one })));
+  const first = besideOf(family("a"), [], null, 3);
+  assert.equal(names(first), "bcd");
+  assert.equal(names(besideOf(family("c"), first, { id: "a", name: "a" }, 3)), "bad", "the one pressed comes forward, and the one that stood there goes where it stood");
+  assert.equal(names(besideOf(family("e"), first, { id: "a", name: "a" }, 3)), "bcd", "one from elsewhere in the family leaves the others where they stand");
+  assert.equal(names(besideOf(madeUpForm("x", "in", [{ id: "y", name: "y" }]), first, { id: "a", name: "a" }, 3)), "y", "another family has its own beside it");
+  assert.equal(names(besideOf(family("a"), first, null, 2)), "bc", "in a smaller room fewer of the same");
+  assert.equal(names(besideOf(family("a"), first, null, 8)), "bcde", "and in a larger one the rest after them");
+  const form = madeUpForm("a", "in"), freed = [];
+  form.group.traverse((mesh) => mesh.isMesh && [mesh.geometry, mesh.material].forEach((held) => held.addEventListener("dispose", () => freed.push(held))));
+  letGo(form);
+  assert.equal(freed.length, 3, "both surfaces and the one shape of its own, and not the shape it shares");
 });

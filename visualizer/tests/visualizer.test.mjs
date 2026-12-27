@@ -13,7 +13,11 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
 import { buildPage, ROOT, THREE_CDN, DEFAULT_SCENE } from "../tools/lib/build_page.mjs";
 import { validate, SceneModel } from "../src/scene/model.js";
-import { inSpecies } from "../src/lenses/proteins.js";
+import * as THREE from "../src/three.js";
+import { UPPER } from "../src/lenses/protein_parts.js";
+import { NM } from "../src/lenses/proteins_levels.js";
+import { ProteinLens, inSpecies } from "../src/lenses/proteins.js";
+import { ROOM, SHAPES_FORMAT, UnitShapes, WORN, layoutUnits } from "../src/lenses/protein_units.js";
 
 const scene = JSON.parse(await readFile(DEFAULT_SCENE, "utf8"));
 const overlay = JSON.parse(await readFile(path.join(ROOT, "data", "architecture", "overlay.json"), "utf8"));
@@ -464,6 +468,126 @@ test("a generic law is drawn as a plain stand-in, with no subunits", () => {
       assert.equal(form.style, unit.mapping === "assigned" ? "solid" : "glass", `${unit.id}: ${unit.mapping} drawn as ${form.style}`);
     }
   }
+});
+
+// ---------------------------------------------------------------- the units' picture (src/lenses/protein_units.js)
+
+const unitShapes = JSON.parse(await readFile(path.join(ROOT, "data", "proteins", "shapes", "units.json"), "utf8"));
+const wornBy = new UnitShapes({ ...scene, catalogue: JSON.parse(await readFile(path.join(ROOT, "data", "catalogue", "catalogue.json"), "utf8")) });
+
+test("each unit stands in a piece of membrane of its own kind, clear of its neighbours, in a wide window's rows and a tall one's", () => {
+  const districts = scene.proteins.districts.map(({ id }) => ({ id, units: units.filter((unit) => unit.district === id).map((unit) => unit.id) }));
+  const radius = (id) => { const unit = units.find((item) => item.id === id), worn = wornBy.of(unit); return worn ? unitShapes.shapes[worn.name].stands.reach.radius : 5; };
+  // A body's radius is its farthest reach, which it has one way only: neighbours may stand a little nearer than their two.
+  const faults = ({ places, sheets, tags }) => {
+    const stood = [...places], out = [];
+    for (const unit of units) if (!places.has(unit.id)) out.push(`${unit.id} stands nowhere`);
+    for (const [id, at] of stood) {
+      const { site } = units.find((unit) => unit.id === id), under = sheets.filter((sheet) => sheet.name !== "neighbour" && Math.abs(sheet.x - at.x) + 2 < sheet.width / 2 && sheet.y === at.y && Math.abs(sheet.z + sheet.depth / 2 - at.z) < 1e-6);
+      if (under.length !== 1 || under[0].name !== ({ er: "er", mito: "mitochondria" }[site] || "plasma")) out.push(`${id} stands in ${under.map((sheet) => sheet.name).join(" and ") || "no membrane"}`);
+      for (const [other, there] of stood) if (other > id && there.y === at.y && Math.abs(there.x - at.x) < 0.93 * (radius(id) + radius(other))) out.push(`${id} and ${other} stand in one another`);
+    }
+    if (new Set(tags.map((tag) => tag.district)).size !== districts.length) out.push("a district has no name");
+    return out;
+  };
+  for (const wide of [true, false]) {
+    const laid = layoutUnits(districts, { wide });
+    assert.deepEqual(faults(laid), [], wide ? "wide" : "tall");
+    // Planted: a unit moved onto its neighbour, and one off its membrane.
+    const [a, b] = districts[0].units, places = new Map(laid.places);
+    places.set(a, { ...places.get(b), x: places.get(b).x + 3 }).set("unit.U41", { ...places.get("unit.U41"), y: 40 });
+    assert.deepEqual(faults({ ...laid, places }).filter((words) => words.includes(a) || words.includes("U41")).length >= 2, true);
+  }
+  // A district that no row names, and more units than the rows were made for, have places too.
+  const more = layoutUnits([...districts, { id: "new", units: ["x", "y"] }, { id: "sodium", units: [...districts[0].units, "z"] }].filter((item, at) => at !== 0), { wide: true });
+  for (const id of ["x", "y", "z"]) assert.ok(more.places.has(id), id);
+});
+
+/** What is wrong with a shape of the pack: a surface that is open or inside out, or of another volume than its residues'; a subunit on the wrong side of the membrane. */
+const shapeFaults = (shape, aux = []) => {
+  const out = [], middles = [];
+  for (const { vertices, triangles, residues, entity } of shape.meshes) {
+    const edges = new Map(), at = (n) => vertices.slice(3 * n, 3 * n + 3).map((value) => value * shape.unit_nm);
+    let volume = 0;
+    for (let n = 0; n < triangles.length; n += 3) {
+      const face = [triangles[n], triangles[n + 1], triangles[n + 2]], [a, b, c] = face.map(at);
+      face.forEach((from, k) => edges.set(`${from} ${face[(k + 1) % 3]}`, (edges.get(`${from} ${face[(k + 1) % 3]}`) || 0) + 1));
+      volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6;
+    }
+    if ([...edges].some(([edge, count]) => count !== 1 || !edges.has(edge.split(" ").reverse().join(" ")))) out.push(`${entity} is not closed`);
+    if (Math.abs(volume / (0.135 * residues) - 1) > 0.03) out.push(`${entity} holds ${volume.toFixed(1)} nm³ for ${residues} residues`);
+    middles.push([residues, vertices.filter((_, k) => k % 3 === 1).reduce((sum, value) => sum + value, 0) / (vertices.length / 3)]);
+  }
+  // The subunits that go with the channel, the smaller chains, stand on the side that the inventory gives them.
+  const largest = Math.max(...middles.map(([residues]) => residues)), beside = middles.filter(([residues]) => residues < 0.99 * largest).map(([, y]) => y);
+  if (aux.some((item) => item.side === "out") && beside.length && !beside.some((y) => y > 0)) out.push("nothing of it is outside");
+  if (aux.some((item) => item.side === "in" && item.firm) && !beside.some((y) => y < 0)) out.push("nothing of it is inside");
+  return out;
+};
+
+test("a unit assigned in source wears a published structure, whole and the right way up in its membrane, whose entry its panel names; no other unit does", () => {
+  const { shapes } = unitShapes, worn = new Set();
+  assert.equal(unitShapes.format, SHAPES_FORMAT);
+  assert.ok(JSON.stringify(unitShapes).length < 1_300_000, "one file for them all, fetched when the picture is opened: it stays light");
+  for (const unit of units) {
+    const has = wornBy.of(unit), said = wornBy.words(unit), words = [said.said, ...said.lines].join(" ");
+    assert.equal(Boolean(has), unit.mapping === "assigned", unit.id);
+    assert.ok(!/alphafold/i.test(JSON.stringify(said)), `${unit.id}: a predicted model is never drawn`);
+    if (!has) {
+      assert.match(words, unit.mapping === "generic" ? /names no protein/ : /no measured shape/, unit.id);
+      assert.equal(said.links.length, 0, unit.id);
+      continue;
+    }
+    const shape = shapes[has.name], { stands } = shape;
+    worn.add(has.name);
+    assert.ok(has.size.entry.startsWith(shape.entry), `${unit.id} is said to be drawn from ${has.size.entry}, and is from ${shape.entry}`);
+    assert.ok(words.includes(shape.entry) && said.detail.includes(has.size.of) && /viewer's estimate/.test(words) && /% of the sequence/.test(words), words);
+    assert.equal(/This is not a structure of/.test(words), Boolean(has.size.stand_in), unit.id);
+    assert.deepEqual(shapeFaults(shape, unit.form.aux), [], unit.id);
+    // It goes through the membrane, and is no taller than the room its district has.
+    const { up, down } = ROOM[unit.district];
+    assert.ok(stands.reach.top > 2 && stands.reach.bottom < -2 && stands.reach.top <= up && -stands.reach.bottom <= down, `${unit.id}: ${JSON.stringify(stands.reach)}`);
+    assert.ok(Math.abs(stands.told.across[0]) < 0.75 && stands.told.inside[0] < stands.told.across[0], unit.id);
+    // The shelves keep room for it before its file is in.
+    const most = WORN[unit.form.shape], small = { top: 1, bottom: -1, radius: 9 };
+    assert.ok(stands.reach.top <= most.top && stands.reach.bottom >= most.bottom && stands.reach.radius <= most.radius, `${unit.id}: ${JSON.stringify([stands.reach, most])}`);
+    assert.deepEqual(wornBy.roomFor(unit, small), { ...most, radius: 9 });
+    // A protein that is drawn as it says so, and whose structure it is.
+    assert.ok(wornBy.wornBy(unit).includes(shape.entry) && wornBy.wornBy(unit).includes(unit.label) && /not a structure of/.test(wornBy.wornBy(unit)) === Boolean(has.size.stand_in), wornBy.wornBy(unit));
+  }
+  assert.deepEqual(Object.keys(shapes).sort(), [...worn].sort(), "every shape in the file is worn");
+  // Planted: a face taken away, and a channel stood on its head.
+  const channel = units.find((unit) => unit.id === "unit.U06"), whole = shapes["kv1-2"];
+  assert.match(shapeFaults({ ...whole, meshes: [{ ...whole.meshes[0], triangles: whole.meshes[0].triangles.slice(3) }] }).join(), /not closed/);
+  assert.match(shapeFaults({ ...whole, meshes: whole.meshes.map((mesh) => ({ ...mesh, vertices: mesh.vertices.map((value, k) => (k % 3 ? -value : value)) })) }, channel.form.aux).join(), /nothing of it is inside/);
+});
+
+test("one unit is given to the close-up whole and by itself: its structure or its schematic, how far it goes, what stands beside it; its surfaces are its own", async () => {
+  const palette = { bioProtein: "#3b82e0", atlasGeneric: "#8a94a0", dark: false };
+  const lens = Object.assign(Object.create(ProteinLens.prototype), {
+    stage: { palette }, painted: palette, tones: new Map(), dashes: new THREE.LineDashedMaterial(),
+    nodes: new Map(units.map((entity) => [entity.id, { entity }])), districts: scene.proteins.districts.map((district) => ({ ...district, units: units.filter((unit) => unit.district === district.id) })),
+    shapes: Object.assign(new UnitShapes({ ...scene, catalogue: wornBy.catalogue.raw }), { pack: unitShapes.shapes, loading: Promise.resolve(true) }),
+  });
+  assert.equal(await lens.formOfUnit("unit.U48"), null, "the protein cage is in no picture");
+  for (const [id, tones, other] of [["unit.U06", ["structure"], null], ["unit.U38", ["structure"], UPPER], ["unit.U04", ["glass", "glassAlt", "ghost"], null], ["unit.U39", ["plain"], null]]) {
+    const form = await lens.formOfUnit(id), { entity } = lens.nodes.get(id), meshes = form.group.children;
+    assert.deepEqual([form.id, form.name, form.standing, form.sits, form.other, form.perNm], [id, entity.label, entity.mapping, "in", other, NM]);
+    assert.ok(meshes.length && meshes.every((mesh) => tones.includes(mesh.userData.tone)), `${id}: ${meshes.map((mesh) => mesh.userData.tone)}`);
+    const { min, max } = new THREE.Box3().setFromObject(form.group);
+    assert.ok(Math.abs(max.y - form.reach.top) < 0.3 && Math.abs(min.y - form.reach.bottom) < 0.3, `${id} goes from ${min.y} to ${max.y}, and says ${JSON.stringify(form.reach)}`);
+    assert.ok(form.family.length && !form.family.some((one) => one.id === id) && form.said && form.basis, id);
+    // Its surfaces are its own, its geometries the picture's and marked so.
+    const kept = new Set([...lens.tones.values()].flatMap(({ lit, dim }) => [lit, dim]));
+    assert.ok(meshes.every((mesh) => mesh.geometry.userData.shared && !kept.has(mesh.material)), id);
+  }
+  // A protein that would make a unit is given its unit's structure, where the protein sits: through its membrane, clear of it on the side it is on, or by itself.
+  const channel = lens.nodes.get("unit.U06").entity, HALF = 2.1;
+  for (const [side, sits] of [["in", ({ top, bottom }) => top > HALF && bottom < -HALF], ["outside", ({ bottom }) => bottom > HALF], ["inside", ({ top }) => top < -HALF], ["not known", ({ top, bottom }) => Math.abs(top + bottom) < 1e-9]]) {
+    const form = await lens.formWorn(channel, side), { min, max } = new THREE.Box3().setFromObject(form.group);
+    assert.ok(form.sits === side && sits(form.reach) && Math.abs(max.y - form.reach.top) < 0.3 && Math.abs(min.y - form.reach.bottom) < 0.3, `${side}: ${JSON.stringify(form.reach)}`);
+  }
+  assert.equal(await lens.formWorn(lens.nodes.get("unit.U39").entity, "in"), null, "a schematic is not worn: such a protein is a plain body");
 });
 
 test("each protein unit is linked to the engine part that holds its law", () => {

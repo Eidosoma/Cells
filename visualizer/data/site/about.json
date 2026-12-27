@@ -34,8 +34,8 @@
    "from": "the viewer's README, \"Rules the map keeps\" (it states no status the record does not state; every status has a source and, where the record gives one, a date), and the Experiments landing's words that each card shows its own level from the Engine map (data/replays/cards.source.json)"
   },
   {
-   "text": "Shapes are schematic unless a part's panel says otherwise. Clear glass shapes and grey outlines are scenery.",
-   "from": "the Protein atlas's legend (\"Shapes are schematic\", src/lenses/proteins.js) and the Scope view's legend (\"Clear glass shapes and grey outlines are scenery\", src/ui/viewer.js)"
+   "text": "Shapes are schematic unless a part's panel or the words under the picture say otherwise. Clear glass shapes and grey outlines are scenery.",
+   "from": "the Protein atlas's words under its two pictures (\"Clear and grey forms are schematics\", data/proteins/overlay.json; a species' own bodies are \"not the proteins' own\" shapes, src/lenses/protein_shelves.js) and the Scope view's legend (\"Clear glass shapes and grey outlines are scenery\", src/ui/viewer.js)"
   }
  ],
  "kept": {

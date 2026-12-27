@@ -437,12 +437,13 @@ try {
     check("close to the membrane, contact shade reaches less far", s.reach < farReach * 0.2 && s.reach > 0, JSON.stringify([s.reach, farReach]));
     await shot("views-close");
 
-    // The other views keep the look they had.
+    // The other views keep the look they had, but the proteins', which has one of its own (docs/ATLAS_LOOK.md) and gives it back: the view after it is as bare as the one before.
     for (const lens of ["engine", "proteins", "experiments"]) {
       await evaluate(`${V}.setLens(${JSON.stringify(lens)})`);
       await sleep(900);
       s = await state();
-      check(`the ${lens} view keeps the look it had: no switch, no passes, no filmic light`, s.lens === lens && !s.rich && s.tone === 0 && s.exposure === 1 && !s.passes && s.contactSize === 0 && zero(s.numbers) && s.box === null, JSON.stringify([s.lens, s.rich, s.tone, s.passes, s.numbers, s.box]));
+      if (lens === "proteins") check("the proteins view has its own light: filmic, with contact shade, and no box round it", s.lens === lens && s.rich && s.tone !== 0 && s.passes && s.contactSize > 0 && s.box === null, JSON.stringify([s.lens, s.rich, s.tone, s.passes, s.contactSize, s.box]));
+      else check(`the ${lens} view keeps the look it had: no switch, no passes, no filmic light`, s.lens === lens && !s.rich && s.tone === 0 && s.exposure === 1 && !s.passes && s.contactSize === 0 && zero(s.numbers) && s.box === null, JSON.stringify([s.lens, s.rich, s.tone, s.passes, s.numbers, s.box]));
     }
     await evaluate(`${V}.setLens("cell")`);
     await rest();
@@ -1050,6 +1051,9 @@ try {
     q = await levelled();
     check("the choice is kept for the next visit", !q.driven && q.choice === "high" && q.level === "high", JSON.stringify(q));
     await open("lens=proteins");
+    q = await levelled();
+    check("and for the Proteins tab, which has its switch and its levels too", q.level === "high" && (await evaluate(`[".graphics-switch", ".graphics-toggle"].some((one) => ${V}.shadowRoot.querySelector(one)?.getClientRects().length)`)), JSON.stringify([q.level, q.choice]));
+    await open("lens=engine");
     check("a view without levels has no switch and is drawn at Standard", await evaluate(`${S}.level === "standard" && ![".graphics-switch", ".graphics-toggle"].some((one) => ${V}.shadowRoot.querySelector(one)?.getClientRects().length) && !${S}.sun.castShadow`));
     await evaluate(`localStorage.removeItem("cells-quality")`);
     await page("Page.removeScriptToEvaluateOnNewDocument", { identifier });

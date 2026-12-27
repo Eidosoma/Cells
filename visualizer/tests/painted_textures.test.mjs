@@ -21,6 +21,8 @@ const HELPER = "src/core/painted.js";
 const REPAINTS = "src/lenses/laws_marks.js";
 // The old picture, copied and laid over the new one while a quality level fades in: an element of the page for a third of a second, never a texture.
 const COVERS = "src/core/cover.js";
+// What lies behind the protein atlas's close-up, copied and blurred once: an element of the page under the body, never a texture. Lost with the graphics process, it leaves the plain ground.
+const BEHIND = "src/lenses/protein_stage.js";
 
 async function* scripts(folder) {
   for (const entry of await readdir(folder, { withFileTypes: true })) {
@@ -38,7 +40,7 @@ test("no file of the page makes a texture from a 2D canvas but the helper and th
     if (/getContext\(\s*["']2d["']/.test(text)) canvases.push(name);
     if (/\bCanvasTexture\b/.test(text.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, ""))) textures.push(name);
   }
-  assert.deepEqual(canvases.sort(), [HELPER, REPAINTS, COVERS].sort(), "a 2D canvas is opened only by the helper, by the lens that paints its own again, and for the fade between two levels");
+  assert.deepEqual(canvases.sort(), [HELPER, REPAINTS, COVERS, BEHIND].sort(), "a 2D canvas is opened only by the helper, by the lens that paints its own again, for the fade between two levels, and for what lies behind the close-up");
   assert.deepEqual(textures, [REPAINTS], "a texture is made from a canvas only where the canvas is painted again when the context comes back");
 });
 

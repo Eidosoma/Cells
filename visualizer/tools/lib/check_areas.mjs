@@ -42,8 +42,9 @@ export const AREAS = [
   { area: "the Machines tab's shelf of organelles", files: ["src/lenses/machines_shelf.js"], scenarios: ["^catalogue-shelf"] },
   {
     area: "the Protein atlas",
-    files: ["src/lenses/proteins.js", "src/lenses/protein_shelves.js", "src/lenses/shelves_view.js", "src/lenses/protein_parts.js", "data/proteins/**", "data/evidence/**"],
-    scenarios: ["^shelves-", "^input-(atlas|species)$", "^species$", "^laws-address$", "^catalogue-(main|human|benches)", "^machine-(main|phone)$", "^look-views$", "^fetches$"],
+    files: ["src/lenses/proteins.js", "src/lenses/protein_shelves.js", "src/lenses/shelves_view.js", "src/lenses/protein_parts.js",
+      "src/lenses/protein_bodies.js", "src/lenses/protein_stage.js", "src/lenses/protein_units.js", "src/lenses/proteins_levels.js", "data/proteins/**", "data/evidence/**"],
+    scenarios: ["^shelves-", "^input-(atlas|species|units)$", "^species$", "^laws-address$", "^catalogue-(main|human|benches)", "^machine-(main|phone)$", "^look-views$", "^fetches$"],
   },
   {
     area: "the Cell view, its flux and its look",
@@ -151,7 +152,7 @@ export const AREAS = [
 /** Files no scenario opens, each with why. */
 export const NO_BROWSER = [
   { files: ["src/standalone/**", "tools/build_view_page.mjs"], why: "the standalone pages of a view, held by tests/standalone_page.test.mjs; the page the browser check opens does not load them" },
-  { files: ["tools/build_*.py", "tools/gather_*.py", "tools/extract_*.py", "tools/import_protein_inventory.py", "tools/measure_particle.py", "tools/shape_particle.py",
+  { files: ["tools/build_*.py", "tools/gather_*.py", "tools/extract_*.py", "tools/import_protein_inventory.py", "tools/measure_particle.py", "tools/shape_particle.py", "tools/shape_units.py",
     "tools/read_planarian_scan.py", "tools/move_paths.py", "tools/lib/protein_atlas.py", "tools/lib/proteome_shelves.py", "tools/lib/species.py", "tools/lib/entries.py",
     "tools/lib/ribosome.py", "tools/lib/hex_layout.py", "tools/lib/static_eval.py", "tools/lib/vesicle_bundle.py"],
   why: "a tool that writes tracked data: the page reads what it wrote (data/), and a change to the data runs that data's area" },

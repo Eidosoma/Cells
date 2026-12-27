@@ -2062,3 +2062,38 @@ test("a bead is a token of a rate: how many ions one stands for, how many pass a
   ]);
   assert.deepEqual(MARKS.beads.keys(1.8e7, 1e-6).map((item) => item.text.split(". ")[0]), ["One bead is 50 ions", "Slowed 1,000,000 times: one second here is one microsecond of the run"]);
 });
+
+test("names are measured all at once when the first size is asked for: a new one in its plain weight, one that is not laid out the next time", async () => {
+  const reads = [], laid = { out: true };
+  const element = () => {
+    const classes = new Set(), of = {
+      words: "", dataset: {}, style: {}, setAttribute() {}, remove() {},
+      classList: { add: (name) => classes.add(name), remove: (name) => classes.delete(name), contains: (name) => classes.has(name) },
+      append: (...parts) => (of.words += parts.filter((part) => typeof part === "string").join("")),
+      get lastChild() { return { set textContent(text) { of.words = text; } }; },
+      get offsetWidth() { return reads.push(of.words), laid.out ? of.words.length * (classes.has("is-focus") ? 7 : 6) : 0; },
+      get offsetHeight() { return laid.out ? 12 : 0; },
+    };
+    return of;
+  };
+  const before = globalThis.document;
+  globalThis.document = { createElement: element, createElementNS: element };
+  try {
+    const { LabelLayer } = await import("../src/core/labels.js");
+    const layer = new LabelLayer(element(), {}), [one, two, gone] = ["ab", "abcd", "x"].map((text) => layer.add({ id: text, text }));
+    two.element.classList.add("is-focus");
+    layer.remove(gone);
+    assert.deepEqual(reads, [], "nothing is measured as they are added");
+    assert.deepEqual([one.width, two.width, one.height], [12, 24, 12], "the chosen one is as wide as in its plain weight");
+    assert.ok(two.element.classList.contains("is-focus") && reads.join() === "ab,abcd", "each once, and the chosen one stays chosen");
+    laid.out = false;
+    layer.setText(one, "abc");
+    assert.equal(one.width, 0);
+    laid.out = true;
+    assert.equal(one.width, 18, "measured again once it is laid out");
+    two.width = 5;
+    assert.equal(two.width, 5, "a view that sets a size keeps it");
+  } finally {
+    globalThis.document = before;
+  }
+});
