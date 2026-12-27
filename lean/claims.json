@@ -42,6 +42,55 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d572-periodic-diffusion": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "84f14f523832854e682a12e02c50e5a7229e5789",
+      "record_revision": "123178e4aeee3784d9cf04509987b03060e74a70",
+      "sources": {
+        "Mode frequencies and weights": "src/cells/execution/cuda_fused/periodic_contact.py#L931",
+        "CPU state update": "src/cells/execution/cuda_fused/periodic_contact.py#L1427",
+        "End spectrum": "src/cells/execution/cuda_fused/periodic_contact.py#L1543",
+        "Spectrum import": "src/cells/execution/cuda_fused/periodic_contact.py#L1570",
+        "Full checkpoint": "src/cells/execution/cuda_fused/periodic_contact.py#L1600"
+      },
+      "record_inputs": {
+        "Unforced recurrence and bounds": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+        "Underlying contact step": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+      },
+      "driver": "lean/checks/periodic_diffusion.py",
+      "record": "lean/PROGRESS.md#d572-periodic-diffusion"
+    },
+    "diffusion-pattern-times": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "record_revision": "123178e4aeee3784d9cf04509987b03060e74a70",
+      "sources": {
+        "Equal-fraction and pitch scaling": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean#L109"
+      },
+      "record_inputs": {
+        "Published modulation readings": "lean/checks/data/periodic_profiles.json"
+      },
+      "driver": "lean/checks/periodic_diffusion.py",
+      "record": "lean/PROGRESS.md#pattern-pitch"
+    },
+    "channel-edge-moments": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "record_revision": "123178e4aeee3784d9cf04509987b03060e74a70",
+      "sources": {
+        "Missing-strip bounds": "lean/CellsProofs/Tissue/PartialProfile.lean"
+      },
+      "record_inputs": {
+        "Normalized marker coordinates": "lean/checks/data/periodic_profiles.json"
+      },
+      "driver": "lean/checks/periodic_diffusion.py",
+      "record": "lean/PROGRESS.md#partial-channel-profiles"
+    },
     "d571-supply-read": {
       "kind": "engine",
       "models": [
@@ -8387,6 +8436,172 @@
     }
   },
   "claims": [
+    {
+      "id": "periodic-diffusion",
+      "category": "tissue-and-conservation",
+      "title": "An unforced periodic field keeps its mean as shorter patterns fade faster",
+      "statement": "The end coefficient of a retained mode follows the corresponding heat equation exactly in real arithmetic. At fixed diffusivity the time to a given relative amplitude scales as pitch squared. The uniform coefficient stays constant. The sum of squared nonuniform coefficients decays at least as fast as its slowest allowed squared amplitude.",
+      "assumptions": [
+        "The periodic box has a finite orthonormal real Fourier basis. The magnitude f of the spatial frequency is in cycles/µm. Each axis contributes 4π²D fᵢ² to the rate in s⁻¹. D is constant, positive and in µm²/s.",
+        "At an interval boundary add delayed and recent coefficients. During the quiet steps there are no new withdrawals or outstanding peer shifts. The modal equation is u′ = −4π²D f²u with a continuous solution on the interval. No bound on omitted modes or short-lag offers follows.",
+        "Strict contraction requires positive elapsed time and some nonzero initial amplitude away from frequency zero. The decay bound uses a lower bound on the magnitudes of the included frequencies.",
+        "For the observational comparison the image magnitude is proportional to the mode amplitude. Compare the same fraction of each signal within one preparation at nonzero spatial frequencies and nonzero initial amplitudes."
+      ],
+      "uses": [
+        "periodic-cube-response"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.PeriodicDiffusion.quiet_coeff": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.quiet_restart": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.uniform": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.evolves": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.samples_solution": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.amplitude_decay": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.harmonic": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.same_fraction_iff": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.pitch_scaling": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.double_frequency": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.damping": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.squares": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.three_axes": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "CellsProofs.Tissue.PeriodicDiffusion.spectral_gap": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean"
+        },
+        "sources": {
+          "Local specialization of the quiet contact step": "https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/CellsProofs/Tissue/PeriodicContact.lean#L142",
+          "Imported Mathlib derivative of an exponential": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/ExpDeriv.lean#L284",
+          "Imported Mathlib mean value theorem for the integrating factor": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L118",
+          "Imported Mathlib exponential of a natural multiple": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L221",
+          "Imported Mathlib injectivity of the real exponential": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L311",
+          "Imported Mathlib square root of a product": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Sqrt.lean#L302",
+          "Imported Mathlib equality of ordered finite sums via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L454",
+          "Local bounds on nonuniform coefficients": "https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/CellsProofs/Tissue/PeriodicDiffusion.lean#L144"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d572-periodic-diffusion",
+          "diffusion-pattern-times"
+        ],
+        "result": "D572 passed 96/96 CPU intervals with an unequal-sided box, four initial spectra and three contact modes. The largest relative coefficient error was 4.45 × 10⁻¹⁵ against an independent 65-digit exponential calculation. Every mean was unchanged and every full restart matched bitwise. The worst difference in the normalized harmonic test was 5.30 × 10⁻¹⁶ relative. This covers quiet evolution only."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Within-sample decay time at a stated fraction of initial Fourier amplitude and spacing, with a separate mean trace for conservation.",
+        "unit": "s",
+        "finding": "Two independent solution experiments support the relative decay time. Neither measured the uniform coefficient throughout the decay.",
+        "evidence": [
+          {
+            "dataset_id": "geiger2020_dextran_comb@1",
+            "manifest": "lean/checks/data/periodic_profiles.json",
+            "citation": "Geiger et al. (2020)",
+            "doi": "10.1016/j.bpj.2020.07.013",
+            "locator": "Fig. 3A–C, p. 744, blue observations and Eq. 14.",
+            "context": "A 32-line bleach produced two spatial harmonics in one solution of fluorescent 2 MDa dextran (2 mg/mL) in 50:50 glycerol and water. The Fourier peak magnitude falls to about half at 3.6–3.8 s for the fundamental and 0.9–1.0 s for twice its frequency.",
+            "role": "descriptive",
+            "uncertainty": "Approximate graphical crossings, about four frames per second. The quoted 3.70 ± 0.02 µm²/s is a joint fit with fit SD. It assumes the quadratic frequency law.",
+            "assessment": "The fundamental alone predicts 0.90–0.95 s. Compare the blue points directly. Fig. 5 in hyaluronic acid has nonexponential relaxation, outside this simple-solvent check.",
+            "report": "lean/PROGRESS.md#pattern-pitch"
+          },
+          {
+            "dataset_id": "davoust1982_albumin_fringes@1",
+            "manifest": "lean/checks/data/periodic_profiles.json",
+            "citation": "Davoust, Devaux and Léger (1982)",
+            "doi": "10.1002/j.1460-2075.1982.tb00018.x",
+            "locator": "Experimental results p. 1236, Figs. 5 and 6 p. 1237.",
+            "context": "Fluorescent albumin in 15:85 water and glycerol by weight at room temperature. The reported 51 µm fringe gives an exponential decay time of 98.7 s. The second harmonic here is temporal demodulation at a single spatial pitch.",
+            "role": "descriptive",
+            "uncertainty": "The anchor is a single-trace fit. The other pitch squares and times are read from markers with horizontal and vertical bars. No bar definition or n verified.",
+            "assessment": "At pitch squares near 220, 680 and 1670 µm² the anchor predicts 8.35, 25.8 and 63.4 s. The graph shows about 9, 25 and 64 s. The overall regression and its derived diffusivity were excluded.",
+            "report": "lean/PROGRESS.md#pattern-pitch"
+          },
+          {
+            "dataset_id": "van_blaaderen1992_silica_fringes@1",
+            "manifest": "lean/checks/data/periodic_profiles.json",
+            "citation": "van Blaaderen et al. (1992)",
+            "doi": "10.1063/1.462795",
+            "locator": "Fringe spacing list p. 4597 and Fig. 4 p. 4598.",
+            "context": "Long-time tracer self-diffusion of hard-sphere colloids in cyclohexane at 24.1% volume fraction. For the printed 21.7 and 36.6 µm fringes the graph gives decay times of about 18–19 s and 51 s.",
+            "role": "descriptive",
+            "uncertainty": "Marker reads. The longer-pitch vertical bar spans roughly ±7 s. No error convention, replicate count or point-specific temperature verified.",
+            "assessment": "The shorter pitch predicts 51–54 s at the longer one. This is a separate colloidal comparison. The lock-in signal removes the mean.",
+            "report": "lean/PROGRESS.md#pattern-pitch"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "spatial-pattern-decay",
+            "assumption": "In simple liquids, the time to the same fraction of the initial modulation scales approximately as the square of pattern spacing within a sample.",
+            "datasets": [
+              "geiger2020_dextran_comb@1",
+              "davoust1982_albumin_fringes@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Geiger and colleagues imaged two spatial harmonics in a dextran solution. Davoust and colleagues measured separate fringe spacings in an albumin solution using phase modulation. Distinct groups and recordings.",
+            "comparison": "The dextran fundamental predicts a second-harmonic half-time of 0.90–0.95 s against about 0.9–1.0 s. The 51 µm albumin trace predicts e-fold times of 8.35, 25.8 and 63.4 s against about 9, 25 and 64 s. Both comparisons are limited by graph precision.",
+            "replay": {
+              "status": "partial",
+              "assessment": "One time per preparation sets the scale. The reference rescales that time without using either pooled diffusion fit. The CPU run separately checks the modal law. Absolute sample diffusivities and mean conservation remain untested by this pair."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "partial-profile-moments",
+      "category": "tissue-and-conservation",
+      "title": "A missing image edge can hide a mean change while leaving the first mode distinguishable",
+      "statement": "For a concentration between zero and stock on an unseen right strip of width m ≤ 1/2, the missing mean contribution is in [0, m] and the first cosine contribution is in [−2m, 0]. Every value in the mean interval has a bounded completion. A fall in the visible first cosine projection greater than 2m plus the two read-off errors guarantees a fall in the full coefficient.",
+      "assumptions": [
+        "Use normalized position x and stock-normalized concentration c on [0, 1]. The mean is ∫ c dx and the first reflecting-wall cosine coefficient is 2∫ c cos(πx) dx.",
+        "Each unobserved profile is continuous on its missing strip with values in [0, 1]. The possible-mean construction imposes no endpoint matching, rate law or conservation across times.",
+        "The projection test uses a common upper bound on the two absolute errors in the visible integrals. Figure coordinates and trapezoidal sums give an estimate only. The strip bound does not include calibration or quadrature error."
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.PartialProfile.mean_range": "lean/CellsProofs/Tissue/PartialProfile.lean",
+          "CellsProofs.Tissue.PartialProfile.edge_bounds": "lean/CellsProofs/Tissue/PartialProfile.lean",
+          "CellsProofs.Tissue.PartialProfile.resolved_drop": "lean/CellsProofs/Tissue/PartialProfile.lean"
+        },
+        "sources": {
+          "Imported Mathlib monotonicity of interval integrals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1169",
+          "Imported Mathlib integral of a constant": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L674",
+          "Imported Mathlib cosine sign on the right half": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L455",
+          "Imported Mathlib lower bound on cosine": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L628",
+          "Local missing-edge comparison": "https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/CellsProofs/Tissue/PartialProfile.lean#L74"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "channel-edge-moments"
+        ],
+        "result": "The reference uses ten profiles of 50 markers each. The mean intervals intersect from 0.4955 to 0.5327. The first and last visible cosine contributions are about 0.3646 and 0.1585. A missing strip of width 0.065 leaves a minimum drop of 0.0761 at the central values. An independent weighted sum reproduced the integrals to within 5 × 10⁻¹⁶. This is a reference calculation on images."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "A fixed-reference transverse dye profile covering both walls, with projection uncertainty and a separate measure of total tracer.",
+        "unit": "fraction of stock concentration",
+        "finding": "A drop survives equal absolute errors below 0.038 per visible projection. The study reports no such error bound. Mean conservation remains unresolved.",
+        "evidence": [
+          {
+            "dataset_id": "hamada2023_stopped_channel@1",
+            "manifest": "lean/checks/data/periodic_profiles.json",
+            "citation": "Hamada and de Anna (2023)",
+            "doi": "10.1007/s11242-021-01704-0",
+            "locator": "Fig. 4a, p. 472, blue dye after flow stops. Methods §§2.3–2.5, Eq. 7.",
+            "context": "After flow stops in a 1 mm channel, the experiment uses fixed blank and stock intensity references. The colored concentration markers span about 0 to 0.935 mm. Their partial first cosine projection falls from about 0.365 to 0.158.",
+            "role": "descriptive",
+            "uncertainty": "The authors describe wall-to-wall sampling. Only the displayed x range is integrated here. No marker-level uncertainty is reported. The published scatter of fitted diffusivities is a different quantity.",
+            "assessment": "A bounded continuation over the unplotted edge changes the cosine projection by at most 0.130. At the plotted values a drop survives, while the admissible intervals for the mean overlap. This is a transverse profile in a reflecting channel. It supplies no independent whole-volume inventory.",
+            "report": "lean/PROGRESS.md#partial-channel-profiles"
+          }
+        ]
+      }
+    },
     {
       "id": "midpoint-sensor-availability",
       "category": "channels-and-junctions",

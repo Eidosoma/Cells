@@ -8,7 +8,7 @@ Each row names one Cells assumption and two public primary experimental records.
 
 | Outcome | Reviewed pairs |
 | --- | ---: |
-| [Supported by both studies](#outcome-both_support) | 58 |
+| [Supported by both studies](#outcome-both_support) | 59 |
 | [Challenged by both studies](#outcome-both_challenge) | 11 |
 | [Different experimental results](#outcome-different_results) | 9 |
 | [Comparison unresolved](#outcome-inconclusive) | 27 |
@@ -23,7 +23,7 @@ The last column records what Cells predicts for the observable the studies share
 | Replay discrepancy | 8 |
 | Shared observable reproduced | 18 |
 | Representable with declared inputs | 12 |
-| Partial replay or missing inputs | 39 |
+| Partial replay or missing inputs | 40 |
 | Replicated target unresolved | 31 |
 | Awaiting replay | 2 |
 
@@ -48,6 +48,7 @@ D351 requires at least two independent labs to measure the same quantity on the 
 
 | Assumption and claim | Measurements and scope | Independence and sources | Cells replay |
 | --- | --- | --- | --- |
+| <a id="pair-spatial-pattern-decay"></a>In simple liquids, the time to the same fraction of the initial modulation scales approximately as the square of pattern spacing within a sample. [An unforced periodic field keeps its mean as shorter patterns fade faster](claims/periodic-diffusion.md#biological-evidence) | The dextran fundamental predicts a second-harmonic half-time of 0.90–0.95 s against about 0.9–1.0 s. The 51 µm albumin trace predicts e-fold times of 8.35, 25.8 and 63.4 s against about 9, 25 and 64 s. Both comparisons are limited by graph precision. | Geiger and colleagues imaged two spatial harmonics in a dextran solution. Davoust and colleagues measured separate fringe spacings in an albumin solution using phase modulation. Distinct groups and recordings. [Geiger et al. (2020)](https://doi.org/10.1016/j.bpj.2020.07.013) · [Davoust, Devaux and Léger (1982)](https://doi.org/10.1002/j.1460-2075.1982.tb00018.x) | **Partial replay or missing inputs.** One time per preparation sets the scale. The reference rescales that time without using either pooled diffusion fit. The CPU run separately checks the modal law. Absolute sample diffusivities and mean conservation remain untested by this pair. |
 | <a id="pair-switch-ring-orientation"></a>The torque-bearing part of FliG has different orientations in clockwise and counterclockwise motor structures. [Heat around the four-state motor switch](claims/switch-cycle-balance.md#biological-evidence) | Both overlays show roughly half a turn in the distal region of FliG. Domain boundaries and alignments differ. These are structural endpoints with direction assigned by preparation. | The two teams used distinct samples and deposited separate maps. Johnson used direction-locked mutants. Tan compared unbound and active CheY-bound complexes. [Johnson et al. (2024)](https://doi.org/10.1038/s41564-024-01630-z) · [Tan et al. (2024)](https://doi.org/10.1038/s41422-024-01017-z) | **Partial replay or missing inputs.** The model labels the states but predicts no atomic coordinates or rotation angle. No four-edge rate or heat measurement is available. |
 | <a id="pair-motor-signal-bias"></a>A stronger active CheY signal increases the fraction of time the motor turns clockwise. [Motor switch bias and heat at fixed occupancy](claims/switch-mark-balance.md#biological-evidence) | Both studies show the same direction. About 14 µM total variant and a fitted 2.6 µM CheY-P midpoint refer to different observables. The latter zero anchor draws partly on motor behavior. | Harvard measured an active variant by immunoblot in induction groups. The Osaka team recorded separate individual cells with a tagged signaling pair and a motor readout. [Scharf et al. (1998)](https://doi.org/10.1073/pnas.95.1.201) · [Yamakoshi et al. (2026)](https://doi.org/10.1126/sciadv.aea7305) | **Partial replay or missing inputs.** The CPU calculation increases the forward to reverse rate ratio. Signal to rate conversion, occupancy and event heat remain uncalibrated. |
 | <a id="pair-tar-attractant-methylation"></a>An aspartate-family attractant shifts Tar toward higher methylation. [Copy conservation within each connected group of sites](claims/jump-copy-inventory.md#biological-evidence) | Tar methyl label rises with aspartate. Higher Tar methylation states gain relative abundance with MeAsp. This agreement covers direction only. | Separate research groups and records, single-receptor radiolabel versus mixed-receptor gels. Lai shares Hazelbauer with Li, and Lan shares Sourjik with Neumann in the separate kinase comparison. [Lai and Hazelbauer (2005)](https://doi.org/10.1128/JB.187.15.5115-5121.2005) · [Lan et al. (2011)](https://doi.org/10.1038/msb.2011.8) | **Partial replay or missing inputs.** The two-site control tests accounting. No ligand schedule, absolute state counts or matched transfer rates were fitted to these experiments. |
@@ -206,10 +207,11 @@ Claims with at least two datasets awaiting their first paired review (12). Sever
 
 ## Seeking a second dataset
 
-<details><summary>Claims with one recorded dataset (28)</summary>
+<details><summary>Claims with one recorded dataset (29)</summary>
 
 - [A fixed-gate current curve identifies the product of channel abundance and availability](claims/clamped-channel-current.md#biological-evidence)
 - [A held bath can return to its original composition after supplying solute and work to tissue](claims/scheduled-bath-exchange.md#biological-evidence)
+- [A missing image edge can hide a mean change while leaving the first mode distinguishable](claims/partial-profile-moments.md#biological-evidence)
 - [A size-triggered division preserves each membrane species across both daughter records](claims/size-threshold-division.md#biological-evidence)
 - [An inward membrane tube reduces the lumen inside a vesicle’s outer contour](claims/vesicle-deflation-geometry.md#biological-evidence)
 - [Cargo valence sets the voltage dependence of ATP-driven transport](claims/atp-cargo-stall.md#biological-evidence)
