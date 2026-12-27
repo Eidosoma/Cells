@@ -886,6 +886,30 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
         with pytest.raises(ValueError):
             resolve_kernel_mode(16, "auto", sm_count=bad_sm)  # type: ignore[arg-type]
 
+    # Stage 5 Wave 1: has_discrete_jumps warp lock in auto mode + strict bool & upfront validation
+    assert resolve_kernel_mode(897, "auto", has_discrete_jumps=True) == 1
+    assert resolve_kernel_mode(11136, "auto", has_discrete_jumps=True) == 1
+    assert resolve_kernel_mode(1025, "auto", sm_count=58, has_discrete_jumps=True) == 1
+    assert resolve_kernel_mode(512, "auto", auto_warp_max_batch=0, has_discrete_jumps=True) == 1
+    assert resolve_kernel_mode(512, "auto", auto_warp_max_batch=64, has_discrete_jumps=True) == 1
+    for explicit_thread in ("thread", "thread_per_cell", "soa", 0):
+        assert resolve_kernel_mode(11136, explicit_thread, has_discrete_jumps=True) == 0
+    for explicit_warp in ("warp", "warp_per_cell", "smem", 1):
+        assert resolve_kernel_mode(16, explicit_warp, has_discrete_jumps=True) == 1
+    for bad_flag in (1, 0, "true", None, np.bool_(True), np.bool_(False)):
+        with pytest.raises(ValueError, match="has_discrete_jumps"):
+            resolve_kernel_mode(16, "auto", has_discrete_jumps=bad_flag)  # type: ignore[arg-type]
+    for bad_b in (0, -4, True, False, "16", 16.0):
+        with pytest.raises(ValueError, match="batch_size"):
+            resolve_kernel_mode(bad_b, "auto", has_discrete_jumps=True)  # type: ignore[arg-type]
+    for bad_km in ("bogus", 2, -1, True, False, 1.0):
+        with pytest.raises(ValueError, match="kernel_mode"):
+            resolve_kernel_mode(16, bad_km, has_discrete_jumps=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="auto_warp_max_batch"):
+        resolve_kernel_mode(16, "auto", auto_warp_max_batch=-1, has_discrete_jumps=True)
+    with pytest.raises(ValueError, match="sm_count"):
+        resolve_kernel_mode(16, "auto", sm_count=0, has_discrete_jumps=True)
+
     info_default = CudaDeviceInfo(0, 8, 9, 58, 48 * 1024 * 1024, 24 * 1024**3)
     assert info_default.max_optin_smem_bytes == 0
     info_optin = CudaDeviceInfo(1, 9, 0, 132, 50 * 1024 * 1024, 96 * 1024**3, 232448)
@@ -1189,6 +1213,39 @@ def test_l2_chunking_dispatch_table_remapping_and_multigpu_sharding() -> None:
         }
         assert res_ov0.metadata["auto_warp_max_batch"] == 0
 
+        # Stage 5 Wave 1: Hook C IR locks auto trajectory dispatch to warp even above
+        # auto_warp_max_batch=0, while preserving metadata['auto_warp_max_batch'], explicit
+        # kernel_mode='thread', and unlocked eval_rhs.
+        ir_min_c = _make_hook_c_ir(ir_min)
+        rhs_launches.clear()
+        traj_launches.clear()
+        eng_c_ov0 = FusedCudaEngine(ir_min_c, toolchain=fake_tc, auto_warp_max_batch=0)
+        eng_c_ov0.eval_rhs(x300[:4], d300[:4], g300[:4], dir300[:4], n300[:4], kernel_mode="auto")
+        assert rhs_launches == [(0, 4, 0)]
+        res_c_auto = eng_c_ov0.run_trajectories(
+            keys=[1, 2, 3, 4],
+            signs=[0] * 4,
+            policies=[PolicyMode.CLOSED_LOOP] * 4,
+            seconds=0.0125,
+            tier="endpoint",
+            record_events=False,
+            kernel_mode="auto",
+        )
+        assert traj_launches[-1] == (0, 4, 1)
+        assert res_c_auto.metadata["kernel_mode"] == "warp"
+        assert res_c_auto.metadata["auto_warp_max_batch"] == 0
+        res_c_th = eng_c_ov0.run_trajectories(
+            keys=[1, 2, 3, 4],
+            signs=[0] * 4,
+            policies=[PolicyMode.CLOSED_LOOP] * 4,
+            seconds=0.0125,
+            tier="endpoint",
+            record_events=False,
+            kernel_mode="thread",
+        )
+        assert traj_launches[-1] == (0, 4, 0)
+        assert res_c_th.metadata["kernel_mode"] == "thread"
+
 
 def test_codegen_emits_valid_fused_header_both_with_and_without_sites(tmp_path: Path) -> None:
     def _parse_int_arr(src: str, name: str) -> list[int]:
@@ -1218,6 +1275,45 @@ def test_codegen_emits_valid_fused_header_both_with_and_without_sites(tmp_path: 
         assert "compiled_eval_nonsite_one" in src
         assert "c_site_wf_sum" in src
         assert "c_pat_pair" in src
+
+        # Stage 5 Wave 1: lockstep .rodata CSR tables replace switch (slot) with +0 B __constant__
+        assert "switch (slot)" not in src
+        assert "ro_ldg(&c_cyc_drive0[slot])" in src
+        assert "ro_ldg(&c_ns_rxn_id[slot])" in src
+        assert "constexpr bool NS_HAS_HIGH_MOL = false;" in src
+        for ro_sym in (
+            "c_cyc_drive0",
+            "c_cyc_field_nu",
+            "c_cyc_charge_nu",
+            "c_cyc_pref",
+            "c_cyc_inv_sh",
+            "c_cyc_valve_kind",
+            "c_cyc_reg_kind",
+            "c_cyc_in_off",
+            "c_cyc_sat_off",
+            "c_cyc_in_pool",
+            "c_cyc_in_nu",
+            "c_cyc_sat_sid",
+            "c_cyc_sat_km",
+            "c_ns_rxn_id",
+            "c_ns_kfwd",
+            "c_ns_krev",
+            "c_ns_lhs_off",
+            "c_ns_rhs_off",
+            "c_ns_cat_kind",
+            "c_ns_cat_arg",
+            "c_ns_scale_kind",
+            "c_ns_lhs_sp",
+            "c_ns_rhs_sp",
+            "c_ns_lhs_exp",
+            "c_ns_rhs_exp",
+        ):
+            assert re.search(rf"\[\[maybe_unused\]\] __device__ const \S+ {ro_sym}\[", src), (
+                f"Expected {ro_sym} in .rodata"
+            )
+            assert not re.search(rf"__constant__ \S+ {ro_sym}\[", src), (
+                f"{ro_sym} must not use __constant__"
+            )
 
         # Finding 4: verify emitted CUDA pair + non-site tables reconstruct the exact
         # full declared stoichiometric matrix [n_species_total, n_reactions] for every class.
@@ -1314,6 +1410,44 @@ def test_codegen_emits_valid_fused_header_both_with_and_without_sites(tmp_path: 
 
         assert np.array_equal(recon_thread, full_stoich)
         assert np.array_equal(recon_warp, full_stoich)
+
+    # Stage 5 Wave 1 edge cases: high-molecularity reaction (>5) and 0 active cycles
+    ir_base = build_minimal_swimmer_ir(name="wave1_edge_base", include_site_classes=True)
+    neutral_ids = [
+        s.id for s in ir_base.species if s.id < ir_base.signal_roles.site_first and s.valence == 0.0
+    ]
+    a_sp, b_sp = neutral_ids[0], neutral_ids[1]
+    dmu_hm = 6.0 * (ir_base.species[b_sp].mu0 - ir_base.species[a_sp].mu0)
+    rxn_hm = ReactionSpec(
+        id=len(ir_base.reactions),
+        name="high_mol_6to6",
+        reactants=(a_sp,) * 6,
+        products=(b_sp,) * 6,
+        k_fwd=0.01,
+        k_rev=0.01 * math.exp(dmu_hm),
+        modifier=ModifierSpec(kind="mass_action"),
+    )
+    ir_hm = replace(
+        ir_base,
+        name="wave1_high_mol",
+        reactions=ir_base.reactions + (rxn_hm,),
+        inventory_matrix=None,
+    )._rehash()
+    hdr_hm = render_graph_header(ir_hm)
+    assert "constexpr bool NS_HAS_HIGH_MOL = true;" in hdr_hm
+    assert 6 in _parse_int_arr(hdr_hm, "c_ns_lhs_exp")
+    assert 6 in _parse_int_arr(hdr_hm, "c_ns_rhs_exp")
+
+    ir_zero_cyc = replace(
+        ir_base,
+        name="wave1_zero_cyc",
+        cycles=tuple(replace(c, active=False, capacity=0.0) for c in ir_base.cycles),
+        capacity=np.zeros_like(ir_base.capacity),
+    )._rehash()
+    hdr_zc = render_graph_header(ir_zero_cyc)
+    assert "constexpr int N_ACTIVE_CYCLES = 0;" in hdr_zc
+    assert "[[maybe_unused]] __device__ const double c_cyc_drive0[1] = {0.0};" in hdr_zc
+    assert "[[maybe_unused]] __device__ const int32_t c_cyc_in_off[1] = {0};" in hdr_zc
 
 
 def test_cpu_independent_audit_study_quick_and_cancelling_fault() -> None:
@@ -4855,6 +4989,38 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
         with pytest.raises(RuntimeError, match="closed"):
             sess2.finish()
 
+        # Stage 5 Wave 1: FusedCudaSession locks auto dispatch to warp for Hook C IRs even when
+        # auto_warp_max_batch=0, while preserving metadata['auto_warp_max_batch'] and explicit
+        # kernel_mode='thread'.
+        base_c = _make_hook_c_ir(base)
+        eng_c_sess = FusedCudaEngine(base_c, toolchain=fake_tc, auto_warp_max_batch=0)
+        with eng_c_sess.open_session(
+            keys=[1, 2, 3, 4],
+            signs=[0, 0, 0, 0],
+            policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=0.025,
+            tier="endpoint",
+            record_events=False,
+            kernel_mode="auto",
+        ) as sess_c_auto:
+            assert sess_c_auto._km == 1
+            sess_c_auto.step(18.5, n_frames=4)
+            res_c_sess = sess_c_auto.finish()
+            assert res_c_sess.metadata["kernel_mode"] == "warp"
+            assert res_c_sess.metadata["auto_warp_max_batch"] == 0
+        with eng_c_sess.open_session(
+            keys=[1, 2, 3, 4],
+            signs=[0, 0, 0, 0],
+            policies=[PolicyMode.CLOSED_LOOP] * 4,
+            world=WorldFieldParams.constant_bath(18.5),
+            seconds=0.025,
+            tier="endpoint",
+            record_events=False,
+            kernel_mode="thread",
+        ) as sess_c_th:
+            assert sess_c_th._km == 0
+
 
 # ============================================================================
 # Real L4 CUDA compile & execution tests (auto-skipped on CPU-only hosts)
@@ -6365,3 +6531,132 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
             assert ref_for.proposed is not None and ref_for.applied is not None
             assert np.array_equal(got_odd.proposed[:, :2, :], ref_for.proposed[:, :2, :])
             assert np.array_equal(got_odd.applied[:, :2, :], ref_for.applied[:, :2, :])
+
+    # 3. Stage 5 Wave 1: live L4 fmad=False 0-ULP parity across CSR evaluators + min_ref_t
+    #    refresh guard + Hook C auto-warp lock (direct, multi-node CUDA graph, & session)
+    ir_w1 = _make_hook_c_ir(_make_hook_b_ir(_make_hook_a_ir(base), viscoelastic=True))
+    assert ir_w1.discrete_jumps is not None
+    ir_w1 = _make_hook_d_ir(
+        ir_w1,
+        max_ring_sites=56,
+        refresh_streams_per_shaft=4,
+        prng_base=ir_w1.discrete_jumps.n_jump_channels,
+        local_support_limit=1.0,
+    )
+    assert ir_w1.switch_rings is not None
+    ir_w1 = replace(
+        ir_w1,
+        switch_rings=replace(
+            ir_w1.switch_rings,
+            refresh_rates_s=np.full(ir_w1.n_shafts, 12.0, dtype=np.float64),
+            refresh_transition_mode="boltzmann_ring_flip",
+            refresh_couple_direction_log=True,
+        ),
+    )._rehash()
+    assert ir_w1.verify().ok, ir_w1.verify().errors
+    with FusedCudaEngine(
+        ir_w1,
+        default_world=world_const,
+        fmad=False,
+        auto_warp_max_batch=0,
+        cache_dir=cache,
+    ) as eng_w1:
+        assert eng_w1.warp_smem_bytes <= 12288
+        assert eng_w1.get_warp_occupancy(track_extents=True, fast_log=True) >= 8
+        warn_w1 = [
+            ln
+            for ln in (eng_w1.ptxas_diagnostics.raw_log or "").splitlines()
+            if "warning" in ln.lower() and "ptxas info" not in ln.lower()
+        ]
+        assert warn_w1 == []
+        rhs_warp_k = [k for k in eng_w1.ptxas_diagnostics.kernels if "k_rhs_warp" in k.name]
+        assert rhs_warp_k and all(
+            k.spill_stores_bytes == 0 and k.spill_loads_bytes == 0 for k in rhs_warp_k
+        )
+
+        # Single-step RHS parity (CSR .rodata evaluators under fmad=False)
+        x_w1 = np.repeat(ir_w1.signal0[None, :], 4, axis=0)
+        d_w1 = np.zeros((4, ir_w1.n_pools), dtype=np.float64)
+        g_w1 = np.full(4, 18.5, dtype=np.float64)
+        dir_w1 = np.zeros((4, ir_w1.n_shafts), dtype=np.float64)
+        n_w1 = np.zeros(4, dtype=np.float64)
+        dw_th, rw_th, ew_th, sw_th, _ = eng_w1.eval_rhs(
+            x_w1, d_w1, g_w1, dir_w1, n_w1, kernel_mode="thread"
+        )
+        dw_wp, rw_wp, ew_wp, sw_wp, _ = eng_w1.eval_rhs(
+            x_w1, d_w1, g_w1, dir_w1, n_w1, kernel_mode="warp"
+        )
+        assert np.all(sw_th == 0) and np.all(sw_wp == 0)
+        assert np.allclose(dw_th, dw_wp, rtol=1e-13, atol=1e-13)
+        assert np.allclose(rw_th, rw_wp, rtol=1e-13, atol=1e-13)
+        assert np.allclose(ew_th, ew_wp, rtol=1e-13, atol=1e-13)
+
+        # Auto dispatch locks to warp even when B=4 > auto_warp_max_batch=0
+        w1_sec = 0.075  # 6 issues = 12 frames
+        w1_pols = [PolicyMode.REVERSIBLE_MARK_SWITCH] * 4
+        r_auto = eng_w1.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=w1_pols, world=world_const, seconds=w1_sec,
+            tier="study", record_direction_tape=True, max_jump_log=64, max_thinned_log=64,
+            kernel_mode="auto", use_cuda_graph=False,
+        )
+        assert r_auto.metadata["kernel_mode"] == "warp"
+        assert r_auto.metadata["auto_warp_max_batch"] == 0
+
+        # Direct == multi-node CUDA graph == persistent FusedCudaSession (0-ULP, warp & thread)
+        for km in ("warp", "thread"):
+            r_dir = (
+                r_auto
+                if km == "warp"
+                else eng_w1.run_trajectories(
+                    keys=keys, signs=[0] * 4, policies=w1_pols, world=world_const, seconds=w1_sec,
+                    tier="study", record_direction_tape=True, max_jump_log=64, max_thinned_log=64,
+                    kernel_mode="thread", use_cuda_graph=False,
+                )
+            )
+            assert r_dir.metadata["kernel_mode"] == km
+            r_grp = eng_w1.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=w1_pols, world=world_const, seconds=w1_sec,
+                tier="study", record_direction_tape=True, max_jump_log=64, max_thinned_log=64,
+                kernel_mode=km, use_cuda_graph=True, issues_per_node=2,
+            )
+            with eng_w1.open_session(
+                keys=keys, signs=[0] * 4, policies=w1_pols, world=world_const, seconds=w1_sec,
+                tier="study", record_direction_tape=True, max_jump_log=64, max_thinned_log=64,
+                kernel_mode=("auto" if km == "warp" else "thread"),
+            ) as sess_w1:
+                sess_w1.step(None, n_frames=1)
+                sess_w1.step(None, n_frames=3)
+                while sess_w1.remaining_frames > 0:
+                    sess_w1.step(None, n_frames=min(2, sess_w1.remaining_frames))
+                r_ses = sess_w1.finish()
+            assert r_ses.metadata["kernel_mode"] == km
+            assert r_ses.metadata["auto_warp_max_batch"] == 0
+            for r_cmp in (r_grp, r_ses):
+                assert np.array_equal(r_cmp.final_view, r_dir.final_view)
+                assert np.array_equal(r_cmp.final_x, r_dir.final_x)
+                assert np.array_equal(r_cmp.final_delta, r_dir.final_delta)
+                assert np.array_equal(r_cmp.final_cycles, r_dir.final_cycles)
+                assert np.array_equal(r_cmp.final_extents, r_dir.final_extents)
+                assert np.array_equal(r_cmp.final_jump_copies, r_dir.final_jump_copies)
+                assert np.array_equal(r_cmp.final_jump_stats, r_dir.final_jump_stats)
+                assert np.array_equal(r_cmp.final_switch_stats, r_dir.final_switch_stats)
+                assert np.array_equal(r_cmp.final_ring_states, r_dir.final_ring_states)
+            aud_w1 = ir_w1.audit_batch(
+                ir_w1.signal0, ir_w1.start_delta, r_ses.final_view, r_ses.final_delta,
+                r_ses.final_x, r_ses.final_extents, final_cycles=r_ses.final_cycles,
+                mode="study", view_row=VIEW_ROW,
+                hinge_heat_pJ=r_ses.final_hinge_heat_pJ,
+                elastic_storage_pJ=r_ses.final_elastic_storage_pJ,
+                switch_heat_pJ=r_ses.final_switch_heat_pJ,
+                switch_dG_pJ=r_ses.final_switch_dG_pJ,
+                final_jump_copies=r_ses.final_jump_copies,
+            )
+            assert (
+                aud_w1.passed
+                and aud_w1.max_world_pJ < 1e-14
+                and aud_w1.max_jump_copy_err == 0
+            )
+            assert aud_w1.max_mechanical_work_pJ is not None
+            assert aud_w1.max_mechanical_work_pJ < 1e-13
+            assert aud_w1.max_switch_work_pJ is not None
+            assert aud_w1.max_switch_work_pJ < 1e-14

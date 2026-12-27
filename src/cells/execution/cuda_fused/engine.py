@@ -316,34 +316,52 @@ def resolve_kernel_mode(
     *,
     auto_warp_max_batch: int | None = None,
     sm_count: int | None = None,
+    has_discrete_jumps: bool = False,
 ) -> int:
     """Resolve ``kernel_mode`` into ``0`` (thread-per-cell) or ``1`` (warp-per-cell).
 
-    In ``auto`` mode, when ``auto_warp_max_batch`` is ``None``, the crossover is
+    In ``auto`` mode, when ``has_discrete_jumps`` is ``True``, unconditionally
+    selects 32-lane SMEM warp-per-cell (``1``) to avoid the thread-mode stack
+    spill and serialized jump-channel scan cliff above ``auto_warp_max_batch``.
+    Otherwise, when ``auto_warp_max_batch`` is ``None``, the crossover is
     ``compute_auto_warp_max_batch(sm_count)`` (``min(1024, 16 * sm_count)``, or
     ``896`` when ``sm_count is None``): ``B <= threshold`` uses 32-lane SMEM
     warp-per-cell (``1``) and ``B > threshold`` uses coalesced SoA thread-per-cell
     (``0``). An explicit non-negative ``auto_warp_max_batch`` always overrides
-    ``sm_count`` (``0`` forces thread mode for all ``B >= 1``).
+    ``sm_count`` (``0`` forces thread mode for all ``B >= 1`` when
+    ``has_discrete_jumps`` is ``False``). Explicit ``kernel_mode`` values
+    (``"thread"`` / ``"warp"`` / ``0`` / ``1``) are always honored verbatim.
     """
+    if isinstance(batch_size, (bool, np.bool_)) or not isinstance(batch_size, (int, np.integer)):
+        raise ValueError(f"batch_size must be a positive integer, got {batch_size!r}")
+    b_int = int(batch_size)
+    if b_int <= 0:
+        raise ValueError(f"batch_size must be a positive integer, got {batch_size!r}")
+    if not isinstance(has_discrete_jumps, bool):
+        raise ValueError(
+            f"has_discrete_jumps must be a bool, got {has_discrete_jumps!r}"
+        )
     threshold: int | None = (
         None
         if auto_warp_max_batch is None
         else _validate_auto_warp_max_batch(auto_warp_max_batch)
     )
+    sm_threshold = compute_auto_warp_max_batch(sm_count)
     if isinstance(kernel_mode, str):
         key = kernel_mode.strip().lower()
         if key == "auto":
-            eff_threshold = (
-                compute_auto_warp_max_batch(sm_count) if threshold is None else threshold
-            )
-            return 1 if int(batch_size) <= eff_threshold else 0
+            if has_discrete_jumps:
+                return 1
+            eff_threshold = sm_threshold if threshold is None else threshold
+            return 1 if b_int <= eff_threshold else 0
         if key in ("thread", "thread_per_cell", "soa"):
             return 0
         if key in ("warp", "warp_per_cell", "smem"):
             return 1
         raise ValueError(f"Unsupported kernel_mode: {kernel_mode!r}")
-    if isinstance(kernel_mode, (bool, np.bool_)):
+    if isinstance(kernel_mode, (bool, np.bool_)) or not isinstance(
+        kernel_mode, (int, np.integer)
+    ):
         raise ValueError(f"kernel_mode must be 0, 1, or string, got {kernel_mode!r}")
     mode_i = int(kernel_mode)
     if mode_i not in (0, 1):
@@ -3402,7 +3420,12 @@ class FusedCudaEngine:
         dev = self.device_id if device_id is None else int(device_id)
         dev_info = self._get_cached_device_info(dev)
         eff_auto_warp = self.effective_auto_warp_max_batch(dev)
-        km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=eff_auto_warp)
+        km = resolve_kernel_mode(
+            B,
+            kernel_mode,
+            auto_warp_max_batch=eff_auto_warp,
+            has_discrete_jumps=(self.ir.discrete_jumps is not None),
+        )
 
         # Duration- & recording-tier-aware L2/VRAM batch chunking
         l2_bytes = dev_info.l2_cache_bytes or self.tc.arch_profile.l2_cache_bytes
