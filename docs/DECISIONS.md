@@ -4084,6 +4084,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-profile-bounds-20261227/qualification`):**
   - Exact-tip `lean-ready.sh` against `origin/main` (`84f14f523`): **`GO`** (`gate done = 0` on `4161c035d119`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1261 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `20` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `15` commits and messages).
 
+## D574: Lean short-lag quadrature bounds, peer-order monotonicity, frozen-site uniqueness & switch-ring cycle/redraw proofs (`3f2b9ccbd` → `97885df07`) landed
+
+2026-12-27.
+
+- **Lean proofs, checks & D573 replay record (`lean-short-lag-sign-20261227` `3f2b9ccbd8ad` superseding `lean-direction-cycle-20261227` `a6439a067` → `97885df07`, `11` commits, `20` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Registers `215` proved claims (`29` new theorems, all axiom-clean) across `75/75` laws and `40/40` operators (`199` checked, `12` failed, `4` open), adding stationary periodic short-lag quadrature bounds (`CellsProofs/Tissue/PeriodicShortLag.lean`, `lean/checks/periodic_short_lag.py`), matched peer-order monotonicity proofs and `--peer-order` checks (`CellsProofs/Tissue/PeriodicContact.lean`, `lean/checks/periodic_cube.py`), Hook C frozen-site count separation proofs and `--frozen-sites` checks (`CellsProofs/Chemistry/DiscreteJump.lean`, `lean/checks/discrete_jump.py`, `lean/claims/frozen-site-count.md`), and coupled/uncoupled direction-switch cycle & individual redraw-gap precision proofs with `--redraw-precision` and `--large-rings` checks (`CellsProofs/Transport/DirectionSwitch.lean`, `lean/checks/switch_square.py`).
+  - Records D573 (`8664dff1a`) replays (`27/27` replay outputs matching prior records byte-for-byte).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-short-lag-sign-20261227/qualification`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`8664dff1a`): **`GO`** (`gate done = 0` on `3f2b9ccbd8ad`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `971 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `20` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `11` commits and messages).
+
 
 
 
