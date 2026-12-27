@@ -32,7 +32,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 [Swimmer mechanics](PROGRESS.md#d567-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open.
 
-[D569 collective sensors](PROGRESS.md#d569-quad-replay) passed all seven precision checks and all 20 scheduled transfers at binary64 concentration. [Four injected states](PROGRESS.md#d569-sensor-input) still lose amount information on compiled CPU JAX before the team score is formed. Two change accepted transfers. [Lean bounds the input error](claims/collective-team-score.md), including the distinction from the [stored-pair comparison](PROGRESS.md#d566-sensor-trajectory). [Sensor studies](PROGRESS.md#d564-receptors) · [Replay commands](#replaying-the-d569-checks)
+[D569 collective sensors](PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](PROGRESS.md#d569-sensor-input) separately expose loss during addition. [Lean transfer bounds](claims/collective-team-score.md) · [Sensor studies](PROGRESS.md#d564-receptors) · [Replay commands](#replaying-the-d569-checks)
 
 [Quinol oxidase](claims/quinol-oxidase-stall.md) passed all 90 CPU cases on D563. Doubling the quinone-to-quinol ratio at stall drove the reaction in reverse. Quadrupling oxygen at the same time restored stall. The [oxygen pulse studies](PROGRESS.md#d563-bd-pulses) support outward proton release. A direct measurement of the reversal remains open. [Proof and replay](PROGRESS.md#d563-quinol) · [Commands](#replaying-the-d563-checks)
 
@@ -355,6 +355,13 @@ Run the [injected input check](PROGRESS.md#d569-sensor-input) separately. It exi
 ```
 
 For both `--trajectory` and `--formation`, omit `--binary64` to recover the historical stored-pair target. Those commands exit 1 on D569 with 16/20 and 24/34 respectively.
+
+The [source checks](PROGRESS.md#d569-source-boundary) each match 33/36 cases and exit 1 on D569. The first compares the extent with the three rates from the first reaction half. The second runs the full schedule and compares preloaded and supplied cells. Both flag the same three cases.
+
+```bash
+"$cells_python" -B checks/quad_fold.py --source-stages
+"$cells_python" -B checks/quad_fold.py --source-boundary
+```
 
 ### Replaying the D567 checks
 
