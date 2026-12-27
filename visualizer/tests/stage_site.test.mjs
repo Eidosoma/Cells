@@ -37,6 +37,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
+import { bodyFiles } from "../tools/lib/body_files.mjs";
 import { THREE_CDN, wrap } from "../tools/lib/build_page.mjs";
 import { COVER_WAIT, DESCRIPTION, FILES_FORMAT, SCENE_NAME, SCRIPT_NAME, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, STORE_ADDRESS, TITLE, UNLISTED_POINTER, filesBlock, folderListing, inlineScripts, jpegSize, keyRefusal, moveUnlistedTo, movePointerTo, packageAddress, unlistedHead, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, storeAddress, storeReport, structuredData, verifyRelease } from "../tools/stage_site.mjs";
 import { HOST_DEFAULTS, UUID_V4, hostProfile, readHost, unlistedIdOf } from "../src/core/host.js";
@@ -375,10 +376,17 @@ test("the finer shapes are the site's alone: each held to the tree's shape it st
     const plain = JSON.parse(await readFile(path.join(ROOT, "data", "catalogue", "shapes", name), "utf8")), text = JSON.stringify({ ...plain, finer: { of: name } });
     await mkdir(fineShapes);
     await writeFile(path.join(fineShapes, name), text);
-    await stageRelease({ staged, site, id: "v1", date: "2026-11-19", three, fineShapes, log: quiet });
+    // And the figures of organs and bodies, made of their forms (here a ball's) and kept for the next staging, by the same road.
+    const forms = path.join(folder, "forms"), bodies = { bodiesDir: forms, madeDir: path.join(folder, "made") };
+    await mkdir(forms);
+    await writeFile(path.join(forms, "ball.json"), JSON.stringify({ unit_um: 1, tissue_on: { x: 0, z: 0, on: "ball" }, skins: [{ name: "ball", kind: "skin", of: "body", cells: 20, forms: [{ ball: { at: [0, 0, 0], size: [5, 5, 5] } }] }] }));
+    await stageRelease({ staged, site, id: "v1", date: "2026-11-19", three, fineShapes, bodies, compress: true, log: quiet });
     const index = await readFile(path.join(site, "r", "v1", "index.html"), "utf8"), address = storeAddress(hashOf(Buffer.from(text)), name);
     assert.ok(index.includes(`"shapes-fine/${name}":"${hashOf(Buffer.from(text))}"`), "the files block names it");
     assert.equal(await readFile(inStore(site, address), "utf8"), text);
+    const { files } = JSON.parse(/id="cells-files">([^<]*)</.exec(index)[1]), figure = inStore(site, storeAddress(files["bodies/ball.fine.bin"], "ball.fine.bin"));
+    assert.deepEqual([await readFile(figure), Object.keys(files).filter((key) => key.startsWith("bodies/")).length], [await readFile((await bodyFiles(bodies)).files[0].source), 2]);
+    assert.ok((await readFile(`${figure}.br`)).length < (await readFile(figure)).length, "with its compressed copies");
     await writeFile(path.join(fineShapes, name), JSON.stringify({ ...plain, finer: { of: name }, meshes: plain.meshes.slice(1) }));
     await assert.rejects(stageRelease({ staged, site, id: "v2", date: "2026-11-19", three, fineShapes, log: quiet }), /the finer shapes: ecoli\.translocon\.json is not the same surfaces as the shape in the tree/);
   } finally {

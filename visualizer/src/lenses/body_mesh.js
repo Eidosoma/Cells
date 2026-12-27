@@ -6,11 +6,14 @@
 
 import { Skin, spline, unit, cross, clamp, smooth, mix } from "./body_field.js";
 
-/** How finely each level follows a form: a skin's grid is the share of what its file asks for at Film; the points along and across a blade; the sides of a tube. */
+/**
+ * How finely each grain follows a form: a skin's grid is the share `cells` of what its file asks for (what lies nearly flat is thinned out afterwards, tools/lib/body_files.mjs);
+ * the points along and across a blade; the sides of a tube, and its points between two of its line's. `press`: a coarse body that is never drawn, only pressed.
+ */
 export const GRAIN = {
-  standard: { cells: 0.42, along: 40, across: 18, sides: 6, run: 3 },
-  high: { cells: 0.7, along: 84, across: 40, sides: 10, run: 5 },
-  film: { cells: 1, along: 150, across: 72, sides: 16, run: 7 },
+  standard: { cells: 0.75, along: 40, across: 18, sides: 7, run: 3 },
+  fine: { cells: 1, along: 84, across: 40, sides: 12, run: 5 },
+  press: { cells: 0.4, along: 12, across: 6, sides: 4, run: 1 },
 };
 
 const flip = (row) => { const out = [...row]; out[2] = -out[2]; return out; };
@@ -134,10 +137,10 @@ function finish({ position, marks, way, faces }) {
   return { position, normal, marks, way, index, triangles: index.length / 3 };
 }
 
-/** Every mesh of a file of forms at a level: { name, kind, of, mesh }. A blade or a tube marked `mirror` stands on both sides. */
-export function meshesOf(file, level, only = null) {
-  const grain = GRAIN[level], out = [], both = (entry, turn) => (entry.mirror ? [entry, turn(entry)] : [entry]);
-  for (const entry of file.skins ?? []) if (!only || only(entry)) out.push({ ...entry, mesh: skinOf(entry).mesh({ cells: Math.round((entry.cells ?? 160) * (level === "standard" ? entry.coarse ?? grain.cells : grain.cells)), reach: entry.reach, through: entry.through, fine: entry.fine }) });
+/** Every mesh of a file of forms at a grain: { name, kind, of, mesh }. A blade or a tube marked `mirror` stands on both sides. */
+export function meshesOf(file, name, only = null) {
+  const grain = GRAIN[name], out = [], both = (entry, turn) => (entry.mirror ? [entry, turn(entry)] : [entry]);
+  for (const entry of file.skins ?? []) if (!only || only(entry)) out.push({ ...entry, mesh: skinOf(entry).mesh({ cells: Math.round((entry.cells ?? 160) * grain.cells), reach: entry.reach, through: entry.through, fine: entry.fine }) });
   for (const entry of file.blades ?? []) if (!only || only(entry)) for (const one of both(entry, (blade) => ({ ...blade, name: `${blade.name}, other side`, ...(blade.web ? { web: blade.web.map((points) => points.map(flip)) } : { middle: blade.middle.map(flip) }), up: blade.up ? flip(blade.up) : undefined, lean: -(blade.lean ?? 0) }))) out.push({ kind: "blade", ...one, mesh: (one.web ? meshWeb : meshBlade)(one, { along: Math.round(grain.along * (one.fine ?? 1)), across: Math.round(grain.across * (one.fine ?? 1)) }) });
   for (const entry of file.tubes ?? []) if (!only || only(entry)) out.push({ kind: "tube", ...entry, mesh: meshTubes(entry.mirror ? [...entry.paths, ...entry.paths.map((path) => ({ ...path, points: path.points.map(flip) }))] : entry.paths, { ...grain, sides: entry.sides ?? grain.sides }, entry.name) });
   return out;
