@@ -207,6 +207,52 @@ theorem rounded_sensor_limit (round readout : ℝ → ℝ) :
   · have h := atTick 1 (by norm_num)
     exact ⟨1, by norm_num, h.2, h.1, by rw [h.1]; exact upper⟩
 
+/-- In the 1 pL source control the initial amount and the sensor scale
+have the same numerical value s. The source rate is 4 k s fmol/s in
+both 1/16 s halves. The two intermediate states, the booked extent of
+one half and the final sensor input are separate quantities. -/
+theorem scheduled_supply {s : ℝ} (hs : 0 < s) (k : ℝ) :
+    let h := (1 : ℝ)/16
+    let j := 4*k*s
+    let d := h*(j + j + 4*j)/6
+    (s + h*j)/s = 1 + k/4 ∧ (s + h*(j+j)/4)/s = 1 + k/8 ∧
+      d/s = k/4 ∧ (s + d + d)/s = 1 + k/2 := by
+  dsimp only
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> field_simp <;> ring
+
+/-- Bound the response by replacing exp(-z) with rational endpoints.
+The order reverses because sensorTransfer grows strictly with z. -/
+private theorem exp_bracket {z a b : ℝ} (ha : 0 < a)
+    (h : a < Real.exp (-z) ∧ Real.exp (-z) < b) :
+    sensorTransfer (-Real.log b) < sensorTransfer z ∧
+      sensorTransfer z < sensorTransfer (-Real.log a) := by
+  have hb := (Real.exp_pos (-z)).trans h.2
+  refine ⟨sensor_transfer_strict ?_, sensor_transfer_strict ?_⟩
+  · linarith only [(Real.lt_log_iff_exp_lt hb).mpr h.2]
+  · linarith only [(Real.log_lt_iff_lt_exp ha).mpr h.1]
+
+/-- At k = 2 the exact source doubles the input. If both half-step
+extents vanish, the exact subsequent transfer is between 83% and 84%
+of the intended transfer. This is a conditional real-arithmetic result,
+independent of how a particular processor handles small numbers. -/
+theorem lost_supply_transfer :
+    83/100 * sensorTransfer 2 < sensorTransfer 1 ∧
+      sensorTransfer 1 < 84/100 * sensorTransfer 2 := by
+  have h : 367/1000 < Real.exp (-1) ∧ Real.exp (-1) < 368/1000 := by
+    have h₀ := abs_le.mp (Real.exp_bound (x := -1) (n := 8) (by norm_num) (by decide))
+    norm_num [Finset.sum_range_succ, Nat.factorial] at h₀
+    constructor <;> linarith
+  have h' : 134/1000 < Real.exp (-2) ∧ Real.exp (-2) < 136/1000 := by
+    rw [show (-2:ℝ) = -1 + -1 by norm_num, Real.exp_add]
+    constructor <;> nlinarith [Real.exp_pos (-1)]
+  obtain ⟨l₁, u₁⟩ := exp_bracket (by norm_num) h
+  obtain ⟨l₂, u₂⟩ := exp_bracket (by norm_num) h'
+  constructor
+  · refine (mul_lt_mul_of_pos_left u₂ (by norm_num : (0:ℝ) < 83/100)).trans
+      (lt_trans ?_ l₁)
+    norm_num [sensorTransfer, Real.exp_log]
+  · refine u₁.trans (lt_trans ?_ (mul_lt_mul_of_pos_left l₂ (by norm_num : (0:ℝ) < 84/100)))
+    norm_num [sensorTransfer, Real.exp_log]
 
 end
 end CellsProofs.Chemistry.SensorPrecision

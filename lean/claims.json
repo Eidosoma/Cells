@@ -42,6 +42,41 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d569-source-boundary": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de",
+      "record_revision": "f87ffcbb5afda06a31f60e97248962664fe56d1b",
+      "sources": {
+        "Driven source rate": "src/cells/operators/species_reactions.py#L6625",
+        "Runge–Kutta stages": "src/cells/operators/species_reactions.py#L6930",
+        "Source extent": "src/cells/operators/species_reactions.py#L6998",
+        "Increment and production ledgers": "src/cells/operators/species_reactions.py#L7348",
+        "Node amounts": "src/cells/operators/species_reactions.py#L2881",
+        "Concentration division": "src/cells/operators/species_reactions.py#L6208",
+        "Team evaluation": "src/cells/operators/species_reactions.py#L5837",
+        "Scheduled source": "validation/tissue/species_reactions_fixtures.py#L77",
+        "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+        "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Parsed run": "src/cells/execution/runner.py#L487",
+        "Accepted state": "src/cells/execution/runner.py#L456"
+      },
+      "record_inputs": {
+        "Symmetric pair extent": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Sensor input and transfer bounds": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
+        "Route construction": "lean/checks/saturable_reaction.py"
+      },
+      "driver": "lean/checks/quad_fold.py",
+      "record": "lean/PROGRESS.md#d569-source-boundary"
+    },
     "d569-sensor-input": {
       "kind": "engine",
       "models": [
@@ -8973,7 +9008,7 @@
       "id": "collective-team-score",
       "category": "reactions-and-binding",
       "title": "Signed contributions to a receptor team score",
-      "statement": "Permuting exact terms preserves the logistic response. A two-word sum is exact under the common-grid tick budget. Before summation, the sensitivity of a mixed team to one sensor is the signed sum over its paths. Lean bounds the change from stored amounts to rounded concentrations, and propagates input, arithmetic and booking errors separately to the transfer for the symmetric reaction pair. Disjoint logit intervals preserve strict transfer order. At the scheduled stress scale two different stored inputs round to one concentration. Any transfer rule using only that concentration must miss one stored-pair target by more than 25% of the larger magnitude.",
+      "statement": "Permuting exact terms preserves the logistic response. A two-word sum is exact under the common-grid tick budget. Before summation, the sensitivity of a mixed team to one sensor is the signed sum over its paths. Lean bounds the change from stored amounts to rounded concentrations, and propagates input, arithmetic and booking errors separately to the transfer for the symmetric reaction pair. Disjoint logit intervals preserve strict transfer order. At the scheduled stress scale two different stored inputs round to one concentration. Any transfer rule using only that concentration must miss one stored-pair target by more than 25% of the larger magnitude. For a separate constant source that doubles the sensor input from 1 to 2, omitting both halves reduces the subsequent transfer by strictly between 16% and 17%.",
       "assumptions": [
         "On the common binary grid each formed term fits a 53-bit word shifted by a nonnegative power of two in tick units. For the two-word theorem the absolute initial score plus the sum of absolute input ticks stays below 2¹⁰⁶.",
         "Assume nearest rounding and error-free TwoSum with finite intermediates and preserved low words. Products, scaling, exponent range and final conversion to one word are separate.",
@@ -8984,7 +9019,8 @@
         "The masking identity uses gain × site × (d / scale) + offset in real arithmetic, with positive scale and d the weighted input less the setpoint in numerator units. The numerical inputs include both true zeros and subnormal values.",
         "The scheduled test uses a 1 pL cell, a source of 1 mM/s for 1/8 s and two 1/16 s reaction halves with idle transport. At 5/32 mM the assumed binary64 grid spacing is 2⁻⁵⁵ mM, four times the stress scale. Nearest rounding then identifies the two inputs one tick either side of the center.",
         "D569 uses binary64 node amounts divided by volume in binary64. The stored-pair target uses the exact sum divided by volume. Their difference is separate from the precision of the subsequent weighted sum.",
-        "The mixed score has positive scales, a shared positive volume and fixed shifts. The input bound combines signed paths for each sensor before taking absolute values. Downstream logit and stage error bounds are hypotheses. The proof does not certify floating-point execution."
+        "The mixed score has positive scales, a shared positive volume and fixed shifts. The input bound combines signed paths for each sensor before taking absolute values. Downstream logit and stage error bounds are hypotheses. The proof does not certify floating-point execution.",
+        "The supply test uses 1 pL cells with initial sensor amount s fmol and scale s mM. The source runs at 4ks fmol/s for 1/8 s, then the symmetric pair alone responds for 1/8 s. The loss bound takes k = 2 and assumes that both source extents vanish. It does not postulate a particular rounding mode."
       ],
       "formal": {
         "status": "proved",
@@ -9014,7 +9050,9 @@
           "CellsProofs.Chemistry.SensorPrecision.stored_transfer_bound": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
           "CellsProofs.Chemistry.SensorPrecision.flanking_transfers": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
           "CellsProofs.Chemistry.SensorPrecision.collision_forces_error": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
-          "CellsProofs.Chemistry.SensorPrecision.rounded_sensor_limit": "lean/CellsProofs/Chemistry/SensorPrecision.lean"
+          "CellsProofs.Chemistry.SensorPrecision.rounded_sensor_limit": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
+          "CellsProofs.Chemistry.SensorPrecision.scheduled_supply": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
+          "CellsProofs.Chemistry.SensorPrecision.lost_supply_transfer": "lean/CellsProofs/Chemistry/SensorPrecision.lean"
         },
         "sources": {
           "Local signed extension of the imported GARD high-word bound": "https://github.com/Eidosoma/Cells/blob/9881b89442b57a2d3e61225b4411cabbe251ac23/lean/CellsProofs/Chemistry/GardCache.lean#L56",
@@ -9035,12 +9073,17 @@
           "Imported Mathlib Finset.abs_sum_le_sum_abs for the mixed input bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234",
           "Local signed sensitivity and reconstruction bound": "https://github.com/Eidosoma/Cells/blob/4c64283e6b798507f3b01cfaaabaab24ad228c1f/lean/CellsProofs/Chemistry/SensorPrecision.lean#L42",
           "Local transfer error composition": "https://github.com/Eidosoma/Cells/blob/4c64283e6b798507f3b01cfaaabaab24ad228c1f/lean/CellsProofs/Chemistry/SensorPrecision.lean#L132",
-          "Local lower bound for a rounded observation": "https://github.com/Eidosoma/Cells/blob/4c64283e6b798507f3b01cfaaabaab24ad228c1f/lean/CellsProofs/Chemistry/SensorPrecision.lean#L190"
+          "Local lower bound for a rounded observation": "https://github.com/Eidosoma/Cells/blob/4c64283e6b798507f3b01cfaaabaab24ad228c1f/lean/CellsProofs/Chemistry/SensorPrecision.lean#L190",
+          "Imported Mathlib Real.exp_bound for rational bounds on exp(−1)": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L528",
+          "Imported Mathlib Real.exp_log for the endpoint comparisons": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Local constant-source stages and two-half dose": "https://github.com/Eidosoma/Cells/blob/76705d1df950e0874f902a310daf2ad2f0b9f71d/lean/CellsProofs/Chemistry/SensorPrecision.lean#L214",
+          "Local conditional transfer bound after loss of the source": "https://github.com/Eidosoma/Cells/blob/76705d1df950e0874f902a310daf2ad2f0b9f71d/lean/CellsProofs/Chemistry/SensorPrecision.lean#L238"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d569-source-boundary",
           "d569-sensor-input",
           "d569-quad-replay",
           "d569-collective-activity",
@@ -9050,7 +9093,7 @@
           "d565-receptor-products",
           "d564-collective-activity"
         ],
-        "result": "D569 matched 20/20 scheduled transfers under its binary64 concentration rule and 16/20 against the exact stored pair. The failure concerns injected states. NumPy matched 17/17 and compiled CPU JAX 13/17 against independent binary64 addition and division. Two splits of the same normal amount produced different accepted transfers. Two other states returned incorrect valid internal rates before refusing the step. The separate node-amount probe already differs in those four cases. Scheduled reachability remains open. D569 also matched all 18 product and 28 coefficient controls, including safe refusals. The D564, D565 and D566 records retain the earlier discrepancies."
+        "result": "D569 matched the original 20/20 scheduled transfers under the binary64 concentration rule and 16/20 against the exact stored pair. A separate source test matched 33/36 scheduled doses and 36/36 transfers conditional on the checkpoint. Compiled CPU JAX accepted three zero extents for a positive source near the normal threshold. The subsequent transfers were 10.2% to 20.1% low. A separate first-half check matched all stage rates and amounts but only 33/36 extents. The injected addition check matched 17/17 on NumPy and 13/17 on CPU JAX. Two injected splits changed accepted transfers and two gave incorrect valid rates before step refusal. The scheduled test did not reproduce those four splits. All 18 product and 28 coefficient controls passed, including safe refusals."
       },
       "biology": {
         "status": "open",

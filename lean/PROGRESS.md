@@ -6,7 +6,7 @@
 
 [Published engine and input convention](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/docs/DECISIONS.md#L4033) · [Replay driver](https://github.com/Eidosoma/Cells/blob/85ffdb9ab9c7f182cc5c88dedd71eab23da9e28a/lean/checks/quad_fold.py#L261) · [Commands](README.md#replaying-the-d569-checks)
 
-**All seven precision checks passed.** The scheduled transfer also matched in all 20 cases when scored on the binary64 concentrations specified by D569. Four injected states still expose a discrepancy in the preceding addition on compiled CPU JAX.
+**All seven precision checks passed.** The original scheduled transfer also matched in all 20 cases when scored on the binary64 concentrations specified by D569. A [separate test of the source](#d569-source-boundary) found three missing doses near the binary64 normal threshold. Four injected states still expose a discrepancy in the preceding addition on compiled CPU JAX.
 
 Both snapshots used the published engine, NumPy and CPU JAX with 64-bit arithmetic and the compilation cache disabled. The original driver and the revised driver produced byte-identical JSON for all seven pre-existing `quad_fold.py` commands, including both stored-pair comparisons. A passing guard row can be a safe refusal. Counts below distinguish returns from refusals.
 
@@ -18,6 +18,31 @@ Both snapshots used the published engine, NumPy and CPU JAX with 64-bit arithmet
 | `--budget` | All 24 cutoff decisions passed against exact fractions. Twelve valid logits and twelve refusals. |
 | `--products` | All 18 passed, eight accepted and ten refused. |
 | `--coefficients` | All 28 passed, twelve accepted and sixteen refused. |
+
+<a id="d569-source-boundary"></a>
+
+### 27 December 2026 · Scheduled source loss before the FR-89 sensor
+
+[Published D569](https://github.com/Eidosoma/Cells/commit/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de) · [Scheduled controls](https://github.com/Eidosoma/Cells/blob/484de9ce73bb1ed418060ef27958056b1d1253e5/lean/checks/quad_fold.py#L601) · [Replay commands](README.md#replaying-the-d569-checks)
+
+**Three accepted CPU JAX cases lost the entire supply.** This test starts from a parsed world. The loss occurs before the sensor reads the accumulated amount. A separate [addition check](#d569-sensor-input) injects four problem states whose occurrence in scheduled runs remains unverified.
+
+Each 1 pL cell starts with A = 1 and B = 0.5 fmol. Set the sensor amount to s fmol and its scale to s mM. For the first 1/8 s a constant source supplies 4ks fmol/s. For the next 1/8 s the source is off and the sensor controls A ⇌ B. Transport is idle. For each k a companion cell starts at the intended sensor endpoint with the source off throughout. A ninth cell starts at s with no supply. We repeat the nine cells at s = 1 and at the smallest normal binary64 value t = 2⁻¹⁰²². Every nonzero source rate and all intended sensor concentrations are normal binary64 values at both scales.
+
+At s = t the compiled run gave these results. The last two columns are A→B transfer in fmol. The reference uses the prescribed dose and agrees with each preloaded control.
+
+| k | Expected supply in units of t | Booked supply in units of t | Reference | CPU JAX |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.5 | 0 | 0.019626195 | 0.017624428 |
+| 2 | 1 | 0 | 0.021078103 | 0.017624428 |
+| 3 | 1.5 | 0 | 0.022068227 | 0.017624428 |
+| 8 | 4 | ≈4 | 0.023639316 | 0.023639316 |
+
+The [first-half diagnostic](https://github.com/Eidosoma/Cells/blob/484de9ce73bb1ed418060ef27958056b1d1253e5/lean/checks/quad_fold.py#L632) reads the three rates and stage amounts in a separate operator call. All 36 sets of rates and stages agreed with the constant-source calculation. In the three failures the [reported extent](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/src/cells/operators/species_reactions.py#L6998) was zero despite a valid step. The exact weighted sum of the returned binary64 rates, (J₁ + J₂ + 4J₃)/96, gives a positive subnormal amount in each case. At k = 2 and 3 even the full nominal dose is normal.
+
+The [scheduled run](https://github.com/Eidosoma/Cells/blob/484de9ce73bb1ed418060ef27958056b1d1253e5/lean/checks/quad_fold.py#L685) compares the amount increment, production ledger and source extent separately with the requested dose. All three read zero in the affected cells. The recorded source and inventory agreed with each other. The maximum reported mass residual was zero. The booked reaction extent, A loss and B gain agreed with the prescribed-dose reference in 33/36 cases and with the binary64 checkpoint input in 36/36. The largest relative difference between booked transfer and a 120-digit stage calculation from the checkpoint was 2.43 × 10⁻¹⁶. NumPy passed all 18 cases using four reaction halves. CPU JAX passed 15/18 using the complete runner. Both commands use a symmetric relative tolerance of 10⁻¹³ with no absolute floor. The three failures are the same cases in both commands.
+
+[Lean proves](CellsProofs/Chemistry/SensorPrecision.lean#L214) the intermediate sensor amounts and the two-half supply for a constant source. At k = 2, losing both halves changes the next logit from 2 to 1. In exact arithmetic the [resulting transfer](CellsProofs/Chemistry/SensorPrecision.lean#L238) is strictly between 83% and 84% of the intended value. The measured loss was 16.39%. This is an extreme numerical control. It gives no estimate of a biological effect or GPU behavior.
 
 <a id="d569-sensor-input"></a>
 
