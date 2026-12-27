@@ -177,7 +177,7 @@ export class CellLens {
     this.stopLevel = stage.onLevel?.(() => this.active && this.redress());
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
-    this.sheetAhead = null; // what is being made of the sheet before anybody goes there (`aheadOfSheet`), as the stage has it (`meanwhile`), or null
+    this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
     this.wayOut = null; // the picture of the finished cell whose way out is made ready (`holdWay`), or null
     this.maker = (level) => this.making(level);
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
@@ -694,7 +694,7 @@ export class CellLens {
   }
 
   leaveSheet() {
-    this.sheetAhead?.off();
+    this.sheetAhead?.();
     this.sheetAhead = null;
   }
 

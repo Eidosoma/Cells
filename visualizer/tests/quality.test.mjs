@@ -518,7 +518,7 @@ function sheetDressed(id, lens, finery, drawn) {
   assert.ok(!sheet.drawn && now().every(([, { visible }]) => !visible), `${id}: where the page opens on its cell nothing of the sheet is drawn yet, and a press is answered all the same`);
   // A visitor who is there before it is made waits for it, and the page says so: until then the finished cell stands and nothing half made is seen.
   const ahead = [], cell = lens.cellZone, seen = () => (lens.fades(true), lens.aheadOfSheet(), [lens.late, root.visible, cell.fade > 0.99]);
-  Object.assign(stage, { asked: null, meanwhile: (pieces) => (ahead.push(pieces), { first() {}, off: () => ahead.pop() }), changeWhenMade: (change) => (stage.asked = change) });
+  Object.assign(stage, { asked: null, meanwhile: (pieces) => (ahead.push(pieces), () => ahead.pop()), changeWhenMade: (change) => (stage.asked = change) });
   Object.assign(lens.machine, { veil: () => 0, watch() {} });
   lens.redress = lens.dress = () => {};
   rig.distance = stop("cell");
@@ -674,7 +674,7 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     for (count = 0; count < 3; count++) assert.ok((camera.position.x += 1) && stage.watchLevel(16));
     assert.deepEqual(done, ["a", "a"], "the first after a frame that is the picture's own, and nothing of the others");
     third.first();
-    second.off();
+    second();
     for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 40);
     assert.deepEqual([done.join(""), third.first(), stage.aside.size], ["aaccca", false, 0]);
     const said = (level) => level === "high" && done.push(level);

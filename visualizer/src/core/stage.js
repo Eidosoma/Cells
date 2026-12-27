@@ -401,8 +401,8 @@ export class Stage {
   /**
    * Has `pieces` (core/making.js) made in the page's own time: what a later picture of the shown view needs, while nobody waits for it. Lists are taken one
    * at a time, in the order they came, and however many there are a frame has the same few milliseconds for them, also while the camera moves. A list may
-   * wait for the card (LATER), and the others wait with it: one that needs a file is handed over once the file is there. Returns how to have it go before the
-   * others (`first`), where it is needed soon, and how to call it off (`off`); either does nothing once it is made.
+   * wait for the card (LATER), and the others wait with it: one that needs a file is handed over once the file is there. Returns how to call it off;
+   * and, as that function's `first`, how to have it go before the others where it is needed soon. Either does nothing once it is made.
    */
   meanwhile(pieces) {
     const list = (function* () {
@@ -411,10 +411,7 @@ export class Stage {
     })();
     this.aside.add(list);
     this.invalidate();
-    return {
-      first: () => this.aside.has(list) && (this.aside = new Set([list, ...this.aside])),
-      off: () => this.aside.delete(list),
-    };
+    return Object.assign(() => this.aside.delete(list), { first: () => this.aside.has(list) && (this.aside = new Set([list, ...this.aside])) });
   }
 
   /** As many of the pieces as one frame has room for. Returns whether the last of them is made. */
