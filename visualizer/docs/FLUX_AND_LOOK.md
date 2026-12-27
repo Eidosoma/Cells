@@ -624,8 +624,8 @@ are built and taken off whole.
   for a protein's 180 and 2,880 for a ribosome's subunit's 720, with the same lumps, volume and reach, at the same places. Their colours say a job, so how bright
   they are made follows the light the cell wears and how near one is (`LIFT`, `src/lenses/cell_dress.js`): as drawn (the middle of many proteins of each job), at Standard, High and Film,
   at the cell's stop, as near as the camera comes within the cell and in the close-up at its edge, every two jobs stand as far apart as the palette asks, by any sight; one seen through the clear membrane takes its tint. A change of these lights asks for those numbers anew; `tools/check_look.mjs` "quality" reads the colours from the picture.
-- **A deeper ground** (`--ground-deep`, `page.css`), blue-green by day and nearly black by night. It gives way to the liquid's pale one as the
-  cell itself does, on the way out to its tissue, its organ and its body, whose thin outlines are read on that. Every word that stands on it without a card has a plate.
+- **A deeper ground** (`--ground-deep`, `page.css`), blue-green by day and nearly black by night, behind the cell, its sheet and the figures of its organ and body. It gives way to the
+  liquid's pale one only where an outline stands, whose thin lines are read on that. Every word that stands on it without a card has a plate.
 
 **At Film, besides:**
 
@@ -640,6 +640,23 @@ the strip and in a machine's closer view it is off, whole, and the level keeps i
 
 No crowd, fluid, concentration or optical property is modelled by any of it, and nothing in it moves. The page says beside the look's switch
 that the light, its shadows and the gel are scenery.
+
+### An organ and a body in clear glass
+
+Added on 27 December 2026. At the two stops that nothing simulates stands a figure: what lies round the organ as of clear glass, and the organ solid in it, as of unglazed porcelain.
+It is a placeholder, as the outline before it was, and the page says so beside it and by the bar of scale. One figure serves both stops, with one lamp, one ground behind it and one
+ring round where the sheet lies (`src/lenses/body_stops.js`). The ring is drawn to scale as long as the sheet is ten pixels across or more, and says so; past that it is larger, and says that.
+
+- **The shapes come ready-made.** They are meshed from a species' forms (`data/species/bodies/`) when a file is first asked for, by a process of its own, and kept under `out/bodies` by a name
+  made of the forms and the code (`tools/lib/body_files.mjs`); a release carries them all. A page asks only for those its files block names, so a page exported to one file, which carries none, keeps
+  its outlines. A species has two files: one for Standard and a finer one that High and Film share.
+- **They are fetched ahead**: once the first picture stands and the page has nothing else to do, the one for the level shown. Where the browser asks to save data or is a phone's, only when the camera
+  leaves the cell outward. A visitor who is there first sees the outline, and the bar of what is waited for; then the figure comes over it.
+- **What a level changes** is the light and the surfaces (`FINISH`, `src/lenses/body_finish.js`), never what stands where or how clear a clear part is at its middle. *Standard* has one light, no shadow, and a ground a
+  little darker than the page's own, so that what is pale stands out. *High* has the key light's soft shadows, thrown by the organ on itself, gloss, and the deep ground. *Film* has, besides, a lower light
+  from all round, light that comes warm through what is thin, the organ's shadow on the far wall of the glass, the studio mirrored by that wall too, and glass that is darker the farther the eye looks through it.
+- **The outline stands instead** wherever a colour means something else ("Colour: Status", a flux, a saved run), at a stage of life with no forms of its own, and where a file cannot be read. Its lines are as broad at every level.
+- Nothing in it moves by itself, is blurred or bends light. Its light, its shadows and its glass are scenery, and the page says that by the look's switch.
 
 ### The feeling of being in a liquid
 

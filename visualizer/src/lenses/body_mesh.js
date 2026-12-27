@@ -137,10 +137,10 @@ function finish({ position, marks, way, faces }) {
   return { position, normal, marks, way, index, triangles: index.length / 3 };
 }
 
-/** Every mesh of a file of forms at a grain: { name, kind, of, mesh }. A blade or a tube marked `mirror` stands on both sides. */
-export function meshesOf(file, name, only = null) {
-  const grain = GRAIN[name], out = [], both = (entry, turn) => (entry.mirror ? [entry, turn(entry)] : [entry]);
-  for (const entry of file.skins ?? []) if (!only || only(entry)) out.push({ ...entry, mesh: skinOf(entry).mesh({ cells: Math.round((entry.cells ?? 160) * grain.cells), reach: entry.reach, through: entry.through, fine: entry.fine }) });
+/** Every mesh of a file of forms at a level: { name, kind, of, mesh }. A blade or a tube marked `mirror` stands on both sides. */
+export function meshesOf(file, level, only = null) {
+  const grain = GRAIN[level], out = [], both = (entry, turn) => (entry.mirror ? [entry, turn(entry)] : [entry]);
+  for (const entry of file.skins ?? []) if (!only || only(entry)) out.push({ ...entry, mesh: skinOf(entry).mesh({ cells: Math.round((entry.cells ?? 160) * (level === "standard" ? entry.coarse ?? grain.cells : grain.cells)), reach: entry.reach, through: entry.through, fine: entry.fine }) });
   for (const entry of file.blades ?? []) if (!only || only(entry)) for (const one of both(entry, (blade) => ({ ...blade, name: `${blade.name}, other side`, ...(blade.web ? { web: blade.web.map((points) => points.map(flip)) } : { middle: blade.middle.map(flip) }), up: blade.up ? flip(blade.up) : undefined, lean: -(blade.lean ?? 0) }))) out.push({ kind: "blade", ...one, mesh: (one.web ? meshWeb : meshBlade)(one, { along: Math.round(grain.along * (one.fine ?? 1)), across: Math.round(grain.across * (one.fine ?? 1)) }) });
   for (const entry of file.tubes ?? []) if (!only || only(entry)) out.push({ kind: "tube", ...entry, mesh: meshTubes(entry.mirror ? [...entry.paths, ...entry.paths.map((path) => ({ ...path, points: path.points.map(flip) }))] : entry.paths, { ...grain, sides: entry.sides ?? grain.sides }, entry.name) });
   return out;

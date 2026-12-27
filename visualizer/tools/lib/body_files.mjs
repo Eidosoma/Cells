@@ -188,7 +188,9 @@ function thinnedMeshes(file, grain, only = null) {
   return all;
 }
 
-export function packBody(file, name, grain) {
+export function packBody(forms, name, grain) {
+  // How coarse a skin's grid is, is the grain's to say; what is flat in it is thinned out.
+  const file = { ...forms, skins: (forms.skins ?? []).map(({ coarse, ...skin }) => skin) };
   const numbers = new Numbers(), kinds = new Map(), all = thinnedMeshes(file, grain);
   for (const one of all) { const key = `${one.kind}|${one.of}`; if (!kinds.has(key)) kinds.set(key, []); kinds.get(key).push(one); }
   const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];

@@ -47,7 +47,7 @@ export function ringOn(sheet, perPixel) {
 export function ringSays(note, sheet, perPixel) {
   const exact = ringOn(sheet, perPixel) === sheet;
   if (exact !== /not to scale/.test(note)) return note;
-  return exact ? "The sheet, to scale" : `Here lies the sheet, ${Number((sheet / 500).toPrecision(2))} mm across: too small to see, so its ring is not to scale`;
+  return exact ? "The sheet, to scale" : `Here lies the sheet, ${Number((sheet / 500).toPrecision(2))} mm across: hard to see so small, so its ring is not to scale`;
 }
 
 export class Bodies {
