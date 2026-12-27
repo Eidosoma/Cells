@@ -152,11 +152,11 @@ def outlines():
     return {
         "format": "cells.visualizer.outline@1",
         "note": f"A fruit fly with its wings folded back over its body, as placeholder outlines. The fly is drawn {BODY_UM / 1000:g} mm long and each wing {WING_UM / 1000:g} mm long: these sizes, the widths and the proportions are the picture's choice, and no measurement was read for them. The numbers were written out by tools/build_fruitfly_atlas.py from three rounded humps for the head, the thorax and the abdomen, and one flat blade for each wing.",
-        "tissue_on": {"at_um": [1950, 468, -320], "clearance_um": 3, "note": "On the left wing, about half-way along it."},
+        "tissue_on": {"at_um": [1950, 468, -320], "clearance_um": 3, "note": "On the right wing, about half-way along it."},
         "parts": [
             {"name": "body", "kind": "loft", "stations": body, "rings": {"from": 0.04, "to": 0.97, "step": 0.04, "points": 28}, "lines": [0.25, 0.5, 0.75, 1.25, 1.5, 1.75], "strength": 0.5, "edge": 1, "fill": 0.07, "pick": 20, "context": {"edge": 0.4, "fill": 0.06}},
-            {"name": "left wing", "group": "wings", "kind": "loft", "stations": wing(-1), **wing_look},
-            {"name": "right wing", "group": "wings", "kind": "loft", "stations": wing(1), **wing_look},
+            {"name": "right wing", "group": "wings", "kind": "loft", "stations": wing(-1), **wing_look},
+            {"name": "left wing", "group": "wings", "kind": "loft", "stations": wing(1), **wing_look},
         ],
     }
 

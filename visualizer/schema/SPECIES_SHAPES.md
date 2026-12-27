@@ -153,6 +153,8 @@ a scale nothing simulates.
   is across. `tissue_on.at_um` is the point of the body's surface on which the species'
   sheet of cells lies, and `clearance_um` the gap left under the sheet. The scales are
   nested there: zooming out from the sheet leads into the organ and then the body.
+  Left and right are the animal's own: its left is at +z when it stands on its feet or lies
+  on its belly, and at -z when it lies on its back.
 - **`parts`** are drawn in the order given. Each has a `name`, may share a `group` with
   others, and has a `kind`:
 

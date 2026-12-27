@@ -245,6 +245,21 @@ test("the planarian's levels and shapes are data, with the numbers its drawing h
   for (const words of ["stands for skin-like tissue", "placeholder outline", "are not modelled", "the picture's choice"]) assert.ok(said.includes(words), words);
 });
 
+test("what a species' outline calls left and right is the animal's own left and right", () => {
+  // A body's left is up x forward. An animal on its feet has its up at +y and its head at -x: its left is at +z. One on its back, up being from its middle to its head, faces +y: its left is at -z.
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sided = {};
+  for (const [id, { note, parts, tissue_on: on }] of Object.entries(own.shapes)) {
+    const left = /on its back/.test(note) ? cross([-1, 0, 0], [0, 1, 0]) : cross([0, 1, 0], [-1, 0, 0]), side = (at) => (at[2] * left[2] > 0 ? "left" : "right");
+    for (const part of parts) {
+      const said = /\b(left|right)\b/.exec(part.name)?.[1], points = part.stations ?? part.at ?? part.paths.flatMap((path) => path.points);
+      if (said && part.group !== "heart") assert.deepEqual([part.name, side([0, 0, points.reduce((sum, at) => sum + at[2], 0)])], [part.name, said]), (sided[id] = (sided[id] ?? 0) + 1);
+    }
+    const said = /\b(left|right)\b/.exec(on.note)?.[1]; // the limb that bears the sheet
+    if (said) assert.deepEqual([id, on.note, side(on.at_um)], [id, on.note, said]);
+  }
+  assert.deepEqual(sided, { fruitfly: 2, human: 4, mouse: 2, xenopus: 8 });
+});
+
 test("the human's heart is as large as its source says, and lies in the chest as an anatomy plate has it", async () => {
   // 12 cm from base to tip, 8 to 9 cm across and 6 cm through, without its vessels: about half a second's meshing.
   const { position } = muscle().mesh({ cells: 60 }), size = {};
