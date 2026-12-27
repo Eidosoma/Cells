@@ -10,7 +10,6 @@
 // page's bar shows it (core/waits.js).
 
 import * as THREE from "../three.js";
-import { drawGuarded } from "../core/frame_guard.js";
 import { LATER, shadersOf } from "../core/making.js";
 import { RULES } from "../core/quality.js";
 import { CURVES } from "../core/stage.js";
@@ -22,8 +21,8 @@ import { quiet } from "./cell_levels.js";
 import { broadLines } from "./outline_parts.js";
 import WORDS from "../../data/species/bodies/words.mjs";
 
-/** How long the pieces of one turn may take together while the camera moves and while it is still, and how long the figure takes to come, in milliseconds. */
-const TURN = { moving: 5, still: 12 }, COMES = 450;
+/** How long what is made in one frame may take while the camera moves, and how long the figure takes to come, in milliseconds. */
+const MOVING_MS = 5, COMES = 450;
 /**
  * The ring, in the page's pixels: its ink and the pale casing on both sides of it; the smallest radius at which the sheet's own size is still a ring to be seen, and
  * the one it has where the sheet is far too small for that. And how many points it has.
@@ -52,7 +51,7 @@ export function ringSays(note, sheet, perPixel) {
 
 export class Bodies {
   constructor(lens) {
-    Object.assign(this, { lens, stops: [], ref: null, figure: null, kept: new Map(), files: new Map(), here: 0, there: 0, near: 0, idle: false, work: null, timer: null, still: null, told: {}, ring: null, leader: null });
+    Object.assign(this, { lens, stops: [], ref: null, figure: null, kept: new Map(), files: new Map(), here: 0, there: 0, near: 0, idle: false, work: null, still: null, told: {}, ring: null, leader: null });
     this.group = new THREE.Group(); // the ring and what leads to its words
     this.group.userData.unpickable = true;
     this.group.visible = false;
@@ -67,6 +66,7 @@ export class Bodies {
   build() {
     const { lens } = this, { outlines, levels, zones, ranges } = lens, names = ["organ", "organism"].filter((name) => outlines[name]), ref = names.length ? levels[names[0]].shape.ref : null;
     this.stops = names.map((name) => ({ name, level: levels[name], outline: outlines[name], zone: zones.find((zone) => zone.name === name), own: levels[name].shape.ref === ref, labels: { outline: [], figure: [] } }));
+    this.work?.();
     this.work = null;
     if (ref !== this.ref) {
       this.figure?.wear(null);
@@ -162,26 +162,43 @@ export class Bodies {
     return null;
   }
 
-  /** All there is to make, as pieces: places for the words of the stop come to, the ring's shader, a file read, its shape's surfaces, its numbers on the card. */
-  *working() {
-    for (const stop of this.stands ? this.stops : []) if (stop.said?.laying || this.unplaced(stop)) yield* (stop.said.laying ??= this.placing(stop));
-    if (this.figure && this.ring && !this.ring.ready) {
+  /** What is to be made now, if anything, as pieces: places for the words of the stop come to, the ring's shader, a file read, its shape's surfaces and its numbers on the card. */
+  due() {
+    if (!this.figure) return null;
+    const stop = this.stands && this.stops.find((one) => one.said?.laying || this.unplaced(one));
+    if (stop) return (stop.said.laying ??= this.placing(stop));
+    if (this.ring && !this.ring.ready) {
       this.ring.ready = true;
-      yield* shadersOf(this.lens.stage.renderer, this.group.children, this.how());
+      return shadersOf(this.lens.stage.renderer, this.group.children, this.how());
     }
-    for (let one = this.next(); one; one = this.next()) {
-      const { file, level } = one, { figure } = this, began = performance.now();
-      try {
-        yield* this.reading(file);
-        yield* figure.making(file.shape, level, this.how());
-      } catch (error) {
-        this.failed(file, error);
-        continue;
-      }
-      file.job = file.job?.end() ?? null;
-      (this.told[this.ref] ??= {})[`${file.shape.file.grain} ${level}`] = { ready_ms: Math.round(performance.now() - began), triangles: file.shape.triangles };
-      this.settle();
+    const one = this.next();
+    return one && this.shaping(one);
+  }
+
+  *shaping({ file, level }) {
+    const { figure } = this, began = performance.now();
+    try {
+      yield* this.reading(file);
+      yield* figure.making(file.shape, level, this.how());
+    } catch (error) {
+      return this.failed(file, error);
     }
+    file.job = file.job?.end() ?? null;
+    (this.told[this.ref] ??= {})[`${file.shape.file.grain} ${level}`] = { ready_ms: Math.round(performance.now() - began), triangles: file.shape.triangles };
+    this.settle();
+  }
+
+  /** All there is to make, one thing after another. While the camera moves a frame gets a few milliseconds of it, and not all that the stage would give (`Stage.meanwhile`). */
+  *working(first) {
+    const { stage } = this.lens;
+    for (let pieces = first; pieces; pieces = this.due()) for (let since = performance.now(); ; ) {
+      const { done, value } = pieces.next();
+      if (done) break;
+      const rest = value === LATER || (stage.moving && performance.now() - since > MOVING_MS);
+      yield rest ? LATER : undefined;
+      if (rest) since = performance.now();
+    }
+    this.work = null;
   }
 
   *reading(file) {
@@ -206,27 +223,13 @@ export class Bodies {
     if (this.stands && shape && this.there > 0.01) yield* this.figure.making(shape, level, this.how());
   }
 
+  /** Something may be wanted now that was not before: it is asked for, and what there is to make is made in the page's own time, a little in each frame (`Stage.meanwhile`). */
   wake() {
-    if (this.timer === null && this.lens.active) this.timer = setTimeout(() => this.turn(), 0);
-  }
-
-  /** A turn of the making, a few milliseconds long; while a change of the whole picture is being made, that comes first. */
-  turn() {
-    this.timer = null;
-    const { stage } = this.lens;
-    if (!this.lens.active || stage.disposed) return;
+    const { stage, active } = this.lens;
+    if (!active || stage.disposed) return;
     this.ask();
-    if (stage.waiting || stage.asked || stage.warming) return void (this.next() && (this.timer = setTimeout(() => this.turn(), 60)));
-    let done = false, later = false;
-    drawGuarded(() => {
-      for (const until = performance.now() + (stage.moving ? TURN.moving : TURN.still); !done && !later && performance.now() < until; ) {
-        const next = (this.work ??= this.working()).next();
-        ({ done } = next);
-        later = next.value === LATER;
-      }
-    }, () => stage.renderer.getContext().isContextLost());
-    if (done) this.work = null;
-    if (!done || this.next()) this.timer = setTimeout(() => this.turn(), later || stage.moving ? 8 : 0);
+    const first = this.work ? null : this.due();
+    if (first) this.work = stage.meanwhile(this.working(first));
   }
 
   /** The figure in the best that is made of it for the level shown. */
@@ -486,7 +489,7 @@ export class Bodies {
     this.group.visible = seen > 0.01;
     if (!this.group.visible) return;
     this.ringNow(stands && this.here > 0.5 ? figure.worn.shape : null);
-    if (stands && this.stops.some((stop) => this.unplaced(stop))) this.wake();
+    if (stands && !this.work && this.stops.some((stop) => this.unplaced(stop))) this.wake();
     if (this.stands) this.stillSoon();
     const said = this.saying();
     leader.visible = Boolean(said);
@@ -509,9 +512,9 @@ export class Bodies {
 
   /** The view is left: what was made for the levels above Standard goes, and nothing more is made. */
   strip() {
-    clearTimeout(this.timer);
     clearTimeout(this.still);
-    Object.assign(this, { timer: null, still: null, work: null });
+    this.work?.();
+    Object.assign(this, { still: null, work: null });
     for (const figure of this.kept.values()) figure.letGo((made) => made.level === "standard");
     for (const { job } of this.files.values()) job?.end();
   }

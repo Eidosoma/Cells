@@ -67,7 +67,8 @@ const apart = (a, b, room = EDGE) => a.right + room <= b.left || b.right + room 
 
 /**
  * The best place for a plate `wide` by `tall`: { left, top, right, bottom }, or null where there is none. `free`: the part of the page it may stand in; `clear`: boxes it keeps
- * clear of; `near`: where it would stand, all else alike. With `to` ({ x, y, r }: a ring) a line leads from the ring to it, and that too keeps off the drawing.
+ * clear of; `near`: where it would stand, all else alike. With `to` ({ x, y, r }: a ring) a line leads from the ring to it, and that crosses as little of the drawing as
+ * it can: where the ring lies on it, it comes in over its nearest edge.
  */
 export function* placeFor({ wide, tall, drawn, free, clear = [], near = null, to = null }) {
   let best = null, looked = 0;
@@ -82,7 +83,7 @@ export function* placeFor({ wide, tall, drawn, free, clear = [], near = null, to
       if (long < to.r + 26 || (to.x > left - to.r - 4 && to.x < box.right + to.r + 4 && to.y > top - to.r - 4 && to.y < box.bottom + to.r + 4)) continue;
       cost += long / 14;
       if (best && cost >= best.cost) continue;
-      for (let gone = to.r + 4; gone < long; gone += GRID / 2) cost += drawn.at(to.x + ((end[0] - to.x) * gone) / long, to.y + ((end[1] - to.y) * gone) / long);
+      for (let gone = to.r + 4; gone < long; gone += GRID / 2) cost += 3 * drawn.at(to.x + ((end[0] - to.x) * gone) / long, to.y + ((end[1] - to.y) * gone) / long);
       if (clear.some((other) => crosses([to.x, to.y], end, other))) cost += 40;
     }
     if (!best || cost < best.cost) best = { ...box, cost };
