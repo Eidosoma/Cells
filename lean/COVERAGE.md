@@ -4,11 +4,15 @@
 
 The topic tables list all 212 claims once each. Of these, 174 name at least one registered law or operator. The global list also includes general results and claims about embedded laws.
 
-Choose a claim for its assumptions, theorems, numerical results and sources. Partial evidence covers a measured part of a claim. A result marked not assessable has too much uncertainty for a verdict. [Topic overview](README.md#proof-index) · [Registered laws](#registered-laws) · [Registered operators](#registered-operators)
+[Failing checks](#failing-numerical-checks) · [Open checks](#open-numerical-checks) · [Topic overview](README.md#proof-index) · [Registered laws](#registered-laws) · [Registered operators](#registered-operators)
+
+Choose a claim for its assumptions, theorems, numerical results and sources. Partial evidence covers a measured part of a claim. A result marked not assessable has too much uncertainty for a verdict.
 
 [Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 76 of 212 claims. Across 110 comparisons, two independent studies support the stated assumption in 58 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 ## Failing numerical checks
+
+Each link identifies the tested revision and the conditions that failed. The same claim may have passing cases.
 
 - [Channel availability after the first half of a constant supply](claims/midpoint-sensor-availability.md#numerical-comparison)
 - [Symmetry, memory and matched offers in periodic cube contacts](claims/periodic-cube-response.md#numerical-comparison)
@@ -19,6 +23,15 @@ Choose a claim for its assumptions, theorems, numerical results and sources. Par
 - [Finite field exchange conserves stock and releases the ideal mixing heat](claims/continuum-field-exchange.md#numerical-comparison)
 - [Which ligand totals admit a positive binding equilibrium?](claims/binding-equilibrium-feasibility.md#numerical-comparison)
 - [Pair-consistent catalysis preserves the heat of a reversible transfer](claims/gard-pair-heat.md#numerical-comparison)
+
+## Open numerical checks
+
+These claims still need a numerical verdict. A proof can precede the engine comparison.
+
+- [Pressure solvability, unique edge flows and liquid power](claims/tube-pressure-flow.md#numerical-comparison)
+- [Pressure work with a moving rest volume](claims/tube-wall-work.md#numerical-comparison)
+- [Transport in equal-volume core and rim layers](claims/tube-layer-carriage.md#numerical-comparison)
+- [Gross withdrawal limits before credits](claims/tube-donor-reserve.md#numerical-comparison)
 
 <a name="category-membrane-transport"></a>
 

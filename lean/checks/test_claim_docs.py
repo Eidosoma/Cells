@@ -61,6 +61,7 @@ class ClaimDocsTests(unittest.TestCase):
         canonical = first.read_text()
         catalog = self.lane / "COVERAGE.md"
         self.assertIn("[All claims](COVERAGE.md#category-all)", self.readme.read_text())
+        self.assertIn("| **All topics** | — | 0 of 1 | 1 open | 0 |", self.readme.read_text())
         _, summary = wet_lab_register({"first": self.claim})
         for page in (self.readme, catalog):
             self.assertIn(summary, page.read_text())
@@ -157,7 +158,9 @@ class ClaimDocsTests(unittest.TestCase):
             wet_lab_register(claims)
         pair["outcome"] = "not_independent"
         page, _ = wet_lab_register(claims)
-        self.assertIn("| Independent replication unconfirmed | 1 |", page)
+        self.assertIn("[Independent replication unconfirmed](#outcome-not_independent) | 1 |", page)
+        self.assertIn('<a id="outcome-not_independent"></a>', page)
+        self.assertNotIn("(#outcome-both_support)", page)
         self.assertIn("| Awaiting replay | 1 |", page)
         pair["replay"] = {"status": "missed", "assessment": "Both calibrated slopes miss."}
         with self.assertRaisesRegex(ValueError, "conflicts with the paired evidence"):
@@ -166,7 +169,8 @@ class ClaimDocsTests(unittest.TestCase):
         pair["outcome"] = "both_support"
         page, summary = wet_lab_register(claims)
         self.assertIn('<a id="pair-uptake"></a>', page)
-        self.assertIn("| Supported by both studies | 1 |", page)
+        self.assertIn("[Supported by both studies](#outcome-both_support) | 1 |", page)
+        self.assertIn('<a id="outcome-both_support"></a>', page)
         self.assertIn("| Replay discrepancy | 1 |", page)
         self.assertIn("[Uptake increases.](#pair-uptake)", page)
         self.assertIn("support the stated assumption in 1 and challenge it in 0", summary)
@@ -325,7 +329,9 @@ class ClaimDocsTests(unittest.TestCase):
         for verdict in ("failed", "checked", "open"):
             self.claim["numerical"]["status"] = verdict
             page, _ = coverage(*inputs)
-            self.assertEqual(target in page, verdict == "failed")
+            failed, pending = page.split("## Open numerical checks", 1)
+            self.assertEqual(target in failed, verdict == "failed")
+            self.assertEqual(target in pending, verdict == "open")
         check["laws"] = [law]
         check["operators"] = [operator]
         current, _ = coverage(*inputs)
@@ -338,12 +344,14 @@ class ClaimDocsTests(unittest.TestCase):
         claims = json.loads((LANE / "claims.json").read_text())["claims"]
         catalog = (LANE / "COVERAGE.md").read_text().partition("## Registered laws\n")[0]
         rows = re.findall(r"^\| \[.*?\]\(claims/([a-z0-9-]+)\.md\) \|", catalog, re.M)
-        failed = re.findall(
-            r"^- \[.*?\]\(claims/([a-z0-9-]+)\.md#numerical-comparison\)", catalog, re.M
-        )
-        expected = [c["id"] for c in claims if c["numerical"]["status"] == "failed"]
         self.assertCountEqual(rows, [c["id"] for c in claims])
-        self.assertCountEqual(failed, expected)
+        for status, label in (("failed", "Failing"), ("open", "Open")):
+            section = catalog.split(f"## {label} numerical checks\n", 1)[1].split("\n## ", 1)[0]
+            links = re.findall(
+                r"^- \[.*?\]\(claims/([a-z0-9-]+)\.md#numerical-comparison\)", section, re.M
+            )
+            expected = [c["id"] for c in claims if c["numerical"]["status"] == status]
+            self.assertCountEqual(links, expected)
 
     def test_live_drift_check_preserves_inventory_until_refresh(self):
         generate(self.lane)
