@@ -45,7 +45,7 @@ const STEP = 14; // numbers for one station: place 3, across 3, up 3, half width
 /**
  * A loft: stations [x, y, z, half width, half height up, half height down] along a middle line. `up`: which way is up across it
  * (a direction, or "level" for the world's up with a level side, as the outlines are drawn); `square`: 2 an ellipse, more a
- * rounder box; `open`: its ends are cut flat, else rounded; `from`: the way along at its start.
+ * rounder box; `open`: its ends are cut flat ("end": the last alone), else rounded; `from`: the way along at its start.
  */
 function loftOf({ stations, up = null, square = 2, open = false, smooth: each = 4, from = 0, turn = null }) {
   const rows = spline(stations.map(([x, y, z, w, h = w, d = h]) => [x, y, z, w, h, d]), each), n = rows.length, data = new Float64Array(n * STEP);
@@ -100,10 +100,15 @@ function loftAt(loft, x, y, z, lo, hi) {
   const w = max(at(9), 1e-6 * loft.reach), h = max(b >= 0 ? at(10) : at(11), 1e-6 * loft.reach);
   told.along = at(12);
   told.turn = Math.atan2(b / h, a / w);
+  // An end cut flat: how far the place is past the cut, along the way the middle line runs there. Inside, the cut is a surface like the wall.
+  const first = seg === 0 && (n > 2 || t < 0.5);
+  if (loft.open && (seg === 0 || seg === n - 2) && !(first && loft.open === "end")) {
+    const [ox, oy, oz] = first ? [data[0], data[1], data[2]] : [data[q], data[q + 1], data[q + 2]], dx = data[q] - data[p], dy = data[q + 1] - data[p + 1], dz = data[q + 2] - data[p + 2];
+    const past = (((x - ox) * dx + (y - oy) * dy + (z - oz) * dz) / (hypot(dx, dy, dz) || 1)) * (first ? -1 : 1);
+    if (past > -max(w, h)) { const side = section(a, b, w, h, square); return side > 0 && past > 0 ? hypot(side, past) : max(side, past); }
+  }
   const over = sqrt(max(0, vx * vx + vy * vy + vz * vz - a * a - b * b)), end = (seg === 0 && t === 0) || (seg === n - 2 && t === 1);
   if (end && over > 1e-9 * loft.reach) {
-    const lateral = section(a, b, w, h, square);
-    if (loft.open) return lateral > 0 ? hypot(lateral, over) : over;
     const cap = min(w, h), flat = section(a, b, w, h, square), k = hypot(a / w, b / h, over / cap), g = hypot(a / (w * w), b / (h * h), over / (cap * cap));
     return square === 2 ? (g > 0 ? (k * (k - 1)) / g : -cap) : flat > 0 ? hypot(flat, over) : over;
   }
@@ -137,16 +142,19 @@ const least = (a, b, k) => { if (k <= 0) return min(a, b); const h = max(k - abs
  *   join     how far the form melts into those before it (the file's units)
  *   carve    true: taken away from what is there, not added
  *   groove   the form is a line pressed into the skin so deep, `wide` across; `ridge` raises it instead
+ * `shades`: forms that are no part of the skin and only shut light out of it, for what stands on it and is drawn by itself.
  *   paint    the form changes no shape: it marks the skin within it, `soft` across its edge (told apart by the finish)
  */
 export class Skin {
-  constructor(forms, { join = 0 } = {}) {
-    this.parts = forms.map((form) => {
+  constructor(forms, { join = 0, shades = [] } = {}) {
+    const read = (form) => {
       const shape = form.ball ? ballOf(form.ball) : loftOf(form.loft ?? form.rod);
       return { ...shape, join: form.join ?? join, carve: Boolean(form.carve), press: form.groove ? form.groove : form.ridge ? -form.ridge : 0, wide: form.wide ?? 0, paint: form.paint ?? 0, soft: form.soft ?? 0, name: form.name ?? null };
-    });
+    };
+    this.parts = forms.map(read);
     this.solid = this.parts.filter((part) => !part.paint);
     this.paints = this.parts.filter((part) => part.paint);
+    this.casting = [...this.solid, ...shades.map(read)]; // what shuts light out of a place: also what stands on this skin and is drawn by itself
     const box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
     const take = (at, r) => at.forEach((v, k) => ((box.min[k] = min(box.min[k], v - r)), (box.max[k] = max(box.max[k], v + r))));
     for (const part of this.solid.filter((one) => !one.carve && !one.press)) {
@@ -175,9 +183,9 @@ export class Skin {
   }
 
   /** The forms that count for places within `radius` of a middle, as long as what is asked is no farther from the surface than `most`. */
-  near(x, y, z, radius, most) {
+  near(x, y, z, radius, most, parts = this.solid) {
     const list = [];
-    for (const part of this.solid) {
+    for (const part of parts) {
       const far = hypot(x - part.middle[0], y - part.middle[1], z - part.middle[2]) - part.reach, room = radius + most + part.join + part.wide;
       if (far > room) continue;
       if (part.type === 1) { list.push({ part, lo: 0, hi: 0 }); continue; }
@@ -211,6 +219,13 @@ export class Skin {
     this.along = along;
     this.turn = turn;
     return d;
+  }
+
+  /** How open to the light a place is that faces this way, 1 for wholly: what stands within `far` of it, of `list` (from `near`, of `casting`). */
+  openAt(x, y, z, gx, gy, gz, far, list = this.everything) {
+    let shut = 0, weight = 0;
+    for (let s = 1; s <= 4; s++) { const off = (far * s * s) / 16, w = 1 / (0.6 + s); shut += w * clamp((off - this.at(x + gx * off, y + gy * off, z + gz * off, list)) / off, 0, 1.4); weight += w; }
+    return 1 - clamp(shut / weight, 0, 1);
   }
 
   /** The height of the skin under a place, seen from above: where the sheet of cells lies on it. */
@@ -298,15 +313,30 @@ export class Skin {
       this.at(x, y, z, list);
       way.set([this.along, this.turn], 2 * v);
       let all = wide.get(list);
-      if (!all) wide.set(list, (all = this.near(x, y, z, list.radius * 2 + max(far, deep), max(far, deep))));
-      let shut = 0, weight = 0, thin = 0;
-      for (let s = 1; s <= 4; s++) { const off = (far * s * s) / 16, w = 1 / (0.6 + s); shut += w * clamp((off - this.at(x + gx * off, y + gy * off, z + gz * off, all)) / off, 0, 1.4); weight += w; }
-      for (let s = 1; s <= 3; s++) { const off = (deep * s) / 3; thin += clamp((this.at(x - gx * off, y - gy * off, z - gz * off, all) + off) / (1.4 * off), 0, 1) / 3; }
+      if (!all) {
+        const about = [x, y, z, list.radius * 2 + max(far, deep), max(far, deep)], own = this.near(...about);
+        wide.set(list, (all = { own, casting: this.casting.length > this.solid.length ? this.near(...about, this.casting) : own }));
+      }
+      let thin = 0;
+      for (let s = 1; s <= 3; s++) { const off = (deep * s) / 3; thin += clamp((this.at(x - gx * off, y - gy * off, z - gz * off, all.own) + off) / (1.4 * off), 0, 1) / 3; }
       let paint = 0;
       for (const mark of this.paints) { const own = mark.type === 1 ? ballAt(mark, x, y, z) : loftAt(mark, x, y, z, 0, mark.n - 1); paint = max(paint, mark.paint * (1 - smooth(-mark.soft, mark.soft + 1e-9, own))); }
-      marks.set([1 - clamp(shut / weight, 0, 1), thin, paint, 0], 4 * v);
+      marks.set([this.openAt(x, y, z, gx, gy, gz, far, all.casting), thin, paint, 0], 4 * v);
     }
+    evened(normal, faces);
     return { position, normal, marks, way, index: total > 65535 ? new Uint32Array(faces) : new Uint16Array(faces), triangles: faces.length / 3 };
+  }
+}
+/** The way the skin faces, evened out between places that face almost the same way: a loft's middle line is a row of short straight pieces, and a gloss would show each. A crease stays. */
+function evened(normal, faces, turns = 3) {
+  for (let turn = 0; turn < turns; turn++) {
+    const sum = Float32Array.from(normal);
+    for (let f = 0; f < faces.length; f += 3) for (let k = 0; k < 3; k++) {
+      const a = 3 * faces[f + k], b = 3 * faces[f + ((k + 1) % 3)];
+      const alike = 0.5 * smooth(0.95, 0.995, normal[a] * normal[b] + normal[a + 1] * normal[b + 1] + normal[a + 2] * normal[b + 2]);
+      if (alike) for (let c = 0; c < 3; c++) { sum[a + c] += alike * normal[b + c]; sum[b + c] += alike * normal[a + c]; }
+    }
+    for (let v = 0; v < normal.length; v += 3) { const l = hypot(sum[v], sum[v + 1], sum[v + 2]) || 1; for (let c = 0; c < 3; c++) normal[v + c] = sum[v + c] / l; }
   }
 }
 const CORNERS = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];

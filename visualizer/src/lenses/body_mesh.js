@@ -1,7 +1,10 @@
 // The meshes of an organ or a body from its file of forms (data/species/bodies/<species>.json):
 //   skins    forms joined softly into one closed surface (body_field.js)
 //   blades   thin sheets along a middle line: a leaf, a wing, a web, an ear, with veins as low ridges
-//   tubes    round threads along a line, thick or thin along the way: legs, nerves, veins, whiskers
+//   tubes    round threads along a line, thick or thin along the way: legs, nerves, veins, whiskers; one marked `open` is a pipe cut clean
+//            across at its last point, a vessel's end
+// What touches a skin and is drawn by itself, another skin or tubes, may name it (`on`), and is then shaded by it; that skin's own `shades` are
+// the forms that stand beside it, which shut its light out and are no part of it.
 // The same numbers at every level; a level only says how finely they are followed (GRAIN). Nothing here belongs to one species.
 
 import { Skin, spline, unit, cross, clamp, smooth, mix } from "./body_field.js";
@@ -13,6 +16,7 @@ export const GRAIN = {
   film: { cells: 1, along: 150, across: 72, sides: 16, run: 7 },
 };
 
+const { PI, abs, floor, max, min, round } = Math;
 const flip = (row) => { const out = [...row]; out[2] = -out[2]; return out; };
 /** A form's fellow on the other side of the body's middle plane. */
 function mirrored(form) {
@@ -23,9 +27,11 @@ function mirrored(form) {
   return out;
 }
 
+const bothOf = (forms) => forms.flatMap((form) => (form.mirror ? [form, mirrored(form)] : [form]));
+
 const skins = new Map(); // a skin's own numbers -> its field, so that its levels share it
 export function skinOf(entry) {
-  if (!skins.has(entry)) skins.set(entry, new Skin(entry.forms.flatMap((form) => (form.mirror ? [form, mirrored(form)] : [form])), { join: entry.join ?? 0 }));
+  if (!skins.has(entry)) skins.set(entry, new Skin(bothOf(entry.forms), { join: entry.join ?? 0, shades: bothOf(entry.shades ?? []) }));
   return skins.get(entry);
 }
 
@@ -94,11 +100,16 @@ export function meshWeb({ web, dip = 0.2, thick, sag = 0 }, { along, across }) {
   return finish({ position, marks, way, faces });
 }
 
-/** Round threads along lines [x, y, z, radius], as one mesh. */
-export function meshTubes(paths, { sides, run }) {
+const MOST_SIDES = 48; // of a pipe: rounder than this no eye tells
+
+/**
+ * Round threads along lines [x, y, z, radius], as one mesh. An `open` one is a pipe cut clean across at its last point: a wall so thick (`wall`), and
+ * the way in, seen so `deep`, darker the deeper.
+ */
+export function meshTubes(paths, grain) {
   const position = [], marks = [], way = [], faces = [];
-  for (const { points, thin = 0.35, paint = 0 } of paths) {
-    const rows = spline(points.length > 2 ? points : [points[0], points[0].map((v, k) => (v + points[1][k]) / 2), points[1]], run), n = rows.length, first = position.length / 3;
+  for (const { points, thin = 0.35, paint = 0, open = null, round: wide = 1, each = 1 } of paths) { // `round`: so many times a thread's sides; `each`: so many times the level's steps from point to point
+    const sides = min(MOST_SIDES, round(grain.sides * wide)), rows = spline(points.length > 2 ? points : [points[0], points[0].map((v, k) => (v + points[1][k]) / 2), points[1]], max(1, round(grain.run * each))), n = rows.length, first = position.length / 3;
     let side = null, far = 0;
     const put = (at, along, turn) => (position.push(...at), marks.push(1, thin, paint, 0), way.push(along, turn));
     const ways = rows.map((_, i) => { const a = rows[Math.max(0, i - 1)], b = rows[Math.min(n - 1, i + 1)]; return unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]); });
@@ -114,7 +125,21 @@ export function meshTubes(paths, { sides, run }) {
         if (i + 1 < n) { const p = first + i * sides + s, o = first + i * sides + ((s + 1) % sides); faces.push(p, o, p + sides, o, o + sides, p + sides); }
       }
     });
-    for (const [i, turn] of [[0, -1], [n - 1, 1]]) {
+    if (open) {
+      const end = rows[n - 1], go = ways[n - 1], up = cross(go, side), outer = first + (n - 1) * sides, half = open.wall / 2, inside = [], LIP = grain.run > 3 ? 5 : 3, DOWN = grain.run > 3 ? 5 : 3;
+      for (let k = 1; k <= LIP; k++) { const t = (PI * k) / LIP; inside.push([end[3] - half + half * Math.cos(t), half * Math.sin(t), 1 - 0.25 * (k / LIP)]); } // over the lip
+      for (let k = 1; k <= DOWN; k++) inside.push([end[3] - open.wall, (-open.deep * k) / DOWN, mix(0.7, 0.1, smooth(0, 0.9, k / DOWN))]);
+      inside.push([0.5 * (end[3] - open.wall), -1.15 * open.deep, 0.08]);
+      inside.forEach(([r, off, lit], k) => {
+        const from = k ? position.length / 3 - sides : outer, to = position.length / 3;
+        for (let s = 0; s < sides; s++) { const t = (s / sides) * PI * 2, c = Math.cos(t), q = Math.sin(t); position.push(...[0, 1, 2].map((v) => end[v] + go[v] * off + r * (side[v] * c + up[v] * q))); marks.push(lit, 0.6, paint, 0); way.push(far, t); }
+        for (let s = 0; s < sides; s++) { const o = (s + 1) % sides; faces.push(from + s, from + o, to + s, from + o, to + o, to + s); }
+      });
+      const from = position.length / 3 - sides, mid = position.length / 3;
+      position.push(...[0, 1, 2].map((v) => end[v] - go[v] * 1.2 * open.deep)); marks.push(0.08, 0.6, paint, 0); way.push(far, 0);
+      for (let s = 0; s < sides; s++) faces.push(from + s, from + ((s + 1) % sides), mid);
+    }
+    for (const [i, turn] of open ? [] : [[0, -1], [n - 1, 1]]) {
       const mid = position.length / 3;
       put([0, 1, 2].map((k) => rows[i][k] + turn * ways[i][k] * rows[i][3] * 0.8), i ? far : 0, 0);
       for (let s = 0; s < sides; s++) { const p = first + i * sides + s, o = first + i * sides + ((s + 1) % sides); turn > 0 ? faces.push(p, o, mid) : faces.push(o, p, mid); }
@@ -134,11 +159,32 @@ function finish({ position, marks, way, faces }) {
   return { position, normal, marks, way, index, triangles: index.length / 3 };
 }
 
+/**
+ * What stands on a skin and is drawn by itself (`on`: the skin's name) is shut in by it, and by all that stands there, as the skin's own places are.
+ * What a pipe has made darker already stays so.
+ */
+function shadeBy({ position, normal, marks }, skin, reach = 0.05, threads = false) {
+  const far = reach * skin.size, side = 2 * far, lists = new Map(), list = (at) => {
+    const key = at.map((v) => floor(v / side)).join();
+    if (!lists.has(key)) lists.set(key, skin.near(...at.map((v) => (floor(v / side) + 0.5) * side), side, far, skin.casting));
+    return lists.get(key);
+  };
+  for (let v = 0; v < position.length; v += 3) {
+    const m = (4 * v) / 3, face = [normal[v], normal[v + 1], normal[v + 2]];
+    if (threads && marks[m] !== 1) continue;
+    let at = [position[v], position[v + 1], position[v + 2]];
+    const near = list(at), off = skin.at(...at, near);
+    if (abs(off) < 0.3 * far) at = at.map((w, k) => w - off * face[k]); // it stands there itself, as one of the skin's `shades`: taken as lying on that
+    marks[m] = min(marks[m], skin.openAt(...at, ...face, far, near));
+  }
+}
+
 /** Every mesh of a file of forms at a level: { name, kind, of, mesh }. A blade or a tube marked `mirror` stands on both sides. */
 export function meshesOf(file, level, only = null) {
   const grain = GRAIN[level], out = [], both = (entry, turn) => (entry.mirror ? [entry, turn(entry)] : [entry]);
-  for (const entry of file.skins ?? []) if (!only || only(entry)) out.push({ ...entry, mesh: skinOf(entry).mesh({ cells: Math.round((entry.cells ?? 160) * (level === "standard" ? entry.coarse ?? grain.cells : grain.cells)), reach: entry.reach, through: entry.through, fine: entry.fine }) });
+  const shaded = (entry, mesh) => { const on = entry.on && (file.skins ?? []).find(({ name }) => name === entry.on); if (on) shadeBy(mesh, skinOf(on), on.reach, Boolean(entry.paths)); return mesh; };
+  for (const entry of file.skins ?? []) if (!only || only(entry)) out.push({ ...entry, mesh: shaded(entry, skinOf(entry).mesh({ cells: Math.round((entry.cells ?? 160) * (level === "standard" ? entry.coarse ?? grain.cells : grain.cells)), reach: entry.reach, through: entry.through, fine: entry.fine })) });
   for (const entry of file.blades ?? []) if (!only || only(entry)) for (const one of both(entry, (blade) => ({ ...blade, name: `${blade.name}, other side`, ...(blade.web ? { web: blade.web.map((points) => points.map(flip)) } : { middle: blade.middle.map(flip) }), up: blade.up ? flip(blade.up) : undefined, lean: -(blade.lean ?? 0) }))) out.push({ kind: "blade", ...one, mesh: (one.web ? meshWeb : meshBlade)(one, { along: Math.round(grain.along * (one.fine ?? 1)), across: Math.round(grain.across * (one.fine ?? 1)) }) });
-  for (const entry of file.tubes ?? []) if (!only || only(entry)) out.push({ kind: "tube", ...entry, mesh: meshTubes(entry.mirror ? [...entry.paths, ...entry.paths.map((path) => ({ ...path, points: path.points.map(flip) }))] : entry.paths, { ...grain, sides: entry.sides ?? grain.sides }, entry.name) });
+  for (const entry of file.tubes ?? []) if (!only || only(entry)) out.push({ kind: "tube", ...entry, mesh: shaded(entry, meshTubes(entry.mirror ? [...entry.paths, ...entry.paths.map((path) => ({ ...path, points: path.points.map(flip) }))] : entry.paths, { ...grain, sides: entry.sides ?? grain.sides })) });
   return out;
 }
