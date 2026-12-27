@@ -1808,11 +1808,12 @@ __device__ __forceinline__ int process_refresh_events_at_time(
     StreamingRefreshQueue &rq,
     const DeviceBatch &db,
     int b,
-    double t
+    double t,
+    double* __restrict__ next_ref_t_out = nullptr
 ) {
     if constexpr (HAS_ACTIVE_REFRESH_QUEUE == 0) {
         (void)x; (void)xc; (void)log_x; (void)inv_x; (void)v; (void)err;
-        (void)aux; (void)rq; (void)db; (void)b; (void)t;
+        (void)aux; (void)rq; (void)db; (void)b; (void)t; (void)next_ref_t_out;
         return 0;
     } else {
         double t_r_cur = INF_D;
@@ -1915,6 +1916,7 @@ __device__ __forceinline__ int process_refresh_events_at_time(
                 (void)did_transition; (void)applied_delta_n; (void)trans_heat_pJ; (void)delta_G_pJ;
             }
         }
+        if (next_ref_t_out) *next_ref_t_out = t_r_cur;
         return 0;
     }
 }
@@ -2751,7 +2753,6 @@ __global__ void k_advance_issues_thread(
         if (step_err_out) step_err_out[b] = aux.err_code;
         return;
     }
-    const WorldFieldParams my_world = load_cell_world(db, b);
 
     SoA x{db.x + b, B}, xc{db.xc + b, B}, log_x{db.log_x + b, B}, inv_x{db.inv_x + b, B};
     SoA delta{db.delta + b, B}, ext{db.ext + b, B};
@@ -2772,6 +2773,13 @@ __global__ void k_advance_issues_thread(
         #pragma unroll
         for (int k = 0; k < N_SHAFTS; ++k) {
             cmd[k] = db.cmd[static_cast<ptrdiff_t>(k) * B + b];
+        }
+    }
+    [[maybe_unused]] double min_ref_t = INF_D;
+    if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+        int s_tmp = -1;
+        if (!db.refresh_queues || !db.refresh_queues[b].peek_next(min_ref_t, s_tmp)) {
+            min_ref_t = INF_D;
         }
     }
 
@@ -2851,11 +2859,7 @@ __global__ void k_advance_issues_thread(
                     }
                     double next = fmin(subedge, fmin(t_mark, t_exp));
                     if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
-                        double t_ref = INF_D;
-                        int s_ref = -1;
-                        if (db.refresh_queues && db.refresh_queues[b].peek_next(t_ref, s_ref)) {
-                            next = fmin(next, t_ref);
-                        }
+                        next = fmin(next, min_ref_t);
                     }
                     if (next < t || (next == t && next != t_exp)) {
                         aux.err_code = 18;
@@ -2887,14 +2891,17 @@ __global__ void k_advance_issues_thread(
                         }
                     }
                     if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
-                        if (aux.err_code == 0 && db.refresh_queues) {
+                        if (t >= min_ref_t && aux.err_code == 0 && db.refresh_queues) {
+                            double next_ref = INF_D;
                             const int r_rc = process_refresh_events_at_time<TRACK_EXTENTS, FAST_LOG>(
-                                x, xc, log_x, inv_x, v, err, aux, db.refresh_queues[b], db, b, t
+                                x, xc, log_x, inv_x, v, err, aux, db.refresh_queues[b], db, b, t,
+                                &next_ref
                             );
                             if (r_rc != 0) {
                                 aux.err_code = r_rc;
                                 break;
                             }
+                            min_ref_t = next_ref;
                         }
                     }
                     while (aux.err_code == 0 && aux.mark < m_count && t == marks_b[aux.mark * EVENT_COLUMNS]) {
@@ -2953,13 +2960,16 @@ __global__ void k_advance_issues_thread(
                             ? (2.0 * exch_dt) : exch_dt;
                         if (forced_uM > 0.0) {
                             aux.g = forced_uM * 0.001;
-                        } else if (my_world.field_mode == FIELD_MODE_CONSTANT) {
-                            aux.g = aux.bath_g;
                         } else {
-                            aux.g = world_field_uM(
-                                my_world, aux.m.x[0], aux.m.h[0], v[view_speed_um_s],
-                                eff_exch_dt, edge, aux.sign
-                            ) * 0.001;
+                            const WorldFieldParams my_world = load_cell_world(db, b);
+                            if (my_world.field_mode == FIELD_MODE_CONSTANT) {
+                                aux.g = aux.bath_g;
+                            } else {
+                                aux.g = world_field_uM(
+                                    my_world, aux.m.x[0], aux.m.h[0], v[view_speed_um_s],
+                                    eff_exch_dt, edge, aux.sign
+                                ) * 0.001;
+                            }
                         }
                     }
                 }
@@ -3845,7 +3855,6 @@ __global__ void k_advance_issues_warp(
     }
     __syncwarp();
 
-    const WorldFieldParams my_world = load_cell_world(db, b);
     const int m_begin = db.mark_offsets[b];
     const int m_count = db.mark_offsets[b + 1] - m_begin;
     const double* marks_b = db.marks + static_cast<size_t>(m_begin) * EVENT_COLUMNS;
@@ -3855,6 +3864,16 @@ __global__ void k_advance_issues_warp(
     const double* levels_b = db.levels ? (db.levels + static_cast<size_t>(b) * db.n_frames) : nullptr;
     const double exch_dt = exchange_ticks * h_phys;
     const int half_ticks = step_ticks / 2;
+    [[maybe_unused]] double min_ref_t = INF_D;
+    if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+        if (lane == 0) {
+            int s_tmp = -1;
+            if (!db.refresh_queues || !c.refresh_ptr()->peek_next(min_ref_t, s_tmp)) {
+                min_ref_t = INF_D;
+            }
+        }
+        min_ref_t = __shfl_sync(0xffffffffu, min_ref_t, 0);
+    }
 
     for (int df = 0; df < frame_count && c.aux.err_code == 0; ++df) {
         const int fr = frame_start + df;
@@ -3935,11 +3954,7 @@ __global__ void k_advance_issues_warp(
                     }
                     double next = fmin(subedge, fmin(t_mark, t_exp));
                     if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
-                        double t_ref = INF_D;
-                        int s_ref = -1;
-                        if (c.refresh_ptr()->peek_next(t_ref, s_ref)) {
-                            next = fmin(next, t_ref);
-                        }
+                        next = fmin(next, min_ref_t);
                     }
                     if (next < t || (next == t && next != t_exp)) {
                         if (lane == 0) c.aux.err_code = 18;
@@ -3977,11 +3992,14 @@ __global__ void k_advance_issues_warp(
                             }
                         }
                         if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
-                            if (c.aux.err_code == 0) {
+                            if (t >= min_ref_t && c.aux.err_code == 0 && db.refresh_queues) {
+                                double next_ref = INF_D;
                                 const int r_rc = process_refresh_events_at_time<TRACK_EXTENTS, FAST_LOG>(
-                                    s.x, c.xc, c.log_x, c.inv_x, c.v, c.err, c.aux, *c.refresh_ptr(), db, b, t
+                                    s.x, c.xc, c.log_x, c.inv_x, c.v, c.err, c.aux, *c.refresh_ptr(), db, b, t,
+                                    &next_ref
                                 );
                                 if (r_rc != 0) c.aux.err_code = r_rc;
+                                else min_ref_t = next_ref;
                             }
                         }
                         while (c.aux.err_code == 0 && c.aux.mark < m_count && t == marks_b[c.aux.mark * EVENT_COLUMNS]) {
@@ -4037,17 +4055,23 @@ __global__ void k_advance_issues_warp(
                                 ? (2.0 * exch_dt) : exch_dt;
                             if (forced_uM > 0.0) {
                                 c.aux.g = forced_uM * 0.001;
-                            } else if (my_world.field_mode == FIELD_MODE_CONSTANT) {
-                                c.aux.g = c.aux.bath_g;
                             } else {
-                                c.aux.g = world_field_uM(
-                                    my_world, c.aux.m.x[0], c.aux.m.h[0], c.v[view_speed_um_s],
-                                    eff_exch_dt, edge, c.aux.sign
-                                ) * 0.001;
+                                const WorldFieldParams my_world = load_cell_world(db, b);
+                                if (my_world.field_mode == FIELD_MODE_CONSTANT) {
+                                    c.aux.g = c.aux.bath_g;
+                                } else {
+                                    c.aux.g = world_field_uM(
+                                        my_world, c.aux.m.x[0], c.aux.m.h[0], c.v[view_speed_um_s],
+                                        eff_exch_dt, edge, c.aux.sign
+                                    ) * 0.001;
+                                }
                             }
                         }
                     }
                     __syncwarp();
+                    if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
+                        min_ref_t = __shfl_sync(0xffffffffu, min_ref_t, 0);
+                    }
                 }
             }
             if (c.aux.err_code != 0) break;

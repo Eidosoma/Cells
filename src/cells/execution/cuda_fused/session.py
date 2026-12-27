@@ -289,7 +289,12 @@ class FusedCudaSession:
             dev = int(device_id)
         dev_info = engine._get_cached_device_info(dev)
         eff_auto_warp = engine.effective_auto_warp_max_batch(dev)
-        km = resolve_kernel_mode(B, kernel_mode, auto_warp_max_batch=eff_auto_warp)
+        km = resolve_kernel_mode(
+            B,
+            kernel_mode,
+            auto_warp_max_batch=eff_auto_warp,
+            has_discrete_jumps=(engine.ir.discrete_jumps is not None),
+        )
 
         t_prep0 = time.perf_counter()
         use_gpu_philox = 0
