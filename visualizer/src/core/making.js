@@ -36,23 +36,29 @@ export function* together(...lists) {
 }
 
 let nothing = null, nowhere = null;
-/**
- * three.js counts a surface's cuts as it draws with it, and not where it is asked for a shader (`compile`): the shader is then made with the cuts of
- * whatever was drawn last, and made again, rightly, at the first picture. So a thing with nothing in it and the same cuts is drawn first, and not on the
- * page's canvas, which would then be empty until its next picture.
- */
-function countCuts(renderer, camera, { clippingPlanes, clipIntersection }) {
+/** Draws a thing with nothing in it, cut as `cuts` say, or with a shape in it (`geometry`), into a picture of one pixel that nobody sees: not on the page's canvas, which would then be empty until its next picture. */
+function drawNowhere(renderer, camera, { cuts: { clippingPlanes = null, clipIntersection = false } = {}, geometry = null } = {}) {
   if (!nothing) {
     const none = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3)).setDrawRange(0, 0);
     const surface = new THREE.RawShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: "attribute vec3 position; void main() { gl_Position = vec4(position, 1.0); }", fragmentShader: "void main() { gl_FragColor = vec4(0.0); }" });
     nothing = new THREE.Scene().add(Object.assign(new THREE.Mesh(none, surface), { frustumCulled: false }));
     nowhere = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   }
-  Object.assign(nothing.children[0].material, { clippingPlanes, clipIntersection });
-  const kept = renderer.getRenderTarget();
+  const [mesh] = nothing.children, empty = mesh.geometry, kept = renderer.getRenderTarget();
+  Object.assign(mesh.material, { clippingPlanes, clipIntersection });
+  if (geometry) mesh.geometry = geometry;
   renderer.setRenderTarget(nowhere);
   renderer.render(nothing, camera);
   renderer.setRenderTarget(kept);
+  mesh.geometry = empty;
+}
+
+/** The pieces that have the card hold the points and faces of `geometries`, which three.js else sends it with the first picture that shows them. */
+export function* heldByCard(renderer, camera, geometries) {
+  for (const geometry of geometries) {
+    drawNowhere(renderer, camera, { geometry });
+    yield;
+  }
 }
 
 /** Has three.js ask for the shader (or the two, for a glass drawn from both sides) that `thing` is drawn with. */
@@ -61,7 +67,9 @@ function ask(renderer, thing, { scene, camera, target, toneMapping, shadows }) {
   if (target !== undefined) renderer.setRenderTarget(target);
   if (toneMapping !== undefined) renderer.toneMapping = toneMapping;
   if (shadows !== undefined) renderer.shadowMap.type = shadows;
-  countCuts(renderer, camera, thing.material);
+  // three.js counts a surface's cuts as it draws with it, and not where it is asked for a shader (`compile`): the shader is then made with the cuts of
+  // whatever was drawn last, and made again, rightly, at the first picture. So a thing with nothing in it and the same cuts is drawn first.
+  drawNowhere(renderer, camera, { cuts: thing.material });
   renderer.compile({ traverse: (callback) => callback(thing), traverseVisible() {} }, camera, scene); // the lights are the scene's
   renderer.toneMapping = kept[1];
   if (shadows !== undefined) renderer.shadowMap.type = kept[2];
