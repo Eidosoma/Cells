@@ -501,6 +501,46 @@ PCC_HD double td_div_td_rn(
     return td_div_td_scaled_rn(t0, t1, t2, v0, v1, v2, 0);
 }
 
+PCC_HD void sort3_abs_desc(double &x0, double &x1, double &x2) {
+    if (fabs_d(x0) < fabs_d(x1)) { double t = x0; x0 = x1; x1 = t; }
+    if (fabs_d(x1) < fabs_d(x2)) { double t = x1; x1 = x2; x2 = t; }
+    if (fabs_d(x0) < fabs_d(x1)) { double t = x0; x0 = x1; x1 = t; }
+}
+
+PCC_HD void split_scale_td(
+    double &x0, double &x1, double &x2, int shift,
+    double &s0, double &s1, double &s2
+) {
+    s0 = 0.0; s1 = 0.0; s2 = 0.0;
+    double r0 = 0.0, r1 = 0.0, r2 = 0.0;
+    int ex = 0;
+    if (x0 != 0.0) {
+        (void)frexp_d(x0, &ex);
+        if (ex + shift < -959) r0 = x0; else s0 = ldexp_d(x0, shift);
+    }
+    if (x1 != 0.0) {
+        (void)frexp_d(x1, &ex);
+        if (ex + shift < -959) r1 = x1; else s1 = ldexp_d(x1, shift);
+    }
+    if (x2 != 0.0) {
+        (void)frexp_d(x2, &ex);
+        if (ex + shift < -959) r2 = x2; else s2 = ldexp_d(x2, shift);
+    }
+    if (s0 == 0.0) { s0 = s1; s1 = s2; s2 = 0.0; }
+    if (s0 == 0.0) { s0 = s1; s1 = 0.0; }
+    if (s1 == 0.0) { s1 = s2; s2 = 0.0; }
+    if (r0 == 0.0) { r0 = r1; r1 = r2; r2 = 0.0; }
+    if (r0 == 0.0) { r0 = r1; r1 = 0.0; }
+    if (r1 == 0.0) { r1 = r2; r2 = 0.0; }
+    x0 = r0; x1 = r1; x2 = r2;
+}
+
+// Exact 3-limb matched peer offer (2*(c_bg - old - short)*V - (2*I + p)) / (2*V).
+// Uses bounded iterative deferred-limb scaling so extreme exponent spans never
+// underflow or subnormal-truncate lower limbs before cancellation. The 3-limb
+// product 2*(c_bg - old - short)*V is exact on 1-limb and 2-limb volumes with
+// old = short = 0 and accurate to the ~159-bit 3-limb product envelope on general
+// 3-limb volumes.
 #ifdef __CUDACC__
 [[maybe_unused]] static __host__ __device__ __noinline__
 #else
@@ -516,92 +556,140 @@ double td_peer_offer_rn(
         return dsub_rn(c_bg, dadd_rn(old_val, short_val));
     }
     if (!is_finite_d(c_bg) || !is_finite_d(old_val) || !is_finite_d(short_val) ||
-        !is_finite_d(i0) || !is_finite_d(p0) || !is_finite_d(v0)) {
+        !is_finite_d(i0) || !is_finite_d(i1) || !is_finite_d(i2) ||
+        !is_finite_d(p0) || !is_finite_d(p1) || !is_finite_d(p2) ||
+        !is_finite_d(v0)) {
         return nan_d();
     }
     constexpr double TWO_1020 = 0x1.0p+1020;
+    constexpr double TWO_M960 = 0x1.0p-960;
     const double c_mag = fmax_d(fabs_d(c_bg), fmax_d(fabs_d(old_val), fabs_d(short_val)));
     double c0 = 0.0, c1 = 0.0, c2 = 0.0;
     int c_pre_shift = 0;
     if (c_mag >= TWO_1020) {
-        td_renorm4(
-            dmul_rn(c_bg, 0.25), dmul_rn(-old_val, 0.25), dmul_rn(-short_val, 0.25), 0.0,
-            c0, c1, c2
-        );
-        c_pre_shift = 2;
+        const double b0 = (fabs_d(c_bg) >= TWO_M960) ? dmul_rn(c_bg, 0.25) : 0.0;
+        const double b1 = (fabs_d(old_val) >= TWO_M960) ? dmul_rn(-old_val, 0.25) : 0.0;
+        const double b2 = (fabs_d(short_val) >= TWO_M960) ? dmul_rn(-short_val, 0.25) : 0.0;
+        td_renorm4(b0, b1, b2, 0.0, c0, c1, c2);
+        if (c0 == 0.0) {
+            const double t0 = (fabs_d(c_bg) < TWO_M960) ? c_bg : 0.0;
+            const double t1 = (fabs_d(old_val) < TWO_M960) ? -old_val : 0.0;
+            const double t2 = (fabs_d(short_val) < TWO_M960) ? -short_val : 0.0;
+            td_renorm4(t0, t1, t2, 0.0, c0, c1, c2);
+        } else {
+            c_pre_shift = 2;
+        }
     } else {
         td_renorm4(c_bg, -old_val, -short_val, 0.0, c0, c1, c2);
     }
     if (!is_finite_d(c0)) return c0;
 
-    int exp_v = 0, exp_c_raw = 0, exp_i = -10000, exp_p = -10000;
+    sort3_abs_desc(i0, i1, i2);
+    sort3_abs_desc(p0, p1, p2);
+
+    int exp_v = 0;
     (void)frexp_d(v0, &exp_v);
-    int exp_c = -10000;
-    if (c0 != 0.0) {
-        (void)frexp_d(c0, &exp_c_raw);
-        exp_c = exp_c_raw + c_pre_shift;
-    }
-    if (i0 != 0.0) (void)frexp_d(i0, &exp_i);
-    if (p0 != 0.0) (void)frexp_d(p0, &exp_p);
-
-    const int exp_cv = (c0 != 0.0) ? (1 + exp_c + exp_v) : -10000;
-    const int exp_i2 = (i0 != 0.0) ? (1 + exp_i) : -10000;
-    int exp_max = (exp_cv > exp_i2) ? exp_cv : exp_i2;
-    if (exp_p > exp_max) exp_max = exp_p;
-    if (exp_max == -10000) return 0.0;
-
-    int ev = 0;
-    int e_scale = 0;
-    const int abs_ev = (exp_v < 0) ? -exp_v : exp_v;
-    const int abs_ec = (exp_c < 0) ? -exp_c : exp_c;
-    if (!(exp_max >= -900 && exp_max <= 900 && abs_ev <= 400 && (c0 == 0.0 || abs_ec <= 400))) {
-        ev = -exp_v;
-        e_scale = -exp_max;
-    }
-
-    const int ec = e_scale - ev + 1 + c_pre_shift;
-    const int ei = e_scale + 1;
-    const int ep = e_scale;
+    const int ev = -exp_v;
     const double v0_s = ldexp_d(v0, ev);
     const double v1_s = ldexp_d(v1, ev);
     const double v2_s = ldexp_d(v2, ev);
-    const double c0_s = ldexp_d(c0, ec);
-    const double c1_s = ldexp_d(c1, ec);
-    const double c2_s = ldexp_d(c2, ec);
-    const double i0_s = ldexp_d(i0, ei);
-    const double i1_s = ldexp_d(i1, ei);
-    const double i2_s = ldexp_d(i2, ei);
-    const double p0_s = ldexp_d(p0, ep);
-    const double p1_s = ldexp_d(p1, ep);
-    const double p2_s = ldexp_d(p2, ep);
 
-    double n0 = 0.0, n1 = 0.0, n2 = 0.0;
-    if (exp_p <= exp_cv && exp_p <= exp_i2) {
-        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
-        td_mul_td(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s, a0, a1, a2);
-        td_add_td(a0, a1, a2, -i0_s, -i1_s, -i2_s, n0, n1, n2);
-        if (n0 == 0.0) {
-            return td_div_td_scaled_rn(-p0, -p1, -p2, v0, v1, v2, -1);
+    double res0 = 0.0, res1 = 0.0, res2 = 0.0;
+    int res_shift = 0;
+    constexpr int SENTINEL = -100000;
+
+    for (int pass = 0; pass < 6; ++pass) {
+        int ex_tmp = 0;
+        int exp_cv = SENTINEL;
+        int exp_i2 = SENTINEL;
+        int exp_p = SENTINEL;
+        int exp_r = SENTINEL;
+        if (c0 != 0.0) {
+            (void)frexp_d(c0, &ex_tmp);
+            exp_cv = 1 + ex_tmp + c_pre_shift + exp_v;
         }
-        td_add_td(n0, n1, n2, -p0_s, -p1_s, -p2_s, n0, n1, n2);
-    } else if (exp_i2 <= exp_cv && exp_i2 <= exp_p) {
-        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
-        td_mul_td(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s, a0, a1, a2);
-        td_add_td(a0, a1, a2, -p0_s, -p1_s, -p2_s, n0, n1, n2);
-        if (n0 == 0.0) {
-            return td_div_td_scaled_rn(-i0, -i1, -i2, v0, v1, v2, 0);
+        if (i0 != 0.0) {
+            (void)frexp_d(i0, &ex_tmp);
+            exp_i2 = 1 + ex_tmp;
         }
-        td_add_td(n0, n1, n2, -i0_s, -i1_s, -i2_s, n0, n1, n2);
-    } else {
-        td_add_td(-i0_s, -i1_s, -i2_s, -p0_s, -p1_s, -p2_s, n0, n1, n2);
-        if (n0 == 0.0) {
-            return td_div_td_scaled_rn(c0, c1, c2, 1.0, 0.0, 0.0, c_pre_shift);
+        if (p0 != 0.0) {
+            (void)frexp_d(p0, &exp_p);
         }
-        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
-        td_mul_td(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s, a0, a1, a2);
-        td_add_td(n0, n1, n2, a0, a1, a2, n0, n1, n2);
+        if (res0 != 0.0) {
+            (void)frexp_d(res0, &ex_tmp);
+            exp_r = ex_tmp + res_shift;
+        }
+
+        int exps[4] = {exp_cv, exp_i2, exp_p, exp_r};
+        int tags[4] = {0, 1, 2, 3};
+        auto cmp_swap = [&](int a, int b) {
+            if (exps[a] < exps[b]) {
+                const int te = exps[a]; exps[a] = exps[b]; exps[b] = te;
+                const int tt = tags[a]; tags[a] = tags[b]; tags[b] = tt;
+            }
+        };
+        cmp_swap(0, 1); cmp_swap(2, 3);
+        cmp_swap(0, 2); cmp_swap(1, 3);
+        cmp_swap(1, 2);
+
+        const int exp_max = exps[0];
+        if (exp_max == SENTINEL) return 0.0;
+
+        const int e_scale = -exp_max;
+        const int ec = e_scale - ev + 1 + c_pre_shift;
+        const int ei = e_scale + 1;
+        const int ep = e_scale;
+        const int er = e_scale + res_shift;
+
+        double n0 = 0.0, n1 = 0.0, n2 = 0.0;
+        for (int t = 0; t < 4; ++t) {
+            if (exps[t] == SENTINEL) break;
+            const int tag = tags[t];
+            if (tag == 0) {
+                double s0 = 0.0, s1 = 0.0, s2 = 0.0;
+                split_scale_td(c0, c1, c2, ec, s0, s1, s2);
+                if (s0 != 0.0) {
+                    double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+                    td_mul_td(s0, s1, s2, v0_s, v1_s, v2_s, a0, a1, a2);
+                    td_add_td(n0, n1, n2, a0, a1, a2, n0, n1, n2);
+                }
+            } else if (tag == 1) {
+                double s0 = 0.0, s1 = 0.0, s2 = 0.0;
+                split_scale_td(i0, i1, i2, ei, s0, s1, s2);
+                if (s0 != 0.0) {
+                    td_add_td(n0, n1, n2, -s0, -s1, -s2, n0, n1, n2);
+                }
+            } else if (tag == 2) {
+                double s0 = 0.0, s1 = 0.0, s2 = 0.0;
+                split_scale_td(p0, p1, p2, ep, s0, s1, s2);
+                if (s0 != 0.0) {
+                    td_add_td(n0, n1, n2, -s0, -s1, -s2, n0, n1, n2);
+                }
+            } else {
+                const double r0_s = ldexp_d(res0, er);
+                const double r1_s = ldexp_d(res1, er);
+                const double r2_s = ldexp_d(res2, er);
+                td_add_td(n0, n1, n2, r0_s, r1_s, r2_s, n0, n1, n2);
+            }
+        }
+
+        const bool has_rem = (c0 != 0.0 || i0 != 0.0 || p0 != 0.0);
+        if (!has_rem || pass == 5) {
+            return td_div_td_scaled_rn(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1);
+        }
+        if (n0 == 0.0) {
+            res0 = 0.0; res1 = 0.0; res2 = 0.0; res_shift = 0;
+            continue;
+        }
+        int e_n0 = 0;
+        (void)frexp_d(n0, &e_n0);
+        if (e_n0 < -700) {
+            res0 = n0; res1 = n1; res2 = n2; res_shift = -e_scale;
+            continue;
+        }
+        return td_div_td_scaled_rn(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1);
     }
-    return td_div_td_scaled_rn(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1);
+    return 0.0;
 }
 
 // Tail-regularized second antiderivative of the 1D Gaussian heat kernel:
@@ -1699,8 +1787,10 @@ int cells_pcc_offer(
     const double* h_pos,       // [M * N * 3]
     double* h_offer_out        // [M * N]
 ) {
-    if (!handle || !h_pos || !h_offer_out) return PCC_ERR_INVALID_ARG;
+    if (!handle) return PCC_ERR_INVALID_ARG;
     auto* h = static_cast<PccHandle*>(handle);
+    h->offer_ready = 0;
+    if (!h_pos || !h_offer_out) return PCC_ERR_INVALID_ARG;
     const size_t mn = static_cast<size_t>(h->M) * static_cast<size_t>(h->N);
     if (!host_all_finite(h_pos, mn * 3u)) return PCC_ERR_NONFINITE_INPUT;
 
@@ -1791,8 +1881,10 @@ int cells_pcc_offer_device(
     void* cuda_stream,        // cudaStream_t or nullptr (uses handle stream)
     int sync                  // 0 = async device-to-device, 1 = sync & check err_flag
 ) {
-    if (!handle || !d_pos || !d_offer_out) return PCC_ERR_INVALID_ARG;
+    if (!handle) return PCC_ERR_INVALID_ARG;
     auto* h = static_cast<PccHandle*>(handle);
+    h->offer_ready = 0;
+    if (!d_pos || !d_offer_out) return PCC_ERR_INVALID_ARG;
     PCC_CUDA_CHECK(cudaSetDevice(h->device_id));
     cudaStream_t st = cuda_stream ? static_cast<cudaStream_t>(cuda_stream) : h->stream;
     {

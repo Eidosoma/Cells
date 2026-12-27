@@ -29,6 +29,7 @@ from cells.execution.cuda_fused.periodic_contact import (
     PeriodicCubeContactGpu,
     PeriodicCubeContactMode,
     PeriodicCubeContactSpec,
+    _ldexp_safe,
     _td_div_td_rn,
     _td_peer_offer_rn_scalar,
     _td_to_f64_rn,
@@ -409,6 +410,42 @@ int main() {{
         cells_pcc_math::td_inv(sv0, sv1, sv2, isv0, isv1, isv2);
         cells_pcc_math::td_mul_td(sv0, sv1, sv2, isv0, isv1, isv2, pr0, pr1, pr2);
         std::printf("M 11 %.17g\\n", cells_pcc_math::td_to_f64_rn(pr0, pr1, pr2));
+        // B1 scaled-branch deferred-limb regressions (all 3 branches + V=1e150 + c1/3-term)
+        std::printf("M 12 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 600), 0.0, 0.0,
+            std::ldexp(1.0, 600), std::ldexp(1.0, -498), 0.0,
+            -std::ldexp(1.0, -499), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 13 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            1.0, 0.0, 0.0,
+            1.0e150, std::ldexp(1.0, -500), 0.0,
+            -std::ldexp(1.0, -501), 0.0, 0.0, 1.0e150, 0.0, 0.0
+        ));
+        std::printf("M 14 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            1.0, 0.0, 0.0,
+            1.0e150, -std::ldexp(1.0, -500), 0.0,
+            std::ldexp(1.0, -501), 0.0, 0.0, 1.0e150, 0.0, 0.0
+        ));
+        std::printf("M 15 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 600), 0.0, 0.0,
+            -std::ldexp(1.0, -500), 0.0, 0.0,
+            std::ldexp(1.0, 601), std::ldexp(1.0, -498), 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 16 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, -500), 0.0, 0.0,
+            std::ldexp(1.0, 600), std::ldexp(1.0, -498), 0.0,
+            -std::ldexp(1.0, 601), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 17 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 600), -std::ldexp(1.0, -498), 0.0,
+            std::ldexp(1.0, 600), 0.0, 0.0,
+            std::ldexp(1.0, -499), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 18 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 600), 0.0, 0.0,
+            std::ldexp(1.0, 600), std::ldexp(1.0, -310), std::ldexp(1.0, -473),
+            -std::ldexp(1.0, -309), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
     }
     return 0;
 }
@@ -509,7 +546,42 @@ int main() {{
                         )
                     )
                     for k in (0, 1, 2)
-                ] + [1.0, math.ldexp(1.0, -201), 1.0]
+                ] + [
+                    1.0,
+                    math.ldexp(1.0, -201),
+                    1.0,
+                    -3.0 * math.ldexp(1.0, -500),
+                    float(
+                        (
+                            -2 * Fraction(math.ldexp(1.0, -500))
+                            + Fraction(math.ldexp(1.0, -501))
+                        )
+                        / (2 * Fraction(1.0e150))
+                    ),
+                    float(
+                        (
+                            2 * Fraction(math.ldexp(1.0, -500))
+                            - Fraction(math.ldexp(1.0, -501))
+                        )
+                        / (2 * Fraction(1.0e150))
+                    ),
+                    float(
+                        (
+                            2 * Fraction(math.ldexp(1.0, -500))
+                            - Fraction(math.ldexp(1.0, -498))
+                        )
+                        / 2
+                    ),
+                    float(
+                        (
+                            2 * Fraction(math.ldexp(1.0, -500))
+                            - 2 * Fraction(math.ldexp(1.0, -498))
+                        )
+                        / 2
+                    ),
+                    3.0 * math.ldexp(1.0, -500),
+                    -math.ldexp(1.0, -473),
+                ]
                 assert float(parts[2]) == m_refs[idx]
         assert max_err < 1e-15, f"Host C++17 vs Python kernel mismatch: {max_err:.3e}"
 
@@ -847,6 +919,17 @@ class TestPeriodicCubeContactCpu:
             # Fresh valid offer -> take still works cleanly
             c_recover = sb2.offer(pos_far)
             assert np.array_equal(c_recover, c_ok)
+            # Failed replacement offer(NaN / wrong_shape) must ALSO clear offer_ready
+            for bad_pos in (
+                np.array([[math.nan, 1.0, 1.0], [11.0, 11.0, 9.0]], dtype=np.float64),
+                np.zeros((3, 3), dtype=np.float64),
+            ):
+                assert np.array_equal(sb2.offer(pos_far), c_ok)
+                with pytest.raises(ValueError):
+                    sb2.offer(bad_pos)
+                with pytest.raises(PeriodicContactError):
+                    sb2.take(np.array([0.1, 0.1]))
+            assert np.array_equal(sb2.offer(pos_far), c_ok)
             sb2.take(np.array([0.1, 0.1]))
 
         # N1 regression: import_state validates atomically before mutating solver state
@@ -974,6 +1057,46 @@ class TestPeriodicCubeContactCpu:
                 )
                 assert not rep_ovf.ok
                 assert any("Spectral k=0" in e for e in rep_ovf.errors)
+
+            # Final negative/zero chamber inventory must fail closed in conservation audit
+            spec_stock = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.25),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=1000.0,
+                n_bodies=1,
+                mode="shared",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=1,
+            )
+            pos1 = np.zeros((1, 3), dtype=np.float64)
+            for q_over in (1251.0, 1250.0):
+                with PeriodicCubeContactCpu(spec_stock) as s_st:
+                    off_st = s_st.step(pos1, [q_over])
+                    rep_st = audit_periodic_contact_conservation(
+                        spec_stock,
+                        spectrum=s_st.export_spectrum(),
+                        mean_deficit_uM=s_st.mean_deficit_uM(),
+                        withdrawals_history=np.array([[q_over]], dtype=np.float64),
+                        offered_history=[off_st],
+                    )
+                    assert not rep_st.ok
+                    assert any("chamber inventory" in e for e in rep_st.errors)
+            # Sub-ULP exact stock exhaustion caught even with relaxed mass_tol & 1-ULP-low meter
+            with PeriodicCubeContactCpu(spec_stock) as s_sub_st:
+                off_sub = [s_sub_st.step(pos1, [2.0**-100]), s_sub_st.step(pos1, [1250.0])]
+                rep_sub_st = audit_periodic_contact_conservation(
+                    spec_stock,
+                    spectrum=s_sub_st.export_spectrum(),
+                    mean_deficit_uM=np.array([math.nextafter(1000.0, 0.0)], dtype=np.float64),
+                    withdrawals_history=np.array([[2.0**-100], [1250.0]], dtype=np.float64),
+                    offered_history=off_sub,
+                    mass_tol_uM=1e-10,
+                )
+                assert not rep_sub_st.ok
+                assert any("background stock" in e for e in rep_sub_st.errors)
 
     @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
     def test_audit_export_spacing_and_initial_spectrum_cancellation(self, mode: str) -> None:
@@ -1463,6 +1586,73 @@ class TestPeriodicCubeContactCpu:
                 )
                 == -math.ldexp(1.0, -201)
             )
+            # Audit R1 B1: live 1076-step geometric halving (no false refusal at step 1073)
+            spec_b1 = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 600),
+                n_bodies=1,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with PeriodicCubeContactCpu(spec_b1) as s_b1:
+                for k_step in range(1076):
+                    c_step = s_b1.step(pos, [0.0], matched_totals=math.ldexp(1.0, 599 - k_step))
+                    if k_step == 1073:
+                        assert c_step.item() == math.ldexp(1.0, -474)
+            # Audit R1 B1: import_state negative offer must refuse -20 (no false accept)
+            with PeriodicCubeContactCpu(spec_b1) as s_b1_neg:
+                st_b1 = s_b1_neg.export_state()
+                st_b1["incoming"] = np.array([[math.ldexp(1.0, 600)]], dtype=np.float64)
+                st_b1["incoming_err"] = np.array([[math.ldexp(1.0, -473)]], dtype=np.float64)
+                st_b1["incoming_err2"] = np.array([[0.0]], dtype=np.float64)
+                st_b1["prior_u"] = np.array([[-math.ldexp(1.0, -474)]], dtype=np.float64)
+                s_b1_neg.import_state(st_b1)
+                with pytest.raises(PeriodicContactError):
+                    s_b1_neg.offer(pos)
+            # Audit R1 B1 direct V=1e150, p1, c1, 3-term, subnormal-truncated, NB2 & NB4 checks
+            assert (
+                _td_peer_offer_rn_scalar(
+                    1.0, 0.0, 0.0, 1.0e150, math.ldexp(1.0, -500), 0.0,
+                    -math.ldexp(1.0, -501), 0.0, 0.0, 1.0e150, 0.0, 0.0,
+                )
+                < 0.0
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    1.0, 0.0, 0.0, 1.0e150, -math.ldexp(1.0, -500), 0.0,
+                    math.ldexp(1.0, -501), 0.0, 0.0, 1.0e150, 0.0, 0.0,
+                )
+                > 0.0
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 600), 0.0, 0.0, -math.ldexp(1.0, -500), 0.0, 0.0,
+                    math.ldexp(1.0, 601), math.ldexp(1.0, -498), 0.0, 1.0, 0.0, 0.0,
+                )
+                < 0.0
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 600), -math.ldexp(1.0, -498), 0.0,
+                    math.ldexp(1.0, 600), 0.0, 0.0,
+                    math.ldexp(1.0, -499), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == 3.0 * math.ldexp(1.0, -500)
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 600), 0.0, 0.0,
+                    math.ldexp(1.0, 600), math.ldexp(1.0, -450) + math.ldexp(1.0, -490), 0.0,
+                    -math.ldexp(1.0, -449), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == -math.ldexp(1.0, -490)
+            )
+            assert math.copysign(1.0, _ldexp_safe(-1.0, -1080)) == -1.0
 
         # 9. D571 inventory-return regression: 3-limb k=0 spectral mode survives 107-bit return
         for k_max_ir in (0, 2):
@@ -1734,6 +1924,21 @@ class TestPeriodicCubeContactGpuLive:
             assert np.all(c_ok > 0.0)
             with pytest.raises(PeriodicContactError):
                 g_b2.offer(pos_ovl)
+            with pytest.raises(PeriodicContactError):
+                g_b2.take(q_small)
+            # Failed replacement offer(NaN / wrong_shape) & offer_device(0, ...) clear offer_ready
+            for bad_pos in (
+                np.ascontiguousarray([[math.nan, 1.0, 1.0], [11.0, 11.0, 9.0]], dtype=np.float64),
+                np.zeros((3, 3), dtype=np.float64),
+            ):
+                assert np.array_equal(g_b2.offer(pos_far), c_ok)
+                with pytest.raises(ValueError):
+                    g_b2.offer(bad_pos)
+                with pytest.raises(PeriodicContactError):
+                    g_b2.take(q_small)
+            assert np.array_equal(g_b2.offer(pos_far), c_ok)
+            with pytest.raises(ValueError):
+                g_b2.offer_device(0, 1)
             with pytest.raises(PeriodicContactError):
                 g_b2.take(q_small)
             assert np.array_equal(g_b2.offer(pos_far), c_ok)
@@ -2116,6 +2321,31 @@ class TestPeriodicCubeContactGpuLive:
                     gpu_mb.export_spectrum()[..., 0, 0, 0],
                     cpu_mb.export_spectrum()[..., 0, 0, 0],
                 )
+
+            # Audit R1 B1 live GPU == CPU 0-ULP parity on 1076-step geometric halving
+            spec_b1_g = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 600),
+                n_bodies=1,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with (
+                PeriodicCubeContactCpu(spec_b1_g) as cpu_b1,
+                PeriodicCubeContactGpu(spec_b1_g, cache_dir=gpu_cache_dir) as gpu_b1,
+            ):
+                for k_step in range(1076):
+                    w_k = math.ldexp(1.0, 599 - k_step)
+                    c_c_b1 = cpu_b1.step(pos, [0.0], matched_totals=w_k)
+                    c_g_b1 = gpu_b1.step(pos, [0.0], matched_totals=w_k)
+                    assert np.array_equal(c_g_b1, c_c_b1)
+                    if k_step == 1073:
+                        assert c_g_b1.item() == math.ldexp(1.0, -474)
 
         # D571 inventory-return GPU == CPU 0-ULP parity across all 3 modes
         for k_max_ir in (0, 2):

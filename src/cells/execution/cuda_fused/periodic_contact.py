@@ -412,7 +412,7 @@ def _ldexp_safe(x: float, e: int) -> float:
         return x
     _, ex = math.frexp(x)
     if ex + e < -1075:
-        return 0.0
+        return math.copysign(0.0, x)
     if ex + e > 1024:
         return math.copysign(math.inf, x)
     return math.ldexp(x, e)
@@ -582,6 +582,53 @@ def _td_div_td_rn_scalar(
     return _td_div_td_scaled_rn_scalar(t0, t1, t2, v0, v1, v2, 0)
 
 
+def _sort3_abs_desc(x0: float, x1: float, x2: float) -> tuple[float, float, float]:
+    if abs(x0) < abs(x1):
+        x0, x1 = x1, x0
+    if abs(x1) < abs(x2):
+        x1, x2 = x2, x1
+    if abs(x0) < abs(x1):
+        x0, x1 = x1, x0
+    return x0, x1, x2
+
+
+def _split_scale_td(
+    x0: float, x1: float, x2: float, shift: int
+) -> tuple[float, float, float, float, float, float]:
+    """Partition a 3-limb expansion into exact normal scaled limbs (``ex + shift >= -959``)
+    and untouched deferred remainder limbs (``ex + shift < -959``), both compacted left."""
+    s0 = s1 = s2 = 0.0
+    r0 = r1 = r2 = 0.0
+    if x0 != 0.0:
+        if math.frexp(x0)[1] + shift < -959:
+            r0 = x0
+        else:
+            s0 = _ldexp_safe(x0, shift)
+    if x1 != 0.0:
+        if math.frexp(x1)[1] + shift < -959:
+            r1 = x1
+        else:
+            s1 = _ldexp_safe(x1, shift)
+    if x2 != 0.0:
+        if math.frexp(x2)[1] + shift < -959:
+            r2 = x2
+        else:
+            s2 = _ldexp_safe(x2, shift)
+    if s0 == 0.0:
+        s0, s1, s2 = s1, s2, 0.0
+    if s0 == 0.0:
+        s0, s1 = s1, 0.0
+    if s1 == 0.0:
+        s1, s2 = s2, 0.0
+    if r0 == 0.0:
+        r0, r1, r2 = r1, r2, 0.0
+    if r0 == 0.0:
+        r0, r1 = r1, 0.0
+    if r1 == 0.0:
+        r1, r2 = r2, 0.0
+    return s0, s1, s2, r0, r1, r2
+
+
 def _td_peer_offer_rn_scalar(
     c_bg: float,
     old_val: float,
@@ -600,6 +647,11 @@ def _td_peer_offer_rn_scalar(
 
     Implements Lean's ``PeriodicContact.peer_offer_pos`` sign-preserving numerator
     without premature single-word rounding or reciprocal-volume approximation.
+    Uses bounded iterative deferred-limb scaling so extreme exponent spans never
+    drop or subnormal-truncate lower limbs before cancellation. The 3-limb product
+    ``2*(c_bg - old - short)*V`` is exact on 1-limb and 2-limb volumes with
+    ``old = short = 0`` and accurate to the full ~159-bit 3-limb product envelope
+    on general 3-limb volumes.
     """
     if i0 == 0.0 and i1 == 0.0 and i2 == 0.0 and p0 == 0.0 and p1 == 0.0 and p2 == 0.0:
         return c_bg - (old_val + short_val)
@@ -608,64 +660,104 @@ def _td_peer_offer_rn_scalar(
         and math.isfinite(old_val)
         and math.isfinite(short_val)
         and math.isfinite(i0)
+        and math.isfinite(i1)
+        and math.isfinite(i2)
         and math.isfinite(p0)
+        and math.isfinite(p1)
+        and math.isfinite(p2)
         and math.isfinite(v0)
     ):
         return math.nan
 
     c_pre_shift = 0
     if max(abs(c_bg), abs(old_val), abs(short_val)) >= _TWO_1020:
-        c0, c1, c2 = _td_renorm4(c_bg * 0.25, -old_val * 0.25, -short_val * 0.25, 0.0)
-        c_pre_shift = 2
+        b0 = c_bg * 0.25 if abs(c_bg) >= _TWO_M960 else 0.0
+        b1 = -old_val * 0.25 if abs(old_val) >= _TWO_M960 else 0.0
+        b2 = -short_val * 0.25 if abs(short_val) >= _TWO_M960 else 0.0
+        c0, c1, c2 = _td_renorm4(b0, b1, b2, 0.0)
+        if c0 == 0.0:
+            t0 = c_bg if abs(c_bg) < _TWO_M960 else 0.0
+            t1 = -old_val if abs(old_val) < _TWO_M960 else 0.0
+            t2 = -short_val if abs(short_val) < _TWO_M960 else 0.0
+            c0, c1, c2 = _td_renorm4(t0, t1, t2, 0.0)
+        else:
+            c_pre_shift = 2
     else:
         c0, c1, c2 = _td_renorm4(c_bg, -old_val, -short_val, 0.0)
     if not math.isfinite(c0):
         return c0
 
+    i0, i1, i2 = _sort3_abs_desc(i0, i1, i2)
+    p0, p1, p2 = _sort3_abs_desc(p0, p1, p2)
+
     _, exp_v = math.frexp(v0)
-    exp_c = (math.frexp(c0)[1] + c_pre_shift) if c0 != 0.0 else -10000
-    exp_i = math.frexp(i0)[1] if i0 != 0.0 else -10000
-    exp_p = math.frexp(p0)[1] if p0 != 0.0 else -10000
-    exp_cv = (1 + exp_c + exp_v) if c0 != 0.0 else -10000
-    exp_i2 = (1 + exp_i) if i0 != 0.0 else -10000
-    exp_max = max(exp_cv, exp_i2, exp_p)
-    if exp_max == -10000:
-        return 0.0
-
-    if -900 <= exp_max <= 900 and abs(exp_v) <= 400 and (c0 == 0.0 or abs(exp_c) <= 400):
-        ev = 0
-        e_scale = 0
-    else:
-        ev = -exp_v
-        e_scale = -exp_max
-
-    ec = e_scale - ev + 1 + c_pre_shift
-    ei = e_scale + 1
-    ep = e_scale
+    ev = -exp_v
     v0_s, v1_s, v2_s = _ldexp_safe(v0, ev), _ldexp_safe(v1, ev), _ldexp_safe(v2, ev)
-    c0_s, c1_s, c2_s = _ldexp_safe(c0, ec), _ldexp_safe(c1, ec), _ldexp_safe(c2, ec)
-    i0_s, i1_s, i2_s = _ldexp_safe(i0, ei), _ldexp_safe(i1, ei), _ldexp_safe(i2, ei)
-    p0_s, p1_s, p2_s = _ldexp_safe(p0, ep), _ldexp_safe(p1, ep), _ldexp_safe(p2, ep)
 
-    if exp_p <= exp_cv and exp_p <= exp_i2:
-        a0, a1, a2 = _td_mul_td_scalar(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s)
-        n0, n1, n2 = _td_add_td(a0, a1, a2, -i0_s, -i1_s, -i2_s)
+    res0 = res1 = res2 = 0.0
+    res_shift = 0
+    sentinel = -100000
+
+    for pass_idx in range(6):
+        exp_cv = (1 + math.frexp(c0)[1] + c_pre_shift + exp_v) if c0 != 0.0 else sentinel
+        exp_i2 = (1 + math.frexp(i0)[1]) if i0 != 0.0 else sentinel
+        exp_p = math.frexp(p0)[1] if p0 != 0.0 else sentinel
+        exp_r = (math.frexp(res0)[1] + res_shift) if res0 != 0.0 else sentinel
+
+        exps = [exp_cv, exp_i2, exp_p, exp_r]
+        tags = [0, 1, 2, 3]
+        for a_i, b_i in ((0, 1), (2, 3), (0, 2), (1, 3), (1, 2)):
+            if exps[a_i] < exps[b_i]:
+                exps[a_i], exps[b_i] = exps[b_i], exps[a_i]
+                tags[a_i], tags[b_i] = tags[b_i], tags[a_i]
+
+        exp_max = exps[0]
+        if exp_max == sentinel:
+            return 0.0
+
+        e_scale = -exp_max
+        ec = e_scale - ev + 1 + c_pre_shift
+        ei = e_scale + 1
+        ep = e_scale
+        er = e_scale + res_shift
+
+        n0 = n1 = n2 = 0.0
+        for idx_t in range(4):
+            if exps[idx_t] == sentinel:
+                break
+            tag = tags[idx_t]
+            if tag == 0:
+                s0, s1, s2, c0, c1, c2 = _split_scale_td(c0, c1, c2, ec)
+                if s0 != 0.0:
+                    a0, a1, a2 = _td_mul_td_scalar(s0, s1, s2, v0_s, v1_s, v2_s)
+                    n0, n1, n2 = _td_add_td(n0, n1, n2, a0, a1, a2)
+            elif tag == 1:
+                s0, s1, s2, i0, i1, i2 = _split_scale_td(i0, i1, i2, ei)
+                if s0 != 0.0:
+                    n0, n1, n2 = _td_add_td(n0, n1, n2, -s0, -s1, -s2)
+            elif tag == 2:
+                s0, s1, s2, p0, p1, p2 = _split_scale_td(p0, p1, p2, ep)
+                if s0 != 0.0:
+                    n0, n1, n2 = _td_add_td(n0, n1, n2, -s0, -s1, -s2)
+            else:
+                r0_s = _ldexp_safe(res0, er)
+                r1_s = _ldexp_safe(res1, er)
+                r2_s = _ldexp_safe(res2, er)
+                n0, n1, n2 = _td_add_td(n0, n1, n2, r0_s, r1_s, r2_s)
+
+        has_rem = (c0 != 0.0) or (i0 != 0.0) or (p0 != 0.0)
+        if not has_rem or pass_idx == 5:
+            return _td_div_td_scaled_rn_scalar(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1)
         if n0 == 0.0:
-            return _td_div_td_scaled_rn_scalar(-p0, -p1, -p2, v0, v1, v2, -1)
-        n0, n1, n2 = _td_add_td(n0, n1, n2, -p0_s, -p1_s, -p2_s)
-    elif exp_i2 <= exp_cv and exp_i2 <= exp_p:
-        a0, a1, a2 = _td_mul_td_scalar(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s)
-        n0, n1, n2 = _td_add_td(a0, a1, a2, -p0_s, -p1_s, -p2_s)
-        if n0 == 0.0:
-            return _td_div_td_scaled_rn_scalar(-i0, -i1, -i2, v0, v1, v2, 0)
-        n0, n1, n2 = _td_add_td(n0, n1, n2, -i0_s, -i1_s, -i2_s)
-    else:
-        n0, n1, n2 = _td_add_td(-i0_s, -i1_s, -i2_s, -p0_s, -p1_s, -p2_s)
-        if n0 == 0.0:
-            return _td_div_td_scaled_rn_scalar(c0, c1, c2, 1.0, 0.0, 0.0, c_pre_shift)
-        a0, a1, a2 = _td_mul_td_scalar(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s)
-        n0, n1, n2 = _td_add_td(n0, n1, n2, a0, a1, a2)
-    return _td_div_td_scaled_rn_scalar(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1)
+            res0 = res1 = res2 = 0.0
+            res_shift = 0
+            continue
+        if math.frexp(n0)[1] < -700:
+            res0, res1, res2 = n0, n1, n2
+            res_shift = -e_scale
+            continue
+        return _td_div_td_scaled_rn_scalar(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1)
+    return 0.0
 
 
 def _td_peer_offer_rn(
@@ -1629,6 +1721,8 @@ class PeriodicCubeContactCpu:
     def offer(self, positions_um: np.ndarray) -> np.ndarray:
         """Evaluate exact offered solute concentrations ``c_offer`` (uM) at ``positions_um``."""
         self._ensure_open()
+        self._offer_ready = False
+        self._cur_factors = None
         pos, squeezed = _normalize_positions(positions_um, self._spec)
         lx, ly, lz = self._spec.box_lengths_um
         fx, fy, fz = self._tables.freqs
@@ -2211,7 +2305,9 @@ def audit_periodic_contact_conservation(
          ``|k=0 mode / sqrt(V) - expected_mean| <= mass_tol_uM + export_rel_tol * scale``
          where ``scale = max(|expected_mean|, |k=0 mode / sqrt(V)|)`` budgets single-binary64
          coefficient rounding and ``sqrt(V)`` decoding separately from the internal meter,
-      3. Strict positivity and finiteness of all recorded offered concentrations
+      3. Strict positivity and finiteness of all recorded offered concentrations,
+         strictly positive final mean chamber concentration / remaining background
+         stock (``c_bg - mean_deficit_uM > 0`` and exact ``c_bg * V > init_k0 * sqrt(V) + sum(q)``),
          and finiteness of the exported spectrum,
       4. Green's kernel symmetry ``G(x_i, x_j) == G(x_j, x_i)`` on sampled body
          positions (when ``sample_positions_um`` is supplied).
@@ -2292,10 +2388,14 @@ def audit_periodic_contact_conservation(
 
             lx_f, ly_f, lz_f = (Fraction(float(v)) for v in spec.box_lengths_um)
             vol_f = lx_f * ly_f * lz_f
+            c_bg_f = Fraction(float(spec.background_conc_uM))
             zero_f = Fraction(0)
 
             worst_z_fail: tuple[Decimal, Decimal, Decimal] | None = None
             z_nonfinite_fail = False
+            reported_stock_nonpos = False
+            min_nonpos_final_conc = math.inf
+            exact_stock_nonpos = False
 
             with decimal.localcontext() as ctx:
                 ctx.prec = 80
@@ -2311,9 +2411,22 @@ def audit_periodic_contact_conservation(
                     meter_uM: float,
                 ) -> tuple[float, float]:
                     nonlocal worst_z_fail, z_nonfinite_fail
+                    nonlocal reported_stock_nonpos, min_nonpos_final_conc, exact_stock_nonpos
                     a_f = Fraction(init_a0)
                     q_f = sum((Fraction(w) for w in hist_vals), zero_f)
                     exp_a_f = Fraction(exported_a0)
+                    final_diff_f = c_bg_f - Fraction(meter_uM)
+                    if final_diff_f <= 0:
+                        reported_stock_nonpos = True
+                        try:
+                            fc_val = float(final_diff_f)
+                        except OverflowError:
+                            fc_val = -math.inf
+                        if fc_val < min_nonpos_final_conc:
+                            min_nonpos_final_conc = fc_val
+                    d_stock = c_bg_f * vol_f - q_f
+                    if d_stock * abs(d_stock) - a_f * abs(a_f) * vol_f <= 0:
+                        exact_stock_nonpos = True
                     z_res_d = _abs_affine_sqrt_div_v_dec(
                         exp_a_f - a_f, -q_f, vol_f, sqrt_v_d, vol_d
                     )
@@ -2393,6 +2506,15 @@ def audit_periodic_contact_conservation(
             if (not math.isfinite(max_def_res)) or max_def_res > mass_tol:
                 errors.append(
                     f"mean_deficit_uM residual {max_def_res:.3e} uM > tol {mass_tol:.3e} uM"
+                )
+            if reported_stock_nonpos:
+                errors.append(
+                    f"Final mean chamber concentration {min_nonpos_final_conc:.6e} uM <= 0 "
+                    "(chamber inventory exhausted)"
+                )
+            elif exact_stock_nonpos:
+                errors.append(
+                    "Exact final chamber inventory <= 0 (background stock exhausted)"
                 )
 
     min_offer = math.inf
@@ -2716,6 +2838,7 @@ class PeriodicCubeContactGpu:
     def offer(self, positions_um: np.ndarray) -> np.ndarray:
         """Evaluate offered solute concentrations ``c_offer`` (uM) on GPU."""
         handle = self._ensure_open()
+        self._offer_ready = False
         pos, squeezed = _normalize_positions(positions_um, self._spec)
         rc = self._dll.cells_pcc_offer(
             handle,
@@ -2783,6 +2906,7 @@ class PeriodicCubeContactGpu:
         ``FusedCudaSession.step_device`` without host synchronization.
         """
         handle = self._ensure_open()
+        self._offer_ready = False
         if not (_is_strict_int(d_pos_ptr) and int(d_pos_ptr) > 0):
             raise ValueError(
                 f"d_pos_ptr must be a positive integer device pointer, got {d_pos_ptr!r}"
