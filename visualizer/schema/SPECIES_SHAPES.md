@@ -164,7 +164,9 @@ a scale nothing simulates.
 
 - **Strengths** run from 0 to 1: `strength` for a part's lines, `edge` for a loft's
   outline, `fill` for its fill, and `alone` for the part's lines at a level that names
-  it among its own parts. `context` is `{"edge", "fill"}`: the strengths used when the
+  it among its own parts. A loft whose `strength`, `edge` and `alone` are 0 is not seen, only
+  pressed (`pick`): the human's heart is drawn in lines, which cannot be pressed, and has one.
+  `context` is `{"edge", "fill"}`: the strengths used when the
   part is another level's surroundings. Only a loft can be a level's surroundings.
 - **A loft's middle line** may bend and rise: where a station gives no direction across
   the part, it is level and at right angles to the way the line runs there. So a limb or

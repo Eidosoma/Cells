@@ -446,7 +446,7 @@ must bve configurable as well based on our different species as we add them".
   The test keeps the register of those tools for each species. Nothing is downloaded
   from a restricted source itself; a source with no stated terms, or a kind of tool not
   seen before, goes to the user first.
-- **Rough edges:** the human heart and body are quick placeholders; the mouse's ears are laid flat, so
+- **Rough edges:** the shapes of organs and bodies are placeholders drawn by hand; the mouse's ears are laid flat, so
   that the sheet, which the viewer draws level, can lie on one; M. pneumoniae is drawn
   as a plain rod, since the shape list cannot yet narrow one end for its attachment
   organelle; to scale, thale cress's wall reaches past its neighbours' membranes, because

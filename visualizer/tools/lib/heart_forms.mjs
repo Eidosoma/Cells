@@ -57,8 +57,8 @@ const LUNG_VEINS = [
 /** The left upper chamber, behind; its ear comes round beside the lung artery. */
 const LEFT_UPPER = [
   loft([[-26, 22.5, -24.5, 9.5, 8.7, 9.5], [-16.5, 23.5, -25, 14.2, 11.9, 11.9], [-1.5, 23.5, -25, 15.8, 12.6, 12.6], [13, 23, -24, 14.2, 11.9, 11.9], [23.5, 22, -21.5, 10.3, 8.7, 8.7]], { join: 4 }),
-  ...LUNG_VEINS.map(([[x, y, z], b]) => loft([[mix(b[0], x, 1.6), mix(b[1], y, 1.6), mix(b[2], z, 1.6), 9.5], [mix(b[0], x, 0.5), mix(b[1], y, 0.5), mix(b[2], z, 0.5), 7.8], [b[0], b[1], b[2], 5.6]], { join: 4 })),
-  loft([[25, 21.5, -19.5, 9, 6.6], [31.5, 21, -11, 9, 5.6], [33, 20.5, -1.5, 8.4, 5.2], [29.5, 20.5, 6.5, 7.2, 4.4], [24.5, 21, 11.2, 5.6, 3.6], [22.5, 21.3, 12.6, 4.4, 3]], { up: [[0.7, 0, -0.3], [1, 0, 0.2], [0.95, 0, 0.4], [0.7, 0, 0.7], [0.5, 0, 0.9]], join: 2, smooth: 6 }),
+  ...LUNG_VEINS.map(([[x, y, z], b]) => loft([[mix(b[0], x, 1.6), mix(b[1], y, 1.6), mix(b[2], z, 1.6), 9.5], [mix(b[0], x, 0.5), mix(b[1], y, 0.5), mix(b[2], z, 0.5), 7.8], [b[0], b[1], b[2], 5.6]], { join: 9 })),
+  loft([[25, 21.5, -19.5, 9, 6.6], [31.5, 21, -11, 9, 5.6], [33, 20.5, -1.5, 8.4, 5.2], [29.5, 20.5, 6.5, 7.2, 4.4], [24.5, 21, 11.2, 5.6, 3.6], [22.5, 21.3, 12.6, 4.4, 3]], { up: [[0.7, 0, -0.3], [1, 0, 0.2], [0.95, 0, 0.4], [0.7, 0, 0.7], [0.5, 0, 0.9]], join: 8, smooth: 6 }),
   ...lobes([[32.5, 26, -11], [34.5, 26, -1.5], [31, 26, 7.5], [23.5, 26, 13]], [[33, 15.5, -11], [35, 14.5, -1.5], [31, 15.8, 7.5], [23, 17.8, 12.5]], 6, [5.2, 3.6]),
 ];
 const VESSELS = [
@@ -83,6 +83,17 @@ const arteries = [
   [[18, 24.5, 9.5, 1.7], [26, 14.5, 11.5, 1.7], [32, 11.5, 6.5, 1.65], [35.5, 9.5, -3.5, 1.6], [33.5, 7.5, -15, 1.4], [27, 5.5, -26, 1.2], [15, 3, -31.5, 0.9], [5, 0.5, -32, 0.5]], [[31, 11.5, 7.5, 1.2], [36, 3, 8, 1.1], [39.5, -6, 5, 0.9], [41.5, -15.5, 1.5, 0.6], [42.5, -24, -1.5, 0.35]], [[35, 9, -6.5, 1.2], [39, 0, -9, 1.1], [41, -10.5, -9.5, 0.9], [41.5, -21, -8.5, 0.65], [40.5, -31, -5.5, 0.35]],
   [[-1, -14.5, -28, 0.9], [8, -13, -30, 0.8], [18, -17, -28, 0.6], [26, -23, -23, 0.35]], [[8, -25, -22, 0.8], [17, -25, -24, 0.65], [26, -31, -18.5, 0.35]],
 ];
+
+/** The parts of its line drawing (heart_plate.mjs): the chambers without the lobes of their ears, the vessels, and the groove between the lower chambers. */
+export const LINE_PARTS = (() => {
+  const pipes = (name, which, more = {}) => ({ name, forms: which.map((i) => VESSELS[i].shade), ends: which.map((i) => { const { points } = VESSELS[i].pipe, to = points.at(-1); return { from: points.at(-2).slice(0, 3), to: to.slice(0, 3), r: to[3] }; }), of: name, ...more });
+  const [aorta] = VESSELS, stretch = (from, to) => [{ loft: { ...aorta.shade.loft, stations: aorta.shade.loft.stations.slice(from, to) }, join: 1.5 }];
+  return [
+    { name: "lower chambers", forms: LOWER, lines: [BETWEEN.slice(0, -1)], of: "lower" }, { name: "right upper chamber", forms: RIGHT_UPPER.slice(0, 2), of: "right" }, { name: "left upper chamber", forms: LEFT_UPPER.slice(0, 6), of: "left" },
+    pipes("aorta and its branches", [1, 2, 3], { forms: [...stretch(0, 8), ...[1, 2, 3].map((i) => VESSELS[i].shade)] }), pipes("aorta behind the heart", [0], { forms: stretch(6), of: "aorta and its branches" }),
+    pipes("lung artery", [4]), pipes("right branch of the lung artery", [5]), pipes("upper great vein", [6]), pipes("lower great vein", [7]), pipes("lung veins", [8, 9, 10, 11]),
+  ];
+})();
 
 /** A form of the heart's frame set in a body. */
 function placed(form, { at, x, y, z }) {

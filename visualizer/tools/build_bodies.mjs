@@ -8,11 +8,12 @@
 // a heart's 12 by 9 by 6 cm, a body 1.7 m long). All else, every proportion and detail, is the picture's choice, drawn by hand from what
 // is generally known of the animal or plant; none of it is a measurement, and each file says so. No outside shape is used.
 
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Skin } from "../src/lenses/body_field.js";
-import { heart } from "./lib/heart_forms.mjs";
+import { heart, muscle } from "./lib/heart_forms.mjs";
+import { plate } from "./lib/heart_plate.mjs";
 
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "species", "bodies");
 const { sin, cos, PI, hypot, max, min, abs } = Math;
@@ -76,15 +77,20 @@ function planarian() {
 
 // ---------------------------------------------------------------------------------------------------------------- human (mm)
 
+const lean = rad(10), CHEST = { at: [430, 44, -14], x: [0, 0, -1], y: [-cos(lean), sin(lean), 0], z: [sin(lean), cos(lean), 0] };
+
 function human() {
   // Lying on the back: x from the crown to the feet, y toward the front of the body, z across. A body so laid has its own left at -z.
   const J = 14, both = { mirror: true };
+  // How far a place of the arm is moved out from where a straight arm would lie: the elbow most, the hand less.
+  const out = (x) => 27 * step(330, 660, x) - 9 * step(660, 960, x), move = ([x, y, z, ...rest]) => [x, y, z + out(x), ...rest];
+  const aside = (form) => (form.ball ? { ...form, ball: { ...form.ball, at: move(form.ball.at) } } : { ...form, loft: { ...form.loft, stations: form.loft.stations.map(move) } });
   const trunk = [
-    loft([[262, -18, 0, 58, 50, 56], [284, -14, 0, 84, 54, 70], [308, -8, 0, 132, 64, 84], [340, -4, 0, 164, 82, 94], [395, -2, 0, 169, 102, 100], [450, 0, 0, 164, 108, 100], [510, 0, 0, 153, 106, 98], [575, -2, 0, 141, 97, 92], [640, -4, 0, 137, 91, 87], [700, -5, 0, 146, 91, 92], [760, -7, 0, 160, 92, 102], [815, -8, 0, 168, 88, 110], [858, -10, 0, 158, 78, 104], [892, -12, 0, 122, 56, 82]], { square: 2.5, smooth: 3 }),
-    ball([418, 66, 74], [70, 36, 80], { turn: [0, 8, 0], join: 46, ...both }), ball([470, 14, 112], [120, 78, 48], { join: 40, ...both }), ball([375, -70, 84], [80, 32, 70], { join: 40, ...both }),
+    loft([[262, -18, 0, 58, 50, 56], [284, -14, 0, 84, 54, 70], [308, -8, 0, 132, 64, 84], [340, -4, 0, 164, 82, 94], [395, -2, 0, 166, 102, 100], [450, 0, 0, 158, 108, 100], [510, 0, 0, 148, 106, 98], [575, -2, 0, 139, 97, 92], [640, -4, 0, 137, 91, 87], [700, -5, 0, 146, 91, 92], [760, -7, 0, 160, 92, 102], [815, -8, 0, 168, 88, 110], [858, -10, 0, 158, 78, 104], [892, -12, 0, 122, 56, 82]], { square: 2.5, smooth: 3 }),
+    ball([418, 66, 74], [70, 36, 80], { turn: [0, 8, 0], join: 46, ...both }), ball([470, 14, 108], [120, 78, 46], { join: 40, ...both }), ball([375, -70, 84], [80, 32, 70], { join: 40, ...both }),
     loft([[170, -24, 0, 54, 46, 50], [215, -22, 0, 55, 50, 48], [250, -18, 0, 57, 50, 50], [288, -14, 0, 70, 52, 58]], { join: 26 }),
     rod([[222, -44, 34, 26], [262, -40, 74, 30], [300, -30, 132, 33], [318, -18, 170, 34]], { join: 34, ...both }),
-    ball([334, 0, 186], [58, 52, 46], { turn: [0, -14, 0], join: 34, ...both }), ball([846, -74, 68], [84, 50, 66], { join: 34, ...both }),
+    ball([334, 0, 186], [58, 52, 46], { turn: [0, -14, 0], join: 44, ...both }), ball([846, -74, 68], [84, 50, 66], { join: 34, ...both }),
   ];
   const head = [
     ball([96, -14, 0], [96, 94, 75], { join: 10 }), ball([72, 24, 0], [66, 56, 61], { join: 26 }),
@@ -107,26 +113,29 @@ function human() {
     // Feet: toes up and a little outward.
     loft([[1652, -40, 99, 26, 24, 27], [1650, -20, 99, 31, 32, 33], [1649, 6, 100, 32, 34, 36], [1654, 36, 103, 35, 28, 32], [1662, 68, 106, 41, 22, 25], [1670, 98, 110, 45, 17, 18], [1674, 116, 112, 43, 13, 14]], { up: [-1, 0, 0], join: 26, ...both }),
     ...[[84, 154, 13, 11], [102, 151, 9, 7.8], [117, 146, 8.6, 7.4], [131, 139, 8.2, 7], [144, 130, 8, 6.8]].map(([z, y, a, b], i) => rod([[1673, 106 - i * 4, z - 1, a], [1675, mix(106, y, 0.6), z, a * 0.94], [1675, y, z + 1, b]], { join: 5, ...both })),
-    // Arms, the palms up.
-    loft([[330, 0, 196, 46, 46, 46], [400, 3, 214, 47, 49, 47], [470, 5, 229, 45, 48, 46], [545, 2, 244, 40, 42, 42], [606, -1, 256, 39, 38, 40], [640, 0, 263, 41, 38, 38], [690, 3, 272, 43, 39, 38], [750, 5, 280, 38, 35, 35], [820, 5, 289, 31, 27, 27], [874, 5, 296, 27, 20, 20], [900, 5, 300, 28, 17, 18]], { join: 24, ...both }),
-    ball([468, 34, 224], [78, 24, 30], { turn: [0, -12, 0], join: 30, ...both }), ball([470, -34, 234], [84, 26, 30], { turn: [0, -12, 0], join: 30, ...both }), ball([680, 14, 292], [76, 24, 22], { turn: [0, -9, 0], join: 28, ...both }), ball([690, 12, 254], [72, 24, 20], { turn: [0, -9, 0], join: 28, ...both }),
-    // Hands.
-    loft([[894, 4, 299, 27, 16, 16], [920, 4, 303, 35, 14, 15], [950, 5, 307, 42, 13, 14], [982, 6, 311, 43, 11, 12], [994, 7, 312, 38, 9, 10]], { square: 2.5, join: 10, ...both }),
-    ball([926, 12, 281], [32, 12, 15], { turn: [0, 14, 0], join: 10, ...both }), ball([930, 11, 326], [34, 10, 13], { turn: [0, -6, 0], join: 10, ...both }),
-    ...[[279, 272, 74, 9.4], [301, 298, 84, 9.8], [323, 325, 78, 9.4], [343, 350, 60, 8.2]].map(([z, tip, long, r]) => rod([[984, 6, z, r * 1.08], [990 + long * 0.34, 8, mix(z, tip, 0.4), r], [990 + long * 0.66, 18, mix(z, tip, 0.75), r * 0.94], [990 + long * 0.94, 36, tip, r * 0.8]], { join: 4, ...both })),
-    rod([[914, 12, 277, 13], [944, 20, 260, 11.6], [968, 26, 250, 10.6], [990, 31, 246, 8.6]], { join: 9, ...both }),
+    // Arms, the palms up, held a little off the body: between two parts so near each other that the grid cannot tell them apart the skin would tear.
+    ...[
+      loft([[330, 0, 196, 46, 46, 46], [400, 3, 214, 45, 48, 46], [470, 5, 229, 43, 47, 45], [545, 2, 244, 40, 42, 42], [606, -1, 256, 39, 38, 40], [640, 0, 263, 41, 38, 38], [690, 3, 272, 43, 39, 38], [750, 5, 280, 38, 35, 35], [820, 5, 289, 31, 27, 27], [874, 5, 296, 27, 20, 20], [900, 5, 300, 28, 17, 18]], { join: 56, ...both }),
+      rod([[368, 34, 120, 42], [392, 32, 164, 44], [424, 20, 202, 42]], { join: 70, ...both }), rod([[384, -36, 116, 42], [402, -34, 162, 44], [434, -22, 206, 40]], { join: 70, ...both }), // the folds before and behind the armpit
+      ball([468, 34, 226], [78, 24, 29], { turn: [0, -14, 0], join: 30, ...both }), ball([470, -34, 236], [84, 26, 29], { turn: [0, -14, 0], join: 30, ...both }), ball([680, 14, 292], [76, 24, 22], { turn: [0, -7, 0], join: 28, ...both }), ball([690, 12, 254], [72, 24, 20], { turn: [0, -7, 0], join: 28, ...both }),
+      // Hands.
+      loft([[894, 4, 299, 27, 16, 16], [920, 4, 303, 35, 14, 15], [950, 5, 307, 42, 13, 14], [982, 6, 311, 44, 11, 12], [994, 7, 312, 40, 9, 10]], { square: 2.5, join: 10, ...both }),
+      ball([926, 12, 281], [32, 12, 15], { turn: [0, 14, 0], join: 10, ...both }), ball([930, 11, 326], [34, 10, 13], { turn: [0, -6, 0], join: 10, ...both }),
+      ...[[277, 259, 74, 9.4], [301, 295, 84, 9.8], [324, 330, 78, 9.4], [345, 362, 60, 8.2]].map(([z, tip, long, r]) => rod([[984, 6, z, r * 1.08], [990 + long * 0.34, 8, mix(z, tip, 0.4), r], [990 + long * 0.66, 18, mix(z, tip, 0.75), r * 0.94], [990 + long * 0.94, 36, tip, r * 0.8]], { join: 4, ...both })),
+      rod([[914, 12, 277, 13], [944, 20, 258, 11.6], [968, 26, 245, 10.6], [990, 31, 238, 8.6]], { join: 9, ...both }),
+    ].map(aside),
     // Head. Closed eyes, no hair, no one's face.
     ...head,
     ball(f(140, 41, -13), [23, 15, 18], { join: 22, ...both }), ball(f(121, 31, 5), [13, 14, 18], { carve: true, join: 18, ...both }), rod([f(104, 10, -3, 7), f(101, 28, -2, 7), f(107, 48, -5, 6)], { join: 16, ...both }),
     ball(f(122, 31, -12.5), [12.5, 13, 15], { join: 6, ...both }), groove([f(126, 18, 0), f(129.5, 31, 0), f(126, 44, 0)], 1.6, 4.4, both),
     rod([f(100, 0, -5, 7), f(122, 0, 0, 7.4), f(144, 0, 9, 8.6), f(153, 0, 11, 9.6)], { join: 12 }), ball(f(156, 11, 2), [8, 10, 7.4], { join: 7, ...both }),
     rod([f(176, 22, -3.4, 4.4), f(174.5, 12, -1, 5.4), f(175.5, 0, -0.4, 5.6)], { join: 6, ...both }), rod([f(184, 20, -3.6, 4.4), f(186.5, 11, -1.4, 5.8), f(187, 0, -0.6, 6.2)], { join: 6, ...both }), groove([f(180, 25, 0), f(180.6, 12, 0), f(181, 0, 0)], 3, 5.4, both),
-    ball([132, -16, 74], [31, 18, 9], { turn: [16, 14, 0], join: 6, ...both }), ball([130, -9, 83], [20, 10, 8], { turn: [16, 14, 0], carve: true, join: 6, ...both }),
+    ball([132, -14, 75], [31, 19, 11], { turn: [16, 14, 0], join: 9, ...both }), ball([128, -9, 87], [18, 10, 8.5], { turn: [16, 14, 0], carve: true, join: 9, ...both }),
   ];
-  const fine = { x: [[60, 226, 0.4], [905, 1085, 0.4], [1636, 1712, 0.46]], y: [[40, 160, 0.7]], z: [[232, 364, 0.4], [-364, -232, 0.4], [-60, 60, 0.6]] };
+  const fine = { x: [[60, 226, 0.4], [905, 1085, 0.4], [1636, 1712, 0.46]], y: [[40, 160, 0.7]], z: [[234, 396, 0.42], [-396, -234, 0.42], [-94, 94, 0.6]] };
   // The heart as an anatomy plate has it, set in the chest: the plate's right is the body's own left (-z), its top the head (-x), and it faces the front (y).
   // Its top leans ten degrees toward the front, so that from its stop, which lies a little below, it is seen straight on.
-  const lean = rad(10), organ = heart({ at: [430, 44, -14], x: [0, 0, -1], y: [-cos(lean), sin(lean), 0], z: [sin(lean), cos(lean), 0] });
+  const organ = heart(CHEST);
   return {
     note: "A human body lying on its back, 1.7 m long, and its heart, 12 cm long, 9 cm broad and 6 cm thick, as the outline has them (data/species/shapes/human.json). The heart lies as an anatomy plate shows it from the front: its tip down and to the body's own left, the right chamber before the left. Its top leans ten degrees toward the front, so that it is seen straight on from its stop. The proportions, the muscles, the face, the hands and feet, the shapes of the heart's chambers and the size, the course and the cut ends of its vessels are the picture's choice, drawn by hand: no person and no scan stands behind them.",
     unit_um: 1000, within: true, tissue_on: { x: 480, z: -22, on: "body" },
@@ -280,6 +289,14 @@ for (const [id, make] of Object.entries(ALL)) {
   const made = make(), text = JSON.stringify({ format: "cells.visualizer.body@0", ...tidy(made, made.unit_um === 1 ? 1 : 2) });
   await writeFile(path.join(OUT, `${id}.json`), text + "\n");
   console.log(id, text.length, "bytes");
+}
+// The outline's heart is this one, drawn in lines as it is seen from the level's own stop.
+if (!asked.length || asked.includes("human")) {
+  const data = path.join(OUT, ".."), file = path.join(data, "shapes", "human.json"), shape = JSON.parse(await readFile(file, "utf8")), { levels } = JSON.parse(await readFile(path.join(data, "human.json"), "utf8"));
+  const parts = [...shape.parts.filter(({ group }) => group !== "heart"), ...plate(CHEST, levels.find(({ id }) => id === "organ").view, muscle())];
+  const { parts: _, ...head } = shape, text = `${JSON.stringify(head).slice(0, -1)},\n "parts":[\n${parts.map((part) => "  " + JSON.stringify(part)).join(",\n")}\n ]}\n`;
+  await writeFile(file, text);
+  console.log("shapes/human", text.length, "bytes");
 }
 const ids = Object.keys(ALL);
 await writeFile(path.join(OUT, "index.mjs"), `// Written by tools/build_bodies.mjs: the finer shapes by the name a species' level gives them.\n${ids.map((id) => `import ${id} from "./${id}.json" with { type: "json" };`).join("\n")}\nexport default { ${ids.join(", ")} };\n`);

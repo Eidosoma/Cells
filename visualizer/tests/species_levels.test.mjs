@@ -260,6 +260,11 @@ test("the human's heart is as large as its source says, and lies in the chest as
   assert.ok(lowest[2] < -40, `the heart's tip at ${lowest.slice(0, 3)}`);
   // Every vessel is cut open at its end, and none reaches out of the chest over the heart.
   for (const { points, open } of tubes.find(({ name }) => name === "the great vessels").paths) assert.ok(open.wall > 0 && points.every(([, y]) => y < 75), JSON.stringify(points.at(-1)));
+  // The outline's heart is this heart, drawn in lines: each part of it once, its tip where this one's is, and one unseen loft to press.
+  const parts = own.shapes.human.parts.filter(({ group }) => group === "heart"), drawn = parts.filter(({ kind }) => kind === "lines"), tip = drawn.find(({ name }) => name === "lower chambers").paths.flatMap(({ points }) => points).reduce((best, at) => (at[0] > best[0] ? at : best));
+  assert.ok(drawn.length === 10 && drawn.every(({ paths }) => paths.length) && drawn.reduce((sum, { paths }) => sum + paths.length, 0) < 24, JSON.stringify(drawn.map(({ name, paths }) => [name, paths.length])));
+  assert.ok(Math.hypot(tip[0] / 1000 - lowest[0], tip[2] / 1000 - lowest[2]) < 6, `${tip} and ${lowest}`);
+  assert.deepEqual(parts.filter(({ kind }) => kind === "loft").map(({ strength, edge, alone, pick }) => [strength, edge, alone, pick > 0]), [[0, 0, 0, true]]);
 });
 
 test("a level that gives no framing is framed from the size of its own parts", () => {
