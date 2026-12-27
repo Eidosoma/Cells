@@ -4557,6 +4557,167 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
         signal_mu=np.array([-log_ex_hi, 0.0]),
     ) == ()
 
+    # 4. External D571 review regressions (#3a, #3b, #5a, #5b)
+    # #3a: Frozen-mode per-site consistency (300/300 -> 298/302 negative rem & 299/301 positive rem)
+    zero_rxns = np.zeros((1, base_c.n_reactions), dtype=np.float64)
+    zero_cycs = np.zeros((1, base_c.n_cycles), dtype=np.float64)
+    for delta_cp in (2, 1):
+        cp_frz_bad = dj0.initial_copies.copy()
+        cp_frz_bad[0] -= delta_cp
+        cp_frz_bad[1] += delta_cp
+        a_frz_site = base_c.audit_batch(
+            base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+            base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+            mode="study", view_row=VIEW_ROW, final_jump_copies=cp_frz_bad[None, :],
+        )
+        assert not a_frz_site.passed and a_frz_site.max_jump_copy_err == 0
+
+    # #3a: Evolving-mode negative implied remainder (300/300 -> 298/302) rejected
+    z_ev_base = dj0.initial_copies.copy()
+    z_ev_neg = z_ev_base.copy()
+    z_ev_neg[0] -= 2
+    z_ev_neg[1] += 2
+    a_ev_neg = _run_copy_audit(z_ev_base, z_ev_neg)
+    assert not a_ev_neg.passed and a_ev_neg.max_jump_copy_err == 0
+
+    # #3b: Extreme 2^62*4 / uint64(2^63)*2 / big-int(2^64) host copy counts never wrap int64
+    cp_i64_wrap = dj0.initial_copies.astype(np.int64).copy()
+    cp_i64_wrap[0:4] += 1 << 62
+    a_i64_wrap = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+        mode="study", view_row=VIEW_ROW, final_jump_copies=cp_i64_wrap[None, :],
+    )
+    assert not a_i64_wrap.passed and a_i64_wrap.max_jump_copy_err == (1 << 64)
+
+    cp_u64_wrap = dj0.initial_copies.astype(np.uint64).copy()
+    cp_u64_wrap[0] += np.uint64(1 << 63)
+    cp_u64_wrap[1] += np.uint64(1 << 63)
+    a_u64_wrap = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+        mode="study", view_row=VIEW_ROW, final_jump_copies=cp_u64_wrap[None, :],
+    )
+    assert not a_u64_wrap.passed and a_u64_wrap.max_jump_copy_err == (1 << 64)
+
+    cp_py64 = [int(v) for v in dj0.initial_copies]
+    cp_py64[0] += 1 << 64
+    a_py64 = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+        mode="study", view_row=VIEW_ROW, final_jump_copies=[cp_py64],
+    )
+    assert not a_py64.passed and a_py64.max_jump_copy_err == (1 << 64)
+
+    cp_neg = dj0.initial_copies.copy()
+    cp_neg[0] = -1
+    cp_neg[1] += dj0.initial_copies[0] + 1
+    a_neg_cp = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+        mode="study", view_row=VIEW_ROW, final_jump_copies=cp_neg[None, :],
+    )
+    assert not a_neg_cp.passed
+
+    for bad_final_dtype in (
+        np.full((1, dj0.n_jump_species), math.nan, dtype=np.float64),
+        np.ones((1, dj0.n_jump_species), dtype=np.bool_),
+        [[True] + [int(v) for v in dj0.initial_copies[1:]]],
+    ):
+        with pytest.raises(ValueError):
+            base_c.audit_batch(
+                base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+                base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+                mode="study", view_row=VIEW_ROW, final_jump_copies=bad_final_dtype,
+            )
+
+    for bad_seed_cp in (
+        dj0.initial_copies.astype(np.uint64) + np.uint64(1 << 63),
+        [int(dj0.initial_copies[0]) + (1 << 64)] + [int(v) for v in dj0.initial_copies[1:]],
+        np.full(dj0.n_jump_species, -1, dtype=np.int32),
+        [True] + [int(v) for v in dj0.initial_copies[1:]],
+    ):
+        with pytest.raises(ValueError):
+            base_c.audit_batch(
+                base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+                base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+                mode="study", view_row=VIEW_ROW,
+                final_jump_copies=dj0.initial_copies[None, :],
+                seed_jump_copies=bad_seed_cp,
+            )
+
+    # #5a: Legacy SwitchTableMode.DIRECTION + BOLTZMANN_RING_FLIP + coupled off-diag +0.5 refused
+    for od_idx in ((0, 1), (1, 0)):
+        sl_dir_bad = sw_dir.switch_log_table.copy()
+        sl_dir_bad[0, 2, od_idx[0], od_idx[1]] += 0.5
+        sw_dir_bad = SwitchRingSpec.create(
+            n_shafts=ns, max_ring_sites=ms,
+            refresh_streams_per_shaft=sw_dir.refresh_streams_per_shaft,
+            refresh_rates_s=sw_dir.refresh_rates_s,
+            ring_weight_table=sw_dir.ring_weight_table,
+            switch_rate_table=sw_dir.switch_rate_table,
+            switch_log_table=sl_dir_bad,
+            entry_bound_rate_s=sw_dir.entry_bound_rate_s,
+            exit_bound_rate_s=sw_dir.exit_bound_rate_s,
+            refresh_transition_mode="boltzmann_ring_flip",
+            refresh_couple_direction_log=True,
+            switch_table_mode="direction",
+        )
+        errs_dir_od = sw_dir_bad.verify(ns)
+        assert any("4-state cycle closure" in e for e in errs_dir_od)
+
+    sl_dir_bal = sw_dir.switch_log_table.copy()
+    sl_dir_bal[:, :, 1, 0] = 0.25
+    sl_dir_bal[:, :, 0, 1] = -0.25
+    sw_dir_bal = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms,
+        refresh_streams_per_shaft=sw_dir.refresh_streams_per_shaft,
+        refresh_rates_s=sw_dir.refresh_rates_s,
+        ring_weight_table=sw_dir.ring_weight_table,
+        switch_rate_table=sw_dir.switch_rate_table,
+        switch_log_table=sl_dir_bal,
+        entry_bound_rate_s=sw_dir.entry_bound_rate_s,
+        exit_bound_rate_s=sw_dir.exit_bound_rate_s,
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=True,
+        switch_table_mode="direction",
+    )
+    assert sw_dir_bal.verify(ns) == ()
+
+    # #5b: Inconsistent parent reaction direction, team_class, or reversed stoichiometry refused
+    bad_dir_arr = dj0.direction.copy()
+    bad_dir_arr[0] = 1
+    bad_dir_arr[1] = 1
+    rep_bad_dir = (
+        replace(base_c, discrete_jumps=replace(dj0, direction=bad_dir_arr))._rehash().verify()
+    )
+    assert not rep_bad_dir.ok and any("modifier.direction" in e for e in rep_bad_dir.errors)
+
+    bad_tc_arr = dj0.team_class.copy()
+    bad_cg_arr = dj0.channel_group.copy()
+    bad_tc_arr[0] = 1
+    bad_tc_arr[1] = 1
+    bad_cg_arr[0] = 1
+    bad_cg_arr[1] = 1
+    rep_bad_tc = replace(
+        base_c, discrete_jumps=replace(dj0, team_class=bad_tc_arr, channel_group=bad_cg_arr)
+    )._rehash().verify()
+    assert not rep_bad_tc.ok and any("modifier.team_class" in e for e in rep_bad_tc.errors)
+
+    rxns_rev = list(base_c.reactions)
+    p0_id = int(dj0.parent_rxn_id[0])
+    rxns_rev[p0_id] = replace(
+        rxns_rev[p0_id],
+        reactants=rxns_rev[p0_id].products,
+        products=rxns_rev[p0_id].reactants,
+    )
+    errs_rev_p = dj0.verify(
+        base_c.n_internal, base_c.n_species_total, base_c.n_classes,
+        base_c.n_reactions, rxns_rev, base_c.signal0, base_c.capacitor.ions,
+        signal_mu=base_c.signal_mu,
+    )
+    assert any("does not match parent reaction" in e for e in errs_rev_p)
+
 
 def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
     """Verify FusedCudaSession ABI bindings, host pre-launch refusals, and step/finish lifecycle."""

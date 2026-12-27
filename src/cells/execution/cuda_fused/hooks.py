@@ -3161,8 +3161,56 @@ class DiscreteJumpSpec:
                                 f"Channel {e}: is_reverse={is_rev} disagrees with "
                                 f"parent_rxn_sign={psgn:+d} (expected {exp_rev})"
                             )
+                    mod_obj = getattr(rxn, "modifier", None)
+                    if mod_obj is not None:
+                        mod_kind = getattr(mod_obj, "kind", None)
+                        parent_dir = getattr(mod_obj, "direction", -1)
+                        parent_cls = getattr(mod_obj, "team_class", -1)
+                        if mod_kind == "site_write_erase":
+                            if not (_is_strict_int(parent_dir) and int(parent_dir) in (0, 1)):
+                                errors.append(
+                                    f"Channel {e}: parent site_write_erase reaction {prid} "
+                                    f"has invalid modifier.direction={parent_dir!r}"
+                                )
+                            elif direc in (0, 1) and direc != int(parent_dir):
+                                errors.append(
+                                    f"Channel {e}: direction={direc} disagrees with parent "
+                                    f"reaction {prid} modifier.direction={int(parent_dir)}"
+                                )
+                            if not (
+                                _is_strict_int(parent_cls) and 0 <= int(parent_cls) < n_classes
+                            ):
+                                errors.append(
+                                    f"Channel {e}: parent site_write_erase reaction {prid} "
+                                    f"has invalid modifier.team_class={parent_cls!r}"
+                                )
+                            elif 0 <= tcls < n_classes and tcls != int(parent_cls):
+                                errors.append(
+                                    f"Channel {e}: team_class={tcls} disagrees with parent "
+                                    f"reaction {prid} modifier.team_class={int(parent_cls)}"
+                                )
+                        else:
+                            if (
+                                _is_strict_int(parent_dir)
+                                and int(parent_dir) >= 0
+                                and direc in (0, 1)
+                                and direc != int(parent_dir)
+                            ):
+                                errors.append(
+                                    f"Channel {e}: direction={direc} disagrees with parent "
+                                    f"reaction {prid} modifier.direction={int(parent_dir)}"
+                                )
+                            if (
+                                _is_strict_int(parent_cls)
+                                and int(parent_cls) >= 0
+                                and 0 <= tcls < n_classes
+                                and tcls != int(parent_cls)
+                            ):
+                                errors.append(
+                                    f"Channel {e}: team_class={tcls} disagrees with parent "
+                                    f"reaction {prid} modifier.team_class={int(parent_cls)}"
+                                )
                     if q_ok and math.isfinite(rc) and rc >= 0.0:
-                        mod_obj = getattr(rxn, "modifier", None)
                         acc_val = float(getattr(mod_obj, "site_access", 1.0))
                         parent_k = float(rxn.k_fwd) if psgn == 1 else float(rxn.k_rev)
                         if (
@@ -5076,6 +5124,14 @@ class SwitchRingSpec:
                     if rec_errs >= 8:
                         break
             else:
+                is_boltz = self.refresh_transition_mode == "boltzmann_ring_flip"
+                rw_ok = (
+                    is_boltz
+                    and self.ring_weight_table.shape == exp_tbl_shape
+                    and bool(np.all(np.isfinite(self.ring_weight_table)))
+                )
+                k_samples = (0, 1, ms) if ms >= 2 else ((0, ms) if ms > 0 else (0,))
+                couple_dir = bool(self.refresh_couple_direction_log)
                 for sh in range(ns):
                     for n_occ in range(ms + 1):
                         kf = float(self.switch_rate_table[sh, n_occ, 0, 0])
@@ -5121,6 +5177,58 @@ class SwitchRingSpec:
                                     f"got ({log_en!r}, {log_ex!r})"
                                 )
                                 rec_errs += 1
+                        # Legacy DIRECTION + boltzmann_ring_flip mixed 4-state cycle closure:
+                        # Coupled redraw reads off-diagonal L[1,0] (at d=0) and L[0,1] (at d=1),
+                        # so closed cycle (0,0)->(1,0)->(1,1)->(0,1)->(0,0) closes to 0 iff
+                        # L[1,0] + L[0,1] == 0 (and ring-weight differences cancel cleanly).
+                        if is_boltz and rec_errs < 8:
+                            l01 = float(self.switch_log_table[sh, n_occ, 0, 1])
+                            l10 = float(self.switch_log_table[sh, n_occ, 1, 0])
+                            if couple_dir and abs(l10 + l01) > 1.0e-10:
+                                errors.append(
+                                    f"SwitchRingSpec direction-mode coupled redraw off-diagonal "
+                                    f"switch_log_table[{sh},{n_occ}] fails 4-state cycle closure: "
+                                    f"L[1,0]+L[0,1]={l10 + l01:.3e} k_B T "
+                                    f"(L[1,0]={l10!r}, L[0,1]={l01!r})"
+                                )
+                                rec_errs += 1
+                            elif rw_ok:
+                                w00 = float(self.ring_weight_table[sh, n_occ, 0, 0])
+                                w01 = float(self.ring_weight_table[sh, n_occ, 0, 1])
+                                w10 = float(self.ring_weight_table[sh, n_occ, 1, 0])
+                                w11 = float(self.ring_weight_table[sh, n_occ, 1, 1])
+                                dw0 = w10 - w00
+                                dw1 = w11 - w01
+                                dl0 = (l10 - log_en) if couple_dir else 0.0
+                                dl1 = (log_ex - l01) if couple_dir else 0.0
+                                q2_kT = -log_en
+                                q4_kT = -log_ex
+                                both_pos = kf > 0.0 and kr > 0.0
+                                kin2_kT = _safe_log_ratio(kf, kr) if both_pos else 0.0
+                                kin4_kT = _safe_log_ratio(kr, kf) if both_pos else 0.0
+                                for k_val in k_samples:
+                                    base_d = dw0 + (dw1 * float(k_val))
+                                    q1_kT = base_d + dl0
+                                    q3_kT = -(base_d + dl1)
+                                    cyc4 = q1_kT + q2_kT + q3_kT + q4_kT
+                                    if not math.isfinite(cyc4) or abs(cyc4) > 1.0e-10:
+                                        errors.append(
+                                            f"SwitchRingSpec direction-mode mixed 4-state cycle "
+                                            f"heat at ({sh},{n_occ},k={k_val}) fails closure: "
+                                            f"{cyc4:.3e} k_B T"
+                                        )
+                                        rec_errs += 1
+                                        break
+                                    if both_pos:
+                                        kin_cyc4 = q1_kT + kin2_kT + q3_kT + kin4_kT
+                                        if not math.isfinite(kin_cyc4) or abs(kin_cyc4) > 1.0e-10:
+                                            errors.append(
+                                                f"SwitchRingSpec direction-mode mixed 4-state "
+                                                f"kinetic cycle at ({sh},{n_occ},k={k_val}) "
+                                                f"fails closure: {kin_cyc4:.3e} k_B T"
+                                            )
+                                            rec_errs += 1
+                                            break
                         if rec_errs >= 8:
                             break
                     if rec_errs >= 8:
