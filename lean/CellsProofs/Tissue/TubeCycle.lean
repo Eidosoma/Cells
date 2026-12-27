@@ -242,5 +242,30 @@ theorem length_residual {t₁ t₂ t₄ k C r η ε : ℝ}
   rw [abs_le] at *
   constructor <;> linarith only [a.1, a.2, b.1, b.2, c.1, c.2]
 
+/-- The pulse has ended. For an exponential pressure drop above the
+outlet, the crossing time at fraction f uses no peak calibration.
+Here τ is the continuous decay time in seconds. -/
+theorem pressure_fraction {peak τ f : ℝ}
+    (hp : 0 < peak) (ht : 0 < τ) (hf : 0 < f) (t : ℝ) :
+    peak * Real.exp (-t / τ) = peak * f ↔ t = (-Real.log f) * τ := by
+  rw [mul_right_inj' hp.ne']
+  constructor
+  · intro h
+    have hl := congrArg Real.log h
+    rw [Real.log_exp, div_eq_iff ht.ne'] at hl
+    rw [neg_mul, ← hl, neg_neg]
+  · rintro rfl
+    rw [neg_mul, neg_neg, mul_div_cancel_right₀ _ ht.ne', Real.exp_log hf]
+
+/-- For an initially relaxed constant-compliance chamber, the injected
+volume equals the stored increment plus any volume that has already left.
+Using the injection as the stored volume overestimates C if outflow is
+positive. The pressure must be the elastic pressure increment. -/
+theorem pulse_storage {pulse escaped peak C : ℝ}
+    (hp : 0 < peak) (he : 0 < escaped) (mass : pulse = C*peak + escaped) :
+    pulse / peak - C = escaped / peak ∧ C < pulse / peak := by
+  rw [mass, add_div, mul_div_cancel_right₀ _ hp.ne']
+  exact ⟨by ring, lt_add_of_pos_right _ (div_pos he hp)⟩
+
 end
 end CellsProofs.Tissue.TubeCycle

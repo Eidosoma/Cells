@@ -296,7 +296,7 @@
       "burst_nL": [125, 250, 500, 1000],
       "t63_s_approx": [1.9, 3.8, 7.7],
       "reading_allowance_s": 0.2,
-      "context": "The same apparatus design uses a 10 mm length of flexible silicone tubing. For each nominal capillary length, four normalized pressure curves nearly coincide. The marked times to lose 63% of peak pressure are about 1.9, 3.8 and 7.7 s.",
+      "context": "The apparatus uses 10 mm of flexible silicone tubing. For each capillary length, four normalized pressure curves nearly coincide. The marked times for a 63% drop are about 1.9, 3.8 and 7.7 s. Figure 3 and the Results label the bursts in nL. One Methods sentence gives µL. The length comparison uses only the normalized times and capillary lengths.",
       "uncertainty": "Each curve is the median of three repeats. The paper supplies no uncertainty for the three vertical markers. An allowance of 0.2 s is about two pixels on the 0–60 s figure, a reading sensitivity only.",
       "assessment": "Assuming resistance varies affinely with length at common bore, viscosity, compliance and drag, the first two times predict 7.6 s at 200 mm. This retrospective comparison cannot separate common resistance from wall drag or test an independently calibrated absolute time."
     }
