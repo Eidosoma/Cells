@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-25T20:17:23Z",
+  "generated_at": "2026-12-27T21:41:35Z",
   "revision": "3073b34e3",
   "revision_date": "2026-12-25",
   "dirty": false,
@@ -4167,7 +4167,7 @@
        "trunk"
       ]
      },
-     "note": "The outline drawn is a human heart with its great vessels, as a placeholder. The heart is the picture's choice of organ: a paper on the injured heart is the user's high priority among the published models to reproduce (14 November 2026). No heart is modelled. The sheet of cells is drawn on the chest over the heart so that the scales follow one another; it is not heart tissue, and the heart's own cells are not modelled. The heart is drawn about 12 cm long, 9 cm broad and 6 cm thick, the size that an anatomy textbook of 1918 gives for an adult's heart; the sizes of the vessels are the picture's choice.",
+     "note": "The outline drawn is a human heart with its great vessels, as a placeholder. The heart is the picture's choice of organ: a paper on the injured heart is the user's high priority among the published models to reproduce (14 November 2026). No heart is modelled. The sheet of cells is drawn on the chest over the heart so that the scales follow one another; it is not heart tissue, and the heart's own cells are not modelled. The heart is drawn about 12 cm long, 9 cm broad and 6 cm thick, the size that an anatomy textbook of 1918 gives for an adult's heart; the shapes of its chambers and the sizes, the courses and the cut ends of the vessels are the picture's choice. It is seen from the front of the chest, as an anatomy plate shows it: its tip down and to the body's own left.",
      "sheet_mark": {
       "band": 0.22,
       "note": "Here lies the sheet, 0.24 mm across: too small to see, so its ring is not to scale"
@@ -4185,14 +4185,18 @@
      "sources": [
       "gray1918"
      ],
+     "centre_um": [
+      410000,
+      42000,
+      -11000
+     ],
      "view": {
-      "toward_um": [
-       -8000,
-       0,
-       0
+      "frame_um": [
+       300000,
+       246000
       ],
-      "azimuth": -0.5,
-      "polar": 0.9
+      "azimuth": 1.7,
+      "polar": 0.32
      }
     },
     {
@@ -16355,7 +16359,7 @@
     "at_um": [
      480000,
      110788,
-     22000
+     -22000
     ],
     "clearance_um": 3,
     "note": "On the chest, over the heart."
@@ -16870,7 +16874,7 @@
      }
     },
     {
-     "name": "left leg",
+     "name": "right leg",
      "group": "body",
      "kind": "loft",
      "stations": [
@@ -17178,7 +17182,7 @@
      "fill": 0.06
     },
     {
-     "name": "right leg",
+     "name": "left leg",
      "group": "body",
      "kind": "loft",
      "stations": [
@@ -17486,7 +17490,7 @@
      "fill": 0.06
     },
     {
-     "name": "left arm",
+     "name": "right arm",
      "group": "body",
      "kind": "loft",
      "stations": [
@@ -17794,7 +17798,7 @@
      "fill": 0.06
     },
     {
-     "name": "right arm",
+     "name": "left arm",
      "group": "body",
      "kind": "loft",
      "stations": [
@@ -18109,154 +18113,154 @@
       [
        428000,
        55000,
-       2000,
+       -2000,
        24000,
        24000
       ],
       [
        429410,
        55000,
-       2604,
+       -2604,
        27259,
        19081
       ],
       [
        431567,
        55000,
-       3529,
+       -3529,
        31852,
        22296
       ],
       [
        434720,
        55000,
-       4880,
+       -4880,
        36000,
        25200
       ],
       [
        439117,
        55000,
-       6764,
+       -6764,
        39222,
        27456
       ],
       [
        444510,
        55000,
-       9076,
+       -9076,
        42000,
        29400
       ],
       [
        450400,
        55000,
-       11600,
+       -11600,
        44000,
        30800
       ],
       [
        456788,
        55000,
-       14338,
+       -14338,
        45074,
        31552
       ],
       [
        463674,
        55000,
-       17289,
+       -17289,
        45370,
        31759
       ],
       [
        470560,
        55000,
-       20240,
+       -20240,
        45000,
        31500
       ],
       [
        477280,
        55000,
-       23120,
+       -23120,
        43926,
        30748
       ],
       [
        484000,
        55000,
-       26000,
+       -26000,
        42185,
        29530
       ],
       [
        490720,
        55000,
-       28880,
+       -28880,
        40000,
        28000
       ],
       [
        497523,
        55000,
-       31796,
+       -31796,
        37481,
        26237
       ],
       [
        504326,
        55000,
-       34711,
+       -34711,
        34519,
        24163
       ],
       [
        510880,
        55000,
-       37520,
+       -37520,
        31000,
        21700
       ],
       [
        517268,
        55000,
-       40258,
+       -40258,
        26815,
        18770
       ],
       [
        523407,
        55000,
-       42889,
+       -42889,
        22074,
        15452
       ],
       [
        528800,
        55000,
-       45200,
+       -45200,
        17000,
        11900
       ],
       [
        533446,
        55000,
-       47191,
+       -47191,
        10926,
        7648
       ],
       [
        537345,
        55000,
-       48862,
+       -48862,
        4519,
        3163
       ],
       [
        540000,
        55000,
-       50000,
+       -50000,
        0,
        0
       ]
@@ -18283,133 +18287,133 @@
       [
        436000,
        62000,
-       10000,
+       -10000,
        12000,
        12000
       ],
       [
        428593,
        63185,
-       10222,
+       -10222,
        12000,
        12000
       ],
       [
        418074,
        64815,
-       10667,
+       -10667,
        12000,
        12000
       ],
       [
        408000,
        66000,
-       12000,
+       -12000,
        12000,
        12000
       ],
       [
        399259,
        66444,
-       14519,
+       -14519,
        12000,
        12000
       ],
       [
        390963,
        66444,
-       17926,
+       -17926,
        12000,
        12000
       ],
       [
        384000,
        66000,
-       22000,
+       -22000,
        12000,
        12000
       ],
       [
        378296,
        65037,
-       26963,
+       -26963,
        12000,
        12000
       ],
       [
        373926,
        63630,
-       32593,
+       -32593,
        12000,
        12000
       ],
       [
        372000,
        62000,
-       38000,
+       -38000,
        12000,
        12000
       ],
       [
        372667,
        60148,
-       43111,
+       -43111,
        12000,
        12000
       ],
       [
        375778,
        58074,
-       48000,
+       -48000,
        12000,
        12000
       ],
       [
        382000,
        56000,
-       52000,
+       -52000,
        12000,
        12000
       ],
       [
        391037,
        53926,
-       54741,
+       -54741,
        12000,
        12000
       ],
       [
        403185,
        51852,
-       56593,
+       -56593,
        12000,
        12000
       ],
       [
        420000,
        50000,
-       58000,
+       -58000,
        12000,
        12000
       ],
       [
        446519,
        48370,
-       59037,
+       -59037,
        12000,
        12000
       ],
       [
        477704,
        46963,
-       59630,
+       -59630,
        12000,
        12000
       ],
       [
        500000,
        46000,
-       60000,
+       -60000,
        12000,
        12000
       ]
@@ -18431,70 +18435,70 @@
       [
        440000,
        66000,
-       22000,
+       -22000,
        11000,
        11000
       ],
       [
        432889,
        67259,
-       23778,
+       -23778,
        11000,
        11000
       ],
       [
        422889,
        68963,
-       26000,
+       -26000,
        11000,
        11000
       ],
       [
        414000,
        70000,
-       26000,
+       -26000,
        11000,
        11000
       ],
       [
        407481,
        69852,
-       22370,
+       -22370,
        11000,
        11000
       ],
       [
        402074,
        69037,
-       16519,
+       -16519,
        11000,
        11000
       ],
       [
        398000,
        68000,
-       10000,
+       -10000,
        11000,
        11000
       ],
       [
        395630,
        66667,
-       2296,
+       -2296,
        11000,
        11000
       ],
       [
        394593,
        65111,
-       -6074,
+       6074,
        11000,
        11000
       ],
       [
        394000,
        64000,
-       -12000,
+       12000,
        11000,
        11000
       ]
@@ -18516,49 +18520,49 @@
       [
        436000,
        52000,
-       -16000,
+       16000,
        10000,
        10000
       ],
       [
        425630,
        51926,
-       -17185,
+       17185,
        10000,
        10000
       ],
       [
        410815,
        51852,
-       -18815,
+       18815,
        10000,
        10000
       ],
       [
        396000,
        52000,
-       -20000,
+       20000,
        10000,
        10000
       ],
       [
        381185,
        52593,
-       -20296,
+       20296,
        10000,
        10000
       ],
       [
        366370,
        53407,
-       -20148,
+       20148,
        10000,
        10000
       ],
       [
        356000,
        54000,
-       -20000,
+       20000,
        10000,
        10000
       ]
@@ -18582,22 +18586,22 @@
         [
          452000,
          84000,
-         14000
+         -14000
         ],
         [
          488000,
          83000,
-         30000
+         -30000
         ],
         [
          520000,
          74000,
-         42000
+         -42000
         ],
         [
          536000,
          62000,
-         48000
+         -48000
         ]
        ]
       }
