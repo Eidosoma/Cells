@@ -92,6 +92,10 @@
    "sources": [
     "islam2021"
    ],
+   "view": {
+    "azimuth": -0.7,
+    "polar": 0.6
+   },
    "sheet_mark": {
     "band": 0.15,
     "note": "The sheet, to scale: drawn on the ear for the scales only",

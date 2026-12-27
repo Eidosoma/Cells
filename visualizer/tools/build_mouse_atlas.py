@@ -467,6 +467,8 @@ def build(datasets_folder, snapshot):
             {"id": "organ", "label": "Ear", "shape": {"kind": "outline", "ref": SPECIES_ID, "parts": ["right ear"], "context": ["head and body", "left ear"]},
              "note": f"The outline drawn is a mouse's ear, as a placeholder: a thin rounded blade, laid back flat from the head so that the sheet of cells, drawn level, can lie on it. The ear is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no ear is modelled, and the ear's own cells are not modelled. The sheet is drawn on the ear so that the scales follow one another; it is not the ear's tissue. The ear is drawn {EAR_UM / 1000:g} mm long, the mean that one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice; its breadth, its thickness, its shape and the way it lies are the picture's choice.",
              "sources": ["islam2021"],
+             # From in front and above, so that the ear stands whole beside the head and the other ear stays at the picture's edge.
+             "view": {"azimuth": -0.7, "polar": 0.6},
              "sheet_mark": {"band": 0.15, "note": "The sheet, to scale: drawn on the ear for the scales only", "note_at_um": [0, 0, 1800]},
              "notes": [{"text": "A mouse's ear: a placeholder outline"}, {"text": "The ear's own cells are not modelled", "lift": -22, "roomy": True}]},
             {"id": "organism", "label": "Whole mouse", "shape": {"kind": "outline", "ref": SPECIES_ID},
