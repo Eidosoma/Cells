@@ -2914,24 +2914,42 @@ def _add_subnormal_zero_safe_impl(a, b, *, xp):
     u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
     u_thresh = xp.uint64(_F64_LOW_ADD_THRESH_BITS)
     u_scale = xp.uint64(_F64_SUB_SCALE_BITS)
+    u_base = xp.uint64(_F64_SUB_BASE_BITS)
     u_base_exp = xp.uint64(_F64_SUB_BASE_EXP)
     u52 = xp.uint64(52)
 
     a_f64 = xp.asarray(a, dtype=xp.float64)
     b_f64 = xp.asarray(b, dtype=xp.float64)
-    raw_a = _float64_raw_bits_barrier(a_f64, xp=xp)
-    raw_b = _float64_raw_bits_barrier(b_f64, xp=xp)
+    raw_a, raw_b = _mod_barrier(
+        (_float64_raw_bits(a_f64, xp=xp), _float64_raw_bits(b_f64, xp=xp)), xp
+    )
     mag_a = raw_a & u_mag
     mag_b = raw_b & u_mag
     low_exp = (mag_a < u_thresh) & (mag_b < u_thresh)
 
     ba = xp.where(low_exp, raw_a, u0)
     bb = xp.where(low_exp, raw_b, u0)
-    a_scaled = _scale_low_exp_f64(ba, xp=xp)
-    b_scaled = _scale_low_exp_f64(bb, xp=xp)
+    ba_mag = ba & u_mag
+    bb_mag = bb & u_mag
+    base_val = xp.float64(_F64_SUB_BASE_VAL)
+    sub_a, sub_b = _mod_barrier(
+        (
+            _bits_to_float64(u_base | (ba_mag & u_mant), xp=xp) - base_val,
+            _bits_to_float64(u_base | (bb_mag & u_mant), xp=xp) - base_val,
+        ),
+        xp,
+    )
+    a_scaled = _bits_to_float64(
+        xp.where(ba_mag < u_min, _float64_raw_bits(sub_a, xp=xp) | (ba & u_sign), ba + u_scale),
+        xp=xp,
+    )
+    b_scaled = _bits_to_float64(
+        xp.where(bb_mag < u_min, _float64_raw_bits(sub_b, xp=xp) | (bb & u_sign), bb + u_scale),
+        xp=xp,
+    )
     s_scaled = _mod_barrier(a_scaled + b_scaled, xp)
 
-    s_bits = _float64_raw_bits_barrier(s_scaled, xp=xp)
+    s_bits = _float64_raw_bits(s_scaled, xp=xp)
     s_sign = s_bits & u_sign
     s_mag = s_bits & u_mag
     s_exp = s_mag >> u52
@@ -2978,28 +2996,35 @@ def _add_subnormal_zero_safe(a, b, *, xp):
     return _add_subnormal_zero_safe_impl(a, b, xp=xp)
 
 
-def _scale_f64_256(raw_bits, *, xp):
-    """Scale finite binary64 bit patterns with biased exponent ``<= 600`` by ``2^256`` into exact
-    normal float64 values (or exact signed zero), immune to XLA CPU DAZ/FTZ."""
+def _scale_f64_256_many(raw_tuple, *, xp):
+    """Batch ``_scale_f64_256`` across a tuple of ``uint64`` bit arrays using one barrier."""
     u_sign = xp.uint64(_F64_SIGN_MASK)
     u_mag = xp.uint64(_F64_MAG_MASK)
     u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
     u_mant = xp.uint64(_F64_MANTISSA_MASK)
     u_scale = xp.uint64(_F64_QUAD_SCALE_BITS)
     u_base = xp.uint64(_F64_QUAD_BASE_BITS)
-    sign = raw_bits & u_sign
-    mag = raw_bits & u_mag
-    is_sub = mag < u_min
-    sub_mag = _mod_barrier(
-        _bits_to_float64(u_base | (mag & u_mant), xp=xp) - xp.float64(_F64_QUAD_BASE_VAL),
-        xp,
+    base_val = xp.float64(_F64_QUAD_BASE_VAL)
+    mags = [r & u_mag for r in raw_tuple]
+    subs = _mod_barrier(
+        tuple(_bits_to_float64(u_base | (m & u_mant), xp=xp) - base_val for m in mags), xp
     )
-    sub_bits = _float64_raw_bits(sub_mag, xp=xp) | sign
-    norm_bits = raw_bits + u_scale
-    return _bits_to_float64(xp.where(is_sub, sub_bits, norm_bits), xp=xp)
+    return tuple(
+        _bits_to_float64(
+            xp.where(m < u_min, _float64_raw_bits(sub, xp=xp) | (r & u_sign), r + u_scale),
+            xp=xp,
+        )
+        for r, m, sub in zip(raw_tuple, mags, subs, strict=True)
+    )
 
 
-def _unscale_f64_pow2(val, shift_exp, *, xp):
+def _scale_f64_256(raw_bits, *, xp):
+    """Scale finite binary64 bit patterns with biased exponent ``<= 600`` by ``2^256`` into exact
+    normal float64 values (or exact signed zero), immune to XLA CPU DAZ/FTZ."""
+    return _scale_f64_256_many((raw_bits,), xp=xp)[0]
+
+
+def _unscale_f64_pow2(val, shift_exp, *, xp, _barrier_in=True):
     """Scale any IEEE-754 float64 ``val`` (zero, subnormal, normal, inf, or NaN) down by
     ``2^-shift_exp`` (``uint64`` exponent shift ``>= 0``) purely via ``uint64`` bit operations with
     exact IEEE-754 round-to-nearest-even into subnormals, immune to XLA CPU DAZ/FTZ and free of
@@ -3015,7 +3040,9 @@ def _unscale_f64_pow2(val, shift_exp, *, xp):
     u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
 
     shift_u = xp.asarray(shift_exp, dtype=xp.uint64)
-    v_bits = _float64_raw_bits_barrier(val, xp=xp)
+    v_bits = (
+        _float64_raw_bits_barrier(val, xp=xp) if _barrier_in else _float64_raw_bits(val, xp=xp)
+    )
     v_sign = v_bits & u_sign
     v_mag = v_bits & u_mag
     v_exp = v_mag >> u52
@@ -3104,8 +3131,9 @@ def _f64_le_subnormal_safe(a, b, *, xp):
     u_mag = xp.uint64(_F64_MAG_MASK)
     u_inf = xp.uint64(_F64_INF_BITS)
     u_all = xp.uint64(0xFFFFFFFFFFFFFFFF)
-    raw_a = _float64_raw_bits_barrier(a, xp=xp)
-    raw_b = _float64_raw_bits_barrier(b, xp=xp)
+    raw_a, raw_b = _mod_barrier(
+        (_float64_raw_bits(a, xp=xp), _float64_raw_bits(b, xp=xp)), xp
+    )
     mag_a = raw_a & u_mag
     mag_b = raw_b & u_mag
     any_nan = (mag_a > u_inf) | (mag_b > u_inf)
@@ -3128,8 +3156,9 @@ def _mul_subnormal_safe(a, b, *, xp):
     u_mag = xp.uint64(_F64_MAG_MASK)
     a_f64 = xp.asarray(a, dtype=xp.float64)
     b_f64 = xp.asarray(b, dtype=xp.float64)
-    raw_a = _float64_raw_bits_barrier(a_f64, xp=xp)
-    raw_b = _float64_raw_bits_barrier(b_f64, xp=xp)
+    raw_a, raw_b = _mod_barrier(
+        (_float64_raw_bits(a_f64, xp=xp), _float64_raw_bits(b_f64, xp=xp)), xp
+    )
     mag_a = raw_a & u_mag
     mag_b = raw_b & u_mag
     e_a = mag_a >> u52
@@ -3143,14 +3172,13 @@ def _mul_subnormal_safe(a, b, *, xp):
     )
     sc_a = use_sc & (e_a <= u600)
     sc_b = use_sc & (e_b <= u600)
-    a_s = xp.where(
-        sc_a, _scale_f64_256(xp.where(sc_a, raw_a, u0), xp=xp), xp.where(use_sc, a_f64, 0.0)
+    a_sc, b_sc = _scale_f64_256_many(
+        (xp.where(sc_a, raw_a, u0), xp.where(sc_b, raw_b, u0)), xp=xp
     )
-    b_s = xp.where(
-        sc_b, _scale_f64_256(xp.where(sc_b, raw_b, u0), xp=xp), xp.where(use_sc, b_f64, 0.0)
-    )
+    a_s = xp.where(sc_a, a_sc, xp.where(use_sc, a_f64, 0.0))
+    b_s = xp.where(sc_b, b_sc, xp.where(use_sc, b_f64, 0.0))
     sh = xp.where(sc_a, u256, u0) + xp.where(sc_b, u256, u0)
-    res_sc = _unscale_f64_pow2(_mod_barrier(a_s * b_s, xp), sh, xp=xp)
+    res_sc = _unscale_f64_pow2(_mod_barrier(a_s * b_s, xp), sh, xp=xp, _barrier_in=False)
     ord_p = xp.where(use_sc, 0.0, a_f64) * xp.where(use_sc, 0.0, b_f64)
     return xp.where(use_sc, res_sc, ord_p)
 
@@ -3169,8 +3197,9 @@ def _div_subnormal_safe(num, den, *, xp):
     u_mag = xp.uint64(_F64_MAG_MASK)
     n_f64 = xp.asarray(num, dtype=xp.float64)
     d_f64 = xp.asarray(den, dtype=xp.float64)
-    raw_n = _float64_raw_bits_barrier(n_f64, xp=xp)
-    raw_d = _float64_raw_bits_barrier(d_f64, xp=xp)
+    raw_n, raw_d = _mod_barrier(
+        (_float64_raw_bits(n_f64, xp=xp), _float64_raw_bits(d_f64, xp=xp)), xp
+    )
     mag_n = raw_n & u_mag
     mag_d = raw_d & u_mag
     e_n = mag_n >> u52
@@ -3183,18 +3212,19 @@ def _div_subnormal_safe(num, den, *, xp):
     )
     sc_n = use_sc & (e_n <= u1200)
     sc_d = use_sc & (e_d <= u600)
-    n_s = xp.where(
-        sc_n, _scale_f64_256(xp.where(sc_n, raw_n, u0), xp=xp), xp.where(use_sc, n_f64, 0.0)
+    n_sc, d_sc = _scale_f64_256_many(
+        (xp.where(sc_n, raw_n, u0), xp.where(sc_d, raw_d, u0)), xp=xp
     )
-    d_s = xp.where(
-        sc_d, _scale_f64_256(xp.where(sc_d, raw_d, u0), xp=xp), xp.where(use_sc, d_f64, 1.0)
-    )
+    n_s = xp.where(sc_n, n_sc, xp.where(use_sc, n_f64, 0.0))
+    d_s = xp.where(sc_d, d_sc, xp.where(use_sc, d_f64, 1.0))
     q_s = _mod_barrier(n_s / xp.where(use_sc, d_s, 1.0), xp)
     sh_down = xp.where(sc_n & ~sc_d, u256, u0)
     q_up = _mod_barrier(
         xp.where(sc_d & ~sc_n, q_s, 0.0) * xp.float64(2.0**_F64_QUAD_SCALE_EXP), xp
     )
-    res_sc = xp.where(sc_d & ~sc_n, q_up, _unscale_f64_pow2(q_s, sh_down, xp=xp))
+    res_sc = xp.where(
+        sc_d & ~sc_n, q_up, _unscale_f64_pow2(q_s, sh_down, xp=xp, _barrier_in=False)
+    )
     ord_q = xp.where(use_sc, 0.0, n_f64) / xp.where(use_sc, 1.0, d_f64)
     return xp.where(use_sc, res_sc, ord_q)
 
@@ -3288,12 +3318,13 @@ def _prepare_scaled_h_rates(h, rates, *, xp):
     u_mag = xp.uint64(_F64_MAG_MASK)
 
     h_f64 = xp.asarray(h, dtype=xp.float64)
-    raw_h = _float64_raw_bits_barrier(h_f64, xp=xp)
+    r_f64s = [xp.asarray(r, dtype=xp.float64) for r in rates]
+    raw_all = _mod_barrier(
+        (_float64_raw_bits(h_f64, xp=xp), *(_float64_raw_bits(r, xp=xp) for r in r_f64s)), xp
+    )
+    raw_h, raw_rs = raw_all[0], list(raw_all[1:])
     mag_h = raw_h & u_mag
     e_h = mag_h >> u52
-
-    r_f64s = [xp.asarray(r, dtype=xp.float64) for r in rates]
-    raw_rs = [_float64_raw_bits_barrier(r, xp=xp) for r in r_f64s]
     mag_rs = [raw & u_mag for raw in raw_rs]
     e_rs = [mag >> u52 for mag in mag_rs]
     max_mag_r = mag_rs[0]
@@ -3307,18 +3338,14 @@ def _prepare_scaled_h_rates(h, rates, *, xp):
 
     scale_h = use_scaled & (e_h <= u600)
     scale_r = use_scaled & (max_e_r <= u600)
-    h_s = xp.where(
-        scale_h,
-        _scale_f64_256(xp.where(scale_h, raw_h, u0), xp=xp),
-        xp.where(use_scaled, h_f64, 0.0),
+    scaled_all = _scale_f64_256_many(
+        (xp.where(scale_h, raw_h, u0), *(xp.where(scale_r, raw_r, u0) for raw_r in raw_rs)),
+        xp=xp,
     )
+    h_s = xp.where(scale_h, scaled_all[0], xp.where(use_scaled, h_f64, 0.0))
     r_ss = [
-        xp.where(
-            scale_r,
-            _scale_f64_256(xp.where(scale_r, raw_r, u0), xp=xp),
-            xp.where(use_scaled, r_f64, 0.0),
-        )
-        for r_f64, raw_r in zip(r_f64s, raw_rs, strict=True)
+        xp.where(scale_r, sc_r, xp.where(use_scaled, r_f64, 0.0))
+        for r_f64, sc_r in zip(r_f64s, scaled_all[1:], strict=True)
     ]
     shift_tot = xp.where(scale_h, u256, u0) + xp.where(scale_r, u256, u0)
     return use_scaled, h_s, r_ss, shift_tot
@@ -3355,8 +3382,9 @@ def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, st
     u_thresh = xp.uint64(_F64_LOW_ADD_THRESH_BITS)
     u_n_cap = xp.uint64(600 << 52)
     u_shift = xp.uint64(_F64_QUAD_SCALE_EXP)
-    raw_n = _float64_raw_bits_barrier(safe_n, xp=xp)
-    raw_dn = _float64_raw_bits_barrier(safe_change, xp=xp)
+    raw_n, raw_dn = _mod_barrier(
+        (_float64_raw_bits(safe_n, xp=xp), _float64_raw_bits(safe_change, xp=xp)), xp
+    )
     mag_n = raw_n & u_mag
     mag_dn = raw_dn & u_mag
 
@@ -3375,27 +3403,50 @@ def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, st
     standard_rows = standard_pJ[:, None] * dn_fb
 
     rt = 1e-3 * R * temperature
-    n_s = xp.where(low_both, _scale_f64_256(xp.where(low_both, raw_n, u0), xp=xp), 1.0)
-    dn_s_both = xp.where(low_both, _scale_f64_256(xp.where(low_both, raw_dn, u0), xp=xp), 0.0)
-    ln_c_both = xp.log(n_s) - xp.log(volume) - (_F64_QUAD_SCALE_EXP * math.log(2.0))
+    n_sc_b, dn_sc_b, dn_sc_o, n_sc_big = _scale_f64_256_many(
+        (
+            xp.where(low_both, raw_n, u0),
+            xp.where(low_both, raw_dn, u0),
+            xp.where(low_dn_only, raw_dn, u0),
+            xp.where(low_n_big_dn, raw_n, u0),
+        ),
+        xp=xp,
+    )
+    n_s = xp.where(low_both, n_sc_b, 1.0)
+    dn_s_both = xp.where(low_both, dn_sc_b, 0.0)
+    ln_v = xp.log(volume)
+    ln_c_both = xp.log(n_s) - ln_v - (_F64_QUAD_SCALE_EXP * math.log(2.0))
     t1_b = dn_s_both * (ln_c_both - 1.0)
     t2_b = (n_s + dn_s_both) * xp.log1p(dn_s_both / n_s)
-    chem_both = _unscale_f64_pow2(rt * (t1_b + t2_b), u_shift, xp=xp)
-    mag_both = _unscale_f64_pow2(rt * (xp.abs(t1_b) + xp.abs(t2_b)), u_shift, xp=xp)
-    std_both = _unscale_f64_pow2(standard_pJ[:, None] * dn_s_both, u_shift, xp=xp)
 
-    dn_s_only = xp.where(low_dn_only, _scale_f64_256(xp.where(low_dn_only, raw_dn, u0), xp=xp), 0.0)
+    dn_s_only = xp.where(low_dn_only, dn_sc_o, 0.0)
     safe_n_only = xp.where(low_dn_only, safe_n, 1.0)
-    ln_c_only = xp.log(safe_n_only) - xp.log(volume)
+    ln_c_only = xp.log(safe_n_only) - ln_v
     t1_o = dn_s_only * (ln_c_only - 1.0)
     t2_o = dn_s_only
-    chem_only = _unscale_f64_pow2(rt * (t1_o + t2_o), u_shift, xp=xp)
-    mag_only = _unscale_f64_pow2(rt * (xp.abs(t1_o) + xp.abs(t2_o)), u_shift, xp=xp)
-    std_only = _unscale_f64_pow2(standard_pJ[:, None] * dn_s_only, u_shift, xp=xp)
+
+    cb_in, mb_in, sb_in, co_in, mo_in, so_in = _mod_barrier(
+        (
+            rt * (t1_b + t2_b),
+            rt * (xp.abs(t1_b) + xp.abs(t2_b)),
+            standard_pJ[:, None] * dn_s_both,
+            rt * (t1_o + t2_o),
+            rt * (xp.abs(t1_o) + xp.abs(t2_o)),
+            standard_pJ[:, None] * dn_s_only,
+        ),
+        xp,
+    )
+    chem_both = _unscale_f64_pow2(cb_in, u_shift, xp=xp, _barrier_in=False)
+    mag_both = _unscale_f64_pow2(mb_in, u_shift, xp=xp, _barrier_in=False)
+    std_both = _unscale_f64_pow2(sb_in, u_shift, xp=xp, _barrier_in=False)
+    chem_only = _unscale_f64_pow2(co_in, u_shift, xp=xp, _barrier_in=False)
+    mag_only = _unscale_f64_pow2(mo_in, u_shift, xp=xp, _barrier_in=False)
+    std_only = _unscale_f64_pow2(so_in, u_shift, xp=xp, _barrier_in=False)
 
     dn_big = xp.where(low_n_big_dn, safe_change, 1.0)
-    ln_n_big = _log_pos_subnormal_safe(xp.where(low_n_big_dn, safe_n, 1.0), xp=xp)
-    ln_v = xp.log(volume)
+    ln_n_big = xp.log(xp.where(low_n_big_dn, n_sc_big, 1.0)) - (
+        _F64_QUAD_SCALE_EXP * math.log(2.0)
+    )
     ln_dn_big = xp.log(dn_big)
     t1_big = dn_big * (ln_n_big - ln_v - 1.0)
     t2_big = dn_big * (ln_dn_big - ln_n_big)
@@ -3862,8 +3913,9 @@ def divided_potential(n, dn, net, *, xp, subnormal_safe=False):
         u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
         u_inf = xp.uint64(_F64_INF_BITS)
         u_n_cap = xp.uint64(600 << 52)
-        raw_n = _float64_raw_bits_barrier(n, xp=xp)
-        raw_dn = _float64_raw_bits_barrier(dn, xp=xp)
+        raw_n, raw_dn = _mod_barrier(
+            (_float64_raw_bits(n, xp=xp), _float64_raw_bits(dn, xp=xp)), xp
+        )
         mag_n = raw_n & u_mag
         mag_dn = raw_dn & u_mag
         dn_zero = mag_dn == u0
@@ -3872,8 +3924,17 @@ def divided_potential(n, dn, net, *, xp, subnormal_safe=False):
             (raw_n != u0) & (raw_n < u_min) & (raw_dn >= u_n_cap) & (raw_dn < u_inf)
         )
         special = dn_zero | low_both | low_n_big_dn
-        n_s = xp.where(low_both, _scale_f64_256(xp.where(low_both, raw_n, u0), xp=xp), 1.0)
-        dn_s = xp.where(low_both, _scale_f64_256(xp.where(low_both, raw_dn, u0), xp=xp), 0.0)
+        is_n_pos_sub = (raw_n != u0) & (raw_n < u_min)
+        n_sc_b, dn_sc_b, n_sc_sub = _scale_f64_256_many(
+            (
+                xp.where(low_both, raw_n, u0),
+                xp.where(low_both, raw_dn, u0),
+                xp.where(is_n_pos_sub, raw_n, u0),
+            ),
+            xp=xp,
+        )
+        n_s = xp.where(low_both, n_sc_b, 1.0)
+        dn_s = xp.where(low_both, dn_sc_b, 0.0)
         x_ord = xp.where(special, 0.0, dn) / xp.where(special, 1.0, n)
         x = xp.where(low_both, dn_s / n_s, x_ord)
         small = xp.abs(x) < SERIES_BELOW
@@ -3881,15 +3942,17 @@ def divided_potential(n, dn, net, *, xp, subnormal_safe=False):
         ratio_std = xp.where(
             small, 1.0 + xs / 2 - xs * xs / 6, (1.0 + x) * xp.log1p(x) / xp.where(small, 1.0, x)
         )
-        ln_n_sub = _log_pos_subnormal_safe(xp.where(low_n_big_dn, n, 1.0), xp=xp)
-        ln_dn_big = xp.log(xp.where(low_n_big_dn, dn, 1.0))
-        ratio = xp.where(dn_zero, 1.0, xp.where(low_n_big_dn, ln_dn_big - ln_n_sub, ratio_std))
-        ln_v = xp.log(net.volume[None, :])
-        ln_c = xp.where(
-            low_both,
-            xp.log(n_s) - ln_v - (_F64_QUAD_SCALE_EXP * math.log(2.0)),
-            _log_pos_subnormal_safe(n, xp=xp) - ln_v,
+        log_256 = _F64_QUAD_SCALE_EXP * math.log(2.0)
+        ln_n_sub_all = xp.log(xp.where(is_n_pos_sub, n_sc_sub, 1.0)) - log_256
+        ln_n_all = xp.where(
+            is_n_pos_sub, ln_n_sub_all, xp.log(xp.where(is_n_pos_sub, 1.0, n))
         )
+        ln_dn_big = xp.log(xp.where(low_n_big_dn, dn, 1.0))
+        ratio = xp.where(
+            dn_zero, 1.0, xp.where(low_n_big_dn, ln_dn_big - ln_n_sub_all, ratio_std)
+        )
+        ln_v = xp.log(net.volume[None, :])
+        ln_c = xp.where(low_both, xp.log(n_s) - ln_v - log_256, ln_n_all - ln_v)
         mean = xp.where(low_n_big_dn, ln_dn_big - ln_v - 1.0, ln_c + ratio - 1.0)
         out = net.RT * mean + net.standard_pJ[:, None]
         return jax.lax.optimization_barrier(out) if xp is jnp else out
@@ -7342,48 +7405,83 @@ def _scaled_rate_over_denom(rate, denom, h, *, xp, subnormal_safe=False):
     """Compute h * rate / denom without intermediate overflow, subnormal FTZ flush, or XLA
     compile-time reassociation / reciprocal-constant folding."""
     if subnormal_safe:
-        is_zero = (
-            (_float64_mag_bits_barrier(rate, xp=xp) == xp.uint64(0))
-            & _is_nonneg_finite_f64(h, xp=xp)
-            & _is_pos_finite_f64(denom, xp=xp)
+        u0 = xp.uint64(0)
+        u_sign = xp.uint64(_F64_SIGN_MASK)
+        u_mag = xp.uint64(_F64_MAG_MASK)
+        u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+        u_inf = xp.uint64(_F64_INF_BITS)
+        r_f = xp.asarray(rate, dtype=xp.float64)
+        d_f = xp.asarray(denom, dtype=xp.float64)
+        h_f = xp.asarray(h, dtype=xp.float64)
+        raw_r, raw_d, raw_h = _mod_barrier(
+            (
+                _float64_raw_bits(r_f, xp=xp),
+                _float64_raw_bits(d_f, xp=xp),
+                _float64_raw_bits(h_f, xp=xp),
+            ),
+            xp,
         )
+        mag_h = raw_h & u_mag
+        pos_r = (raw_r != u0) & (raw_r < u_inf)
+        pos_d = (raw_d != u0) & (raw_d < u_inf)
+        pos_h = (raw_h != u0) & (raw_h < u_inf)
+        nonneg_h = (mag_h < u_inf) & ~((raw_h > u_sign) & (mag_h < u_inf))
+        is_zero = ((raw_r & u_mag) == u0) & nonneg_h & pos_d
         ord_box = (
-            (rate >= 1e-100)
-            & (rate <= 1e100)
-            & (denom >= 1e-100)
-            & (denom <= 1e100)
-            & (h >= 1e-100)
-            & (h <= 1e100)
+            (r_f >= 1e-100)
+            & (r_f <= 1e100)
+            & (d_f >= 1e-100)
+            & (d_f <= 1e100)
+            & (h_f >= 1e-100)
+            & (h_f <= 1e100)
         )
         use_ord = is_zero | ord_box
-        finite_pos = (
-            _is_pos_finite_f64(rate, xp=xp)
-            & _is_pos_finite_f64(denom, xp=xp)
-            & _is_pos_finite_f64(h, xp=xp)
-        )
+        finite_pos = pos_r & pos_d & pos_h
         use_log = (~use_ord) & finite_pos
         use_raw = ~(use_ord | use_log)
 
-        h_ord = xp.where(ord_box, h, 1.0)
-        r_ord = xp.where(ord_box, rate, 0.0)
-        d_ord = xp.where(ord_box, denom, 1.0)
+        h_ord = xp.where(ord_box, h_f, 1.0)
+        r_ord = xp.where(ord_box, r_f, 0.0)
+        d_ord = xp.where(ord_box, d_f, 1.0)
         ord_val = h_ord * (r_ord / d_ord)
 
-        h_log = xp.where(use_log, h, 1.0)
-        r_log = xp.where(use_log, rate, 1.0)
-        d_log = xp.where(use_log, denom, 1.0)
-        log_arg = (
-            _log_pos_subnormal_safe(h_log, xp=xp) + _log_pos_subnormal_safe(r_log, xp=xp)
-        ) - _log_pos_subnormal_safe(d_log, xp=xp)
+        sub_h = use_log & (raw_h < u_min)
+        sub_r = use_log & (raw_r < u_min)
+        sub_d = use_log & (raw_d < u_min)
+        h_sc, r_sc, d_sc = _scale_f64_256_many(
+            (
+                xp.where(sub_h, raw_h, u0),
+                xp.where(sub_r, raw_r, u0),
+                xp.where(sub_d, raw_d, u0),
+            ),
+            xp=xp,
+        )
+        log_256 = _F64_QUAD_SCALE_EXP * math.log(2.0)
+        lh = xp.where(
+            sub_h,
+            xp.log(xp.where(sub_h, h_sc, 1.0)) - log_256,
+            xp.log(xp.where(use_log & ~sub_h, h_f, 1.0)),
+        )
+        lr = xp.where(
+            sub_r,
+            xp.log(xp.where(sub_r, r_sc, 1.0)) - log_256,
+            xp.log(xp.where(use_log & ~sub_r, r_f, 1.0)),
+        )
+        ld = xp.where(
+            sub_d,
+            xp.log(xp.where(sub_d, d_sc, 1.0)) - log_256,
+            xp.log(xp.where(use_log & ~sub_d, d_f, 1.0)),
+        )
+        log_arg = (lh + lr) - ld
         log_over = use_log & (log_arg > 709.782712893384)
         log_in = use_log & (log_arg >= -708.0) & (log_arg <= 709.782712893384)
         log_val = xp.where(
             log_over, xp.inf, xp.where(log_in, xp.exp(xp.where(log_in, log_arg, 0.0)), 0.0)
         )
 
-        h_raw = xp.where(use_raw, h, 0.0)
-        r_raw = xp.where(use_raw, rate, 0.0)
-        d_raw = xp.where(use_raw, denom, 1.0)
+        h_raw = xp.where(use_raw, h_f, 0.0)
+        r_raw = xp.where(use_raw, r_f, 0.0)
+        d_raw = xp.where(use_raw, d_f, 1.0)
         raw_val = h_raw * (r_raw / d_raw)
         return xp.where(use_ord, ord_val, xp.where(use_log, log_val, raw_val))
     is_zero = (rate == 0.0) & xp.isfinite(h) & (h >= 0.0) & xp.isfinite(denom) & (denom > 0.0)

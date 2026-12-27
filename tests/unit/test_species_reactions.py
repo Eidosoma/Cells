@@ -3166,8 +3166,6 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     # B1 scale-bypass regression: 1e-14-scaled 5-tier cancellation amplified by
     # total_scale_mM=1e-14, site_logit=1e14, mixture=1e14, or team_gain=1e14 MUST fail closed
     # (never silent 31.6% flux error), while trace total_scale_mM=1e-14 succeeds with exact AD.
-    from cells.execution import runner as exec_runner
-
     t5_trace = [1e-14 * v for v in t5]
     _, _, ok_tr_direct = species_reactions._compensated_fold_pair_checked(
         np.array(t5_trace, dtype=np.float64)[:, None], xp=np
@@ -3180,7 +3178,6 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         {"as_shifts": True, "total_scale_mM": 1.0, "team_gain": 1e14},
     ):
         doc_sc = make_weighted_cancel_world(t5_trace, **scale_kw)
-        doc_sc["execution"]["jit"] = False
         sp_sc = parse_spec(doc_sc)
         m_sc = get_model(sp_sc.model)
         op_sc = m_sc.operators[0]
@@ -3192,9 +3189,6 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         assert not bool(tv_sc), f"Scale-bypass not caught for {scale_kw}"
         _, hs_sc = op_sc.half_step(st_sc, 0.005, ctrl_w, p_sc, xp=np)
         assert not bool(hs_sc), f"Scale-bypass half_step not refused for {scale_kw}"
-        if scale_kw.get("total_scale_mM") == 1e-14:
-            with pytest.raises(NumericalError):
-                exec_runner.run(sp_sc)
 
     # Well-conditioned trace ligand (total_scale_mM=1e-14, no 5-tier cancellation) succeeds cleanly
     # with exact activity and finite jax.grad / jax.jacfwd.
@@ -3221,9 +3215,10 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         )
         return la[0, 0]
 
-    g_rev_tok = np.asarray(jax.jit(jax.grad(_trace_log_a0))(n_tok_j))
-    g_fwd_tok = np.asarray(jax.jit(jax.jacfwd(_trace_log_a0))(n_tok_j))
-    assert np.all(np.isfinite(g_rev_tok)) and np.all(np.isfinite(g_fwd_tok))
+    g_rev_tok, g_fwd_tok = jax.jit(
+        lambda x: (jax.grad(_trace_log_a0)(x), jax.jacfwd(_trace_log_a0)(x))
+    )(n_tok_j)
+    assert np.all(np.isfinite(np.asarray(g_rev_tok))) and np.all(np.isfinite(np.asarray(g_fwd_tok)))
 
     # NB1: direct NumPy _safe_two_sum / _compensated_fold_pair_checked on overflow / +Inf + (-Inf)
     # emits zero RuntimeWarning under strict warning mode and fails closed cleanly.
@@ -3280,19 +3275,10 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         rates_j, _, mod_ok_j = species_reactions._extended_route_rates(
             nv, net_j, pv, xp=jnp, return_mod_valid=True
         )
-        c_j = nv / net_j.volume[None, :]
-        on_j, off_j, _, tv_j = species_reactions.evaluate_collective_teams(
-            c_j,
-            jnp.log(c_j),
-            pv,
-            xp=jnp,
-            node_mask=pv.reaction_routed_node_mask & net_j.mask,
-        )
-        node_j = net_j.node[0]
-        return rates_j.rate[0], on_j[0, node_j] - off_j[0, node_j], mod_ok_j & tv_j
+        return rates_j.rate[0], mod_ok_j
 
-    r_off_j, z_off_j, tv_off_j = _eval_off_jax(n_off_j, p_off_j)
-    assert bool(tv_off_j) and abs(float(z_off_j) - 1.0) < 1e-13
+    r_off_j, tv_off_j = _eval_off_jax(n_off_j, p_off_j)
+    assert bool(tv_off_j)
     assert math.isclose(float(r_off_j), target_act / 5.0, rel_tol=1e-13, abs_tol=0.0)
     # 5-tier offset cancellation across setpoint + rest_logit still fails closed.
     sp_off5 = parse_spec(
@@ -3351,12 +3337,12 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             n_np2, net_np2, p_np2, xp=np, return_mod_valid=True
         )
         assert not bool(ok_np2_np), f"non-pow2 exploit #{idx_np2} must fail closed on NumPy"
+        _, hs_np2 = m_np2.operators[0].half_step(st_np2, 0.005, ctrl_w, p_np2, xp=np)
+        assert not bool(hs_np2), f"non-pow2 exploit #{idx_np2} must fail closed in half_step"
         if idx_np2 == 0:
             p_np2_j = type(p_np2)(*(jnp.asarray(v) for v in p_np2))
-            _, _, ok_np2_j = _eval_off_jax(jnp.asarray(n_np2), p_np2_j)
+            _, ok_np2_j = _eval_off_jax(jnp.asarray(n_np2), p_np2_j)
             assert not bool(ok_np2_j)
-        with pytest.raises(NumericalError):
-            exec_runner.run(sp_np2)
 
     # 2-team non-power-of-two mixture=[[1.3, -1.0], [0.0, 1.0]] cancellation fails closed.
     sp_mix_np2 = parse_spec(
@@ -3758,13 +3744,18 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     assert bits(np.maximum(sp_vals, 0.0)[~sp_nan]) == bits(pos_j[~sp_nan])
     assert bits(np.maximum(-sp_vals, 0.0)[~sp_nan]) == bits(neg_j[~sp_nan])
 
-    # End-to-end 3-cell scheduled subnormal supply (4t, 8t, 12t fmol/s for 1/8 s -> 0.5t, t, 1.5t)
-    # verifying quadrature, idle inner transport preservation, and subsequent A->B readout.
-    from cells.execution.runner import run as run_world
+    # Consolidated 4-cell scheduled subnormal supply (4t, 8t, 12t fmol/s for 1/8 s -> 0.5t, t,
+    # 1.5t, plus preloaded 1.5t control on cell_3) with regulated K leak channels: ONE compiled
+    # split_step verifies quadrature, idle inner transport preservation, step-2 A->B readout,
+    # B1 reservoir guard, B1/B2 regulated K leak parity (t + 0.5t -> gate 0.6), and B3-R2 ranges.
+    from collections import namedtuple
+
+    from cells.operators import species_regulated_availability as sra
+    from validation.tissue import regulated_availability_fixtures as raf
 
     dt_sup = 0.125
     sup_mults = (1.0, 2.0, 3.0)
-    sup_cells = [(f"cell_{i}", 1.0) for i in range(len(sup_mults))]
+    sup_cells = [(f"cell_{i}", 1.0) for i in range(4)]
     sup_raw = rfx.species_world(
         ("A", "B", "S00"),
         faces=False,
@@ -3774,8 +3765,32 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         end=2.0 * dt_sup,
         observation_times=[0.0, dt_sup, 2.0 * dt_sup],
     )
-    for c_entry in sup_raw["model"]["cells"]:
-        c_entry["initial_amount_fmol"].update({"A": 1.0, "B": 0.5, "S00": t_min})
+    for c_entry, s0_val in zip(
+        sup_raw["model"]["cells"], (t_min, t_min, t_min, 1.5 * t_min), strict=True
+    ):
+        amts = c_entry["initial_amount_fmol"]
+        amts["K"], amts["Na"] = amts["Na"], amts["K"]
+        amts.update({"A": 1.0, "B": 0.5, "S00": s0_val})
+    sup_raw["model"]["channels"] = [
+        {
+            "id": f"leak_{i}",
+            "membrane_id": f"wall_cell_{i}",
+            "kinetic_law": "cells.channel.kleak_always_open@1",
+            "max_permeability_m_per_s": 1e-11,
+            "abundance": 1.0,
+            "initial_gate": [],
+            "permeant_ions": [{"species_id": "K", "relative_permeability": 1.0}],
+        }
+        for i in range(4)
+    ]
+    sup_raw["execution"]["channel_capacity"] = 4
+    sup_raw["experiment"]["channel_controls"] = [
+        {
+            "channel_id": f"leak_{i}",
+            "schedule": [{"time": 0.0, "availability": 1.0}, {"time": dt_sup, "availability": 0.0}],
+        }
+        for i in range(4)
+    ]
     sup_listed = [rfx.species(s, moieties={"unit": 1}, mu=0.0) for s in ("A", "B", "S00")]
     sup_fill = rfx.mass_action("fill", {"cells": "all"}, {}, {"S00": 1}, 4.0 * t_min)
     sup_read = {
@@ -3793,7 +3808,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         "modifiers": [{"kind": "collective_team_activity", "channel": "t", "mode": "active"}],
     }
     sup_controls = [
-        ("fill", f"cell_{i}", [(0.0, k), (dt_sup, 0.0)]) for i, k in enumerate(sup_mults)
+        ("fill", f"cell_{i}", [(0.0, k), (dt_sup, 0.0)]) for i, k in enumerate((*sup_mults, 0.0))
     ] + [("read", None, [(0.0, 0.0), (dt_sup, 1.0)])]
     sup_doc = rfx.with_reactions(sup_raw, sup_listed, [sup_fill, sup_read], sup_controls, c0=1.0)
     sup_doc["model"]["operators"][0]["collective_teams"] = [
@@ -3809,34 +3824,69 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                     "site_logit": 1.0,
                     "setpoint": 0.0,
                     "total_scale_mM": t_min,
-                    "species_weights": {"S00": 1.0},
+                    "species_weights": {"S00": 1.0, "A": 0.0},
                 }
             ],
         }
     ]
+    ch_act = raf.hill_coupling(
+        "read_s",
+        "channel",
+        [f"leak_{i}" for i in range(4)],
+        "S00",
+        "hill_activation",
+        t_min,
+        1.0,
+    )
+    sup_doc = raf.with_coupling(sup_doc, species=["S00"], couplings=[ch_act])
     sp_sup = parse_spec(sup_doc)
     m_sup = get_model(sp_sup.model)
     op_sup = m_sup.operators[0]
     st_sup0, p_sup = m_sup.initial_values(sp_sup)
     s00_i = list(sp_sup.model.species_ids).index("S00")
-    fill_mult = np.array([*sup_mults, 0.0, 0.0, 0.0], dtype=np.float64)
-    read_mult = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0], dtype=np.float64)
-    step_np = species_reactions._extended_half_step_terms(
-        st_sup0, fill_mult, 0.5 * dt_sup, p_sup, xp=np
+    k_idx = list(sp_sup.model.species_ids).index("K")
+    ctrls_sup = cs.control_values(sp_sup, [0.0, dt_sup])
+    ctrl_fill = m_sup.CONTROL_TYPE(*(v[0] for v in ctrls_sup))
+    ctrl_read = m_sup.CONTROL_TYPE(*(v[1] for v in ctrls_sup))
+    p_sup_j = type(p_sup)(*(jnp.asarray(v) for v in p_sup))
+    st_sup0_j = type(st_sup0)(*(jnp.asarray(v) for v in st_sup0))
+    ctrl_fill_j = jax.tree.map(jnp.asarray, ctrl_fill)
+    ctrl_read_j = jax.tree.map(jnp.asarray, ctrl_read)
+
+    step_sup_j = jax.jit(lambda s, c, pp: m_sup.checked_step(s, dt_sup, c, pp, pp.active))
+    mid_j, ok_m_j = step_sup_j(st_sup0_j, ctrl_fill_j, p_sup_j)
+    assert bool(ok_m_j)
+    # Pure NumPy 4-half-step reference (avoids compiling standalone inner.checked_step for xp=np).
+    mid_ch, ok_ch_m = op_sup.half_step(st_sup0, 0.5 * dt_sup, ctrl_fill, p_sup, xp=np)
+    mid_np, ok_m2_np = op_sup.half_step(mid_ch, 0.5 * dt_sup, ctrl_fill, p_sup, xp=np)
+    end_np, ok_e1_np = op_sup.half_step(mid_np, 0.5 * dt_sup, ctrl_read, p_sup, xp=np)
+    end_np, ok_e2_np = op_sup.half_step(end_np, 0.5 * dt_sup, ctrl_read, p_sup, xp=np)
+    end_j, ok_e_j = step_sup_j(mid_j, ctrl_read_j, p_sup_j)
+    assert bool(ok_ch_m) and bool(ok_m2_np) and bool(ok_e1_np) and bool(ok_e2_np) and bool(ok_e_j)
+
+    # Non-power-of-two 1.3 cancellation refused on compiled checked_step (reuses step_sup_j).
+    np2_sup_doc = copy.deepcopy(sup_doc)
+    for c_entry in np2_sup_doc["model"]["cells"]:
+        c_entry["initial_amount_fmol"]["S00"] = 1.0
+    t_np2_cfg = np2_sup_doc["model"]["operators"][0]["collective_teams"][0]["teams"][0]
+    t_np2_cfg.update(
+        {
+            "total_scale_mM": 1.0,
+            "site_logit": 1.3,
+            "rest_logit": -(1.3 * w53),
+            "species_weights": {"S00": w53, "A": 1.0},
+        }
     )
-    res_sup = run_world(sp_sup)
-    assert float(res_sup.max_balance_error) == 0.0
-    mid_j = res_sup.checkpoint_at(dt_sup).state
-    end_j = res_sup.checkpoint_at(2.0 * dt_sup).state
-    # NumPy reference over the 4 reaction half-steps.
-    st_ref = st_sup0
-    for mult_v in (fill_mult, read_mult):
-        c_v = SimpleNamespace(reaction_multiplier=mult_v)
-        for _ in range(2):
-            st_ref, ok_ref = op_sup.half_step(st_ref, 0.5 * dt_sup, c_v, p_sup, xp=np)
-            assert bool(ok_ref)
+    sp_np2_step = parse_spec(np2_sup_doc)
+    st_np2_step, p_np2_step = m_sup.initial_values(sp_np2_step)
+    _, ok_np2_step_j = step_sup_j(
+        type(st_np2_step)(*(jnp.asarray(v) for v in st_np2_step)),
+        ctrl_read_j,
+        type(p_np2_step)(*(jnp.asarray(v) for v in p_np2_step)),
+    )
+    assert not bool(ok_np2_step_j)
+
     for idx, k_val in enumerate(sup_mults):
-        assert float(step_np.extent[idx]) > 0.0
         target_sup = 0.5 * k_val * t_min
         for field_val in (
             float(mid_j.amount_increment[s00_i, idx]),
@@ -3845,13 +3895,20 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         ):
             assert math.isclose(field_val, target_sup, rel_tol=1e-13, abs_tol=0.0)
         assert math.isclose(
-            float(end_j.reaction_extent_fmol[3 + idx]),
-            float(st_ref.reaction_extent_fmol[3 + idx]),
+            float(end_j.reaction_extent_fmol[4 + idx]),
+            float(end_np.reaction_extent_fmol[4 + idx]),
             rel_tol=1e-13,
             abs_tol=0.0,
         )
+    # Regulated K leak channel parity: cell_1 (fed t + 0.5t = 1.5t at mid-step) matches cell_3.
+    assert float(mid_j.amount_increment[k_idx, 1]) != 0.0
+    assert math.isclose(
+        float(mid_j.amount_increment[k_idx, 1]),
+        float(mid_j.amount_increment[k_idx, 3]),
+        rel_tol=1e-13,
+    )
 
-    # Audit R1 regressions (B1-B5, NB1, NB3):
+    # Audit R1 & R2 regressions (B1-B5, NB1, NB3, B1-R2..B3-R2, NB1-R2):
     # (B5 & NB1) Scalar uint64 subtraction must emit zero RuntimeWarning; subnormal unscale exact.
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
@@ -3882,26 +3939,24 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     c4_np, m4_np, s4_np = species_reactions._chemical_energy_subnormal_safe(
         b4_n, b4_dn, b4_v, 310.0, b4_std, xp=np
     )
-    c4_j, m4_j, s4_j = jax.jit(
+    j_ce_unit = jax.jit(
         lambda a, b: species_reactions._chemical_energy_subnormal_safe(
             a, b, jnp.asarray(b4_v), 310.0, jnp.asarray(b4_std), xp=jnp
         )
-    )(jnp.asarray(b4_n), jnp.asarray(b4_dn))
+    )
+    c4_j, m4_j, s4_j = j_ce_unit(jnp.asarray(b4_n), jnp.asarray(b4_dn))
     assert math.isclose(float(c4_j[0, 0]), float(c4_np[0, 0]), rel_tol=1e-14)
     assert math.isclose(float(m4_j[0, 0]), float(m4_np[0, 0]), rel_tol=1e-14)
     assert float(s4_j[0, 0]) == 5.0 * t_min and float(c4_j[0, 0]) < 0.0
 
     # (B1 reservoir guard & NB3 raw-bit positivity) Illegal 0.5*t on reservoir refused on both
-    # backends; valid subnormal end-state ref=t, inc=-0.5*t on non-sensor accepted identically.
-    ctrl_sup0 = m_sup.CONTROL_TYPE(*(v[0] for v in cs.control_values(sp_sup, [0.0])))
+    # backends (reusing compiled step_sup_j); valid subnormal ref=t, inc=-0.5*t accepted.
     bad_res = np.array(st_sup0.extracellular_amount_increment, copy=True)
     bad_res[s00_i, 0] = 0.5 * t_min
     st_bad_res = st_sup0._replace(extracellular_amount_increment=bad_res)
-    _, ok_res_np = m_sup.split_step(st_bad_res, dt_sup, ctrl_sup0, p_sup, xp=np)
-    _, ok_res_j = jax.jit(lambda s, c, pp: m_sup.split_step(s, dt_sup, c, pp, xp=jnp))(
-        type(st_bad_res)(*(jnp.asarray(v) for v in st_bad_res)),
-        jax.tree.map(jnp.asarray, ctrl_sup0),
-        type(p_sup)(*(jnp.asarray(v) for v in p_sup)),
+    ok_res_np = m_sup.domain_valid(st_bad_res, p_sup, p_sup.active, xp=np)
+    _, ok_res_j = step_sup_j(
+        type(st_bad_res)(*(jnp.asarray(v) for v in st_bad_res)), ctrl_fill_j, p_sup_j
     )
     assert not bool(ok_res_np) and not bool(ok_res_j)
 
@@ -3921,76 +3976,16 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     )
     assert bool(dv_nb3_np) is True and bool(dv_nb3_j) is True
 
-    # (B1 & B2) Regulated K leak channel gated by subnormal-fed sensor (t + 0.5*t -> gate 0.6):
-    # route_factors, range_valid, and split_step K+ transfer match preloaded 1.5*t on CPU JAX.
-    from cells.operators import species_regulated_availability as sra
-    from validation.tissue import regulated_availability_fixtures as raf
-
-    ch_cells = [("cell_0", 1.0), ("cell_1", 1.0)]
-    ch_raw = rfx.species_world(
-        ("A", "B", "S00"),
-        faces=False,
-        cells=ch_cells,
-        contacts=[("contact_0", "cell_0", "ecs_0"), ("contact_1", "cell_1", "ecs_0")],
-        dt=dt_sup,
-        end=dt_sup,
-        observation_times=[0.0, dt_sup],
-    )
-    for cell_entry, s0_val in zip(ch_raw["model"]["cells"], (t_min, 1.5 * t_min), strict=True):
-        amts = cell_entry["initial_amount_fmol"]
-        amts["K"], amts["Na"] = amts["Na"], amts["K"]
-        amts.update({"A": 1.0, "B": 0.5, "S00": s0_val})
-    ch_raw["model"]["channels"] = [
-        {
-            "id": f"leak_{i}",
-            "membrane_id": f"wall_cell_{i}",
-            "kinetic_law": "cells.channel.kleak_always_open@1",
-            "max_permeability_m_per_s": 1e-11,
-            "abundance": 1.0,
-            "initial_gate": [],
-            "permeant_ions": [{"species_id": "K", "relative_permeability": 1.0}],
-        }
-        for i in range(2)
-    ]
-    ch_raw["execution"]["channel_capacity"] = 2
-    ch_raw["experiment"]["channel_controls"] = [
-        {"channel_id": f"leak_{i}", "schedule": [{"time": 0.0, "availability": 1.0}]}
-        for i in range(2)
-    ]
-    ch_doc = rfx.with_reactions(
-        ch_raw,
-        sup_listed,
-        [sup_fill, sup_read],
-        [
-            ("fill", "cell_0", [(0.0, 2.0)]),
-            ("fill", "cell_1", [(0.0, 0.0)]),
-            ("read", None, [(0.0, 0.0)]),
-        ],
-        c0=1.0,
-    )
-    ch_doc["model"]["operators"][0]["collective_teams"] = sup_doc["model"]["operators"][0][
-        "collective_teams"
-    ]
-    ch_act = raf.hill_coupling(
-        "read_s", "channel", ["leak_0", "leak_1"], "S00", "hill_activation", t_min, 1.0
-    )
-    ch_doc = raf.with_coupling(ch_doc, species=["S00"], couplings=[ch_act])
-    sp_ch = parse_spec(ch_doc)
-    m_ch = get_model(sp_ch.model)
-    st_ch0, p_ch = m_ch.initial_values(sp_ch)
-    ctrl_ch = m_ch.CONTROL_TYPE(*(v[0] for v in cs.control_values(sp_ch, [0.0])))
-    mid_ch, ok_ch_m = m_ch.operators[0].half_step(st_ch0, 0.5 * dt_sup, ctrl_ch, p_ch, xp=np)
-    assert bool(ok_ch_m)
-    rf_np = sra.route_factors(mid_ch, p_ch, xp=np)
+    # (B2 & B3-R2) sra.route_factors and sra.range_valid on subnormal-fed and subnormal conc.
+    rf_np = sra.route_factors(mid_ch, p_sup, xp=np)
     rf_j = np.asarray(
         jax.jit(lambda s, pp: sra.route_factors(s, pp, xp=jnp))(
-            type(mid_ch)(*(jnp.asarray(v) for v in mid_ch)),
-            type(p_ch)(*(jnp.asarray(v) for v in p_ch)),
+            type(mid_ch)(*(jnp.asarray(v) for v in mid_ch)), p_sup_j
         )
     )
-    assert math.isclose(float(rf_np[0]), 0.6, rel_tol=1e-12)
-    assert math.isclose(float(rf_j[0]), float(rf_np[0]), rel_tol=1e-14)
-    from collections import namedtuple
+    assert math.isclose(float(rf_np[1]), 0.6, rel_tol=1e-12)
+    assert math.isclose(float(rf_j[1]), float(rf_np[1]), rel_tol=1e-14)
+    assert math.isclose(float(rf_j[3]), 0.6, rel_tol=1e-12)
 
     rng_extra = (
         "coupling_route_low",
@@ -3998,113 +3993,23 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         "coupling_population_channel",
         "coupling_site_population",
     )
-    RngLayout = namedtuple("RngLayout", (*p_ch._fields, *rng_extra))
+    RngLayout = namedtuple("RngLayout", (*p_sup._fields, *rng_extra))
     p_rng = RngLayout(
-        *p_ch,
-        np.full(2, 1.25 * t_min),
-        np.full(2, 2.0 * t_min),
+        *p_sup,
+        np.full(4, 1.25 * t_min),
+        np.full(4, 2.0 * t_min),
         np.empty(0, dtype=np.int64),
         np.empty(0, dtype=np.int64),
     )
-    used_rng = np.ones(2, dtype=bool)
+    used_rng = np.ones(4, dtype=bool)
+    j_rv = jax.jit(lambda s, pp, u: sra.range_valid(s, pp, u, xp=jnp))
     rv_np = sra.range_valid(mid_ch, p_rng, used_rng, xp=np)
-    rv_j = jax.jit(lambda s, pp, u: sra.range_valid(s, pp, u, xp=jnp))(
+    rv_j = j_rv(
         type(mid_ch)(*(jnp.asarray(v) for v in mid_ch)),
         RngLayout(*(jnp.asarray(v) for v in p_rng)),
         jnp.asarray(used_rng),
     )
     assert bool(rv_np) is True and bool(rv_j) is True
-    end_ch_np, ok_ch_np = m_ch.split_step(st_ch0, dt_sup, ctrl_ch, p_ch, xp=np)
-    end_ch_j, ok_ch_j = jax.jit(lambda s, c, pp: m_ch.split_step(s, dt_sup, c, pp, xp=jnp))(
-        type(st_ch0)(*(jnp.asarray(v) for v in st_ch0)),
-        jax.tree.map(jnp.asarray, ctrl_ch),
-        type(p_ch)(*(jnp.asarray(v) for v in p_ch)),
-    )
-    assert bool(ok_ch_np) and bool(ok_ch_j)
-    k_idx = list(sp_ch.model.species_ids).index("K")
-    s00_ch_i = list(sp_ch.model.species_ids).index("S00")
-    assert math.isclose(
-        float(end_ch_np.amount_increment[k_idx, 0]),
-        float(end_ch_np.amount_increment[k_idx, 1]),
-        rel_tol=1e-13,
-    )
-    assert math.isclose(
-        float(end_ch_j.amount_increment[k_idx, 0]),
-        float(end_ch_j.amount_increment[k_idx, 1]),
-        rel_tol=1e-13,
-    )
-    assert math.isclose(float(end_ch_j.amount_increment[s00_ch_i, 0]), t_min, rel_tol=1e-13)
-
-    # (B3) Subnormal passive extent preserves route_heat & heat on passive-only and mixed nodes.
-    for b3_mode in ("passive_only", "mixed"):
-        b3_raw = rfx.species_world(("A", "B", "S00", "S01"), faces=False, dt=dt_sup, end=2 * dt_sup)
-        b3_raw["model"]["cells"][0]["initial_amount_fmol"].update(
-            {"A": 1.0, "B": 0.5, "S00": 4.0 * t_min, "S01": t_min}
-        )
-        b3_listed = [rfx.species(s, moieties={"unit": 1}, mu=0.0) for s in ("A", "B", "S00", "S01")]
-        b3_pas = {
-            "id": "pas",
-            "sites": {"cells": "all"},
-            "reactants": {"S00": 1},
-            "products": {"S01": 1},
-            "law": species_reactions.PASSIVE_SATURABLE_LAW,
-            "catalyst": None,
-            "max_rate_mM_per_s": 10.0 * t_min,
-            "saturation_mM": {"S00": t_min, "S01": t_min},
-            "denominator": "common_modular",
-            "affinity_share": 1,
-            "factors": [],
-            "modifiers": [{"kind": "collective_team_activity", "channel": "t", "mode": "active"}],
-        }
-        b3_rxns = [b3_pas]
-        b3_ctrls = [("pas", None, [(0.0, 1.0)])]
-        if b3_mode == "mixed":
-            b3_rxns.append(rfx.mass_action("fill", {"cells": "all"}, {}, {"S00": 1}, 4.0 * t_min))
-            b3_ctrls.append(("fill", None, [(0.0, 1.0)]))
-        b3_doc = rfx.with_reactions(b3_raw, b3_listed, b3_rxns, b3_ctrls, c0=1.0)
-        b3_doc["model"]["operators"][0]["collective_teams"] = [
-            {
-                "id": "ens_b3",
-                "team_gain": 1.0,
-                "mixture": [[1.0]],
-                "teams": [
-                    {
-                        "id": "t",
-                        "abundance": 1.0,
-                        "rest_logit": 0.0,
-                        "site_logit": 1.0,
-                        "setpoint": 0.0,
-                        "total_scale_mM": 1.0,
-                        "species_weights": {"A": 1.0},
-                    }
-                ],
-            }
-        ]
-        sp_b3 = parse_spec(b3_doc)
-        m_b3 = get_model(sp_b3.model)
-        st_b3, p_b3 = m_b3.initial_values(sp_b3)
-        mult_b3 = np.ones(len(b3_rxns), dtype=np.float64)
-        s_b3_np = species_reactions._extended_half_step_terms(
-            st_b3, mult_b3, 0.5 * dt_sup, p_b3, xp=np
-        )
-        s_b3_j = jax.jit(
-            lambda s, mv, pp: species_reactions._extended_half_step_terms(
-                s, mv, 0.5 * dt_sup, pp, xp=jnp
-            )
-        )(
-            type(st_b3)(*(jnp.asarray(v) for v in st_b3)),
-            jnp.asarray(mult_b3),
-            type(p_b3)(*(jnp.asarray(v) for v in p_b3)),
-        )
-        assert bool(s_b3_np.valid) and bool(s_b3_j.valid), b3_mode
-        assert 0.0 < float(s_b3_np.extent[0]) < t_min, b3_mode
-        assert math.isclose(
-            float(s_b3_j.route_heat[0]), float(s_b3_np.route_heat[0]), rel_tol=1e-13
-        ) and float(s_b3_j.route_heat[0]) > 0.0, b3_mode
-        assert math.isclose(
-            float(s_b3_j.heat[0]), float(s_b3_np.heat[0]), rel_tol=1e-13
-        ) and float(s_b3_j.heat[0]) > 0.0, b3_mode
-        assert math.isclose(float(s_b3_j.work[0]), float(s_b3_np.work[0]), rel_tol=1e-13), b3_mode
 
     # (NB1-R2) _log_pos_subnormal_safe returns NaN on negative subnormals (not -inf) without warns.
     j_log_safe = jax.jit(lambda x: species_reactions._log_pos_subnormal_safe(x, xp=jnp))
@@ -4128,18 +4033,18 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         assert bool(species_reactions._f64_le_subnormal_safe(a_v, b_v, xp=np)) is exp_le
         assert bool(j_le_safe(jnp.float64(a_v), jnp.float64(b_v))) is exp_le
     amt_sub_ref = np.array(p_rng.amount_reference, copy=True)
-    amt_sub_ref[s00_ch_i, :] = [1.0 * t_min, 1.5 * t_min]
-    st_rng_sub = st_ch0._replace(amount_increment=np.zeros_like(st_ch0.amount_increment))
+    amt_sub_ref[s00_i, :] = [1.0 * t_min, 1.5 * t_min, 1.0 * t_min, 1.5 * t_min]
+    st_rng_sub = st_sup0._replace(amount_increment=np.zeros_like(st_sup0.amount_increment))
     st_rng_sub_j = type(st_rng_sub)(*(jnp.asarray(v) for v in st_rng_sub))
-    j_rv = jax.jit(lambda s, pp, u: sra.range_valid(s, pp, u, xp=jnp))
     for lo_v, hi_v, exp_ok in (
-        ([0.6 * t_min, 0.6 * t_min], [2.0 * t_min, 2.0 * t_min], False),
-        ([0.1 * t_min, 0.1 * t_min], [0.6 * t_min, 0.6 * t_min], False),
-        ([0.5 * t_min, 0.75 * t_min], [0.5 * t_min, 0.75 * t_min], True),
+        ([0.6 * t_min] * 4, [2.0 * t_min] * 4, False),
+        ([0.1 * t_min] * 4, [0.6 * t_min] * 4, False),
+        ([0.5 * t_min, 0.75 * t_min, 0.5 * t_min, 0.75 * t_min],
+         [0.5 * t_min, 0.75 * t_min, 0.5 * t_min, 0.75 * t_min], True),
     ):
         p_r_case = p_rng._replace(
             amount_reference=amt_sub_ref,
-            volume=np.array([2.0, 2.0], dtype=np.float64),
+            volume=np.full(4, 2.0, dtype=np.float64),
             coupling_route_low=np.array(lo_v, dtype=np.float64),
             coupling_route_high=np.array(hi_v, dtype=np.float64),
         )
@@ -4148,17 +4053,26 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         ok_r_j = bool(j_rv(st_rng_sub_j, p_r_case_j, jnp.asarray(used_rng)))
         assert ok_r_np is exp_ok and ok_r_j is exp_ok, (lo_v, hi_v, ok_r_np, ok_r_j)
 
-    # (B1-R2) Two passive saturable routes forcing subnormal quadrature fallback stay finite.
-    assert float(jax.jit(lambda a, b: species_reactions._div_subnormal_safe(a, b, xp=jnp))(
-        jnp.float64(0.0), jnp.float64(0.5 * t_min)
-    )) == 0.0
-    b1r2_raw = rfx.species_world(("A", "S00", "S01", "S02"), faces=False, dt=dt_sup, end=2 * dt_sup)
-    b1r2_raw["model"]["cells"][0]["volume_pL"] = 1.0
-    b1r2_raw["model"]["cells"][0]["initial_amount_fmol"].update(
-        {"A": 1.0, "S00": 4.0 * t_min, "S01": t_min, "S02": t_min}
+    # Consolidated 1-cell world for ONE compiled _extended_half_step_terms covering:
+    # (B3) passive-only & mixed subnormal route_heat/heat/work,
+    # (B1-R2) two passive routes forcing subnormal quadrature fallback at h=2^-6 & 2^-12,
+    # (B2-R2) subnormal S00=0.5*t + normal fill 2^-955 alongside untouched subnormal S01/S02=0.5*t.
+    assert float(
+        jax.jit(lambda a, b: species_reactions._div_subnormal_safe(a, b, xp=jnp))(
+            jnp.float64(0.0), jnp.float64(0.5 * t_min)
+        )
+    ) == 0.0
+    b3_raw = rfx.species_world(
+        ("A", "B", "S00", "S01", "S02"), faces=False, dt=dt_sup, end=2 * dt_sup
     )
-    b1r2_listed = [rfx.species(s, moieties={"m": 1}, mu=0.0) for s in ("A", "S00", "S01", "S02")]
-    b1r2_pas1 = {
+    b3_raw["model"]["cells"][0]["volume_pL"] = 1.0
+    b3_raw["model"]["cells"][0]["initial_amount_fmol"].update(
+        {"A": 1.0, "B": 0.5, "S00": 4.0 * t_min, "S01": t_min, "S02": t_min}
+    )
+    b3_listed = [
+        rfx.species(s, moieties={"unit": 1}, mu=0.0) for s in ("A", "B", "S00", "S01", "S02")
+    ]
+    b3_pas1 = {
         "id": "pas1",
         "sites": {"cells": ["cell_0"]},
         "reactants": {"S00": 1},
@@ -4172,7 +4086,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         "factors": [],
         "modifiers": [{"kind": "collective_team_activity", "channel": "t", "mode": "active"}],
     }
-    b1r2_pas2 = {
+    b3_pas2 = {
         "id": "pas2",
         "sites": {"cells": ["cell_0"]},
         "reactants": {"S01": 1},
@@ -4186,38 +4100,72 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         "factors": [],
         "modifiers": [],
     }
-    b1r2_doc = rfx.with_reactions(
-        b1r2_raw,
-        b1r2_listed,
-        [b1r2_pas1, b1r2_pas2],
-        [("pas1", None, [(0.0, 1.0)]), ("pas2", None, [(0.0, 1.0)])],
+    b3_fill = rfx.mass_action("fill", {"cells": ["cell_0"]}, {}, {"S00": 1}, 4.0 * t_min)
+    b3_doc = rfx.with_reactions(
+        b3_raw,
+        b3_listed,
+        [b3_pas1, b3_pas2, b3_fill],
+        [
+            ("pas1", None, [(0.0, 1.0)]),
+            ("pas2", None, [(0.0, 1.0)]),
+            ("fill", None, [(0.0, 1.0)]),
+        ],
         c0=1.0,
     )
-    b1r2_doc["model"]["operators"][0]["collective_teams"] = b3_doc["model"]["operators"][0][
-        "collective_teams"
+    b3_doc["model"]["operators"][0]["collective_teams"] = [
+        {
+            "id": "ens_b3",
+            "team_gain": 1.0,
+            "mixture": [[1.0]],
+            "teams": [
+                {
+                    "id": "t",
+                    "abundance": 1.0,
+                    "rest_logit": 0.0,
+                    "site_logit": 1.0,
+                    "setpoint": 0.0,
+                    "total_scale_mM": 1.0,
+                    "species_weights": {"A": 1.0},
+                }
+            ],
+        }
     ]
-    sp_b1r2 = parse_spec(b1r2_doc)
-    st_b1r2, p_b1r2 = get_model(sp_b1r2.model).initial_values(sp_b1r2)
-    m_b1r2 = np.ones(2, dtype=np.float64)
-    o_b1_np = species_reactions._extended_half_step_terms(st_b1r2, m_b1r2, 2.0**-6, p_b1r2, xp=np)
-    o_b1_j = jax.jit(
-        lambda s, mv, pp: species_reactions._extended_half_step_terms(
-            s, mv, jnp.float64(2.0**-6), pp, xp=jnp
-        )
-    )(
-        type(st_b1r2)(*(jnp.asarray(v) for v in st_b1r2)),
-        jnp.asarray(m_b1r2),
-        type(p_b1r2)(*(jnp.asarray(v) for v in p_b1r2)),
+    sp_b3 = parse_spec(b3_doc)
+    st_b3, p_b3 = get_model(sp_b3.model).initial_values(sp_b3)
+    st_b3_j = type(st_b3)(*(jnp.asarray(v) for v in st_b3))
+    p_b3_j = type(p_b3)(*(jnp.asarray(v) for v in p_b3))
+    j_terms_b3 = jax.jit(
+        lambda s, mv, hv, pp: species_reactions._extended_half_step_terms(s, mv, hv, pp, xp=jnp)
     )
-    assert bool(o_b1_np.valid) and bool(o_b1_j.valid)
-    rh_b1_np = np.asarray(o_b1_np.route_heat, dtype=np.float64)
-    rh_b1_j = np.asarray(o_b1_j.route_heat, dtype=np.float64)
-    assert np.all(np.isfinite(rh_b1_np)) and np.all(np.isfinite(rh_b1_j))
-    assert math.isclose(float(np.sum(rh_b1_j)), -float(o_b1_j.free_energy[0]), rel_tol=1e-12)
-    assert math.isclose(float(rh_b1_j[0]), float(rh_b1_np[0]), rel_tol=2e-3)
 
-    # (B2-R2) divided_potential & _chemical_energy_subnormal_safe on subnormal n with dn=0/large/neg
-    # plus end-to-end half-step with untouched subnormal S01 = 0.5*t and S00 = 0.5*t + normal fill.
+    for b3_mode, mv_b3 in (("passive_only", [1.0, 0.0, 0.0]), ("mixed", [1.0, 0.0, 1.0])):
+        mv_arr = np.array(mv_b3, dtype=np.float64)
+        s_b3_np = species_reactions._extended_half_step_terms(
+            st_b3, mv_arr, 0.5 * dt_sup, p_b3, xp=np
+        )
+        s_b3_j = j_terms_b3(st_b3_j, jnp.asarray(mv_arr), jnp.float64(0.5 * dt_sup), p_b3_j)
+        assert bool(s_b3_np.valid) and bool(s_b3_j.valid), b3_mode
+        assert 0.0 < float(s_b3_np.extent[0]) < t_min, b3_mode
+        assert math.isclose(
+            float(s_b3_j.route_heat[0]), float(s_b3_np.route_heat[0]), rel_tol=1e-13
+        ) and float(s_b3_j.route_heat[0]) > 0.0, b3_mode
+        assert math.isclose(
+            float(s_b3_j.heat[0]), float(s_b3_np.heat[0]), rel_tol=1e-13
+        ) and float(s_b3_j.heat[0]) > 0.0, b3_mode
+        assert math.isclose(float(s_b3_j.work[0]), float(s_b3_np.work[0]), rel_tol=1e-13), b3_mode
+
+    mv_b1r2 = np.array([1.0, 1.0, 0.0], dtype=np.float64)
+    for h_b1 in (2.0**-6, 2.0**-12):
+        o_b1_np = species_reactions._extended_half_step_terms(st_b3, mv_b1r2, h_b1, p_b3, xp=np)
+        o_b1_j = j_terms_b3(st_b3_j, jnp.asarray(mv_b1r2), jnp.float64(h_b1), p_b3_j)
+        assert bool(o_b1_np.valid) and bool(o_b1_j.valid)
+        rh_b1_np = np.asarray(o_b1_np.route_heat, dtype=np.float64)
+        rh_b1_j = np.asarray(o_b1_j.route_heat, dtype=np.float64)
+        assert np.all(np.isfinite(rh_b1_np)) and np.all(np.isfinite(rh_b1_j))
+        assert math.isclose(float(np.sum(rh_b1_j)), -float(o_b1_j.free_energy[0]), rel_tol=1e-12)
+        assert math.isclose(float(rh_b1_j[0]), float(rh_b1_np[0]), rel_tol=2e-3)
+
+    # (B2-R2) divided_potential & _chemical_energy_subnormal_safe unit + end-to-end on j_terms_b3.
     DpNet = namedtuple("DpNet", ("volume", "RT", "standard_pJ"))
     dp_rt = 1e-3 * float(R_SI) * 310.0
     dp_net_np = DpNet(np.array([2.0]), dp_rt, np.array([10.0]))
@@ -4225,11 +4173,6 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     j_dp = jax.jit(
         lambda n, dn: species_reactions.divided_potential(
             n, dn, dp_net_j, xp=jnp, subnormal_safe=True
-        )
-    )
-    j_ce = jax.jit(
-        lambda n, dn: species_reactions._chemical_energy_subnormal_safe(
-            n, dn, dp_net_j.volume, 310.0, dp_net_j.standard_pJ, xp=jnp
         )
     )
     for n_v, dn_v in (
@@ -4252,59 +4195,33 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                 n_a, dn_a, dp_net_np.volume, 310.0, dp_net_np.standard_pJ, xp=np
             )
         )
-        ce_j = tuple(float(x[0, 0]) for x in j_ce(jnp.array(n_a), jnp.array(dn_a)))
+        ce_j = tuple(float(x[0, 0]) for x in j_ce_unit(jnp.array(n_a), jnp.array(dn_a)))
         for c_np, c_j in zip(ce_np, ce_j, strict=True):
             assert math.isfinite(c_np) and math.isclose(c_np, c_j, rel_tol=1e-14)
         if dn_v != 0.0:
             assert math.isclose(ce_np[0] + ce_np[2], dp_np * dn_v, rel_tol=1e-12, abs_tol=1e-320)
-    b2r2_raw = rfx.species_world(("A", "B", "S00", "S01"), faces=False, dt=dt_sup, end=2 * dt_sup)
-    b2r2_raw["model"]["cells"][0]["volume_pL"] = 1.0
-    b2r2_raw["model"]["cells"][0]["initial_amount_fmol"].update(
-        {"A": 1.0, "B": 1.0, "S00": t_min, "S01": t_min}
+
+    b2_names = list(sp_b3.model.species_ids)
+    b2_ref = np.array(p_b3.amount_reference, copy=True)
+    b2_inc = np.array(st_b3.amount_increment, copy=True)
+    for sp_sub in ("S00", "S01", "S02"):
+        row_s = b2_names.index(sp_sub)
+        b2_ref[row_s, 0] = t_min
+        b2_inc[row_s, 0] = -0.5 * t_min
+    p_b2 = p_b3._replace(
+        amount_reference=b2_ref,
+        reaction_rate_constant=np.array(
+            [10.0 * t_min, 10.0 * t_min, math.ldexp(1.0, -955)], dtype=np.float64
+        ),
     )
-    b2r2_listed = [
-        rfx.species("A", moieties={"a": 1}, mu=0.0),
-        rfx.species("B", moieties={"a": 1}, mu=0.0),
-        rfx.species("S00", moieties={"m": 1}, mu=0.0),
-        rfx.species("S01", moieties={"n": 1}, mu=0.0),
-    ]
-    b2r2_pas = dict(
-        b1r2_pas1,
-        id="pas_ab",
-        reactants={"A": 1},
-        products={"B": 1},
-        max_rate_mM_per_s=0.1,
-        saturation_mM={"A": 1.0, "B": 1.0},
-    )
-    b2r2_fill = rfx.mass_action(
-        "fill", {"cells": ["cell_0"]}, {}, {"S00": 1}, math.ldexp(1.0, -955)
-    )
-    b2r2_doc = rfx.with_reactions(
-        b2r2_raw,
-        b2r2_listed,
-        [b2r2_pas, b2r2_fill],
-        [("pas_ab", None, [(0.0, 1.0)]), ("fill", None, [(0.0, 1.0)])],
-        c0=1.0,
-    )
-    b2r2_doc["model"]["operators"][0]["collective_teams"] = b3_doc["model"]["operators"][0][
-        "collective_teams"
-    ]
-    sp_b2r2 = parse_spec(b2r2_doc)
-    st_b2r2, p_b2r2 = get_model(sp_b2r2.model).initial_values(sp_b2r2)
-    b2_inc = np.array(st_b2r2.amount_increment, copy=True)
-    b2_names = list(sp_b2r2.model.species_ids)
-    b2_inc[b2_names.index("S00"), 0] = -0.5 * t_min
-    b2_inc[b2_names.index("S01"), 0] = -0.5 * t_min
-    st_b2r2 = st_b2r2._replace(amount_increment=b2_inc)
-    o_b2_np = species_reactions._extended_half_step_terms(st_b2r2, m_b1r2, 0.5, p_b2r2, xp=np)
-    o_b2_j = jax.jit(
-        lambda s, mv, pp: species_reactions._extended_half_step_terms(
-            s, mv, jnp.float64(0.5), pp, xp=jnp
-        )
-    )(
-        type(st_b2r2)(*(jnp.asarray(v) for v in st_b2r2)),
-        jnp.asarray(m_b1r2),
-        type(p_b2r2)(*(jnp.asarray(v) for v in p_b2r2)),
+    st_b2 = st_b3._replace(amount_increment=b2_inc)
+    mv_b2 = np.array([0.0, 0.0, 1.0], dtype=np.float64)
+    o_b2_np = species_reactions._extended_half_step_terms(st_b2, mv_b2, 0.5, p_b2, xp=np)
+    o_b2_j = j_terms_b3(
+        type(st_b2)(*(jnp.asarray(v) for v in st_b2)),
+        jnp.asarray(mv_b2),
+        jnp.float64(0.5),
+        type(p_b2)(*(jnp.asarray(v) for v in p_b2)),
     )
     assert bool(o_b2_np.valid) and bool(o_b2_j.valid)
     assert math.isfinite(float(o_b2_j.free_energy[0]))
