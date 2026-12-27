@@ -122,7 +122,7 @@ const unpressed = (mesh, order) => Object.assign(mesh, { renderOrder: order, ray
 export class Sheet {
   constructor(ctx, { rings, height, beyond, notes, sides = 6, frame, parts = {}, finished = null }) {
     const pack = packing(sides), four = pack.sides === 4, heights = heightsOf(height), outer = Math.max(...(beyond?.length ? beyond : [[rings + 5]]).map(([ring]) => ring)) + 1;
-    Object.assign(this, { ctx, pack, rings, height, heights, frame, parts, finished, outer, notes: notes || [], sides: pack.sides, made: false, drawn: false, ready: false, pieces: null, cells: new Map(), inner: [], copy: [], veil: null, standing: "" });
+    Object.assign(this, { ctx, pack, rings, height, heights, frame, parts, finished, outer, notes: notes || [], sides: pack.sides, made: false, drawn: false, coming: false, ready: false, pieces: null, cells: new Map(), inner: [], copy: [], veil: null, standing: "" });
     // How wide the sheet is; how much wider seen from corner to corner (squares); how far the paler cells reach, and how far of that is seen (the ring round it at the larger scales reads it).
     this.extent = pack.pitch * (rings * 2 + 1);
     this.spread = four ? 1.24 : 1;

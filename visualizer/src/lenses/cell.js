@@ -177,7 +177,7 @@ export class CellLens {
     this.stopLevel = stage.onLevel?.(() => this.active && this.redress());
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
-    this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
+    this.sheetAhead = null; // what is being made of the sheet before anybody goes there (`aheadOfSheet`), as the stage has it (`meanwhile`), or null
     this.wayOut = null; // the picture of the finished cell whose way out is made ready (`holdWay`), or null
     this.maker = (level) => this.making(level);
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
@@ -590,22 +590,42 @@ export class CellLens {
   /** What the picture at `level` needs, in pieces (core/making.js): the cell's dress, and the sheet's where the sheet is in the picture. */
   *making(level) {
     yield* this.finery.making(level);
-    if (this.sheetZone?.fade > 0.01) yield* this.sheetFinery.making(level);
+    if (!(this.sheetZone?.fade > 0.01)) return;
+    if (!this.sheet.ready) yield* this.sheetPieces();
+    yield* this.sheetFinery.making(level);
   }
 
   /**
    * What the way out to the sheet needs is made before anybody goes there, a little in each frame (`meanwhile`, core/stage.js): the sheet itself, once the page's first
-   * picture stands; above Standard its dress, once the cell wears its own; and what the finished cell is drawn with while it fades. Where the visitor is there before
-   * the sheet's dress, it comes from one picture to the other.
+   * picture stands; above Standard its dress, once the cell wears its own; and what the finished cell is drawn with while it fades. A visitor who is there before
+   * all of that is made waits for it, and the page says so (`changeWhenMade`): it comes from one picture to the other.
    */
   aheadOfSheet() {
-    const { sheet, stage, sheetFinery } = this, there = this.sheetZone.fade > 0.01;
-    if (!sheet.ready) this.sheetAhead ??= stage.meanwhile(this.holdSheet());
-    else if (sheetFinery.due && there) {
+    const { sheet, stage, sheetFinery } = this;
+    if (this.sheetZone.fade > 0.01) {
+      if (sheet.ready && !sheetFinery.due) return;
       this.leaveSheet();
-      if (!stage.asked) stage.changeWhenMade(() => this.redress());
+      if (!stage.asked) stage.changeWhenMade(() => this.arrive());
+    } else if (!sheet.ready) {
+      sheet.coming = true;
+      this.sheetAhead ??= stage.meanwhile(this.holdSheet());
     } else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
-    else if (!there && this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay());
+    else if (this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay());
+  }
+
+  /** Whether the visitor is at the sheet before it is made: until it is, the finished cell stands as it did (`fades`). */
+  get late() {
+    return Boolean(this.sheet?.coming && !this.sheet.ready && this.reachOf(this.sheetZone) > 0.01);
+  }
+
+  /** What the visitor waited for at the sheet is made. */
+  arrive() {
+    if (this.sheetZone?.fade > 0.01) {
+      this.drawSheet();
+      this.sheet.ready = true;
+    }
+    this.redress();
+    this.fades(true);
   }
 
   /** Which picture of the finished cell is shown: its Sizes, its look and whether its colour says a status, whose sketches are other surfaces. */
@@ -614,14 +634,18 @@ export class CellLens {
   }
 
   *holdSheet() {
+    yield* this.sheetPieces();
+    this.sheet.ready = true;
+    this.sheetAhead = null;
+  }
+
+  *sheetPieces() {
     const { sheet, sheetZone, stage: { renderer, camera } } = this, shown = [];
     yield* (sheet.pieces ??= sheet.making());
     this.drawSheet();
     sheetZone.root.traverse((object) => object.geometry && object.material.visible && shown.push(object));
     yield* heldByCard(renderer, camera, new Set(shown.filter((object) => object.isMesh).map(({ geometry }) => geometry)));
     yield* shadersOf(renderer, shown, this.drawnHow);
-    sheet.ready = true;
-    this.sheetAhead = null;
   }
 
   /** A solid part has another shader as soon as it is seen through: without this the page stands still for all of them at the first step out, or in where it opened farther out. */
@@ -660,10 +684,8 @@ export class CellLens {
 
   /** The sheet as it stands now: there where it is seen, and in its finer shapes once the finished cell has gone. Returns whether anything of it changed. */
   standSheet(fade) {
-    if (fade > 0.01 && !this.sheet.ready) {
-      // The visitor is there before it was made.
-      this.drawSheet();
-      this.leaveSheet();
+    if (fade > 0.01 && !this.sheet.ready && !this.sheet.coming) {
+      this.drawSheet(); // the view opens on it, or was built anew where it is seen: it is part of that picture
       this.sheet.ready = true;
     }
     const cell = this.cellFade;
@@ -672,7 +694,7 @@ export class CellLens {
   }
 
   leaveSheet() {
-    this.sheetAhead?.();
+    this.sheetAhead?.off();
     this.sheetAhead = null;
   }
 
@@ -1395,6 +1417,7 @@ export class CellLens {
     }
     const stop = this.currentStops.find((item) => item.id === id);
     if (!stop) return;
+    if (id === "tissue") this.sheetAhead?.first();
     const view = this.stopView(stop);
     // Out of a machine's closer view: the camera flies there, and the cell comes back as it goes.
     if (this.machine?.open && !this.machine?.leaving) {
@@ -1547,16 +1570,16 @@ export class CellLens {
       force = true;
     }
     // In a machine's closer view the cell gives way to the machine as the camera comes close (machine_view.js).
-    const veil = this.machine?.veil(distance) ?? 0;
+    const veil = this.machine?.veil(distance) ?? 0, { late } = this;
     for (const zone of this.zones) {
       const own = zone === this.machine?.zone;
-      const fade = (own ? veil : (!this.shows(zone) ? 0 : this.reachOf(zone)) * (1 - veil)) * (this.pictureWeight ?? 1);
+      const fade = (own ? veil : (!this.shows(zone) ? 0 : late && zone.name === "cell" ? 1 : this.reachOf(zone)) * (1 - veil)) * (this.pictureWeight ?? 1);
       if (own) this.machine?.applyFade(fade, force);
       const stood = zone.name === "tissue" && this.sheet && this.standSheet(fade);
       if (!force && !stood && Math.abs(fade - zone.fade) < 0.004) continue;
       changed = true;
       zone.fade = fade;
-      zone.root.visible = fade > 0.01;
+      zone.root.visible = fade > 0.01 && !(late && zone.name === "tissue");
       showZone(zone, fade, this.dustFade, this.finery.inkOf(zone));
       for (const label of zone.labels) label.hidden = fade < 0.55;
     }

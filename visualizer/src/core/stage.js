@@ -358,12 +358,13 @@ export class Stage {
     this.place = place;
     // The first touch ends the fade: the new picture stands. A flight the page itself flies goes on under it.
     if (!still && this.cover && !rig.flight) this.uncover();
-    const [aside] = this.aside ?? [];
-    if (aside && !this.asked && !this.warming && this.work(aside)) this.aside.delete(aside);
+    // What the visitor asked for and waits for comes before what is made ahead; a level the page goes to by itself, after it.
+    const [aside] = this.aside ?? [], ahead = aside && !this.asked && !(this.waiting && this.quality.choice !== "auto");
+    if (ahead && !this.warming && this.work(aside)) this.aside.delete(aside);
     if (!this.waiting && !this.asked) return Boolean(this.aside?.size);
     if (this.warming) return true; // one change stands before the next is begun
     this.stillFor = still ? this.stillFor + gap : 0;
-    if (aside && !this.asked && !rig.instant) return true; // one thing at a time
+    if (ahead && !rig.instant) return true; // one thing at a time
     if (!rig.instant) {
       if (!still && !this.asked) return true; // while the camera is moved the frames are all its own
       if (!this.make() || (this.waiting && this.stillFor < RULES.stillMs)) return true;
@@ -398,8 +399,10 @@ export class Stage {
   }
 
   /**
-   * Has `pieces` (core/making.js) made in the page's own time, a little in each frame, also while the camera moves: what a later picture of the shown view
-   * needs, while nobody waits for it. The next picture comes first. Returns how to call it off.
+   * Has `pieces` (core/making.js) made in the page's own time: what a later picture of the shown view needs, while nobody waits for it. Lists are taken one
+   * at a time, in the order they came, and however many there are a frame has the same few milliseconds for them, also while the camera moves. A list may
+   * wait for the card (LATER), and the others wait with it: one that needs a file is handed over once the file is there. Returns how to have it go before the
+   * others (`first`), where it is needed soon, and how to call it off (`off`); either does nothing once it is made.
    */
   meanwhile(pieces) {
     const list = (function* () {
@@ -408,7 +411,10 @@ export class Stage {
     })();
     this.aside.add(list);
     this.invalidate();
-    return () => this.aside.delete(list);
+    return {
+      first: () => this.aside.has(list) && (this.aside = new Set([list, ...this.aside])),
+      off: () => this.aside.delete(list),
+    };
   }
 
   /** As many of the pieces as one frame has room for. Returns whether the last of them is made. */

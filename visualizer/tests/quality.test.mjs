@@ -516,6 +516,25 @@ function sheetDressed(id, lens, finery, drawn) {
   const now = () => { const all = []; root.traverse((object) => object.isMesh && all.push([object, object.material, object.geometry])); return all; };
   const at = (distance) => ((rig.distance = distance), lens.standSheet(1)), shown = () => now().reduce((sum, [object, { visible }]) => sum + (visible && object.visible ? trianglesOf(object) : 0), 0);
   assert.ok(!sheet.drawn && now().every(([, { visible }]) => !visible), `${id}: where the page opens on its cell nothing of the sheet is drawn yet, and a press is answered all the same`);
+  // A visitor who is there before it is made waits for it, and the page says so: until then the finished cell stands and nothing half made is seen.
+  const ahead = [], cell = lens.cellZone, seen = () => (lens.fades(true), lens.aheadOfSheet(), [lens.late, root.visible, cell.fade > 0.99]);
+  Object.assign(stage, { asked: null, meanwhile: (pieces) => (ahead.push(pieces), { first() {}, off: () => ahead.pop() }), changeWhenMade: (change) => (stage.asked = change) });
+  Object.assign(lens.machine, { veil: () => 0, watch() {} });
+  lens.redress = lens.dress = () => {};
+  rig.distance = stop("cell");
+  assert.deepEqual([seen(), ahead.length, stage.asked], [[false, false, true], 1, null], `${id}: made ahead at the cell`);
+  ahead[0].next();
+  rig.distance = stop("tissue");
+  assert.deepEqual([seen(), ahead.length, typeof stage.asked], [[true, false, true], 0, "function"], `${id}: there too early`);
+  for (const pieces = lens.sheetPieces(); !pieces.next().done; );
+  assert.deepEqual(seen(), [true, false, true], `${id}: not before the change itself`);
+  stage.asked();
+  assert.deepEqual([seen(), sheet.ready, cell.fade], [[false, true, false], true, 0], `${id}: there`);
+  rig.distance = stop("cell");
+  assert.deepEqual(seen(), [false, false, true], `${id}: and back`);
+  delete lens.redress;
+  delete lens.dress;
+  asked.clear();
   // The finished cell's solid parts have, before anybody goes, the shaders they are seen through with; and each surface is left as it was, the one it wears asked for last.
   for (const pieces = lens.holdWay(); !pieces.next().done; );
   const parts = [...asked].filter(([material]) => turns(material));
@@ -648,6 +667,33 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
       assert.ok(stage.settled && !stage.asked);
     }
     assert.deepEqual(changed, ["biology", "status"]);
+    // What a view makes ahead, in the page's own time: a list at a time in the order they came, also while the camera moves; one that is needed goes before the others.
+    const done = [], list = function* (name, many = 3) { for (let at = 0; at < many; at++) yield (done.push(name), LATER); };
+    stage.aside = new Set();
+    const [, second, third] = ["a", "b", "c"].map((name) => stage.meanwhile(list(name)));
+    for (count = 0; count < 3; count++) assert.ok((camera.position.x += 1) && stage.watchLevel(16));
+    assert.deepEqual(done, ["a", "a"], "the first after a frame that is the picture's own, and nothing of the others");
+    third.first();
+    second.off();
+    for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 40);
+    assert.deepEqual([done.join(""), third.first(), stage.aside.size], ["aaccca", false, 0]);
+    const said = (level) => level === "high" && done.push(level);
+    stage.levelListeners.add(said);
+    // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before.
+    for (const [ask, order] of [[() => quality.reach("high"), "ddhigh"], [() => { quality.choice = "high"; quality.reach("high"); }, "highdd"], [() => stage.changeWhenMade(() => done.push("own")), "owndd"]]) {
+      quality.reach("standard");
+      while (stage.watchLevel(16)) assert.ok(renderer);
+      [done.length, calls.length] = [0, 0];
+      stage.meanwhile(list("d", 2));
+      ask();
+      for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 60);
+      while (stage.aside.size) stage.watchLevel(16);
+      assert.equal(done.join(""), order);
+    }
+    stage.levelListeners.delete(said);
+    quality.choice = "auto";
+    quality.reach("standard");
+    while (stage.watchLevel(16)) assert.ok(renderer);
     stage.dress({ rich: true }, table);
     quality.reach("high");
     while (stage.watchLevel(16)) assert.ok(renderer);
