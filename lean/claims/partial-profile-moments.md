@@ -18,7 +18,7 @@ For a concentration between zero and stock on an unseen right strip of width m �
 - [CellsProofs.Tissue.PartialProfile.edge_bounds](../CellsProofs/Tissue/PartialProfile.lean#L44)
 - [CellsProofs.Tissue.PartialProfile.resolved_drop](../CellsProofs/Tissue/PartialProfile.lean#L74)
 
-Proof sources [Imported Mathlib monotonicity of interval integrals](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1169) · [Imported Mathlib integral of a constant](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L674) · [Imported Mathlib cosine sign on the right half](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L455) · [Imported Mathlib lower bound on cosine](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L628) · [Local missing-edge comparison](https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/CellsProofs/Tissue/PartialProfile.lean#L74)
+Proof sources [Imported Mathlib monotonicity of interval integrals](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1169) · [Imported Mathlib integral of a constant](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L674) · [Imported Mathlib cosine sign on the right half](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L455) · [Imported Mathlib lower bound on cosine](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L628) · [Local missing-edge comparison](https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/CellsProofs/Tissue/PartialProfile.lean#L74)
 
 ## Numerical comparison
 
@@ -26,9 +26,9 @@ Proof sources [Imported Mathlib monotonicity of interval integrals](https://gith
 
 **Reference calculation**
 
-[Missing-strip bounds](https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/CellsProofs/Tissue/PartialProfile.lean) · [Normalized marker coordinates](https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/checks/data/periodic_profiles.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/checks/periodic_diffusion.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/PROGRESS.md#partial-channel-profiles)
+[Missing-strip bounds](https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/CellsProofs/Tissue/PartialProfile.lean) · [Normalized marker coordinates](https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/checks/data/periodic_profiles.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/checks/periodic_diffusion.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/PROGRESS.md#partial-channel-profiles)
 
-[Evidence checkpoint 123178e4aeee](https://github.com/Eidosoma/Cells/commit/123178e4aeee3784d9cf04509987b03060e74a70)
+[Evidence checkpoint e09024677b98](https://github.com/Eidosoma/Cells/commit/e09024677b98cfbf09c2fe2be372ee8adda5b9a9)
 
 ## Biological evidence
 

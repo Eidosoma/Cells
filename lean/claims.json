@@ -48,7 +48,7 @@
       "laws": [],
       "operators": [],
       "engine_revision": "84f14f523832854e682a12e02c50e5a7229e5789",
-      "record_revision": "123178e4aeee3784d9cf04509987b03060e74a70",
+      "record_revision": "e09024677b98cfbf09c2fe2be372ee8adda5b9a9",
       "sources": {
         "Mode frequencies and weights": "src/cells/execution/cuda_fused/periodic_contact.py#L931",
         "CPU state update": "src/cells/execution/cuda_fused/periodic_contact.py#L1427",
@@ -67,7 +67,7 @@
       "kind": "reference",
       "models": [],
       "laws": [],
-      "record_revision": "123178e4aeee3784d9cf04509987b03060e74a70",
+      "record_revision": "e09024677b98cfbf09c2fe2be372ee8adda5b9a9",
       "sources": {
         "Equal-fraction and pitch scaling": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean#L109"
       },
@@ -81,7 +81,7 @@
       "kind": "reference",
       "models": [],
       "laws": [],
-      "record_revision": "123178e4aeee3784d9cf04509987b03060e74a70",
+      "record_revision": "e09024677b98cfbf09c2fe2be372ee8adda5b9a9",
       "sources": {
         "Missing-strip bounds": "lean/CellsProofs/Tissue/PartialProfile.lean"
       },
@@ -8469,14 +8469,14 @@
           "CellsProofs.Tissue.PeriodicDiffusion.spectral_gap": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean"
         },
         "sources": {
-          "Local specialization of the quiet contact step": "https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/CellsProofs/Tissue/PeriodicContact.lean#L142",
+          "Local specialization of the quiet contact step": "https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/CellsProofs/Tissue/PeriodicContact.lean#L142",
           "Imported Mathlib derivative of an exponential": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/ExpDeriv.lean#L284",
           "Imported Mathlib mean value theorem for the integrating factor": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L118",
           "Imported Mathlib exponential of a natural multiple": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L221",
           "Imported Mathlib injectivity of the real exponential": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L311",
           "Imported Mathlib square root of a product": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Sqrt.lean#L302",
           "Imported Mathlib equality of ordered finite sums via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L454",
-          "Local bounds on nonuniform coefficients": "https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/CellsProofs/Tissue/PeriodicDiffusion.lean#L144"
+          "Local bounds on nonuniform coefficients": "https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/CellsProofs/Tissue/PeriodicDiffusion.lean#L144"
         }
       },
       "numerical": {
@@ -8485,7 +8485,7 @@
           "d572-periodic-diffusion",
           "diffusion-pattern-times"
         ],
-        "result": "D572 passed 96/96 CPU intervals with an unequal-sided box, four initial spectra and three contact modes. The largest relative coefficient error was 4.45 × 10⁻¹⁵ against an independent 65-digit exponential calculation. Every mean was unchanged and every full restart matched bitwise. The worst difference in the normalized harmonic test was 5.30 × 10⁻¹⁶ relative. This covers quiet evolution only."
+        "result": "D572 passed 96/96 CPU intervals with an unequal-sided box, four initial spectra and three contact modes. The largest relative coefficient error was 4.45 × 10⁻¹⁵ against an independent 65-digit exponential calculation. The mean stayed bitwise constant before and after both kinds of restart. A full checkpoint also reproduced every spectrum and offer bit for bit. The worst difference in the normalized harmonic test was 5.30 × 10⁻¹⁶ relative. This covers quiet evolution only."
       },
       "biology": {
         "status": "open",
@@ -8571,7 +8571,7 @@
           "Imported Mathlib integral of a constant": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L674",
           "Imported Mathlib cosine sign on the right half": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L455",
           "Imported Mathlib lower bound on cosine": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L628",
-          "Local missing-edge comparison": "https://github.com/Eidosoma/Cells/blob/123178e4aeee3784d9cf04509987b03060e74a70/lean/CellsProofs/Tissue/PartialProfile.lean#L74"
+          "Local missing-edge comparison": "https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/CellsProofs/Tissue/PartialProfile.lean#L74"
         }
       },
       "numerical": {
