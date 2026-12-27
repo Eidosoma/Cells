@@ -81,7 +81,7 @@
       "kind": "reference",
       "models": [],
       "laws": [],
-      "record_revision": "e09024677b98cfbf09c2fe2be372ee8adda5b9a9",
+      "record_revision": "baf2ad33f467d56b95e974971b2822fd0f09a20c",
       "sources": {
         "Missing-strip bounds": "lean/CellsProofs/Tissue/PartialProfile.lean"
       },
@@ -8553,25 +8553,37 @@
       "id": "partial-profile-moments",
       "category": "tissue-and-conservation",
       "title": "A missing image edge can hide a mean change while leaving the first mode distinguishable",
-      "statement": "For a concentration between zero and stock on an unseen right strip of width m ≤ 1/2, the missing mean contribution is in [0, m] and the first cosine contribution is in [−2m, 0]. Every value in the mean interval has a bounded completion. A fall in the visible first cosine projection greater than 2m plus the two read-off errors guarantees a fall in the full coefficient.",
+      "statement": "For a concentration between zero and stock on an unseen right strip of width 0 < m ≤ 1/2, the missing mean contribution is in [0, m] and the first cosine contribution is in [−2m, 0]. Every value in the mean interval has a bounded completion. A fall in the visible first cosine projection greater than 2m plus the two read-off errors guarantees a fall in the full coefficient. With an interval bound between adjacent readings, the contribution to the projection error is at most the half-range times the absolute integrated cosine weight. Split intervals at the sign change first.",
       "assumptions": [
         "Use normalized position x and stock-normalized concentration c on [0, 1]. The mean is ∫ c dx and the first reflecting-wall cosine coefficient is 2∫ c cos(πx) dx.",
         "Each unobserved profile is continuous on its missing strip with values in [0, 1]. The possible-mean construction imposes no endpoint matching, rate law or conservation across times.",
-        "The projection test uses a common upper bound on the two absolute errors in the visible integrals. Figure coordinates and trapezoidal sums give an estimate only. The strip bound does not include calibration or quadrature error."
+        "The projection test uses a common upper bound on the two absolute errors in the visible integrals. Figure coordinates and trapezoidal sums give an estimate only. The strip bound does not include calibration or quadrature error.",
+        "For the marker calculation the profile is continuous. Hold the normalized positions fixed. On every interval it stays between the two readings expanded on each side by ε ≥ 0. This allowance must include both reading error and any excursion between markers. Splitting at x = ½ retains the original concentration range on both halves."
       ],
       "formal": {
         "status": "proved",
         "theorems": {
           "CellsProofs.Tissue.PartialProfile.mean_range": "lean/CellsProofs/Tissue/PartialProfile.lean",
           "CellsProofs.Tissue.PartialProfile.edge_bounds": "lean/CellsProofs/Tissue/PartialProfile.lean",
-          "CellsProofs.Tissue.PartialProfile.resolved_drop": "lean/CellsProofs/Tissue/PartialProfile.lean"
+          "CellsProofs.Tissue.PartialProfile.resolved_drop": "lean/CellsProofs/Tissue/PartialProfile.lean",
+          "CellsProofs.Tissue.PartialProfile.constant_part": "lean/CellsProofs/Tissue/PartialProfile.lean",
+          "CellsProofs.Tissue.PartialProfile.part_error": "lean/CellsProofs/Tissue/PartialProfile.lean",
+          "CellsProofs.Tissue.PartialProfile.between_markers": "lean/CellsProofs/Tissue/PartialProfile.lean",
+          "CellsProofs.Tissue.PartialProfile.grid_error": "lean/CellsProofs/Tissue/PartialProfile.lean",
+          "CellsProofs.Tissue.PartialProfile.sampled_drop": "lean/CellsProofs/Tissue/PartialProfile.lean"
         },
         "sources": {
           "Imported Mathlib monotonicity of interval integrals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1169",
           "Imported Mathlib integral of a constant": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L674",
           "Imported Mathlib cosine sign on the right half": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L455",
           "Imported Mathlib lower bound on cosine": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L628",
-          "Local missing-edge comparison": "https://github.com/Eidosoma/Cells/blob/e09024677b98cfbf09c2fe2be372ee8adda5b9a9/lean/CellsProofs/Tissue/PartialProfile.lean#L74"
+          "Local missing-edge comparison": "https://github.com/Eidosoma/Cells/blob/baf2ad33f467d56b95e974971b2822fd0f09a20c/lean/CellsProofs/Tissue/PartialProfile.lean#L76",
+          "Imported Mathlib fundamental theorem for interval integrals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134",
+          "Imported Mathlib derivative of real sine": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Deriv.lean#L488",
+          "Imported Mathlib change of variable for a scaled argument": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L741",
+          "Imported Mathlib sum of adjacent interval integrals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L922",
+          "Imported Mathlib absolute bound on a finite sum": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234",
+          "Local projection bound from marker ranges": "https://github.com/Eidosoma/Cells/blob/baf2ad33f467d56b95e974971b2822fd0f09a20c/lean/CellsProofs/Tissue/PartialProfile.lean#L198"
         }
       },
       "numerical": {
@@ -8579,13 +8591,13 @@
         "comparisons": [
           "channel-edge-moments"
         ],
-        "result": "The reference uses ten profiles of 50 markers each. The mean intervals intersect from 0.4955 to 0.5327. The first and last visible cosine contributions are about 0.3646 and 0.1585. A missing strip of width 0.065 leaves a minimum drop of 0.0761 at the central values. An independent weighted sum reproduced the integrals to within 5 × 10⁻¹⁶. This is a reference calculation on images."
+        "result": "Ten profiles of 50 markers give an overlapping mean interval of 0.4955 to 0.5327. With the visible trapezoidal projections fixed, the missing edge leaves a minimum decline of 0.0761. Allowing the profile to vary between markers gives a lower bound of approximately 0.06806 − 2.28828 ε instead. A separate 80-digit calculation of the interval extrema agreed to within 5 × 10⁻¹⁶. These are reference calculations on figure readings."
       },
       "biology": {
         "status": "open",
         "observable": "A fixed-reference transverse dye profile covering both walls, with projection uncertainty and a separate measure of total tracer.",
         "unit": "fraction of stock concentration",
-        "finding": "A drop survives equal absolute errors below 0.038 per visible projection. The study reports no such error bound. Mean conservation remains unresolved.",
+        "finding": "A uniform allowance of 0.02 of stock between markers would still leave a decline of about 0.0223. At 0.04 the bound leaves the sign open. The reported fit residual supplies no such uniform bound. Mean conservation remains unresolved.",
         "evidence": [
           {
             "dataset_id": "hamada2023_stopped_channel@1",
