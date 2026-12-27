@@ -4581,14 +4581,19 @@ class FusedGraphIR:
                         and np.all(cp_f64 * q_uM <= final_x_arr[:, sp_idx])
                     ):
                         x_phys_ok = False
-                    expected_final_x_sp = seed_rem[None, :] + cp_f64 * q_uM
+                    delta_n = cp_arr - init_cp_arr[None, :]
+                    delta_x = final_x_arr[:, sp_idx] - seed_x_arr[None, sp_idx]
                     frozen_site_err = (
-                        float(np.max(np.abs(final_x_arr[:, sp_idx] - expected_final_x_sp)))
+                        float(np.max(np.abs(delta_x - delta_n.astype(np.float64) * q_uM)))
                         if sp_idx.size > 0
                         else 0.0
                     )
                     frozen_site_tol = min(float(stoich_tol_uM), 0.25 * q_uM)
-                    if not (math.isfinite(frozen_site_err) and frozen_site_err < frozen_site_tol):
+                    if not (
+                        math.isfinite(frozen_site_err)
+                        and math.isfinite(frozen_site_tol)
+                        and frozen_site_err < frozen_site_tol
+                    ):
                         x_phys_ok = False
             elif self.discrete_jumps is not None:
                 unmeasured.append("jump_copy_conservation")

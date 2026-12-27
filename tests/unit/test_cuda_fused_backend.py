@@ -4791,6 +4791,77 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
             errs_g = _mk_prec_ring(t_mode, True, r_g, l_g, w_g).verify(1)
             assert bool(errs_g) is expect_err, (t_mode, b_off, g_val, errs_g)
 
+    # 5e: Large-ring interior-k precision audit (ms=65, 129: B=0 valid vs B=+-2^23 refused)
+    b_lr = float(2**23)
+    s_lr = float(2.0**-35)
+    for ms_lr in (65, 129):
+        for t_mode in ("direction", "conformational"):
+            for sign_lr in (-1.0, 1.0):
+                for b_off, expect_err in ((0.0, False), (sign_lr * b_lr, True)):
+                    r_lr = np.ones((1, ms_lr + 1, 2, 2), dtype=np.float64)
+                    if t_mode == "direction":
+                        r_lr.fill(0.0)
+                        r_lr[:, :, 0, 0] = 1.0
+                        r_lr[:, :, 1, 1] = 1.0
+                    l_lr = np.zeros_like(r_lr)
+                    if t_mode == "conformational":
+                        l_lr[0, 57, 1, :] = -b_off
+                    else:
+                        l_lr[0, 57, 0, 1] = b_off
+                        l_lr[0, 57, 1, 0] = -b_off
+                    w_lr = np.zeros_like(r_lr)
+                    w_lr[0, 57, 1] = (b_off, sign_lr * s_lr)
+                    sw_lr = SwitchRingSpec.create(
+                        n_shafts=1, max_ring_sites=ms_lr, refresh_streams_per_shaft=2,
+                        refresh_rates_s=[4.0], ring_weight_table=w_lr,
+                        switch_rate_table=r_lr, switch_log_table=l_lr,
+                        entry_bound_rate_s=8.0, exit_bound_rate_s=8.0,
+                        refresh_transition_mode="boltzmann_ring_flip",
+                        ring_occupancy_mode="complement_empty",
+                        refresh_couple_direction_log=True,
+                        switch_table_mode=t_mode,
+                        allow_zero_ring_species=True,
+                    )
+                    errs_lr = sw_lr.verify(1)
+                    assert bool(errs_lr) is expect_err, (ms_lr, t_mode, b_off, errs_lr)
+
+    # 5f: Frozen-site increment check survives stock-level float64 rounding (2^46 uM & 1e12 vol)
+    for scale_v, lvl_uM in ((1.0, float(2**46)), (1.0e12, 32.0), (1.0e12, 100.0)):
+        cap_s = replace(
+            base_c.capacitor,
+            ions=scale_v * base_c.capacitor.ions,
+            volume=scale_v * base_c.capacitor.volume,
+            gibbs_scale=scale_v * base_c.capacitor.gibbs_scale,
+            capacitance=scale_v * base_c.capacitor.capacitance,
+        )
+        dj_s = replace(
+            dj0,
+            molecule_quantum_uM=dj0.molecule_quantum_uM / scale_v,
+            rate_const=dj0.rate_const * scale_v,
+        )
+        x_s = base_c.signal0.copy()
+        sp_s = list(base_c.species)
+        for sp_i in dj_s.species_indices[:2]:
+            x_s[int(sp_i)] = lvl_uM
+            sp_s[int(sp_i)] = replace(sp_s[int(sp_i)], initial=lvl_uM)
+        ir_s = replace(
+            base_c, capacitor=cap_s, discrete_jumps=dj_s, signal0=x_s, species=tuple(sp_s),
+        )._rehash()
+        fv_s = fv_frz.copy()
+        fv_s[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(x_s))
+        for mv_cp, exp_ok in ((0, True), (1, False)):
+            cp_s = dj_s.initial_copies.copy()
+            cp_s[0] -= mv_cp
+            cp_s[1] += mv_cp
+            a_s = ir_s.audit_batch(
+                x_s, ir_s.start_delta, fv_s, ir_s.start_delta[None, :],
+                x_s[None, :], zero_rxns, final_cycles=zero_cycs,
+                mode="study", view_row=VIEW_ROW, final_jump_copies=cp_s[None, :],
+            )
+            assert a_s.passed is exp_ok and a_s.max_jump_copy_err == 0, (
+                scale_v, lvl_uM, mv_cp, a_s,
+            )
+
 
 def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
     """Verify FusedCudaSession ABI bindings, host pre-launch refusals, and step/finish lifecycle."""
