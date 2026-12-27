@@ -7,14 +7,11 @@ the CPU inputs or for displaying results after comparisons.
 """
 
 import argparse
+import csv
 import json
 from fractions import Fraction as F
 from itertools import combinations_with_replacement, product
 from math import ceil, floor, inf, isqrt, nextafter
-
-import numpy as np
-
-from cells.execution.cuda_fused import periodic_contact as pc
 
 S = 2**120
 # Mathlib v4.19.0, Mathlib/Data/Real/Pi/Bounds.lean, Real.pi_{gt,lt}_d20.
@@ -139,6 +136,10 @@ def enclosure(split, cutoff, dt=DT, *, monotone=False):
 
 
 def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST):
+    import numpy as np
+
+    from cells.execution.cuda_fused import periodic_contact as pc
+
     bg, peer = BG + offset, TICK * ticks
     assert F(float(bg)) == bg and F(float(first + peer)) == first + peer
     assert F(float(first)) == first and F(float(dt)) == dt
@@ -305,14 +306,8 @@ def margin():
     )
 
 
-def thresholds():
-    """Bracket each independent debit with neighboring representable cutoffs."""
-    # The first local debit sits eight ticks below 1/8. Adding 0..7
-    # peer ticks is exact. This realizes any integer cutoff by choosing
-    # a background on its own eight-tick lattice. Neither history alters
-    # the short-lag integral. Repeat every millisecond from 12 through 24.
-    first = F(1, 8) - 8 * TICK
-    rows, intervals = [], []
+def step_enclosures():
+    """Repeat every millisecond from 12 through 24, independent of engine output."""
     for ms in range(12, 25):
         dt = F(ms / 1000)
         # Hold dt * split_time roughly fixed across the family. The two
@@ -329,6 +324,65 @@ def thresholds():
             if ms == 16:
                 # Both evaluations must imply the hypothesis of sixteen_ms.
                 assert F("0.419932783689512164075866") <= a <= b <= F("0.419932783689512164076338")
+        yield ms, dt, cuts, boxes, lo, hi, m
+
+
+def images(path):
+    """Compare optional binary128 real-space estimates with both rational enclosures."""
+    with open(path, newline="", encoding="ascii") as f:
+        data = list(csv.DictReader(f))
+    by_key = {(int(r["ms"]), int(r["subdivisions"])): r["debit_uM"] for r in data}
+    orders = (16, 32, 64, 128)
+    if len(data) != len(by_key) or set(by_key) != set(product(range(12, 25), orders)):
+        raise ValueError("Expected one debit per timestep and resolution")
+    rows = []
+    for ms, _, _, boxes, _, _, m in step_enclosures():
+        for n in orders:
+            value = by_key[ms, n]
+            q = F(value)
+            high = F(float(q))
+            low = F(float(q - high))
+            if ms == 16 and n == 128:
+                assert high == 30259346050315872 * TICK
+                assert low == F(2974949119668827, 2**107)
+            # The representation test uses exact arithmetic on the two
+            # reported words. Do not round the sum back into one word.
+            rows.append(
+                dict(
+                    step_ms=ms,
+                    subdivisions=n,
+                    debit_uM=value,
+                    high_hex=float(high).hex(),
+                    low_hex=float(low).hex(),
+                    inside=[a <= q <= b for a, b in boxes],
+                    one_word=m * TICK <= high < (m + 1) * TICK,
+                    two_words=m * TICK - high <= low < (m + 1) * TICK - high,
+                )
+            )
+
+    def counts(test):
+        return {n: sum(test(r) for r in rows if r["subdivisions"] == n) for n in orders}
+
+    return dict(
+        rows=rows,
+        inside_both=counts(lambda r: all(r["inside"])),
+        both_signs_one_word=counts(lambda r: r["one_word"]),
+        both_signs_two_words=counts(lambda r: r["two_words"]),
+        passed=all(
+            all(r["inside"]) and r["two_words"] for r in rows if r["subdivisions"] == orders[-1]
+        ),
+    )
+
+
+def thresholds():
+    """Bracket each independent debit with neighboring representable cutoffs."""
+    # The first local debit sits eight ticks below 1/8. Adding 0..7
+    # peer ticks is exact. This realizes any integer cutoff by choosing
+    # a background on its own eight-tick lattice. Neither history alters
+    # the short-lag integral.
+    first = F(1, 8) - 8 * TICK
+    rows, intervals = [], []
+    for ms, dt, cuts, boxes, lo, hi, m in step_enclosures():
         # The nearest binary64 word is diagnostic. Construct both
         # cutoffs without using this word or any value from the engine.
         rounded = F(float(lo))
@@ -413,7 +467,17 @@ if __name__ == "__main__":
     group.add_argument(
         "--thresholds", action="store_true", help="Compare neighboring cutoffs at 12–24 ms"
     )
+    group.add_argument(
+        "--images", metavar="CSV", help="Check periodic_images.cpp estimates without the engine"
+    )
     args = parser.parse_args()
-    report = thresholds() if args.thresholds else margin() if args.margin else replay()
+    if args.images is not None:
+        report = images(args.images)
+    elif args.thresholds:
+        report = thresholds()
+    elif args.margin:
+        report = margin()
+    else:
+        report = replay()
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(0 if report["passed"] else 1)

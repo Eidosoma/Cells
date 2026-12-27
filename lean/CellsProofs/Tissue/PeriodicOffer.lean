@@ -273,5 +273,23 @@ theorem sixteen_ms {s : ℝ}
     norm_cast at l r
     exact (not_lt_of_ge (Nat.succ_le_of_lt l)) r
 
+/-- The independent image estimate at 16 ms, split into its high word
+and the residual rounded separately. In ticks, comparing the low word
+against the remaining cutoff preserves every decision for this input.
+The subtraction in this statement is exact. -/
+theorem sixteen_split {s : ℝ}
+    (hs : s ∈ Set.Icc 0.419932783689512164075866 0.419932783689512164076338)
+    (n : ℕ) :
+    2^56*s < n ↔ (2974949119668827 / 2^107 : ℝ) * 2^56 < (n : ℝ) - 30259346050315872 := by
+  have hp : 0 ≤ 2^56*s := by linarith only [hs.1]
+  have hm : ⌊2^56*s⌋₊ = 30259346050315873 := by
+    rw [Nat.floor_eq_iff hp]
+    norm_num
+    constructor <;> linarith only [hs.1, hs.2]
+  rw [lt_sub_iff_add_lt]
+  apply (adjacent_tests hp _).mpr _ n
+  rw [hm]
+  norm_num
+
 end
 end CellsProofs.Tissue.PeriodicOffer
