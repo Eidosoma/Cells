@@ -1051,6 +1051,9 @@ try {
     q = await levelled();
     check("the choice is kept for the next visit", !q.driven && q.choice === "high" && q.level === "high", JSON.stringify(q));
     await open("lens=proteins");
+    q = await levelled();
+    check("and for the Proteins tab, which has its switch and its levels too", q.level === "high" && (await evaluate(`[".graphics-switch", ".graphics-toggle"].some((one) => ${V}.shadowRoot.querySelector(one)?.getClientRects().length)`)), JSON.stringify([q.level, q.choice]));
+    await open("lens=engine");
     check("a view without levels has no switch and is drawn at Standard", await evaluate(`${S}.level === "standard" && ![".graphics-switch", ".graphics-toggle"].some((one) => ${V}.shadowRoot.querySelector(one)?.getClientRects().length) && !${S}.sun.castShadow`));
     await evaluate(`localStorage.removeItem("cells-quality")`);
     await page("Page.removeScriptToEvaluateOnNewDocument", { identifier });

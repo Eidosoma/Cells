@@ -168,8 +168,8 @@ try {
   // ---------------------------------------------------------------- engine lens
   if (wants("engine")) {
     await open("lens=engine");
-    // A block can stand behind a taller neighbour, so ask the page for one whose top is in plain
-    // view, then check that a real click there selects it.
+    // A block can stand behind a taller neighbour or under its name (a name pressed selects what it names), so ask
+    // the page for one whose top is in plain view, then check that a real click there selects it.
     const block = await evaluate(`(() => {
       const viewer = ${VIEWER}, lens = viewer.current;
       const out = lens.nodes.values().next().value.top.clone();
@@ -177,7 +177,7 @@ try {
         if (node.entity.kind !== "component") continue;
         viewer.stage.project(node.top, out);
         const hit = viewer.stage.pick(out.x, out.y + 3, lens.pickRoots);
-        if (hit && hit.id === id && out.x > 300 && out.x < 900 && out.y > 90) return { id, x: out.x, y: out.y + 3 };
+        if (hit && hit.id === id && out.x > 300 && out.x < 900 && out.y > 90 && !viewer.shadowRoot.elementFromPoint(out.x, out.y + 3)?.closest(".label")) return { id, x: out.x, y: out.y + 3 };
       }
       return null;
     })()`);
