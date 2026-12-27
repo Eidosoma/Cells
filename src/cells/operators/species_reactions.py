@@ -2926,12 +2926,12 @@ def _add_subnormal_zero_safe_impl(a, b, *, xp):
     s_exp = s_mag >> u52
     is_norm_out = s_exp >= u_base_exp
     is_sub_out = (s_mag != u0) & ~is_norm_out
-    shift = xp.where(is_sub_out, u_base_exp - s_exp, u0)
+    shift = u_base_exp - xp.where(is_sub_out, s_exp, u_base_exp)
     shift_ok = is_sub_out & (shift <= u52)
     safe_shift = xp.where(shift_ok, shift, u0)
     sub_frac = (u_min | (s_mag & u_mant)) >> safe_shift
     sub_bits = xp.where(shift_ok, s_sign | sub_frac, s_sign)
-    norm_bits = xp.where(is_norm_out, s_bits - u_scale, u0)
+    norm_bits = xp.where(is_norm_out, s_bits, u_scale) - u_scale
     out_bits = xp.where(is_norm_out, norm_bits, xp.where(is_sub_out, sub_bits, s_bits))
     exact_low = _bits_to_float64(out_bits, xp=xp)
     return xp.where(low_exp, exact_low, a_f64 + b_f64)
@@ -2989,9 +2989,10 @@ def _scale_f64_256(raw_bits, *, xp):
 
 
 def _unscale_f64_pow2(val, shift_exp, *, xp):
-    """Scale float64 ``val`` down by ``2^-shift_exp`` (``uint64`` exponent shift ``>= 0``) purely
-    via ``uint64`` bit operations with exact IEEE-754 round-to-nearest-even into subnormals,
-    immune to XLA CPU DAZ/FTZ."""
+    """Scale any IEEE-754 float64 ``val`` (zero, subnormal, normal, inf, or NaN) down by
+    ``2^-shift_exp`` (``uint64`` exponent shift ``>= 0``) purely via ``uint64`` bit operations with
+    exact IEEE-754 round-to-nearest-even into subnormals, immune to XLA CPU DAZ/FTZ and free of
+    unsigned-subtraction warnings."""
     u0 = xp.uint64(0)
     u1 = xp.uint64(1)
     u52 = xp.uint64(52)
@@ -3011,13 +3012,17 @@ def _unscale_f64_pow2(val, shift_exp, *, xp):
 
     passthrough = (shift_u == u0) | (v_mag == u0) | (v_exp == u2047)
     is_norm = (~passthrough) & (v_exp > shift_u)
-    norm_bits = xp.where(is_norm, v_bits - (shift_u << u52), u0)
+    norm_shift_bits = xp.where(is_norm, shift_u << u52, u0)
+    norm_bits = xp.where(is_norm, v_bits, norm_shift_bits) - norm_shift_bits
 
+    is_sub_in = (~passthrough) & (v_exp == u0)
     is_small = (~passthrough) & (~is_norm) & (v_exp >= u1)
-    rshift = xp.where(is_small, (shift_u + u1) - v_exp, u0)
-    in_sub = is_small & (rshift <= u53)
+    shift_p1 = shift_u + u1
+    rshift_norm = shift_p1 - xp.where(is_small, v_exp, shift_p1)
+    rshift = xp.where(is_sub_in, shift_u, rshift_norm)
+    in_sub = (is_small & (rshift <= u53)) | (is_sub_in & (shift_u <= u52))
     safe_rshift = xp.where(in_sub, rshift, u1)
-    sig = u_min | v_frac
+    sig = xp.where(is_sub_in, v_frac, u_min | v_frac)
     q = sig >> safe_rshift
     half = u1 << (safe_rshift - u1)
     rem = sig & ((u1 << safe_rshift) - u1)
@@ -3027,6 +3032,89 @@ def _unscale_f64_pow2(val, shift_exp, *, xp):
 
     out_bits = xp.where(passthrough, v_bits, xp.where(is_norm, norm_bits, sub_bits))
     return _bits_to_float64(out_bits, xp=xp)
+
+
+def _is_pos_finite_f64(x, *, xp):
+    """DAZ/FTZ-immune finite strictly-positive predicate ``0 < x < +inf`` via raw IEEE-754 bits."""
+    raw = _float64_raw_bits(x, xp=xp)
+    return (raw != xp.uint64(0)) & (raw < xp.uint64(_F64_INF_BITS))
+
+
+def _is_nonneg_finite_f64(x, *, xp):
+    """DAZ/FTZ-immune finite non-negative predicate ``0 <= x < +inf`` (accepts ``-0.0``) via raw
+    IEEE-754 bits."""
+    raw = _float64_raw_bits(x, xp=xp)
+    mag = raw & xp.uint64(_F64_MAG_MASK)
+    is_neg_nz = (raw > xp.uint64(_F64_SIGN_MASK)) & (mag < xp.uint64(_F64_INF_BITS))
+    return (mag < xp.uint64(_F64_INF_BITS)) & ~is_neg_nz
+
+
+def _abs_subnormal_safe(x, *, xp):
+    """DAZ/FTZ-immune exact ``|x|`` via clearing the IEEE-754 sign bit."""
+    return _bits_to_float64(_float64_mag_bits(x, xp=xp), xp=xp)
+
+
+def _sign_subnormal_safe(x, *, xp):
+    """DAZ/FTZ-immune exact ``sign(x)`` in ``{-1.0, 0.0, 1.0, nan}`` via raw IEEE-754 bits."""
+    u0 = xp.uint64(0)
+    u_sign = xp.uint64(_F64_SIGN_MASK)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_inf = xp.uint64(_F64_INF_BITS)
+    raw = _float64_raw_bits(x, xp=xp)
+    mag = raw & u_mag
+    is_nan = mag > u_inf
+    is_nz = mag != u0
+    is_neg = (raw & u_sign) != u0
+    return xp.where(is_nan, xp.nan, xp.where(is_nz, xp.where(is_neg, -1.0, 1.0), 0.0))
+
+
+def _log_pos_subnormal_safe(x, *, xp):
+    """DAZ/FTZ-immune ``log(x)`` for positive finite binary64 (normal or subnormal)."""
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    x_f64 = xp.asarray(x, dtype=xp.float64)
+    raw = _float64_raw_bits(x_f64, xp=xp)
+    is_pos_sub = (raw != u0) & (raw < u_min)
+    x_s = xp.where(is_pos_sub, _scale_f64_256(xp.where(is_pos_sub, raw, u0), xp=xp), 1.0)
+    log_sub = xp.log(x_s) - (_F64_QUAD_SCALE_EXP * math.log(2.0))
+    return xp.where(is_pos_sub, log_sub, xp.log(xp.where(is_pos_sub, 1.0, x_f64)))
+
+
+def _node_sum_subnormal_safe(values, node, size, *, xp):
+    """DAZ/FTZ-immune ``_node_sum(values, node, size, xp=xp)`` preserving subnormal/small-normal
+    per-route terms through scatter-addition."""
+    u0 = xp.uint64(0)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_thresh = xp.uint64(_F64_SMALL_CHANGE_THRESH_BITS)
+    v_f64 = xp.asarray(values, dtype=xp.float64)
+    raw = _float64_raw_bits(v_f64, xp=xp)
+    mag = raw & u_mag
+    is_small = (mag != u0) & (mag < u_thresh)
+    norm_vals = xp.where(is_small, 0.0, v_f64)
+    small_scaled = _scale_f64_256(xp.where(is_small, raw, u0), xp=xp)
+    s_norm = _node_sum(norm_vals, node, size, xp=xp)
+    s_small = _unscale_f64_pow2(
+        _node_sum(small_scaled, node, size, xp=xp), xp.uint64(_F64_QUAD_SCALE_EXP), xp=xp
+    )
+    return _add_subnormal_zero_safe(s_norm, s_small, xp=xp)
+
+
+def _species_sum_subnormal_safe(values, *, xp, barrier=None):
+    """DAZ/FTZ-immune ``species_sum`` preserving subnormal/small-normal species contributions."""
+    u0 = xp.uint64(0)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_thresh = xp.uint64(_F64_SMALL_CHANGE_THRESH_BITS)
+    v_f64 = xp.asarray(values, dtype=xp.float64)
+    raw = _float64_raw_bits(v_f64, xp=xp)
+    mag = raw & u_mag
+    is_small = (mag != u0) & (mag < u_thresh)
+    norm_vals = xp.where(is_small, 0.0, v_f64)
+    small_scaled = _scale_f64_256(xp.where(is_small, raw, u0), xp=xp)
+    s_norm = species_sum(norm_vals, xp=xp, barrier=barrier)
+    s_small = _unscale_f64_pow2(
+        species_sum(small_scaled, xp=xp, barrier=barrier), xp.uint64(_F64_QUAD_SCALE_EXP), xp=xp
+    )
+    return _add_subnormal_zero_safe(s_norm, s_small, xp=xp)
 
 
 def _split_subnormal_f64(x, *, xp):
@@ -3138,7 +3226,9 @@ def _change_subnormal_safe(values, net, *, xp):
 def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, standard_pJ, *, xp):
     """DAZ/FTZ-immune chemical free-energy change, magnitude, and standard term matching
     ``adapter.species_chemical_free_energy_pJ`` identically on normal rows while preserving exact
-    scaled evaluation when ``safe_change`` is subnormal/low-exponent."""
+    scaled evaluation whenever ``safe_change`` is subnormal/low-exponent (both ``n < 2^-423`` via
+    joint ``2^256`` scaling and ``n >= 2^-423`` via ``dn``-only ``2^256`` scaling where
+    ``|dn|/n < 2^-539`` so ``(n + dn) log1p(dn/n) == dn`` to 0 ULP)."""
     chemical = adapter.species_chemical_free_energy_pJ(
         safe_n, safe_change, volume, temperature, xp=xp
     )
@@ -3149,6 +3239,7 @@ def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, st
 
     u0 = xp.uint64(0)
     u_mag = xp.uint64(_F64_MAG_MASK)
+    u_inf = xp.uint64(_F64_INF_BITS)
     u_thresh = xp.uint64(_F64_LOW_ADD_THRESH_BITS)
     u_n_cap = xp.uint64(600 << 52)
     u_shift = xp.uint64(_F64_QUAD_SCALE_EXP)
@@ -3156,21 +3247,33 @@ def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, st
     raw_dn = _float64_raw_bits(safe_change, xp=xp)
     mag_n = raw_n & u_mag
     mag_dn = raw_dn & u_mag
-    low_e = (mag_dn != u0) & (mag_dn < u_thresh) & (mag_n != u0) & (mag_n < u_n_cap)
+    low_dn = (mag_dn != u0) & (mag_dn < u_thresh)
+    low_both = low_dn & (mag_n != u0) & (mag_n < u_n_cap)
+    low_dn_only = low_dn & (mag_n >= u_n_cap) & (mag_n < u_inf)
 
-    n_s = xp.where(low_e, _scale_f64_256(xp.where(low_e, raw_n, u0), xp=xp), 1.0)
-    dn_s = xp.where(low_e, _scale_f64_256(xp.where(low_e, raw_dn, u0), xp=xp), 0.0)
     rt = 1e-3 * R * temperature
-    ln_c = xp.log(n_s / volume) - (_F64_QUAD_SCALE_EXP * math.log(2.0))
-    t1 = dn_s * (ln_c - 1.0)
-    t2 = (n_s + dn_s) * xp.log1p(dn_s / n_s)
-    chem_low = _unscale_f64_pow2(rt * (t1 + t2), u_shift, xp=xp)
-    mag_low = _unscale_f64_pow2(rt * (xp.abs(t1) + xp.abs(t2)), u_shift, xp=xp)
-    std_low = _unscale_f64_pow2(standard_pJ[:, None] * dn_s, u_shift, xp=xp)
+    n_s = xp.where(low_both, _scale_f64_256(xp.where(low_both, raw_n, u0), xp=xp), 1.0)
+    dn_s_both = xp.where(low_both, _scale_f64_256(xp.where(low_both, raw_dn, u0), xp=xp), 0.0)
+    ln_c_both = xp.log(n_s / volume) - (_F64_QUAD_SCALE_EXP * math.log(2.0))
+    t1_b = dn_s_both * (ln_c_both - 1.0)
+    t2_b = (n_s + dn_s_both) * xp.log1p(dn_s_both / n_s)
+    chem_both = _unscale_f64_pow2(rt * (t1_b + t2_b), u_shift, xp=xp)
+    mag_both = _unscale_f64_pow2(rt * (xp.abs(t1_b) + xp.abs(t2_b)), u_shift, xp=xp)
+    std_both = _unscale_f64_pow2(standard_pJ[:, None] * dn_s_both, u_shift, xp=xp)
+
+    dn_s_only = xp.where(low_dn_only, _scale_f64_256(xp.where(low_dn_only, raw_dn, u0), xp=xp), 0.0)
+    safe_n_only = xp.where(low_dn_only, safe_n, 1.0)
+    ln_c_only = xp.log(safe_n_only) - xp.log(volume)
+    t1_o = dn_s_only * (ln_c_only - 1.0)
+    t2_o = dn_s_only
+    chem_only = _unscale_f64_pow2(rt * (t1_o + t2_o), u_shift, xp=xp)
+    mag_only = _unscale_f64_pow2(rt * (xp.abs(t1_o) + xp.abs(t2_o)), u_shift, xp=xp)
+    std_only = _unscale_f64_pow2(standard_pJ[:, None] * dn_s_only, u_shift, xp=xp)
+
     return (
-        xp.where(low_e, chem_low, chemical),
-        xp.where(low_e, mag_low, chemical_terms),
-        xp.where(low_e, std_low, standard_rows),
+        xp.where(low_both, chem_both, xp.where(low_dn_only, chem_only, chemical)),
+        xp.where(low_both, mag_both, xp.where(low_dn_only, mag_only, chemical_terms)),
+        xp.where(low_both, std_both, xp.where(low_dn_only, std_only, standard_rows)),
     )
 
 
@@ -3593,9 +3696,35 @@ def _change(values, net, *, xp):
     )
 
 
-def divided_potential(n, dn, net, *, xp):
+def divided_potential(n, dn, net, *, xp, subnormal_safe=False):
     """mu-bar [rows, node], pJ/fmol: the divided difference of g(n) = RT n (ln(n/V) - 1) + mu°' n
     over the half-step, in its stable form (§3.3; the series 1 + x/2 - x^2/6 for |x| < 1e-6)."""
+    if subnormal_safe:
+        u0 = xp.uint64(0)
+        u_mag = xp.uint64(_F64_MAG_MASK)
+        u_thresh = xp.uint64(_F64_LOW_ADD_THRESH_BITS)
+        u_n_cap = xp.uint64(600 << 52)
+        raw_n = _float64_raw_bits(n, xp=xp)
+        raw_dn = _float64_raw_bits(dn, xp=xp)
+        mag_n = raw_n & u_mag
+        mag_dn = raw_dn & u_mag
+        low_both = (mag_dn != u0) & (mag_dn < u_thresh) & (mag_n != u0) & (mag_n < u_n_cap)
+        n_s = xp.where(low_both, _scale_f64_256(xp.where(low_both, raw_n, u0), xp=xp), 1.0)
+        dn_s = xp.where(low_both, _scale_f64_256(xp.where(low_both, raw_dn, u0), xp=xp), 0.0)
+        x = xp.where(low_both, dn_s / n_s, dn / n)
+        small = xp.abs(x) < SERIES_BELOW
+        xs = xp.where(small, x, 0.0)
+        ratio = xp.where(
+            small, 1.0 + xs / 2 - xs * xs / 6, (1.0 + x) * xp.log1p(x) / xp.where(small, 1.0, x)
+        )
+        ln_c = xp.where(
+            low_both,
+            xp.log(n_s / net.volume[None, :]) - (_F64_QUAD_SCALE_EXP * math.log(2.0)),
+            _log_pos_subnormal_safe(n, xp=xp) - xp.log(net.volume[None, :]),
+        )
+        mean = ln_c + ratio - 1.0
+        out = net.RT * mean + net.standard_pJ[:, None]
+        return jax.lax.optimization_barrier(out) if xp is jnp else out
     x = dn / n
     small = xp.abs(x) < SERIES_BELOW
     xs = xp.where(small, x, 0.0)
@@ -3877,11 +4006,22 @@ def reactions_domain_valid(state, p, *, xp):
             state.extracellular_amount_increment[rows],
             xp=xp,
         )
-    else:
-        cells = p.amount_reference[rows] + state.amount_increment[rows]
-        nodes = (
-            p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
-        )
+        valid &= xp.all(xp.where(p.active[None, :], _is_pos_finite_f64(cells, xp=xp), True))
+        if hasattr(p, "empty_outside_rows"):
+            allowed_empty = p.empty_outside_rows[rows]
+            valid &= xp.all(
+                xp.where(
+                    finite[None, :],
+                    _is_pos_finite_f64(nodes, xp=xp)
+                    | (allowed_empty & (_float64_mag_bits(nodes, xp=xp) == xp.uint64(0))),
+                    True,
+                )
+            )
+        else:
+            valid &= xp.all(xp.where(finite[None, :], _is_pos_finite_f64(nodes, xp=xp), True))
+        return valid
+    cells = p.amount_reference[rows] + state.amount_increment[rows]
+    nodes = p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
     valid &= xp.all(xp.where(p.active[None, :], xp.isfinite(cells) & (cells > 0), True))
     if hasattr(p, "empty_outside_rows"):
         allowed_empty = p.empty_outside_rows[rows]
@@ -7125,7 +7265,15 @@ def _spectral_bound(net, forward, reverse, safe_denom, *, xp):
 
 
 def _extended_stage_rates(amounts, net, p, h, *, xp, motor_cw=None, external_signals=None):
-    pos_ok = xp.all(xp.where(net.mask[None, :], xp.isfinite(amounts) & (amounts > 0.0), True))
+    pos_ok = xp.all(
+        xp.where(
+            net.mask[None, :],
+            _is_pos_finite_f64(amounts, xp=xp)
+            if _has_collective_teams(p)
+            else (xp.isfinite(amounts) & (amounts > 0.0)),
+            True,
+        )
+    )
     if _has_constitutive_modifiers(p):
         rates, gross, mod_valid = _extended_route_rates(
             amounts,
@@ -7159,7 +7307,15 @@ def _extended_stage_rates(amounts, net, p, h, *, xp, motor_cw=None, external_sig
 def _extended_stage_rates_buffered(
     amounts, net, p, h, buf, *, xp, motor_cw=None, external_signals=None
 ):
-    pos_ok = xp.all(xp.where(net.mask[None, :], xp.isfinite(amounts) & (amounts > 0.0), True))
+    pos_ok = xp.all(
+        xp.where(
+            net.mask[None, :],
+            _is_pos_finite_f64(amounts, xp=xp)
+            if _has_collective_teams(p)
+            else (xp.isfinite(amounts) & (amounts > 0.0)),
+            True,
+        )
+    )
     safe_amounts = xp.where((amounts > 0.0) & xp.isfinite(amounts), amounts, 1.0)
     effective, h_mM, free_ok = _free_proton_amounts(safe_amounts, buf, net, xp=xp)
     if _has_constitutive_modifiers(p):
@@ -7381,7 +7537,10 @@ def _extended_half_step_terms(
     rows = net.mask[None, :]
     valid = ok1 & ok2 & ok3
     for amounts in (y2, y3, end):
-        valid &= xp.all(xp.where(rows, xp.isfinite(amounts) & (amounts > 0.0), True))
+        if has_teams:
+            valid &= xp.all(xp.where(rows, _is_pos_finite_f64(amounts, xp=xp), True))
+        else:
+            valid &= xp.all(xp.where(rows, xp.isfinite(amounts) & (amounts > 0.0), True))
 
     on = xp.where(net.on, 1.0, 0.0)
     driven_on = _node_sum(xp.where(net.passive, 0.0, on), net.node, net.size, xp=xp) > 0
@@ -7404,20 +7563,68 @@ def _extended_half_step_terms(
 
     change = xp.where(written, dn, 0.0)
     # Guard invalid rejected steps where end <= 0 so log1p never raises under np.errstate.
-    safe_n = xp.where((n > 0.0) & xp.isfinite(n), n, 1.0)
-    safe_change = xp.where(
-        (n > 0.0)
-        & xp.isfinite(n)
-        & xp.isfinite(change)
-        & ((_add_subnormal_zero_safe(n, change, xp=xp) if has_teams else (n + change)) > 0.0),
-        change,
-        0.0,
-    )
     if has_teams:
+        n_pos = _is_pos_finite_f64(n, xp=xp)
+        safe_n = xp.where(n_pos, n, 1.0)
+        safe_change = xp.where(
+            n_pos
+            & xp.isfinite(change)
+            & _is_pos_finite_f64(_add_subnormal_zero_safe(n, change, xp=xp), xp=xp),
+            change,
+            0.0,
+        )
         chemical, chemical_terms, standard_rows = _chemical_energy_subnormal_safe(
             safe_n, safe_change, net.volume[None, :], p.temperature, net.standard_pJ, xp=xp
         )
+        free_energy = _species_sum_subnormal_safe(
+            _add_subnormal_zero_safe(chemical, standard_rows, xp=xp), xp=xp, barrier=ROW_BARRIER
+        )
+        standard = _species_sum_subnormal_safe(standard_rows, xp=xp, barrier=ROW_BARRIER)
+        magnitude = _species_sum_subnormal_safe(
+            _add_subnormal_zero_safe(
+                chemical_terms, _abs_subnormal_safe(standard_rows, xp=xp), xp=xp
+            ),
+            xp=xp,
+            barrier=ROW_BARRIER,
+        )
+        potential = divided_potential(safe_n, safe_change, net, xp=xp, subnormal_safe=True)
+        if buf is None:
+            end_for_affinity = xp.where(_is_pos_finite_f64(end, xp=xp), end, 1.0)
+        else:
+            safe_end_total = xp.where(_is_pos_finite_f64(end, xp=xp), end, 1.0)
+            end_for_affinity, h_end, end_free_ok = _free_proton_amounts(
+                safe_end_total, buf, net, xp=xp
+            )
+            valid &= end_free_ok
+            binding_change = _buffer_energy_change(
+                h_start, h_end, safe_n[buf.proton_row], safe_change[buf.proton_row], buf, net, xp=xp
+            )
+            free_energy = _add_subnormal_zero_safe(free_energy, binding_change, xp=xp)
+            magnitude = _add_subnormal_zero_safe(
+                magnitude, _abs_subnormal_safe(binding_change, xp=xp), xp=xp
+            )
+            n_h = safe_n[buf.proton_row]
+            dn_h = safe_change[buf.proton_row]
+            safe_vol = xp.where(net.mask, net.volume, 1.0)
+            safe_H0 = xp.where(buf.buffered, n_h / safe_vol, 1.0)
+            safe_h0 = xp.where(buf.buffered & (h_start > 0.0), h_start, 1.0)
+            big_dn = xp.abs(dn_h) > 1e-30 * n_h
+            safe_dn_h = xp.where(big_dn, dn_h, 1.0)
+            mu_h_corr = xp.where(
+                buf.buffered,
+                xp.where(
+                    big_dn,
+                    binding_change / safe_dn_h,
+                    net.RT * (xp.log(safe_h0) - xp.log(safe_H0)),
+                ),
+                0.0,
+            )
+            potential = potential + xp.where(buf.has_proton_row[:, None], mu_h_corr[None, :], 0.0)
     else:
+        safe_n = xp.where((n > 0.0) & xp.isfinite(n), n, 1.0)
+        safe_change = xp.where(
+            (n > 0.0) & xp.isfinite(n) & xp.isfinite(change) & ((n + change) > 0.0), change, 0.0
+        )
         chemical = adapter.species_chemical_free_energy_pJ(
             safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
         )
@@ -7425,61 +7632,102 @@ def _extended_half_step_terms(
             safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
         )
         standard_rows = net.standard_pJ[:, None] * safe_change
-    free_energy = species_sum(chemical + standard_rows, xp=xp, barrier=ROW_BARRIER)
-    standard = species_sum(standard_rows, xp=xp, barrier=ROW_BARRIER)
-    magnitude = species_sum(chemical_terms + xp.abs(standard_rows), xp=xp, barrier=ROW_BARRIER)
+        free_energy = species_sum(chemical + standard_rows, xp=xp, barrier=ROW_BARRIER)
+        standard = species_sum(standard_rows, xp=xp, barrier=ROW_BARRIER)
+        magnitude = species_sum(chemical_terms + xp.abs(standard_rows), xp=xp, barrier=ROW_BARRIER)
 
-    potential = divided_potential(safe_n, safe_change, net, xp=xp)
-    if buf is None:
-        end_for_affinity = xp.where((end > 0.0) & xp.isfinite(end), end, 1.0)
-    else:
-        safe_end_total = xp.where((end > 0.0) & xp.isfinite(end), end, 1.0)
-        end_for_affinity, h_end, end_free_ok = _free_proton_amounts(
-            safe_end_total, buf, net, xp=xp
-        )
-        valid &= end_free_ok
-        binding_change = _buffer_energy_change(
-            h_start, h_end, safe_n[buf.proton_row], safe_change[buf.proton_row], buf, net, xp=xp
-        )
-        free_energy = free_energy + binding_change
-        magnitude = magnitude + xp.abs(binding_change)
-        # Exact buffered divided potential for the proton row: mu_bar_H_ideal + dS_c / dn_H.
-        n_h = safe_n[buf.proton_row]
-        dn_h = safe_change[buf.proton_row]
-        safe_vol = xp.where(net.mask, net.volume, 1.0)
-        safe_H0 = xp.where(buf.buffered, n_h / safe_vol, 1.0)
-        safe_h0 = xp.where(buf.buffered & (h_start > 0.0), h_start, 1.0)
-        big_dn = xp.abs(dn_h) > 1e-30 * n_h
-        safe_dn_h = xp.where(big_dn, dn_h, 1.0)
-        mu_h_corr = xp.where(
-            buf.buffered,
-            xp.where(
-                big_dn, binding_change / safe_dn_h, net.RT * (xp.log(safe_h0) - xp.log(safe_H0))
-            ),
-            0.0,
-        )
-        potential = potential + xp.where(buf.has_proton_row[:, None], mu_h_corr[None, :], 0.0)
+        potential = divided_potential(safe_n, safe_change, net, xp=xp)
+        if buf is None:
+            end_for_affinity = xp.where((end > 0.0) & xp.isfinite(end), end, 1.0)
+        else:
+            safe_end_total = xp.where((end > 0.0) & xp.isfinite(end), end, 1.0)
+            end_for_affinity, h_end, end_free_ok = _free_proton_amounts(
+                safe_end_total, buf, net, xp=xp
+            )
+            valid &= end_free_ok
+            binding_change = _buffer_energy_change(
+                h_start, h_end, safe_n[buf.proton_row], safe_change[buf.proton_row], buf, net, xp=xp
+            )
+            free_energy = free_energy + binding_change
+            magnitude = magnitude + xp.abs(binding_change)
+            # Exact buffered divided potential for the proton row: mu_bar_H_ideal + dS_c / dn_H.
+            n_h = safe_n[buf.proton_row]
+            dn_h = safe_change[buf.proton_row]
+            safe_vol = xp.where(net.mask, net.volume, 1.0)
+            safe_H0 = xp.where(buf.buffered, n_h / safe_vol, 1.0)
+            safe_h0 = xp.where(buf.buffered & (h_start > 0.0), h_start, 1.0)
+            big_dn = xp.abs(dn_h) > 1e-30 * n_h
+            safe_dn_h = xp.where(big_dn, dn_h, 1.0)
+            mu_h_corr = xp.where(
+                buf.buffered,
+                xp.where(
+                    big_dn,
+                    binding_change / safe_dn_h,
+                    net.RT * (xp.log(safe_h0) - xp.log(safe_H0)),
+                ),
+                0.0,
+            )
+            potential = potential + xp.where(buf.has_proton_row[:, None], mu_h_corr[None, :], 0.0)
 
     log_vol = xp.log(xp.where(net.route_volume > 0.0, net.route_volume, 1.0))
     log_c0 = xp.log(p.reaction_standard_concentration_mM)
-    safe_end_aff = xp.where(
-        (end_for_affinity > 0.0) & xp.isfinite(end_for_affinity), end_for_affinity, 1.0
-    )
-    end_log_a = xp.log(safe_end_aff[net.entry_row, net.node[:, None]]) - log_vol[:, None] - log_c0
+    if has_teams:
+        safe_end_aff = xp.where(
+            _is_pos_finite_f64(end_for_affinity, xp=xp), end_for_affinity, 1.0
+        )
+        end_log_a = (
+            _log_pos_subnormal_safe(safe_end_aff[net.entry_row, net.node[:, None]], xp=xp)
+            - log_vol[:, None]
+            - log_c0
+        )
+    else:
+        safe_end_aff = xp.where(
+            (end_for_affinity > 0.0) & xp.isfinite(end_for_affinity), end_for_affinity, 1.0
+        )
+        end_log_a = (
+            xp.log(safe_end_aff[net.entry_row, net.node[:, None]]) - log_vol[:, None] - log_c0
+        )
     end_affinity = -(
         net.delta_mu_RT + species_sum(xp.moveaxis(net.entry_nu * end_log_a, 1, 0), xp=xp)
     )
 
-    sign = xp.sign(s1.rate)
-    nonreversing = (
-        (sign != 0)
-        & (xp.sign(s2.rate) == sign)
-        & (xp.sign(s3.rate) == sign)
-        & (xp.sign(end_affinity) == sign)
-    )
+    if has_teams:
+        sign = _sign_subnormal_safe(s1.rate, xp=xp)
+        nonreversing = (
+            (sign != 0)
+            & (_sign_subnormal_safe(s2.rate, xp=xp) == sign)
+            & (_sign_subnormal_safe(s3.rate, xp=xp) == sign)
+            & (_sign_subnormal_safe(end_affinity, xp=xp) == sign)
+        )
+    else:
+        sign = xp.sign(s1.rate)
+        nonreversing = (
+            (sign != 0)
+            & (xp.sign(s2.rate) == sign)
+            & (xp.sign(s3.rate) == sign)
+            & (xp.sign(end_affinity) == sign)
+        )
     entry_potential = potential[net.entry_row, net.node[:, None]]
     safe_extent = xp.where(xp.isfinite(extent), extent, 0.0)
-    share = -safe_extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
+    if has_teams:
+        delta_mu_pot = species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
+        raw_ext = _float64_raw_bits(safe_extent, xp=xp)
+        mag_ext = raw_ext & xp.uint64(_F64_MAG_MASK)
+        low_ext = (
+            (mag_ext != xp.uint64(0))
+            & (mag_ext < xp.uint64(_F64_LOW_ADD_THRESH_BITS))
+            & xp.isfinite(delta_mu_pot)
+            & (xp.abs(delta_mu_pot) < 1e200)
+        )
+        ext_s = _scale_f64_256(xp.where(low_ext, raw_ext, xp.uint64(0)), xp=xp)
+        share_low = _unscale_f64_pow2(
+            _mod_barrier(-ext_s * xp.where(low_ext, delta_mu_pot, 0.0), xp),
+            xp.uint64(_F64_QUAD_SCALE_EXP),
+            xp=xp,
+        )
+        share = xp.where(low_ext, share_low, -safe_extent * delta_mu_pot)
+    else:
+        share = -safe_extent * species_sum(xp.moveaxis(net.entry_nu * entry_potential, 1, 0), xp=xp)
     q_mask = net.passive & net.on
     q_big = q_mask & (
         (xp.abs(s1.rate) > 1e290)
@@ -7510,28 +7758,67 @@ def _extended_half_step_terms(
         )
         / 6.0,
     )
+    if has_teams:
+        q_sc = (
+            q_mask
+            & use_q
+            & xp.isfinite(s1.affinity)
+            & xp.isfinite(s2.affinity)
+            & xp.isfinite(s3.affinity)
+            & (xp.abs(s1.affinity) < 1e200)
+            & (xp.abs(s2.affinity) < 1e200)
+            & (xp.abs(s3.affinity) < 1e200)
+        )
+        a1_q = xp.where(q_sc, s1.affinity, 0.0)
+        a2_q = xp.where(q_sc, s2.affinity, 0.0)
+        a3_q = xp.where(q_sc, s3.affinity, 0.0)
+        q_scaled = _mod_barrier(
+            net.RT
+            * (
+                _mod_barrier(h_qs * r1_qs, xp) * a1_q
+                + _mod_barrier(h_qs * r2_qs, xp) * a2_q
+                + 4.0 * _mod_barrier(h_qs * r3_qs, xp) * a3_q
+            )
+            / 6.0,
+            xp,
+        )
+        quadrature = xp.where(q_sc, _unscale_f64_pow2(q_scaled, sh_q, xp=xp), quadrature)
 
     # Single explicit energy-rounding policy (Adviser Amendments 3 & 4; zero silent clamping):
     # 1. Fail-closed pre-allocation energy check on passive-only nodes: -dG* >= -1e-12 pJ.
     valid &= xp.all(xp.where(passive_only, -free_energy >= -PASSIVE_HEAT_TOL_PJ, True))
     # 2. Mixed nodes (Adviser Amendment 3): use endpoint share ONLY when nonreversing & share >= 0,
     #    else nonnegative stage quadrature, keeping W = dG + H exact.
-    mixed_route_heat = xp.where(
-        net.passive & net.on,
-        xp.where(nonreversing & (share >= 0.0), share, quadrature),
-        0.0,
-    )
-    mixed_heat = _node_sum(mixed_route_heat, net.node, net.size, xp=xp)
-    # 3. Passive-only per-route allocation: exact AVF share when every active passive route at
-    #    node i satisfies nonreversing & (share >= 0); otherwise normalized quadrature (or equal
-    #    split at exact zero quadrature), preserving rounding-sized residuals faithfully with zero
-    #    clamping and exact node sum sum_{r at i} H_r == -dG*_i.
-    unclean_route = xp.where(
-        net.passive & net.on & ~(nonreversing & (share >= 0.0)), 1.0, 0.0
-    )
+    if has_teams:
+        share_clean = nonreversing & _is_nonneg_finite_f64(share, xp=xp)
+        mixed_route_heat = xp.where(
+            net.passive & net.on,
+            xp.where(share_clean, share, quadrature),
+            0.0,
+        )
+        mixed_heat = _node_sum_subnormal_safe(mixed_route_heat, net.node, net.size, xp=xp)
+        unclean_route = xp.where(net.passive & net.on & ~share_clean, 1.0, 0.0)
+    else:
+        mixed_route_heat = xp.where(
+            net.passive & net.on,
+            xp.where(nonreversing & (share >= 0.0), share, quadrature),
+            0.0,
+        )
+        mixed_heat = _node_sum(mixed_route_heat, net.node, net.size, xp=xp)
+        # 3. Passive-only per-route allocation: exact AVF share when every active passive route at
+        #    node i satisfies nonreversing & (share >= 0); otherwise normalized quadrature (or equal
+        #    split at exact zero quadrature), preserving rounding-sized residuals faithfully with
+        #    zero clamping and exact node sum sum_{r at i} H_r == -dG*_i.
+        unclean_route = xp.where(
+            net.passive & net.on & ~(nonreversing & (share >= 0.0)), 1.0, 0.0
+        )
     all_clean_node = _node_sum(unclean_route, net.node, net.size, xp=xp) == 0.0
     quad_passive = xp.where(net.passive & net.on, quadrature, 0.0)
-    quad_node_sum = _node_sum(quad_passive, net.node, net.size, xp=xp)
+    quad_node_sum = (
+        _node_sum_subnormal_safe(quad_passive, net.node, net.size, xp=xp)
+        if has_teams
+        else _node_sum(quad_passive, net.node, net.size, xp=xp)
+    )
     passive_count_node = _node_sum(
         xp.where(net.passive & net.on, 1.0, 0.0), net.node, net.size, xp=xp
     )
@@ -7540,7 +7827,11 @@ def _extended_half_step_terms(
     route_node_heat = (-free_energy)[net.node]
     route_quad_sum = quad_node_sum[net.node]
     route_passive_count = passive_count_node[net.node]
-    finite_quad = xp.isfinite(quad_passive) & xp.isfinite(route_quad_sum) & (route_quad_sum > 0.0)
+    finite_quad = (
+        xp.isfinite(quad_passive) & _is_pos_finite_f64(route_quad_sum, xp=xp)
+        if has_teams
+        else (xp.isfinite(quad_passive) & xp.isfinite(route_quad_sum) & (route_quad_sum > 0.0))
+    )
     safe_quad_sum = xp.where(finite_quad, route_quad_sum, 1.0)
     safe_count = xp.where(route_passive_count > 0.0, route_passive_count, 1.0)
     passive_only_route_heat = xp.where(
@@ -7561,8 +7852,18 @@ def _extended_half_step_terms(
     valid &= xp.all(xp.where(net.passive & net.on, route_heat >= -PASSIVE_HEAT_TOL_PJ, True))
 
     heat = xp.where(mixed, mixed_heat, xp.where(passive_only, -free_energy, 0.0))
-    work = xp.where(mixed, free_energy + heat, xp.where(driven_only, free_energy, 0.0))
-    magnitude = magnitude + xp.where(mixed, xp.abs(heat), 0.0)
+    if has_teams:
+        work = xp.where(
+            mixed,
+            _add_subnormal_zero_safe(free_energy, heat, xp=xp),
+            xp.where(driven_only, free_energy, 0.0),
+        )
+        magnitude = _add_subnormal_zero_safe(
+            magnitude, xp.where(mixed, _abs_subnormal_safe(heat, xp=xp), 0.0), xp=xp
+        )
+    else:
+        work = xp.where(mixed, free_energy + heat, xp.where(driven_only, free_energy, 0.0))
+        magnitude = magnitude + xp.where(mixed, xp.abs(heat), 0.0)
     for value in (free_energy, heat, work, magnitude):
         valid &= xp.all(xp.where(net.mask, xp.isfinite(value), True))
     valid &= xp.all(xp.isfinite(route_heat))
@@ -7598,17 +7899,26 @@ def _extended_half_step_terms(
 
 
 def _extended_own_valid(state, p, *, xp):
+    has_teams = _has_collective_teams(p)
     valid = xp.asarray(True)
     for name in NON_NEGATIVE_FIELDS:
         value = getattr(state, name)
-        valid &= xp.all(xp.isfinite(value)) & xp.all(value >= 0)
+        if has_teams:
+            valid &= xp.all(_is_nonneg_finite_f64(value, xp=xp))
+        else:
+            valid &= xp.all(xp.isfinite(value)) & xp.all(value >= 0)
     for name in EXTENDED_SIGNED_FIELDS:
         valid &= xp.all(xp.isfinite(getattr(state, name)))
     driven = (p.reaction_route_law != PASSIVE) & (p.reaction_route_law != PASSIVE_SATURABLE)
+    if has_teams:
+        return valid & xp.all(
+            xp.where(driven, _is_nonneg_finite_f64(state.reaction_extent_fmol, xp=xp), True)
+        )
     return valid & xp.all(xp.where(driven, state.reaction_extent_fmol >= 0, True))
 
 
 def _extended_reactions_domain_valid(state, p, *, xp):
+    has_teams = _has_collective_teams(p)
     valid = _extended_own_valid(state, p, xp=xp)
     rows = p.reaction_rows
     listed = _species_mask(rows, state.amount_increment.shape[0], xp=xp)
@@ -7617,8 +7927,13 @@ def _extended_reactions_domain_valid(state, p, *, xp):
         for name in names:
             value = getattr(state, name)
             where = mask if value.ndim == 1 else listed[:, None] & mask[None, :]
-            valid &= xp.all(xp.where(where, True, value == 0))
-    if _has_collective_teams(p):
+            if has_teams:
+                valid &= xp.all(
+                    xp.where(where, True, _float64_mag_bits(value, xp=xp) == xp.uint64(0))
+                )
+            else:
+                valid &= xp.all(xp.where(where, True, value == 0))
+    if has_teams:
         cells = _add_subnormal_zero_safe(
             p.amount_reference[rows], state.amount_increment[rows], xp=xp
         )
@@ -7627,11 +7942,11 @@ def _extended_reactions_domain_valid(state, p, *, xp):
             state.extracellular_amount_increment[rows],
             xp=xp,
         )
-    else:
-        cells = p.amount_reference[rows] + state.amount_increment[rows]
-        nodes = (
-            p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
-        )
+        valid &= xp.all(xp.where(p.active[None, :], _is_pos_finite_f64(cells, xp=xp), True))
+        valid &= xp.all(xp.where(finite[None, :], _is_pos_finite_f64(nodes, xp=xp), True))
+        return valid
+    cells = p.amount_reference[rows] + state.amount_increment[rows]
+    nodes = p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
     valid &= xp.all(xp.where(p.active[None, :], xp.isfinite(cells) & (cells > 0), True))
     valid &= xp.all(xp.where(finite[None, :], xp.isfinite(nodes) & (nodes > 0), True))
     return valid

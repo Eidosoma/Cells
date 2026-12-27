@@ -3851,6 +3851,261 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             abs_tol=0.0,
         )
 
+    # Audit R1 regressions (B1-B5, NB1, NB3):
+    # (B5 & NB1) Scalar uint64 subtraction must emit zero RuntimeWarning; subnormal unscale exact.
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        assert float(species_reactions._add_subnormal_zero_safe(t_min, t_min, xp=np)) == 2.0 * t_min
+        assert float(species_reactions._add_subnormal_zero_safe(0.0, 0.0, xp=np)) == 0.0
+        assert (
+            float(species_reactions._unscale_f64_pow2(1.0, np.uint64(256), xp=np))
+            == math.ldexp(1.0, -256)
+        )
+        assert (
+            float(species_reactions._unscale_f64_pow2(0.5 * t_min, np.uint64(1), xp=np))
+            == 0.25 * t_min
+        )
+    assert (
+        float(
+            jax.jit(
+                lambda x: species_reactions._unscale_f64_pow2(x, jnp.uint64(1), xp=jnp)
+            )(jnp.float64(0.5 * t_min))
+        )
+        == 0.25 * t_min
+    )
+
+    # (B4) _chemical_energy_subnormal_safe keeps normal energy when n >= 2^-423 & dn subnormal.
+    b4_n = np.array([[1.0]], dtype=np.float64)
+    b4_dn = np.array([[0.5 * t_min]], dtype=np.float64)
+    b4_v = np.array([[2.0]], dtype=np.float64)
+    b4_std = np.array([10.0], dtype=np.float64)
+    c4_np, m4_np, s4_np = species_reactions._chemical_energy_subnormal_safe(
+        b4_n, b4_dn, b4_v, 310.0, b4_std, xp=np
+    )
+    c4_j, m4_j, s4_j = jax.jit(
+        lambda a, b: species_reactions._chemical_energy_subnormal_safe(
+            a, b, jnp.asarray(b4_v), 310.0, jnp.asarray(b4_std), xp=jnp
+        )
+    )(jnp.asarray(b4_n), jnp.asarray(b4_dn))
+    assert math.isclose(float(c4_j[0, 0]), float(c4_np[0, 0]), rel_tol=1e-14)
+    assert math.isclose(float(m4_j[0, 0]), float(m4_np[0, 0]), rel_tol=1e-14)
+    assert float(s4_j[0, 0]) == 5.0 * t_min and float(c4_j[0, 0]) < 0.0
+
+    # (B1 reservoir guard & NB3 raw-bit positivity) Illegal 0.5*t on reservoir refused on both
+    # backends; valid subnormal end-state ref=t, inc=-0.5*t on non-sensor accepted identically.
+    ctrl_sup0 = m_sup.CONTROL_TYPE(*(v[0] for v in cs.control_values(sp_sup, [0.0])))
+    bad_res = np.array(st_sup0.extracellular_amount_increment, copy=True)
+    bad_res[s00_i, 0] = 0.5 * t_min
+    st_bad_res = st_sup0._replace(extracellular_amount_increment=bad_res)
+    _, ok_res_np = m_sup.split_step(st_bad_res, dt_sup, ctrl_sup0, p_sup, xp=np)
+    _, ok_res_j = jax.jit(lambda s, c, pp: m_sup.split_step(s, dt_sup, c, pp, xp=jnp))(
+        type(st_bad_res)(*(jnp.asarray(v) for v in st_bad_res)),
+        jax.tree.map(jnp.asarray, ctrl_sup0),
+        type(p_sup)(*(jnp.asarray(v) for v in p_sup)),
+    )
+    assert not bool(ok_res_np) and not bool(ok_res_j)
+
+    b_idx = list(sp_sup.model.species_ids).index("B")
+    ref_nb3 = np.array(p_sup.amount_reference, copy=True)
+    ref_nb3[b_idx, 0] = t_min
+    inc_nb3 = np.array(st_sup0.amount_increment, copy=True)
+    inc_nb3[b_idx, 0] = -0.5 * t_min
+    p_nb3 = p_sup._replace(amount_reference=ref_nb3)
+    st_nb3 = st_sup0._replace(amount_increment=inc_nb3)
+    dv_nb3_np = species_reactions._extended_reactions_domain_valid(st_nb3, p_nb3, xp=np)
+    dv_nb3_j = jax.jit(
+        lambda s, pp: species_reactions._extended_reactions_domain_valid(s, pp, xp=jnp)
+    )(
+        type(st_nb3)(*(jnp.asarray(v) for v in st_nb3)),
+        type(p_nb3)(*(jnp.asarray(v) for v in p_nb3)),
+    )
+    assert bool(dv_nb3_np) is True and bool(dv_nb3_j) is True
+
+    # (B1 & B2) Regulated K leak channel gated by subnormal-fed sensor (t + 0.5*t -> gate 0.6):
+    # route_factors, range_valid, and split_step K+ transfer match preloaded 1.5*t on CPU JAX.
+    from cells.operators import species_regulated_availability as sra
+    from validation.tissue import regulated_availability_fixtures as raf
+
+    ch_cells = [("cell_0", 1.0), ("cell_1", 1.0)]
+    ch_raw = rfx.species_world(
+        ("A", "B", "S00"),
+        faces=False,
+        cells=ch_cells,
+        contacts=[("contact_0", "cell_0", "ecs_0"), ("contact_1", "cell_1", "ecs_0")],
+        dt=dt_sup,
+        end=dt_sup,
+        observation_times=[0.0, dt_sup],
+    )
+    for cell_entry, s0_val in zip(ch_raw["model"]["cells"], (t_min, 1.5 * t_min), strict=True):
+        amts = cell_entry["initial_amount_fmol"]
+        amts["K"], amts["Na"] = amts["Na"], amts["K"]
+        amts.update({"A": 1.0, "B": 0.5, "S00": s0_val})
+    ch_raw["model"]["channels"] = [
+        {
+            "id": f"leak_{i}",
+            "membrane_id": f"wall_cell_{i}",
+            "kinetic_law": "cells.channel.kleak_always_open@1",
+            "max_permeability_m_per_s": 1e-11,
+            "abundance": 1.0,
+            "initial_gate": [],
+            "permeant_ions": [{"species_id": "K", "relative_permeability": 1.0}],
+        }
+        for i in range(2)
+    ]
+    ch_raw["execution"]["channel_capacity"] = 2
+    ch_raw["experiment"]["channel_controls"] = [
+        {"channel_id": f"leak_{i}", "schedule": [{"time": 0.0, "availability": 1.0}]}
+        for i in range(2)
+    ]
+    ch_doc = rfx.with_reactions(
+        ch_raw,
+        sup_listed,
+        [sup_fill, sup_read],
+        [
+            ("fill", "cell_0", [(0.0, 2.0)]),
+            ("fill", "cell_1", [(0.0, 0.0)]),
+            ("read", None, [(0.0, 0.0)]),
+        ],
+        c0=1.0,
+    )
+    ch_doc["model"]["operators"][0]["collective_teams"] = sup_doc["model"]["operators"][0][
+        "collective_teams"
+    ]
+    ch_act = raf.hill_coupling(
+        "read_s", "channel", ["leak_0", "leak_1"], "S00", "hill_activation", t_min, 1.0
+    )
+    ch_doc = raf.with_coupling(ch_doc, species=["S00"], couplings=[ch_act])
+    sp_ch = parse_spec(ch_doc)
+    m_ch = get_model(sp_ch.model)
+    st_ch0, p_ch = m_ch.initial_values(sp_ch)
+    ctrl_ch = m_ch.CONTROL_TYPE(*(v[0] for v in cs.control_values(sp_ch, [0.0])))
+    mid_ch, ok_ch_m = m_ch.operators[0].half_step(st_ch0, 0.5 * dt_sup, ctrl_ch, p_ch, xp=np)
+    assert bool(ok_ch_m)
+    rf_np = sra.route_factors(mid_ch, p_ch, xp=np)
+    rf_j = np.asarray(
+        jax.jit(lambda s, pp: sra.route_factors(s, pp, xp=jnp))(
+            type(mid_ch)(*(jnp.asarray(v) for v in mid_ch)),
+            type(p_ch)(*(jnp.asarray(v) for v in p_ch)),
+        )
+    )
+    assert math.isclose(float(rf_np[0]), 0.6, rel_tol=1e-12)
+    assert math.isclose(float(rf_j[0]), float(rf_np[0]), rel_tol=1e-14)
+    from collections import namedtuple
+
+    rng_extra = (
+        "coupling_route_low",
+        "coupling_route_high",
+        "coupling_population_channel",
+        "coupling_site_population",
+    )
+    RngLayout = namedtuple("RngLayout", (*p_ch._fields, *rng_extra))
+    p_rng = RngLayout(
+        *p_ch,
+        np.full(2, 1.25 * t_min),
+        np.full(2, 2.0 * t_min),
+        np.empty(0, dtype=np.int64),
+        np.empty(0, dtype=np.int64),
+    )
+    used_rng = np.ones(2, dtype=bool)
+    rv_np = sra.range_valid(mid_ch, p_rng, used_rng, xp=np)
+    rv_j = jax.jit(lambda s, pp, u: sra.range_valid(s, pp, u, xp=jnp))(
+        type(mid_ch)(*(jnp.asarray(v) for v in mid_ch)),
+        RngLayout(*(jnp.asarray(v) for v in p_rng)),
+        jnp.asarray(used_rng),
+    )
+    assert bool(rv_np) is True and bool(rv_j) is True
+    end_ch_np, ok_ch_np = m_ch.split_step(st_ch0, dt_sup, ctrl_ch, p_ch, xp=np)
+    end_ch_j, ok_ch_j = jax.jit(lambda s, c, pp: m_ch.split_step(s, dt_sup, c, pp, xp=jnp))(
+        type(st_ch0)(*(jnp.asarray(v) for v in st_ch0)),
+        jax.tree.map(jnp.asarray, ctrl_ch),
+        type(p_ch)(*(jnp.asarray(v) for v in p_ch)),
+    )
+    assert bool(ok_ch_np) and bool(ok_ch_j)
+    k_idx = list(sp_ch.model.species_ids).index("K")
+    s00_ch_i = list(sp_ch.model.species_ids).index("S00")
+    assert math.isclose(
+        float(end_ch_np.amount_increment[k_idx, 0]),
+        float(end_ch_np.amount_increment[k_idx, 1]),
+        rel_tol=1e-13,
+    )
+    assert math.isclose(
+        float(end_ch_j.amount_increment[k_idx, 0]),
+        float(end_ch_j.amount_increment[k_idx, 1]),
+        rel_tol=1e-13,
+    )
+    assert math.isclose(float(end_ch_j.amount_increment[s00_ch_i, 0]), t_min, rel_tol=1e-13)
+
+    # (B3) Subnormal passive extent preserves route_heat & heat on passive-only and mixed nodes.
+    for b3_mode in ("passive_only", "mixed"):
+        b3_raw = rfx.species_world(("A", "B", "S00", "S01"), faces=False, dt=dt_sup, end=2 * dt_sup)
+        b3_raw["model"]["cells"][0]["initial_amount_fmol"].update(
+            {"A": 1.0, "B": 0.5, "S00": 4.0 * t_min, "S01": t_min}
+        )
+        b3_listed = [rfx.species(s, moieties={"unit": 1}, mu=0.0) for s in ("A", "B", "S00", "S01")]
+        b3_pas = {
+            "id": "pas",
+            "sites": {"cells": "all"},
+            "reactants": {"S00": 1},
+            "products": {"S01": 1},
+            "law": species_reactions.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 10.0 * t_min,
+            "saturation_mM": {"S00": t_min, "S01": t_min},
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+            "modifiers": [{"kind": "collective_team_activity", "channel": "t", "mode": "active"}],
+        }
+        b3_rxns = [b3_pas]
+        b3_ctrls = [("pas", None, [(0.0, 1.0)])]
+        if b3_mode == "mixed":
+            b3_rxns.append(rfx.mass_action("fill", {"cells": "all"}, {}, {"S00": 1}, 4.0 * t_min))
+            b3_ctrls.append(("fill", None, [(0.0, 1.0)]))
+        b3_doc = rfx.with_reactions(b3_raw, b3_listed, b3_rxns, b3_ctrls, c0=1.0)
+        b3_doc["model"]["operators"][0]["collective_teams"] = [
+            {
+                "id": "ens_b3",
+                "team_gain": 1.0,
+                "mixture": [[1.0]],
+                "teams": [
+                    {
+                        "id": "t",
+                        "abundance": 1.0,
+                        "rest_logit": 0.0,
+                        "site_logit": 1.0,
+                        "setpoint": 0.0,
+                        "total_scale_mM": 1.0,
+                        "species_weights": {"A": 1.0},
+                    }
+                ],
+            }
+        ]
+        sp_b3 = parse_spec(b3_doc)
+        m_b3 = get_model(sp_b3.model)
+        st_b3, p_b3 = m_b3.initial_values(sp_b3)
+        mult_b3 = np.ones(len(b3_rxns), dtype=np.float64)
+        s_b3_np = species_reactions._extended_half_step_terms(
+            st_b3, mult_b3, 0.5 * dt_sup, p_b3, xp=np
+        )
+        s_b3_j = jax.jit(
+            lambda s, mv, pp: species_reactions._extended_half_step_terms(
+                s, mv, 0.5 * dt_sup, pp, xp=jnp
+            )
+        )(
+            type(st_b3)(*(jnp.asarray(v) for v in st_b3)),
+            jnp.asarray(mult_b3),
+            type(p_b3)(*(jnp.asarray(v) for v in p_b3)),
+        )
+        assert bool(s_b3_np.valid) and bool(s_b3_j.valid), b3_mode
+        assert 0.0 < float(s_b3_np.extent[0]) < t_min, b3_mode
+        assert math.isclose(
+            float(s_b3_j.route_heat[0]), float(s_b3_np.route_heat[0]), rel_tol=1e-13
+        ) and float(s_b3_j.route_heat[0]) > 0.0, b3_mode
+        assert math.isclose(
+            float(s_b3_j.heat[0]), float(s_b3_np.heat[0]), rel_tol=1e-13
+        ) and float(s_b3_j.heat[0]) > 0.0, b3_mode
+        assert math.isclose(float(s_b3_j.work[0]), float(s_b3_np.work[0]), rel_tol=1e-13), b3_mode
+
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():
     """Other #6 regression: extreme allowed power_binding modifiers whose power, modified rate,

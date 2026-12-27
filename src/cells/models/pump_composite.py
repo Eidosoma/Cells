@@ -2270,22 +2270,20 @@ class Composition:
 
             preserve_subnormal = species_reactions._has_collective_teams(p)
         if preserve_subnormal:
-            sub_cell, norm_cell = species_reactions._split_subnormal_f64(
-                current.amount_increment, xp=xp
+            before_cell = current.amount_increment
+            before_out = current.extracellular_amount_increment
+            res_zero_ok = xp.all(
+                xp.where(
+                    p.reservoir[None, :],
+                    species_reactions._float64_mag_bits(before_out, xp=xp) == xp.uint64(0),
+                    True,
+                )
             )
-            sub_out, norm_out = species_reactions._split_subnormal_f64(
-                current.extracellular_amount_increment, xp=xp
-            )
-            inner_in = current._replace(
-                amount_increment=norm_cell,
-                extracellular_amount_increment=norm_out,
-            )
-        else:
-            inner_in = current
+            valid = _and(valid, res_zero_ok)
         inputs = (
-            self.inner.inner_state(inner_in),
-            self.control_view(control, inner_in, p, xp=xp),
-            self.view(p, inner_in, xp=xp),
+            self.inner.inner_state(current),
+            self.control_view(control, current, p, xp=xp),
+            self.view(p, current, xp=xp),
         )
         if self.factors:  # Static (B1′): the factors' ranges and records at the control view.
             checked, current = self._control_factor_checks(current, p, xp=xp)
@@ -2313,12 +2311,57 @@ class Composition:
             moved, ok, applied, heat = self.inner.barrier((moved, ok, applied, heat), xp=xp)
             current = current._replace(**moved._asdict())
         if preserve_subnormal:
-            current = current._replace(
-                amount_increment=species_reactions._add_subnormal_zero_safe(
-                    current.amount_increment, sub_cell, xp=xp
+            # Restore nonzero subnormal increments flushed to 0 by CPU JAX DAZ inside inner ONLY
+            # on active non-reservoir entries whose species has no inner transport/diffusion route.
+            struct = getattr(getattr(self.inner, "implementation", None), "structure", None)
+            has_extra_cell = (process is not None) or bool(struct is not None and struct.kinds)
+            has_extra_out = has_extra_cell or bool(
+                struct is not None and getattr(struct, "forms_faces", ())
+            )
+            sp_idx = xp.arange(p.valence.shape[0])[:, None]
+            has_mem = xp.any(p.membrane_active[None, :] & (p.membrane_permeability > 0.0), axis=1)
+            has_junc = xp.any(p.junction_active[None, :] & (p.junction_permeability > 0.0), axis=1)
+            has_ch = xp.any(
+                p.channel_active[None, :] & (p.channel_relative_permeability > 0.0), axis=1
+            )
+            has_nak = xp.any(
+                p.pump_present[None, :]
+                & (
+                    (sp_idx == p.pump_sodium_species[None, :])
+                    | (sp_idx == p.pump_potassium_species[None, :])
                 ),
-                extracellular_amount_increment=species_reactions._add_subnormal_zero_safe(
-                    current.extracellular_amount_increment, sub_out, xp=xp
+                axis=1,
+            )
+            has_ca = xp.any(
+                p.calcium_pump_present[None, :] & (sp_idx == p.calcium_pump_species[None, :]),
+                axis=1,
+            )
+            has_face = xp.any(p.face_active[None, :] & (p.face_factor > 0.0), axis=1)
+            cell_untouched = (
+                (~(has_mem | has_junc | has_ch | has_nak | has_ca))[:, None] & p.active[None, :]
+                if not has_extra_cell
+                else xp.zeros_like(before_cell, dtype=bool)
+            )
+            out_untouched = (
+                (~(has_mem | has_ch | has_nak | has_ca | has_face))[:, None]
+                & (p.outside_active & ~p.reservoir)[None, :]
+                if not has_extra_out
+                else xp.zeros_like(before_out, dtype=bool)
+            )
+            u0 = xp.uint64(0)
+            u_min = xp.uint64(species_reactions._F64_NORMAL_MIN_BITS)
+            mag_bc = species_reactions._float64_mag_bits(before_cell, xp=xp)
+            mag_bo = species_reactions._float64_mag_bits(before_out, xp=xp)
+            mag_ac = species_reactions._float64_mag_bits(current.amount_increment, xp=xp)
+            mag_ao = species_reactions._float64_mag_bits(
+                current.extracellular_amount_increment, xp=xp
+            )
+            restore_cell = cell_untouched & (mag_bc != u0) & (mag_bc < u_min) & (mag_ac == u0)
+            restore_out = out_untouched & (mag_bo != u0) & (mag_bo < u_min) & (mag_ao == u0)
+            current = current._replace(
+                amount_increment=xp.where(restore_cell, before_cell, current.amount_increment),
+                extracellular_amount_increment=xp.where(
+                    restore_out, before_out, current.extracellular_amount_increment
                 ),
             )
         last = None
