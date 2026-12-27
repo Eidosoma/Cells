@@ -98,6 +98,50 @@ PCC_HD double u64_to_double(uint64_t u) {
 #endif
 }
 
+PCC_HD bool is_finite_d(double x) {
+#ifdef __CUDA_ARCH__
+    return isfinite(x);
+#else
+    return std::isfinite(x);
+#endif
+}
+
+PCC_HD double fabs_d(double x) {
+#ifdef __CUDA_ARCH__
+    return fabs(x);
+#else
+    return std::fabs(x);
+#endif
+}
+
+PCC_HD double copysign_d(double x, double y) {
+#ifdef __CUDA_ARCH__
+    return copysign(x, y);
+#else
+    return std::copysign(x, y);
+#endif
+}
+
+PCC_HD double frexp_d(double x, int *e) {
+#ifdef __CUDA_ARCH__
+    return frexp(x, e);
+#else
+    return std::frexp(x, e);
+#endif
+}
+
+PCC_HD double ldexp_d(double x, int e) {
+#ifdef __CUDA_ARCH__
+    return ldexp(x, e);
+#else
+    return std::ldexp(x, e);
+#endif
+}
+
+PCC_HD double inf_d() {
+    return u64_to_double(0x7ff0000000000000ULL);
+}
+
 PCC_HD void two_sum(double a, double b, double &s, double &e) {
     s = dadd_rn(a, b);
     const double bb = dsub_rn(s, a);
@@ -166,7 +210,7 @@ PCC_HD void dd_sqrt(double a_hi, double a_lo, double &out_hi, double &out_lo) {
 // Branchless 3-limb (~159-bit) compensated expansion primitives matching Python
 // `_td_*` bitwise under both --fmad=true and --fmad=false.
 #ifdef __CUDACC__
-__host__ __device__ __noinline__
+[[maybe_unused]] static __host__ __device__ __noinline__
 #else
 inline
 #endif
@@ -258,22 +302,40 @@ PCC_HD void td_sqrt(
 }
 
 PCC_HD double td_to_f64_rn(double s0, double s1, double s2) {
+    if (!is_finite_d(s0)) return s0;
+    constexpr double TWO_1020 = 0x1.0p+1020;
+    constexpr double TWO_M1020 = 0x1.0p-1020;
+    const bool scaled = (fabs_d(s0) >= TWO_1020);
+    if (scaled) {
+        s0 = dmul_rn(s0, 0.25);
+        s1 = (s1 != 0.0 && fabs_d(s1) < TWO_M1020)
+           ? copysign_d(TWO_M1020, s1)
+           : dmul_rn(s1, 0.25);
+        s2 = (s2 != 0.0 && fabs_d(s2) < TWO_M1020)
+           ? copysign_d(TWO_M1020, s2)
+           : dmul_rn(s2, 0.25);
+    }
     two_sum(s0, s1, s0, s1);
     two_sum(s1, s2, s1, s2);
     two_sum(s0, s1, s0, s1);
-    if (s1 == 0.0) return dadd_rn(s0, s2);
-    if (s2 != 0.0) {
-        uint64_t u = double_to_u64(s1);
-        if ((u & 1ULL) == 0ULL) {
-            u = ((s1 > 0.0) == (s2 > 0.0)) ? (u + 1ULL) : (u - 1ULL);
-            s1 = u64_to_double(u);
+    double res = 0.0;
+    if (s1 == 0.0) {
+        res = dadd_rn(s0, s2);
+    } else {
+        if (s2 != 0.0) {
+            uint64_t u = double_to_u64(s1);
+            if ((u & 1ULL) == 0ULL) {
+                u = ((s1 > 0.0) == (s2 > 0.0)) ? (u + 1ULL) : (u - 1ULL);
+                s1 = u64_to_double(u);
+            }
         }
+        res = dadd_rn(s0, s1);
     }
-    return dadd_rn(s0, s1);
+    return scaled ? dmul_rn(res, 4.0) : res;
 }
 
 #ifdef __CUDACC__
-__host__ __device__ __noinline__
+[[maybe_unused]] static __host__ __device__ __noinline__
 #else
 inline
 #endif
@@ -281,20 +343,71 @@ double td_div_td_rn(
     double t0, double t1, double t2,
     double v0, double v1, double v2
 ) {
-    const double q0 = ddiv_rn(t0, v0);
-#ifdef __CUDA_ARCH__
-    if (!isfinite(q0)) return q0;
-#else
-    if (!std::isfinite(q0)) return q0;
-#endif
-    double r0 = t0, r1 = t1, r2 = t2;
-    td_sub_mul_d(r0, r1, r2, q0, v0, v1, v2);
-    const double q1 = ddiv_rn(r0, v0);
-    td_sub_mul_d(r0, r1, r2, q1, v0, v1, v2);
-    const double q2 = ddiv_rn(r0, v0);
+    if (t0 == 0.0) return 0.0;
+    if (!is_finite_d(t0) || !is_finite_d(v0)) return ddiv_rn(t0, v0);
+    int exp_t = 0;
+    int exp_v = 0;
+    (void)frexp_d(t0, &exp_t);
+    (void)frexp_d(v0, &exp_v);
+    const int shift = exp_t - exp_v;
+    if (shift > 1030) return copysign_d(inf_d(), t0);
+    if (shift < -1080) return 0.0;
+
+    constexpr double TWO_M1020 = 0x1.0p-1020;
+    const int et = -exp_t;
+    const int ev = -exp_v;
+    const double t0_s = ldexp_d(t0, et);
+    double t1_s = ldexp_d(t1, et);
+    if (t1 != 0.0 && t1_s == 0.0) t1_s = copysign_d(TWO_M1020, t1);
+    double t2_s = ldexp_d(t2, et);
+    if (t2 != 0.0 && t2_s == 0.0) t2_s = copysign_d(TWO_M1020, t2);
+    const double v0_s = ldexp_d(v0, ev);
+    const double v1_s = ldexp_d(v1, ev);
+    const double v2_s = ldexp_d(v2, ev);
+
+    const double q0 = ddiv_rn(t0_s, v0_s);
+    double r0 = t0_s, r1 = t1_s, r2 = t2_s;
+    td_sub_mul_d(r0, r1, r2, q0, v0_s, v1_s, v2_s);
+    const double q1 = ddiv_rn(r0, v0_s);
+    td_sub_mul_d(r0, r1, r2, q1, v0_s, v1_s, v2_s);
+    const double q2 = ddiv_rn(r0, v0_s);
+    td_sub_mul_d(r0, r1, r2, q2, v0_s, v1_s, v2_s);
+    const double q3 = ddiv_rn(r0, v0_s);
+
     double s0 = 0.0, s1 = 0.0, s2 = 0.0;
-    td_renorm4(q0, q1, q2, 0.0, s0, s1, s2);
-    return td_to_f64_rn(s0, s1, s2);
+    td_renorm4(q0, q1, q2, q3, s0, s1, s2);
+    two_sum(s0, s1, s0, s1);
+    two_sum(s1, s2, s1, s2);
+    two_sum(s0, s1, s0, s1);
+    if (s1 != 0.0 && s2 == 0.0) {
+        double m0 = t0_s, m1 = t1_s, m2 = t2_s;
+        td_sub_mul_d(m0, m1, m2, s0, v0_s, v1_s, v2_s);
+        td_sub_mul_d(m0, m1, m2, s1, v0_s, v1_s, v2_s);
+        s2 = ddiv_rn(m0, v0_s);
+    }
+
+    int e_s0 = 0;
+    (void)frexp_d(s0, &e_s0);
+    const int e_q = e_s0 + shift;
+    if (e_q < -1075) return 0.0;
+    if (e_q <= -1021) {
+        const double sub_thresh = ldexp_d(1.0, -1022 - shift);
+        const bool is_sub = (e_q <= -1022) ||
+            (fabs_d(s0) == sub_thresh && s1 != 0.0 && ((s0 > 0.0) != (s1 > 0.0)));
+        if (is_sub) {
+            const double c_shift = copysign_d(sub_thresh, s0);
+            double y0 = 0.0, y1 = 0.0, y2 = 0.0;
+            td_renorm4(c_shift, s0, s1, s2, y0, y1, y2);
+            const double y_rn = td_to_f64_rn(y0, y1, y2);
+            return ldexp_d(dsub_rn(y_rn, c_shift), shift);
+        }
+    }
+    const double q_rn = td_to_f64_rn(s0, s1, s2);
+    if (q_rn == 0.0) return 0.0;
+    int e_rn = 0;
+    (void)frexp_d(q_rn, &e_rn);
+    if (e_rn + shift > 1024) return copysign_d(inf_d(), q_rn);
+    return ldexp_d(q_rn, shift);
 }
 
 // Tail-regularized second antiderivative of the 1D Gaussian heat kernel:
@@ -648,8 +761,11 @@ __global__ void k_eval_offer(
 
 // Update homogeneous matched-control peer deficit accumulators (mode == FOCAL_MATCHED).
 // 1 warp (32 threads) per chamber m. If matched_totals == nullptr, deterministically
-// sums chamber m's own body withdrawals in 3-limb (~159-bit) precision so each body sees
-// its peers' exact mean uptake without signed-cancellation or subtraction loss.
+// sums chamber m's own body withdrawals in 3-limb (~159-bit) precision via a 32-lane
+// warp tree reduction (`warp_td_sum`) so each body sees its peers' exact mean uptake
+// without signed-cancellation or subtraction loss. Matches CPU sequential accumulation
+// to 0 ULP across the 159-bit expansion width (adversarial multi-body cancellation
+// spanning >159 bits across >=4 scales can differ in truncation order).
 __global__ void k_update_matched_port(
     int M, int N,
     const double* __restrict__ q,              // [M * N]
