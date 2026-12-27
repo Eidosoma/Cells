@@ -188,6 +188,83 @@ def ordinary():
     )
 
 
+def direction():
+    """In direction mode the two marks use only the diagonal, with a minus sign."""
+    worst = 0.0
+    cycles = 0
+    for coupled in (False, True):
+        spec = legacy.ring(
+            [(4.0, 1.0)] * (N + 1), mode="boltzmann_ring_flip", coupled=coupled, zero=True
+        )
+        assert spec.switch_table_mode == "direction" and not spec.verify(1)
+        for n in range(N + 1):
+            for k in range(n + 1):
+                gap = (D(k) - 3) / 4 + (D(4).ln() + D("0.25") if coupled else 0)
+                expected = (gap, D(4).ln(), -gap, -D(4).ln())
+                for rev in (False, True):
+                    edges = cycle(spec, n, k, rev)
+                    # The reversed vertex order starts at 01 and takes a forward redraw.
+                    target = (gap, -D(4).ln(), -gap, D(4).ln()) if rev else expected
+                    assert all(
+                        abs(D(q) - t) < D("2e-14") for q, t in zip(edges, target, strict=True)
+                    )
+                    worst = max(worst, abs(math.fsum(edges)))
+                    cycles += 1
+    assert worst < 2e-14
+
+    rates = legacy.ring([(1.0, 1.0)] * (N + 1)).switch_rate_table
+
+    def probe(c, b, *, diag=0.0, coupled=True, mode="boltzmann_ring_flip"):
+        # Change only an interior occupancy. Equal rates and flat weights isolate
+        # both signs of the one-ULP boundary without cancellation in the base gap.
+        logs = np.zeros_like(rates)
+        logs[0, 2] = ((diag, b), (c, diag))
+        return make_spec(
+            coupled, rates, logs, np.zeros_like(logs), table_mode="direction", mode=mode
+        )
+
+    tol = 1e-10
+    verdicts = []
+    for sign, distance in product((-1, 1), (math.nextafter(tol, 0), tol, math.nextafter(tol, 1))):
+        errors = probe(0, sign * distance).verify(1)
+        assert bool(errors) == (distance > tol)
+        assert not errors or any(
+            "off-diagonal" in e and "4-state cycle closure" in e for e in errors
+        )
+        verdicts.append(dict(residual_hex=(sign * distance).hex(), accepted=not errors))
+
+    # The earlier 0.25, 0.5 pair has 0.75 kBT of cycle heat only when it is read.
+    old_errors = probe(0.25, 0.5).verify(1)
+    assert any("off-diagonal" in e and "4-state cycle closure" in e for e in old_errors)
+    assert not probe(0.25, 0.5, coupled=False).verify(1)
+    assert not probe(0.25, 0.5, mode="audit_only").verify(1)
+    # Both pair sums are inside tolerance, but the full heat is -2^-33.
+    mixed_errors = probe(0, 0, diag=2.0**-35).verify(1)
+    assert any("4-state cycle heat" in e for e in mixed_errors)
+
+    # At equal rates the direction bits would be indistinguishable at exact
+    # closure. Use a legal small skew and one draw between the thresholds.
+    skew = 2.0**-34
+    tilted = probe(skew, 0.0)
+    assert not tilted.verify(1)
+    draw = 0.5 + skew / 8
+    p = D(skew).exp() / (1 + D(skew).exp())
+    assert D("0.5") < D(draw) < p <= D("0.5") + D(skew) / 4
+    for state, bit in product((0, 1), repeat=2):
+        nxt, q = redraw(tilted, 2, 1, state, bit, draw)
+        assert nxt == 1 - bit and q == (nxt - state) * skew * (1 - bit)
+    return dict(
+        cycles=cycles,
+        max_abs_kBT=worst,
+        boundary=verdicts,
+        old_refusal=old_errors,
+        mixed_refusal=mixed_errors,
+        inactive_controls=2,
+        skew_redraws=4,
+        passed=True,
+    )
+
+
 def large_rings():
     """Hold the same reachable (n,k) fixed across the verifier's size boundary."""
     n, k = 57, 32
@@ -422,6 +499,9 @@ if __name__ == "__main__":
         "--offsets", action="store_true", help="Check common shifts at interior bound counts"
     )
     mode.add_argument(
+        "--direction", action="store_true", help="Test direction-mode cycles and closure limits"
+    )
+    mode.add_argument(
         "--redraw-precision",
         action="store_true",
         help="Check interior cycles and common redraw errors",
@@ -440,6 +520,8 @@ if __name__ == "__main__":
             report = large_rings()
         elif args.redraw_precision:
             report = redraw_precision()
+        elif args.direction:
+            report = direction()
         elif args.uncoupled:
             report = uncoupled()
         elif args.offsets:
