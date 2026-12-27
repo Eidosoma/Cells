@@ -291,5 +291,53 @@ theorem sixteen_split {s : ℝ}
   rw [hm]
   norm_num
 
+/-- Work in 2⁻⁵⁶ µM ticks. The argument of rnd is an exact difference
+in these units and the result is a rounded word in the same units.
+Background is 8b, the high debit word is 4j, old history is 2^53−8
+and k is the peer uptake. The last subtraction is a comparison with
+the stored remainder, so that the two debit words are never added. -/
+def remaining (rnd : ℝ → ℝ) (b j : ℤ) (k : ℕ) : ℝ :=
+  rnd (rnd (rnd (8*(b : ℝ) - 4*(j : ℝ)) - (2^53-8)) - k)
+
+/-- No rounding error is incurred in these three subtractions if rnd
+fixes exactly representable integer multiples of one and four ticks.
+The bound permits both neighboring cutoffs and the wider controls. -/
+theorem remaining_exact (rnd : ℝ → ℝ)
+    (fixed : ∀ i : ℤ, |i| ≤ 2^53 → rnd i = i ∧ rnd (4*i) = 4*i)
+    (b j : ℤ) (k n : ℕ) (hk : k ≤ 7)
+    (bg : 8*b = 2^53-8 + (n : ℤ) + k) (small : |(n : ℤ) - 4*j| ≤ 2^37) :
+    remaining rnd b j k = (n : ℝ) - 4*j := by
+  have hb : |2*b-j| ≤ 2^53 := by
+    rw [abs_le] at small ⊢
+    norm_num at bg small ⊢
+    omega
+  have hp : |(n : ℤ) - 4*j + k| ≤ 2^53 := by
+    rw [abs_le] at small ⊢
+    norm_num at small ⊢
+    omega
+  have hf : |(n : ℤ) - 4*j| ≤ 2^53 := small.trans (by norm_num)
+  have one := (fixed _ hb).2
+  have two := (fixed _ hp).1
+  have three := (fixed _ hf).1
+  push_cast at one two three
+  have base : 8*(b : ℝ) = 2^53-8 + (n : ℝ) + k := by exact_mod_cast bg
+  unfold remaining
+  rw [show 8*(b : ℝ) - 4*j = 4*(2*b-j) by ring, one,
+    show 4*(2*(b : ℝ)-j) - (2^53-8) = (n : ℝ)-4*j+k by linarith only [base],
+    two, add_sub_cancel_right, three]
+
+/-- The ordinary comparison with the second word gives the mathematical
+decision at this cutoff if the two-word debit lies in the certified bin.
+The premises do not assume that a particular quadrature achieves this. -/
+theorem split_decision (rnd : ℝ → ℝ)
+    (fixed : ∀ i : ℤ, |i| ≤ 2^53 → rnd i = i ∧ rnd (4*i) = 4*i)
+    (b j : ℤ) (k n : ℕ) (hk : k ≤ 7)
+    (bg : 8*b = 2^53-8 + (n : ℤ) + k) (small : |(n : ℤ) - 4*j| ≤ 2^37)
+    {s low : ℝ} (hs : 0 ≤ s)
+    (bin : (⌊s⌋₊ : ℝ) ≤ low + 4*j ∧ low + 4*j < ((⌊s⌋₊ + 1 : ℕ) : ℝ)) :
+    s < n ↔ low < remaining rnd b j k := by
+  rw [remaining_exact rnd fixed b j k n hk bg small, lt_sub_iff_add_lt]
+  exact (adjacent_tests hs _).mpr bin n
+
 end
 end CellsProofs.Tissue.PeriodicOffer

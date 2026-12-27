@@ -327,6 +327,41 @@ def step_enclosures():
         yield ms, dt, cuts, boxes, lo, hi, m
 
 
+def cutoff_inputs(m, boxes):
+    """Use one fixed history for two neighboring cutoffs and their wider controls."""
+    first = F(1, 8) - 8 * TICK
+    for j in (m, m + 1):
+        k = (-j) % 8
+        base = first + (j + k) * TICK
+        assert base - first - k * TICK == j * TICK
+        for delta in (0, -1 if j == m else 1):
+            bg = base + F(delta, 2**20)
+            assert (bg / TICK) % 8 == 0 and F(float(bg)) == bg
+            assert all(classify(bg - first - k * TICK, box) is (j > m) for box in boxes)
+            yield bg, k, j > m, delta
+
+
+def split_test(high, low, spans):
+    """Subtract the high word first in binary64. Compare to the low word last."""
+    first = F(1, 8) - 8 * TICK
+    assert (high / TICK) % 4 == 0
+    passed = []
+    for bg, k, positive, _ in spans:
+        # Check the hypotheses of remaining_exact and every rounded operation.
+        n = (bg - first - k * TICK) / TICK
+        assert n.denominator == 1 and n >= 0 and 0 <= k <= 7
+        assert abs(n - high / TICK) <= 2**37
+        x = float(bg) - float(high)
+        y = x - float(first)
+        z = y - float(k * TICK)
+        assert F(x) == bg - high and F(y) == bg - high - first
+        assert F(z) == n * TICK - high
+        observed = float(low) < z
+        assert observed == (high + low < n * TICK)
+        passed.append(observed == positive)
+    return passed
+
+
 def images(path):
     """Compare optional binary128 real-space estimates with both rational enclosures."""
     with open(path, newline="", encoding="ascii") as f:
@@ -337,6 +372,7 @@ def images(path):
         raise ValueError("Expected one debit per timestep and resolution")
     rows = []
     for ms, _, _, boxes, _, _, m in step_enclosures():
+        spans = list(cutoff_inputs(m, boxes))
         for n in orders:
             value = by_key[ms, n]
             q = F(value)
@@ -355,6 +391,8 @@ def images(path):
                     high_hex=float(high).hex(),
                     low_hex=float(low).hex(),
                     inside=[a <= q <= b for a, b in boxes],
+                    split_inside=[a <= high + low <= b for a, b in boxes],
+                    binary64_signs=split_test(high, low, spans),
                     one_word=m * TICK <= high < (m + 1) * TICK,
                     two_words=m * TICK - high <= low < (m + 1) * TICK - high,
                 )
@@ -368,8 +406,14 @@ def images(path):
         inside_both=counts(lambda r: all(r["inside"])),
         both_signs_one_word=counts(lambda r: r["one_word"]),
         both_signs_two_words=counts(lambda r: r["two_words"]),
+        all_four_binary64=counts(lambda r: all(r["binary64_signs"])),
         passed=all(
-            all(r["inside"]) and r["two_words"] for r in rows if r["subdivisions"] == orders[-1]
+            all(r["inside"])
+            and all(r["split_inside"])
+            and r["two_words"]
+            and all(r["binary64_signs"])
+            for r in rows
+            if r["subdivisions"] == orders[-1]
         ),
     )
 
@@ -390,16 +434,7 @@ def thresholds():
         assert all(rounded - 2 * TICK < a <= b < rounded + 2 * TICK for a, b in boxes)
         possible = m % 4 == 0
         assert possible == (rounded == m * TICK)
-        spans = []
-        for j in (m, m + 1):
-            k = (-j) % 8
-            base = first + (j + k) * TICK
-            assert base - first - k * TICK == j * TICK
-            for delta in (0, -1 if j == m else 1):
-                bg = base + F(delta, 2**20)
-                assert (bg / TICK) % 8 == 0 and F(float(bg)) == bg
-                assert all(classify(bg - first - k * TICK, box) is (j > m) for box in boxes)
-                spans.append((bg, k, j > m, delta))
+        spans = list(cutoff_inputs(m, boxes))
         groups = []
         for inner, outer in ((40, 12), (80, 24), (160, 48)):
             group = []

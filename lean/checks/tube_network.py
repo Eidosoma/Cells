@@ -829,6 +829,15 @@ def decay_interval(v, delta, h):
     return tuple(Fraction(h) * (1 + x) / (2 * (1 - x)) for x in (lo, hi))
 
 
+def outward(lo, hi):
+    """Preserve the rational enclosure when reporting JSON numbers."""
+    a, b = float(lo), float(hi)
+    return [
+        math.nextafter(a, -math.inf) if a > lo else a,
+        math.nextafter(b, math.inf) if b < hi else b,
+    ]
+
+
 def load_decays():
     """Infer the midpoint relaxation from two outlet loads and test a third."""
     from cells.models.tube_network import Edge, Network, Wall
@@ -886,8 +895,8 @@ def load_decays():
             row.update(
                 volume_pL=volumes,
                 recovered_s=observed,
-                predicted_interval_s=[float(low), float(high)],
-                third_interval_s=[float(lo3), float(hi3)],
+                predicted_interval_s=outward(low, high),
+                third_interval_s=outward(lo3, hi3),
                 third_error_s=t3 - t3_predicted,
                 original_abs_screen=abs(t3 - t3_predicted) <= 2e-14,
                 within_neighbors=neighbors,

@@ -5,8 +5,9 @@ import CellsProofs.Tissue.TubeTransport
 
 Integrate signed flow over a finite sequence of steps. For fixed relative
 conductances, the integrated flows obey the same network equations. With
-no net storage and no imposed difference in integrated pressure, each
-edge carries zero net liquid. Individual strokes can still dissipate
+no net storage and no imposed difference in pressure integrated with
+the common conductance factor as weight, each edge carries zero net
+liquid. Individual strokes can still dissipate
 energy and exchange tracer. Changing relative conductances between
 strokes can give net transport at equal port pressures.
 
