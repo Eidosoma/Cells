@@ -4074,6 +4074,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-periodic-sensor-tubes-20261227/qualification`):**
   - Exact-tip `lean-ready.sh` against `origin/main` (`3af085287`): **`GO`** (`gate done = 0` on `eb93c2b8d42f`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1045 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `23` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `32` commits and messages).
 
+## D573: Lean midpoint sensor supply-read proofs, periodic mode-decay & partial-profile moment bounds (`4161c035d` → `9e3736dff`) landed
+
+2026-12-27.
+
+- **Lean proofs, checks & D572 replay record (`lean-profile-bounds-20261227` `4161c035d119` superseding `lean-d572-mode-decay-20261227` `9c47937a3664` → `9e3736dff`, `15` commits, `20` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Registers `214` proved claims across `75/75` laws and `40/40` operators (`25` new clean axiom reports), adding midpoint sensor supply-read proofs and checks (`CellsProofs/Chemistry/SupplyRead.lean`, `lean/checks/quad_fold.py`, `lean/claims/midpoint-sensor-availability.md`), free periodic mode-decay proofs with sharp spectral bounds and exact mean conservation across both full-checkpoint and spectrum-only restarts (`CellsProofs/Tissue/PeriodicDiffusion.lean`, `lean/checks/periodic_diffusion.py`, `lean/claims/periodic-diffusion.md`), and five partial-profile mean and first-mode uncertainty bounds (`CellsProofs/Tissue/PartialProfile.lean`, `lean/checks/data/periodic_profiles.json`, `lean/claims/partial-profile-moments.md`).
+  - Records D572 CPU diffusion replays (`96/96` quiet intervals passing with exact mean recovery on both restart paths; `5/5` planted errors detected) and separates proof/measurement docs (`lean/README.md`, `lean/docs/CPU_REPLAYS.md`, `lean/docs/EXAMPLES.md`).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-profile-bounds-20261227/qualification`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`84f14f523`): **`GO`** (`gate done = 0` on `4161c035d119`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1261 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `20` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `15` commits and messages).
+
 
 
 
