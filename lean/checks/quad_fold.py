@@ -354,7 +354,9 @@ def reaction_rows(cases, *, binary64=False):
                 probe = (
                     sr.node_amounts(state, p, xp=np) if backend == "numpy" else node_probe(state, p)
                 )
-                measured = float(np.asarray(probe)[ids.index("S00"), 0])
+                # node_amounts projects global species onto the reaction rows.
+                sensor = np.asarray(p.reaction_rows).tolist().index(ids.index("S00"))
+                measured = float(np.asarray(probe)[sensor, 0])
                 detail = dict(
                     stored_logit=str(stored),
                     expected_amount_hex=amount.hex(),
