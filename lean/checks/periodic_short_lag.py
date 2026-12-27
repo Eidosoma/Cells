@@ -1,0 +1,219 @@
+"""Enclose a stationary cube's two short lags independently of the engine quadrature.
+
+Unit periodic box. Only the uniform mode survives in the older history by
+construction (k_max=0). The first two lags still include all spatial modes.
+Use rational endpoints and integers scaled by S. Convert to float only for
+the CPU inputs or for displaying results after comparisons.
+"""
+
+import json
+from fractions import Fraction as F
+from itertools import combinations_with_replacement, product
+from math import ceil, floor, inf, isqrt, nextafter
+
+import numpy as np
+
+from cells.execution.cuda_fused import periodic_contact as pc
+
+S = 2**120
+# Mathlib v4.19.0, Mathlib/Data/Real/Pi/Bounds.lean, Real.pi_{gt,lt}_d20.
+PI_LO, PI_HI = F("3.14159265358979323846"), F("3.14159265358979323847")
+W = F(7, 8)
+DT = F(0.02)  # exact value of the supplied binary64 step
+BG = F(2427774404183945, 2**52)
+TICK = F(1, 2**56)
+FIRST = F(1, 8) - 2 * TICK
+
+
+def sqrt_lower(x):
+    return F(isqrt(floor(S**2 * x)), S)
+
+
+def early(z):
+    """Use t=z*u², u in [0,1]. Integrate the cubed linear part analytically."""
+    # For Y normal with variance 2*dt*t, the overlap is w - |Y| up to
+    # |Y| = 1-w. Beyond that the correction is between 0 and |Y|.
+    # E[|Y|; |Y| >= 1-w] / w² = b*u*exp(-(1-w)²/(4*dt*t)).
+    a = 1 / W
+    b_lo = 2 * sqrt_lower(DT * z / PI_HI) / W**2
+    b_hi = 2 * (sqrt_lower(DT * z / PI_LO) + F(1, S)) / W**2
+    assert 0 < b_lo < b_hi < a
+    # exp(1)>2. Bound the uniform one-axis correction, then the cube.
+    delta = b_hi / 2 ** floor((1 - W) ** 2 / (4 * DT * z))
+
+    def area(b):
+        return z * (a**3 - 2 * a**2 * b + F(3, 2) * a * b**2 - F(2, 5) * b**3)
+
+    return area(b_hi), area(b_lo) + 3 * z * a**2 * delta
+
+
+def exp_minus(lo, hi):
+    """Scaled bounds on exp(-x) for rational 0 <= lo <= x <= hi < 1."""
+    assert 0 <= lo <= hi < 1
+
+    def series(x, n):
+        # Alternating Taylor partial sum, including degree n.
+        v = F(1)
+        for i in range(n, 0, -1):
+            v = 1 - x * v / i
+        return v
+
+    return floor(S * series(hi, 33)), ceil(S * series(lo, 32))
+
+
+def up(n, d):
+    """Integer ceiling division."""
+    return -(-n // d)
+
+
+def time_weights(z, cutoff):
+    """Bound the exact time integral at each squared frequency r <= cutoff²."""
+    gl, gh = floor(S * 4 * PI_LO**2 * DT), ceil(S * 4 * PI_HI**2 * DT)
+    a, b = F(gl, S), F(gh, S)
+    ql, qh = exp_minus(a * z, b * z)
+    vl, vh = exp_minus(a, b)
+    zero = (F(3, 2) - z) * S
+    weights = [(floor(zero), ceil(zero))]
+    q_min = q_max = v_min = v_max = S
+    for r in range(1, cutoff**2 + 1):
+        # x = 4π² dt r. The combined time weight is 1 on [z,1],
+        # then 2-t on [1,2]. Its integral against exp(-x*t) is
+        # q/x - v*(1-v)/x² with q=exp(-x*z), v=exp(-x).
+        xl, xh = gl * r, gh * r
+        q_min, q_max = q_min * ql // S, up(q_max * qh, S)
+        v_min, v_max = v_min * vl // S, up(v_max * vh, S)
+        lo = q_min * S // xh - up(v_max * (S - v_min) * S, xl**2)
+        hi = up(q_max * S, xl) - v_min * (S - v_max) * S // xh**2
+        assert 0 <= v_min <= v_max <= S and hi >= max(0, lo)
+        weights.append((max(0, lo), hi))
+
+    # For omitted r, x >= 1 and the time integral is at most q.
+    # Per axis, 1 + 2*sum(1/k²)/(π*w)² <= 1 + 4/(π*w)² < 2.
+    assert gl * cutoff**2 >= S and 4 < (PI_LO * W) ** 2
+    return weights, F(8 * q_max, S)
+
+
+def axis_weights(cutoff):
+    """Pair ±k and use sin²(7πk/8) = sin²(πk/8) before bounding π."""
+    s = sqrt_lower(2)
+    # sin² for residues 0..4. The sign of the sqrt(2) term varies.
+    lower = (0, (2 - s - F(1, S)) / 4, F(1, 2), (2 + s) / 4, 1)
+    upper = (0, (2 - s) / 4, F(1, 2), (2 + s + F(1, S)) / 4, 1)
+    yield 0, S, S
+    for k in range(1, cutoff + 1):
+        i = min(k % 8, 8 - k % 8)
+        if i:
+            lo = floor(2 * S * lower[i] / (PI_HI * W * k) ** 2)
+            hi = ceil(2 * S * upper[i] / (PI_LO * W * k) ** 2)
+            yield k * k, lo, hi
+
+
+def enclosure(split, cutoff):
+    """Include all sign choices and permutations inside a sphere in mode space."""
+    z = F(1, split)
+    start_lo, start_hi = early(z)
+    weights, tail = time_weights(z, cutoff)
+    low = high = 0
+    for (i, il, ih), (j, jl, jh), (k, kl, kh) in combinations_with_replacement(
+        axis_weights(cutoff), 3
+    ):
+        r = i + j + k
+        if r > cutoff**2:
+            continue
+        mult = 1 if i == k else 3 if i == j or j == k else 6
+        wl, wh = weights[r]
+        low += mult * il * jl * kl * wl
+        high += mult * ih * jh * kh * wh
+    # The most recent local withdrawal is 1/4 zmol.
+    return (start_lo + F(low, S**4)) / 4, (start_hi + F(high, S**4) + tail) / 4
+
+
+def run(inner, outer, offset, ticks, lo, hi):
+    bg, peer = BG + offset, TICK * ticks
+    assert F(float(bg)) == bg and F(float(FIRST + peer)) == FIRST + peer
+    # The older, spatially uniform deficit is FIRST in the unit box.
+    lower, upper = bg - FIRST - peer - hi, bg - FIRST - peer - lo
+    assert (0 < lower <= upper) or (lower <= upper < 0)
+
+    spec = pc.PeriodicCubeContactSpec.create(
+        box_lengths_um=(1.0,) * 3,
+        cube_side_um=float(W),
+        diffusivity_um2_s=1.0,
+        dt_s=float(DT),
+        background_conc_uM=float(bg),
+        n_bodies=1,
+        mode="focal_matched",
+        k_max=0,
+        gl_inner_nodes=inner,
+        gl_outer_nodes=outer,
+    )
+    pos = np.zeros((1, 3))
+    with pc.PeriodicCubeContactCpu(spec) as field:
+        field.step(pos, [float(FIRST)], matched_totals=float(FIRST + peer))
+        field.step(pos, [0.25], matched_totals=0.25)
+        state = field.export_state()
+        assert F(state["delayed"].item()) == FIRST
+        for stem, expected in (("incoming", peer), ("prior_u", F(0))):
+            total = sum(
+                F(state[stem + suffix].item())
+                for suffix in ("", "_err", "_err2")
+                if stem + suffix in state
+            )
+            assert stem in state and total == expected
+        # This internal input is diagnostic only. It never enters the enclosure.
+        short = field._eval_short_range(pos[None, :, :]).item()
+        local_word_offer = bg - FIRST - F(short) - peer
+        try:
+            value = field.step(pos, [0.0], matched_totals=0.0).item()
+            assert field.step_index == 3 and np.isfinite(value) and value > 0
+        except pc.PeriodicContactError as exc:
+            if pc.decode_pcc_error(-20) not in str(exc):
+                raise
+            assert field.step_index == 2
+            value = None
+
+    return dict(
+        nodes=[inner, outer],
+        background_offset_uM=float(offset),
+        peer_ticks=ticks,
+        reference_uM=[nextafter(float(lower), -inf), nextafter(float(upper), inf)],
+        engine_short_uM_hex=short.hex(),
+        exact_on_engine_inputs_uM=float(local_word_offer),
+        returned_uM=value,
+        same_sign_on_engine_inputs=(value is not None) == (local_word_offer > 0),
+        passed=(value is not None) == (lower > 0),
+    )
+
+
+def replay():
+    # Repeat the same integral with a different split and spherical cutoff.
+    cuts = [(512, 200), (384, 176)]
+    boxes = [enclosure(*cut) for cut in cuts]
+    for low, high in boxes:
+        assert low <= high <= F("0.414074208424125355")
+        assert high - low < F(1, 10**21)
+    lo, hi = max(x[0] for x in boxes), min(x[1] for x in boxes)
+    assert lo <= hi and BG - FIRST - hi - 4 * TICK > F("1.96e-15")
+
+    # Four near-zero cases and one control well to each side, all at
+    # the original quadrature order and at two refinements.
+    cases = [(F(0), k) for k in (0, 1, 2, 4)] + [(F(i, 2**20), 0) for i in (-1, 1)]
+    rows = [
+        run(inner, outer, offset, k, lo, hi)
+        for (inner, outer), (offset, k) in product(((40, 12), (80, 24), (160, 48)), cases)
+    ]
+    return dict(
+        tick_zmol=float(TICK),
+        cuts=[dict(split=s, cutoff=c) for s, c in cuts],
+        short_bounds_in_1e_minus_24_uM=[[floor(10**24 * a), ceil(10**24 * b)] for a, b in boxes],
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
+    )
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Run with assertions enabled")
+    report = replay()
+    print(json.dumps(report, indent=2, allow_nan=False))
+    raise SystemExit(0 if report["passed"] else 1)
