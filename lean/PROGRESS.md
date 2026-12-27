@@ -87,15 +87,25 @@ The first two splits of 1.5t change an accepted transfer even though the total i
 | Driver option | Matched | Observation |
 | --- | ---: | --- |
 | [`--midpoint`](checks/periodic_cube.py#L352) | 30/42 | The engine refused 12 readings one binary64 spacing from the nearest-even reference. All 42 stored pairs were within 10⁻¹⁴ µM. Replacing just the reading with the nearest word passed every audit. All planted errors were rejected. |
-| [`--meter-reference`](checks/periodic_cube.py#L550) | 24/42 | For 18 histories the audit accepted the lower word and rejected the closer upper word. Both orders and all three modes showed the same boundary. |
-| [`--initial-boundary`](checks/periodic_cube.py#L500) | 42/54 | With a nonzero initial coefficient and volume 5/4 µm³ the audit preferred the farther word in 12 of 24 tiny perturbations. All 24 larger controls and six exact ties passed. |
-| [`--inventory`](checks/periodic_cube.py#L429) | 18/30 | The native readout audit accepted all 30. Decoding both saved words exactly exposed a 2⁻⁴⁵ µM loss in 12 extreme cases. The [representation bound](#what-the-stored-words-can-resolve) applies to every pair of unscaled binary64 words. |
+| [`--meter-reference`](checks/periodic_cube.py#L557) | 24/42 | For 18 histories the audit accepted the lower word and rejected the closer upper word. Both orders and all three modes showed the same boundary. |
+| [`--initial-boundary`](checks/periodic_cube.py#L507) | 42/54 | With a nonzero initial coefficient and volume 5/4 µm³ the audit preferred the farther word in 12 of 24 tiny perturbations. All 24 larger controls and six exact ties passed. |
+| [`--inventory`](checks/periodic_cube.py#L436) | 18/30 | The native readout audit accepted all 30. Decoding both saved words exactly exposed a 2⁻⁴⁵ µM loss in 12 extreme cases. The [representation bound](#what-the-stored-words-can-resolve) applies to every pair of unscaled binary64 words. |
 
 At the [midpoint](#periodic-meter-midpoint) M = 512 + 2⁻⁴⁴ µM the nearest-even choice is 512. In the 9/8 µm³ box the meter returned the upper word at this exact tie. In the unit box it returned 512 for M + 2⁻⁹⁷. The audit refused both cases across two orders and three modes. The separation of the reported words is 2⁻⁴³ µM. The extra absolute error over the best reading is zero at the tie and only 2⁻⁹⁶ µM in the second case.
 
 **Where the reference loses the distinction.** The [70-digit calculation](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L1462) has spacing 10⁻⁶⁷ near M. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L320) that a positive excess up to 2⁻²²⁴ disappears when rounded to this grid, although the upper binary64 word is closer. The test at 2⁻²²³ passed. Those at 2⁻²²⁴, 2⁻²²⁵ and 2⁻²⁵⁰ failed.
 
 **An exact reference including initial inventory.** For volume V > 0, initial zero-mode coefficient a and signed withdrawal sum q, the mean is (a√V + q)/V. To compare it with a boundary b, form d = bV − q. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L345) that comparing a|a|V with d|d| gives the same ordering. At the [midpoint of two neighbors](CellsProofs/Tissue/PeriodicContact.lean#L372) this selects the closer word using rational arithmetic. Equality requires a parity check. The [driver](checks/periodic_cube.py#L477) checks the bracket first, then supplies each neighbor to the audit with all other inputs fixed. For V = 5/4 it uses both signs of a, magnitudes 2⁻⁴⁴ and 2⁻²²⁴, and subtracts either a or 5a/4 from a history centered on the midpoint. These are numerical resolution tests. They give no frequency estimate for ordinary runs.
+
+<a id="periodic-inventory-reader"></a>
+
+### 27 December 2026 · Reading the complete periodic inventory
+
+The [CPU reader](checks/periodic_cube.py#L413) now adds each exported uptake word as an exact fraction before dividing by volume. Two-word states supply `cum_uptake` and `cum_err`. A three-word state also supplies `cum_err2`. In the single-body fixtures with implicit totals, the incoming peer contribution must be zero in every word, including `incoming_err2`.
+
+For example, the three withdrawals 2⁶², 256 and 2⁻⁴⁵ zmol in a 1 µm³ box can occupy three separate words. Omitting the last loses 2⁻⁴⁵ µM, above the unchanged 10⁻¹⁴ µM absolute tolerance. The rounded mean alone cannot distinguish this history from one ending in zero.
+
+The revised reader reproduced all ten [D567](#d567-periodic-mass) reports byte for byte, including the 18/30 inventory result. On a three-word development build all 30 exact inventories agreed, with the final word carrying a nonzero amount in 12 cases. All 30 full-state reloads preserved all six uptake and incoming words bit for bit. The full set of ten CPU commands passed 208/208 cases on that build. The register retains the published comparison pending a replay on a landed revision. GPU execution is outside these checks.
 
 <a id="d566-sensor-trajectory"></a>
 

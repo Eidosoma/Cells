@@ -26,7 +26,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 [D567 CPU replays](PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](PROGRESS.md#d564-copy-audit). [Run the checks](#replaying-the-d567-checks)
 
-[Periodic contact](PROGRESS.md#d567-periodic-response) passed all 40 ordinary cases. At rounding boundaries, the [reported mean, audit reference and stored amount](PROGRESS.md#d567-periodic-mass) can disagree. A [Lean proof](claims/periodic-cube-mass.md) gives an exact way to choose between neighboring readings even with a signed initial inventory.
+On D567, [periodic contact](PROGRESS.md#d567-periodic-response) passed all 40 ordinary cases. At rounding boundaries, the [reported mean, audit reference and stored amount](PROGRESS.md#d567-periodic-mass) can disagree. A [Lean proof](claims/periodic-cube-mass.md) gives an exact way to choose between neighboring readings even with a signed initial inventory.
 
 [Two structural studies](WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
@@ -375,6 +375,8 @@ for check in mass initial restart export meter; do
   "$cells_python" -B checks/periodic_cube.py "--$check" || break
 done
 ```
+
+The [periodic inventory reader](PROGRESS.md#periodic-inventory-reader) sums two or three saved uptake words exactly. The tolerance is unchanged at 10⁻¹⁴ µM.
 
 All 15 commands above exit 0 on D567. Run the following [precision checks](PROGRESS.md#d567-periodic-mass) individually. Each prints JSON and exits 1 on the stated engine revision.
 
