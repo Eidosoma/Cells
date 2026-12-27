@@ -6,6 +6,7 @@ Use rational endpoints and integers scaled by S. Convert to float only for
 the CPU inputs or for displaying results after comparisons.
 """
 
+import argparse
 import json
 from fractions import Fraction as F
 from itertools import combinations_with_replacement, product
@@ -211,9 +212,96 @@ def replay():
     )
 
 
+def classify(cut, bounds):
+    """Independent rational comparison. Equality is a nonpositive offer."""
+    lo, hi = bounds
+    assert lo <= hi
+    if hi < cut:
+        return True
+    if cut <= lo:
+        return False
+    return None
+
+
+def margin():
+    """Move only the background and the older peer debit in the unit box."""
+    # At the two endpoints the strict decision is asymmetric. The third
+    # check also catches an indiscriminate 'refine on equality' policy.
+    assert classify(1, (0, 1)) is None
+    assert classify(0, (0, 1)) is False
+    assert classify(0, (0, 0)) is False
+    assert classify(1, (0, 0)) is True
+
+    # All 80 histories share the debit. Each refinement keeps the earlier
+    # bounds. The last two cuts independently check the first two decisions.
+    cuts = [(192, 96), (256, 120), (512, 200), (384, 176)]
+    boxes = [enclosure(*cut) for cut in cuts]
+    coarse = boxes[0]
+    fine = max(a for a, _ in boxes[:2]), min(b for _, b in boxes[:2])
+    lo, hi = max(a for a, _ in boxes), min(b for _, b in boxes)
+    assert coarse[0] <= fine[0] <= lo <= hi <= fine[1] <= coarse[1]
+    for a, b in boxes[2:]:
+        assert F("0.414074208424125354") <= a <= b <= F("0.414074208424125355")
+    # In this binade each background step is eight ticks and the nearest
+    # debit words are four ticks apart. Check the whole independent interval.
+    rounded = 29837191212201984 * TICK
+    assert rounded - 2 * TICK < lo <= hi < rounded + 2 * TICK
+    assert F(float(lo)) == F(float(hi)) == rounded
+    assert (BG - FIRST) / TICK == 29837191212202130
+
+    cases = []
+    for n, k in product(range(20), (0, 1, 2, 4)):
+        offset = -8 * n * TICK
+        cut = BG + offset - FIRST - k * TICK
+        initial = classify(cut, coarse)
+        final = initial if initial is not None else classify(cut, fine)
+        assert final is (8 * n + k <= 145)
+        assert all(classify(cut, box) is final for box in boxes[2:])
+        assert (rounded < cut) is final
+        cases.append((offset, k, n, initial, final))
+
+    rows, orders = [], []
+    for inner, outer in ((40, 12), (80, 24), (160, 48)):
+        group = []
+        for offset, k, n, initial, final in cases:
+            row = run(inner, outer, offset, k, lo, hi)
+            row.update(steps_down=n, first_decision=initial, reference_positive=final)
+            assert row["passed"] == ((row["returned_uM"] is not None) == final)
+            group.append(row)
+        rows.extend(group)
+        # A common engine debit is a diagnostic, never an input to the oracle.
+        debits = sorted({r["engine_short_uM_hex"] for r in group})
+        orders.append(
+            dict(
+                nodes=[inner, outer],
+                available_ticks=[str((BG - FIRST - F(float.fromhex(d))) / TICK) for d in debits],
+                matched=sum(r["passed"] for r in group),
+                same_sign_on_engine_inputs=sum(r["same_sign_on_engine_inputs"] for r in group),
+                false_accept=sum(not r["passed"] and not r["reference_positive"] for r in group),
+                false_refusal=sum(not r["passed"] and r["reference_positive"] for r in group),
+            )
+        )
+    return dict(
+        tick_zmol=float(TICK),
+        background_uM_hex=float(BG).hex(),
+        cuts=[dict(split=s, cutoff=c) for s, c in cuts],
+        short_bounds_in_1e_minus_24_uM=[[floor(10**24 * a), ceil(10**24 * b)] for a, b in boxes],
+        distinct_inputs=len(cases),
+        needed_refinement=sum(x[3] is None for x in cases),
+        nearest_debit_uM_hex=float(rounded).hex(),
+        orders=orders,
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
+    )
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
-    report = replay()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--margin", action="store_true", help="Check both sides of the integer offer cutoff"
+    )
+    report = margin() if parser.parse_args().margin else replay()
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(0 if report["passed"] else 1)
