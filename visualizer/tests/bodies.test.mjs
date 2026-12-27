@@ -100,18 +100,19 @@ test("a figure's file is made when it is first asked for, once, and kept by what
 });
 
 test("the words beside a figure stand off it, clear of the page's cards, and the line to the ring crosses as little of it as can be", async () => {
-  const { drawnOn, placeFor, viewOf } = await import("../src/lenses/body_words.js"), width = 1200, height = 800;
+  const { drawnOn, placeFor, viewOf, whole } = await import("../src/lenses/body_words.js"), width = 1200, height = 800;
   const { seen, at } = viewOf({ target: { x: 3, y: 0, z: 1 }, distance: 10, azimuth: 0.4, polar: 0.9 }, 34, width, height);
   for (const [x, y] of [[600, 400], [100, 700], [1100, 60]]) assert.ok(seen(at([x, y])).every((v, k) => Math.abs(v - [x, y][k]) < 1e-6), "a place on the page and back");
   assert.deepEqual(seen([3, 0, 1]).map(Math.round), [600, 400], "what the stop looks at is the picture's middle");
   // A square of 300 by 300 pixels in the middle, a ring near its lower edge.
-  const corners = [[450, 250], [750, 250], [750, 550], [450, 550]].map(at), drawn = drawnOn([{ corners, index: [0, 1, 2, 0, 2, 3], weight: 1 }], seen, width, height);
+  const position = [[450, 250], [750, 250], [750, 550], [450, 550]].flatMap(at), drawn = whole(drawnOn([{ position, index: [0, 1, 2, 0, 2, 3], weight: 1 }], seen, width, height));
   assert.deepEqual([drawn.at(600, 400), drawn.at(460, 540), drawn.at(400, 400), drawn.at(600, 600)], [1, 1, 0, 0]);
+  assert.ok(Math.abs(drawn.sum({ left: 0, top: 0, right: width, bottom: height }) - 25 * 25) <= 52 && drawn.sum({ left: 0, top: 0, right: 440, bottom: height }) === 0);
   const cards = [{ left: 0, top: 0, right: 300, bottom: 800 }, { left: 450, top: 740, right: 750, bottom: 800 }], free = { left: 0, top: 60, right: width, bottom: height }, away = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
-  const what = placeFor({ wide: 320, tall: 24, drawn, free, clear: cards, near: [600, 700] }), ring = placeFor({ wide: 320, tall: 24, drawn, free, clear: [...cards, what], to: { x: 600, y: 500, r: 20 } });
+  const what = whole(placeFor({ wide: 320, tall: 24, drawn, free, clear: cards, near: [600, 700] })), ring = whole(placeFor({ wide: 320, tall: 24, drawn, free, clear: [...cards, what], to: { x: 600, y: 500, r: 20 } }));
   for (const box of [what, ring]) assert.ok([...cards, { left: 450, top: 250, right: 750, bottom: 550 }].every((other) => away(box, other)), JSON.stringify(box));
   assert.ok(away(what, ring) && ring.top > 550, "under the ring, the shorter way out");
-  assert.equal(placeFor({ wide: 1300, tall: 24, drawn, free }), null, "where there is no room there is no place");
+  assert.equal(whole(placeFor({ wide: 1300, tall: 24, drawn, free })), null, "where there is no room there is no place");
 });
 
 test("the way out in every species: the outline until the figure has come, then the figure from the sheet to the whole body, at every level; and the outline again wherever there is none", async () => {
@@ -133,14 +134,15 @@ test("the way out in every species: the outline until the figure has come, then 
     const { Bodies, ringOn, ringSays } = await import("../src/lenses/body_stops.js"), { CellLens } = await import("../src/lenses/cell.js"), { hasStages, speciesAt } = await import("../src/scene/life_stages.js"), { lookNumbers } = await import("../src/core/materials.js"), THREE = await import("three");
     assert.ok(names.length >= 6);
     for (const id of names) {
-      const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 5e7), stage = { canvas: { ownerDocument: page }, level: "standard", numbers: lookNumbers(), palette: { dark: false }, look: { on: () => true }, scene: new THREE.Scene(), sky: new THREE.HemisphereLight(), camera, renderer, beforeDraw: new Set(), width: 1500, height: 1000, invalidate() {}, rig: { distance: 1, limits: {} } };
+      const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 5e7), stage = { canvas: { ownerDocument: page }, level: "standard", numbers: lookNumbers(), palette: { dark: false }, look: { on: () => true }, scene: new THREE.Scene(), sky: new THREE.HemisphereLight(), camera, renderer, beforeDraw: new Set(), width: 1500, height: 1000, invalidate() {}, rig: { distance: 1, limits: {}, view() { return { target: new THREE.Vector3(), distance: this.distance, azimuth: this.azimuth, polar: this.polar }; } } };
       const lens = Object.assign(Object.create(CellLens.prototype), {
         active: true, stage, model, root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), colourBy: "biology", sizeMode: "schematic", dustFade: 1, runs: new Map(), pictureWeight: 1, capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(),
-        flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, fade: 0, clear() {} }, stagePlayer: { playing: false }, finery: { ground() {}, clear() {}, inkOf: () => 1 }, file: scene.species.find((species) => species.id === id),
+        flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, fade: 0, clear() {} }, stagePlayer: { playing: false }, labels: { blocked: () => [{ left: 0, top: 0, right: 280, bottom: 1000 }] }, finery: { ground() {}, clear() {}, inkOf: () => 1 }, file: scene.species.find((species) => species.id === id),
       });
       const stages = hasStages(lens.file), show = (at) => { lens.species = stages ? speciesAt(lens.file, at) : lens.file; lens.clear(); lens.plan(); lens.build(); };
       lens.bodies = new Bodies(lens);
       show(stages ? lens.file.stages.list.at(-1).id : null);
+      lens.bodies.label(lens.labels, (name, item) => lens.zones.find((zone) => zone.name === name).labels.push({ ...item, width: 7 * item.text.length, height: 18 }));
       const { bodies } = lens, draw = () => { for (const callback of stage.beforeDraw) callback(); }, distanceOf = (stop) => lens.stopView(lens.currentStops.find((one) => one.id === stop)).distance;
       const go = (distance) => { stage.rig.distance = distance; camera.position.set(0, distance, distance); camera.updateMatrixWorld(); for (const zone of lens.zones) zone.fade = lens.reachOf(zone); bodies.fades(); draw(); };
       const ready = async () => { for (let k = 0; k < 400 && !bodies.stands; k++) await new Promise((resolve) => setTimeout(resolve, 5)); };
@@ -172,6 +174,13 @@ test("the way out in every species: the outline until the figure has come, then 
         for (const { name, own, pressed } of bodies.stops) if (own) assert.ok(pressed.group.visible && pressed.group.userData.pick === `scale.${name}` && pressed.shape === bodies.figure.worn.shape, `${id} ${name}: what is pressed is what is seen`);
       }
       assert.equal(asked.length, 2, `${id}: High and Film are drawn from one file: ${asked}`);
+      // The words are given places as the stop is come to, and others once the figure has been turned and stands still.
+      const { said } = bodies.stops.find(({ name }) => name === "organ"), placed = async (from) => { for (let k = 0; k < 400 && !(said.of && !said.laying && (said.from?.azimuth ?? null) === from); k++) await new Promise((resolve) => setTimeout(resolve, 5)); return said.of && !said.laying && [said.what, said.ring].filter(Boolean).map(({ anchor }) => anchor.toArray().map(Math.round).join()).join(" "); };
+      const { azimuth, polar } = lens.stopView(lens.currentStops.find((one) => one.id === "organ")), first = await placed(null), turned = azimuth + 1.2;
+      Object.assign(stage.rig, { azimuth: turned, polar });
+      bodies.stilled();
+      const then = await placed(turned);
+      assert.ok(first && then && first !== then, `${id}: ${first} | ${then}`);
       // What is said of the ring is how it is drawn at that stop.
       for (const { name, level } of bodies.stops) {
         const sheet = lens.sheet.reach * lens.u, perPixel = bodies.perPixel(distanceOf(name));

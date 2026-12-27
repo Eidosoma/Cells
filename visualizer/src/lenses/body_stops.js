@@ -162,8 +162,9 @@ export class Bodies {
     return null;
   }
 
-  /** All there is to make, as pieces: the ring's shader, a file read, its shape's surfaces, its numbers on the card. */
+  /** All there is to make, as pieces: places for the words of the stop come to, the ring's shader, a file read, its shape's surfaces, its numbers on the card. */
   *working() {
+    for (const stop of this.stands ? this.stops : []) if (stop.said?.laying || this.unplaced(stop)) yield* (stop.said.laying ??= this.placing(stop));
     if (this.figure && this.ring && !this.ring.ready) {
       this.ring.ready = true;
       yield* shadersOf(this.lens.stage.renderer, this.group.children, this.how());
@@ -289,42 +290,52 @@ export class Bodies {
     return lens.stopView(lens.currentStops.find((one) => one.id === name));
   }
 
+  /** Whether a stop is near enough for its words to need places, and they have none: it was just come to, or the window, the figure or the words have changed. */
+  unplaced(stop) {
+    const { said, pressed, zone } = stop, { width, height } = this.lens.stage;
+    if (!said) return false;
+    if (zone.fade < 0.05) Object.assign(said, { of: null, from: null, laying: null });
+    if (!pressed || zone.fade < 0.2) return false;
+    return said.of !== [width, height, pressed.shape.file.grain, said.what?.width, said.ring?.width].join();
+  }
+
   /**
-   * The words of a stop given their places, off the drawing and clear of the page's cards (body_words.js): each time the stop is come to, before they show, and
-   * where the window or the figure has changed. `from`: the view it is seen in, where it has been turned to another than its own.
+   * The words of a stop given their places, off the drawing and clear of the page's cards (body_words.js), as pieces of work. `from`: the view it is seen in, where it has been
+   * turned to another than its own.
    */
-  placeWords(stop, from = null) {
+  *placing(stop, from = null) {
     const { said, pressed, zone, name } = stop, { stage, labels } = this.lens, { width, height, camera } = stage;
-    if (zone.fade < 0.05) return void (said && Object.assign(said, { of: null, from: null }));
-    if (!said || !pressed || zone.fade < 0.3) return;
-    const key = [width, height, pressed.shape.file.grain, said.what?.width, said.ring?.width].join();
-    if (said.of === key && !from) return;
-    const own = this.viewAt(stop), seenFrom = from ?? said.from ?? own;
-    Object.assign(said, { of: key, from: from ?? said.from });
-    const view = viewOf(seenFrom, camera.fov, width, height), { scale: { x: u }, position: by } = this.figure.group;
-    const parts = pressed.shape.file.press.map(({ of, position, index }) => ({ index, weight: of === "organ" || name === "organism" ? 1 : 0.12, corners: Array.from({ length: position.length / 3 }, (_, i) => [position[3 * i] * u + by.x, position[3 * i + 1] * u + by.y, position[3 * i + 2] * u + by.z]) }));
-    const drawn = drawnOn(parts, view.seen, width, height), free = { left: 12, right: width - 12, top: (labels.keepClear?.top ?? 56) + 10, bottom: height - 10 };
-    const sizeOf = (label) => ({ wide: (label.width || 7.2 * label.text.length) + 8, tall: (label.height || 18) + 8 }), clear = [...(labels.blocked?.() ?? []), ...(labels.under?.() ?? [])], place = (label, more) => {
-      const box = placeFor({ ...sizeOf(label), drawn, free, clear, ...more });
+    const of = [width, height, pressed.shape.file.grain, said.what?.width, said.ring?.width].join(), own = this.viewAt(stop), seenFrom = from ?? said.from ?? own;
+    const view = viewOf(seenFrom, camera.fov, width, height), { scale: { x: scale }, position: by } = this.figure.group;
+    const drawn = yield* drawnOn(pressed.shape.file.press.map(({ of: part, position, index }) => ({ position, index, scale, by: by.toArray(), weight: part === "organ" || name === "organism" ? 1 : 0.12 })), view.seen, width, height);
+    const free = { left: 12, right: width - 12, top: (labels.keepClear?.top ?? 56) + 10, bottom: height - 10 }, laid = [];
+    const sizeOf = (label) => ({ wide: (label.width || 7.2 * label.text.length) + 8, tall: (label.height || 18) + 8 }), clear = [...(labels.blocked?.() ?? []), ...(labels.under?.() ?? [])];
+    const put = (label, ...at) => laid.push([label.anchor, view.at(at)]);
+    const place = function* (label, more) {
+      const box = yield* placeFor({ ...sizeOf(label), drawn, free, clear, ...more });
       if (!box) return null;
       clear.push(box);
-      label.anchor.set(...view.at([(box.left + box.right) / 2, box.bottom - 4]));
+      put(label, (box.left + box.right) / 2, box.bottom - 4);
       return box;
     };
     // The stop's own name stands where its species has it, seen from the stop's own view; from another it too finds a place.
     for (const label of zone.labels) if (label.kind === "scale") {
       label.at ??= label.anchor.clone();
-      label.anchor.copy(label.at);
-      const [x, y] = view.seen(label.anchor.toArray()), { wide, tall } = sizeOf(label);
-      if (!seenFrom || seenFrom === own || !place(label, { near: [x, y] })) clear.push({ left: x - wide / 2, right: x + wide / 2, top: y - tall - 4, bottom: y });
+      const [x, y] = view.seen(label.at.toArray()), { wide, tall } = sizeOf(label);
+      if (seenFrom !== own && (yield* place(label, { near: [x, y] }))) continue;
+      laid.push([label.anchor, label.at.toArray()]);
+      clear.push({ left: x - wide / 2, right: x + wide / 2, top: y - tall - 4, bottom: y });
     }
-    if (said.what && !place(said.what, { near: [width / 2, 0.88 * height] })) said.what.anchor.set(...view.at([width / 2, 0.86 * height]));
-    if (!said.ring) return;
-    const [x, y] = view.seen([0, 0, 0]), radius = ringOn(this.lens.sheet.reach * this.lens.u, this.perPixel(seenFrom.distance)) / this.perPixel(seenFrom.distance), box = place(said.ring, { to: { x, y, r: radius } });
-    if (!box) said.ring.anchor.set(...view.at([width / 2, 100]));
-    said.end.set(...view.at(box ? [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2] : [width / 2, 100]));
-    said.toward.set(...view.toward);
-    said.laid = 0;
+    if (said.what && !(yield* place(said.what, { near: [width / 2, 0.88 * height] }))) put(said.what, width / 2, 0.86 * height);
+    if (said.ring) {
+      const [x, y] = view.seen([0, 0, 0]), perPixel = this.perPixel(seenFrom.distance), box = yield* place(said.ring, { to: { x, y, r: ringOn(this.lens.sheet.reach * this.lens.u, perPixel) / perPixel } });
+      if (!box) put(said.ring, width / 2, 100);
+      laid.push([said.end, view.at(box ? [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2] : [width / 2, 100])], [said.toward, view.toward]);
+    }
+    for (const [to, at] of laid) to.set(...at);
+    Object.assign(said, { of, from: from ?? said.from, laid: 0, laying: null });
+    this.words();
+    stage.invalidate();
   }
 
   /** The picture stands still: words that a turn or a step nearer has brought over the drawing are given other places, and the line to the ring goes or comes with its words. */
@@ -337,8 +348,8 @@ export class Bodies {
     for (const stop of this.stops) if (stop.said?.of) {
       const last = stop.said.from ?? this.viewAt(stop), turned = Math.max(Math.abs(rig.azimuth - last.azimuth), Math.abs(rig.polar - last.polar)), nearer = Math.abs(Math.log(rig.distance / last.distance));
       if (turned < 0.15 && nearer < 0.15) continue;
-      this.placeWords(stop, rig.view());
-      again = true;
+      stop.said.laying = this.placing(stop, rig.view());
+      this.wake();
     }
     if (again) stage.invalidate();
   }
@@ -356,7 +367,7 @@ export class Bodies {
   /** Which of the two sets of words shows. */
   words() {
     const figure = this.stands && this.here > 0.5;
-    for (const { zone, labels } of this.stops) for (const [of, list] of Object.entries(labels)) for (const label of list) label.hidden = zone.fade < 0.55 || (labels.figure.length > 0 && (of === "figure") !== figure);
+    for (const { zone, labels, said } of this.stops) for (const [of, list] of Object.entries(labels)) for (const label of list) label.hidden = zone.fade < 0.55 || (of === "figure" && !said?.of) || (labels.figure.length > 0 && (of === "figure") !== figure);
   }
 
   /** Whether the figure is what is seen at the stop the camera is nearest to, for the words beside the look's switch; and what the bar of scale calls what is drawn out here. */
@@ -475,7 +486,7 @@ export class Bodies {
     this.group.visible = seen > 0.01;
     if (!this.group.visible) return;
     this.ringNow(stands && this.here > 0.5 ? figure.worn.shape : null);
-    for (const stop of this.stops) this.placeWords(stop);
+    if (stands && this.stops.some((stop) => this.unplaced(stop))) this.wake();
     if (this.stands) this.stillSoon();
     const said = this.saying();
     leader.visible = Boolean(said);

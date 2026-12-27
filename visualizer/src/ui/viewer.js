@@ -431,10 +431,15 @@ class CellsViewer extends HTMLElement {
     // "ground=" names the ground behind the views drawn above Standard; "liquid=" (on, off) puts the liquid's look
     // (core/liquid.js) on a view that has it, or takes it off.
     if (this.stage) {
+      try {
+        globalThis.CSS?.registerProperty?.({ name: "--ground-depth", syntax: "<percentage>", inherits: false, initialValue: "100%" });
+      } catch {
+        // Told already, by another viewer on the page.
+      }
       this.stage.onGround = (name, depth = 1) => {
         if (name && name !== "plain") this.frame.dataset.ground = name;
         else delete this.frame.dataset.ground;
-        this.frame.style.setProperty("--ground-depth", `${100 * depth}%`); // how much of the deep ground there is (styles.js)
+        this.canvas.parentElement.style.setProperty("--ground-depth", `${100 * depth}%`); // how much of the deep ground there is (styles.js): of the picture's own box alone, or every word and card on the page is styled anew with each step of it
       };
       this.stage.groundAsked = query.get("ground");
       this.stage.liquidAsked = query.get("liquid");

@@ -1,5 +1,6 @@
 // Where the words beside an organ or a body stand: off the drawing, clear of the page's cards and of each other, and near what they say it of. Worked out once for a stop as
-// its camera sees it, in the page's pixels; in the world the words then hold their place, as everything drawn does.
+// its camera sees it, in the page's pixels; in the world the words then hold their place, as everything drawn does. The work is given as pieces (core/making.js),
+// a millisecond or so each, so that it can be done while the camera is on its way there.
 
 const GRID = 12, STEP = 24, EDGE = 10;
 
@@ -20,21 +21,46 @@ export function viewOf({ target, distance, azimuth: a, polar: p }, fov, width, h
   };
 }
 
-/** The picture of a drawing on a coarse grid: how much of it there is in each cell. `parts`: [{ corners, index, weight }], a corner a place in the world; `seen`: as `viewOf` has it. */
-export function drawnOn(parts, seen, width, height) {
+/**
+ * The picture of a drawing on a coarse grid: how much of it there is in each cell (`at`) and in a box (`sum`, in cells). `parts`: [{ position, index, weight, scale, by }], a corner
+ * a place of `position`, `scale` times as large and moved `by`; `seen`: as `viewOf` has it.
+ */
+export function* drawnOn(parts, seen, width, height) {
   const cols = Math.ceil(width / GRID), rows = Math.ceil(height / GRID), much = new Float32Array(cols * rows);
-  for (const { corners, index, weight } of parts) {
-    const flat = corners.map(seen);
+  for (const { position, index, weight, scale = 1, by = [0, 0, 0] } of parts) {
+    const n = position.length / 3, flat = new Float32Array(2 * n);
+    for (let i = 0; i < n; i++) {
+      const [x, y] = seen([position[3 * i] * scale + by[0], position[3 * i + 1] * scale + by[1], position[3 * i + 2] * scale + by[2]]);
+      flat[2 * i] = x / GRID;
+      flat[2 * i + 1] = y / GRID;
+      if (i % 1000 === 999) yield;
+    }
     for (let f = 0; f < index.length; f += 3) {
-      const [a, b, c] = [flat[index[f]], flat[index[f + 1]], flat[index[f + 2]]].map(([x, y]) => [x / GRID, y / GRID]), det = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
-      const from = [0, 1].map((k) => Math.max(0, Math.floor(Math.min(a[k], b[k], c[k])))), to = [Math.min(cols - 1, Math.floor(Math.max(a[0], b[0], c[0]))), Math.min(rows - 1, Math.floor(Math.max(a[1], b[1], c[1])))];
-      for (let j = from[1]; j <= to[1]; j++) for (let i = from[0]; i <= to[0]; i++) {
-        const x = i + 0.5 - a[0], y = j + 0.5 - a[1], s = (x * (c[1] - a[1]) - y * (c[0] - a[0])) / det, t = (y * (b[0] - a[0]) - x * (b[1] - a[1])) / det;
-        if (to[0] - from[0] < 2 && to[1] - from[1] < 2 ? true : s >= -0.05 && t >= -0.05 && s + t <= 1.05) much[j * cols + i] = Math.max(much[j * cols + i], weight);
+      const a = 2 * index[f], b = 2 * index[f + 1], c = 2 * index[f + 2], ax = flat[a], ay = flat[a + 1], bx = flat[b], by = flat[b + 1], cx = flat[c], cy = flat[c + 1];
+      const left = Math.max(0, Math.floor(Math.min(ax, bx, cx))), top = Math.max(0, Math.floor(Math.min(ay, by, cy))), right = Math.min(cols - 1, Math.floor(Math.max(ax, bx, cx))), foot = Math.min(rows - 1, Math.floor(Math.max(ay, by, cy)));
+      const small = right - left < 2 && foot - top < 2, det = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay);
+      for (let j = top; j <= foot; j++) for (let i = left; i <= right; i++) {
+        const x = i + 0.5 - ax, y = j + 0.5 - ay, s = (x * (cy - ay) - y * (cx - ax)) / det, t = (y * (bx - ax) - x * (by - ay)) / det;
+        if ((small || (s >= -0.05 && t >= -0.05 && s + t <= 1.05)) && much[j * cols + i] < weight) much[j * cols + i] = weight;
       }
+      if (f % 3000 === 0) yield;
     }
   }
-  return { cols, rows, much, at: (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : much[Math.floor(y / GRID) * cols + Math.floor(x / GRID)]) };
+  // Summed from the corner, so that a box costs four looks, however large.
+  const all = new Float64Array((cols + 1) * (rows + 1)), cell = (v, most) => Math.min(most, Math.max(0, v));
+  for (let j = 0; j < rows; j++) for (let i = 0, row = 0; i < cols; i++) all[(j + 1) * (cols + 1) + i + 1] = all[j * (cols + 1) + i + 1] + (row += much[j * cols + i]);
+  return {
+    at: (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : much[Math.floor(y / GRID) * cols + Math.floor(x / GRID)]),
+    sum(box) {
+      const [left, right] = [cell(Math.floor(box.left / GRID), cols), cell(Math.ceil(box.right / GRID), cols)], [top, foot] = [cell(Math.floor(box.top / GRID), rows) * (cols + 1), cell(Math.ceil(box.bottom / GRID), rows) * (cols + 1)];
+      return all[foot + right] - all[foot + left] - all[top + right] + all[top + left];
+    },
+  };
+}
+
+/** Pieces of work done one after the other at once, and what they come to. */
+export function whole(pieces) {
+  for (;;) { const { done, value } = pieces.next(); if (done) return value; }
 }
 
 const apart = (a, b, room = EDGE) => a.right + room <= b.left || b.right + room <= a.left || a.bottom + room <= b.top || b.bottom + room <= a.top;
@@ -43,18 +69,19 @@ const apart = (a, b, room = EDGE) => a.right + room <= b.left || b.right + room 
  * The best place for a plate `wide` by `tall`: { left, top, right, bottom }, or null where there is none. `free`: the part of the page it may stand in; `clear`: boxes it keeps
  * clear of; `near`: where it would stand, all else alike. With `to` ({ x, y, r }: a ring) a line leads from the ring to it, and that too keeps off the drawing.
  */
-export function placeFor({ wide, tall, drawn, free, clear = [], near = null, to = null }) {
-  let best = null;
+export function* placeFor({ wide, tall, drawn, free, clear = [], near = null, to = null }) {
+  let best = null, looked = 0;
   for (let top = free.top; top + tall <= free.bottom; top += STEP / 2) for (let left = free.left; left + wide <= free.right; left += STEP) {
     const box = { left, top, right: left + wide, bottom: top + tall };
+    if (++looked % 250 === 0) yield;
     if (clear.some((other) => !apart(box, other))) continue;
-    let cost = 0;
-    for (let y = top; y < box.bottom + GRID / 2; y += GRID) for (let x = left; x < box.right + GRID / 2; x += GRID) cost += 3 * drawn.at(x, y);
+    let cost = 3 * drawn.sum(box);
     if (near) cost += Math.hypot((left + box.right) / 2 - near[0], (top + box.bottom) / 2 - near[1]) / 30;
     if (to) {
       const end = [Math.min(Math.max(to.x, left + 12), box.right - 12), to.y > (top + box.bottom) / 2 ? box.bottom : top], long = Math.hypot(end[0] - to.x, end[1] - to.y);
       if (long < to.r + 26 || (to.x > left - to.r - 4 && to.x < box.right + to.r + 4 && to.y > top - to.r - 4 && to.y < box.bottom + to.r + 4)) continue;
       cost += long / 14;
+      if (best && cost >= best.cost) continue;
       for (let gone = to.r + 4; gone < long; gone += GRID / 2) cost += drawn.at(to.x + ((end[0] - to.x) * gone) / long, to.y + ((end[1] - to.y) * gone) / long);
       if (clear.some((other) => crosses([to.x, to.y], end, other))) cost += 40;
     }
