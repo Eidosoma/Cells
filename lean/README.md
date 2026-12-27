@@ -348,6 +348,13 @@ Run the [seven precision checks](PROGRESS.md#d569-quad-replay) and the scheduled
 "$cells_python" -B checks/quad_fold.py --trajectory --binary64
 ```
 
+The [source checks](PROGRESS.md#d569-source-boundary) each match 33/36 cases and exit 1 on D569. The first compares the extent with the three rates from the first reaction half. The second runs the full schedule and compares preloaded and supplied cells. Both flag the same three cases.
+
+```bash
+"$cells_python" -B checks/quad_fold.py --source-stages
+"$cells_python" -B checks/quad_fold.py --source-boundary
+```
+
 Run the [injected input check](PROGRESS.md#d569-sensor-input) separately. It exits 1 on D569 and identifies the four disagreements in `node_amounts` by hexadecimal value.
 
 ```bash
@@ -355,13 +362,6 @@ Run the [injected input check](PROGRESS.md#d569-sensor-input) separately. It exi
 ```
 
 For both `--trajectory` and `--formation`, omit `--binary64` to recover the historical stored-pair target. Those commands exit 1 on D569 with 16/20 and 24/34 respectively.
-
-The [source checks](PROGRESS.md#d569-source-boundary) each match 33/36 cases and exit 1 on D569. The first compares the extent with the three rates from the first reaction half. The second runs the full schedule and compares preloaded and supplied cells. Both flag the same three cases.
-
-```bash
-"$cells_python" -B checks/quad_fold.py --source-stages
-"$cells_python" -B checks/quad_fold.py --source-boundary
-```
 
 ### Replaying the D567 checks
 
