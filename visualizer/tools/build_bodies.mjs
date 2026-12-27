@@ -12,6 +12,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Skin } from "../src/lenses/body_field.js";
+import { heart } from "./lib/heart_forms.mjs";
 
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "species", "bodies");
 const { sin, cos, PI, hypot, max, min, abs } = Math;
@@ -123,36 +124,13 @@ function human() {
     ball([132, -16, 74], [31, 18, 9], { turn: [16, 14, 0], join: 6, ...both }), ball([130, -9, 83], [20, 10, 8], { turn: [16, 14, 0], carve: true, join: 6, ...both }),
   ];
   const fine = { x: [[60, 226, 0.4], [905, 1085, 0.4], [1636, 1712, 0.46]], y: [[40, 160, 0.7]], z: [[232, 364, 0.4], [-364, -232, 0.4], [-60, 60, 0.6]] };
-  // The heart, by its own axes: u from its base to its tip, b across to the body's right and below, c to the front.
-  const norm = (a) => a.map((v) => v / hypot(...a)), U = norm([0.72, 0.27, -0.64]), B = norm([0.66, 0, 0.7425]), C = [U[1] * B[2] - U[2] * B[1], U[2] * B[0] - U[0] * B[2], U[0] * B[1] - U[1] * B[0]].map((v) => -v), O = [430, 34, 4];
-  const at = (u, b, c) => O.map((v, k) => v + u * U[k] + b * B[k] + c * C[k]), frame = (u, b, c, ...r) => [...at(u, b, c), ...r];
-  /** An egg along the heart's own axis, from u0 to u1, its middle line from [b, c] to [b, c], so wide and so high, `slim` toward its tip. */
-  const egg = (u0, u1, [b0, c0], [b1, c1], wide, high, slim, join) => loft(Array.from({ length: 11 }, (_, i) => { const s = -cos((PI * i) / 10), t = (s + 1) / 2, r = max(0.03, Math.sqrt(1 - s * s)) * (1 - slim * s); return frame(mix(u0, u1, t), mix(b0, b1, t), mix(c0, c1, t), wide * r, high * r); }), { up: C, join, smooth: 2 });
-  const heart = {
-    name: "heart", kind: "organ", of: "organ", cells: 190, reach: 0.06, through: 0.05, join: 8,
-    forms: [
-      egg(-8, 112, [-10, -4], [-8, 5], 35, 31, 0.2, 8), egg(-6, 96, [22, 10], [0, 11], 27, 22, 0.16, 10), // the left chamber and the right
-      ball(at(-6, 33, 4), [24, 25, 24], { join: 10 }), ball(at(-12, 22, 22), [19, 9, 13], { turn: [10, 30, 0], join: 6 }), ball(at(-12, -12, -16), [25, 21, 29], { join: 9 }), ball(at(2, -40, 9), [15, 9, 12], { turn: [0, 40, 0], join: 6 }), // the two upper chambers, each with its ear
-      rod([[...at(8, 4, 4), 15], [408, 50, 6, 14.5], [384, 50, 12, 14.5], [364, 40, 8, 14], [354, 22, -6, 13], [358, 0, -22, 12.5], [376, -20, -30, 12], [420, -34, -32, 11.5], [480, -38, -28, 11], [548, -38, -22, 10.5]], { join: 5 }), // the aorta: up, over to the left, and down behind
-      rod([[366, 40, 10, 8], [350, 44, 18, 7.5], [330, 44, 27, 7]], { join: 4 }), rod([[357, 29, -3, 6.5], [342, 32, -6, 5.6], [322, 34, -10, 5.2]], { join: 4 }), rod([[356, 12, -15, 6.5], [340, 16, -24, 5.8], [322, 18, -34, 5.4]], { join: 4 }),
-      rod([[...at(10, -6, 24), 13], [430, 62, -22, 14], [412, 52, -32, 13.5], [400, 34, -34, 12]], { join: 6 }), rod([[402, 36, -30, 10], [396, 24, 0, 9], [398, 16, 30, 8.4], [402, 12, 56, 7.4]], { join: 5 }), rod([[402, 34, -36, 10], [396, 24, -54, 9], [398, 14, -74, 7.6]], { join: 5 }), // the lung artery and its two branches
-      rod([[348, 24, 36, 9.5], [385, 24, 35, 10], [428, 26, 34, 11]], { join: 6 }), rod([[468, 14, 30, 12], [500, 4, 30, 11.5], [536, -4, 26, 11]], { join: 6 }), // the two great veins
-      ...[[-18, 6, 34, -14], [4, 10, 36, -20], [-20, -30, -44, -14], [2, -34, -46, -20]].map(([u, b0, b1, c]) => rod([[...at(u - 4, b0, c), 7], [...at(u - 6, (b0 + b1) / 2, c - 8), 6.4], [...at(u - 5, b1 * 1.25, c - 10), 5.6]], { join: 4 })), // lung veins
-      groove([at(12, 6, 32), at(40, 3, 32), at(70, 1, 28), at(98, -1, 20)], 2.2, 7), groove([at(10, -46, 0), at(14, -20, 27), at(14, 18, 29), at(14, 46, 8)], 2.4, 8),
-    ],
-  };
-  // Its own arteries lie on its skin: each point is brought onto it.
-  const field = new Skin(heart.forms, { join: 8 }), e = 0.4;
-  const onto = (p, r) => { let q = [...p]; for (let k = 0; k < 14; k++) { const d = field.at(...q), g = [0, 1, 2].map((i) => { const a = [...q], b = [...q]; a[i] += e; b[i] -= e; return field.at(...a) - field.at(...b); }), n = hypot(...g) || 1; q = q.map((v, i) => v - (g[i] / n) * (d - 0.35 * r) * 0.8); } return [...q, r]; };
-  const line = (rows) => { const all = []; for (let i = 0; i + 1 < rows.length; i++) for (let k = 0; k < 4; k++) all.push(rows[i].map((v, c) => mix(v, rows[i + 1][c], k / 4))); all.push(rows.at(-1)); return { points: all.map(([u, b, c, r]) => onto(at(u, b, c), r)), paint: 0.6 }; };
+  // The heart as an anatomy plate has it, set in the chest: the plate's right is the body's own left (-z), its top the head (-x), and it faces the front (y).
+  // Its top leans ten degrees toward the front, so that from its stop, which lies a little below, it is seen straight on.
+  const lean = rad(10), organ = heart({ at: [430, 44, -14], x: [0, 0, -1], y: [-cos(lean), sin(lean), 0], z: [sin(lean), cos(lean), 0] });
   return {
-    note: "A human body lying on its back, 1.7 m long, and its heart, 12 cm long, 9 cm broad and 6 cm thick, as the outline has them (data/species/shapes/human.json). The heart's tip points to the body's own left. The proportions, the muscles, the face, the hands and feet, the heart's chambers and vessels are the picture's choice, drawn by hand: no person and no scan stands behind them.",
+    note: "A human body lying on its back, 1.7 m long, and its heart, 12 cm long, 9 cm broad and 6 cm thick, as the outline has them (data/species/shapes/human.json). The heart lies as an anatomy plate shows it from the front: its tip down and to the body's own left, the right chamber before the left. Its top leans ten degrees toward the front, so that it is seen straight on from its stop. The proportions, the muscles, the face, the hands and feet, the shapes of the heart's chambers and the size, the course and the cut ends of its vessels are the picture's choice, drawn by hand: no person and no scan stands behind them.",
     unit_um: 1000, within: true, tissue_on: { x: 480, z: -22, on: "body" },
-    skins: [{ name: "body", kind: "skin", of: "body", cells: 260, coarse: 0.52, reach: 0.02, through: 0.016, join: J, forms, fine }, heart], blades: [],
-    tubes: [{ name: "the heart's own arteries", kind: "tube", of: "organ", paths: [
-      line([[10, -2, 30, 2.4], [28, 5, 32, 2.3], [55, 2, 31, 2], [84, 0, 25, 1.6], [110, -3, 14, 1]]), line([[32, 2, 32, 1.7], [48, -16, 29, 1.5], [70, -26, 18, 1]]), line([[56, 0, 30, 1.5], [70, -12, 26, 1.2], [88, -18, 16, 0.8]]),
-      line([[8, 2, 30, 2.3], [10, 24, 30, 2.2], [14, 42, 16, 2.1], [22, 46, -2, 1.8]]), line([[14, 42, 14, 1.7], [40, 36, 14, 1.4], [66, 22, 14, 0.9]]), line([[13, 24, 30, 1.4], [32, 20, 31, 1.2], [50, 16, 29, 0.8]]),
-    ] }],
+    skins: [{ name: "body", kind: "skin", of: "body", cells: 260, coarse: 0.52, reach: 0.02, through: 0.016, join: J, forms, fine }, ...organ.skins], blades: [], tubes: organ.tubes,
     natural: { skin: "#a98672", second: "#c7a793", organ: "#a8403a", inside: "#8c3a34", tube: "#d9b98a", eye: "#20140f", pattern: "skin" },
   };
 }
@@ -292,7 +270,7 @@ function thalecress() {
 }
 
 /** Numbers no longer than they need be: shares and directions keep four places, lengths what a picture can show. */
-const SHARES = ["up", "turn", "square", "veins", "cup", "fold", "wave", "relief", "teeth", "reach", "through", "dip", "fine", "sag", "thin", "paint", "coarse", "bands", "r", "much"];
+const SHARES = ["up", "turn", "square", "veins", "cup", "fold", "wave", "relief", "teeth", "reach", "through", "dip", "fine", "sag", "thin", "paint", "coarse", "bands", "round", "r", "much"];
 const tidy = (value, places) => (typeof value === "number" ? Number(value.toFixed(places)) : Array.isArray(value) ? value.map((v) => tidy(v, places)) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, tidy(v, SHARES.includes(k) ? 4 : places)])) : value);
 
 const ALL = { human, mouse, xenopus, planarian, fruitfly, thalecress }, asked = process.argv.slice(2);

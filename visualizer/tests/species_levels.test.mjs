@@ -18,6 +18,7 @@ import path from "node:path";
 import { ROOT } from "../tools/lib/build_page.mjs";
 import { REF, cellAcross, cellFrame, polygonOutline, stadiumOutline, solidGeometry } from "../src/lenses/shapes.js";
 import { outlineFrame, outlineOrigin } from "../src/lenses/outline_parts.js";
+import { muscle, HEART_AXES } from "../tools/lib/heart_forms.mjs";
 import { CellLens, defaultSpecies, MODELLED } from "../src/lenses/cell.js";
 import { css } from "../src/ui/styles.js";
 
@@ -242,6 +243,23 @@ test("the planarian's levels and shapes are data, with the numbers its drawing h
   // The notes that keep the picture honest come from the file.
   const said = JSON.stringify(planarian.levels);
   for (const words of ["stands for skin-like tissue", "placeholder outline", "are not modelled", "the picture's choice"]) assert.ok(said.includes(words), words);
+});
+
+test("the human's heart is as large as its source says, and lies in the chest as an anatomy plate has it", async () => {
+  // 12 cm from base to tip, 8 to 9 cm across and 6 cm through, without its vessels: about half a second's meshing.
+  const { position } = muscle().mesh({ cells: 60 }), size = {};
+  for (const [name, way] of Object.entries(HEART_AXES)) {
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < position.length; i += 3) { const at = position[i] * way[0] + position[i + 1] * way[1] + position[i + 2] * way[2]; low = Math.min(low, at); high = Math.max(high, at); }
+    size[name] = high - low;
+  }
+  assert.ok(Math.abs(size.long / 120 - 1) < 0.05 && size.across > 80 && size.across < 94 && Math.abs(size.through / 60 - 1) < 0.05, JSON.stringify(size));
+  // The body lies on its back, its head toward -x and its front toward +y: its own left is -z. The heart's tip, its lowest point, lies to that side.
+  const { skins, tubes } = JSON.parse(await readFile(path.join(SPECIES, "bodies", "human.json"), "utf8"));
+  const lowest = skins.find(({ name }) => name === "the heart's lower chambers").forms.flatMap(({ loft }) => loft.stations).reduce((best, at) => (at[0] > best[0] ? at : best));
+  assert.ok(lowest[2] < -40, `the heart's tip at ${lowest.slice(0, 3)}`);
+  // Every vessel is cut open at its end, and none reaches out of the chest over the heart.
+  for (const { points, open } of tubes.find(({ name }) => name === "the great vessels").paths) assert.ok(open.wall > 0 && points.every(([, y]) => y < 75), JSON.stringify(points.at(-1)));
 });
 
 test("a level that gives no framing is framed from the size of its own parts", () => {
