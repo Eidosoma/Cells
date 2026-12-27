@@ -415,7 +415,14 @@ def cumulative(z):
     # for our implicit totals. Sum the words exactly before any conversion.
     state = z.export_state()
     assert state["incoming"].item() == state["incoming_err"].item() == 0
-    return Fraction(state["cum_uptake"].item()) + Fraction(state["cum_err"].item())
+    total = Fraction(state["cum_uptake"].item()) + Fraction(state["cum_err"].item())
+    # Earlier checkpoints have two words. A three-word export carries a
+    # second residual for both the cumulative and incoming amounts.
+    assert ("cum_err2" in state) == ("incoming_err2" in state)
+    if "cum_err2" in state:
+        assert state["incoming_err2"].item() == 0
+        total += Fraction(state["cum_err2"].item())
+    return total
 
 
 def single_history(s, history):
@@ -638,7 +645,7 @@ if __name__ == "__main__":
     group.add_argument(
         "--inventory",
         action="store_true",
-        help="Compare both saved uptake words against the exact history in a unit cube",
+        help="Compare the exact sum of all saved uptake words with the history in a unit cube",
     )
     group.add_argument(
         "--meter-reference",
