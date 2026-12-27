@@ -2713,6 +2713,7 @@ class Network(NamedTuple):
     RT: object  # pJ/fmol.
 
 
+_F64_SIGN_MASK = 0x8000000000000000
 _F64_MAG_MASK = 0x7FFFFFFFFFFFFFFF
 _F64_NORMAL_MIN_BITS = 0x0010000000000000
 _F64_INF_BITS = 0x7FF0000000000000
@@ -2720,6 +2721,13 @@ _F64_MANTISSA_MASK = 0x000FFFFFFFFFFFFF
 _F64_EXP_ONE_BITS = 0x3FF0000000000000
 _F64_SAFE_ADD_BITS = 0x0350000000000000  # 2^-970: ulp(x) >= 2^-1022 for all x >= 2^-970.
 _F64_ERR_SAFE_BITS = 0x0360000000000000  # 2^-969: |x| * 2^-53 >= 2^-1022 for all |x| >= 2^-969.
+# 2^-962 (biased exp 61): above this threshold, DAZ/FTZ cannot alter a + b.
+_F64_LOW_ADD_THRESH_BITS = 0x03D0000000000000
+_F64_SUB_SCALE_EXP = 108  # Scale low-exp operands by 2^108 into [2^-966, 2^-854) (100% normal).
+_F64_SUB_SCALE_BITS = _F64_SUB_SCALE_EXP << 52  # 0x06C0000000000000.
+_F64_SUB_BASE_EXP = _F64_SUB_SCALE_EXP + 1  # Biased exp 109 -> 2^-914 = 2^-1022 * 2^108.
+_F64_SUB_BASE_BITS = _F64_SUB_BASE_EXP << 52  # 0x06D0000000000000.
+_F64_SUB_BASE_VAL = 2.0 ** (_F64_SUB_BASE_EXP - 1023)  # 2^-914 (exact normal binary64).
 _F64_NORMAL_MIN = 2.0**-1022
 _VELTKAMP_SPLIT = 134217729.0  # 2^27 + 1 (exact Veltkamp split constant for binary64).
 
@@ -2859,17 +2867,98 @@ def network(p, multiplier, *, xp, volumes=None, active=None, outside_active=None
     )
 
 
-def _add_subnormal_zero_safe(a, b, *, xp):
-    """Add ``a + b`` while preserving a nonzero subnormal operand when the other operand is exact
-    zero (preventing XLA CPU DAZ/FTZ from silently flushing ``subnormal + 0.0`` to ``0.0``).
-    Normal operands execute ``a + b`` unchanged."""
-    u0 = xp.uint64(0)
+def _scale_low_exp_f64(raw_bits, *, xp):
+    """Scale finite binary64 bit patterns with biased exponent ``<= 60`` by ``2^108`` into exact
+    normal float64 values in ``[2^-966, 2^-854)`` (or exact signed zero), immune to DAZ/FTZ."""
+    u_sign = xp.uint64(_F64_SIGN_MASK)
+    u_mag = xp.uint64(_F64_MAG_MASK)
     u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
-    mag_a = _float64_mag_bits(a, xp=xp)
-    mag_b = _float64_mag_bits(b, xp=xp)
-    a_sub_b0 = (mag_a != u0) & (mag_a < u_min) & (mag_b == u0)
-    b_sub_a0 = (mag_b != u0) & (mag_b < u_min) & (mag_a == u0)
-    return xp.where(a_sub_b0, a, xp.where(b_sub_a0, b, a + b))
+    u_mant = xp.uint64(_F64_MANTISSA_MASK)
+    u_scale = xp.uint64(_F64_SUB_SCALE_BITS)
+    u_base = xp.uint64(_F64_SUB_BASE_BITS)
+    sign = raw_bits & u_sign
+    mag = raw_bits & u_mag
+    is_sub = mag < u_min
+    sub_mag = _mod_barrier(
+        _bits_to_float64(u_base | (mag & u_mant), xp=xp) - xp.float64(_F64_SUB_BASE_VAL),
+        xp,
+    )
+    sub_bits = _float64_raw_bits(sub_mag, xp=xp) | sign
+    norm_bits = raw_bits + u_scale
+    return _bits_to_float64(xp.where(is_sub, sub_bits, norm_bits), xp=xp)
+
+
+def _add_subnormal_zero_safe_impl(a, b, *, xp):
+    """Exact IEEE-754 binary64 addition ``a + b`` immune to XLA CPU DAZ/FTZ."""
+    u0 = xp.uint64(0)
+    u_sign = xp.uint64(_F64_SIGN_MASK)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_mant = xp.uint64(_F64_MANTISSA_MASK)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u_thresh = xp.uint64(_F64_LOW_ADD_THRESH_BITS)
+    u_scale = xp.uint64(_F64_SUB_SCALE_BITS)
+    u_base_exp = xp.uint64(_F64_SUB_BASE_EXP)
+    u52 = xp.uint64(52)
+
+    a_f64 = xp.asarray(a, dtype=xp.float64)
+    b_f64 = xp.asarray(b, dtype=xp.float64)
+    raw_a = _float64_raw_bits(a_f64, xp=xp)
+    raw_b = _float64_raw_bits(b_f64, xp=xp)
+    mag_a = raw_a & u_mag
+    mag_b = raw_b & u_mag
+    low_exp = (mag_a < u_thresh) & (mag_b < u_thresh)
+
+    ba = xp.where(low_exp, raw_a, u0)
+    bb = xp.where(low_exp, raw_b, u0)
+    a_scaled = _scale_low_exp_f64(ba, xp=xp)
+    b_scaled = _scale_low_exp_f64(bb, xp=xp)
+    s_scaled = _mod_barrier(a_scaled + b_scaled, xp)
+
+    s_bits = _float64_raw_bits(s_scaled, xp=xp)
+    s_sign = s_bits & u_sign
+    s_mag = s_bits & u_mag
+    s_exp = s_mag >> u52
+    is_norm_out = s_exp >= u_base_exp
+    is_sub_out = (s_mag != u0) & ~is_norm_out
+    shift = xp.where(is_sub_out, u_base_exp - s_exp, u0)
+    shift_ok = is_sub_out & (shift <= u52)
+    safe_shift = xp.where(shift_ok, shift, u0)
+    sub_frac = (u_min | (s_mag & u_mant)) >> safe_shift
+    sub_bits = xp.where(shift_ok, s_sign | sub_frac, s_sign)
+    norm_bits = xp.where(is_norm_out, s_bits - u_scale, u0)
+    out_bits = xp.where(is_norm_out, norm_bits, xp.where(is_sub_out, sub_bits, s_bits))
+    exact_low = _bits_to_float64(out_bits, xp=xp)
+    return xp.where(low_exp, exact_low, a_f64 + b_f64)
+
+
+@jax.custom_jvp
+def _add_subnormal_zero_safe_jax(a, b):
+    return _add_subnormal_zero_safe_impl(a, b, xp=jnp)
+
+
+@_add_subnormal_zero_safe_jax.defjvp
+def _add_subnormal_zero_safe_jax_jvp(primals, tangents):
+    a, b = primals
+    da, db = tangents
+    return _add_subnormal_zero_safe_impl(a, b, xp=jnp), da + db
+
+
+def _add_subnormal_zero_safe(a, b, *, xp):
+    """Exact IEEE-754 binary64 addition ``a + b`` immune to XLA CPU DAZ/FTZ.
+
+    Passes all pairs with ``max(|a|, |b|) >= 2^-962`` (biased exponent >= 61, including inf/NaN)
+    directly through ordinary ``a + b`` (above ``2^-962``, any subnormal addend is strictly
+    ``< 0.5 ulp`` and any non-zero difference is strictly normal ``>= 2^-1015``). For low-exponent
+    pairs with both operands ``< 2^-962``, scales both operands by ``2^108`` via ``uint64`` bit
+    operations into normal binary64 values, sums in normal float64, and decodes back down by
+    ``2^-108`` via ``uint64`` bit operations (exact with zero double rounding on all subnormal
+    sums because every finite binary64 value is an exact multiple of ``2^-1074``).
+    """
+    if xp is jnp:
+        return _add_subnormal_zero_safe_jax(
+            jnp.asarray(a, dtype=jnp.float64), jnp.asarray(b, dtype=jnp.float64)
+        )
+    return _add_subnormal_zero_safe_impl(a, b, xp=xp)
 
 
 def _has_collective_teams(p) -> bool:

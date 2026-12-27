@@ -780,6 +780,10 @@ def test_fr89_d148_static_absence_keeps_legacy_operator_and_jaxpr():
         )
     )(st_ej, m_ej)
     assert str(jx_full) == str(jx_stripped)
+    assert not species_reactions._has_collective_teams(p_ext)
+    jx_na = jax.make_jaxpr(lambda s: species_reactions.node_amounts(s, p_ej, xp=jnp))(st_ej)
+    assert "bitcast_convert_type" not in str(jx_na)
+    assert "custom_jvp_call" not in str(jx_na)
 
 
 def test_fr89_one_way_labels_and_conversion_stages_close_for_affinity_share():
@@ -3486,10 +3490,10 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     def _eval_prod_j(nj, pp_j):
         one = jnp.ones(1, dtype=jnp.float64)
         netj = species_reactions._extended_network(pp_j, one, xp=jnp)
-        _, _, mok = species_reactions._extended_route_rates(
+        rj, _, mok = species_reactions._extended_route_rates(
             nj, netj, pp_j, xp=jnp, return_mod_valid=True
         )
-        return mok
+        return rj.rate[0], mok
 
     for p_name, p_w, p_c0, p_sc, p_expect in prod_cases:
         p_doc = make_weighted_cancel_world(p_w, total_scale_mM=p_sc)
@@ -3506,7 +3510,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         _, hs_p_np = op_p.half_step(st_p, 0.005, ctrl_w, pp, xp=np)
         assert bool(ok_p_np) is p_expect and bool(hs_p_np) is p_expect, p_name
         pp_j = type(pp)(*(jnp.asarray(v) for v in pp))
-        ok_p_j = _eval_prod_j(jnp.asarray(n_p), pp_j)
+        _, ok_p_j = _eval_prod_j(jnp.asarray(n_p), pp_j)
         assert bool(ok_p_j) is p_expect, p_name
 
     # B1-R5 subnormal-to-normal-min round-up cliff (exact 2^-1022 - 2^-1075), subnormal
@@ -3525,7 +3529,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     _, _, ok_b1r5_np = species_reactions._extended_route_rates(
         n_b1r5, net_b1r5, p_b1r5, xp=np, return_mod_valid=True
     )
-    ok_b1r5_j = _eval_prod_j(
+    _, ok_b1r5_j = _eval_prod_j(
         jnp.asarray(n_b1r5), type(p_b1r5)(*(jnp.asarray(v) for v in p_b1r5))
     )
     assert not bool(ok_b1r5_np) and not bool(ok_b1r5_j)
@@ -3557,7 +3561,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         _, _, ok_cc_np = species_reactions._extended_route_rates(
             n_cc, net_cc, p_cc, xp=np, return_mod_valid=True
         )
-        ok_cc_j = _eval_prod_j(n_cc_j, p_cc_j)
+        _, ok_cc_j = _eval_prod_j(n_cc_j, p_cc_j)
         assert bool(ok_cc_np) is c_expect and bool(ok_cc_j) is c_expect, c_label
 
     ulp0 = np.array([math.ulp(0.0)], dtype=np.float64)
@@ -3568,6 +3572,132 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         )
     )
     assert np.isinf(div_rt_np[0]) and np.isinf(div_rt_j[0]) and bits(div_rt_np) == bits(div_rt_j)
+
+    # DAZ/FTZ-immune exact binary64 addition in _add_subnormal_zero_safe and node_amounts:
+    # covers all 4 D569 subnormal-regime checkpoint splits, signed zeros, subnormal boundaries,
+    # power-of-two rounding cliffs, exp=60/61 threshold boundary, non-finite inputs, and exact AD.
+    u_sub = math.ulp(0.0)
+    max_sub = math.nextafter(t_min, 0.0)
+    add_a = np.array(
+        [
+            t_min,
+            2.0 * t_min,
+            0.5 * t_min,
+            1.5 * t_min,
+            t_min,
+            -0.5 * t_min,
+            u_sub,
+            u_sub,
+            max_sub,
+            0.0,
+            -0.0,
+            0.0,
+            -0.0,
+            2.0**-970 + t_min,
+            2.0**-969,
+            2.0**-969,
+            math.nextafter(2.0**-962, 0.0),
+            2.0**-962,
+            1.0,
+            math.inf,
+            -math.inf,
+            math.inf,
+            math.nan,
+        ],
+        dtype=np.float64,
+    )
+    add_b = np.array(
+        [
+            0.5 * t_min,
+            -0.5 * t_min,
+            0.5 * t_min,
+            -t_min,
+            -1.5 * t_min,
+            -0.5 * t_min,
+            u_sub,
+            -u_sub,
+            u_sub,
+            0.0,
+            -0.0,
+            -0.0,
+            0.0,
+            0.5 * t_min,
+            -max_sub,
+            -0.5 * t_min,
+            math.nextafter(2.0**-962, 0.0),
+            -0.5 * t_min,
+            u_sub,
+            0.5 * t_min,
+            0.5 * t_min,
+            -math.inf,
+            0.5 * t_min,
+        ],
+        dtype=np.float64,
+    )
+    with np.errstate(all="ignore"):
+        add_ref = add_a + add_b
+        add_np = species_reactions._add_subnormal_zero_safe(add_a, add_b, xp=np)
+    add_j = np.asarray(
+        jax.jit(lambda x, y: species_reactions._add_subnormal_zero_safe(x, y, xp=jnp))(
+            jnp.asarray(add_a), jnp.asarray(add_b)
+        )
+    )
+    ref_nan = np.isnan(add_ref)
+    assert np.array_equal(ref_nan, np.isnan(add_np)) and np.array_equal(ref_nan, np.isnan(add_j))
+    assert bits(add_ref[~ref_nan]) == bits(add_np[~ref_nan]) == bits(add_j[~ref_nan])
+
+    grad_add = jax.jit(
+        jax.grad(
+            lambda x, y: species_reactions._add_subnormal_zero_safe(x, y, xp=jnp),
+            argnums=(0, 1),
+        )
+    )
+    for gx, gy in ((1.0, 2.0), (t_min, 0.5 * t_min), (0.5 * t_min, 0.5 * t_min), (0.0, 0.0)):
+        ga, gb = grad_add(jnp.float64(gx), jnp.float64(gy))
+        assert float(ga) == 1.0 and float(gb) == 1.0
+
+    # End-to-end node_amounts, route_rates, and half_step parity on the 4 D569 checkpoint splits
+    # (reusing _node_amounts_j and _eval_prod_j with zero extra world-level JIT compiles).
+    split_doc = make_weighted_cancel_world([1.0, 0.0], total_scale_mM=t_min)
+    sp_split = parse_spec(split_doc)
+    m_split = get_model(sp_split.model)
+    op_split = m_split.operators[0]
+    st_split0, p_split0 = m_split.initial_values(sp_split)
+    w00_idx = list(sp_split.model.species_ids).index("W00")
+    w00_row = np.asarray(p_split0.reaction_rows).tolist().index(w00_idx)
+    for sp_label, ref_val, inc_val, expect_amt, expect_ok in (
+        ("add_half", t_min, 0.5 * t_min, 1.5 * t_min, True),
+        ("subtract_half", 2.0 * t_min, -0.5 * t_min, 1.5 * t_min, True),
+        ("two_halves", 0.5 * t_min, 0.5 * t_min, t_min, True),
+        ("cancel_to_half", 1.5 * t_min, -t_min, 0.5 * t_min, False),
+    ):
+        ref_arr = np.array(p_split0.amount_reference, copy=True)
+        ref_arr[w00_idx, 0] = ref_val
+        inc_arr = np.array(st_split0.amount_increment, copy=True)
+        inc_arr[w00_idx, 0] = inc_val
+        p_sp = p_split0._replace(amount_reference=ref_arr)
+        st_sp = st_split0._replace(amount_increment=inc_arr)
+        p_sp_j = type(p_sp)(*(jnp.asarray(v) for v in p_sp))
+        st_sp_j = type(st_sp)(*(jnp.asarray(v) for v in st_sp))
+        n_sp_np = species_reactions.node_amounts(st_sp, p_sp, xp=np)
+        n_sp_j = np.asarray(_node_amounts_j(st_sp_j, p_sp_j))
+        assert bits(n_sp_np) == bits(n_sp_j), sp_label
+        assert float(n_sp_j[w00_row, 0]) == expect_amt, sp_label
+        net_sp = species_reactions._extended_network(p_sp, np.array([1.0]), xp=np)
+        r_sp_np, _, ok_sp_np = species_reactions._extended_route_rates(
+            n_sp_np, net_sp, p_sp, xp=np, return_mod_valid=True
+        )
+        r_sp_j, ok_sp_j = _eval_prod_j(jnp.asarray(n_sp_j), p_sp_j)
+        _, hs_sp_np = op_split.half_step(st_sp, 0.005, ctrl_w, p_sp, xp=np)
+        assert (
+            bool(ok_sp_np) is expect_ok
+            and bool(ok_sp_j) is expect_ok
+            and bool(hs_sp_np) is expect_ok
+        ), sp_label
+        if expect_ok:
+            assert math.isclose(
+                float(r_sp_j), float(r_sp_np.rate[0]), rel_tol=1e-13, abs_tol=0.0
+            ), sp_label
 
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():
