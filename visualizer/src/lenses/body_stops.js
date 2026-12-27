@@ -11,7 +11,7 @@
 
 import * as THREE from "../three.js";
 import { drawGuarded } from "../core/frame_guard.js";
-import { LATER } from "../core/making.js";
+import { LATER, shadersOf } from "../core/making.js";
 import { RULES } from "../core/quality.js";
 import { CURVES } from "../core/stage.js";
 import { waits } from "../core/waits.js";
@@ -162,8 +162,12 @@ export class Bodies {
     return null;
   }
 
-  /** All there is to make, as pieces: a file read, its shape's surfaces, its numbers on the card. */
+  /** All there is to make, as pieces: the ring's shader, a file read, its shape's surfaces, its numbers on the card. */
   *working() {
+    if (this.figure && this.ring && !this.ring.ready) {
+      this.ring.ready = true;
+      yield* shadersOf(this.lens.stage.renderer, this.group.children, this.how());
+    }
     for (let one = this.next(); one; one = this.next()) {
       const { file, level } = one, { figure } = this, began = performance.now();
       try {
