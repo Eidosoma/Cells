@@ -150,6 +150,7 @@ test("the way out in every species: the outline until the figure has come, then 
         assert.ok(to < far && bodies.near < 0.01 && seen().outline.every((there) => !there), `${id} at ${level}: ${JSON.stringify([to, far, bodies.near, bodies.here, seen(), bodies.range, lens.ranges.organism])}`);
         go(distanceOf("organ"));
         assert.ok(bodies.near > 0.9 && bodies.depth() > 0.99, `${id}: ${bodies.near}`);
+        for (const { name, own, pressed } of bodies.stops) if (own) assert.ok(pressed.group.visible && pressed.group.userData.pick === `scale.${name}` && pressed.shape === bodies.figure.worn.shape, `${id} ${name}: what is pressed is what is seen`);
       }
       assert.equal(asked.length, 2, `${id}: High and Film are drawn from one file: ${asked}`);
       // What is said of the ring is how it is drawn at that stop.
@@ -161,6 +162,7 @@ test("the way out in every species: the outline until the figure has come, then 
       lens.colourBy = "status";
       draw();
       assert.deepEqual(seen(), { figure: false, outline: [true, true] }, `${id}: a status is said by the outline`);
+      assert.ok(bodies.stops.every(({ pressed }) => !pressed?.group.visible), `${id}: and pressed there`);
       lens.colourBy = "biology";
       draw();
       assert.ok(seen().figure);

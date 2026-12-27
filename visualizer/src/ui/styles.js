@@ -19,7 +19,7 @@ ul { padding: 0; list-style: none; }
 .frame[data-ground] .stage { background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--ground-glow), var(--ground) 78%); }
 .frame[data-ground="liquid"] { --ground: var(--ground-liquid); --ground-glow: var(--ground-liquid-glow); }
 .frame[data-ground="liquid"] .stage { background: linear-gradient(to bottom, var(--ground-glow), var(--ground)); }
-/* The Cell view's deep ground gives way to the liquid's paler one as the camera leaves the cell (--ground-depth, viewer.js): the thin outlines of an organ and a body are read on that. */
+/* The Cell view's deep ground gives way to the liquid's paler one where only an outline stands past its sheet (--ground-depth, viewer.js): its thin lines are read on that. */
 .frame[data-ground="deep"] .stage {
   --deep-part: var(--ground-depth, 100%);
   background: radial-gradient(ellipse 85% 80% at 50% 38%, color-mix(in srgb, var(--ground-deep-glow) var(--deep-part), var(--ground-liquid-glow)), color-mix(in srgb, var(--ground-deep-mid) var(--deep-part), var(--ground-liquid-glow)) 48%, color-mix(in srgb, var(--ground-deep) var(--deep-part), var(--ground-liquid)) 100%);
