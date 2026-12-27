@@ -356,16 +356,25 @@ def wet_lab_register(claims):
         "findings and classified five as indications. It found no errors within the laws’ "
         f"stated domains. [D351 ruling]({D351})"
     )
+
+    def outcome_row(key, label):
+        count = len(groups[key])
+        link = f"[{label}](#outcome-{key})" if count else label
+        return f"| {link} | {count} |"
+
     parts = [
         NOTE,
         "# Paired wet-lab evidence",
+        "[Replays](#cells-replay-results) · [Awaiting paired review](#awaiting-paired-review)"
+        + (" · [Seeking a second dataset](#seeking-a-second-dataset)" if single_source else "")
+        + " · [Proof index](README.md#proof-index)",
         "Each row names one Cells assumption and two public primary experimental records. "
         "A supporting pair requires independently collected data from separate research groups "
         "and a comparable observable. Direction, approximate scale and pointwise numerical "
         "agreement are identified separately. A study may inform several rows. The linked "
         "claim page identifies calibration data and gives the full biological verdict.",
         "| Outcome | Reviewed pairs |\n| --- | ---: |\n"
-        + "\n".join(f"| {label} | {len(groups[k])} |" for k, label in PAIR_OUTCOMES.items()),
+        + "\n".join(outcome_row(k, label) for k, label in PAIR_OUTCOMES.items()),
         "## Cells replay results",
         "The last column records what Cells predicts for the observable the studies share. "
         "A fitted input or a synthetic control establishes representability. A partial replay "
@@ -390,6 +399,7 @@ def wet_lab_register(claims):
     for outcome, rows in groups.items():
         if rows:
             parts += [
+                f'<a id="outcome-{outcome}"></a>',
                 f"## {PAIR_OUTCOMES[outcome]}",
                 "| Assumption and claim | Measurements and scope | Independence and sources | "
                 "Cells replay |\n"
@@ -551,24 +561,34 @@ def coverage(inventory, claims, comparisons, repo, category_sections, wet_lab_su
     if unknown := direct.keys() - active - exercised.keys():
         raise ValueError(f"unrecognized direct proof subjects: {', '.join(sorted(unknown))}")
     linked = sum(not active.isdisjoint(c["formal"].get("about", ())) for c in claims.values())
-    failing = [
-        f"- [{c['title']}](claims/{c['id']}.md#numerical-comparison)"
-        for c in claims.values()
-        if c["numerical"]["status"] == "failed"
-    ]
+
+    def checks_with_status(state):
+        return "\n".join(
+            f"- [{c['title']}](claims/{c['id']}.md#numerical-comparison)"
+            for c in claims.values()
+            if c["numerical"]["status"] == state
+        )
+
     parts = [
         COVERAGE_NOTE,
         "# Proof and evidence catalog",
         f"The topic tables list all {len(claims)} claims once each. "
         f"Of these, {linked} name at least one registered law or operator. "
         "The global list also includes general results and claims about embedded laws.",
+        "[Failing checks](#failing-numerical-checks) · [Open checks](#open-numerical-checks) · "
+        "[Topic overview](README.md#proof-index) · [Registered laws](#registered-laws) · "
+        "[Registered operators](#registered-operators)",
         "Choose a claim for its assumptions, theorems, numerical results and sources. "
         "Partial evidence covers a measured part of a claim. A result marked not assessable "
-        "has too much uncertainty for a verdict. [Topic overview](README.md#proof-index) · "
-        "[Registered laws](#registered-laws) · [Registered operators](#registered-operators)",
+        "has too much uncertainty for a verdict.",
         wet_lab_summary,
         "## Failing numerical checks",
-        "\n".join(failing) or "The register lists zero numerical failures.",
+        "Each link identifies the tested revision and the conditions that failed. "
+        "The same claim may have passing cases.",
+        checks_with_status("failed") or "The register lists zero numerical failures.",
+        "## Open numerical checks",
+        "These claims still need a numerical verdict. A proof can precede the engine comparison.",
+        checks_with_status("open") or "The register lists zero open numerical checks.",
         *category_sections,
     ]
     overview = []
@@ -649,6 +669,15 @@ def render(lane, live_registry=False, check=False):
         groups.setdefault(topic, [])
         laws_by_topic.setdefault(topic, {})[law] = bool(topics)
 
+    def overview_row(label, laws, group):
+        counts = Counter(c["numerical"]["status"] for c in group)
+        checks = " · ".join(f"{counts[s]} {s}" for s in ("checked", "failed", "open") if counts[s])
+        proved = sum(c["formal"]["status"] == "proved" for c in group)
+        measured = sum(bool(c["biology"].get("finding") or c["biology"]["evidence"]) for c in group)
+        law_count = f"{sum(laws.values())} of {len(laws)}" if laws else "—"
+        claim_count = f"{proved} of {len(group)}" if group else "—"
+        return f"| {label} | {law_count} | {claim_count} | {checks or '—'} | {measured} |"
+
     overview = [
         "| Category | Registered laws with proof | Claims with proof | Numerical checks "
         "| Claims with biological evidence |",
@@ -661,17 +690,8 @@ def render(lane, live_registry=False, check=False):
             continue
         title = categories[key] if key is not None else "Laws awaiting a category"
         anchor = "category-" + key if key is not None else "uncategorized-laws"
-        counts = Counter(c["numerical"]["status"] for c, _ in group)
-        checks = " · ".join(f"{counts[s]} {s}" for s in ("checked", "failed", "open") if counts[s])
-        proved = sum(c["formal"]["status"] == "proved" for c, _ in group)
-        measured = sum(
-            bool(c["biology"].get("finding") or c["biology"]["evidence"]) for c, _ in group
-        )
-        law_count = f"{sum(laws.values())} of {len(laws)}" if laws else "—"
-        claim_count = f"{proved} of {len(group)}" if group else "—"
         overview.append(
-            f"| [{title}](COVERAGE.md#{anchor}) | {law_count} | {claim_count} "
-            f"| {checks or '—'} | {measured} |"
+            overview_row(f"[{title}](COVERAGE.md#{anchor})", laws, [c for c, _ in group])
         )
         sections.extend([f'<a name="{anchor}"></a>', f"## {title}"])
         pending = [
@@ -691,6 +711,9 @@ def render(lane, live_registry=False, check=False):
                     ]
                 )
             )
+    # A claim can cover several pieces or be a general result with no piece ID.
+    all_laws = {law: bool(topics) for law, topics in proof_topics.items()}
+    overview.append(overview_row("**All topics**", all_laws, claims.values()))
     outputs[lane / "COVERAGE.md"], registry_summary = coverage(
         inventory, claims, register["comparisons"], lane.parent, sections, wet_lab_summary
     )
