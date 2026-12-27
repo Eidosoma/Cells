@@ -6,6 +6,7 @@ import math
 from contextlib import ExitStack
 from decimal import Decimal, localcontext
 from itertools import product
+from pathlib import Path
 
 import numpy as np
 
@@ -192,36 +193,71 @@ def engine():
     )
 
 
+def partial_profile(row):
+    """Integrate only the visible part. Do not stretch it or normalize each frame."""
+    y = np.array(row["profiles"])
+    a = row["observed_end_mm"] / row["nominal_width_mm"]
+    if not (0.5 <= a < 1 and y.shape == (10, 50) and np.all((0 <= y) & (y <= 1))):
+        raise ValueError("Expected ten bounded profiles ending in the second half of the channel")
+    x = np.linspace(0, a, y.shape[1])
+    mass = np.trapezoid(y, x, axis=1)
+    first = np.trapezoid(2 * y * np.cos(np.pi * x), x, axis=1)
+    missing = 1 - a
+    # On the omitted strip the first cosine is nonpositive. The two
+    # profile tails lie in the same interval, so the loss budget is 2m.
+    margin = first[0] - first[-1] - 2 * missing
+    return dict(
+        visible_fraction=a,
+        visible_integrals=mass.tolist(),
+        visible_first_cosines=first.tolist(),
+        mean_bounds=np.column_stack((mass, mass + missing)).tolist(),
+        first_cosine_bounds=np.column_stack((first - 2 * missing, first)).tolist(),
+        common_mean_interval=[float(max(mass)), float(min(mass + missing))],
+        min_first_to_last_drop=float(margin),
+        max_equal_error_for_strict_drop=float(margin / 2),
+        caveat="Conditional on the displayed partial integrals and 0 <= c/c0 <= 1 in "
+        "the omitted strip. The error threshold is a strict upper limit for equal "
+        "absolute errors on the two partial projections, not measured uncertainty.",
+    )
+
+
 def observations():
-    # Approximate figure coordinates, except for the printed anchors noted
-    # below. Endpoints of read-off ranges are not statistical confidence limits.
-    geiger = (3.6, 3.8)
-    davoust = [(220, 9), (680, 25), (1670, 64)]
+    """Use a single anchor per assay. Do not estimate a common diffusivity."""
+    path = Path(__file__).with_name("data") / "periodic_profiles.json"
+    data = {r["id"]: r for r in json.loads(path.read_text())["datasets"]}
+    geiger = data["geiger2020_dextran_comb@1"]
+    davoust = data["davoust1982_albumin_fringes@1"]
+    silica = data["van_blaaderen1992_silica_fringes@1"]
+    short, long = silica["pitch_um"]
     return {
-        "scope": "Within each preparation, scale one observed time by the squared pitch ratio. "
-        "No pooled diffusivity, significance test or common rate.",
+        "scope": "Within-preparation comparisons. Graph ranges indicate reading "
+        "precision. No pooled diffusivity or statistical decision.",
         "geiger": {
-            "source": "10.1016/j.bpj.2020.07.013 Fig. 3C, blue data, half amplitude",
-            "fundamental_s": geiger,
-            "second_predicted_s": [t / 4 for t in geiger],
-            "second_observed_s": (0.9, 1.0),
+            "fundamental_s": geiger["fundamental_half_s"],
+            "second_predicted_s": [
+                t / geiger["frequency_multiple"] ** 2 for t in geiger["fundamental_half_s"]
+            ],
+            "second_observed_s": geiger["second_half_s"],
         },
         "davoust": {
-            "source": "10.1002/j.1460-2075.1982.tb00018.x pp. 1236–37, Figs. 5–6, e-fold time",
-            "printed_pitch_um": 51,
-            "printed_s": 98.7,
+            "anchor_pitch_um": davoust["anchor_pitch_um"],
+            "anchor_s": davoust["anchor_tau_s"],
             "other_pitches": [
-                dict(pitch_squared_um2=x, predicted_s=98.7 * x / 51**2, observed_s=t)
-                for x, t in davoust
+                dict(
+                    pitch_squared_um2=x,
+                    predicted_s=davoust["anchor_tau_s"] * x / davoust["anchor_pitch_um"] ** 2,
+                    observed_s=t,
+                )
+                for x, t in davoust["other_pitch_squared_um2_tau_s"]
             ],
         },
         "van_blaaderen": {
-            "source": "10.1063/1.462795 pp. 4597–98, Fig. 4, colloid e-fold time",
-            "printed_pitches_um": [21.7, 36.6],
-            "short_pitch_s": [18, 19],
-            "long_predicted_s": [t * (36.6 / 21.7) ** 2 for t in (18, 19)],
-            "long_observed_s": 51,
+            "pitches_um": [short, long],
+            "short_pitch_s": silica["short_tau_s"],
+            "long_predicted_s": [t * (long / short) ** 2 for t in silica["short_tau_s"]],
+            "long_observed_s": silica["long_tau_s"],
         },
+        "hamada": partial_profile(data["hamada2023_stopped_channel@1"]),
     }
 
 

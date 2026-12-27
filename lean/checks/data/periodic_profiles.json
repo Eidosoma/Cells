@@ -1,0 +1,97 @@
+{
+  "scope": "Spatial modulation measurements. Time ratios compare pitches only within a preparation. The stopped-flow profile concerns bounds on the observed fraction of a channel.",
+  "datasets": [
+    {
+      "id": "geiger2020_dextran_comb@1",
+      "citation": "Geiger et al. (2020)",
+      "doi": "10.1016/j.bpj.2020.07.013",
+      "locator": "Fig. 3A–C, p. 744, blue observations and Eq. 14.",
+      "artwork": "https://par.nsf.gov/servlets/purl/10209185#page=8",
+      "context": "A 32-line bleach produced two spatial harmonics in one solution of fluorescent 2 MDa dextran (2 mg/mL) in 50:50 glycerol and water. The Fourier peak magnitude falls to about half at 3.6–3.8 s for the fundamental and 0.9–1.0 s for twice its frequency.",
+      "uncertainty": "Approximate graphical crossings, about four frames per second. The quoted 3.70 ± 0.02 µm²/s is a joint fit with fit SD. It assumes the quadratic frequency law.",
+      "assessment": "The fundamental alone predicts 0.90–0.95 s. Compare the blue points directly. Fig. 5 in hyaluronic acid has nonexponential relaxation, outside this simple-solvent check.",
+      "frequency_multiple": 2,
+      "fundamental_half_s": [
+        3.6,
+        3.8
+      ],
+      "second_half_s": [
+        0.9,
+        1
+      ]
+    },
+    {
+      "id": "davoust1982_albumin_fringes@1",
+      "citation": "Davoust, Devaux and Léger (1982)",
+      "doi": "10.1002/j.1460-2075.1982.tb00018.x",
+      "locator": "Experimental results p. 1236, Figs. 5 and 6 p. 1237.",
+      "artwork": "https://cdn.ncbi.nlm.nih.gov/pmc/blobs/bbc3/553194/676d3ce09aed/emboj00302-0090.png",
+      "anchor_source": "https://cdn.ncbi.nlm.nih.gov/pmc/blobs/bbc3/553194/84de52988fb4/emboj00302-0089.png",
+      "context": "Fluorescent albumin in 15:85 water and glycerol by weight at room temperature. The reported 51 µm fringe gives an exponential decay time of 98.7 s. The second harmonic here is temporal demodulation at a single spatial pitch.",
+      "uncertainty": "The anchor is a single-trace fit. The other pitch squares and times are read from markers with horizontal and vertical bars. No bar definition or n verified.",
+      "assessment": "At pitch squares near 220, 680 and 1670 µm² the anchor predicts 8.35, 25.8 and 63.4 s. The graph shows about 9, 25 and 64 s. The overall regression and its derived diffusivity were excluded.",
+      "anchor_pitch_um": 51,
+      "anchor_tau_s": 98.7,
+      "other_pitch_squared_um2_tau_s": [
+        [
+          220,
+          9
+        ],
+        [
+          680,
+          25
+        ],
+        [
+          1670,
+          64
+        ]
+      ]
+    },
+    {
+      "id": "van_blaaderen1992_silica_fringes@1",
+      "citation": "van Blaaderen et al. (1992)",
+      "doi": "10.1063/1.462795",
+      "locator": "Fringe spacing list p. 4597 and Fig. 4 p. 4598.",
+      "artwork": "https://web.science.uu.nl/SCM/Articles/1992/VanBlaaderen_JChemPhys_1992.pdf#page=8",
+      "context": "Long-time tracer self-diffusion of hard-sphere colloids in cyclohexane at 24.1% volume fraction. For the printed 21.7 and 36.6 µm fringes the graph gives decay times of about 18–19 s and 51 s.",
+      "uncertainty": "Marker reads. The longer-pitch vertical bar spans roughly ±7 s. No error convention, replicate count or point-specific temperature verified.",
+      "assessment": "The shorter pitch predicts 51–54 s at the longer one. This is a separate colloidal comparison. The lock-in signal removes the mean.",
+      "pitch_um": [
+        21.7,
+        36.6
+      ],
+      "short_tau_s": [
+        18,
+        19
+      ],
+      "long_tau_s": 51
+    },
+    {
+      "id": "hamada2023_stopped_channel@1",
+      "citation": "Hamada and de Anna (2023)",
+      "doi": "10.1007/s11242-021-01704-0",
+      "locator": "Fig. 4a, p. 472, blue dye after flow stops. Methods §§2.3–2.5, Eq. 7.",
+      "artwork": "https://link.springer.com/article/10.1007/s11242-021-01704-0/figures/4",
+      "source_pdf": "https://pmc-oa-opendata.s3.amazonaws.com/PMC9849178.1/PMC9849178.1.pdf#page=10",
+      "attribution": "Mayumi Hamada and Pietro de Anna, A Method to Measure the Diffusion Coefficient in Liquids, Transport in Porous Media 146, 463–474 (2023), Fig. 4a, https://doi.org/10.1007/s11242-021-01704-0. Adapted under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changes include extraction of colored marker centers from the vector figure, regularization of the x grid and rounding of normalized concentrations. These are figure readings.",
+      "context": "After flow stops in a 1 mm channel, the experiment uses fixed blank and stock intensity references. The colored concentration markers span about 0 to 0.935 mm. Their partial first cosine projection falls from about 0.365 to 0.158.",
+      "uncertainty": "The authors describe wall-to-wall sampling. Only the displayed x range is integrated here. No marker-level uncertainty is reported. The published scatter of fitted diffusivities is a different quantity.",
+      "assessment": "A bounded continuation over the unplotted edge changes the cosine projection by at most 0.130. At the plotted values a drop survives, while the admissible intervals for the mean overlap. This is a transverse profile in a reflecting channel. It supplies no independent whole-volume inventory.",
+      "nominal_width_mm": 1,
+      "observed_end_mm": 0.935,
+      "extraction": "The PDF axes used x = 73.8984 to 155.7031 pt and y = 544.1094 to 453.7227 pt for 0 to 1, with origin at the upper left after page rendering by pdftocairo -svg. For each of 10 colors in light-to-dark order, read 50 filled circular marker centers. Exclude the fitted solid line and repeated black dotted initial profile. The common uniform grid runs from 0 to 0.935 mm inclusive, within 0.0001 mm of the plotted centers. Round c/c0 to 0.001. Series order follows the paper without assigning frame times.",
+      "profiles": [
+        [0.829, 0.828, 0.830, 0.829, 0.826, 0.822, 0.815, 0.807, 0.800, 0.792, 0.784, 0.775, 0.766, 0.756, 0.745, 0.732, 0.717, 0.701, 0.683, 0.664, 0.645, 0.626, 0.606, 0.587, 0.568, 0.547, 0.525, 0.502, 0.478, 0.455, 0.434, 0.413, 0.393, 0.373, 0.353, 0.333, 0.314, 0.296, 0.279, 0.261, 0.245, 0.229, 0.215, 0.204, 0.195, 0.188, 0.182, 0.177, 0.172, 0.169],
+        [0.789, 0.784, 0.786, 0.784, 0.782, 0.779, 0.773, 0.764, 0.758, 0.751, 0.743, 0.736, 0.728, 0.719, 0.709, 0.698, 0.685, 0.670, 0.654, 0.638, 0.621, 0.604, 0.587, 0.571, 0.554, 0.535, 0.516, 0.496, 0.475, 0.456, 0.438, 0.421, 0.403, 0.387, 0.370, 0.352, 0.337, 0.321, 0.307, 0.292, 0.278, 0.265, 0.253, 0.244, 0.237, 0.232, 0.227, 0.224, 0.220, 0.217],
+        [0.751, 0.747, 0.750, 0.749, 0.747, 0.744, 0.737, 0.730, 0.724, 0.718, 0.711, 0.705, 0.699, 0.691, 0.682, 0.673, 0.661, 0.648, 0.634, 0.619, 0.604, 0.589, 0.574, 0.560, 0.545, 0.530, 0.512, 0.495, 0.477, 0.460, 0.444, 0.429, 0.414, 0.400, 0.385, 0.371, 0.357, 0.345, 0.333, 0.321, 0.309, 0.298, 0.288, 0.281, 0.275, 0.271, 0.267, 0.264, 0.261, 0.258],
+        [0.726, 0.720, 0.723, 0.722, 0.720, 0.717, 0.711, 0.704, 0.699, 0.694, 0.688, 0.682, 0.676, 0.670, 0.662, 0.654, 0.643, 0.631, 0.619, 0.606, 0.592, 0.579, 0.566, 0.554, 0.541, 0.527, 0.513, 0.497, 0.481, 0.466, 0.453, 0.440, 0.428, 0.416, 0.403, 0.391, 0.380, 0.369, 0.358, 0.349, 0.338, 0.329, 0.321, 0.315, 0.310, 0.307, 0.304, 0.302, 0.299, 0.297],
+        [0.700, 0.696, 0.699, 0.698, 0.696, 0.693, 0.687, 0.681, 0.677, 0.672, 0.667, 0.662, 0.658, 0.652, 0.645, 0.637, 0.628, 0.618, 0.606, 0.594, 0.582, 0.571, 0.559, 0.549, 0.538, 0.525, 0.512, 0.498, 0.484, 0.471, 0.460, 0.448, 0.438, 0.427, 0.417, 0.406, 0.397, 0.387, 0.378, 0.369, 0.360, 0.352, 0.346, 0.341, 0.338, 0.335, 0.333, 0.331, 0.329, 0.328],
+        [0.675, 0.670, 0.673, 0.671, 0.669, 0.667, 0.662, 0.656, 0.652, 0.648, 0.643, 0.639, 0.635, 0.631, 0.625, 0.618, 0.610, 0.600, 0.590, 0.579, 0.568, 0.558, 0.547, 0.538, 0.528, 0.517, 0.506, 0.494, 0.481, 0.469, 0.460, 0.450, 0.440, 0.431, 0.422, 0.413, 0.404, 0.396, 0.389, 0.381, 0.374, 0.367, 0.361, 0.358, 0.355, 0.353, 0.352, 0.350, 0.349, 0.348],
+        [0.659, 0.653, 0.655, 0.653, 0.652, 0.650, 0.645, 0.639, 0.636, 0.632, 0.628, 0.625, 0.621, 0.617, 0.612, 0.607, 0.599, 0.591, 0.582, 0.572, 0.562, 0.552, 0.543, 0.535, 0.527, 0.517, 0.507, 0.496, 0.484, 0.474, 0.465, 0.456, 0.448, 0.441, 0.433, 0.425, 0.418, 0.411, 0.404, 0.398, 0.391, 0.385, 0.380, 0.376, 0.374, 0.372, 0.371, 0.370, 0.368, 0.367],
+        [0.641, 0.634, 0.636, 0.634, 0.633, 0.631, 0.627, 0.621, 0.618, 0.615, 0.612, 0.609, 0.606, 0.603, 0.598, 0.593, 0.587, 0.579, 0.571, 0.562, 0.553, 0.544, 0.536, 0.529, 0.522, 0.514, 0.505, 0.495, 0.485, 0.475, 0.468, 0.460, 0.453, 0.447, 0.440, 0.433, 0.427, 0.421, 0.415, 0.410, 0.404, 0.398, 0.394, 0.391, 0.389, 0.388, 0.387, 0.386, 0.385, 0.385],
+        [0.621, 0.616, 0.618, 0.618, 0.616, 0.614, 0.610, 0.605, 0.602, 0.600, 0.596, 0.594, 0.592, 0.589, 0.584, 0.580, 0.575, 0.568, 0.561, 0.552, 0.544, 0.536, 0.529, 0.522, 0.516, 0.508, 0.500, 0.491, 0.482, 0.473, 0.467, 0.460, 0.455, 0.450, 0.444, 0.437, 0.432, 0.427, 0.422, 0.418, 0.413, 0.409, 0.405, 0.402, 0.401, 0.400, 0.400, 0.399, 0.398, 0.397],
+        [0.611, 0.602, 0.604, 0.603, 0.602, 0.600, 0.596, 0.591, 0.587, 0.584, 0.581, 0.578, 0.576, 0.574, 0.570, 0.566, 0.561, 0.554, 0.547, 0.539, 0.531, 0.523, 0.516, 0.511, 0.505, 0.498, 0.490, 0.482, 0.473, 0.466, 0.460, 0.454, 0.448, 0.443, 0.438, 0.432, 0.428, 0.424, 0.420, 0.416, 0.411, 0.407, 0.404, 0.403, 0.402, 0.402, 0.402, 0.402, 0.401, 0.400]
+      ]
+    }
+  ]
+}
