@@ -29,7 +29,9 @@ from cells.execution.cuda_fused.periodic_contact import (
     PeriodicCubeContactGpu,
     PeriodicCubeContactMode,
     PeriodicCubeContactSpec,
+    _ldexp_safe,
     _td_div_td_rn,
+    _td_peer_offer_rn_scalar,
     _td_to_f64_rn,
     antiderivative_1d,
     audit_periodic_contact_conservation,
@@ -355,6 +357,112 @@ int main() {{
         const double ovf = cells_pcc_math::td_div_td_rn(dmax, hmax, 0.0, 1.0, 0.0, 0.0);
         std::printf("T 8 %d\\n", std::isinf(ovf) ? 1 : 0);
     }
+    {
+        const double bg15 = 5.0 / 12.0;
+        const double tick15 = std::ldexp(1.0, -55);
+        const double last15 = 0.25 + std::ldexp(1.0, -54);
+        const int ks[6] = {-2, 0, 1, 2, 3, 8};
+        for (int idx = 0; idx < 6; ++idx) {
+            double i0 = 0.0, i1 = 0.0, i2 = 0.0;
+            cells_pcc_math::td_add_d(i0, i1, i2, 0.25 - ks[idx] * tick15);
+            cells_pcc_math::td_add_d(i0, i1, i2, last15);
+            const double val = cells_pcc_math::td_peer_offer_rn(
+                bg15, 0.0, 0.0, i0, i1, i2, last15, 0.0, 0.0, 1.5, 0.0, 0.0
+            );
+            std::printf("M %d %.17g\\n", idx, val);
+        }
+        const double bg10 = 0.75 + std::ldexp(1.0, -53);
+        const double tick10 = std::ldexp(1.0, -54);
+        const double last10 = 0.25 + std::ldexp(1.0, -53);
+        for (int k = 0; k < 3; ++k) {
+            double i0 = 0.0, i1 = 0.0, i2 = 0.0;
+            cells_pcc_math::td_add_d(i0, i1, i2, 0.375 - k * tick10);
+            cells_pcc_math::td_add_d(i0, i1, i2, last10);
+            const double val = cells_pcc_math::td_peer_offer_rn(
+                bg10, 0.0, 0.0, i0, i1, i2, last10, 0.0, 0.0, 1.0, 0.0, 0.0
+            );
+            std::printf("M %d %.17g\\n", 6 + k, val);
+        }
+        // Extreme 201-bit and 1151-bit peer cancellation checks
+        std::printf(
+            "M 9 %.17g\\n",
+            cells_pcc_math::td_peer_offer_rn(
+                1.0, 0.0, 0.0,
+                std::ldexp(1.0, 200), 0.0, 0.0,
+                -std::ldexp(1.0, 201), 0.0, 0.0,
+                1.0, 0.0, 0.0
+            )
+        );
+        std::printf(
+            "M 10 %.17g\\n",
+            cells_pcc_math::td_peer_offer_rn(
+                std::ldexp(1.0, 950), 0.0, 0.0,
+                std::ldexp(1.0, 950), 0.0, 0.0,
+                -std::ldexp(1.0, -200), 0.0, 0.0,
+                1.0, 0.0, 0.0
+            )
+        );
+        // 3-limb sqrt(1.25) * inv(sqrt(1.25)) == 1.0
+        double sv0 = 0.0, sv1 = 0.0, sv2 = 0.0;
+        double isv0 = 0.0, isv1 = 0.0, isv2 = 0.0;
+        double pr0 = 0.0, pr1 = 0.0, pr2 = 0.0;
+        cells_pcc_math::td_sqrt(1.25, 0.0, 0.0, sv0, sv1, sv2);
+        cells_pcc_math::td_inv(sv0, sv1, sv2, isv0, isv1, isv2);
+        cells_pcc_math::td_mul_td(sv0, sv1, sv2, isv0, isv1, isv2, pr0, pr1, pr2);
+        std::printf("M 11 %.17g\\n", cells_pcc_math::td_to_f64_rn(pr0, pr1, pr2));
+        // B1 scaled-branch deferred-limb regressions (all 3 branches + V=1e150 + c1/3-term)
+        std::printf("M 12 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 600), 0.0, 0.0,
+            std::ldexp(1.0, 600), std::ldexp(1.0, -498), 0.0,
+            -std::ldexp(1.0, -499), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 13 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            1.0, 0.0, 0.0,
+            1.0e150, std::ldexp(1.0, -500), 0.0,
+            -std::ldexp(1.0, -501), 0.0, 0.0, 1.0e150, 0.0, 0.0
+        ));
+        std::printf("M 14 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            1.0, 0.0, 0.0,
+            1.0e150, -std::ldexp(1.0, -500), 0.0,
+            std::ldexp(1.0, -501), 0.0, 0.0, 1.0e150, 0.0, 0.0
+        ));
+        std::printf("M 15 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 600), 0.0, 0.0,
+            -std::ldexp(1.0, -500), 0.0, 0.0,
+            std::ldexp(1.0, 601), std::ldexp(1.0, -498), 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 16 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, -500), 0.0, 0.0,
+            std::ldexp(1.0, 600), std::ldexp(1.0, -498), 0.0,
+            -std::ldexp(1.0, 601), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 17 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 600), -std::ldexp(1.0, -498), 0.0,
+            std::ldexp(1.0, 600), 0.0, 0.0,
+            std::ldexp(1.0, -499), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 18 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 600), 0.0, 0.0,
+            std::ldexp(1.0, 600), std::ldexp(1.0, -310), std::ldexp(1.0, -473),
+            -std::ldexp(1.0, -309), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        // Audit R2 B2: c_bg=2^1021 cancels I=2^1021 while short=2^-961 survives
+        std::printf("M 19 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 1021), 0.0, std::ldexp(1.0, -961),
+            std::ldexp(1.0, 1021), 0.0, 0.0,
+            -std::ldexp(1.0, -961), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        // D574 --peer-order: monotone across h=0 vs h=2^-56 near local cancellation
+        const double po_bg = 0x1.140188de98f12p-1;
+        const double po_old = 0.125 - std::ldexp(1.0, -55);
+        const double po_short = 0x1.a80311bd31e24p-2;
+        std::printf("M 20 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            po_bg, po_old, po_short, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 21 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            po_bg, po_old, po_short, std::ldexp(1.0, -56), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+    }
     return 0;
 }
 """
@@ -426,6 +534,74 @@ int main() {{
                         sys.float_info.max,
                     )
                     assert float(parts[2]) == td_refs[idx]
+            elif tag == "M":
+                bg15 = 5.0 / 12.0
+                tick15 = math.ldexp(1.0, -55)
+                last15 = 0.25 + math.ldexp(1.0, -54)
+                bg10 = 0.75 + math.ldexp(1.0, -53)
+                tick10 = math.ldexp(1.0, -54)
+                last10 = 0.25 + math.ldexp(1.0, -53)
+                m_refs = [
+                    float(
+                        Fraction(bg15)
+                        - (
+                            Fraction(0.25 - k * tick15)
+                            + Fraction(last15)
+                            + Fraction(last15) / 2
+                        )
+                        / Fraction(3, 2)
+                    )
+                    for k in (-2, 0, 1, 2, 3, 8)
+                ] + [
+                    float(
+                        Fraction(bg10)
+                        - (
+                            Fraction(0.375 - k * tick10)
+                            + Fraction(last10)
+                            + Fraction(last10) / 2
+                        )
+                    )
+                    for k in (0, 1, 2)
+                ] + [
+                    1.0,
+                    math.ldexp(1.0, -201),
+                    1.0,
+                    -3.0 * math.ldexp(1.0, -500),
+                    float(
+                        (
+                            -2 * Fraction(math.ldexp(1.0, -500))
+                            + Fraction(math.ldexp(1.0, -501))
+                        )
+                        / (2 * Fraction(1.0e150))
+                    ),
+                    float(
+                        (
+                            2 * Fraction(math.ldexp(1.0, -500))
+                            - Fraction(math.ldexp(1.0, -501))
+                        )
+                        / (2 * Fraction(1.0e150))
+                    ),
+                    float(
+                        (
+                            2 * Fraction(math.ldexp(1.0, -500))
+                            - Fraction(math.ldexp(1.0, -498))
+                        )
+                        / 2
+                    ),
+                    float(
+                        (
+                            2 * Fraction(math.ldexp(1.0, -500))
+                            - 2 * Fraction(math.ldexp(1.0, -498))
+                        )
+                        / 2
+                    ),
+                    3.0 * math.ldexp(1.0, -500),
+                    -math.ldexp(1.0, -473),
+                    -math.ldexp(1.0, -962),
+                    math.ldexp(1.0, -55),
+                    math.ldexp(1.0, -56),
+                ]
+                assert float(parts[2]) == m_refs[idx]
         assert max_err < 1e-15, f"Host C++17 vs Python kernel mismatch: {max_err:.3e}"
 
 
@@ -762,6 +938,17 @@ class TestPeriodicCubeContactCpu:
             # Fresh valid offer -> take still works cleanly
             c_recover = sb2.offer(pos_far)
             assert np.array_equal(c_recover, c_ok)
+            # Failed replacement offer(NaN / wrong_shape) must ALSO clear offer_ready
+            for bad_pos in (
+                np.array([[math.nan, 1.0, 1.0], [11.0, 11.0, 9.0]], dtype=np.float64),
+                np.zeros((3, 3), dtype=np.float64),
+            ):
+                assert np.array_equal(sb2.offer(pos_far), c_ok)
+                with pytest.raises(ValueError):
+                    sb2.offer(bad_pos)
+                with pytest.raises(PeriodicContactError):
+                    sb2.take(np.array([0.1, 0.1]))
+            assert np.array_equal(sb2.offer(pos_far), c_ok)
             sb2.take(np.array([0.1, 0.1]))
 
         # N1 regression: import_state validates atomically before mutating solver state
@@ -778,6 +965,10 @@ class TestPeriodicCubeContactCpu:
                 {"last_q": np.array([["1.0", "2.0"]])},
                 {"last_q": np.array([[1.0 + 2.0j, 0.0 + 0.0j]])},
                 {"cum_err2": np.array([True])},
+                {"delayed_err2": np.array([math.nan])},
+                {"recent_err2": np.array(["0.0"])},
+                {"prior_u_err": np.array([[True, False]])},
+                {"prior_u_err2": np.zeros((1, 5))},
             ):
                 bad_st = dict(good_state)
                 bad_st.update(bad_patch)
@@ -885,6 +1076,46 @@ class TestPeriodicCubeContactCpu:
                 )
                 assert not rep_ovf.ok
                 assert any("Spectral k=0" in e for e in rep_ovf.errors)
+
+            # Final negative/zero chamber inventory must fail closed in conservation audit
+            spec_stock = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.25),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=1000.0,
+                n_bodies=1,
+                mode="shared",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=1,
+            )
+            pos1 = np.zeros((1, 3), dtype=np.float64)
+            for q_over in (1251.0, 1250.0):
+                with PeriodicCubeContactCpu(spec_stock) as s_st:
+                    off_st = s_st.step(pos1, [q_over])
+                    rep_st = audit_periodic_contact_conservation(
+                        spec_stock,
+                        spectrum=s_st.export_spectrum(),
+                        mean_deficit_uM=s_st.mean_deficit_uM(),
+                        withdrawals_history=np.array([[q_over]], dtype=np.float64),
+                        offered_history=[off_st],
+                    )
+                    assert not rep_st.ok
+                    assert any("chamber inventory" in e for e in rep_st.errors)
+            # Sub-ULP exact stock exhaustion caught even with relaxed mass_tol & 1-ULP-low meter
+            with PeriodicCubeContactCpu(spec_stock) as s_sub_st:
+                off_sub = [s_sub_st.step(pos1, [2.0**-100]), s_sub_st.step(pos1, [1250.0])]
+                rep_sub_st = audit_periodic_contact_conservation(
+                    spec_stock,
+                    spectrum=s_sub_st.export_spectrum(),
+                    mean_deficit_uM=np.array([math.nextafter(1000.0, 0.0)], dtype=np.float64),
+                    withdrawals_history=np.array([[2.0**-100], [1250.0]], dtype=np.float64),
+                    offered_history=off_sub,
+                    mass_tol_uM=1e-10,
+                )
+                assert not rep_sub_st.ok
+                assert any("background stock" in e for e in rep_sub_st.errors)
 
     @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
     def test_audit_export_spacing_and_initial_spectrum_cancellation(self, mode: str) -> None:
@@ -1271,6 +1502,314 @@ class TestPeriodicCubeContactCpu:
                 assert s_998.mean_deficit_uM().item() == float(Fraction(q998) / Fraction(5, 4))
                 assert math.isfinite(s_998.export_spectrum().item())
 
+        # 8. D571 peer-sign regression: exact matched peer offer sign & value at V=1.0 and V=1.5
+        if mode == "focal_matched":
+            for vol_ps, bg_ps, first_ps, tick_ps, last_ps, offsets_ps in (
+                (1.0, 0.75 + 2.0**-53, 0.375, 2.0**-54, 0.25 + 2.0**-53, (0, 1, 2)),
+                (1.5, 5.0 / 12.0, 0.25, 2.0**-55, 0.25 + 2.0**-54, (-2, 0, 1, 2, 3, 8)),
+            ):
+                for k_max_ps in (0, 2):
+                    spec_ps = _base_spec(
+                        box_lengths_um=(1.0, 1.0, vol_ps),
+                        cube_side_um=0.5,
+                        diffusivity_um2_s=1.0,
+                        dt_s=0.02,
+                        background_conc_uM=bg_ps,
+                        n_bodies=1,
+                        mode="focal_matched",
+                        gl_inner_nodes=8,
+                        gl_outer_nodes=8,
+                        k_max=k_max_ps,
+                    )
+                    for k_off in offsets_ps:
+                        peers = [first_ps - k_off * tick_ps, last_ps]
+                        tot_f = sum(map(Fraction, peers))
+                        exact_ps = Fraction(bg_ps) - (
+                            tot_f + Fraction(last_ps) / 2
+                        ) / Fraction(vol_ps)
+                        with (
+                            PeriodicCubeContactCpu(spec_ps) as s_dir,
+                            PeriodicCubeContactCpu(spec_ps) as s_res,
+                        ):
+                            offs_ps = [s_dir.step(pos, [0.0], matched_totals=q) for q in peers]
+                            st_ps = s_dir.export_state()
+                            s_res.import_state(st_ps)
+                            vals_ps = []
+                            for eng in (s_dir, s_res):
+                                try:
+                                    v_out = eng.step(pos, [0.0], matched_totals=0.0).item()
+                                    assert math.isfinite(v_out) and v_out > 0.0
+                                    assert eng.step_index == 3
+                                except PeriodicContactError as exc:
+                                    assert decode_pcc_error(-20) in str(exc)
+                                    assert eng.step_index == 2
+                                    v_out = None
+                                vals_ps.append(v_out)
+                            assert vals_ps[0] == vals_ps[1]
+                            assert (vals_ps[0] is not None) == (exact_ps > 0)
+                            if exact_ps > 0:
+                                assert vals_ps[0] == float(exact_ps)
+                                offs_ps.append(np.array([vals_ps[0]]))
+                                mt_used = peers + [0.0]
+                            else:
+                                mt_used = peers
+                            rep_ps = audit_periodic_contact_conservation(
+                                spec_ps,
+                                spectrum=s_dir.export_spectrum(),
+                                mean_deficit_uM=s_dir.mean_deficit_uM(),
+                                withdrawals_history=np.zeros((len(mt_used), 1)),
+                                offered_history=offs_ps,
+                                matched_totals_history=np.array(mt_used),
+                            )
+                            assert rep_ps.ok
+
+                            # Legacy checkpoint without err2/prior_u_err imports cleanly
+                            if vol_ps == 1.5 and k_max_ps == 0 and k_off == 8:
+                                leg_ps = {
+                                    k: v
+                                    for k, v in st_ps.items()
+                                    if k
+                                    not in (
+                                        "delayed_err2",
+                                        "recent_err2",
+                                        "prior_u_err",
+                                        "prior_u_err2",
+                                    )
+                                }
+                                with PeriodicCubeContactCpu(spec_ps) as s_leg_ps:
+                                    s_leg_ps.import_state(leg_ps)
+                                    assert (
+                                        s_leg_ps.step(pos, [0.0], matched_totals=0.0).item()
+                                        == float(exact_ps)
+                                    )
+
+            # Extreme cancellation scales in _td_peer_offer_rn_scalar
+            assert (
+                _td_peer_offer_rn_scalar(
+                    1.0, 0.0, 0.0, math.ldexp(1.0, 200), 0.0, 0.0,
+                    -math.ldexp(1.0, 201), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == 1.0
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 950), 0.0, 0.0, math.ldexp(1.0, 950), 0.0, 0.0,
+                    -math.ldexp(1.0, -200), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == math.ldexp(1.0, -201)
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 950), 0.0, 0.0, math.ldexp(1.0, 950), 0.0, 0.0,
+                    math.ldexp(1.0, -200), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == -math.ldexp(1.0, -201)
+            )
+            # Audit R1 B1: live 1076-step geometric halving (no false refusal at step 1073)
+            spec_b1 = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 600),
+                n_bodies=1,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with PeriodicCubeContactCpu(spec_b1) as s_b1:
+                for k_step in range(1076):
+                    c_step = s_b1.step(pos, [0.0], matched_totals=math.ldexp(1.0, 599 - k_step))
+                    if k_step == 1073:
+                        assert c_step.item() == math.ldexp(1.0, -474)
+            # Audit R1 B1: import_state negative offer must refuse -20 (no false accept)
+            with PeriodicCubeContactCpu(spec_b1) as s_b1_neg:
+                st_b1 = s_b1_neg.export_state()
+                st_b1["incoming"] = np.array([[math.ldexp(1.0, 600)]], dtype=np.float64)
+                st_b1["incoming_err"] = np.array([[math.ldexp(1.0, -473)]], dtype=np.float64)
+                st_b1["incoming_err2"] = np.array([[0.0]], dtype=np.float64)
+                st_b1["prior_u"] = np.array([[-math.ldexp(1.0, -474)]], dtype=np.float64)
+                s_b1_neg.import_state(st_b1)
+                with pytest.raises(PeriodicContactError):
+                    s_b1_neg.offer(pos)
+            # Audit R1 B1 direct V=1e150, p1, c1, 3-term, subnormal-truncated, NB2 & NB4 checks
+            assert (
+                _td_peer_offer_rn_scalar(
+                    1.0, 0.0, 0.0, 1.0e150, math.ldexp(1.0, -500), 0.0,
+                    -math.ldexp(1.0, -501), 0.0, 0.0, 1.0e150, 0.0, 0.0,
+                )
+                < 0.0
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    1.0, 0.0, 0.0, 1.0e150, -math.ldexp(1.0, -500), 0.0,
+                    math.ldexp(1.0, -501), 0.0, 0.0, 1.0e150, 0.0, 0.0,
+                )
+                > 0.0
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 600), 0.0, 0.0, -math.ldexp(1.0, -500), 0.0, 0.0,
+                    math.ldexp(1.0, 601), math.ldexp(1.0, -498), 0.0, 1.0, 0.0, 0.0,
+                )
+                < 0.0
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 600), -math.ldexp(1.0, -498), 0.0,
+                    math.ldexp(1.0, 600), 0.0, 0.0,
+                    math.ldexp(1.0, -499), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == 3.0 * math.ldexp(1.0, -500)
+            )
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 600), 0.0, 0.0,
+                    math.ldexp(1.0, 600), math.ldexp(1.0, -450) + math.ldexp(1.0, -490), 0.0,
+                    -math.ldexp(1.0, -449), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == -math.ldexp(1.0, -490)
+            )
+            assert math.copysign(1.0, _ldexp_safe(-1.0, -1080)) == -1.0
+            # Audit R2 B2: c_bg=2^1021 cancels incoming while small normal short_val survives
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 1021), 0.0, math.ldexp(1.0, -961),
+                    math.ldexp(1.0, 1021), 0.0, 0.0,
+                    -math.ldexp(1.0, -961), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == -math.ldexp(1.0, -962)
+            )
+            spec_b2_live = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 1021),
+                n_bodies=1,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with PeriodicCubeContactCpu(spec_b2_live) as s_b2_live:
+                for k_step in range(1985):
+                    s_b2_live.step(pos, [0.0], matched_totals=math.ldexp(1.0, 1020 - k_step))
+                c_1985 = s_b2_live.step(
+                    pos, [math.ldexp(1.0, -965)], matched_totals=math.ldexp(1.0, -964)
+                )
+                assert c_1985.item() > 0.0
+                with pytest.raises(PeriodicContactError):
+                    s_b2_live.offer(pos)
+
+            # D574 --peer-order regression: monotone non-increasing offer across h=0..4*2^-56
+            po_base = float.fromhex("0x1.140188de98f12p-1")
+            po_tick = math.ldexp(1.0, -56)
+            po_first = 0.125 - 2.0 * po_tick
+            po_pos2 = np.array([[0.0, 0.0, 0.0], [0.375, 0.375, 0.375]], dtype=np.float64)
+            for n_po in (1, 2):
+                pos_po = po_pos2[:n_po]
+                for off_po in (-math.ldexp(1.0, -20), 0.0, math.ldexp(1.0, -20)):
+                    spec_po = _base_spec(
+                        box_lengths_um=(1.0, 1.0, 1.0),
+                        cube_side_um=0.875,
+                        diffusivity_um2_s=1.0,
+                        dt_s=0.02,
+                        background_conc_uM=po_base + off_po,
+                        n_bodies=n_po,
+                        mode="focal_matched",
+                        gl_inner_nodes=40,
+                        gl_outer_nodes=12,
+                        k_max=0,
+                    )
+                    vals_po: list[float | None] = []
+                    for h_po in (0.0, po_tick, 2.0 * po_tick, 4.0 * po_tick):
+                        with (
+                            PeriodicCubeContactCpu(spec_po) as s_po,
+                            PeriodicCubeContactCpu(spec_po) as s_po_res,
+                        ):
+                            for own_q, peer_q in ((po_first, h_po), (0.25, 0.0)):
+                                if n_po == 1:
+                                    s_po.step(pos_po, [own_q], matched_totals=own_q + peer_q)
+                                else:
+                                    s_po.step(pos_po, [own_q, peer_q])
+                            s_po_res.import_state(s_po.export_state())
+                            pair_out: list[float | None] = []
+                            for eng in (s_po, s_po_res):
+                                try:
+                                    c_out = eng.step(
+                                        pos_po,
+                                        np.zeros(n_po),
+                                        matched_totals=0.0 if n_po == 1 else None,
+                                    )
+                                    pair_out.append(float(c_out[0]))
+                                except PeriodicContactError:
+                                    pair_out.append(None)
+                            assert pair_out[0] == pair_out[1]
+                            vals_po.append(pair_out[0])
+                    if off_po != 0.0:
+                        assert all((v is not None) == (off_po > 0.0) for v in vals_po)
+                    assert all(
+                        b is None or (a is not None and b <= a)
+                        for a, b in zip(vals_po, vals_po[1:], strict=False)
+                    )
+
+        # 9. D571 inventory-return regression: 3-limb k=0 spectral mode survives 107-bit return
+        for k_max_ir in (0, 2):
+            spec_ir = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=2.0**67,
+                n_bodies=1,
+                mode=mode,
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=k_max_ir,
+            )
+            for sign_ir in (1.0, -1.0):
+                big_ir = sign_ir * 2.0**62
+                mid_ir = sign_ir * 256.0
+                tiny_ir = sign_ir * 2.0**-45
+                for early_ir in (True, False):
+                    hist_ir = [
+                        big_ir,
+                        mid_ir,
+                        tiny_ir if early_ir else 0.0,
+                        0.0,
+                        -big_ir,
+                        -mid_ir,
+                        0.0 if early_ir else tiny_ir,
+                        0.0,
+                    ]
+                    with (
+                        PeriodicCubeContactCpu(spec_ir) as s_ir,
+                        PeriodicCubeContactCpu(spec_ir) as s_ir_res,
+                    ):
+                        offs_ir = [s_ir.step(pos, [q_v]) for q_v in hist_ir[:4]]
+                        s_ir_res.import_state(s_ir.export_state())
+                        for q_v in hist_ir[4:]:
+                            c_dir = s_ir.step(pos, [q_v])
+                            c_res = s_ir_res.step(pos, [q_v])
+                            assert np.array_equal(c_dir, c_res)
+                            offs_ir.append(c_dir)
+                        sp_ir = s_ir.export_spectrum()
+                        m_ir = s_ir.mean_deficit_uM()
+                        assert np.array_equal(s_ir_res.export_spectrum(), sp_ir)
+                        assert np.array_equal(s_ir_res.mean_deficit_uM(), m_ir)
+                        assert sp_ir[..., 0, 0, 0].item() == tiny_ir
+                        assert m_ir.item() == tiny_ir
+                        rep_ir = audit_periodic_contact_conservation(
+                            spec_ir,
+                            spectrum=sp_ir,
+                            mean_deficit_uM=m_ir,
+                            withdrawals_history=np.asarray(hist_ir, dtype=np.float64)[:, None],
+                            offered_history=offs_ir,
+                        )
+                        assert rep_ir.ok and rep_ir.max_mass_residual_uM == 0.0
+
 
 # ===========================================================================
 # 4. Guarded Live-GPU Integration Tests (Skipped cleanly without CUDA GPU)
@@ -1486,6 +2025,21 @@ class TestPeriodicCubeContactGpuLive:
             assert np.all(c_ok > 0.0)
             with pytest.raises(PeriodicContactError):
                 g_b2.offer(pos_ovl)
+            with pytest.raises(PeriodicContactError):
+                g_b2.take(q_small)
+            # Failed replacement offer(NaN / wrong_shape) & offer_device(0, ...) clear offer_ready
+            for bad_pos in (
+                np.ascontiguousarray([[math.nan, 1.0, 1.0], [11.0, 11.0, 9.0]], dtype=np.float64),
+                np.zeros((3, 3), dtype=np.float64),
+            ):
+                assert np.array_equal(g_b2.offer(pos_far), c_ok)
+                with pytest.raises(ValueError):
+                    g_b2.offer(bad_pos)
+                with pytest.raises(PeriodicContactError):
+                    g_b2.take(q_small)
+            assert np.array_equal(g_b2.offer(pos_far), c_ok)
+            with pytest.raises(ValueError):
+                g_b2.offer_device(0, 1)
             with pytest.raises(PeriodicContactError):
                 g_b2.take(q_small)
             assert np.array_equal(g_b2.offer(pos_far), c_ok)
@@ -1784,3 +2338,257 @@ class TestPeriodicCubeContactGpuLive:
                 gpu_998.step(pos, [q998])
                 assert np.array_equal(gpu_998.mean_deficit_uM(), cpu_998.mean_deficit_uM())
                 assert np.array_equal(gpu_998.export_spectrum(), cpu_998.export_spectrum())
+
+        # D571 peer-sign GPU == CPU 0-ULP parity (V=1.0 & V=1.5, acceptance & -20 refusal)
+        if mode == "focal_matched":
+            for vol_ps, bg_ps, first_ps, tick_ps, last_ps, offsets_ps in (
+                (1.0, 0.75 + 2.0**-53, 0.375, 2.0**-54, 0.25 + 2.0**-53, (0, 1, 2)),
+                (1.5, 5.0 / 12.0, 0.25, 2.0**-55, 0.25 + 2.0**-54, (-2, 0, 1, 2, 3, 8)),
+            ):
+                for k_max_ps in (0, 2):
+                    spec_ps = _base_spec(
+                        box_lengths_um=(1.0, 1.0, vol_ps),
+                        cube_side_um=0.5,
+                        diffusivity_um2_s=1.0,
+                        dt_s=0.02,
+                        background_conc_uM=bg_ps,
+                        n_bodies=1,
+                        mode="focal_matched",
+                        gl_inner_nodes=8,
+                        gl_outer_nodes=8,
+                        k_max=k_max_ps,
+                    )
+                    for k_off in offsets_ps:
+                        peers = [first_ps - k_off * tick_ps, last_ps]
+                        tot_f = sum(map(Fraction, peers))
+                        exact_ps = Fraction(bg_ps) - (
+                            tot_f + Fraction(last_ps) / 2
+                        ) / Fraction(vol_ps)
+                        with (
+                            PeriodicCubeContactCpu(spec_ps) as cpu_ps,
+                            PeriodicCubeContactGpu(spec_ps, cache_dir=gpu_cache_dir) as gpu_ps,
+                        ):
+                            for q_v in peers:
+                                assert np.array_equal(
+                                    cpu_ps.step(pos, [0.0], matched_totals=q_v),
+                                    gpu_ps.step(pos, [0.0], matched_totals=q_v),
+                                )
+                            if exact_ps > 0:
+                                c_cpu_ps = cpu_ps.step(pos, [0.0], matched_totals=0.0)
+                                c_gpu_ps = gpu_ps.step(pos, [0.0], matched_totals=0.0)
+                                assert np.array_equal(c_gpu_ps, c_cpu_ps)
+                                assert c_gpu_ps.item() == float(exact_ps)
+                            else:
+                                with pytest.raises(PeriodicContactError):
+                                    cpu_ps.step(pos, [0.0], matched_totals=0.0)
+                                with pytest.raises(PeriodicContactError):
+                                    gpu_ps.step(pos, [0.0], matched_totals=0.0)
+                                assert gpu_ps.last_error_flag() == -20
+                            assert np.array_equal(
+                                gpu_ps.mean_deficit_uM(), cpu_ps.mean_deficit_uM()
+                            )
+                            assert np.array_equal(
+                                gpu_ps.export_spectrum()[..., 0, 0, 0],
+                                cpu_ps.export_spectrum()[..., 0, 0, 0],
+                            )
+
+            # Multi-body N=35 focal_matched (exercises warp_td_sum 3-limb prior_u_err/err2)
+            spec_mb = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.5),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=20000.0,
+                n_bodies=35,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=1,
+            )
+            pos_mb = np.random.default_rng(135).uniform(0.0, [1.0, 1.0, 1.5], size=(35, 3))
+            q1_mb = np.zeros(35, dtype=np.float64)
+            q1_mb[0], q1_mb[1], q1_mb[2] = 512.0, math.ldexp(1.0, -44), math.ldexp(1.0, -97)
+            q2_mb = -q1_mb
+            with (
+                PeriodicCubeContactCpu(spec_mb) as cpu_mb,
+                PeriodicCubeContactGpu(spec_mb, cache_dir=gpu_cache_dir) as gpu_mb,
+            ):
+                for q_mb in (q1_mb, q2_mb, np.zeros(35, dtype=np.float64)):
+                    c_c_mb = cpu_mb.step(pos_mb, q_mb)
+                    c_g_mb = gpu_mb.step(pos_mb, q_mb)
+                    assert float(np.max(np.abs(c_c_mb - c_g_mb))) <= 1e-11
+                assert np.array_equal(gpu_mb.mean_deficit_uM(), cpu_mb.mean_deficit_uM())
+                assert np.array_equal(
+                    gpu_mb.export_spectrum()[..., 0, 0, 0],
+                    cpu_mb.export_spectrum()[..., 0, 0, 0],
+                )
+
+            # Audit R1 B1 live GPU == CPU 0-ULP parity on 1076-step geometric halving
+            spec_b1_g = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 600),
+                n_bodies=1,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with (
+                PeriodicCubeContactCpu(spec_b1_g) as cpu_b1,
+                PeriodicCubeContactGpu(spec_b1_g, cache_dir=gpu_cache_dir) as gpu_b1,
+            ):
+                for k_step in range(1076):
+                    w_k = math.ldexp(1.0, 599 - k_step)
+                    c_c_b1 = cpu_b1.step(pos, [0.0], matched_totals=w_k)
+                    c_g_b1 = gpu_b1.step(pos, [0.0], matched_totals=w_k)
+                    assert np.array_equal(c_g_b1, c_c_b1)
+                    if k_step == 1073:
+                        assert c_g_b1.item() == math.ldexp(1.0, -474)
+
+            # Audit R2 B2 live GPU == CPU parity on 1986-step c_bg=2^1021 trajectory (refuses -20)
+            spec_b2_g = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 1021),
+                n_bodies=1,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with (
+                PeriodicCubeContactCpu(spec_b2_g) as cpu_b2_g,
+                PeriodicCubeContactGpu(spec_b2_g, cache_dir=gpu_cache_dir) as gpu_b2_g,
+            ):
+                for k_step in range(1985):
+                    w_k = math.ldexp(1.0, 1020 - k_step)
+                    assert np.array_equal(
+                        cpu_b2_g.step(pos, [0.0], matched_totals=w_k),
+                        gpu_b2_g.step(pos, [0.0], matched_totals=w_k),
+                    )
+                assert np.array_equal(
+                    cpu_b2_g.step(
+                        pos, [math.ldexp(1.0, -965)], matched_totals=math.ldexp(1.0, -964)
+                    ),
+                    gpu_b2_g.step(
+                        pos, [math.ldexp(1.0, -965)], matched_totals=math.ldexp(1.0, -964)
+                    ),
+                )
+                with pytest.raises(PeriodicContactError):
+                    cpu_b2_g.offer(pos)
+                with pytest.raises(PeriodicContactError):
+                    gpu_b2_g.offer(pos)
+                assert gpu_b2_g.last_error_flag() == -20
+
+            # D574 --peer-order live GPU == CPU 0-ULP monotonicity parity (fmad=False & True)
+            po_base = float.fromhex("0x1.140188de98f12p-1")
+            po_tick = math.ldexp(1.0, -56)
+            po_first = 0.125 - 2.0 * po_tick
+            po_pos2 = np.array([[0.0, 0.0, 0.0], [0.375, 0.375, 0.375]], dtype=np.float64)
+            for fmad_po in (False, True):
+                for n_po in (1, 2):
+                    pos_po = po_pos2[:n_po]
+                    for off_po in (0.0, math.ldexp(1.0, -20)):
+                        spec_po = _base_spec(
+                            box_lengths_um=(1.0, 1.0, 1.0),
+                            cube_side_um=0.875,
+                            diffusivity_um2_s=1.0,
+                            dt_s=0.02,
+                            background_conc_uM=po_base + off_po,
+                            n_bodies=n_po,
+                            mode="focal_matched",
+                            gl_inner_nodes=40,
+                            gl_outer_nodes=12,
+                            k_max=0,
+                        )
+                        vals_g: list[float | None] = []
+                        for h_po in (0.0, po_tick, 2.0 * po_tick, 4.0 * po_tick):
+                            with (
+                                PeriodicCubeContactCpu(spec_po) as cpu_po,
+                                PeriodicCubeContactGpu(
+                                    spec_po, fmad=fmad_po, cache_dir=gpu_cache_dir
+                                ) as gpu_po,
+                            ):
+                                for own_q, peer_q in ((po_first, h_po), (0.25, 0.0)):
+                                    if n_po == 1:
+                                        cpu_po.step(pos_po, [own_q], matched_totals=own_q + peer_q)
+                                        gpu_po.step(pos_po, [own_q], matched_totals=own_q + peer_q)
+                                    else:
+                                        cpu_po.step(pos_po, [own_q, peer_q])
+                                        gpu_po.step(pos_po, [own_q, peer_q])
+                                try:
+                                    c_c = float(
+                                        cpu_po.step(
+                                            pos_po,
+                                            np.zeros(n_po),
+                                            matched_totals=0.0 if n_po == 1 else None,
+                                        )[0]
+                                    )
+                                except PeriodicContactError:
+                                    c_c = None
+                                try:
+                                    c_g = float(
+                                        gpu_po.step(
+                                            pos_po,
+                                            np.zeros(n_po),
+                                            matched_totals=0.0 if n_po == 1 else None,
+                                        )[0]
+                                    )
+                                except PeriodicContactError:
+                                    c_g = None
+                                    assert gpu_po.last_error_flag() == -20
+                                assert c_g == c_c
+                                vals_g.append(c_g)
+                        assert all(
+                            b is None or (a is not None and b <= a)
+                            for a, b in zip(vals_g, vals_g[1:], strict=False)
+                        )
+
+        # D571 inventory-return GPU == CPU 0-ULP parity across all 3 modes
+        for k_max_ir in (0, 2):
+            spec_ir = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=2.0**67,
+                n_bodies=1,
+                mode=mode,
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=k_max_ir,
+            )
+            for sign_ir in (1.0, -1.0):
+                big_ir = sign_ir * 2.0**62
+                mid_ir = sign_ir * 256.0
+                tiny_ir = sign_ir * 2.0**-45
+                hist_ir = [big_ir, mid_ir, tiny_ir, 0.0, -big_ir, -mid_ir, 0.0, 0.0]
+                with (
+                    PeriodicCubeContactCpu(spec_ir) as cpu_ir,
+                    PeriodicCubeContactGpu(spec_ir, cache_dir=gpu_cache_dir) as gpu_ir,
+                ):
+                    offs_g_ir = []
+                    for q_v in hist_ir:
+                        cpu_ir.step(pos, [q_v])
+                        offs_g_ir.append(gpu_ir.step(pos, [q_v]))
+                    sp_g_ir = gpu_ir.export_spectrum()
+                    m_g_ir = gpu_ir.mean_deficit_uM()
+                    assert sp_g_ir[..., 0, 0, 0].item() == tiny_ir
+                    assert m_g_ir.item() == tiny_ir
+                    assert np.array_equal(
+                        sp_g_ir[..., 0, 0, 0], cpu_ir.export_spectrum()[..., 0, 0, 0]
+                    )
+                    assert np.array_equal(m_g_ir, cpu_ir.mean_deficit_uM())
+                    rep_g_ir = audit_periodic_contact_conservation(
+                        spec_ir,
+                        spectrum=sp_g_ir,
+                        mean_deficit_uM=m_g_ir,
+                        withdrawals_history=np.asarray(hist_ir, dtype=np.float64)[:, None],
+                        offered_history=offs_g_ir,
+                    )
+                    assert rep_g_ir.ok and rep_g_ir.max_mass_residual_uM == 0.0

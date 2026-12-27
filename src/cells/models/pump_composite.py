@@ -1785,10 +1785,11 @@ class Composition:
             self.structure_key += (("buffered_continuum_field", True),)
         elif any(op is continuum_field_exchange.OVERLAP_OPERATOR for op in operators):
             self.structure_key += (("overlapping_continuum_field", True),)
-        if any(
+        self.has_extended_reactions = any(
             op in (species_reactions.EXTENDED_OPERATOR, species_reactions.DORMANT_EXTENDED_OPERATOR)
             for op in operators
-        ):
+        )
+        if self.has_extended_reactions:
             self.structure_key += (("extended_species_reactions", True),)
         # Declarations contribute nothing to the step (contract.DECLARATION_ONLY): a composition
         # of declarations alone steps as the empty composition does (FR-1 design §1.6, S5).
@@ -2263,6 +2264,22 @@ class Composition:
         process = self.process_operator
         if process is not None and process.idle_process(p):
             process = None  # Statically absent (no route declared): the inner step itself.
+        preserve_subnormal = False
+        if self.has_extended_reactions:
+            from cells.operators import species_reactions
+
+            preserve_subnormal = species_reactions._has_collective_teams(p)
+        if preserve_subnormal:
+            before_cell = current.amount_increment
+            before_out = current.extracellular_amount_increment
+            res_zero_ok = xp.all(
+                xp.where(
+                    p.reservoir[None, :],
+                    species_reactions._float64_mag_bits_barrier(before_out, xp=xp) == xp.uint64(0),
+                    True,
+                )
+            )
+            valid = _and(valid, res_zero_ok)
         inputs = (
             self.inner.inner_state(current),
             self.control_view(control, current, p, xp=xp),
@@ -2293,6 +2310,60 @@ class Composition:
             )
             moved, ok, applied, heat = self.inner.barrier((moved, ok, applied, heat), xp=xp)
             current = current._replace(**moved._asdict())
+        if preserve_subnormal:
+            # Restore nonzero subnormal increments flushed to 0 by CPU JAX DAZ inside inner ONLY
+            # on active non-reservoir entries whose species has no inner transport/diffusion route.
+            struct = getattr(getattr(self.inner, "implementation", None), "structure", None)
+            has_extra_cell = (process is not None) or bool(struct is not None and struct.kinds)
+            has_extra_out = has_extra_cell or bool(
+                struct is not None and getattr(struct, "forms_faces", ())
+            )
+            sp_idx = xp.arange(p.valence.shape[0])[:, None]
+            has_mem = xp.any(p.membrane_active[None, :] & (p.membrane_permeability > 0.0), axis=1)
+            has_junc = xp.any(p.junction_active[None, :] & (p.junction_permeability > 0.0), axis=1)
+            has_ch = xp.any(
+                p.channel_active[None, :] & (p.channel_relative_permeability > 0.0), axis=1
+            )
+            has_nak = xp.any(
+                p.pump_present[None, :]
+                & (
+                    (sp_idx == p.pump_sodium_species[None, :])
+                    | (sp_idx == p.pump_potassium_species[None, :])
+                ),
+                axis=1,
+            )
+            has_ca = xp.any(
+                p.calcium_pump_present[None, :] & (sp_idx == p.calcium_pump_species[None, :]),
+                axis=1,
+            )
+            has_face = xp.any(p.face_active[None, :] & (p.face_factor > 0.0), axis=1)
+            cell_untouched = (
+                (~(has_mem | has_junc | has_ch | has_nak | has_ca))[:, None] & p.active[None, :]
+                if not has_extra_cell
+                else xp.zeros_like(before_cell, dtype=bool)
+            )
+            out_untouched = (
+                (~(has_mem | has_ch | has_nak | has_ca | has_face))[:, None]
+                & (p.outside_active & ~p.reservoir)[None, :]
+                if not has_extra_out
+                else xp.zeros_like(before_out, dtype=bool)
+            )
+            u0 = xp.uint64(0)
+            u_min = xp.uint64(species_reactions._F64_NORMAL_MIN_BITS)
+            mag_bc = species_reactions._float64_mag_bits_barrier(before_cell, xp=xp)
+            mag_bo = species_reactions._float64_mag_bits_barrier(before_out, xp=xp)
+            mag_ac = species_reactions._float64_mag_bits_barrier(current.amount_increment, xp=xp)
+            mag_ao = species_reactions._float64_mag_bits_barrier(
+                current.extracellular_amount_increment, xp=xp
+            )
+            restore_cell = cell_untouched & (mag_bc != u0) & (mag_bc < u_min) & (mag_ac == u0)
+            restore_out = out_untouched & (mag_bo != u0) & (mag_bo < u_min) & (mag_ao == u0)
+            current = current._replace(
+                amount_increment=xp.where(restore_cell, before_cell, current.amount_increment),
+                extracellular_amount_increment=xp.where(
+                    restore_out, before_out, current.extracellular_amount_increment
+                ),
+            )
         last = None
         for op in reversed(splits):
             current, ok_half = self._half_step(op, current, h, control, p, xp=xp)

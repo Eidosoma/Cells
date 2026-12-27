@@ -167,6 +167,7 @@ import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -3161,8 +3162,56 @@ class DiscreteJumpSpec:
                                 f"Channel {e}: is_reverse={is_rev} disagrees with "
                                 f"parent_rxn_sign={psgn:+d} (expected {exp_rev})"
                             )
+                    mod_obj = getattr(rxn, "modifier", None)
+                    if mod_obj is not None:
+                        mod_kind = getattr(mod_obj, "kind", None)
+                        parent_dir = getattr(mod_obj, "direction", -1)
+                        parent_cls = getattr(mod_obj, "team_class", -1)
+                        if mod_kind == "site_write_erase":
+                            if not (_is_strict_int(parent_dir) and int(parent_dir) in (0, 1)):
+                                errors.append(
+                                    f"Channel {e}: parent site_write_erase reaction {prid} "
+                                    f"has invalid modifier.direction={parent_dir!r}"
+                                )
+                            elif direc in (0, 1) and direc != int(parent_dir):
+                                errors.append(
+                                    f"Channel {e}: direction={direc} disagrees with parent "
+                                    f"reaction {prid} modifier.direction={int(parent_dir)}"
+                                )
+                            if not (
+                                _is_strict_int(parent_cls) and 0 <= int(parent_cls) < n_classes
+                            ):
+                                errors.append(
+                                    f"Channel {e}: parent site_write_erase reaction {prid} "
+                                    f"has invalid modifier.team_class={parent_cls!r}"
+                                )
+                            elif 0 <= tcls < n_classes and tcls != int(parent_cls):
+                                errors.append(
+                                    f"Channel {e}: team_class={tcls} disagrees with parent "
+                                    f"reaction {prid} modifier.team_class={int(parent_cls)}"
+                                )
+                        else:
+                            if (
+                                _is_strict_int(parent_dir)
+                                and int(parent_dir) >= 0
+                                and direc in (0, 1)
+                                and direc != int(parent_dir)
+                            ):
+                                errors.append(
+                                    f"Channel {e}: direction={direc} disagrees with parent "
+                                    f"reaction {prid} modifier.direction={int(parent_dir)}"
+                                )
+                            if (
+                                _is_strict_int(parent_cls)
+                                and int(parent_cls) >= 0
+                                and 0 <= tcls < n_classes
+                                and tcls != int(parent_cls)
+                            ):
+                                errors.append(
+                                    f"Channel {e}: team_class={tcls} disagrees with parent "
+                                    f"reaction {prid} modifier.team_class={int(parent_cls)}"
+                                )
                     if q_ok and math.isfinite(rc) and rc >= 0.0:
-                        mod_obj = getattr(rxn, "modifier", None)
                         acc_val = float(getattr(mod_obj, "site_access", 1.0))
                         parent_k = float(rxn.k_fwd) if psgn == 1 else float(rxn.k_rev)
                         if (
@@ -4973,12 +5022,200 @@ class SwitchRingSpec:
             and bool(np.all(np.isfinite(self.switch_log_table)))
         ):
             rec_errs = 0
+
+            def _safe_fsum(vals: tuple[float, ...]) -> float:
+                for v in vals:
+                    if not math.isfinite(v):
+                        return math.nan
+                try:
+                    return math.fsum(vals)
+                except (ValueError, OverflowError):
+                    return math.nan
+
+            def _gap_exact_f64(
+                w00_v: float,
+                w01_v: float,
+                w10_v: float,
+                w11_v: float,
+                l0_v: float,
+                l1_v: float,
+                k_v: int,
+                *,
+                couple: bool,
+                use_frac: bool,
+                fw0_v: Fraction | None = None,
+                fw1_v: Fraction | None = None,
+                fl_v: Fraction | None = None,
+            ) -> float:
+                if use_frac:
+                    assert fw0_v is not None and fw1_v is not None
+                    g_f = fw0_v + fw1_v * k_v
+                    if couple:
+                        assert fl_v is not None
+                        g_f = g_f + fl_v
+                    try:
+                        return float(g_f)
+                    except OverflowError:
+                        return math.nan
+                kf_v = float(k_v)
+                if couple:
+                    return _safe_fsum((w10_v, -w00_v, w11_v * kf_v, -w01_v * kf_v, l1_v, -l0_v))
+                return _safe_fsum((w10_v, -w00_v, w11_v * kf_v, -w01_v * kf_v))
+
+            _RING_EPS = 2.0**-52
+            _RING_EXHAUSTIVE_MAX_MS = 4096
+
+            def _plan_ring_k_audit(
+                max_sites: int,
+                w00_v: float,
+                w01_v: float,
+                w10_v: float,
+                w11_v: float,
+                l0_0_v: float,
+                l1_0_v: float,
+                l0_1_v: float,
+                l1_1_v: float,
+                dw0_v: float,
+                dw1_v: float,
+                dl0_v: float,
+                dl1_v: float,
+                *,
+                couple: bool,
+                alg_res: float,
+                max_q_abs: float,
+                fw0_v: Fraction | None,
+                fw1_v: Fraction | None,
+                fl0_v: Fraction | None,
+                fl1_v: Fraction | None,
+            ) -> tuple[tuple[int, ...], bool]:
+                ms_f = float(max_sites)
+                # Conservative O(1) upper bound on worst-case rounding error across all k in [0, ms]
+                e_w0 = (
+                    float(abs(Fraction(dw0_v) - fw0_v))
+                    if (fw0_v is not None and math.isfinite(dw0_v))
+                    else 0.5 * _RING_EPS * (abs(w10_v) + abs(w00_v))
+                )
+                e_w1 = (
+                    float(abs(Fraction(dw1_v) - fw1_v))
+                    if (fw1_v is not None and math.isfinite(dw1_v))
+                    else 0.5 * _RING_EPS * (abs(w11_v) + abs(w01_v))
+                )
+                if couple:
+                    e_l0 = (
+                        float(abs(Fraction(dl0_v) - fl0_v))
+                        if (fl0_v is not None and math.isfinite(dl0_v))
+                        else 0.5 * _RING_EPS * (abs(l1_0_v) + abs(l0_0_v))
+                    )
+                    e_l1 = (
+                        float(abs(Fraction(dl1_v) - fl1_v))
+                        if (fl1_v is not None and math.isfinite(dl1_v))
+                        else 0.5 * _RING_EPS * (abs(l1_1_v) + abs(l0_1_v))
+                    )
+                else:
+                    e_l0 = 0.0
+                    e_l1 = 0.0
+                max_base_mag = abs(dw0_v) + abs(dw1_v) * ms_f
+                max_gap_mag = max_base_mag + (max(abs(dl0_v), abs(dl1_v)) if couple else 0.0)
+                base_err_max = e_w0 + e_w1 * ms_f + _RING_EPS * abs(dw0_v) + 1.5 * _RING_EPS * abs(
+                    dw1_v
+                ) * ms_f
+                gap0_err_max = base_err_max + (
+                    (e_l0 + 0.5 * _RING_EPS * abs(dl0_v)) if couple else 0.0
+                )
+                gap1_err_max = base_err_max + (
+                    (e_l1 + 0.5 * _RING_EPS * abs(dl1_v)) if couple else 0.0
+                )
+                eta0_max = (
+                    0.5 * _RING_EPS * (max_base_mag + abs(dl0_v))
+                    if (couple and dl0_v != 0.0)
+                    else 0.0
+                )
+                eta1_max = (
+                    0.5 * _RING_EPS * (max_base_mag + abs(dl1_v))
+                    if (couple and dl1_v != 0.0)
+                    else 0.0
+                )
+                sum_err_max = (
+                    2.0 * _RING_EPS * (max_gap_mag + max_q_abs)
+                    if (dl0_v != dl1_v or max_q_abs > 0.0)
+                    else 0.0
+                )
+                cyc_err_max = eta0_max + eta1_max + sum_err_max
+                abs_safe = (
+                    math.isfinite(gap0_err_max)
+                    and math.isfinite(gap1_err_max)
+                    and math.isfinite(cyc_err_max)
+                    and math.isfinite(alg_res)
+                    and max(gap0_err_max, gap1_err_max) <= 0.5e-10
+                    and (cyc_err_max + abs(alg_res)) <= 0.5e-10
+                )
+                pure_slope_safe = (
+                    not abs_safe
+                    and dw0_v == 0.0
+                    and e_w0 == 0.0
+                    and dl0_v == 0.0
+                    and dl1_v == 0.0
+                    and e_l0 == 0.0
+                    and e_l1 == 0.0
+                    and math.isfinite(dw1_v)
+                    and math.isfinite(e_w1)
+                    and e_w1 <= 1.0e-13 * abs(dw1_v)
+                    and math.isfinite(cyc_err_max)
+                    and math.isfinite(alg_res)
+                    and (cyc_err_max + abs(alg_res)) <= 0.5e-10
+                )
+                if abs_safe or pure_slope_safe:
+                    if max_sites >= 2:
+                        return (0, 1, max_sites), False
+                    return ((0, max_sites) if max_sites > 0 else (0,)), False
+                if dw1_v == 0.0 and (fw1_v == 0 if fw1_v is not None else w11_v == w01_v):
+                    return (0,), False
+                if max_sites <= _RING_EXHAUSTIVE_MAX_MS:
+                    return tuple(range(max_sites + 1)), False
+
+                pts: set[int] = {0, 1, 2, max_sites - 1, max_sites}
+                if math.isfinite(dw0_v) and math.isfinite(dw1_v) and dw1_v != 0.0:
+                    for off_v in (0.0, dl0_v, dl1_v):
+                        if not math.isfinite(off_v):
+                            continue
+                        num = -(dw0_v + off_v)
+                        if not math.isfinite(num):
+                            continue
+                        k_star = num / dw1_v
+                        if math.isfinite(k_star) and -2.0 <= k_star <= ms_f + 2.0:
+                            kf_i = math.floor(k_star)
+                            kc_i = math.ceil(k_star)
+                            for cand in (kf_i - 1, kf_i, kc_i, kc_i + 1):
+                                if 0 <= cand <= max_sites:
+                                    pts.add(cand)
+                    if fw0_v is not None and fw1_v is not None and fw1_v != 0:
+                        fl_cands = (fl0_v, fl1_v) if couple else (Fraction(0),)
+                        for fl_x in fl_cands:
+                            if fl_x is None:
+                                continue
+                            k_q = -(fw0_v + fl_x) / fw1_v
+                            if -2 <= k_q <= max_sites + 2:
+                                kf_i = math.floor(k_q)
+                                kc_i = math.ceil(k_q)
+                                for cand in (kf_i - 1, kf_i, kc_i, kc_i + 1):
+                                    if 0 <= cand <= max_sites:
+                                        pts.add(cand)
+                    max_base = max(abs(dw0_v), abs(dl0_v), abs(dl1_v))
+                    if math.isfinite(max_base) and max_base > 0.0:
+                        k_half = 0.5 * math.ulp(max_base) / abs(dw1_v)
+                        if math.isfinite(k_half) and 0.0 <= k_half <= ms_f + 2.0:
+                            kf_i = math.floor(k_half)
+                            kc_i = math.ceil(k_half)
+                            for cand in (kf_i - 1, kf_i, kc_i, kc_i + 1):
+                                if 0 <= cand <= max_sites:
+                                    pts.add(cand)
+                return tuple(sorted(pts)), True
+
             if self.switch_table_mode == "conformational":
                 rw_ok = (
                     self.ring_weight_table.shape == exp_tbl_shape
                     and bool(np.all(np.isfinite(self.ring_weight_table)))
                 )
-                k_samples = (0, 1, ms) if ms >= 2 else ((0, ms) if ms > 0 else (0,))
                 for sh in range(ns):
                     for n_occ in range(ms + 1):
                         kf_s = [0.0, 0.0]
@@ -4997,7 +5234,7 @@ class SwitchRingSpec:
                             dL = l1 - l0
                             if kf > 0.0 and kr > 0.0:
                                 exp_dL = _safe_log_ratio(kf, kr)
-                                if abs(dL - exp_dL) > 1.0e-10:
+                                if not math.isfinite(dL) or abs(dL - exp_dL) > 1.0e-10:
                                     errors.append(
                                         f"SwitchRingSpec conformational switch_log_table"
                                         f"[{sh},{n_occ},{conf_s},1]-[...,0]={dL:.12f} "
@@ -5005,7 +5242,7 @@ class SwitchRingSpec:
                                     )
                                     rec_errs += 1
                                 cyc2 = (l1 - l0) + (l0 - l1)
-                                if abs(cyc2) > 1.0e-10:
+                                if not math.isfinite(cyc2) or abs(cyc2) > 1.0e-10:
                                     errors.append(
                                         f"SwitchRingSpec fixed-conformation 0->1->0 cycle heat "
                                         f"at ({sh},{n_occ},{conf_s}) is non-zero: {cyc2:.3e} k_B T"
@@ -5019,7 +5256,7 @@ class SwitchRingSpec:
                                 )
                                 rec_errs += 1
                             else:
-                                if abs(dL) > 1.0e-10:
+                                if not math.isfinite(dL) or abs(dL) > 1.0e-10:
                                     errors.append(
                                         f"SwitchRingSpec conformational switch_log_table "
                                         f"difference at ({sh},{n_occ},{conf_s}) must be 0.0 when "
@@ -5047,35 +5284,203 @@ class SwitchRingSpec:
                             dw1 = w11 - w01
                             dl0 = (l0_s[1] - l0_s[0]) if couple_dir else 0.0
                             dl1 = (l1_s[1] - l1_s[0]) if couple_dir else 0.0
-                            for k_val in k_samples:
-                                kf_b = float(k_val)
-                                base_d = dw0 + (dw1 * kf_b)
-                                q1_kT = base_d + dl0
-                                q3_kT = -(base_d + dl1)
-                                cyc4 = q1_kT + q2_kT + q3_kT + q4_kT
-                                if not math.isfinite(cyc4) or abs(cyc4) > 1.0e-10:
-                                    errors.append(
-                                        f"SwitchRingSpec mixed 4-state cycle heat at "
-                                        f"({sh},{n_occ},k={k_val}) fails closure: "
-                                        f"{cyc4:.3e} k_B T"
+                            # 1. Exact weight-free algebraic 4-state closure (immune to large W)
+                            alg_cyc4 = _safe_fsum((dl0, q2_kT, -dl1, q4_kT))
+                            alg_kin4 = (
+                                _safe_fsum((dl0, kin2_kT, -dl1, kin4_kT)) if all_pos else 0.0
+                            )
+                            alg_failed = False
+                            if not math.isfinite(alg_cyc4) or abs(alg_cyc4) > 1.0e-10:
+                                errors.append(
+                                    f"SwitchRingSpec mixed 4-state cycle heat at "
+                                    f"({sh},{n_occ}) fails closure: {alg_cyc4:.3e} k_B T"
+                                )
+                                rec_errs += 1
+                                alg_failed = True
+                            elif all_pos and (
+                                not math.isfinite(alg_kin4) or abs(alg_kin4) > 1.0e-10
+                            ):
+                                errors.append(
+                                    f"SwitchRingSpec mixed 4-state kinetic cycle at "
+                                    f"({sh},{n_occ}) fails closure: {alg_kin4:.3e} k_B T"
+                                )
+                                rec_errs += 1
+                                alg_failed = True
+                            # 2. Runtime-rounded redraw gaps across all reachable integer k
+                            if not alg_failed:
+                                max_mag = max(
+                                    abs(w00),
+                                    abs(w10),
+                                    abs(w01) * float(ms),
+                                    abs(w11) * float(ms),
+                                    abs(l0_s[0]),
+                                    abs(l0_s[1]),
+                                    abs(l1_s[0]),
+                                    abs(l1_s[1]),
+                                )
+                                use_frac = (not math.isfinite(max_mag)) or max_mag > 1.0e2
+                                fw0 = (Fraction(w10) - Fraction(w00)) if use_frac else None
+                                fw1 = (Fraction(w11) - Fraction(w01)) if use_frac else None
+                                fl0 = (
+                                    (Fraction(l0_s[1]) - Fraction(l0_s[0]))
+                                    if (use_frac and couple_dir)
+                                    else None
+                                )
+                                fl1 = (
+                                    (Fraction(l1_s[1]) - Fraction(l1_s[0]))
+                                    if (use_frac and couple_dir)
+                                    else None
+                                )
+                                alg_worst = max(abs(alg_cyc4), abs(alg_kin4))
+                                max_q_c = max(
+                                    abs(q2_kT), abs(q4_kT), abs(kin2_kT), abs(kin4_kT)
+                                )
+                                k_samples_row, need_cons_refuse = _plan_ring_k_audit(
+                                    ms, w00, w01, w10, w11,
+                                    l0_s[0], l0_s[1], l1_s[0], l1_s[1],
+                                    dw0, dw1, dl0, dl1,
+                                    couple=couple_dir, alg_res=alg_worst,
+                                    max_q_abs=max_q_c,
+                                    fw0_v=fw0, fw1_v=fw1, fl0_v=fl0, fl1_v=fl1,
+                                )
+                                row_failed = False
+                                for k_val in k_samples_row:
+                                    kf_b = float(k_val)
+                                    base_d = dw0 + (dw1 * kf_b)
+                                    gap0_rt = base_d + dl0
+                                    gap1_rt = base_d + dl1
+                                    q1_kT = gap0_rt
+                                    q3_kT = -gap1_rt
+                                    gap0_ex = _gap_exact_f64(
+                                        w00, w01, w10, w11, l0_s[0], l0_s[1], k_val,
+                                        couple=couple_dir, use_frac=use_frac,
+                                        fw0_v=fw0, fw1_v=fw1, fl_v=fl0,
                                     )
-                                    rec_errs += 1
-                                    break
-                                if all_pos:
-                                    kin_cyc4 = q1_kT + kin2_kT + q3_kT + kin4_kT
-                                    if not math.isfinite(kin_cyc4) or abs(kin_cyc4) > 1.0e-10:
+                                    gap1_ex = _gap_exact_f64(
+                                        w00, w01, w10, w11, l1_s[0], l1_s[1], k_val,
+                                        couple=couple_dir, use_frac=use_frac,
+                                        fw0_v=fw0, fw1_v=fw1, fl_v=fl1,
+                                    )
+                                    g0_tol = (
+                                        max(1.0e-10, 1.0e-12 * abs(gap0_ex))
+                                        if math.isfinite(gap0_ex)
+                                        else 1.0e-10
+                                    )
+                                    g1_tol = (
+                                        max(1.0e-10, 1.0e-12 * abs(gap1_ex))
+                                        if math.isfinite(gap1_ex)
+                                        else 1.0e-10
+                                    )
+                                    if (
+                                        not math.isfinite(gap0_rt)
+                                        or not math.isfinite(gap0_ex)
+                                        or abs(gap0_rt - gap0_ex) > g0_tol
+                                        or not math.isfinite(gap1_rt)
+                                        or not math.isfinite(gap1_ex)
+                                        or abs(gap1_rt - gap1_ex) > g1_tol
+                                    ):
+                                        g_err0 = (
+                                            abs(gap0_rt - gap0_ex)
+                                            if math.isfinite(gap0_rt) and math.isfinite(gap0_ex)
+                                            else math.nan
+                                        )
+                                        g_err1 = (
+                                            abs(gap1_rt - gap1_ex)
+                                            if math.isfinite(gap1_rt) and math.isfinite(gap1_ex)
+                                            else math.nan
+                                        )
                                         errors.append(
-                                            f"SwitchRingSpec mixed 4-state kinetic cycle at "
-                                            f"({sh},{n_occ},k={k_val}) fails closure: "
-                                            f"{kin_cyc4:.3e} k_B T"
+                                            f"SwitchRingSpec redraw gap precision loss at "
+                                            f"({sh},{n_occ},k={k_val}): |err_d0|={g_err0:.3e}, "
+                                            f"|err_d1|={g_err1:.3e} k_B T"
                                         )
                                         rec_errs += 1
+                                        row_failed = True
                                         break
+                                    cyc4 = q1_kT + q2_kT + q3_kT + q4_kT
+                                    check_exact = (
+                                        math.isfinite(q1_kT)
+                                        and math.isfinite(q3_kT)
+                                        and (abs(q1_kT) <= 1000.0 or abs(q3_kT) <= 1000.0)
+                                    )
+                                    cyc4_ex = (
+                                        _safe_fsum((q1_kT, q2_kT, q3_kT, q4_kT))
+                                        if check_exact
+                                        else cyc4
+                                    )
+                                    if (
+                                        not math.isfinite(base_d)
+                                        or not math.isfinite(q1_kT)
+                                        or not math.isfinite(q3_kT)
+                                        or not math.isfinite(cyc4)
+                                        or abs(cyc4) > 1.0e-10
+                                        or not math.isfinite(cyc4_ex)
+                                        or abs(cyc4_ex) > 1.0e-10
+                                    ):
+                                        rep_err = (
+                                            cyc4_ex
+                                            if (
+                                                not math.isfinite(cyc4_ex)
+                                                or abs(cyc4_ex) > abs(cyc4)
+                                            )
+                                            else cyc4
+                                        )
+                                        errors.append(
+                                            f"SwitchRingSpec mixed 4-state cycle heat at "
+                                            f"({sh},{n_occ},k={k_val}) fails closure: "
+                                            f"{rep_err:.3e} k_B T"
+                                        )
+                                        rec_errs += 1
+                                        row_failed = True
+                                        break
+                                    if all_pos:
+                                        kin_cyc4 = q1_kT + kin2_kT + q3_kT + kin4_kT
+                                        kin_ex = (
+                                            _safe_fsum((q1_kT, kin2_kT, q3_kT, kin4_kT))
+                                            if check_exact
+                                            else kin_cyc4
+                                        )
+                                        if (
+                                            not math.isfinite(kin_cyc4)
+                                            or abs(kin_cyc4) > 1.0e-10
+                                            or not math.isfinite(kin_ex)
+                                            or abs(kin_ex) > 1.0e-10
+                                        ):
+                                            rep_k = (
+                                                kin_ex
+                                                if (
+                                                    not math.isfinite(kin_ex)
+                                                    or abs(kin_ex) > abs(kin_cyc4)
+                                                )
+                                                else kin_cyc4
+                                            )
+                                            errors.append(
+                                                f"SwitchRingSpec mixed 4-state kinetic cycle at "
+                                                f"({sh},{n_occ},k={k_val}) fails closure: "
+                                                f"{rep_k:.3e} k_B T"
+                                            )
+                                            rec_errs += 1
+                                            row_failed = True
+                                            break
+                                if not row_failed and need_cons_refuse:
+                                    errors.append(
+                                        f"SwitchRingSpec redraw gap rounding cannot be certified "
+                                        f"across all k in [0, {ms}] at ({sh},{n_occ}): extreme "
+                                        "scale with non-zero slope"
+                                    )
+                                    rec_errs += 1
                         if rec_errs >= 8:
                             break
                     if rec_errs >= 8:
                         break
             else:
+                is_boltz = self.refresh_transition_mode == "boltzmann_ring_flip"
+                rw_ok = (
+                    is_boltz
+                    and self.ring_weight_table.shape == exp_tbl_shape
+                    and bool(np.all(np.isfinite(self.ring_weight_table)))
+                )
+                couple_dir = bool(self.refresh_couple_direction_log)
                 for sh in range(ns):
                     for n_occ in range(ms + 1):
                         kf = float(self.switch_rate_table[sh, n_occ, 0, 0])
@@ -5121,6 +5526,265 @@ class SwitchRingSpec:
                                     f"got ({log_en!r}, {log_ex!r})"
                                 )
                                 rec_errs += 1
+                        # Legacy DIRECTION + boltzmann_ring_flip mixed 4-state cycle closure:
+                        # Coupled redraw reads off-diagonal L[1,0] (at d=0) and L[0,1] (at d=1),
+                        # so closed cycle (0,0)->(1,0)->(1,1)->(0,1)->(0,0) has exact algebraic
+                        # forward heat s - 2t = L[1,0] + L[0,1] - 2*(L[0,0] + L[1,1]) and kinetic
+                        # residual s - t = L[1,0] + L[0,1] - (L[0,0] + L[1,1]) (immune to large W).
+                        if is_boltz and rec_errs < 8:
+                            l01 = float(self.switch_log_table[sh, n_occ, 0, 1])
+                            l10 = float(self.switch_log_table[sh, n_occ, 1, 0])
+                            dl0 = (l10 - log_en) if couple_dir else 0.0
+                            dl1 = (log_ex - l01) if couple_dir else 0.0
+                            q2_kT = -log_en
+                            q4_kT = -log_ex
+                            both_pos = kf > 0.0 and kr > 0.0
+                            kin2_kT = _safe_log_ratio(kf, kr) if both_pos else 0.0
+                            kin4_kT = _safe_log_ratio(kr, kf) if both_pos else 0.0
+                            dir_alg_failed = False
+                            dir_alg_worst = abs(_safe_fsum((q2_kT, q4_kT)))
+                            if couple_dir:
+                                off_sum = _safe_fsum((l10, l01))
+                                alg_fwd_heat = _safe_fsum(
+                                    (l10, l01, -2.0 * log_en, -2.0 * log_ex)
+                                )
+                                dl_fwd_heat = _safe_fsum((dl0, q2_kT, -dl1, q4_kT))
+                                alg_kin = (
+                                    _safe_fsum(
+                                        (l10, l01, -log_en, -log_ex, kin2_kT, kin4_kT)
+                                    )
+                                    if both_pos
+                                    else 0.0
+                                )
+                                dl_kin = (
+                                    _safe_fsum((dl0, kin2_kT, -dl1, kin4_kT))
+                                    if both_pos
+                                    else 0.0
+                                )
+                                dir_alg_worst = max(
+                                    abs(off_sum),
+                                    abs(alg_fwd_heat),
+                                    abs(dl_fwd_heat),
+                                    abs(alg_kin),
+                                    abs(dl_kin),
+                                )
+                                if not math.isfinite(off_sum) or abs(off_sum) > 1.0e-10:
+                                    errors.append(
+                                        f"SwitchRingSpec direction-mode coupled redraw "
+                                        f"off-diagonal switch_log_table[{sh},{n_occ}] fails "
+                                        f"4-state cycle closure: L[1,0]+L[0,1]={off_sum:.3e} k_B T "
+                                        f"(L[1,0]={l10!r}, L[0,1]={l01!r})"
+                                    )
+                                    rec_errs += 1
+                                    dir_alg_failed = True
+                                elif (
+                                    not math.isfinite(alg_fwd_heat)
+                                    or abs(alg_fwd_heat) > 1.0e-10
+                                    or not math.isfinite(dl_fwd_heat)
+                                    or abs(dl_fwd_heat) > 1.0e-10
+                                ):
+                                    rep_h = (
+                                        alg_fwd_heat
+                                        if (
+                                            not math.isfinite(alg_fwd_heat)
+                                            or abs(alg_fwd_heat) >= abs(dl_fwd_heat)
+                                        )
+                                        else dl_fwd_heat
+                                    )
+                                    errors.append(
+                                        f"SwitchRingSpec direction-mode mixed 4-state cycle "
+                                        f"heat at ({sh},{n_occ}) fails closure: "
+                                        f"{rep_h:.3e} k_B T"
+                                    )
+                                    rec_errs += 1
+                                    dir_alg_failed = True
+                                elif both_pos and (
+                                    not math.isfinite(alg_kin)
+                                    or abs(alg_kin) > 1.0e-10
+                                    or not math.isfinite(dl_kin)
+                                    or abs(dl_kin) > 1.0e-10
+                                ):
+                                    rep_dk = (
+                                        alg_kin
+                                        if (
+                                            not math.isfinite(alg_kin)
+                                            or abs(alg_kin) >= abs(dl_kin)
+                                        )
+                                        else dl_kin
+                                    )
+                                    errors.append(
+                                        f"SwitchRingSpec direction-mode mixed 4-state "
+                                        f"kinetic cycle at ({sh},{n_occ}) fails closure: "
+                                        f"{rep_dk:.3e} k_B T"
+                                    )
+                                    rec_errs += 1
+                                    dir_alg_failed = True
+                            if not dir_alg_failed and rw_ok:
+                                w00 = float(self.ring_weight_table[sh, n_occ, 0, 0])
+                                w01 = float(self.ring_weight_table[sh, n_occ, 0, 1])
+                                w10 = float(self.ring_weight_table[sh, n_occ, 1, 0])
+                                w11 = float(self.ring_weight_table[sh, n_occ, 1, 1])
+                                dw0 = w10 - w00
+                                dw1 = w11 - w01
+                                max_mag = max(
+                                    abs(w00),
+                                    abs(w10),
+                                    abs(w01) * float(ms),
+                                    abs(w11) * float(ms),
+                                    abs(log_en),
+                                    abs(l10),
+                                    abs(l01),
+                                    abs(log_ex),
+                                )
+                                use_frac = (not math.isfinite(max_mag)) or max_mag > 1.0e2
+                                fw0 = (Fraction(w10) - Fraction(w00)) if use_frac else None
+                                fw1 = (Fraction(w11) - Fraction(w01)) if use_frac else None
+                                fl0 = (
+                                    (Fraction(l10) - Fraction(log_en))
+                                    if (use_frac and couple_dir)
+                                    else None
+                                )
+                                fl1 = (
+                                    (Fraction(log_ex) - Fraction(l01))
+                                    if (use_frac and couple_dir)
+                                    else None
+                                )
+                                max_q_d = max(
+                                    abs(q2_kT), abs(q4_kT), abs(kin2_kT), abs(kin4_kT)
+                                )
+                                k_samples_row, need_cons_refuse = _plan_ring_k_audit(
+                                    ms, w00, w01, w10, w11,
+                                    log_en, l10, l01, log_ex,
+                                    dw0, dw1, dl0, dl1,
+                                    couple=couple_dir, alg_res=dir_alg_worst,
+                                    max_q_abs=max_q_d,
+                                    fw0_v=fw0, fw1_v=fw1, fl0_v=fl0, fl1_v=fl1,
+                                )
+                                row_failed = False
+                                for k_val in k_samples_row:
+                                    base_d = dw0 + (dw1 * float(k_val))
+                                    gap0_rt = base_d + dl0
+                                    gap1_rt = base_d + dl1
+                                    q1_kT = gap0_rt
+                                    q3_kT = -gap1_rt
+                                    gap0_ex = _gap_exact_f64(
+                                        w00, w01, w10, w11, log_en, l10, k_val,
+                                        couple=couple_dir, use_frac=use_frac,
+                                        fw0_v=fw0, fw1_v=fw1, fl_v=fl0,
+                                    )
+                                    gap1_ex = _gap_exact_f64(
+                                        w00, w01, w10, w11, l01, log_ex, k_val,
+                                        couple=couple_dir, use_frac=use_frac,
+                                        fw0_v=fw0, fw1_v=fw1, fl_v=fl1,
+                                    )
+                                    g0_tol = (
+                                        max(1.0e-10, 1.0e-12 * abs(gap0_ex))
+                                        if math.isfinite(gap0_ex)
+                                        else 1.0e-10
+                                    )
+                                    g1_tol = (
+                                        max(1.0e-10, 1.0e-12 * abs(gap1_ex))
+                                        if math.isfinite(gap1_ex)
+                                        else 1.0e-10
+                                    )
+                                    if (
+                                        not math.isfinite(gap0_rt)
+                                        or not math.isfinite(gap0_ex)
+                                        or abs(gap0_rt - gap0_ex) > g0_tol
+                                        or not math.isfinite(gap1_rt)
+                                        or not math.isfinite(gap1_ex)
+                                        or abs(gap1_rt - gap1_ex) > g1_tol
+                                    ):
+                                        g_err0 = (
+                                            abs(gap0_rt - gap0_ex)
+                                            if math.isfinite(gap0_rt) and math.isfinite(gap0_ex)
+                                            else math.nan
+                                        )
+                                        g_err1 = (
+                                            abs(gap1_rt - gap1_ex)
+                                            if math.isfinite(gap1_rt) and math.isfinite(gap1_ex)
+                                            else math.nan
+                                        )
+                                        errors.append(
+                                            f"SwitchRingSpec direction-mode redraw gap precision "
+                                            f"loss at ({sh},{n_occ},k={k_val}): "
+                                            f"|err_d0|={g_err0:.3e}, |err_d1|={g_err1:.3e} k_B T"
+                                        )
+                                        rec_errs += 1
+                                        row_failed = True
+                                        break
+                                    cyc4 = q1_kT + q2_kT + q3_kT + q4_kT
+                                    check_exact = (
+                                        math.isfinite(q1_kT)
+                                        and math.isfinite(q3_kT)
+                                        and (abs(q1_kT) <= 1000.0 or abs(q3_kT) <= 1000.0)
+                                    )
+                                    cyc4_ex = (
+                                        _safe_fsum((q1_kT, q2_kT, q3_kT, q4_kT))
+                                        if check_exact
+                                        else cyc4
+                                    )
+                                    if (
+                                        not math.isfinite(base_d)
+                                        or not math.isfinite(q1_kT)
+                                        or not math.isfinite(q3_kT)
+                                        or not math.isfinite(cyc4)
+                                        or abs(cyc4) > 1.0e-10
+                                        or not math.isfinite(cyc4_ex)
+                                        or abs(cyc4_ex) > 1.0e-10
+                                    ):
+                                        rep_err = (
+                                            cyc4_ex
+                                            if (
+                                                not math.isfinite(cyc4_ex)
+                                                or abs(cyc4_ex) > abs(cyc4)
+                                            )
+                                            else cyc4
+                                        )
+                                        errors.append(
+                                            f"SwitchRingSpec direction-mode mixed 4-state cycle "
+                                            f"heat at ({sh},{n_occ},k={k_val}) fails closure: "
+                                            f"{rep_err:.3e} k_B T"
+                                        )
+                                        rec_errs += 1
+                                        row_failed = True
+                                        break
+                                    if both_pos:
+                                        kin_cyc4 = q1_kT + kin2_kT + q3_kT + kin4_kT
+                                        kin_ex = (
+                                            _safe_fsum((q1_kT, kin2_kT, q3_kT, kin4_kT))
+                                            if check_exact
+                                            else kin_cyc4
+                                        )
+                                        if (
+                                            not math.isfinite(kin_cyc4)
+                                            or abs(kin_cyc4) > 1.0e-10
+                                            or not math.isfinite(kin_ex)
+                                            or abs(kin_ex) > 1.0e-10
+                                        ):
+                                            rep_k = (
+                                                kin_ex
+                                                if (
+                                                    not math.isfinite(kin_ex)
+                                                    or abs(kin_ex) > abs(kin_cyc4)
+                                                )
+                                                else kin_cyc4
+                                            )
+                                            errors.append(
+                                                f"SwitchRingSpec direction-mode mixed 4-state "
+                                                f"kinetic cycle at ({sh},{n_occ},k={k_val}) "
+                                                f"fails closure: {rep_k:.3e} k_B T"
+                                            )
+                                            rec_errs += 1
+                                            row_failed = True
+                                            break
+                                if not row_failed and need_cons_refuse:
+                                    errors.append(
+                                        f"SwitchRingSpec direction-mode redraw gap rounding "
+                                        f"cannot be certified across all k in [0, {ms}] at "
+                                        f"({sh},{n_occ}): extreme scale with non-zero slope"
+                                    )
+                                    rec_errs += 1
                         if rec_errs >= 8:
                             break
                     if rec_errs >= 8:
@@ -5584,6 +6248,7 @@ class DirectionTapeBundle:
     n_issues: int | None = None
     duration_s: float | None = None
     event_schedules: tuple[np.ndarray, ...] | None = None
+    complete: bool = True
 
     def __post_init__(self) -> None:
         if isinstance(self.tapes, (str, bytes)) or not isinstance(self.tapes, Sequence):
@@ -5708,6 +6373,11 @@ class DirectionTapeBundle:
                 sched_clean.append(sc)
             object.__setattr__(self, "event_schedules", tuple(sched_clean))
 
+        if not isinstance(self.complete, bool):
+            raise ValueError(
+                f"DirectionTapeBundle.complete must be a bool, got {self.complete!r}"
+            )
+
     @property
     def issue_hz(self) -> float | None:
         return None if self.issue_dt_s is None else (1.0 / float(self.issue_dt_s))
@@ -5746,6 +6416,7 @@ class DirectionTapeBundle:
             "exit_bound_rate_s": self.exit_bound_rate_s,
             "event_mode": str(self.event_mode),
             "n_shafts": int(self.n_shafts),
+            "complete": bool(self.complete),
         }
         if self.issue_dt_s is not None:
             out["issue_dt_s"] = float(self.issue_dt_s)
@@ -5765,6 +6436,11 @@ class DirectionTapeBundle:
         if "bound_rate_s" not in payload or payload["bound_rate_s"] is None:
             raise ValueError("DirectionTapeBundle.from_dict requires 'bound_rate_s'")
         sched_raw = payload.get("event_schedules")
+        complete_raw = payload.get("complete", True)
+        if not isinstance(complete_raw, bool):
+            raise ValueError(
+                f"DirectionTapeBundle.from_dict 'complete' must be a bool, got {complete_raw!r}"
+            )
         return cls(
             tapes=tuple(payload["tapes"]),
             bound_rate_s=float(payload["bound_rate_s"]),
@@ -5775,6 +6451,7 @@ class DirectionTapeBundle:
             n_issues=payload.get("n_issues"),
             duration_s=payload.get("duration_s"),
             event_schedules=None if sched_raw is None else tuple(sched_raw),
+            complete=complete_raw,
         )
 
     def __len__(self) -> int:
@@ -5798,6 +6475,7 @@ class DirectionTapeBundle:
             n_issues=self.n_issues,
             duration_s=self.duration_s,
             event_schedules=sched_sub,
+            complete=self.complete,
         )
 
     @classmethod
@@ -5846,6 +6524,11 @@ class DirectionTapeBundle:
                 raise ValueError(
                     "Contradictory presence of event_schedules across concatenated direction tapes"
                 )
+            if b.complete != b0.complete:
+                raise ValueError(
+                    f"Contradictory complete flags across concatenated direction tapes: "
+                    f"bundles[0]={b0.complete!r} vs bundles[{idx}]={b.complete!r}"
+                )
         concat_sched = (
             None
             if b0.event_schedules is None
@@ -5861,6 +6544,7 @@ class DirectionTapeBundle:
             n_issues=b0.n_issues,
             duration_s=b0.duration_s,
             event_schedules=concat_sched,
+            complete=b0.complete,
         )
 
 

@@ -1358,15 +1358,29 @@ def bind(spec, declaration, schedule):
 # ------------------------------------------------------------------ the laws
 
 
+def _has_collective_teams(p) -> bool:
+    """Compile-time static check: True iff ``p`` declares at least one collective team."""
+    tp = getattr(p, "reaction_mod_team_params", None)
+    return tp is not None and tp.shape[0] > 0
+
+
 def route_factors(state, p, *, xp, volume=None):
     """[route] F = b + (1 - b) f, exactly 1 for a switched-off coupling (module docstring). A
     species source's concentration is n/V at `volume` [cell], the current volume a reader view
     carries (version 1.1), else at the declared volume (C1's fallback: today's equations)."""
     law = p.coupling_route_law
     rows, cells = p.coupling_route_row, p.coupling_route_cell
-    amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
     v = p.volume if volume is None else volume
-    log_x = xp.log(amount) - xp.log(v[cells])
+    if _has_collective_teams(p):
+        from cells.operators import species_reactions
+
+        amount = species_reactions._add_subnormal_zero_safe(
+            p.amount_reference[rows, cells], state.amount_increment[rows, cells], xp=xp
+        )
+        log_x = species_reactions._log_pos_subnormal_safe(amount, xp=xp) - xp.log(v[cells])
+    else:
+        amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
+        log_x = xp.log(amount) - xp.log(v[cells])
     hill = hill_factors.factor(
         log_x, p.coupling_route_half_saturation_mM, p.coupling_route_coefficient, law, xp=xp
     )
@@ -1396,9 +1410,20 @@ def state_inputs(state, p, *, xp, volume=None):
     concentration at `volume` [cell] where given (version 1.1), else at the declared volume."""
     rows = p.regulatory_input_row
     cells = p.regulatory_slot_cell[:, None]
-    amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
     v = p.volume if volume is None else volume
-    log_x = xp.log(amount) - xp.log(v[p.regulatory_slot_cell])[:, None]
+    if _has_collective_teams(p):
+        from cells.operators import species_reactions
+
+        amount = species_reactions._add_subnormal_zero_safe(
+            p.amount_reference[rows, cells], state.amount_increment[rows, cells], xp=xp
+        )
+        log_x = (
+            species_reactions._log_pos_subnormal_safe(amount, xp=xp)
+            - xp.log(v[p.regulatory_slot_cell])[:, None]
+        )
+    else:
+        amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
+        log_x = xp.log(amount) - xp.log(v[p.regulatory_slot_cell])[:, None]
     log_f = hill_factors.log_factor(
         log_x,
         p.regulatory_input_half_saturation_mM,
@@ -1485,8 +1510,19 @@ def range_valid(state, p, used, *, xp, density=None, site=None, volume=None):
     skipped (its factor is exactly 1)."""
     law = p.coupling_route_law
     rows, cells = p.coupling_route_row, p.coupling_route_cell
-    amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
-    source = amount / (p.volume if volume is None else volume)[cells]
+    has_teams = _has_collective_teams(p)
+    if has_teams:
+        from cells.operators import species_reactions
+
+        amount = species_reactions._add_subnormal_zero_safe(
+            p.amount_reference[rows, cells], state.amount_increment[rows, cells], xp=xp
+        )
+        source = species_reactions._div_subnormal_safe(
+            amount, (p.volume if volume is None else volume)[cells], xp=xp
+        )
+    else:
+        amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
+        source = amount / (p.volume if volume is None else volume)[cells]
     if p.regulatory_slot_cell.shape[0] > 0:  # Static: states declared.
         s = state.regulatory_state[p.coupling_route_slot]
         source = xp.where(law >= STATE_FRACTION, s, source)
@@ -1504,7 +1540,12 @@ def range_valid(state, p, used, *, xp, density=None, site=None, volume=None):
             used = used & ~sited
         else:
             source = xp.where(sited, site, source)
-    inside = (source >= p.coupling_route_low) & (source <= p.coupling_route_high)
+    if has_teams:
+        inside = species_reactions._f64_le_subnormal_safe(
+            p.coupling_route_low, source, xp=xp
+        ) & species_reactions._f64_le_subnormal_safe(source, p.coupling_route_high, xp=xp)
+    else:
+        inside = (source >= p.coupling_route_low) & (source <= p.coupling_route_high)
     on = state.coupling_enabled[p.coupling_route_coupling] > 0
     return xp.all(inside | ~on | ~used)
 
