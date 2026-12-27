@@ -2,6 +2,18 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d573-peer-order"></a>
+
+## 27 December 2026 · Can a larger withdrawal rescue a refused offer?
+
+**No, if the local history stays fixed.** Additional peer withdrawals a in earlier intervals and b in the last interval lower the next offer by (a + 3b/2)/V. The last interval enters the inventory once and the predictor adds half of it again. This [order test](CellsProofs/Tissue/PeriodicContact.lean) needs no absolute calibration of the local response.
+
+The [CPU replay](checks/periodic_cube.py) uses a unit µm³ box, 0.875 µm contact side, diffusivity 1 µm²/s, 0.02 s steps and only the uniform delayed mode. The focal withdrawals are ⅛ − 2δ and ¼ zmol with δ = 2⁻⁵⁶. The earlier peer withdrawal takes values 0, δ, 2δ and 4δ. Its last withdrawal is zero. The first body stays at the origin. A second body at (0.375, 0.375, 0.375) µm supplies the same history as the explicit totals.
+
+Each series tests that the third offer never increases with peer withdrawal and that refusal persists. The nominal background is `0x1.140188de98f12p-1` µM. At offsets of ±2⁻²⁰ µM the upper control must always accept and the lower one must always refuse. Every decision and returned value must repeat after a full restart.
+
+[D573](https://github.com/Eidosoma/Cells/tree/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a) passed 6/6 order series. It refused all four nominal offers in both representations. This leaves the absolute zero unresolved. The [separate peer-only sign check](#d571-periodic-response) still matched just 10/18 exact decisions on D573. [Commands](docs/CPU_REPLAYS.md#replaying-the-d573-checks)
+
 <a id="d573-redraw"></a>
 
 ## 27 December 2026 · What a closed switch cycle can miss

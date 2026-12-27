@@ -50,6 +50,13 @@ Use [engine D573](https://github.com/Eidosoma/Cells/tree/8664dff1a06fc4bff16e85f
 
 [Switch results](../PROGRESS.md#d573-redraw) count safe refusals separately. Ordinary controls must execute. The [copy audit](../PROGRESS.md#d573-site) holds total concentrations fixed and varies only the submitted counts within each pair. To run the older controls, use `switch_square.py` and `discrete_jump.py` without flags and `discrete_jump.py --audit`. These are host checks.
 
+Run the [peer order test](../PROGRESS.md#d573-peer-order) with [the driver that adds it](https://github.com/Eidosoma/Cells/tree/a61129dca7b4f6a14b5bc0d358942bc1a0e984f4/lean/checks). The first command checks six series with nonzero local withdrawals and exits 0 on D573. The second compares the signs of peer-only offers with exact arithmetic and exits 1.
+
+```bash
+"$cells_python" -B checks/periodic_cube.py --peer-order
+"$cells_python" -B checks/periodic_cube.py --peer-sign
+```
+
 ### Replaying the D572 checks
 
 Use the [D572 engine](https://github.com/Eidosoma/Cells/tree/84f14f523832854e682a12e02c50e5a7229e5789) for the CPU run. The second command needs only Python and NumPy with `trapezoid`. It reads the [published observations](../checks/data/periodic_profiles.json) and reports the arithmetic separately.
