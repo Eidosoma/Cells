@@ -4041,6 +4041,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Independent audits R1–R7 **`APPROVE`** (`0` blockers, `0` non-blocking; `/mnt/workspaces/Cells/trackD-fr89-precision-audit-20261226/REVIEW.md`), passing all 7 Lean FR-89 CPU suites (`quad_fold.py` default `4/4`, `--offsets` `24/24`, `--budget` `24/24`, `--products` `18/18`, `--coefficients` `28/28`; `collective_activity.py` default & `--limits` `120/120`), D148 `0-ULP` invariance, and `ruff` `0`.
   - Passed **`done = 0`** against `0e456e585` on physical cores `6,7,8,9,10,11,13,14`: `prelock` `216 s` (`12583 == 12583` IDs), `crossrev` **`11/11` identical** (`104 s`), Tiers 1+2 **`537/537` (`0` changed, `727 s`)**, `G1` **`113/113` worlds bitwise equal (`problems 0`, `114 s`)**, `jax_cache_entries: 0`, privacy scan `0/0/0/0`.
 
+## D570: Lean D569 binary64 concentration replays (`20/20` scheduled) & `SensorPrecision` proofs (`0f89423ab` → `18a569cc6`) landed
+
+2026-12-27.
+
+- **Lean proofs, checks & D569 registry refresh (`lean-d569-sensors-20261227` `0f89423abebc` → `18a569cc6`, `5` commits, `11` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Records independent D569 (`5eb96b0bf`) replays confirming all 7 cited `quad_fold.py` / `collective_activity.py` checks pass and `quad_fold.py --trajectory --binary64` matches **`20/20`** (`<= 2.84e-16` max relative booking difference), closing the scheduled FR-89 case under D569's binary64 concentration contract.
+  - Adds `lean/CellsProofs/Chemistry/SensorPrecision.lean`, updates `lean/checks/quad_fold.py`, `lean/claims.json`, `lean/claims/collective-team-{roundoff,score}.md`, `lean/claims/weighted-team-activity.md`, `lean/COVERAGE.md`, `lean/PROGRESS.md`, `lean/README.md`, and refreshes `lean/registry.json` from the clean D569 registry; isolates 4 injected-state CPU JAX DAZ/FTZ splits in `_add_subnormal_zero_safe` (`quad_fold.py --formation --binary64`: `30/34`, NumPy `17/17`) for a small follow-up.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d569-sensors-20261227/qualification`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`5eb96b0bf`): **`GO`** (`gate done = 0` on `0f89423abebc`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `981 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `11` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `5` commits and messages).
+
+
 
 
 
