@@ -79,6 +79,7 @@ import CellsProofs.Tissue.BufferedFieldMixing
 import CellsProofs.Tissue.OverlappingFieldExchange
 import CellsProofs.Tissue.BoxContact
 import CellsProofs.Tissue.PeriodicContact
+import CellsProofs.Tissue.PeriodicDiffusion
 import CellsProofs.Tissue.MovingPortInventory
 import CellsProofs.Tissue.FieldClock
 import CellsProofs.Tissue.FieldIncrement
