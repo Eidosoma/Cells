@@ -30,17 +30,17 @@ def sqrt_lower(x):
     return F(isqrt(floor(S**2 * x)), S)
 
 
-def early(z):
+def early(z, dt):
     """Use t=z*u², u in [0,1]. Integrate the cubed linear part analytically."""
     # For Y normal with variance 2*dt*t, the overlap is w - |Y| up to
     # |Y| = 1-w. Beyond that the correction is between 0 and |Y|.
     # E[|Y|; |Y| >= 1-w] / w² = b*u*exp(-(1-w)²/(4*dt*t)).
     a = 1 / W
-    b_lo = 2 * sqrt_lower(DT * z / PI_HI) / W**2
-    b_hi = 2 * (sqrt_lower(DT * z / PI_LO) + F(1, S)) / W**2
+    b_lo = 2 * sqrt_lower(dt * z / PI_HI) / W**2
+    b_hi = 2 * (sqrt_lower(dt * z / PI_LO) + F(1, S)) / W**2
     assert 0 < b_lo < b_hi < a
     # exp(1)>2. Bound the uniform one-axis correction, then the cube.
-    delta = b_hi / 2 ** floor((1 - W) ** 2 / (4 * DT * z))
+    delta = b_hi / 2 ** floor((1 - W) ** 2 / (4 * dt * z))
 
     def area(b):
         return z * (a**3 - 2 * a**2 * b + F(3, 2) * a * b**2 - F(2, 5) * b**3)
@@ -67,9 +67,8 @@ def up(n, d):
     return -(-n // d)
 
 
-def time_weights(z, cutoff):
-    """Bound the exact time integral at each squared frequency r <= cutoff²."""
-    gl, gh = floor(S * 4 * PI_LO**2 * DT), ceil(S * 4 * PI_HI**2 * DT)
+def time_weights(z, cutoff, gl, gh):
+    """Scaled decay bounds gl and gh are for the unit squared frequency."""
     a, b = F(gl, S), F(gh, S)
     ql, qh = exp_minus(a * z, b * z)
     vl, vh = exp_minus(a, b)
@@ -109,11 +108,21 @@ def axis_weights(cutoff):
             yield k * k, lo, hi
 
 
-def enclosure(split, cutoff):
+def enclosure(split, cutoff, dt=DT, *, monotone=False):
     """Include all sign choices and permutations inside a sphere in mode space."""
     z = F(1, split)
-    start_lo, start_hi = early(z)
-    weights, tail = time_weights(z, cutoff)
+    start_lo, start_hi = early(z, dt)
+    gl, gh = floor(S * 4 * PI_LO**2 * dt), ceil(S * 4 * PI_HI**2 * dt)
+    if monotone:
+        # The whole time integral decreases with the decay constant.
+        # Evaluate the two endpoints separately to retain that dependence
+        # across both terms of the difference, especially at short steps.
+        below, _ = time_weights(z, cutoff, gh, gh)
+        above, tail = time_weights(z, cutoff, gl, gl)
+        weights = [(a[0], b[1]) for a, b in zip(below, above, strict=True)]
+        assert all(0 <= a <= b for a, b in weights)
+    else:
+        weights, tail = time_weights(z, cutoff, gl, gh)
     low = high = 0
     for (i, il, ih), (j, jl, jh), (k, kl, kh) in combinations_with_replacement(
         axis_weights(cutoff), 3
@@ -129,18 +138,19 @@ def enclosure(split, cutoff):
     return (start_lo + F(low, S**4)) / 4, (start_hi + F(high, S**4) + tail) / 4
 
 
-def run(inner, outer, offset, ticks, lo, hi):
+def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST):
     bg, peer = BG + offset, TICK * ticks
-    assert F(float(bg)) == bg and F(float(FIRST + peer)) == FIRST + peer
-    # The older, spatially uniform deficit is FIRST in the unit box.
-    lower, upper = bg - FIRST - peer - hi, bg - FIRST - peer - lo
+    assert F(float(bg)) == bg and F(float(first + peer)) == first + peer
+    assert F(float(first)) == first and F(float(dt)) == dt
+    # The older, spatially uniform deficit is first in the unit box.
+    lower, upper = bg - first - peer - hi, bg - first - peer - lo
     assert (0 < lower <= upper) or (lower <= upper < 0)
 
     spec = pc.PeriodicCubeContactSpec.create(
         box_lengths_um=(1.0,) * 3,
         cube_side_um=float(W),
         diffusivity_um2_s=1.0,
-        dt_s=float(DT),
+        dt_s=float(dt),
         background_conc_uM=float(bg),
         n_bodies=1,
         mode="focal_matched",
@@ -150,10 +160,10 @@ def run(inner, outer, offset, ticks, lo, hi):
     )
     pos = np.zeros((1, 3))
     with pc.PeriodicCubeContactCpu(spec) as field:
-        field.step(pos, [float(FIRST)], matched_totals=float(FIRST + peer))
+        field.step(pos, [float(first)], matched_totals=float(first + peer))
         field.step(pos, [0.25], matched_totals=0.25)
         state = field.export_state()
-        assert F(state["delayed"].item()) == FIRST
+        assert F(state["delayed"].item()) == first
         for stem, expected in (("incoming", peer), ("prior_u", F(0))):
             total = sum(
                 F(state[stem + suffix].item())
@@ -163,7 +173,7 @@ def run(inner, outer, offset, ticks, lo, hi):
             assert stem in state and total == expected
         # This internal input is diagnostic only. It never enters the enclosure.
         short = field._eval_short_range(pos[None, :, :]).item()
-        local_word_offer = bg - FIRST - F(short) - peer
+        local_word_offer = bg - first - F(short) - peer
         try:
             value = field.step(pos, [0.0], matched_totals=0.0).item()
             assert field.step_index == 3 and np.isfinite(value) and value > 0
@@ -295,13 +305,115 @@ def margin():
     )
 
 
+def thresholds():
+    """Bracket each independent debit with neighboring representable cutoffs."""
+    # The first local debit sits eight ticks below 1/8. Adding 0..7
+    # peer ticks is exact. This realizes any integer cutoff by choosing
+    # a background on its own eight-tick lattice. Neither history alters
+    # the short-lag integral. Repeat every millisecond from 12 through 24.
+    first = F(1, 8) - 8 * TICK
+    rows, intervals = [], []
+    for ms in range(12, 25):
+        dt = F(ms / 1000)
+        # Hold dt * split_time roughly fixed across the family. The two
+        # evaluations share analytic bounds but use different cutoffs.
+        cuts = ((20 * ms, 176), (24 * ms, 200))
+        boxes = [enclosure(*cut, dt=dt, monotone=True) for cut in cuts]
+        lo, hi = max(a for a, _ in boxes), min(b for _, b in boxes)
+        assert lo <= hi
+        m = floor(lo / TICK)
+        for a, b in boxes:
+            assert F(1, 4) < a <= b < F(1, 2)
+            assert m * TICK < a and b < (m + 1) * TICK
+            assert b - a < F(1, 10**21)
+            if ms == 16:
+                # Both evaluations must imply the hypothesis of sixteen_ms.
+                assert F("0.419932783689512164075866") <= a <= b <= F("0.419932783689512164076338")
+        # The nearest binary64 word is diagnostic. Construct both
+        # cutoffs without using this word or any value from the engine.
+        rounded = F(float(lo))
+        assert rounded == F(float(hi)) and (rounded / TICK) % 4 == 0
+        assert all(rounded - 2 * TICK < a <= b < rounded + 2 * TICK for a, b in boxes)
+        possible = m % 4 == 0
+        assert possible == (rounded == m * TICK)
+        spans = []
+        for j in (m, m + 1):
+            k = (-j) % 8
+            base = first + (j + k) * TICK
+            assert base - first - k * TICK == j * TICK
+            for delta in (0, -1 if j == m else 1):
+                bg = base + F(delta, 2**20)
+                assert (bg / TICK) % 8 == 0 and F(float(bg)) == bg
+                assert all(classify(bg - first - k * TICK, box) is (j > m) for box in boxes)
+                spans.append((bg, k, j > m, delta))
+        groups = []
+        for inner, outer in ((40, 12), (80, 24), (160, 48)):
+            group = []
+            for bg, k, positive, control in spans:
+                r = run(inner, outer, bg - BG, k, lo, hi, dt=dt, first=first)
+                assert r["passed"] == ((r["returned_uM"] is not None) == positive)
+                r.update(
+                    step_ms=ms,
+                    background_uM_hex=float(bg).hex(),
+                    reference_positive=positive,
+                    control=bool(control),
+                )
+                group.append(r)
+            rows.extend(group)
+            # The stored word must be the same on both sides to apply
+            # the adjacent_tests theorem. Check that hypothesis directly.
+            short = {x["engine_short_uM_hex"] for x in group}
+            assert len(short) == 1
+            ticks = F(float.fromhex(short.pop())) / TICK
+            assert ticks % 4 == 0
+            assert (ticks == m) == all(
+                (r["exact_on_engine_inputs_uM"] > 0) == r["reference_positive"]
+                for r in group
+                if not r["control"]
+            )
+            groups.append(
+                dict(
+                    nodes=[inner, outer],
+                    stored_minus_floor_ticks=int(ticks - m),
+                    matched=sum(x["passed"] for x in group),
+                    word_sign_matches=sum(x["same_sign_on_engine_inputs"] for x in group),
+                )
+            )
+        intervals.append(
+            dict(
+                step_ms=ms,
+                dt_s_hex=float(dt).hex(),
+                cuts=cuts,
+                short_bounds_in_1e_minus_24_uM=[
+                    [floor(10**24 * a), ceil(10**24 * b)] for a, b in boxes
+                ],
+                floor_ticks=m,
+                both_possible_with_one_binary64=possible,
+                nearest_minus_floor_ticks=int(rounded / TICK - m),
+                orders=groups,
+            )
+        )
+    return dict(
+        first_zmol_hex=float(first).hex(),
+        tick_zmol=float(TICK),
+        intervals=intervals,
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
+    )
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
         "--margin", action="store_true", help="Check both sides of the integer offer cutoff"
     )
-    report = margin() if parser.parse_args().margin else replay()
+    group.add_argument(
+        "--thresholds", action="store_true", help="Compare neighboring cutoffs at 12–24 ms"
+    )
+    args = parser.parse_args()
+    report = thresholds() if args.thresholds else margin() if args.margin else replay()
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(0 if report["passed"] else 1)

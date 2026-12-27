@@ -41,6 +41,25 @@ theorem late_zero (z : ℝ) : late z 0 = 3/2 - z := by
     intervalIntegral.integral_const, smul_eq_mul]
   ring
 
+/-- To enclose the time integral for an uncertain decay constant, put
+the upper endpoint into the whole expression for the lower bound, and
+conversely. Individual terms in its closed form need not have this order. -/
+theorem late_antitone {z : ℝ} (hz : 0 ≤ z) (hz' : z ≤ 1) : Antitone (late z) := by
+  intro x y h
+  have cont (a : ℝ) : Continuous (fun t : ℝ => Real.exp (-(a*t))) :=
+    Real.continuous_exp.comp (continuous_const.mul continuous_id).neg
+  have both (a : ℝ) : Continuous (fun t : ℝ => (2-t) * Real.exp (-(a*t))) :=
+    (continuous_const.sub continuous_id).mul (cont a)
+  have cmp {t : ℝ} (ht : 0 ≤ t) : Real.exp (-(y*t)) ≤ Real.exp (-(x*t)) :=
+    Real.exp_le_exp.mpr (neg_le_neg (mul_le_mul_of_nonneg_right h ht))
+  unfold late
+  apply add_le_add
+  · exact intervalIntegral.integral_mono_on hz' ((cont y).intervalIntegrable _ _)
+      ((cont x).intervalIntegrable _ _) fun _ ht => cmp (hz.trans ht.1)
+  · refine intervalIntegral.integral_mono_on (by norm_num : (1:ℝ) ≤ 2)
+      ((both y).intervalIntegrable _ _) ((both x).intervalIntegrable _ _) fun _ ht => ?_
+    exact mul_le_mul_of_nonneg_left (cmp (zero_le_one.trans ht.1)) (sub_nonneg.mpr ht.2)
+
 /-- Exact integral for a nonzero squared frequency, independent of the
 engine's quadrature nodes. -/
 theorem late_nonzero (z : ℝ) {x : ℝ} (hx : x ≠ 0) :

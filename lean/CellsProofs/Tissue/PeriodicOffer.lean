@@ -210,5 +210,68 @@ theorem nearest_sign {s : ℝ}
   convert rounded_cut n k using 2
   norm_num
 
+/-- Express a debit s ≥ 0 in tick units. Two neighboring cutoffs suffice
+to test all natural-number cutoffs for a fixed estimate q. At the lower
+one the offer must be refused. At the upper it must be accepted. -/
+theorem adjacent_tests {s : ℝ} (hs : 0 ≤ s) (q : ℝ) :
+    (∀ n : ℕ, (s < n ↔ q < n)) ↔
+      (⌊s⌋₊ : ℝ) ≤ q ∧ q < ((⌊s⌋₊ + 1 : ℕ) : ℝ) := by
+  constructor
+  · intro h
+    exact ⟨le_of_not_gt (fun a => (not_lt.mpr (Nat.floor_le hs)) ((h _).mpr a)),
+      (h _).mp ((Nat.floor_lt hs).mp (Nat.lt_succ_self _))⟩
+  · rintro ⟨lo, hi⟩ n
+    rw [← Nat.floor_lt hs]
+    constructor
+    · intro hn
+      exact hi.trans_le (Nat.cast_le.mpr hn)
+    · intro hq
+      exact Nat.cast_lt.mp (lo.trans_lt hq)
+
+/-- A rounded debit can change a decision even under exact subtraction.
+The relevant condition on a nonnegative estimate is its floor on the
+cutoff grid. Proximity alone does not imply this condition. -/
+theorem same_floor {s q : ℝ} (hs : 0 ≤ s) (hq : 0 ≤ q) :
+    (∀ n : ℕ, (s < n ↔ q < n)) ↔ ⌊s⌋₊ = ⌊q⌋₊ := by
+  rw [adjacent_tests hs, ← Nat.le_floor_iff hq, ← Nat.floor_lt hq,
+    Nat.lt_succ_iff, le_antisymm_iff]
+
+/-- For a coarser grid of debit words, a word compatible with both
+decisions exists exactly when its spacing divides the floor of the
+true debit. In the interval [1/4,1/2) µM, binary64 spacing is four
+of the 2⁻⁵⁶ µM ticks used in the replay. -/
+theorem coarse_word {s : ℝ} (hs : 0 ≤ s) (spacing : ℕ) :
+    (∃ j : ℕ, ∀ n : ℕ, (s < n ↔ ((spacing * j : ℕ) : ℝ) < n)) ↔ spacing ∣ ⌊s⌋₊ := by
+  simp_rw [same_floor hs (Nat.cast_nonneg _), Nat.floor_natCast]
+  rfl
+
+/-- The 16 ms test has a common background. Old peer totals differing
+by one tick give cutoffs m and m+1. The observed 80/24 word (m-1)
+is within half a word of every debit in the independent interval, but
+admits both offers. No other multiple of four settles both correctly. -/
+theorem sixteen_ms {s : ℝ}
+    (hs : s ∈ Set.Icc 0.419932783689512164075866 0.419932783689512164076338) :
+    let m : ℕ := 30259346050315873
+    let q : ℝ := 30259346050315872
+    let d : ℝ := 2^56*s
+    let cutoff (k : ℕ) : ℝ := 2^56 * peerOffer 1
+      (1227079540783027/2^51 - (1/8 - 8/2^56)) (k / 2^56) 0
+    cutoff 7 = m ∧ cutoff 6 = ((m+1 : ℕ) : ℝ) ∧
+    q < cutoff 7 ∧ cutoff 7 < d ∧ d < cutoff 6 ∧ |d - q| < 2 ∧
+    ¬ ∃ j : ℕ, cutoff 7 ≤ 4 * (j : ℝ) ∧ 4 * (j : ℝ) < cutoff 6 := by
+  dsimp only [peerOffer]
+  refine ⟨by norm_num, by norm_num, by norm_num, ?_, ?_, ?_, ?_⟩
+  · norm_num
+    linarith only [hs.1]
+  · norm_num
+    linarith only [hs.2]
+  · rw [abs_lt]
+    constructor <;> linarith only [hs.1, hs.2]
+  · rintro ⟨j, a, b⟩
+    have l : (7564836512578968 : ℝ) < j := by norm_num at a; linarith only [a]
+    have r : (j : ℝ) < 7564836512578969 := by norm_num at b; linarith only [b]
+    norm_cast at l r
+    exact (not_lt_of_ge (Nat.succ_le_of_lt l)) r
+
 end
 end CellsProofs.Tissue.PeriodicOffer
