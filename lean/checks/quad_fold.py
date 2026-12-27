@@ -399,17 +399,17 @@ def reaction_rows(cases, *, binary64=False):
     return dict(h_s=h, rows=rows, passed=all(row["passed"] for row in rows))
 
 
-def scheduled_world(refs, dt, scale, *, other, other_weight, rate, multipliers=None):
+def scheduled_world(refs, dt, scale, *, other, other_weight, rate, multipliers=None, channel=False):
     names = ("A", "B", "S00", "S01")
     cells = [(f"cell_{i}", 1.0) for i in range(len(refs))]
+    times = [0.0, dt] if channel else [0.0, dt, 2 * dt]
+    topology = (
+        dict(nodes=(), contacts=())
+        if channel
+        else dict(contacts=[(f"contact_{i}", cell, "ecs_0") for i, (cell, _) in enumerate(cells)])
+    )
     raw = fx.species_world(
-        names,
-        faces=False,
-        cells=cells,
-        contacts=[(f"contact_{i}", cell, "ecs_0") for i, (cell, _) in enumerate(cells)],
-        dt=dt,
-        end=2 * dt,
-        observation_times=[0.0, dt, 2 * dt],
+        names, faces=False, cells=cells, dt=dt, end=times[-1], observation_times=times, **topology
     )
     for cell, ref in zip(raw["model"]["cells"], refs, strict=True):
         cell["initial_amount_fmol"].update(A=1.0, B=0.5, S00=ref, S01=other)
@@ -425,8 +425,12 @@ def scheduled_world(refs, dt, scale, *, other, other_weight, rate, multipliers=N
     )
     controls = [("fill", site, [(0.0, k), (dt, 0.0)]) for site, k in fills]
     controls.append(("read", None, [(0.0, 0.0), (dt, 1.0)]))
+    if channel:
+        controls = [(name, site, schedule[:1]) for name, site, schedule in controls]
     data = fx.with_reactions(raw, listed, [fill, readout], controls)
     set_team(data, {"S00": 1.0, "S01": other_weight}, scale=scale)
+    if channel:
+        data = with_sensor_channel(data, scale)
     return bind(data)
 
 
@@ -749,6 +753,102 @@ def source_boundary():
     )
 
 
+def with_sensor_channel(raw, scale):
+    """One independent K leak per cell. The sensor gates it between the two reaction halves."""
+    from validation.tissue import regulated_availability_fixtures as rf
+
+    channels = []
+    for i, cell in enumerate(raw["model"]["cells"]):
+        amounts = cell["initial_amount_fmol"]
+        amounts["K"], amounts["Na"] = amounts["Na"], amounts["K"]
+        channels.append(
+            dict(
+                id=f"leak_{i}",
+                membrane_id=f"wall_{cell['id']}",
+                kinetic_law="cells.channel.kleak_always_open@1",
+                max_permeability_m_per_s=1e-11,
+                abundance=1.0,
+                initial_gate=[],
+                permeant_ions=[dict(species_id="K", relative_permeability=1.0)],
+            )
+        )
+    raw["model"]["channels"] = channels
+    raw["execution"]["channel_capacity"] = len(channels)
+    ids = [c["id"] for c in channels]
+    raw["experiment"]["channel_controls"] = [
+        dict(channel_id=name, schedule=[dict(time=0.0, availability=1.0)]) for name in ids
+    ]
+    activation = rf.hill_coupling("read_s", "channel", ids, "S00", "hill_activation", scale, 1.0)
+    return rf.with_coupling(raw, species=["S00"], couplings=[activation])
+
+
+def source_channel():
+    """Equal midpoint sensor concentrations must give equal potassium changes."""
+    from cells.definitions import pump_composite_spec as cs
+    from cells.execution.runner import run
+
+    rows = []
+    dt = 1 / 8
+    # Baseline, then two (fed, preloaded) pairs. All have the same ionic initial state.
+    for scale in (1.0, 2.0**-1022):
+        spec, model, op, state, p = scheduled_world(
+            [r * scale for r in (1.0, 1.0, 1.5, 1.0, 3.0)],
+            dt,
+            scale,
+            other=1.0,
+            other_weight=0.0,
+            rate=4 * scale,
+            multipliers=[0.0, 2.0, 0.0, 8.0, 0.0],
+            channel=True,
+        )
+        assert spec.execution.backend == "cpu" and spec.execution.jit
+        control = model.CONTROL_TYPE(*(v[0] for v in cs.control_values(spec, [0.0])))
+        sensor, potassium = (list(spec.model.species_ids).index(n) for n in ("S00", "K"))
+        # A separate host diagnostic. The runner supplies the integrated K changes below.
+        mid, valid = op.half_step(state, dt / 2, control, p, xp=np)
+        assert bool(valid)
+        factors = model.control_view(control, mid, p, xp=np).channel
+        host, valid = model.split_step(state, dt, control, p, xp=np)
+        assert bool(valid)
+        result = run(spec)
+        np.testing.assert_array_equal(result.times, [0.0, dt])
+        final = result.checkpoint_at(dt).state
+        for path, end in (("split_step_xp_numpy", host), ("jax_cpu_runner", final)):
+            dk = np.asarray(end.amount_increment[potassium])
+            ds = np.asarray(end.amount_increment[sensor])
+            assert np.all(np.isfinite(dk)) and np.all(dk < 0)
+            assert ds[0] == ds[2] == ds[4] == 0.0
+            for k, fed, pre in ((2, 1, 2), (8, 3, 4)):
+                # The first half adds k/4 scale units to one unit. The companion
+                # starts there. Compare K directly, without assuming K flux linear in the gate.
+                expected = F(4 + k, 8 + k)
+                half = float(mid.amount_increment[sensor, fed])
+                assert relative_match(half, F(scale) * k / 4)
+                assert all(relative_match(float(factors[i]), expected) for i in (fed, pre))
+                assert dk[pre] < dk[0] and not relative_match(float(dk[pre]), float(dk[0]))
+                same = relative_match(float(dk[fed]), float(dk[pre]))
+                dose = relative_match(float(ds[fed]), F(scale) * k / 2)
+                rows.append(
+                    dict(
+                        backend=path,
+                        scale_mM=scale,
+                        multiplier=k,
+                        host_first_half_hex=half.hex(),
+                        midpoint_gate=float(expected),
+                        host_direct_gate=float(factors[fed]),
+                        final_supply_hex=float(ds[fed]).hex(),
+                        baseline_K_fmol=float(dk[0]),
+                        fed_K_fmol=float(dk[fed]),
+                        preloaded_K_fmol=float(dk[pre]),
+                        relative_K_gap=float(abs(dk[fed] - dk[pre]) / abs(dk[pre])),
+                        dose_ok=dose,
+                        channel_ok=same,
+                        passed=dose and same,
+                    )
+                )
+    return dict(rows=rows, passed=all(r["passed"] for r in rows))
+
+
 if __name__ == "__main__":
     if not (
         __debug__
@@ -804,6 +904,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Check source quadrature against the three measured rates in the first half-step",
     )
+    mode.add_argument(
+        "--source-channel",
+        action="store_true",
+        help="Compare potassium changes at matched midpoint sensor concentrations",
+    )
     args = parser.parse_args()
     if args.binary64 and not (args.formation or args.trajectory):
         parser.error("--binary64 requires --formation or --trajectory")
@@ -820,6 +925,8 @@ if __name__ == "__main__":
         report = source_stages()
     elif args.source_boundary:
         report = source_boundary()
+    elif args.source_channel:
+        report = source_channel()
     elif args.trajectory:
         report = trajectory(binary64=args.binary64)
     elif args.budget:
