@@ -299,8 +299,15 @@ export function insidesOf(parts, { sides, apothem, top }, grain) {
 /** Three pegs side by side, as the cell's own junction is drawn (parts/junctions.js). Their long way is up here. */
 export const pegsOf = (around) => merged([-0.85, 0, 0.85].map((off) => new THREE.CylinderGeometry(0.24, 0.24, 2.2, around, 1, true).translate(off, 0, 0)));
 
-/** The membrane of the opened cells where the cut passes through it: `cells` as in cellsMesh. */
-export const rimsOf = (cells, [steps, around]) => merged(cells.map(({ at, outline }) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline(48).map(({ x, z }) => new THREE.Vector3(at.x + x * 0.985, CUT, at.z + z * 0.985)), true), steps, 0.34, around, true)));
+/** The membrane of the opened cells where the cut passes through it, a cell to a piece: `cells` as in cellsMesh. */
+export function* rimsOf(cells, [steps, around]) {
+  const rims = [];
+  for (const { at, outline } of cells) {
+    rims.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline(48).map(({ x, z }) => new THREE.Vector3(at.x + x * 0.985, CUT, at.z + z * 0.985)), true), steps, 0.34, around, true));
+    yield;
+  }
+  return merged(rims);
+}
 
 // ------------------------------------------------------------ the finished cell in the middle
 

@@ -24,7 +24,7 @@ import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
 import { R, CUT, buildCell, buildMolecules } from "./cell_parts.js";
 import { Sheet } from "./sheet_parts.js";
 import { SheetFinery } from "./sheet_levels.js";
-import { Part, cellContext, colourZone, makeZone, neutralOf, showZone } from "./cell_dress.js";
+import { Part, cellContext, colourZone, makeZone, neutralOf, showZone, turns } from "./cell_dress.js";
 import { stopOf, CHANNEL, PUMP, TO_SCALE, RIBOSOME_RULE, enlargementOf } from "./cell_layout.js";
 import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_words.js";
 import { REF, cellAcross } from "./shapes.js";
@@ -178,6 +178,7 @@ export class CellLens {
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
     this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
+    this.wayOut = null; // the picture of the finished cell whose way out is made ready (`holdWay`), or null
     this.maker = (level) => this.making(level);
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
     this.fill.position.set(-70, 25, -40);
@@ -499,6 +500,7 @@ export class CellLens {
     this.machine?.clear();
     this.flux.clear();
     this.leaveSheet();
+    this.wayOut = null;
     this.sheetFinery?.clear();
     this.finery.clear();
     this.stage.remake?.();
@@ -576,9 +578,13 @@ export class CellLens {
     return this.zones.find((zone) => zone.name === "tissue") ?? null;
   }
 
+  get cellZone() {
+    return this.zones.find((zone) => zone.name === "cell" && this.shows(zone));
+  }
+
   /** How much of the finished cell is there, in the Sizes shown. */
   get cellFade() {
-    return this.reachOf(this.zones.find((zone) => zone.name === "cell" && this.shows(zone)));
+    return this.reachOf(this.cellZone);
   }
 
   /** What the picture at `level` needs, in pieces (core/making.js): the cell's dress, and the sheet's where the sheet is in the picture. */
@@ -589,17 +595,22 @@ export class CellLens {
 
   /**
    * What the way out to the sheet needs is made before anybody goes there, a little in each frame (`meanwhile`, core/stage.js): the sheet itself, once the page's first
-   * picture stands; and above Standard its dress, once the cell wears its own. Where the visitor is there before its dress, it comes from one picture to the other.
+   * picture stands; above Standard its dress, once the cell wears its own; and what the finished cell is drawn with while it fades. Where the visitor is there before
+   * the sheet's dress, it comes from one picture to the other.
    */
   aheadOfSheet() {
-    const { sheet, stage, sheetFinery } = this;
+    const { sheet, stage, sheetFinery } = this, there = this.sheetZone.fade > 0.01;
     if (!sheet.ready) this.sheetAhead ??= stage.meanwhile(this.holdSheet());
-    else if (!sheetFinery.due) return;
-    else if (this.sheetZone.fade <= 0.01) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
-    else {
+    else if (sheetFinery.due && there) {
       this.leaveSheet();
       if (!stage.asked) stage.changeWhenMade(() => this.redress());
-    }
+    } else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
+    else if (!there && this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay());
+  }
+
+  /** Which picture of the finished cell is shown: its Sizes, its look and whether its colour says a status, whose sketches are other surfaces. */
+  get pictured() {
+    return [this.sizeMode, this.finery?.row ? this.stage.level : "plain", this.colourBy].join(" ");
   }
 
   *holdSheet() {
@@ -613,6 +624,15 @@ export class CellLens {
     this.sheetAhead = null;
   }
 
+  /** A solid part has another shader as soon as it is seen through: without this the page stands still for all of them at the first step out. */
+  *holdWay() {
+    const { pictured } = this, shown = [];
+    this.cellZone?.root.traverseVisible((object) => object.material && turns(object.material) && shown.push(object));
+    yield* shadersOf(this.stage.renderer, shown, this.drawnHow);
+    this.wayOut = pictured;
+    this.sheetAhead = null;
+  }
+
   *dressSheet() {
     yield* this.sheetFinery.making(this.stage.level);
     this.sheetFinery.dress();
@@ -622,7 +642,7 @@ export class CellLens {
   /** What a shader made ahead depends on, beside its surface (`shadersOf`, core/making.js). */
   get drawnHow() {
     const { scene, camera, look } = this.stage;
-    return { scene, camera, toneMapping: CURVES[look.on("filmic") && (this.colourAsked ?? this.colourBy) === "biology" ? "filmic" : "plain"] };
+    return { scene, camera, toneMapping: CURVES[look.on("filmic") && (this.colourAsked ?? this.colourBy) === "biology" ? "filmic" : "plain"], turns };
   }
 
   /** What is still to be drawn of the sheet drawn at once, and all of it given the colours and the fade of the moment. */

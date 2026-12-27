@@ -248,7 +248,7 @@ export class Sheet {
     sheet.add(yield* this.skin(sheet, closed));
     yield;
     sheet.add(yield* this.cup(sheet, opened, { kind: "bowl", lid: CUT + 0.1, side: THREE.DoubleSide }));
-    sheet.add(yield* this.mesh(function* (grain) { return rimsOf(opened, grain.rim); }, sheet.material({ hue: "bioMembrane", roughness: 0.35, contact: false }), 3, "body"));
+    sheet.add(yield* this.mesh((grain) => rimsOf(opened, grain.rim), sheet.material({ hue: "bioMembrane", roughness: 0.35, contact: false }), 3, "body"));
     yield;
     // The ring round the cell this view opens on, so that the way out keeps its place.
     const ring = polygonOutline(pack.sides, pack.pitch / 2 - 0.05, 2.2, 0).ring(0, CUT + 0.6, 10, 2);

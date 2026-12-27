@@ -22,6 +22,7 @@ import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
+import { turns } from "../src/lenses/cell_dress.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { showZone } from "../src/lenses/cell_dress.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
@@ -507,13 +508,18 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
 /** The same of the cell's tissue (sheet_levels.js), whose dress is made in pieces and put on whole: what stands where, how large and how clear is Standard's, and its finer shapes wait until the finished cell has gone. */
 function sheetDressed(id, lens, finery, drawn) {
   const { stage, sheet } = lens, { renderer, rig } = stage, sheetFinery = new SheetFinery(lens), root = lens.sheetZone.root, trianglesOf = ({ geometry, count = 1 }) => ((geometry.index?.count ?? geometry.attributes.position.count) / 3) * count;
-  Object.assign(renderer, { info: { programs: [] }, properties: { get: () => ({}) }, compile() {} });
+  const asked = new Map(), ask = ({ material }) => asked.set(material, [...(asked.get(material) ?? []), material.transparent]);
+  Object.assign(renderer, { info: { programs: [] }, properties: { get: () => ({}) }, compile: ({ traverse }) => traverse(ask) });
   Object.assign(stage, { look: new Look(), liquidAsked: undefined });
   Object.assign(lens, { finery, sheetFinery });
   const stop = (name) => lens.stopView(lens.currentStops.find((one) => one.id === name)).distance, [start, end] = lens.ranges.cell.out;
   const now = () => { const all = []; root.traverse((object) => object.isMesh && all.push([object, object.material, object.geometry])); return all; };
   const at = (distance) => ((rig.distance = distance), lens.standSheet(1)), shown = () => now().reduce((sum, [object, { visible }]) => sum + (visible && object.visible ? trianglesOf(object) : 0), 0);
   assert.ok(!sheet.drawn && now().every(([, { visible }]) => !visible), `${id}: where the page opens on its cell nothing of the sheet is drawn yet, and a press is answered all the same`);
+  // The finished cell's solid parts have, before anybody goes, the shaders they are seen through with; and each surface is left as it was, the one it wears asked for last.
+  for (const pieces = lens.holdWay(); !pieces.next().done; );
+  const parts = [...asked];
+  assert.ok(parts.length > 8 && parts.every(([material, states]) => !material.transparent && states.includes(true) && !states.at(-1)) && lens.wayOut === lens.pictured, `${id}: ${parts.length} surfaces`);
   // The way out: the shells first; what stands in them as the finished cell goes; all of it once it has gone.
   at(stop("cell"));
   const shells = shown();
@@ -528,7 +534,9 @@ function sheetDressed(id, lens, finery, drawn) {
     finery.dress();
     sheetFinery.dress();
     assert.ok(sheetFinery.due && same(), `${id} at ${level}: not put on before it is made`);
+    asked.clear();
     for (const pieces = sheetFinery.making(level); !pieces.next().done; );
+    assert.ok(asked.size > 25 && [...asked].every(([material, states]) => states.at(-1) === material.transparent && (!turns(material) || new Set(states).size === 2)), `${id} at ${level}: shaders for the fade and for the rest`);
     at(start);
     sheetFinery.dress();
     assert.ok(!sheetFinery.due && now().every(([, , geometry], k) => geometry === plain[k][2]), `${id} at ${level}: Standard's shapes while the finished cell is there`);

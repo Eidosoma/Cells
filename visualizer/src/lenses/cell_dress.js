@@ -354,6 +354,9 @@ export function colourZone(zone, palette, colourBy) {
   }
 }
 
+/** Whether a surface is solid while its zone is whole, and seen through while that fades (`Part.look`): scenery is always seen through. */
+export const turns = ({ userData: { hue, base, dust } }) => hue !== undefined && base >= 0.999 && !dust;
+
 /** A zone's fade on what it holds: its parts' look, and its scenery's opacity. `dustFade` is the host's, for what is drawn as dots, and `ink` for its lines (`inkOf`, cell_levels.js). */
 export function showZone(zone, fade, dustFade = 1, ink = 1) {
   for (const part of zone.parts) part.look(fade, part.dim, part.hot);
