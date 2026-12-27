@@ -129,6 +129,7 @@ import CellsProofs.Transport.SerialRotor
 import CellsProofs.Transport.StokesPivot
 import CellsProofs.Transport.SwitchRing
 import CellsProofs.Transport.SwitchSquare
+import CellsProofs.Transport.DirectionSwitch
 import CellsProofs.Transport.MixedMembrane
 import CellsProofs.Transport.NeutralPermeation
 import CellsProofs.Transport.OsmoticWater

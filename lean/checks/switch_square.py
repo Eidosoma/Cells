@@ -5,6 +5,7 @@ import json
 import math
 from decimal import Decimal as D
 from decimal import localcontext
+from fractions import Fraction as F
 from itertools import product
 
 import numpy as np
@@ -34,7 +35,9 @@ def table(coupled, *, equal=False, flat=False, fault=0.0):
     return make_spec(coupled, rates, logs, weights)
 
 
-def make_spec(coupled, rates, logs, weights):
+def make_spec(
+    coupled, rates, logs, weights, *, table_mode="conformational", mode="boltzmann_ring_flip"
+):
     return hooks.SwitchRingSpec.create(
         n_shafts=1,
         max_ring_sites=N,
@@ -45,10 +48,10 @@ def make_spec(coupled, rates, logs, weights):
         switch_log_table=logs,
         entry_bound_rate_s=8.0,
         exit_bound_rate_s=8.0,
-        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_transition_mode=mode,
         ring_occupancy_mode="complement_empty",
         refresh_couple_direction_log=coupled,
-        switch_table_mode="conformational",
+        switch_table_mode=table_mode,
         allow_zero_ring_species=True,
     )
 
@@ -185,6 +188,105 @@ def ordinary():
     )
 
 
+def precision_tables():
+    """All stressed rows use the same reachable interior count (n=5,k=2)."""
+    unit = math.log(2)
+    large = 2.0**54
+    for slope, a in product((0.0, 2.0**20), (0.0, 2.0**-35)):
+        # Separate pair checks allow these logs. The cycle books -6a.
+        yield "direction", True, 1, ((a, 0), (-2 * a, a)), (-2 * slope, slope)
+    for slope, odds in product((0.0, large), (1, 2)):
+        for coupled in (False, True):
+            yield (
+                "conformational",
+                coupled,
+                odds,
+                ((0, 0), (0, math.log(odds))),
+                (-2 * slope, slope),
+            )
+        if slope:
+            # Move an offset between W and L without changing either coupled gap.
+            yield (
+                "conformational",
+                True,
+                odds,
+                ((-slope, -slope), (0, math.log(odds))),
+                (-3 * slope, slope),
+            )
+    for b, g in ((0.0, unit), (large, unit), (large, 0.0)):
+        # Both gaps equal g regardless of the common offset. Even a wrong
+        # shared gap gives zero cycle heat, so check a draw and a forced flip.
+        yield "direction", True, 2 if g else 1, ((-g, -b), (b, g)), (-b, 0)
+        yield "conformational", True, 1, ((-b, -b), (g, g)), (-b, 0)
+
+
+def redraw_precision():
+    rows = []
+    n, k = 5, 2
+    for mode, coupled, odds, log, weight in precision_tables():
+        direction_mode = mode == "direction"
+        rates = legacy.ring([(1.0, 1.0)] * (N + 1)).switch_rate_table.copy()
+        if not direction_mode:
+            rates.fill(1.0)
+        rates[0, n, 0 if direction_mode else 1, 0] = odds
+        logs = np.zeros_like(rates)
+        weights = np.zeros_like(rates)
+        logs[0, n], weights[0, n, 1] = log, weight
+        spec = make_spec(coupled, rates, logs, weights, table_mode=mode)
+        # Combine binary64 inputs as exact fractions before rounding once.
+        a, b, c, d = (F(x) for pair in log for x in pair)
+        w = F(weight[0]) + k * F(weight[1])
+        gaps = (w + c - a, w + d - b) if coupled else (w, w)
+        entry, exit_heat = (-a, -d) if direction_mode else (d - c, a - b)
+        exact = gaps[0] + entry - gaps[1] + exit_heat
+        invalid = abs(exact) > F(1e-10)
+        errors = spec.verify(1)
+        # Permit conservative refusal at extreme scales. Ordinary balanced
+        # controls must run, and algebraically invalid inputs must be refused.
+        extreme = max(map(abs, weight)) >= 2.0**20
+        result = dict(
+            mode=mode,
+            coupled=coupled,
+            odds=odds,
+            log=log,
+            weight=weight,
+            gaps_kBT=list(map(float, gaps)),
+            cycle_kBT=float(exact),
+            errors=errors,
+            invalid=invalid,
+            passed=bool(errors) and (invalid or extreme),
+        )
+        if not errors:
+            heat = [math.fsum(cycle(spec, n, k, rev)) for rev in (False, True)]
+            forced = [redraw(spec, n, k, 0, bit, 0.1) for bit in (0, 1)]
+            choices = [redraw(spec, n, k, 0, bit, 0.6)[0] for bit in (0, 1)]
+            # u < sigmoid(g) iff u/(1-u) < exp(g).
+            u = D(0.6)
+            expect = [int(u / (1 - u) < (D(g.numerator) / g.denominator).exp()) for g in gaps]
+            gap_ok = all(
+                st == 1 and abs(q - float(g)) < 2e-14
+                for (st, q), g in zip(forced, gaps, strict=True)
+            )
+            result.update(
+                measured_cycles_kBT=heat,
+                forced=forced,
+                choices=choices,
+                expected=expect,
+                passed=not invalid
+                and max(map(abs, heat)) <= 1e-10
+                and gap_ok
+                and choices == expect,
+            )
+        rows.append(result)
+    return dict(
+        total=len(rows),
+        refused=sum(bool(r["errors"]) for r in rows),
+        matched=sum(r["passed"] for r in rows),
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
+    )
+
+
 def uncoupled():
     rows = []
     for coupled, equal in product((True, False), repeat=2):
@@ -262,6 +364,11 @@ if __name__ == "__main__":
     mode.add_argument(
         "--offsets", action="store_true", help="Check common shifts at interior bound counts"
     )
+    mode.add_argument(
+        "--redraw-precision",
+        action="store_true",
+        help="Check interior cycles and common redraw errors",
+    )
     args = parser.parse_args()
     if not args.limits and not hasattr(hooks, "SwitchTableMode"):
         parser.error("This replay needs the conformational switch tables from Stage 4")
@@ -269,6 +376,8 @@ if __name__ == "__main__":
         ctx.prec = 70
         if args.limits:
             report = limits()
+        elif args.redraw_precision:
+            report = redraw_precision()
         elif args.uncoupled:
             report = uncoupled()
         elif args.offsets:
