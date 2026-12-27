@@ -1,0 +1,802 @@
+"""Independent FR-67 host comparisons. Run one section at a time.
+
+Pressure is in Pa, time in s, volume in pL, work in fJ and amount in amol.
+The boundary comparisons use the exact binary64 inputs, including the cap.
+"""
+
+import argparse
+import json
+import math
+from fractions import Fraction
+from itertools import permutations, product
+from pathlib import Path
+
+
+def compare(case, actual, reference):
+    """Ordinary cases have unit-scale inputs. Test each signed term separately."""
+    return {
+        "case": case,
+        "actual": actual,
+        "expected": reference,
+        "passed": actual.keys() == reference.keys()
+        and all(
+            math.isclose(actual[k], v, rel_tol=2e-13, abs_tol=2e-14) for k, v in reference.items()
+        ),
+    }
+
+
+def pressure():
+    from cells.models.tube_network import Edge, Network, Wall
+
+    # Diameter form, converting m³ to pL after computing SI resistance.
+    for diameter in (50e-6, 100e-6):
+        edge = Edge.tube(0, 1, radius_m=diameter / 2, length_m=0.2, viscosity_pa_s=1e-3)
+        resistance = 128 * 1e-3 * 0.2 / (math.pi * diameter**4)
+        g = 1e15 / resistance
+        flow = Network(2, (edge,)).steady(pressure={0: -1.0, 1: 2.0})
+        yield compare(
+            f"diameter {diameter} m",
+            dict(g=edge.conductance, q=flow.discharge[0], heat=flow.heat_rate),
+            dict(g=g, q=-3 * g, heat=9 * g),
+        )
+    # Manufacture the pin from a chosen storage rate. Midpoint wall pressure
+    # is 1 + u/4. The tube adds u/2. Reverse the edge without changing the wall.
+    wall = Wall(12, 10, 2, drag=1 / 8, exterior=1 / 2, active=-1 / 4, rest_end=11)
+    for u in (-1, 0, 1):
+        for sign in (-1, 1):
+            a, b = (0, 1) if sign == 1 else (1, 0)
+            pin = 1 + 3 * u / 4
+            step = Network(2, (Edge(a, b, 2),)).step(0.5, {1: wall}, pressure={0: pin})
+            f = step.flow
+            actual = dict(
+                p=f.pressure[1],
+                q=f.discharge[0],
+                port=f.source[0],
+                u=f.rate[1],
+                volume=step.volume[1],
+                boundary=step.boundary_work,
+                rest=step.rest_work,
+                active=step.active_work,
+                exterior=step.exterior_work,
+                before=step.stored_start,
+                after=step.stored_end,
+                liquid=step.liquid_heat,
+                wall=step.wall_heat,
+                residual=step.residual,
+            )
+            expected = dict(
+                p=1 + u / 4,
+                q=sign * u,
+                port=u,
+                u=u,
+                volume=12 + u / 2,
+                boundary=pin * u / 2,
+                rest=-(3 + u / 2) / 4,
+                active=u / 8,
+                exterior=-u / 4,
+                before=1,
+                after=(1 + u / 2) ** 2 / 4,
+                liquid=u**2 / 4,
+                wall=u**2 / 16,
+                residual=0,
+            )
+            yield compare(f"wall {u}, orientation {sign}", actual, expected)
+
+
+def solvability():
+    """Component balance, independently chosen gauges and genuine pressure ports."""
+    from cells.models.tube_network import Edge, Network, Wall
+
+    # Roles 0,1 are floating with parallel edges. 2 is an isolated rigid
+    # node. 3,4 have a pressure port. 5,6 have a wall. 7 is an isolated wall.
+    edges = ((0, 1, 2), (0, 1, 1), (3, 4, 2), (5, 6, 2))
+    layouts = (tuple(range(8)), tuple(reversed(range(8))), (6, 5, 0, 4, 3, 2, 7, 1))
+    for ix, node in enumerate(layouts):
+        for sign in (-1, 1):
+            net = Network(
+                8,
+                tuple(
+                    Edge(node[a], node[b], g) if sign == 1 else Edge(node[b], node[a], g)
+                    for a, b, g in edges
+                ),
+            )
+            pins = {node[3]: 7.0}
+            # With h=2 and compliance 1, each storage rate is p - base.
+            walls = {node[6]: Wall(10, 10, 1, exterior=3), node[7]: Wall(10, 10, 1, active=4)}
+            gauge = min(node[:2])
+            gauges = tuple(sorted((gauge, node[2])))
+            name = f"layout {ix}, orientation {sign}"
+            for u in (-1, 0, 1):
+                s = [0.0] * 8
+                s[node[0]], s[node[1]] = 3 * u, -3 * u
+                s[node[4]], s[node[5]], s[node[7]] = -4 * u, 2 * u, -u
+                step = net.step(2, walls, pressure=pins, injection=tuple(s))
+                f = step.flow
+                # The reference node of the floating pair keeps its
+                # prescribed injection. Only the real port supplies 4u.
+                a = 0 if gauge == node[0] else u
+                expected = {
+                    "p": (a, a - u, 0, 7, 7 - 2 * u, 3 + 3 * u, 3 + 2 * u, 4 - u),
+                    "s": (3 * u, -3 * u, 0, 4 * u, -4 * u, 2 * u, 0, -u),
+                    "u": (0, 0, 0, 0, 0, 0, 2 * u, -u),
+                    "q": tuple(sign * u * x for x in (2, 1, 4, 2)),
+                    "v": (10 + 4 * u, 10 - 2 * u),
+                }
+                actual = {
+                    "p": tuple(f.pressure[i] for i in node),
+                    "s": tuple(f.source[i] for i in node),
+                    "u": tuple(f.rate[i] for i in node),
+                    "q": f.discharge,
+                    "v": (step.volume[node[6]], step.volume[node[7]]),
+                }
+                row = compare(
+                    f"{name}, drive {u}",
+                    dict(heat=f.heat_rate, residual=step.residual),
+                    dict(heat=13 * u * u, residual=0),
+                )
+                row.update(
+                    fields=actual, reference=expected, gauges=f.gauges, expected_gauges=gauges
+                )
+                row["passed"] &= tuple(sorted(f.gauges)) == gauges and all(
+                    math.isclose(x, y, rel_tol=2e-13, abs_tol=2e-14)
+                    for k in expected
+                    for x, y in zip(actual[k], expected[k], strict=True)
+                )
+                yield row
+
+            # Opposite deficits in different rigid components sum to zero.
+            # A pressure reference must never cover either deficit.
+            for deficit in (-1, 1):
+                s = [0.0] * 8
+                s[node[0]], s[node[1]], s[node[2]] = 3, -3 - deficit, deficit
+                assert sum(s) == 0
+                refused = None
+                try:
+                    net.step(2, walls, pressure=pins, injection=tuple(s))
+                except ValueError as exc:
+                    refused = str(exc)
+                yield dict(
+                    case=f"{name}, imbalance {deficit}",
+                    injection=s,
+                    refused=refused,
+                    passed=refused == "unbalanced floating component",
+                )
+
+
+def bridge():
+    """A compliant bridge with an exact scalar relaxation and steady through-flow."""
+    from cells.models.tube_network import Edge, Network, Wall
+
+    # Edges AB, AC, CB, BD, CD. Eliminate rigid C. The resistance seen
+    # by wall B is 8/31 and its equilibrium pressure is 19/8 Pa.
+    edges = ((0, 1, 2), (0, 2, 3), (2, 1, 1), (1, 3, 1), (2, 3, 4))
+    pins = {0: 31 / 8, 3: 0.0}
+    steady_heat = 2325 / 64
+    for sign in (-1, 1):
+        net = Network(4, tuple(Edge(a, b, g) if sign == 1 else Edge(b, a, g) for a, b, g in edges))
+        f = net.steady(pressure=pins)
+        yield compare(
+            f"steady bridge {sign}",
+            dict(
+                b=f.pressure[1],
+                c=f.pressure[2],
+                q=f.discharge[2],
+                supply=f.source[0],
+                exit=f.source[3],
+                heat=f.heat_rate,
+            ),
+            dict(
+                b=19 / 8, c=14 / 8, q=-sign * 5 / 8, supply=75 / 8, exit=-75 / 8, heat=steady_heat
+            ),
+        )
+
+        # Choose C=31/16, rest=33/8, external + active = 3/8. Thus V*=8.
+        # Vary the dimensionless step h/tau across the sign-change threshold,
+        # then refine a fixed duration of one tau in each direction.
+        for drag, delta in product((0.0, 0.25), (-2, 2)):
+            tau = Fraction(31, 16) * (Fraction(8, 31) + Fraction(drag))
+            for duration, n in ((4, 1), (2, 1), (1, 1), (1, 4), (1, 8), (1, 16)):
+                h = duration * tau / n
+                factor = (2 * tau - h) / (2 * tau + h)
+                v = 8.0 + delta
+                for _ in range(n):
+                    step = net.step(
+                        float(h),
+                        {1: Wall(v, 33 / 8, 31 / 16, drag=drag, exterior=1 / 8, active=1 / 4)},
+                        pressure=pins,
+                    )
+                    v = step.volume[1]
+                # Use a power of the exact multiplier, never the preceding
+                # engine value, to predict the pressure and rate in the last interval.
+                u = -2 * delta * factor ** (n - 1) / (2 * tau + h)
+                b = Fraction(19, 8) - Fraction(8, 31) * u
+                c = (3 * Fraction(31, 8) + b) / 8
+                f = step.flow
+                actual = dict(
+                    volume=v,
+                    rate=f.rate[1],
+                    b=f.pressure[1],
+                    c=f.pressure[2],
+                    q=f.discharge[2],
+                    liquid=step.liquid_heat,
+                    wall=step.wall_heat,
+                )
+                expected = dict(
+                    volume=float(8 + delta * factor**n),
+                    rate=float(u),
+                    b=float(b),
+                    c=float(c),
+                    q=sign * float(c - b),
+                    liquid=float(h * (Fraction(steady_heat) + Fraction(8, 31) * u**2)),
+                    wall=float(h * Fraction(drag) * u**2),
+                )
+                row = compare(
+                    f"bridge {sign}, drag {drag}, offset {delta}, {duration} tau in {n}",
+                    actual,
+                    expected,
+                )
+                row.update(
+                    tau_s=float(tau),
+                    multiplier=float(factor),
+                    continuous_volume=8 + delta * math.exp(-duration),
+                )
+                yield row
+
+
+def carriage():
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
+    # One mixed reservoir and one layered chamber. Reverse both port and edge.
+    mixed, core, rim = Pool(0, "mixed", "X"), Pool(1, "core", "X"), Pool(1, "rim", "X")
+    for q in (-1, 0, 1):
+        for c in (0, 3):
+            out = carry(
+                Network(2, (Edge(0, 1, 2.0),)),
+                0.5,
+                volume=(8, 12),
+                layered=(False, True),
+                species=("X",),
+                discharge=(q,),
+                source=(q, 0),
+                amount={mixed: 8 * c, core: 6 * c, rim: 6 * c},
+                axial=(0.5,),
+                radial=(0, 0.25),
+                inlet={(0, "X"): c} if q > 0 else {},
+            )
+            actual = dict(
+                mixed=out.amount[mixed],
+                core=out.amount[core],
+                rim=out.amount[rim],
+                volume=out.volume[1],
+                core_c=out.concentration[core],
+                rim_c=out.concentration[rim],
+                core_face=out.faces[0, "core", "X"],
+                rim_face=out.faces[0, "rim", "X"],
+                radial=out.radial[core],
+                boundary=sum(out.supplied.values()) - sum(out.removed.values()),
+                peak=out.max_debit,
+            )
+            # Gross liquid debits still count at zero concentration.
+            peak = max((abs(q) + 0.5) / 16, (0.5 + max(q / 4, -3 * q / 4)) / 12)
+            expected = dict(
+                mixed=8 * c,
+                core=(6 + q / 4) * c,
+                rim=(6 + q / 4) * c,
+                volume=12 + q / 2,
+                core_c=c,
+                rim_c=c,
+                core_face=3 * q * c / 8,
+                rim_face=q * c / 8,
+                radial=q * c / 8,
+                boundary=q * c / 2,
+                peak=peak,
+            )
+            yield compare(f"uniform {c}, flow {q}", actual, expected)
+
+
+def gradients():
+    """Use distinct donor concentrations, then reverse the edge declaration."""
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
+    mixed, core, rim = Pool(0, "mixed", "X"), Pool(1, "core", "X"), Pool(1, "rim", "X")
+    # Half-second packets in amol, tabulated for mixed/core/rim at 2/5/1 µM.
+    # Diffusion alone contributes (-3/8, 1/8, 1/2) at every flow. The
+    # last column is the reservoir receipt at 7 µM or withdrawal at 2 µM.
+    for q, fc, fr, cross, port in (
+        (-1, -9 / 4, 0, 3 / 8, -1),
+        (0, -3 / 8, 1 / 8, 1 / 2, 0),
+        (1, 3 / 8, 3 / 8, 9 / 8, 7 / 2),
+    ):
+        for sign in (-1, 1):
+            a, b = (0, 1) if sign == 1 else (1, 0)
+            out = carry(
+                Network(2, (Edge(a, b, 2),)),
+                0.5,
+                volume=(8, 12),
+                layered=(False, True),
+                species=("X",),
+                discharge=(sign * q,),
+                source=(q, 0),
+                amount={mixed: 16, core: 30, rim: 6},
+                axial=(0.5,),
+                radial=(0, 0.25),
+                inlet={(0, "X"): 7} if q > 0 else {},
+            )
+            volume = 6 + q / 4
+            expected = dict(
+                core_face=sign * fc,
+                rim_face=sign * fr,
+                radial=cross,
+                port=port,
+                mixed=16 + port - fc - fr,
+                core=30 + fc - cross,
+                rim=6 + fr + cross,
+                mixed_c=(16 + port - fc - fr) / 8,
+                core_c=(30 + fc - cross) / volume,
+                rim_c=(6 + fr + cross) / volume,
+            )
+            actual = dict(
+                core_face=out.faces[0, "core", "X"],
+                rim_face=out.faces[0, "rim", "X"],
+                radial=out.radial[core],
+                port=math.fsum(out.supplied.values()) - math.fsum(out.removed.values()),
+                mixed=out.amount[mixed],
+                core=out.amount[core],
+                rim=out.amount[rim],
+                mixed_c=out.concentration[mixed],
+                core_c=out.concentration[core],
+                rim_c=out.concentration[rim],
+            )
+            row = compare(f"gradient {q}, orientation {sign}", actual, expected)
+            row["within_donors"] = all(
+                1 <= x <= (7 if q > 0 else 5) for x in out.concentration.values()
+            )
+            row["passed"] &= row["within_donors"]
+            yield row
+
+
+def pulse_profile(n, p, sign, returned):
+    """Exact binomial packet weights. The pulse cannot reach the ring seam."""
+    m = n // 4
+    weights = [math.comb(m, i) * p**i * (1 - p) ** (m - i) for i in range(m + 1)]
+    profile = [Fraction(0)] * n
+    for i, forward in enumerate(weights):
+        for j, reverse in enumerate(weights if returned else (1,)):
+            profile[n // 2 + sign * (i - j)] += forward * reverse
+    assert sum(profile) == 1
+    return list(map(float, profile))
+
+
+def pulse():
+    """Compare every bin at both stroke ends. Even the full return profile hides a layer swap."""
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
+    for n, sign in product((16, 32, 64), (-1, 1)):
+        net = Network(n, tuple(Edge(i, (i + 1) % n, 1.0) for i in range(n)))
+        layers = {"core": Fraction(3, 4), "rim": Fraction(1, 4)}
+        stock = {Pool(i, layer, "X"): float(i == n // 2) for i in range(n) for layer in layers}
+        for returned in (False, True):
+            q = -sign if returned else sign
+            for _ in range(n // 4):
+                stock = carry(
+                    net,
+                    0.5 / n,
+                    volume=(1 / n,) * n,
+                    layered=(True,) * n,
+                    species=("X",),
+                    amount=stock,
+                    discharge=(q,) * n,
+                    source=(0.0,) * n,
+                ).amount
+            for layer, p in layers.items():
+                expected = pulse_profile(n, p, sign, returned)
+                measured = [stock[Pool(i, layer, "X")] for i in range(n)]
+                x = [i / n - 0.5 for i in range(n)]
+                mean = math.fsum(a * b for a, b in zip(measured, x, strict=True))
+                variance = math.fsum(a * (b - mean) ** 2 for a, b in zip(measured, x, strict=True))
+                actual = dict(mass=math.fsum(measured), mean=mean, variance=variance)
+                reference = dict(
+                    mass=1.0,
+                    mean=0.0 if returned else float(p) * sign / 4,
+                    variance=float(p * (1 - p)) / ((2 if returned else 4) * n),
+                )
+                row = compare(
+                    f"{n} {layer} {sign} " + ("return" if returned else "out"), actual, reference
+                )
+                row["profile_l1"] = math.fsum(
+                    abs(a - b) for a, b in zip(measured, expected, strict=True)
+                )
+                swapped = pulse_profile(n, 1 - p, sign, returned)
+                row["swapped_profile_l1"] = math.fsum(
+                    abs(a - b) for a, b in zip(measured, swapped, strict=True)
+                )
+                row["passed"] &= (
+                    min(measured) >= 0
+                    and row["profile_l1"] <= 2e-13
+                    and (row["swapped_profile_l1"] <= 2e-13) == returned
+                )
+                yield row
+
+
+def pin_checks():
+    """Reindex the very same pinned network. Always compare to the original data."""
+    from cells.models.tube_network import Edge, Network
+
+    for b_pressure in (2.0**-40, 2.0**-44, -(2.0**-44)):
+        for a, b, c in permutations(range(3)):
+            pins = {a: 1024.0, b: b_pressure, c: 0.0}
+            g = 1 / abs(b_pressure)
+            net = Network(3, (Edge(a, b, 2.0**-10), Edge(b, c, g)))
+            expected = float(Fraction(g) * (Fraction(pins[b]) - Fraction(pins[c])))
+            row = dict(case="pins", abc=[a, b, c], middle=b_pressure, expected=expected)
+            try:
+                flow = net.steady(pressure=pins)
+            except ValueError as exc:
+                # A specific resolution refusal is safe for the stress inputs only.
+                ok = (
+                    abs(b_pressure) == 2.0**-44
+                    and "pressure" in str(exc).lower()
+                    and "unresolved" in str(exc).lower()
+                )
+                yield dict(row, refused=str(exc), passed=ok)
+                continue
+            ok = all(flow.pressure[i] == p for i, p in pins.items())
+            yield dict(
+                row,
+                returned=flow.pressure[b],
+                actual=flow.discharge[1],
+                passed=ok and flow.discharge[1] == expected,
+            )
+
+
+def wall_checks():
+    """Two exact pins can coexist with a lost wall load. Test the original law."""
+    from cells.models.tube_network import Edge, Network, Wall
+
+    left, right = 2.0**-10, 2.0**45
+    compliance = 2.0**44
+    # At h = 1, V = R and zero drag the pressure is base + z*u. The
+    # unshifted two-edge balance with injection -1 fixes u independently.
+    z = Fraction(1, 2) / Fraction(compliance)
+    g = Fraction(left) + Fraction(right)
+    for scale in (2.0**-41, 2.0**-42, 2.0**-44):
+        full = 16.0 if scale == 2.0**-41 else 8.0
+        for old, base in ((full, scale), (full, -scale), (0.5, scale)):
+            drive = Fraction(left) * 1024 - 1 - g * Fraction(base)
+            u = drive / (1 + g * z)
+            end = Fraction(old) + u
+            target = float(Fraction(base) + z * u)
+            # Around -1024 the spacing doubles on the negative side. At a
+            # negative load of 2^-42 the solved head can be lost even when
+            # the load survives. Retain this as a distinct refusal case.
+            vulnerable = any((p - 1024.0) + 1024.0 != p for p in (base, target))
+            for a, b, c in permutations(range(3)):
+                net = Network(3, (Edge(a, b, left), Edge(b, c, right)))
+                pins = {a: 1024.0, c: 0.0}
+                wall = Wall(old, old, compliance, active=base)
+                source = tuple(-1.0 if i == b else 0.0 for i in range(3))
+                row = dict(
+                    case="wall",
+                    abc=[a, b, c],
+                    old=old,
+                    base=base,
+                    exact_rate=str(u),
+                    trial_volume=float(end),
+                    positive_trial=end > 0,
+                    allow_resolution_refusal=vulnerable,
+                )
+                try:
+                    step = net.step(1.0, {b: wall}, pressure=pins, injection=source)
+                except ValueError as exc:
+                    unresolved = "unresolved" in str(exc).lower() and (
+                        "pressure" in str(exc).lower() or "balance" in str(exc).lower()
+                    )
+                    ok = (end <= 0 and "depleted volume" in str(exc)) or (vulnerable and unresolved)
+                    yield dict(row, refused=str(exc), resolution_refusal=unresolved, passed=ok)
+                    continue
+                f = step.flow
+                # Measure a pressure residual in rate units. An absolute
+                # tolerance in Pa alone hides the effect of a very soft wall.
+                implied_rate = (Fraction(f.pressure[b]) - Fraction(base)) / z
+                ok = (
+                    end > 0
+                    and all(f.pressure[i] == p for i, p in pins.items())
+                    and math.isclose(f.pressure[b], target, rel_tol=2e-13)
+                    and math.isclose(f.rate[b], float(u), rel_tol=2e-13)
+                    and math.isclose(f.rate[b], float(implied_rate), rel_tol=2e-13)
+                    and math.isclose(step.volume[b], float(end), rel_tol=2e-13)
+                )
+                yield dict(
+                    row,
+                    rate=f.rate[b],
+                    wall_rate=float(implied_rate),
+                    returned_volume=step.volume[b],
+                    energy_residual=step.residual,
+                    passed=ok,
+                )
+
+
+def endpoints():
+    """A single port and one wall. Require strictly positive final volume."""
+    from dataclasses import asdict
+
+    from cells.models.tube_network import Edge, Network, Wall
+
+    def trials():
+        # At unit step, g, C and V, a = 3/2 empties the wall exactly.
+        # Changing rest and drag moves the boundary to 5/2.
+        for delta in (-0.25, 0.0, 0.25):
+            yield "static", 0.0, 1.0, Wall(1.0, 1.0, 1.0, active=1.5 + delta)
+            yield (
+                "moving",
+                0.0,
+                1.0,
+                Wall(1.0, 1.0, 1.0, drag=0.5, rest_end=2.0, active=2.5 + delta),
+            )
+        # A common port/exterior shift leaves every exact trial unchanged.
+        for pin in (0.0, 1024.0):
+            yield "balanced", pin, 2.0**45, Wall(0.5, 0.5, 2.0**44, exterior=pin)
+            for v, active in ((0.5, 2.0**-44), (8.0, 2.0**-44), (8.0, -(2.0**-44))):
+                yield "offset", pin, 2.0**45, Wall(v, v, 2.0**44, exterior=pin, active=active)
+        # Here V - R loses V before the active term can cancel -R.
+        for v in (2.0**-53, 2.0**-54):
+            yield "elastic", 0.0, 6.0, Wall(v, 1.0, 1.0, active=1.0)
+
+    for name, pin, g, wall in trials():
+        # These two forms agree exactly on the original binary64 inputs.
+        # Neither consumes the engine's reduced wall pressure or solved rate.
+        v, c, r, target, drag, active, exterior = map(
+            Fraction,
+            (
+                wall.volume,
+                wall.compliance,
+                wall.rest,
+                wall.target,
+                wall.drag,
+                wall.active,
+                wall.exterior,
+            ),
+        )
+        gap = Fraction(pin) - exterior - active
+        conductance = Fraction(g)
+        u = (gap - (v - (r + target) / 2) / c) / (1 / conductance + drag + 1 / (2 * c))
+        end = v + u
+        margin = (2 * c + conductance * (2 * c * drag - 1)) * v + conductance * (
+            r + target + 2 * c * gap
+        )
+        assert margin == end * (2 * c + conductance * (2 * c * drag + 1))
+        for a, b in permutations(range(2)):
+            for sign in (-1, 1):
+                edge = Edge(a, b, g) if sign > 0 else Edge(b, a, g)
+                net = Network(2, (edge,))
+                row = dict(
+                    case=name,
+                    port_node=a,
+                    orientation=sign,
+                    port_Pa=pin,
+                    conductance=g,
+                    wall=asdict(wall),
+                    exact_rate=str(u),
+                    trial_volume=str(end),
+                    margin=str(margin),
+                    positive_trial=end > 0,
+                )
+                try:
+                    step = net.step(1.0, {b: wall}, pressure={a: pin})
+                except ValueError as exc:
+                    msg = str(exc).lower()
+                    unresolved = "unresolved" in msg and any(
+                        term in msg for term in ("pressure", "balance", "volume", "wall")
+                    )
+                    ok = (end <= 0 and "depleted volume" in msg) or (
+                        unresolved and (end <= 0 or (name == "offset" and pin != 0))
+                    )
+                    yield dict(row, refused=str(exc), passed=ok)
+                    continue
+                ok = (
+                    end > 0
+                    and step.flow.pressure[a] == pin
+                    and math.isclose(step.flow.rate[b], float(u), rel_tol=2e-13)
+                    and math.isclose(step.volume[b], float(end), rel_tol=2e-13)
+                )
+                yield dict(
+                    row,
+                    rate=step.flow.rate[b],
+                    returned_volume=step.volume[b],
+                    energy_residual=step.residual,
+                    passed=ok,
+                )
+
+
+def withdrawal(kind, rates, order):
+    """Every permutation preserves the physical graph and recipient of each rate."""
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, Transfer, carry, redistribute
+
+    if kind == "axial":
+        # Use diffusion alone. Each term splits into two exact binary halves.
+        edges = tuple(Edge(0, i + 1, 1.0) for i in order)
+        carry(
+            Network(4, edges),
+            1.0,
+            volume=(1.0,) * 4,
+            layered=(False,) * 4,
+            species=("X",),
+            amount={Pool(i, "mixed", "X"): 0.0 for i in range(4)},
+            discharge=(0.0,) * 3,
+            source=(0.0,) * 4,
+            axial=tuple(rates[i] for i in order),
+        )
+        return
+    species = ("A", "B", "C", "D")
+    donor, *dest = [Pool(0, "mixed", s) for s in species]
+    amount = {donor: 1.0, **{p: 0.0 for p in dest}}
+    transfers = tuple(Transfer(donor, dest[i], rates[i]) for i in order)
+    if kind == "partition":
+        redistribute(amount, transfers, 1.0)
+    else:
+        carry(
+            Network(1, ()),
+            1.0,
+            volume=(1.0,),
+            layered=(False,),
+            species=species,
+            amount=amount,
+            discharge=(),
+            source=(0.0,),
+            reaction=lambda *_: transfers,
+        )
+
+
+def debit_checks():
+    # Moving the last rate by one representable step crosses the exact limit
+    # even when rounding the final sum once would still give the same word.
+    for kind, first, cap in (
+        ("reaction", 0.4, 0.90),
+        ("axial", 0.4, 0.90),
+        ("partition", 0.5, 1.0),
+    ):
+        triples = [
+            (0.3, first, t)
+            for t in (0.125, math.nextafter(0.2, 0.0), 0.2, math.nextafter(0.2, math.inf), 0.25)
+        ]
+        if kind == "partition":
+            triples.append((1.0, 2.0**-54, 2.0**-54))
+        for rates in triples:
+            excess = sum(map(Fraction, rates)) - Fraction(cap)
+            for order in permutations(range(3)):
+                refusal = None
+                try:
+                    withdrawal(kind, rates, order)
+                except ValueError as exc:
+                    refusal = str(exc)
+                reason = "outgoing liquid" if kind == "axial" else "gross debit"
+                ok = refusal is None if excess <= 0 else reason in (refusal or "")
+                yield dict(
+                    case=kind,
+                    rates=rates,
+                    order=order,
+                    cap=cap,
+                    exact_excess=str(excess),
+                    expect_accept=excess <= 0,
+                    refused=refusal,
+                    passed=ok,
+                )
+
+
+def bench():
+    """Rescale published observations. No engine call or acceptance threshold."""
+    path = Path(__file__).with_name("data") / "tube_observations.json"
+    rows = {row["id"]: row for row in json.loads(path.read_text())["datasets"]}
+    glass = rows["neuhaus2023_soda_glass@1"]
+    tap = rows["brutin2003_silica_tap@1"]
+    profile = rows["kloosterman2011_capillary@1"]
+    latex = rows["rubio2026_latex@1"]
+    capillary = rows["coughlin2026_capillary_decay@1"]
+    parallel = rows["gong2012_parallel_membranes@1"]
+    # An independent bore predicts the pressure/flow slope up to common factors.
+    resistance = (glass["ct_diameter_um"] / glass["hydraulic_diameter_um"]) ** 4
+    speed = (
+        2 * (profile["nominal_uL_min"] * 1e9 / 60) / (math.pi * (profile["diameter_um"] / 2) ** 2)
+    )
+    p, v = latex["pressure_kPa"], latex["volume_mL"]
+    # Ratios of plotted means. No pairing of individual calibrations or traces.
+    ratios = [
+        optical / hydro
+        for optical, hydro in zip(
+            capillary["optical_approx_Pa_s_per_uL"],
+            capillary["hydrostatic_approx_Pa_s_per_uL"],
+            strict=True,
+        )
+    ]
+    # The paper inferred R from the discharge. Test scaling at common R
+    # using the first reported time, without feeding that R back into RC.
+    times = parallel["fitted_tau_s"]
+    counts = parallel["parallel_pumps"]
+    scaled = [times[0] * n / counts[0] for n in counts[1:]]
+
+    def chord(x, y):
+        return y[1] - (y[0] + (y[2] - y[0]) * (x[1] - x[0]) / (x[2] - x[0]))
+
+    # Sensitivity to independent extremes of the stated errors. The reference
+    # volume comes from geometry, so also show the fixed-origin alternative.
+    def span(fix_reference):
+        residuals = []
+        for signs in product((-1, 1), repeat=6):
+            x = [
+                value + sign * latex["pressure_uncertainty_kPa"]
+                for value, sign in zip(p, signs[:3], strict=True)
+            ]
+            y = [
+                value + sign * latex["volume_uncertainty_mL"]
+                for value, sign in zip(v, signs[3:], strict=True)
+            ]
+            if fix_reference:
+                x[0], y[0] = p[0], v[0]
+            residuals.append(chord(x, y))
+        return [min(residuals), max(residuals)]
+
+    return {
+        "scope": "Published values. Varying errors independently tests sensitivity.",
+        "glass_resistance_over_prediction": resistance,
+        "tap_diameter_um": tap["diameter_um"],
+        "tap_resistance_over_prediction": [x / 64 for x in tap["darcy_f_Re"]],
+        "profile_predicted_peak_mm_s": speed / 1000,
+        "latex_secants_mL_per_kPa": [(v[i + 1] - v[i]) / (p[i + 1] - p[i]) for i in range(2)],
+        "latex_middle_minus_chord_mL": chord(p, v),
+        "latex_all_labels_varied_mL": span(False),
+        "latex_reference_fixed_mL": span(True),
+        "capillary_length_mm": capillary["capillary_length_mm"],
+        "capillary_optical_over_steady_approx": ratios,
+        "pooled_calibration_ratio_uL_per_Pa": (
+            capillary["static_uL_per_pixel"] / capillary["static_Pa_per_pixel"]
+        ),
+        "parallel_pumps_compared": counts[1:],
+        "parallel_scaled_tau_s": scaled,
+        "parallel_observed_minus_scaled_s": [
+            t - t_ref for t, t_ref in zip(times[1:], scaled, strict=True)
+        ],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    cases = {
+        "pressure": pressure,
+        "solvability": solvability,
+        "bridge": bridge,
+        "carriage": carriage,
+        "gradients": gradients,
+        "pulse": pulse,
+        "pins": pin_checks,
+        "walls": wall_checks,
+        "endpoints": endpoints,
+        "debits": debit_checks,
+    }
+    parser.add_argument("section", choices=(*cases, "bench"))
+    section = parser.parse_args().section
+    if section == "bench":
+        print(json.dumps(bench(), indent=2, allow_nan=False))
+        return 0
+    try:
+        rows = list(cases[section]())
+    except ModuleNotFoundError as exc:
+        if exc.name not in {"cells.models.tube_network", "cells.models.tube_transport"}:
+            raise
+        parser.error("this section needs the FR-67 host kernels on PYTHONPATH")
+    passed = sum(row["passed"] for row in rows)
+    print(
+        json.dumps(
+            dict(section=section, passed=passed, total=len(rows), rows=rows),
+            indent=2,
+            allow_nan=False,
+        )
+    )
+    return int(passed != len(rows))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -6,6 +6,7 @@ run_cmd do
   let register ← IO.ofExcept <| Json.parse (← IO.FS.readFile "claims.json")
   let claims ← IO.ofExcept <| register.getObjValAs? (Array Json) "claims"
   let env ← getEnv
+  let mut deps : CollectAxioms.State := {}
   for claim in claims do
     let id ← IO.ofExcept <| claim.getObjValAs? String "id"
     let theorems ← IO.ofExcept do
@@ -20,3 +21,12 @@ run_cmd do
       let expected := "lean/" ++ mod.toString.replace "." "/" ++ ".lean"
       unless source == expected do
         throwError "claim {id} lists {symbol} in {source}, but Lean locates it in {expected}"
+      -- Share the kernel dependency traversal across the entire register.
+      -- An imported proof may depend on a placeholder in another module.
+      let (_, next) := ((CollectAxioms.collect name).run env).run deps
+      if next.axioms.contains ``sorryAx then
+        throwError "claim {id} theorem {symbol} depends on a proof placeholder (sorryAx)"
+      deps := next
+  let extra := deps.axioms.filter fun n => !([``propext, ``Classical.choice, ``Quot.sound].contains n)
+  unless extra.isEmpty do
+    logInfo m!"The registered proofs also use {extra}"
