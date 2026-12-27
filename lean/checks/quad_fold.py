@@ -399,13 +399,9 @@ def reaction_rows(cases, *, binary64=False):
     return dict(h_s=h, rows=rows, passed=all(row["passed"] for row in rows))
 
 
-def source_then_response(scale):
-    # A one-tick change to the reference survives in the two stored words.
-    # The outer cells differ by a full spacing even after adding the source.
-    ticks = (-4, -1, 0, 1, 4)
-    dt, unit = 1 / 8, 2.0**-57
+def scheduled_world(refs, dt, scale, *, other, other_weight, rate, multipliers=None):
     names = ("A", "B", "S00", "S01")
-    cells = [(f"cell_{i}", 1.0) for i in range(len(ticks))]
+    cells = [(f"cell_{i}", 1.0) for i in range(len(refs))]
     raw = fx.species_world(
         names,
         faces=False,
@@ -415,20 +411,34 @@ def source_then_response(scale):
         end=2 * dt,
         observation_times=[0.0, dt, 2 * dt],
     )
-    for cell, k in zip(raw["model"]["cells"], ticks, strict=True):
-        cell["initial_amount_fmol"].update(A=1.0, B=0.5, S00=1 / 32 + k * unit, S01=5 / 32)
+    for cell, ref in zip(raw["model"]["cells"], refs, strict=True):
+        cell["initial_amount_fmol"].update(A=1.0, B=0.5, S00=ref, S01=other)
     listed = [fx.species(s, moieties={"unit": 1}, mu=0.0) for s in names]
-    fill = fx.mass_action("fill", {"cells": "all"}, {}, {"S00": 1}, 1.0)
+    fill = fx.mass_action("fill", {"cells": "all"}, {}, {"S00": 1}, rate)
     readout = route("read", {"A": 1}, {"B": 1}, km={"A": 1.0, "B": 1.0})
     readout["sites"] = {"cells": "all"}
     readout["modifiers"] = [dict(kind="collective_team_activity", channel="t", mode="active")]
-    controls = [
-        ("fill", None, [(0.0, 1.0), (dt, 0.0)]),
-        ("read", None, [(0.0, 0.0), (dt, 1.0)]),
-    ]
+    fills = (
+        [(None, 1.0)]
+        if multipliers is None
+        else zip((name for name, _ in cells), multipliers, strict=True)
+    )
+    controls = [("fill", site, [(0.0, k), (dt, 0.0)]) for site, k in fills]
+    controls.append(("read", None, [(0.0, 0.0), (dt, 1.0)]))
     data = fx.with_reactions(raw, listed, [fill, readout], controls)
-    set_team(data, {"S00": 1.0, "S01": -1.0}, scale=scale)
-    return bind(data), ticks, dt, unit
+    set_team(data, {"S00": 1.0, "S01": other_weight}, scale=scale)
+    return bind(data)
+
+
+def source_then_response(scale):
+    # A one-tick change to the reference survives in the two stored words.
+    # The outer cells differ by a full spacing even after adding the source.
+    ticks = (-4, -1, 0, 1, 4)
+    dt, unit = 1 / 8, 2.0**-57
+    bound = scheduled_world(
+        [1 / 32 + k * unit for k in ticks], dt, scale, other=5 / 32, other_weight=-1.0, rate=1.0
+    )
+    return bound, ticks, dt, unit
 
 
 def transfer_reference(logit):
@@ -480,54 +490,64 @@ def transfer_diagnostic(z, rounded, booked):
         )
 
 
+def scheduled_histories(bound, dt, scale, multipliers):
+    from cells.execution.runner import NumericalError, run
+
+    spec, _, op, initial, p = bound
+    assert spec.execution.backend == "cpu" and spec.execution.jit
+    count = len(multipliers)
+    # The transport interval is idle. Apply just the four reaction halves
+    # on NumPy, then run the complete scheduled composite through JAX.
+    fill = np.concatenate((multipliers, np.zeros(count)))
+    readout = np.repeat([0.0, 1.0], count)
+    host = [initial]
+    state = initial
+    for mult in (fill, readout):
+        control = SimpleNamespace(reaction_multiplier=mult)
+        for _ in range(2):
+            state, ok = op.half_step(state, dt / 2, control, p, xp=np)
+            if not ok:
+                break
+        if not ok:
+            break
+        host.append(state)
+    outcomes = {"numpy_halves": host if len(host) == 3 else None}
+    try:
+        result = run(spec)
+    except NumericalError as exc:
+        if " domain failure on [" not in str(exc):
+            raise
+        outcomes["jax_cpu_runner"] = None
+    else:
+        np.testing.assert_array_equal(result.times, [0.0, dt, 2 * dt])
+        outcomes["jax_cpu_runner"] = [result.checkpoint_at(x).state for x in result.times]
+    for backend, history in outcomes.items():
+        summary = dict(backend=backend, scale_mM=scale, accepted=history is not None)
+        if history is not None and backend == "jax_cpu_runner":
+            summary["max_balance_error_fmol"] = float(result.max_balance_error)
+            summary["max_energy_balance_error_pJ"] = float(
+                result.diagnostics["max_energy_balance_error_pJ"]
+            )
+        yield summary, history
+
+
 def trajectory(*, binary64=False):
     """Start with a parsed world. Compare stored inputs, booked extent and both species."""
-    from cells.execution.runner import NumericalError, run
 
     rows, runs = [], []
     for scale in (1.0, 2.0**-57):
-        (spec, _, op, initial, p), ticks, dt, unit = source_then_response(scale)
-        assert spec.execution.backend == "cpu" and spec.execution.jit
+        bound, ticks, dt, unit = source_then_response(scale)
+        spec, _, _, _, p = bound
         a, b, s, t = (list(spec.model.species_ids).index(n) for n in ("A", "B", "S00", "S01"))
         count = len(ticks)
         np.testing.assert_array_equal(p.reaction_route_node, list(range(count)) * 2)
         np.testing.assert_array_equal(p.amount_reference[s], [1 / 32 + k * unit for k in ticks])
 
-        # The transport interval is idle. Apply just the four reaction halves
-        # on NumPy, then run the complete scheduled composite through JAX.
-        fill = np.repeat([1.0, 0.0], count)
-        host = [initial]
-        state = initial
-        for mult in (fill, 1 - fill):
-            control = SimpleNamespace(reaction_multiplier=mult)
-            for _ in range(2):
-                state, ok = op.half_step(state, dt / 2, control, p, xp=np)
-                if not ok:
-                    break
-            if not ok:
-                break
-            host.append(state)
-        outcomes = {"numpy_halves": host if len(host) == 3 else None}
-        try:
-            result = run(spec)
-        except NumericalError as exc:
-            if " domain failure on [" not in str(exc):
-                raise
-            outcomes["jax_cpu_runner"] = None
-        else:
-            np.testing.assert_array_equal(result.times, [0.0, dt, 2 * dt])
-            outcomes["jax_cpu_runner"] = [result.checkpoint_at(x).state for x in result.times]
-        for backend, history in outcomes.items():
-            summary = dict(backend=backend, scale_mM=scale, accepted=history is not None)
+        for summary, history in scheduled_histories(bound, dt, scale, np.ones(count)):
+            backend = summary["backend"]
             runs.append(summary)
             if history is None:
-                # A whole-run refusal does not establish agreement on the control cells.
                 continue
-            if backend == "jax_cpu_runner":
-                summary["max_balance_error_fmol"] = float(result.max_balance_error)
-                summary["max_energy_balance_error_pJ"] = float(
-                    result.diagnostics["max_energy_balance_error_pJ"]
-                )
             start, middle, end = history
             np.testing.assert_array_equal(start.amount_increment, 0.0)
             for state in (middle, end):
@@ -569,6 +589,157 @@ def trajectory(*, binary64=False):
                             math.isclose(x, expected, rel_tol=1e-13, abs_tol=0.0)
                             for x in (booked, loss, gain)
                         ),
+                    )
+                )
+    return dict(
+        runs=runs,
+        rows=rows,
+        passed=all(r["accepted"] for r in runs) and all(r["passed"] for r in rows),
+    )
+
+
+def source_controls(unit):
+    # The amount unit is also the sensor scale in a 1 pL cell. For each
+    # source multiplier, preload a second cell at the exact endpoint.
+    cases = [(1.0, 0.0)]
+    for k in (1.0, 2.0, 3.0, 8.0):
+        cases.extend(((1.0, k), (1 + k / 2, 0.0)))
+    bound = scheduled_world(
+        [ref * unit for ref, _ in cases],
+        1 / 8,
+        unit,
+        other=1.0,
+        other_weight=0.0,
+        rate=4 * unit,
+        multipliers=[k for _, k in cases],
+    )
+    spec, _, _, _, p = bound
+    count = len(cases)
+    np.testing.assert_array_equal(p.reaction_route_node, list(range(count)) * 2)
+    np.testing.assert_array_equal(p.reaction_rate_constant[:count], 4 * unit)
+    sensor = list(spec.model.species_ids).index("S00")
+    np.testing.assert_array_equal(p.amount_reference[sensor], [ref * unit for ref, _ in cases])
+    return bound, cases, sensor
+
+
+def relative_match(measured, expected):
+    # Keep the 10^-13 relative tolerance meaningful even below the normal
+    # threshold. Work in exact fractions, with no absolute floor at zero.
+    a, b = F(measured), F(expected)
+    return abs(a - b) * 10**13 <= max(abs(a), abs(b))
+
+
+def source_stages():
+    """Separate first-half diagnostic. The full runner does not call this probe."""
+
+    def probe(state, p, mult, xp):
+        step, _, stages = sr._extended_half_step_terms(state, mult, 1 / 16, p, xp=xp, stages=True)
+        return step.rates, stages, step.extent, step.valid
+
+    compiled = jax.jit(lambda state, p, m: probe(state, p, m, jnp))
+    rows = []
+    for unit in (1.0, 2.0**-1022):
+        (_, _, _, state, p), cases, sensor = source_controls(unit)
+        s = list(p.reaction_rows).index(sensor)
+        mult = np.array([k for _, k in cases] + [0.0] * len(cases))
+        for backend, result in (
+            ("numpy", probe(state, p, mult, np)),
+            ("jax_cpu", compiled(state, p, mult)),
+        ):
+            rates, stages, extent, valid = result
+            for i, (ref, k) in enumerate(cases):
+                js = [float(j[i]) for j in rates]
+                ys = [float(y[s, i]) for y in stages]
+                rate_ok = all(relative_match(j, 4 * k * unit) for j in js)
+                # Constant source: Y1, Y2, Y3 at times 0, h, h/2.
+                stages_ok = all(
+                    relative_match(y, z * unit)
+                    for y, z in zip(ys, (ref, ref + k / 4, ref + k / 8), strict=True)
+                )
+                j1, j2, j3 = map(F, js)
+                exact = F(1, 16) * (j1 + j2 + 4 * j3) / 6
+                amount = float(extent[i])
+                extent_ok = relative_match(amount, exact) and relative_match(
+                    amount, F(k) * F(unit) / 4
+                )
+                rows.append(
+                    dict(
+                        backend=backend,
+                        scale_mM=unit,
+                        multiplier=k,
+                        start_units=ref,
+                        valid=bool(valid),
+                        rates_fmol_s=js,
+                        stages_fmol=ys,
+                        quadrature_units=str(exact / F(unit)),
+                        extent_hex=amount.hex(),
+                        rates_ok=rate_ok,
+                        stages_ok=stages_ok,
+                        extent_ok=extent_ok,
+                        passed=bool(valid) and rate_ok and stages_ok and extent_ok,
+                    )
+                )
+    return dict(rows=rows, passed=all(r["passed"] for r in rows))
+
+
+def source_boundary():
+    """Judge the scheduled supply and the readout conditional on what arrived."""
+    rows, runs = [], []
+    for unit in (1.0, 2.0**-1022):
+        bound, cases, s = source_controls(unit)
+        spec, _, _, _, p = bound
+        a, b = (list(spec.model.species_ids).index(n) for n in ("A", "B"))
+        count = len(cases)
+        for summary, history in scheduled_histories(bound, 1 / 8, unit, [k for _, k in cases]):
+            runs.append(summary)
+            if history is None:
+                continue
+            start, mid, end = history
+            np.testing.assert_array_equal(start.amount_increment, 0.0)
+            np.testing.assert_array_equal(mid.reaction_extent_fmol[count:], 0.0)
+            np.testing.assert_array_equal(np.asarray(mid.amount_increment)[[a, b]], 0.0)
+            np.testing.assert_array_equal(mid.amount_increment[s], end.amount_increment[s])
+            np.testing.assert_array_equal(
+                mid.reaction_extent_fmol[:count], end.reaction_extent_fmol[:count]
+            )
+            for i, (ref, k) in enumerate(cases):
+                # In 1 pL the prescribed 1/8 s dose is k/2 times the sensor scale.
+                d = float(mid.amount_increment[s, i])
+                produced = float(mid.reaction_produced_fmol[s, i])
+                source = float(mid.reaction_extent_fmol[i])
+                target = F(k) * F(unit) / 2
+                supply_ok = all(relative_match(x, target) for x in (d, produced, source))
+                n = float(p.amount_reference[s, i])
+                intended = F(ref) + F(k) / 2
+                actual = binary64_input(n, d, 1)[1] / F(unit)
+                expected = transfer_reference(intended)
+                conditional = transfer_reference(actual)
+                booked = float(end.reaction_extent_fmol[count + i])
+                loss, gain = -float(end.amount_increment[a, i]), float(end.amount_increment[b, i])
+                checkpoint_ok = all(relative_match(x, conditional) for x in (booked, loss, gain))
+                response_ok = all(relative_match(x, expected) for x in (booked, loss, gain))
+                rows.append(
+                    dict(
+                        backend=summary["backend"],
+                        scale_mM=unit,
+                        multiplier=k,
+                        start_units=ref,
+                        expected_supply_hex=float(target).hex(),
+                        increment_hex=d.hex(),
+                        produced_hex=produced.hex(),
+                        source_extent_hex=source.hex(),
+                        expected_logit=float(intended),
+                        checkpoint_logit=float(actual),
+                        expected_fmol=expected,
+                        booked_fmol=booked,
+                        loss_fmol=loss,
+                        gain_fmol=gain,
+                        from_checkpoint_fmol=conditional,
+                        **transfer_diagnostic(intended, actual, booked),
+                        supply_ok=supply_ok,
+                        response_ok=response_ok,
+                        checkpoint_response_ok=checkpoint_ok,
+                        passed=supply_ok and response_ok and checkpoint_ok,
                     )
                 )
     return dict(
@@ -623,6 +794,16 @@ if __name__ == "__main__":
         action="store_true",
         help="Check the final logit after applying setpoint and rest",
     )
+    mode.add_argument(
+        "--source-boundary",
+        action="store_true",
+        help="Check a scheduled supply against preloaded sensor controls at two scales",
+    )
+    mode.add_argument(
+        "--source-stages",
+        action="store_true",
+        help="Check source quadrature against the three measured rates in the first half-step",
+    )
     args = parser.parse_args()
     if args.binary64 and not (args.formation or args.trajectory):
         parser.error("--binary64 requires --formation or --trajectory")
@@ -635,6 +816,10 @@ if __name__ == "__main__":
         report = coefficients()
     elif args.formation:
         report = formation(binary64=args.binary64)
+    elif args.source_stages:
+        report = source_stages()
+    elif args.source_boundary:
+        report = source_boundary()
     elif args.trajectory:
         report = trajectory(binary64=args.binary64)
     elif args.budget:

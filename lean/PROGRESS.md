@@ -6,7 +6,7 @@
 
 [Published engine and input convention](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/docs/DECISIONS.md#L4033) · [Replay driver](https://github.com/Eidosoma/Cells/blob/85ffdb9ab9c7f182cc5c88dedd71eab23da9e28a/lean/checks/quad_fold.py#L261) · [Commands](README.md#replaying-the-d569-checks)
 
-**All seven precision checks passed.** The scheduled transfer also matched in all 20 cases when scored on the binary64 concentrations specified by D569. Four injected states still expose a discrepancy in the preceding addition on compiled CPU JAX.
+**All seven precision checks passed.** The original scheduled transfer also matched in all 20 cases when scored on the binary64 concentrations specified by D569. A [separate test of the source](#d569-source-boundary) found three missing doses near the binary64 normal threshold. Four injected states still expose a discrepancy in the preceding addition on compiled CPU JAX.
 
 Both snapshots used the published engine, NumPy and CPU JAX with 64-bit arithmetic and the compilation cache disabled. The original driver and the revised driver produced byte-identical JSON for all seven pre-existing `quad_fold.py` commands, including both stored-pair comparisons. A passing guard row can be a safe refusal. Counts below distinguish returns from refusals.
 
@@ -18,6 +18,31 @@ Both snapshots used the published engine, NumPy and CPU JAX with 64-bit arithmet
 | `--budget` | All 24 cutoff decisions passed against exact fractions. Twelve valid logits and twelve refusals. |
 | `--products` | All 18 passed, eight accepted and ten refused. |
 | `--coefficients` | All 28 passed, twelve accepted and sixteen refused. |
+
+<a id="d569-source-boundary"></a>
+
+### 27 December 2026 · Scheduled source loss before the FR-89 sensor
+
+[Published D569](https://github.com/Eidosoma/Cells/commit/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de) · [Scheduled controls](https://github.com/Eidosoma/Cells/blob/484de9ce73bb1ed418060ef27958056b1d1253e5/lean/checks/quad_fold.py#L601) · [Replay commands](README.md#replaying-the-d569-checks)
+
+**Three accepted CPU JAX cases lost the entire supply.** This test starts from a parsed world. The loss occurs before the sensor reads the accumulated amount. A separate [addition check](#d569-sensor-input) injects four problem states whose occurrence in scheduled runs remains unverified.
+
+Each 1 pL cell starts with A = 1 and B = 0.5 fmol. Set the sensor amount to s fmol and its scale to s mM. For the first 1/8 s a constant source supplies 4ks fmol/s. For the next 1/8 s the source is off and the sensor controls A ⇌ B. Transport is idle. For each k a companion cell starts at the intended sensor endpoint with the source off throughout. A ninth cell starts at s with no supply. We repeat the nine cells at s = 1 and at the smallest normal binary64 value t = 2⁻¹⁰²². Every nonzero source rate and all intended sensor concentrations are normal binary64 values at both scales.
+
+At s = t the compiled run gave these results. The last two columns are A→B transfer in fmol. The reference uses the prescribed dose and agrees with each preloaded control.
+
+| k | Expected supply in units of t | Booked supply in units of t | Reference | CPU JAX |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 0.5 | 0 | 0.019626195 | 0.017624428 |
+| 2 | 1 | 0 | 0.021078103 | 0.017624428 |
+| 3 | 1.5 | 0 | 0.022068227 | 0.017624428 |
+| 8 | 4 | ≈4 | 0.023639316 | 0.023639316 |
+
+The [first-half diagnostic](https://github.com/Eidosoma/Cells/blob/484de9ce73bb1ed418060ef27958056b1d1253e5/lean/checks/quad_fold.py#L632) reads the three rates and stage amounts in a separate operator call. All 36 sets of rates and stages agreed with the constant-source calculation. In the three failures the [reported extent](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/src/cells/operators/species_reactions.py#L6998) was zero despite a valid step. The exact weighted sum of the returned binary64 rates, (J₁ + J₂ + 4J₃)/96, gives a positive subnormal amount in each case. At k = 2 and 3 even the full nominal dose is normal.
+
+The [scheduled run](https://github.com/Eidosoma/Cells/blob/484de9ce73bb1ed418060ef27958056b1d1253e5/lean/checks/quad_fold.py#L685) compares the amount increment, production ledger and source extent separately with the requested dose. All three read zero in the affected cells. The recorded source and inventory agreed with each other. The maximum reported mass residual was zero. The booked reaction extent, A loss and B gain agreed with the prescribed-dose reference in 33/36 cases and with the binary64 checkpoint input in 36/36. The largest relative difference between booked transfer and a 120-digit stage calculation from the checkpoint was 2.43 × 10⁻¹⁶. NumPy passed all 18 cases using four reaction halves. CPU JAX passed 15/18 using the complete runner. Both commands use a symmetric relative tolerance of 10⁻¹³ with no absolute floor. The three failures are the same cases in both commands.
+
+[Lean proves](CellsProofs/Chemistry/SensorPrecision.lean#L214) the intermediate sensor amounts and the two-half supply for a constant source. At k = 2, losing both halves changes the next logit from 2 to 1. In exact arithmetic the [resulting transfer](CellsProofs/Chemistry/SensorPrecision.lean#L238) is strictly between 83% and 84% of the intended value. The measured loss was 16.39%. This is an extreme numerical control. It gives no estimate of a biological effect or GPU behavior.
 
 <a id="d569-sensor-input"></a>
 
@@ -45,6 +70,137 @@ The [scheduled case](#d566-sensor-trajectory) compares NumPy reaction halves and
 | 1.5t − t | t/2 | 0 | Internal rate marked valid, step refused |
 
 The first two splits of 1.5t change an accepted transfer even though the total is normal and exactly representable. These states were supplied directly to the operator. Their occurrence in a scheduled trajectory remains unestablished. The folded score can be accurate for the value it receives.
+
+<a id="fr67-pressure-existence"></a>
+
+## 27 December 2026 · When does a tube network admit a pressure solution?
+
+**Each disconnected region needs its own balance.** For the midpoint wall law, [Lean proves](CellsProofs/Tissue/TubePressure.lean#L229) that a solution exists exactly when the signed injections sum to zero in each connected component that has neither a pressure port nor a compliant wall. An isolated rigid node therefore needs zero injection. Net balance over the whole network alone can conceal a deficit in one component and an equal surplus in another.
+
+With compliance C, step h and wall drag η, the storage rate is k times the pressure above a fixed load, where k = 1/(η + h/(2C)). This k is positive for C, h > 0 and η ≥ 0. A rigid node has k = 0. For pressure changes that vanish at the ports, the [quadratic form](CellsProofs/Tissue/TubePressure.lean#L95) sums conductance times squared pressure drop on each edge and k times squared pressure change at each node. It is strictly positive on nonzero changes exactly when each component has an anchor.
+
+A floating component admits a constant pressure shift. Lean fixes one reference at a time and [recovers the dropped balance](CellsProofs/Tissue/TubePressure.lean#L204) from the other equations. The [choice of reference](CellsProofs/Tissue/TubePressure.lean#L285) preserves every edge flow, wall rate and pressure-port exchange. The proof allows parallel edges. It concerns exact linear equations. A positive final volume and a resolved numerical solve still need separate checks.
+
+**Development check.** The [solvability section](checks/tube_network.py#L86) combines a floating pair with parallel conductances 2 and 1, an isolated rigid node, a pair with one 7 Pa pressure port, a pair with one wall and an isolated wall. Both wall coefficients are 1 pL/(Pa s). At drive u = −1, 0 or 1 pL/s the four discharges in the original orientation are (2u, u, 4u, 2u), the port supplies 4u and the walls store 2u and −u. The expected liquid dissipation rate is 13u² in the stated units. The floating pair's reference retains its original injection.
+
+Three node orders and two edge orientations gave 18/18 solved controls and 12/12 expected refusals for opposite nonzero imbalances split across the floating pair and the isolated node. The largest absolute pressure difference from the reference was below 1.78 × 10⁻¹⁵ Pa. The largest work residual was below 1.60 × 10⁻¹⁴ fJ. All nine previous reports reproduced byte for byte, including 55 unresolved stress cases out of 232. These results are from the host candidate. Published engine comparisons remain open.
+
+**Which checks remain open?** All 94 earlier ordinary cases agreed. The 30 new controls add a separate check of the pressure equations. The following boundary comparisons ask whether numerical arithmetic can change a flow, an accepted volume or a reserve decision. They refer to the same development run and include repeated orientations and node orders.
+
+| Section | Matched | Remaining differences |
+| --- | ---: | --- |
+| `pins` | 14/18 | Four cases lost the small pressure drop across the second tube. |
+| `walls` | 48/54 | Two accepted steps had nonpositive exact trial volume. Four more returned a different positive volume. |
+| `endpoints` | 44/64 | Twelve accepted steps had nonpositive exact trial volume. Eight more returned 8 pL in place of 7 or 9 pL. |
+| `debits` | 71/96 | The host accepted 21 withdrawals above the exact cap and refused four at or below it. |
+
+All 13 pressure declarations passed the axiom check. The pressure proof establishes existence over the reals. For example, a pressure solution with a dry endpoint still fails the [volume test](#fr67-wall-endpoints).
+
+**Claim checks, 26 December 2026.** The [build check](scripts/CheckClaims.lean) rejected a direct placeholder and a theorem that used one through an imported proof. The earlier check accepted the latter. An isolated clean theorem passed, an explicit test axiom was reported and a missing theorem was refused. The test module was separate from the library.
+
+<a id="fr67-tubes"></a>
+
+## 26 December 2026 · Liquid networks and two-layer transport
+
+[TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 34 new theorems use only the standard Lean axioms.
+
+The [driver](checks/tube_network.py) separates ordinary inputs from boundary cases. The following are development checks for FR-67. Published engine comparisons remain open.
+
+| Section | Independent expectation |
+| --- | --- |
+| `pressure` | Use diameter in the SI resistance formula. Set the port pressure to 1 + 3u/4 Pa for storage rates u = −1, 0, 1 pL/s. Test both orientations and check each work term and heat separately. |
+| `solvability` | Check pressures and flows on five components under relabelling and edge reversal. Reject offsetting imbalances across two separate floating regions. |
+| `bridge` | Eliminate the rigid junction of a two-loop network. Check both orientations, both sides of equilibrium, two wall drags and six step schedules against the exact midpoint formula. |
+| `carriage` | Run both signs and zero flow with a mixed reservoir and a layered chamber at 0 and 3 µM. Check layer amounts, signed packets and the gross debit even in solute-free liquid. |
+| `gradients` | Set mixed, core and rim concentrations to 2, 5 and 1 µM and supply 7 µM during inflow. Compare each packet, amount and final concentration to a hand calculation under both edge orientations. |
+| `pulse` | Transport one pulse on a ring of 16, 32 or 64 cells. Compare every bin to exact binomial weights at the outward and return times, starting in each direction. |
+| `pins` | Relabel all three nodes with imposed pressures (1024, b, 0) Pa and conductances (2⁻¹⁰, 1/abs(b)) pL/(Pa s). With b = ±2⁻⁴⁴ Pa, the second flow must be ±1 pL/s or the solve must refuse unresolved pressure. The 2⁻⁴⁰ control must resolve. |
+| `walls` | Keep both end pressures fixed. Check the rate against the original wall load. At each of three load magnitudes, test both signs at ample volume and a positive load at low volume for all six node orders. |
+| `endpoints` | Check a single pressure port and one wall against two exact forms of the volume test. Reverse the edge and exchange the node labels independently. Include exact depletion, common pressure offsets and cancellation in the elastic load. |
+| `debits` | Permute three transfers while preserving recipients. Compare the exact sum of the binary64 inputs with the limit before incoming credits. From one unit, 0.3 + 0.4 + 0.2 equals the stored 0.90 cap exactly. Moving 0.2 by one representable step tests either side. Repeat with axial exchange alone, then use a cap of one for local partition. |
+
+<a id="fr67-bridge"></a>
+
+### A relaxing wall with steady flow through two loops
+
+Take pressure ports A and D, a compliant B and a rigid C. Set conductances on AB, AC, CB, BD and CD to 2, 3, 1, 1 and 4 pL/(Pa s). In Pa, [eliminating C](CellsProofs/Tissue/TubeNetwork.lean#L160) gives c = (3a + b + 4d)/8. The storage rate at B is u = (31/8)((19a + 12d)/31 − b) pL/s. The [liquid heat rate](CellsProofs/Tissue/TubeNetwork.lean#L196) is (75/31)(a − d)² + (8/31)u² fJ/s. The first term persists at u = 0 when the port pressures differ.
+
+Set a = 31/8 Pa and d = 0. With compliance 31/16 pL/Pa, rest volume 33/8 pL and constant load 3/8 Pa, equilibrium volume is 8 pL. The time constant τ is compliance times the sum of hydraulic resistance 8/31 and wall drag η, both in Pa s/pL. The driver uses η = 0 and ¼, giving τ = 0.5 and 0.984375 s. After n steps of duration h, the displacement from equilibrium equals its initial value times [(2τ − h)/(2τ + h)]ⁿ.
+
+[The multiplier](CellsProofs/Tissue/TubeNetwork.lean#L169) contracts displacement but changes sign when h exceeds 2τ. Starting at 6 pL, one step of 4τ gives 8.667 pL while continuous relaxation gives 7.963 pL. Over one τ, using 4, 8 and 16 steps reduces the absolute difference from the exponential to 0.00386, 0.000960 and 0.000240 pL. The driver scores the discrete solution and reports the continuous value separately.
+
+<a id="fr67-wall-trial"></a>
+
+### A wall between two pressure ports
+
+Let the port pressures be a and b, the conductances L and R, and the injection at the wall s. If the wall pressure is p = p₀ + zu, then the balance u = s + L(a − p) + R(b − p) gives
+
+```text
+u = (s + L(a − p₀) + R(b − p₀)) / (1 + (L + R)z).
+```
+
+For a 1 s step, set (a, b) = (1024, 0) Pa, (L, R) = (2⁻¹⁰, 2⁴⁵) pL/(Pa s), s = −1 pL/s, p₀ = 2⁻⁴⁴ Pa and z = 2⁻⁴⁵ Pa s/pL. Substitution gives u = −1 − 1/(2⁵⁶ + 1) pL/s. From 0.5 pL, [Lean proves that the trial volume is negative](CellsProofs/Tissue/TubeNetwork.lean#L150), so the solver must reject the step. Starting from 8 pL instead gives about 7 pL, or about 9 pL after reversing the load.
+
+Subtracting 1024 Pa can erase the small load in binary64. Both imposed pressures can still be exact, and the resulting zero rate can balance the mechanical ledger. The driver checks the rate implied by the **original** load as well as the unshifted balance. It distinguishes an explicit refusal for unresolved pressure or node balance from an accepted wrong volume. The larger 2⁻⁴¹ Pa control must resolve.
+
+<a id="fr67-wall-endpoints"></a>
+
+### A single port and the dry endpoint
+
+Let P be the port pressure, E the exterior pressure and A the active pressure. With conductance g, compliance C, drag η and rest volumes R₀ and R₁, [the exact sign test](CellsProofs/Tissue/TubeNetwork.lean#L208) multiplies the final volume by a strictly positive factor.
+
+```text
+(2C + g(2Cη + h)) V₁ = (2C + g(2Cη − h)) V₀ + hg(R₀ + R₁ + 2C(P − E − A)).
+```
+
+The driver evaluates the right side on the exact binary64 inputs and independently solves for the rate. A zero or negative trial must be refused. A small positive rounded result can hide an exactly empty wall. At h = g = C = V₀ = R₀ = 1 and P = E = 0, the exact emptying load A is 1.5 with fixed rest and zero drag. It is 2.5 with R₁ = 2 and η = 0.5. Loads 0.25 below these limits leave 1/6 and 1/8 pL respectively.
+
+Two further controls isolate lost inputs. Setting P = E = 1024 Pa must give the same volume as P = E = 0. For g = 2⁴⁵, C = 2⁴⁴, h = 1, zero drag, V₀ = R₀ = R₁ = 0.5 and A = 2⁻⁴⁴, the trial is −0.5 pL. Rounding E + A first loses the load. Separately, for P = E = η = 0, g = 6, h = C = R₀ = R₁ = A = 1, the trial is −V₀/2. Forming V₀ − 1 first can lose V₀ at 2⁻⁵⁴ pL. An explicit refusal for insufficient resolution is safe on a nonpositive trial or a shifted nonzero load. The balanced controls require unchanged volume.
+
+<a id="fr67-pulse"></a>
+
+### Why measure before reversal
+
+For a passive layer, subtracting all outward volumes leaves a nonnegative weight on its old concentration. Each incoming packet contributes its own donor concentration. Dividing by the **new** volume keeps the result [within the donor range](CellsProofs/Tissue/TubeTransport.lean#L126). This requires enough old liquid to pay every debit before credits. Reactions can change that range.
+
+With fixed volume and no exchange or physical diffusion, a first-order upwind step transfers a fraction p to the next cell. On a unit ring with N cells the driver uses N/4 steps per stroke and spacing 1/N. The outward displacement has magnitude p/4. Reversing for the same number of steps restores the centroid and adds variance p(1 − p)/(2N) relative to the initial pulse. The chosen pulse stays clear of the seam.
+
+Swapping p = ¾ and ¼ changes the outward centroid by ⅛ of a turn. [Lean proves](CellsProofs/Tissue/TubeTransport.lean#L195) that **every return bin is identical** for the two choices in exact arithmetic. The check scores the profiles against both assignments. The sum of absolute errors must be at most 2 × 10⁻¹³ amol for the correct assignment at both readings and for the swapped assignment only on return. This spreading comes from the numerical update.
+
+<a id="fr67-rigid"></a>
+
+### Pressure and flow in rigid tubes
+
+Run `python3 -I -B checks/tube_network.py bench` from `lean/` for the calculations below. The [ten records](checks/data/tube_observations.json) keep experimental observations separate from model-derived quantities.
+
+* [Neuhaus et al., Figs. 4 and 6](https://doi.org/10.3390/app13105984) measured the glass bore by CT. The measured resistance divided by the prediction from that bore is (126.9/126.7)⁴ = 1.0063. Only the numerator diameter is independent of the pressure–flow fit.
+* [Tang et al., Fig. 3](https://doi.org/10.1088/0960-1317/17/3/017) measured deionized water in four smooth glass tubes. Their laminar points approximately follow Darcy f × Re = 64. They report uncertainties for the two factors separately.
+* [Brutin and Tadrist, Tables III–V](https://doi.org/10.1063/1.1538612) found values from 81.5 to 66.7 in tap water as silica bore increased from 52.81 to 539.69 µm. The implied excess resistance falls from 27.3% to 4.2%. Fluid and bore differences leave the mechanism unresolved.
+
+<a id="fr67-wall"></a>
+
+### Pressure and volume in compliant tubes
+
+[Rubio et al., Fig. 5](https://doi.org/10.1038/s41598-026-57450-0) label three latex tube observations. The slopes between adjacent points are 1.14 and 1.83 mL/kPa. At 14 kPa the middle volume is 2.9 mL below the straight line through the endpoints. Varying all three pressure and volume labels independently by the reported 0.5 kPa and 1 mL gives a residual range of −6.25 to +0.45 mL. Fixing both initial coordinates gives −5.82 to −0.12 mL. These are sensitivity calculations. The initial volume comes from geometry and the experiment supplies no error covariance to choose between those scenarios.
+
+[Kitawaki and Shimizu, Fig. 3](https://doi.org/10.1299/jbse.1.183) obtained positive local area slopes in a slow silicone tube sweep. [Overvelde et al., Fig. S3](https://doi.org/10.1073/pnas.1504947112) plot pressure against supplied water volume for three bare latex tubes. These studies constrain static response. They leave the dynamic drag coefficient and work balance open.
+
+<a id="fr67-dynamic"></a>
+
+### Can static measurements predict pressure decay?
+
+The [two studies](WET_LAB_EVIDENCE.md#pair-tube-pressure-decay) give only one independent resistance check. For a single linear storage element with negligible wall drag, the predicted time is hydraulic resistance times compliance. An independent test needs both inputs measured separately from the decay.
+
+* [Coughlin et al., journal Figs. 7 and 11](https://pmc.ncbi.nlm.nih.gov/articles/PMC13347772/) used independent steady gravimetry and optical pressure transients. The ratio of mean calibration slopes gives 1.21/151 ≈ 0.0080 µL/Pa across 14 pumps. Use each pump’s own calibration for a paired prediction. From Fig. 11(b), optical resistance divided by steady resistance is about 3.3/3.9 ≈ 0.85 at 32 mm and 6.8/9.6 ≈ 0.71 for two capillaries in series at 64 mm. These are ratios of plotted means. At 64 mm the two SDs are about 2.2 and 1.6 × 10³ Pa s/µL (n = 5). The authors report closer agreement of the optical value with smooth-tube theory. The preprint repeats this experiment.
+* [Gong et al., Methods and Fig. 8](https://pmc.ncbi.nlm.nih.gov/articles/PMC3487897/) obtained 22, 62 and 121 s from collected water volumes with one, three and six pumps. At common resistance with identical pumps in parallel, scaling 22 s gives 66 and 132 s for the larger groups. The paper inferred resistance using the fitted time and membrane compliance. Reusing that resistance would make the absolute comparison circular.
+
+Two further experiments help identify the missing measurement. [Kung and Taylor, Table 2 and Fig. 10](https://doi.org/10.1007/s13239-010-0030-6) measured steady resistance in their renal circuit but evaluated pulsatile flow. [Elgack and Abdelgawad, Fig. 7(b)](https://doi.org/10.1002/smtd.202401773) measured delays around twenty times the estimate using the literature liquid modulus. They inferred effective compressibility from the response. Neither supplies an independent prediction of the single discharge or measures wall drag and heat together.
+
+<a id="fr67-layers"></a>
+
+### Core and rim flow
+
+[Kloosterman et al., Fig. 8](https://doi.org/10.1007/s00348-010-1015-9) measured 99% of the theoretical peak with the stated optics. At 5 µL/min through a 148 µm bore the parabolic prediction is 9.69 mm/s. [Park et al., Figs. 4–5](https://doi.org/10.1107/S1600577517017398) report greater optical errors near the wall in a separate circular tube. Both measured velocity profiles. The ¾ and ¼ flow fractions follow from integrating the ideal profile. Neither paper collected separate layer flows or measured radial solute exchange.
 
 <a id="d567-switch"></a>
 
@@ -87,15 +243,25 @@ The first two splits of 1.5t change an accepted transfer even though the total i
 | Driver option | Matched | Observation |
 | --- | ---: | --- |
 | [`--midpoint`](checks/periodic_cube.py#L352) | 30/42 | The engine refused 12 readings one binary64 spacing from the nearest-even reference. All 42 stored pairs were within 10⁻¹⁴ µM. Replacing just the reading with the nearest word passed every audit. All planted errors were rejected. |
-| [`--meter-reference`](checks/periodic_cube.py#L550) | 24/42 | For 18 histories the audit accepted the lower word and rejected the closer upper word. Both orders and all three modes showed the same boundary. |
-| [`--initial-boundary`](checks/periodic_cube.py#L500) | 42/54 | With a nonzero initial coefficient and volume 5/4 µm³ the audit preferred the farther word in 12 of 24 tiny perturbations. All 24 larger controls and six exact ties passed. |
-| [`--inventory`](checks/periodic_cube.py#L429) | 18/30 | The native readout audit accepted all 30. Decoding both saved words exactly exposed a 2⁻⁴⁵ µM loss in 12 extreme cases. The [representation bound](#what-the-stored-words-can-resolve) applies to every pair of unscaled binary64 words. |
+| [`--meter-reference`](checks/periodic_cube.py#L557) | 24/42 | For 18 histories the audit accepted the lower word and rejected the closer upper word. Both orders and all three modes showed the same boundary. |
+| [`--initial-boundary`](checks/periodic_cube.py#L507) | 42/54 | With a nonzero initial coefficient and volume 5/4 µm³ the audit preferred the farther word in 12 of 24 tiny perturbations. All 24 larger controls and six exact ties passed. |
+| [`--inventory`](checks/periodic_cube.py#L436) | 18/30 | The native readout audit accepted all 30. Decoding both saved words exactly exposed a 2⁻⁴⁵ µM loss in 12 extreme cases. The [representation bound](#what-the-stored-words-can-resolve) applies to every pair of unscaled binary64 words. |
 
 At the [midpoint](#periodic-meter-midpoint) M = 512 + 2⁻⁴⁴ µM the nearest-even choice is 512. In the 9/8 µm³ box the meter returned the upper word at this exact tie. In the unit box it returned 512 for M + 2⁻⁹⁷. The audit refused both cases across two orders and three modes. The separation of the reported words is 2⁻⁴³ µM. The extra absolute error over the best reading is zero at the tie and only 2⁻⁹⁶ µM in the second case.
 
 **Where the reference loses the distinction.** The [70-digit calculation](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L1462) has spacing 10⁻⁶⁷ near M. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L320) that a positive excess up to 2⁻²²⁴ disappears when rounded to this grid, although the upper binary64 word is closer. The test at 2⁻²²³ passed. Those at 2⁻²²⁴, 2⁻²²⁵ and 2⁻²⁵⁰ failed.
 
-**An exact reference including initial inventory.** For volume V > 0, initial zero-mode coefficient a and signed withdrawal sum q, the mean is (a√V + q)/V. To compare it with a boundary b, form d = bV − q. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L345) that comparing a|a|V with d|d| gives the same ordering. At the [midpoint of two neighbors](CellsProofs/Tissue/PeriodicContact.lean#L372) this selects the closer word using rational arithmetic. Equality requires a parity check. The [driver](checks/periodic_cube.py#L477) checks the bracket first, then supplies each neighbor to the audit with all other inputs fixed. For V = 5/4 it uses both signs of a, magnitudes 2⁻⁴⁴ and 2⁻²²⁴, and subtracts either a or 5a/4 from a history centered on the midpoint. These are numerical resolution tests. They give no frequency estimate for ordinary runs.
+**An exact reference including initial inventory.** For volume V > 0, initial zero-mode coefficient a and signed withdrawal sum q, the mean is (a√V + q)/V. To compare it with a boundary b, form d = bV − q. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L345) that comparing a|a|V with d|d| gives the same ordering. At the [midpoint of two neighbors](CellsProofs/Tissue/PeriodicContact.lean#L372) this selects the closer word using rational arithmetic. Equality requires a parity check. The [driver](checks/periodic_cube.py#L484) checks the bracket first, then supplies each neighbor to the audit with all other inputs fixed. For V = 5/4 it uses both signs of a, magnitudes 2⁻⁴⁴ and 2⁻²²⁴, and subtracts either a or 5a/4 from a history centered on the midpoint. These are numerical resolution tests. They give no frequency estimate for ordinary runs.
+
+<a id="periodic-inventory-reader"></a>
+
+### 27 December 2026 · Reading the complete periodic inventory
+
+The [CPU reader](checks/periodic_cube.py#L413) now adds each exported uptake word as an exact fraction before dividing by volume. Two-word states supply `cum_uptake` and `cum_err`. A three-word state also supplies `cum_err2`. In the single-body fixtures with implicit totals, the incoming peer contribution must be zero in every word, including `incoming_err2`.
+
+For example, the three withdrawals 2⁶², 256 and 2⁻⁴⁵ zmol in a 1 µm³ box can occupy three separate words. Omitting the last loses 2⁻⁴⁵ µM, above the unchanged 10⁻¹⁴ µM absolute tolerance. The rounded mean alone cannot distinguish this history from one ending in zero.
+
+The revised reader reproduced all ten [D567](#d567-periodic-mass) reports byte for byte, including the 18/30 inventory result. On a three-word development build all 30 exact inventories agreed, with the final word carrying a nonzero amount in 12 cases. All 30 full-state reloads preserved all six uptake and incoming words bit for bit. The full set of ten CPU commands passed 208/208 cases on that build. The register retains the published comparison pending a replay on a landed revision. GPU execution is outside these checks.
 
 <a id="d566-sensor-trajectory"></a>
 
