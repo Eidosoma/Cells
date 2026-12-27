@@ -20,6 +20,7 @@ import CellsProofs.Chemistry.ReactionModifiers
 import CellsProofs.Chemistry.CollectiveActivity
 import CellsProofs.Chemistry.QuadFold
 import CellsProofs.Chemistry.SensorPrecision
+import CellsProofs.Chemistry.SupplyRead
 import CellsProofs.Chemistry.DiscreteJump
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory

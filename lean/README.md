@@ -34,6 +34,8 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 [Swimmer mechanics](PROGRESS.md#d567-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open.
 
+[D571 active channels](PROGRESS.md#d571-supply-read) read the same midpoint dose as 0.60 on the host and 0.50 in compiled CPU JAX near the normal threshold. Lean bounds the effect of dose error on availability. The [transport check](#replaying-the-d571-checks) compares potassium changes directly with a preloaded cell.
+
 [D569 collective sensors](PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](PROGRESS.md#d569-sensor-input) separately expose loss during addition. [Lean transfer bounds](claims/collective-team-score.md) · [Sensor studies](PROGRESS.md#d564-receptors) · [Replay commands](#replaying-the-d569-checks)
 
 [Quinol oxidase](claims/quinol-oxidase-stall.md) passed all 90 CPU cases on D563. Doubling the quinone-to-quinol ratio at stall drove the reaction in reverse. Quadrupling oxygen at the same time restored stall. The [oxygen pulse studies](PROGRESS.md#d563-bd-pulses) support outward proton release. A direct measurement of the reversal remains open. [Proof and replay](PROGRESS.md#d563-quinol) · [Commands](#replaying-the-d563-checks)
@@ -348,12 +350,14 @@ for check in mass initial restart export meter midpoint meter-reference initial-
 done
 ```
 
-Run each additional check separately. Both report discrepancies and exit 1 on D571.
+Run each additional check separately. All four report discrepancies and exit 1 on D571. The last two share a fixture. The reader check needs no transport run.
 
 | Command after `"$cells_python" -B` | Compared with | Matched |
 | --- | --- | ---: |
 | `checks/periodic_cube.py --peer-sign` | [Exact sign of the third offer](PROGRESS.md#d571-periodic-response) | 10/18 |
 | `checks/periodic_cube.py --inventory-return` | [Inventory, meter and zero mode after signed returns](PROGRESS.md#d571-periodic-mass) | 12/24 |
+| `checks/quad_fold.py --source-reader` | [Midpoint Hill factor on the same state](PROGRESS.md#d571-supply-read) | 7/8 |
+| `checks/quad_fold.py --source-channel` | [Final sensor dose and matched K change](PROGRESS.md#d571-supply-read) | 6/8 |
 
 ### Replaying the D569 checks
 
