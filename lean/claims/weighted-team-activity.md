@@ -23,7 +23,15 @@ Proof sources [Imported Mathlib Real.exp_log, specialized to positive weights an
 
 ## Numerical comparison
 
-**Checked.** All 25 log outputs on each of NumPy and compiled CPU JAX matched 80-digit references to within 4.45 × 10⁻¹⁶ absolute. A separate relative check resolved the positive 1.11 × 10⁻¹⁶ result. This checks the reduction given component inputs.
+**Checked.** D569 reproduced the D564 log checks. All 25 log outputs on each of NumPy and compiled CPU JAX matched 80-digit references to within 4.45 × 10⁻¹⁶ absolute. A separate relative check resolved the positive 1.11 × 10⁻¹⁶ result. This checks the reduction given component inputs.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Checked pair](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/src/cells/operators/species_reactions.py#L5370) · [Weighted activity](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/src/cells/operators/species_reactions.py#L5809) · [Collective score](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/src/cells/operators/species_reactions.py#L5837) · [Reaction rates](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/src/cells/operators/species_reactions.py#L6463) · [Scan threshold](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/src/cells/numerics/species_sums.py#L39) · [Reaction fixture](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/validation/tissue/species_reactions_fixtures.py#L123) · [Model binding](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/tests/unit/test_species_reactions_halfstep.py#L60) · [Signed and weighted reductions](https://github.com/Eidosoma/Cells/blob/3b247127a48853843466abcd562b00827dbecbd2/lean/CellsProofs/Chemistry/CollectiveActivity.lean) · [Grid arithmetic](https://github.com/Eidosoma/Cells/blob/3b247127a48853843466abcd562b00827dbecbd2/lean/CellsProofs/Chemistry/GardCache.lean) · [Route construction](https://github.com/Eidosoma/Cells/blob/3b247127a48853843466abcd562b00827dbecbd2/lean/checks/saturable_reaction.py) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/3b247127a48853843466abcd562b00827dbecbd2/lean/checks/collective_activity.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/3b247127a48853843466abcd562b00827dbecbd2/lean/PROGRESS.md#d569-quad-replay)
+
+[Tested engine 5eb96b0bfe25](https://github.com/Eidosoma/Cells/commit/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de) · [Evidence checkpoint 3b247127a488](https://github.com/Eidosoma/Cells/commit/3b247127a48853843466abcd562b00827dbecbd2)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.reversible_saturable_detailed_balance@1`
 
