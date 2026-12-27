@@ -45,6 +45,7 @@ The [scheduled case](#d566-sensor-trajectory) compares NumPy reaction halves and
 | 1.5t − t | t/2 | 0 | Internal rate marked valid, step refused |
 
 The first two splits of 1.5t change an accepted transfer even though the total is normal and exactly representable. These states were supplied directly to the operator. Their occurrence in a scheduled trajectory remains unestablished. The folded score can be accurate for the value it receives.
+
 <a id="fr67-pressure-existence"></a>
 
 ## 27 December 2026 · When does a tube network admit a pressure solution?
@@ -58,6 +59,17 @@ A floating component admits a constant pressure shift. Lean fixes one reference 
 **Development check.** The [solvability section](checks/tube_network.py#L86) combines a floating pair with parallel conductances 2 and 1, an isolated rigid node, a pair with one 7 Pa pressure port, a pair with one wall and an isolated wall. Both wall coefficients are 1 pL/(Pa s). At drive u = −1, 0 or 1 pL/s the four discharges in the original orientation are (2u, u, 4u, 2u), the port supplies 4u and the walls store 2u and −u. The expected liquid dissipation rate is 13u² in the stated units. The floating pair's reference retains its original injection.
 
 Three node orders and two edge orientations gave 18/18 solved controls and 12/12 expected refusals for opposite nonzero imbalances split across the floating pair and the isolated node. The largest absolute pressure difference from the reference was below 1.78 × 10⁻¹⁵ Pa. The largest work residual was below 1.60 × 10⁻¹⁴ fJ. All nine previous reports reproduced byte for byte, including 55 unresolved stress cases out of 232. These results are from the host candidate. Published engine comparisons remain open.
+
+**Which checks remain open?** All 94 earlier ordinary cases agreed. The 30 new controls add a separate check of the pressure equations. The following boundary comparisons ask whether numerical arithmetic can change a flow, an accepted volume or a reserve decision. They refer to the same development run and include repeated orientations and node orders.
+
+| Section | Matched | Remaining differences |
+| --- | ---: | --- |
+| `pins` | 14/18 | Four cases lost the small pressure drop across the second tube. |
+| `walls` | 48/54 | Two accepted steps had nonpositive exact trial volume. Four more returned a different positive volume. |
+| `endpoints` | 44/64 | Twelve accepted steps had nonpositive exact trial volume. Eight more returned 8 pL in place of 7 or 9 pL. |
+| `debits` | 71/96 | The host accepted 21 withdrawals above the exact cap and refused four at or below it. |
+
+All 13 pressure declarations passed the axiom check. The pressure proof establishes existence over the reals. For example, a pressure solution with a dry endpoint still fails the [volume test](#fr67-wall-endpoints).
 
 **Claim checks, 26 December 2026.** The [build check](scripts/CheckClaims.lean) rejected a direct placeholder and a theorem that used one through an imported proof. The earlier check accepted the latter. An isolated clean theorem passed, an explicit test axiom was reported and a missing theorem was refused. The test module was separate from the library.
 

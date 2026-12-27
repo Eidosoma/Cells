@@ -359,11 +359,14 @@ Run the [injected input check](PROGRESS.md#d569-sensor-input) separately. It exi
 ```
 
 For both `--trajectory` and `--formation`, omit `--binary64` to recover the historical stored-pair target. Those commands exit 1 on D569 with 16/20 and 24/34 respectively.
+
 ### Checking tube flow and storage
 
 Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](PROGRESS.md#fr67-rigid) from the [published values](checks/data/tube_observations.json). It uses only the Python standard library.
 
-The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for each of `pressure`, `solvability`, `bridge`, `carriage`, `gradients`, `pulse`, `pins`, `walls`, `endpoints` and `debits`. The [one-port check](PROGRESS.md#fr67-wall-endpoints) tests whether the original loads leave strictly positive liquid volume. Each section prints JSON and exits 1 for any failed comparison. Missing host modules give exit 2. [Inputs and decision rules](PROGRESS.md#fr67-tubes)
+Use `"$cells_python" -B checks/tube_network.py solvability` to check the five disconnected regions. The [30 cases](PROGRESS.md#fr67-pressure-existence) include 12 that must be refused even though injection sums to zero over the whole graph.
+
+The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for the other sections `pressure`, `bridge`, `carriage`, `gradients`, `pulse`, `pins`, `walls`, `endpoints` and `debits`. The [one-port check](PROGRESS.md#fr67-wall-endpoints) tests whether the original loads leave strictly positive liquid volume. Each section prints JSON and exits 1 for any failed comparison. Missing host modules give exit 2. [Inputs and decision rules](PROGRESS.md#fr67-tubes)
 
 ### Replaying the D567 checks
 
