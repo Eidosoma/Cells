@@ -334,7 +334,7 @@ def build(datasets_folder, snapshot):
              "notes": [{"text": "A fly's wings: a placeholder outline"}, {"text": "The wing's own cells are not modelled", "lift": -22, "roomy": True}]},
             {"id": "organism", "label": "Whole fly", "shape": {"kind": "outline", "ref": SPECIES_ID},
              "note": f"The outline drawn is a fruit fly with its wings folded back, {BODY_UM / 1000:g} mm long, as a placeholder. The sheet of cells is drawn on a wing for the scales only. The fly's length, its width and its proportions are the picture's choice: no measurement was read for this file.",
-             "view": {"frame_um": [5400, 3400], "toward_um": [-220, -200, 0]},
+             "view": {"frame_um": [6600, 4150], "toward_um": [-280, -160, 0]},
              "sheet_mark": {"band": 0.05, "note": "The sheet, to scale", "roomy": True}, "notes": [{"text": "A fruit fly: a placeholder outline"}]},
         ],
         "cell": {

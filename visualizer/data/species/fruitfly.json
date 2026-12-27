@@ -124,12 +124,12 @@
    "note": "The outline drawn is a fruit fly with its wings folded back, 2.5 mm long, as a placeholder. The sheet of cells is drawn on a wing for the scales only. The fly's length, its width and its proportions are the picture's choice: no measurement was read for this file.",
    "view": {
     "frame_um": [
-     5400,
-     3400
+     6600,
+     4150
     ],
     "toward_um": [
-     -220,
-     -200,
+     -280,
+     -160,
      0
     ]
    },
