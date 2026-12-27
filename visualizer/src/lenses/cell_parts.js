@@ -1,6 +1,6 @@
-// Geometry for the cell lens: the cell (buildCell, which calls the part modules in parts/),
-// the close-up of its membrane (buildMolecules) and the sheet (buildTissue). Every shape
-// built here or in a part module is either bound to a capability
+// Geometry for the cell lens: the cell (buildCell, which calls the part modules in parts/)
+// and the close-up of its membrane (buildMolecules); its sheet is built in sheet_parts.js.
+// Every shape built here or in a part module is either bound to a capability
 // from the scene file (through ctx.part) or is neutral illustration (ctx.neutral).
 // Nothing is drawn that looks like a capability without being one.
 //
@@ -42,9 +42,9 @@
 // parts draw from, in a fixed order; the small pieces of geometry are in parts/geometry.js.
 
 import * as THREE from "../three.js";
-import { REF, packing } from "./shapes.js";
+import { REF } from "./shapes.js";
 import { CUT, SPOT, beadStep, makeLayout, CHANNEL, PUMP, closeUpAngle } from "./cell_layout.js";
-import { seeded, along, turnY, instanced, dots } from "./parts/geometry.js";
+import { seeded, turnY, instanced, dots } from "./parts/geometry.js";
 import { CELL_PARTS } from "./parts/index.js";
 
 // The layer's packing in the frame: six-sided, this far from a cell's centre to a corner.
@@ -252,126 +252,6 @@ function fineCloseUp(ctx, frame, has, { angle, patch, membrane, channel, tails }
     : `To scale: the membrane about ${Number(membraneNm.toPrecision(2))} nm thick, ${pored ? `the channel ${CHANNEL.across} nm across` : `the pump ${PUMP.across} nm across`}`;
   out.fromInside = true;
   return out;
-}
-
-// ------------------------------------------------------------------ tissue
-
-/** Axial coordinates of a six-sided sheet: 127 cells for six rings. */
-/**
- * A sheet of the species' own cells, in the cell's frame: `rings` rings round the middle
- * cell, each cell `height` tall. `beyond` says how far the layer goes on as faint outlines,
- * as [ring, strength] pairs. `sides` is the number of sides of the species' cell: the sheet
- * is packed as that asks (shapes.js, packing), in squares for a four-sided cell, else in sixes.
- */
-export function buildTissue(ctx, { rings, height, beyond, notes, sides = 6 }) {
-  const pack = packing(sides);
-  const hexCentre = pack.centre, sheetCells = pack.cells;
-  // A cell of the sheet: a prism of the packing's sides, with one side facing the first neighbour.
-  const prism = new THREE.CylinderGeometry(pack.radius * 0.955, pack.radius * 0.955, height, pack.sides);
-  if (pack.sides === 4) prism.rotateY(Math.PI / 4);
-  const cells = sheetCells(rings);
-  const same = (a, b) => a.q === b.q && a.r === b.r;
-  const within = (cell) => cells.some((item) => same(item, cell));
-  // Which cells show replacement and mechanics: fixed places in a sheet large enough to hold them.
-  const leaving = within({ q: 3, r: -1 }) ? { q: 3, r: -1 } : null, arriving = within({ q: -2, r: 3 }) ? { q: -2, r: 3 } : null;
-  const inPatch = (cell) => rings >= 4 && (pack.sides === 4 ? cell.q : cell.q + cell.r / 2) < -2.4 && cell.r < 0; // the mechanics patch
-  const plain = cells.filter((cell) => !(leaving && same(cell, leaving)) && !(arriving && same(cell, arriving)) && !inPatch(cell));
-
-  const sheet = ctx.part("sheet", new THREE.Vector3(40, height / 2 + 6, -58));
-  const body = instanced(prism, sheet.material({ hue: "bioCell", roughness: 0.5 }), plain.map((cell) => ({ position: hexCentre(cell) })));
-  const tone = seeded(11), shadeOf = new THREE.Color();
-  plain.forEach((_, index) => body.setColorAt(index, shadeOf.setScalar(0.9 + tone() * 0.18)));
-  body.instanceColor.needsUpdate = true;
-  sheet.add(body);
-  // The cell this lens opens on, marked so the zoom out keeps its place.
-  const marker = new THREE.Mesh(new THREE.TorusGeometry(pack.radius * 0.8, 0.5, 8, pack.sides), ctx.neutral({ opacity: 0.9, colour: "fg" }));
-  marker.rotation.set(Math.PI / 2, 0, pack.turn / 2);
-  marker.position.y = height / 2 + 0.4;
-  ctx.illustrate(marker);
-  // Lines between neighbours: the junction network that couples the sheet.
-  const links = [];
-  for (const cell of cells) {
-    for (const [dq, dr] of pack.links) {
-      const other = { q: cell.q + dq, r: cell.r + dr };
-      if (!cells.some((item) => same(item, other))) continue;
-      const a = hexCentre(cell), b = hexCentre(other);
-      const y = height / 2 + 0.3;
-      links.push(a.x * 0.6 + b.x * 0.4, y, a.z * 0.6 + b.z * 0.4, a.x * 0.4 + b.x * 0.6, y, a.z * 0.4 + b.z * 0.6);
-    }
-  }
-  const linkGeometry = new THREE.BufferGeometry();
-  linkGeometry.setAttribute("position", new THREE.Float32BufferAttribute(links, 3));
-  ctx.illustrate(new THREE.LineSegments(linkGeometry, ctx.neutralLine({ opacity: 0.55, colour: "fg" })));
-
-  // Replacement: one cell lifted out, one newcomer coming in.
-  if (leaving && arriving) {
-    const replacement = ctx.part("replacement", hexCentre(leaving).add(new THREE.Vector3(0, height * 2.1, 0)));
-    const out = new THREE.Mesh(prism, replacement.material({ hue: "bioCell", opacity: 0.5, depthWrite: false }));
-    out.position.copy(hexCentre(leaving)).y = height * 1.25;
-    const incoming = new THREE.Mesh(prism, replacement.material({ hue: "bioCell", shade: 0.25 }));
-    incoming.position.copy(hexCentre(arriving)).y = height * 0.55;
-    replacement.add(out, incoming);
-    for (const cell of [leaving, arriving]) {
-      const centre = hexCentre(cell);
-      const guide = new THREE.BufferGeometry().setFromPoints([centre.clone().setY(-height / 2), centre.clone().setY(height * 2.4)]);
-      const line = new THREE.Line(guide, ctx.neutralLine({ opacity: 0.6, colour: "fg", dashed: true }));
-      line.computeLineDistances();
-      ctx.illustrate(line);
-    }
-  }
-
-  // Mechanics: a patch drawn as its edges and vertices, the way the vertex model sees it.
-  const corner = (cell, index) => {
-    const angle = pack.sides === 6 ? (Math.PI / 3) * index + Math.PI / 6 : pack.corner(index);
-    return hexCentre(cell).add(new THREE.Vector3(Math.cos(angle) * pack.radius, height / 2 + 0.2, Math.sin(angle) * pack.radius));
-  };
-  const patch = cells.filter(inPatch);
-  if (patch.length) {
-    const centreOfPatch = patch.reduce((sum, cell) => sum.add(hexCentre(cell)), new THREE.Vector3()).multiplyScalar(1 / patch.length);
-    const mechanics = ctx.part("mechanics", centreOfPatch.clone().add(new THREE.Vector3(-8, height / 2 + 7, -10)));
-    mechanics.add(instanced(prism, mechanics.material({ hue: "bioCell", opacity: 0.32, depthWrite: false }), patch.map((cell) => ({ position: hexCentre(cell) }))));
-    const edgeMaterial = mechanics.material({ hue: "bioCell", shade: -0.3 });
-    const seen = new Set();
-    for (const cell of patch) {
-      for (let index = 0; index < pack.sides; index++) {
-        const a = corner(cell, index), b = corner(cell, (index + 1) % pack.sides);
-        const key = [a, b].map((point) => `${point.x.toFixed(1)},${point.z.toFixed(1)}`).sort().join("|");
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const edge = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, a.distanceTo(b), 6), edgeMaterial);
-        edge.position.copy(a).add(b).multiplyScalar(0.5);
-        edge.quaternion.copy(along(b.clone().sub(a)));
-        mechanics.add(edge);
-        const knot = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), edgeMaterial);
-        knot.position.copy(a);
-        mechanics.add(knot);
-      }
-    }
-  }
-  // The layer goes on beyond the sheet: more cells of the same size, drawn as outlines only
-  // and fainter with distance. Scenery: it says the sheet is a patch of a larger layer.
-  const ringOf = pack.ring;
-  const drawn = new Set();
-  let inner = rings;
-  for (const [outer, opacity] of beyond || []) {
-    const segments = [];
-    for (const cell of sheetCells(outer)) {
-      if (ringOf(cell) <= inner) continue;
-      for (let index = 0; index < pack.sides; index++) {
-        const a = corner(cell, index), b = corner(cell, (index + 1) % pack.sides);
-        const key = [a, b].map((point) => `${point.x.toFixed(1)},${point.z.toFixed(1)}`).sort().join("|");
-        if (drawn.has(key)) continue;
-        drawn.add(key);
-        segments.push(a, b);
-      }
-    }
-    ctx.illustrate(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(segments), ctx.neutralLine({ opacity })));
-    inner = outer;
-  }
-
-  // What the sheet stands for, in the species' words (the lens writes it under the stop's name).
-  const extent = pack.pitch * (rings * 2 + 1);
-  return { extent, reach: extent / 2, spread: pack.sides === 4 ? 1.24 : 1, notes: notes || [] };
 }
 
 export { instanced };

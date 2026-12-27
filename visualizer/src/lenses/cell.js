@@ -16,11 +16,14 @@
 //                   and numbers nearer a real cell, with dots for what is too small.
 
 import * as THREE from "../three.js";
-import { disposeTree } from "../core/stage.js";
+import { disposeTree, CURVES } from "../core/stage.js";
+import { heldByCard, shadersOf } from "../core/making.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
 import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
-import { R, CUT, buildCell, buildMolecules, buildTissue } from "./cell_parts.js";
+import { R, CUT, buildCell, buildMolecules } from "./cell_parts.js";
+import { Sheet } from "./sheet_parts.js";
+import { SheetFinery } from "./sheet_levels.js";
 import { Part, cellContext, colourZone, makeZone, neutralOf, showZone } from "./cell_dress.js";
 import { stopOf, CHANNEL, PUMP, TO_SCALE, RIBOSOME_RULE, enlargementOf } from "./cell_layout.js";
 import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_words.js";
@@ -173,7 +176,9 @@ export class CellLens {
     this.finery = new CellFinery(this);
     this.stopLevel = stage.onLevel?.(() => this.active && this.redress());
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
-    this.maker = (level) => this.finery.making(level);
+    this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
+    this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
+    this.maker = (level) => this.making(level);
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
     this.fill.position.set(-70, 25, -40);
     this.root.add(this.fill);
@@ -493,6 +498,8 @@ export class CellLens {
   clear() {
     this.machine?.clear();
     this.flux.clear();
+    this.leaveSheet();
+    this.sheetFinery?.clear();
     this.finery.clear();
     this.stage.remake?.();
     for (const zone of this.zones) {
@@ -543,8 +550,9 @@ export class CellLens {
     if (tissue) {
       const zone = this.zone("tissue", null, u);
       const rings = tissue.shape.rings, height = this.cells[this.modes[0]].frame.top * 2;
-      this.sheet = buildTissue(this.context(zone), { rings, height, beyond: tissue.shape.beyond ?? [[rings + 2, 0.34], [rings + 4, 0.2], [rings + 5, 0.1]], notes: notesOf(tissue), sides: cell.shape.kind === "prism" ? cell.shape.sides : 6 });
-      this.sheet.height = height;
+      // Where it lies, how large it is and what a press meets; what is drawn of it is made later (`aheadOfSheet`), the finished cell in its middle among it.
+      const inside = this.zones.find((item) => item.name === "cell" && item.mode === this.modes[0]), plainOf = (object) => ({ material: this.finery?.plainOf(object) ?? object.material, geometry: this.finery?.had.get(object)?.geometry ?? object.geometry });
+      this.sheet = new Sheet(this.context(zone), { rings, height, beyond: tissue.shape.beyond, notes: notesOf(tissue), sides: cell.shape.kind === "prism" ? cell.shape.sides : 6, parts, frame: this.cells[this.modes[0]].frame, finished: { zone: inside, plainOf } });
       toWorld([zone]);
     }
     // The larger scales are placeholder outlines, from the species' shape files.
@@ -560,6 +568,92 @@ export class CellLens {
     this.stops = Object.fromEntries(this.modes.map((mode) => [mode, this.makeStops(mode)]));
     this.setRanges();
     this.flux.build();
+  }
+
+  // ------------------------------------------------------------ the sheet, made ahead
+
+  get sheetZone() {
+    return this.zones.find((zone) => zone.name === "tissue") ?? null;
+  }
+
+  /** How much of the finished cell is there, in the Sizes shown. */
+  get cellFade() {
+    return this.reachOf(this.zones.find((zone) => zone.name === "cell" && this.shows(zone)));
+  }
+
+  /** What the picture at `level` needs, in pieces (core/making.js): the cell's dress, and the sheet's where the sheet is in the picture. */
+  *making(level) {
+    yield* this.finery.making(level);
+    if (this.sheetZone?.fade > 0.01) yield* this.sheetFinery.making(level);
+  }
+
+  /**
+   * What the way out to the sheet needs is made before anybody goes there, a little in each frame (`meanwhile`, core/stage.js): the sheet itself, once the page's first
+   * picture stands; and above Standard its dress, once the cell wears its own. Where the visitor is there before its dress, it comes from one picture to the other.
+   */
+  aheadOfSheet() {
+    const { sheet, stage, sheetFinery } = this;
+    if (!sheet.ready) this.sheetAhead ??= stage.meanwhile(this.holdSheet());
+    else if (!sheetFinery.due) return;
+    else if (this.sheetZone.fade <= 0.01) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
+    else {
+      this.leaveSheet();
+      if (!stage.asked) stage.changeWhenMade(() => this.redress());
+    }
+  }
+
+  *holdSheet() {
+    const { sheet, sheetZone, stage: { renderer, camera } } = this, shown = [];
+    yield* (sheet.pieces ??= sheet.making());
+    this.drawSheet();
+    sheetZone.root.traverse((object) => object.geometry && object.material.visible && shown.push(object));
+    yield* heldByCard(renderer, camera, new Set(shown.filter((object) => object.isMesh).map(({ geometry }) => geometry)));
+    yield* shadersOf(renderer, shown, this.drawnHow);
+    sheet.ready = true;
+    this.sheetAhead = null;
+  }
+
+  *dressSheet() {
+    yield* this.sheetFinery.making(this.stage.level);
+    this.sheetFinery.dress();
+    this.sheetAhead = null;
+  }
+
+  /** What a shader made ahead depends on, beside its surface (`shadersOf`, core/making.js). */
+  get drawnHow() {
+    const { scene, camera, look } = this.stage;
+    return { scene, camera, toneMapping: CURVES[look.on("filmic") && (this.colourAsked ?? this.colourBy) === "biology" ? "filmic" : "plain"] };
+  }
+
+  /** What is still to be drawn of the sheet drawn at once, and all of it given the colours and the fade of the moment. */
+  drawSheet() {
+    const { sheet, sheetZone, stage } = this;
+    if (sheet.drawn) return;
+    sheet.finish();
+    sheet.drawn = true;
+    colourZone(sheetZone, stage.palette, this.colourBy);
+    sheet.stand(sheetZone.fade, this.cellFade, this.sizeMode === this.modes[0]);
+    showZone(sheetZone, Math.max(0, sheetZone.fade), this.dustFade, this.finery?.inkOf(sheetZone));
+    stage.remake?.();
+    stage.invalidate?.();
+  }
+
+  /** The sheet as it stands now: there where it is seen, and in its finer shapes once the finished cell has gone. Returns whether anything of it changed. */
+  standSheet(fade) {
+    if (fade > 0.01 && !this.sheet.ready) {
+      // The visitor is there before it was made.
+      this.drawSheet();
+      this.leaveSheet();
+      this.sheet.ready = true;
+    }
+    const cell = this.cellFade;
+    this.sheetFinery?.shapes(cell <= 0.01);
+    return this.sheet.stand(fade, cell, this.sizeMode === this.modes[0]);
+  }
+
+  leaveSheet() {
+    this.sheetAhead?.();
+    this.sheetAhead = null;
   }
 
   bind(entity, zone, anchor, missing) {
@@ -626,6 +720,13 @@ export class CellLens {
       if (before) ranges[name].in = level.fade_in_um || cross(before, name).in;
       if (after) ranges[name].out = level.fade_out_um || (far[after] > far[name] * 25 ? null : this.levels[after].fade_in_um) || cross(name, after).out;
     });
+    if (ranges.tissue?.in) {
+      // The sheet comes first and the finished cell goes after it: the sheet's shells stand round the cell before the cell gives way, and what stands in them
+      // comes as the cell goes (sheet_parts.js, `stand`).
+      const [from, to] = ranges.tissue.in;
+      ranges.tissue.in = [from, from + 0.5 * (to - from)];
+      ranges.cell.out = [from + 0.6 * (to - from), Math.max(to, ranges.cell.out[1]) * 1.04];
+    }
     const leave = ranges.cell.out ? { out: ranges.cell.out } : {};
     // To scale, the close-up gives way between 0.45 and 1.2 µm and the membrane's dots come in between 0.5 and 1.6 µm:
     // distances for a cell 20 µm across, whose stop stands about 50 µm out. A small cell's stop stands nearer (a bacterium's
@@ -913,6 +1014,8 @@ export class CellLens {
   sizeNote() {
     const said = this.sizeWords();
     if (said) return { text: said.card[this.sizeMode], more: "What each mode draws", open: "scale.cell" };
+    // The sheet has one picture in both Sizes: its cells have their size, and what is seen in them is the schematic cell's.
+    if (this.sizeMode === "real" && this.sheet && this.activeStop === "tissue") return { text: "The sheet's cells are to scale. What is seen in them is not: it is enlarged, as in Schematic." };
     // A cell many times the reference's size (LARGE_CELL): to scale, its outline is; its parts are the reference cell's
     // (shapes.js, REF), enlarged with it, since at their own size they would be too small to see beside it. The card says
     // so in one line, short enough to show whole at 1280 by 720.
@@ -1008,6 +1111,8 @@ export class CellLens {
     if (this.sizeMode === "schematic" && distance < 13 * u) return { note: "Close-up not to scale" };
     // From where the sheet starts to give way to the outlines, the bar says what they are.
     if (this.ranges.tissue?.out && distance > this.ranges.tissue.out[0]) return { micronsPerUnit: 1, note: "the outline is a placeholder" };
+    // So are the parts seen in the sheet's cells, in both Sizes, from where they are in the picture.
+    if (this.ranges.cell?.out && this.ranges.tissue && distance > this.ranges.cell.out[0]) return { micronsPerUnit: 1, note: "small parts enlarged" };
     // A cell that gives way to no larger level (a single cell) is drawn with its parts enlarged however far out the camera goes.
     return { micronsPerUnit: 1, note: this.sizeMode === "schematic" && (distance < 190 * u || !this.ranges.cell?.out) ? "small parts enlarged" : null };
   }
@@ -1067,6 +1172,8 @@ export class CellLens {
     // In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them.
     this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
     this.finery.dress();
+    if (this.sheet?.ready) this.leaveSheet(); // a dress on its way was for the look before
+    this.sheetFinery.dress();
     this.dress();
     // Its outlines' ink goes with the level. Where the camera stands is not asked here: as the view opens it has yet to be put at its stop.
     for (const zone of this.zones) if (zone.fade >= 0) showZone(zone, zone.fade, this.dustFade, this.finery.inkOf(zone));
@@ -1170,6 +1277,8 @@ export class CellLens {
     this.machine?.holdLook(false);
     this.trial?.hide();
     this.stage.changeWhenMade?.(null);
+    this.leaveSheet();
+    this.sheetFinery.strip();
     this.finery.strip();
     this.settleColours();
     this.stage.dress({ rich: false }); // the other views keep the look they had
@@ -1423,7 +1532,8 @@ export class CellLens {
       const own = zone === this.machine?.zone;
       const fade = (own ? veil : (!this.shows(zone) ? 0 : this.reachOf(zone)) * (1 - veil)) * (this.pictureWeight ?? 1);
       if (own) this.machine?.applyFade(fade, force);
-      if (!force && Math.abs(fade - zone.fade) < 0.004) continue;
+      const stood = zone.name === "tissue" && this.sheet && this.standSheet(fade);
+      if (!force && !stood && Math.abs(fade - zone.fade) < 0.004) continue;
       changed = true;
       zone.fade = fade;
       zone.root.visible = fade > 0.01;
@@ -1475,6 +1585,7 @@ export class CellLens {
     // A flux, a run or a machine's closer view began or ended. What says something comes at once; the look comes back once it is made.
     if (this.finery?.due && !this.finery.wanted) this.stage.fadeOver(() => this.redress());
     else if (this.finery?.due && !this.stage.asked) this.stage.changeWhenMade(() => this.redress());
+    else if (this.sheet) this.aheadOfSheet();
     if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the lines above, which begin a fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near) return changed || flowing;
@@ -1541,6 +1652,8 @@ export class CellLens {
     this.flux.dispose();
     this.stopLook();
     this.stopLevel?.();
+    this.leaveSheet();
+    this.sheetFinery.strip();
     this.finery.strip();
     this.trial?.dispose();
     disposeTree(this.root);

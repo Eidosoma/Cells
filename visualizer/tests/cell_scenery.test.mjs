@@ -10,7 +10,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as THREE from "three";
-import { buildCell, buildTissue } from "../src/lenses/cell_parts.js";
+import { buildCell } from "../src/lenses/cell_parts.js";
+import { Sheet } from "../src/lenses/sheet_parts.js";
+import { metBy } from "../src/core/stage.js";
 import { APPENDAGES, ORGANELLES, MOST, middle, words, vacuoleOf } from "../src/lenses/cell_scenery.js";
 import { cellFrame, packing, REF } from "../src/lenses/shapes.js";
 import { describeScenery, CellLens } from "../src/lenses/cell.js";
@@ -163,7 +165,8 @@ test("the scale bar says small parts are enlarged for as long as they are drawn 
   assert.equal(info(0.0545, 0.5, single).note, "Close-up not to scale");
   assert.equal(info(0.0545, 12, single, "real").note, null, "to scale it says nothing of enlarging");
   assert.equal(info(1, 150, layered).note, "small parts enlarged");
-  assert.equal(info(1, 195, layered).note, null, "a cell that gives way to its tissue: past 190 units the note goes, as before");
+  for (const mode of ["schematic", "real"]) assert.equal(info(1, 195, layered, mode).note, "small parts enlarged", `${mode}: a cell that gives way to its tissue, whose cells show the same parts, enlarged in both Sizes`);
+  assert.equal(info(1, 110, layered, "real").note, null, "to scale, the cell itself says nothing of enlarging");
   assert.equal(info(1, 1000, layered).note, "the outline is a placeholder");
 });
 
@@ -278,7 +281,7 @@ test("a layer is packed as the cell's sides ask: fours in squares, the rest in s
   const file = species("thalecress"), levels = Object.fromEntries(file.levels.map((level) => [level.id, level]));
   assert.equal(levels.cell.shape.sides, 4);
   const sheet = stand();
-  const made = buildTissue(sheet.ctx, { rings: levels.tissue.shape.rings, height: 13, beyond: levels.tissue.shape.beyond, notes: [], sides: levels.cell.shape.sides });
+  const made = new Sheet(sheet.ctx, { rings: levels.tissue.shape.rings, height: 13, beyond: levels.tissue.shape.beyond, notes: [], sides: levels.cell.shape.sides });
   assert.equal(made.extent, pitch * 13);
   const body = sheet.added.find((entry) => entry.item.isInstancedMesh && entry.tag === "sheet").item;
   assert.equal(body.geometry.parameters.radialSegments, 4, "four-sided cells");
@@ -289,8 +292,39 @@ test("a layer is packed as the cell's sides ask: fours in squares, the rest in s
   }
   // And the six-sided sheet is as it was: six-sided cells on the old lattice.
   const old = stand();
-  buildTissue(old.ctx, { rings: 6, height: 13, beyond: [[8, 0.3]], notes: [] });
+  new Sheet(old.ctx, { rings: 6, height: 13, beyond: [[8, 0.3]], notes: [] });
   assert.equal(old.added.find((entry) => entry.item.isInstancedMesh && entry.tag === "sheet").item.geometry.parameters.radialSegments, 6);
+});
+
+test("a press on the middle of a cell of the sheet answers what stands there, in all six species, before anything of it is drawn and after: the sheet, the two cells that are replaced, the patch of mechanics", () => {
+  for (const id of ["human", "planarian", "mouse", "xenopus", "fruitfly", "thalecress"]) {
+    const { handles, levels, frame } = built(species(id)), { ctx } = stand(), root = new THREE.Group(), sides = levels.cell.shape.sides ?? 6, pack = packing(sides);
+    // Parts that are asked as the page asks them: by the name on their group, the nearest first, and never what draws nothing for a press.
+    const part = (name, anchor) => Object.assign(ctx.part(name, anchor), { group: Object.assign(new THREE.Group(), { userData: { pick: name } }), add(...objects) { this.group.add(...objects); } });
+    const parts = [], sheet = new Sheet({ ...ctx, part: (...asked) => (parts.push(part(...asked)), root.add(parts.at(-1).group), parts.at(-1)), illustrate: (object) => ((object.userData.unpickable = true), root.add(object)) }, { rings: levels.tissue.shape.rings, height: frame.top * 2, beyond: levels.tissue.shape.beyond, notes: [], sides, parts: species(id).cell.parts, frame: handles.frame });
+    const ray = new THREE.Raycaster(), eye = new THREE.Vector3().setFromSphericalCoords(sheet.extent * 1.7, 0.86, 0.55); // where the stop's camera stands
+    const met = (from, way) => {
+      ray.set(from, way.normalize());
+      for (const { object } of metBy(ray, [root])) for (let up = object; up; up = up.parent) if (up.userData.unpickable) break; else if (up.userData.pick) return up.userData.pick;
+      return null;
+    };
+    const stands = ({ q, r }) => ([[3, -1], [-2, 3]].some((at) => at[0] === q && at[1] === r) ? "replacement" : (sides === 4 ? q : q + r / 2) < -2.4 && r < 0 ? "mechanics" : "sheet");
+    const cells = pack.cells(6), count = (what) => cells.filter((cell) => stands(cell) === what).length;
+    assert.deepEqual([count("sheet"), count("mechanics"), count("replacement")], sides === 4 ? [143, 24, 2] : [110, 15, 2], id);
+    for (const drawn of [false, true]) {
+      if (drawn) sheet.finish();
+      root.updateMatrixWorld(true);
+      let behind = 0;
+      for (const cell of cells) {
+        const top = pack.centre(cell).setY(sheet.height / 2), name = `${id} ${cell.q},${cell.r}${drawn ? "" : ", not drawn yet"}`;
+        assert.equal(met(top.clone().setY(500), new THREE.Vector3(0, -1, 0)), stands(cell), `${name}, from above`);
+        const seen = met(eye, top.clone().sub(eye));
+        if (seen === "replacement" && stands(cell) === "sheet") behind += 1; // behind the cell that is lifted out
+        else assert.equal(seen, stands(cell), `${name}, from the stop`);
+      }
+      assert.ok(behind <= 2, `${id}: ${behind} behind the lifted cell`);
+    }
+  }
 });
 
 test("what the panel says of a piece of scenery: that it is scenery, the file's facts with their sources, and the foot's door to the atlas", () => {

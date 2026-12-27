@@ -60,7 +60,7 @@ const GEL = {
 export const CELL_LEVELS = { high: { look: LIT, ground: WATER.ground, back: 0.8 }, film: { look: GEL, ground: WATER.ground, back: 0.8 } };
 
 /** The key light: from the left, above, and a little behind the cell as its stop sees it, so that shadows fall toward the eye. */
-const KEY = new THREE.Vector3(-0.95, 1.0, 0.02).normalize(), KEY_COLOUR = 0xfff6ea;
+export const KEY = new THREE.Vector3(-0.95, 1.0, 0.02).normalize(), KEY_COLOUR = 0xfff6ea;
 /** The weak light from behind and the right, which sets off the edges the key light leaves dark. */
 const BEHIND = [80, 18, -60];
 const COPY = new THREE.Matrix4();

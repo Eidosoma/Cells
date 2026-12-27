@@ -981,7 +981,8 @@ indicative.
 | Space between cells | 40 nm wide, far below one pixel: a dotted line round the cut edge, and dots where three cells meet | a 0.9 µm gap with a few ions in it |
 | Neighbouring cells | six faint glass cells against the cell's sides, 40 nm away, standing where the sheet's own cells stand: scenery | the same, 0.9 µm away |
 | Cut-away top, and the plate under the layer | a dashed outline of the outer face that the cut removes, and a lined plate where a flatworm's skin rests on a basement membrane, which Cells does not model: scenery | the same |
-| Layer beyond the sheet | five rings of cell outlines, fading: scenery | the same |
+| Cells of the sheet | clear bodies with uneven outlines (the picture's choice), at their own size; what is seen in them is the schematic cell's, enlarged, repeated and simplified | the same |
+| Layer beyond the sheet | plain cells with nothing in them, fading: scenery | the same |
 | Organ outline | a planarian's brain with its two nerve cords, drawn about 0.9 mm long: a placeholder, sizes indicative | the same |
 | Organism outline | a planarian flatworm, drawn 10 mm long and 1.3 mm wide: a placeholder, sizes indicative | the same |
 

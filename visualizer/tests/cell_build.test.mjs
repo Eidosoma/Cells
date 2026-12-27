@@ -6,7 +6,7 @@
 // What it holds. Every species of the scene (data/species/*.json, as the extractor carried
 // them), in each size mode its cell is drawn in, built as the cell lens builds it
 // (src/lenses/cell.js, build): the cell and the studs on its skin (buildCell), the close-up
-// of the membrane (buildMolecules), and the sheet where the species has one (buildTissue),
+// of the membrane (buildMolecules), and the sheet where the species has one (buildSheet, sheet_parts.js),
 // through stand-ins for the lens's context that keep everything the builders hand over. For
 // each part of each cell (each name the builder asks the lens for, and the scenery beside
 // them), readable numbers:
@@ -47,7 +47,8 @@
 // species, the map's capabilities and what the map leaves out, and from the builders in
 // src/lenses (cell_parts.js, cell_structures.js, cell_scenery.js, shapes.js) with the lens's
 // own plan of what has a place (cell.js). Not held here: the organ and body outlines
-// (outline_parts.js); what the lens does after a build (scaling, colours from the palette,
+// (outline_parts.js); the finished cell repeated in the middle of the sheet, which is the schematic cell's own
+// shapes (`finishedCell`, sheet_shapes.js) and is drawn here for no zone; the sheet's finer shapes above Standard; what the lens does after a build (scaling, colours from the palette,
 // labels); and how the lens itself calls the builders, which this file copies from
 // CellLens.build by hand (the real-click checks hold that).
 //
@@ -59,7 +60,8 @@ import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as THREE from "three";
-import { buildCell, buildMolecules, buildTissue } from "../src/lenses/cell_parts.js";
+import { buildCell, buildMolecules } from "../src/lenses/cell_parts.js";
+import { buildSheet } from "../src/lenses/sheet_parts.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { instanced } from "../src/lenses/parts/geometry.js";
 import { cellTypeOf } from "../src/scene/entries.js";
@@ -371,8 +373,8 @@ function buildSpecies(species, builds) {
     if (tissue) {
       const keep = new Keeper(lens);
       const rings = tissue.shape.rings, height = first.frame.top * 2;
-      const sheet = buildTissue(keep.context("tissue"), { rings, height, beyond: tissue.shape.beyond ?? [[rings + 2, 0.34], [rings + 4, 0.2], [rings + 5, 0.1]], notes: notesOf(tissue), sides: cell.shape.kind === "prism" ? cell.shape.sides : 6 });
-      builds[`${species.id}/tissue`] = { order: keep.order, parts: keep.numbers(), handles: plain({ height, extent: sheet.extent, spread: sheet.spread, notes: sheet.notes }) };
+      const sheet = buildSheet(keep.context("tissue"), { rings, height, beyond: tissue.shape.beyond, notes: notesOf(tissue), sides: cell.shape.kind === "prism" ? cell.shape.sides : 6, parts: cell.parts, frame: first.frame });
+      builds[`${species.id}/tissue`] = { order: keep.order, parts: keep.numbers(), handles: plain({ height, extent: sheet.extent, spread: sheet.spread, reach: sheet.reach, notes: sheet.notes }) };
     }
   }
 }

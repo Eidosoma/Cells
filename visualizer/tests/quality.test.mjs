@@ -21,6 +21,7 @@ import { LATER } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
+import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { showZone } from "../src/lenses/cell_dress.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
@@ -499,8 +500,72 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
     dress();
     whole("taken off");
     assert.deepEqual([finery.worn.size, finery.shade, finery.gel], [0, null, null]);
+    if (lens.sheet) sheetDressed(id, lens, finery, drawn);
   }
 });
+
+/** The same of the cell's tissue (sheet_levels.js), whose dress is made in pieces and put on whole: what stands where, how large and how clear is Standard's, and its finer shapes wait until the finished cell has gone. */
+function sheetDressed(id, lens, finery, drawn) {
+  const { stage, sheet } = lens, { renderer, rig } = stage, sheetFinery = new SheetFinery(lens), root = lens.sheetZone.root, trianglesOf = ({ geometry, count = 1 }) => ((geometry.index?.count ?? geometry.attributes.position.count) / 3) * count;
+  Object.assign(renderer, { info: { programs: [] }, properties: { get: () => ({}) }, compile() {} });
+  Object.assign(stage, { look: new Look(), liquidAsked: undefined });
+  Object.assign(lens, { finery, sheetFinery });
+  const stop = (name) => lens.stopView(lens.currentStops.find((one) => one.id === name)).distance, [start, end] = lens.ranges.cell.out;
+  const now = () => { const all = []; root.traverse((object) => object.isMesh && all.push([object, object.material, object.geometry])); return all; };
+  const at = (distance) => ((rig.distance = distance), lens.standSheet(1)), shown = () => now().reduce((sum, [object, { visible }]) => sum + (visible && object.visible ? trianglesOf(object) : 0), 0);
+  assert.ok(!sheet.drawn && now().every(([, { visible }]) => !visible), `${id}: where the page opens on its cell nothing of the sheet is drawn yet, and a press is answered all the same`);
+  // The way out: the shells first; what stands in them as the finished cell goes; all of it once it has gone.
+  at(stop("cell"));
+  const shells = shown();
+  at(start + 0.2 * (end - start));
+  assert.equal(shown(), shells, `${id}: the shells alone while the finished cell is nearly whole`);
+  at(end);
+  const whole = shown(), plain = now();
+  assert.ok(sheet.inner.every(({ visible }) => visible) && sheet.copy.every(({ visible }) => visible) && whole > 1.6 * shells && whole < 240_000, `${id}: ${shells} triangles of shells, ${whole} in all`);
+  const same = () => now().every((one, k) => one.every((value, part) => value === plain[k][part]));
+  for (const level of LEVELS.slice(1)) {
+    stage.level = level;
+    finery.dress();
+    sheetFinery.dress();
+    assert.ok(sheetFinery.due && same(), `${id} at ${level}: not put on before it is made`);
+    for (const pieces = sheetFinery.making(level); !pieces.next().done; );
+    at(start);
+    sheetFinery.dress();
+    assert.ok(!sheetFinery.due && now().every(([, , geometry], k) => geometry === plain[k][2]), `${id} at ${level}: Standard's shapes while the finished cell is there`);
+    at(end);
+    let finely = 0, dressed = 0;
+    for (const [k, [object, worn]] of now().entries()) {
+      const [, material, geometry] = plain[k];
+      finely += material.visible ? trianglesOf(object) : 0;
+      if (worn === material) continue;
+      dressed += 1;
+      assert.ok(["color", "userData", "opacity", "transparent", "side", "depthWrite", "vertexColors"].every((name) => worn[name] === material[name]) && worn.clippingPlanes === material.clippingPlanes, `${id} at ${level}: ${material.userData.hue}`);
+      const [was, is] = [geometry, object.geometry].map((shape) => (shape.computeBoundingBox(), shape.boundingBox));
+      for (const side of ["min", "max"]) assert.ok(was[side].distanceTo(is[side]) < 0.03 * was.max.distanceTo(was.min), `${id} at ${level}: a ${material.userData.hue} of another size`);
+      const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+      worn.onBeforeCompile(shader, renderer);
+      assert.ok(/keyLit\(-vViewPosition/.test(shader.fragmentShader) && /#if 0\s+diffuseColor\.a = 1\.0;/.test(shader.fragmentShader) && /directLight\.color \*= keyShade/.test(shader.fragmentShader), `${id} at ${level}: the light's shadows, and a fade by the shader it has`);
+      assert.equal(/onIt = vec3\(1/.test(shader.fragmentShader), level === "film" && material.userData.wear === "near", "Film's light on the swollen tops");
+    }
+    assert.ok(dressed > 25 && finely > 1.3 * whole && finely < (level === "film" ? 1_400_000 : 480_000), `${id} at ${level}: ${dressed} dressed, ${finely} triangles`);
+    // The light's own pictures were drawn with the rest; a turn of the camera draws none.
+    drawn.length = 0;
+    sheetFinery.follow();
+    assert.equal(drawn.length, 0, `${id} at ${level}`);
+    // Off, whole, while a colour says anything else; on again with nothing made anew.
+    lens.colourBy = "status";
+    finery.dress();
+    sheetFinery.dress();
+    assert.ok(same() && !sheetFinery.kit, `${id} at ${level}: off while colour says a status`);
+    lens.colourBy = "biology";
+    finery.dress();
+    sheetFinery.dress();
+    assert.ok(sheetFinery.kit && !sheetFinery.due && !same());
+  }
+  sheetFinery.strip();
+  finery.strip();
+  assert.ok(same() && !sheetFinery.kits.size, `${id}: taken off`);
+}
 
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {
   const { quality } = made(), calls = [], table = { high: {} };

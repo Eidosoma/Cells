@@ -182,7 +182,7 @@ export class Part {
   look(fade, dim, hot) {
     for (const material of this.materials) {
       const data = material.userData;
-      const opacity = data.base * fade * (dim ? 0.14 : 1) * (data.dust ? this.lens.dustFade : 1);
+      const opacity = data.base * (data.share ?? 1) * fade * (dim ? 0.14 : 1) * (data.dust ? this.lens.dustFade : 1); // `share`: how much of it is there, where it comes apart from its zone (sheet_parts.js)
       material.opacity = opacity;
       material.transparent = opacity < 0.999 || data.dust === true;
       material.depthWrite = data.solidDepth && opacity > 0.9;

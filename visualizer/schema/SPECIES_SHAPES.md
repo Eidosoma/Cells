@@ -114,7 +114,7 @@ drawn; the build remarks on it.
 
 | Kind | Takes | What is drawn |
 | --- | --- | --- |
-| `cell sheet` | `rings`, how many rings of cells lie round the middle one (6 gives 127 cells packed in sixes, or 13 by 13 packed in squares); `beyond`, optional, a list of `[ring, strength]` out to which the layer goes on as faint outlines | A single layer of the species' own cells, packed side against side, each as wide and as tall as the cell |
+| `cell sheet` | `rings`, how many rings of cells lie round the middle one (6 gives 127 cells packed in sixes, or 13 by 13 packed in squares); `beyond`, optional, a list of `[ring, strength]`: the layer goes on as plain cells that fade with distance, out to one ring past the farthest one named | A single layer of the species' own cells, packed side against side, each as wide and as tall as the cell, with uneven outlines (the picture's choice) and, seen in them, the nucleus and the organelles the species' cell holds, fewer and simpler |
 
 The sheet stands for the one Cells simulates. It is packed as the cell's sides ask, so
 that its cells stand side against side: in squares for a four-sided cell, in sixes for
