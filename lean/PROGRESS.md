@@ -1,10 +1,12 @@
 # Cells proof comparisons
 
+[Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
+
 <a id="d571-supply-read"></a>
 
 ## 27 December 2026 · Which dose reaches an active channel?
 
-[Published D571](https://github.com/Eidosoma/Cells/commit/3af0852879bfddae621f31d27abb507f07dfbea6) · [Reader](https://github.com/Eidosoma/Cells/blob/41a1f8f4bea462fef0c3ef5340e5058d99cc1b70/lean/checks/quad_fold.py#L785) · [Transport](https://github.com/Eidosoma/Cells/blob/41a1f8f4bea462fef0c3ef5340e5058d99cc1b70/lean/checks/quad_fold.py#L815) · [Commands](README.md#replaying-the-d571-checks)
+[Published D571](https://github.com/Eidosoma/Cells/commit/3af0852879bfddae621f31d27abb507f07dfbea6) · [Reader](https://github.com/Eidosoma/Cells/blob/41a1f8f4bea462fef0c3ef5340e5058d99cc1b70/lean/checks/quad_fold.py#L785) · [Transport](https://github.com/Eidosoma/Cells/blob/41a1f8f4bea462fef0c3ef5340e5058d99cc1b70/lean/checks/quad_fold.py#L815) · [Commands](docs/CPU_REPLAYS.md#replaying-the-d571-checks)
 
 **The same first-half state gave two different availability factors.** At the smallest normal binary64 scale the host read 0.60 and compiled CPU JAX read 0.50. A separate full run moved 16.52% less potassium than the matched preloaded cell. The earlier [scheduled source test](#d569-source-boundary) used idle transport.
 
@@ -27,7 +29,7 @@ The transport check compares signed K changes without assuming they scale linear
 
 ## 27 December 2026 · D571 periodic contact on CPU
 
-[Published engine](https://github.com/Eidosoma/Cells/blob/3af0852879bfddae621f31d27abb507f07dfbea6/docs/DECISIONS.md#L4054) · [Frozen driver](https://github.com/Eidosoma/Cells/blob/6d0258e185057fd501e952e90e5eac1b35989593/lean/checks/periodic_cube.py) · [Commands](README.md#replaying-the-d571-checks)
+[Published engine](https://github.com/Eidosoma/Cells/blob/3af0852879bfddae621f31d27abb507f07dfbea6/docs/DECISIONS.md#L4054) · [Frozen driver](https://github.com/Eidosoma/Cells/blob/6d0258e185057fd501e952e90e5eac1b35989593/lean/checks/periodic_cube.py) · [Commands](docs/CPU_REPLAYS.md#replaying-the-d571-checks)
 
 **All 208 earlier rows passed.** Two additional checks expose a sign error near depletion and a loss in the [uniform mode after returns](#d571-periodic-mass). All 13 JSON reports matched the development build byte for byte. The same driver reproduced all ten original [D567](#d567-periodic-response) reports unchanged. These are CPU comparisons with 64-bit inputs.
 
@@ -76,7 +78,7 @@ The [return bound](CellsProofs/Tissue/PeriodicContact.lean#L441) applies when th
 
 ## 27 December 2026 · FR-89 from the stored amount to the booked transfer
 
-[Published engine and input convention](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/docs/DECISIONS.md#L4033) · [Replay driver](https://github.com/Eidosoma/Cells/blob/85ffdb9ab9c7f182cc5c88dedd71eab23da9e28a/lean/checks/quad_fold.py#L261) · [Commands](README.md#replaying-the-d569-checks)
+[Published engine and input convention](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/docs/DECISIONS.md#L4033) · [Replay driver](https://github.com/Eidosoma/Cells/blob/85ffdb9ab9c7f182cc5c88dedd71eab23da9e28a/lean/checks/quad_fold.py#L261) · [Commands](docs/CPU_REPLAYS.md#replaying-the-d569-checks)
 
 **All seven precision checks passed.** The original scheduled transfer also matched in all 20 cases when scored on the binary64 concentrations specified by D569. A [separate test of the source](#d569-source-boundary) found three missing doses near the binary64 normal threshold. Four injected states still expose a discrepancy in the preceding addition on compiled CPU JAX.
 
@@ -95,7 +97,7 @@ Both snapshots used the published engine, NumPy and CPU JAX with 64-bit arithmet
 
 ### 27 December 2026 · Scheduled source loss before the FR-89 sensor
 
-[Published D569](https://github.com/Eidosoma/Cells/commit/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de) · [Scheduled controls](https://github.com/Eidosoma/Cells/blob/484de9ce73bb1ed418060ef27958056b1d1253e5/lean/checks/quad_fold.py#L601) · [Replay commands](README.md#replaying-the-d569-checks)
+[Published D569](https://github.com/Eidosoma/Cells/commit/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de) · [Scheduled controls](https://github.com/Eidosoma/Cells/blob/484de9ce73bb1ed418060ef27958056b1d1253e5/lean/checks/quad_fold.py#L601) · [Replay commands](docs/CPU_REPLAYS.md#replaying-the-d569-checks)
 
 **Three accepted CPU JAX cases lost the entire supply.** This test starts from a parsed world. The loss occurs before the sensor reads the accumulated amount. A separate [addition check](#d569-sensor-input) injects four problem states whose occurrence in scheduled runs remains unverified.
 
@@ -278,7 +280,7 @@ Two further experiments help identify the missing measurement. [Kung and Taylor,
 
 ## 26 December 2026 · Stage 4 motor, copy and periodic contact checks
 
-[Engine](https://github.com/Eidosoma/Cells/commit/9d6c5218c4832e9a337a624956c17bdf9bfe871a) · [D567](https://github.com/Eidosoma/Cells/commit/8329d73cdf9d4931df214dca857ee30d32348ba2) · [Frozen drivers](https://github.com/Eidosoma/Cells/tree/e46240c4ab855431a65bef31e0538d17c9960f46/lean/checks) · [Replay commands](README.md#replaying-the-d567-checks)
+[Engine](https://github.com/Eidosoma/Cells/commit/9d6c5218c4832e9a337a624956c17bdf9bfe871a) · [D567](https://github.com/Eidosoma/Cells/commit/8329d73cdf9d4931df214dca857ee30d32348ba2) · [Frozen drivers](https://github.com/Eidosoma/Cells/tree/e46240c4ab855431a65bef31e0538d17c9960f46/lean/checks) · [Replay commands](docs/CPU_REPLAYS.md#replaying-the-d567-checks)
 
 **The rate and copy checks now pass.** All 40 ordinary periodic cases passed too. Four additional checks distinguish the rounding of a reported mean, the accuracy of the reference and the amount retained in storage. All 19 commands used clean snapshots and CPU binary64 with the compilation cache off (40.9 s). The 18 pre-existing outputs reproduced byte for byte after adding the signed initial-inventory test. These comparisons exercise host checks and CPU reference functions. They leave device execution and experimental validation separate.
 
@@ -339,7 +341,7 @@ The revised reader reproduced all ten [D567](#d567-periodic-mass) reports byte f
 
 ## 26 December 2026 · A scheduled source exposes sensor rounding on D566
 
-[Published engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Inputs and checks](https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/checks/quad_fold.py#L363) · [Independent stages](https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/checks/quad_fold.py#L395) · [Replay](README.md#replaying-the-d566-checks)
+[Published engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Inputs and checks](https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/checks/quad_fold.py#L363) · [Independent stages](https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/checks/quad_fold.py#L395) · [Replay](docs/CPU_REPLAYS.md#replaying-the-d566-checks)
 
 **16 of 20 transfers matched the reference from stored amounts.** All ten controls at 1 mM matched. At the deliberately small scale δ = 2⁻⁵⁷ mM, each CPU path accepted two transfers outside tolerance. The compiled runner reported zero mass and energy residuals for both runs. This example tests numerical resolution. It gives no estimate of the error in an ordinary biological preparation.
 
@@ -367,7 +369,7 @@ Here x is the logit from the stored pair and y uses the rounded amount. Their ab
 
 ## 26 December 2026 · From sensor amounts to receptor activity on D566
 
-[Engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Frozen cases](https://github.com/Eidosoma/Cells/blob/f8d965291c6294962a1f4400af44aa3ce82bca54/lean/checks/quad_fold.py#L252) · [Input error bound](CellsProofs/Chemistry/QuadFold.lean#L238) · [Replay](README.md#replaying-the-d566-checks)
+[Engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Frozen cases](https://github.com/Eidosoma/Cells/blob/f8d965291c6294962a1f4400af44aa3ce82bca54/lean/checks/quad_fold.py#L252) · [Input error bound](CellsProofs/Chemistry/QuadFold.lean#L238) · [Replay](docs/CPU_REPLAYS.md#replaying-the-d566-checks)
 
 **20 of 34 cases matched.** The 17 stress inputs ran on NumPy and compiled CPU JAX using clean snapshots, binary64 and a disabled compilation cache (26.7 s total). Eleven accepted transfers disagreed with the reference. The engine marked three other rates valid before refusing those steps. The coefficient and product checks reproduced their earlier D566 JSON byte for byte. These tests give no estimate of how often the discrepancies occur in a simulation.
 
@@ -412,7 +414,7 @@ The reference divides the exact input amounts by volume before forming products.
 
 ## 26 December 2026 · Four-state motor switching, reaction sums and periodic contacts
 
-The three modules contain 45 public theorems. Those results and the [coefficient theorem](#d566-coefficients) built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The switch comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
+The three modules contain 45 public theorems. Those results and the [coefficient theorem](#d566-coefficients) built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The switch comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](docs/CPU_REPLAYS.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
 
 ### A rounded quotient can admit an inconsistent potential
 
@@ -533,7 +535,7 @@ The `--initial` check uses 2⁻⁴⁶, the tie at 2⁻⁴⁵ and one full spacin
 
 ## 26 December 2026 · Motor switching and swimmer motion
 
-[Engine D564](https://github.com/Eidosoma/Cells/commit/9881b89442b57a2d3e61225b4411cabbe251ac23) and the [drivers](https://github.com/Eidosoma/Cells/tree/d59f80c3babb78ec4aa75592962f26f585229cb4/lean/checks) came from clean snapshots. D565 retained those engine sources. All 28 new theorems built with the pinned Mathlib and used only standard Lean axioms. The [replay commands](README.md#replaying-the-d564-checks) exercise the CPU reference functions and host input checks. Device execution, random streams and quantitative fits to swimming experiments remain separate.
+[Engine D564](https://github.com/Eidosoma/Cells/commit/9881b89442b57a2d3e61225b4411cabbe251ac23) and the [drivers](https://github.com/Eidosoma/Cells/tree/d59f80c3babb78ec4aa75592962f26f585229cb4/lean/checks) came from clean snapshots. D565 retained those engine sources. All 28 new theorems built with the pinned Mathlib and used only standard Lean axioms. The [replay commands](docs/CPU_REPLAYS.md#replaying-the-d564-checks) exercise the CPU reference functions and host input checks. Device execution, random streams and quantitative fits to swimming experiments remain separate.
 
 ### Hook D at fixed ring inputs
 
@@ -590,7 +592,7 @@ The [measurement records](checks/data/motor_switch_swimming.json) give sample si
 
 ## 26 December 2026 · Receptor activity and discrete site transfers
 
-We replayed [D564](https://github.com/Eidosoma/Cells/commit/9881b89442b57a2d3e61225b4411cabbe251ac23) with [these two drivers](https://github.com/Eidosoma/Cells/tree/7ecae5ee54704d8d5bf0ea5bb59d7a3998e5b843/lean/checks). Both snapshots were clean. All 16 theorems built with the pinned Mathlib and only standard Lean axioms. [Reproduction commands](README.md#replaying-the-d564-checks) include both failing tests.
+We replayed [D564](https://github.com/Eidosoma/Cells/commit/9881b89442b57a2d3e61225b4411cabbe251ac23) with [these two drivers](https://github.com/Eidosoma/Cells/tree/7ecae5ee54704d8d5bf0ea5bb59d7a3998e5b843/lean/checks). Both snapshots were clean. All 16 theorems built with the pinned Mathlib and only standard Lean axioms. [Reproduction commands](docs/CPU_REPLAYS.md#replaying-the-d564-checks) include both failing tests.
 
 ### FR-89 signed scores and weighted activities
 
@@ -706,13 +708,13 @@ The maximum work error was 1.67 × 10⁻¹⁶ pJ or less. The tolerance was 256 
 - All nine selected engine tests passed in 144.14 s. Five [M2 tests](https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/tests/unit/test_coupled_membrane_transport.py) include sorted snapshot reload, pressure changes, checkpoint tampering and seam duplication. The deliberate overflow and refusal test emitted two overflow warnings and an invalid subtraction warning. The four FR-89 tests cover [dictionary order and observation finiteness](https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/tests/unit/test_species_reactions.py#L2448), [modifier composition](https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/tests/unit/test_species_reactions_halfstep.py#L2074) and [cycle closure](https://github.com/Eidosoma/Cells/blob/14952fb602e7e59139ac38e10836a6ed0965f6f5/tests/unit/test_species_reactions_refusals.py#L3189).
 - The [inventory](registry.json) still contains 75 laws and 40 operators. The continuum field and local species reaction operator source lines moved since the previous published Lean export. The two M2 claims are about a model, so both appear in the global catalog. All four pressure theorems use only Lean’s standard axioms.
 
-The [replays](README.md#replaying-the-d556-checks) use CPU float64 with the compilation cache off. The GPU and hybrid execution paths have separate evidence in the engine project.
+The [replays](docs/CPU_REPLAYS.md#replaying-the-d556-checks) use CPU float64 with the compilation cache off. The GPU and hybrid execution paths have separate evidence in the engine project.
 
 <a id="d552-replay"></a>
 
 ## 24 December 2026 · Membrane expansion, reaction gates and field sampling on D552
 
-On the [published engine](https://github.com/Eidosoma/Cells/commit/a50fe008606de940dd27d6e7720cee2426a789fb), **all six incorrect box samples from D540 cleared**. Two existing extreme-depletion checks still miss exact endpoints. All comparisons below used the same clean engine snapshot with CPU float64 and the JAX compilation cache off. The [new drivers and proofs](https://github.com/Eidosoma/Cells/commit/c24f6d0ae5017b98949a9e7091f5d8cc81a6fc69) cover the M2 model and the FR-89 modifier path. [Replay commands](README.md#replaying-the-d552-checks)
+On the [published engine](https://github.com/Eidosoma/Cells/commit/a50fe008606de940dd27d6e7720cee2426a789fb), **all six incorrect box samples from D540 cleared**. Two existing extreme-depletion checks still miss exact endpoints. All comparisons below used the same clean engine snapshot with CPU float64 and the JAX compilation cache off. The [new drivers and proofs](https://github.com/Eidosoma/Cells/commit/c24f6d0ae5017b98949a9e7091f5d8cc81a6fc69) cover the M2 model and the FR-89 modifier path. [Replay commands](docs/CPU_REPLAYS.md#replaying-the-d552-checks)
 
 ### Expansion of a closed membrane
 
@@ -766,7 +768,7 @@ At the first tick the [scheduler](https://github.com/Eidosoma/Cells/blob/2b3d1fb
 
 The [ten Lean theorems](CellsProofs/Tissue/FieldClock.lean) cover accepted durations with interior sums outside the tick end tolerance, a final sum inside it and positive stride. Signed transfers telescope even when they change direction. On a common binary grid with finite, error-free TwoSum, the restaging error equals the sum of the rounding errors in the two low-word additions per update. It vanishes when those intermediate sums are representable. This is conditional arithmetic. The proofs do not guarantee that a device preserves subnormal values.
 
-The [replay](README.md#field-clock-replay) exited 0 in 22.76 s with CPU float64 and the compilation cache off. Three existing engine tests passed in 158.61 s, covering [field variants](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_species_exchange.py#L7662), [repeated contacts and checkpoint controls](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_species_exchange.py#L7079) and [a compiled live motor reversal and disk restart](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_rotary_load_restart_part6.py#L882). The two-port driver prescribes the inner transfer. Biological rates and division remain outside this comparison.
+The [replay](docs/CPU_REPLAYS.md#field-clock-replay) exited 0 in 22.76 s with CPU float64 and the compilation cache off. Three existing engine tests passed in 158.61 s, covering [field variants](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_species_exchange.py#L7662), [repeated contacts and checkpoint controls](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_species_exchange.py#L7079) and [a compiled live motor reversal and disk restart](https://github.com/Eidosoma/Cells/blob/2b3d1fb7b14497d0dddf24c4d63466373ddd9d42/tests/unit/test_rotary_load_restart_part6.py#L882). The two-port driver prescribes the inner transfer. Biological rates and division remain outside this comparison.
 
 <a id="d540-box-contact"></a>
 
@@ -789,7 +791,7 @@ The [lower edge](https://github.com/Eidosoma/Cells/blob/2f2c701acdf99239e70880a9
 
 In the uniform 2 mM field, each adjacent 2 µm cube stages 0.016 fmol on either grid. The [proof](claims/overlapping-field-exchange.md#lean-proof) gives this result when the total demand fits in every voxel the box touches. In the unequal overlapping pair, the larger box instead gets 0.008 pL on the coarse mesh and about 0.00533 pL on the fine mesh. Resolving a more crowded voxel can change the allocation even with exact arithmetic.
 
-[Replay commands](README.md#box-contact-replay) use CPU float64 with the compilation cache disabled. The allocation command exited 0 in 31.67 s. The event command exited 1 in 39.23 s. These are synthetic comparisons. The [paired donor measurement](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget) remains open.
+[Replay commands](docs/CPU_REPLAYS.md#box-contact-replay) use CPU float64 with the compilation cache disabled. The allocation command exited 0 in 31.67 s. The event command exited 1 in 39.23 s. These are synthetic comparisons. The [paired donor measurement](WET_LAB_EVIDENCE.md#pair-overlapping-donors-field-budget) remains open.
 
 <a id="d539-atp-synthase"></a>
 
@@ -843,7 +845,7 @@ The [two published load comparisons](#synthase-gear-stall) use the structural co
 
 ## 21 December 2026 · Membrane exchange and geometry on D534
 
-All 76 cases passed on [D534](https://github.com/Eidosoma/Cells/commit/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3). The [original comparison driver](https://github.com/Eidosoma/Cells/blob/7ecad95d874fa0fc5b567392a36bd23dcb0b6fc9/lean/checks/membrane_surface.py) retained the D530 fixtures and tolerances. The [revised limits check](https://github.com/Eidosoma/Cells/blob/7653cfcf96017859a7a9660cab0374b55c2ef74b/lean/checks/membrane_surface.py) also scores the D532 rule for a positive flux into an empty receiver. Run the three sections with the [CPU settings](README.md#replaying-the-d534-checks).
+All 76 cases passed on [D534](https://github.com/Eidosoma/Cells/commit/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3). The [original comparison driver](https://github.com/Eidosoma/Cells/blob/7ecad95d874fa0fc5b567392a36bd23dcb0b6fc9/lean/checks/membrane_surface.py) retained the D530 fixtures and tolerances. The [revised limits check](https://github.com/Eidosoma/Cells/blob/7653cfcf96017859a7a9660cab0374b55c2ef74b/lean/checks/membrane_surface.py) also scores the D532 rule for a positive flux into an empty receiver. Run the three sections with the [CPU settings](docs/CPU_REPLAYS.md#replaying-the-d534-checks).
 
 | Section | Cases | Result |
 | --- | ---: | --- |
@@ -873,7 +875,7 @@ The [published engine](https://github.com/Eidosoma/Cells/commit/0abc6e761e5c5a24
 
 The [arithmetic sweep](https://github.com/Eidosoma/Cells/blob/7653cfcf96017859a7a9660cab0374b55c2ef74b/lean/checks/moving_slot_division.py) now calls the engine’s [floor helper](https://github.com/Eidosoma/Cells/blob/0abc6e761e5c5a24054e8b60740b8eab1ac22fc3/src/cells/operators/moving_slot_division.py#L2086) and scores the rounded product and correction sign separately. Across 6,607 inputs, flooring the rounded product alone missed 1,193 rational floors. The helper matched every floor in NumPy and in CPU JAX with neither input fixed, each fixed separately and both fixed. The revised sweep reproduced the original precision JSON byte for byte. The [proof](claims/moving-slot-rotors.md) assumes nearest rounding and a correct remainder sign at integer products. The sweep exercises those assumptions on sampled inputs up to 2⁵³ rotors.
 
-In [paired division](#d512-moving-slot-charge), maximum absolute errors were below 2.78 × 10⁻¹⁷ fmol for intracellular stocks, 6.29 × 10⁻²⁷ C for slot charge and plate balance, 3.62 × 10⁻¹⁴ V for voltage, 1.19 × 10⁻¹⁶ pJ for capacitor energy and 8.50 × 10⁻²⁰ pJ for split work. Exterior stock changes agreed exactly. The [replay commands](README.md#replaying-the-d534-checks) use float64 on CPU.
+In [paired division](#d512-moving-slot-charge), maximum absolute errors were below 2.78 × 10⁻¹⁷ fmol for intracellular stocks, 6.29 × 10⁻²⁷ C for slot charge and plate balance, 3.62 × 10⁻¹⁴ V for voltage, 1.19 × 10⁻¹⁶ pJ for capacitor energy and 8.50 × 10⁻²⁰ pJ for split work. Exterior stock changes agreed exactly. The [replay commands](docs/CPU_REPLAYS.md#replaying-the-d534-checks) use float64 on CPU.
 
 <a id="fr69-limits"></a>
 
@@ -1096,7 +1098,7 @@ The `windows` section runs both below-half witnesses through the compiled runner
 
 The [D508 engine](https://github.com/Eidosoma/Cells/commit/22af73fcef1e754d98f67995a91d497ce642df77) missed eight checks reconstructed from the review. These are eight numerical comparisons, including one recorder check. The proof count describes exact properties. Each comparison below tests whether the relevant code realizes that property in one particular setting. None adds a wet-lab verdict.
 
-Both drivers use `cells.model.resolved_pump_composite@1`. A [frozen copy of the drivers](https://github.com/Eidosoma/Cells/commit/b5d673eceeb296ae4170c75d3cf367f1bfa65af5) ran against the unmodified engine on CPU with float64 and compilation caching disabled. [Run individual checks](README.md#replaying-the-d508-checks). Each command prints JSON and exits 1 for a missed expectation. The reaction checks took 88 seconds and the five field checks 219 seconds including compilation. The original reports remain tied to D508 when a later replay supersedes them.
+Both drivers use `cells.model.resolved_pump_composite@1`. A [frozen copy of the drivers](https://github.com/Eidosoma/Cells/commit/b5d673eceeb296ae4170c75d3cf367f1bfa65af5) ran against the unmodified engine on CPU with float64 and compilation caching disabled. [Run individual checks](docs/CPU_REPLAYS.md#replaying-the-d508-checks). Each command prints JSON and exits 1 for a missed expectation. The reaction checks took 88 seconds and the five field checks 219 seconds including compilation. The original reports remain tied to D508 when a later replay supersedes them.
 
 | Review item and driver argument | Rows meeting expectations | What the comparison isolates |
 | --- | ---: | --- |

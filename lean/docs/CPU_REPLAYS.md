@@ -1,0 +1,767 @@
+# CPU replay guide
+
+[Proof index](../README.md#proof-index) · [Results](../PROGRESS.md) · [Failing checks](../COVERAGE.md#failing-numerical-checks) · [Open checks](../COVERAGE.md#open-numerical-checks)
+
+Run commands from `lean/`, including the ones on this page. Start with [the environment](#environment) and choose one comparison. For a historical result, use the **engine revision** and **evidence checkpoint** on the claim page. The checkpoint identifies the driver and inputs. If you point the same driver at a newer engine, record that as a new comparison.
+
+## Find a replay
+
+[D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+
+- [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
+- [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
+- [Transport kinetics and motors](#transport-kinetics-and-motors)
+- [Vesicle events and mitochondrial energy](#vesicle-events-and-mitochondrial-energy)
+- [Cell replacement and division](#cell-replacement-and-division)
+- [Wash and withdrawal](#wash-and-withdrawal)
+- [Vesicles and membrane populations](#vesicles-and-membrane-populations)
+- [Regulation and binding](#regulation-and-binding)
+- [Junctions and membrane currents](#junctions-and-membrane-currents)
+- [Pumps and cellular reactions](#pumps-and-cellular-reactions)
+- [Assembly and lineage history](#assembly-and-lineage-history)
+- [Carriers and tissue transport](#carriers-and-tissue-transport)
+
+## Environment
+
+Use the Cells CPU environment, or set `CELLS_PYTHON` to its interpreter. The Lean build and the CPU replays are separate commands. A driver normally prints JSON and exits 1 when the comparison fails. A missing fixture, wrong revision or unsupported option can instead prevent the comparison from running. Check the diagnostic and the linked result before interpreting the exit code.
+
+```bash
+mkdir -p .lake/tmp .lake/cache
+export TMPDIR="$PWD/.lake/tmp" XDG_CACHE_HOME="$PWD/.lake/cache"
+export PYTHONPATH="../src:.." PYTHONDONTWRITEBYTECODE=1
+export JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 JAX_ENABLE_COMPILATION_CACHE=0
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+cells_python=${CELLS_PYTHON:-python}
+```
+
+For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
+
+## By engine revision
+
+### Replaying the D571 checks
+
+Use the [D571 engine](https://github.com/Eidosoma/Cells/tree/3af0852879bfddae621f31d27abb507f07dfbea6) with this Lean driver. The first ten commands cover the 208 earlier rows. The last command checks the emitted meter word on the same histories used to test the audit. All exit 0 on D571.
+
+```bash
+(
+  set -e
+  "$cells_python" -B checks/periodic_cube.py
+  for check in mass initial restart export meter midpoint meter-reference initial-boundary inventory meter-output; do
+    "$cells_python" -B checks/periodic_cube.py "--$check"
+  done
+)
+```
+
+Run each additional check separately. All four report discrepancies and exit 1 on D571. The last two share a fixture. The reader check needs no transport run.
+
+| Command after `"$cells_python" -B` | Compared with | Matched |
+| --- | --- | ---: |
+| `checks/periodic_cube.py --peer-sign` | [Exact sign of the third offer](../PROGRESS.md#d571-periodic-response) | 10/18 |
+| `checks/periodic_cube.py --inventory-return` | [Inventory, meter and zero mode after signed returns](../PROGRESS.md#d571-periodic-mass) | 12/24 |
+| `checks/quad_fold.py --source-reader` | [Midpoint Hill factor on the same state](../PROGRESS.md#d571-supply-read) | 7/8 |
+| `checks/quad_fold.py --source-channel` | [Final sensor dose and matched K change](../PROGRESS.md#d571-supply-read) | 6/8 |
+
+### Replaying the D569 checks
+
+Run the [seven precision checks](../PROGRESS.md#d569-quad-replay) and the scheduled transfer on D569. Each exits 0. The cutoff and cancellation checks include expected refusals.
+
+```bash
+"$cells_python" -B checks/collective_activity.py
+"$cells_python" -B checks/collective_activity.py --limits
+"$cells_python" -B checks/quad_fold.py
+"$cells_python" -B checks/quad_fold.py --offsets
+"$cells_python" -B checks/quad_fold.py --budget
+"$cells_python" -B checks/quad_fold.py --products
+"$cells_python" -B checks/quad_fold.py --coefficients
+"$cells_python" -B checks/quad_fold.py --trajectory --binary64
+```
+
+The [source checks](../PROGRESS.md#d569-source-boundary) each match 33/36 cases and exit 1 on D569. The first compares the extent with the three rates from the first reaction half. The second runs the full schedule and compares preloaded and supplied cells. Both flag the same three cases.
+
+```bash
+"$cells_python" -B checks/quad_fold.py --source-stages
+"$cells_python" -B checks/quad_fold.py --source-boundary
+```
+
+Run the [injected input check](../PROGRESS.md#d569-sensor-input) separately. It exits 1 on D569 and identifies the four disagreements in `node_amounts` by hexadecimal value.
+
+```bash
+"$cells_python" -B checks/quad_fold.py --formation --binary64
+```
+
+For both `--trajectory` and `--formation`, omit `--binary64` to recover the historical stored-pair target. Those commands exit 1 on D569 with 16/20 and 24/34 respectively.
+
+### Checking tube flow and storage
+
+Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](../PROGRESS.md#fr67-rigid) from the [published values](../checks/data/tube_observations.json). It uses only the Python standard library.
+
+For an engine with the FR-67 host modules, use `"$cells_python" -B checks/tube_network.py solvability` to check the five disconnected regions. The [30 cases](../PROGRESS.md#fr67-pressure-existence) include 12 that must be refused even though injection sums to zero over the whole graph.
+
+The bench calculation is available on D572. The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for the other sections `pressure`, `bridge`, `carriage`, `gradients`, `pulse`, `pins`, `walls`, `endpoints` and `debits`. The [one-port check](../PROGRESS.md#fr67-wall-endpoints) tests whether the original loads leave strictly positive liquid volume. Each section prints JSON and exits 1 for any failed comparison. Missing host modules give exit 2. [Inputs and decision rules](../PROGRESS.md#fr67-tubes)
+
+### Replaying the D567 checks
+
+Run the [Stage 4 host checks](../PROGRESS.md#d567-switch) from the environment above. These commands exercise the CPU reference paths and input verifiers. They do not launch CUDA kernels.
+
+```bash
+(
+  set -e
+  "$cells_python" -B checks/switch_square.py
+  "$cells_python" -B checks/switch_square.py --offsets
+  "$cells_python" -B checks/switch_square.py --uncoupled
+  "$cells_python" -B checks/switch_square.py --limits
+  "$cells_python" -B checks/switch_ring.py
+  "$cells_python" -B checks/switch_ring.py --limits
+  "$cells_python" -B checks/discrete_jump.py
+  "$cells_python" -B checks/discrete_jump.py --audit
+  "$cells_python" -B checks/stokes_pivot.py
+  "$cells_python" -B checks/periodic_cube.py
+  for check in mass initial restart export meter; do
+    "$cells_python" -B checks/periodic_cube.py "--$check"
+  done
+)
+```
+
+The [periodic inventory reader](../PROGRESS.md#periodic-inventory-reader) sums two or three saved uptake words exactly. The tolerance is unchanged at 10⁻¹⁴ µM.
+
+All 15 commands above exit 0 on D567. Run the following [precision checks](../PROGRESS.md#d567-periodic-mass) individually. Each prints JSON and exits 1 on the stated engine revision.
+
+| Command after `"$cells_python" -B` | What it tests | Matched |
+| --- | --- | ---: |
+| `checks/periodic_cube.py --midpoint` | Reported mean at and around a binary64 tie | 30/42 |
+| `checks/periodic_cube.py --meter-reference` | Audit of both neighboring readings with zero initial deficit | 24/42 |
+| `checks/periodic_cube.py --initial-boundary` | Same comparison with signed initial coefficients in a 5/4 µm³ box | 42/54 |
+| `checks/periodic_cube.py --inventory` | Stronger absolute bound on the two stored words | 18/30 |
+
+### Replaying the D566 checks
+
+Run each check separately. Each reports discrepancies in JSON and exits 1 on D566. For the scheduled case, the driver repeats the six integration stages at 120 decimal digits with both stored and rounded inputs. It scores against the stored inputs.
+
+| Check | Measured against | Matched on D566 |
+| --- | --- | ---: |
+| [Scheduled transfer](../PROGRESS.md#d566-sensor-trajectory) | A loss, B gain and booked extent after a source interval in a parsed model | 16 of 20 |
+| [Sensor input](../PROGRESS.md#d566-formation) | The exact sum of both stored words divided by volume, including injected states | 20 of 34 |
+| [Coefficients](../PROGRESS.md#d566-coefficients) | The response with the declared gain, site factor and sensor amount | 22 of 28 |
+
+```bash
+"$cells_python" -B checks/quad_fold.py --trajectory
+"$cells_python" -B checks/quad_fold.py --formation
+"$cells_python" -B checks/quad_fold.py --coefficients
+```
+
+### Replaying the D565 checks
+
+The [expanded switch check](../PROGRESS.md#d565-switch-limits) includes the earlier 24 controls. The [sensor-product check](../PROGRESS.md#d565-receptor-products) compares logit, rate and the accepted half-step state. Run them separately. Both exit 1 on D565 and report the discrepancies in JSON.
+
+```bash
+"$cells_python" -B checks/switch_square.py --limits
+"$cells_python" -B checks/quad_fold.py --products
+```
+
+D567 supplies the switch and periodic contact interfaces. The [four-word receptor check](../PROGRESS.md#d565-development) now has a [published replay on D569](#replaying-the-d569-checks).
+
+### Replaying the D564 checks
+
+The first four commands check [weighted activities](../PROGRESS.md#d564-modifiers), [discrete transfers](../PROGRESS.md#d564-jumps), [motor switching](../PROGRESS.md#d564-switch) and [swimming](../PROGRESS.md#d564-pivot). Hooks B, C and D use the CPU reference paths. These replays do not qualify the CUDA kernels.
+
+```bash
+"$cells_python" -B checks/collective_activity.py
+"$cells_python" -B checks/discrete_jump.py
+"$cells_python" -B checks/switch_ring.py
+"$cells_python" -B checks/stokes_pivot.py
+```
+
+Run these diagnostics individually. Each exits 1 on D564, reproducing the wide signed sum error, [two missed count errors](../PROGRESS.md#d564-copy-audit) and [rate quotient failures](../PROGRESS.md#d564-logs), respectively.
+
+```bash
+"$cells_python" -B checks/collective_activity.py --limits
+"$cells_python" -B checks/discrete_jump.py --audit
+"$cells_python" -B checks/switch_ring.py --limits
+```
+
+### Replaying the D563 checks
+
+Use the [quinol oxidase comparison](../PROGRESS.md#d563-quinol) to check all three stall calculations and the four machine presets. The [growth and division controls](../PROGRESS.md#d563-replay) check volume limits and both daughter allocations.
+
+```bash
+"$cells_python" -B checks/quinol_oxidase_machine.py
+"$cells_python" -B checks/cell_growth_accounting.py --voxel-cap
+"$cells_python" -B checks/moving_slot_division.py paired
+"$cells_python" -B checks/moving_slot_division.py rotors
+"$cells_python" -B checks/moving_slot_division.py precision
+```
+
+### Replaying the D556 checks
+
+Check pressure work and force at each switch, including a restart. Then repeat the membrane expansion and reversible reaction checks. [Results and limits](../PROGRESS.md#d556-pressure)
+
+```bash
+"$cells_python" -B checks/membrane_pressure.py
+"$cells_python" -B checks/coupled_membrane.py
+"$cells_python" -B checks/reaction_modifiers.py
+"$cells_python" -B checks/saturable_reaction.py
+```
+
+### Replaying the D552 checks
+
+The last three commands above also run on D552. The [box-contact](#box-contact-replay) and [field-timing](#field-clock-replay) checks cover the field operator. The [D552 record](../PROGRESS.md#d552-replay) distinguishes the repaired sampling from the separate depletion controls.
+
+### Replaying the D534 checks
+
+The [membrane checks](../PROGRESS.md#d534-membrane) cover unequal patches, nearly empty and empty receivers, and closed mesh geometry. The [division checks](../PROGRESS.md#d534-division) cover split charges and work, rotor quotas and the same cutoff decisions in compiled windows and live sessions. The `windows` and `live` sections each take several minutes. The command stops at the first failed section and returns its exit status. For the earlier D513 arithmetic experiment use its [original driver](https://github.com/Eidosoma/Cells/blob/8eec8e6a4c7cc9d4115dd5408700913e1a140cae/lean/checks/moving_slot_division.py). The current `precision` command calls the floor helper introduced in D534.
+
+```bash
+(
+  set -e
+  for section in exchange limits geometry; do
+    "$cells_python" -B checks/membrane_surface.py "$section"
+  done
+  for section in paired rotors precision windows live; do
+    "$cells_python" -B checks/moving_slot_division.py "$section"
+  done
+)
+```
+
+### Replaying the D508 checks
+
+The [original comparisons](../PROGRESS.md#d508-operator-checks) and [D512 replay](../PROGRESS.md#d512-replay) use the same nine expectations. For the reaction operator select `heat`, `scale` or `tangent`. The field driver runs all six checks by default or accepts `gaussian`, `trace`, `diffusion`, `cap`, `concentration` or `order`. Each command prints JSON and exits 1 on a miss.
+
+```bash
+"$cells_python" -B checks/ideal_reaction_limits.py heat
+"$cells_python" -B checks/ideal_reaction_limits.py scale
+"$cells_python" -B checks/ideal_reaction_limits.py tangent
+"$cells_python" -B checks/field_observations.py
+```
+
+The reaction driver's [`flux` section](../PROGRESS.md#d512-flux) also runs when no section is selected. It exits 1 on D512 and D513 because both standalone helpers return a zero derivative at equilibrium.
+
+```bash
+"$cells_python" -B checks/ideal_reaction_limits.py flux
+```
+
+## Reactions and mechanical constraints
+
+Replay the reaction kinetics, symmetric division, signed grid and reservoir transfers, grounded capacitor voltages or force-free resistance reduction.
+
+```bash
+"$cells_python" -B checks/passive_cycles.py
+"$cells_python" -B checks/reaction_division.py
+"$cells_python" -B checks/reaction_division.py --lineage
+"$cells_python" -B checks/saturable_reaction.py
+"$cells_python" -B checks/saturable_reaction_range.py
+"$cells_python" -B checks/saturable_reaction_range.py --composite
+"$cells_python" -B checks/reservoir_faces.py
+"$cells_python" -B checks/grounded_capacitor.py
+"$cells_python" -B checks/grand_resistance.py
+```
+
+Run the connected-assembly traversal or replay CaV1.2 peak currents through each study’s conditioning and test pulses. [Topology cases](../PROGRESS.md#root-assembly-cycle) · [Pulse timing and measured ratios](../PROGRESS.md#cav12-test-current)
+
+```bash
+"$cells_python" -B checks/assembly_root_cycle.py
+"$cells_python" -B checks/cav12_availability.py
+```
+
+## Finite fields and moving contacts
+
+Replay the seven finite-field exchange cases and nine nearest-voxel depletion controls. The default exact-endpoint check exits 1. The float64 admission and rollback check exits 0 on the landed engine. [Endpoint details](../PROGRESS.md#d502-total-depletion)
+
+```bash
+"$cells_python" -B checks/continuum_field_exchange.py
+"$cells_python" -B checks/continuum_field_exchange.py --fp64-boundary
+```
+
+The shared-voxel driver runs six exact reference cases. On the published Phase 2a engine, `--port-order` checks the public admission decision, grid, named debits and three-port allocation and exits 0. The default also scores exact endpoint recovery and exits 1. Both orders refuse the deep-depletion control. The mixed-exchange result differs by one ULP across backends. [Total-storage results](../PROGRESS.md#d502-total-depletion) Both engine modes exit 2 on revisions predating multi-port exchange.
+
+```bash
+"$cells_python" -B checks/overlapping_field_exchange.py --reference-only
+"$cells_python" -B checks/overlapping_field_exchange.py --port-order
+"$cells_python" -B checks/overlapping_field_exchange.py
+```
+
+<a id="field-clock-replay"></a>
+
+The [field clock driver](../PROGRESS.md#d540-field-clock) compares one step with three signed substeps, tests the scheduler near a tick boundary and checks each port against exact fractions through two contacts and separations. It also tests what happens when the saved compensation is erased.
+
+```bash
+"$cells_python" -B checks/field_clock.py
+```
+
+<a id="box-contact-replay"></a>
+
+The [physical box driver](../PROGRESS.md#d540-box-contact) checks NumPy geometry against exact intersections and runs the partition and return on both CPU backends. Use `--events` to check the full field event, including compiled voxel selection. Both commands pass on [D552](../PROGRESS.md#d552-replay). The second exited 1 on D540.
+
+```bash
+"$cells_python" -B checks/box_contact.py
+"$cells_python" -B checks/box_contact.py --events
+```
+
+The growth driver checks geometry, electrical energy and dilution work. The separate volume-limit check runs NumPy and four CPU JAX variants with different inputs held fixed during compilation. It exits 0 on D505 and reproduces the [failure on D503](../PROGRESS.md#d503-voxel-limit). [Growth and volume-limit replay](../PROGRESS.md#d505-growth)
+
+```bash
+"$cells_python" -B checks/cell_growth_accounting.py
+"$cells_python" -B checks/cell_growth_accounting.py --voxel-cap
+```
+
+Replay the [published grid, buffered water and wash checks](../PROGRESS.md#d502-replays). The second command keeps the original split-log sign failures as controls. The third checks the repaired grid and the initial frame in each storage mode.
+
+```bash
+"$cells_python" -B checks/moving_port_inventory.py
+"$cells_python" -B checks/field_increment.py
+"$cells_python" -B checks/field_increment_native.py
+"$cells_python" -B checks/volume_gauge.py
+"$cells_python" -B checks/wash_uptake.py
+```
+
+The heat replay compares six controls with an independent free-energy ledger. The respiratory replay checks both compiled laws and converts the oxidase measurements to outward equivalents per O₂. [Heat results](../PROGRESS.md#fr84-shared-heat) · [Respiratory results](../PROGRESS.md#fr82-respiratory-quinone)
+
+```bash
+"$cells_python" -B checks/overlapping_field_heat.py --reference-only
+"$cells_python" -B checks/overlapping_field_heat.py
+"$cells_python" -B checks/overlapping_field_trace_heat.py
+"$cells_python" -B checks/buffered_field_mixing.py
+"$cells_python" -B checks/respiratory_quinone.py
+```
+
+## Transport kinetics and motors
+
+Replay the four sugar-stall loads and compare the two measured calcium/IP₃ grids with the Hill product. [Sugar uptake and phosphate transfer](../PROGRESS.md#fr82-sugar-phosphotransfer) · [Open probability and separability](../PROGRESS.md#hill-product-response)
+
+```bash
+"$cells_python" -B checks/sugar_phosphotransfer.py
+"$cells_python" -B checks/hill/product.py
+```
+
+These commands locate the compiled ATP-row zeros under both experimental load changes, check the [machine and water conventions on D539](../PROGRESS.md#d539-atp-synthase) and run the five reference-interval controls. [Stall measurements](../PROGRESS.md#synthase-gear-stall) · [Interval results](../PROGRESS.md#landed-reference-intervals)
+
+```bash
+"$cells_python" -B checks/atp_synthase_stall.py
+"$cells_python" -B checks/atp_synthase_machine.py --limits
+"$cells_python" -B checks/thermodynamic_reference_intervals.py
+```
+
+Replay the electroneutral symports against the duck-cell measurements, the sodium–calcium exchanger against two ventricular preparations and ATP-driven cargo transport against the red-beet pump measurement.
+
+```bash
+"$cells_python" -B checks/reversible_symport.py
+"$cells_python" -B checks/sodium_calcium_exchange.py
+"$cells_python" -B checks/atp_cargo.py
+```
+
+For the two-step ion-driven motor, replay the CPU rate, its derivative and the steady rate under drag against the decimal reference. The same command scores the six measured load conditions at a fixed nominal sodium drive. [Measurements and units](../PROGRESS.md#fr78-serial-rotor)
+
+```bash
+"$cells_python" -B checks/serial_rotor.py
+```
+
+For the uptake reduction, rotor reversal and both-daughter population, these commands reproduce the three comparisons against the engine. [Inputs, results and biological scope](../PROGRESS.md#steady-site-uptake)
+
+```bash
+"$cells_python" -B -m pytest -q \
+  ../tests/unit/test_site_occupancy.py::test_static_lod_qss_parameter_map_and_breakpoint_union \
+  ../tests/unit/test_static_lod_site_sink_mixed.py::test_fine_vs_coarse_agreement_mixed_detail_and_dual_writer_refusal \
+  ../tests/unit/test_static_lod_site_sink_runs.py::test_full_reduction_zero_site_leaves_stiff_relief_and_snapshot_restart
+"$cells_python" -B checks/rotor_trapezoid.py
+"$cells_python" -B -m pytest -q \
+  ../tests/unit/test_assembly_lineages_v2_size_division.py::test_both_daughters_shared_pool_extinction_incomplete_and_refusals
+```
+
+## Vesicle events and mitochondrial energy
+
+Run the OL5 comparison for single-event osmotic energies, short reaction products and measured vesicle deflation. Select one calculation with `--case energy`, `--case draws`, `--case deflation` (Bhatia) or `--case intact-deflation` (Fujiwara and Yanagisawa). The release check reads the saved diagnostic events and the matching final or lysis rows in four runs. Pass `--output DIRECTORY` to retain its bundles. [Energy proof](../claims/vesicle-event-energy.md) · [Release proof](../claims/vesicle-lysis-returns.md) · [OL5 replay differences](../PROGRESS.md#ol5-six-replays)
+
+```bash
+"$cells_python" -B checks/vesicle_events.py
+"$cells_python" -B checks/vesicle_release.py
+```
+
+For rupture at birth, the six-run comparison covers the followed daughter, its unfollowed sister and population slot reuse. Use `--population-record DIRECTORY` to check the shear and lysis rows in an existing population bundle. [R10 proof and archived OL5 result](../PROGRESS.md#vesicle-birth-returns)
+
+```bash
+"$cells_python" -B checks/vesicle_birth.py
+```
+
+For mitochondrial respiration and ATP delivery, check the seven reaction columns, charge on each side and the material booked in a world with a finite matrix and intermembrane space. The results link complex I proton measurements and a bovine ATP synthase structure to the counts the model assumes. [Mitochondrial balance and measurements](../PROGRESS.md#mitochondrial-cycle-accounting)
+
+```bash
+"$cells_python" -B checks/mitochondrial_cycles.py
+```
+
+To reconstruct both mitochondrial initial states with Cells’ rate laws and check the [outer charge ledger](../PROGRESS.md#mt1b-g5-inventories) in compiled CPU JAX, run `"$cells_python" -B checks/mitochondrial_start.py`. The driver solves all four roots before reading the independent reference.
+
+Check the stall conditions of all seven cycles, compare instantaneous heat and flux with the independent component equations on both CPU backends, and reproduce the yeast synthase load comparison. [Thresholds, measurements and limits](../PROGRESS.md#mitochondrial-stall-heat)
+
+```bash
+"$cells_python" -B checks/mitochondrial_stall.py
+```
+
+Check how free magnesium shifts the adenylate kinase equilibrium, how pH shifts the held reductant supply's stall, and how the tissue books material, work and heat. The comparison includes two kinase assays and a measured redox equilibrium. [Predictions and biological evidence](../PROGRESS.md#mitochondrial-kinase-supply)
+
+```bash
+"$cells_python" -B checks/mitochondrial_reactions.py
+```
+
+## Cell replacement and division
+
+For the conditioned kidney-cell voltage, check the two-dose extrapolation on three synthetic Na/K/Cl membranes and reproduce the fixed C3 prediction and its figure-reading bounds. [C3 results](../PROGRESS.md#conditioned-voltage-bounds)
+
+```bash
+"$cells_python" -B checks/conditioned_voltage.py
+```
+
+For cell compartments and membrane recycling, follow each owner's species and lumen voltage, then compare how much membrane area and channel cargo return. The strict command checks whether an engine run can observe a nearly depleted channel population. It exits 1 on the recorded engine revision. [Compartment and recycling results](../PROGRESS.md#owned-compartment-inventory) · [Reachable zero-count refusal](../PROGRESS.md#trafficking-empty-surface)
+
+```bash
+"$cells_python" -B checks/compartment_trafficking.py
+"$cells_python" -B checks/compartment_trafficking.py --require-trajectory
+```
+
+For division, compare the daughter amounts, voltage and booked work to the event equations. The same driver follows linear and exponential bridge closure, checks the resulting species fluxes, and compares both aperture curves with held-out points from a zebrafish bridge. [Division event](../PROGRESS.md#isopotential-division) · [Bridge closure and measured diameters](../PROGRESS.md#daughter-bridge-closure)
+
+```bash
+"$cells_python" -B checks/division_bridge.py
+```
+
+For membrane populations, follow precursor into maturing, active and removed units, then read the potassium flow at several patch areas. The driver also evaluates published receptor retention and endplate currents. The second command isolates the recorded rounding residual at exactly zero units. [Turnover and maturation](../PROGRESS.md#surface-population-turnover) · [Current and surface count](../PROGRESS.md#membrane-population-flow) · [Empty-population finding](../PROGRESS.md#empty-surface-flow)
+
+```bash
+"$cells_python" -B checks/population_units.py
+"$cells_python" -B checks/population_units.py --require-empty
+```
+
+For scheduled cell replacement, compare simultaneous donor and template arrivals, including a volume-preserving copy with nonzero water free energy. The second command checks that v2 admits the first representable template volume strictly inside the water bound and refuses the bound itself. [Material and charge](../PROGRESS.md#scheduled-cell-replacement) · [Water and measured cell volumes](../PROGRESS.md#cell-replacement-water) · [Boundary reproducer](../PROGRESS.md#cell-replacement-volume-boundary) · [Repair and retest](../PROGRESS.md#claim-source-review)
+
+```bash
+"$cells_python" -B checks/cell_replacement.py
+"$cells_python" -B checks/cell_replacement.py --boundary-only --require-interior
+```
+
+For size-triggered fission and daughter continuation, compare fixed-quota and independent partitions, then follow empty and full daughters through the engine. The driver also compares measured bead-count variance with the probability model. To verify the figure readings, run `pdftocairo -f 3 -l 3 -svg article.pdf figure.svg` on the four-page PDF listed as `vector_pdf` and pass `--figure-svg figure.svg` to the driver. [Partition results and measurements](../PROGRESS.md#size-threshold-fission) · [Daughter selection](../PROGRESS.md#lineage-daughter-continuation) · [Ledger documentation finding](../PROGRESS.md#lineage-fission-sink-sign) · [Figure source](../checks/data/fornell2017_partition.json)
+
+```bash
+"$cells_python" -B checks/lineage_fission.py
+```
+
+For serial transfer and shear fission, follow an impermeant tracer through successive washes and from each parent to its daughters. The driver also checks discarded material, signed free energy and refused splits. The biological records include measured wash recovery and paired parent–daughter fluorescence. [Transfer results](../PROGRESS.md#vesicle-serial-transfer) · [Division results](../PROGRESS.md#vesicle-shear-fission)
+
+```bash
+"$cells_python" -B checks/vesicle_population.py
+```
+
+## Wash and withdrawal
+
+For the finite-compartment wash, the dilution checks cover neutral tracer, retained sites and the whole-wash resolution limit. The ion check compares three half washes with three 3/7 washes. It reports the public runner’s verdict and exits with status 1 when unchanged ions have unequal counters or the run is refused. For the two-gate junction, compare all gate-kind pairings with the constant-voltage expansion. [Wash counters](../claims/wash-ion-counters.md) · [Tracer dilution](../claims/compartment-wash.md) · [Series gates](../PROGRESS.md#nov21-features)
+
+```bash
+"$cells_python" -B checks/compartment_wash.py
+"$cells_python" -B checks/compartment_wash.py --case dilution
+"$cells_python" -B checks/compartment_wash.py --case ion-counters
+"$cells_python" -B checks/junction_series_gates.py
+```
+
+For scheduled pool replacement, replay both sides of the pulse and wash, including species receipts and saved relations. The capacity comparison exits 1 when either schedule accepts an oversized bath. [Tracer and energy results](../PROGRESS.md#pool-replacement) · [Capacity finding](../PROGRESS.md#pool-replacement-capacity)
+
+```bash
+"$cells_python" -B checks/pool_replacement.py --case pulse
+"$cells_python" -B checks/pool_replacement.py --case capacity
+```
+
+For partial withdrawal, replay the host balance, finite-word edge cases, sample moments and measured bead fractions. To verify all 180 plotted counts, export page 3 of the cited vector PDF with `pdftocairo -svg -f 3 -l 3 paper.pdf fig2.svg` and add `--figure-svg fig2.svg`. The energy check compares all five fields and the saved ledger, including rare midpoint draws. The matched-buffer proof bounds the mean heat per starting molecule by ln(n+1)/n on the exact sampling grid. [Matched-buffer result](../PROGRESS.md#matched-buffer-heat) · [Energy results](../PROGRESS.md#fr35-withdrawal-energy) · [Count data and source](../checks/data/pool_withdrawal_measurements.json)
+
+```bash
+"$cells_python" -B checks/pool_withdrawal.py
+"$cells_python" -B checks/pool_withdrawal_energy.py
+"$cells_python" -B checks/matched_buffer.py
+```
+
+## Vesicles and membrane populations
+
+For vesicle exchange, compare lipid insertion and neutral solute permeation against their rate equations and measured washout and swelling. The shared-pool controls follow one lipid and one solute between two vesicles. The one-event fixed-volume case now returns the declared-lumen records. [Measurements and engine results](../PROGRESS.md#vesicle-permeation) · [Shared-pool counts](../PROGRESS.md#shared-pool-inventory) · [Earlier reporting failure](../PROGRESS.md#shared-pool-declared-volume) · [Repair and retest](../PROGRESS.md#claim-source-review)
+
+```bash
+"$cells_python" -B checks/vesicle_exchange.py
+"$cells_python" -B checks/shared_pool.py --controls-only
+"$cells_python" -B checks/shared_pool.py --declared-only
+```
+
+For bilayer vesicles, the driver compares two molecular area units, the osmotic volume and membrane tension with a 70-digit reference. The repaired engine agrees on all eight threshold decisions. The driver also compares measured deflation, swelling and survival during fixed-tension holds. [Physical results](../PROGRESS.md#bilayer-footprint) · [Earlier threshold finding](../PROGRESS.md#vesicle-threshold-hold) · [Repair and measured rupture timing](../PROGRESS.md#biological-model-review)
+
+```bash
+"$cells_python" -B checks/vesicle.py --controls-only
+"$cells_python" -B checks/vesicle.py
+```
+
+For a restricted cleft, the controls follow tracer dilution and mixing heat through membrane growth and a 60:40 patch split. The full comparison also tests a positive trace concentration on each side. It exits with status 1 when the engine refuses a valid fill. [Geometry, tracer measurements and heat finding](../PROGRESS.md#cleft-bath-fill)
+
+```bash
+"$cells_python" -B checks/restricted_lumen.py --controls-only
+"$cells_python" -B checks/restricted_lumen.py
+```
+
+For the held bath, follow the controller’s dose and the tissue’s supply through four solution changes, then compare potassium reversal shifts with measured cardiac currents. The full comparison verifies that both entry orders preserve an intended trace dose. The second command runs the ordinary controls. [Bath accounting and biological evidence](../claims/scheduled-bath-exchange.md) · [Recipe-order repair and retest](../PROGRESS.md#bath-order-repair)
+
+```bash
+"$cells_python" -B checks/bath_schedule.py
+"$cells_python" -B checks/bath_schedule.py --controls-only
+```
+
+## Regulation and binding
+
+For regulated availability, pulse and wash out a ligand in both operator versions and compare the channel response with rat SK2 dose and timing measurements. The full driver also checks the order of reporter production when turnover changes its own regulator. The midpoint repair restored second-order convergence on the four tested grids. The controls-only run checks the pulse, both rate samples and the SK2 calculation. [Channel proof and biological measurements](../claims/regulated-state-response.md) · [Turnover finding and reproducer](../claims/regulated-turnover-routing.md)
+
+```bash
+"$cells_python" -B checks/regulated_availability.py
+"$cells_python" -B checks/regulated_availability.py --controls-only
+"$cells_python" -B checks/regulated_availability.py --ramp-only
+```
+
+For changing water volume, check a synthetic turnover run and replay [two red-cell datasets](../PROGRESS.md#d508-turnover). The experimental concentrations are reconstructed from the reported amounts and water. The trout water calculation uses the four measured solute changes as inputs.
+
+```bash
+"$cells_python" -B checks/turnover_volume.py
+```
+
+For scheduled turnover, the driver checks production, clearance and chemical work, then compares a neuronal protein chase and a chamber with independently metered flow. The full run also checks that both extreme-rate worlds retain the 1 fmol net change and its chemical work. The second command runs the ordinary controls. [Proof, measurements and engine finding](../claims/scheduled-species-turnover.md)
+
+```bash
+"$cells_python" -B checks/species_turnover.py
+"$cells_python" -B checks/species_turnover.py --controls-only
+```
+
+For saturable uptake, compare the finite extracellular pool and both recipient cells against an independent solution, then test the concentration response against human red-cell measurements. [Proof and measured rates](../claims/saturable-species-exchange.md)
+
+```bash
+"$cells_python" -B checks/species_exchange.py
+```
+
+The site driver follows two binding populations and their shared free ligand. The electrode driver compares both pulse polarities with independent charge and work calculations. The mixed-ion driver resolves the three currents at zero total current and reconstructs three measured squid-axon voltage shifts. [Site occupancy](../claims/site-occupancy-stages.md) · [Electrode pulses](../claims/electrode-pulses.md) · [Mixed membrane](../claims/mixed-ion-reversal.md)
+
+```bash
+"$cells_python" -B checks/site_occupancy.py
+"$cells_python" -B checks/current_injection.py
+"$cells_python" -B checks/mixed_membrane.py
+```
+
+For membrane insertion, compare both operators with a one-patch fixed-charge solution. The first command reports the engine result and exits with status 1 if any case fails. The two optional controls rerun the stress case with known single-patch heat and image-charge values substituted in memory. Both repaired operators now complete the original stress rollout. [Driver](../checks/membrane_insertion.py) · [Original result](../PROGRESS.md#19-november-2026--membrane-insertion-heat) · [Repair](../PROGRESS.md#nov21-engine-review)
+
+```bash
+"$cells_python" -B checks/membrane_insertion.py
+"$cells_python" -B checks/membrane_insertion.py --one-patch-control heat
+"$cells_python" -B checks/membrane_insertion.py --one-patch-control heat-and-charge
+```
+
+For single-site binding, compare the compiled law against the independent S1 states and read the occupied fraction in a tissue cell. The input substitution checks whether the comparison distinguishes free and total ligand. [Binding driver](../checks/single_site_binding.py)
+
+```bash
+"$cells_python" -B checks/single_site_binding.py
+```
+
+For finite binding, compare the fractions of every form in S1–S7 at fixed free ligand concentrations, then check a two-ligand tissue read, isomer multiplicity and the cross-study Mg–ATP prediction. [Ensemble comparison](../checks/binding_ensemble.py) · [Measurement inputs](../checks/data/mgatp_binding.json)
+
+```bash
+"$cells_python" -B checks/binding_ensemble.py
+```
+
+For the inverse binding problem, the first command checks uniqueness, the second checks the finite directions that decide feasibility for the registered chemistries, and the third reproduces the float64 sign failures near zero. The third command exits with status 1 while those failures remain. [Equilibrium and measured endpoints](../claims/binding-equilibrium-unique.md) · [Finite direction tests](../claims/binding-margin-vertices.md) · [Signed-total cases](../claims/binding-equilibrium-feasibility.md)
+
+```bash
+"$cells_python" -B checks/binding_equilibrium.py
+"$cells_python" -B checks/binding_vertices.py
+"$cells_python" -B checks/binding_feasibility.py
+```
+
+For Hill activation and inhibition, compare the compiled Cells factors with a 65-digit evaluation of the upstream formula on the engine's reaction test grid. [Hill comparison](../checks/hill/compare.py)
+
+```bash
+"$cells_python" -B checks/hill/compare.py
+```
+
+## Junctions and membrane currents
+
+For junction transport, the driver compares fluxes with an independent scalar reference and runs the per-cell potassium ledger on one closed tissue world. Reversing the endpoint bookings tests the sensitivity of the per-cell comparison. [Junction driver](../checks/constant_field.py) · [Independent reference](../../validation/tissue/surface_reference.py#L71)
+
+```bash
+"$cells_python" -B checks/constant_field.py
+"$cells_python" -B -m pytest -q -p no:cacheprovider \
+  ../tests/unit/test_surface_transport.py::test_independent_surface_laws_and_accounting \
+  ../tests/unit/test_surface_transport.py::test_patch_subdivision_route_reversal_and_padding \
+  ../tests/unit/test_surface_transport.py::test_equilibrium_and_transport_blocking
+```
+
+For voltage-dependent junction gating, compare the clamped trajectory at both polarities, then follow tracer transfer in three tissue cell pairs through a block and release. [Gate comparison](../checks/junction_gate.py) · [Cx43 clamp measurements](../claims/incoming/junction-gate-evidence.md)
+
+```bash
+"$cells_python" -B checks/junction_gate.py
+```
+
+The Na⁺/K⁺ driver checks the eight gated channels and both leaks together on one tissue membrane. The chloride driver checks the sign of material transfer, electrode current and the shift in reversal voltage. A third calculation applies published voltage-clamp protocols to Kv1.1, Kv1.4 and NaV1.2. [Na⁺/K⁺ comparison](../checks/ion_channels.py) · [Chloride comparison](../checks/chloride_channel.py) · [Experimental conditions and measured currents](../claims/incoming/channel-gating-evidence.md)
+
+```bash
+"$cells_python" -B checks/ion_channels.py
+"$cells_python" -B checks/chloride_channel.py
+"$cells_python" -B checks/channel_clamp_evidence.py
+```
+
+The direct tissue clamp is checked against the independent current formula. The separate composite check compares the scheduled and effective controls, then tests the public clamp against the ordinary observed current and a second voltage. It exits with status 1 while that public comparison is unavailable or disagrees. [Tissue current and measured conducting fractions](../claims/clamped-channel-current.md) · [Composite clamp retest](../PROGRESS.md#d272-wash-clamp-retests)
+
+```bash
+"$cells_python" -B checks/clamped_channel_current.py
+"$cells_python" -B checks/clamped_channel_current.py --composite
+"$cells_python" -B checks/channel_density.py
+"$cells_python" -B checks/kv15_ph.py
+```
+
+For neutral permeation, compare the compiled inward flux and the final amounts in a closed tissue pair with the analytic solution. The unequal-volume case distinguishes amount from concentration. [Neutral driver](../checks/neutral_permeation.py) · [Closed-pair reference](../../validation/passive/passive_reference.py#L66)
+
+```bash
+"$cells_python" -B checks/neutral_permeation.py
+```
+
+For charged permeation, compare the CPU flux, heat and slopes with 60-digit arithmetic, follow charge through a finite tissue pair, and reproduce the two experimental current–voltage comparisons. [Charged-route driver](../checks/charged_permeation.py)
+
+```bash
+"$cells_python" -B checks/charged_permeation.py
+```
+
+For proton leak, check the reversal voltage, instantaneous heat, the small-voltage branch and the free H⁺ read in a buffered tissue cell. The driver also resolves the polynomial’s reversal ratio at 80-digit precision. [Proton driver](../checks/proton_leak.py) · [Flux reference](../../validation/betse/junction_transport/check.py#L10)
+
+```bash
+"$cells_python" -B checks/proton_leak.py
+"$cells_python" -B checks/ims_proton_leak.py
+```
+
+## Pumps and cellular reactions
+
+For ATP-driven transport, compare compiled tissue rates against the four frozen proton and neutral cargo panels. The driver reports free energy, cycle flux, heat and work errors, then checks the voltage response and both off switches. It also finds the proton pump's stall voltage for each of the eight yeast vacuole assay conditions at all four supported couplings. [ATP driver](../checks/atp_cycle.py) · [Tissue results](../PROGRESS.md#19-november-2026--atp-driven-transport) · [Vacuole results](../PROGRESS.md#biological-model-review)
+
+```bash
+"$cells_python" -B checks/atp_cycle.py
+```
+
+For the Na⁺/K⁺ and calcium pumps, compare both stall voltages and the outward current against independent scalar calculations. One of the five cells starts with cancelling pump currents. The 1 ms tissue run checks all three ion transfers and the heat booked by each pump. [Driver](../checks/electrogenic_pumps.py) · [Results](../PROGRESS.md#19-november-2026--sodium-potassium-and-calcium-pump-charge)
+
+```bash
+"$cells_python" -B checks/electrogenic_pumps.py
+```
+
+For extracellular faces, run the direction and power cases and the closed tissue model. The driver checks the engine's two mean thresholds, opposing drives, an adjacent-float pair and an intentionally reversed flux. The reference test checks the scalar mean against Decimal. [Face driver](../checks/logmean_face.py) · [Scalar reference](../../validation/tissue/surface_reference.py#L13)
+
+```bash
+"$cells_python" -B checks/logmean_face.py
+"$cells_python" -B -m pytest -q -p no:cacheprovider \
+  ../tests/unit/test_surface_reference.py::test_reference_logarithmic_mean_against_decimal
+```
+
+For closed reactions, the driver reads the declaration, checks its correspondence to Lean and runs the registered operator with the fixture’s time-zero controls. It compares all four stored species changes with the booked extents, then measures both inventory residuals at the existing tolerances for stored amounts. [Enzyme driver](../checks/closed_enzyme.py) · [Amount and inventory tolerances at the tested revision](https://github.com/Eidosoma/Cells/blob/a124c937041353d395732a936a3d2b1001c2b63a/tests/unit/test_species_reactions_halfstep.py#L277-L294)
+
+```bash
+"$cells_python" -B checks/closed_enzyme.py
+"$cells_python" -B -m pytest -q -p no:cacheprovider \
+  ../tests/unit/test_species_reactions_halfstep.py::test_the_bookings_are_exact_on_random_states \
+  '../tests/unit/test_species_reactions_refusals.py::test_definition_refusals[unbalanced]'
+```
+
+## Assembly and lineage history
+
+For assembly exchange, compare entry and exit rates at every three-species composition through eight molecules. Two seeded lineages check the heat and material booked through growth, division and loss of the last molecule. The driver also compares the first species’ share during growth with equal and unequal leave constants. [Assembly driver](../checks/reservoir_exchange.py) · [Results and lipid measurements](../PROGRESS.md#19-november-2026--assembly-reservoir-exchange)
+
+```bash
+"$cells_python" -B checks/reservoir_exchange.py
+```
+
+For the original GARD laws, compare both directions of each transfer and each four-event cycle against exact rational rates. The full run also exercises two cases where subtracting a large diagonal coefficient loses the remaining catalyst. It exits with status 1 when the passive law refuses a valid event. The controls-only command runs the ordinary comparisons and two passing one-event controls. [Driver](../checks/gard_catalysis.py) · [Findings and membrane measurements](../PROGRESS.md#19-november-2026--gard-catalysis-on-reversible-transfers)
+
+```bash
+"$cells_python" -B checks/gard_catalysis.py
+"$cells_python" -B checks/gard_catalysis.py --controls-only
+```
+
+For FR-31, run the four synthetic cohort-size checks. The FR-38 commands compare point releases and interval counters, then run three compiled RNA worlds with marks in [2, 4) and [6, 8) s. The replay saves half-second observations and compares reconstruction on half-second and two-second grids. The last command checks FR-42 in the labelled and unlabelled tissue, tests its finite-step math on NumPy and CPU JAX, and recalculates the paired Actn1 fractions. [Area bounds](../PROGRESS.md#fr31-area-bounds) · [Marked RNA windows](../PROGRESS.md#fr38-marked-fates) · [Neutral tissue labels](../PROGRESS.md#fr42-neutral-survival)
+
+```bash
+"$cells_python" -B checks/vesicle_area.py
+"$cells_python" -B checks/vesicle_area.py --osmotic-evidence
+"$cells_python" -B checks/arrival_windows.py --reference-only
+"$cells_python" -B checks/arrival_windows.py
+JAX_PLATFORMS=cpu "$cells_python" -B checks/arrival_survival.py
+```
+
+To compare release histories across revisions, set `before_snapshot` and `after_snapshot` to frozen Cells checkouts containing `SNAPSHOT.json` and `release_output` to a run directory. Each capture writes ten fresh archives. The comparison checks each array’s shape, dtype and bytes. [Item 5 results](../PROGRESS.md#item5-release-history)
+
+```bash
+JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 "$cells_python" -B checks/release_history_arrays.py "$before_snapshot" "$release_output/before"
+JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 "$cells_python" -B checks/release_history_arrays.py "$after_snapshot" "$release_output/after"
+PYTHONPATH="$after_snapshot/src:$after_snapshot" "$cells_python" -B -m validation.tissue.composite_crossrev compare "$release_output/before" "$release_output/after"
+```
+
+For the GARD v2 two-word cache, replay the reversible event, signed updates and precision guard. The separate range command checks an admitted finite-rate event, upper and lower exponent boundaries, and explicit capacity on both sides of 4,096. It exits with status 1 if any of its nine expectations fails. For templated polymerisation, check the two balances across every saved row of three compiled worlds, including two chains competing for one machine pool. [Cache precision](../PROGRESS.md#gard-v2-cache) · [Repaired and historical range checks](../PROGRESS.md#gard-v2-range-repair) · [Polymerisation balances and measurements](../PROGRESS.md#polymerisation-balances)
+
+```bash
+"$cells_python" -B checks/gard_cache.py
+"$cells_python" -B checks/gard_cache.py --range
+"$cells_python" -B checks/polymerisation_balances.py
+```
+
+For a chain with a terminal RNA hold, check both machine-return policies as the completion-marking window closes and the durable fraction changes. The second command asks the public reader for both physical and marked RNA in two lossless controls. [Machine and residue balances](../claims/polymerisation-machines.md) · [Four fate records](../claims/release-fate-export.md)
+
+```bash
+"$cells_python" -B checks/terminal_release.py
+"$cells_python" -B checks/terminal_release.py --lossless
+```
+
+For [residue and energy accounting across replacements](../claims/release-replacement-balances.md), run `"$cells_python" -B checks/release_replacement.py`. It checks the events at 60 and 120 s separately from the next step and tests whether missing material or a wrong energy reference would be detected.
+
+On a Cells revision with the replacement fixture, run `python -m validation.gene_regulation.replace_restart --out NEW_DIRECTORY`. In the same Cells environment, `python checks/producer_replacement.py NEW_DIRECTORY/replace_restart.json` checks the saved counters and labels. Keep the JSON beside the run’s `checkpoint/` directory. [Results and public admission status](../PROGRESS.md#fr38-producer-replacement)
+
+For ideal and regular assembly mixing, one command checks the 592 registered probe states under both count measures and rebooks four compiled trajectories. It compares the activity curves with Shaw’s 25 DOPC measurements and Parker’s independent crystal-onset endpoint. [Driver](../checks/assembly_mixing.py) · [Fit, assumptions and results](../PROGRESS.md#19-november-2026--ideal-and-regular-assembly-mixing)
+
+```bash
+"$cells_python" -B checks/assembly_mixing.py
+```
+
+For stochastic encounters and transition-state catalysis, compare the two directional rates with and without the catalyst, then replay a two-state clock on the same random draws. The full run returns status 1 when an expected rate or clock fails. The controls-only run checks the ordinary pairs, boundary cases and two equivalent or well-conditioned clocks. The last command evaluates the confined-binding measurements using the engine’s pool reaction. [Clock reproducer](../checks/assembly_kinetics.py) · [Measured occupancies](../PROGRESS.md#19-november-2026--stochastic-encounters-and-transition-state-catalysis) · [Opposed-contact clock retest](../PROGRESS.md#claim-source-review)
+
+```bash
+"$cells_python" -B checks/assembly_kinetics.py
+"$cells_python" -B checks/assembly_kinetics.py --controls-only
+"$cells_python" -B checks/confined_binding.py
+```
+
+## Carriers and tissue transport
+
+The inward-rectifier driver checks the current–voltage slope, equivalent concentration normalizations and Kir4.1 currents at matched driving voltage. All three normalizations now produce the same current, transfer and heat. The symport driver checks all four sodium counts and compares the two-sodium carrier with measured charge, particle flux and voltage shifts. [Original experimental comparisons](../PROGRESS.md#19-november-2026--inward-rectification-and-sodium-anion-symport) · [Retest of all six numerical findings](../PROGRESS.md#six-numerical-retests)
+
+```bash
+"$cells_python" -B checks/inward_rectifier.py
+"$cells_python" -B checks/inward_rectifier.py --controls-only
+"$cells_python" -B checks/sodium_anion_symport.py
+```
+
+For the eight-state two-sodium carrier, compare each edge with an independent stationary master equation and test the predicted dose response against measured propionate currents. The full run also checks whether the diagnostic flux agrees with the material flux down to 10⁻³⁰² fmol/s capacity and at zero. The original extreme-capacity case passes on the repaired engine. [Proof and biological comparison](../claims/sodium-anion-diagram.md) · [Repair verification](../PROGRESS.md#sodium-anion-capacity-repair)
+
+```bash
+"$cells_python" -B checks/sodium_anion_diagram.py
+"$cells_python" -B checks/sodium_anion_diagram.py --controls-only
+```
+
+For the potassium–anion operator, compare a closed two-compartment run with the exact concentration trajectory. The full comparison checks admission of the coarse step and finite chemical affinity and heat at extreme concentration ratios. The second command runs the smaller-step controls. [Original result](../PROGRESS.md#19-november-2026--potassium-and-anion-cotransport) · [Overflow repair and retest](../PROGRESS.md#potassium-affinity-repair)
+
+```bash
+"$cells_python" -B checks/potassium_anion_symport.py
+"$cells_python" -B checks/potassium_anion_symport.py --controls-only
+```
+
+For water and potassium–anion transport in changing volumes, compare the CPU engine with two independent numerical integrators. The second command checks vesicle swelling, red-cell volumes, pressure-driven flow and the water change accompanying measured solute transfer in trout red cells. [Proof, experiments and numerical results](../claims/osmotic-water.md)
+
+```bash
+"$cells_python" -B checks/osmotic_water.py
+"$cells_python" -B checks/osmometry.py
+```
+
+For the tissue balance, the driver follows A and B through one 50 ms composite step on twelve finite extracellular compartments. It compares the change in their stored amounts at nodes 2 through 5 with the signed transfers on the two boundary faces. Each species also has to account for its share of the local conversion. The same comparison runs on the full chain and with the largest boundary face reversed in the recorded transfers. The existing passive-chain test checks the trajectory against the independent split-step reference. [Regional driver](../checks/regional_balance.py) · [Reference comparison](../../tests/unit/test_species_reactions_composition.py#L84)
+
+```bash
+"$cells_python" -B checks/regional_balance.py
+"$cells_python" -B -m pytest -q -p no:cacheprovider \
+  '../tests/unit/test_species_reactions_composition.py::test_guard_2_linear_networks_on_the_chain_run_the_engine_orders_map[passive]'
+```
