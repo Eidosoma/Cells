@@ -4051,6 +4051,20 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-d569-sensors-20261227/qualification`):**
   - Exact-tip `lean-ready.sh` against `origin/main` (`5eb96b0bf`): **`GO`** (`gate done = 0` on `0f89423abebc`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `981 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `11` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `5` commits and messages).
 
+## D571: Periodic cube-contact exact `Fraction` `meter_cut` audit & FMA-immune 3-limb mass meter (`26d36bd75` → `eaee49250`) landed
+
+2026-12-27.
+
+- **Scope (`periodic-contact-exact-audit-20261227`, `26d36bd75` → `eaee49250`, `3` files: `src/cells/execution/cuda_fused/periodic_contact.py`, `src/cells/execution/cuda_fused/kernels/periodic_cube_contact.cu`, `tests/unit/test_periodic_cube_contact_gpu.py`, `+0` new pytest IDs: `61 == 61`):**
+  - **Exact `Fraction` `meter_cut` rounding reference in `audit_periodic_contact_conservation`:** Replaces the 70-digit `Decimal` meter target with exact rational `Fraction` arithmetic implementing Lean's `PeriodicContact.meter_cut` signed-square comparison (`a * |a| * V - d * |d|` without rounding `sqrt(V)`), 63-step IEEE-754 ordered-bit fallback binary search with exact midpoint ties-to-even, overflow/subnormal handling, exact 80-digit `Decimal` `k = 0` tolerance comparison with fail-closed non-finite guards, and cancellation-free conjugate rationalization.
+  - **FMA-immune 3-limb scalar mass meter & exact volume division (CPU & CUDA):** Upgrades scalar mass accumulators (`cum_uptake`, `cum_err`, plus optional `cum_err2` and `incoming_err2` in `focal_matched`) to a branchless 3-limb (~159-bit) expansion (`td_renorm4`, `td_add_d`, `td_add_td`, `warp_td_sum`) with exact power-of-2 prescaled 3-limb volume long division (`td_div_td_rn` including 4th quotient + exact midpoint residual `R_mid`) and Boldo–Melquiond round-to-odd final IEEE-754 rounding (`td_to_f64_rn`), preserving backward-compatible `export_state()`/`import_state()` (with strict real-numeric dtype validation), `0 B` spills across all 9 kernels, `0 B` SMEM growth, `0` NVCC warnings, and strictly `11` `cells_pcc_*` C ABI symbols (`nm -D`).
+- **Verification & Full `src/` Landing Gate (`/mnt/workspaces/Cells/stack-d571-periodic-contact-20261227/out`):**
+  - Independent adversarial audits R1–R2 **`APPROVE`** (`0` blockers; `/mnt/workspaces/Cells/periodic-contact-exact-audit-20261227/REVIEW.md`), closing `B1`–`B3` and `NB2`–`NB4` across `32,000+` adversarial midpoint, subnormal, `±DBL_MAX`, and mixed-scale `_two_prod` probes.
+  - Live NVIDIA L4 GPU: `tests/unit/test_periodic_cube_contact_gpu.py` **`61 passed, 0 failed, 0 skipped, 0 warnings`** (`-W error::RuntimeWarning`), `0-ULP` CPU == GPU parity across all `--midpoint`, `--initial-boundary`, multi-body, subnormal, and `2^998` checks (`fmad=False` & `fmad=True`), `ptxas` **`total_spill_bytes = 0`**.
+  - Lean CPU replay (`lean-periodic-words-20261227`, `96b7dc1a58` on `26d36bd75`): **`208/208` PASS across all `10/10` `periodic_cube.py` checks** (including `30/30` inventories & reloads within `10^-14 uM`, `--initial-boundary 54/54`, `--meter-reference 42/42`, `--midpoint 42/42`).
+  - Full `src/` gate passed **`done = 0`** against `33103ef5e` (disjoint from `visualizer/`-only Head 31 `9b65f8a88`) on physical cores `8–11, 13–14`: `prelock` `220 s` (`12583 == 12583` IDs), `crossrev` **`11/11` identical** (`300 s`), Tiers 1+2 **`537/537` (`0` changed, `1483 s`)**, `G1` **`113/113` worlds bitwise equal (`problems 0`, `232 s`)**, `jax_cache_entries: 0`, privacy scan `0/0/0/0`.
+
+
 
 
 
