@@ -2728,6 +2728,12 @@ _F64_SUB_SCALE_BITS = _F64_SUB_SCALE_EXP << 52  # 0x06C0000000000000.
 _F64_SUB_BASE_EXP = _F64_SUB_SCALE_EXP + 1  # Biased exp 109 -> 2^-914 = 2^-1022 * 2^108.
 _F64_SUB_BASE_BITS = _F64_SUB_BASE_EXP << 52  # 0x06D0000000000000.
 _F64_SUB_BASE_VAL = 2.0 ** (_F64_SUB_BASE_EXP - 1023)  # 2^-914 (exact normal binary64).
+_F64_QUAD_SCALE_EXP = 256  # Scale tiny rates/extents by 2^256 into normal range.
+_F64_QUAD_SCALE_BITS = _F64_QUAD_SCALE_EXP << 52
+_F64_QUAD_BASE_EXP = _F64_QUAD_SCALE_EXP + 1  # Biased exp 257 -> 2^-766.
+_F64_QUAD_BASE_BITS = _F64_QUAD_BASE_EXP << 52
+_F64_QUAD_BASE_VAL = 2.0 ** (_F64_QUAD_BASE_EXP - 1023)  # 2^-766 (exact normal binary64).
+_F64_SMALL_CHANGE_THRESH_BITS = 128 << 52  # 2^-895: safely above subnormal after nu * sum.
 _F64_NORMAL_MIN = 2.0**-1022
 _VELTKAMP_SPLIT = 134217729.0  # 2^27 + 1 (exact Veltkamp split constant for binary64).
 
@@ -2959,6 +2965,213 @@ def _add_subnormal_zero_safe(a, b, *, xp):
             jnp.asarray(a, dtype=jnp.float64), jnp.asarray(b, dtype=jnp.float64)
         )
     return _add_subnormal_zero_safe_impl(a, b, xp=xp)
+
+
+def _scale_f64_256(raw_bits, *, xp):
+    """Scale finite binary64 bit patterns with biased exponent ``<= 600`` by ``2^256`` into exact
+    normal float64 values (or exact signed zero), immune to XLA CPU DAZ/FTZ."""
+    u_sign = xp.uint64(_F64_SIGN_MASK)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u_mant = xp.uint64(_F64_MANTISSA_MASK)
+    u_scale = xp.uint64(_F64_QUAD_SCALE_BITS)
+    u_base = xp.uint64(_F64_QUAD_BASE_BITS)
+    sign = raw_bits & u_sign
+    mag = raw_bits & u_mag
+    is_sub = mag < u_min
+    sub_mag = _mod_barrier(
+        _bits_to_float64(u_base | (mag & u_mant), xp=xp) - xp.float64(_F64_QUAD_BASE_VAL),
+        xp,
+    )
+    sub_bits = _float64_raw_bits(sub_mag, xp=xp) | sign
+    norm_bits = raw_bits + u_scale
+    return _bits_to_float64(xp.where(is_sub, sub_bits, norm_bits), xp=xp)
+
+
+def _unscale_f64_pow2(val, shift_exp, *, xp):
+    """Scale float64 ``val`` down by ``2^-shift_exp`` (``uint64`` exponent shift ``>= 0``) purely
+    via ``uint64`` bit operations with exact IEEE-754 round-to-nearest-even into subnormals,
+    immune to XLA CPU DAZ/FTZ."""
+    u0 = xp.uint64(0)
+    u1 = xp.uint64(1)
+    u52 = xp.uint64(52)
+    u53 = xp.uint64(53)
+    u2047 = xp.uint64(2047)
+    u_sign = xp.uint64(_F64_SIGN_MASK)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_mant = xp.uint64(_F64_MANTISSA_MASK)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+
+    shift_u = xp.asarray(shift_exp, dtype=xp.uint64)
+    v_bits = _float64_raw_bits(val, xp=xp)
+    v_sign = v_bits & u_sign
+    v_mag = v_bits & u_mag
+    v_exp = v_mag >> u52
+    v_frac = v_mag & u_mant
+
+    passthrough = (shift_u == u0) | (v_mag == u0) | (v_exp == u2047)
+    is_norm = (~passthrough) & (v_exp > shift_u)
+    norm_bits = xp.where(is_norm, v_bits - (shift_u << u52), u0)
+
+    is_small = (~passthrough) & (~is_norm) & (v_exp >= u1)
+    rshift = xp.where(is_small, (shift_u + u1) - v_exp, u0)
+    in_sub = is_small & (rshift <= u53)
+    safe_rshift = xp.where(in_sub, rshift, u1)
+    sig = u_min | v_frac
+    q = sig >> safe_rshift
+    half = u1 << (safe_rshift - u1)
+    rem = sig & ((u1 << safe_rshift) - u1)
+    round_up = (rem > half) | ((rem == half) & ((q & u1) != u0))
+    sub_mag_bits = q + xp.where(round_up, u1, u0)
+    sub_bits = xp.where(in_sub, v_sign | sub_mag_bits, v_sign)
+
+    out_bits = xp.where(passthrough, v_bits, xp.where(is_norm, norm_bits, sub_bits))
+    return _bits_to_float64(out_bits, xp=xp)
+
+
+def _split_subnormal_f64(x, *, xp):
+    """Split ``x`` into ``(subnormal_part, normal_or_zero_part)`` via raw magnitude bits,
+    immune to XLA CPU DAZ/FTZ."""
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    x_f64 = xp.asarray(x, dtype=xp.float64)
+    mag = _float64_mag_bits(x_f64, xp=xp)
+    is_sub = (mag != u0) & (mag < u_min)
+    return xp.where(is_sub, x_f64, 0.0), xp.where(is_sub, 0.0, x_f64)
+
+
+def _pos_part_subnormal_safe(x, *, xp):
+    """Exact ``max(x, 0.0)`` preserving positive subnormals and NaN, immune to XLA CPU DAZ/FTZ."""
+    u0 = xp.uint64(0)
+    u_sign = xp.uint64(_F64_SIGN_MASK)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_inf = xp.uint64(_F64_INF_BITS)
+    x_f64 = xp.asarray(x, dtype=xp.float64)
+    raw = _float64_raw_bits(x_f64, xp=xp)
+    is_nan = (raw & u_mag) > u_inf
+    is_neg = (raw & u_sign) != u0
+    return xp.where(is_nan, x_f64, xp.where(is_neg, 0.0, x_f64))
+
+
+def _neg_part_subnormal_safe(x, *, xp):
+    """Exact ``max(-x, 0.0)`` preserving negative subnormal magnitudes and NaN, immune to
+    XLA CPU DAZ/FTZ."""
+    u0 = xp.uint64(0)
+    u_sign = xp.uint64(_F64_SIGN_MASK)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_inf = xp.uint64(_F64_INF_BITS)
+    x_f64 = xp.asarray(x, dtype=xp.float64)
+    raw = _float64_raw_bits(x_f64, xp=xp)
+    is_nan = (raw & u_mag) > u_inf
+    is_neg = (raw & u_sign) != u0
+    abs_x = _bits_to_float64(raw & u_mag, xp=xp)
+    return xp.where(is_nan, x_f64, xp.where(is_neg, abs_x, 0.0))
+
+
+def _prepare_scaled_h_rates(h, rates, *, xp):
+    """Identify low-exponent ``(h, *rates)`` lanes whose product/quadrature can touch the
+    subnormal zone, and scale ``h`` and/or ``rates`` by ``2^256`` into 100% normal float64."""
+    u0 = xp.uint64(0)
+    u52 = xp.uint64(52)
+    u61 = xp.uint64(61)
+    u256 = xp.uint64(_F64_QUAD_SCALE_EXP)
+    u600 = xp.uint64(600)
+    u1143 = xp.uint64(1143)
+    u2047 = xp.uint64(2047)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+
+    h_f64 = xp.asarray(h, dtype=xp.float64)
+    raw_h = _float64_raw_bits(h_f64, xp=xp)
+    mag_h = raw_h & u_mag
+    e_h = mag_h >> u52
+
+    r_f64s = [xp.asarray(r, dtype=xp.float64) for r in rates]
+    raw_rs = [_float64_raw_bits(r, xp=xp) for r in r_f64s]
+    mag_rs = [raw & u_mag for raw in raw_rs]
+    e_rs = [mag >> u52 for mag in mag_rs]
+    max_mag_r = mag_rs[0]
+    all_fin = (e_h < u2047) & (e_rs[0] < u2047)
+    for mag_r, e_r in zip(mag_rs[1:], e_rs[1:], strict=True):
+        max_mag_r = xp.maximum(max_mag_r, mag_r)
+        all_fin = all_fin & (e_r < u2047)
+    max_e_r = max_mag_r >> u52
+    any_nz = (mag_h != u0) & (max_mag_r != u0)
+    use_scaled = all_fin & any_nz & ((e_h < u61) | (max_e_r < u61) | ((e_h + max_e_r) < u1143))
+
+    scale_h = use_scaled & (e_h <= u600)
+    scale_r = use_scaled & (max_e_r <= u600)
+    h_s = xp.where(
+        scale_h,
+        _scale_f64_256(xp.where(scale_h, raw_h, u0), xp=xp),
+        xp.where(use_scaled, h_f64, 0.0),
+    )
+    r_ss = [
+        xp.where(
+            scale_r,
+            _scale_f64_256(xp.where(scale_r, raw_r, u0), xp=xp),
+            xp.where(use_scaled, r_f64, 0.0),
+        )
+        for r_f64, raw_r in zip(r_f64s, raw_rs, strict=True)
+    ]
+    shift_tot = xp.where(scale_h, u256, u0) + xp.where(scale_r, u256, u0)
+    return use_scaled, h_s, r_ss, shift_tot
+
+
+def _change_subnormal_safe(values, net, *, xp):
+    """DAZ/FTZ-immune ``_change(values, net, xp=xp)`` preserving subnormal/small-normal route
+    extents through stoichiometric multiplication and scatter-addition."""
+    u0 = xp.uint64(0)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_thresh = xp.uint64(_F64_SMALL_CHANGE_THRESH_BITS)
+    v_f64 = xp.asarray(values, dtype=xp.float64)
+    raw = _float64_raw_bits(v_f64, xp=xp)
+    mag = raw & u_mag
+    is_small = (mag != u0) & (mag < u_thresh)
+    norm_vals = xp.where(is_small, 0.0, v_f64)
+    small_scaled = _scale_f64_256(xp.where(is_small, raw, u0), xp=xp)
+    dn_norm = _change(norm_vals, net, xp=xp)
+    dn_small_scaled = _change(small_scaled, net, xp=xp)
+    dn_small = _unscale_f64_pow2(dn_small_scaled, xp.uint64(_F64_QUAD_SCALE_EXP), xp=xp)
+    return _add_subnormal_zero_safe(dn_norm, dn_small, xp=xp)
+
+
+def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, standard_pJ, *, xp):
+    """DAZ/FTZ-immune chemical free-energy change, magnitude, and standard term matching
+    ``adapter.species_chemical_free_energy_pJ`` identically on normal rows while preserving exact
+    scaled evaluation when ``safe_change`` is subnormal/low-exponent."""
+    chemical = adapter.species_chemical_free_energy_pJ(
+        safe_n, safe_change, volume, temperature, xp=xp
+    )
+    chemical_terms = adapter.species_chemical_magnitude_pJ(
+        safe_n, safe_change, volume, temperature, xp=xp
+    )
+    standard_rows = standard_pJ[:, None] * safe_change
+
+    u0 = xp.uint64(0)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u_thresh = xp.uint64(_F64_LOW_ADD_THRESH_BITS)
+    u_n_cap = xp.uint64(600 << 52)
+    u_shift = xp.uint64(_F64_QUAD_SCALE_EXP)
+    raw_n = _float64_raw_bits(safe_n, xp=xp)
+    raw_dn = _float64_raw_bits(safe_change, xp=xp)
+    mag_n = raw_n & u_mag
+    mag_dn = raw_dn & u_mag
+    low_e = (mag_dn != u0) & (mag_dn < u_thresh) & (mag_n != u0) & (mag_n < u_n_cap)
+
+    n_s = xp.where(low_e, _scale_f64_256(xp.where(low_e, raw_n, u0), xp=xp), 1.0)
+    dn_s = xp.where(low_e, _scale_f64_256(xp.where(low_e, raw_dn, u0), xp=xp), 0.0)
+    rt = 1e-3 * R * temperature
+    ln_c = xp.log(n_s / volume) - (_F64_QUAD_SCALE_EXP * math.log(2.0))
+    t1 = dn_s * (ln_c - 1.0)
+    t2 = (n_s + dn_s) * xp.log1p(dn_s / n_s)
+    chem_low = _unscale_f64_pow2(rt * (t1 + t2), u_shift, xp=xp)
+    mag_low = _unscale_f64_pow2(rt * (xp.abs(t1) + xp.abs(t2)), u_shift, xp=xp)
+    std_low = _unscale_f64_pow2(standard_pJ[:, None] * dn_s, u_shift, xp=xp)
+    return (
+        xp.where(low_e, chem_low, chemical),
+        xp.where(low_e, mag_low, chemical_terms),
+        xp.where(low_e, std_low, standard_rows),
+    )
 
 
 def _has_collective_teams(p) -> bool:
@@ -3655,8 +3868,20 @@ def reactions_domain_valid(state, p, *, xp):
             value = getattr(state, name)
             where = mask if value.ndim == 1 else listed[:, None] & mask[None, :]
             valid &= xp.all(xp.where(where, True, value == 0))
-    cells = p.amount_reference[rows] + state.amount_increment[rows]
-    nodes = p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
+    if _has_collective_teams(p):
+        cells = _add_subnormal_zero_safe(
+            p.amount_reference[rows], state.amount_increment[rows], xp=xp
+        )
+        nodes = _add_subnormal_zero_safe(
+            p.extracellular_amount_reference[rows],
+            state.extracellular_amount_increment[rows],
+            xp=xp,
+        )
+    else:
+        cells = p.amount_reference[rows] + state.amount_increment[rows]
+        nodes = (
+            p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
+        )
     valid &= xp.all(xp.where(p.active[None, :], xp.isfinite(cells) & (cells > 0), True))
     if hasattr(p, "empty_outside_rows"):
         allowed_empty = p.empty_outside_rows[rows]
@@ -7036,17 +7261,47 @@ def _extended_half_step_terms(
     )
     n = node_amounts(state, p, xp=xp, active=active, outside_active=outside_active)
     buf = _extended_buffer_context(state, net, p, xp=xp)
+    has_teams = _has_collective_teams(p)
     extreme_h = (h < 1e-290) | (h > 1e290)
     h_stage = xp.where(extreme_h, 0.0, h)
 
     def stage_dn_single(rate):
         big = (xp.abs(rate) > 1e300) | extreme_h
+        if has_teams:
+            use_sc, h_s, (r_s,), sh = _prepare_scaled_h_rates(h, (rate,), xp=xp)
+            r_ord = xp.where(use_sc, 0.0, rate)
+            dn_ord = h_stage * _change(xp.where(big, 0.0, r_ord), net, xp=xp) + _change(
+                _barrier(h * xp.where(big, r_ord, 0.0), xp=xp), net, xp=xp
+            )
+            hr_sc = _unscale_f64_pow2(_mod_barrier(h_s * r_s, xp), sh, xp=xp)
+            dn_sc = _change_subnormal_safe(xp.where(use_sc, hr_sc, 0.0), net, xp=xp)
+            return _add_subnormal_zero_safe(dn_ord, dn_sc, xp=xp)
         return h_stage * _change(xp.where(big, 0.0, rate), net, xp=xp) + _change(
             _barrier(h * xp.where(big, rate, 0.0), xp=xp), net, xp=xp
         )
 
     def stage_dn_pair(r1, r2):
         big = (xp.abs(r1) > 1e300) | (xp.abs(r2) > 1e300) | extreme_h
+        if has_teams:
+            use_sc, h_s, (r1_s, r2_s), sh = _prepare_scaled_h_rates(h, (r1, r2), xp=xp)
+            r1_ord = xp.where(use_sc, 0.0, r1)
+            r2_ord = xp.where(use_sc, 0.0, r2)
+            norm = 0.25 * (xp.where(big, 0.0, r1_ord) + xp.where(big, 0.0, r2_ord))
+            scaled = 0.25 * (
+                _barrier(h * xp.where(big, r1_ord, 0.0), xp=xp)
+                + _barrier(h * xp.where(big, r2_ord, 0.0), xp=xp)
+            )
+            dn_ord = h_stage * _change(norm, net, xp=xp) + _change(scaled, net, xp=xp)
+            hp_sc = _unscale_f64_pow2(
+                _mod_barrier(
+                    0.25 * (_mod_barrier(h_s * r1_s, xp) + _mod_barrier(h_s * r2_s, xp)),
+                    xp,
+                ),
+                sh,
+                xp=xp,
+            )
+            dn_sc = _change_subnormal_safe(xp.where(use_sc, hp_sc, 0.0), net, xp=xp)
+            return _add_subnormal_zero_safe(dn_ord, dn_sc, xp=xp)
         norm = 0.25 * (xp.where(big, 0.0, r1) + xp.where(big, 0.0, r2))
         scaled = 0.25 * (
             _barrier(h * xp.where(big, r1, 0.0), xp=xp)
@@ -7061,19 +7316,23 @@ def _extended_half_step_terms(
     )
     if buf is None:
         s1, ok1, l1, rho1, g1 = _extended_stage_rates(n, net, p, h, xp=xp, **mod_kw)
-        y2 = n + stage_dn_single(s1.rate)
+        dn1 = stage_dn_single(s1.rate)
+        y2 = _add_subnormal_zero_safe(n, dn1, xp=xp) if has_teams else (n + dn1)
         s2, ok2, l2, rho2, g2 = _extended_stage_rates(y2, net, p, h, xp=xp, **mod_kw)
-        y3 = n + stage_dn_pair(s1.rate, s2.rate)
+        dn2 = stage_dn_pair(s1.rate, s2.rate)
+        y3 = _add_subnormal_zero_safe(n, dn2, xp=xp) if has_teams else (n + dn2)
         s3, ok3, l3, rho3, g3 = _extended_stage_rates(y3, net, p, h, xp=xp, **mod_kw)
     else:
         s1, ok1, l1, rho1, h_start, g1 = _extended_stage_rates_buffered(
             n, net, p, h, buf, xp=xp, **mod_kw
         )
-        y2 = n + stage_dn_single(s1.rate)
+        dn1 = stage_dn_single(s1.rate)
+        y2 = _add_subnormal_zero_safe(n, dn1, xp=xp) if has_teams else (n + dn1)
         s2, ok2, l2, rho2, _, g2 = _extended_stage_rates_buffered(
             y2, net, p, h, buf, xp=xp, **mod_kw
         )
-        y3 = n + stage_dn_pair(s1.rate, s2.rate)
+        dn2 = stage_dn_pair(s1.rate, s2.rate)
+        y3 = _add_subnormal_zero_safe(n, dn2, xp=xp) if has_teams else (n + dn2)
         s3, ok3, l3, rho3, _, g3 = _extended_stage_rates_buffered(
             y3, net, p, h, buf, xp=xp, **mod_kw
         )
@@ -7100,8 +7359,25 @@ def _extended_half_step_terms(
         )
         / 6.0,
     )
-    dn = _change(extent, net, xp=xp)
-    end = n + dn
+    if has_teams:
+        use_q, h_qs, (r1_qs, r2_qs, r3_qs), sh_q = _prepare_scaled_h_rates(
+            h, (s1.rate, s2.rate, s3.rate), xp=xp
+        )
+        ext_q_s = _mod_barrier(
+            (
+                _mod_barrier(h_qs * r1_qs, xp)
+                + _mod_barrier(h_qs * r2_qs, xp)
+                + _mod_barrier(4.0 * _mod_barrier(h_qs * r3_qs, xp), xp)
+            )
+            / 6.0,
+            xp,
+        )
+        extent = xp.where(use_q, _unscale_f64_pow2(ext_q_s, sh_q, xp=xp), extent)
+        dn = _change_subnormal_safe(extent, net, xp=xp)
+        end = _add_subnormal_zero_safe(n, dn, xp=xp)
+    else:
+        dn = _change(extent, net, xp=xp)
+        end = n + dn
     rows = net.mask[None, :]
     valid = ok1 & ok2 & ok3
     for amounts in (y2, y3, end):
@@ -7130,15 +7406,25 @@ def _extended_half_step_terms(
     # Guard invalid rejected steps where end <= 0 so log1p never raises under np.errstate.
     safe_n = xp.where((n > 0.0) & xp.isfinite(n), n, 1.0)
     safe_change = xp.where(
-        (n > 0.0) & xp.isfinite(n) & xp.isfinite(change) & ((n + change) > 0.0), change, 0.0
+        (n > 0.0)
+        & xp.isfinite(n)
+        & xp.isfinite(change)
+        & ((_add_subnormal_zero_safe(n, change, xp=xp) if has_teams else (n + change)) > 0.0),
+        change,
+        0.0,
     )
-    chemical = adapter.species_chemical_free_energy_pJ(
-        safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
-    )
-    chemical_terms = adapter.species_chemical_magnitude_pJ(
-        safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
-    )
-    standard_rows = net.standard_pJ[:, None] * safe_change
+    if has_teams:
+        chemical, chemical_terms, standard_rows = _chemical_energy_subnormal_safe(
+            safe_n, safe_change, net.volume[None, :], p.temperature, net.standard_pJ, xp=xp
+        )
+    else:
+        chemical = adapter.species_chemical_free_energy_pJ(
+            safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
+        )
+        chemical_terms = adapter.species_chemical_magnitude_pJ(
+            safe_n, safe_change, net.volume[None, :], p.temperature, xp=xp
+        )
+        standard_rows = net.standard_pJ[:, None] * safe_change
     free_energy = species_sum(chemical + standard_rows, xp=xp, barrier=ROW_BARRIER)
     standard = species_sum(standard_rows, xp=xp, barrier=ROW_BARRIER)
     magnitude = species_sum(chemical_terms + xp.abs(standard_rows), xp=xp, barrier=ROW_BARRIER)
@@ -7332,8 +7618,20 @@ def _extended_reactions_domain_valid(state, p, *, xp):
             value = getattr(state, name)
             where = mask if value.ndim == 1 else listed[:, None] & mask[None, :]
             valid &= xp.all(xp.where(where, True, value == 0))
-    cells = p.amount_reference[rows] + state.amount_increment[rows]
-    nodes = p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
+    if _has_collective_teams(p):
+        cells = _add_subnormal_zero_safe(
+            p.amount_reference[rows], state.amount_increment[rows], xp=xp
+        )
+        nodes = _add_subnormal_zero_safe(
+            p.extracellular_amount_reference[rows],
+            state.extracellular_amount_increment[rows],
+            xp=xp,
+        )
+    else:
+        cells = p.amount_reference[rows] + state.amount_increment[rows]
+        nodes = (
+            p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
+        )
     valid &= xp.all(xp.where(p.active[None, :], xp.isfinite(cells) & (cells > 0), True))
     valid &= xp.all(xp.where(finite[None, :], xp.isfinite(nodes) & (nodes > 0), True))
     return valid
@@ -7404,12 +7702,16 @@ def _extended_reactions_half_step(
     cell_dn, outside_dn = _split(step.dn, n)
     cell_on, outside_on = _split(step.touched, n)
 
+    has_teams = _has_collective_teams(p)
+
     def rows_update(full, written, values):
         old = full[rows]
-        return set_rows(full, rows, xp.where(written, old + values, old), xp=xp)
+        updated = _add_subnormal_zero_safe(old, values, xp=xp) if has_teams else (old + values)
+        return set_rows(full, rows, xp.where(written, updated, old), xp=xp)
 
     def nodes_update(old, touched, values):
-        return xp.where(touched, old + values, old)
+        updated = _add_subnormal_zero_safe(old, values, xp=xp) if has_teams else (old + values)
+        return xp.where(touched, updated, old)
 
     heat, work = _split(step.heat, n), _split(step.work, n)
     standard, magnitude = _split(step.standard, n), _split(step.magnitude, n)
@@ -7440,25 +7742,41 @@ def _extended_reactions_half_step(
         ),
         reaction_extent_fmol=xp.where(
             multiplier > 0 if route_on is None else route_on,
-            state.reaction_extent_fmol + step.extent,
+            _add_subnormal_zero_safe(state.reaction_extent_fmol, step.extent, xp=xp)
+            if has_teams
+            else (state.reaction_extent_fmol + step.extent),
             state.reaction_extent_fmol,
         ),
         reaction_route_heat_pJ=xp.where(
             multiplier > 0 if route_on is None else route_on,
-            state.reaction_route_heat_pJ + step.route_heat,
+            _add_subnormal_zero_safe(state.reaction_route_heat_pJ, step.route_heat, xp=xp)
+            if has_teams
+            else (state.reaction_route_heat_pJ + step.route_heat),
             state.reaction_route_heat_pJ,
         ),
         reaction_produced_fmol=rows_update(
-            state.reaction_produced_fmol, cell_rows, xp.maximum(cell_dn, 0.0)
+            state.reaction_produced_fmol,
+            cell_rows,
+            _pos_part_subnormal_safe(cell_dn, xp=xp) if has_teams else xp.maximum(cell_dn, 0.0),
         ),
         reaction_consumed_fmol=rows_update(
-            state.reaction_consumed_fmol, cell_rows, xp.maximum(-cell_dn, 0.0)
+            state.reaction_consumed_fmol,
+            cell_rows,
+            _neg_part_subnormal_safe(cell_dn, xp=xp) if has_teams else xp.maximum(-cell_dn, 0.0),
         ),
         reaction_outside_produced_fmol=rows_update(
-            state.reaction_outside_produced_fmol, outside_rows, xp.maximum(outside_dn, 0.0)
+            state.reaction_outside_produced_fmol,
+            outside_rows,
+            _pos_part_subnormal_safe(outside_dn, xp=xp)
+            if has_teams
+            else xp.maximum(outside_dn, 0.0),
         ),
         reaction_outside_consumed_fmol=rows_update(
-            state.reaction_outside_consumed_fmol, outside_rows, xp.maximum(-outside_dn, 0.0)
+            state.reaction_outside_consumed_fmol,
+            outside_rows,
+            _neg_part_subnormal_safe(outside_dn, xp=xp)
+            if has_teams
+            else xp.maximum(-outside_dn, 0.0),
         ),
         reaction_dissipated_energy_pJ=nodes_update(
             state.reaction_dissipated_energy_pJ, cell_on, heat[0]

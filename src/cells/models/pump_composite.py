@@ -1785,10 +1785,11 @@ class Composition:
             self.structure_key += (("buffered_continuum_field", True),)
         elif any(op is continuum_field_exchange.OVERLAP_OPERATOR for op in operators):
             self.structure_key += (("overlapping_continuum_field", True),)
-        if any(
+        self.has_extended_reactions = any(
             op in (species_reactions.EXTENDED_OPERATOR, species_reactions.DORMANT_EXTENDED_OPERATOR)
             for op in operators
-        ):
+        )
+        if self.has_extended_reactions:
             self.structure_key += (("extended_species_reactions", True),)
         # Declarations contribute nothing to the step (contract.DECLARATION_ONLY): a composition
         # of declarations alone steps as the empty composition does (FR-1 design §1.6, S5).
@@ -2263,10 +2264,28 @@ class Composition:
         process = self.process_operator
         if process is not None and process.idle_process(p):
             process = None  # Statically absent (no route declared): the inner step itself.
+        preserve_subnormal = False
+        if self.has_extended_reactions:
+            from cells.operators import species_reactions
+
+            preserve_subnormal = species_reactions._has_collective_teams(p)
+        if preserve_subnormal:
+            sub_cell, norm_cell = species_reactions._split_subnormal_f64(
+                current.amount_increment, xp=xp
+            )
+            sub_out, norm_out = species_reactions._split_subnormal_f64(
+                current.extracellular_amount_increment, xp=xp
+            )
+            inner_in = current._replace(
+                amount_increment=norm_cell,
+                extracellular_amount_increment=norm_out,
+            )
+        else:
+            inner_in = current
         inputs = (
-            self.inner.inner_state(current),
-            self.control_view(control, current, p, xp=xp),
-            self.view(p, current, xp=xp),
+            self.inner.inner_state(inner_in),
+            self.control_view(control, inner_in, p, xp=xp),
+            self.view(p, inner_in, xp=xp),
         )
         if self.factors:  # Static (B1′): the factors' ranges and records at the control view.
             checked, current = self._control_factor_checks(current, p, xp=xp)
@@ -2293,6 +2312,15 @@ class Composition:
             )
             moved, ok, applied, heat = self.inner.barrier((moved, ok, applied, heat), xp=xp)
             current = current._replace(**moved._asdict())
+        if preserve_subnormal:
+            current = current._replace(
+                amount_increment=species_reactions._add_subnormal_zero_safe(
+                    current.amount_increment, sub_cell, xp=xp
+                ),
+                extracellular_amount_increment=species_reactions._add_subnormal_zero_safe(
+                    current.extracellular_amount_increment, sub_out, xp=xp
+                ),
+            )
         last = None
         for op in reversed(splits):
             current, ok_half = self._half_step(op, current, h, control, p, xp=xp)

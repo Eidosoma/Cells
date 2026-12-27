@@ -784,6 +784,15 @@ def test_fr89_d148_static_absence_keeps_legacy_operator_and_jaxpr():
     jx_na = jax.make_jaxpr(lambda s: species_reactions.node_amounts(s, p_ej, xp=jnp))(st_ej)
     assert "bitcast_convert_type" not in str(jx_na)
     assert "custom_jvp_call" not in str(jx_na)
+    ctrl_ext = jax.tree.map(lambda v: jnp.asarray(v[0]), control_values(spec_ext, np.array([0.0])))
+    jx_split_ext = jax.make_jaxpr(
+        lambda s, c: model_ext.split_step(s, 0.005, c, p_ej, xp=jnp)
+    )(st_ej, ctrl_ext)
+    jx_split_stripped = jax.make_jaxpr(
+        lambda s, c: model_ext.split_step(s, 0.005, c, p_stripped, xp=jnp)
+    )(st_ej, ctrl_ext)
+    assert str(jx_split_ext) == str(jx_split_stripped)
+    assert "_add_subnormal_zero_safe_jax" not in str(jx_split_ext)
 
 
 def test_fr89_one_way_labels_and_conversion_stages_close_for_affinity_share():
@@ -3698,6 +3707,149 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             assert math.isclose(
                 float(r_sp_j), float(r_sp_np.rate[0]), rel_tol=1e-13, abs_tol=0.0
             ), sp_label
+
+    # DAZ/FTZ-immune power-of-2 bit unscaling (exact IEEE-754 RNE incl. carry-to-normal and
+    # 2^-1075 tie-to-even), sign-part helpers, and scheduled subnormal supply (4t, 8t, 12t fmol/s).
+    unsc_in = np.array(
+        [
+            0.0,
+            -0.0,
+            math.ldexp(1.0, -766),
+            math.ldexp(1.0, -767),
+            math.ldexp(1.5, -767),
+            math.nextafter(math.ldexp(1.0, -766), 0.0),
+            -math.nextafter(math.ldexp(1.0, -766), 0.0),
+            math.ldexp(1.0, -819),
+            math.nextafter(math.ldexp(1.0, -819), math.inf),
+            -math.nextafter(math.ldexp(1.0, -819), math.inf),
+            math.ldexp(1.0, -820),
+            math.inf,
+            -math.inf,
+            math.nan,
+        ],
+        dtype=np.float64,
+    )
+    with np.errstate(all="ignore"):
+        unsc_ref = unsc_in * math.ldexp(1.0, -256)
+        unsc_np = species_reactions._unscale_f64_pow2(unsc_in, np.uint64(256), xp=np)
+    unsc_j = np.asarray(
+        jax.jit(lambda x: species_reactions._unscale_f64_pow2(x, jnp.uint64(256), xp=jnp))(
+            jnp.asarray(unsc_in)
+        )
+    )
+    un_nan = np.isnan(unsc_ref)
+    assert np.array_equal(un_nan, np.isnan(unsc_np)) and np.array_equal(un_nan, np.isnan(unsc_j))
+    assert bits(unsc_ref[~un_nan]) == bits(unsc_np[~un_nan]) == bits(unsc_j[~un_nan])
+
+    sp_vals = np.array(
+        [0.0, -0.0, 0.25 * t_min, -0.25 * t_min, 0.5 * t_min, -0.5 * t_min, t_min, -t_min, math.nan]
+    )
+    pos_j = np.asarray(
+        jax.jit(lambda x: species_reactions._pos_part_subnormal_safe(x, xp=jnp))(
+            jnp.asarray(sp_vals)
+        )
+    )
+    neg_j = np.asarray(
+        jax.jit(lambda x: species_reactions._neg_part_subnormal_safe(x, xp=jnp))(
+            jnp.asarray(sp_vals)
+        )
+    )
+    sp_nan = np.isnan(sp_vals)
+    assert bits(np.maximum(sp_vals, 0.0)[~sp_nan]) == bits(pos_j[~sp_nan])
+    assert bits(np.maximum(-sp_vals, 0.0)[~sp_nan]) == bits(neg_j[~sp_nan])
+
+    # End-to-end 3-cell scheduled subnormal supply (4t, 8t, 12t fmol/s for 1/8 s -> 0.5t, t, 1.5t)
+    # verifying quadrature, idle inner transport preservation, and subsequent A->B readout.
+    from cells.execution.runner import run as run_world
+
+    dt_sup = 0.125
+    sup_mults = (1.0, 2.0, 3.0)
+    sup_cells = [(f"cell_{i}", 1.0) for i in range(len(sup_mults))]
+    sup_raw = rfx.species_world(
+        ("A", "B", "S00"),
+        faces=False,
+        cells=sup_cells,
+        contacts=[(f"contact_{i}", c, "ecs_0") for i, (c, _) in enumerate(sup_cells)],
+        dt=dt_sup,
+        end=2.0 * dt_sup,
+        observation_times=[0.0, dt_sup, 2.0 * dt_sup],
+    )
+    for c_entry in sup_raw["model"]["cells"]:
+        c_entry["initial_amount_fmol"].update({"A": 1.0, "B": 0.5, "S00": t_min})
+    sup_listed = [rfx.species(s, moieties={"unit": 1}, mu=0.0) for s in ("A", "B", "S00")]
+    sup_fill = rfx.mass_action("fill", {"cells": "all"}, {}, {"S00": 1}, 4.0 * t_min)
+    sup_read = {
+        "id": "read",
+        "sites": {"cells": "all"},
+        "reactants": {"A": 1},
+        "products": {"B": 1},
+        "law": species_reactions.PASSIVE_SATURABLE_LAW,
+        "catalyst": None,
+        "max_rate_mM_per_s": 1.0,
+        "saturation_mM": {"A": 1.0, "B": 1.0},
+        "denominator": "common_modular",
+        "affinity_share": 1,
+        "factors": [],
+        "modifiers": [{"kind": "collective_team_activity", "channel": "t", "mode": "active"}],
+    }
+    sup_controls = [
+        ("fill", f"cell_{i}", [(0.0, k), (dt_sup, 0.0)]) for i, k in enumerate(sup_mults)
+    ] + [("read", None, [(0.0, 0.0), (dt_sup, 1.0)])]
+    sup_doc = rfx.with_reactions(sup_raw, sup_listed, [sup_fill, sup_read], sup_controls, c0=1.0)
+    sup_doc["model"]["operators"][0]["collective_teams"] = [
+        {
+            "id": "ens_sup",
+            "team_gain": 1.0,
+            "mixture": [[1.0]],
+            "teams": [
+                {
+                    "id": "t",
+                    "abundance": 1.0,
+                    "rest_logit": 0.0,
+                    "site_logit": 1.0,
+                    "setpoint": 0.0,
+                    "total_scale_mM": t_min,
+                    "species_weights": {"S00": 1.0},
+                }
+            ],
+        }
+    ]
+    sp_sup = parse_spec(sup_doc)
+    m_sup = get_model(sp_sup.model)
+    op_sup = m_sup.operators[0]
+    st_sup0, p_sup = m_sup.initial_values(sp_sup)
+    s00_i = list(sp_sup.model.species_ids).index("S00")
+    fill_mult = np.array([*sup_mults, 0.0, 0.0, 0.0], dtype=np.float64)
+    read_mult = np.array([0.0, 0.0, 0.0, 1.0, 1.0, 1.0], dtype=np.float64)
+    step_np = species_reactions._extended_half_step_terms(
+        st_sup0, fill_mult, 0.5 * dt_sup, p_sup, xp=np
+    )
+    res_sup = run_world(sp_sup)
+    assert float(res_sup.max_balance_error) == 0.0
+    mid_j = res_sup.checkpoint_at(dt_sup).state
+    end_j = res_sup.checkpoint_at(2.0 * dt_sup).state
+    # NumPy reference over the 4 reaction half-steps.
+    st_ref = st_sup0
+    for mult_v in (fill_mult, read_mult):
+        c_v = SimpleNamespace(reaction_multiplier=mult_v)
+        for _ in range(2):
+            st_ref, ok_ref = op_sup.half_step(st_ref, 0.5 * dt_sup, c_v, p_sup, xp=np)
+            assert bool(ok_ref)
+    for idx, k_val in enumerate(sup_mults):
+        assert float(step_np.extent[idx]) > 0.0
+        target_sup = 0.5 * k_val * t_min
+        for field_val in (
+            float(mid_j.amount_increment[s00_i, idx]),
+            float(mid_j.reaction_produced_fmol[s00_i, idx]),
+            float(mid_j.reaction_extent_fmol[idx]),
+        ):
+            assert math.isclose(field_val, target_sup, rel_tol=1e-13, abs_tol=0.0)
+        assert math.isclose(
+            float(end_j.reaction_extent_fmol[3 + idx]),
+            float(st_ref.reaction_extent_fmol[3 + idx]),
+            rel_tol=1e-13,
+            abs_tol=0.0,
+        )
 
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():
