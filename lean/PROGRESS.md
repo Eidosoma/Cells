@@ -1,5 +1,19 @@
 # Cells proof comparisons
 
+<a id="fr67-pressure-existence"></a>
+
+## 27 December 2026 · When does a tube network admit a pressure solution?
+
+**Each disconnected region needs its own balance.** For the midpoint wall law, [Lean proves](CellsProofs/Tissue/TubePressure.lean#L229) that a solution exists exactly when the signed injections sum to zero in each connected component that has neither a pressure port nor a compliant wall. An isolated rigid node therefore needs zero injection. Net balance over the whole network alone can conceal a deficit in one component and an equal surplus in another.
+
+With compliance C, step h and wall drag η, the storage rate is k times the pressure above a fixed load, where k = 1/(η + h/(2C)). This k is positive for C, h > 0 and η ≥ 0. A rigid node has k = 0. For pressure changes that vanish at the ports, the [quadratic form](CellsProofs/Tissue/TubePressure.lean#L95) sums conductance times squared pressure drop on each edge and k times squared pressure change at each node. It is strictly positive on nonzero changes exactly when each component has an anchor.
+
+A floating component admits a constant pressure shift. Lean fixes one reference at a time and [recovers the dropped balance](CellsProofs/Tissue/TubePressure.lean#L204) from the other equations. The [choice of reference](CellsProofs/Tissue/TubePressure.lean#L285) preserves every edge flow, wall rate and pressure-port exchange. The proof allows parallel edges. It concerns exact linear equations. A positive final volume and a resolved numerical solve still need separate checks.
+
+**Development check.** The [solvability section](checks/tube_network.py#L86) combines a floating pair with parallel conductances 2 and 1, an isolated rigid node, a pair with one 7 Pa pressure port, a pair with one wall and an isolated wall. Both wall coefficients are 1 pL/(Pa s). At drive u = −1, 0 or 1 pL/s the four discharges in the original orientation are (2u, u, 4u, 2u), the port supplies 4u and the walls store 2u and −u. The expected liquid dissipation rate is 13u² in the stated units. The floating pair's reference retains its original injection.
+
+Three node orders and two edge orientations gave 18/18 solved controls and 12/12 expected refusals for opposite nonzero imbalances split across the floating pair and the isolated node. The largest absolute pressure difference from the reference was below 1.78 × 10⁻¹⁵ Pa. The largest work residual was below 1.60 × 10⁻¹⁴ fJ. All nine previous reports reproduced byte for byte, including 55 unresolved stress cases out of 232. These results are from the host candidate. Published engine comparisons remain open.
+
 **Claim checks, 26 December 2026.** The [build check](scripts/CheckClaims.lean) rejected a direct placeholder and a theorem that used one through an imported proof. The earlier check accepted the latter. An isolated clean theorem passed, an explicit test axiom was reported and a missing theorem was refused. The test module was separate from the library.
 
 <a id="fr67-tubes"></a>
@@ -13,6 +27,7 @@ The [driver](checks/tube_network.py) separates ordinary inputs from boundary cas
 | Section | Independent expectation |
 | --- | --- |
 | `pressure` | Use diameter in the SI resistance formula. Set the port pressure to 1 + 3u/4 Pa for storage rates u = −1, 0, 1 pL/s. Test both orientations and check each work term and heat separately. |
+| `solvability` | Check pressures and flows on five components under relabelling and edge reversal. Reject offsetting imbalances across two separate floating regions. |
 | `bridge` | Eliminate the rigid junction of a two-loop network. Check both orientations, both sides of equilibrium, two wall drags and six step schedules against the exact midpoint formula. |
 | `carriage` | Run both signs and zero flow with a mixed reservoir and a layered chamber at 0 and 3 µM. Check layer amounts, signed packets and the gross debit even in solute-free liquid. |
 | `gradients` | Set mixed, core and rim concentrations to 2, 5 and 1 µM and supply 7 µM during inflow. Compare each packet, amount and final concentration to a hand calculation under both edge orientations. |

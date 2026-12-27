@@ -1,13 +1,14 @@
 <!-- Generated from lean/claims.json by scripts/generate_claims.py. -->
 
-# Unique edge flows and pressure power in a liquid network
+# Pressure solvability, unique edge flows and liquid power
 
-Node storage rates sum to net port inflow. For each solution, pressure power left after storage equals the sum of Q²/g over edges and is nonnegative. With the same boundary data and monotone walls, all solutions have identical edge flows. A common pressure offset cancels from each pressure difference. In a five-edge bridge, liquid heat per unit time splits into steady through-flow and a term proportional to the square of the storage rate.
+For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique. Total storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.
 
 ## Assumptions
 
-- The graph is finite. Edge flow Q is positive from tail to head and equals positive conductance g times the pressure drop. Existence of a solution is assumed. Floating components may have an arbitrary pressure reference.
-- Each node has either the same imposed pressure or the same injected flow in the two solutions. Differences in pressure and storage rate have nonnegative product.
+- The finite graph may contain parallel edges and isolated nodes. Each edge has conductance g > 0 and carries Q = g times the tail-to-head pressure drop. The positive quadratic form concerns pressure changes with all pressure ports held fixed.
+- Each free node has a fixed injection. A rigid node has zero storage. A wall stores at rate k times pressure above a fixed load, with k = 1/(η + h/(2C)) for positive step h and compliance C and nonnegative drag η. Solvability of the linear equations leaves positive final volumes and floating-point resolution to separate checks.
+- The more general edge-flow uniqueness proof compares two existing solutions with the same imposed pressure or the same injected flow at each node. Each pressure difference times the corresponding storage-rate difference is nonnegative.
 - Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64.
 - The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection.
 
@@ -25,14 +26,27 @@ Node storage rates sum to net port inflow. For each solution, pressure power lef
 - [CellsProofs.Tissue.TubeTransport.darcy_reynolds](../CellsProofs/Tissue/TubeTransport.lean#L44)
 - [CellsProofs.Tissue.TubeNetwork.bridge_reduction](../CellsProofs/Tissue/TubeNetwork.lean#L160)
 - [CellsProofs.Tissue.TubeNetwork.bridge_heat](../CellsProofs/Tissue/TubeNetwork.lean#L196)
+- [CellsProofs.Tissue.TubePressure.system_apply](../CellsProofs/Tissue/TubePressure.lean#L71)
+- [CellsProofs.Tissue.TubePressure.closed_outflow](../CellsProofs/Tissue/TubePressure.lean#L85)
+- [CellsProofs.Tissue.TubePressure.pressure_form](../CellsProofs/Tissue/TubePressure.lean#L95)
+- [CellsProofs.Tissue.TubePressure.kernel_iff](../CellsProofs/Tissue/TubePressure.lean#L127)
+- [CellsProofs.Tissue.TubePressure.injective_iff_anchored](../CellsProofs/Tissue/TubePressure.lean#L147)
+- [CellsProofs.Tissue.TubePressure.linear_equations](../CellsProofs/Tissue/TubePressure.lean#L191)
+- [CellsProofs.Tissue.TubePressure.restore_gauge](../CellsProofs/Tissue/TubePressure.lean#L204)
+- [CellsProofs.Tissue.TubePressure.pressure_exists_iff](../CellsProofs/Tissue/TubePressure.lean#L229)
+- [CellsProofs.Tissue.TubePressure.anchored_form_pos](../CellsProofs/Tissue/TubePressure.lean#L257)
+- [CellsProofs.Tissue.TubePressure.unique_pressure_iff](../CellsProofs/Tissue/TubePressure.lean#L268)
+- [CellsProofs.Tissue.TubePressure.flow_independent](../CellsProofs/Tissue/TubePressure.lean#L285)
+- [CellsProofs.Tissue.TubePressure.node_balance](../CellsProofs/Tissue/TubePressure.lean#L310)
+- [CellsProofs.Tissue.TubePressure.wall_reduction](../CellsProofs/Tissue/TubePressure.lean#L327)
 
-Proof sources [Cells face power specialized to hydraulic ports](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91) · [Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145) · [Imported Mathlib fundamental theorem for the radial profile](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local hydraulic balance and uniqueness proof](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28) · [Local two-loop reduction and heat split](https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L160)
+Proof sources [Cells face power specialized to hydraulic ports](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91) · [Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145) · [Imported Mathlib fundamental theorem for the radial profile](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local hydraulic balance and uniqueness proof](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28) · [Local two-loop reduction and heat split](https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L160) · [Imported Mathlib LinearMap.surjective_of_injective for the anchored finite-dimensional system](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/FiniteDimensional/Basic.lean#L276) · [Imported Mathlib Finset.strongInductionOn for successively fixing references](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Card.lean#L746) · [Imported Mathlib Finset.erase_ssubset to decrease the number of free nodes](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Basic.lean#L173) · [Local component compatibility proof using the signed face-power identity](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L229) · [Local proof of gauge-independent flows and storage](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L285)
 
 Uses [Signed face transfers close each voxel and finite reservoirs dissipate energy](reservoir-face-balance.md)
 
 ## Numerical comparison
 
-**Open.** The FR-67 [host checks](../checks/tube_network.py) test SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending.
+**Open.** The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending.
 
 ## Biological evidence
 

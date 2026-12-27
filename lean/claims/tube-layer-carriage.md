@@ -29,7 +29,7 @@ A parabolic axial velocity profile sends ¾ of the signed flow through the inner
 
 Proof sources [Local core and rim integrals and transport](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L55) · [Local donor bounds and reversal of the pulse](https://github.com/Eidosoma/Cells/blob/b08b2cf27b968f6cafbe4038ab7b9250a353cda8/lean/CellsProofs/Tissue/TubeTransport.lean#L115) · [Imported Mathlib Finset.sum_le_sum via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104) · [Imported Mathlib Fintype.sum_equiv via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L651) · [Imported Mathlib Function.iterate_succ_apply'](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L163) · [Imported Mathlib Function.Commute.comp_iterate](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L134) · [Imported Mathlib interval integral of a derivative](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134)
 
-Uses [Unique edge flows and pressure power in a liquid network](tube-pressure-flow.md)
+Uses [Pressure solvability, unique edge flows and liquid power](tube-pressure-flow.md)
 
 ## Numerical comparison
 
