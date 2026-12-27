@@ -42,6 +42,411 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+      "d575-periodic-mass": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Three-word sum": "src/cells/execution/cuda_fused/periodic_contact.py#L310",
+          "Withdrawal and mode update": "src/cells/execution/cuda_fused/periodic_contact.py#L1759",
+          "Delayed uniform coefficient": "src/cells/execution/cuda_fused/periodic_contact.py#L1808",
+          "Spectrum export": "src/cells/execution/cuda_fused/periodic_contact.py#L1903",
+          "Initial spectrum": "src/cells/execution/cuda_fused/periodic_contact.py#L1934",
+          "Stored words": "src/cells/execution/cuda_fused/periodic_contact.py#L1968",
+          "Reported mean": "src/cells/execution/cuda_fused/periodic_contact.py#L2072",
+          "Nearest word reference": "src/cells/execution/cuda_fused/periodic_contact.py#L2160",
+          "Conservation check": "src/cells/execution/cuda_fused/periodic_contact.py#L2265",
+          "Export tolerance": "src/cells/execution/cuda_fused/periodic_contact.py#L2421"
+        },
+        "record_inputs": {
+          "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+        },
+        "driver": "lean/checks/periodic_cube.py",
+        "record": "lean/PROGRESS.md#d575-contact"
+      },
+      "d575-periodic-response": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Retained modes": "src/cells/execution/cuda_fused/periodic_contact.py#L1248",
+          "Short lags": "src/cells/execution/cuda_fused/periodic_contact.py#L1407",
+          "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L1704",
+          "Matched shift and sign check": "src/cells/execution/cuda_fused/periodic_contact.py#L1732",
+          "Accumulated peer amounts": "src/cells/execution/cuda_fused/periodic_contact.py#L1796",
+          "Full restart": "src/cells/execution/cuda_fused/periodic_contact.py#L1994",
+          "Peer offer arithmetic": "src/cells/execution/cuda_fused/periodic_contact.py#L632"
+        },
+        "record_inputs": {
+          "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+        },
+        "driver": "lean/checks/periodic_cube.py",
+        "record": "lean/PROGRESS.md#d575-contact"
+      },
+      "d575-periodic-diffusion": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Mode frequencies and weights": "src/cells/execution/cuda_fused/periodic_contact.py#L1248",
+          "CPU state update": "src/cells/execution/cuda_fused/periodic_contact.py#L1759",
+          "End spectrum": "src/cells/execution/cuda_fused/periodic_contact.py#L1903",
+          "Spectrum import": "src/cells/execution/cuda_fused/periodic_contact.py#L1934",
+          "Full checkpoint": "src/cells/execution/cuda_fused/periodic_contact.py#L1968"
+        },
+        "record_inputs": {
+          "Unforced recurrence and bounds": "lean/CellsProofs/Tissue/PeriodicDiffusion.lean",
+          "Underlying contact step": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+        },
+        "driver": "lean/checks/periodic_diffusion.py",
+        "record": "lean/PROGRESS.md#d575-contact"
+      },
+      "d575-supply-read": {
+        "kind": "engine",
+        "models": [
+          "cells.model.resolved_pump_composite@1"
+        ],
+        "laws": [
+          "cells.channel.kleak_always_open@1"
+        ],
+        "operators": [
+          "cells.operator.local_species_reactions@1",
+          "cells.operator.species_regulated_availability@1"
+        ],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Scheduled source": "validation/tissue/species_reactions_fixtures.py#L77",
+          "Source and species controls": "validation/tissue/species_reactions_fixtures.py#L123",
+          "Hill coupling": "validation/tissue/regulated_availability_fixtures.py#L124",
+          "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60",
+          "First-half stages": "src/cells/operators/species_reactions.py#L7749",
+          "Source extent": "src/cells/operators/species_reactions.py#L7851",
+          "Midpoint control view": "src/cells/models/pump_composite.py#L2181",
+          "Control and transport order": "src/cells/models/pump_composite.py#L2258",
+          "Free sensor amount": "src/cells/operators/species_regulated_availability.py#L1377",
+          "Hill read": "src/cells/laws/reactions/hill_factors.py#L41",
+          "K leak": "src/cells/laws/channels/kleak_always_open.py#L13",
+          "Parsed run": "src/cells/execution/runner.py#L487",
+          "Accepted checkpoint": "src/cells/execution/runner.py#L456",
+          "Signed addition at the normal boundary": "src/cells/operators/species_reactions.py#L2908"
+        },
+        "record_inputs": {
+          "Source quadrature": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
+          "Activation factor": "lean/CellsProofs/Chemistry/HillProduct.lean",
+          "Midpoint and error bound": "lean/CellsProofs/Chemistry/SupplyRead.lean",
+          "Route construction": "lean/checks/saturable_reaction.py"
+        },
+        "driver": "lean/checks/quad_fold.py",
+        "record": "lean/PROGRESS.md#d575-sensor"
+      },
+      "d575-source-boundary": {
+        "kind": "engine",
+        "models": [
+          "cells.model.resolved_pump_composite@1"
+        ],
+        "laws": [
+          "cells.species_reaction.reversible_saturable_detailed_balance@1"
+        ],
+        "operators": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Driven source rate": "src/cells/operators/species_reactions.py#L7314",
+          "Runge–Kutta stages": "src/cells/operators/species_reactions.py#L7749",
+          "Source extent": "src/cells/operators/species_reactions.py#L7851",
+          "Increment and production ledgers": "src/cells/operators/species_reactions.py#L8416",
+          "Node amounts": "src/cells/operators/species_reactions.py#L3494",
+          "Concentration division": "src/cells/operators/species_reactions.py#L6893",
+          "Team evaluation": "src/cells/operators/species_reactions.py#L6522",
+          "Scheduled source": "validation/tissue/species_reactions_fixtures.py#L77",
+          "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+          "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60",
+          "Parsed run": "src/cells/execution/runner.py#L487",
+          "Accepted state": "src/cells/execution/runner.py#L456",
+          "Signed addition at the normal boundary": "src/cells/operators/species_reactions.py#L2908"
+        },
+        "record_inputs": {
+          "Symmetric pair extent": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "Sensor input and transfer bounds": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
+          "Route construction": "lean/checks/saturable_reaction.py"
+        },
+        "driver": "lean/checks/quad_fold.py",
+        "record": "lean/PROGRESS.md#d575-sensor"
+      },
+      "d575-sensor-input": {
+        "kind": "engine",
+        "models": [
+          "cells.model.resolved_pump_composite@1"
+        ],
+        "laws": [
+          "cells.species_reaction.reversible_saturable_detailed_balance@1"
+        ],
+        "operators": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Subnormal addition": "src/cells/operators/species_reactions.py#L2981",
+          "Node amounts": "src/cells/operators/species_reactions.py#L3494",
+          "Concentration division": "src/cells/operators/species_reactions.py#L6893",
+          "Reaction rates": "src/cells/operators/species_reactions.py#L7148",
+          "Stage validity": "src/cells/operators/species_reactions.py#L7595",
+          "Third-order terms": "src/cells/operators/species_reactions.py#L7749",
+          "Applied half-step": "src/cells/operators/species_reactions.py#L8317",
+          "Scheduled source": "validation/tissue/species_reactions_fixtures.py#L77",
+          "Parsed run": "src/cells/execution/runner.py#L487",
+          "Accepted state": "src/cells/execution/runner.py#L456",
+          "Team evaluation": "src/cells/operators/species_reactions.py#L6522",
+          "Weighted product": "src/cells/operators/species_reactions.py#L6593",
+          "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+          "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60",
+          "Signed addition at the normal boundary": "src/cells/operators/species_reactions.py#L2908"
+        },
+        "record_inputs": {
+          "Four-word bound": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "Signed contributions": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
+          "Symmetric pair extent": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "Route construction": "lean/checks/saturable_reaction.py",
+          "Sensor input and transfer bounds": "lean/CellsProofs/Chemistry/SensorPrecision.lean"
+        },
+        "driver": "lean/checks/quad_fold.py",
+        "record": "lean/PROGRESS.md#d575-sensor"
+      },
+      "d575-quad-replay": {
+        "kind": "engine",
+        "models": [
+          "cells.model.resolved_pump_composite@1"
+        ],
+        "laws": [
+          "cells.species_reaction.reversible_saturable_detailed_balance@1"
+        ],
+        "operators": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Quad reduction": "src/cells/operators/species_reactions.py#L5980",
+          "Collapse to a pair": "src/cells/operators/species_reactions.py#L6004",
+          "Validity of the pair": "src/cells/operators/species_reactions.py#L6055",
+          "Product error": "src/cells/operators/species_reactions.py#L6225",
+          "Outward sum": "src/cells/operators/species_reactions.py#L6301",
+          "Gain": "src/cells/operators/species_reactions.py#L6385",
+          "Divisor": "src/cells/operators/species_reactions.py#L6436",
+          "Team evaluation": "src/cells/operators/species_reactions.py#L6522",
+          "Weighted product": "src/cells/operators/species_reactions.py#L6593",
+          "Routed rates": "src/cells/operators/species_reactions.py#L7148",
+          "Applied half-step": "src/cells/operators/species_reactions.py#L8317",
+          "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+          "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60"
+        },
+        "record_inputs": {
+          "Four-word bound": "lean/CellsProofs/Chemistry/QuadFold.lean",
+          "Signed contributions": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
+          "Symmetric pair extent": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+          "Route construction": "lean/checks/saturable_reaction.py"
+        },
+        "driver": "lean/checks/quad_fold.py",
+        "record": "lean/PROGRESS.md#d575-sensor"
+      },
+      "d575-collective-activity": {
+        "kind": "engine",
+        "models": [
+          "cells.model.resolved_pump_composite@1"
+        ],
+        "laws": [
+          "cells.species_reaction.reversible_saturable_detailed_balance@1"
+        ],
+        "operators": [
+          "cells.operator.local_species_reactions@1"
+        ],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Checked pair": "src/cells/operators/species_reactions.py#L6055",
+          "Weighted activity": "src/cells/operators/species_reactions.py#L6494",
+          "Collective score": "src/cells/operators/species_reactions.py#L6522",
+          "Reaction rates": "src/cells/operators/species_reactions.py#L7148",
+          "Scan threshold": "src/cells/numerics/species_sums.py#L39",
+          "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+          "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60"
+        },
+        "record_inputs": {
+          "Signed and weighted reductions": "lean/CellsProofs/Chemistry/CollectiveActivity.lean",
+          "Grid arithmetic": "lean/CellsProofs/Chemistry/GardCache.lean",
+          "Route construction": "lean/checks/saturable_reaction.py"
+        },
+        "driver": "lean/checks/collective_activity.py",
+        "record": "lean/PROGRESS.md#d575-sensor"
+      },
+      "d575-redraw": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Host table checks": "src/cells/execution/cuda_fused/hooks.py#L4807",
+          "Mixed cycle closure": "src/cells/execution/cuda_fused/hooks.py#L5400",
+          "Reversible marks": "src/cells/execution/cuda_fused/hooks.py#L6744",
+          "Imposed direction replay": "src/cells/execution/cuda_fused/hooks.py#L6827",
+          "Conditional redraw": "src/cells/execution/cuda_fused/hooks.py#L7075",
+          "State differences": "src/cells/execution/cuda_fused/hooks.py#L7275",
+          "Direction cycle residuals": "src/cells/execution/cuda_fused/hooks.py#L5548",
+          "Off-diagonal guard": "src/cells/execution/cuda_fused/hooks.py#L5574"
+        },
+        "record_inputs": {
+          "Four-state identities": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "Mark fixtures": "lean/checks/switch_ring.py",
+          "Direction identities and probability bounds": "lean/CellsProofs/Transport/DirectionSwitch.lean"
+        },
+        "driver": "lean/checks/switch_square.py",
+        "record": "lean/PROGRESS.md#d575-switch"
+      },
+      "d575-site": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Study audit": "src/cells/execution/cuda_fused/graph_ir.py#L4043",
+          "Integer copy check": "src/cells/execution/cuda_fused/graph_ir.py#L4438",
+          "Connected sites": "src/cells/execution/cuda_fused/hooks.py#L2830",
+          "Minimal swimmer": "src/cells/execution/cuda_fused/graph_ir.py#L5277",
+          "Discrete jump fixture": "tests/unit/test_cuda_fused_backend.py#L1725",
+          "Fixed continuous remainder at each site": "src/cells/execution/cuda_fused/graph_ir.py#L4591"
+        },
+        "record_inputs": {
+          "Site energy and inventory identities": "lean/CellsProofs/Chemistry/DiscreteJump.lean"
+        },
+        "driver": "lean/checks/discrete_jump.py",
+        "record": "lean/PROGRESS.md#d575-switch"
+      },
+      "d575-jump-energy": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Discrete site specification": "src/cells/execution/cuda_fused/hooks.py#L2664",
+          "Continuous remainder": "src/cells/execution/cuda_fused/hooks.py#L3498",
+          "Site free energy": "src/cells/execution/cuda_fused/hooks.py#L3535",
+          "CPU event heat": "src/cells/execution/cuda_fused/hooks.py#L4185",
+          "CPU step": "src/cells/execution/cuda_fused/hooks.py#L4306",
+          "Parent reaction": "src/cells/execution/cuda_fused/graph_ir.py#L838"
+        },
+        "record_inputs": {
+          "Site energy and inventory identities": "lean/CellsProofs/Chemistry/DiscreteJump.lean"
+        },
+        "driver": "lean/checks/discrete_jump.py",
+        "record": "lean/PROGRESS.md#d575-switch"
+      },
+      "d575-switch-ring": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Switch verifier": "src/cells/execution/cuda_fused/hooks.py#L4807",
+          "Thinning proposals": "src/cells/execution/cuda_fused/hooks.py#L6671",
+          "Reversible marks": "src/cells/execution/cuda_fused/hooks.py#L6744",
+          "Imposed direction replay": "src/cells/execution/cuda_fused/hooks.py#L6827",
+          "Ring occupancy": "src/cells/execution/cuda_fused/hooks.py#L6927",
+          "Conditional and site updates": "src/cells/execution/cuda_fused/hooks.py#L7075",
+          "Direction cycle residuals": "src/cells/execution/cuda_fused/hooks.py#L5548",
+          "Off-diagonal guard": "src/cells/execution/cuda_fused/hooks.py#L5574"
+        },
+        "record_inputs": {
+          "Mark, redraw and site identities": "lean/CellsProofs/Transport/SwitchRing.lean"
+        },
+        "driver": "lean/checks/switch_ring.py",
+        "record": "lean/PROGRESS.md#d575-switch"
+      },
+      "d575-switch-rates": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Protected log ratio": "src/cells/execution/cuda_fused/hooks.py#L2655",
+          "Parent rate ratio": "src/cells/execution/cuda_fused/hooks.py#L3271",
+          "Jump channel ratio": "src/cells/execution/cuda_fused/hooks.py#L3309",
+          "Switch mark ratio": "src/cells/execution/cuda_fused/hooks.py#L5491",
+          "Parent reaction": "src/cells/execution/cuda_fused/graph_ir.py#L838"
+        },
+        "record_inputs": {
+          "Four-state identities": "lean/CellsProofs/Transport/SwitchSquare.lean",
+          "Mark fixtures": "lean/checks/switch_ring.py",
+          "Log ratio identities": "lean/CellsProofs/Transport/SwitchRing.lean"
+        },
+        "driver": "lean/checks/switch_square.py",
+        "record": "lean/PROGRESS.md#d575-switch"
+      },
+      "d575-adjacent-offers": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61",
+        "record_revision": "f8fa3a403a52d06b7e658966ce0eddd69fa41a4f",
+        "sources": {
+          "Time quadrature": "src/cells/execution/cuda_fused/periodic_contact.py#L1208",
+          "Short-range input": "src/cells/execution/cuda_fused/periodic_contact.py#L1639",
+          "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L1704",
+          "Short-lag definition": "docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L67",
+          "Peer offer arithmetic": "src/cells/execution/cuda_fused/periodic_contact.py#L632"
+        },
+        "record_inputs": {
+          "Analytic bounds": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "Sign proof": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "Binary128 image check": "lean/checks/periodic_images.cpp"
+        },
+        "driver": "lean/checks/periodic_short_lag.py",
+        "record": "lean/PROGRESS.md#d575-contact"
+      },
+      "d574-adjacent-offers": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "dc9997be79be83daa9498752fe14c52b7769c393",
+        "record_revision": "21221603f5b1b4290ac466e5e58d5eb59658cdb2",
+        "sources": {
+          "Time quadrature": "src/cells/execution/cuda_fused/periodic_contact.py#L891",
+          "Short-range input": "src/cells/execution/cuda_fused/periodic_contact.py#L1315",
+          "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L1410",
+          "Short-lag definition": "docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L67"
+        },
+        "record_inputs": {
+          "Analytic bounds": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "Sign proof": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "Binary128 image check": "lean/checks/periodic_images.cpp"
+        },
+        "driver": "lean/checks/periodic_short_lag.py",
+        "record": "lean/PROGRESS.md#d574-adjacent-offers"
+      },
       "d573-short-lag": {
         "kind": "engine",
         "models": [],
@@ -8546,11 +8951,12 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d575-site",
           "d573-site"
         ],
-        "result": "D573 matched 7/14 decisions. The study audit accepted all seven unchanged controls and all seven altered records. Each alteration moved one copy between connected sites at fixed concentration with zero recorded group error and world energy residual."
+        "result": "The D575 CPU study audit accepted all seven unchanged controls and refused all seven one-copy transfers with unchanged concentrations. The two-site total alone would accept them. D573 accepted all 14 records. The test covers the stated frozen remainder and a fixed volume within each run."
       },
       "biology": {
         "status": "open",
@@ -8605,10 +9011,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-periodic-diffusion",
           "d572-periodic-diffusion",
           "diffusion-pattern-times"
         ],
-        "result": "D572 passed 96/96 CPU intervals with an unequal-sided box, four initial spectra and three contact modes. The largest relative coefficient error was 4.45 × 10⁻¹⁵ against an independent 65-digit exponential calculation. The mean stayed bitwise constant before and after both kinds of restart. A full checkpoint also reproduced every spectrum and offer bit for bit. The worst difference in the normalized harmonic test was 5.30 × 10⁻¹⁶ relative. This covers quiet evolution only."
+        "result": "D575 passed 96/96 CPU intervals with an unequal-sided box, four initial spectra and three contact modes. The largest relative coefficient error was 4.45 × 10⁻¹⁵ against an independent 65-digit exponential calculation. The mean stayed bitwise constant before and after both kinds of restart. A full checkpoint also reproduced every spectrum and offer bit for bit. The worst difference in the normalized harmonic test was 5.30 × 10⁻¹⁶ relative. This covers quiet evolution only."
       },
       "biology": {
         "status": "open",
@@ -8768,11 +9175,12 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d575-supply-read",
           "d571-supply-read"
         ],
-        "result": "D571 matched 7/8 direct reads, 6/8 final sensor doses and 7/8 K changes. Both final quantities matched in 6/8 cases. At s = 2⁻¹⁰²² mM and k = 2 the same first-half state gave 0.60 on the host and 0.50 in compiled CPU JAX. The compiled runner moved 16.52% less K than the matched preload. Ordinary-scale and larger-dose pairs agreed."
+        "result": "On D575 all eight direct reads, final doses and potassium changes matched. At the smallest normal binary64 scale the two readers gave 0.60 to two decimal places, one binary64 step apart. Within each backend the dose and preload produced the same gate value and potassium transfer. On D571 the compiled path read 0.50 and moved 16.52% less potassium."
       },
       "biology": {
         "status": "open",
@@ -8827,12 +9235,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d575-redraw",
           "d573-redraw",
           "d567-switch-square"
         ],
-        "result": "D573 closed the 112 ordinary CPU cycles. In a separate 20-case precision check it admitted two direction tables with signed cycle heat −1.75 × 10⁻¹⁰ kBT and two conformational cases with a residual of magnitude ln 2 kBT. The check also tests individual redraws."
+        "result": "D575 closed 112 ordinary and 112 direction-mode cycles on CPU. The verifier accepted both signs at the 10⁻¹⁰ cutoff and one binary64 step inside, then rejected both signs one step outside. It rejected the old coupled fixture and an independent table with a full-loop error despite two small pair sums. The 20 precision checks all matched."
       },
       "biology": {
         "status": "open",
@@ -8963,10 +9372,12 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-quad-replay",
+          "d575-collective-activity",
           "d569-quad-replay",
           "d569-collective-activity"
         ],
-        "result": "On D569 both CPU paths matched bit for bit at widths 16 and 17, each returning 24 exact pairs and flagging 96 losses. All 24 offset rates and all 24 cutoff decisions passed, including 12 refusals in the cutoff tests. Both signed grids preserved the unit in all 120 orders per width and backend. This check begins with formed terms. The separate input comparison records four discrepancies in reconstructing node amounts."
+        "result": "On D575 both CPU paths matched bit for bit at widths 16 and 17, each returning 24 exact pairs and flagging 96 losses. All 24 offset rates and all 24 cutoff decisions passed, including 12 refusals in the cutoff tests. Both signed grids preserved the unit in all 120 orders per width and backend. This check begins with formed terms. The separate input comparison records four discrepancies in reconstructing node amounts."
       },
       "biology": {
         "status": "open",
@@ -8979,7 +9390,7 @@
       "id": "periodic-cube-response",
       "category": "tissue-and-conservation",
       "title": "Symmetry, memory and matched offers in periodic cube contacts",
-      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V. For a stationary cube, the two short lags have combined time weight 1 up to one step and 2 − t from one to two steps. The integral of each exponential mode and a bound on their weighted tail give a separate test of the sign near zero.",
+      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V. For a stationary cube, the two short lags have combined time weight 1 up to one step and 2 − t from one to two steps. The integral of each exponential mode and a bound on their weighted tail give a separate test of the sign near zero. For a stationary offer with nonnegative debits, exact subtraction preserves the strict decision at every integer cutoff precisely when the estimated and mathematical debits have the same floor in tick units. Testing the two adjacent cutoffs suffices. On the specified grid, subtracting the high debit word first and comparing the remaining concentration to the low word last preserves the decision when the split estimate has the correct floor.",
       "assumptions": [
         "Source and reader use equal real form factors on each axis. Each matched sine and cosine group has one modal weight, including the common decay.",
         "The timestep and diffusivity give a nonnegative modal exponent. At zero, the averaging factor is one. The first two lags have a separate short-range calculation.",
@@ -8988,7 +9399,9 @@
         "The impossibility result assumes both midpoint ties bracketing 1/2 round to 1/2. At fixed c and V the predicate sees only this leading word and p. No assumption about rounding other values is needed.",
         "Compare nonnegative additional peer withdrawals at a fixed local state, including zero as an endpoint. The order comparison needs no absolute value for the local response. The numerical example with residual 2δ − h assumes that the short response plus 1/8 equals the chosen background in a unit box.",
         "For the stationary cube use the Gaussian overlap at early times, with its stated one-axis error bound, and the nonnegative squared sinc weights with bounded total mass at later times. The split time z is in (0,1] in units of a timestep. The omitted-mode bound uses exponents x ≥ 1.",
-        "In the unit-box replay only the older history is truncated to its mean. The positive margin for the four offers assumes a short-lag debit of at most 0.414074208424125355 µM. The rational enclosure of that debit is a numerical check. The formal statements do not certify floating-point quadrature."
+        "In the unit-box replay only the older history is truncated to its mean. The positive margin for the four offers assumes a short-lag debit of at most 0.414074208424125355 µM. The rational enclosure of that debit is a numerical check. The formal statements do not certify floating-point quadrature.",
+        "The cube width is 7/8 of the period for the squared sinc mass bound. Numerical enclosures supply the debit intervals at 16 and 20 ms. One tick is 2⁻⁵⁶ µM. The proof treats the input words as exact numbers and does not establish rounding behavior of the compiled kernel.",
+        "For the split comparison, measure in ticks. The background is a multiple of eight, the old local history is 2⁵³ − 8 and peer withdrawal is 0 to 7. The high word is a multiple of four within 2³⁷ of the cutoff. Each subtraction preserves exact signed integers i and 4i for |i| ≤ 2⁵³."
       ],
       "formal": {
         "status": "proved",
@@ -9014,7 +9427,39 @@
           "CellsProofs.Tissue.PeriodicShortLag.tail_bound": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
           "CellsProofs.Tissue.PeriodicShortLag.early_linear": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
           "CellsProofs.Tissue.PeriodicShortLag.early_bound": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
-          "CellsProofs.Tissue.PeriodicShortLag.nominal_margin": "lean/CellsProofs/Tissue/PeriodicShortLag.lean"
+          "CellsProofs.Tissue.PeriodicShortLag.nominal_margin": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "CellsProofs.Tissue.PeriodicOffer.subtract_short": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.debit_below_cut": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.accept_iff": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.refuse_iff": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.refine_iff": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.consistent": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.debit_interval": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.margin": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.residual_bound": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.eventual_verdict": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.certified_sign": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.integer_cut": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.unit_ticks": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.stationary_cut": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.rounded_cut": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.common_refusal": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.nearest_word": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.nearest_sign": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.adjacent_tests": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.same_floor": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.coarse_word": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.sixteen_ms": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.sixteen_split": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicShortLag.late_antitone": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "CellsProofs.Tissue.PeriodicShortLag.axis_nonneg": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "CellsProofs.Tissue.PeriodicShortLag.axis_scale": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "CellsProofs.Tissue.PeriodicShortLag.positive_mode": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "CellsProofs.Tissue.PeriodicShortLag.axis_mass": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "CellsProofs.Tissue.PeriodicShortLag.cube_mass": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "CellsProofs.Tissue.PeriodicShortLag.cube_tail": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "CellsProofs.Tissue.PeriodicOffer.remaining_exact": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicOffer.split_decision": "lean/CellsProofs/Tissue/PeriodicOffer.lean"
         },
         "sources": {
           "Imported Mathlib Real.cos_sub to contract each sine and cosine pair": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L560",
@@ -9028,18 +9473,33 @@
           "Local stationary integrals and sufficient margin for the unit box": "https://github.com/Eidosoma/Cells/blob/280a8b90ed9d8d7c3efbfe970b27bb516c81d071/lean/CellsProofs/Tissue/PeriodicShortLag.lean#L24",
           "Imported Mathlib intervalIntegral.integral_eq_sub_of_hasDerivAt for both integrals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134",
           "Imported Mathlib Summable.tsum_le_tsum for the omitted tail": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Algebra/InfiniteSum/Order.lean#L146",
-          "Numerical bounds from Mathlib Real.pi_gt_d20 and Real.pi_lt_d20": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Pi/Bounds.lean#L190-L206"
+          "Imported Mathlib Real.pi_gt_d20 and Real.pi_lt_d20": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Pi/Bounds.lean#L190-L206",
+          "Local proof of the strict offer decision and its refinement rule": "https://github.com/Eidosoma/Cells/blob/795fe4cf180ff318a8c7985afff79668fd5ccf4b/lean/CellsProofs/Tissue/PeriodicOffer.lean#L37",
+          "Local proof for adjacent cutoffs, including the 16 ms split debit": "https://github.com/Eidosoma/Cells/blob/795fe4cf180ff318a8c7985afff79668fd5ccf4b/lean/CellsProofs/Tissue/PeriodicOffer.lean#L216",
+          "Local coefficient and tail estimates for the 7/8 cube": "https://github.com/Eidosoma/Cells/blob/795fe4cf180ff318a8c7985afff79668fd5ccf4b/lean/CellsProofs/Tissue/PeriodicShortLag.lean#L123",
+          "Imported Mathlib tendsto_order for eventual decisions": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/Basic.lean#L115",
+          "Imported Mathlib abs_le for the residual interval": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Group/Abs.lean#L60",
+          "Imported Mathlib Nat.floor_lt and Nat.floor_le for the decision cutoffs": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Floor/Semiring.lean#L38-L47",
+          "Imported Mathlib intervalIntegral.integral_mono_on for late modes": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1169",
+          "Imported Mathlib summable_of_sum_range_le for one axis": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Algebra/InfiniteSum/Real.lean#L85",
+          "Imported Mathlib Summable.mul_of_nonneg for the cube": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Normed/Ring/InfiniteSum.lean#L30",
+          "Imported Mathlib Summable.tsum_mul_tsum for the cube mass": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Algebra/InfiniteSum/Ring.lean#L164",
+          "Local proof of the subtraction order on the tick grid": "https://github.com/Eidosoma/Cells/blob/7195abd3ba02d569e2b6a18bb7ec3aa120426d71/lean/CellsProofs/Tissue/PeriodicOffer.lean#L305",
+          "Imported Mathlib Int.cast_sub for the scaled integer identities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Int/Cast/Basic.lean#L112"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d575-adjacent-offers",
+          "d575-periodic-response",
+          "d574-adjacent-offers",
           "d573-short-lag",
           "d573-peer-order",
           "d571-periodic-response",
           "d567-periodic-response"
         ],
-        "result": "On D573 the stationary test matched 14/18 signs. Both controls passed at every order. The default 40/12 nodes missed all four near-zero signs, while 80/24 and 160/48 recovered them. D573 passed 6/6 order series with local uptake and matched 10/18 peer-only signs. On D571 and D567 four ordinary histories passed, with maximum error 1.85 × 10⁻¹³ µM across 40 offers. Both also matched 10/18 peer-only signs."
+        "result": "D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
       },
       "biology": {
         "status": "open",
@@ -9112,12 +9572,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d575-periodic-mass",
           "d571-periodic-mass",
           "d567-periodic-mass"
         ],
-        "result": "D571 passed all 208 earlier CPU rows, up from 154 on D567. All 30 decoded uptake sums were exact. On the same 96 histories, the audit selected the nearer word or the even tie in 96 cases and the meter emitted it in 96, up from 66 and 48 on D567. The additional signed-return control matched in 12/24 cases. D571 retained every inventory and meter reading. In all 12 early-residual cases the exported uniform coefficient was zero instead of ±2⁻⁴⁵ in the unit cube. The audit caught all 12. Correcting that coefficient alone restored agreement. On D567 the meter also lost these residuals."
+        "result": "D575 matched all 208 inventory and meter cases. All 24 signed returns now preserve the exported uniform coefficient as well as the inventory and meter. On D571 the export lost a residual of magnitude 2⁻⁴⁵ in 12 of the 24 returns."
       },
       "biology": {
         "status": "open",
@@ -9153,6 +9614,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-switch-ring",
           "d567-switch-ring",
           "d564-switch"
         ],
@@ -9234,6 +9696,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-switch-ring",
           "d567-switch-ring",
           "d564-switch"
         ],
@@ -9326,13 +9789,15 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d575-redraw",
+          "d575-switch-ring",
           "d573-redraw",
           "d567-switch-ring",
           "d564-switch"
         ],
-        "result": "D573 matched 14/20 CPU precision cases. In two of the six misses the loop closed while a common ln 2 was lost from both forward gaps. With 57 occupied and 32 bound sites, 12/24 capacity and sign controls matched. Both directions lost the signed 2⁻³⁰ gap at all three tested capacities with large offsets."
+        "result": "D575 matched all 20 interior precision decisions, up from 14 on D573. At 57 occupied and 32 bound sites, all 24 capacity and sign cases matched, including 12 refusals. The coupled direction fixture now uses complementary off-diagonals. Four redraws at an allowed small skew distinguish the direction bits."
       },
       "biology": {
         "status": "open",
@@ -9366,6 +9831,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-switch-ring",
           "d567-switch-ring",
           "d564-switch"
         ],
@@ -9402,11 +9868,12 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-switch-rates",
           "d567-switch-rates",
           "d565-switch-limits",
           "d564-logs"
         ],
-        "result": "On D567 the mark and jump verifiers returned all 56 expected decisions, including the 24 original controls. The inconsistent shift of ln(3/2) was rejected. The earlier D565 result was 31 of 56, with 12 false refusals, 12 domain errors and one wrong acceptance. D564 gave 14 of 24 on the smaller set."
+        "result": "On D575 the mark and jump verifiers returned all 56 expected decisions, including the 24 original controls. The inconsistent shift of ln(3/2) was rejected. The earlier D565 result was 31 of 56, with 12 false refusals, 12 domain errors and one wrong acceptance. D564 gave 14 of 24 on the smaller set."
       },
       "biology": {
         "status": "open",
@@ -9621,8 +10088,10 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d575-source-boundary",
+          "d575-sensor-input",
           "d569-source-boundary",
           "d569-sensor-input",
           "d569-quad-replay",
@@ -9633,7 +10102,7 @@
           "d565-receptor-products",
           "d564-collective-activity"
         ],
-        "result": "D569 matched the original 20/20 scheduled transfers under the binary64 concentration rule and 16/20 against the exact stored pair. A separate source test matched 33/36 scheduled doses and 36/36 transfers conditional on the checkpoint. Compiled CPU JAX accepted three zero extents for a positive source near the normal threshold. The subsequent transfers were 10.2% to 20.1% low. A separate first-half check matched all stage rates and amounts but only 33/36 extents. The injected addition check matched 17/17 on NumPy and 13/17 on CPU JAX. Two injected splits changed accepted transfers and two gave incorrect valid rates before step refusal. The scheduled test did not reproduce those four splits. All 18 product and 28 coefficient controls passed, including safe refusals."
+        "result": "D575 matched all 36 source extents, doses and transfers, including three positive extents that compiled CPU JAX had reduced to zero on D569. All 34 amount probes matched the binary64 contract. The step accepted 28 inputs and safely refused six. All 20 scheduled transfers matched the reference evaluated at the rounded concentration, with maximum relative difference below 2.85 × 10⁻¹⁶."
       },
       "biology": {
         "status": "open",
@@ -9669,10 +10138,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-collective-activity",
           "d569-collective-activity",
           "d564-collective-activity"
         ],
-        "result": "D569 reproduced the D564 log checks. All 25 log outputs on each of NumPy and compiled CPU JAX matched 80-digit references to within 4.45 × 10⁻¹⁶ absolute. A separate relative check resolved the positive 1.11 × 10⁻¹⁶ result. This checks the reduction given component inputs."
+        "result": "D575 repeated the 25 logarithm checks on NumPy and compiled CPU JAX. Maximum absolute error against the 80-digit reference was below 4.45 × 10⁻¹⁶ on each backend. A separate relative check resolved the positive 1.11 × 10⁻¹⁶ result. These are comparisons given the component inputs."
       },
       "biology": {
         "status": "open",
@@ -9753,6 +10223,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-jump-energy",
           "d567-jump-energy",
           "d564-jump-energy"
         ],
@@ -9808,12 +10279,14 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d575-site",
+          "d575-jump-energy",
           "d567-copy-audit",
           "d567-jump-energy",
           "d564-copy-audit",
           "d564-jump-energy"
         ],
-        "result": "D567 checked integer totals in each connected group and returned all six expected decisions. It rejected the disconnected swap and single lost copy that D564 accepted at an energy residual of 5.42 × 10⁻²⁰ pJ each. All 128 unaltered CPU paths conserved the counts."
+        "result": "D575 again checked integer totals in each connected group and returned all six expected decisions. It rejected the disconnected swap and single lost copy that D564 accepted at an energy residual of 5.42 × 10⁻²⁰ pJ each. All 128 unaltered CPU paths conserved the counts."
       },
       "biology": {
         "status": "open",
@@ -10968,13 +11441,14 @@
       "id": "tube-pressure-flow",
       "category": "tissue-and-conservation",
       "title": "Pressure solvability, unique edge flows and liquid power",
-      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique. Total storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.",
+      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique. Total storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate. With fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.",
       "assumptions": [
         "The finite graph may contain parallel edges and isolated nodes. Each edge has conductance g > 0 and carries Q = g times the tail-to-head pressure drop. The positive quadratic form concerns pressure changes with all pressure ports held fixed.",
         "Each free node has a fixed injection. A rigid node has zero storage. A wall stores at rate k times pressure above a fixed load, with k = 1/(η + h/(2C)) for positive step h and compliance C and nonnegative drag η. Solvability of the linear equations leaves positive final volumes and floating-point resolution to separate checks.",
         "The more general edge-flow uniqueness proof compares two existing solutions with the same imposed pressure or the same injected flow at each node. Each pressure difference times the corresponding storage-rate difference is nonnegative.",
         "Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64.",
-        "The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection."
+        "The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection.",
+        "All edges share one time-dependent factor multiplying fixed positive conductances. At each node the integrated injection vanishes or the factor-weighted pressure integral equals a common reference. Each node returns to its initial storage."
       ],
       "uses": [
         "reservoir-face-balance"
@@ -11004,7 +11478,13 @@
           "CellsProofs.Tissue.TubePressure.unique_pressure_iff": "lean/CellsProofs/Tissue/TubePressure.lean",
           "CellsProofs.Tissue.TubePressure.flow_independent": "lean/CellsProofs/Tissue/TubePressure.lean",
           "CellsProofs.Tissue.TubePressure.node_balance": "lean/CellsProofs/Tissue/TubePressure.lean",
-          "CellsProofs.Tissue.TubePressure.wall_reduction": "lean/CellsProofs/Tissue/TubePressure.lean"
+          "CellsProofs.Tissue.TubePressure.wall_reduction": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubeCycle.total_balance": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.total_flow": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.no_net_liquid": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.liquid_floor": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.port_split": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.switched_volume": "lean/CellsProofs/Tissue/TubeCycle.lean"
         },
         "about": [],
         "sources": {
@@ -11017,13 +11497,17 @@
           "Imported Mathlib Finset.strongInductionOn for successively fixing references": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Card.lean#L746",
           "Imported Mathlib Finset.erase_ssubset to decrease the number of free nodes": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Basic.lean#L173",
           "Local component compatibility proof using the signed face-power identity": "https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L229",
-          "Local proof of gauge-independent flows and storage": "https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L285"
+          "Local proof of gauge-independent flows and storage": "https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L285",
+          "Local proof of integrated node balances, flow and switched ports": "https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L30",
+          "Imported Mathlib Finset.sum_comm for time and node sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L117",
+          "Imported Mathlib Finset.mul_sum for integrated conductance": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51",
+          "Imported Mathlib Finset.sq_sum_div_le_sum_sq_div for dissipation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L218"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending."
+        "result": "The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) compares constant and switched conductance shares, integrated flow and a lower bound on dissipation."
       },
       "biology": {
         "status": "mixed",
@@ -11065,9 +11549,21 @@
             "uncertainty": "The reported relative uncertainties at those endpoints are 3.56% and 2.29%. They do not include the full absolute uncertainty of the bore measurement.",
             "assessment": "The smallest bore gives 27.3% more resistance than the ideal law predicts. Diameter errors enter to fourth order. The tap-water series cannot isolate the cause of the difference.",
             "report": "lean/PROGRESS.md#fr67-rigid"
+          },
+          {
+            "dataset_id": "kim2006_waveform@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Kim, Chesler and Beebe (2006)",
+            "doi": "10.1039/B517054K",
+            "locator": "Table 2, Fig. 1, Methods pp. 640–641, Results p. 641.",
+            "context": "The authors calibrated the series resistance under steady flow. For a changing pressure waveform they integrated the flow implied by the pressure drop across that resistor. They weighed one minute of outlet water. With the second glass tube they predicted 6.834 and measured 6.77 mL/min. With compliant device C the values were 6.621 and 6.675 mL/min.",
+            "role": "descriptive",
+            "uncertainty": "Table 2 gives no replicate counts or uncertainties. The three configurations share one calibration.",
+            "assessment": "The three differences are under 1% of collected flow. These are time averages. Neither the instantaneous flow nor the heat was measured by the collection.",
+            "report": "lean/PROGRESS.md#fr67-cycle-evidence"
           }
         ],
-        "finding": "Two glass-tube experiments support the ideal resistance approximation under their conditions. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. None measured power dissipation independently.",
+        "finding": "Two glass-tube experiments support the ideal resistance approximation under their conditions. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. None measured power dissipation independently. In three pump configurations, collection corroborates pressure-based estimates of mean flow to within 1%. It gives no instantaneous waveform.",
         "pairs": [
           {
             "id": "tube-glass-resistance",
@@ -11106,13 +11602,16 @@
       "id": "tube-wall-work",
       "category": "tissue-and-conservation",
       "title": "Pressure work with a moving rest volume",
-      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate.",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate. Over a closed storage cycle the elastic increments cancel. For a single wall with fixed compliance C and drag η, τ = C(R + η) implies τ/C ≥ R. A second distinct resistance determines C from the change in τ. The signed ratio of final to initial departures from equilibrium determines the time constant of a midpoint step, even after crossing equilibrium. Two loads predict a third. With identical chambers discharging equally into one outlet, the time constant is affine in the chamber count. For a single exponential, the time to reach a fixed fraction of the peak is independent of peak height. If some injected volume has already drained, dividing the full injection by the elastic pressure rise overestimates compliance.",
       "assumptions": [
         "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.",
         "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
         "Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting.",
         "For relaxation alone, fix rest volume, load and effective port pressure. One wall sees a conductance g > 0 with τ = C(1/g + η). The comparison with a continuous exponential is a numerical diagnostic.",
-        "The one-port sign test has a single edge with positive conductance and no other injection. It permits different rest volumes at the start and end of the step."
+        "The one-port sign test has a single edge with positive conductance and no other injection. It permits different rest volumes at the start and end of the step.",
+        "The two loads share the same positive compliance and nonnegative wall drag. The closed work sum requires the same initial and final elastic energy and a work balance for every step.",
+        "Each load starts away from equilibrium. The step length is positive. Parallel chambers have the same pressure, share outlet flow equally and retain the same compliance and local drag.",
+        "For the capillary comparison assume a common resistance per unit length, a common wall and a single exponential decay of excess pressure after pumping stops. The fraction f of the initial peak is positive (0.37 for a 63% drop). A common added resistance can be included with the drag. For the storage estimate assume a constant compliance, an initially relaxed chamber, a positive elastic pressure rise and positive outflow during filling."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -11129,7 +11628,18 @@
           "CellsProofs.Tissue.TubeNetwork.depleted_wall": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeNetwork.wall_relaxation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
           "CellsProofs.Tissue.TubeNetwork.midpoint_multiplier": "lean/CellsProofs/Tissue/TubeNetwork.lean",
-          "CellsProofs.Tissue.TubeNetwork.wall_positive_iff": "lean/CellsProofs/Tissue/TubeNetwork.lean"
+          "CellsProofs.Tissue.TubeNetwork.wall_positive_iff": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeCycle.closed_work": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.drag_floor": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.two_loads": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.recover_time": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.three_loads": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.parallel_time": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.parallel_residual": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.time_interval": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.length_residual": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.pressure_fraction": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.pulse_storage": "lean/CellsProofs/Tissue/TubeCycle.lean"
         },
         "about": [],
         "sources": {
@@ -11140,13 +11650,22 @@
           "Imported Mathlib mul_div_cancel_left₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Defs.lean#L186",
           "Imported Mathlib lt_div_iff₀ and div_lt_iff₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1076",
           "Local one-port depletion test with changing rest volume": "https://github.com/Eidosoma/Cells/blob/a7f5e73173a20f9d0d75d0a0cd2d73bab773140f/lean/CellsProofs/Tissue/TubeNetwork.lean#L208",
-          "Imported Mathlib mul_pos_iff_of_pos_left": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L43"
+          "Imported Mathlib mul_pos_iff_of_pos_left": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L43",
+          "Local proof of closed work and two-load relaxation": "https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L87",
+          "Imported Mathlib Finset.sum_range_sub for the energy increments": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L863",
+          "Local proof of time recovery and extrapolation across loads and chamber counts": "https://github.com/Eidosoma/Cells/blob/c29b1515b3644dd5ae8dd67e413910bd7f338dba/lean/CellsProofs/Tissue/TubeCycle.lean#L178",
+          "Local inversion of the midpoint multiplier already proved for a single wall": "https://github.com/Eidosoma/Cells/blob/c29b1515b3644dd5ae8dd67e413910bd7f338dba/lean/CellsProofs/Tissue/TubeNetwork.lean#L185",
+          "Imported Mathlib div_eq_iff for nonzero denominators": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L299",
+          "Local error bound for the 1:2:4 length comparison": "https://github.com/Eidosoma/Cells/blob/4c5f801a3b3e58825c4fc7b51380fe8a6c85b22e/lean/CellsProofs/Tissue/TubeCycle.lean#L237",
+          "Imported Mathlib Real.log_exp for the time at a fixed pressure fraction": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L70",
+          "Imported Mathlib Real.exp_log for positive fractions": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Local proof of the pressure readout and the storage correction": "https://github.com/Eidosoma/Cells/blob/47b6b4ccbfcf756069c7a15ad608b75c524724f5/lean/CellsProofs/Tissue/TubeCycle.lean#L248"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending."
+        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending. The [cycle and load checks](../PROGRESS.md#fr67-cycle) compare closed work and predict a third relaxation time from two loads. The inverse step maps adjacent binary64 volumes to an interval of times."
       },
       "biology": {
         "status": "open",
@@ -11212,9 +11731,33 @@
             "uncertainty": "Fig. 8 gives no replicate counts or uncertainties for the individual time constants. Compliance comes from the membrane properties and geometry.",
             "assessment": "At fixed resistance and identical compliance per pump, scaling the single-pump time gives 66 and 132 s. The reported resistance uses the fitted time, so multiplying it back by compliance would reuse the measurement.",
             "report": "lean/PROGRESS.md#fr67-dynamic"
+          },
+          {
+            "dataset_id": "sherwood2019_vinyl@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Sherwood et al. (2019)",
+            "doi": "10.3389/fbioe.2019.00276",
+            "locator": "Fig. 2A–D and §§3.1–3.2, in vitro model eye.",
+            "context": "Five to seven pressure steps per length gave 1.06 nL/(mmHg·mm) of compliance per unit length by flow integration and 1.03 by fitting the pressure response.",
+            "role": "descriptive",
+            "uncertainty": "The regression slopes have 95% intervals [1.04, 1.07] and [1.01, 1.04]. The two methods share the driven steps.",
+            "assessment": "The volume calculation subtracts modeled outflow. These slopes compare methods on common data. They cannot independently predict a free discharge.",
+            "report": "lean/PROGRESS.md#fr67-cycle-evidence"
+          },
+          {
+            "dataset_id": "beyer2014_capillary_lengths@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Beyer et al. (2014)",
+            "doi": "10.1177/1932296813516957",
+            "locator": "System characterization and Fig. 3, marked 63% pressure drops.",
+            "context": "The apparatus uses 10 mm of flexible silicone tubing. For each capillary length, four normalized pressure curves nearly coincide. The marked times for a 63% drop are about 1.9, 3.8 and 7.7 s. Figure 3 and the Results label the bursts in nL. One Methods sentence gives µL. The length comparison uses only the normalized times and capillary lengths.",
+            "role": "descriptive",
+            "uncertainty": "Each curve is the median of three repeats. The paper supplies no uncertainty for the three vertical markers. An allowance of 0.2 s is about two pixels on the 0–60 s figure, a reading sensitivity only.",
+            "assessment": "Assuming resistance varies affinely with length at common bore, viscosity, compliance and drag, the first two times predict 7.6 s at 200 mm. This retrospective comparison cannot separate common resistance from wall drag or test an independently calibrated absolute time.",
+            "report": "lean/PROGRESS.md#fr67-cycle-evidence"
           }
         ],
-        "finding": "Two static studies support positive local compliance. One dynamic study found a discrepancy between resistance measurements at 64 mm. A second inferred resistance from the decay time. A single compliance over a wide range, an independently predicted decay time across labs and the full energy balance remain open.",
+        "finding": "Static measurements support positive local compliance. The two shorter capillaries predict a 7.6 s pressure decay at 200 mm, close to the plotted 7.7 s. Parallel pump counts give 122 s for six, compared with 121 s reported. Both comparisons use earlier times from their own series. The absolute resistance estimates disagree at 64 mm in a separate experiment. A second independent calibration of resistance and compliance followed by free decay is still missing. Full work and heat closure remains open.",
         "pairs": [
           {
             "id": "tube-static-compliance",
@@ -11253,12 +11796,13 @@
       "id": "tube-layer-carriage",
       "category": "tissue-and-conservation",
       "title": "Transport in equal-volume core and rim layers",
-      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A passive step stays within the range of the old and incoming concentrations. After m upwind steps of spacing d in each direction, a pulse returns to its original centroid with added variance 2mp(1 − p)d². Complementary donor fractions produce the same return profile.",
+      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A passive step stays within the range of the old and incoming concentrations. After m upwind steps of spacing d in each direction, a pulse returns to its original centroid with added variance 2mp(1 − p)d². Complementary donor fractions produce the same return profile. In the instantaneous parabola the center velocity and wall gradient vanish together. After a clear fill and equal drain of volume x, two layers export cx²/(4(V+x)) less tracer than a mixed chamber.",
       "assumptions": [
         "Area fraction is squared radial distance divided by squared tube radius. The speed profile is linear in this fraction and vanishes at the wall.",
         "Each layer occupies half the volume. A signed packet uses the upstream concentration. Diffusive withdrawals act in both directions on the same old state.",
         "The concentration bound requires nonnegative exchange conductances, gross outward volume at most the old volume, no reaction and a positive final volume. A common initial and inlet concentration then stays uniform.",
-        "The pulse has constant spacing, fixed volumes and no physical diffusion, radial exchange or external source. Each step moves a fixed fraction p between 0 and 1 by one cell. The return takes equally many opposite steps. Moments use unwrapped coordinates."
+        "The pulse has constant spacing, fixed volumes and no physical diffusion, radial exchange or external source. Each step moves a fixed fraction p between 0 and 1 by one cell. The return takes equally many opposite steps. Moments use unwrapped coordinates.",
+        "Both layers start at concentration c > 0 in a chamber of volume V > 0. Admissible strokes use x > 0, the old donor concentration, no chemistry or diffusion and no extra mixing between strokes."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -11276,7 +11820,9 @@
           "CellsProofs.Tissue.TubeTransport.upwind_observable": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.stroke_moments": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.return_moments": "lean/CellsProofs/Tissue/TubeTransport.lean",
-          "CellsProofs.Tissue.TubeTransport.return_complement": "lean/CellsProofs/Tissue/TubeTransport.lean"
+          "CellsProofs.Tissue.TubeTransport.return_complement": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeCycle.synchronous_profile": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.layer_wash": "lean/CellsProofs/Tissue/TubeCycle.lean"
         },
         "about": [],
         "sources": {
@@ -11286,13 +11832,14 @@
           "Imported Mathlib Fintype.sum_equiv via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L651",
           "Imported Mathlib Function.iterate_succ_apply'": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L163",
           "Imported Mathlib Function.Commute.comp_iterate": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L134",
-          "Imported Mathlib interval integral of a derivative": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134"
+          "Imported Mathlib interval integral of a derivative": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134",
+          "Local proof of profile reversal and layer wash": "https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L132"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending."
+        "result": "The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) measures tracer export after the liquid volume returns."
       },
       "biology": {
         "status": "open",
@@ -11322,9 +11869,33 @@
             "uncertainty": "The average uses 400 consecutive velocity fields. The authors report increasing near-wall error in the optical profile. The frames are temporally related.",
             "assessment": "The flow inferred from the peak reuses the profile assumption. No separate core and rim fluxes were measured. This comparison excludes the stenosis.",
             "report": "lean/PROGRESS.md#fr67-layers"
+          },
+          {
+            "dataset_id": "burgmann2009_oscillating@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Burgmann et al. (2009)",
+            "doi": "10.1007/s00348-009-0681-y",
+            "locator": "Figs. 11 and 12a–b, pp. 877–878.",
+            "context": "At Reynolds number 1,000 and Womersley number 5 the near-wall velocity leads the center velocity. The near-wall gradient leads by about 50° at small wall distances in Fig. 12b.",
+            "role": "descriptive",
+            "uncertainty": "Approximate graph reading. Bars show RMS variation across about five independent sequences. The printed 49.3° is the reference solution.",
+            "assessment": "An instantaneous parabolic profile predicts simultaneous reversals. This oscillatory measurement limits that assumption. Local velocities and a gradient do not directly give the two annular discharges.",
+            "report": "lean/PROGRESS.md#fr67-cycle-evidence"
+          },
+          {
+            "dataset_id": "alim2013_reversals@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Alim et al. (2013)",
+            "doi": "10.1073/pnas.1305049110",
+            "locator": "Fig. 2A, C, Fig. S2, Movie S1 and discussion on p. 13308.",
+            "context": "Outer tube radii supplied the inputs to a flow reconstruction. Tracked beads confirmed the timing of reversals and pauses without reversal. The predicted speeds were about tenfold below observations.",
+            "role": "descriptive",
+            "uncertainty": "The authors summarize the speed discrepancy as a factor of ten. They give no uncertainty on this factor in the text.",
+            "assessment": "The lumen radius and exchange with the outer layer are unresolved. The timing comparison does not measure net cycle transport, hydraulic work or core and rim inventories.",
+            "report": "lean/PROGRESS.md#fr67-cycle-evidence"
           }
         ],
-        "finding": "Two velocity profiles support the assumed shape in the central region. Both measurements depend on optical sampling. Neither study resolved the layer inventories or the signed radial transfer.",
+        "finding": "Two velocity profiles support the assumed shape in the central region. Both measurements depend on optical sampling. Neither study resolved the layer inventories or the signed radial transfer. The oscillating tube shows a near-wall phase lead, limiting the instantaneous profile during reversal. Living network observations compare reversal timing and speed without resolving radial tracer inventories.",
         "pairs": [
           {
             "id": "tube-central-profile",
@@ -11348,11 +11919,12 @@
       "id": "tube-donor-reserve",
       "category": "tissue-and-conservation",
       "title": "Gross withdrawal limits before credits",
-      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools.",
+      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools. The product and ratio guards are equivalent in exact arithmetic. With the binary64 inputs called 2.7, 3 and 0.9, the debit exceeds the allowed product by 2⁻⁵³.",
       "assumptions": [
         "The gross debit sums outward packets from the old state. Check liquid against old volume and each solute against its own old amount. Incoming credits are nonnegative.",
         "The cap is the maximum fraction that can leave, between zero and one. A cap of one permits exact depletion. Local transfers use the same molecular units on both sides.",
-        "The order proof applies to an unchanged multiset of packet values. Binary64 additions may round before the test."
+        "The order proof applies to an unchanged multiset of packet values. Binary64 additions may round before the test.",
+        "The ratio form requires positive stock. The product witness uses the exact rational values of the three binary64 inputs."
       ],
       "uses": [
         "transfer-inventory"
@@ -11362,19 +11934,23 @@
         "theorems": {
           "CellsProofs.Tissue.TubeTransport.reserve_order": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.reserve_floor": "lean/CellsProofs/Tissue/TubeTransport.lean",
-          "CellsProofs.Tissue.TubeTransport.local_total": "lean/CellsProofs/Tissue/TubeTransport.lean"
+          "CellsProofs.Tissue.TubeTransport.local_total": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeCycle.cap_forms": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.cap_witness": "lean/CellsProofs/Tissue/TubeCycle.lean"
         },
         "about": [],
         "sources": {
           "Imported Mathlib List.Perm.sum_eq via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242",
           "Cells finite transfer cancellation": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Accounting/Transfer.lean#L53",
-          "Local donor bound": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L95"
+          "Local donor bound": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L95",
+          "Local proof of exact cap and a rounded product witness": "https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L164",
+          "Imported Mathlib div_le_iff₀ for the positive stock ratio": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending."
+        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending. The [products check](../PROGRESS.md#fr67-cycle) tests both the reaction and axial paths on either side of the exact product."
       },
       "biology": {
         "status": "open",

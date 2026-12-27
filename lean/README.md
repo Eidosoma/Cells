@@ -20,13 +20,13 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
-| [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 18 of 18 | 17 checked · 1 failed | 16 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 23 checked · 2 failed | 23 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 37 of 37 | 33 checked · 4 failed | 23 |
+| [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 18 of 18 | 18 checked | 16 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 25 checked | 23 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 37 of 37 | 35 checked · 2 failed | 23 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 59 checked · 4 failed · 4 open | 38 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 60 checked · 3 failed · 4 open | 38 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
-| **All topics** | 75 of 75 | 215 of 215 | 199 checked · 12 failed · 4 open | 146 |
+| **All topics** | 75 of 75 | 215 of 215 | 205 checked · 6 failed · 4 open | 146 |
 
 [Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 77 of 215 claims. Across 111 comparisons, two independent studies support the stated assumption in 59 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
@@ -34,7 +34,9 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 ### Reading a result
 
-The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates the distinction. At the tested dose, Lean gives a channel availability of 0.60. On D571, the host returned 0.60 and compiled CPU JAX returned 0.50 for the same state near the smallest normal binary64 value. [The paired control](PROGRESS.md#d571-supply-read) also compares potassium transfer. It tests numerical precision. The biological question remains open.
+The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates the distinction. At the tested dose, Lean gives a channel availability of 0.60. Near the smallest normal binary64 value, [compiled CPU JAX read 0.50 on D571](PROGRESS.md#d571-supply-read). [On D575](PROGRESS.md#d575-sensor), both CPU readings round to 0.60 and differ by one binary64 step. Each path matched the potassium transfer in its preloaded control. This closes the numerical comparison. The biological question remains open.
+
+The [contact example](PROGRESS.md#d575-contact) shows why exact subtraction can still give the wrong sign. Its [independent calculation](docs/CPU_REPLAYS.md#replaying-the-d574-checks) runs without Cells. The [tube example](PROGRESS.md#fr67-cycle) separates net flow, tracer transport and heat, then asks which of these the experiments measured.
 
 A claim page links to its assumptions, theorem names, tested engine and evidence checkpoint. Numerical results span multiple revisions. The [inventory](registry.json) records where the law and operator names came from. To see what has changed, [compare the pinned sources](#checking-whether-the-engine-code-changed).
 
@@ -146,6 +148,8 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D575 midpoint doses, switch cycles and contact decisions](docs/CPU_REPLAYS.md#replaying-the-d575-checks)
+- [D574 neighboring contact thresholds and independent image calculation](docs/CPU_REPLAYS.md#replaying-the-d574-checks)
 - [D573 near-zero offers, peer order, switch redraws and copy counts](docs/CPU_REPLAYS.md#replaying-the-d573-checks)
 - [D572 unforced diffusion and measured profiles](docs/CPU_REPLAYS.md#replaying-the-d572-checks)
 - <a id="replaying-the-d571-checks"></a>[D571 periodic contact and channel readout](docs/CPU_REPLAYS.md#replaying-the-d571-checks)

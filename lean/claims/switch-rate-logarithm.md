@@ -22,7 +22,13 @@ Proof sources [Imported Mathlib Real.log_div for positive rates](https://github.
 
 ## Numerical comparison
 
-**Checked.** On D567 the mark and jump verifiers returned all 56 expected decisions, including the 24 original controls. The inconsistent shift of ln(3/2) was rejected. The earlier D565 result was 31 of 56, with 12 false refusals, 12 domain errors and one wrong acceptance. D564 gave 14 of 24 on the smaller set.
+**Checked.** On D575 the mark and jump verifiers returned all 56 expected decisions, including the 24 original controls. The inconsistent shift of ln(3/2) was rejected. The earlier D565 result was 31 of 56, with 12 false refusals, 12 domain errors and one wrong acceptance. D564 gave 14 of 24 on the smaller set.
+
+**Engine**
+
+[Protected log ratio](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/hooks.py#L2655) · [Parent rate ratio](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/hooks.py#L3271) · [Jump channel ratio](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/hooks.py#L3309) · [Switch mark ratio](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/hooks.py#L5491) · [Parent reaction](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/graph_ir.py#L838) · [Four-state identities](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/CellsProofs/Transport/SwitchSquare.lean) · [Mark fixtures](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/checks/switch_ring.py) · [Log ratio identities](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/CellsProofs/Transport/SwitchRing.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/checks/switch_square.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/PROGRESS.md#d575-switch)
+
+[Tested engine 289d7bbbd21f](https://github.com/Eidosoma/Cells/commit/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61) · [Evidence checkpoint f8fa3a403a52](https://github.com/Eidosoma/Cells/commit/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f)
 
 **Engine**
 

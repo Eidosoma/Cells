@@ -80,6 +80,7 @@ import CellsProofs.Tissue.OverlappingFieldExchange
 import CellsProofs.Tissue.BoxContact
 import CellsProofs.Tissue.PeriodicContact
 import CellsProofs.Tissue.PeriodicDiffusion
+import CellsProofs.Tissue.PeriodicOffer
 import CellsProofs.Tissue.PeriodicShortLag
 import CellsProofs.Tissue.PartialProfile
 import CellsProofs.Tissue.MovingPortInventory
@@ -101,6 +102,7 @@ import CellsProofs.Tissue.RegionalSampling
 import CellsProofs.Tissue.RegionalTracer
 import CellsProofs.Tissue.RestrictedLumen
 import CellsProofs.Tissue.TriangulatedMembrane
+import CellsProofs.Tissue.TubeCycle
 import CellsProofs.Tissue.TubeNetwork
 import CellsProofs.Tissue.TubePressure
 import CellsProofs.Tissue.TubeTransport

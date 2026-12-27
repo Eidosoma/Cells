@@ -28,10 +28,9 @@ def ring(pairs, *, mode="audit_only", coupled=False, zero=False, offset=0.0):
     weights = np.ones_like(rates)
     if mode == "boltzmann_ring_flip":
         weights[:] = [[0.5, -0.125], [-0.25, 0.125]]
-        # Inactive mark entries are independent fields for the conditional redraw.
-        # Deliberately distinguish bit 0 and bit 1.
+        # Complementary off-diagonals close the direction-mode redraw cycle.
         logs[:, :, 1, 0] = 0.25
-        logs[:, :, 0, 1] = 0.5
+        logs[:, :, 0, 1] = -0.25
     return hooks.SwitchRingSpec.create(
         n_shafts=1,
         max_ring_sites=len(pairs) - 1,
@@ -129,7 +128,7 @@ def refreshes():
             # log weight difference for the fixture, including the direction table.
             gap = (D(k) - 3) / 4
             if coupled:
-                gap += D(4).ln() + (D("0.25") if bit == 0 else D("-0.5"))
+                gap += D(4).ln() + D("0.25")
             p = gap.exp() / (1 + gap.exp())
             trk = hooks.ThinningTrackerCpu()
             for state in (0, 1):
@@ -282,6 +281,8 @@ def limits():
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Run with assertions enabled")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limits", action="store_true", help="Audit both rate-ratio verifiers")
     args = parser.parse_args()

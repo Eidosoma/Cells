@@ -2,6 +2,111 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d575-replay"></a>
+
+## 27 December 2026 · Which CPU discrepancies did D575 resolve?
+
+Of the 43 [CPU checks](docs/CPU_REPLAYS.md#replaying-the-d575-checks) on the [published D575 engine](https://github.com/Eidosoma/Cells/tree/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61), 40 passed. The three failures concern offers close to zero. These comparisons cover only CPU execution.
+
+<a id="d575-contact"></a>
+
+### How accurate must the contact debit be?
+
+D575 preserved the exported mean in **24/24 signed returns**, including the 12 that failed on D571. All 208 earlier inventory and meter rows passed. All 96 unforced diffusion intervals preserved the mean, including both kinds of restart. The 18 peer-only sign checks and six ordered series also passed.
+
+For the stationary cube, the engine agreed with exact subtraction of its own inputs on every row below. The separate [integral bounds](#d574-adjacent-offers) test the debit used in those subtractions.
+
+| Sign comparison | D574 vs integral | D575 vs integral | D575 vs stored inputs |
+| --- | ---: | ---: | ---: |
+| Six original histories, three orders | 14/18 | 16/18 | 18/18 |
+| 20 ms sweep | 117/240 | 122/240 | 240/240 |
+| 12–24 ms neighboring offers and controls | 117/156 | 117/156 | 156/156 |
+
+All 78 wider controls passed. Among the 78 deliberately selected neighbors, the engine accepted 10 nonpositive offers and refused 29 positive ones. One tick is 2⁻⁵⁶ zmol. At 16 ms with seven peer ticks and 80/24 nodes the engine returned +1.39 × 10⁻¹⁷ µM where the integral gives about −4.46 × 10⁻¹⁸ µM. The [engine check](claims/periodic-cube-response.md) still fails.
+
+Only **14 and 20 ms** admit one binary64 debit that gives both neighboring decisions. At both step lengths all three quadrature orders missed one neighbor. At the other 11 step lengths even a correctly rounded single word cannot preserve both decisions. The [separate two-word comparison](#d574-adjacent-offers) resolved the neighbors at all 13 step lengths.
+
+<a id="d575-sensor"></a>
+
+### Does the second half see the full dose?
+
+[The earlier transfer gap](#d571-supply-read) closed. At the smallest normal binary64 scale with multiplier 2, the same first-half state gave availability 0.599999999999999 in NumPy and 0.5999999999999991 in compiled CPU JAX. The values differ by one binary64 step. Each equals its own preloaded control.
+
+With the dose supplied during the first half, the change in potassium matched that of a preloaded cell in all eight comparisons. At multiplier 2 and the smallest scale the two paths each gave −1.0393522 × 10⁻⁵ fmol for both cells. All 36 checks of source extent, midpoint dose and response passed, including the three positive extents that compiled CPU JAX had reduced to zero on D569.
+
+The [collective sensor](claims/collective-team-score.md) reads the binary64 quotient of amount and volume. All 34 amount probes matched that contract, with 28 accepted steps and six permitted refusals. The 20 scheduled transfers agreed with the independent calculation at that quotient to within 2.85 × 10⁻¹⁶ relative. The [roundoff controls](claims/collective-team-roundoff.md) and [logarithm checks](claims/weighted-team-activity.md) also passed.
+
+<a id="d575-switch"></a>
+
+### Which switch checks catch a local error?
+
+The coupled direction fixture uses off-diagonal log entries +¼ and −¼. The verifier rejects the previous +¼ and +½ pair only when the coupled redraw uses it. The [cycle check](claims/switch-cycle-balance.md) covered 112 ordinary cycles and 112 direction cycles. The verifier accepted residuals of ±10⁻¹⁰ and their nearest binary64 neighbors toward zero. It rejected both neighbors farther from zero. It also rejected a table whose pair sums were inside tolerance but whose loop residual exceeded it.
+
+All [20 precision decisions](claims/switch-refresh.md) matched, up from 14 on D573. The 24 larger-ring checks included 12 expected refusals. All 128 unaltered jump paths conserved copies. The six group audit controls passed. The [site audit](claims/frozen-site-count.md) accepted seven unchanged controls and rejected all seven one-copy moves with fixed local concentrations. Group totals alone miss those moves.
+
+<a id="d574-adjacent-offers"></a>
+
+## 27 December 2026 · Can exact subtraction settle a near-zero offer?
+
+**Only if the debit is accurate enough for that decision.** In the stationary unit cube the next offer is the available concentration minus the short-lag debit. Equality means refusal. At 11 of 13 timesteps, no single binary64 debit could preserve the two nearest decisions, even with exact subtraction.
+
+The [D574 CPU check](https://github.com/Eidosoma/Cells/tree/dc9997be79be83daa9498752fe14c52b7769c393) uses the [stationary geometry](#d573-short-lag) with each integer step length from 12 to 24 ms. The [driver](checks/periodic_short_lag.py) sets the first withdrawal eight ticks below ⅛ zmol, where one tick is 2⁻⁵⁶ zmol. The second withdrawal is ¼ zmol. Adding zero through seven ticks to the first matched total realizes every tick of available concentration near the cutoff. The [independent integral](#d573-short-lag) determines the adjacent pair before the engine runs.
+
+| Nodes | Near-zero signs correct | Accepted a nonpositive offer | Refused a positive offer | Controls at ±2⁻²⁰ µM |
+| --- | ---: | ---: | ---: | ---: |
+| 40 / 12 | 13/26 | 4 | 9 | 26/26 |
+| 80 / 24 | 13/26 | 3 | 10 | 26/26 |
+| 160 / 48 | 13/26 | 0 | 13 | 26/26 |
+
+D574 matched exact subtraction of its own inputs in 150/156 cases. The table instead compares with the integral. The design deliberately concentrates cases around zero. These counts do not estimate the frequency of errors in ordinary runs.
+
+**At 16 ms**, seven peer ticks leave approximately −4.46 × 10⁻¹⁸ µM and six leave +9.42 × 10⁻¹⁸ µM. D574 refused both at 80/24 nodes. Exact subtraction of the same rounded debit would accept both. The [proof](CellsProofs/Tissue/PeriodicOffer.lean) locates the required debit between adjacent tick cutoffs separated by one tick. Binary64 values here are four ticks apart. It also proves that retaining the separately rounded remainder of the independent estimate works at this step.
+
+The [binary128 image calculation](checks/periodic_images.cpp) integrates the complement of the cube along each axis. At subdivisions 16, 32, 64 and 128, respectively 0, 13, 13 and 13 estimates fell inside both rational bounds. At the three finer resolutions, storing just one rounded value preserved both decisions at 2/13 timesteps. Keeping the remainder separately and comparing exactly gave 13/13. The coarsest rule gave 0/13 either way.
+
+**Which subtraction works?** On this grid, first subtract the high debit word from the background. Then subtract the older local history, followed by the peer amount. Compare the result directly to the stored remainder. Equality still refuses. The [Lean argument](CellsProofs/Tissue/PeriodicOffer.lean#L305) uses a rounding map that preserves representable multiples of one and four ticks. The high word must be within 2³⁷ ticks of the cutoff. Correct decisions also require the two-word estimate to occupy the same tick interval as the true debit.
+
+In the [standalone check](checks/periodic_short_lag.py), each of those three binary64 differences was exact on all 208 inputs. At 32, 64 and 128 subdivisions all 52 decisions per resolution agreed with the integral. At 16 only 39/52 agreed. All 13 misses were near zero. Removing the remainder from the 24 ms estimate at the finest resolution made the check fail. These results concern this input grid and the independent image estimate. The engine and GPU paths require their own replays.
+
+<details>
+<summary>Bounds, the 20 ms sweep and replay commands</summary>
+
+The two splits use z = 1/(20m) and 1/(24m), with cutoffs 176 and 200 for a nominal step of m ms. Both use the binary64 timestep. The [time weight decreases with decay](CellsProofs/Tissue/PeriodicShortLag.lean), so evaluating the whole expression at each endpoint keeps both terms tied to the same decay constant. For this width the paired squared sinc weights sum to at most 2 per axis and 8 in three dimensions. Lean proves these bounds. The Gaussian image and Fourier representations are assumptions. The finite sums and their outward rounding are numerical calculations.
+
+At 20 ms the separate `--margin` sweep keeps the original ⅛ − 2 ticks and tests 20 backgrounds with four peer amounts each. The first enclosure settled 58/80 signs. Its intersection with a tighter bound settled the remaining 22. Both higher-resolution checks agreed. For n downward background steps and k peer ticks the exact criterion is 8n + k ≤ 145, conditional on the reported bounds. All three engine orders refused positive offers at n = 18 and k = 0 or 1. D574 matched the integral in 117/240 cases and its stored inputs in 235/240. The [original six histories](#d573-short-lag) still matched the integral in 14/18 cases.
+
+[CPU and independent commands](docs/CPU_REPLAYS.md#replaying-the-d574-checks) · [Claim and pinned inputs](claims/periodic-cube-response.md)
+
+</details>
+
+<a id="fr67-cycle"></a>
+
+## 27 December 2026 · A tube can return its volume and lose tracer
+
+A wall between two zero-pressure ports fills by 1 pL and drains by 1 pL. All volumes return. [The proof](CellsProofs/Tissue/TubeCycle.lean) shows zero net liquid flow on every edge when relative conductances stay fixed, storage returns at every node and the boundary conditions give no net drive. The [four-step check](checks/tube_network.py) also switches the left conductance share from ¾ to ¼. That moves ½ pL from left to right. Reversing the shares reverses the transfer.
+
+The chamber starts at 8 pL with 8 amol of tracer. Clear liquid enters on filling. On draining, 31/36 amol reaches the ports with equal-area layers and 8/9 amol with complete mixing. The rest-volume drive supplies 1 fJ, split equally between liquid and wall dissipation. Changing conductance has no assigned energy cost. The [driver](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage) checks each step and the totals with both orientations of each edge.
+
+**Predicting a third decay.** The `loads` section uses resistances of 0.5, 1 and 2 Pa·s/pL, one wall and a zero-pressure outlet. For step length h, let z be the final departure from equilibrium divided by the initial departure. Inverting the midpoint update gives τ = h(1 + z)/(2(1 − z)), even if the step crosses equilibrium. With unchanged compliance C and drag η, τ = C(R + η). The first two times therefore predict the third as 3τ₂ − 2τ₁.
+
+The driver checks every volume against its exact prediction using the adjacent representable volumes. It maps those neighbors through the [monotone inverse](CellsProofs/Tissue/TubeCycle.lean#L219) using fractions and tests whether the predicted and observed intervals intersect. JSON endpoints round outward. It also keeps the original absolute screen of 2 × 10⁻¹⁴ s as a separate diagnostic. Subtracting two inferred times near z = 1 can exceed that screen through rounding of the observed volumes alone.
+
+**A single withdrawal can challenge the reserve.** The binary64 value of 2.7 exceeds three times the binary64 value of 0.9 by 2⁻⁵³. Rounding the product or the ratio before comparing can hide this excess. The `products` section tests the two adjacent rates and the rounded product in both reaction and liquid paths. These FR-67 host comparisons await a published engine.
+
+<a id="fr67-cycle-evidence"></a>
+
+### Which parts have independent measurements?
+
+**Why the pressure fraction works.** After a pulse, assume the excess pressure decays as a single exponential with time constant τ. Reaching 37% of the peak takes −ln(0.37) τ, regardless of the peak. The same factor applies to all three capillary lengths. If liquid escapes during filling, the injection alone overstates the volume stored. Dividing the injection by the elastic pressure rise then overestimates compliance by the escaped volume divided by that rise. [Both statements](CellsProofs/Tissue/TubeCycle.lean) are conditional. The pressure curves alone do not determine the escaped volume.
+
+- [Beyer et al., Fig. 3](https://cdn.ncbi.nlm.nih.gov/pmc/blobs/b0a8/4454122/6ce8789d706b/10.1177_1932296813516957-fig3.jpg) used water at 24.6 °C and capillaries of the same nominal bore. The 50 and 100 mm markers for a 63% pressure drop read about 1.9 and 3.8 s. At fixed compliance, wall drag and resistance per unit length, those two observations predict 7.6 s at 200 mm. The last marker reads about 7.7 s. A hypothetical ±0.2 s per marker allows ±1.2 s on the difference. Each curve is a median of three repeats. This retrospective check uses the [specified lengths](https://doi.org/10.1177/1932296813516957) and leaves the absolute resistance and wall drag unresolved.
+- [Gong et al., Fig. 8](https://doi.org/10.1063/1.4762851) changed the number of parallel chambers at a common outlet. If identical branches share flow equally, total compliance scales with their count and local drag divides by it. The fitted 22 and 62 s for one and three pumps predict 122 s for six, compared with 121 s reported. The [simpler proportional comparison](#fr67-dynamic) assumes no local drag. The same observations underlie both calculations.
+- [Kim et al., Table 2](https://doi.org/10.1039/B517054K) calibrated resistance under steady flow and used a different waveform to predict mean flow. The predictions differed from one-minute collections by +0.40%, +0.95% and −0.81%. Integrated flow gives a lower bound on dissipation in that resistor if the collected volume passed through it. The experiment did not measure heat.
+- [Sherwood et al., Fig. 2](https://doi.org/10.3389/fbioe.2019.00276) obtained a compliance per unit length 2.83% lower from pressure fitting than from flow integration. The two estimates share the driven steps. The [free-decay comparison](#fr67-dynamic) still lacks a second independent measurement with separate calibration. At fixed positive compliance, nonnegative wall drag can only increase the inferred resistance τ/C.
+- [Burgmann et al., Fig. 12](https://doi.org/10.1007/s00348-009-0681-y) found a near-wall lead of about 50° in oscillatory flow at Womersley number 5. The assumed instantaneous parabola makes both signals reverse together. [Alim et al., Fig. 2C and Fig. S2](https://doi.org/10.1073/pnas.1305049110) recovered reversal timing from living tube motion while underpredicting speed by roughly tenfold. Neither measured both layer discharges.
+
+[Reported values and uncertainties](checks/data/tube_observations.json) · [Measurement arithmetic](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage)
+
 <a id="d573-short-lag"></a>
 
 ## 27 December 2026 · Were the four refused offers positive?
@@ -369,7 +474,7 @@ Swapping p = ¾ and ¼ changes the outward centroid by ⅛ of a turn. [Lean prov
 
 ### Pressure and flow in rigid tubes
 
-Run `python3 -I -B checks/tube_network.py bench` from `lean/` for the calculations below. The [ten records](checks/data/tube_observations.json) keep experimental observations separate from model-derived quantities.
+Run `python3 -I -B checks/tube_network.py bench` from `lean/` for the calculations below and the [cycle comparisons](#fr67-cycle-evidence). The [measurement records](checks/data/tube_observations.json) keep observations separate from model-derived quantities.
 
 * [Neuhaus et al., Figs. 4 and 6](https://doi.org/10.3390/app13105984) measured the glass bore by CT. The measured resistance divided by the prediction from that bore is (126.9/126.7)⁴ = 1.0063. Only the numerator diameter is independent of the pressure–flow fit.
 * [Tang et al., Fig. 3](https://doi.org/10.1088/0960-1317/17/3/017) measured deionized water in four smooth glass tubes. Their laminar points approximately follow Darcy f × Re = 64. They report uncertainties for the two factors separately.
