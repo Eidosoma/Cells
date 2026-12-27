@@ -10,6 +10,7 @@ Choose a claim for its assumptions, theorems, numerical results and sources. Par
 
 ## Failing numerical checks
 
+- [Symmetry, memory and matched offers in periodic cube contacts](claims/periodic-cube-response.md#numerical-comparison)
 - [Mean depletion in shared and focal periodic fields](claims/periodic-cube-mass.md#numerical-comparison)
 - [Signed contributions to a receptor team score](claims/collective-team-score.md#numerical-comparison)
 - [Instantaneous ideal flux slope at equilibrium](claims/ideal-flux-sensitivity.md#numerical-comparison)
@@ -200,7 +201,7 @@ Choose a claim for its assumptions, theorems, numerical results and sources. Par
 
 | Claim | Lean proof | Numerical check | Biological measurements and limits |
 | --- | --- | --- | --- |
-| [Symmetry and memory of periodic cube contacts](claims/periodic-cube-response.md) | Proved | Checked | **Measurement sought.** Measure the concentration averaged over a moving contact after a known localized change, with positions, diffusivity and boundary conditions recorded independently. |
+| [Symmetry, memory and matched offers in periodic cube contacts](claims/periodic-cube-response.md) | Proved | Failed | **Measurement sought.** Measure the concentration averaged over a moving contact after a known localized change, with positions, diffusivity and boundary conditions recorded independently. |
 | [Mean depletion in shared and focal periodic fields](claims/periodic-cube-mass.md) | Proved | Failed | **Measurement sought.** Record individual withdrawals and the independent chamber-wide inventory on the same time grid. Matched peer totals must be identified separately. |
 | [Force-free motion and power at a swimmer pivot](claims/stokes-pivot-power.md) | Proved | Checked | **Partial evidence.** One study pairs translation and rotation by cell. The other gives population measurements. The force-free power prediction remains untested. The rotation magnitudes come from wobble and bundle phase. Body sign uses torque balance. The relative motor frequency is derived, as are thrust and drag from assumed geometries. [Darnton et al. (2007)](https://doi.org/10.1128/JB.01501-06) The derived frequency also enters the model. Separate population readouts cannot establish the joint per-cell velocity map or dissipation. [Lisevich et al. (2025)](https://doi.org/10.1038/s41467-025-56980-x) |
 | [Frame rotation and helical displacement](claims/stokes-pivot-travel.md) | Proved | Checked | **Measurement sought.** Measure the three-dimensional body frame and displacement of a single swimmer at independently measured constant angular and forward speed. |

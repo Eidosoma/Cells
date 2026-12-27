@@ -309,6 +309,27 @@
       "driver": "lean/checks/stokes_pivot.py",
       "record": "lean/PROGRESS.md#d567-pivot"
     },
+    "d571-periodic-response": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "3af0852879bfddae621f31d27abb507f07dfbea6",
+      "record_revision": "50e5adfe50b52f5a5a7f4c61baa6be4b0cce9d83",
+      "sources": {
+        "Retained modes": "src/cells/execution/cuda_fused/periodic_contact.py#L931",
+        "Short lags": "src/cells/execution/cuda_fused/periodic_contact.py#L1090",
+        "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L1380",
+        "Matched shift and sign check": "src/cells/execution/cuda_fused/periodic_contact.py#L1406",
+        "Accumulated peer amounts": "src/cells/execution/cuda_fused/periodic_contact.py#L1457",
+        "Full restart": "src/cells/execution/cuda_fused/periodic_contact.py#L1622"
+      },
+      "record_inputs": {
+        "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+      },
+      "driver": "lean/checks/periodic_cube.py",
+      "record": "lean/PROGRESS.md#d571-periodic-response"
+    },
     "d567-periodic-response": {
       "kind": "engine",
       "models": [],
@@ -328,6 +349,31 @@
       },
       "driver": "lean/checks/periodic_cube.py",
       "record": "lean/PROGRESS.md#d567-periodic-response"
+    },
+    "d571-periodic-mass": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "3af0852879bfddae621f31d27abb507f07dfbea6",
+      "record_revision": "50e5adfe50b52f5a5a7f4c61baa6be4b0cce9d83",
+      "sources": {
+        "Three-word sum": "src/cells/execution/cuda_fused/periodic_contact.py#L310",
+        "Withdrawal and mode update": "src/cells/execution/cuda_fused/periodic_contact.py#L1422",
+        "Delayed uniform coefficient": "src/cells/execution/cuda_fused/periodic_contact.py#L1468",
+        "Spectrum export": "src/cells/execution/cuda_fused/periodic_contact.py#L1543",
+        "Initial spectrum": "src/cells/execution/cuda_fused/periodic_contact.py#L1570",
+        "Stored words": "src/cells/execution/cuda_fused/periodic_contact.py#L1600",
+        "Reported mean": "src/cells/execution/cuda_fused/periodic_contact.py#L1692",
+        "Nearest word reference": "src/cells/execution/cuda_fused/periodic_contact.py#L1780",
+        "Conservation check": "src/cells/execution/cuda_fused/periodic_contact.py#L1885",
+        "Export tolerance": "src/cells/execution/cuda_fused/periodic_contact.py#L2022"
+      },
+      "record_inputs": {
+        "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+      },
+      "driver": "lean/checks/periodic_cube.py",
+      "record": "lean/PROGRESS.md#d571-periodic-mass"
     },
     "d567-periodic-mass": {
       "kind": "engine",
@@ -8489,12 +8535,14 @@
     {
       "id": "periodic-cube-response",
       "category": "tissue-and-conservation",
-      "title": "Symmetry and memory of periodic cube contacts",
-      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1.",
+      "title": "Symmetry, memory and matched offers in periodic cube contacts",
+      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions.",
       "assumptions": [
         "Source and reader use equal real form factors on each axis. Each matched sine and cosine group has one modal weight, including the common decay.",
         "The timestep and diffusivity give a nonnegative modal exponent. At zero, the averaging factor is one. The first two lags have a separate short-range calculation.",
-        "The proof concerns retained modes. No bound on omitted modes or numerical quadrature is assumed."
+        "The proof concerns retained modes. No bound on omitted modes or numerical quadrature is assumed.",
+        "V > 0 in µm³, c in µM, I and p in zmol. The predictor adds p/2 to I. The boundary example has zero local uptake, c = 7505999378950827/2⁵⁴ and two prescribed totals 1/4 − k·2⁻⁵⁵ and 1/4 + 2⁻⁵⁴.",
+        "The impossibility result assumes both midpoint ties bracketing 1/2 round to 1/2. At fixed c and V the predicate sees only this leading word and p. No assumption about rounding other values is needed."
       ],
       "formal": {
         "status": "proved",
@@ -8506,21 +8554,27 @@
           "CellsProofs.Tissue.PeriodicContact.weights": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.recent_only": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.delay": "lean/CellsProofs/Tissue/PeriodicContact.lean",
-          "CellsProofs.Tissue.PeriodicContact.readout": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+          "CellsProofs.Tissue.PeriodicContact.readout": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.peer_offer_pos": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.peer_offer_boundary": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.peer_head_alias": "lean/CellsProofs/Tissue/PeriodicContact.lean"
         },
         "sources": {
           "Imported Mathlib Real.cos_sub to contract each sine and cosine pair": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L560",
           "Imported Mathlib Real.cos_add_int_mul_two_pi for periodicity": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L345",
           "Imported Mathlib Real.add_one_le_exp for the averaging bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L641",
-          "Local delayed-mode recurrence": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Tissue/PeriodicContact.lean#L68"
+          "Local delayed-mode recurrence": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Tissue/PeriodicContact.lean#L68",
+          "Imported Mathlib div_lt_iff₀ to clear a positive volume": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1080",
+          "Local matched predictor, sign test and indistinguishable rounded inputs": "https://github.com/Eidosoma/Cells/blob/9344fe8c23099e8ea5eed26fbbf461288845c7b6/lean/CellsProofs/Tissue/PeriodicContact.lean#L391"
         }
       },
       "numerical": {
-        "status": "checked",
+        "status": "failed",
         "comparisons": [
+          "d571-periodic-response",
           "d567-periodic-response"
         ],
-        "result": "On D567 the 40 moving offers in four CPU runs agreed with an independent short-lag integral and grouped harmonic sum within 1.85 × 10⁻¹³ µM. A common shift with periodic wraps changed no offer. Full-state restart reproduced the remaining offers and final spectrum bit for bit. This checks the retained expansion."
+        "result": "On D571 and D567 all four ordinary CPU histories passed. Across 40 offers the maximum difference from independent integration and harmonic summation was 1.85 × 10⁻¹³ µM. Near depletion only 10/18 decisions agreed with the exact matched predictor on each revision. Four negative and four zero offers became positive. Full restart preserved the results and all incoming sums were exact. The guard accepted positive computed values. The discrepancy is in the sign of the offer before rounding."
       },
       "biology": {
         "status": "open",
@@ -8533,7 +8587,7 @@
       "id": "periodic-cube-mass",
       "category": "tissue-and-conservation",
       "title": "Mean depletion in shared and focal periodic fields",
-      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. The peer correction replaces local uptake by the matched total. After a zero-withdrawal step it can be folded into the uniform mode in real arithmetic. Rounding the history before adding the initial inventory can erase a representable residual. Even with an exact inventory, a single binary64 word can miss a 10⁻¹⁴ µM target in either the decoded spectrum or the reported mean. If the internal mean is within e of the exact mean, reporting a nearest word adds at most 2e to the minimum achievable absolute error. A single reading can correspond to two inventories more than twice the tolerance apart. At sufficiently large scales even two unscaled binary64 words cannot always encode the inventory to that tolerance. For the initial spectrum and a signed withdrawal history, an exact comparison of signed squares identifies which adjacent meter reading is closer.",
+      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. The peer correction replaces local uptake by the matched total. After a zero-withdrawal step it can be folded into the uniform mode in real arithmetic. Rounding the history before adding the initial inventory can erase a representable residual. Even with an exact inventory, a single binary64 word can miss a 10⁻¹⁴ µM target in either the decoded spectrum or the reported mean. If the internal mean is within e of the exact mean, reporting a nearest word adds at most 2e to the minimum achievable absolute error. A single reading can correspond to two inventories more than twice the tolerance apart. At sufficiently large scales even two unscaled binary64 words cannot always encode the inventory to that tolerance. For the initial spectrum and a signed withdrawal history, an exact comparison of signed squares identifies which adjacent meter reading is closer. After returning the two large terms of a three-term history, the two-word limit can force an error above the combined absolute and relative export tolerance.",
       "assumptions": [
         "The volume is positive, the uniform basis value is the reciprocal square root of volume, and its averaging and decay factors both equal one.",
         "Sum all bodies per interval in shared mode, or only the local body in focal mode. In matched mode the reference total and local withdrawal cover the same intervals.",
@@ -8544,7 +8598,8 @@
         "The unit cube starts with zero deficit. A nearest reading in [512, 1024) µM lies on the 2⁻⁴³ grid. The reconstruction has only that reading, without its history.",
         "For the history 2⁶², 256, 2⁻⁴⁵ zmol, assume every stored word of magnitude at least 256 is a multiple of 2⁻⁴⁴ and every word at least 2⁶² is a multiple of 1024. The bound allows either sign and either order.",
         "A 70-significant-digit decimal grid near 512 µM has step 10⁻⁶⁷. The reference limit concerns nearest rounding of the exact total to that grid. The final binary64 tie uses the even neighbor.",
-        "V is positive, a is the initial uniform coefficient, q is the exact signed withdrawal sum and b is a comparison boundary. The signed-square test uses exact arithmetic and the positive square root of V. The driver checks that the two candidate words are adjacent and bracket the mean."
+        "V is positive, a is the initial uniform coefficient, q is the exact signed withdrawal sum and b is a comparison boundary. The signed-square test uses exact arithmetic and the positive square root of V. The driver checks that the two candidate words are adjacent and bracket the mean.",
+        "For the return bound the unit cube starts empty of deficit. Only two unscaled words carry the positive prefix 2⁶² + 256 + d, with d = 2⁻⁴⁵. The subsequent returns and export introduce at most 2⁻⁴⁷ µM additional error relative to those words. The budget for output u is 10⁻¹⁴ + 2⁻⁵¹ max(|d|, |u|) µM."
       ],
       "uses": [
         "periodic-cube-response"
@@ -8568,7 +8623,8 @@
           "CellsProofs.Tissue.PeriodicContact.inventory_pair_floor": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.meter_decimal_limit": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.meter_cut": "lean/CellsProofs/Tissue/PeriodicContact.lean",
-          "CellsProofs.Tissue.PeriodicContact.meter_neighbors": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+          "CellsProofs.Tissue.PeriodicContact.meter_neighbors": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.inventory_return_floor": "lean/CellsProofs/Tissue/PeriodicContact.lean"
         },
         "sources": {
           "Imported Mathlib Real.exp_zero for the uniform mode": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L197",
@@ -8585,15 +8641,18 @@
           "Imported Mathlib sq_le_sq for the nearer of two readings": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Abs.lean#L104",
           "Local proof of the decimal reference limit": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L320",
           "Local comparison of the mean with a rational boundary": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L345",
-          "Local equivalence between the boundary test and nearest reading": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L372"
+          "Local equivalence between the boundary test and nearest reading": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L372",
+          "Imported Mathlib dist_triangle for the return and export bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/MetricSpace/Pseudo/Defs.lean#L188",
+          "Local two-word lower bound after signed returns": "https://github.com/Eidosoma/Cells/blob/9344fe8c23099e8ea5eed26fbbf461288845c7b6/lean/CellsProofs/Tissue/PeriodicContact.lean#L441"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d571-periodic-mass",
           "d567-periodic-mass"
         ],
-        "result": "On D567 all 40 ordinary cases passed, including 36 inventory, output and restart checks. Near a midpoint the meter and audit agreed with exact rounding in 30 of 42 cases. All 42 decoded inventories met the absolute tolerance. When supplied both neighboring readings separately, the audit selected the nearest one in 24 of 42 zero-initial tests and 42 of 54 signed initial-coefficient tests. Separately, 18 of 30 stored pairs met 10⁻¹⁴ µM in the extreme storage test. The engine checks reported words and accepted all 30. These CPU resolution tests leave the exact mass identity intact."
+        "result": "D571 passed all 208 earlier CPU rows, up from 154 on D567. All 30 decoded uptake sums were exact. On the same 96 histories, the audit selected the nearer word or the even tie in 96 cases and the meter emitted it in 96, up from 66 and 48 on D567. The additional signed-return control matched in 12/24 cases. D571 retained every inventory and meter reading. In all 12 early-residual cases the exported uniform coefficient was zero instead of ±2⁻⁴⁵ in the unit cube. The audit caught all 12. Correcting that coefficient alone restored agreement. On D567 the meter also lost these residuals."
       },
       "biology": {
         "status": "open",
