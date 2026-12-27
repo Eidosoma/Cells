@@ -103,10 +103,10 @@ export function keepIntroClosed(store = () => globalThis.localStorage) {
 }
 
 /**
- * How far the first-visit line keeps from a name on the picture, across and up and down, in pixels: from a part's what a name keeps from a card
- * (src/core/labels.js), and more from a level's own name and the words beside it, which stand alone at the head of the picture and are read with the room round them.
+ * How far the first-visit line keeps from a name on the picture, across and up and down, in pixels: more from a level's own name and the words beside it
+ * than from a part's, for they stand alone at the head of the picture and are read with the room round them.
  */
-export const CLEAR_OF = Object.freeze({ part: { gapX: 6, gapY: 2 }, scale: { gapX: 28, gapY: 14 }, note: { gapX: 28, gapY: 14 } });
+export const CLEAR_OF = Object.freeze({ part: { gapX: 14, gapY: 6 }, scale: { gapX: 28, gapY: 14 }, note: { gapX: 28, gapY: 14 } });
 const clearOf = (label) => CLEAR_OF[["scale", "note"].find((kind) => label.classList.contains(`label-${kind}`)) ?? "part"];
 
 /**
