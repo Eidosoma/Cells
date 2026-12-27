@@ -1,5 +1,28 @@
 # Cells proof comparisons
 
+<a id="d571-supply-read"></a>
+
+## 27 December 2026 · Which dose reaches an active channel?
+
+[Published D571](https://github.com/Eidosoma/Cells/commit/3af0852879bfddae621f31d27abb507f07dfbea6) · [Reader](https://github.com/Eidosoma/Cells/blob/41a1f8f4bea462fef0c3ef5340e5058d99cc1b70/lean/checks/quad_fold.py#L785) · [Transport](https://github.com/Eidosoma/Cells/blob/41a1f8f4bea462fef0c3ef5340e5058d99cc1b70/lean/checks/quad_fold.py#L815) · [Commands](README.md#replaying-the-d571-checks)
+
+**The same first-half state gave two different availability factors.** At the smallest normal binary64 scale the host read 0.60 and compiled CPU JAX read 0.50. A separate full run moved 16.52% less potassium than the matched preloaded cell. The earlier [scheduled source test](#d569-source-boundary) used idle transport.
+
+Five independent 1 pL cells share the same initial ion amounts. A sensor starts at s mM and a constant source supplies 4ks fmol/s for 1/8 s. One cell is undosed. The others pair each fed cell (k = 2 or 8) with an undosed cell preloaded to its expected midpoint concentration. Each sensor controls one K leak by a Hill activation with half-saturation s, exponent one and zero basal fraction. The separate team reaction stays off.
+
+After 1/16 s the dose is ks/4 fmol. [Lean proves](CellsProofs/Chemistry/SupplyRead.lean#L29) that the gate equals the preloaded value (4 + k)/(8 + k). Dropping the dose costs k/[2(8 + k)] in absolute availability. At k = 2 that is 0.10 at every positive scale. A [relative dose error](CellsProofs/Chemistry/SupplyRead.lean#L45) of at most 10⁻¹³ can change this exact gate by at most 5 × 10⁻¹⁴.
+
+| D571 CPU comparison | At s = 2⁻¹⁰²² mM and k = 2 | Matched across both scales and doses |
+|---|---|---|
+| Direct read of the same NumPy midpoint | NumPy 0.60, CPU JIT 0.50, preload 0.60 on both | 7/8 |
+| Final sensor increment | Zero on both paths, expected s fmol | 6/8 |
+| K change against the preload | Host split agrees, compiled runner gives the undosed value | 7/8 |
+| Both final quantities | Both paths miss at least one | 6/8 |
+
+The direct read passes the intact state as a dynamic argument. The first-half increment was `0x0.7ffffffffffcbp-1022` fmol, within 2.36 × 10⁻¹⁴ relative of s/2. The increment is subnormal but the intended concentration 1.5s is normal. The [reader](https://github.com/Eidosoma/Cells/blob/3af0852879bfddae621f31d27abb507f07dfbea6/src/cells/operators/species_regulated_availability.py#L1367) adds reference and increment before taking the logarithm.
+
+The transport check compares signed K changes without assuming they scale linearly with the gate. The compiled runner gave −8.67604 × 10⁻⁶ fmol in both the fed and undosed cells, against −1.03935 × 10⁻⁵ fmol in the preload. The host split uses NumPy for the surrounding steps and the engine's checked inner step. Both paths agreed with their controls at s = 1 mM and at the larger dose. All comparisons use symmetric relative tolerance 10⁻¹³ with no absolute floor. The two checks share a fixture. This extreme CPU example gives no estimate of a physiological effect or GPU behavior.
+
 <a id="d571-periodic-response"></a>
 
 ## 27 December 2026 · D571 periodic contact on CPU

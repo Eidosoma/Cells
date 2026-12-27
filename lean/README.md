@@ -13,14 +13,14 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | Category | Registered laws with proof | Claims with proof | Numerical checks | Claims with biological evidence |
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
-| [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
+| [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 18 of 18 | 17 checked · 1 failed | 16 |
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 25 checked | 23 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 36 of 36 | 33 checked · 3 failed | 23 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 65 of 65 | 57 checked · 4 failed · 4 open | 36 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 76 of 211 claims. Across 110 comparisons, two independent studies support the stated assumption in 58 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 76 of 212 claims. Across 110 comparisons, two independent studies support the stated assumption in 58 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -33,6 +33,8 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 [Two structural studies](WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
 [Swimmer mechanics](PROGRESS.md#d567-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open.
+
+[D571 active channels](PROGRESS.md#d571-supply-read) read the same midpoint dose as 0.60 on the host and 0.50 in compiled CPU JAX near the normal threshold. Lean bounds the effect of dose error on availability. The [transport check](#replaying-the-d571-checks) compares potassium changes directly with a preloaded cell.
 
 [D569 collective sensors](PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](PROGRESS.md#d569-sensor-input) separately expose loss during addition. [Lean transfer bounds](claims/collective-team-score.md) · [Sensor studies](PROGRESS.md#d564-receptors) · [Replay commands](#replaying-the-d569-checks)
 
@@ -348,12 +350,14 @@ for check in mass initial restart export meter midpoint meter-reference initial-
 done
 ```
 
-Run each additional check separately. Both report discrepancies and exit 1 on D571.
+Run each additional check separately. All four report discrepancies and exit 1 on D571. The last two share a fixture. The reader check needs no transport run.
 
 | Command after `"$cells_python" -B` | Compared with | Matched |
 | --- | --- | ---: |
 | `checks/periodic_cube.py --peer-sign` | [Exact sign of the third offer](PROGRESS.md#d571-periodic-response) | 10/18 |
 | `checks/periodic_cube.py --inventory-return` | [Inventory, meter and zero mode after signed returns](PROGRESS.md#d571-periodic-mass) | 12/24 |
+| `checks/quad_fold.py --source-reader` | [Midpoint Hill factor on the same state](PROGRESS.md#d571-supply-read) | 7/8 |
+| `checks/quad_fold.py --source-channel` | [Final sensor dose and matched K change](PROGRESS.md#d571-supply-read) | 6/8 |
 
 ### Replaying the D569 checks
 
