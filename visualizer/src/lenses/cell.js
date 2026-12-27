@@ -592,7 +592,7 @@ export class CellLens {
   *making(level) {
     yield* this.finery.making(level);
     if (!(this.sheetZone?.fade > 0.01)) return;
-    if (!this.sheet.ready) yield* this.sheetPieces();
+    if (!this.sheet.ready) yield* this.sheetPieces(false);
     yield* this.sheetFinery.making(level);
   }
 
@@ -642,10 +642,10 @@ export class CellLens {
     this.sheetAhead = null;
   }
 
-  *sheetPieces() {
+  *sheetPieces(anew = true) {
     const { sheet, sheetZone, stage: { renderer, camera } } = this, shown = [];
     yield* (sheet.pieces ??= sheet.making());
-    this.drawSheet();
+    this.drawSheet(anew);
     sheetZone.root.traverse((object) => object.geometry && object.material.visible && shown.push(object));
     yield* heldByCard(renderer, camera, new Set(shown.filter((object) => object.isMesh).map(({ geometry }) => geometry)));
     yield* shadersOf(renderer, shown, this.drawnHow);
@@ -672,8 +672,8 @@ export class CellLens {
     return { scene, camera, toneMapping: CURVES[look.on("filmic") && (this.colourAsked ?? this.colourBy) === "biology" ? "filmic" : "plain"], turns };
   }
 
-  /** What is still to be drawn of the sheet drawn at once, and all of it given the colours and the fade of the moment. */
-  drawSheet() {
+  /** What is still to be drawn of the sheet drawn at once, and all of it given the colours and the fade of the moment. A change that waits has then more to make (`anew`), but where it is that change which draws it. */
+  drawSheet(anew = true) {
     const { sheet, sheetZone, stage } = this;
     if (sheet.drawn) return;
     sheet.finish();
@@ -681,7 +681,7 @@ export class CellLens {
     colourZone(sheetZone, stage.palette, this.colourBy);
     sheet.stand(sheetZone.fade, this.cellFade, this.sizeMode === this.modes[0]);
     showZone(sheetZone, Math.max(0, sheetZone.fade), this.dustFade, this.finery?.inkOf(sheetZone));
-    stage.remake?.();
+    if (anew) stage.remake?.();
     stage.invalidate?.();
   }
 

@@ -531,7 +531,11 @@ function sheetDressed(id, lens, finery, drawn) {
   assert.deepEqual([seen(), ahead.length, stage.asked], [[false, false, true], 1, null], `${id}: back before it is made, nobody waits`);
   rig.distance = stop("tissue");
   seen();
-  for (const pieces = lens.sheetPieces(); !pieces.next().done; );
+  const { remake } = stage, own = (lens.finery.making = function* () {}, lens.making("standard"));
+  stage.remake = () => assert.fail("the change that draws it is not begun anew for it");
+  while (!own.next().done);
+  Object.assign(stage, { remake });
+  delete lens.finery.making;
   assert.deepEqual(seen(), [true, false, true], `${id}: not before the change itself`);
   stage.asked();
   assert.deepEqual([seen(), sheet.ready, cell.fade], [[false, true, false], true, 0], `${id}: there`);
