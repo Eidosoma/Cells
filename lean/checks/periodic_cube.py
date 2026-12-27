@@ -618,6 +618,25 @@ def restart():
     return rows
 
 
+def meter_output():
+    """Score the emitted word on the same histories as the two audit tests."""
+    rows = []
+    for source, run in (
+        ("meter-reference", meter_reference),
+        ("initial-boundary", initial_boundary),
+    ):
+        for r in run():
+            rows.append(
+                {
+                    **r,
+                    "source": source,
+                    "audit_ok": r["passed"],
+                    "passed": r["actual_meter_uM"] == r["nearest_uM"],
+                }
+            )
+    return rows
+
+
 def peer_sign():
     """No local uptake. The entire third offer is a uniform peer correction."""
     rows = []
@@ -803,6 +822,11 @@ if __name__ == "__main__":
     group.add_argument(
         "--inventory-return", action="store_true", help="Return the two largest signed withdrawals"
     )
+    group.add_argument(
+        "--meter-output",
+        action="store_true",
+        help="Check the meter itself on the meter-reference and initial-boundary histories",
+    )
     args = parser.parse_args()
     if args.mass:
         rows = mass()
@@ -826,6 +850,8 @@ if __name__ == "__main__":
         rows = peer_sign()
     elif args.inventory_return:
         rows = inventory_return()
+    elif args.meter_output:
+        rows = meter_output()
     else:
         rows = ordinary()
     passed = all(row["passed"] for row in rows)
