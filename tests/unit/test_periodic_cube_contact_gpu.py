@@ -446,6 +446,12 @@ int main() {{
             std::ldexp(1.0, 600), std::ldexp(1.0, -310), std::ldexp(1.0, -473),
             -std::ldexp(1.0, -309), 0.0, 0.0, 1.0, 0.0, 0.0
         ));
+        // Audit R2 B2: c_bg=2^1021 cancels I=2^1021 while short=2^-961 survives
+        std::printf("M 19 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            std::ldexp(1.0, 1021), 0.0, std::ldexp(1.0, -961),
+            std::ldexp(1.0, 1021), 0.0, 0.0,
+            -std::ldexp(1.0, -961), 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
     }
     return 0;
 }
@@ -581,6 +587,7 @@ int main() {{
                     ),
                     3.0 * math.ldexp(1.0, -500),
                     -math.ldexp(1.0, -473),
+                    -math.ldexp(1.0, -962),
                 ]
                 assert float(parts[2]) == m_refs[idx]
         assert max_err < 1e-15, f"Host C++17 vs Python kernel mismatch: {max_err:.3e}"
@@ -1653,6 +1660,36 @@ class TestPeriodicCubeContactCpu:
                 == -math.ldexp(1.0, -490)
             )
             assert math.copysign(1.0, _ldexp_safe(-1.0, -1080)) == -1.0
+            # Audit R2 B2: c_bg=2^1021 cancels incoming while small normal short_val survives
+            assert (
+                _td_peer_offer_rn_scalar(
+                    math.ldexp(1.0, 1021), 0.0, math.ldexp(1.0, -961),
+                    math.ldexp(1.0, 1021), 0.0, 0.0,
+                    -math.ldexp(1.0, -961), 0.0, 0.0, 1.0, 0.0, 0.0,
+                )
+                == -math.ldexp(1.0, -962)
+            )
+            spec_b2_live = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 1021),
+                n_bodies=1,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with PeriodicCubeContactCpu(spec_b2_live) as s_b2_live:
+                for k_step in range(1985):
+                    s_b2_live.step(pos, [0.0], matched_totals=math.ldexp(1.0, 1020 - k_step))
+                c_1985 = s_b2_live.step(
+                    pos, [math.ldexp(1.0, -965)], matched_totals=math.ldexp(1.0, -964)
+                )
+                assert c_1985.item() > 0.0
+                with pytest.raises(PeriodicContactError):
+                    s_b2_live.offer(pos)
 
         # 9. D571 inventory-return regression: 3-limb k=0 spectral mode survives 107-bit return
         for k_max_ir in (0, 2):
@@ -2346,6 +2383,43 @@ class TestPeriodicCubeContactGpuLive:
                     assert np.array_equal(c_g_b1, c_c_b1)
                     if k_step == 1073:
                         assert c_g_b1.item() == math.ldexp(1.0, -474)
+
+            # Audit R2 B2 live GPU == CPU parity on 1986-step c_bg=2^1021 trajectory (refuses -20)
+            spec_b2_g = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 1021),
+                n_bodies=1,
+                mode="focal_matched",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with (
+                PeriodicCubeContactCpu(spec_b2_g) as cpu_b2_g,
+                PeriodicCubeContactGpu(spec_b2_g, cache_dir=gpu_cache_dir) as gpu_b2_g,
+            ):
+                for k_step in range(1985):
+                    w_k = math.ldexp(1.0, 1020 - k_step)
+                    assert np.array_equal(
+                        cpu_b2_g.step(pos, [0.0], matched_totals=w_k),
+                        gpu_b2_g.step(pos, [0.0], matched_totals=w_k),
+                    )
+                assert np.array_equal(
+                    cpu_b2_g.step(
+                        pos, [math.ldexp(1.0, -965)], matched_totals=math.ldexp(1.0, -964)
+                    ),
+                    gpu_b2_g.step(
+                        pos, [math.ldexp(1.0, -965)], matched_totals=math.ldexp(1.0, -964)
+                    ),
+                )
+                with pytest.raises(PeriodicContactError):
+                    cpu_b2_g.offer(pos)
+                with pytest.raises(PeriodicContactError):
+                    gpu_b2_g.offer(pos)
+                assert gpu_b2_g.last_error_flag() == -20
 
         # D571 inventory-return GPU == CPU 0-ULP parity across all 3 modes
         for k_max_ir in (0, 2):

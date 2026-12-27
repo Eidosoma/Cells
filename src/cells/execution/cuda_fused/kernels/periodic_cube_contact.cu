@@ -516,15 +516,15 @@ PCC_HD void split_scale_td(
     int ex = 0;
     if (x0 != 0.0) {
         (void)frexp_d(x0, &ex);
-        if (ex + shift < -959) r0 = x0; else s0 = ldexp_d(x0, shift);
+        if (ex + shift < -800) r0 = x0; else s0 = ldexp_d(x0, shift);
     }
     if (x1 != 0.0) {
         (void)frexp_d(x1, &ex);
-        if (ex + shift < -959) r1 = x1; else s1 = ldexp_d(x1, shift);
+        if (ex + shift < -800) r1 = x1; else s1 = ldexp_d(x1, shift);
     }
     if (x2 != 0.0) {
         (void)frexp_d(x2, &ex);
-        if (ex + shift < -959) r2 = x2; else s2 = ldexp_d(x2, shift);
+        if (ex + shift < -800) r2 = x2; else s2 = ldexp_d(x2, shift);
     }
     if (s0 == 0.0) { s0 = s1; s1 = s2; s2 = 0.0; }
     if (s0 == 0.0) { s0 = s1; s1 = 0.0; }
@@ -561,29 +561,8 @@ double td_peer_offer_rn(
         !is_finite_d(v0)) {
         return nan_d();
     }
-    constexpr double TWO_1020 = 0x1.0p+1020;
-    constexpr double TWO_M960 = 0x1.0p-960;
-    const double c_mag = fmax_d(fabs_d(c_bg), fmax_d(fabs_d(old_val), fabs_d(short_val)));
-    double c0 = 0.0, c1 = 0.0, c2 = 0.0;
-    int c_pre_shift = 0;
-    if (c_mag >= TWO_1020) {
-        const double b0 = (fabs_d(c_bg) >= TWO_M960) ? dmul_rn(c_bg, 0.25) : 0.0;
-        const double b1 = (fabs_d(old_val) >= TWO_M960) ? dmul_rn(-old_val, 0.25) : 0.0;
-        const double b2 = (fabs_d(short_val) >= TWO_M960) ? dmul_rn(-short_val, 0.25) : 0.0;
-        td_renorm4(b0, b1, b2, 0.0, c0, c1, c2);
-        if (c0 == 0.0) {
-            const double t0 = (fabs_d(c_bg) < TWO_M960) ? c_bg : 0.0;
-            const double t1 = (fabs_d(old_val) < TWO_M960) ? -old_val : 0.0;
-            const double t2 = (fabs_d(short_val) < TWO_M960) ? -short_val : 0.0;
-            td_renorm4(t0, t1, t2, 0.0, c0, c1, c2);
-        } else {
-            c_pre_shift = 2;
-        }
-    } else {
-        td_renorm4(c_bg, -old_val, -short_val, 0.0, c0, c1, c2);
-    }
-    if (!is_finite_d(c0)) return c0;
-
+    double c0 = c_bg, c1 = -old_val, c2 = -short_val;
+    sort3_abs_desc(c0, c1, c2);
     sort3_abs_desc(i0, i1, i2);
     sort3_abs_desc(p0, p1, p2);
 
@@ -598,7 +577,7 @@ double td_peer_offer_rn(
     int res_shift = 0;
     constexpr int SENTINEL = -100000;
 
-    for (int pass = 0; pass < 6; ++pass) {
+    for (int pass = 0; pass < 8; ++pass) {
         int ex_tmp = 0;
         int exp_cv = SENTINEL;
         int exp_i2 = SENTINEL;
@@ -606,7 +585,7 @@ double td_peer_offer_rn(
         int exp_r = SENTINEL;
         if (c0 != 0.0) {
             (void)frexp_d(c0, &ex_tmp);
-            exp_cv = 1 + ex_tmp + c_pre_shift + exp_v;
+            exp_cv = 1 + ex_tmp + exp_v;
         }
         if (i0 != 0.0) {
             (void)frexp_d(i0, &ex_tmp);
@@ -636,7 +615,7 @@ double td_peer_offer_rn(
         if (exp_max == SENTINEL) return 0.0;
 
         const int e_scale = -exp_max;
-        const int ec = e_scale - ev + 1 + c_pre_shift;
+        const int ec = e_scale - ev + 1;
         const int ei = e_scale + 1;
         const int ep = e_scale;
         const int er = e_scale + res_shift;
@@ -648,6 +627,7 @@ double td_peer_offer_rn(
             if (tag == 0) {
                 double s0 = 0.0, s1 = 0.0, s2 = 0.0;
                 split_scale_td(c0, c1, c2, ec, s0, s1, s2);
+                td_renorm4(s0, s1, s2, 0.0, s0, s1, s2);
                 if (s0 != 0.0) {
                     double a0 = 0.0, a1 = 0.0, a2 = 0.0;
                     td_mul_td(s0, s1, s2, v0_s, v1_s, v2_s, a0, a1, a2);
@@ -674,7 +654,7 @@ double td_peer_offer_rn(
         }
 
         const bool has_rem = (c0 != 0.0 || i0 != 0.0 || p0 != 0.0);
-        if (!has_rem || pass == 5) {
+        if (!has_rem || pass == 7) {
             return td_div_td_scaled_rn(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1);
         }
         if (n0 == 0.0) {
@@ -683,7 +663,7 @@ double td_peer_offer_rn(
         }
         int e_n0 = 0;
         (void)frexp_d(n0, &e_n0);
-        if (e_n0 < -700) {
+        if (e_n0 < -600) {
             res0 = n0; res1 = n1; res2 = n2; res_shift = -e_scale;
             continue;
         }

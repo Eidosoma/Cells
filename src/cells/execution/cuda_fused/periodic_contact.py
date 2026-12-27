@@ -595,22 +595,22 @@ def _sort3_abs_desc(x0: float, x1: float, x2: float) -> tuple[float, float, floa
 def _split_scale_td(
     x0: float, x1: float, x2: float, shift: int
 ) -> tuple[float, float, float, float, float, float]:
-    """Partition a 3-limb expansion into exact normal scaled limbs (``ex + shift >= -959``)
-    and untouched deferred remainder limbs (``ex + shift < -959``), both compacted left."""
+    """Partition a 3-limb expansion into exact normal scaled limbs (``ex + shift >= -800``)
+    and untouched deferred remainder limbs (``ex + shift < -800``), both compacted left."""
     s0 = s1 = s2 = 0.0
     r0 = r1 = r2 = 0.0
     if x0 != 0.0:
-        if math.frexp(x0)[1] + shift < -959:
+        if math.frexp(x0)[1] + shift < -800:
             r0 = x0
         else:
             s0 = _ldexp_safe(x0, shift)
     if x1 != 0.0:
-        if math.frexp(x1)[1] + shift < -959:
+        if math.frexp(x1)[1] + shift < -800:
             r1 = x1
         else:
             s1 = _ldexp_safe(x1, shift)
     if x2 != 0.0:
-        if math.frexp(x2)[1] + shift < -959:
+        if math.frexp(x2)[1] + shift < -800:
             r2 = x2
         else:
             s2 = _ldexp_safe(x2, shift)
@@ -669,24 +669,7 @@ def _td_peer_offer_rn_scalar(
     ):
         return math.nan
 
-    c_pre_shift = 0
-    if max(abs(c_bg), abs(old_val), abs(short_val)) >= _TWO_1020:
-        b0 = c_bg * 0.25 if abs(c_bg) >= _TWO_M960 else 0.0
-        b1 = -old_val * 0.25 if abs(old_val) >= _TWO_M960 else 0.0
-        b2 = -short_val * 0.25 if abs(short_val) >= _TWO_M960 else 0.0
-        c0, c1, c2 = _td_renorm4(b0, b1, b2, 0.0)
-        if c0 == 0.0:
-            t0 = c_bg if abs(c_bg) < _TWO_M960 else 0.0
-            t1 = -old_val if abs(old_val) < _TWO_M960 else 0.0
-            t2 = -short_val if abs(short_val) < _TWO_M960 else 0.0
-            c0, c1, c2 = _td_renorm4(t0, t1, t2, 0.0)
-        else:
-            c_pre_shift = 2
-    else:
-        c0, c1, c2 = _td_renorm4(c_bg, -old_val, -short_val, 0.0)
-    if not math.isfinite(c0):
-        return c0
-
+    c0, c1, c2 = _sort3_abs_desc(c_bg, -old_val, -short_val)
     i0, i1, i2 = _sort3_abs_desc(i0, i1, i2)
     p0, p1, p2 = _sort3_abs_desc(p0, p1, p2)
 
@@ -698,8 +681,8 @@ def _td_peer_offer_rn_scalar(
     res_shift = 0
     sentinel = -100000
 
-    for pass_idx in range(6):
-        exp_cv = (1 + math.frexp(c0)[1] + c_pre_shift + exp_v) if c0 != 0.0 else sentinel
+    for pass_idx in range(8):
+        exp_cv = (1 + math.frexp(c0)[1] + exp_v) if c0 != 0.0 else sentinel
         exp_i2 = (1 + math.frexp(i0)[1]) if i0 != 0.0 else sentinel
         exp_p = math.frexp(p0)[1] if p0 != 0.0 else sentinel
         exp_r = (math.frexp(res0)[1] + res_shift) if res0 != 0.0 else sentinel
@@ -716,7 +699,7 @@ def _td_peer_offer_rn_scalar(
             return 0.0
 
         e_scale = -exp_max
-        ec = e_scale - ev + 1 + c_pre_shift
+        ec = e_scale - ev + 1
         ei = e_scale + 1
         ep = e_scale
         er = e_scale + res_shift
@@ -728,6 +711,7 @@ def _td_peer_offer_rn_scalar(
             tag = tags[idx_t]
             if tag == 0:
                 s0, s1, s2, c0, c1, c2 = _split_scale_td(c0, c1, c2, ec)
+                s0, s1, s2 = _td_renorm4(s0, s1, s2, 0.0)
                 if s0 != 0.0:
                     a0, a1, a2 = _td_mul_td_scalar(s0, s1, s2, v0_s, v1_s, v2_s)
                     n0, n1, n2 = _td_add_td(n0, n1, n2, a0, a1, a2)
@@ -746,13 +730,13 @@ def _td_peer_offer_rn_scalar(
                 n0, n1, n2 = _td_add_td(n0, n1, n2, r0_s, r1_s, r2_s)
 
         has_rem = (c0 != 0.0) or (i0 != 0.0) or (p0 != 0.0)
-        if not has_rem or pass_idx == 5:
+        if not has_rem or pass_idx == 7:
             return _td_div_td_scaled_rn_scalar(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1)
         if n0 == 0.0:
             res0 = res1 = res2 = 0.0
             res_shift = 0
             continue
-        if math.frexp(n0)[1] < -700:
+        if math.frexp(n0)[1] < -600:
             res0, res1, res2 = n0, n1, n2
             res_shift = -e_scale
             continue
