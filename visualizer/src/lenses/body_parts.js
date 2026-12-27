@@ -1,0 +1,275 @@
+// An organ in its body as a figure with surfaces: one body for both stops, the organ's and the whole's, so that the way between them is one thing seen from
+// nearer and from farther. Its shape comes ready-made (body_file.js), and its surfaces from the finish of the level (body_finish.js).
+//
+// All that takes long is a list of pieces (core/making.js), made while the picture before it stands: what a figure is drawn with is on the card before it is
+// shown. Nothing here belongs to one species, and nothing here is simulated.
+
+import * as THREE from "../three.js";
+import { makeStudio, makeWetStudio } from "../core/environment.js";
+import { KeyShade } from "../core/key_shade.js";
+import { shadersOf } from "../core/making.js";
+import { FINISH, SHADOWS, lampsOf, surfacesOf } from "./body_finish.js";
+
+const TINTED = { day: 0xffffff, warm: 0xfff6ea, behind: { light: 0xeaf6ff, dark: 0xbfe4ff } };
+
+/** A figure's file as shapes on the card: `file` as `readBody` gives it. */
+export class BodyShape {
+  constructor(file) {
+    this.file = file;
+    this.pieces = file.pieces.map(({ kind, of, names, position, normal, marks, along, index }) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(position, 3));
+      geometry.setAttribute("normal", new THREE.BufferAttribute(normal, 4, true));
+      geometry.setAttribute("marks", new THREE.BufferAttribute(marks, 4, true));
+      if (along) geometry.setAttribute("along", new THREE.BufferAttribute(along, 2, true));
+      geometry.setIndex(new THREE.BufferAttribute(index, 1));
+      return { kind, of, geometry, name: names.join(", ") };
+    });
+    this.box = new THREE.Box3(new THREE.Vector3(...file.box.min), new THREE.Vector3(...file.box.max));
+    for (const { geometry } of this.pieces) Object.assign(geometry, { boundingBox: this.box, boundingSphere: this.box.getBoundingSphere(new THREE.Sphere()) });
+    this.triangles = file.pieces.reduce((sum, piece) => sum + piece.triangles, 0);
+    if (file.veins) {
+      const { data, wide, high, rise } = file.veins, texture = new THREE.DataTexture(data, wide, high, THREE.RedFormat);
+      Object.assign(texture, { minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, unpackAlignment: 1, anisotropy: 4, needsUpdate: true });
+      this.veins = { uVeins: { value: texture }, uVeinHigh: { value: rise * file.unit_um } };
+    }
+  }
+
+  /** Its numbers sent to the card, a piece at a time: each drawn once, none of it, into a picture of one point. */
+  *sending(renderer) {
+    if (this.sent) return;
+    const { nowhere, camera, scene, surface } = (BodyShape.post ??= { nowhere: new THREE.WebGLRenderTarget(1, 1), camera: new THREE.Camera(), scene: new THREE.Scene(), surface: new THREE.MeshBasicMaterial() });
+    for (const { geometry } of this.pieces) {
+      const mesh = new THREE.Mesh(geometry, surface), kept = renderer.getRenderTarget();
+      mesh.frustumCulled = false;
+      geometry.setDrawRange(0, 0);
+      scene.add(mesh);
+      renderer.setRenderTarget(nowhere);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(kept);
+      scene.clear();
+      geometry.setDrawRange(0, Infinity);
+      yield;
+    }
+    if (this.veins) renderer.initTexture(this.veins.uVeins.value);
+    this.sent = true;
+  }
+
+  dispose() {
+    for (const { geometry } of this.pieces) geometry.dispose();
+    this.veins?.uVeins.value.dispose();
+  }
+}
+
+/** The way the eye looks through a clear body: the far faces' distances less the near ones', at most as far as what stands solid inside. In the body's own size. */
+class Span {
+  constructor(renderer, fronts, solids) {
+    const kind = { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
+    Object.assign(this, { renderer, size: new THREE.Vector2(), clears: [new THREE.Color(1000, 0, 0), new THREE.Color(0, 0, 0)], had: new THREE.Color() });
+    this.stop = new THREE.WebGLRenderTarget(4, 4, { ...kind, depthBuffer: true });
+    this.sum = new THREE.WebGLRenderTarget(4, 4, { ...kind, depthBuffer: false });
+    this.uniforms = { uFrom: { value: 0 }, uSize: { value: 1 }, uStop: { value: this.stop.texture } };
+    const vertexShader = "varying vec3 vView; void main() { vec4 v = modelViewMatrix * vec4(position, 1.0); vView = v.xyz; gl_Position = projectionMatrix * v; }";
+    const solid = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader: "varying vec3 vView; uniform float uFrom, uSize; void main() { gl_FragColor = vec4((length(vView) - uFrom) / uSize, 0.0, 0.0, 1.0); }", side: THREE.DoubleSide, toneMapped: false });
+    const faces = (sign, side) => new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader: `varying vec3 vView; uniform float uFrom, uSize; uniform sampler2D uStop; void main() { gl_FragColor = vec4(${sign} * min((length(vView) - uFrom) / uSize, texelFetch(uStop, ivec2(gl_FragCoord.xy), 0).r), 0.0, 0.0, 1.0); }`, side, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, toneMapped: false });
+    this.surfaces = [solid, faces("1.0", THREE.BackSide), faces("-1.0", THREE.FrontSide)];
+    this.scenes = this.surfaces.map((surface, k) => {
+      const scene = new THREE.Scene();
+      for (const { geometry } of k ? fronts : solids) scene.add(Object.assign(new THREE.Mesh(geometry, surface), { matrixAutoUpdate: false, frustumCulled: false }));
+      scene.matrixWorldAutoUpdate = false;
+      return scene;
+    });
+  }
+
+  fit() {
+    const { stop, sum, size } = this;
+    this.renderer.getDrawingBufferSize(size);
+    if (stop.width === size.x && stop.height === size.y) return;
+    stop.setSize(size.x, size.y);
+    sum.setSize(size.x, size.y);
+  }
+
+  *making(camera) {
+    this.fit();
+    for (const [k, scene] of this.scenes.entries()) yield* shadersOf(this.renderer, [...scene.children], { scene, camera, target: k ? this.sum : this.stop });
+  }
+
+  /** Drawn before each picture. `middle` and `size`: the body's, in the view's units. */
+  draw(camera, world, middle, size) {
+    const { renderer, uniforms, stop, sum, scenes, clears, had } = this, target = renderer.getRenderTarget(), auto = renderer.autoClear, alpha = renderer.getClearAlpha();
+    this.fit();
+    renderer.getClearColor(had);
+    uniforms.uFrom.value = middle.distanceTo(camera.position);
+    uniforms.uSize.value = size;
+    for (const [k, scene] of scenes.entries()) {
+      for (const mesh of scene.children) mesh.matrixWorld.copy(world);
+      renderer.autoClear = k < 2;
+      if (k < 2) renderer.setRenderTarget(k ? sum : stop), renderer.setClearColor(clears[k], k ? 0 : 1);
+      renderer.render(scene, camera);
+    }
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(had, alpha);
+    renderer.autoClear = auto;
+  }
+
+  dispose() {
+    for (const one of [this.stop, this.sum, ...this.surfaces]) one.dispose();
+  }
+}
+
+/** A shape in the finish of a level: a group of meshes, shown or not as one. */
+class Dress {
+  constructor(shape, level, { renderer, shade }) {
+    Object.assign(this, { shape, level, renderer, shade, made: false, faded: null, dark: null });
+    this.finish = FINISH[level];
+    this.lamps = lampsOf();
+    this.group = new THREE.Group();
+    this.group.visible = false;
+    this.layers = [];
+    const studio = level === "standard" ? makeStudio(renderer) : makeWetStudio(renderer);
+    for (const { kind, of, geometry, name } of shape.pieces) {
+      for (const layer of surfacesOf(level, { kind, of, lamps: this.lamps, shade: this.finish.shadow ? shade : null, veins: kind === "blade" && geometry.attributes.along ? shape.veins : null })) {
+        if (layer.material.isMeshStandardMaterial) layer.material.envMap = studio;
+        const mesh = Object.assign(new THREE.Mesh(geometry, layer.material), { renderOrder: layer.order, name, raycast: () => {} });
+        this.group.add(mesh);
+        this.layers.push({ ...layer, mesh, of, geometry });
+      }
+    }
+    if (this.finish.takes) this.span = new Span(renderer, this.layers.filter((layer) => layer.spans), this.layers.filter((layer) => layer.solid));
+    if (this.span) for (const { spans, material } of this.layers) if (spans) material.userData.own.uSpan.value = this.span.sum.texture;
+  }
+
+  /** By day or by night. */
+  tint(dark) {
+    if (dark === this.dark) return;
+    this.dark = dark;
+    this.light = this.finish.light[dark ? "dark" : "light"];
+    const { sun, back, studio, round } = this.light, { uKeyColour, uFillColour, uRound } = this.lamps;
+    uKeyColour.value.set(this.level === "standard" ? TINTED.day : TINTED.warm).multiplyScalar(sun);
+    uFillColour.value.set(TINTED.behind[dark ? "dark" : "light"]).multiplyScalar(back);
+    uRound.value = round;
+    for (const { material } of this.layers) {
+      material.userData.dress?.(dark);
+      if (material.isMeshStandardMaterial) material.envMapIntensity = studio;
+    }
+  }
+
+  /** How much of it there is, 0 to 1. */
+  fade(much) {
+    if (much === this.faded) return;
+    this.faded = much;
+    for (const { material } of this.layers) material.opacity = material.userData.base * much;
+  }
+
+  dispose() {
+    this.group.removeFromParent();
+    for (const { material } of this.layers) material.dispose();
+    this.span?.dispose();
+  }
+}
+
+/** Where the lamps stand, in the world: the key light where the cell's own is, and a weak one across from it. */
+export const KEY = new THREE.Vector3(-0.95, 1.0, 0.02).normalize(), BEHIND = new THREE.Vector3(0.75, 0.15, -0.65).normalize();
+
+/** One species' figure: its group stands in the world where the sheet of cells rests on it. */
+export class Figure {
+  constructor(renderer) {
+    Object.assign(this, { renderer, dresses: new Map(), worn: null, shade: null, size: 1, middle: new THREE.Vector3() });
+    this.group = new THREE.Group();
+  }
+
+  /** `clearance`: how far under the sheet the skin lies, in micrometres. */
+  place({ file, box }, clearance = 0) {
+    const { x, y, z } = file.tissue_on, u = file.unit_um;
+    this.group.scale.setScalar(u);
+    this.group.position.set(-x * u, -y * u - clearance, -z * u);
+    this.group.updateMatrixWorld(true);
+    this.size = file.size * u;
+    box.getCenter(this.middle).applyMatrix4(this.group.matrixWorld);
+  }
+
+  keyOf(shape, level) {
+    return `${shape.file.grain} ${level}`;
+  }
+
+  dressed(shape, level) {
+    const dress = this.dresses.get(this.keyOf(shape, level));
+    return dress?.made ? dress : null;
+  }
+
+  /** The pieces that make a shape ready to be shown at a level: its surfaces, its numbers on the card, its shaders, its shadows. */
+  *making(shape, level, { scene, camera, toneMapping, dark }) {
+    const { renderer } = this, key = this.keyOf(shape, level);
+    yield* shape.sending(renderer);
+    if (!this.dresses.has(key)) {
+      if (FINISH[level].shadow) this.shade ??= new KeyShade(renderer, { ...SHADOWS, strength: FINISH.film.shadow });
+      this.place(shape, this.clearance);
+      const dress = new Dress(shape, level, { renderer, shade: this.shade });
+      this.dresses.set(key, dress);
+      dress.tint(dark);
+      this.group.add(dress.group);
+      yield;
+    }
+    const dress = this.dresses.get(key);
+    if (dress.made) return;
+    yield* shadersOf(renderer, dress.layers.map(({ mesh }) => mesh), { scene, camera, toneMapping });
+    if (FINISH[level].shadow && this.shade.of !== shape) {
+      this.shade.of = shape;
+      dress.group.updateMatrixWorld(true);
+      const casts = dress.layers.filter((layer) => layer.casts && layer.of === "organ"), room = new THREE.Box3();
+      for (const { geometry } of casts) { const own = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position); room.union(own); yield; }
+      room.applyMatrix4(this.group.matrixWorld).expandByScalar(0.35 * Math.max(...room.getSize(new THREE.Vector3()).toArray()));
+      this.shade.fit(room, KEY);
+      this.shade.cast(casts.map(({ mesh }) => mesh));
+    }
+    if (FINISH[level].shadow) yield* this.shade.making();
+    if (dress.span) yield* dress.span.making(camera);
+    dress.made = true;
+  }
+
+  /** The surfaces it is seen in from now on, or null for none. */
+  wear(dress) {
+    if (dress === this.worn) return;
+    if (this.worn) this.worn.group.visible = false;
+    this.worn = dress;
+    if (dress) dress.group.visible = true;
+  }
+
+  /** Before each picture: `much` of it there is, `near` the organ (1) or the whole body (0), and the lamps as the eye has them. */
+  before(camera, { much, near, sky, hot = [0, 0] }) {
+    const { worn, shade } = this;
+    this.group.visible = Boolean(worn) && much > 0.004;
+    if (!this.group.visible) return;
+    const { uKey, uFill, uSky, uNear, uHot } = worn.lamps;
+    worn.fade(much);
+    uKey.value.copy(KEY).transformDirection(camera.matrixWorldInverse);
+    uFill.value.copy(BEHIND).transformDirection(camera.matrixWorldInverse);
+    uSky.value = worn.light.sky / sky;
+    uNear.value = near;
+    uHot.value.set(...hot);
+    if (worn.finish.shadow) {
+      shade.uniforms.uKeyEdge.value.z = worn.finish.shadow;
+      shade.follow(camera);
+    }
+    worn.span?.draw(camera, this.group.matrixWorld, this.middle, this.size);
+  }
+
+  tint(dark) {
+    for (const dress of this.dresses.values()) dress.tint(dark);
+  }
+
+  /** What was made for the levels above Standard, let go. */
+  letGo(keep = () => false) {
+    for (const [key, dress] of this.dresses) if (!keep(dress)) {
+      if (dress === this.worn) this.wear(null);
+      dress.dispose();
+      this.dresses.delete(key);
+    }
+    if (this.shade && ![...this.dresses.values()].some(({ finish }) => finish.shadow)) this.shade = this.shade.dispose() ?? null;
+  }
+
+  dispose() {
+    this.letGo();
+    this.group.removeFromParent();
+  }
+}

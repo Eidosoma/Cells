@@ -89,4 +89,98 @@ test("a figure's file is made when it is first asked for, once, and kept by what
     await done();
   }
   assert.deepEqual(["standard", "high", "film"].map(grainOf), ["standard", "fine", "fine"]);
+  // What makes a surface of the forms is no part of the page.
+  const lenses = new URL("../src/lenses/", import.meta.url), takes = [];
+  for (const name of (await readdir(lenses)).filter((one) => one.endsWith(".js"))) if (/from "\.\/body_(field|mesh)\.js"/.test(await readFile(new URL(name, lenses), "utf8"))) takes.push(name);
+  assert.deepEqual(takes, ["body_mesh.js"]);
+});
+
+test("the way out in every species: the outline until the figure has come, then the figure from the sheet to the whole body, at every level; and the outline again wherever there is none", async () => {
+  const { bodiesDir, madeDir, done } = await folder(), scene = JSON.parse(await readFile(new URL("../data/architecture/architecture.scene.json", import.meta.url), "utf8"));
+  const file = await readFile(await bodyFile("thing", "standard", { bodiesDir, madeDir })), entities = new Map(scene.entities.map((entity) => [entity.id, entity])), had = { document: globalThis.document, fetch: globalThis.fetch, warn: console.warn };
+  const model = { raw: scene, get: (id) => entities.get(id) || null, ofKind: (kind) => scene.entities.filter((entity) => entity.kind === kind) }, asked = [];
+  const names = (await readdir(new URL("../data/species/bodies/", import.meta.url))).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)), files = Object.fromEntries(names.flatMap((name) => ["standard", "fine"].map((grain, k) => [`bodies/${name}.${grain}.bin`, String(k).repeat(32)])));
+  const pen = new Proxy({}, { get: (_, name) => (name === "getImageData" ? () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }) : () => ({ width: 1 })), set: () => true });
+  const page = { createElement: () => ({ getContext: () => pen }), getElementById: () => ({ getAttribute: () => "application/json", textContent: JSON.stringify({ format: "cells.visualizer.files@1", store: "/s/", files }) }) };
+  // A renderer that draws nothing.
+  const properties = new WeakMap(), renderer = {
+    autoClear: true, info: { programs: [] }, toneMapping: 0, properties: { get: (thing) => properties.get(thing) ?? (properties.set(thing, {}), properties.get(thing)) }, getContext: () => ({ getExtension: () => ({}), isContextLost: () => false }),
+    getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, setRenderTarget() {}, render() {}, compile() {}, initTexture() {}, clear() {},
+  };
+  globalThis.document = page;
+  globalThis.fetch = async (address) => (asked.push(address), { ok: !address.includes("broken"), status: 404, arrayBuffer: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.length) });
+  console.warn = () => {};
+  try {
+    const { Bodies, ringOn, ringSays } = await import("../src/lenses/body_stops.js"), { CellLens } = await import("../src/lenses/cell.js"), { hasStages, speciesAt } = await import("../src/scene/life_stages.js"), { lookNumbers } = await import("../src/core/materials.js"), THREE = await import("three");
+    assert.ok(names.length >= 6);
+    for (const id of names) {
+      const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 5e7), stage = { canvas: { ownerDocument: page }, level: "standard", numbers: lookNumbers(), palette: { dark: false }, look: { on: () => true }, scene: new THREE.Scene(), sky: new THREE.HemisphereLight(), camera, renderer, beforeDraw: new Set(), width: 1500, height: 1000, invalidate() {}, rig: { distance: 1, limits: {} } };
+      const lens = Object.assign(Object.create(CellLens.prototype), {
+        active: true, stage, model, root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), colourBy: "biology", sizeMode: "schematic", dustFade: 1, runs: new Map(), pictureWeight: 1, capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(),
+        flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, fade: 0, clear() {} }, stagePlayer: { playing: false }, finery: { ground() {}, clear() {}, inkOf: () => 1 }, file: scene.species.find((species) => species.id === id),
+      });
+      const stages = hasStages(lens.file), show = (at) => { lens.species = stages ? speciesAt(lens.file, at) : lens.file; lens.clear(); lens.plan(); lens.build(); };
+      lens.bodies = new Bodies(lens);
+      show(stages ? lens.file.stages.list.at(-1).id : null);
+      const { bodies } = lens, draw = () => { for (const callback of stage.beforeDraw) callback(); }, distanceOf = (stop) => lens.stopView(lens.currentStops.find((one) => one.id === stop)).distance;
+      const go = (distance) => { stage.rig.distance = distance; camera.position.set(0, distance, distance); camera.updateMatrixWorld(); for (const zone of lens.zones) zone.fade = lens.reachOf(zone); bodies.fades(); draw(); };
+      const ready = async () => { for (let k = 0; k < 400 && !bodies.stands; k++) await new Promise((resolve) => setTimeout(resolve, 5)); };
+      const seen = () => ({ figure: Boolean(bodies.figure?.group.visible), outline: bodies.stops.map(({ outline }) => outline.drawn.some((object) => object.visible)) });
+      asked.length = 0;
+      go(distanceOf("cell"));
+      assert.deepEqual([asked, seen().figure], [[], false], `${id}: at the cell nothing is asked for before the page rests`);
+      go(distanceOf("organ"));
+      assert.deepEqual(seen(), { figure: false, outline: [true, true] }, `${id}: the outline until it has come`);
+      await ready();
+      assert.ok(bodies.stands && asked.length === 1 && asked[0].endsWith(`${id}.standard.bin`), `${id}: ${asked}`);
+      while (bodies.update(100));
+      for (const level of ["standard", "high", "film"]) {
+        stage.level = level;
+        bodies.settle();
+        for (let k = 0; k < 400 && bodies.figure.worn.level !== level; k++) await new Promise((resolve) => setTimeout(resolve, 5));
+        assert.equal(bodies.figure.worn.level, level);
+        // From the sheet outward there is always something: the figure stands before the sheet has gone, with its ring.
+        const [from, to] = lens.ranges.tissue.out, far = distanceOf("organism");
+        for (let distance = from; distance < 1.2 * far; distance *= 1.3) {
+          go(distance);
+          assert.ok(lens.reachOf(lens.zones.find(({ name }) => name === "tissue")) + bodies.depth() > 0.6, `${id} at ${level}: hardly anything is seen ${distance} µm away`);
+          assert.ok(bodies.group.visible && bodies.ring.ink.material.opacity > 0.99);
+        }
+        go(far);
+        assert.ok(to < far && bodies.near < 0.01 && seen().outline.every((there) => !there), `${id} at ${level}: ${JSON.stringify([to, far, bodies.near, bodies.here, seen(), bodies.range, lens.ranges.organism])}`);
+        go(distanceOf("organ"));
+        assert.ok(bodies.near > 0.9 && bodies.depth() > 0.99, `${id}: ${bodies.near}`);
+      }
+      assert.equal(asked.length, 2, `${id}: High and Film are drawn from one file: ${asked}`);
+      // What is said of the ring is how it is drawn at that stop.
+      for (const { name, level } of bodies.stops) {
+        const sheet = lens.sheet.reach * lens.u, perPixel = bodies.perPixel(distanceOf(name));
+        assert.equal(/not to scale/.test(ringSays(level.sheet_mark.note, sheet, perPixel)), ringOn(sheet, perPixel) > sheet, `${id} ${name}`);
+      }
+      // A colour that says a status, and a stage of life without a figure: the outline, at once.
+      lens.colourBy = "status";
+      draw();
+      assert.deepEqual(seen(), { figure: false, outline: [true, true] }, `${id}: a status is said by the outline`);
+      lens.colourBy = "biology";
+      draw();
+      assert.ok(seen().figure);
+      const other = stages && lens.file.stages.list.find((one) => speciesAt(lens.file, one.id)?.levels?.some((level) => level.id === "organism") && one.id !== lens.file.stages.list.at(-1).id);
+      if (other) {
+        show(other.id);
+        go(distanceOf("organism"));
+        assert.ok(!bodies.stands && !seen().figure && !lens.root.children.some((child) => child === bodies.figure?.group && child.visible), `${id}: ${other.id}`);
+        show(lens.file.stages.list.at(-1).id);
+        go(distanceOf("organism"));
+        assert.ok(bodies.stands && seen().figure, `${id}: back to the last stage, its figure is at hand`);
+      }
+      lens.active = false;
+      bodies.dispose();
+    }
+  } finally {
+    Object.assign(globalThis, { fetch: had.fetch });
+    if (had.document === undefined) delete globalThis.document;
+    else globalThis.document = had.document;
+    console.warn = had.warn;
+    await done();
+  }
 });

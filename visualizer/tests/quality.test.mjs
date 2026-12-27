@@ -20,6 +20,7 @@ import { Stage } from "../src/core/stage.js";
 import { LATER } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
+import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { showZone } from "../src/lenses/cell_dress.js";
@@ -371,6 +372,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(), flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, clear() {} }, stagePlayer: { playing: false },
       species: scene.species.find((species) => species.id === id),
     });
+    lens.bodies = new Bodies(lens);
     lens.plan();
     // The painted dots and signs want a canvas: one that draws nothing.
     const pen = new Proxy({}, { get: (_, name) => (name === "getImageData" ? () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }) : () => ({ width: 1 })), set: () => true }), had = globalThis.document;
@@ -451,9 +453,14 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       part.dim = false;
       finery.casts();
       assert.ok(finery.casting.length === cast && frame() === lamps + sides);
-      // Out at the tissue the deep ground gives way to the pale one.
-      const { distance } = rig;
-      rig.distance *= 30;
+      // The deep ground goes on under the cell's sheet; past it, where an outline stands and no figure, it gives way to the pale one.
+      const { distance } = rig, sheet = lens.currentStops.find((stop) => stop.id === "tissue");
+      if (sheet) {
+        rig.distance = lens.stopView(sheet).distance;
+        finery.ground();
+        assert.ok(grounds.at(-1)[0] === "deep" && grounds.at(-1)[1] > 0.99, id);
+      }
+      rig.distance = 300 * distance;
       finery.ground();
       assert.deepEqual(grounds.at(-1), ["deep", lens.levels.tissue ? 0 : 1], id);
       [lens.change, rig.flight] = [{}, { to: { distance } }];
@@ -461,11 +468,11 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       assert.deepEqual(grounds.at(-1), ["deep", 1], "a stage giving way to another: the ground of the cell it goes to, not of the tissue passed on the way");
       [lens.change, rig.flight] = [null, null];
       rig.distance = distance;
-      // And its outlines, a pixel wide, have as much more ink as the level's pixels are finer.
+      // And the lines of its sheet, a pixel wide, have as much more ink as the level's pixels are finer; an outline's are as broad at every level.
       stage.finerBy = 1.5;
       for (const zone of lens.zones) {
         showZone(zone, 1, 1, finery.inkOf(zone));
-        for (const { isLineBasicMaterial, opacity, userData: { base } } of zone.neutrals) assert.equal(opacity, isLineBasicMaterial && !["cell", "studs", "molecules"].includes(zone.name) ? Math.min(1, 1.5 * base) : base, `${id}: ${zone.name}`);
+        for (const { isLineBasicMaterial, opacity, userData: { base } } of zone.neutrals) assert.equal(opacity, isLineBasicMaterial && zone.name === "tissue" ? Math.min(1, 1.5 * base) : base, `${id}: ${zone.name}`);
         showZone(zone, 1);
       }
       // While any colour says an amount or a status, or a run plays, it is off, whole; and on again as it was, with nothing made anew.

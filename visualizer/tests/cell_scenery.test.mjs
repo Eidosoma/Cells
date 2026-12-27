@@ -156,7 +156,7 @@ test("each shell stands at one distance outside the cell membrane all round, the
 });
 
 test("the scale bar says small parts are enlarged for as long as they are drawn so: a single cell at any distance", () => {
-  const info = (u, distance, ranges, sizeMode = "schematic") => CellLens.prototype.scaleInfo.call({ stage: { rig: { distance } }, u, sizeMode, ranges });
+  const info = (u, distance, ranges, sizeMode = "schematic") => CellLens.prototype.scaleInfo.call({ stage: { rig: { distance } }, u, sizeMode, ranges, bodies: { called: "outline" } });
   const single = { cell: {} }; // a cell that gives way to no larger level
   const layered = { cell: { out: [120, 200] }, tissue: { in: [120, 200], out: [900, 1600] } };
   assert.equal(info(0.0545, 12, single).note, "small parts enlarged", "E. coli 12 µm away, past 190 of its units");

@@ -1,0 +1,449 @@
+// The way out from the sheet of cells to the organ it lies on and on to the whole body: one figure for both (body_parts.js), one ring that says where
+// the sheet lies, one ground behind them and one lamp.
+//
+// The figure comes ready-made (body_file.js). Until it has come, and wherever there is none (a species or a stage of life without forms, a page for the
+// disk or the artifact, a file that cannot be read), the outline stands (outline_parts.js); then the one gives way to the other. The outline stands too while
+// colours say a status, a flux shows or a saved run plays: there a part that nothing simulates is a sketch.
+//
+// A figure's file is fetched ahead, once the first picture stands and the page has nothing else to do, or, where the browser saves data or is a phone's, when the
+// camera leaves the cell outward. Made ready in pieces (core/making.js), it is on the card before it is shown. Where the visitor is there first, that is a wait, and the
+// page's bar shows it (core/waits.js).
+
+import * as THREE from "../three.js";
+import { drawGuarded } from "../core/frame_guard.js";
+import { LATER } from "../core/making.js";
+import { RULES } from "../core/quality.js";
+import { CURVES } from "../core/stage.js";
+import { waits } from "../core/waits.js";
+import { hasStages } from "../scene/life_stages.js";
+import { GRAINS, bodyPath, fetchBody, grainOf, heightRound, readBody } from "./body_file.js";
+import { BodyShape, Figure } from "./body_parts.js";
+import { quiet } from "./cell_levels.js";
+import { broadLines } from "./outline_parts.js";
+import WORDS from "../../data/species/bodies/words.mjs";
+
+/** How long the pieces of one turn may take together while the camera moves and while it is still, and how long the figure takes to come, in milliseconds. */
+const TURN = { moving: 5, still: 12 }, COMES = 450;
+/**
+ * The ring, in the page's pixels: its ink and the pale casing on both sides of it; the smallest radius at which the sheet's own size is still a ring to be seen, and
+ * the one it has where the sheet is far too small for that. And how many points it has.
+ */
+const RING = { ink: 2.4, casing: 5.4, seen: 5, least: 15, points: 96 };
+const INKS = { light: { casing: 0xffffff, ink: 0x8a2f12, leader: 0x0b1f2c }, dark: { casing: 0x04090d, ink: 0xffd9a0, leader: 0xe6edf3 } };
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** Whether the browser asks to save data or is a phone's: then nothing is fetched before the way there is taken. */
+export function sparing({ navigator, matchMedia, screen } = globalThis) {
+  return Boolean(navigator?.connection?.saveData) || Boolean(matchMedia?.("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < RULES.phoneSide);
+}
+
+/** The radius the ring is drawn with, in micrometres: the sheet's own as long as that is a ring to be seen, and larger from there. */
+export function ringOn(sheet, perPixel) {
+  const own = sheet / perPixel;
+  return own >= RING.seen ? sheet : perPixel * (RING.seen + (RING.least - RING.seen) * smooth(0, 0.6, 1 - own / RING.seen));
+}
+
+/** What is written of the ring: a species' own words (`note`) where they are true of it as it is drawn, and else as much as holds for any. */
+export function ringSays(note, sheet, perPixel) {
+  const exact = ringOn(sheet, perPixel) === sheet;
+  if (exact !== /not to scale/.test(note)) return note;
+  return exact ? "The sheet, to scale" : `Here lies the sheet, ${Number((sheet / 500).toPrecision(2))} mm across: too small to see, so its ring is not to scale`;
+}
+
+export class Bodies {
+  constructor(lens) {
+    Object.assign(this, { lens, stops: [], ref: null, figure: null, kept: new Map(), files: new Map(), here: 0, there: 0, near: 0, idle: false, work: null, timer: null, told: {}, ring: null, leader: null });
+    this.group = new THREE.Group(); // the ring and what leads to its words
+    this.group.userData.unpickable = true;
+    this.group.visible = false;
+    lens.root.add(this.group);
+    this.drawing = () => this.follow();
+    lens.stage.beforeDraw?.add(this.drawing);
+  }
+
+  // ------------------------------------------------------------ what there is to show
+
+  /** After the lens has built a species or a stage of one: which of its levels a figure stands for. */
+  build() {
+    const { lens } = this, { outlines, levels, zones, ranges } = lens, names = ["organ", "organism"].filter((name) => outlines[name]), ref = names.length ? levels[names[0]].shape.ref : null;
+    this.stops = names.map((name) => ({ name, level: levels[name], outline: outlines[name], zone: zones.find((zone) => zone.name === name), own: levels[name].shape.ref === ref, labels: { outline: [], figure: [] } }));
+    this.work = null;
+    if (ref !== this.ref) {
+      this.figure?.wear(null);
+      Object.assign(this, { ref, figure: null, here: 0 });
+      if (ref && GRAINS.some((grain) => this.pathOf(grain))) {
+        this.figure = this.kept.get(ref) ?? new Figure(lens.stage.renderer);
+        this.kept.delete(ref);
+        this.kept.set(ref, this.figure); // the last ones are kept, for a way back to them
+        for (const [old, figure] of this.kept) if (this.kept.size > 2) (figure.dispose(), this.kept.delete(old));
+        this.figure.clearance = this.clearance = lens.model.raw.shapes[ref].tissue_on?.clearance_um ?? 0;
+        lens.root.add(this.figure.group);
+      }
+    }
+    // The figure is a surface at any distance: it comes in as the sheet goes, under it, however far it is from there to the organ's own stop.
+    const first = names[0] && ranges[names[0]].in, sheet = ranges.tissue?.out;
+    this.range = first && sheet ? [Math.min(first[0], 0.8 * sheet[0]), Math.min(first[1], 0.8 * sheet[1])] : (first ?? [0, 0]);
+    this.layRing(sheet);
+    this.settle();
+    this.press();
+    this.wake();
+  }
+
+  pathOf(grain, ref = this.ref) {
+    const { ownerDocument } = this.lens.stage.canvas ?? {};
+    return ref && this.files.get(`${ref} ${grain}`)?.state !== "failed" ? bodyPath(ref, grain, ownerDocument) : null;
+  }
+
+  shapeOf(grain) {
+    return this.files.get(`${this.ref} ${grain}`)?.shape ?? null;
+  }
+
+  /** The grain a level is drawn in: its own, or the other where the page has only that. */
+  grainAt(level) {
+    const own = grainOf(level);
+    return this.pathOf(own) ? own : GRAINS.find((grain) => this.pathOf(grain)) ?? null;
+  }
+
+  /** Whether the colours let a figure stand (`quiet`, cell_levels.js). */
+  get wanted() {
+    return Boolean(this.figure) && quiet(this.lens);
+  }
+
+  /** Whether it stands: worn, and its place in the picture its own. */
+  get stands() {
+    return this.wanted && Boolean(this.figure.worn);
+  }
+
+  // ------------------------------------------------------------ fetched and made ready
+
+  /** Whether the visitor is where the figure is seen, or on the way there. */
+  get needed() {
+    const { rig } = this.lens.stage;
+    return this.wanted && (this.there > 0.01 || (rig.flight?.to.distance ?? 0) > this.range[0]);
+  }
+
+  fetch(grain) {
+    const key = `${this.ref} ${grain}`, path = this.pathOf(grain), { needed } = this;
+    if (!path) return null;
+    let file = this.files.get(key);
+    if (!file) {
+      file = { state: "coming", shape: null, bytes: null, job: null };
+      this.files.set(key, file);
+      fetchBody(path, (file.job = waits.begin("the shape of a body", { ahead: !needed }))).then((bytes) => Object.assign(file, { state: "here", bytes }), (error) => this.failed(file, error)).then(() => this.wake());
+    }
+    if (needed) file.job?.wanted();
+    return file;
+  }
+
+  failed(file, error) {
+    console.warn("cell lens: a figure could not be read, and its outline stands:", error?.message ?? error);
+    file.job?.end();
+    Object.assign(file, { state: "failed", bytes: null, job: null });
+  }
+
+  /** What is to be fetched now, if anything: what the level shown is drawn with. */
+  ask() {
+    const { lens } = this, { stage } = lens;
+    if (!lens.active || !this.wanted) return;
+    const out = lens.ranges.cell?.out, left = out && stage.rig.distance > out[0];
+    if (this.needed || left || (this.idle && !(this.spare ??= sparing()))) this.fetch(this.grainAt(stage.waiting ?? stage.level));
+  }
+
+  /** The next thing to make: { file, grain, level }, or null. */
+  next() {
+    const { level } = this.lens.stage, own = this.grainAt(level);
+    if (!own || !this.figure) return null;
+    for (const grain of [own, ...GRAINS.filter((other) => other !== own)]) {
+      const file = this.files.get(`${this.ref} ${grain}`);
+      if (file?.shape && this.figure.dressed(file.shape, level)) return null;
+      if (file?.state === "here") return { file, grain, level };
+    }
+    return null;
+  }
+
+  /** All there is to make, as pieces: a file read, its shape's surfaces, its numbers on the card. */
+  *working() {
+    for (let one = this.next(); one; one = this.next()) {
+      const { file, level } = one, { figure } = this, began = performance.now();
+      try {
+        yield* this.reading(file);
+        yield* figure.making(file.shape, level, this.how());
+      } catch (error) {
+        this.failed(file, error);
+        continue;
+      }
+      file.job = file.job?.end() ?? null;
+      (this.told[this.ref] ??= {})[`${file.shape.file.grain} ${level}`] = { ready_ms: Math.round(performance.now() - began), triangles: file.shape.triangles };
+      this.settle();
+    }
+  }
+
+  *reading(file) {
+    if (file.shape) return;
+    const list = readBody(file.bytes);
+    for (;;) {
+      const { done, value } = list.next();
+      if (done) { file.shape = new BodyShape(value); break; }
+      yield;
+    }
+    file.bytes = null;
+  }
+
+  how() {
+    const { stage, colourBy } = this.lens;
+    return { scene: stage.scene, camera: stage.camera, dark: stage.palette.dark, toneMapping: CURVES[stage.look.on("filmic") && colourBy === "biology" ? "filmic" : "plain"] };
+  }
+
+  /** What the figure needs at another level, for the change to it (core/stage.js): only where it is what is seen; elsewhere it is made after. */
+  *making(level) {
+    const shape = this.shapeOf(this.grainAt(level)) ?? GRAINS.map((grain) => this.shapeOf(grain)).find(Boolean);
+    if (this.stands && shape && this.there > 0.01) yield* this.figure.making(shape, level, this.how());
+  }
+
+  wake() {
+    if (this.timer === null && this.lens.active) this.timer = setTimeout(() => this.turn(), 0);
+  }
+
+  /** A turn of the making, a few milliseconds long; while a change of the whole picture is being made, that comes first. */
+  turn() {
+    this.timer = null;
+    const { stage } = this.lens;
+    if (!this.lens.active || stage.disposed) return;
+    this.ask();
+    if (stage.waiting || stage.asked || stage.warming) return void (this.next() && (this.timer = setTimeout(() => this.turn(), 60)));
+    let done = false, later = false;
+    drawGuarded(() => {
+      for (const until = performance.now() + (stage.moving ? TURN.moving : TURN.still); !done && !later && performance.now() < until; ) {
+        const next = (this.work ??= this.working()).next();
+        ({ done } = next);
+        later = next.value === LATER;
+      }
+    }, () => stage.renderer.getContext().isContextLost());
+    if (done) this.work = null;
+    if (!done || this.next()) this.timer = setTimeout(() => this.turn(), later || stage.moving ? 8 : 0);
+  }
+
+  /** The figure in the best that is made of it for the level shown. */
+  settle() {
+    const { figure, lens } = this, { stage } = lens;
+    if (!figure) return;
+    const own = this.grainAt(stage.level), dress = [own, ...GRAINS].map((grain) => this.shapeOf(grain)).map((shape) => shape && figure.dressed(shape, stage.level)).find(Boolean);
+    if (dress && dress !== figure.worn) {
+      if (!figure.worn && (this.there < 0.01 || stage.rig.instant || stage.reducedMotion)) this.here = 1;
+      figure.place(dress.shape, this.clearance);
+      figure.wear(dress);
+      this.press();
+      stage.invalidate();
+    }
+    if (stage.level === "standard" && !stage.waiting && figure.worn?.level === "standard") figure.letGo((made) => made.level === "standard");
+    this.wake();
+  }
+
+  // ------------------------------------------------------------ pressed, named
+
+  /** The coarse shapes that are pressed: the organ at its stop, all of it at the body's. The outline's own are then out of the way. */
+  press() {
+    const shape = this.figure?.worn?.shape;
+    if (!shape) return;
+    for (const stop of this.stops) {
+      if (!stop.own || stop.pressed?.shape === shape) continue;
+      stop.pressed?.group.removeFromParent();
+      const group = new THREE.Group(), all = shape.file.press.filter(({ of }) => stop.name === "organism" || of === "organ");
+      group.userData.pick = `scale.${stop.name}`;
+      for (const one of all) {
+        one.geometry ??= Object.assign(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(one.position, 3)).setIndex(new THREE.BufferAttribute(one.index, 1)));
+        group.add(new THREE.Mesh(one.geometry, (Bodies.unseen ??= new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, visible: false }))));
+      }
+      group.scale.copy(this.figure.group.scale);
+      group.position.copy(this.figure.group.position);
+      stop.zone.root.add(group);
+      stop.pressed = { shape, group };
+    }
+  }
+
+  /** The words beside the figure, off the drawing: what it is at the picture's foot (above the strip of a species with stages of life), what the ring is at its head. As the stop is first seen. */
+  label(labels, note) {
+    for (const stop of this.stops) {
+      const { outline, zone } = stop, words = WORDS[this.ref]?.[stop.name], before = zone.labels.length;
+      if (outline.ring !== null) {
+        const view = this.lens.stopView(this.lens.currentStops.find((one) => one.id === stop.name));
+        outline.notes[outline.ring].text = ringSays(stop.level.sheet_mark.note, this.lens.sheet.reach * this.lens.u, this.perPixel(view.distance));
+      }
+      for (const item of outline.notes) note(stop.name, item);
+      stop.labels.outline = zone.labels.slice(before);
+      stop.labels.figure = [];
+      stop.said = null;
+      if (!stop.own || !this.figure || !words) continue;
+      const { frame, centre, ring } = outline, { azimuth: a, polar: p } = frame, [wide, high] = frame.frame, from = zone.labels.length;
+      const right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), up = new THREE.Vector3(-Math.cos(p) * Math.sin(a), Math.sin(p), -Math.cos(p) * Math.cos(a)), at = (x, y) => centre.clone().add(frame.toward).addScaledVector(right, x * wide).addScaledVector(up, y * high);
+      note(stop.name, { ...words, anchor: at(0, hasStages(this.lens.file) ? -0.27 : -0.385) });
+      if (ring !== null) {
+        const across = centre.clone().add(frame.toward).negate().dot(right) / wide, anchor = at(Math.max(-0.12, Math.min(0.12, across)), 0.36), had = zone.labels.length;
+        note(stop.name, { ...outline.notes[ring], anchor, lift: 1 });
+        if (zone.labels.length > had) stop.said = { label: zone.labels[had], anchor };
+      }
+      stop.labels.figure = zone.labels.slice(from);
+    }
+    this.words();
+  }
+
+  /** Which of the two sets of words shows. */
+  words() {
+    const figure = this.stands && this.here > 0.5;
+    for (const { zone, labels } of this.stops) for (const [of, list] of Object.entries(labels)) for (const label of list) label.hidden = zone.fade < 0.55 || (labels.figure.length > 0 && (of === "figure") !== figure);
+  }
+
+  /** Whether the figure is what is seen at the stop the camera is nearest to, for the words beside the look's switch; and what the bar of scale calls what is drawn out here. */
+  get seen() {
+    return this.stands && this.here > 0.5 && this.stops.some(({ name }) => name === this.lens.activeStop);
+  }
+  get called() {
+    return this.stands && this.here > 0.5 ? "shape" : "outline";
+  }
+
+  // ------------------------------------------------------------ the way there
+
+  /** The camera stands elsewhere: how much of the figure there is, and how near the organ's stop it is seen. */
+  fades() {
+    const { lens } = this, { distance } = lens.stage.rig, at = (name) => lens.currentStops.find((stop) => stop.id === name), [organ, body] = [at("organ"), at("organism")].map((stop) => stop && Math.log(lens.stopView(stop).distance));
+    this.there = this.figure ? smooth(...this.range, distance) * (lens.pictureWeight ?? 1) : 0;
+    this.near = organ === undefined ? 0 : body === undefined ? 1 : 1 - smooth(organ + 0.1 * (body - organ), body - 0.1 * (body - organ), Math.log(distance));
+    this.words();
+    if (this.figure) this.wake();
+  }
+
+  /** The figure comes, over the outline. Returns whether frames must go on for it. */
+  update(real) {
+    if (!this.stands || this.here >= 1) return false;
+    this.here = this.there < 0.01 || this.lens.stage.rig.instant || this.lens.stage.reducedMotion ? 1 : Math.min(1, this.here + real / COMES);
+    this.lens.finery.ground();
+    this.words();
+    if (this.here >= 1) this.lens.onChrome?.();
+    return true;
+  }
+
+  /** How much of the figure is in the picture, 0 to 1: as deep is the ground behind it. */
+  depth() {
+    return this.stands ? this.there * this.here : 0;
+  }
+
+  /** Whether something of it takes contact shade: above Standard, where its light has shadows. */
+  get solid() {
+    return this.lens.stage.level !== "standard" && this.depth() > 0.02;
+  }
+
+  /** The page has nothing else to do, and its first picture stands: what lies ahead may be fetched. */
+  rest() {
+    if (this.idle || this.resting) return;
+    this.resting = true;
+    const later = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 300)), look = () => {
+      const { stage, active } = this.lens;
+      if (!active || stage.disposed) return void (this.resting = false);
+      if (waits.waiting || !stage.quality?.met || stage.waiting || stage.rig.flight) return void setTimeout(() => later(look), 400);
+      Object.assign(this, { idle: true, resting: false });
+      this.wake();
+    };
+    setTimeout(() => later(look), 600);
+  }
+
+  // ------------------------------------------------------------ drawn
+
+  layRing(sheet) {
+    const { lens, group } = this;
+    for (const line of group.children.splice(0)) (line.geometry.dispose(), line.material.dispose());
+    this.ring = this.leader = null;
+    if (!lens.sheet || !this.stops.length || !sheet) return;
+    const nothing = new Array(6 * RING.points).fill(0), make = (width, order, points) => {
+      const line = broadLines(points, { width, depthTest: false });
+      line.renderOrder = order;
+      line.frustumCulled = false;
+      group.add(line);
+      return line;
+    };
+    this.ring = { casing: make(RING.casing, 20, nothing), ink: make(RING.ink, 21, nothing), radius: 0, shape: null, range: [0.55 * sheet[0], 0.95 * sheet[0]] };
+    this.leader = make(1.2, 19, new Array(6).fill(0));
+  }
+
+  /** How many micrometres a pixel of the page is, seen from so far. */
+  perPixel(distance) {
+    const { camera, height } = this.lens.stage;
+    return (2 * distance * Math.tan((camera.fov * Math.PI) / 360)) / height;
+  }
+
+  /** The ring laid on the skin, as large as it is to be seen from here. */
+  ringNow(shape) {
+    const { ring, lens } = this, radius = ringOn(lens.sheet.reach * lens.u, this.perPixel(lens.stage.rig.distance));
+    if (shape === ring.shape && Math.abs(radius - ring.radius) < 0.003 * radius) return;
+    Object.assign(ring, { shape, radius });
+    const { file } = shape ?? {}, u = file?.unit_um, points = Array.from({ length: RING.points }, (_, i) => {
+      const turn = (i / RING.points) * 2 * Math.PI, lies = file ? heightRound(file, radius / u, turn) * u - this.clearance : 0;
+      return [radius * Math.cos(turn), Math.max(1, 0.01 * radius) + lies, radius * Math.sin(turn)];
+    });
+    for (const line of [ring.casing, ring.ink]) lay(line, points.flatMap((point, i) => [...point, ...points[(i + 1) % RING.points]]));
+  }
+
+  /** Before each picture. */
+  follow() {
+    const { lens, figure, ring, leader } = this, { stage } = lens;
+    if (!lens.active) return;
+    const { palette, rig } = stage, stands = this.stands, much = this.depth(), out = stands ? 1 - this.here : 1;
+    for (const stop of this.stops) {
+      const own = stop.own ? out : 1;
+      stop.outline.much.value = own;
+      for (const object of stop.outline.drawn) object.visible = own > (object.isLineSegments2 ? 0.01 : 0.5);
+      if (stop.pressed) stop.pressed.group.visible = own < 0.5;
+    }
+    if (figure) {
+      const [organ, body] = ["organ", "organism"].map((name) => this.stops.find((stop) => stop.name === name)?.zone.parts[0]), dim = (this.near > 0.5 ? organ : body)?.dim ? 0.4 : 1;
+      if (stands) figure.before(stage.camera, { much: much * dim, near: this.near, sky: stage.sky.intensity, hot: [body?.hot ? 1 : 0, organ?.hot && this.near > 0.5 ? 1 : 0] });
+      else figure.group.visible = false;
+    }
+    if (!ring) return;
+    const seen = smooth(...ring.range, rig.distance) * (lens.pictureWeight ?? 1) * (1 - (lens.machine?.fade ?? 0)), inks = INKS[palette.dark ? "dark" : "light"];
+    this.group.visible = seen > 0.01;
+    if (!this.group.visible) return;
+    this.ringNow(stands && this.here > 0.5 ? figure.worn.shape : null);
+    const said = this.stops.find(({ zone, said }) => said && zone.fade > 0.55 && !said.label.hidden)?.said;
+    leader.visible = Boolean(said);
+    if (said && (said !== leader.of || ring.radius !== leader.radius)) {
+      Object.assign(leader, { of: said, radius: ring.radius });
+      const way = said.anchor.clone().normalize().multiplyScalar(ring.radius * 1.04);
+      lay(leader, [...way.toArray(), ...said.anchor.toArray()]);
+    }
+    for (const [line, colour] of [[ring.casing, inks.casing], [ring.ink, inks.ink], [leader, inks.leader]]) {
+      line.material.color.set(colour);
+      line.material.opacity = seen;
+    }
+  }
+
+  tint(dark) {
+    for (const figure of this.kept.values()) figure.tint(dark);
+  }
+
+  /** The view is left: what was made for the levels above Standard goes, and nothing more is made. */
+  strip() {
+    clearTimeout(this.timer);
+    Object.assign(this, { timer: null, work: null });
+    for (const figure of this.kept.values()) figure.letGo((made) => made.level === "standard");
+    for (const { job } of this.files.values()) job?.end();
+  }
+
+  dispose() {
+    this.strip();
+    this.lens.stage.beforeDraw?.delete(this.drawing);
+    for (const figure of this.kept.values()) figure.dispose();
+    this.kept.clear();
+    for (const { shape } of this.files.values()) {
+      shape?.dispose();
+      for (const { geometry } of shape?.file.press ?? []) geometry?.dispose();
+    }
+    this.files.clear();
+  }
+}
+
+/** Other points for lines that have as many. */
+function lay({ geometry }, points) {
+  const { data } = geometry.attributes.instanceStart;
+  data.array.set(points);
+  data.needsUpdate = true;
+}

@@ -23,10 +23,10 @@ import { BODY_FORMAT, FACING, GRAINS, MAGIC, PLACES, readBody } from "../../src/
 import { meshesOf, veinPicture } from "../../src/lenses/body_mesh.js";
 import { thinned } from "./thin_mesh.mjs";
 
-const HERE = fileURLToPath(import.meta.url), ROOT = path.resolve(path.dirname(HERE), "..", ".."), LENSES = path.join(ROOT, "src", "lenses");
+const HERE = fileURLToPath(import.meta.url), ROOT = path.resolve(path.dirname(HERE), "..", "..");
 export const DEFAULT_BODIES = path.join(ROOT, "data", "species", "bodies");
 export const DEFAULT_MADE = path.join(ROOT, "out", "bodies");
-const CODE = [HERE, path.join(path.dirname(HERE), "thin_mesh.mjs"), path.join(LENSES, "body_file.js"), path.join(LENSES, "body_mesh.js"), path.join(LENSES, "body_field.js")];
+const CODE = [HERE, path.join(ROOT, "tools", "lib", "thin_mesh.mjs"), path.join(ROOT, "src", "lenses", "body_file.js"), path.join(ROOT, "src", "lenses", "body_mesh.js"), path.join(ROOT, "src", "lenses", "body_field.js")];
 const NAME = /^([a-z0-9][a-z0-9-]*)\.json$/;
 
 export async function bodyNames({ bodiesDir = DEFAULT_BODIES } = {}) {
