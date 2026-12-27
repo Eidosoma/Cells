@@ -18,8 +18,8 @@ In exact arithmetic, changing the order of withdrawal packets preserves the rese
 - [CellsProofs.Tissue.TubeTransport.reserve_order](../CellsProofs/Tissue/TubeTransport.lean#L95)
 - [CellsProofs.Tissue.TubeTransport.reserve_floor](../CellsProofs/Tissue/TubeTransport.lean#L100)
 - [CellsProofs.Tissue.TubeTransport.local_total](../CellsProofs/Tissue/TubeTransport.lean#L107)
-- [CellsProofs.Tissue.TubeCycle.cap_forms](../CellsProofs/Tissue/TubeCycle.lean#L164)
-- [CellsProofs.Tissue.TubeCycle.cap_witness](../CellsProofs/Tissue/TubeCycle.lean#L169)
+- [CellsProofs.Tissue.TubeCycle.cap_forms](../CellsProofs/Tissue/TubeCycle.lean#L165)
+- [CellsProofs.Tissue.TubeCycle.cap_witness](../CellsProofs/Tissue/TubeCycle.lean#L170)
 
 Proof sources [Imported Mathlib List.Perm.sum_eq via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242) · [Cells finite transfer cancellation](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Accounting/Transfer.lean#L53) · [Local donor bound](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L95) · [Local proof of exact cap and a rounded product witness](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L164) · [Imported Mathlib div_le_iff₀ for the positive stock ratio](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072)
 
