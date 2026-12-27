@@ -2275,7 +2275,7 @@ class Composition:
             res_zero_ok = xp.all(
                 xp.where(
                     p.reservoir[None, :],
-                    species_reactions._float64_mag_bits(before_out, xp=xp) == xp.uint64(0),
+                    species_reactions._float64_mag_bits_barrier(before_out, xp=xp) == xp.uint64(0),
                     True,
                 )
             )
@@ -2350,10 +2350,10 @@ class Composition:
             )
             u0 = xp.uint64(0)
             u_min = xp.uint64(species_reactions._F64_NORMAL_MIN_BITS)
-            mag_bc = species_reactions._float64_mag_bits(before_cell, xp=xp)
-            mag_bo = species_reactions._float64_mag_bits(before_out, xp=xp)
-            mag_ac = species_reactions._float64_mag_bits(current.amount_increment, xp=xp)
-            mag_ao = species_reactions._float64_mag_bits(
+            mag_bc = species_reactions._float64_mag_bits_barrier(before_cell, xp=xp)
+            mag_bo = species_reactions._float64_mag_bits_barrier(before_out, xp=xp)
+            mag_ac = species_reactions._float64_mag_bits_barrier(current.amount_increment, xp=xp)
+            mag_ao = species_reactions._float64_mag_bits_barrier(
                 current.extracellular_amount_increment, xp=xp
             )
             restore_cell = cell_untouched & (mag_bc != u0) & (mag_bc < u_min) & (mag_ac == u0)

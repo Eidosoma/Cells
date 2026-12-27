@@ -1510,15 +1510,19 @@ def range_valid(state, p, used, *, xp, density=None, site=None, volume=None):
     skipped (its factor is exactly 1)."""
     law = p.coupling_route_law
     rows, cells = p.coupling_route_row, p.coupling_route_cell
-    if _has_collective_teams(p):
+    has_teams = _has_collective_teams(p)
+    if has_teams:
         from cells.operators import species_reactions
 
         amount = species_reactions._add_subnormal_zero_safe(
             p.amount_reference[rows, cells], state.amount_increment[rows, cells], xp=xp
         )
+        source = species_reactions._div_subnormal_safe(
+            amount, (p.volume if volume is None else volume)[cells], xp=xp
+        )
     else:
         amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
-    source = amount / (p.volume if volume is None else volume)[cells]
+        source = amount / (p.volume if volume is None else volume)[cells]
     if p.regulatory_slot_cell.shape[0] > 0:  # Static: states declared.
         s = state.regulatory_state[p.coupling_route_slot]
         source = xp.where(law >= STATE_FRACTION, s, source)
@@ -1536,7 +1540,12 @@ def range_valid(state, p, used, *, xp, density=None, site=None, volume=None):
             used = used & ~sited
         else:
             source = xp.where(sited, site, source)
-    inside = (source >= p.coupling_route_low) & (source <= p.coupling_route_high)
+    if has_teams:
+        inside = species_reactions._f64_le_subnormal_safe(
+            p.coupling_route_low, source, xp=xp
+        ) & species_reactions._f64_le_subnormal_safe(source, p.coupling_route_high, xp=xp)
+    else:
+        inside = (source >= p.coupling_route_low) & (source <= p.coupling_route_high)
     on = state.coupling_enabled[p.coupling_route_coupling] > 0
     return xp.all(inside | ~on | ~used)
 
