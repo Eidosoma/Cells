@@ -4064,6 +4064,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Lean CPU replay (`lean-periodic-words-20261227`, `96b7dc1a58` on `26d36bd75`): **`208/208` PASS across all `10/10` `periodic_cube.py` checks** (including `30/30` inventories & reloads within `10^-14 uM`, `--initial-boundary 54/54`, `--meter-reference 42/42`, `--midpoint 42/42`).
   - Full `src/` gate passed **`done = 0`** against `33103ef5e` (disjoint from `visualizer/`-only Head 31 `9b65f8a88`) on physical cores `8–11, 13–14`: `prelock` `220 s` (`12583 == 12583` IDs), `crossrev` **`11/11` identical** (`300 s`), Tiers 1+2 **`537/537` (`0` changed, `1483 s`)**, `G1` **`113/113` worlds bitwise equal (`problems 0`, `232 s`)**, `jax_cache_entries: 0`, privacy scan `0/0/0/0`.
 
+## D572: Lean D571 periodic-contact replays (`208/208` + `96/96` meter), FR-89 scheduled-source proofs & FR-67 tube network proofs (`eb93c2b8d` → `70c965a96`) landed
+
+2026-12-27.
+
+- **Lean proofs, checks & D571 replay record (`lean-d571-periodic-sensor-tubes-20261227` `eb93c2b8d42f` → `70c965a96`, `32` commits, `23` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Records independent published D571 (`3af085287`) CPU replays confirming **`208/208`** periodic cube-contact checks pass (including complete 3-word inventory & reload reads within `10^-14 uM`) and **`96/96`** midpoint meter readings match (up from `48/96` on D567), while registering proofs and reproducers for two new periodic-contact boundary controls (`--peer-sign` and `--inventory-return` in `CellsProofs/Tissue/PeriodicContact.lean` and `lean/checks/periodic_cube.py`).
+  - Adds FR-89 scheduled-source stage/boundary proofs and checks (`CellsProofs/Chemistry/SensorPrecision.lean`, `lean/checks/quad_fold.py`), FR-67 tube network pressure, compliance, wall-work, solvability, and two-layer transport proofs, checks, wet-lab observations, and claims (`CellsProofs/Tissue/Tube{Network,Pressure,Transport}.lean`, `lean/checks/tube_network.py`, `lean/checks/data/tube_observations.json`, `lean/claims/tube-*.md`), and imported-placeholder checking in `lean/scripts/CheckClaims.lean`.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-periodic-sensor-tubes-20261227/qualification`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`3af085287`): **`GO`** (`gate done = 0` on `eb93c2b8d42f`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1045 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `23` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `32` commits and messages).
+
+
 
 
 
