@@ -4112,6 +4112,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full `src/` Three-Head Landing Gate (`/mnt/workspaces/Cells/stack-d575-clean-sweep-20261227/out`):**
   - Passed **`done = 0`** in `40m 21s` on physical cores `8–11, 13–14` (`PRELOCK_CPU=15`, D321 Step 2 shared CPU cache): `prelock` `403 s` (`12583 == 12583` IDs, `ruff` `0` issues), `crossrev` **`11/11` identical** (`189 s`), Tiers 1+2 **`537/537` (`0` changed, `1579 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `254 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
 
+## D576: Lean D575 published replays (6 failures closed), coupled direction fixture update, periodic offer two-word bounds & tube cycle/pressure proofs (`c670a0bdb` → `e4324fd01`) landed
+
+2026-12-27.
+
+- **Lean proofs, checks & D575 replay record (`lean-pressure-readout-20261227` `c670a0bdbbbd` superseding `lean-offer-certificates-20261227` `57080018f` → `e4324fd01`, `17` commits, `37` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Records published D575 (`289d7bbbd`) CPU replays (`40/43` commands passing, including all `13/13` sensor and `12/12` switch commands), updates the coupled direction fixture in `lean/checks/switch_ring.py` (`L01 = -0.25`) to test both sides of the cycle tolerance, adds `53` new theorems across `CellsProofs/Tissue/PeriodicOffer.lean`, `PeriodicShortLag.lean`, and `TubeCycle.lean`, retains all `342` earlier comparison records, and registers `14` new records across `16` claims — closing `6` numerical failures (`205` checked, `6` failed, `4` open across `215` proved claims, `75/75` laws & `40/40` operators).
+  - Adds periodic two-word `(H, L)` offer sign bounds (`CellsProofs/Tissue/PeriodicOffer.lean`, `lean/checks/periodic_images.cpp`, `lean/checks/periodic_short_lag.py`) and integrated tube-network cycle, tracer, pressure-fraction timing, and compliance calibration proofs (`CellsProofs/Tissue/TubeCycle.lean`, `lean/checks/tube_network.py`, `lean/checks/data/tube_observations.json`).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-pressure-readout-20261227/qualification`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`289d7bbbd`): **`GO`** (`gate done = 0` on `c670a0bdbbbd`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `996 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `37` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `17` commits and messages).
+
 
 
 
