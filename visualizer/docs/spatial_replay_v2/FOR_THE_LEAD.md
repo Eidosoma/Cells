@@ -3825,3 +3825,44 @@ One push over the twenty-ninth head. It needs a gate and a merge, and no decisio
 
 **Not mended, and there before**: on a phone a package's card, opened, covers the timeline; a long legend, opened, covers nearly all of the illustration's words, which its own first lines say too; and in the GARD view at 960 by 700 "List" and
 "About" stand outside the window; on a phone about 670 pixels tall or less the tissue sheet's cells are too small to see, its layout not fitting; and, tilted, the tissue sheet's names lie over one another.
+
+### The thirty-first head: the Proteins tab drawn anew, 27 December 2026
+
+One push over the thirtieth head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. No engine file, no law, no status and no count changes. Two sentences of made data
+do (`data/proteins/overlay.json`, `data/site/about.json`): they said that every shape is schematic, and some no longer are.
+
+**What it holds** (`docs/ATLAS_LOOK.md`, "The next level").
+
+- **Cells' units stand in a cut membrane in published structures.** Each of the 28 units assigned in source wears a surface worked out from a Protein Data Bank entry, 16 of their own protein and 12 of its
+  nearest relative; its panel names the entry, the organism and what of the sequence the entry lacks. The 4 candidates are clear schematics and the 16 generic laws grey ones, as their status says.
+  `tools/shape_units.py` makes the surfaces, one file of 1.09 MB (393 kB as served), fetched only when a picture that wears them is opened.
+- **Every protein of a species is a body of its own**, with the volume its length gives, on curved shelves that are pieces of the cell. A body's form is not the protein's own, and the page says so.
+- **On those shelves a protein that would make a unit wears its unit's published shape** (the user, 26 December 2026), and the page says whose it is and that every protein listed with that unit is drawn the
+  same. How it stands there is this lane's choice: in a blue ring, in an opening cut through its membrane, since most of a potassium channel lies below the outer face. From so far off that a shape is not
+  drawn, its ring is filled.
+- **What is chosen comes forward** in a piece of its own membrane, with a bar in nanometres and its family beside it. An address opens on any protein.
+- **A shelf pressed in the strip at the right stands in the middle** (the user, 26 December 2026), **and level**, which is this lane's addition. It stood up to 222 pixels to one side, tilted by up to 15 degrees;
+  now 0 and 0 for each of the human's shelves at four window sizes. The camera leans with the shelves' curve, and stands upright again in every other picture.
+- **One shared file changes: `src/core/labels.js`**, which every view uses. Names are measured all at once, when the first size is needed, and no longer one by one as they are added: a view of some hundred names took half a second at it. The sizes
+  are the same, and so is the rule by which a name gets its place.
+
+**What it costs.** At Standard, 1440 by 900, the bound is 150 draws and 1.5 million triangles, and nothing is drawn while nothing moves. The whole stack: 39 draws and 270,000 triangles for the human, 37 and
+446,000 for the frog. The open group with the most units in it: 124 and 771,000 for the human, 72 and 1,292,000 for the frog. The page's script grew by 122 kB (39 kB as
+served). No shape is fetched for the shelves themselves.
+
+**How it was checked.**
+
+- **The Node release set at `810bbf60a`**, from which this head differs in two files of the browser's check, `tools/check_input.mjs` and `tools/check_look.mjs`, and in this note: 1,277 rows in 91 files, 1,276 passed, none failed, 1 not run (it needs a folder of a real run's
+  output). Five of them ran on an unpacked copy of the packed November runs, as for the last heads. The five files of rows that read those two were run again at `ef27cb971`: 56 of 56.
+- **The files of rows that read the engine, against main's own engine at `8329d73cd`** (D567), the two merged on trial: 454 rows, 447 passed, none failed, 7 not run.
+- **The whole browser release set at `810bbf60a`**: 135 scenarios, 4,018 of 4,020 checks, 133 of the scenarios in one run on the graphics card. The two misses were the check's own. One row took the Proteins tab for a view
+  without quality levels, which it has now. The other pressed a block of the Engine view where a neighbour's name can lie over it, and a name pressed selects what it names; it missed now and then on the public page
+  too. Both rows are mended in `ef27cb971`, and the 15 scenarios that `npm run select` names for that change were run again there: 285 of 285, on the graphics card.
+- **A shelf pressed, measured** before and after for each row of the strip at 1440 by 900, 1920 by 1080, 1024 by 768 and 390 by 844, also after the view was turned by hand; the check has a row for it, with a
+  planted tilt.
+- **Looked at**, light and dark, wide and on a phone: six species' shelves, open families and groups, close-ups of proteins in the membrane, inside, and of a side not known; a shelf dragged, zoomed and paged
+  by keys; and the shapes' file refused, when the plain bodies stand and the page says so.
+
+**Not mended, and there before**: what the thirtieth head's note lists; on a phone 390 pixels wide the ends of "A membrane, not told which" run slightly past the window's edge; in the Engine view a neighbour's name
+can lie over a block, so that a press on the block's top chooses the neighbour (at 1280 by 800 "Checkpoints and files" over the energy check, in 30 of 30 openings); and the blue ball over a group that holds
+proteins of Cells' units among others is explained by the legend's count alone, not in words.
