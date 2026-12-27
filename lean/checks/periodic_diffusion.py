@@ -198,6 +198,47 @@ def engine():
     )
 
 
+def sampled_cosine(x, profiles):
+    """Bound interpolation ambiguity, given a range on each marker interval.
+
+    Treat the displayed x grid as exact. Each interval initially ranges
+    between its two marker values. An extra common allowance e expands
+    both ends of every range, including any overshoot between markers.
+    """
+    # An interval can straddle the sign change at x = 1/2. Keep its
+    # original two concentration bounds on both parts. The integral of
+    # the signed weight can nearly vanish while its absolute integral is large.
+    split = np.clip(0.5, x[:-1], x[1:])
+    primitive = 2 * np.sin(np.pi * x) / np.pi
+    middle = 2 * np.sin(np.pi * split) / np.pi
+    left, right = middle - primitive[:-1], primitive[1:] - middle
+    absolute = np.abs(left) + np.abs(right)
+    centers = (profiles[:, :-1] + profiles[:, 1:]) / 2
+    radii = np.abs(np.diff(profiles, axis=1)) / 2
+    estimate = np.sum(centers * np.diff(primitive), axis=1)
+    budget = np.sum(radii * absolute, axis=1)
+    # The missing right edge is nonpositive in both projections. The
+    # common allowance enters once for each of the two visible profiles.
+    missing = 2 * (1 - x[-1])
+    margin = estimate[0] - estimate[-1] - budget[0] - budget[-1] - missing
+    cost = 2 * np.sum(absolute)
+    allowance = 0.02  # Illustration only. A fit residual cannot establish this bound.
+    return dict(
+        visible_centers=estimate.tolist(),
+        visible_radii=budget.tolist(),
+        missing_cost=float(missing),
+        lower_drop_at_zero_allowance=float(margin),
+        cost_per_unit_allowance=float(cost),
+        example_allowance=allowance,
+        lower_drop_at_example=float(margin - allowance * cost),
+        strict_drop_threshold=float(margin / cost),
+        scope="Sensitivity only. At every point between two plotted markers, "
+        "c/c0 must lie between their values expanded by the allowance on each "
+        "side. The grid is fixed. The allowance is unmeasured. A nonpositive "
+        "lower bound leaves the sign unresolved.",
+    )
+
+
 def partial_profile(row):
     """Integrate only the visible part. Do not stretch it or normalize each frame."""
     y = np.array(row["profiles"])
@@ -213,6 +254,7 @@ def partial_profile(row):
     margin = first[0] - first[-1] - 2 * missing
     return dict(
         visible_fraction=a,
+        marker_envelope=sampled_cosine(x, y),
         visible_integrals=mass.tolist(),
         visible_first_cosines=first.tolist(),
         mean_bounds=np.column_stack((mass, mass + missing)).tolist(),

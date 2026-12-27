@@ -50,6 +50,18 @@ The visible mean contributions are 0.4955 and 0.4677 for the first and last colo
 
 The partial cosine projections fall from 0.3646 to 0.1585. Even with different bounded completions the full coefficient decreases by at least 0.076 at the central readings. The sign survives if the error on **each partial projection** is below 0.038. This is a sensitivity threshold. No measured error bound for those projections is available. The calculation uses a reflecting wall and a finite optical window, so it cannot qualify periodic boundary conditions or a whole-volume inventory.
 
+#### How much does the result depend on interpolation?
+
+The 50 plotted positions are about 19 µm apart. [Hamada and de Anna, §§2.5–2.7 and 3.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC9849178/) averaged 300 pixels **along** the flow. This gives no error bound **across** the channel between consecutive markers.
+
+Keep the plotted positions fixed. Between consecutive readings, assume a continuous concentration that stays within their range expanded by ε ≥ 0 on either side. The allowance, in fractions of stock concentration, must cover both measurement error and any excursion outside the range. Split the interval crossing x = ½ at that point. Both halves keep the original concentration range.
+
+For each interval [l, r], let v be the average of the two readings and b half their absolute difference. The signed weight is w = 2(sin(πr) − sin(πl))/π. The contribution is within (b + ε)|w| of v w.
+
+[Lean sums these bounds](CellsProofs/Tissue/PartialProfile.lean) and accounts for the unobserved edge once. At the displayed positions the resulting lower bound on the decline is approximately **0.06806 − 2.28828 ε**. For ε = 0.02 this leaves a minimum decline of about 0.0223. At 0.04 the bound leaves the sign unresolved. Integrating the cosine series separately with 80-digit arithmetic reproduced the bounds to within 5 × 10⁻¹⁶.
+
+The paper's roughly 2% discrepancy summarizes residuals against a fitted model. It cannot establish a uniform allowance between markers. Both examples are sensitivity checks.
+
 <a id="d571-supply-read"></a>
 
 ## 27 December 2026 · Which dose reaches an active channel?
