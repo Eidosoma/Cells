@@ -130,7 +130,7 @@ function solid(level, { lamps, shade, kind, leaf, veins }) {
   const material = new THREE.MeshPhysicalMaterial({ roughness: inside ? 0.6 : 0.42, clearcoat: rich && !inside ? 0.55 : 0, clearcoatRoughness: film ? 0.14 : 0.2, transparent: true, opacity: inside ? 0.62 : 1, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
   material.forceSinglePass = true;
   material.userData = { base: material.opacity, solidDepth: !inside, dress: (dark) => material.color.set((SOLID[kind] ?? SOLID.organ)[dark ? 1 : 0]) };
-  return { material: lit(material, { lamps, shade, veins, vein: film ? 0.5 : 0.34, key: `solid${level}`, shut, through: film ? 0xffc79a : 0xfff0e4, lamp: lamp * (leaf ? (film ? 0.8 : 1.05) : 1), more: [["#include <opaque_fragment>", "outgoingLight *= 1.0 + 0.16 * max(uHot.x, uHot.y);\n#include <opaque_fragment>"]] }), order: inside ? 1 : 0, casts: !inside, solid: !inside };
+  return { material: lit(material, { lamps, shade, veins, vein: film ? 0.5 : 0.34, key: `solid${level}`, shut, through: film ? (leaf ? 0xffe2c8 : 0xffc79a) : 0xfff0e4, lamp: lamp * (leaf ? (film ? 0.9 : 1.05) : 1), more: [["#include <opaque_fragment>", "outgoingLight *= 1.0 + 0.16 * max(uHot.x, uHot.y);\n#include <opaque_fragment>"]] }), order: inside ? 1 : 0, casts: !inside, solid: !inside };
 }
 
 /** How far through the body the eye looks, at most to what stands in it: near and far faces summed (`Span`, body_parts.js). In the body's own size. */
@@ -173,7 +173,7 @@ function glass(level, { lamps, shade, blade, veins }) {
     cover *= 0.45; cover = clamp(cover + 0.22 * far + 0.4 * dim, 0.0, 1.0); body = mix(body, uEdge * 1.15, far) * (1.0 - 0.6 * dim); gleam *= ${mirrors.toFixed(2)};` : /* glsl */ `
     body *= 0.78 + 0.34 * lamp;
     #ifdef BODY_CAST
-    float there = keyLit(-vViewPosition, dot(normal, uKey) > 0.0 ? normal : -normal), thru = max(0.0, -dot(normal, uKey)); // a leaf in another's shadow; and light through one that stands before the lamp
+    float side = dot(nonPerturbedNormal, uKey), there = keyLit(-vViewPosition, 3.0 * (side > 0.0 ? nonPerturbedNormal : -nonPerturbedNormal)), thru = max(0.0, -side); // a leaf in another's shadow; and light through one that stands before the lamp
     body = mix(uDeep, body, 0.25 + 0.75 * there) * (1.0 + 0.5 * thru * there); cover = clamp(cover + 0.3 * (1.0 - there), 0.0, 0.97); gleam *= 0.2 + 0.8 * there;
     #endif`}
     #ifdef BODY_SPAN

@@ -8,6 +8,30 @@
 
 const sqrt = Math.sqrt;
 
+/**
+ * A surface's own numbers evened out. Its marks are worked out point by point, and where two parts all but touch or run into one another (an arm along a chest, the two halves of a
+ * brain) they jump from one point to the next, and here and there a point faces the wrong way: specks, in porcelain and in glass. The marks become the mean of what lies round
+ * them, a few steps wide; a way of facing changes only where it is far from its neighbours'.
+ */
+export function evened({ index, ...mesh }, { times = 4, turn = 0.03 } = {}) {
+  const n = mesh.position.length / 3, normal = Float32Array.from(mesh.normal), marks = Float32Array.from(mesh.marks), sum = new Float64Array(5 * n), many = new Uint16Array(n);
+  for (const corner of index) many[corner] += 1;
+  for (let time = 0; time < times; time++) {
+    sum.fill(0);
+    for (let t = 0; t < index.length; t++) {
+      const i = 5 * index[t], j = index[t % 3 === 2 ? t - 2 : t + 1]; // each edge from one end here, from the other in the next triangle
+      for (let k = 0; k < 3; k++) sum[i + k] += normal[3 * j + k];
+      for (let k = 0; k < 2; k++) sum[i + 3 + k] += marks[4 * j + k];
+    }
+    for (let i = 0; i < n; i++) if (many[i]) {
+      for (let k = 0; k < 2; k++) marks[4 * i + k] = 0.5 * marks[4 * i + k] + (0.5 * sum[5 * i + 3 + k]) / many[i];
+      const [x, y, z] = [0, 1, 2].map((k) => sum[5 * i + k]), long = sqrt(x * x + y * y + z * z);
+      if (long && x * normal[3 * i] + y * normal[3 * i + 1] + z * normal[3 * i + 2] < (1 - turn) * long) normal.set([x / long, y / long, z / long], 3 * i);
+    }
+  }
+  return { ...mesh, index, normal, marks };
+}
+
 /** `most`: triangles wanted; `off`: how far the surface may move, in the mesh's units; `turn`: what a turned face costs, as a share of the way between two points. */
 export function thinned(mesh, { most, off, turn = 0.05 }) {
   const { position: p, normal: f } = mesh, n = p.length / 3, planes = new Float64Array(10 * n);

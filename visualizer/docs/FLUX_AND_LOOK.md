@@ -649,12 +649,17 @@ ring round where the sheet lies (`src/lenses/body_stops.js`). The ring is drawn 
 
 - **The shapes come ready-made.** They are meshed from a species' forms (`data/species/bodies/`) when a file is first asked for, by a process of its own, and kept under `out/bodies` by a name
   made of the forms and the code (`tools/lib/body_files.mjs`); a release carries them all. A page asks only for those its files block names, so a page exported to one file, which carries none, keeps
-  its outlines. A species has two files: one for Standard and a finer one that High and Film share.
+  its outlines. A species has two files: one for Standard and a finer one that High and Film share. What is flat in a skin is thinned out, so that the clear one, drawn three times, keeps within the levels' numbers.
 - **They are fetched ahead**: once the first picture stands and the page has nothing else to do, the one for the level shown. Where the browser asks to save data or is a phone's, only when the camera
   leaves the cell outward. A visitor who is there first sees the outline, and the bar of what is waited for; then the figure comes over it.
 - **What a level changes** is the light and the surfaces (`FINISH`, `src/lenses/body_finish.js`), never what stands where or how clear a clear part is at its middle. *Standard* has one light, no shadow, and a ground a
-  little darker than the page's own, so that what is pale stands out. *High* has the key light's soft shadows, thrown by the organ on itself, gloss, and the deep ground. *Film* has, besides, a lower light
-  from all round, light that comes warm through what is thin, the organ's shadow on the far wall of the glass, the studio mirrored by that wall too, and glass that is darker the farther the eye looks through it.
+  little darker than the page's own, so that what is pale stands out. *High* has the key light's soft shadows, thrown by the organ on itself, gloss, and the deep ground. *Film* has a darker
+  ground, a harder light with little from all round and a cool one from behind, light that comes warm through what is thin, the organ's shadow on the far wall of the glass, leaves that shade each other, the
+  studio mirrored by the far wall too, and glass that is darker the farther the eye looks through it.
+- **One lamp**, at the picture's upper left at both stops. While the figure is turned at a stop the lamp keeps its place. Where the two stops look from different sides, it goes round with the camera on the way
+  between them; its shadows fade on the way and are drawn anew for the other stop.
+- **The words stand off the drawing** (`src/lenses/body_words.js`): what the figure is, what the ring is and the line from it are given places for a stop as it is come to, clear of the figure and of the page's
+  cards, the line by the shortest way that crosses the least of the drawing. Where the visitor turns the figure or steps nearer, they are given places again once the picture stands still.
 - **The outline stands instead** wherever a colour means something else ("Colour: Status", a flux, a saved run), at a stage of life with no forms of its own, and where a file cannot be read. Its lines are as broad at every level.
 - Nothing in it moves by itself, is blurred or bends light. Its light, its shadows and its glass are scenery, and the page says that by the look's switch.
 

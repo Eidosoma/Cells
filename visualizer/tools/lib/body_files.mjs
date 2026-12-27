@@ -21,7 +21,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { BODY_FORMAT, FACING, GRAINS, MAGIC, PLACES, readBody } from "../../src/lenses/body_file.js";
 import { meshesOf, veinPicture } from "../../src/lenses/body_mesh.js";
-import { thinned } from "./thin_mesh.mjs";
+import { evened, thinned } from "./thin_mesh.mjs";
 
 const HERE = fileURLToPath(import.meta.url), ROOT = path.resolve(path.dirname(HERE), "..", "..");
 export const DEFAULT_BODIES = path.join(ROOT, "data", "species", "bodies");
@@ -181,6 +181,7 @@ const closed = new Set(["skin", "organ", "inside", "eye", "horn"]);
 function thinnedMeshes(file, grain, only = null) {
   const names = new Set((file.skins ?? []).map((skin) => skin.name)), all = meshesOf(file, grain, only), { most } = THIN[grain];
   const reach = Math.max(...all.map(({ mesh: { position } }) => { let far = 0; for (let k = 0; k < 3; k++) { let low = Infinity, high = -Infinity; for (let i = k; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i])); far = Math.max(far, high - low); } return far; }));
+  if (grain !== "press") for (const one of all) if (names.has(one.name) && ["skin", "organ"].includes(one.kind)) one.mesh = evened(one.mesh);
   for (let { off } = THIN[grain], turn = 0; turn < 12; turn++, off *= 1.35) {
     for (const one of all) if (names.has(one.name) && closed.has(one.kind)) one.mesh = thinned(one.mesh, { most: 200, off: off * reach });
     if (drawn(all, grain) <= most) break;

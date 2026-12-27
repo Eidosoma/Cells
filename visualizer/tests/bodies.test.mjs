@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { bodyFile, bodyFiles, bodyKey, packBody, readWhole } from "../tools/lib/body_files.mjs";
+import { evened } from "../tools/lib/thin_mesh.mjs";
 import { bodyPath, fetchBody, grainOf, heightRound, readBody } from "../src/lenses/body_file.js";
 import { Waits } from "../src/core/waits.js";
 
@@ -53,6 +54,9 @@ test("a figure's file holds its surfaces, a coarse body to press, the place unde
   assert.deepEqual(figure.press.map((one) => one.of), ["organ", "body"]);
   assert.ok(figure.press.every((one) => one.triangles < 3000 && one.normal === undefined));
   assert.ok(packBody(FORMS, "thing", "fine").length > bytes.length, "the fine grain has more");
+  // One point of a flat sheet that faces the wrong way and is marked as shut in: evened out, while a slope of marks stays a slope.
+  const side = 9, spots = Array.from({ length: side * side }, (_, i) => i), wrong = 40, flat = { position: Float32Array.from(spots.flatMap((i) => [i % side, 0, Math.floor(i / side)])), normal: Float32Array.from(spots.flatMap((i) => (i === wrong ? [1, 0, 0] : [0, 1, 0]))), marks: Float32Array.from(spots.flatMap((i) => [i === wrong ? 0 : 0.5 + (0.4 * (i % side)) / 8, 0, 0, 0])), index: Uint32Array.from(spots.filter((i) => i % side < 8 && i < side * 8).flatMap((i) => [i, i + side, i + 1, i + 1, i + side, i + side + 1])) }, even = evened(flat);
+  assert.ok(even.normal[3 * wrong + 1] > 0.99 && even.marks[4 * wrong] > 0.55 && Math.abs(even.marks[4 * 14] - 0.75) < 0.05 && flat.marks[4 * wrong] === 0, JSON.stringify([even.normal[3 * wrong + 1], even.marks[4 * wrong], even.marks[4 * 14]]));
   // Not a file of ours, or not all of one: said, never drawn.
   const read = (buffer) => { for (const list = readBody(buffer); !list.next().done; ); }, whole = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length);
   assert.throws(() => read(new TextEncoder().encode("<!doctype html><title>404</title>").buffer), /no figure of a body/);
