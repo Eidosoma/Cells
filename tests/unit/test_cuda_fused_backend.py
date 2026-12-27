@@ -4718,6 +4718,79 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
     )
     assert any("does not match parent reaction" in e for e in errs_rev_p)
 
+    # 5. Lean pre-landing precision regressions (dev-conf-k2, dev-cycle-k2, dev-gap-offset)
+    def _mk_prec_ring(
+        t_mode: str,
+        coupled: bool,
+        rates_arr: np.ndarray,
+        logs_arr: np.ndarray,
+        weights_arr: np.ndarray,
+    ) -> SwitchRingSpec:
+        return SwitchRingSpec.create(
+            n_shafts=1, max_ring_sites=ms, refresh_streams_per_shaft=2,
+            refresh_rates_s=[4.0], ring_weight_table=weights_arr,
+            switch_rate_table=rates_arr, switch_log_table=logs_arr,
+            entry_bound_rate_s=8.0, exit_bound_rate_s=8.0,
+            refresh_transition_mode="boltzmann_ring_flip",
+            ring_occupancy_mode="complement_empty",
+            refresh_couple_direction_log=coupled,
+            switch_table_mode=t_mode,
+            allow_zero_ring_species=True,
+        )
+
+    b_big = float(2**54)
+    ln2 = math.log(2.0)
+    # 5a/5b: Conformational uncoupled & shifted coupled cancellation at interior k=2 (dev-conf-k2)
+    r_c2 = np.ones((1, ms + 1, 2, 2), dtype=np.float64)
+    r_c2[0, 5, 1, 0] = 2.0
+    l_c2_base = np.zeros_like(r_c2)
+    l_c2_base[0, 5, 1, 1] = ln2
+    w_c2_bal = np.zeros_like(r_c2)
+    w_c2_bal[0, 5, 1] = (-2.0 * b_big, b_big)
+    assert _mk_prec_ring("conformational", False, r_c2, l_c2_base, w_c2_bal).verify(1)
+    assert _mk_prec_ring("conformational", True, r_c2, l_c2_base, w_c2_bal).verify(1) == ()
+    l_c2_sh = l_c2_base.copy()
+    l_c2_sh[0, 5, 0, :] = -b_big
+    w_c2_sh = np.zeros_like(r_c2)
+    w_c2_sh[0, 5, 1] = (-3.0 * b_big, b_big)
+    assert _mk_prec_ring("conformational", True, r_c2, l_c2_sh, w_c2_sh).verify(1)
+
+    # 5c: Direction coupled s-2t = -6a > 1e-10 masked at k!=2 by W slope 2^20 (dev-cycle-k2)
+    a_sm = float(2.0**-35)
+    s20 = float(2**20)
+    r_d2 = np.zeros((1, ms + 1, 2, 2), dtype=np.float64)
+    r_d2[:, :, 0, 0] = 1.0
+    r_d2[:, :, 1, 1] = 1.0
+    w_d2 = np.zeros_like(r_d2)
+    w_d2[0, 5, 1] = (-2.0 * s20, s20)
+    l_d2_zero = np.zeros_like(r_d2)
+    assert _mk_prec_ring("direction", True, r_d2, l_d2_zero, w_d2).verify(1) == ()
+    l_d2_bad = np.zeros_like(r_d2)
+    l_d2_bad[0, 5] = ((a_sm, 0.0), (-2.0 * a_sm, a_sm))
+    assert _mk_prec_ring("direction", True, r_d2, l_d2_bad, w_d2).verify(1)
+
+    # 5d: Individual redraw gap cancellation surviving zero 4-state cycle sum (dev-gap-offset)
+    for t_mode in ("direction", "conformational"):
+        for b_off, g_val, expect_err in (
+            (0.0, ln2, False),
+            (b_big, 0.0, False),
+            (b_big, ln2, True),
+        ):
+            r_g = np.ones((1, ms + 1, 2, 2), dtype=np.float64)
+            if t_mode == "direction":
+                r_g.fill(0.0)
+                r_g[:, :, 0, 0] = math.exp(g_val)
+                r_g[:, :, 1, 1] = 1.0
+            l_g = np.zeros_like(r_g)
+            if t_mode == "conformational":
+                l_g[:] = ((-b_off, -b_off), (g_val, g_val))
+            else:
+                l_g[:] = ((-g_val, -b_off), (b_off, g_val))
+            w_g = np.zeros_like(r_g)
+            w_g[:, :, 1, 0] = -b_off
+            errs_g = _mk_prec_ring(t_mode, True, r_g, l_g, w_g).verify(1)
+            assert bool(errs_g) is expect_err, (t_mode, b_off, g_val, errs_g)
+
 
 def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
     """Verify FusedCudaSession ABI bindings, host pre-launch refusals, and step/finish lifecycle."""
