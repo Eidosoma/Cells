@@ -32,7 +32,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 [Swimmer mechanics](PROGRESS.md#d567-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open.
 
-The [D566 scheduled sensor replay](PROGRESS.md#d566-sensor-trajectory) matched 16 of 20 transfers, including all ten ordinary controls. At a scale of 2⁻⁵⁷ mM, rounding erased the difference between three sensor inputs. The compiled runner accepted the same transfer for all three with zero mass and energy residuals. The [four-word sum](claims/collective-team-roundoff.md) has a separate proof and [cutoff check](PROGRESS.md#fr89-budget). [Sensor studies](PROGRESS.md#d564-receptors) distinguish measured ensemble responses from inferred team activities. [Replay the sensor checks](#replaying-the-d566-checks)
+[D569 collective sensors](PROGRESS.md#d569-quad-replay) passed all seven precision checks and all 20 scheduled transfers at binary64 concentration. [Four injected states](PROGRESS.md#d569-sensor-input) still lose amount information on compiled CPU JAX before the team score is formed. Two change accepted transfers. [Lean bounds the input error](claims/collective-team-score.md), including the distinction from the [stored-pair comparison](PROGRESS.md#d566-sensor-trajectory). [Sensor studies](PROGRESS.md#d564-receptors) · [Replay commands](#replaying-the-d569-checks)
 
 [Quinol oxidase](claims/quinol-oxidase-stall.md) passed all 90 CPU cases on D563. Doubling the quinone-to-quinol ratio at stall drove the reaction in reverse. Quadrupling oxygen at the same time restored stall. The [oxygen pulse studies](PROGRESS.md#d563-bd-pulses) support outward proton release. A direct measurement of the reversal remains open. [Proof and replay](PROGRESS.md#d563-quinol) · [Commands](#replaying-the-d563-checks)
 
@@ -333,6 +333,29 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
 
+### Replaying the D569 checks
+
+Run the [seven precision checks](PROGRESS.md#d569-quad-replay) and the scheduled transfer on D569. Each exits 0. The cutoff and cancellation checks include expected refusals.
+
+```bash
+"$cells_python" -B checks/collective_activity.py
+"$cells_python" -B checks/collective_activity.py --limits
+"$cells_python" -B checks/quad_fold.py
+"$cells_python" -B checks/quad_fold.py --offsets
+"$cells_python" -B checks/quad_fold.py --budget
+"$cells_python" -B checks/quad_fold.py --products
+"$cells_python" -B checks/quad_fold.py --coefficients
+"$cells_python" -B checks/quad_fold.py --trajectory --binary64
+```
+
+Run the [injected input check](PROGRESS.md#d569-sensor-input) separately. It exits 1 on D569 and identifies the four disagreements in `node_amounts` by hexadecimal value.
+
+```bash
+"$cells_python" -B checks/quad_fold.py --formation --binary64
+```
+
+For both `--trajectory` and `--formation`, omit `--binary64` to recover the historical stored-pair target. Those commands exit 1 on D569 with 16/20 and 24/34 respectively.
+
 ### Replaying the D567 checks
 
 Run the [Stage 4 host checks](PROGRESS.md#d567-switch) from the environment above. These commands exercise the CPU reference paths and input verifiers. They do not launch CUDA kernels.
@@ -387,7 +410,7 @@ The [expanded switch check](PROGRESS.md#d565-switch-limits) includes the earlier
 "$cells_python" -B checks/quad_fold.py --products
 ```
 
-D567 supplies the switch and periodic contact interfaces. The [four-word receptor check](PROGRESS.md#d565-development) still needs the corresponding reducer. With that implementation, run `checks/quad_fold.py` alone, then with `--offsets` for the routed rate after cancellation and `--budget` for the cutoff and its neighbors.
+D567 supplies the switch and periodic contact interfaces. The [four-word receptor check](PROGRESS.md#d565-development) now has a [published replay on D569](#replaying-the-d569-checks).
 
 ### Replaying the D564 checks
 
