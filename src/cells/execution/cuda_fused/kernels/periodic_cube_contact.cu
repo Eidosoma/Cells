@@ -114,6 +114,14 @@ PCC_HD double fabs_d(double x) {
 #endif
 }
 
+PCC_HD double fmax_d(double a, double b) {
+#ifdef __CUDA_ARCH__
+    return fmax(a, b);
+#else
+    return std::fmax(a, b);
+#endif
+}
+
 PCC_HD double copysign_d(double x, double y) {
 #ifdef __CUDA_ARCH__
     return copysign(x, y);
@@ -140,6 +148,10 @@ PCC_HD double ldexp_d(double x, int e) {
 
 PCC_HD double inf_d() {
     return u64_to_double(0x7ff0000000000000ULL);
+}
+
+PCC_HD double nan_d() {
+    return u64_to_double(0x7ff8000000000000ULL);
 }
 
 PCC_HD void two_sum(double a, double b, double &s, double &e) {
@@ -287,6 +299,52 @@ PCC_HD void td_mul_d(
     }
 }
 
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+void td_mul_td(
+    double a0, double a1, double a2,
+    double b0, double b1, double b2,
+    double &r0, double &r1, double &r2
+) {
+    double p = 0.0, e = 0.0;
+    two_prod(a0, b0, r0, r1);
+    r2 = 0.0;
+    if (b1 != 0.0) {
+        two_prod(a0, b1, p, e);
+        td_add_d(r0, r1, r2, p);
+        td_add_d(r0, r1, r2, e);
+    }
+    if (a1 != 0.0) {
+        two_prod(a1, b0, p, e);
+        td_add_d(r0, r1, r2, p);
+        td_add_d(r0, r1, r2, e);
+    }
+    if (b2 != 0.0) {
+        two_prod(a0, b2, p, e);
+        td_add_d(r0, r1, r2, p);
+        td_add_d(r0, r1, r2, e);
+    }
+    if (a1 != 0.0 && b1 != 0.0) {
+        two_prod(a1, b1, p, e);
+        td_add_d(r0, r1, r2, p);
+        td_add_d(r0, r1, r2, e);
+    }
+    if (a2 != 0.0) {
+        two_prod(a2, b0, p, e);
+        td_add_d(r0, r1, r2, p);
+        td_add_d(r0, r1, r2, e);
+    }
+    if (a1 != 0.0 && b2 != 0.0) {
+        td_add_d(r0, r1, r2, dmul_rn(a1, b2));
+    }
+    if (a2 != 0.0 && b1 != 0.0) {
+        td_add_d(r0, r1, r2, dmul_rn(a2, b1));
+    }
+}
+
 PCC_HD void td_sqrt(
     double v0, double v1, double v2,
     double &out0, double &out1, double &out2
@@ -299,6 +357,31 @@ PCC_HD void td_sqrt(
     td_sub_mul_d(r0, r1, r2, s1, s1, 0.0, 0.0);
     const double s2 = ddiv_rn(r0, dmul_rn(2.0, s0));
     td_renorm4(s0, s1, s2, 0.0, out0, out1, out2);
+}
+
+PCC_HD void td_inv(
+    double a0, double a1, double a2,
+    double &out0, double &out1, double &out2
+) {
+    int exp_a = 0;
+    (void)frexp_d(a0, &exp_a);
+    const int ea = -exp_a;
+    const double a0_s = ldexp_d(a0, ea);
+    const double a1_s = ldexp_d(a1, ea);
+    const double a2_s = ldexp_d(a2, ea);
+    const double q0 = ddiv_rn(1.0, a0_s);
+    double r0 = 1.0, r1 = 0.0, r2 = 0.0;
+    td_sub_mul_d(r0, r1, r2, q0, a0_s, a1_s, a2_s);
+    const double q1 = ddiv_rn(r0, a0_s);
+    td_sub_mul_d(r0, r1, r2, q1, a0_s, a1_s, a2_s);
+    const double q2 = ddiv_rn(r0, a0_s);
+    td_sub_mul_d(r0, r1, r2, q2, a0_s, a1_s, a2_s);
+    const double q3 = ddiv_rn(r0, a0_s);
+    double s0 = 0.0, s1 = 0.0, s2 = 0.0;
+    td_renorm4(q0, q1, q2, q3, s0, s1, s2);
+    out0 = ldexp_d(s0, ea);
+    out1 = ldexp_d(s1, ea);
+    out2 = ldexp_d(s2, ea);
 }
 
 PCC_HD double td_to_f64_rn(double s0, double s1, double s2) {
@@ -339,9 +422,10 @@ PCC_HD double td_to_f64_rn(double s0, double s1, double s2) {
 #else
 inline
 #endif
-double td_div_td_rn(
+double td_div_td_scaled_rn(
     double t0, double t1, double t2,
-    double v0, double v1, double v2
+    double v0, double v1, double v2,
+    int extra_shift
 ) {
     if (t0 == 0.0) return 0.0;
     if (!is_finite_d(t0) || !is_finite_d(v0)) return ddiv_rn(t0, v0);
@@ -349,7 +433,7 @@ double td_div_td_rn(
     int exp_v = 0;
     (void)frexp_d(t0, &exp_t);
     (void)frexp_d(v0, &exp_v);
-    const int shift = exp_t - exp_v;
+    const int shift = (exp_t - exp_v) + extra_shift;
     if (shift > 1030) return copysign_d(inf_d(), t0);
     if (shift < -1080) return 0.0;
 
@@ -408,6 +492,116 @@ double td_div_td_rn(
     (void)frexp_d(q_rn, &e_rn);
     if (e_rn + shift > 1024) return copysign_d(inf_d(), q_rn);
     return ldexp_d(q_rn, shift);
+}
+
+PCC_HD double td_div_td_rn(
+    double t0, double t1, double t2,
+    double v0, double v1, double v2
+) {
+    return td_div_td_scaled_rn(t0, t1, t2, v0, v1, v2, 0);
+}
+
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+double td_peer_offer_rn(
+    double c_bg, double old_val, double short_val,
+    double i0, double i1, double i2,
+    double p0, double p1, double p2,
+    double v0, double v1, double v2
+) {
+    if (i0 == 0.0 && i1 == 0.0 && i2 == 0.0 && p0 == 0.0 && p1 == 0.0 && p2 == 0.0) {
+        return dsub_rn(c_bg, dadd_rn(old_val, short_val));
+    }
+    if (!is_finite_d(c_bg) || !is_finite_d(old_val) || !is_finite_d(short_val) ||
+        !is_finite_d(i0) || !is_finite_d(p0) || !is_finite_d(v0)) {
+        return nan_d();
+    }
+    constexpr double TWO_1020 = 0x1.0p+1020;
+    const double c_mag = fmax_d(fabs_d(c_bg), fmax_d(fabs_d(old_val), fabs_d(short_val)));
+    double c0 = 0.0, c1 = 0.0, c2 = 0.0;
+    int c_pre_shift = 0;
+    if (c_mag >= TWO_1020) {
+        td_renorm4(
+            dmul_rn(c_bg, 0.25), dmul_rn(-old_val, 0.25), dmul_rn(-short_val, 0.25), 0.0,
+            c0, c1, c2
+        );
+        c_pre_shift = 2;
+    } else {
+        td_renorm4(c_bg, -old_val, -short_val, 0.0, c0, c1, c2);
+    }
+    if (!is_finite_d(c0)) return c0;
+
+    int exp_v = 0, exp_c_raw = 0, exp_i = -10000, exp_p = -10000;
+    (void)frexp_d(v0, &exp_v);
+    int exp_c = -10000;
+    if (c0 != 0.0) {
+        (void)frexp_d(c0, &exp_c_raw);
+        exp_c = exp_c_raw + c_pre_shift;
+    }
+    if (i0 != 0.0) (void)frexp_d(i0, &exp_i);
+    if (p0 != 0.0) (void)frexp_d(p0, &exp_p);
+
+    const int exp_cv = (c0 != 0.0) ? (1 + exp_c + exp_v) : -10000;
+    const int exp_i2 = (i0 != 0.0) ? (1 + exp_i) : -10000;
+    int exp_max = (exp_cv > exp_i2) ? exp_cv : exp_i2;
+    if (exp_p > exp_max) exp_max = exp_p;
+    if (exp_max == -10000) return 0.0;
+
+    int ev = 0;
+    int e_scale = 0;
+    const int abs_ev = (exp_v < 0) ? -exp_v : exp_v;
+    const int abs_ec = (exp_c < 0) ? -exp_c : exp_c;
+    if (!(exp_max >= -900 && exp_max <= 900 && abs_ev <= 400 && (c0 == 0.0 || abs_ec <= 400))) {
+        ev = -exp_v;
+        e_scale = -exp_max;
+    }
+
+    const int ec = e_scale - ev + 1 + c_pre_shift;
+    const int ei = e_scale + 1;
+    const int ep = e_scale;
+    const double v0_s = ldexp_d(v0, ev);
+    const double v1_s = ldexp_d(v1, ev);
+    const double v2_s = ldexp_d(v2, ev);
+    const double c0_s = ldexp_d(c0, ec);
+    const double c1_s = ldexp_d(c1, ec);
+    const double c2_s = ldexp_d(c2, ec);
+    const double i0_s = ldexp_d(i0, ei);
+    const double i1_s = ldexp_d(i1, ei);
+    const double i2_s = ldexp_d(i2, ei);
+    const double p0_s = ldexp_d(p0, ep);
+    const double p1_s = ldexp_d(p1, ep);
+    const double p2_s = ldexp_d(p2, ep);
+
+    double n0 = 0.0, n1 = 0.0, n2 = 0.0;
+    if (exp_p <= exp_cv && exp_p <= exp_i2) {
+        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+        td_mul_td(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s, a0, a1, a2);
+        td_add_td(a0, a1, a2, -i0_s, -i1_s, -i2_s, n0, n1, n2);
+        if (n0 == 0.0) {
+            return td_div_td_scaled_rn(-p0, -p1, -p2, v0, v1, v2, -1);
+        }
+        td_add_td(n0, n1, n2, -p0_s, -p1_s, -p2_s, n0, n1, n2);
+    } else if (exp_i2 <= exp_cv && exp_i2 <= exp_p) {
+        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+        td_mul_td(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s, a0, a1, a2);
+        td_add_td(a0, a1, a2, -p0_s, -p1_s, -p2_s, n0, n1, n2);
+        if (n0 == 0.0) {
+            return td_div_td_scaled_rn(-i0, -i1, -i2, v0, v1, v2, 0);
+        }
+        td_add_td(n0, n1, n2, -i0_s, -i1_s, -i2_s, n0, n1, n2);
+    } else {
+        td_add_td(-i0_s, -i1_s, -i2_s, -p0_s, -p1_s, -p2_s, n0, n1, n2);
+        if (n0 == 0.0) {
+            return td_div_td_scaled_rn(c0, c1, c2, 1.0, 0.0, 0.0, c_pre_shift);
+        }
+        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+        td_mul_td(c0_s, c1_s, c2_s, v0_s, v1_s, v2_s, a0, a1, a2);
+        td_add_td(n0, n1, n2, a0, a1, a2, n0, n1, n2);
+    }
+    return td_div_td_scaled_rn(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1);
 }
 
 // Tail-regularized second antiderivative of the 1D Gaussian heat kernel:
@@ -692,23 +886,28 @@ __global__ void k_short_lag_focal(
 
 // Evaluate offered concentrations c_offer[m, i] combining background, lag >= 2
 // spectral field, short-range lag 0–1 deficit, and optional homogeneous matched
-// peer deficit shift. Fails closed via err_flag if any offer is non-positive or NaN.
+// peer deficit shift (in 3-limb sign-preserving arithmetic). Fails closed via
+// err_flag if any offer is non-positive or NaN.
 __global__ void k_eval_offer(
     int M, int N,
     int nx, int ny, int nz,
     int mode,
     double c_bg_uM,
-    double inv_vol,
-    const double* __restrict__ carry,     // [n_modes]
-    const double* __restrict__ delayed,   // [M or M*N, n_modes]
-    const double* __restrict__ ax,        // [M*N, nx]
-    const double* __restrict__ ay,        // [M*N, ny]
-    const double* __restrict__ az,        // [M*N, nz]
-    const double* __restrict__ short_val, // [M*N]
-    const double* __restrict__ incoming,  // [M*N] nullable (FOCAL_MATCHED)
-    const double* __restrict__ prior_u,   // [M*N] nullable (FOCAL_MATCHED)
-    double* __restrict__ offer_out,       // [M*N]
-    int* __restrict__ err_flag            // [1] device error flag
+    double vol_0, double vol_1, double vol_2,
+    const double* __restrict__ carry,         // [n_modes]
+    const double* __restrict__ delayed,       // [M or M*N, n_modes]
+    const double* __restrict__ ax,            // [M*N, nx]
+    const double* __restrict__ ay,            // [M*N, ny]
+    const double* __restrict__ az,            // [M*N, nz]
+    const double* __restrict__ short_val,     // [M*N]
+    const double* __restrict__ incoming,      // [M*N] nullable (FOCAL_MATCHED)
+    const double* __restrict__ incoming_err,  // [M*N] nullable (FOCAL_MATCHED)
+    const double* __restrict__ incoming_err2, // [M*N] nullable (FOCAL_MATCHED)
+    const double* __restrict__ prior_u,       // [M*N] nullable (FOCAL_MATCHED)
+    const double* __restrict__ prior_u_err,   // [M*N] nullable (FOCAL_MATCHED)
+    const double* __restrict__ prior_u_err2,  // [M*N] nullable (FOCAL_MATCHED)
+    double* __restrict__ offer_out,           // [M*N]
+    int* __restrict__ err_flag                // [1] device error flag
 ) {
     const int cell = blockIdx.x;
     if (cell >= M * N) return;
@@ -747,11 +946,18 @@ __global__ void k_eval_offer(
         for (int w = 0; w < n_warps; ++w) {
             total_old += warp_buf[w];
         }
-        double shift = 0.0;
-        if (mode == PCC_MODE_FOCAL_MATCHED && incoming && prior_u) {
-            shift = (incoming[cell] + 0.5 * prior_u[cell]) * inv_vol;
+        double offer = 0.0;
+        if (mode == PCC_MODE_FOCAL_MATCHED && incoming && incoming_err && incoming_err2 &&
+            prior_u && prior_u_err && prior_u_err2) {
+            offer = cells_pcc_math::td_peer_offer_rn(
+                c_bg_uM, total_old, short_val[cell],
+                incoming[cell], incoming_err[cell], incoming_err2[cell],
+                prior_u[cell], prior_u_err[cell], prior_u_err2[cell],
+                vol_0, vol_1, vol_2
+            );
+        } else {
+            offer = c_bg_uM - (total_old + short_val[cell]);
         }
-        const double offer = c_bg_uM - (total_old + short_val[cell] + shift);
         offer_out[cell] = offer;
         if (!(isfinite(offer) && offer > 0.0)) {
             if (err_flag) atomicCAS(err_flag, 0, PCC_ERR_NONPOSITIVE_OFFER);
@@ -773,7 +979,9 @@ __global__ void k_update_matched_port(
     double* __restrict__ incoming,             // [M * N]
     double* __restrict__ incoming_err,         // [M * N]
     double* __restrict__ incoming_err2,        // [M * N]
-    double* __restrict__ prior_u               // [M * N]
+    double* __restrict__ prior_u,              // [M * N]
+    double* __restrict__ prior_u_err,          // [M * N]
+    double* __restrict__ prior_u_err2          // [M * N]
 ) {
     const int m = blockIdx.x;
     if (m >= M) return;
@@ -802,6 +1010,8 @@ __global__ void k_update_matched_port(
         double u_2 = tot_2;
         cells_pcc_math::td_add_d(u_0, u_1, u_2, -q[cell]);
         prior_u[cell] = u_0;
+        prior_u_err[cell] = u_1;
+        prior_u_err2[cell] = u_2;
         double inc_0 = incoming[cell];
         double inc_1 = incoming_err[cell];
         double inc_2 = incoming_err2[cell];
@@ -818,7 +1028,7 @@ __global__ void k_take_shared(
     int nx, int ny, int nz,
     int has_prev,
     double vol_0, double vol_1, double vol_2,
-    double inv_sqrt_vol_hi, double inv_sqrt_vol_lo,
+    double inv_sqrt_vol_0, double inv_sqrt_vol_1, double inv_sqrt_vol_2,
     const double* __restrict__ decay,   // [n_modes]
     const double* __restrict__ carry,   // [n_modes]
     const double* __restrict__ ax,      // [M * N * nx]
@@ -827,8 +1037,10 @@ __global__ void k_take_shared(
     const double* __restrict__ q,       // [M * N]
     double* __restrict__ delayed,       // [M * n_modes]
     double* __restrict__ delayed_err,   // [M]
+    double* __restrict__ delayed_err2,  // [M]
     double* __restrict__ recent,        // [M * n_modes]
     double* __restrict__ recent_err,    // [M]
+    double* __restrict__ recent_err2,   // [M]
     double* __restrict__ cum_uptake,    // [M]
     double* __restrict__ cum_err,       // [M]
     double* __restrict__ cum_err2,      // [M]
@@ -845,21 +1057,28 @@ __global__ void k_take_shared(
     const size_t base_cell = static_cast<size_t>(m) * static_cast<size_t>(N);
 
     if (k == 0) {
-        double d_hi = delayed[gid];
-        double d_lo = delayed_err[m];
+        double d_0 = delayed[gid];
+        double d_1 = delayed_err[m];
+        double d_2 = delayed_err2[m];
         if (has_prev) {
-            cells_pcc_math::dd_add_dd(d_hi, d_lo, recent[gid], recent_err[m], d_hi, d_lo);
+            cells_pcc_math::td_add_td(
+                d_0, d_1, d_2, recent[gid], recent_err[m], recent_err2[m], d_0, d_1, d_2
+            );
         }
         double q_0 = 0.0, q_1 = 0.0, q_2 = 0.0;
         for (int i = 0; i < N; ++i) {
             cells_pcc_math::td_add_d(q_0, q_1, q_2, q[base_cell + static_cast<size_t>(i)]);
         }
-        double r_hi = 0.0, r_lo = 0.0;
-        cells_pcc_math::dd_mul_dd(q_0, q_1, inv_sqrt_vol_hi, inv_sqrt_vol_lo, r_hi, r_lo);
-        delayed[gid] = d_hi;
-        delayed_err[m] = d_lo;
-        recent[gid] = r_hi;
-        recent_err[m] = r_lo;
+        double r_0 = 0.0, r_1 = 0.0, r_2 = 0.0;
+        cells_pcc_math::td_mul_td(
+            q_0, q_1, q_2, inv_sqrt_vol_0, inv_sqrt_vol_1, inv_sqrt_vol_2, r_0, r_1, r_2
+        );
+        delayed[gid] = d_0;
+        delayed_err[m] = d_1;
+        delayed_err2[m] = d_2;
+        recent[gid] = r_0;
+        recent_err[m] = r_1;
+        recent_err2[m] = r_2;
 
         double cu_0 = cum_uptake[m];
         double cu_1 = cum_err[m];
@@ -901,7 +1120,7 @@ __global__ void k_take_focal(
     int has_prev,
     int is_matched,
     double vol_0, double vol_1, double vol_2,
-    double inv_sqrt_vol_hi, double inv_sqrt_vol_lo,
+    double inv_sqrt_vol_0, double inv_sqrt_vol_1, double inv_sqrt_vol_2,
     const double* __restrict__ decay,         // [n_modes]
     const double* __restrict__ carry,         // [n_modes]
     const double* __restrict__ ax,            // [M * N * nx]
@@ -913,8 +1132,10 @@ __global__ void k_take_focal(
     const double* __restrict__ incoming_err2, // [M * N] nullable
     double* __restrict__ delayed,             // [M * N * n_modes]
     double* __restrict__ delayed_err,         // [M * N]
+    double* __restrict__ delayed_err2,        // [M * N]
     double* __restrict__ recent,              // [M * N * n_modes]
     double* __restrict__ recent_err,          // [M * N]
+    double* __restrict__ recent_err2,         // [M * N]
     double* __restrict__ cum_uptake,          // [M * N]
     double* __restrict__ cum_err,             // [M * N]
     double* __restrict__ cum_err2,            // [M * N]
@@ -930,18 +1151,25 @@ __global__ void k_take_focal(
     const int k = static_cast<int>(gid - cell * static_cast<size_t>(n_modes));
 
     if (k == 0) {
-        double d_hi = delayed[gid];
-        double d_lo = delayed_err[cell];
+        double d_0 = delayed[gid];
+        double d_1 = delayed_err[cell];
+        double d_2 = delayed_err2[cell];
         if (has_prev) {
-            cells_pcc_math::dd_add_dd(d_hi, d_lo, recent[gid], recent_err[cell], d_hi, d_lo);
+            cells_pcc_math::td_add_td(
+                d_0, d_1, d_2, recent[gid], recent_err[cell], recent_err2[cell], d_0, d_1, d_2
+            );
         }
         const double qc = q[cell];
-        double r_hi = 0.0, r_lo = 0.0;
-        cells_pcc_math::dd_mul_dd(qc, 0.0, inv_sqrt_vol_hi, inv_sqrt_vol_lo, r_hi, r_lo);
-        delayed[gid] = d_hi;
-        delayed_err[cell] = d_lo;
-        recent[gid] = r_hi;
-        recent_err[cell] = r_lo;
+        double r_0 = 0.0, r_1 = 0.0, r_2 = 0.0;
+        cells_pcc_math::td_mul_d(
+            qc, inv_sqrt_vol_0, inv_sqrt_vol_1, inv_sqrt_vol_2, r_0, r_1, r_2
+        );
+        delayed[gid] = d_0;
+        delayed_err[cell] = d_1;
+        delayed_err2[cell] = d_2;
+        recent[gid] = r_0;
+        recent_err[cell] = r_1;
+        recent_err2[cell] = r_2;
 
         double cu_0 = cum_uptake[cell];
         double cu_1 = cum_err[cell];
@@ -985,16 +1213,19 @@ __global__ void k_take_focal(
 }
 
 // Assemble full end-of-step deficit spectrum: delayed + recent (+ incoming/sqrt(V) at k=0),
-// combining the k=0 mode in double-double precision.
+// combining the k=0 mode in 3-limb (~159-bit) precision before rounding once to FP64.
 __global__ void k_assemble_spectrum(
     int n_spectra, int n_modes, int is_matched,
-    double inv_sqrt_vol_hi, double inv_sqrt_vol_lo,
+    double inv_sqrt_vol_0, double inv_sqrt_vol_1, double inv_sqrt_vol_2,
     const double* __restrict__ delayed,
     const double* __restrict__ delayed_err,
+    const double* __restrict__ delayed_err2,
     const double* __restrict__ recent,
     const double* __restrict__ recent_err,
+    const double* __restrict__ recent_err2,
     const double* __restrict__ incoming,
     const double* __restrict__ incoming_err,
+    const double* __restrict__ incoming_err2,
     double* __restrict__ spectrum_out
 ) {
     const size_t gid = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
@@ -1003,18 +1234,22 @@ __global__ void k_assemble_spectrum(
     const size_t s = gid / static_cast<size_t>(n_modes);
     const int k = static_cast<int>(gid - s * static_cast<size_t>(n_modes));
     if (k == 0) {
-        double v_hi = 0.0, v_lo = 0.0;
-        cells_pcc_math::dd_add_dd(
-            delayed[gid], delayed_err[s], recent[gid], recent_err[s], v_hi, v_lo
+        double v_0 = 0.0, v_1 = 0.0, v_2 = 0.0;
+        cells_pcc_math::td_add_td(
+            delayed[gid], delayed_err[s], delayed_err2[s],
+            recent[gid], recent_err[s], recent_err2[s],
+            v_0, v_1, v_2
         );
-        if (is_matched && incoming && incoming_err) {
-            double inc_hi = 0.0, inc_lo = 0.0;
-            cells_pcc_math::dd_mul_dd(
-                incoming[s], incoming_err[s], inv_sqrt_vol_hi, inv_sqrt_vol_lo, inc_hi, inc_lo
+        if (is_matched && incoming && incoming_err && incoming_err2) {
+            double inc_0 = 0.0, inc_1 = 0.0, inc_2 = 0.0;
+            cells_pcc_math::td_mul_td(
+                incoming[s], incoming_err[s], incoming_err2[s],
+                inv_sqrt_vol_0, inv_sqrt_vol_1, inv_sqrt_vol_2,
+                inc_0, inc_1, inc_2
             );
-            cells_pcc_math::dd_add_dd(v_hi, v_lo, inc_hi, inc_lo, v_hi, v_lo);
+            cells_pcc_math::td_add_td(v_0, v_1, v_2, inc_0, inc_1, inc_2, v_0, v_1, v_2);
         }
-        spectrum_out[gid] = v_hi;
+        spectrum_out[gid] = cells_pcc_math::td_to_f64_rn(v_0, v_1, v_2);
         return;
     }
     spectrum_out[gid] = delayed[gid] + recent[gid];
@@ -1060,6 +1295,7 @@ struct PccHandle {
     double self_k0 = 0.0;
     double vol_0 = 0.0, vol_1 = 0.0, vol_2 = 0.0;
     double sqrt_vol_0 = 0.0, sqrt_vol_1 = 0.0, sqrt_vol_2 = 0.0;
+    double inv_sqrt_vol_0 = 0.0, inv_sqrt_vol_1 = 0.0, inv_sqrt_vol_2 = 0.0;
     double sqrt_vol_hi = 0.0, sqrt_vol_lo = 0.0;
     double inv_vol = 0.0, inv_vol_hi = 0.0, inv_vol_lo = 0.0;
     double inv_sqrt_vol_hi = 0.0, inv_sqrt_vol_lo = 0.0;
@@ -1075,11 +1311,11 @@ struct PccHandle {
     double *d_pos = nullptr, *d_prev = nullptr, *d_last = nullptr, *d_q = nullptr;
     double *d_ax = nullptr, *d_ay = nullptr, *d_az = nullptr;
     double *d_short = nullptr, *d_offer = nullptr;
-    double *d_delayed = nullptr, *d_delayed_err = nullptr;
-    double *d_recent = nullptr, *d_recent_err = nullptr;
+    double *d_delayed = nullptr, *d_delayed_err = nullptr, *d_delayed_err2 = nullptr;
+    double *d_recent = nullptr, *d_recent_err = nullptr, *d_recent_err2 = nullptr;
     double *d_spectrum = nullptr;
     double *d_incoming = nullptr, *d_incoming_err = nullptr, *d_incoming_err2 = nullptr;
-    double *d_prior_u = nullptr;
+    double *d_prior_u = nullptr, *d_prior_u_err = nullptr, *d_prior_u_err2 = nullptr;
     double *d_matched_totals = nullptr;
     double *d_cum_uptake = nullptr, *d_cum_err = nullptr, *d_cum_err2 = nullptr;
     double *d_deficit_mean = nullptr;
@@ -1171,9 +1407,12 @@ int pcc_launch_offer(
     }
 
     k_eval_offer<<<static_cast<unsigned int>(mn), 128, 0, stream>>>(
-        h->M, h->N, h->nx, h->ny, h->nz, h->mode, h->c_bg_uM, h->inv_vol,
+        h->M, h->N, h->nx, h->ny, h->nz, h->mode, h->c_bg_uM,
+        h->vol_0, h->vol_1, h->vol_2,
         h->d_carry, h->d_delayed, h->d_ax, h->d_ay, h->d_az, h->d_short,
-        h->d_incoming, h->d_prior_u, d_offer_dst, h->d_err_flag
+        h->d_incoming, h->d_incoming_err, h->d_incoming_err2,
+        h->d_prior_u, h->d_prior_u_err, h->d_prior_u_err2,
+        d_offer_dst, h->d_err_flag
     );
     PCC_CUDA_CHECK(cudaGetLastError());
     h->offer_ready = 1;
@@ -1203,7 +1442,8 @@ int pcc_launch_take(
     if (h->mode == PCC_MODE_FOCAL_MATCHED) {
         k_update_matched_port<<<static_cast<unsigned int>(h->M), 32, 0, stream>>>(
             h->M, h->N, h->d_q, d_matched_totals_src,
-            h->d_incoming, h->d_incoming_err, h->d_incoming_err2, h->d_prior_u
+            h->d_incoming, h->d_incoming_err, h->d_incoming_err2,
+            h->d_prior_u, h->d_prior_u_err, h->d_prior_u_err2
         );
     }
 
@@ -1211,19 +1451,23 @@ int pcc_launch_take(
     if (h->mode == PCC_MODE_SHARED) {
         k_take_shared<<<blocks, 256, 0, stream>>>(
             h->M, h->N, h->nx, h->ny, h->nz, has_prev,
-            h->vol_0, h->vol_1, h->vol_2, h->inv_sqrt_vol_hi, h->inv_sqrt_vol_lo,
+            h->vol_0, h->vol_1, h->vol_2,
+            h->inv_sqrt_vol_0, h->inv_sqrt_vol_1, h->inv_sqrt_vol_2,
             h->d_decay, h->d_carry, h->d_ax, h->d_ay, h->d_az,
-            h->d_q, h->d_delayed, h->d_delayed_err, h->d_recent, h->d_recent_err,
+            h->d_q, h->d_delayed, h->d_delayed_err, h->d_delayed_err2,
+            h->d_recent, h->d_recent_err, h->d_recent_err2,
             h->d_cum_uptake, h->d_cum_err, h->d_cum_err2, h->d_deficit_mean
         );
     } else {
         const int is_matched = (h->mode == PCC_MODE_FOCAL_MATCHED) ? 1 : 0;
         k_take_focal<<<blocks, 256, 0, stream>>>(
             h->M, h->N, h->nx, h->ny, h->nz, has_prev, is_matched,
-            h->vol_0, h->vol_1, h->vol_2, h->inv_sqrt_vol_hi, h->inv_sqrt_vol_lo,
+            h->vol_0, h->vol_1, h->vol_2,
+            h->inv_sqrt_vol_0, h->inv_sqrt_vol_1, h->inv_sqrt_vol_2,
             h->d_decay, h->d_carry, h->d_ax, h->d_ay, h->d_az,
             h->d_q, h->d_incoming, h->d_incoming_err, h->d_incoming_err2,
-            h->d_delayed, h->d_delayed_err, h->d_recent, h->d_recent_err,
+            h->d_delayed, h->d_delayed_err, h->d_delayed_err2,
+            h->d_recent, h->d_recent_err, h->d_recent_err2,
             h->d_cum_uptake, h->d_cum_err, h->d_cum_err2, h->d_deficit_mean
         );
     }
@@ -1312,6 +1556,10 @@ int cells_pcc_open(
     cells_pcc_math::td_sqrt(
         h->vol_0, h->vol_1, h->vol_2, h->sqrt_vol_0, h->sqrt_vol_1, h->sqrt_vol_2
     );
+    cells_pcc_math::td_inv(
+        h->sqrt_vol_0, h->sqrt_vol_1, h->sqrt_vol_2,
+        h->inv_sqrt_vol_0, h->inv_sqrt_vol_1, h->inv_sqrt_vol_2
+    );
     cells_pcc_math::dd_mul_dd(xy_hi, xy_lo, lz, 0.0, vol_hi, vol_lo);
     cells_pcc_math::dd_sqrt(vol_hi, vol_lo, h->sqrt_vol_hi, h->sqrt_vol_lo);
     cells_pcc_math::dd_inv(vol_hi, vol_lo, h->inv_vol_hi, h->inv_vol_lo);
@@ -1369,8 +1617,10 @@ int cells_pcc_open(
     h->d_offer = dalloc_f64(mn);
     h->d_delayed = dalloc_f64(n_spec_total);
     h->d_delayed_err = dalloc_f64(h->n_spectra);
+    h->d_delayed_err2 = dalloc_f64(h->n_spectra);
     h->d_recent = dalloc_f64(n_spec_total);
     h->d_recent_err = dalloc_f64(h->n_spectra);
+    h->d_recent_err2 = dalloc_f64(h->n_spectra);
     h->d_spectrum = dalloc_f64(n_spec_total);
     h->d_cum_uptake = dalloc_f64(h->n_spectra);
     h->d_cum_err = dalloc_f64(h->n_spectra);
@@ -1383,9 +1633,11 @@ int cells_pcc_open(
         h->d_incoming_err = dalloc_f64(mn);
         h->d_incoming_err2 = dalloc_f64(mn);
         h->d_prior_u = dalloc_f64(mn);
+        h->d_prior_u_err = dalloc_f64(mn);
+        h->d_prior_u_err2 = dalloc_f64(mn);
         h->d_matched_totals = dalloc_f64(M);
         if (!h->d_incoming || !h->d_incoming_err || !h->d_incoming_err2 ||
-            !h->d_prior_u || !h->d_matched_totals) {
+            !h->d_prior_u || !h->d_prior_u_err || !h->d_prior_u_err2 || !h->d_matched_totals) {
             return fail(-1002);
         }
     }
@@ -1394,7 +1646,8 @@ int cells_pcc_open(
         !h->d_freq_z || !h->d_scale_z || !h->d_decay || !h->d_carry || !h->d_nodes ||
         !h->d_pos || !h->d_prev || !h->d_last || !h->d_q ||
         !h->d_ax || !h->d_ay || !h->d_az || !h->d_short || !h->d_offer ||
-        !h->d_delayed || !h->d_delayed_err || !h->d_recent || !h->d_recent_err || !h->d_spectrum ||
+        !h->d_delayed || !h->d_delayed_err || !h->d_delayed_err2 ||
+        !h->d_recent || !h->d_recent_err || !h->d_recent_err2 || !h->d_spectrum ||
         !h->d_cum_uptake || !h->d_cum_err || !h->d_cum_err2 || !h->d_deficit_mean || !h->d_err_flag) {
         return fail(-1002);
     }
@@ -1412,8 +1665,10 @@ int cells_pcc_open(
         cudaMemsetAsync(h->d_last, 0, mn * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_delayed, 0, n_spec_total * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_delayed_err, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream) != cudaSuccess ||
+        cudaMemsetAsync(h->d_delayed_err2, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_recent, 0, n_spec_total * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_recent_err, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream) != cudaSuccess ||
+        cudaMemsetAsync(h->d_recent_err2, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_cum_uptake, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_cum_err, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_cum_err2, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream) != cudaSuccess ||
@@ -1425,7 +1680,9 @@ int cells_pcc_open(
         if (cudaMemsetAsync(h->d_incoming, 0, mn * sizeof(double), h->stream) != cudaSuccess ||
             cudaMemsetAsync(h->d_incoming_err, 0, mn * sizeof(double), h->stream) != cudaSuccess ||
             cudaMemsetAsync(h->d_incoming_err2, 0, mn * sizeof(double), h->stream) != cudaSuccess ||
-            cudaMemsetAsync(h->d_prior_u, 0, mn * sizeof(double), h->stream) != cudaSuccess) {
+            cudaMemsetAsync(h->d_prior_u, 0, mn * sizeof(double), h->stream) != cudaSuccess ||
+            cudaMemsetAsync(h->d_prior_u_err, 0, mn * sizeof(double), h->stream) != cudaSuccess ||
+            cudaMemsetAsync(h->d_prior_u_err2, 0, mn * sizeof(double), h->stream) != cudaSuccess) {
             return fail(-1003);
         }
     }
@@ -1612,10 +1869,10 @@ int cells_pcc_get_spectrum(
     const int is_matched = (h->mode == PCC_MODE_FOCAL_MATCHED) ? 1 : 0;
     k_assemble_spectrum<<<blocks, 256, 0, h->stream>>>(
         h->n_spectra, h->n_modes, is_matched,
-        h->inv_sqrt_vol_hi, h->inv_sqrt_vol_lo,
-        h->d_delayed, h->d_delayed_err,
-        h->d_recent, h->d_recent_err,
-        h->d_incoming, h->d_incoming_err,
+        h->inv_sqrt_vol_0, h->inv_sqrt_vol_1, h->inv_sqrt_vol_2,
+        h->d_delayed, h->d_delayed_err, h->d_delayed_err2,
+        h->d_recent, h->d_recent_err, h->d_recent_err2,
+        h->d_incoming, h->d_incoming_err, h->d_incoming_err2,
         h->d_spectrum
     );
     PCC_CUDA_CHECK(cudaGetLastError());
@@ -1649,9 +1906,15 @@ int cells_pcc_set_spectrum(
     PCC_CUDA_CHECK(cudaMemsetAsync(
         h->d_delayed_err, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream
     ));
+    PCC_CUDA_CHECK(cudaMemsetAsync(
+        h->d_delayed_err2, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream
+    ));
     PCC_CUDA_CHECK(cudaMemsetAsync(h->d_recent, 0, total * sizeof(double), h->stream));
     PCC_CUDA_CHECK(cudaMemsetAsync(
         h->d_recent_err, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream
+    ));
+    PCC_CUDA_CHECK(cudaMemsetAsync(
+        h->d_recent_err2, 0, static_cast<size_t>(h->n_spectra) * sizeof(double), h->stream
     ));
     PCC_CUDA_CHECK(cudaMemsetAsync(h->d_prev, 0, mn * 3u * sizeof(double), h->stream));
     PCC_CUDA_CHECK(cudaMemsetAsync(h->d_last, 0, mn * sizeof(double), h->stream));
@@ -1661,6 +1924,8 @@ int cells_pcc_set_spectrum(
         PCC_CUDA_CHECK(cudaMemsetAsync(h->d_incoming_err, 0, mn * sizeof(double), h->stream));
         PCC_CUDA_CHECK(cudaMemsetAsync(h->d_incoming_err2, 0, mn * sizeof(double), h->stream));
         PCC_CUDA_CHECK(cudaMemsetAsync(h->d_prior_u, 0, mn * sizeof(double), h->stream));
+        PCC_CUDA_CHECK(cudaMemsetAsync(h->d_prior_u_err, 0, mn * sizeof(double), h->stream));
+        PCC_CUDA_CHECK(cudaMemsetAsync(h->d_prior_u_err2, 0, mn * sizeof(double), h->stream));
     }
 
     const unsigned int s_blocks = static_cast<unsigned int>((h->n_spectra + 127) / 128);
