@@ -4020,6 +4020,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Passed **`done = 0`** against `efc5b0a51` on physical cores `6,7,8,9,10,11,13,14`: `crossrev` **`11/11` identical** (`109 s`), Tiers 1+2 **`537/537` (`0` changed, `993 s`)**, `G1` **`113/113` worlds bitwise equal (`problems 0`, `220 s`)**, `jax_cache_entries: 0`, privacy scan `0/0/0/0`.
   - Track D (FR-89 4-limb precision & DAZ hardening, `fedb30116`, R7 `APPROVE`, `crossrev 11/11` identical) was separated only by a transient 300 s host-load timeout on `test_cycle_kind.py` (`536/537` passed) and is queued immediately as D568.
 
+## D568: Lean D567 replays, FR-89 sensor transfer bounds & exact periodic meter proofs (`961f408e7` → `07ea959e4`) landed
+
+2026-12-27.
+
+- **Lean proofs, checks & D567 replay record (`lean-d567-replay-20261226` `961f408e7ace`, including `lean-fr89-budget-20261226` `45e209be0` → `07ea959e4`, `23` commits, `26` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Records D567 CPU replays on engine `9d6c5218c` (`56/56` rate decisions, `6/6` copy controls, `112/112` motor cycles, `40/40` ordinary periodic cases) and updates Lean coverage (`75/75` laws, `40/40` operators) in `lean/COVERAGE.md`, `lean/PROGRESS.md`, `lean/README.md`, `lean/claims.json`, `lean/scripts/generate_claims.py`, and claim pages (`lean/claims/*.md`).
+  - Adds formal proofs and CPU check drivers for FR-89 logit cutoff rounding gaps, sensor product/input loss, strict receptor transfer ordering, and relative transfer bounds (`CellsProofs/Chemistry/QuadFold.lean`, `CellsProofs/Chemistry/ReactionSpectralBound.lean`, `CellsProofs/Chemistry/CollectiveActivity.lean`, `lean/checks/quad_fold.py`), plus exact fraction-based periodic meter comparison and two-word inventory limits distinguishing meter rounding from inventory error (`CellsProofs/Tissue/PeriodicContact.lean`, `lean/checks/periodic_cube.py`).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-stage4-recheck-20261226/qualification`):**
+  - Exact-tip `lean-ready.sh` against `origin/main` (`8329d73cd`): **`GO`** (`gate done = 0` on `961f408e7ace`, `61/61` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `427 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `26` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `23` commits and messages).
+
+
 
 
 
