@@ -209,6 +209,9 @@ test("the repository's species hold to the contracts, and one of them is the def
   for (const item of own.species) {
     assert.ok(item.levels.some((level) => level.id === "molecules") && item.levels.some((level) => level.id === "cell"), item.id);
     assert.ok(!MACHINE.test(JSON.stringify(item)), `machine path in ${item.id}`);
+    // Two stops at one distance would be one stop, and what is drawn between them would have no measure: the body is seen from well beyond the organ.
+    const [organ, body] = ["organ", "organism"].map((id) => item.levels.find((level) => level.id === id && level.shape.kind === "outline")).map((level) => level && outlineFrame(level, own.shapes[level.shape.ref]).frame);
+    if (organ && body) assert.ok(body.every((much, k) => much > 1.2 * organ[k]), `${item.id}: ${organ} and ${body}`);
   }
 });
 

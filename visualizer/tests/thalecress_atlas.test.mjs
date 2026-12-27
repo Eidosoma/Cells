@@ -73,6 +73,8 @@ test("the species file says what it is: a plant whose cell is given as data, wit
   assert.deepEqual([species.cell.capabilities["cap.junctions"].place, species.cell.capabilities["cap.pumps"].place], ["absent", "present"]);
   assert.deepEqual([shapes.format, shapes.parts.map((part) => [part.name, part.group ?? null, part.kind])], ["cells.visualizer.outline@1", [["leaf", "leaf", "loft"], ["other leaves", null, "lines"]]]);
   assert.match(shapes.note, /the picture's choice/);
+  const leaf = shapes.parts[0].stations, wide = 2 * Math.max(...leaf.map((at) => at[3])); // a station gives half the width
+  assert.ok(Math.abs(wide - 9000) < 50, `the leaf is ${wide} µm wide`);
 });
 
 test("the catalogue is the whole reference proteome: one protein for each gene, reviewed or not, with its gene's further entries counted", () => {

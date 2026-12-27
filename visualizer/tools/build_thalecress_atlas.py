@@ -207,7 +207,7 @@ LEAF_UM, LEAF_WIDE_UM, LEAVES, HUB_UM = 17000, 9000, 8, 2000  # the picture's ch
 def outlines():
     width = lambda t: LEAF_WIDE_UM * math.sin(math.pi * t) ** 0.55 if 0 < t < 1 else 0
     steps = [step / 16 for step in range(17)]
-    blade = [[round(HUB_UM + LEAF_UM * t), 0, 0, round(width(t)), 200 if 0 < t < 1 else 0] for t in steps]
+    blade = [[round(HUB_UM + LEAF_UM * t), 0, 0, round(width(t) / 2), 200 if 0 < t < 1 else 0] for t in steps]  # a loft gives half its width
     others = []
     for index in range(1, LEAVES):
         angle, scale = 2 * math.pi * index / LEAVES, 0.72 + 0.28 * ((index * 5) % LEAVES) / LEAVES
