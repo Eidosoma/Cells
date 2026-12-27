@@ -228,6 +228,10 @@ class ReactionCase(NamedTuple):
     volume: float = 1.0  # pL
     increment: float = 0.0  # S00 amount added to the stored reference, fmol
 
+    def logit(self, concentration):
+        dot = F(self.weights[0]) * concentration + F(self.weights[1])
+        return F(self.gain) * F(self.site) * dot / F(self.scale)
+
 
 def coefficients():
     # A subnormal multiplier can still make a unit contribution. Keep the
@@ -254,7 +258,18 @@ def coefficients():
     return reaction_rows(cases)
 
 
-def formation():
+def binary64_input(reference, increment, volume):
+    """D569 rounds once to the node amount and again to the concentration.
+
+    Start from the exact values of the input words. Convert the rational
+    result of each operation to its nearest float, independently of XLA.
+    Weighting, cancellation and scaling in the oracle remain exact.
+    """
+    amount = float(F(reference) + F(increment))
+    return amount, F(float(F(amount) / F(volume)))
+
+
+def formation(*, binary64=False):
     # Compare from the two amount words, before division and sensor products.
     t, m = 2.0**-1022, 2.0**53
     a, q = math.nextafter(2.0, 0.0), 1.0 / 3
@@ -282,10 +297,10 @@ def formation():
         ReactionCase("two_normals", unit, t, t, increment=t),
         ReactionCase("normal_difference", unit, 2 * t, t, increment=-t),
     ]
-    return dict(inputs=[c._asdict() for c in cases], **reaction_rows(cases))
+    return dict(inputs=[c._asdict() for c in cases], **reaction_rows(cases, binary64=binary64))
 
 
-def reaction_rows(cases):
+def reaction_rows(cases, *, binary64=False):
     h = 0.005
 
     def run(state, p, xp):
@@ -297,8 +312,12 @@ def reaction_rows(cases):
     # Every case binds the same stateless operator and species ordering.
     _, _, op, _, _ = bind_team((1.0, 0.0))
     compiled = jax.jit(lambda state, p: run(state, p, jnp))
+    # Keep this diagnostic separate so asking for the node amount cannot
+    # change compilation of the route and half-step under test.
+    node_probe = jax.jit(lambda state, p: sr.node_amounts(state, p, xp=jnp))
     rows = []
-    for name, weights, first, scale, required, gain, site, vol, inc in cases:
+    for case in cases:
+        name, weights, first, scale, required, gain, site, vol, inc = case
         spec, _, operator, state, p = bind_team(
             weights, gain=gain, scale=scale, first=first, site=site, volume=vol
         )
@@ -313,8 +332,12 @@ def reaction_rows(cases):
             increments = np.array(state.amount_increment, copy=True)
             increments[ids.index("S00"), 0] = inc
             state = state._replace(amount_increment=increments)
-        c = (F(first) + F(inc)) / F(vol)
-        truth = F(gain) * F(site) * (F(weights[0]) * c + F(weights[1])) / F(scale)
+        stored = case.logit((F(first) + F(inc)) / F(vol))
+        if binary64:
+            amount, c = binary64_input(first, inc, vol)
+            truth = case.logit(c)
+        else:
+            truth = stored
         # A+B = 1.5 mM, so both coefficients equal sigmoid(z)/2.5.
         # ReactionSpectralBound.linear_pair_extent starts at a difference
         # of 0.5 mM. Convert both rate and extent to amounts using volume.
@@ -326,6 +349,21 @@ def reaction_rows(cases):
         expected[i], expected[j] = -extent, extent
         for backend, result in (("numpy", run(state, p, np)), ("jax_cpu", compiled(state, p))):
             rate, z, valid, delta, ok = result
+            detail = {}
+            if binary64:
+                probe = (
+                    sr.node_amounts(state, p, xp=np) if backend == "numpy" else node_probe(state, p)
+                )
+                # node_amounts projects global species onto the reaction rows.
+                sensor = np.asarray(p.reaction_rows).tolist().index(ids.index("S00"))
+                measured = float(np.asarray(probe)[sensor, 0])
+                detail = dict(
+                    stored_logit=str(stored),
+                    expected_amount_hex=amount.hex(),
+                    expected_concentration_hex=float(c).hex(),
+                    probed_amount_hex=measured.hex(),
+                    amount_matches=measured == amount,
+                )
             route_ok = (
                 (
                     abs(float(z) - float(truth)) <= 1e-13
@@ -355,6 +393,7 @@ def reaction_rows(cases):
                     route_passed=bool(route_ok),
                     step_passed=bool(step_ok),
                     passed=bool(route_ok and step_ok),
+                    **detail,
                 )
             )
     return dict(h_s=h, rows=rows, passed=all(row["passed"] for row in rows))
@@ -392,9 +431,17 @@ def source_then_response(scale):
     return bind(data), ticks, dt, unit
 
 
-def transfer_diagnostic(z, rounded, expected, booked):
+def transfer_reference(logit):
+    # c = half-step × sigmoid(z) / (1 + A + B), with A+B fixed at 1.5.
+    # ReactionSpectralBound.two_half_transfer, with A-B initially 0.5.
+    c = 1 / (40 * (1 + math.exp(-float(logit))))
+    u = c * (1 - c + 2 * c**2 / 3)
+    return u * (1 - u)
+
+
+def transfer_diagnostic(z, rounded, booked):
     # Solve the same isolated reaction by SSPRK stages, independently of
-    # the closed-form polynomial. Only the stored-input reference is scored.
+    # the closed-form polynomial, under both input conventions.
     def stages(logit):
         value = Decimal(logit.numerator) / Decimal(logit.denominator)
         activity = 1 / (1 + (-value).exp())
@@ -413,13 +460,16 @@ def transfer_diagnostic(z, rounded, expected, booked):
 
     with localcontext() as ctx:
         ctx.prec = 120
-        reference, alternative = stages(z), stages(F(rounded))
+        reference, alternative = stages(z), stages(rounded)
         assert min(reference, alternative) > 0
-        gap = abs(z - F(rounded))
+        gap = abs(z - rounded)
         change = abs(reference - alternative) / max(reference, alternative)
         assert F(change) <= gap  # ReactionSpectralBound.sensor_transfer_budget
-        error = abs(Decimal(expected) - reference) / reference
+        error = abs(Decimal(transfer_reference(z)) - reference) / reference
         assert error < Decimal("1e-15")
+        assert (
+            abs(Decimal(transfer_reference(rounded)) - alternative) < Decimal("1e-15") * alternative
+        )
         return dict(
             logit_gap=str(gap),
             relative_input_effect=float(change),
@@ -430,7 +480,7 @@ def transfer_diagnostic(z, rounded, expected, booked):
         )
 
 
-def trajectory():
+def trajectory(*, binary64=False):
     """Start with a parsed world. Compare stored inputs, booked extent and both species."""
     from cells.execution.runner import NumericalError, run
 
@@ -492,14 +542,15 @@ def trajectory():
                 other = float(p.amount_reference[t, i])
                 z = (F(n) + F(dn) - F(other)) / F(scale)
                 assert z == k * F(unit) / F(scale)
-                # c = half-step × sigmoid(z) / (1 + A + B), with A+B fixed at 1.5.
-                # ReactionSpectralBound.two_half_transfer, with A-B initially 0.5.
-                c = 1 / (40 * (1 + math.exp(-float(z))))
-                u = c * (1 - c + 2 * c**2 / 3)
-                expected = u * (1 - u)
+                rounded = (binary64_input(n, dn, 1)[1] - F(other)) / F(scale)
+                expected = transfer_reference(rounded if binary64 else z)
+                inputs = (
+                    {"stored_logit": str(z), "expected_logit": str(rounded)}
+                    if binary64
+                    else {"exact_logit": str(z)}
+                )
                 booked = float(end.reaction_extent_fmol[count + i])
                 loss, gain = -float(end.amount_increment[a, i]), float(end.amount_increment[b, i])
-                rounded = (n + dn - other) / scale
                 rows.append(
                     dict(
                         backend=backend,
@@ -507,9 +558,9 @@ def trajectory():
                         ticks=k,
                         reference_fmol=n,
                         increment_fmol=dn,
-                        exact_logit=str(z),
-                        rounded_amount_logit=rounded,
-                        **transfer_diagnostic(z, rounded, expected, booked),
+                        **inputs,
+                        rounded_amount_logit=float(rounded),
+                        **transfer_diagnostic(z, rounded, booked),
                         expected_fmol=expected,
                         booked_fmol=booked,
                         loss_fmol=loss,
@@ -536,6 +587,11 @@ if __name__ == "__main__":
     ):
         raise RuntimeError("Use float64 CPU JAX with compilation and assertions enabled")
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--binary64",
+        action="store_true",
+        help="Score formation or trajectory at the D569 rounded concentration input",
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
         "--products",
@@ -568,6 +624,8 @@ if __name__ == "__main__":
         help="Check the final logit after applying setpoint and rest",
     )
     args = parser.parse_args()
+    if args.binary64 and not (args.formation or args.trajectory):
+        parser.error("--binary64 requires --formation or --trajectory")
     uses_fold = not (args.products or args.coefficients or args.formation or args.trajectory)
     if uses_fold and not hasattr(sr, "_compensated_fold_quad"):
         parser.error("The four-word FR-89 reducer is required")
@@ -576,14 +634,16 @@ if __name__ == "__main__":
     elif args.coefficients:
         report = coefficients()
     elif args.formation:
-        report = formation()
+        report = formation(binary64=args.binary64)
     elif args.trajectory:
-        report = trajectory()
+        report = trajectory(binary64=args.binary64)
     elif args.budget:
         report = budget()
     elif args.offsets:
         report = offsets()
     else:
         report = fold_checks()
+    if args.binary64:
+        report["reference"] = "D569 binary64 node amount, then binary64 concentration"
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(int(not report["passed"]))

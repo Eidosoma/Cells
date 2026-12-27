@@ -1,5 +1,51 @@
 # Cells proof comparisons
 
+<a id="d569-quad-replay"></a>
+
+## 27 December 2026 · FR-89 from the stored amount to the booked transfer
+
+[Published engine and input convention](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/docs/DECISIONS.md#L4033) · [Replay driver](https://github.com/Eidosoma/Cells/blob/85ffdb9ab9c7f182cc5c88dedd71eab23da9e28a/lean/checks/quad_fold.py#L261) · [Commands](README.md#replaying-the-d569-checks)
+
+**All seven precision checks passed.** The scheduled transfer also matched in all 20 cases when scored on the binary64 concentrations specified by D569. Four injected states still expose a discrepancy in the preceding addition on compiled CPU JAX.
+
+Both snapshots used the published engine, NumPy and CPU JAX with 64-bit arithmetic and the compilation cache disabled. The original driver and the revised driver produced byte-identical JSON for all seven pre-existing `quad_fold.py` commands, including both stored-pair comparisons. A passing guard row can be a safe refusal. Counts below distinguish returns from refusals.
+
+| Check | D569 result |
+| --- | --- |
+| `collective_activity.py` and `--limits` | Both grids preserved the signed unit in all 120 permutations at each width (5, 16, 17) on both paths, including the wider grid that [lost it 48 times](#d564-modifiers). Each run also checked 25 log cases per path and four routed rates. |
+| `quad_fold.py` | Widths 16 and 17 on both paths. Each of the four groups gave 24 exact answers and 96 flagged losses. Decisions and outputs matched bit for bit. |
+| `--offsets` | All 24 rates returned sigmoid(1)/5 fmol/s within tolerance. |
+| `--budget` | All 24 cutoff decisions passed against exact fractions. Twelve valid logits and twelve refusals. |
+| `--products` | All 18 passed, eight accepted and ten refused. |
+| `--coefficients` | All 28 passed, twelve accepted and sixteen refused. |
+
+<a id="d569-sensor-input"></a>
+
+### Which concentration enters the score?
+
+The driver rounds the exact rational sum of reference and increment to a binary64 amount, then rounds its quotient by the volume to a binary64 concentration. Products, signed cancellation and scale in the reference logit use exact fractions. The measured engine inputs, rates and transfers stay fixed when the reference changes.
+
+| Input to the reference | Scheduled transfer | Injected input and half-step |
+| --- | --- | --- |
+| Exact stored pair divided by volume | 16/20 | 24/34 |
+| D569 binary64 concentration | **20/20** | **30/34** |
+
+The [scheduled case](#d566-sensor-trajectory) compares NumPy reaction halves and a compiled CPU run. The source adds 1/8 fmol in a 1 pL cell. At a scale of 2⁻⁵⁷ mM, the inputs one tick either side of 5/32 mM round to the same value. Across the two paths, all ten ordinary and all ten stress cases were accepted. The largest relative difference between booked transfer and a separate 120-digit evaluation of all stages at rounded input was 2.84 × 10⁻¹⁶ or less. The compiled runs reported zero mass and energy residuals. The [prior result](#d566-sensor-trajectory) remains a measure of the information lost before the weighted sum.
+
+[Lean](CellsProofs/Chemistry/SensorPrecision.lean) adds signed contributions from every path sharing a sensor before bounding its input error. For sensitivity w, reference n, increment d, reconstructed amount a, concentration c and common positive volume V, that sensor contributes at most |w| (|n + d − a| + |a − Vc|) / V to the logit error. Later arithmetic and booking errors enter separately. With the stated nearest-grid assumption, every transfer rule using only the rounded concentration misses at least one of the two flanking **stored-pair** targets by more than a quarter of the larger absolute value. This lower bound applies to this symmetric two-half reaction and the stored-pair target.
+
+**Four injected states remain unresolved.** The rounded reference resolves six disagreements involving thirds and tenths. NumPy matches 17/17. Compiled CPU JAX matches 13/17. In all four differences an independent call to [node_amounts](https://github.com/Eidosoma/Cells/blob/5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de/src/cells/operators/species_reactions.py#L2881) already disagrees before the weighted sum. Let t = 2⁻¹⁰²² fmol, with volume 1 pL and sensor scale 2⁻¹⁰²² mM.
+
+| Reference + increment | Exact representable amount | Compiled amount | Half-step |
+| --- | --- | --- | --- |
+| 1.5t + 0 | 1.5t | 1.5t | Accepted 0.000816239 fmol |
+| t + t/2 | 1.5t | t | Accepted 0.000729991 fmol |
+| 2t − t/2 | 1.5t | 2t | Accepted 0.000879247 fmol |
+| t/2 + t/2 | t | 0 | Internal rate marked valid, step refused |
+| 1.5t − t | t/2 | 0 | Internal rate marked valid, step refused |
+
+The first two splits of 1.5t change an accepted transfer even though the total is normal and exactly representable. These states were supplied directly to the operator. Their occurrence in a scheduled trajectory remains unestablished. The folded score can be accurate for the value it receives.
+
 <a id="d567-switch"></a>
 
 ## 26 December 2026 · Stage 4 motor, copy and periodic contact checks
