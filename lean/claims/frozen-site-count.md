@@ -25,7 +25,13 @@ Uses [Energy of a discrete site transfer beside a continuous pool](jump-site-ene
 
 ## Numerical comparison
 
-**Failed.** D573 matched 7/14 decisions. The study audit accepted all seven unchanged controls and all seven altered records. Each alteration moved one copy between connected sites at fixed concentration with zero recorded group error and world energy residual.
+**Checked.** The D575 CPU study audit accepted all seven unchanged controls and refused all seven one-copy transfers with unchanged concentrations. The two-site total alone would accept them. D573 accepted all 14 records. The test covers the stated frozen remainder and a fixed volume within each run.
+
+**Engine**
+
+[Study audit](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/graph_ir.py#L4043) · [Integer copy check](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/graph_ir.py#L4438) · [Connected sites](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/hooks.py#L2830) · [Minimal swimmer](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/graph_ir.py#L5277) · [Discrete jump fixture](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/tests/unit/test_cuda_fused_backend.py#L1725) · [Fixed continuous remainder at each site](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/graph_ir.py#L4591) · [Site energy and inventory identities](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/CellsProofs/Chemistry/DiscreteJump.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/checks/discrete_jump.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/PROGRESS.md#d575-switch)
+
+[Tested engine 289d7bbbd21f](https://github.com/Eidosoma/Cells/commit/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61) · [Evidence checkpoint f8fa3a403a52](https://github.com/Eidosoma/Cells/commit/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f)
 
 **Engine**
 

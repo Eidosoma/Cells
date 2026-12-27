@@ -36,7 +36,13 @@ Uses [Symmetry, memory and matched offers in periodic cube contacts](periodic-cu
 
 ## Numerical comparison
 
-**Checked.** D572 passed 96/96 CPU intervals with an unequal-sided box, four initial spectra and three contact modes. The largest relative coefficient error was 4.45 × 10⁻¹⁵ against an independent 65-digit exponential calculation. The mean stayed bitwise constant before and after both kinds of restart. A full checkpoint also reproduced every spectrum and offer bit for bit. The worst difference in the normalized harmonic test was 5.30 × 10⁻¹⁶ relative. This covers quiet evolution only.
+**Checked.** D575 passed 96/96 CPU intervals with an unequal-sided box, four initial spectra and three contact modes. The largest relative coefficient error was 4.45 × 10⁻¹⁵ against an independent 65-digit exponential calculation. The mean stayed bitwise constant before and after both kinds of restart. A full checkpoint also reproduced every spectrum and offer bit for bit. The worst difference in the normalized harmonic test was 5.30 × 10⁻¹⁶ relative. This covers quiet evolution only.
+
+**Engine**
+
+[Mode frequencies and weights](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/periodic_contact.py#L1248) · [CPU state update](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/periodic_contact.py#L1759) · [End spectrum](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/periodic_contact.py#L1903) · [Spectrum import](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/periodic_contact.py#L1934) · [Full checkpoint](https://github.com/Eidosoma/Cells/blob/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61/src/cells/execution/cuda_fused/periodic_contact.py#L1968) · [Unforced recurrence and bounds](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/CellsProofs/Tissue/PeriodicDiffusion.lean) · [Underlying contact step](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/CellsProofs/Tissue/PeriodicContact.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/checks/periodic_diffusion.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f/lean/PROGRESS.md#d575-contact)
+
+[Tested engine 289d7bbbd21f](https://github.com/Eidosoma/Cells/commit/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61) · [Evidence checkpoint f8fa3a403a52](https://github.com/Eidosoma/Cells/commit/f8fa3a403a52d06b7e658966ce0eddd69fa41a4f)
 
 **Engine**
 
