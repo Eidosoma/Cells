@@ -156,10 +156,11 @@ Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement a
 
 For an engine with the FR-67 host modules, use `"$cells_python" -B checks/tube_network.py solvability` to check the five disconnected regions. The [30 cases](../PROGRESS.md#fr67-pressure-existence) include 12 that must be refused even though injection sums to zero over the whole graph.
 
-The [four-step cycle](../PROGRESS.md#fr67-cycle) checks liquid, heat and tracer at every step. The `products` check isolates reserve decisions for single reaction and liquid rates. Use the [same driver revision](https://github.com/Eidosoma/Cells/tree/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/checks) for both.
+The [four-step cycle](../PROGRESS.md#fr67-cycle) checks liquid, heat and tracer at every step. The `loads` check recovers three decay times from chamber volume, predicts the last from the first two and tests their rounding intervals. The `products` check isolates reserve decisions for single reaction and liquid rates. Use the [same driver revision](https://github.com/Eidosoma/Cells/tree/4c5f801a3b3e58825c4fc7b51380fe8a6c85b22e/lean/checks) for all three.
 
 ```bash
 "$cells_python" -B checks/tube_network.py cycle
+"$cells_python" -B checks/tube_network.py loads
 "$cells_python" -B checks/tube_network.py products
 ```
 

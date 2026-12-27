@@ -2,7 +2,7 @@
 
 # Pressure work with a moving rest volume
 
-At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate.
+At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate. Over a closed storage cycle the elastic increments cancel. For a single wall with fixed compliance C and drag η, τ = C(R + η) implies τ/C ≥ R. A second distinct resistance determines C from the change in τ. The signed ratio of final to initial departures from equilibrium determines the time constant of a midpoint step, even after crossing equilibrium. Two loads predict a third. With identical chambers discharging equally into one outlet, the time constant is affine in the chamber count.
 
 ## Assumptions
 
@@ -11,6 +11,9 @@ At a compliant node, midpoint pressure work plus exterior, active and rest-volum
 - Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting.
 - For relaxation alone, fix rest volume, load and effective port pressure. One wall sees a conductance g > 0 with τ = C(1/g + η). The comparison with a continuous exponential is a numerical diagnostic.
 - The one-port sign test has a single edge with positive conductance and no other injection. It permits different rest volumes at the start and end of the step.
+- The two loads share the same positive compliance and nonnegative wall drag. The closed work sum requires the same initial and final elastic energy and a work balance for every step.
+- Each load starts away from equilibrium. The step length is positive. Parallel chambers have the same pressure, share outlet flow equally and retain the same compliance and local drag.
+- For the capillary comparison, resistance per unit length and the conversion from time constant to the 63% crossing time remain fixed. A common added resistance can be included with the drag.
 
 ## Lean proof
 
@@ -26,14 +29,23 @@ At a compliant node, midpoint pressure work plus exterior, active and rest-volum
 - [CellsProofs.Tissue.TubeNetwork.wall_relaxation](../CellsProofs/Tissue/TubeNetwork.lean#L169)
 - [CellsProofs.Tissue.TubeNetwork.midpoint_multiplier](../CellsProofs/Tissue/TubeNetwork.lean#L185)
 - [CellsProofs.Tissue.TubeNetwork.wall_positive_iff](../CellsProofs/Tissue/TubeNetwork.lean#L208)
+- [CellsProofs.Tissue.TubeCycle.closed_work](../CellsProofs/Tissue/TubeCycle.lean#L87)
+- [CellsProofs.Tissue.TubeCycle.drag_floor](../CellsProofs/Tissue/TubeCycle.lean#L115)
+- [CellsProofs.Tissue.TubeCycle.two_loads](../CellsProofs/Tissue/TubeCycle.lean#L123)
+- [CellsProofs.Tissue.TubeCycle.recover_time](../CellsProofs/Tissue/TubeCycle.lean#L178)
+- [CellsProofs.Tissue.TubeCycle.three_loads](../CellsProofs/Tissue/TubeCycle.lean#L191)
+- [CellsProofs.Tissue.TubeCycle.parallel_time](../CellsProofs/Tissue/TubeCycle.lean#L200)
+- [CellsProofs.Tissue.TubeCycle.parallel_residual](../CellsProofs/Tissue/TubeCycle.lean#L208)
+- [CellsProofs.Tissue.TubeCycle.time_interval](../CellsProofs/Tissue/TubeCycle.lean#L218)
+- [CellsProofs.Tissue.TubeCycle.length_residual](../CellsProofs/Tissue/TubeCycle.lean#L237)
 
-Proof sources [Local wall identity and network sum](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L109) · [Local two-port rate and depletion example](https://github.com/Eidosoma/Cells/blob/11710d39cc0226357f6ea2c254c2168b27554ba9/lean/CellsProofs/Tissue/TubeNetwork.lean#L139) · [Imported Mathlib sum_add_distrib via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268) · [Local constant-load relaxation and crossing threshold](https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L169) · [Imported Mathlib mul_div_cancel_left₀](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Defs.lean#L186) · [Imported Mathlib lt_div_iff₀ and div_lt_iff₀](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1076) · [Local one-port depletion test with changing rest volume](https://github.com/Eidosoma/Cells/blob/a7f5e73173a20f9d0d75d0a0cd2d73bab773140f/lean/CellsProofs/Tissue/TubeNetwork.lean#L208) · [Imported Mathlib mul_pos_iff_of_pos_left](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L43)
+Proof sources [Local wall identity and network sum](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L109) · [Local two-port rate and depletion example](https://github.com/Eidosoma/Cells/blob/11710d39cc0226357f6ea2c254c2168b27554ba9/lean/CellsProofs/Tissue/TubeNetwork.lean#L139) · [Imported Mathlib sum_add_distrib via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268) · [Local constant-load relaxation and crossing threshold](https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L169) · [Imported Mathlib mul_div_cancel_left₀](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Defs.lean#L186) · [Imported Mathlib lt_div_iff₀ and div_lt_iff₀](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1076) · [Local one-port depletion test with changing rest volume](https://github.com/Eidosoma/Cells/blob/a7f5e73173a20f9d0d75d0a0cd2d73bab773140f/lean/CellsProofs/Tissue/TubeNetwork.lean#L208) · [Imported Mathlib mul_pos_iff_of_pos_left](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L43) · [Local proof of closed work and two-load relaxation](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L87) · [Imported Mathlib Finset.sum_range_sub for the energy increments](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L863) · [Local proof of time recovery and extrapolation across loads and chamber counts](https://github.com/Eidosoma/Cells/blob/c29b1515b3644dd5ae8dd67e413910bd7f338dba/lean/CellsProofs/Tissue/TubeCycle.lean#L178) · [Local inversion of the midpoint multiplier already proved for a single wall](https://github.com/Eidosoma/Cells/blob/c29b1515b3644dd5ae8dd67e413910bd7f338dba/lean/CellsProofs/Tissue/TubeNetwork.lean#L185) · [Imported Mathlib div_eq_iff for nonzero denominators](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L299) · [Local error bound for the 1:2:4 length comparison](https://github.com/Eidosoma/Cells/blob/4c5f801a3b3e58825c4fc7b51380fe8a6c85b22e/lean/CellsProofs/Tissue/TubeCycle.lean#L237)
 
 Uses [Pressure solvability, unique edge flows and liquid power](tube-pressure-flow.md)
 
 ## Numerical comparison
 
-**Open.** The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending.
+**Open.** The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending. The [cycle and load checks](../PROGRESS.md#fr67-cycle) compare closed work and predict a third relaxation time from two loads. The inverse step maps adjacent binary64 volumes to an interval of times.
 
 ## Biological evidence
 
@@ -42,7 +54,7 @@ Uses [Pressure solvability, unique edge flows and liquid power](tube-pressure-fl
 - [Increasing transmural pressure increases stored liquid volume over a low-pressure interval.](../WET_LAB_EVIDENCE.md#pair-tube-static-compliance) · Supported by both studies
 - [With negligible wall drag, independently measured hydraulic resistance and static compliance predict the decay time after pumping stops.](../WET_LAB_EVIDENCE.md#pair-tube-pressure-decay) · Comparison unresolved
 
-Two static studies support positive local compliance. One dynamic study found a discrepancy between resistance measurements at 64 mm. A second inferred resistance from the decay time. A single compliance over a wide range, an independently predicted decay time across labs and the full energy balance remain open.
+Static measurements support positive local compliance. The two shorter capillaries predict a 7.6 s pressure decay at 200 mm, close to the plotted 7.7 s. Parallel pump counts give 122 s for six, compared with 121 s reported. Both comparisons use earlier times from their own series. The absolute resistance estimates disagree at 64 mm in a separate experiment. A second independent calibration of resistance and compliance followed by free decay is still missing. Full work and heat closure remains open.
 
 **Unit** Pa, pL and fJ in the model. Bench values retain the reported units.
 
@@ -95,5 +107,25 @@ For one, three and six parallel pumps the fitted times are 22, 62 and 121 s. Two
 Fig. 8 gives no replicate counts or uncertainties for the individual time constants. Compliance comes from the membrane properties and geometry.
 
 At fixed resistance and identical compliance per pump, scaling the single-pump time gives 66 and 132 s. The reported resistance uses the fitted time, so multiplying it back by compliance would reuse the measurement. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-dynamic)
+
+### sherwood2019_vinyl@1
+
+Five to seven pressure steps per length gave 1.06 nL/(mmHg·mm) of compliance per unit length by flow integration and 1.03 by fitting the pressure response. Fig. 2A–D and §§3.1–3.2, in vitro model eye. [Sherwood et al. (2019)](https://doi.org/10.3389/fbioe.2019.00276)
+
+- **Evidence role** descriptive
+
+The regression slopes have 95% intervals [1.04, 1.07] and [1.01, 1.04]. The two methods share the driven steps.
+
+The volume calculation subtracts modeled outflow. These slopes compare methods on common data. They cannot independently predict a free discharge. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-cycle-evidence)
+
+### beyer2014_capillary_lengths@1
+
+The same apparatus design uses a 10 mm length of flexible silicone tubing. For each nominal capillary length, four normalized pressure curves nearly coincide. The marked times to lose 63% of peak pressure are about 1.9, 3.8 and 7.7 s. System characterization and Fig. 3, marked 63% pressure drops. [Beyer et al. (2014)](https://doi.org/10.1177/1932296813516957)
+
+- **Evidence role** descriptive
+
+Each curve is the median of three repeats. The paper supplies no uncertainty for the three vertical markers. An allowance of 0.2 s is about two pixels on the 0–60 s figure, a reading sensitivity only.
+
+Assuming resistance varies affinely with length at common bore, viscosity, compliance and drag, the first two times predict 7.6 s at 200 mm. This retrospective comparison cannot separate common resistance from wall drag or test an independently calibrated absolute time. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-cycle-evidence)
 
 [Claim index](../README.md#proof-index) · [Editable register](../claims.json)

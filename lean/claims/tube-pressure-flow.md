@@ -2,7 +2,7 @@
 
 # Pressure solvability, unique edge flows and liquid power
 
-For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique. Total storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.
+For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique. Total storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate. With fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.
 
 ## Assumptions
 
@@ -11,6 +11,7 @@ For linear midpoint walls a pressure solution exists exactly when each component
 - The more general edge-flow uniqueness proof compares two existing solutions with the same imposed pressure or the same injected flow at each node. Each pressure difference times the corresponding storage-rate difference is nonnegative.
 - Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64.
 - The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection.
+- All edges share one time-dependent factor multiplying fixed positive conductances. At each node the integrated injection vanishes or the factor-weighted pressure integral equals a common reference. Each node returns to its initial storage.
 
 ## Lean proof
 
@@ -39,14 +40,20 @@ For linear midpoint walls a pressure solution exists exactly when each component
 - [CellsProofs.Tissue.TubePressure.flow_independent](../CellsProofs/Tissue/TubePressure.lean#L285)
 - [CellsProofs.Tissue.TubePressure.node_balance](../CellsProofs/Tissue/TubePressure.lean#L310)
 - [CellsProofs.Tissue.TubePressure.wall_reduction](../CellsProofs/Tissue/TubePressure.lean#L327)
+- [CellsProofs.Tissue.TubeCycle.total_balance](../CellsProofs/Tissue/TubeCycle.lean#L30)
+- [CellsProofs.Tissue.TubeCycle.total_flow](../CellsProofs/Tissue/TubeCycle.lean#L44)
+- [CellsProofs.Tissue.TubeCycle.no_net_liquid](../CellsProofs/Tissue/TubeCycle.lean#L57)
+- [CellsProofs.Tissue.TubeCycle.liquid_floor](../CellsProofs/Tissue/TubeCycle.lean#L76)
+- [CellsProofs.Tissue.TubeCycle.port_split](../CellsProofs/Tissue/TubeCycle.lean#L97)
+- [CellsProofs.Tissue.TubeCycle.switched_volume](../CellsProofs/Tissue/TubeCycle.lean#L108)
 
-Proof sources [Cells face power specialized to hydraulic ports](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91) · [Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145) · [Imported Mathlib fundamental theorem for the radial profile](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local hydraulic balance and uniqueness proof](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28) · [Local two-loop reduction and heat split](https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L160) · [Imported Mathlib LinearMap.surjective_of_injective for the anchored finite-dimensional system](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/FiniteDimensional/Basic.lean#L276) · [Imported Mathlib Finset.strongInductionOn for successively fixing references](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Card.lean#L746) · [Imported Mathlib Finset.erase_ssubset to decrease the number of free nodes](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Basic.lean#L173) · [Local component compatibility proof using the signed face-power identity](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L229) · [Local proof of gauge-independent flows and storage](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L285)
+Proof sources [Cells face power specialized to hydraulic ports](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91) · [Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145) · [Imported Mathlib fundamental theorem for the radial profile](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local hydraulic balance and uniqueness proof](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28) · [Local two-loop reduction and heat split](https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L160) · [Imported Mathlib LinearMap.surjective_of_injective for the anchored finite-dimensional system](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/FiniteDimensional/Basic.lean#L276) · [Imported Mathlib Finset.strongInductionOn for successively fixing references](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Card.lean#L746) · [Imported Mathlib Finset.erase_ssubset to decrease the number of free nodes](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Basic.lean#L173) · [Local component compatibility proof using the signed face-power identity](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L229) · [Local proof of gauge-independent flows and storage](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L285) · [Local proof of integrated node balances, flow and switched ports](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L30) · [Imported Mathlib Finset.sum_comm for time and node sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L117) · [Imported Mathlib Finset.mul_sum for integrated conductance](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51) · [Imported Mathlib Finset.sq_sum_div_le_sum_sq_div for dissipation](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L218)
 
 Uses [Signed face transfers close each voxel and finite reservoirs dissipate energy](reservoir-face-balance.md)
 
 ## Numerical comparison
 
-**Open.** The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending.
+**Open.** The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) compares constant and switched conductance shares, integrated flow and a lower bound on dissipation.
 
 ## Biological evidence
 
@@ -55,7 +62,7 @@ Uses [Signed face transfers close each voxel and finite reservoirs dissipate ene
 - [Laminar water flow in smooth round glass tubes approximately follows Poiseuille resistance.](../WET_LAB_EVIDENCE.md#pair-tube-glass-resistance) · Supported by both studies
 - [Poiseuille resistance approximates both water series in bores near 50 µm.](../WET_LAB_EVIDENCE.md#pair-tube-small-bore-resistance) · Different experimental results
 
-Two glass-tube experiments support the ideal resistance approximation under their conditions. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. None measured power dissipation independently.
+Two glass-tube experiments support the ideal resistance approximation under their conditions. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. None measured power dissipation independently. In three pump configurations, collection corroborates pressure-based estimates of mean flow to within 1%. It gives no instantaneous waveform.
 
 **Unit** Resistance relative to Poiseuille prediction, or dimensionless Darcy f × Re
 
@@ -88,5 +95,15 @@ The measured pressure losses and collected water mass imply Darcy f × Re of 81.
 The reported relative uncertainties at those endpoints are 3.56% and 2.29%. They do not include the full absolute uncertainty of the bore measurement.
 
 The smallest bore gives 27.3% more resistance than the ideal law predicts. Diameter errors enter to fourth order. The tap-water series cannot isolate the cause of the difference. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-rigid)
+
+### kim2006_waveform@1
+
+The authors calibrated the series resistance under steady flow. For a changing pressure waveform they integrated the flow implied by the pressure drop across that resistor. They weighed one minute of outlet water. With the second glass tube they predicted 6.834 and measured 6.77 mL/min. With compliant device C the values were 6.621 and 6.675 mL/min. Table 2, Fig. 1, Methods pp. 640–641, Results p. 641. [Kim, Chesler and Beebe (2006)](https://doi.org/10.1039/B517054K)
+
+- **Evidence role** descriptive
+
+Table 2 gives no replicate counts or uncertainties. The three configurations share one calibration.
+
+The three differences are under 1% of collected flow. These are time averages. Neither the instantaneous flow nor the heat was measured by the collection. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-cycle-evidence)
 
 [Claim index](../README.md#proof-index) · [Editable register](../claims.json)
