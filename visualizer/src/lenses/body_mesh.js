@@ -1,0 +1,144 @@
+// The meshes of an organ or a body from its file of forms (data/species/bodies/<species>.json):
+//   skins    forms joined softly into one closed surface (body_field.js)
+//   blades   thin sheets along a middle line: a leaf, a wing, a web, an ear, with veins as low ridges
+//   tubes    round threads along a line, thick or thin along the way: legs, nerves, veins, whiskers
+// The same numbers at every level; a level only says how finely they are followed (GRAIN). Nothing here belongs to one species.
+
+import { Skin, spline, unit, cross, clamp, smooth, mix } from "./body_field.js";
+
+/** How finely each level follows a form: a skin's grid is the share of what its file asks for at Film; the points along and across a blade; the sides of a tube. */
+export const GRAIN = {
+  standard: { cells: 0.42, along: 40, across: 18, sides: 6, run: 3 },
+  high: { cells: 0.7, along: 84, across: 40, sides: 10, run: 5 },
+  film: { cells: 1, along: 150, across: 72, sides: 16, run: 7 },
+};
+
+const flip = (row) => { const out = [...row]; out[2] = -out[2]; return out; };
+/** A form's fellow on the other side of the body's middle plane. */
+function mirrored(form) {
+  const out = structuredClone(form), shape = out.ball ?? out.loft ?? out.rod;
+  if (out.ball) { shape.at = flip(shape.at); if (shape.turn) shape.turn = [-shape.turn[0], -shape.turn[1], shape.turn[2]]; }
+  else { shape.stations = shape.stations.map(flip); if (Array.isArray(shape.up)) shape.up = Array.isArray(shape.up[0]) ? shape.up.map(flip) : flip(shape.up); if (shape.turn) shape.turn = -shape.turn; }
+  delete out.mirror;
+  return out;
+}
+
+const skins = new Map(); // a skin's own numbers -> its field, so that its levels share it
+export function skinOf(entry) {
+  if (!skins.has(entry)) skins.set(entry, new Skin(entry.forms.flatMap((form) => (form.mirror ? [form, mirrored(form)] : [form])), { join: entry.join ?? 0 }));
+  return skins.get(entry);
+}
+
+/** A blade's place at a share `u` of its length and `v` across it, from -1 to 1; `top`: 1 its upper face, -1 its lower. */
+function bladeOf(blade, along) {
+  const rows = spline(blade.middle.map(([x, y, z, w]) => [x, y, z, w]), Math.max(2, Math.ceil(along / (blade.middle.length - 1)))), n = rows.length, far = [0];
+  for (let i = 1; i < n; i++) far.push(far[i - 1] + Math.hypot(rows[i][0] - rows[i - 1][0], rows[i][1] - rows[i - 1][1], rows[i][2] - rows[i - 1][2]));
+  const long = far[n - 1], frames = rows.map((row, i) => {
+    const a = rows[Math.max(0, i - 1)], b = rows[Math.min(n - 1, i + 1)], run = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
+    const side = unit(cross(run, blade.up ?? [0, 1, 0]));
+    return { side, high: unit(cross(side, run)) };
+  });
+  return { rows, far, long, frames, n };
+}
+
+export function meshBlade(blade, { along, across }) {
+  const { rows, far, long, frames, n } = bladeOf(blade, along), widest = Math.max(...rows.map((row) => row[3])), { cup = 0, fold = 2, wave = [0, 0], thick = 0.01 * widest, teeth = null, lean = 0 } = blade;
+  const wideAt = (i) => { const w = rows[i][3]; return teeth ? w * (1 + teeth.deep * (Math.abs(((far[i] / long) * teeth.count) % 1 - 0.5) * 2 - 0.5) * smooth(0, 0.15, far[i] / long) * smooth(1, 0.9, far[i] / long)) : w; };
+  const cols = across + 1, one = n * cols, position = new Float32Array(one * 6), marks = new Float32Array(one * 8), way = new Float32Array(one * 4), faces = [];
+  for (let i = 0; i < n; i++) for (let j = 0; j < cols; j++) {
+    const v = -Math.cos((Math.PI * j) / across) * 0.35 + ((2 * j) / across - 1) * 0.65, w = wideAt(i), { side, high } = frames[i], u = far[i] / long;
+    const up = cup * w * Math.pow(Math.abs(v), fold) + wave[0] * widest * Math.sin(u * Math.PI * 2 * wave[1] + v * 2.1) * v * v + lean * v * w, body = 0.5 * thick * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(v), 6))) * Math.sqrt(Math.max(0, 1 - Math.pow(2 * u - 1, 20)));
+    for (const [face, at] of [[1, i * cols + j], [-1, one + i * cols + j]]) {
+      const off = up + face * body;
+      for (let k = 0; k < 3; k++) position[3 * at + k] = rows[i][k] + side[k] * v * w + high[k] * off;
+      marks.set([1, 0.9, 0, u], 4 * at);
+      way.set([far[i] - Math.abs(v) * w * 0.9, v], 2 * at);
+    }
+    if (i + 1 < n && j < across) {
+      const a = i * cols + j, b = a + 1, c = a + cols, d = c + 1;
+      faces.push(a, b, c, b, d, c, one + a, one + c, one + b, one + b, one + c, one + d);
+    }
+  }
+  return finish({ position, marks, way, faces });
+}
+
+/** The veins of a species' blades as one picture, u along by v across (from -1 to 1): a byte for each place, 255 on a vein. The same at every level. */
+export function veinPicture(veins, wide = 256, high = 128) {
+  const data = new Uint8Array(wide * high), lines = veins.map(({ path, r = 0.02, much = 1 }) => ({ much, r, path: spline(path.map(([u, v]) => [u * 2, v, 0]), 8) })); // a blade is about as long as it is wide, twice over
+  for (const { path, r, much } of lines) {
+    const box = path.reduce(([a, b, c, d], [x, y]) => [Math.min(a, x), Math.max(b, x), Math.min(c, y), Math.max(d, y)], [9, -9, 9, -9]), room = 2.2 * r;
+    for (let j = Math.max(0, Math.floor(((box[2] - room + 1) / 2) * high)); j < Math.min(high, ((box[3] + room + 1) / 2) * high); j++) for (let i = Math.max(0, Math.floor(((box[0] - room) / 2) * wide)); i < Math.min(wide, ((box[1] + room) / 2) * wide); i++) {
+      const x = (2 * (i + 0.5)) / wide, y = (2 * (j + 0.5)) / high - 1;
+      let best = Infinity, t = 0;
+      for (let k = 0; k + 1 < path.length; k++) { const [ax, ay] = path[k], bx = path[k + 1][0] - ax, by = path[k + 1][1] - ay, l = bx * bx + by * by, s = l ? clamp(((x - ax) * bx + (y - ay) * by) / l, 0, 1) : 0, d = Math.hypot(x - ax - s * bx, y - ay - s * by); if (d < best) (best = d), (t = (k + s) / (path.length - 1)); }
+      const own = r * (1 - 0.6 * t); // a vein thins toward its end
+      data[j * wide + i] = Math.max(data[j * wide + i], Math.round(255 * much * Math.exp(-((best / own) ** 2))));
+    }
+  }
+  return { data, wide, high };
+}
+
+/** A web between two threads [x, y, z, r] of as many points each: it hangs a little between them and its free edge is drawn back (`dip`, a share of their length). */
+export function meshWeb({ web, dip = 0.2, thick, sag = 0 }, { along, across }) {
+  const [a, b] = web.map((points) => spline(points, Math.max(2, Math.round(along / 10)))), n = a.length, cols = across + 1, one = n * cols, position = new Float32Array(one * 6), marks = new Float32Array(one * 8), way = new Float32Array(one * 4), faces = [];
+  const place = (rows, s) => { const at = clamp(s, 0, 1) * (rows.length - 1), i = Math.min(rows.length - 2, Math.floor(at)), t = at - i; return [0, 1, 2].map((k) => mix(rows[i][k], rows[i + 1][k], t)); };
+  const long = Math.hypot(a[n - 1][0] - a[0][0], a[n - 1][1] - a[0][1], a[n - 1][2] - a[0][2]);
+  for (let i = 0; i < n; i++) for (let j = 0; j < cols; j++) {
+    const v = j / across, bow = 4 * v * (1 - v), s = (i / (n - 1)) * (0.97 - dip * bow), p = place(a, s), q = place(b, s), wide = Math.hypot(p[0] - q[0], p[2] - q[2]), folds = 0.05 * wide * Math.sin(v * Math.PI * 6) * bow;
+    for (const [face, at] of [[1, i * cols + j], [-1, one + i * cols + j]]) {
+      const x = mix(p[0], q[0], v), y = mix(p[1], q[1], v) - sag * bow * s + folds + face * 0.5 * thick * (1 - 0.6 * s), z = mix(p[2], q[2], v);
+      position.set([x, y, z], 3 * at); marks.set([1 - 0.3 * (1 - bow), 0.55 + 0.45 * bow * s, 0, i / (n - 1)], 4 * at); way.set([s * long, 2 * v - 1], 2 * at);
+    }
+    if (i + 1 < n && j < across) { const c = i * cols + j, d = c + 1, e = c + cols, f = e + 1; faces.push(c, d, e, d, f, e, one + c, one + e, one + d, one + d, one + e, one + f); }
+  }
+  return finish({ position, marks, way, faces });
+}
+
+/** Round threads along lines [x, y, z, radius], as one mesh. */
+export function meshTubes(paths, { sides, run }) {
+  const position = [], marks = [], way = [], faces = [];
+  for (const { points, thin = 0.35, paint = 0 } of paths) {
+    const rows = spline(points.length > 2 ? points : [points[0], points[0].map((v, k) => (v + points[1][k]) / 2), points[1]], run), n = rows.length, first = position.length / 3;
+    let side = null, far = 0;
+    const put = (at, along, turn) => (position.push(...at), marks.push(1, thin, paint, 0), way.push(along, turn));
+    const ways = rows.map((_, i) => { const a = rows[Math.max(0, i - 1)], b = rows[Math.min(n - 1, i + 1)]; return unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]); });
+    rows.forEach((row, i) => {
+      const go = ways[i];
+      if (!side) side = unit(cross(go, Math.abs(go[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+      else { const d = side[0] * go[0] + side[1] * go[1] + side[2] * go[2]; side = unit(side.map((v, k) => v - d * go[k])); }
+      const up = cross(go, side);
+      if (i) far += Math.hypot(row[0] - rows[i - 1][0], row[1] - rows[i - 1][1], row[2] - rows[i - 1][2]);
+      for (let s = 0; s < sides; s++) {
+        const t = (s / sides) * Math.PI * 2, c = Math.cos(t), q = Math.sin(t);
+        put([0, 1, 2].map((k) => row[k] + row[3] * (side[k] * c + up[k] * q)), far, t);
+        if (i + 1 < n) { const p = first + i * sides + s, o = first + i * sides + ((s + 1) % sides); faces.push(p, o, p + sides, o, o + sides, p + sides); }
+      }
+    });
+    for (const [i, turn] of [[0, -1], [n - 1, 1]]) {
+      const mid = position.length / 3;
+      put([0, 1, 2].map((k) => rows[i][k] + turn * ways[i][k] * rows[i][3] * 0.8), i ? far : 0, 0);
+      for (let s = 0; s < sides; s++) { const p = first + i * sides + s, o = first + i * sides + ((s + 1) % sides); turn > 0 ? faces.push(p, o, mid) : faces.push(o, p, mid); }
+    }
+  }
+  return finish({ position: Float32Array.from(position), marks: Float32Array.from(marks), way: Float32Array.from(way), faces });
+}
+
+function finish({ position, marks, way, faces }) {
+  const normal = new Float32Array(position.length), index = position.length / 3 > 65535 ? Uint32Array.from(faces) : Uint16Array.from(faces);
+  for (let f = 0; f < faces.length; f += 3) {
+    const [a, b, c] = [3 * faces[f], 3 * faces[f + 1], 3 * faces[f + 2]], ux = position[b] - position[a], uy = position[b + 1] - position[a + 1], uz = position[b + 2] - position[a + 2], vx = position[c] - position[a], vy = position[c + 1] - position[a + 1], vz = position[c + 2] - position[a + 2];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    for (const at of [a, b, c]) for (let k = 0; k < 3; k++) normal[at + k] += n[k];
+  }
+  for (let at = 0; at < normal.length; at += 3) { const l = Math.hypot(normal[at], normal[at + 1], normal[at + 2]) || 1; for (let k = 0; k < 3; k++) normal[at + k] /= l; }
+  return { position, normal, marks, way, index, triangles: index.length / 3 };
+}
+
+/** Every mesh of a file of forms at a level: { name, kind, of, mesh }. A blade or a tube marked `mirror` stands on both sides. */
+export function meshesOf(file, level, only = null) {
+  const grain = GRAIN[level], out = [], both = (entry, turn) => (entry.mirror ? [entry, turn(entry)] : [entry]);
+  for (const entry of file.skins ?? []) if (!only || only(entry)) out.push({ ...entry, mesh: skinOf(entry).mesh({ cells: Math.round((entry.cells ?? 160) * (level === "standard" ? entry.coarse ?? grain.cells : grain.cells)), reach: entry.reach, through: entry.through, fine: entry.fine }) });
+  for (const entry of file.blades ?? []) if (!only || only(entry)) for (const one of both(entry, (blade) => ({ ...blade, name: `${blade.name}, other side`, ...(blade.web ? { web: blade.web.map((points) => points.map(flip)) } : { middle: blade.middle.map(flip) }), up: blade.up ? flip(blade.up) : undefined, lean: -(blade.lean ?? 0) }))) out.push({ kind: "blade", ...one, mesh: (one.web ? meshWeb : meshBlade)(one, { along: Math.round(grain.along * (one.fine ?? 1)), across: Math.round(grain.across * (one.fine ?? 1)) }) });
+  for (const entry of file.tubes ?? []) if (!only || only(entry)) out.push({ kind: "tube", ...entry, mesh: meshTubes(entry.mirror ? [...entry.paths, ...entry.paths.map((path) => ({ ...path, points: path.points.map(flip) }))] : entry.paths, { ...grain, sides: entry.sides ?? grain.sides }, entry.name) });
+  return out;
+}

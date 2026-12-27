@@ -370,7 +370,8 @@ export function buildTissue(ctx, { rings, height, beyond, notes, sides = 6 }) {
   }
 
   // What the sheet stands for, in the species' words (the lens writes it under the stop's name).
-  return { extent: pack.pitch * (rings * 2 + 1), spread: pack.sides === 4 ? 1.24 : 1, notes: notes || [] };
+  const extent = pack.pitch * (rings * 2 + 1);
+  return { extent, reach: extent / 2, spread: pack.sides === 4 ? 1.24 : 1, notes: notes || [] };
 }
 
 export { instanced };

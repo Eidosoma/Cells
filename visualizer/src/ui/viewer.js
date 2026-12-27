@@ -53,6 +53,7 @@ import "./model_views.js"; // the views of model systems, each registered beside
 import { busyReasons } from "../core/busy.js";
 import { readHost, unlistedIdOf } from "../core/host.js";
 import { addressOf, entryOf, readFiles } from "../core/files.js";
+import { WaitBar } from "../core/waits.js";
 import { AboutPart, ABOUT_CSS } from "./about.js";
 
 // The views, in the order of the switch. "label" is a tab's title, "short" its title on a narrow screen: each is
@@ -125,6 +126,7 @@ class CellsViewer extends HTMLElement {
     this.files = readFiles(this.ownerDocument);
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this.buildChrome();
+    this.waitBar = new WaitBar(this.waitLine);
     this.loadScene(signal).then(
       (scene) => { if (!signal.aborted) this.start(scene); },
       (error) => { if (!signal.aborted) this.fail(`The map's data could not be read (${error.message}).`); }
@@ -134,6 +136,7 @@ class CellsViewer extends HTMLElement {
   disconnectedCallback() {
     if (!this.connection) return;
     this.connection.abort();
+    this.waitBar?.dispose();
     this.closeSpecies({ focus: false });
     this.about.closeLine({ keep: false });
     this.current?.deactivate();
@@ -215,6 +218,7 @@ class CellsViewer extends HTMLElement {
     this.hint = h("p", { class: "hint" }, "Drag to turn · scroll to zoom · click a part");
     this.timeline = h("cells-timeline", { class: "card", hidden: true });
     this.fallback = h("p", { class: "fallback", hidden: true });
+    this.waitLine = h("div", { class: "wait", role: "progressbar", "aria-label": "Loading", "aria-valuemin": "0", "aria-valuemax": "100", hidden: true }, h("i"));
     // The view's card and the legend, in one column at the left of a wide window that scrolls as one (fitCard; styles.js
     // .cards-left); on a phone the column is no box of its own and each stands in its own place, as before.
     this.cardsLeft = h("div", { class: "cards-left" }, this.viewCard, this.legend);
@@ -244,7 +248,8 @@ class CellsViewer extends HTMLElement {
       this.cardsLeft,
       this.index,
       this.panel,
-      this.fallback
+      this.fallback,
+      this.waitLine
     );
     root.append(h("style", {}, css + ABOUT_CSS + LENSES.map((lens) => lens.styles || "").join("")), this.frame);
     const listen = (name, handler) => root.addEventListener(name, handler, { signal: this.connection.signal });

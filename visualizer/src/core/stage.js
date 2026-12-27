@@ -12,6 +12,7 @@ import { GpuTimer } from "./gpu_timer.js";
 import { coverOf } from "./cover.js";
 import { asIf, LATER, PIECES_MS, shadersOf } from "./making.js";
 import { drawGuarded } from "./frame_guard.js";
+import { waits } from "./waits.js";
 
 // What a view that asks for nothing gets of the look at rest: nothing (see dress()).
 const FIT = { rich: false, filmic: true, exposure: 1.08, contact: true, reach: 1, shade: 0.6 };
@@ -299,6 +300,7 @@ export class Stage {
     if (level === this.level) {
       if (!this.waiting) return;
       this.waiting = this.making = null; // what was made for the one that waited is not wanted: the view lets go of it
+      this.tellWait();
       if (!this.dressing) for (const callback of this.levelListeners) callback(level);
       return;
     }
@@ -309,6 +311,7 @@ export class Stage {
       this.waiting = level;
       this.making = null;
       this.stillFor = 0;
+      this.tellWait();
       this.invalidate();
     }
   }
@@ -339,6 +342,7 @@ export class Stage {
    */
   watchLevel(gap) {
     this.busy = false;
+    this.tellWait();
     if (this.levels && !this.quality.met && !this.meeting) {
       this.meeting = true;
       const idle = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200));
@@ -364,6 +368,13 @@ export class Stage {
     return false;
   }
 
+  /** Tells the page's bar (core/waits.js) of a picture the visitor asked for and waits for. A level the page goes to by itself is no wait. */
+  tellWait() {
+    const on = !this.disposed && Boolean(this.asked || (this.waiting && this.quality.choice !== "auto") || (this.warming && this.wait));
+    if (on) this.wait ??= waits.begin("the picture");
+    else this.wait = this.wait?.end() ?? null;
+  }
+
   /**
    * A view's own change of its picture that asks for other surfaces (its colours, say): made once what the new picture needs is, from one picture
    * to the other. Until then the old one stands, moves and answers. One asked for before gives way to it; null: none is to be made after all.
@@ -372,6 +383,7 @@ export class Stage {
     const at = change && this.rig.instant; // transitions off: there is no picture between, and no wait
     this.asked = at ? null : change;
     this.making = null;
+    this.tellWait();
     if (at) this.fadeOver(change);
     else this.invalidate();
   }
@@ -731,6 +743,7 @@ export class Stage {
   dispose() {
     this.disposed = true;
     this.waiting = this.asked = this.making = this.maker = null;
+    this.tellWait();
     cancelAnimationFrame(this.frameRequest);
     this.listeners.clear();
     this.beforeDraw.clear();

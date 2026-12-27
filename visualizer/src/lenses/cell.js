@@ -553,7 +553,7 @@ export class CellLens {
     for (const name of ["organ", "organism"]) {
       const level = this.levels[name], shape = level && shapes[level.shape.ref];
       if (!shape) continue;
-      this.outlines[name] = buildOutline(this.context(this.zone(name)), { level, shape, entity: `scale.${name}`, zone: name, sheet: this.sheet ? (this.sheet.extent / 2) * u : 0 });
+      this.outlines[name] = buildOutline(this.context(this.zone(name)), { level, shape, entity: `scale.${name}`, zone: name, sheet: this.sheet ? this.sheet.reach * u : 0 });
     }
     // Where the species has no level beyond its cell, zooming out past the cell says so.
     if (species.no_further_levels && !tissue && !this.outlines.organ && !this.outlines.organism) this.zone("beyond");

@@ -89,6 +89,9 @@ button.label-district:hover { background: var(--bg-raised); box-shadow: 0 0 0 1p
 .switch .short { display: none; }
 .bar-end { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .stamp { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* What is waited for (src/core/waits.js): a thin bar at the page's top right, over everything and in nobody's way. */
+.wait { position: absolute; top: max(4px, env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); z-index: 7; width: 132px; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--accent) 22%, transparent); pointer-events: none; }
+.wait i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .2s ease-out; }
 .pill-button { padding: 6px 13px; border-radius: 999px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); font-weight: 500; }
 .pill-button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
 
@@ -844,7 +847,7 @@ cells-trace { display: grid; gap: 4px; }
   .pill-button { padding: 6px 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .label, .hint, .chevron { transition: none; }
+  .label, .hint, .chevron, .wait i { transition: none; }
 }
 .is-still .label, .is-still .hint, .is-still .chevron { transition: none; }
 

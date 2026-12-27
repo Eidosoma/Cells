@@ -652,6 +652,13 @@ parts with no shader code of ours (`src/core/liquid.js`):
   the farthest corner of the shelf is a fifth of the way to its tint and no more. It lies on the organelles alone: a tray's colour is the legend's.
 - **A ground that is lighter above and darker below**, at rest.
 
+### What the visitor waits for
+
+Added on 27 December 2026 (`src/core/waits.js`). A file on its way, a run, or a picture the visitor asked for that is still being made shows as one thin bar at the page's
+top right, once the wait has lasted a quarter of a second. It only grows, and is full when all is there; where nothing says how far a thing is, it creeps, and does not
+claim to know. A level the page goes to by itself is no wait, nor is a file fetched ahead (`job.wanted()` makes it one, where the visitor gets there first). A machine drawn
+above Standard, in a browser that does not ask to save data, fetches and makes things ahead (`Quality.ahead`); any other fetches a thing when it is needed.
+
 ### Words in the address
 
 | Word | What it does |
