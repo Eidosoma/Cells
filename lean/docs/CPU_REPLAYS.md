@@ -57,6 +57,12 @@ Run the [peer order test](../PROGRESS.md#d573-peer-order) with [the driver that 
 "$cells_python" -B checks/periodic_cube.py --peer-sign
 ```
 
+The [short-lag sign check](../PROGRESS.md#d573-short-lag) uses a [separate driver](https://github.com/Eidosoma/Cells/blob/8a1e471af51b9157bebad567b7d9e8f77aeb25d5/lean/checks/periodic_short_lag.py). On D573 it exits 1 with 14/18 signs matching. The four discrepancies occur at the default quadrature order. The JSON includes separate signs computed from the engine's already rounded local terms.
+
+```bash
+"$cells_python" -B checks/periodic_short_lag.py
+```
+
 ### Replaying the D572 checks
 
 Use the [D572 engine](https://github.com/Eidosoma/Cells/tree/84f14f523832854e682a12e02c50e5a7229e5789) for the CPU run. The second command needs only Python and NumPy with `trapezoid`. It reads the [published observations](../checks/data/periodic_profiles.json) and reports the arithmetic separately.
