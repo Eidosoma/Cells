@@ -20,6 +20,7 @@ import { Stage } from "../src/core/stage.js";
 import { LATER } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
+import { waits } from "../src/core/waits.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
@@ -526,6 +527,10 @@ function sheetDressed(id, lens, finery, drawn) {
   ahead[0].next();
   rig.distance = stop("tissue");
   assert.deepEqual([seen(), ahead.length, typeof stage.asked], [[true, false, true], 0, "function"], `${id}: there too early`);
+  rig.distance = stop("cell");
+  assert.deepEqual([seen(), ahead.length, stage.asked], [[false, false, true], 1, null], `${id}: back before it is made, nobody waits`);
+  rig.distance = stop("tissue");
+  seen();
   for (const pieces = lens.sheetPieces(); !pieces.next().done; );
   assert.deepEqual(seen(), [true, false, true], `${id}: not before the change itself`);
   stage.asked();
@@ -662,9 +667,11 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     for (const [first, then] of [["status", "biology"], ["status", null], ["status", undefined]]) {
       stage.changeWhenMade(() => changed.push(first));
       for (let at = 0; at < 5; at++) assert.ok((camera.position.x += 1) && stage.watchLevel(16) && !stage.settled);
+      assert.deepEqual(waits.names, ["the picture"], "waited for: the page's bar");
       if (then !== undefined) stage.changeWhenMade(then && (() => changed.push(then)));
       for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 40);
-      assert.ok(stage.settled && !stage.asked);
+      stage.tellWait(); // as the frame does after it
+      assert.deepEqual([stage.settled, stage.asked, waits.names], [true, null, []], "made or called off, nobody waits");
     }
     assert.deepEqual(changed, ["biology", "status"]);
     // What a view makes ahead, in the page's own time: a list at a time in the order they came, also while the camera moves; one that is needed goes before the others.

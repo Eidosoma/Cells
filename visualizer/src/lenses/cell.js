@@ -178,6 +178,7 @@ export class CellLens {
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
     this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
+    this.arrival = null; // the change to the sheet that a visitor waits for there, or null
     this.wayOut = null; // the picture of the finished cell whose way out is made ready (`holdWay`), or null
     this.maker = (level) => this.making(level);
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
@@ -601,11 +602,13 @@ export class CellLens {
    * all of that is made waits for it, and the page says so (`changeWhenMade`): it comes from one picture to the other.
    */
   aheadOfSheet() {
-    const { sheet, stage, sheetFinery } = this;
-    if (this.sheetZone.fade > 0.01) {
+    const { sheet, stage, sheetFinery } = this, there = this.sheetZone.fade > 0.01;
+    if (!there && this.arrival && stage.asked === this.arrival) stage.changeWhenMade(null); // gone again before it was made: nobody waits for it
+    if (!there || !stage.asked) this.arrival = null;
+    if (there) {
       if (sheet.ready && !sheetFinery.due) return;
       this.leaveSheet();
-      if (!stage.asked) stage.changeWhenMade(() => this.arrive());
+      if (!stage.asked) stage.changeWhenMade((this.arrival = () => this.arrive()));
     } else if (!sheet.ready) {
       sheet.coming = true;
       this.sheetAhead ??= stage.meanwhile(this.holdSheet());
@@ -1581,7 +1584,7 @@ export class CellLens {
       zone.fade = fade;
       zone.root.visible = fade > 0.01 && !(late && zone.name === "tissue");
       showZone(zone, fade, this.dustFade, this.finery.inkOf(zone));
-      for (const label of zone.labels) label.hidden = fade < 0.55;
+      for (const label of zone.labels) label.hidden = fade < 0.55 || !zone.root.visible;
     }
     if (this.active) this.finery.ground();
     this.machine?.watch(distance); // zoomed or flown out far enough, the closer view ends
