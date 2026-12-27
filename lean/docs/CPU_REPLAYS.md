@@ -40,7 +40,7 @@ For an engine in a different clean checkout or frozen snapshot, point `PYTHONPAT
 
 ### Replaying the D574 checks
 
-Use the [D574 engine](https://github.com/Eidosoma/Cells/tree/dc9997be79be83daa9498752fe14c52b7769c393) and the [drivers containing the boundary checks](https://github.com/Eidosoma/Cells/tree/795fe4cf180ff318a8c7985afff79668fd5ccf4b/lean/checks). Run each command separately. All three exit 1 on D574. The [results](../PROGRESS.md#d574-adjacent-offers) distinguish the short-lag integral from exact subtraction of the engine inputs.
+Use the [D574 engine](https://github.com/Eidosoma/Cells/tree/dc9997be79be83daa9498752fe14c52b7769c393) and the [drivers containing the boundary checks](https://github.com/Eidosoma/Cells/tree/7195abd3ba02d569e2b6a18bb7ec3aa120426d71/lean/checks). Run each command separately. All three exit 1 on D574. The [results](../PROGRESS.md#d574-adjacent-offers) distinguish the short-lag integral from exact subtraction of the engine inputs.
 
 ```bash
 "$cells_python" -B checks/periodic_short_lag.py
@@ -52,7 +52,7 @@ Use the [D574 engine](https://github.com/Eidosoma/Cells/tree/dc9997be79be83daa94
 - `--margin` changes the background and peer withdrawal at 20 ms. It reports which signs the first enclosure could decide.
 - `--thresholds` places the two closest cutoffs around each independently bounded debit at steps from 12 to 24 ms. The two controls per step displace the background by ±2⁻²⁰ µM. In each row `passed` tests the integral. `same_sign_on_engine_inputs` tests the subtraction.
 
-**Optional independent calculation.** From the same driver revision, use GNU C++17 with libquadmath and Python’s standard library. This path needs no engine. It integrates Gaussian images in binary128, splits the estimate into a binary64 value and a remainder, and checks both representations against the Fourier bounds. The result lists every resolution. The exit status tests the finest one.
+**Optional independent calculation.** From the same driver revision, use GNU C++17 with libquadmath and Python’s standard library. This path needs no engine. It integrates Gaussian images in binary128, splits the estimate into a binary64 value and a remainder, and checks both representations against the Fourier bounds. Each row gives the two adjacent sign checks and their two wider controls in lower, lower control, upper, upper control order. The result lists every resolution. The exit status tests the finest one.
 
 ```bash
 mkdir -p .lake/tmp
@@ -156,7 +156,7 @@ Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement a
 
 For an engine with the FR-67 host modules, use `"$cells_python" -B checks/tube_network.py solvability` to check the five disconnected regions. The [30 cases](../PROGRESS.md#fr67-pressure-existence) include 12 that must be refused even though injection sums to zero over the whole graph.
 
-The [four-step cycle](../PROGRESS.md#fr67-cycle) checks liquid, heat and tracer at every step. The `loads` check recovers three decay times from chamber volume, predicts the last from the first two and tests their rounding intervals. The `products` check isolates reserve decisions for single reaction and liquid rates. Use the [same driver revision](https://github.com/Eidosoma/Cells/tree/4c5f801a3b3e58825c4fc7b51380fe8a6c85b22e/lean/checks) for all three.
+The [four-step cycle](../PROGRESS.md#fr67-cycle) checks liquid, heat and tracer at every step. The `loads` check recovers three decay times from chamber volume, predicts the last from the first two and tests their rounding intervals. The `products` check isolates reserve decisions for single reaction and liquid rates. Use the [same driver revision](https://github.com/Eidosoma/Cells/tree/7195abd3ba02d569e2b6a18bb7ec3aa120426d71/lean/checks) for all three.
 
 ```bash
 "$cells_python" -B checks/tube_network.py cycle
