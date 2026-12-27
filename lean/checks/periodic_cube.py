@@ -5,7 +5,7 @@ import json
 import math
 from fractions import Fraction
 from functools import cache
-from itertools import product
+from itertools import pairwise, product
 
 import numpy as np
 from scipy.integrate import quad
@@ -707,6 +707,65 @@ def peer_sign():
     return rows
 
 
+def peer_order():
+    """Increasing earlier peer withdrawal cannot turn a refusal into an acceptance."""
+    base = float.fromhex("0x1.140188de98f12p-1")
+    tick = 2.0**-56
+    first = 0.125 - 2 * tick
+    rows = []
+    for n, offset in product((1, 2), (-(2.0**-20), 0.0, 2.0**-20)):
+        # One focal body with explicit totals, then the same peers represented
+        # by an actual second body. The first body's local history stays fixed.
+        s = spec("focal_matched", background=base + offset, n=n, width=0.875, k_max=0)
+        pos = np.array([[0.0] * 3, [0.375] * 3])[:n]
+        records = []
+        for h in (0.0, tick, 2 * tick, 4 * tick):
+            assert Fraction(first + h) == Fraction(first) + Fraction(h)
+            z = pc.PeriodicCubeContactCpu(s)
+            for own, peer in ((first, h), (0.25, 0.0)):
+                if n == 1:
+                    z.step(pos, [own], matched_totals=own + peer)
+                else:
+                    z.step(pos, [own, peer])
+            checkpoint = z.export_state()
+            assert checkpoint["incoming"].flat[0] == h
+            assert checkpoint["prior_u"].flat[0] == 0.0
+            resumed = pc.PeriodicCubeContactCpu(s)
+            resumed.import_state(checkpoint)
+            offers = []
+            for engine in (z, resumed):
+                try:
+                    offered = engine.step(pos, np.zeros(n), matched_totals=0.0 if n == 1 else None)
+                    assert engine.step_index == 3 and np.all(np.isfinite(offered) & (offered > 0))
+                    value = float(offered[0])
+                except pc.PeriodicContactError as exc:
+                    if pc.decode_pcc_error(-20) not in str(exc):
+                        raise
+                    assert engine.step_index == 2
+                    value = None
+                offers.append(value)
+            records.append(dict(peer_zmol=h, direct_uM=offers[0], restored_uM=offers[1]))
+        direct = [r["direct_uM"] for r in records]
+        # The two shifted backgrounds prevent a blanket refusal or acceptance
+        # from passing. The middle series needs no fitted lag or absolute zero.
+        controls = offset == 0 or all((v is not None) == (offset > 0) for v in direct)
+        ordered = all(b is None or (a is not None and b <= a) for a, b in pairwise(direct))
+        same = all(r["direct_uM"] == r["restored_uM"] for r in records)
+        rows.append(
+            dict(
+                bodies=n,
+                background_uM=s.background_conc_uM,
+                first_zmol=first,
+                history=records,
+                ordered=ordered,
+                controls=controls,
+                restart=same,
+                passed=ordered and controls and same,
+            )
+        )
+    return rows
+
+
 def inventory_return():
     """Reveal a small signed amount by returning the two larger withdrawals."""
     rows = []
@@ -820,6 +879,11 @@ if __name__ == "__main__":
         "--peer-sign", action="store_true", help="Decide the sign of a peer-only offer at depletion"
     )
     group.add_argument(
+        "--peer-order",
+        action="store_true",
+        help="Compare zero and positive peer withdrawals with local uptake",
+    )
+    group.add_argument(
         "--inventory-return", action="store_true", help="Return the two largest signed withdrawals"
     )
     group.add_argument(
@@ -848,6 +912,8 @@ if __name__ == "__main__":
         rows = initial_boundary()
     elif args.peer_sign:
         rows = peer_sign()
+    elif args.peer_order:
+        rows = peer_order()
     elif args.inventory_return:
         rows = inventory_return()
     elif args.meter_output:

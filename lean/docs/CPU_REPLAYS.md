@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,31 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D573 checks
+
+Use [engine D573](https://github.com/Eidosoma/Cells/tree/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a) with the [Lean drivers for these checks](https://github.com/Eidosoma/Cells/tree/22fd340ac5c263e296209585603ba99d4a6d7e5d/lean/checks). The two switch files belong together. Run the three commands separately. Each prints the individual cases and exits 1 on this revision.
+
+```bash
+"$cells_python" -B checks/switch_square.py --redraw-precision
+"$cells_python" -B checks/switch_square.py --large-rings
+"$cells_python" -B checks/discrete_jump.py --frozen-sites
+```
+
+[Switch results](../PROGRESS.md#d573-redraw) count safe refusals separately. Ordinary controls must execute. The [copy audit](../PROGRESS.md#d573-site) holds total concentrations fixed and varies only the submitted counts within each pair. To run the older controls, use `switch_square.py` and `discrete_jump.py` without flags and `discrete_jump.py --audit`. These are host checks.
+
+Run the [peer order test](../PROGRESS.md#d573-peer-order) with [the driver that adds it](https://github.com/Eidosoma/Cells/tree/a61129dca7b4f6a14b5bc0d358942bc1a0e984f4/lean/checks). The first command checks six series with nonzero local withdrawals and exits 0 on D573. The second compares the signs of peer-only offers with exact arithmetic and exits 1.
+
+```bash
+"$cells_python" -B checks/periodic_cube.py --peer-order
+"$cells_python" -B checks/periodic_cube.py --peer-sign
+```
+
+The [short-lag sign check](../PROGRESS.md#d573-short-lag) uses a [separate driver](https://github.com/Eidosoma/Cells/blob/8a1e471af51b9157bebad567b7d9e8f77aeb25d5/lean/checks/periodic_short_lag.py). On D573 it exits 1 with 14/18 signs matching. The four discrepancies occur at the default quadrature order. The JSON includes separate signs computed from the engine's already rounded local terms.
+
+```bash
+"$cells_python" -B checks/periodic_short_lag.py
+```
 
 ### Replaying the D572 checks
 

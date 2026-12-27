@@ -2,6 +2,70 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d573-short-lag"></a>
+
+## 27 December 2026 · Were the four refused offers positive?
+
+**Yes, for the stationary contact and uniform older mode in this test.** On [D573](https://github.com/Eidosoma/Cells/tree/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a) all four offers were positive by more than 1.96 × 10⁻¹⁵ µM in the independent calculation. The default CPU quadrature refused all four. This resolves a question the [order check](#d573-peer-order) alone cannot answer.
+
+The [driver](checks/periodic_short_lag.py) uses one stationary body, explicit peer totals and the same four peer withdrawals. It adds two controls by shifting the background by ±2⁻²⁰ µM with zero peer withdrawal. Each case checks only the sign of the third offer. The table gives the number of matching signs.
+
+| Inner / outer quadrature nodes | Four nominal offers | Two controls | Zero-peer offer from exact subtraction of the engine inputs |
+| --- | ---: | ---: | ---: |
+| 40 / 12 (default) | 0/4 | 2/2 | +2.78 × 10⁻¹⁷ µM |
+| 80 / 24 | 4/4 | 2/2 | +1.97 × 10⁻¹⁵ µM |
+| 160 / 48 | 4/4 | 2/2 | +8.05 × 10⁻¹⁶ µM |
+
+The independent zero-peer result is about +2.01714 × 10⁻¹⁵ µM. At the default order the engine's short-lag debit is about 1.98938 × 10⁻¹⁵ µM too large. Exact subtraction of the resulting binary64 inputs would accept just two nominal cases. A fix to subtraction alone can therefore leave sign errors near depletion. Both refinements recovered the signs, although the larger rule gave a less accurate concentration here.
+
+<details>
+<summary>How the independent bounds were obtained</summary>
+
+With the contact fixed, the two recent time weights add to 1 on [0,1] and 2 − t on [1,2], in units of one exchange interval. Multiply their combined spatial integral by the last withdrawal of ¼ zmol. The older local deficit is exactly the first withdrawal divided by the unit volume because `k_max=0` applies to the delayed part only.
+
+- Up to time z use t = z u². For a Gaussian displacement Y of variance 2 D Δt t, the periodic overlap of an interval of width w = 7/8 equals w − |Y| for |Y| ≤ 1 − w. Elsewhere the correction lies between 0 and |Y|. Integrating the Gaussian tail bounds that correction along one axis. The three-axis calculation cubes the normalized overlap.
+- From z onward group frequencies by r, the sum of three squared integer indices. For x = 4π² D Δt r > 0 the integrated time weight is exp(−xz)/x − exp(−x)(1 − exp(−x))/x². For the mean it is 3/2 − z. Each axis contributes squared sinc weights with total below 2. A cutoff at r = N² leaves at most 8 exp(−4π² D Δt N² z) in the integrated sum for these settings.
+- The [Lean file](CellsProofs/Tissue/PeriodicShortLag.lean) proves the time integrals, the error bounds given the stated inputs and a sufficient margin for the four positive offers. The [numerical calculation](checks/periodic_short_lag.py) supplies the Gaussian and Fourier inputs separately. It uses the exact binary64 timestep, rational bounds for π, outward rounding and alternating exponential series. The two choices (z, N) = (1/512, 200) and (1/384, 176) both enclose the short-lag debit between 0.414074208424125354138381 and 0.414074208424125354139224 µM.
+
+This result is specific to a stationary cube and this choice of retained older modes. It gives no general accuracy guarantee for the engine's time quadrature. [Replay commands](docs/CPU_REPLAYS.md#replaying-the-d573-checks)
+
+</details>
+
+<a id="d573-peer-order"></a>
+
+## 27 December 2026 · Can a larger withdrawal rescue a refused offer?
+
+**No, if the local history stays fixed.** Additional peer withdrawals a in earlier intervals and b in the last interval lower the next offer by (a + 3b/2)/V. The last interval enters the inventory once and the predictor adds half of it again. This [order test](CellsProofs/Tissue/PeriodicContact.lean) needs no absolute calibration of the local response.
+
+The [CPU replay](checks/periodic_cube.py) uses a unit µm³ box, 0.875 µm contact side, diffusivity 1 µm²/s, 0.02 s steps and only the uniform delayed mode. The focal withdrawals are ⅛ − 2δ and ¼ zmol with δ = 2⁻⁵⁶. The earlier peer withdrawal takes values 0, δ, 2δ and 4δ. Its last withdrawal is zero. The first body stays at the origin. A second body at (0.375, 0.375, 0.375) µm supplies the same history as the explicit totals.
+
+Each series tests that the third offer never increases with peer withdrawal and that refusal persists. The nominal background is `0x1.140188de98f12p-1` µM. At offsets of ±2⁻²⁰ µM the upper control must always accept and the lower one must always refuse. Every decision and returned value must repeat after a full restart.
+
+[D573](https://github.com/Eidosoma/Cells/tree/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a) passed 6/6 order series. It refused all four nominal offers in both representations. The [independent short-lag calculation](#d573-short-lag) checks their absolute signs separately. The [separate peer-only sign check](#d571-periodic-response) still matched just 10/18 exact decisions on D573. [Commands](docs/CPU_REPLAYS.md#replaying-the-d573-checks)
+
+<a id="d573-redraw"></a>
+
+## 27 December 2026 · What a closed switch cycle can miss
+
+On [D573](https://github.com/Eidosoma/Cells/tree/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a), all 112 ordinary CPU cycles closed. Two additional [redraw checks](checks/switch_square.py) found cases where the individual transitions were wrong. These use the host verifier and CPU reference transitions. [Replay commands](docs/CPU_REPLAYS.md#replaying-the-d573-checks)
+
+| Fixed input | D573 | What the check caught |
+| --- | --- | --- |
+| Five occupied sites, two bound, two table modes | 14/20 | Two direction tables exceeded the heat budget. Two conformational tables gave a cycle of magnitude ln 2. In two further cases both forward gaps lost ln 2 while the loop still closed. At a draw of 0.60 the CPU selected 0 instead of 1. |
+| 57 occupied sites, 32 bound, capacities 64, 65 and 129 | 12/24 | All twelve unshifted controls passed. Both table modes lost the gap for either sign of the offset at all three capacities. |
+
+The [direction proof](CellsProofs/Transport/DirectionSwitch.lean) uses L in row order (a,b,c,d) and the loop 00 → 10 → 11 → 01 → 00. In units of kBT the marks book −a and −d. The loop books (c+b) − 2(a+d). When a+d = 0, the four edges have a common potential exactly when c+b = 0. Testing both the loop and c+b to tolerance ε bounds the difference between the exact redraw probabilities by ε/4. A common gap error cancels around the loop. This is why the driver also checks the draw and forces a transition to read its heat.
+
+For the larger rings choose B = ±2²³, slope s = ±2⁻³⁵ of the same sign and a compensating log difference −B. At k = 32, (B + ks) − B should be ±2⁻³⁰. Rounding the first sum to even leaves B. The draw ½ ± 2⁻³³ falls strictly between the exact and rounded thresholds for each sign. The proof bounds errors for all counts given bounds on each arithmetic term. Sampling endpoints alone supplies no such bound.
+
+<a id="d573-site"></a>
+
+### A fixed remainder constrains each copy count
+
+The [six group checks and 128 jump paths](checks/discrete_jump.py) passed on D573. The additional frozen-site test matched **7/14**. In the minimal swimmer fixture, keep concentrations and extents fixed and change only the final counts at two connected sites from (300,300) to (299,301). The group total and the world energy residual stay unchanged. The audit accepted all seven altered records as well as the seven controls. These are constructed audit inputs.
+
+With quantum q > 0 in µM per copy, a site with total x and count n has remainder x − nq. The [proof](CellsProofs/Chemistry/DiscreteJump.lean) shows that two final counts at the same concentration give remainders at least q apart. Requiring error strictly less than half a quantum therefore admits at most one count. With unchanged x, the original count is the only one that can pass a strict quarter-quantum test. The check varies stock size and volume to test whether this one-copy discrepancy survives reconstruction.
+
 <a id="d572-periodic-diffusion"></a>
 
 ## 27 December 2026 · Decay of an unforced periodic field

@@ -161,15 +161,43 @@ def paths():
     return dict(passed=len(rows), rows=rows)
 
 
-def study():
-    """Keep all concentration, extent and heat records fixed. Change only final copies."""
-    from tests.unit.test_cuda_fused_backend import (
-        VIEW_ROW,
-        _make_hook_c_ir,
-        build_minimal_swimmer_ir,
+def site_fixture():
+    from tests.unit.test_cuda_fused_backend import _make_hook_c_ir, build_minimal_swimmer_ir
+
+    return _make_hook_c_ir(build_minimal_swimmer_ir(include_site_classes=True))
+
+
+def audit_unchanged(ir, final):
+    """Zero extents and fixed physical state. Only the submitted copy record varies."""
+    from tests.unit.test_cuda_fused_backend import VIEW_ROW
+
+    x = ir.signal0
+    initial = ir.discrete_jumps.initial_copies
+    assert ir.verify().ok, ir.verify().errors
+    seed = ir.start_delta
+    view = np.zeros((1, len(VIEW_ROW)))
+    view[0, VIEW_ROW["voltage_mV"]] = ir.capacitor.v0 * 1000
+    view[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+    view[0, VIEW_ROW["minimum_biochemical_uM"]] = min(
+        hooks.continuous_remainder_concentrations(ir.discrete_jumps, x, initial)
+    )
+    return ir.audit_batch(
+        x,
+        seed,
+        view,
+        seed[None, :],
+        x[None, :],
+        np.zeros((1, ir.n_reactions)),
+        final_cycles=np.zeros((1, ir.n_cycles)),
+        mode="study",
+        view_row=VIEW_ROW,
+        final_jump_copies=None if final is None else final[None, :],
     )
 
-    base = _make_hook_c_ir(build_minimal_swimmer_ir(include_site_classes=True))
+
+def study():
+    """Keep all concentration, extent and heat records fixed. Change only final copies."""
+    base = site_fixture()
     dj = replace(
         base.discrete_jumps,
         replaces_continuous_site_pairs=False,
@@ -202,28 +230,9 @@ def study():
             species=tuple(species),
             discrete_jumps=replace(dj, initial_copies=initial),
         )._rehash()
-        assert ir.verify().ok, ir.verify().errors
-        seed = ir.start_delta
-        view = np.zeros((1, len(VIEW_ROW)))
-        view[0, VIEW_ROW["voltage_mV"]] = ir.capacitor.v0 * 1000
-        view[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
-        view[0, VIEW_ROW["minimum_biochemical_uM"]] = min(
-            hooks.continuous_remainder_concentrations(ir.discrete_jumps, x, initial)
-        )
         before = [int(initial[g].sum()) for g in groups]
         after = None if final is None else [int(final[g].sum()) for g in groups]
-        result = ir.audit_batch(
-            x,
-            seed,
-            view,
-            seed[None, :],
-            x[None, :],
-            np.zeros((1, ir.n_reactions)),
-            final_cycles=np.zeros((1, ir.n_cycles)),
-            mode="study",
-            view_row=VIEW_ROW,
-            final_jump_copies=None if final is None else final[None, :],
-        )
+        result = audit_unchanged(ir, final)
         expected = before == after
         rows.append(
             dict(
@@ -263,13 +272,82 @@ def study():
     return dict(passed=sum(r["passed"] for r in rows), rows=rows)
 
 
+def frozen_sites():
+    """A fixed remainder and unchanged total determine one count per site."""
+    base = site_fixture()
+    assert base.discrete_jumps.remainder_mode == "frozen"
+    rows = []
+    # Visit the stock boundary on both sides. Scaling the volume changes the
+    # quantum and its linked constants, leaving the original counts fixed.
+    for scale, levels in (
+        (1.0, (0.5, 2.0**44, math.nextafter(2.0**44, math.inf), 2.0**46)),
+        (1e12, (16.0, 32.0, 100.0)),
+    ):
+        cap = base.capacitor
+        cap = replace(
+            cap,
+            ions=scale * cap.ions,
+            volume=scale * cap.volume,
+            gibbs_scale=scale * cap.gibbs_scale,
+            capacitance=scale * cap.capacitance,
+        )
+        dj = base.discrete_jumps
+        q = dj.molecule_quantum_uM / scale
+        dj = replace(dj, molecule_quantum_uM=q, rate_const=dj.rate_const * scale)
+        assert any(
+            {int(s), int(t)} == {0, 1} for s, t in zip(dj.src_species, dj.dst_species, strict=True)
+        )
+        for level in levels:
+            x, species = base.signal0.copy(), list(base.species)
+            for sp in dj.species_indices[:2]:
+                x[sp] = level
+                species[sp] = replace(species[sp], initial=level)
+            ir = replace(
+                base, capacitor=cap, discrete_jumps=dj, signal0=x, species=tuple(species)
+            )._rehash()
+            for move in (0, 1):
+                final = dj.initial_copies.copy()
+                assert tuple(final[:2]) == (300, 300)
+                final[0] -= move
+                final[1] += move
+                assert level > max(final[:2]) * q
+                result = audit_unchanged(ir, final)
+                # The component sum is unchanged. With x_final = x_seed,
+                # each modified site misses by exactly one quantum.
+                rows.append(
+                    dict(
+                        volume_factor=scale,
+                        initial_uM=level,
+                        quantum_uM=q,
+                        final_copies=final[:2].tolist(),
+                        required_change_uM=move * q,
+                        tolerance_uM=min(1e-10, q / 4),
+                        group_error=result.max_jump_copy_err,
+                        world_pJ=result.max_world_pJ
+                        if math.isfinite(result.max_world_pJ)
+                        else None,
+                        accepted=bool(result.passed),
+                        passed=result.max_jump_copy_err == 0 and bool(result.passed) == (move == 0),
+                    )
+                )
+    return dict(passed=sum(r["passed"] for r in rows), rows=rows)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--audit", action="store_true", help="Test rejection of invalid final copies"
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--audit", action="store_true", help="Test rejection of invalid final copies")
+    mode.add_argument(
+        "--frozen-sites", action="store_true", help="Check each frozen site against the copy record"
     )
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
-    report = study() if parser.parse_args().audit else paths()
+    args = parser.parse_args()
+    if args.frozen_sites:
+        report = frozen_sites()
+    elif args.audit:
+        report = study()
+    else:
+        report = paths()
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(int(report["passed"] != len(report["rows"])))

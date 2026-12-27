@@ -5,6 +5,7 @@ import json
 import math
 from decimal import Decimal as D
 from decimal import localcontext
+from fractions import Fraction as F
 from itertools import product
 
 import numpy as np
@@ -34,10 +35,12 @@ def table(coupled, *, equal=False, flat=False, fault=0.0):
     return make_spec(coupled, rates, logs, weights)
 
 
-def make_spec(coupled, rates, logs, weights):
+def make_spec(
+    coupled, rates, logs, weights, *, table_mode="conformational", mode="boltzmann_ring_flip"
+):
     return hooks.SwitchRingSpec.create(
         n_shafts=1,
-        max_ring_sites=N,
+        max_ring_sites=rates.shape[1] - 1,
         refresh_streams_per_shaft=2,
         refresh_rates_s=[4.0],
         ring_weight_table=weights,
@@ -45,16 +48,16 @@ def make_spec(coupled, rates, logs, weights):
         switch_log_table=logs,
         entry_bound_rate_s=8.0,
         exit_bound_rate_s=8.0,
-        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_transition_mode=mode,
         ring_occupancy_mode="complement_empty",
         refresh_couple_direction_log=coupled,
-        switch_table_mode="conformational",
+        switch_table_mode=table_mode,
         allow_zero_ring_species=True,
     )
 
 
 def redraw(spec, n, k, c, d, draw):
-    state = Q * np.array([N - n, n - k, k])
+    state = Q * np.array([spec.max_ring_sites - n, n - k, k])
     before = state.copy()
     result = hooks.apply_refresh_transition_cpu(
         spec,
@@ -185,6 +188,162 @@ def ordinary():
     )
 
 
+def large_rings():
+    """Hold the same reachable (n,k) fixed across the verifier's size boundary."""
+    n, k = 57, 32
+    rows = []
+    for size, mode, sign, stress in product(
+        (64, 65, 129), ("direction", "conformational"), (-1, 1), (False, True)
+    ):
+        # Both coupled gaps are k*slope. At the large offset, k*slope is
+        # half a spacing. Rounding the base first can erase it in both gaps.
+        slope = sign * 2.0**-35
+        offset = sign * 2.0**23 if stress else 0.0
+        rates = legacy.ring([(1.0, 1.0)] * (size + 1)).switch_rate_table.copy()
+        logs, weights = np.zeros_like(rates), np.zeros_like(rates)
+        if mode == "direction":
+            logs[0, n] = ((0, offset), (-offset, 0))
+        else:
+            rates.fill(1.0)
+            logs[0, n, 1] = -offset
+        weights[0, n, 1] = (offset, slope)
+        spec = make_spec(True, rates, logs, weights, table_mode=mode)
+        errors = spec.verify(1)
+        gap = k * slope
+        draw = 0.5 + sign * 2.0**-33
+        expected = int(D(draw) / (1 - D(draw)) < D(gap).exp())
+        # Ordinary inputs must run. At extreme scale allow a safe refusal.
+        row = dict(
+            size=size,
+            mode=mode,
+            offset=offset,
+            slope=slope,
+            draw=draw,
+            expected=expected,
+            gap_kBT=gap,
+            errors=errors,
+            passed=stress and bool(errors),
+        )
+        if not errors:
+            choices = [redraw(spec, n, k, 0, d, draw)[0] for d in (0, 1)]
+            forced = [redraw(spec, n, k, 0, d, 0.1) for d in (0, 1)]
+            row.update(
+                choices=choices,
+                forced=forced,
+                passed=choices == [expected] * 2
+                and all(c == 1 and abs(q - gap) <= 1e-10 for c, q in forced),
+            )
+        rows.append(row)
+    return dict(
+        n=n,
+        k=k,
+        total=len(rows),
+        matched=sum(r["passed"] for r in rows),
+        refused=sum(bool(r["errors"]) for r in rows),
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
+    )
+
+
+def precision_tables():
+    """All stressed rows use the same reachable interior count (n=5,k=2)."""
+    unit = math.log(2)
+    large = 2.0**54
+    for slope, a in product((0.0, 2.0**20), (0.0, 2.0**-35)):
+        # Separate pair checks allow these logs. The cycle books -6a.
+        yield "direction", True, 1, ((a, 0), (-2 * a, a)), (-2 * slope, slope)
+    for slope, odds in product((0.0, large), (1, 2)):
+        for coupled in (False, True):
+            yield (
+                "conformational",
+                coupled,
+                odds,
+                ((0, 0), (0, math.log(odds))),
+                (-2 * slope, slope),
+            )
+        if slope:
+            # Move an offset between W and L without changing either coupled gap.
+            yield (
+                "conformational",
+                True,
+                odds,
+                ((-slope, -slope), (0, math.log(odds))),
+                (-3 * slope, slope),
+            )
+    for b, g in ((0.0, unit), (large, unit), (large, 0.0)):
+        # Both gaps equal g regardless of the common offset. Even a wrong
+        # shared gap gives zero cycle heat, so check a draw and a forced flip.
+        yield "direction", True, 2 if g else 1, ((-g, -b), (b, g)), (-b, 0)
+        yield "conformational", True, 1, ((-b, -b), (g, g)), (-b, 0)
+
+
+def redraw_precision():
+    rows = []
+    n, k = 5, 2
+    for mode, coupled, odds, log, weight in precision_tables():
+        direction_mode = mode == "direction"
+        rates = legacy.ring([(1.0, 1.0)] * (N + 1)).switch_rate_table.copy()
+        if not direction_mode:
+            rates.fill(1.0)
+        rates[0, n, 0 if direction_mode else 1, 0] = odds
+        logs = np.zeros_like(rates)
+        weights = np.zeros_like(rates)
+        logs[0, n], weights[0, n, 1] = log, weight
+        spec = make_spec(coupled, rates, logs, weights, table_mode=mode)
+        # Combine binary64 inputs as exact fractions before rounding once.
+        a, b, c, d = (F(x) for pair in log for x in pair)
+        w = F(weight[0]) + k * F(weight[1])
+        gaps = (w + c - a, w + d - b) if coupled else (w, w)
+        entry, exit_heat = (-a, -d) if direction_mode else (d - c, a - b)
+        exact = gaps[0] + entry - gaps[1] + exit_heat
+        invalid = abs(exact) > F(1e-10)
+        errors = spec.verify(1)
+        # Permit conservative refusal at extreme scales. Ordinary balanced
+        # controls must run, and algebraically invalid inputs must be refused.
+        extreme = max(map(abs, weight)) >= 2.0**20
+        result = dict(
+            mode=mode,
+            coupled=coupled,
+            odds=odds,
+            log=log,
+            weight=weight,
+            gaps_kBT=list(map(float, gaps)),
+            cycle_kBT=float(exact),
+            errors=errors,
+            invalid=invalid,
+            passed=bool(errors) and (invalid or extreme),
+        )
+        if not errors:
+            heat = [math.fsum(cycle(spec, n, k, rev)) for rev in (False, True)]
+            forced = [redraw(spec, n, k, 0, bit, 0.1) for bit in (0, 1)]
+            choices = [redraw(spec, n, k, 0, bit, 0.6)[0] for bit in (0, 1)]
+            # u < sigmoid(g) iff u/(1-u) < exp(g).
+            u = D(0.6)
+            expect = [int(u / (1 - u) < (D(g.numerator) / g.denominator).exp()) for g in gaps]
+            gap_ok = all(
+                st == 1 and abs(q - float(g)) < 2e-14
+                for (st, q), g in zip(forced, gaps, strict=True)
+            )
+            result.update(
+                measured_cycles_kBT=heat,
+                forced=forced,
+                choices=choices,
+                expected=expect,
+                passed=not invalid
+                and max(map(abs, heat)) <= 1e-10
+                and gap_ok
+                and choices == expect,
+            )
+        rows.append(result)
+    return dict(
+        total=len(rows),
+        refused=sum(bool(r["errors"]) for r in rows),
+        matched=sum(r["passed"] for r in rows),
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
+    )
+
+
 def uncoupled():
     rows = []
     for coupled, equal in product((True, False), repeat=2):
@@ -262,6 +421,14 @@ if __name__ == "__main__":
     mode.add_argument(
         "--offsets", action="store_true", help="Check common shifts at interior bound counts"
     )
+    mode.add_argument(
+        "--redraw-precision",
+        action="store_true",
+        help="Check interior cycles and common redraw errors",
+    )
+    mode.add_argument(
+        "--large-rings", action="store_true", help="Check redraws at 64, 65 and 129 sites"
+    )
     args = parser.parse_args()
     if not args.limits and not hasattr(hooks, "SwitchTableMode"):
         parser.error("This replay needs the conformational switch tables from Stage 4")
@@ -269,6 +436,10 @@ if __name__ == "__main__":
         ctx.prec = 70
         if args.limits:
             report = limits()
+        elif args.large_rings:
+            report = large_rings()
+        elif args.redraw_precision:
+            report = redraw_precision()
         elif args.uncoupled:
             report = uncoupled()
         elif args.offsets:

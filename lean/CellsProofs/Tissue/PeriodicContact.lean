@@ -396,6 +396,41 @@ theorem peer_offer_pos {V : ℝ} (hV : 0 < V) (c I p : ℝ) :
   rw [peerOffer, sub_pos, div_lt_iff₀ hV]
   constructor <;> intro h <;> linarith
 
+/-- Keep the local response fixed. Extra withdrawals a in the earlier
+history and b in the last interval contribute once to the inventory.
+The last interval also contributes b/2 through the predictor. -/
+theorem peer_debit (V c I p a b : ℝ) :
+    peerOffer V c (I + a + b) (p + b) = peerOffer V c I p - (a + 3*b/2) / V := by
+  unfold peerOffer
+  ring
+
+/-- Monotonicity needs no evaluation of the local response. This also
+holds at the boundary with exactly zero peer withdrawal. -/
+theorem peer_order {V : ℝ} (hV : 0 < V) (c I p : ℝ) {a b : ℝ}
+    (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    peerOffer V c (I + a + b) (p + b) ≤ peerOffer V c I p := by
+  rw [peer_debit]
+  exact sub_le_self _ (div_nonneg (by linarith) hV.le)
+
+/-- With a strictly positive volume and a fixed pair of local terms,
+acceptance at any nonnegative additional peer debit implies acceptance
+with no peer debit. This tests the sign without calibrating the lag kernel. -/
+theorem zero_peer_accepts {V : ℝ} (hV : 0 < V) (c : ℝ) {a b : ℝ}
+    (ha : 0 ≤ a) (hb : 0 ≤ b) (ok : 0 < peerOffer V c (a + b) b) :
+    0 < peerOffer V c 0 0 := by
+  have h := peer_order hV c 0 0 ha hb
+  rw [zero_add, zero_add] at h
+  exact ok.trans_le h
+
+/-- Put δ = 2⁻⁵⁶. A short contribution plus 1/8 equals the chosen
+background. The first withdrawal is 1/8 − 2δ in the unit cube.
+All exact comparisons are conditional on the same local contribution. -/
+theorem zero_peer_example (short h : ℝ) :
+    let δ : ℝ := 1 / 2^56
+    peerOffer 1 ((short + 1/8) - (1/8 - 2*δ) - short) h 0 = 2*δ - h := by
+  dsimp only [peerOffer]
+  ring
+
 /-- Two explicit peer totals with no local uptake in a 3/2 µm³ box.
 Use the actual binary64 background nearest 5/12. Substituting 5/12
 itself would move the zero. -/

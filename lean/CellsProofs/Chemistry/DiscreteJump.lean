@@ -6,7 +6,7 @@ import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Topology.Order.IntermediateValue
 
-/-! # Discrete site transfers with an evolving continuous remainder (D562, Hook C)
+/-! # Discrete site transfers and continuous remainders (D562, Hook C)
 
 q is µM per copy. The positive physical scale is 0.001 times gibbs_scale.
 Here the source starts with n+1 copies, so subtraction is never truncated.
@@ -160,6 +160,46 @@ theorem invisible_loss (s μ : ℝ) {q : ℝ} (hq : 0 < q) :
   rw [Real.log_mul ha.ne' hq.ne', Real.log_mul (add_pos ha one_pos).ne' hq.ne']
   simp only [Nat.factorial_one, Nat.factorial_zero, Nat.cast_one, Nat.cast_zero, Real.log_one]
   linear_combination -s*q*h
+
+/-- With a frozen continuous remainder, compare increments at each
+site in µM. Cast before subtraction so a lost copy has a negative sign. -/
+theorem rem_change (q x y : ℝ) (n m : ℕ) :
+    rem q y m - rem q x n = (y - x) - ((m : ℝ) - n) * q := by
+  unfold rem
+  ring
+
+/-- Two different counts at the same concentration separate the
+reconstructed remainders by at least one quantum. -/
+theorem count_separation {q : ℝ} (hq : 0 < q) (y : ℝ) {m k : ℕ} (hne : m ≠ k) :
+    q ≤ |rem q y m - rem q y k| := by
+  have step : (1 : ℝ) ≤ |(m : ℝ) - k| := by
+    exact_mod_cast Int.one_le_abs (show (m : ℤ) - k ≠ 0 by omega)
+  rw [rem_change, sub_self, zero_sub, abs_neg, abs_mul, abs_of_pos hq]
+  exact le_mul_of_one_le_left hq.le step
+
+/-- For a fixed site and endpoint, the strict half-quantum test admits
+at most one count. The engine's quarter-quantum cap lies inside it. -/
+theorem frozen_unique {q x y : ℝ} (hq : 0 < q) {n m k : ℕ}
+    (hm : |rem q y m - rem q x n| < q / 2)
+    (hk : |rem q y k - rem q x n| < q / 2) :
+    m = k := by
+  by_contra h
+  have gap := (count_separation hq y h).trans
+    (abs_sub_le (rem q y m) (rem q x n) (rem q y k))
+  rw [abs_sub_comm (rem q x n) (rem q y k)] at gap
+  linarith
+
+/-- An unchanged total must keep its original count under the
+strict site test, even if a second site cancels the count discrepancy. -/
+theorem frozen_fixed_iff {q : ℝ} (hq : 0 < q) (x : ℝ) (n m : ℕ) :
+    |rem q x m - rem q x n| < q / 4 ↔ m = n := by
+  constructor
+  · intro h
+    by_contra hne
+    linarith [count_separation hq x hne]
+  · rintro rfl
+    rw [sub_self, abs_zero]
+    positivity
 
 end
 end CellsProofs.Chemistry.DiscreteJump

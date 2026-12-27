@@ -80,6 +80,7 @@ import CellsProofs.Tissue.OverlappingFieldExchange
 import CellsProofs.Tissue.BoxContact
 import CellsProofs.Tissue.PeriodicContact
 import CellsProofs.Tissue.PeriodicDiffusion
+import CellsProofs.Tissue.PeriodicShortLag
 import CellsProofs.Tissue.PartialProfile
 import CellsProofs.Tissue.MovingPortInventory
 import CellsProofs.Tissue.FieldClock
@@ -129,6 +130,7 @@ import CellsProofs.Transport.SerialRotor
 import CellsProofs.Transport.StokesPivot
 import CellsProofs.Transport.SwitchRing
 import CellsProofs.Transport.SwitchSquare
+import CellsProofs.Transport.DirectionSwitch
 import CellsProofs.Transport.MixedMembrane
 import CellsProofs.Transport.NeutralPermeation
 import CellsProofs.Transport.OsmoticWater

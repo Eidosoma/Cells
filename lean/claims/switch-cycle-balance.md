@@ -2,13 +2,14 @@
 
 # Heat around the four-state motor switch
 
-At fixed occupancy, a joint potential balances the direction marks and conformational redraws. The signed heat around the square vanishes. If the redraw omits direction, closure holds exactly when the two directional rate ratios agree. A common additive weight shift leaves each conditional decision unchanged.
+At fixed occupancy, a joint potential exists for all four edges exactly when their signed cycle heat is zero. For a direction table with reversible diagonal marks this requires L₁₀ + L₀₁ = 0. For a conformational table with uncoupled redraws it requires equal directional rate ratios. A common error in the two forward redraw gaps cancels around a cycle.
 
 ## Assumptions
 
 - The two bits specify conformation and direction. Occupancy and bound count stay fixed around the loop. All four direction rates are strictly positive.
 - Each direction gap equals its log rate ratio. The redraw uses a shared two-state logistic law. If the discrepancy in each row is bounded by ε, the two mark edges together introduce at most 2ε of cycle error in exact arithmetic.
 - Heat is measured in units of kBT. External driving, hidden transitions and time-dependent loads require additional accounting.
+- For direction tables write L in row order (a,b,c,d). Marks book −a and −d in units of kBT. With coupled redraws, the exact booked cycle is (c+b) − 2(a+d). If both this heat and c+b have magnitude at most ε, the exact redraw probabilities differ by at most ε/4.
 
 ## Lean proof
 
@@ -24,14 +25,27 @@ At fixed occupancy, a joint potential balances the direction marks and conformat
 - [CellsProofs.Transport.SwitchSquare.uncoupled_iff](../CellsProofs/Transport/SwitchSquare.lean#L72)
 - [CellsProofs.Transport.SwitchSquare.odds_interaction](../CellsProofs/Transport/SwitchSquare.lean#L80)
 - [CellsProofs.Transport.SwitchSquare.kinetic_error](../CellsProofs/Transport/SwitchSquare.lean#L89)
+- [CellsProofs.Transport.DirectionSwitch.heat_identity](../CellsProofs/Transport/DirectionSwitch.lean#L25)
+- [CellsProofs.Transport.DirectionSwitch.potential_iff](../CellsProofs/Transport/DirectionSwitch.lean#L32)
+- [CellsProofs.Transport.DirectionSwitch.same_draw](../CellsProofs/Transport/DirectionSwitch.lean#L41)
+- [CellsProofs.Transport.DirectionSwitch.kinetic_identity](../CellsProofs/Transport/DirectionSwitch.lean#L47)
+- [CellsProofs.Transport.DirectionSwitch.gap_bound](../CellsProofs/Transport/DirectionSwitch.lean#L55)
+- [CellsProofs.Transport.DirectionSwitch.probability_bound](../CellsProofs/Transport/DirectionSwitch.lean#L85)
+- [CellsProofs.Transport.DirectionSwitch.shared_error](../CellsProofs/Transport/DirectionSwitch.lean#L92)
 
-Proof sources [Imported Mathlib Real.exp_log for positive odds](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54) · [Imported Mathlib Real.exp_sub for the joint cross ratio](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L231) · [Local four-state cycle with a conditional redraw](https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Transport/SwitchSquare.lean#L55)
+Proof sources [Imported Mathlib Real.exp_log for positive odds](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54) · [Imported Mathlib Real.exp_sub for the joint cross ratio](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L231) · [Local four-state cycle with a conditional redraw](https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Transport/SwitchSquare.lean#L55) · [Specializes the local SwitchSquare.potential_iff to direction tables](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/lean/CellsProofs/Transport/SwitchSquare.lean#L44) · [Local direction heat and kinetic cycle, proved over the reals](https://github.com/Eidosoma/Cells/blob/1dd794c768a9606e3c7792f5172233f66ce813cb/lean/CellsProofs/Transport/DirectionSwitch.lean#L21)
 
 Uses [Motor switch bias and heat at fixed occupancy](switch-mark-balance.md) · [Conditional switch redraw and signed heat](switch-refresh.md) · [Reversible rate checks across the binary64 range](switch-rate-logarithm.md)
 
 ## Numerical comparison
 
-**Checked.** On D567 all 112 CPU cycles closed with zero residual across 56 occupancy and bound-count rows. All 1,792 mark choices and 448 conditional redraws matched. Both inconsistent tables were rejected. The four common-offset and four coupling controls passed, including rejection of unequal odds with an uncoupled redraw.
+**Failed.** D573 closed the 112 ordinary CPU cycles. In a separate 20-case precision check it admitted two direction tables with signed cycle heat −1.75 × 10⁻¹⁰ kBT and two conformational cases with a residual of magnitude ln 2 kBT. The check also tests individual redraws.
+
+**Engine**
+
+[Host table checks](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/hooks.py#L4758) · [Mixed cycle closure](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/hooks.py#L5055) · [Reversible marks](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/hooks.py#L6060) · [Imposed direction replay](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/hooks.py#L6143) · [Conditional redraw](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/hooks.py#L6391) · [State differences](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/hooks.py#L6591) · [Four-state identities](https://github.com/Eidosoma/Cells/blob/1dd794c768a9606e3c7792f5172233f66ce813cb/lean/CellsProofs/Transport/SwitchSquare.lean) · [Mark fixtures](https://github.com/Eidosoma/Cells/blob/1dd794c768a9606e3c7792f5172233f66ce813cb/lean/checks/switch_ring.py) · [Direction identities and probability bounds](https://github.com/Eidosoma/Cells/blob/1dd794c768a9606e3c7792f5172233f66ce813cb/lean/CellsProofs/Transport/DirectionSwitch.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/1dd794c768a9606e3c7792f5172233f66ce813cb/lean/checks/switch_square.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/1dd794c768a9606e3c7792f5172233f66ce813cb/lean/PROGRESS.md#d573-redraw)
+
+[Tested engine 8664dff1a06f](https://github.com/Eidosoma/Cells/commit/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a) · [Evidence checkpoint 1dd794c768a9](https://github.com/Eidosoma/Cells/commit/1dd794c768a9606e3c7792f5172233f66ce813cb)
 
 **Engine**
 

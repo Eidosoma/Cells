@@ -20,6 +20,8 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 [Tube networks](../PROGRESS.md#fr67-tubes) have proofs of [when pressures exist](../PROGRESS.md#fr67-pressure-existence), [unique edge flows](../claims/tube-pressure-flow.md), [wall work](../claims/tube-wall-work.md), [core and rim transport](../claims/tube-layer-carriage.md) and [gross withdrawal limits](../claims/tube-donor-reserve.md). A [two-loop example](../PROGRESS.md#fr67-bridge) separates steady flow from wall relaxation. Check the [original wall load](../PROGRESS.md#fr67-wall-trial) and [the tracer profile before reversal](../PROGRESS.md#fr67-pulse). The [pressure-decay studies](../PROGRESS.md#fr67-dynamic) leave the absolute time constant unresolved across labs. The FR-67 host comparisons await a published engine revision.
 
+**Can all the offers be in order and still have the wrong sign?** On D573, all six [withdrawal series](../PROGRESS.md#d573-peer-order) were ordered. In the four cases closest to zero, the [independent integral](../PROGRESS.md#d573-short-lag) put the concentration above zero each time. The default CPU calculation refused all four. [Replay both checks](CPU_REPLAYS.md#replaying-the-d573-checks)
+
 [D571 periodic contact](../PROGRESS.md#d571-periodic-response) passed all 208 earlier CPU checks. The meter itself matched the nearest reading on all 96 audit histories. Near depletion, the CPU accepted four zero and four negative [exact offers](../claims/periodic-cube-response.md) as positive. After extreme signed returns, the meter retained the residual while the [uniform spectrum](../PROGRESS.md#d571-periodic-mass) lost it in 12 of 24 cases. [Replay commands](CPU_REPLAYS.md#replaying-the-d571-checks)
 
 [Field timing and port balances](../PROGRESS.md#d540-field-clock) agreed at every tick in 60 comparisons of split and unsplit steps with the same net transfers. Removing the saved corrections during contact left opposite errors of 2⁻⁵⁶ fmol on the two ports. A total alone would have missed them. [Lean proof](../claims/moving-port-inventory.md#lean-proof) · [CPU replay](CPU_REPLAYS.md#field-clock-replay)
@@ -93,6 +95,8 @@ In isolated rat liver mitochondria the intermembrane space was up to 0.5 pH unit
 ## Motors and motion
 
 [D567 CPU replays](../PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](../PROGRESS.md#d564-copy-audit). [Run the checks](CPU_REPLAYS.md#replaying-the-d567-checks)
+
+A zero loop sum can hide equal errors on two edges. [D573 redraws](../PROGRESS.md#d573-redraw) lost ln 2 from both log gaps, lowering both switch probabilities from ⅔ to ½. Similarly, a [one-copy move](../PROGRESS.md#d573-site) can preserve a connected group’s total while violating the fixed remainder at both sites. [Reproduce the counterexamples](CPU_REPLAYS.md#replaying-the-d573-checks)
 
 [Two structural studies](../WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](../claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](../WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](../WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](../WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
