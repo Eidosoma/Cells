@@ -618,6 +618,141 @@ def restart():
     return rows
 
 
+def peer_sign():
+    """No local uptake. The entire third offer is a uniform peer correction."""
+    rows = []
+    pos = np.zeros((1, 3))
+    for volume, k_max in product((1.0, 1.5), (0, 2)):
+        if volume == 1:
+            bg, first, tick, last = 0.75 + 2.0**-53, 0.375, 2.0**-54, 0.25 + 2.0**-53
+            offsets = (0, 1, 2)
+        else:
+            bg, first, tick, last = 5 / 12, 0.25, 2.0**-55, 0.25 + 2.0**-54
+            offsets = (-2, 0, 1, 2, 3, 8)
+        s = spec("focal_matched", bg, lengths=(1.0, 1.0, volume), k_max=k_max)
+        for k in offsets:
+            peers = [first - k * tick, last]
+            total = sum(map(Fraction, peers))
+            exact = Fraction(bg) - (total + Fraction(last) / 2) / Fraction(volume)
+            z, resumed = pc.PeriodicCubeContactCpu(s), pc.PeriodicCubeContactCpu(s)
+            offers = [z.step(pos, [0.0], matched_totals=q) for q in peers]
+            checkpoint = z.export_state()
+            words = [
+                checkpoint[key].item()
+                for key in ("incoming", "incoming_err", "incoming_err2")
+                if key in checkpoint
+            ]
+            assert checkpoint["prior_u"].item() == last
+            resumed.import_state(checkpoint)
+            observed = []
+            for engine in (z, resumed):
+                try:
+                    value = engine.step(pos, [0.0], matched_totals=0.0).item()
+                    assert math.isfinite(value) and value > 0 and engine.step_index == 3
+                except pc.PeriodicContactError as exc:
+                    if pc.decode_pcc_error(-20) not in str(exc):
+                        raise
+                    assert engine.step_index == 2
+                    value = None
+                observed.append(value)
+            if observed[0] is not None:
+                offers.append(np.array([observed[0]]))
+                peers.append(0.0)
+            report = pc.audit_periodic_contact_conservation(
+                s,
+                spectrum=z.export_spectrum(),
+                mean_deficit_uM=z.mean_deficit_uM(),
+                withdrawals_history=np.zeros((len(peers), 1)),
+                offered_history=offers,
+                matched_totals_history=np.array(peers),
+            )
+            saved_ok = sum(map(Fraction, words)) == total
+            sign_ok = (observed[0] is not None) == (exact > 0)
+            rows.append(
+                dict(
+                    volume_um3=volume,
+                    k_max=k_max,
+                    k=k,
+                    background_uM=bg,
+                    first_two_peer_totals_zmol=peers[:2],
+                    incoming_words_zmol=words,
+                    exact_offer_uM=str(exact),
+                    direct_uM=observed[0],
+                    restored_uM=observed[1],
+                    inventory_exact=saved_ok,
+                    sign_ok=sign_ok,
+                    audit_ok=report.ok,
+                    passed=sign_ok and saved_ok and report.ok and observed[0] == observed[1],
+                )
+            )
+    return rows
+
+
+def inventory_return():
+    """Reveal a small signed amount by returning the two larger withdrawals."""
+    rows = []
+    pos = np.zeros((1, 3))
+    for mode, k_max, sign, early in product(MODES, (0, 2), (1, -1), (True, False)):
+        s = spec(mode, 2.0**67, k_max=k_max)
+        big, middle, tiny = sign * 2.0**62, sign * 256.0, sign * 2.0**-45
+        history = [
+            big,
+            middle,
+            tiny if early else 0.0,
+            0.0,
+            -big,
+            -middle,
+            0.0 if early else tiny,
+            0.0,
+        ]
+        z, resumed = pc.PeriodicCubeContactCpu(s), pc.PeriodicCubeContactCpu(s)
+        offers = [z.step(pos, [q]) for q in history[:4]]
+        state = z.export_state()
+        assert state["recent"][..., 0, 0, 0].item() == state["recent_err"].item() == 0
+        prefix = sum(map(Fraction, history[:4]))
+        saved = cumulative(z)
+        spectral = Fraction(state["delayed"][..., 0, 0, 0].item()) + Fraction(
+            state["delayed_err"].item()
+        )
+        resumed.import_state(state)
+        for q in history[4:]:
+            offers.append(z.step(pos, [q]))
+            np.testing.assert_array_equal(resumed.step(pos, [q]), offers[-1])
+        f, meter, stored = z.export_spectrum(), z.mean_deficit_uM(), cumulative(z)
+        np.testing.assert_array_equal(resumed.export_spectrum(), f)
+        np.testing.assert_array_equal(resumed.mean_deficit_uM(), meter)
+        assert cumulative(resumed) == stored
+        expected = sum(map(Fraction, history))
+        assert expected == Fraction(tiny)
+        actual = f[..., 0, 0, 0].item()
+        kwargs = dict(withdrawals_history=np.array(history)[:, None], offered_history=offers)
+        report = audit_zero(s, f, meter, kwargs, actual, meter.item())
+        restored_zero = audit_zero(s, f, meter, kwargs, tiny, meter.item())
+        rows.append(
+            dict(
+                mode=mode,
+                k_max=k_max,
+                early=early,
+                withdrawals_zmol=history,
+                prefix_inventory_error_zmol=str(saved - prefix),
+                prefix_delayed_pair_error_zmol=str(spectral - prefix),
+                expected_uM=tiny,
+                meter_uM=meter.item(),
+                exported_zero_uM=actual,
+                final_inventory_error_zmol=str(stored - expected),
+                audit_ok=report.ok,
+                corrected_zero_audit_ok=restored_zero.ok,
+                passed=saved == prefix
+                and stored == expected
+                and meter.item() == tiny
+                and abs(actual - tiny) <= ATOL
+                and report.ok
+                and restored_zero.ok,
+            )
+        )
+    return rows
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
@@ -662,6 +797,12 @@ if __name__ == "__main__":
         action="store_true",
         help="Check rounding to nearest even at a meter midpoint and on either side",
     )
+    group.add_argument(
+        "--peer-sign", action="store_true", help="Decide the sign of a peer-only offer at depletion"
+    )
+    group.add_argument(
+        "--inventory-return", action="store_true", help="Return the two largest signed withdrawals"
+    )
     args = parser.parse_args()
     if args.mass:
         rows = mass()
@@ -681,6 +822,10 @@ if __name__ == "__main__":
         rows = meter_reference()
     elif args.initial_boundary:
         rows = initial_boundary()
+    elif args.peer_sign:
+        rows = peer_sign()
+    elif args.inventory_return:
+        rows = inventory_return()
     else:
         rows = ordinary()
     passed = all(row["passed"] for row in rows)
