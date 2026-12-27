@@ -174,7 +174,16 @@ from cells.laws.reactions import rapid_proton_buffer
 from cells.models import pump_composite_adapter as adapter
 from cells.numerics.clock_instants import ON_THE_GRID, on_grid  # D283's one predicate.
 from cells.numerics.compensated_sum import OUTSIDE_PAIR_KEY, add_outside_term, add_total_term
-from cells.numerics.species_sums import SCAN_UNROLL, UNROLLED_TERMS, entity_sum, species_sum
+from cells.numerics.species_sums import (
+    SCAN_UNROLL as SCAN_UNROLL,
+)
+from cells.numerics.species_sums import (
+    UNROLLED_TERMS as UNROLLED_TERMS,
+)
+from cells.numerics.species_sums import (
+    entity_sum,
+    species_sum,
+)
 from cells.operators import species_common as common
 from cells.operators.contract import ConversionStages, Operator, Read, check_declarations, reads_of
 from cells.operators.species_turnover import ROW_BARRIER, set_rows
@@ -2707,19 +2716,30 @@ class Network(NamedTuple):
 _F64_MAG_MASK = 0x7FFFFFFFFFFFFFFF
 _F64_NORMAL_MIN_BITS = 0x0010000000000000
 _F64_INF_BITS = 0x7FF0000000000000
+_F64_MANTISSA_MASK = 0x000FFFFFFFFFFFFF
+_F64_EXP_ONE_BITS = 0x3FF0000000000000
+_F64_SAFE_ADD_BITS = 0x0350000000000000  # 2^-970: ulp(x) >= 2^-1022 for all x >= 2^-970.
+_F64_ERR_SAFE_BITS = 0x0360000000000000  # 2^-969: |x| * 2^-53 >= 2^-1022 for all |x| >= 2^-969.
+_F64_NORMAL_MIN = 2.0**-1022
+_VELTKAMP_SPLIT = 134217729.0  # 2^27 + 1 (exact Veltkamp split constant for binary64).
+
+
+def _float64_raw_bits(f, *, xp):
+    """Raw IEEE-754 float64 ``uint64`` bits (sign + exponent + significand), immune to XLA CPU
+    DAZ/FTZ and LLVM ``InstCombine`` float-compare rewrites."""
+    if xp is jnp:
+        return jax.lax.bitcast_convert_type(
+            jax.lax.stop_gradient(jnp.asarray(f, dtype=jnp.float64)), jnp.uint64
+        )
+    arr = np.asarray(f, dtype=np.float64)
+    if arr.ndim > 0 and not arr.flags.c_contiguous:
+        arr = np.ascontiguousarray(arr)
+    return arr.view(np.uint64)
 
 
 def _float64_mag_bits(f, *, xp):
     """IEEE-754 float64 magnitude bits (exponent + significand), immune to XLA CPU DAZ/FTZ."""
-    if xp is jnp:
-        bits = jax.lax.bitcast_convert_type(
-            jax.lax.stop_gradient(jnp.asarray(f, dtype=jnp.float64)), jnp.uint64
-        )
-        return bits & jnp.uint64(_F64_MAG_MASK)
-    arr = np.asarray(f, dtype=np.float64)
-    if arr.ndim > 0 and not arr.flags.c_contiguous:
-        arr = np.ascontiguousarray(arr)
-    return arr.view(np.uint64) & np.uint64(_F64_MAG_MASK)
+    return _float64_raw_bits(f, xp=xp) & xp.uint64(_F64_MAG_MASK)
 
 
 def _safe_scale_product(*factors, xp):
@@ -2839,16 +2859,43 @@ def network(p, multiplier, *, xp, volumes=None, active=None, outside_active=None
     )
 
 
+def _add_subnormal_zero_safe(a, b, *, xp):
+    """Add ``a + b`` while preserving a nonzero subnormal operand when the other operand is exact
+    zero (preventing XLA CPU DAZ/FTZ from silently flushing ``subnormal + 0.0`` to ``0.0``).
+    Normal operands execute ``a + b`` unchanged."""
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    mag_a = _float64_mag_bits(a, xp=xp)
+    mag_b = _float64_mag_bits(b, xp=xp)
+    a_sub_b0 = (mag_a != u0) & (mag_a < u_min) & (mag_b == u0)
+    b_sub_a0 = (mag_b != u0) & (mag_b < u_min) & (mag_a == u0)
+    return xp.where(a_sub_b0, a, xp.where(b_sub_a0, b, a + b))
+
+
+def _has_collective_teams(p) -> bool:
+    """Compile-time static check: True iff ``p`` declares at least one collective team."""
+    tp = getattr(p, "reaction_mod_team_params", None)
+    return tp is not None and tp.shape[0] > 0
+
+
 def node_amounts(state, p, *, xp, active=None, outside_active=None):
     """[rows, node] the network's amounts, cells then outside nodes (1 where masked: benign)."""
     rows = p.reaction_rows
-    amounts = xp.concatenate(
-        (
-            p.amount_reference[rows] + state.amount_increment[rows],
-            p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows],
-        ),
-        axis=1,
-    )
+    if _has_collective_teams(p):
+        cell_amt = _add_subnormal_zero_safe(
+            p.amount_reference[rows], state.amount_increment[rows], xp=xp
+        )
+        out_amt = _add_subnormal_zero_safe(
+            p.extracellular_amount_reference[rows],
+            state.extracellular_amount_increment[rows],
+            xp=xp,
+        )
+    else:
+        cell_amt = p.amount_reference[rows] + state.amount_increment[rows]
+        out_amt = (
+            p.extracellular_amount_reference[rows] + state.extracellular_amount_increment[rows]
+        )
+    amounts = xp.concatenate((cell_amt, out_amt), axis=1)
     cell_active = p.active if active is None else active
     out_active = p.outside_active if outside_active is None else outside_active
     mask = xp.concatenate((cell_active, out_active & ~p.reservoir))
@@ -5081,15 +5128,18 @@ def _safe_two_sum(a, b, *, xp):
     never generates ``inf - inf = NaN`` or raises ``invalid`` under strict ``np.errstate`` or JAX
     AD.
     """
-    s = _mod_barrier(a + b, xp)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            s = a + b
+    else:
+        s = _mod_barrier(a + b, xp)
     fin = xp.isfinite(s) & xp.isfinite(a) & xp.isfinite(b)
     safe_s = xp.where(fin, s, 0.0)
     safe_a = xp.where(fin, a, 0.0)
     safe_b = xp.where(fin, b, 0.0)
     v = _mod_barrier(safe_s - safe_a, xp)
     a_prime = _mod_barrier(safe_s - v, xp)
-    da = _mod_barrier(safe_a - a_prime, xp)
-    db = _mod_barrier(safe_b - v, xp)
+    da, db = _mod_barrier((safe_a - a_prime, safe_b - v), xp)
     e = _mod_barrier(da + db, xp)
     return s, e
 
@@ -5110,35 +5160,642 @@ def _safe_pair_add(a, b, *, xp):
     return _safe_two_sum(s, c, xp=xp)
 
 
-def _compensated_fold_pair(values, *, xp):
-    """FMA-immune, overflow/NaN-safe Knuth ``TwoSum`` compensated serial left fold over axis 0.
+COMPENSATED_FOLD_PRECISION_TOL = 1.0e-13
 
-    Returns a renormalized compensated ``(hi, lo)`` pair representing ``hi + lo == sum_k values[k]``
-    to double-double (~106-bit) precision while staying bit-for-bit identical between NumPy and
-    compiled JAX (unrolled for ``K <= UNROLLED_TERMS`` and ``jax.lax.scan`` above, mirroring
-    ``species_sum``).
+
+def _renorm_quad_5(s0, s1, s2, s3, s4, *, xp):
+    """Hida-Li-Bailey two-pass ``TwoSum`` renormalization reducing 5 terms ``(s0..s4)`` into 4
+    non-overlapping float64 limbs ``(b0, b1, b2, b3)`` plus exact dropped residual ``e_drop``
+    with ``b0 + b1 + b2 + b3 + e_drop == s0 + s1 + s2 + s3 + s4`` for finite operands."""
+    # Pass 1 (bottom-up TwoSum sweep): propagate carries upward and push roundoff errors downward.
+    t3, c4 = _safe_two_sum(s3, s4, xp=xp)
+    t2, c3 = _safe_two_sum(s2, t3, xp=xp)
+    t1, c2 = _safe_two_sum(s1, t2, xp=xp)
+    c0, c1 = _safe_two_sum(s0, t1, xp=xp)
+
+    # Pass 2 (top-down branchless zero-eliminating TwoSum compaction for NumPy == JAX parity).
+    z = xp.zeros_like(c0)
+    b0 = b1 = b2 = b3 = z
+    k = xp.zeros(c0.shape, dtype=xp.int64)
+    s = c0
+    for c_i in (c1, c2, c3, c4):
+        s_new, e = _safe_two_sum(s, c_i, xp=xp)
+        nz = e != 0.0
+        b0 = xp.where(nz & (k == 0), s_new, b0)
+        b1 = xp.where(nz & (k == 1), s_new, b1)
+        b2 = xp.where(nz & (k == 2), s_new, b2)
+        b3 = xp.where(nz & (k == 3), s_new, b3)
+        k = xp.where(nz, k + 1, k)
+        s = xp.where(nz, e, s_new)
+    b0 = xp.where(k == 0, s, b0)
+    b1 = xp.where(k == 1, s, b1)
+    b2 = xp.where(k == 2, s, b2)
+    b3 = xp.where(k == 3, s, b3)
+    e_drop = xp.where(k >= 4, s, z)
+    return b0, b1, b2, b3, e_drop
+
+
+def _safe_nonneg_add_upper(a, b, *, xp):
+    """Return a float64 upper bound ``>= a + b`` for non-negative ``a, b`` that is bitwise
+    identical between NumPy and compiled JAX even under XLA CPU DAZ/FTZ.
+
+    Exact whenever both operands are ``0`` or ``>= 2^-970`` and ``a + b`` is exact in binary64;
+    clamps nonzero subnormal inputs up to ``2^-1022`` via raw IEEE-754 magnitude bits and bumps
+    up by at least one ULP whenever round-to-nearest-even can round downward, preserving IEEE-754
+    non-finite propagation without NumPy overflow/invalid warnings.
+    """
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u_safe = xp.uint64(_F64_SAFE_ADD_BITS)
+    mag_a = _float64_mag_bits(a, xp=xp)
+    mag_b = _float64_mag_bits(b, xp=xp)
+    nz_a = mag_a != u0
+    nz_b = mag_b != u0
+    a_n = xp.where(nz_a & (mag_a < u_min), _F64_NORMAL_MIN, a)
+    b_n = xp.where(nz_b & (mag_b < u_min), _F64_NORMAL_MIN, b)
+    s, e = _safe_two_sum(a_n, b_n, xp=xp)
+    small_op = (nz_a & (mag_a < u_safe)) | (nz_b & (mag_b < u_safe))
+    bump = xp.isfinite(s) & xp.where(small_op, nz_a & nz_b, e > 0.0)
+    mag_s = _float64_mag_bits(s, xp=xp)
+    s_small = mag_s < u_safe
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            step = np.where(s_small, _F64_NORMAL_MIN, np.where(bump, s, 0.0) * (2.0**-52))
+            up = s + np.where(bump, step, 0.0)
+    else:
+        step = xp.where(
+            s_small,
+            _F64_NORMAL_MIN,
+            _mod_barrier(xp.where(bump, s, 0.0) * (2.0**-52), xp),
+        )
+        up = _mod_barrier(s + xp.where(bump, step, 0.0), xp)
+    return xp.where(bump, up, s)
+
+
+def _quad_all_finite(quad, *, xp):
+    """Elementwise bool mask True iff all 4 limbs and ``drop_abs`` of ``quad`` are finite."""
+    w0, w1, w2, w3, drop_abs = quad
+    return (
+        xp.isfinite(w0)
+        & xp.isfinite(w1)
+        & xp.isfinite(w2)
+        & xp.isfinite(w3)
+        & xp.isfinite(drop_abs)
+    )
+
+
+def _quad_add(carry, term, *, xp):
+    """Fold ``term`` through a 4-limb (~212-bit) error-free ``TwoSum`` cascade with Hida-Li-Bailey
+    renormalization and non-negative dropped-error upper-bound accumulation."""
+    w0, w1, w2, w3, drop_abs = carry
+    s0, e0 = _safe_two_sum(w0, term, xp=xp)
+    s1, e1 = _safe_two_sum(w1, e0, xp=xp)
+    s2, e2 = _safe_two_sum(w2, e1, xp=xp)
+    s3, e3 = _safe_two_sum(w3, e2, xp=xp)
+    b0, b1, b2, b3, e_drop = _renorm_quad_5(s0, s1, s2, s3, e3, xp=xp)
+    fin = xp.isfinite(b0) & xp.isfinite(term) & xp.isfinite(w0)
+    drop_sum = _safe_nonneg_add_upper(drop_abs, xp.abs(e_drop), xp=xp)
+    drop_next = xp.where(fin, drop_sum, drop_abs)
+    return b0, b1, b2, b3, drop_next
+
+
+def _quad_fold_terms(init_carry, terms, *, xp):
+    """Fold ``terms`` along axis 0 into 4-limb quad ``init_carry`` bit-for-bit identically
+    between NumPy and compiled JAX (using ``jax.lax.scan(..., unroll=1)`` on JAX so XLA compiles
+    a single ``_quad_add`` body regardless of ``terms.shape[0]``)."""
+    n_terms = terms.shape[0]
+    if n_terms == 0:
+        return init_carry
+    if xp is not np and n_terms > 1:
+        final_carry, _ = jax.lax.scan(
+            lambda carry, term: (_quad_add(carry, term, xp=xp), None),
+            init_carry,
+            terms,
+            unroll=1,
+        )
+        return final_carry
+    carry = init_carry
+    for idx in range(n_terms):
+        carry = _quad_add(carry, terms[idx], xp=xp)
+    return carry
+
+
+def _quad_add_quad(qa, qb, *, xp):
+    """Add two 4-limb quads ``(w0, w1, w2, w3, drop_abs)`` into a renormalized 4-limb quad."""
+    a0, a1, a2, a3, da = qa
+    b0, b1, b2, b3, db = qb
+    drop_init = _safe_nonneg_add_upper(da, db, xp=xp)
+    return _quad_fold_terms(
+        (a0, a1, a2, a3, drop_init),
+        xp.stack((b0, b1, b2, b3), axis=0),
+        xp=xp,
+    )
+
+
+def _compensated_fold_quad4(values, *, xp):
+    """FMA-immune, overflow/NaN-safe 4-limb (~212-bit) Knuth ``TwoSum`` serial left fold over
+    axis 0 with Hida-Li-Bailey renormalization and non-negative dropped-error upper bound.
+
+    Returns the full 5-tuple ``(w0, w1, w2, w3, drop_abs)`` bit-for-bit identically between
+    NumPy and compiled JAX.
     """
     n_terms = values.shape[0]
     if n_terms == 0:
         z = xp.zeros(values.shape[1:], dtype=xp.float64)
-        return z, z
+        return z, z, z, z, z
     values = _mod_barrier(values, xp)
     if n_terms == 1:
         v0 = values[0]
-        return v0, xp.zeros_like(v0)
-    init_pair = (values[0], xp.zeros_like(values[0]))
-    if xp is not np and n_terms > UNROLLED_TERMS:
-        final_pair, _ = jax.lax.scan(
-            lambda carry, term: (_safe_two_word_add(carry[0], carry[1], term, xp=xp), None),
-            init_pair,
-            values[1:],
-            unroll=SCAN_UNROLL,
-        )
-        return final_pair
-    hi, lo = init_pair
-    for idx in range(1, n_terms):
-        hi, lo = _safe_two_word_add(hi, lo, values[idx], xp=xp)
+        z = xp.zeros_like(v0)
+        return v0, z, z, z, z
+    if n_terms == 2:
+        hi, lo = _safe_two_sum(values[0], values[1], xp=xp)
+        z = xp.zeros_like(hi)
+        return hi, lo, z, z, z
+    z0 = xp.zeros_like(values[0])
+    return _quad_fold_terms((values[0], z0, z0, z0, z0), values[1:], xp=xp)
+
+
+def _collapse_quad_to_pair(quad, *, xp):
+    """Collapse a 4-limb quad ``(w0, w1, w2, w3, drop_abs)`` to a renormalized ``(hi, lo)`` pair
+    plus a guaranteed upper bound ``drop_total >= drop_abs + |(w0 + w1 + w2 + w3) - (hi + lo)|``."""
+    w0, w1, w2, w3, drop_abs = quad
+    t23, e23 = _safe_two_sum(w2, w3, xp=xp)
+    tail, e123 = _safe_two_sum(w1, t23, xp=xp)
+    hi, lo = _safe_two_sum(w0, tail, xp=xp)
+    e_col = _safe_nonneg_add_upper(xp.abs(e123), xp.abs(e23), xp=xp)
+    fin = (
+        xp.isfinite(hi)
+        & xp.isfinite(lo)
+        & xp.isfinite(w0)
+        & xp.isfinite(w1)
+        & xp.isfinite(w2)
+        & xp.isfinite(w3)
+    )
+    drop_total = xp.where(fin, _safe_nonneg_add_upper(drop_abs, e_col, xp=xp), drop_abs)
+    return hi, lo, drop_total
+
+
+def _compensated_fold_quad(values, *, xp):
+    """FMA-immune, overflow/NaN-safe 4-limb (~212-bit) Knuth ``TwoSum`` serial left fold over
+    axis 0 with Hida-Li-Bailey renormalization and residual tracking.
+
+    Maintains 4 non-overlapping float64 limbs ``(w0, w1, w2, w3)`` (exact across up to 4
+    separated magnitude tiers / ~212 bits of dynamic range) plus an accumulated non-negative
+    dropped-error bound. Collapses the final 4-limb expansion to a renormalized ``(hi, lo)`` pair
+    and returns ``(hi, lo, drop_total)`` with ``drop_total >= |exact_sum - (hi + lo)|``
+    unconditionally (including any 3rd/4th-limb collapse residual), bit-for-bit identically
+    between NumPy and compiled JAX.
+    """
+    n_terms = values.shape[0]
+    if n_terms <= 2:
+        w0, w1, _, _, drop_abs = _compensated_fold_quad4(values, xp=xp)
+        return w0, w1, drop_abs
+    return _collapse_quad_to_pair(_compensated_fold_quad4(values, xp=xp), xp=xp)
+
+
+def _compensated_fold_pair(values, *, xp):
+    """FMA-immune, overflow/NaN-safe 4-limb (~212-bit) Knuth ``TwoSum`` serial left fold over
+    axis 0 returning a renormalized ``(hi, lo)`` pair.
+
+    Exact across up to 4 separated float64 magnitude tiers (~212 bits) while staying bit-for-bit
+    identical between NumPy and compiled JAX (unrolled for ``K <= UNROLLED_TERMS`` and
+    ``jax.lax.scan`` above). For fail-closed beyond-4-limb cancellation detection, use
+    ``_compensated_fold_pair_checked``.
+    """
+    hi, lo, _ = _compensated_fold_quad(values, xp=xp)
     return hi, lo
+
+
+def _compensated_fold_pair_checked(
+    values,
+    *,
+    xp,
+    abs_tol: float = 0.0,
+    rel_tol: float = COMPENSATED_FOLD_PRECISION_TOL,
+):
+    """Checked 4-limb (~212-bit) compensated fold returning ``(hi, lo, precision_ok)``.
+
+    ``precision_ok`` fails closed (``False``) whenever any operand/result is non-finite or the
+    accumulated dropped-limb bound exceeds ``max(abs_tol, rel_tol * |hi|)``.
+
+    Default ``abs_tol=0.0, rel_tol=COMPENSATED_FOLD_PRECISION_TOL`` is strictly scale-invariant
+    (any non-zero dropped 5th limb against ``hi == 0`` fails closed regardless of unit scale).
+    Callers in dimensionless log/logit space pass explicit ``abs_tol=COMPENSATED_FOLD_PRECISION_TOL,
+    rel_tol=0.0``.
+    """
+    hi, lo, drop_abs = _compensated_fold_quad(values, xp=xp)
+    fin = xp.isfinite(hi) & xp.isfinite(lo) & xp.isfinite(drop_abs)
+    safe_abs_hi = xp.where(fin, xp.abs(hi), 0.0)
+    safe_drop = xp.where(fin, drop_abs, 0.0)
+    if rel_tol == 0.0:
+        limit = abs_tol
+    elif abs_tol == 0.0:
+        limit = rel_tol * safe_abs_hi
+    else:
+        limit = xp.maximum(abs_tol, rel_tol * safe_abs_hi)
+    precision_ok = fin & (safe_drop <= limit)
+    return hi, lo, precision_ok
+
+
+def _bits_to_float64(bits, *, xp):
+    """Bitcast ``uint64`` array to IEEE-754 ``float64`` identically on NumPy and JAX."""
+    if xp is jnp:
+        return jax.lax.bitcast_convert_type(jnp.asarray(bits, dtype=jnp.uint64), jnp.float64)
+    arr = np.asarray(bits, dtype=np.uint64)
+    if arr.ndim > 0 and not arr.flags.c_contiguous:
+        arr = np.ascontiguousarray(arr)
+    return arr.view(np.float64)
+
+
+def _norm_mantissa_f64(mag_bits, *, xp):
+    """Map IEEE-754 magnitude bits of a finite positive normal binary64 into ``[1.0, 2.0)``."""
+    m_bits = (mag_bits & xp.uint64(_F64_MANTISSA_MASK)) | xp.uint64(_F64_EXP_ONE_BITS)
+    return _bits_to_float64(m_bits, xp=xp)
+
+
+def _two_prod_unit(a, b, *, xp):
+    """FMA-immune Veltkamp-Dekker exact ``TwoProd(a, b) -> (p, e)`` for ``a, b in [1.0, 2.0)``.
+
+    Because both operands lie in ``[1.0, 2.0)``, Veltkamp splitting and all partial products
+    stay strictly within ``[2^-104, 2^28]`` (zero overflow, zero subnormals, 100% immune to
+    XLA CPU DAZ/FTZ) with exact ``p + e == a * b``.
+    """
+    p = _mod_barrier(a * b, xp)
+    ca = _mod_barrier(a * _VELTKAMP_SPLIT, xp)
+    a_hi = _mod_barrier(ca - _mod_barrier(ca - a, xp), xp)
+    a_lo = _mod_barrier(a - a_hi, xp)
+    cb = _mod_barrier(b * _VELTKAMP_SPLIT, xp)
+    b_hi = _mod_barrier(cb - _mod_barrier(cb - b, xp), xp)
+    b_lo = _mod_barrier(b - b_hi, xp)
+    e = _mod_barrier(
+        _mod_barrier(
+            _mod_barrier(
+                _mod_barrier(_mod_barrier(a_hi * b_hi, xp) - p, xp)
+                + _mod_barrier(a_hi * b_lo, xp),
+                xp,
+            )
+            + _mod_barrier(a_lo * b_hi, xp),
+            xp,
+        )
+        + _mod_barrier(a_lo * b_lo, xp),
+        xp,
+    )
+    return p, e
+
+
+def _safe_nonneg_scale(scale, value, mask, *, xp):
+    """Compute exact IEEE-754 upward-rounded (RNDU) ``|scale| * value`` on finite normal results
+    for non-negative ``value`` on ``mask``, with a conservative ``_F64_NORMAL_MIN`` (``2^-1022``)
+    upper bound at the subnormal/DAZ floor (zero underestimates; preserves non-finite inputs on
+    ``mask`` as ``+inf``; zero NumPy overflow warnings)."""
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u_inf = xp.uint64(_F64_INF_BITS)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    bits_v = _float64_raw_bits(value, xp=xp)
+    bits_s = _float64_raw_bits(scale, xp=xp)
+    mag_v = bits_v & u_mag
+    mag_s = bits_s & u_mag
+    v_fin = mag_v < u_inf
+    s_fin = mag_s < u_inf
+    v_pos = (bits_v != u0) & (bits_v < u_inf)
+    nonfin = mask & (~v_fin | (~s_fin & (mag_v != u0)))
+    active = mask & v_pos & s_fin & (mag_s != u0)
+    v_norm = xp.where(active & (mag_v < u_min), _F64_NORMAL_MIN, value)
+    s_norm = xp.where(active & (mag_s < u_min), _F64_NORMAL_MIN, xp.abs(scale))
+    s_safe = xp.where(active, s_norm, 1.0)
+    v_safe = xp.where(active, v_norm, 1.0)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            prod = s_safe * v_safe
+    else:
+        prod = _mod_barrier(s_safe * v_safe, xp)
+    mag_p = _float64_mag_bits(prod, xp=xp)
+    p_fin = mag_p < u_inf
+    p_normal = active & p_fin & (mag_p >= u_min)
+    m_s = _norm_mantissa_f64(_float64_mag_bits(s_safe, xp=xp), xp=xp)
+    m_v = _norm_mantissa_f64(_float64_mag_bits(v_safe, xp=xp), xp=xp)
+    _, err_m = _two_prod_unit(m_s, m_v, xp=xp)
+    prod_up = _bits_to_float64(mag_p + xp.uint64(1), xp=xp)
+    prod_rndu = xp.where(
+        active & p_fin & (mag_p < u_min),
+        _F64_NORMAL_MIN,
+        xp.where(p_normal & (err_m > 0.0), prod_up, prod),
+    )
+    return xp.where(nonfin, xp.inf, xp.where(active, prod_rndu, 0.0))
+
+
+def _safe_nonneg_div(value, scale, mask, *, xp):
+    """Compute exact IEEE-754 upward-rounded (RNDU) ``value / scale`` on finite normal results
+    for non-negative ``value`` and positive ``scale`` on ``mask``, with a conservative
+    ``_F64_NORMAL_MIN`` (``2^-1022``) upper bound at the subnormal/DAZ floor (zero underestimates;
+    returns ``+inf`` on non-finite ``value`` or non-positive/subnormal/non-finite ``scale`` with
+    positive ``value``; zero NumPy overflow warnings)."""
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u_inf = xp.uint64(_F64_INF_BITS)
+    u_mag = xp.uint64(_F64_MAG_MASK)
+    u52 = xp.uint64(52)
+    u1023 = xp.uint64(1023)
+    bits_v = _float64_raw_bits(value, xp=xp)
+    bits_s = _float64_raw_bits(scale, xp=xp)
+    mag_v = bits_v & u_mag
+    v_fin = mag_v < u_inf
+    v_pos = (bits_v != u0) & (bits_v < u_inf)
+    s_pos_norm = (bits_s >= u_min) & (bits_s < u_inf)
+    nonfin = mask & (~v_fin | (v_pos & ~s_pos_norm))
+    active = mask & v_pos & s_pos_norm
+    v_sub = active & (mag_v < u_min)
+    v_norm = xp.where(v_sub, _F64_NORMAL_MIN, value)
+    s_safe = xp.where(active, scale, 1.0)
+    v_safe = xp.where(active, v_norm, 1.0)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            quot = v_safe / s_safe
+    else:
+        quot = _mod_barrier(v_safe / s_safe, xp)
+    mag_q = _float64_mag_bits(quot, xp=xp)
+    q_fin = mag_q < u_inf
+    q_normal = active & q_fin & (mag_q >= u_min)
+    mag_vn = _float64_mag_bits(v_safe, xp=xp)
+    mag_sn = _float64_mag_bits(s_safe, xp=xp)
+    m_v = _norm_mantissa_f64(mag_vn, xp=xp)
+    m_s = _norm_mantissa_f64(mag_sn, xp=xp)
+    m_q = _norm_mantissa_f64(xp.where(q_normal, mag_q, xp.uint64(_F64_EXP_ONE_BITS)), xp=xp)
+    shift_one = ((mag_vn >> u52) + u1023) > ((mag_sn >> u52) + (mag_q >> u52))
+    v_scaled = xp.where(shift_one, 2.0 * m_v, m_v)
+    pm, em = _two_prod_unit(m_q, m_s, xp=xp)
+    rem = _mod_barrier(v_scaled - pm, xp)
+    need_bump = q_normal & (rem > em)
+    quot_up = _bits_to_float64(mag_q + xp.uint64(1), xp=xp)
+    quot_rndu = xp.where(
+        active & q_fin & (mag_q < u_min),
+        _F64_NORMAL_MIN,
+        xp.where(need_bump, quot_up, quot),
+    )
+    return xp.where(nonfin, xp.inf, xp.where(active, quot_rndu, 0.0))
+
+
+def _exact_prod_err(a, b, prod, mask, *, xp):
+    """Exact IEEE-754 rounding error magnitude ``|a * b - fl(a * b)|`` on finite normal products
+    (with conservative DAZ/FTZ-immune upper bounds at the subnormal/underflow floor and ``+inf``
+    on non-finite operands/products) without altering ``prod``."""
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u_inf = xp.uint64(_F64_INF_BITS)
+    u52 = xp.uint64(52)
+    u_mant = xp.uint64(_F64_MANTISSA_MASK)
+    mag_a = _float64_mag_bits(a, xp=xp)
+    mag_b = _float64_mag_bits(b, xp=xp)
+    mag_p = _float64_mag_bits(prod, xp=xp)
+    a_fin = mag_a < u_inf
+    b_fin = mag_b < u_inf
+    p_fin = mag_p < u_inf
+    active = mask & (mag_a != u0) & (mag_b != u0)
+    nonfin = mask & (~a_fin | ~b_fin | (active & ~p_fin))
+    a_sub = active & a_fin & (mag_a < u_min)
+    b_sub = active & b_fin & (mag_b < u_min)
+    p_sub = active & a_fin & b_fin & p_fin & (mag_p < u_min)
+    normal_ok = active & a_fin & b_fin & p_fin & ~a_sub & ~b_sub & ~p_sub
+
+    m_a = _norm_mantissa_f64(xp.where(normal_ok, mag_a, xp.uint64(_F64_EXP_ONE_BITS)), xp=xp)
+    m_b = _norm_mantissa_f64(xp.where(normal_ok, mag_b, xp.uint64(_F64_EXP_ONE_BITS)), xp=xp)
+    pm, em = _two_prod_unit(m_a, m_b, xp=xp)
+    mag_em = _float64_mag_bits(em, xp=xp)
+    em_nz = normal_ok & (mag_em != u0)
+    ea_i = (mag_a >> u52).astype(xp.int64)
+    eb_i = (mag_b >> u52).astype(xp.int64)
+    eem_i = (mag_em >> u52).astype(xp.int64)
+    # Exact subnormal product |a * b| < 2^-1022 that rounded UP to 2^-1022 on IEEE-754 RNE
+    # (while XLA CPU FTZ flushes to 0.0): treat identically as subnormal -> _F64_NORMAL_MIN.
+    ea_plus_eb = ea_i + eb_i
+    exact_p_sub = normal_ok & (
+        (ea_plus_eb < xp.int64(1023))
+        | ((ea_plus_eb == xp.int64(1023)) & ((pm < 2.0) | ((pm == 2.0) & (em < 0.0))))
+    )
+    biased_e = ea_plus_eb + eem_i - xp.int64(2046)
+    e_in_norm = em_nz & (biased_e >= xp.int64(1)) & (biased_e <= xp.int64(2046))
+    e_ovf = em_nz & (biased_e > xp.int64(2046))
+    safe_be = xp.where(e_in_norm, biased_e, xp.int64(1023)).astype(xp.uint64)
+    exact_e = _bits_to_float64((safe_be << u52) | (mag_em & u_mant), xp=xp)
+    norm_err = xp.where(
+        ~em_nz,
+        0.0,
+        xp.where(e_ovf, xp.inf, xp.where(e_in_norm, exact_e, _F64_NORMAL_MIN)),
+    )
+
+    # Conservative DAZ/FTZ-immune bound for subnormal operand or subnormal/underflowed product:
+    # if a is subnormal (|a| < 2^-1022), |a * b| < 2^-1022 * |b| (exact power-of-two multiply
+    # whenever |b| >= 1.0, clamped up to _F64_NORMAL_MIN when |b| < 1.0); symmetric for b; if both
+    # are normal and |a * b| < 2^-1022, |a * b - fl(a * b)| <= 2^-1022.
+    b_for_suba = xp.where(a_sub & b_fin, xp.abs(xp.where(b_fin, b, 0.0)), 0.0)
+    a_for_subb = xp.where(b_sub & a_fin, xp.abs(xp.where(a_fin, a, 0.0)), 0.0)
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            sub_a_raw = b_for_suba * _F64_NORMAL_MIN
+            sub_b_raw = a_for_subb * _F64_NORMAL_MIN
+    else:
+        sub_a_raw = _mod_barrier(b_for_suba * _F64_NORMAL_MIN, xp)
+        sub_b_raw = _mod_barrier(a_for_subb * _F64_NORMAL_MIN, xp)
+    sub_a_bound = xp.where(
+        _float64_mag_bits(sub_a_raw, xp=xp) < u_min, _F64_NORMAL_MIN, sub_a_raw
+    )
+    sub_b_bound = xp.where(
+        _float64_mag_bits(sub_b_raw, xp=xp) < u_min, _F64_NORMAL_MIN, sub_b_raw
+    )
+    sub_err = xp.where(
+        a_sub & b_sub,
+        _F64_NORMAL_MIN,
+        xp.where(a_sub, sub_a_bound, xp.where(b_sub, sub_b_bound, _F64_NORMAL_MIN)),
+    )
+    any_sub = a_sub | b_sub | p_sub | exact_p_sub
+    return xp.where(nonfin, xp.inf, xp.where(any_sub, sub_err, norm_err))
+
+
+def _nonneg_fold_upper(terms, *, xp):
+    """DAZ/FTZ-immune upward-bounded serial fold of non-negative ``terms`` along axis 0 via
+    ``_safe_nonneg_add_upper``, bitwise identical between NumPy and compiled JAX."""
+    n_terms = terms.shape[0]
+    if n_terms == 0:
+        return xp.zeros(terms.shape[1:], dtype=xp.float64)
+    if n_terms == 1:
+        return _safe_nonneg_add_upper(terms[0], xp.zeros_like(terms[0]), xp=xp)
+    if xp is not np and n_terms > 2:
+        final_acc, _ = jax.lax.scan(
+            lambda acc, term: (_safe_nonneg_add_upper(acc, term, xp=xp), None),
+            terms[0],
+            terms[1:],
+            unroll=1,
+        )
+        return final_acc
+    acc = terms[0]
+    for idx in range(1, n_terms):
+        acc = _safe_nonneg_add_upper(acc, terms[idx], xp=xp)
+    return acc
+
+
+def _mul_div_limb_err(
+    p_k,
+    w_k,
+    non_pow2,
+    mask,
+    *,
+    xp,
+    allow_pow2_w: bool = False,
+    scale_mag=None,
+    is_div: bool = False,
+):
+    """DAZ/FTZ-immune upper bound on IEEE-754 rounding error of ``scale * w_k`` or ``w_k / scale``.
+
+    Returns ``0.0`` whenever ``w_k == 0`` or the operation is exact in normal binary64 (exact
+    power-of-two ``scale``, or exact power-of-two ``w_k`` for multiplication when
+    ``allow_pow2_w=True``) with exact result magnitude ``>= 2^-1022``; otherwise returns
+    ``|p_k| * 2^-53 >= 0.5 * ulp(p_k)`` (or ``_F64_NORMAL_MIN`` when ``|p_k| < 2^-969`` or the
+    exact power-of-two product/quotient is strictly subnormal ``< 2^-1022``).
+    """
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    u_inf = xp.uint64(_F64_INF_BITS)
+    u_safe = xp.uint64(_F64_ERR_SAFE_BITS)
+    u52 = xp.uint64(52)
+    mag_w = _float64_mag_bits(w_k, xp=xp)
+    mag_p = _float64_mag_bits(p_k, xp=xp)
+    w_nz = mask & (mag_w != u0)
+    p_fin = mag_p < u_inf
+    if allow_pow2_w:
+        non_pow2_w = (mag_w & xp.uint64(_F64_MANTISSA_MASK)) != u0
+        inexact_scale = non_pow2 & non_pow2_w
+    else:
+        inexact_scale = non_pow2
+    if scale_mag is not None:
+        w_norm_fin = (mag_w >= u_min) & (mag_w < u_inf)
+        s_norm_fin = (scale_mag >= u_min) & (scale_mag < u_inf)
+        ew_i = (mag_w >> u52).astype(xp.int64)
+        es_i = (scale_mag >> u52).astype(xp.int64)
+        if is_div:
+            exact_sub = w_norm_fin & s_norm_fin & ~non_pow2 & ((ew_i + xp.int64(1023)) <= es_i)
+        else:
+            exact_sub = w_norm_fin & s_norm_fin & ~inexact_scale & ((ew_i + es_i) <= xp.int64(1023))
+    else:
+        exact_sub = False
+    has_err = w_nz & p_fin & (inexact_scale | (mag_p < u_min) | exact_sub)
+    p_small = mag_p < u_safe
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            err_val = np.where(
+                p_small,
+                _F64_NORMAL_MIN,
+                np.abs(np.where(has_err & ~p_small, p_k, 0.0)) * (2.0**-53),
+            )
+    else:
+        err_val = xp.where(
+            p_small,
+            _F64_NORMAL_MIN,
+            _mod_barrier(xp.abs(xp.where(has_err & ~p_small, p_k, 0.0)) * (2.0**-53), xp),
+        )
+    return xp.where(has_err, err_val, 0.0)
+
+
+def _quad_scale(quad, scale, mask, *, xp, scale_err=None):
+    """Scale a 4-limb quad limb-wise by ``scale`` on ``mask`` (zero elsewhere), propagating
+    ``drop_abs`` via ``_safe_nonneg_scale`` without NumPy overflow warnings.
+
+    When ``scale_err`` is provided, also returns a conservative upper bound on propagated plus
+    new IEEE-754 per-limb scalar-multiplication rounding error (``0.0`` for exact normal
+    power-of-two scaling) without altering any limb values.
+    """
+    w0, w1, w2, w3, drop = quad
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            s0 = np.where(mask, scale * np.where(mask, w0, 0.0), 0.0)
+            m1 = mask & np.isfinite(s0)
+            s1 = np.where(m1, scale * np.where(m1, w1, 0.0), 0.0)
+            m2 = m1 & np.isfinite(s1)
+            s2 = np.where(m2, scale * np.where(m2, w2, 0.0), 0.0)
+            m3 = m2 & np.isfinite(s2)
+            s3 = np.where(m3, scale * np.where(m3, w3, 0.0), 0.0)
+    else:
+        s0 = xp.where(mask, _mod_barrier(scale * xp.where(mask, w0, 0.0), xp), 0.0)
+        m1 = mask & xp.isfinite(s0)
+        s1 = xp.where(m1, _mod_barrier(scale * xp.where(m1, w1, 0.0), xp), 0.0)
+        m2 = m1 & xp.isfinite(s1)
+        s2 = xp.where(m2, _mod_barrier(scale * xp.where(m2, w2, 0.0), xp), 0.0)
+        m3 = m2 & xp.isfinite(s2)
+        s3 = xp.where(m3, _mod_barrier(scale * xp.where(m3, w3, 0.0), xp), 0.0)
+    if scale_err is None:
+        s_drop = _safe_nonneg_scale(scale, drop, mask, xp=xp)
+        return s0, s1, s2, s3, s_drop
+    # Batch drop and scale_err into a single RNDU call to halve XLA HLO TwoProd compilation cost.
+    drop_b = xp.broadcast_to(drop, s0.shape)
+    err_b = xp.broadcast_to(scale_err, s0.shape)
+    scale_b = xp.broadcast_to(scale, s0.shape)
+    mask_b = xp.broadcast_to(mask, s0.shape)
+    scaled_pair = _safe_nonneg_scale(
+        scale_b[None, ...], xp.stack((drop_b, err_b), axis=0), mask_b[None, ...], xp=xp
+    )
+    s_drop, prop_err = scaled_pair[0], scaled_pair[1]
+    out = (s0, s1, s2, s3, s_drop)
+    mag_s = _float64_mag_bits(scale, xp=xp)
+    non_pow2 = (mag_s & xp.uint64(_F64_MANTISSA_MASK)) != xp.uint64(0)
+    e0 = _mul_div_limb_err(s0, w0, non_pow2, mask, xp=xp, allow_pow2_w=True, scale_mag=mag_s)
+    e1 = _mul_div_limb_err(s1, w1, non_pow2, m1, xp=xp, allow_pow2_w=True, scale_mag=mag_s)
+    e2 = _mul_div_limb_err(s2, w2, non_pow2, m2, xp=xp, allow_pow2_w=True, scale_mag=mag_s)
+    e3 = _mul_div_limb_err(s3, w3, non_pow2, m3, xp=xp, allow_pow2_w=True, scale_mag=mag_s)
+    e01 = _safe_nonneg_add_upper(e0, e1, xp=xp)
+    e23 = _safe_nonneg_add_upper(e2, e3, xp=xp)
+    e_all = _safe_nonneg_add_upper(e01, e23, xp=xp)
+    return out, _safe_nonneg_add_upper(prop_err, e_all, xp=xp)
+
+
+def _quad_div(quad, scale, mask, *, xp, scale_err=None):
+    """Divide a 4-limb quad limb-wise by positive ``scale`` on ``mask`` (zero elsewhere),
+    propagating ``drop_abs`` via ``_safe_nonneg_div`` without NumPy overflow warnings.
+
+    When ``scale_err`` is provided, also returns a conservative upper bound on propagated plus
+    new IEEE-754 per-limb scalar-division rounding error (``0.0`` for exact normal power-of-two
+    division) without altering any limb values.
+    """
+    w0, w1, w2, w3, drop = quad
+    if xp is np:
+        with np.errstate(over="ignore", invalid="ignore"):
+            q0 = np.where(mask, np.where(mask, w0, 0.0) / scale, 0.0)
+            m1 = mask & np.isfinite(q0)
+            q1 = np.where(m1, np.where(m1, w1, 0.0) / scale, 0.0)
+            m2 = m1 & np.isfinite(q1)
+            q2 = np.where(m2, np.where(m2, w2, 0.0) / scale, 0.0)
+            m3 = m2 & np.isfinite(q2)
+            q3 = np.where(m3, np.where(m3, w3, 0.0) / scale, 0.0)
+    else:
+        q0 = xp.where(mask, _mod_barrier(xp.where(mask, w0, 0.0) / scale, xp), 0.0)
+        m1 = mask & xp.isfinite(q0)
+        q1 = xp.where(m1, _mod_barrier(xp.where(m1, w1, 0.0) / scale, xp), 0.0)
+        m2 = m1 & xp.isfinite(q1)
+        q2 = xp.where(m2, _mod_barrier(xp.where(m2, w2, 0.0) / scale, xp), 0.0)
+        m3 = m2 & xp.isfinite(q2)
+        q3 = xp.where(m3, _mod_barrier(xp.where(m3, w3, 0.0) / scale, xp), 0.0)
+    if scale_err is None:
+        q_drop = _safe_nonneg_div(drop, scale, mask, xp=xp)
+        return q0, q1, q2, q3, q_drop
+    drop_b = xp.broadcast_to(drop, q0.shape)
+    err_b = xp.broadcast_to(scale_err, q0.shape)
+    scale_b = xp.broadcast_to(scale, q0.shape)
+    mask_b = xp.broadcast_to(mask, q0.shape)
+    div_pair = _safe_nonneg_div(
+        xp.stack((drop_b, err_b), axis=0), scale_b[None, ...], mask_b[None, ...], xp=xp
+    )
+    q_drop, prop_err = div_pair[0], div_pair[1]
+    out = (q0, q1, q2, q3, q_drop)
+    mag_s = _float64_mag_bits(scale, xp=xp)
+    non_pow2 = (mag_s & xp.uint64(_F64_MANTISSA_MASK)) != xp.uint64(0)
+    e0 = _mul_div_limb_err(q0, w0, non_pow2, mask, xp=xp, scale_mag=mag_s, is_div=True)
+    e1 = _mul_div_limb_err(q1, w1, non_pow2, m1, xp=xp, scale_mag=mag_s, is_div=True)
+    e2 = _mul_div_limb_err(q2, w2, non_pow2, m2, xp=xp, scale_mag=mag_s, is_div=True)
+    e3 = _mul_div_limb_err(q3, w3, non_pow2, m3, xp=xp, scale_mag=mag_s, is_div=True)
+    e01 = _safe_nonneg_add_upper(e0, e1, xp=xp)
+    e23 = _safe_nonneg_add_upper(e2, e3, xp=xp)
+    e_all = _safe_nonneg_add_upper(e01, e23, xp=xp)
+    return out, _safe_nonneg_add_upper(prop_err, e_all, xp=xp)
 
 
 def _compensated_fold(values, *, xp):
@@ -5149,7 +5806,7 @@ def _compensated_fold(values, *, xp):
     return _mod_barrier(hi + lo, xp)
 
 
-def _weighted_log_activity(weights_mat, log_vals, *, xp):
+def _weighted_log_activity(weights_mat, log_vals, *, xp, return_valid: bool = False):
     """Overflow/underflow-safe and JAX-AD-safe ``log(sum_t w[k, t] * exp(log_vals[t, n]))``
     where every row of ``weights_mat`` [K, N_team] is non-negative with positive row sum."""
     k_rows = weights_mat.shape[0]
@@ -5168,10 +5825,13 @@ def _weighted_log_activity(weights_mat, log_vals, *, xp):
         xp.exp(xp.where(active, log_terms - safe_m[:, None, :], 0.0)),
         0.0,
     )
-    s_hi, s_lo = _compensated_fold_pair(xp.moveaxis(scaled, 1, 0), xp=xp)
+    s_hi, s_lo, fold_ok = _compensated_fold_pair_checked(xp.moveaxis(scaled, 1, 0), xp=xp)
     d_hi, d_lo = _safe_two_word_add(s_hi, s_lo, xp.asarray(-1.0, dtype=xp.float64), xp=xp)
     safe_delta = xp.where(finite_m, _mod_barrier(d_hi + d_lo, xp), 0.0)
-    return xp.where(finite_m, safe_m + xp.log1p(safe_delta), m_max)
+    out = xp.where(finite_m, safe_m + xp.log1p(safe_delta), m_max)
+    if return_valid:
+        return out, xp.where(finite_m, fold_ok, True)
+    return out
 
 
 def evaluate_collective_teams(
@@ -5184,6 +5844,7 @@ def evaluate_collective_teams(
     pos_a=None,
     nonneg_a=None,
     node_mask=None,
+    conc_underflow_mask=None,
 ):
     """Evaluate all declared ``collective_team_activity`` ensembles on concentrations ``c`` and
     ``log_c`` [rows, node].
@@ -5194,8 +5855,14 @@ def evaluate_collective_teams(
     - ``log_ch_1ma`` [N_team + N_ens, node]: cancellation-free ``ln(1 - a_c)`` & ``ln(1 - mean_a)``;
     - ``log_wt`` [N_wt, node]: custom non-negative weighted team combinations ``ln(sum w_t a_t)``;
     - ``team_valid``: scalar bool, True iff runtime external signals, referenced species inputs
-      (non-negative finite, non-0/0 ratios, strictly positive proton sensors), and team logits are
-      all valid on ``node_mask``.
+      (non-negative finite, non-0/0 ratios, strictly positive proton sensors), team logits, and
+      4-limb (~212-bit) precision-loss bounds linearly propagated through
+      ``site_logit / total_scale``, ``mixture``, and ``team_gain`` into dimensionless logit ``z``
+      space are all valid on ``node_mask``: accumulated 4-limb truncation error
+      ``z_drop_acc <= COMPENSATED_FOLD_PRECISION_TOL``, final collapse bound
+      ``z_drop <= COMPENSATED_FOLD_PRECISION_TOL * max(|z_hi|, 1.0)``, and sensor-product plus
+      non-power-of-two scalar mul/div rounding bound
+      ``z_scale_err <= COMPENSATED_FOLD_PRECISION_TOL * max(|z_hi| / 100.0, 1.0)``.
     """
     n_teams = p.reaction_mod_team_params.shape[0]
     n_nodes = c.shape[1]
@@ -5204,17 +5871,29 @@ def evaluate_collective_teams(
         _, ext_valid = _resolve_external_signals(external_signals, p, n_nodes, xp=xp)
         return empty, empty, empty, ext_valid
 
+    u0 = xp.uint64(0)
+    u_min = xp.uint64(_F64_NORMAL_MIN_BITS)
+    bits_c = _float64_raw_bits(c, xp=xp)
     if pos_a is None or nonneg_a is None:
-        fin_c = xp.isfinite(c)
+        fin_c = (bits_c & xp.uint64(_F64_MAG_MASK)) < xp.uint64(_F64_INF_BITS)
         safe_fin_c = xp.where(fin_c, c, 0.0)
         if pos_a is None:
             pos_a = fin_c & (safe_fin_c > 0.0)
         if nonneg_a is None:
-            nonneg_a = fin_c & (safe_fin_c >= 0.0)
+            c_neg_bits = (bits_c > xp.uint64(0x8000000000000000)) & (
+                bits_c < xp.uint64(0xFFF0000000000000)
+            )
+            nonneg_a = fin_c & ~c_neg_bits
     if node_mask is None:
         node_mask = xp.ones(n_nodes, dtype=bool)
+    c_sub_bits = (bits_c != u0) & (bits_c < u_min)
+    if conc_underflow_mask is None:
+        conc_underflow = c_sub_bits
+    else:
+        conc_underflow = conc_underflow_mask | c_sub_bits
     c_safe = xp.where(pos_a, c, 0.0)
     amt_ok = xp.asarray(True)
+    fold_ok = xp.asarray(True)
 
     w_tw = p.reaction_mod_team_weight_species.shape[1]
     if w_tw > 0:
@@ -5224,12 +5903,26 @@ def evaluate_collective_teams(
         amt_ok = amt_ok & xp.all(
             xp.where(w_valid & node_mask[None, None, :], nonneg_a[w_sp, :], True)
         )
-        w_active = w_valid & (w_val != 0.0)
-        w_terms = xp.where(w_active, w_val * xp.where(w_active, c_safe[w_sp, :], 0.0), 0.0)
-        w_hi, w_lo = _compensated_fold_pair(xp.moveaxis(w_terms, 1, 0), xp=xp)
+        w_active = w_valid & (_float64_mag_bits(w_val, xp=xp) != u0)
+        c_sp = c_safe[w_sp, :]
+        w_terms = xp.where(w_active, w_val * xp.where(w_active, c_sp, 0.0), 0.0)
+        w_prod_err_terms = _exact_prod_err(w_val, c_sp, w_terms, w_valid, xp=xp)
+        w_prod_err_terms = xp.where(
+            w_active & conc_underflow[w_sp, :], xp.inf, w_prod_err_terms
+        )
+        w_prod_err = _nonneg_fold_upper(xp.moveaxis(w_prod_err_terms, 1, 0), xp=xp)
+        w_quad = _compensated_fold_quad4(xp.moveaxis(w_terms, 1, 0), xp=xp)
+        fold_ok = fold_ok & xp.all(
+            xp.where(
+                node_mask[None, :],
+                _quad_all_finite(w_quad, xp=xp) & xp.isfinite(w_prod_err),
+                True,
+            )
+        )
     else:
-        w_hi = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
-        w_lo = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+        z_init = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
+        w_quad = (z_init, z_init, z_init, z_init, z_init)
+        w_prod_err = z_init
 
     params = p.reaction_mod_team_params
     rest_logit = params[:, 0:1]
@@ -5237,18 +5930,31 @@ def evaluate_collective_teams(
     setpoint = params[:, 2:3]
     total_scale = params[:, 3:4]
     team_gain = params[:, 4:5]
-    sl_nz = site_logit != 0.0
-    scale_2d = _mod_barrier(xp.broadcast_to(total_scale, w_hi.shape), xp)
-    q_hi = xp.where(sl_nz, _mod_barrier(xp.where(sl_nz, w_hi, 0.0) / scale_2d, xp), 0.0)
-    q_lo_mask = sl_nz & xp.isfinite(q_hi)
-    q_lo = xp.where(
-        q_lo_mask, _mod_barrier(xp.where(q_lo_mask, w_lo, 0.0) / scale_2d, xp), 0.0
-    )
-    d_hi, d_lo = _safe_two_word_add(q_hi, q_lo, xp.where(sl_nz, -setpoint, 0.0), xp=xp)
-    rs_hi = xp.where(sl_nz, _mod_barrier(site_logit * xp.where(sl_nz, d_hi, 0.0), xp), 0.0)
-    rs_lo_mask = sl_nz & xp.isfinite(rs_hi)
-    rs_lo = xp.where(
-        rs_lo_mask, _mod_barrier(site_logit * xp.where(rs_lo_mask, d_lo, 0.0), xp), 0.0
+    mag_sl = _float64_mag_bits(site_logit, xp=xp)
+    mag_ts = _float64_mag_bits(total_scale, xp=xp)
+    mag_tg = _float64_mag_bits(team_gain, xp=xp)
+    sl_nz = mag_sl != u0
+    sl_sub = sl_nz & (mag_sl < u_min)
+    ts_sub = sl_nz & (mag_ts != u0) & (mag_ts < u_min)
+    tg_nz = mag_tg != u0
+    tg_sub = tg_nz & (mag_tg < u_min)
+    scale_2d = _mod_barrier(xp.broadcast_to(total_scale, w_quad[0].shape), xp)
+    q_quad, q_scale_err = _quad_div(w_quad, scale_2d, sl_nz, xp=xp, scale_err=w_prod_err)
+    d_quad = _quad_add(q_quad, xp.where(sl_nz, -setpoint, 0.0), xp=xp)
+    rs_quad, rs_scale_err = _quad_scale(d_quad, site_logit, sl_nz, xp=xp, scale_err=q_scale_err)
+    fold_ok = fold_ok & xp.all(
+        xp.where(
+            node_mask[None, :],
+            ~sl_sub
+            & ~ts_sub
+            & ~tg_sub
+            & _quad_all_finite(q_quad, xp=xp)
+            & _quad_all_finite(d_quad, xp=xp)
+            & _quad_all_finite(rs_quad, xp=xp)
+            & xp.isfinite(q_scale_err)
+            & xp.isfinite(rs_scale_err),
+            True,
+        )
     )
 
     n_shift = p.reaction_mod_team_shift_kind.shape[0]
@@ -5333,63 +6039,123 @@ def evaluate_collective_teams(
         local_mask = (target & (stage == 0))[:, :, None]
         shared_mask = (target & (stage == 1))[:, :, None]
         logit_mask = (target & (stage == 2))[:, :, None]
-        local_hi, local_lo = _compensated_fold_pair(
-            xp.moveaxis(xp.where(local_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
+        stage_terms = xp.stack(
+            (
+                xp.where(local_mask, shift_val[None, :, :], 0.0),
+                xp.where(shared_mask, shift_val[None, :, :], 0.0),
+                xp.where(logit_mask, shift_val[None, :, :], 0.0),
+            ),
+            axis=0,
         )
-        shared_hi, shared_lo = _compensated_fold_pair(
-            xp.moveaxis(xp.where(shared_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
+        st_quad = _compensated_fold_quad4(xp.moveaxis(stage_terms, 2, 0), xp=xp)
+        fold_ok = fold_ok & xp.all(
+            xp.where(node_mask[None, None, :], _quad_all_finite(st_quad, xp=xp), True)
         )
-        logit_hi, logit_lo = _compensated_fold_pair(
-            xp.moveaxis(xp.where(logit_mask, shift_val[None, :, :], 0.0), 1, 0), xp=xp
-        )
-        rs_hi, rs_lo = _safe_pair_add((rs_hi, rs_lo), (local_hi, local_lo), xp=xp)
+        local_quad = tuple(arr[0] for arr in st_quad)
+        shared_quad = tuple(arr[1] for arr in st_quad)
+        logit_quad = tuple(arr[2] for arr in st_quad)
+        rs_quad = _quad_add_quad(rs_quad, local_quad, xp=xp)
     else:
         zeros = xp.zeros((n_teams, n_nodes), dtype=xp.float64)
-        shared_hi = shared_lo = zeros
-        logit_hi = logit_lo = zeros
+        shared_quad = (zeros, zeros, zeros, zeros, zeros)
+        logit_quad = (zeros, zeros, zeros, zeros, zeros)
 
-    raw_shift = _mod_barrier(rs_hi + rs_lo, xp)
+    fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], _quad_all_finite(rs_quad, xp=xp), True))
+    raw_shift = _mod_barrier(rs_quad[0] + rs_quad[1], xp)
     mix = p.reaction_mod_team_mixture[:, :, None]
-    mix_nz = mix != 0.0
-    mix_hi_terms = xp.where(mix_nz, mix * xp.where(mix_nz, rs_hi[None, :, :], 0.0), 0.0)
-    mix_lo_mask = mix_nz & xp.isfinite(mix_hi_terms)
-    mix_lo_terms = xp.where(
-        mix_lo_mask, mix * xp.where(mix_lo_mask, rs_lo[None, :, :], 0.0), 0.0
-    )
-    coupled_hi, coupled_lo = _compensated_fold_pair(xp.moveaxis(mix_hi_terms, 1, 0), xp=xp)
-    coupled_lo_hi, coupled_lo_lo = _compensated_fold_pair(xp.moveaxis(mix_lo_terms, 1, 0), xp=xp)
-    coupled_hi, coupled_lo = _safe_pair_add(
-        (coupled_hi, coupled_lo), (coupled_lo_hi, coupled_lo_lo), xp=xp
-    )
-    if n_shift > 0:
-        pre_hi, pre_lo = _safe_pair_add((coupled_hi, coupled_lo), (shared_hi, shared_lo), xp=xp)
+    mag_mix = _float64_mag_bits(mix, xp=xp)
+    mix_nz = mag_mix != u0
+    mix_sub = xp.any(mix_nz & (mag_mix < u_min), axis=1)
+    fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], ~mix_sub, True))
+    if n_teams == 1:
+        coupled_quad, coupled_scale_err = _quad_scale(
+            rs_quad, mix[:, 0, :], mix_nz[:, 0, :], xp=xp, scale_err=rs_scale_err
+        )
     else:
-        pre_hi, pre_lo = coupled_hi, coupled_lo
-    tg_nz = team_gain != 0.0
-    st_hi = xp.where(tg_nz, _mod_barrier(team_gain * xp.where(tg_nz, pre_hi, 0.0), xp), 0.0)
-    st_lo_mask = tg_nz & xp.isfinite(st_hi)
-    st_lo = xp.where(
-        st_lo_mask, _mod_barrier(team_gain * xp.where(st_lo_mask, pre_lo, 0.0), xp), 0.0
-    )
-    z_hi, z_lo = _safe_two_word_add(st_hi, st_lo, rest_logit, xp=xp)
+        rs_b = tuple(arr[None, :, :] for arr in rs_quad)
+        (m0_terms, m1_terms, m2_terms, m3_terms, md_terms), ms_terms = _quad_scale(
+            rs_b, mix, mix_nz, xp=xp, scale_err=rs_scale_err[None, :, :]
+        )
+        mix_stacked = xp.stack((m0_terms, m1_terms, m2_terms, m3_terms, md_terms, ms_terms), axis=0)
+        mf_quad = _compensated_fold_quad4(xp.moveaxis(mix_stacked, 2, 0), xp=xp)
+        fold_ok = fold_ok & xp.all(
+            xp.where(node_mask[None, None, :], _quad_all_finite(mf_quad, xp=xp), True)
+        )
+        c0_q = tuple(arr[0] for arr in mf_quad)
+        c1_q = tuple(arr[1] for arr in mf_quad)
+        c2_q = tuple(arr[2] for arr in mf_quad)
+        c3_q = tuple(arr[3] for arr in mf_quad)
+        md0, md1, md2, md3, md_drop = (arr[4] for arr in mf_quad)
+        prop_rs_drop = _safe_nonneg_add_upper(md0, xp.maximum(md1, 0.0), xp=xp)
+        prop_rs_drop = _safe_nonneg_add_upper(prop_rs_drop, xp.maximum(md2, 0.0), xp=xp)
+        prop_rs_drop = _safe_nonneg_add_upper(prop_rs_drop, xp.maximum(md3, 0.0), xp=xp)
+        prop_rs_drop = _safe_nonneg_add_upper(prop_rs_drop, md_drop, xp=xp)
+        ms0, ms1, ms2, ms3, ms_drop = (arr[5] for arr in mf_quad)
+        coupled_scale_err = _safe_nonneg_add_upper(ms0, xp.maximum(ms1, 0.0), xp=xp)
+        coupled_scale_err = _safe_nonneg_add_upper(coupled_scale_err, xp.maximum(ms2, 0.0), xp=xp)
+        coupled_scale_err = _safe_nonneg_add_upper(coupled_scale_err, xp.maximum(ms3, 0.0), xp=xp)
+        coupled_scale_err = _safe_nonneg_add_upper(coupled_scale_err, ms_drop, xp=xp)
+        coupled_drop = _safe_nonneg_add_upper(c0_q[4], c1_q[4], xp=xp)
+        coupled_drop = _safe_nonneg_add_upper(coupled_drop, c2_q[4], xp=xp)
+        coupled_drop = _safe_nonneg_add_upper(coupled_drop, c3_q[4], xp=xp)
+        coupled_drop = _safe_nonneg_add_upper(coupled_drop, prop_rs_drop, xp=xp)
+        c_tail = xp.stack((*c1_q[:4], *c2_q[:4], *c3_q[:4]), axis=0)
+        coupled_quad = _quad_fold_terms((*c0_q[:4], coupled_drop), c_tail, xp=xp)
     if n_shift > 0:
-        z_hi, z_lo = _safe_pair_add((z_hi, z_lo), (logit_hi, logit_lo), xp=xp)
+        pre_quad = _quad_add_quad(coupled_quad, shared_quad, xp=xp)
+    else:
+        pre_quad = coupled_quad
+    st_quad, z_scale_err = _quad_scale(
+        pre_quad, team_gain, tg_nz, xp=xp, scale_err=coupled_scale_err
+    )
+    z_quad = _quad_add(st_quad, rest_logit, xp=xp)
+    if n_shift > 0:
+        z_quad = _quad_add_quad(z_quad, logit_quad, xp=xp)
+    z_hi, z_lo, z_drop = _collapse_quad_to_pair(z_quad, xp=xp)
+    z_drop_acc = z_quad[4]
+    z_quad_fin = (
+        _quad_all_finite(coupled_quad, xp=xp)
+        & _quad_all_finite(pre_quad, xp=xp)
+        & _quad_all_finite(st_quad, xp=xp)
+        & _quad_all_finite(z_quad, xp=xp)
+        & xp.isfinite(z_hi)
+        & xp.isfinite(z_lo)
+        & xp.isfinite(z_drop)
+        & xp.isfinite(coupled_scale_err)
+        & xp.isfinite(z_scale_err)
+    )
+    z_hi_abs = xp.where(z_quad_fin, xp.abs(z_hi), 0.0)
+    z_acc_ok = xp.where(z_quad_fin, z_drop_acc, 0.0) <= COMPENSATED_FOLD_PRECISION_TOL
+    z_col_ok = xp.where(z_quad_fin, z_drop, 0.0) <= (
+        COMPENSATED_FOLD_PRECISION_TOL * xp.maximum(z_hi_abs, 1.0)
+    )
+    z_scale_ok = xp.where(z_quad_fin, z_scale_err, 0.0) <= (
+        COMPENSATED_FOLD_PRECISION_TOL * xp.maximum(z_hi_abs / 100.0, 1.0)
+    )
+    z_drop_ok = xp.all(
+        xp.where(node_mask[None, :], z_quad_fin & z_acc_ok & z_col_ok & z_scale_ok, True)
+    )
+    fold_ok = fold_ok & z_drop_ok
     z = _mod_barrier(z_hi + z_lo, xp)
     z_finite = xp.all(xp.where(node_mask[None, :], xp.isfinite(z) & xp.isfinite(raw_shift), True))
     log_a = -xp.logaddexp(0.0, -z)
     log_1ma = -xp.logaddexp(0.0, z)
     ens_abund = p.reaction_mod_team_ens_abund
-    log_mean_a = _weighted_log_activity(ens_abund, log_a, xp=xp)
-    log_mean_1ma = _weighted_log_activity(ens_abund, log_1ma, xp=xp)
+    log_mean_a, mean_a_ok = _weighted_log_activity(ens_abund, log_a, xp=xp, return_valid=True)
+    log_mean_1ma, mean_1ma_ok = _weighted_log_activity(ens_abund, log_1ma, xp=xp, return_valid=True)
+    fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], mean_a_ok & mean_1ma_ok, True))
     log_ch_a = xp.concatenate((log_a, log_mean_a), axis=0)
     log_ch_1ma = xp.concatenate((log_1ma, log_mean_1ma), axis=0)
 
     n_wt = p.reaction_mod_team_custom_weights.shape[0]
     if n_wt > 0:
-        log_wt = _weighted_log_activity(p.reaction_mod_team_custom_weights, log_a, xp=xp)
+        log_wt, wt_ok = _weighted_log_activity(
+            p.reaction_mod_team_custom_weights, log_a, xp=xp, return_valid=True
+        )
+        fold_ok = fold_ok & xp.all(xp.where(node_mask[None, :], wt_ok, True))
     else:
         log_wt = xp.zeros((0, n_nodes), dtype=xp.float64)
-    team_valid = ext_valid & amt_ok & z_finite
+    team_valid = ext_valid & amt_ok & z_finite & fold_ok
     return log_ch_a, log_ch_1ma, log_wt, team_valid
 
 
@@ -5416,16 +6182,48 @@ def evaluate_constitutive_modifiers(
             xp.ones(n_routes, dtype=bool),
             xp.asarray(True),
         )
+    n_teams = p.reaction_mod_team_params.shape[0]
     fin_v = xp.isfinite(net.volume)
     vol_ok = fin_v & (xp.where(fin_v, net.volume, 0.0) > 0.0)
     safe_vol_node = xp.where(vol_ok, net.volume, 1.0)
-    fin_a = xp.isfinite(amounts)
-    safe_fin_a = xp.where(fin_a, amounts, 0.0)
-    pos_a = fin_a & (safe_fin_a > 0.0)
-    nonneg_a = fin_a & (safe_fin_a >= 0.0)
+    if n_teams > 0:
+        u0_m = xp.uint64(0)
+        u_min_m = xp.uint64(_F64_NORMAL_MIN_BITS)
+        u_inf_m = xp.uint64(_F64_INF_BITS)
+        bits_amt = _float64_raw_bits(amounts, xp=xp)
+        fin_a = (bits_amt & xp.uint64(_F64_MAG_MASK)) < u_inf_m
+        safe_fin_a = xp.where(fin_a, amounts, 0.0)
+        pos_a = fin_a & (safe_fin_a > 0.0)
+        amt_neg_bits = (bits_amt > xp.uint64(0x8000000000000000)) & (
+            bits_amt < xp.uint64(0xFFF0000000000000)
+        )
+        nonneg_a = fin_a & ~amt_neg_bits
+    else:
+        fin_a = xp.isfinite(amounts)
+        safe_fin_a = xp.where(fin_a, amounts, 0.0)
+        pos_a = fin_a & (safe_fin_a > 0.0)
+        nonneg_a = fin_a & (safe_fin_a >= 0.0)
     safe_pos_a = xp.where(pos_a, amounts, 1.0)
     vol_2d = _mod_barrier(xp.broadcast_to(safe_vol_node[None, :], amounts.shape), xp)
     c = _mod_barrier(xp.where(pos_a, amounts, 0.0) / vol_2d, xp)
+    if n_teams > 0:
+        # Detect DAZ/FTZ-immune concentration underflow: positive finite amount (normal or
+        # subnormal) whose concentration c = amounts / vol is subnormal/flushed-to-zero or rounded
+        # up from strictly subnormal < 2^-1022 to 2^-1022.
+        amt_pos_bits = (bits_amt != u0_m) & (bits_amt < u_inf_m)
+        mag_c_m = _float64_mag_bits(c, xp=xp)
+        c_roundup_sub = (
+            amt_pos_bits
+            & vol_ok[None, :]
+            & (mag_c_m == u_min_m)
+            & (vol_2d > 1.0)
+            & (xp.where(amt_pos_bits, amounts, 0.0) < (vol_2d * _F64_NORMAL_MIN))
+        )
+        conc_underflow_m = amt_pos_bits & (
+            (bits_amt < u_min_m) | (mag_c_m < u_min_m) | c_roundup_sub
+        )
+    else:
+        conc_underflow_m = None
     log_c = xp.log(safe_pos_a) - xp.log(safe_vol_node)[None, :]
     n_nodes = c.shape[1]
 
@@ -5444,7 +6242,6 @@ def evaluate_constitutive_modifiers(
     mod_zero = xp.zeros(n_mod, dtype=bool)
 
     # 1 & 3: collective_team_activity and rational_activity_factor.
-    n_teams = p.reaction_mod_team_params.shape[0]
     if n_teams > 0:
         team_node_mask = (
             _node_sum(
@@ -5466,6 +6263,7 @@ def evaluate_constitutive_modifiers(
         pos_a=pos_a,
         nonneg_a=nonneg_a,
         node_mask=team_node_mask,
+        conc_underflow_mask=conc_underflow_m,
     )
     if n_teams > 0:
         is_ct = kind == 1
@@ -5527,7 +6325,9 @@ def evaluate_constitutive_modifiers(
             xp.exp(xp.where(pos_t, log_t - m_max[:, None, :], 0.0)),
             0.0,
         )
-        denom_hi, denom_lo = _compensated_fold_pair(xp.moveaxis(exp_terms, 1, 0), xp=xp)
+        denom_hi, denom_lo, denom_ok = _compensated_fold_pair_checked(
+            xp.moveaxis(exp_terms, 1, 0), xp=xp
+        )
         denom_hi, denom_lo = _safe_two_word_add(denom_hi, denom_lo, exp_half, xp=xp)
         dd_hi, dd_lo = _safe_two_word_add(
             denom_hi, denom_lo, xp.asarray(-1.0, dtype=xp.float64), xp=xp
@@ -5537,7 +6337,13 @@ def evaluate_constitutive_modifiers(
         is_wc = kind == 2
         safe_wc = xp.where(is_wc, int0, 0)
         mod_log = xp.where(is_wc, log_wc[safe_wc, mod_node], mod_log)
-        wc_ok = xp.all(xp.where(is_wc & mod_node_active, wc_nn_2d[safe_wc, mod_node], True))
+        wc_ok = xp.all(
+            xp.where(
+                is_wc & mod_node_active,
+                wc_nn_2d[safe_wc, mod_node] & denom_ok[safe_wc, mod_node],
+                True,
+            )
+        )
 
     # 4: power_binding (exact integer exponent m >= 1 in log space; exact c == 0 zero-gate).
     is_pb = kind == 4
@@ -5591,21 +6397,41 @@ def evaluate_constitutive_modifiers(
         log_denom_i = xp.where(pr_use_pos, xp.logaddexp(safe_log_c_i, log_k_i), log_k_i)
         n_i = p.reaction_mod_pr_exponent[:, :, None]
         pr_terms = xp.where(valid_pr, n_i * (log_p_i - log_denom_i), 0.0)
-        log_pr = _compensated_fold(xp.moveaxis(pr_terms, 1, 0), xp=xp)
+        pr_hi, pr_lo, pr_fold_ok = _compensated_fold_pair_checked(
+            xp.moveaxis(pr_terms, 1, 0),
+            xp=xp,
+            abs_tol=COMPENSATED_FOLD_PRECISION_TOL,
+            rel_tol=0.0,
+        )
+        log_pr = pr_hi if pr_terms.shape[1] <= 1 else _mod_barrier(pr_hi + pr_lo, xp)
         is_pr = kind == 6
         safe_pr = xp.where(is_pr, int0, 0)
         mod_log = xp.where(is_pr, log_pr[safe_pr, mod_node], mod_log)
-        pr_ok = xp.all(xp.where(is_pr & mod_node_active, pr_nn_2d[safe_pr, mod_node], True))
+        pr_ok = xp.all(
+            xp.where(
+                is_pr & mod_node_active,
+                pr_nn_2d[safe_pr, mod_node] & pr_fold_ok[safe_pr, mod_node],
+                True,
+            )
+        )
 
-    # Compose multiple modifiers per route via FMA-immune Knuth TwoSum compensated fold.
+    # Compose multiple modifiers per route via 4-limb FMA-immune Knuth TwoSum compensated fold.
     pad_log = xp.concatenate((mod_log, xp.zeros((1,), dtype=xp.float64)), axis=0)
     pad_zero = xp.concatenate((mod_zero, xp.zeros((1,), dtype=bool)), axis=0)
     slots = p.reaction_mod_route_slot
     gathered_log = pad_log[slots]
     gathered_zero = pad_zero[slots]
     route_mod_active = ~xp.any(gathered_zero, axis=1)
+    rm_hi, rm_lo, rm_fold_ok = _compensated_fold_pair_checked(
+        xp.moveaxis(gathered_log, 1, 0),
+        xp=xp,
+        abs_tol=COMPENSATED_FOLD_PRECISION_TOL,
+        rel_tol=0.0,
+    )
     route_log_mod = xp.where(
-        route_mod_active, _compensated_fold(xp.moveaxis(gathered_log, 1, 0), xp=xp), 0.0
+        route_mod_active,
+        rm_hi if gathered_log.shape[1] <= 1 else _mod_barrier(rm_hi + rm_lo, xp),
+        0.0,
     )
     mod_finite = xp.all(
         xp.where(
@@ -5617,7 +6443,7 @@ def evaluate_constitutive_modifiers(
     route_mod_finite = xp.all(
         xp.where(
             route_mod_active & active_node[net.node],
-            xp.isfinite(route_log_mod) & (route_log_mod <= LOG_EXP_MAX),
+            xp.isfinite(route_log_mod) & (route_log_mod <= LOG_EXP_MAX) & rm_fold_ok,
             True,
         )
     )

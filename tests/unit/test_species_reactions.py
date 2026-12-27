@@ -2644,7 +2644,9 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         m = get_model(sp.model)
         st, p = m.initial_values(sp)
         n = species_reactions.node_amounts(st, p, xp=np)
-        log_a, _, _, team_ok = species_reactions.evaluate_collective_teams(n, np.log(n), p, xp=np)
+        log_a, _, _, team_ok = species_reactions.evaluate_collective_teams(
+            n, np.log(n), p, xp=np, node_mask=p.reaction_routed_node_mask
+        )
         assert bool(team_ok)
         act = float(np.exp(log_a[0, 0]))
         assert act == pytest.approx(1.0 / (1.0 + math.exp(-1.0)), rel=1e-14)
@@ -2679,7 +2681,9 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     jax.config.update("jax_enable_x64", True)
     expected_act = 1.0 / (1.0 + math.exp(-1.0))
     eval_teams_j = jax.jit(
-        lambda nv, pv: species_reactions.evaluate_collective_teams(nv, jnp.log(nv), pv, xp=jnp)
+        lambda nv, pv: species_reactions.evaluate_collective_teams(
+            nv, jnp.log(nv), pv, xp=jnp, node_mask=pv.reaction_routed_node_mask
+        )
     )
     jax_act_bits = None
     jax_log_a_bits = None
@@ -2691,7 +2695,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         n_a = species_reactions.node_amounts(st_a, p_a, xp=np)
         with np.errstate(divide="raise", invalid="raise", over="raise"):
             log_a_np, _, _, ok_np = species_reactions.evaluate_collective_teams(
-                n_a, np.log(n_a), p_a, xp=np
+                n_a, np.log(n_a), p_a, xp=np, node_mask=p_a.reaction_routed_node_mask
             )
         assert bool(ok_np)
         act_np = float(np.exp(log_a_np[0, 0]))
@@ -2715,23 +2719,37 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             assert bits(np.asarray(log_a_j)) == jax_log_a_bits
 
     # Verify setpoint/rest_logit/1e35/non-power-of-2 total_scale cancellation (guarding against
-    # XLA broadcast-divide reciprocal hoisting on total_scale in {7, 9, 11, 13, 49}) and exact
-    # JAX AD gradient on {"A0": 1e17, "A1": 2.4, "A2": -1e17} (reusing compiled eval_teams_j).
+    # XLA broadcast-divide reciprocal hoisting on total_scale in {7, 9, 11, 13, 49} with
+    # A0 = 381/16, where A0 / sc != A0 * (1 / sc) for all 5 scales while the division rounding
+    # error stays well within 1e-13) and exact JAX AD gradient on {"A0": 1e17, "A1": 2.4,
+    # "A2": -1e17} (reusing compiled eval_teams_j).
     for sp_cancel, exp_c_act in (
+        (
+            parse_spec(
+                make_world(
+                    {"A0": 1e17, "A1": 2.4, "A2": 0.0},
+                    rest_logit=-1.4,
+                    setpoint=1e17,
+                    site_logit=1.0,
+                    total_scale_mM=1.0,
+                )
+            ),
+            expected_act,
+        ),
         *(
             (
                 parse_spec(
                     make_world(
-                        {"A0": 1e17, "A1": 2.4, "A2": 0.0},
+                        {"A0": 381.0 / 16.0, "A1": 2.4, "A2": 0.0},
                         rest_logit=-1.4,
-                        setpoint=1e17 / sc,
+                        setpoint=(381.0 / 16.0) / sc,
                         site_logit=sc,
                         total_scale_mM=sc,
                     )
                 ),
                 expected_act,
             )
-            for sc in (1.0, 7.0, 9.0, 11.0, 13.0, 49.0)
+            for sc in (7.0, 9.0, 11.0, 13.0, 49.0)
         ),
         (
             parse_spec(
@@ -2756,7 +2774,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         st_c, p_c = m_c.initial_values(sp_cancel)
         n_c = species_reactions.node_amounts(st_c, p_c, xp=np)
         log_c_np, _, _, ok_c_np = species_reactions.evaluate_collective_teams(
-            n_c, np.log(n_c), p_c, xp=np
+            n_c, np.log(n_c), p_c, xp=np, node_mask=p_c.reaction_routed_node_mask
         )
         log_c_j, _, _, ok_c_j = eval_teams_j(
             jnp.asarray(n_c), type(p_c)(*(jnp.asarray(v) for v in p_c))
@@ -2784,7 +2802,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     st_sh, p_sh = m_sh.initial_values(sp_sh)
     n_sh = species_reactions.node_amounts(st_sh, p_sh, xp=np)
     log_sh_np, _, _, ok_sh_np = species_reactions.evaluate_collective_teams(
-        n_sh, np.log(n_sh), p_sh, xp=np
+        n_sh, np.log(n_sh), p_sh, xp=np, node_mask=p_sh.reaction_routed_node_mask
     )
     log_sh_j, _, _, ok_sh_j = eval_teams_j(
         jnp.asarray(n_sh), type(p_sh)(*(jnp.asarray(v) for v in p_sh))
@@ -2797,7 +2815,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
 
     def _act_fn(nv):
         la, _, _, ok = species_reactions.evaluate_collective_teams(
-            nv, jnp.log(nv), p_grad_j, xp=jnp
+            nv, jnp.log(nv), p_grad_j, xp=jnp, node_mask=p_grad_j.reaction_routed_node_mask
         )
         return jnp.exp(la[0, 0]), ok
 
@@ -2846,7 +2864,9 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         return raw3
 
     eval_3team_j = jax.jit(
-        lambda nv, pv: species_reactions.evaluate_collective_teams(nv, jnp.log(nv), pv, xp=jnp)
+        lambda nv, pv: species_reactions.evaluate_collective_teams(
+            nv, jnp.log(nv), pv, xp=jnp, node_mask=pv.reaction_routed_node_mask
+        )
     )
     wt_assignments = (
         {"team_0": 1.0, "team_1": 1e-16, "team_2": 1e-16},
@@ -2862,7 +2882,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         st3, p3 = m3.initial_values(sp3)
         n3 = species_reactions.node_amounts(st3, p3, xp=np)
         _, _, log_wt_np, ok3_np = species_reactions.evaluate_collective_teams(
-            n3, np.log(n3), p3, xp=np
+            n3, np.log(n3), p3, xp=np, node_mask=p3.reaction_routed_node_mask
         )
         _, _, log_wt_j, ok3_j = eval_3team_j(
             jnp.asarray(n3), type(p3)(*(jnp.asarray(v) for v in p3))
@@ -2895,7 +2915,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         st3c, p3c = m3c.initial_values(sp3c)
         n3c = species_reactions.node_amounts(st3c, p3c, xp=np)
         log_a3_np, _, log_wt3_np, ok3c_np = species_reactions.evaluate_collective_teams(
-            n3c, np.log(n3c), p3c, xp=np
+            n3c, np.log(n3c), p3c, xp=np, node_mask=p3c.reaction_routed_node_mask
         )
         log_a3_j, _, log_wt3_j, ok3c_j = eval_3team_j(
             jnp.asarray(n3c), type(p3c)(*(jnp.asarray(v) for v in p3c))
@@ -2927,7 +2947,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     st3m, p3m = m3m.initial_values(sp3m)
     n3m = species_reactions.node_amounts(st3m, p3m, xp=np)
     log_am_np, _, _, okm_np = species_reactions.evaluate_collective_teams(
-        n3m, np.log(n3m), p3m, xp=np
+        n3m, np.log(n3m), p3m, xp=np, node_mask=p3m.reaction_routed_node_mask
     )
     log_am_j, _, _, okm_j = eval_3team_j(
         jnp.asarray(n3m), type(p3m)(*(jnp.asarray(v) for v in p3m))
@@ -2948,6 +2968,606 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         jnp.asarray(scan_terms)
     )
     assert np.all(np.asarray(g_scan) == 1.0)
+
+    # 4-limb (~212-bit) cascade exactness across (110, 55) all 120 permutations + nonzero controls
+    # on both unrolled (width 5, UNROLLED_TERMS) and scan (UNROLLED_TERMS + 1) widths, plus 4-tier
+    # exactness, non-cancelling tiny tail, and 5-tier catastrophic cancellation fail-closed guard.
+    from fractions import Fraction
+
+    big3, mid3 = 2.0**110, 2.0**55
+    seed3 = [big3, mid3, 1.0, -mid3, -big3]
+    perms3 = list(itertools.permutations(seed3))
+    ctrls3 = [[big3, 1.0, 2.0, -4.0, 0.0], [-big3, -1.0, -2.0, 4.0, 0.0]]
+    vals3 = np.array(perms3 + ctrls3, dtype=np.float64).T
+    exp3 = [sum(map(Fraction, row)) for row in vals3.T]
+    fold_checked_j = jax.jit(lambda x: species_reactions._compensated_fold_pair_checked(x, xp=jnp))
+    for width in (5, species_reactions.UNROLLED_TERMS, species_reactions.UNROLLED_TERMS + 1):
+        padded = np.pad(vals3, ((0, width - len(seed3)), (0, 0)))
+        h_np, l_np, ok_np = species_reactions._compensated_fold_pair_checked(padded, xp=np)
+        h_j, l_j, ok_j = fold_checked_j(jnp.asarray(padded))
+        h_j_np, l_j_np, ok_j_np = np.asarray(h_j), np.asarray(l_j), np.asarray(ok_j)
+        assert bits(h_np) == bits(h_j_np) and bits(l_np) == bits(l_j_np)
+        assert bool(np.all(ok_np)) and bool(np.all(ok_j_np))
+        assert all(
+            Fraction(float(a)) + Fraction(float(b)) == target
+            for a, b, target in zip(h_np, l_np, exp3, strict=True)
+        )
+
+    # 4-tier exactness (165, 110, 55, 0) and non-cancelling tiny tail (no false trigger).
+    t4_arr = np.array(
+        [
+            [2.0**165, 2.0**110, 2.0**55, 1.0, -(2.0**55), -(2.0**110), -(2.0**165)],
+            [1.0, 1e-70, 1e-70, 1e-70, 1e-70, 0.0, 0.0],
+        ],
+        dtype=np.float64,
+    ).T
+    h4_np, l4_np, ok4_np = species_reactions._compensated_fold_pair_checked(t4_arr, xp=np)
+    h4_j, l4_j, ok4_j = fold_checked_j(jnp.asarray(t4_arr))
+    assert float(h4_np[0]) == 1.0 and float(l4_np[0]) == 0.0
+    assert bits(h4_np) == bits(np.asarray(h4_j)) and bits(l4_np) == bits(np.asarray(l4_j))
+    assert bool(np.all(ok4_np)) and bool(np.all(np.asarray(ok4_j)))
+
+    # 5-tier catastrophic cancellation beyond 4 limbs (~212 bits) fails closed in direct fold,
+    # evaluate_collective_teams, half_step (NumPy & JAX), and observe (never silent wrong flux).
+    t5 = [
+        2.0**220,
+        2.0**165,
+        2.0**110,
+        2.0**55,
+        1.0,
+        -(2.0**55),
+        -(2.0**110),
+        -(2.0**165),
+        -(2.0**220),
+    ]
+    t5_col = np.array(t5, dtype=np.float64)[:, None]
+    h5_np, l5_np, drop5_np = species_reactions._compensated_fold_quad(t5_col, xp=np)
+    _, _, ok5_np = species_reactions._compensated_fold_pair_checked(t5_col, xp=np)
+    _, _, ok5_j = fold_checked_j(jnp.asarray(t5_col))
+    assert float(drop5_np[0]) >= 1.0 and float(h5_np[0]) == 0.0 and float(l5_np[0]) == 0.0
+    assert not bool(ok5_np[0]) and not bool(np.asarray(ok5_j)[0])
+
+    def make_weighted_cancel_world(
+        weights,
+        *,
+        as_shifts: bool = False,
+        total_scale_mM: float = 1.0,
+        site_logit: float = 1.0,
+        team_gain: float = 1.0,
+        mixture_val: float = 1.0,
+        setpoint: float = 0.0,
+        rest_logit: float = 0.0,
+    ):
+        site_ids = [f"W{i:02d}" for i in range(len(weights))]
+        names = ["A", "B", *site_ids]
+        raw_w = rfx.species_world(names, faces=False, dt=0.01, end=0.02)
+        raw_w["model"]["cells"][0]["volume_pL"] = 1.0
+        raw_w["model"]["cells"][0]["initial_amount_fmol"].update(
+            {k: 0.5 if k == "B" else 1.0 for k in names}
+        )
+        listed_w = [rfx.species(s, moieties={"u": 1}, mu=0.0) for s in names]
+        rxn_w = {
+            "id": "r_w",
+            "sites": {"cells": ["cell_0"]},
+            "reactants": {"A": 1},
+            "products": {"B": 1},
+            "law": species_reactions.PASSIVE_SATURABLE_LAW,
+            "catalyst": None,
+            "max_rate_mM_per_s": 1.0,
+            "saturation_mM": {"A": 1.0, "B": 1.0},
+            "denominator": "common_modular",
+            "affinity_share": 1,
+            "factors": [],
+            "modifiers": [{"kind": "collective_team_activity", "channel": "t0", "mode": "active"}],
+        }
+        doc = rfx.with_reactions(raw_w, listed_w, [rxn_w], [("r_w", None, [(0.0, 1.0)])])
+        if as_shifts:
+            team_cfg = {
+                "id": "t0",
+                "abundance": 1.0,
+                "rest_logit": 0.0,
+                "site_logit": 0.0,
+                "setpoint": 0.0,
+                "total_scale_mM": float(total_scale_mM),
+                "species_weights": {},
+                "shifts": [
+                    {
+                        "kind": "linear_fraction",
+                        "species": sid,
+                        "scale_mM": 1.0,
+                        "reference": 0.0,
+                        "gain": float(val),
+                    }
+                    for sid, val in zip(site_ids, weights, strict=True)
+                ],
+            }
+        else:
+            team_cfg = {
+                "id": "t0",
+                "abundance": 1.0,
+                "rest_logit": float(rest_logit),
+                "site_logit": float(site_logit),
+                "setpoint": float(setpoint),
+                "total_scale_mM": float(total_scale_mM),
+                "species_weights": dict(zip(site_ids, weights, strict=True)),
+            }
+        doc["model"]["operators"][0]["collective_teams"] = [
+            {
+                "id": "ens",
+                "team_gain": float(team_gain),
+                "mixture": [[float(mixture_val)]],
+                "teams": [team_cfg],
+            }
+        ]
+        return doc
+
+    # 3-tier (110, 55) nested & adjacent weights deliver exact flux = sigmoid(1) / 5 on NumPy & JAX.
+    target_act = 1.0 / (1.0 + math.exp(-1.0))
+    for w_terms in ([big3, mid3, 1.0, -mid3, -big3], [big3, -big3, mid3, -mid3, 1.0]):
+        sp_ok = parse_spec(make_weighted_cancel_world(w_terms))
+        m_ok = get_model(sp_ok.model)
+        st_ok, p_ok = m_ok.initial_values(sp_ok)
+        n_ok = species_reactions.node_amounts(st_ok, p_ok, xp=np)
+        net_ok = species_reactions._extended_network(p_ok, np.array([1.0]), xp=np)
+        rates_ok, _ = species_reactions._extended_route_rates(n_ok, net_ok, p_ok, xp=np)
+        la_ok, _, _, tv_ok = species_reactions.evaluate_collective_teams(
+            n_ok, np.log(n_ok), p_ok, xp=np, node_mask=p_ok.reaction_routed_node_mask
+        )
+        assert bool(tv_ok)
+        assert math.isclose(math.exp(float(la_ok[0, 0])), target_act, rel_tol=1e-13, abs_tol=0.0)
+        assert math.isclose(float(rates_ok.rate[0]), target_act / 5.0, rel_tol=1e-13, abs_tol=0.0)
+
+    # 5-tier cancelling weights and local shifts fail closed across evaluate, half_step, observe.
+    ctrl_w = SimpleNamespace(reaction_multiplier=np.array([1.0]))
+    for as_shifts in (False, True):
+        sp_5 = parse_spec(make_weighted_cancel_world(t5, as_shifts=as_shifts))
+        m_5 = get_model(sp_5.model)
+        op_5 = m_5.operators[0]
+        st_5, p_5 = m_5.initial_values(sp_5)
+        n_5 = species_reactions.node_amounts(st_5, p_5, xp=np)
+        _, _, _, tv5_np = species_reactions.evaluate_collective_teams(n_5, np.log(n_5), p_5, xp=np)
+        assert not bool(tv5_np)
+        _, hs5_np = op_5.half_step(st_5, 0.005, ctrl_w, p_5, xp=np)
+        assert not bool(hs5_np)
+        p5_j = type(p_5)(*(jnp.asarray(v) for v in p_5))
+        n5_j = jnp.asarray(n_5)
+        m5_j = jnp.array([1.0], dtype=jnp.float64)
+
+        @jax.jit
+        def _eval_5_jax(nv, pv, mv):
+            net_j = species_reactions._extended_network(pv, mv, xp=jnp)
+            _, _, mod_ok = species_reactions.evaluate_constitutive_modifiers(
+                nv, net_j, pv, xp=jnp
+            )
+            return mod_ok
+
+        mod5_j = _eval_5_jax(n5_j, p5_j, m5_j)
+        assert not bool(mod5_j)
+        with pytest.raises(ConfigError, match="non-finite modifier evaluation in observe"):
+            op_5.observe({}, st_5, ctrl_w, p_5, None, m_5, sp_5)
+        if not as_shifts:
+            hist_5 = type(st_5)(*(np.asarray(v)[None] for v in st_5))
+            with pytest.raises(ConfigError, match="non-finite modifier evaluation in observe"):
+                m_5.observe_history(np.array([0.0]), hist_5, p_5, np.array([0.0]), sp_5)
+
+    # B1 scale-bypass regression: 1e-14-scaled 5-tier cancellation amplified by
+    # total_scale_mM=1e-14, site_logit=1e14, mixture=1e14, or team_gain=1e14 MUST fail closed
+    # (never silent 31.6% flux error), while trace total_scale_mM=1e-14 succeeds with exact AD.
+    from cells.execution import runner as exec_runner
+
+    t5_trace = [1e-14 * v for v in t5]
+    _, _, ok_tr_direct = species_reactions._compensated_fold_pair_checked(
+        np.array(t5_trace, dtype=np.float64)[:, None], xp=np
+    )
+    assert not bool(ok_tr_direct[0])
+    for scale_kw in (
+        {"as_shifts": False, "total_scale_mM": 1e-14, "site_logit": 1.0, "team_gain": 1.0},
+        {"as_shifts": False, "total_scale_mM": 1.0, "site_logit": 1e14, "team_gain": 1.0},
+        {"as_shifts": False, "total_scale_mM": 1.0, "site_logit": 1.0, "mixture_val": 1e14},
+        {"as_shifts": True, "total_scale_mM": 1.0, "team_gain": 1e14},
+    ):
+        doc_sc = make_weighted_cancel_world(t5_trace, **scale_kw)
+        doc_sc["execution"]["jit"] = False
+        sp_sc = parse_spec(doc_sc)
+        m_sc = get_model(sp_sc.model)
+        op_sc = m_sc.operators[0]
+        st_sc, p_sc = m_sc.initial_values(sp_sc)
+        n_sc = species_reactions.node_amounts(st_sc, p_sc, xp=np)
+        _, _, _, tv_sc = species_reactions.evaluate_collective_teams(
+            n_sc, np.log(n_sc), p_sc, xp=np
+        )
+        assert not bool(tv_sc), f"Scale-bypass not caught for {scale_kw}"
+        _, hs_sc = op_sc.half_step(st_sc, 0.005, ctrl_w, p_sc, xp=np)
+        assert not bool(hs_sc), f"Scale-bypass half_step not refused for {scale_kw}"
+        if scale_kw.get("total_scale_mM") == 1e-14:
+            with pytest.raises(NumericalError):
+                exec_runner.run(sp_sc)
+
+    # Well-conditioned trace ligand (total_scale_mM=1e-14, no 5-tier cancellation) succeeds cleanly
+    # with exact activity and finite jax.grad / jax.jacfwd.
+    sp_trace_ok = parse_spec(
+        make_weighted_cancel_world(
+            [1e-14 * big3, 1e-14 * mid3, 1e-14, -1e-14 * mid3, -1e-14 * big3],
+            total_scale_mM=1e-14,
+        )
+    )
+    m_tok = get_model(sp_trace_ok.model)
+    st_tok, p_tok = m_tok.initial_values(sp_trace_ok)
+    n_tok = species_reactions.node_amounts(st_tok, p_tok, xp=np)
+    la_tok, _, _, tv_tok = species_reactions.evaluate_collective_teams(
+        n_tok, np.log(n_tok), p_tok, xp=np, node_mask=p_tok.reaction_routed_node_mask
+    )
+    assert bool(tv_tok)
+    assert math.isclose(math.exp(float(la_tok[0, 0])), target_act, rel_tol=1e-13, abs_tol=0.0)
+    p_tok_j = type(p_tok)(*(jnp.asarray(v) for v in p_tok))
+    n_tok_j = jnp.asarray(n_tok)
+
+    def _trace_log_a0(nv):
+        la, _, _, _ = species_reactions.evaluate_collective_teams(
+            nv, jnp.log(nv), p_tok_j, xp=jnp
+        )
+        return la[0, 0]
+
+    g_rev_tok = np.asarray(jax.jit(jax.grad(_trace_log_a0))(n_tok_j))
+    g_fwd_tok = np.asarray(jax.jit(jax.jacfwd(_trace_log_a0))(n_tok_j))
+    assert np.all(np.isfinite(g_rev_tok)) and np.all(np.isfinite(g_fwd_tok))
+
+    # NB1: direct NumPy _safe_two_sum / _compensated_fold_pair_checked on overflow / +Inf + (-Inf)
+    # emits zero RuntimeWarning under strict warning mode and fails closed cleanly.
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", RuntimeWarning)
+        s_ov, e_ov = species_reactions._safe_two_sum(
+            np.array([1e308, np.inf]), np.array([1e308, -np.inf]), xp=np
+        )
+        _, _, ok_ov = species_reactions._compensated_fold_pair_checked(
+            np.array([[1e308, np.inf], [1e308, -np.inf], [-1e308, 1.0]]), xp=np
+        )
+    assert not caught
+    assert np.isinf(s_ov[0]) and np.isnan(s_ov[1]) and np.all(e_ov == 0.0)
+    assert not bool(np.any(ok_ov))
+
+    # Collapse-error bound and 4-limb offset cancellation regression:
+    # (1) direct _compensated_fold_quad on [2^110, 2^55, 1.0] must report drop >= 1.0 (never 0.0);
+    # (2) team weights perm(2^110, 2^55, 1.0) cancelled across setpoint=2^110 and rest_logit=-2^55
+    #     must yield exact valid=True, logit=1.0, rate=sigmoid(1)/5 on NumPy and compiled CPU JAX.
+    col_hi, col_lo, col_drop = species_reactions._compensated_fold_quad(
+        np.array([big3, mid3, 1.0], dtype=np.float64)[:, None], xp=np
+    )
+    assert float(col_hi[0]) == big3 and float(col_lo[0]) == mid3 and float(col_drop[0]) >= 1.0
+    for perm_off in itertools.permutations((big3, mid3, 1.0)):
+        sp_off = parse_spec(
+            make_weighted_cancel_world(list(perm_off), setpoint=big3, rest_logit=-mid3)
+        )
+        m_off = get_model(sp_off.model)
+        st_off, p_off = m_off.initial_values(sp_off)
+        n_off = species_reactions.node_amounts(st_off, p_off, xp=np)
+        net_off = species_reactions._extended_network(p_off, np.array([1.0]), xp=np)
+        rates_off, _, mod_ok_off = species_reactions._extended_route_rates(
+            n_off, net_off, p_off, xp=np, return_mod_valid=True
+        )
+        c_off = n_off / net_off.volume[None, :]
+        on_off, off_off, _, tv_off = species_reactions.evaluate_collective_teams(
+            c_off,
+            np.log(c_off),
+            p_off,
+            xp=np,
+            node_mask=p_off.reaction_routed_node_mask & net_off.mask,
+        )
+        node_off = int(net_off.node[0])
+        z_off = float(on_off[0, node_off] - off_off[0, node_off])
+        assert bool(mod_ok_off) and bool(tv_off) and abs(z_off - 1.0) < 1e-13
+        assert math.isclose(float(rates_off.rate[0]), target_act / 5.0, rel_tol=1e-13, abs_tol=0.0)
+
+    p_off_j = type(p_off)(*(jnp.asarray(v) for v in p_off))
+    n_off_j = jnp.asarray(n_off)
+
+    @jax.jit
+    def _eval_off_jax(nv, pv):
+        net_j = species_reactions._extended_network(pv, jnp.ones(1, dtype=jnp.float64), xp=jnp)
+        rates_j, _, mod_ok_j = species_reactions._extended_route_rates(
+            nv, net_j, pv, xp=jnp, return_mod_valid=True
+        )
+        c_j = nv / net_j.volume[None, :]
+        on_j, off_j, _, tv_j = species_reactions.evaluate_collective_teams(
+            c_j,
+            jnp.log(c_j),
+            pv,
+            xp=jnp,
+            node_mask=pv.reaction_routed_node_mask & net_j.mask,
+        )
+        node_j = net_j.node[0]
+        return rates_j.rate[0], on_j[0, node_j] - off_j[0, node_j], mod_ok_j & tv_j
+
+    r_off_j, z_off_j, tv_off_j = _eval_off_jax(n_off_j, p_off_j)
+    assert bool(tv_off_j) and abs(float(z_off_j) - 1.0) < 1e-13
+    assert math.isclose(float(r_off_j), target_act / 5.0, rel_tol=1e-13, abs_tol=0.0)
+    # 5-tier offset cancellation across setpoint + rest_logit still fails closed.
+    sp_off5 = parse_spec(
+        make_weighted_cancel_world(
+            [2.0**220, 2.0**165, big3, mid3, 1.0, -(2.0**165), -big3],
+            setpoint=2.0**220,
+            rest_logit=-mid3,
+        )
+    )
+    m_off5 = get_model(sp_off5.model)
+    st_off5, p_off5 = m_off5.initial_values(sp_off5)
+    n_off5 = species_reactions.node_amounts(st_off5, p_off5, xp=np)
+    net_off5 = species_reactions._extended_network(p_off5, np.array([1.0]), xp=np)
+    _, _, mod_ok_off5 = species_reactions._extended_route_rates(
+        n_off5, net_off5, p_off5, xp=np, return_mod_valid=True
+    )
+    c_off5 = n_off5 / net_off5.volume[None, :]
+    _, _, _, tv_off5 = species_reactions.evaluate_collective_teams(
+        c_off5,
+        np.log(c_off5),
+        p_off5,
+        xp=np,
+        node_mask=p_off5.reaction_routed_node_mask & net_off5.mask,
+    )
+    assert not bool(mod_ok_off5) and not bool(tv_off5)
+
+    # Non-power-of-two scalar mul/div rounding cancellation guard (total_scale_mM, site_logit,
+    # team_gain, mixture = 1.3) fails closed on NumPy, compiled CPU JAX, and runner.run while
+    # well-conditioned 1.3 worlds still succeed with exact AD; plus DAZ/FTZ-immune upper addition.
+    w53 = (1.0 + 2.0**-52) * (2.0**53)
+    w55 = (1.0 + 2.0**-52) * (2.0**55)
+    for idx_np2, np2_doc in enumerate(
+        (
+            make_weighted_cancel_world(
+                [big3, mid3, 1.0],
+                total_scale_mM=1.3,
+                setpoint=big3 / 1.3,
+                rest_logit=-(mid3 / 1.3),
+            ),
+            make_weighted_cancel_world([w53, 1.0], site_logit=1.3, rest_logit=-(1.3 * w53)),
+            make_weighted_cancel_world(
+                [big3, w55, 1.0],
+                setpoint=big3,
+                team_gain=1.3,
+                rest_logit=-(1.3 * w55),
+            ),
+        )
+    ):
+        np2_doc["execution"]["jit"] = False
+        sp_np2 = parse_spec(np2_doc)
+        m_np2 = get_model(sp_np2.model)
+        st_np2, p_np2 = m_np2.initial_values(sp_np2)
+        n_np2 = species_reactions.node_amounts(st_np2, p_np2, xp=np)
+        net_np2 = species_reactions._extended_network(p_np2, np.array([1.0]), xp=np)
+        _, _, ok_np2_np = species_reactions._extended_route_rates(
+            n_np2, net_np2, p_np2, xp=np, return_mod_valid=True
+        )
+        assert not bool(ok_np2_np), f"non-pow2 exploit #{idx_np2} must fail closed on NumPy"
+        if idx_np2 == 0:
+            p_np2_j = type(p_np2)(*(jnp.asarray(v) for v in p_np2))
+            _, _, ok_np2_j = _eval_off_jax(jnp.asarray(n_np2), p_np2_j)
+            assert not bool(ok_np2_j)
+        with pytest.raises(NumericalError):
+            exec_runner.run(sp_np2)
+
+    # 2-team non-power-of-two mixture=[[1.3, -1.0], [0.0, 1.0]] cancellation fails closed.
+    sp_mix_np2 = parse_spec(
+        make_3team_world(
+            {"team_0": 1.0},
+            rest_logit=0.0,
+            team_weights_list=[
+                {"A0": w53, "A1": 1.0, "A2": 0.0},
+                {"A0": 1.3 * w53, "A1": 0.0, "A2": 0.0},
+                {"A0": 0.0, "A1": 0.0, "A2": 0.0},
+            ],
+            mix=[[1.3, -1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        )
+    )
+    m_mnp2 = get_model(sp_mix_np2.model)
+    st_mnp2, p_mnp2 = m_mnp2.initial_values(sp_mix_np2)
+    n_mnp2 = species_reactions.node_amounts(st_mnp2, p_mnp2, xp=np)
+    _, _, _, tv_mnp2_np = species_reactions.evaluate_collective_teams(
+        n_mnp2, np.log(n_mnp2), p_mnp2, xp=np, node_mask=p_mnp2.reaction_routed_node_mask
+    )
+    _, _, _, tv_mnp2_j = eval_3team_j(
+        jnp.asarray(n_mnp2), type(p_mnp2)(*(jnp.asarray(v) for v in p_mnp2))
+    )
+    assert not bool(tv_mnp2_np) and not bool(tv_mnp2_j)
+
+    # Well-conditioned non-power-of-two 1.3 world passes cleanly on NumPy & JAX with finite grad.
+    sp_np2_ok = parse_spec(
+        make_weighted_cancel_world(
+            [1.3], total_scale_mM=1.3, site_logit=1.3, team_gain=1.3, rest_logit=-0.69
+        )
+    )
+    m_np2_ok = get_model(sp_np2_ok.model)
+    st_np2_ok, p_np2_ok = m_np2_ok.initial_values(sp_np2_ok)
+    n_np2_ok = species_reactions.node_amounts(st_np2_ok, p_np2_ok, xp=np)
+    la_13, _, _, tv_13 = species_reactions.evaluate_collective_teams(
+        n_np2_ok, np.log(n_np2_ok), p_np2_ok, xp=np
+    )
+    assert bool(tv_13) and math.isclose(
+        math.exp(float(la_13[0, 0])), 1.0 / (1.0 + math.exp(-1.0)), rel_tol=1e-13, abs_tol=0.0
+    )
+    p_13_j = type(p_np2_ok)(*(jnp.asarray(v) for v in p_np2_ok))
+    g_13 = np.asarray(
+        jax.jit(
+            jax.grad(
+                lambda nv: species_reactions.evaluate_collective_teams(
+                    nv, jnp.log(nv), p_13_j, xp=jnp
+                )[0][0, 0]
+            )
+        )(jnp.asarray(n_np2_ok))
+    )
+    assert np.all(np.isfinite(g_13))
+
+    # DAZ/FTZ-immune _safe_nonneg_add_upper: normal-near-subnormal and subnormal pairs agree
+    # bitwise between NumPy and compiled CPU JAX and strictly satisfy u >= a + b.
+    daz_a = np.array([2.0**-971, 2.0**-971, 2.0**-1023, 2.0**-1074, 2.0**-919], dtype=np.float64)
+    daz_b = np.array(
+        [
+            1.25 * (2.0**-1022),
+            (2.0**-1022) + (2.0**-1074),
+            2.0**-1074,
+            2.0**-1074,
+            (2.0**-971) + (2.0**-1023),
+        ],
+        dtype=np.float64,
+    )
+    u_daz_np = species_reactions._safe_nonneg_add_upper(daz_a, daz_b, xp=np)
+    u_daz_j = np.asarray(
+        jax.jit(lambda x, y: species_reactions._safe_nonneg_add_upper(x, y, xp=jnp))(
+            jnp.asarray(daz_a), jnp.asarray(daz_b)
+        )
+    )
+    assert bits(u_daz_np) == bits(u_daz_j)
+    for xa, xb, xu in zip(daz_a, daz_b, u_daz_j, strict=True):
+        assert Fraction(float(xu)) >= Fraction(float(xa)) + Fraction(float(xb))
+
+    # Exact RNDU directed-rounding checks on _safe_nonneg_scale and _safe_nonneg_div:
+    # (1) gain=9, d=fl(1e-13/9) -> 9*d > 1e-13 refuses; adjacent low control passes;
+    # (2) scale=7, d=fl(1e-13*7) -> d/7 > 1e-13 refuses; adjacent low control passes.
+    tol_f = species_reactions.COMPENSATED_FOLD_PRECISION_TOL
+    pows_5 = [2.0**220, 2.0**165, big3, mid3]
+    for g_rndu, sc_rndu in ((9.0, 1.0), (1.0, 7.0)):
+        d0_r = tol_f * sc_rndu / g_rndu
+        for d_r, expect_ok in ((math.nextafter(d0_r, 0.0), True), (d0_r, False)):
+            w_r = [*pows_5, d_r, *(-v for v in reversed(pows_5))]
+            sp_r = parse_spec(
+                make_weighted_cancel_world(w_r, total_scale_mM=sc_rndu, team_gain=g_rndu)
+            )
+            m_r = get_model(sp_r.model)
+            st_r, p_r = m_r.initial_values(sp_r)
+            n_r = species_reactions.node_amounts(st_r, p_r, xp=np)
+            net_r = species_reactions._extended_network(p_r, np.array([1.0]), xp=np)
+            _, _, ok_r_np = species_reactions._extended_route_rates(
+                n_r, net_r, p_r, xp=np, return_mod_valid=True
+            )
+            assert bool(ok_r_np) is expect_ok
+    rndu_vals = np.array(
+        [
+            math.nextafter(tol_f / 9.0, 0.0),
+            tol_f / 9.0,
+            math.nextafter(tol_f * 7.0, 0.0),
+            tol_f * 7.0,
+        ],
+        dtype=np.float64,
+    )
+    rndu_s = np.array([9.0, 9.0, 7.0, 7.0], dtype=np.float64)
+    rndu_m = np.ones(4, dtype=bool)
+    sc_u_np = species_reactions._safe_nonneg_scale(rndu_s[:2], rndu_vals[:2], rndu_m[:2], xp=np)
+    sc_u_j = np.asarray(
+        jax.jit(lambda s, v, m: species_reactions._safe_nonneg_scale(s, v, m, xp=jnp))(
+            jnp.asarray(rndu_s[:2]), jnp.asarray(rndu_vals[:2]), jnp.asarray(rndu_m[:2])
+        )
+    )
+    dv_u_np = species_reactions._safe_nonneg_div(rndu_vals[2:], rndu_s[2:], rndu_m[2:], xp=np)
+    dv_u_j = np.asarray(
+        jax.jit(lambda v, s, m: species_reactions._safe_nonneg_div(v, s, m, xp=jnp))(
+            jnp.asarray(rndu_vals[2:]), jnp.asarray(rndu_s[2:]), jnp.asarray(rndu_m[2:])
+        )
+    )
+    assert bits(sc_u_np) == bits(sc_u_j) and bits(dv_u_np) == bits(dv_u_j)
+    assert float(sc_u_np[0]) <= tol_f < float(sc_u_np[1])
+    assert float(dv_u_np[0]) <= tol_f < float(dv_u_np[1])
+
+    # Sensor product rounding & subnormal-underflow guard: cancellation (u=2^-27) and tiny_product
+    # (2^-1022 * 0.5) fail closed on NumPy & compiled CPU JAX, while exact_product (1+2u)^2 and
+    # normal_product (2*2^-1022 * 0.5) succeed with exact logit=1.0.
+    t_min, u_p = 2.0**-1022, 2.0**-27
+    prod_cases = (
+        ("cancellation", [1.0 + u_p, -(1.0 + 2.0 * u_p)], 1.0 + u_p, u_p * u_p, False),
+        ("tiny_product", [t_min, 0.0], 0.5, t_min, False),
+        (
+            "exact_product",
+            [1.0 + 2.0 * u_p, -(1.0 + 4.0 * u_p)],
+            1.0 + 2.0 * u_p,
+            4.0 * u_p * u_p,
+            True,
+        ),
+        ("normal_product", [2.0 * t_min, 0.0], 0.5, t_min, True),
+    )
+    @jax.jit
+    def _eval_prod_j(nj, pp_j):
+        one = jnp.ones(1, dtype=jnp.float64)
+        netj = species_reactions._extended_network(pp_j, one, xp=jnp)
+        _, _, mok = species_reactions._extended_route_rates(
+            nj, netj, pp_j, xp=jnp, return_mod_valid=True
+        )
+        return mok
+
+    for p_name, p_w, p_c0, p_sc, p_expect in prod_cases:
+        p_doc = make_weighted_cancel_world(p_w, total_scale_mM=p_sc)
+        p_doc["model"]["cells"][0]["initial_amount_fmol"]["W00"] = float(p_c0)
+        sp_p = parse_spec(p_doc)
+        m_p = get_model(sp_p.model)
+        op_p = m_p.operators[0]
+        st_p, pp = m_p.initial_values(sp_p)
+        n_p = species_reactions.node_amounts(st_p, pp, xp=np)
+        net_p = species_reactions._extended_network(pp, np.array([1.0]), xp=np)
+        _, _, ok_p_np = species_reactions._extended_route_rates(
+            n_p, net_p, pp, xp=np, return_mod_valid=True
+        )
+        _, hs_p_np = op_p.half_step(st_p, 0.005, ctrl_w, pp, xp=np)
+        assert bool(ok_p_np) is p_expect and bool(hs_p_np) is p_expect, p_name
+        pp_j = type(pp)(*(jnp.asarray(v) for v in pp))
+        ok_p_j = _eval_prod_j(jnp.asarray(n_p), pp_j)
+        assert bool(ok_p_j) is p_expect, p_name
+
+    # B1-R5 subnormal-to-normal-min round-up cliff (exact 2^-1022 - 2^-1075), subnormal
+    # site_logit/team_gain/sensor-quotient refusals, and runtime _safe_nonneg_div(2^-1074, 2^-1074).
+    b1r5_doc = make_weighted_cancel_world(
+        [(2.0 - 2.0**-52) * (2.0**-512), -t_min],
+        total_scale_mM=t_min,
+        site_logit=2.0**53,
+    )
+    b1r5_doc["model"]["cells"][0]["initial_amount_fmol"]["W00"] = 2.0**-511
+    sp_b1r5 = parse_spec(b1r5_doc)
+    m_b1r5 = get_model(sp_b1r5.model)
+    st_b1r5, p_b1r5 = m_b1r5.initial_values(sp_b1r5)
+    n_b1r5 = species_reactions.node_amounts(st_b1r5, p_b1r5, xp=np)
+    net_b1r5 = species_reactions._extended_network(p_b1r5, np.array([1.0]), xp=np)
+    _, _, ok_b1r5_np = species_reactions._extended_route_rates(
+        n_b1r5, net_b1r5, p_b1r5, xp=np, return_mod_valid=True
+    )
+    ok_b1r5_j = _eval_prod_j(
+        jnp.asarray(n_b1r5), type(p_b1r5)(*(jnp.asarray(v) for v in p_b1r5))
+    )
+    assert not bool(ok_b1r5_np) and not bool(ok_b1r5_j)
+
+    _node_amounts_j = jax.jit(lambda s, pp: species_reactions.node_amounts(s, pp, xp=jnp))
+    big_c = 2.0**1023
+    for c_label, c_doc, c_expect in (
+        ("sub_site", make_weighted_cancel_world([big_c, 0.0], site_logit=t_min / 2.0), False),
+        ("sub_gain", make_weighted_cancel_world([big_c, 0.0], team_gain=t_min / 2.0), False),
+        ("sub_sensor", make_weighted_cancel_world([big_c, 0.0]), False),
+        ("sub_quot", make_weighted_cancel_world([1.0, 0.0], total_scale_mM=t_min), False),
+        ("norm_quot", make_weighted_cancel_world([1.0, 0.0], total_scale_mM=t_min), True),
+    ):
+        if c_label == "sub_sensor":
+            c_doc["model"]["cells"][0]["initial_amount_fmol"]["W00"] = t_min / 2.0
+        elif c_label in ("sub_quot", "norm_quot"):
+            c_doc["model"]["cells"][0]["volume_pL"] = 2.0
+            c_doc["model"]["cells"][0]["initial_amount_fmol"]["W00"] = (
+                t_min if c_label == "sub_quot" else 2.0 * t_min
+            )
+        sp_cc = parse_spec(c_doc)
+        m_cc = get_model(sp_cc.model)
+        st_cc, p_cc = m_cc.initial_values(sp_cc)
+        n_cc = species_reactions.node_amounts(st_cc, p_cc, xp=np)
+        p_cc_j = type(p_cc)(*(jnp.asarray(v) for v in p_cc))
+        st_cc_j = type(st_cc)(*(jnp.asarray(v) for v in st_cc))
+        n_cc_j = _node_amounts_j(st_cc_j, p_cc_j)
+        net_cc = species_reactions._extended_network(p_cc, np.array([1.0]), xp=np)
+        _, _, ok_cc_np = species_reactions._extended_route_rates(
+            n_cc, net_cc, p_cc, xp=np, return_mod_valid=True
+        )
+        ok_cc_j = _eval_prod_j(n_cc_j, p_cc_j)
+        assert bool(ok_cc_np) is c_expect and bool(ok_cc_j) is c_expect, c_label
+
+    ulp0 = np.array([math.ulp(0.0)], dtype=np.float64)
+    div_rt_np = species_reactions._safe_nonneg_div(ulp0, ulp0, np.array([True]), xp=np)
+    div_rt_j = np.asarray(
+        jax.jit(lambda a, b: species_reactions._safe_nonneg_div(a, b, jnp.array([True]), xp=jnp))(
+            jnp.asarray(ulp0), jnp.asarray(ulp0)
+        )
+    )
+    assert np.isinf(div_rt_np[0]) and np.isinf(div_rt_j[0]) and bits(div_rt_np) == bits(div_rt_j)
 
 
 def test_fr89_extreme_power_binding_refuses_nonfinite_in_observe_and_step():
