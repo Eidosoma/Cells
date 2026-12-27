@@ -2,7 +2,7 @@
 
 # Symmetry, memory and matched offers in periodic cube contacts
 
-Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions.
+Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V.
 
 ## Assumptions
 
@@ -11,6 +11,7 @@ Each retained sine and cosine pair depends only on displacement. The finite thre
 - The proof concerns retained modes. No bound on omitted modes or numerical quadrature is assumed.
 - V > 0 in µm³, c in µM, I and p in zmol. The predictor adds p/2 to I. The boundary example has zero local uptake, c = 7505999378950827/2⁵⁴ and two prescribed totals 1/4 − k·2⁻⁵⁵ and 1/4 + 2⁻⁵⁴.
 - The impossibility result assumes both midpoint ties bracketing 1/2 round to 1/2. At fixed c and V the predicate sees only this leading word and p. No assumption about rounding other values is needed.
+- Compare nonnegative additional peer withdrawals at a fixed local state, including zero as an endpoint. The order comparison needs no absolute value for the local response. The numerical example with residual 2δ − h assumes that the short response plus 1/8 equals the chosen background in a unit box.
 
 ## Lean proof
 
@@ -25,14 +26,24 @@ Each retained sine and cosine pair depends only on displacement. The finite thre
 - [CellsProofs.Tissue.PeriodicContact.delay](../CellsProofs/Tissue/PeriodicContact.lean#L78)
 - [CellsProofs.Tissue.PeriodicContact.readout](../CellsProofs/Tissue/PeriodicContact.lean#L88)
 - [CellsProofs.Tissue.PeriodicContact.peer_offer_pos](../CellsProofs/Tissue/PeriodicContact.lean#L394)
-- [CellsProofs.Tissue.PeriodicContact.peer_offer_boundary](../CellsProofs/Tissue/PeriodicContact.lean#L402)
-- [CellsProofs.Tissue.PeriodicContact.peer_head_alias](../CellsProofs/Tissue/PeriodicContact.lean#L418)
+- [CellsProofs.Tissue.PeriodicContact.peer_offer_boundary](../CellsProofs/Tissue/PeriodicContact.lean#L437)
+- [CellsProofs.Tissue.PeriodicContact.peer_head_alias](../CellsProofs/Tissue/PeriodicContact.lean#L453)
+- [CellsProofs.Tissue.PeriodicContact.peer_debit](../CellsProofs/Tissue/PeriodicContact.lean#L402)
+- [CellsProofs.Tissue.PeriodicContact.peer_order](../CellsProofs/Tissue/PeriodicContact.lean#L409)
+- [CellsProofs.Tissue.PeriodicContact.zero_peer_accepts](../CellsProofs/Tissue/PeriodicContact.lean#L418)
+- [CellsProofs.Tissue.PeriodicContact.zero_peer_example](../CellsProofs/Tissue/PeriodicContact.lean#L428)
 
-Proof sources [Imported Mathlib Real.cos_sub to contract each sine and cosine pair](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L560) · [Imported Mathlib Real.cos_add_int_mul_two_pi for periodicity](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L345) · [Imported Mathlib Real.add_one_le_exp for the averaging bound](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L641) · [Local delayed-mode recurrence](https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Tissue/PeriodicContact.lean#L68) · [Imported Mathlib div_lt_iff₀ to clear a positive volume](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1080) · [Local matched predictor, sign test and indistinguishable rounded inputs](https://github.com/Eidosoma/Cells/blob/9344fe8c23099e8ea5eed26fbbf461288845c7b6/lean/CellsProofs/Tissue/PeriodicContact.lean#L391)
+Proof sources [Imported Mathlib Real.cos_sub to contract each sine and cosine pair](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L560) · [Imported Mathlib Real.cos_add_int_mul_two_pi for periodicity](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L345) · [Imported Mathlib Real.add_one_le_exp for the averaging bound](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L641) · [Local delayed-mode recurrence](https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Tissue/PeriodicContact.lean#L68) · [Imported Mathlib div_lt_iff₀ to clear a positive volume](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1080) · [Local matched predictor, sign test and indistinguishable rounded inputs](https://github.com/Eidosoma/Cells/blob/9344fe8c23099e8ea5eed26fbbf461288845c7b6/lean/CellsProofs/Tissue/PeriodicContact.lean#L391) · [Local proof of order for the matched predictor](https://github.com/Eidosoma/Cells/blob/9de69668764d3cceffbc686200bc545eb2b1ecd2/lean/CellsProofs/Tissue/PeriodicContact.lean#L409) · [Imported Mathlib div_nonneg for the additional debit per volume](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L831)
 
 ## Numerical comparison
 
-**Failed.** On D571 and D567 all four ordinary CPU histories passed. Across 40 offers the maximum difference from independent integration and harmonic summation was 1.85 × 10⁻¹³ µM. Near depletion only 10/18 decisions agreed with the exact matched predictor on each revision. Four negative and four zero offers became positive. Full restart preserved the results and all incoming sums were exact. The guard accepted positive computed values. The discrepancy is in the sign of the offer before rounding.
+**Failed.** D573 matched 6/6 order series with local uptake and 10/18 absolute signs without local uptake. It refused all four nominal offers in each representation of the order check. On D571 and D567 the four ordinary histories passed, with maximum error 1.85 × 10⁻¹³ µM across 40 offers. Both revisions also matched 10/18 absolute signs.
+
+**Engine**
+
+[Retained modes](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/periodic_contact.py#L931) · [Short lags](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/periodic_contact.py#L1090) · [CPU offer](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/periodic_contact.py#L1380) · [Matched shift and sign check](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/periodic_contact.py#L1406) · [Accumulated peer amounts](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/periodic_contact.py#L1457) · [Full restart](https://github.com/Eidosoma/Cells/blob/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a/src/cells/execution/cuda_fused/periodic_contact.py#L1622) · [Retained modes and inventory identities](https://github.com/Eidosoma/Cells/blob/9de69668764d3cceffbc686200bc545eb2b1ecd2/lean/CellsProofs/Tissue/PeriodicContact.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/9de69668764d3cceffbc686200bc545eb2b1ecd2/lean/checks/periodic_cube.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/9de69668764d3cceffbc686200bc545eb2b1ecd2/lean/PROGRESS.md#d573-peer-order)
+
+[Tested engine 8664dff1a06f](https://github.com/Eidosoma/Cells/commit/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a) · [Evidence checkpoint 9de69668764d](https://github.com/Eidosoma/Cells/commit/9de69668764d3cceffbc686200bc545eb2b1ecd2)
 
 **Engine**
 
