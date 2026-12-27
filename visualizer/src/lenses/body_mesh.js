@@ -139,7 +139,7 @@ export function meshTubes(paths, grain) {
       position.push(...[0, 1, 2].map((v) => end[v] - go[v] * 1.2 * open.deep)); marks.push(0.08, 0.6, paint, 0); way.push(far, 0);
       for (let s = 0; s < sides; s++) faces.push(from + s, from + ((s + 1) % sides), mid);
     }
-    for (const [i, turn] of open ? [] : [[0, -1], [n - 1, 1]]) {
+    for (const [i, turn] of open ? [[0, -1]] : [[0, -1], [n - 1, 1]]) { // a pipe is closed where it begins, in what it springs from, so that the whole is one closed surface
       const mid = position.length / 3;
       put([0, 1, 2].map((k) => rows[i][k] + turn * ways[i][k] * rows[i][3] * 0.8), i ? far : 0, 0);
       for (let s = 0; s < sides; s++) { const p = first + i * sides + s, o = first + i * sides + ((s + 1) % sides); turn > 0 ? faces.push(p, o, mid) : faces.push(o, p, mid); }
@@ -159,11 +159,23 @@ function finish({ position, marks, way, faces }) {
   return { position, normal, marks, way, index, triangles: index.length / 3 };
 }
 
+/** The shade of each point goes half the way to the mean of those beside it, `times` over; never lighter than the point's `own`. */
+function evenShade(marks, index, own, times = 3) {
+  const n = marks.length / 4, sum = new Float32Array(n), many = new Uint16Array(n);
+  for (const i of index) many[i] += 1;
+  for (let time = 0; time < times; time++) {
+    sum.fill(0);
+    for (let t = 0; t < index.length; t++) sum[index[t]] += marks[4 * index[t % 3 === 2 ? t - 2 : t + 1]];
+    for (let i = 0; i < n; i++) if (many[i] && own[i] === 1) marks[4 * i] = 0.5 * (marks[4 * i] + sum[i] / many[i]);
+  }
+}
+
 /**
  * What stands on a skin and is drawn by itself (`on`: the skin's name) is shut in by it, and by all that stands there, as the skin's own places are.
- * What a pipe has made darker already stays so.
+ * What a pipe has made darker already stays so. On a pipe the shade is evened out from point to point after, since its rings stand far apart beside a part it runs into.
  */
-function shadeBy({ position, normal, marks }, skin, reach = 0.05, threads = false) {
+function shadeBy({ position, normal, marks, index }, skin, reach = 0.05, { threads = false, pipes = false } = {}) {
+  const own = pipes ? Float32Array.from({ length: marks.length / 4 }, (_, i) => marks[4 * i]) : null;
   const far = reach * skin.size, side = 2 * far, lists = new Map(), list = (at) => {
     const key = at.map((v) => floor(v / side)).join();
     if (!lists.has(key)) lists.set(key, skin.near(...at.map((v) => (floor(v / side) + 0.5) * side), side, far, skin.casting));
@@ -177,12 +189,13 @@ function shadeBy({ position, normal, marks }, skin, reach = 0.05, threads = fals
     if (abs(off) < 0.3 * far) at = at.map((w, k) => w - off * face[k]); // it stands there itself, as one of the skin's `shades`: taken as lying on that
     marks[m] = min(marks[m], skin.openAt(...at, ...face, far, near));
   }
+  if (pipes) evenShade(marks, index, own);
 }
 
 /** Every mesh of a file of forms at a level: { name, kind, of, mesh }. A blade or a tube marked `mirror` stands on both sides. */
 export function meshesOf(file, level, only = null) {
   const grain = GRAIN[level], out = [], both = (entry, turn) => (entry.mirror ? [entry, turn(entry)] : [entry]);
-  const shaded = (entry, mesh) => { const on = entry.on && (file.skins ?? []).find(({ name }) => name === entry.on); if (on) shadeBy(mesh, skinOf(on), on.reach, Boolean(entry.paths)); return mesh; };
+  const shaded = (entry, mesh) => { const on = entry.on && (file.skins ?? []).find(({ name }) => name === entry.on); if (on) shadeBy(mesh, skinOf(on), on.reach, { threads: Boolean(entry.paths), pipes: Boolean(entry.paths?.some(({ open }) => open)) }); return mesh; };
   for (const entry of file.skins ?? []) if (!only || only(entry)) out.push({ ...entry, mesh: shaded(entry, skinOf(entry).mesh({ cells: Math.round((entry.cells ?? 160) * (level === "standard" ? entry.coarse ?? grain.cells : grain.cells)), reach: entry.reach, through: entry.through, fine: entry.fine })) });
   for (const entry of file.blades ?? []) if (!only || only(entry)) for (const one of both(entry, (blade) => ({ ...blade, name: `${blade.name}, other side`, ...(blade.web ? { web: blade.web.map((points) => points.map(flip)) } : { middle: blade.middle.map(flip) }), up: blade.up ? flip(blade.up) : undefined, lean: -(blade.lean ?? 0) }))) out.push({ kind: "blade", ...one, mesh: (one.web ? meshWeb : meshBlade)(one, { along: Math.round(grain.along * (one.fine ?? 1)), across: Math.round(grain.across * (one.fine ?? 1)) }) });
   for (const entry of file.tubes ?? []) if (!only || only(entry)) out.push({ kind: "tube", ...entry, mesh: shaded(entry, meshTubes(entry.mirror ? [...entry.paths, ...entry.paths.map((path) => ({ ...path, points: path.points.map(flip) }))] : entry.paths, { ...grain, sides: entry.sides ?? grain.sides })) });

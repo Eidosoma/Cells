@@ -211,7 +211,7 @@ export class Skin {
       const m = part.middle, least_ = sqrt((x - m[0]) * (x - m[0]) + (y - m[1]) * (y - m[1]) + (z - m[2]) * (z - m[2])) - part.reach;
       if (part.press ? least_ > part.wide : part.carve ? least_ > part.join - d : least_ > d + part.join) continue;
       const own = part.type === 1 ? ballAt(part, x, y, z) : loftAt(part, x, y, z, lo, hi);
-      if (part.press) { const s = clamp(1 - max(0, own) / part.wide, 0, 1); d += part.press * s * s * (3 - 2 * s); continue; }
+      if (part.press) { const s = clamp(1 - max(0, own) / part.wide, 0, 1); d += part.press * s * s * s * (10 - 15 * s + 6 * s * s); continue; } // it runs out into the skin without a bend, which glass and a gloss would show
       if (part.carve) { d = -least(-d, own, part.join); continue; }
       if (part.type === 0 ? !line || own < best : !line && own < best) (best = own), (along = told.along), (turn = told.turn), (line = part.type === 0);
       d = d === Infinity ? own : least(d, own, part.join);

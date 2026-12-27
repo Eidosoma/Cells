@@ -19,7 +19,7 @@ export const HEART_AXES = (() => { const long = unit([0.62, -0.74, 0.26]), acros
 const loft = (stations, more = {}) => { const { join, name, ...rest } = more; return { loft: { stations, up: FRONT, ...rest }, ...(join === undefined ? {} : { join }), ...(name ? { name } : {}) }; };
 
 /** A vessel [x, y, z, radius] to a clean open cut: a pipe with a wall so thick, open so `deep`; and the same as a form, which shuts light out of what it stands on. */
-function vessel(points, { wall = 1.9, deep = 9, each = 0.7, round = 5 } = {}) {
+function vessel(points, { wall = 1.9, deep = 9, each = 1.2, round = 5 } = {}) {
   return { pipe: { points, thin: 0.1, open: { wall, deep }, round, each }, shade: { loft: { stations: points, open: "end", smooth: 3 }, join: 1.5 } };
 }
 const small = { wall: 1.5, deep: 7, round: 3.4 };
@@ -31,7 +31,7 @@ function lobes(back, edge, count, [first, last]) {
   const rows = [back, edge].map((line) => spline(line, 8)), on = (line, t) => { const at = t * (line.length - 1), i = min(line.length - 2, floor(at)); return line[i].map((v, c) => mix(v, line[i + 1][c], at - i)); };
   return Array.from({ length: count }, (_, i) => {
     const t = i / (count - 1), uneven = 1 + 0.09 * sin(2.4 * i + 0.6), [a, b] = rows.map((line) => on(line, t)), r = mix(first, last, t) * uneven, m = a.map((v, c) => mix(v, b[c], 0.5));
-    return { loft: { stations: [[...a, 0.8 * r], [...m, r], [...b.map((v, c) => mix(m[c], v, uneven)), 0.86 * r]], smooth: 3 }, join: 1.1 };
+    return { loft: { stations: [[...a, 0.8 * r], [...m, r], [...b.map((v, c) => mix(m[c], v, uneven)), 0.86 * r]], smooth: 5 }, join: 2.2 };
   });
 }
 
@@ -67,12 +67,12 @@ const VESSELS = [
   vessel([[4.3, 23, 11, 9.6], [5.6, 28, 10.7, 11.4], [6.8, 33, 9.9, 12.5], [7.9, 38, 8.6, 12.7], [10, 43.5, 5.5, 12.3], [13.5, 48.5, -0.5, 11.8], [18, 51, -7, 10.6], [24.5, 51.5, -13, 9.5], [32.5, 50, -19.5, 8.8], [40.5, 47.5, -24, 8.5]], { wall: 2 }), // the lung artery, before the aorta and to the left
   vessel([[14, 47, -2, 8.5], [3.5, 45.5, -12, 9.2], [-8.5, 45, -17, 9], [-23, 45.5, -19.5, 8.6], [-38.5, 45.5, -21, 8.3], [-51, 44.5, -23, 8.2]], { wall: 1.8 }), // its right branch, behind the aorta and the vein
   vessel([[-31, 19, -5.5, 9], [-31.6, 27, -5.2, 10.6], [-32.2, 35, -4.7, 10], [-33, 46, -4, 9.3], [-34.2, 58, -3.5, 9.1], [-36, 69, -2.5, 9.4]]), vessel([[-28.5, -10, -10.5, 8], [-28.5, -19, -12, 10.2], [-28.3, -28, -13.5, 9.9], [-28, -38.5, -14.5, 10]]), // the two great veins
-  ...LUNG_VEINS.map((points) => vessel(points, { ...small, each: 0.6 })),
+  ...LUNG_VEINS.map((points) => vessel(points, { ...small, each: 1 })),
 ];
 /** Lines on the skin: grooves, and the arteries that lie in them: [x, y, z, radius], each point brought onto the skin. */
 const BETWEEN = [[16, 21, 15.5], [17, 10, 20.5], [18.5, -1.5, 21.5], [21, -13, 21], [25, -24, 19], [29.5, -34, 16], [33, -41.5, 13], [35, -48, 6.5], [31.5, -48.5, -1.5]]; // before, between the lower chambers
 const ROUND = [[-8.5, 21.5, 10.5], [-13.5, 13, 16], [-17.5, 5, 17], [-21.5, -4, 15.5], [-25, -13, 12.5], [-28.5, -20.5, 6], [-29.5, -25.5, -3], [-24.5, -26, -15.5], [-15.5, -20, -25]]; // round the right, between upper and lower
-const grooves = [{ points: BETWEEN, deep: 2.6, wide: 8 }, { points: ROUND, deep: 3, wide: 9 }, { points: [[32.5, 12, 6.5], [35.5, 9.5, -4.5], [31.5, 7, -20], [18.5, 4.5, -31], [2.5, 0.5, -31.5], [-11, -10.5, -28.5]], deep: 2.6, wide: 8 }, { points: [[-8, -10.5, -28], [4, -21, -24.5], [16, -33.5, -16.5], [26.5, -44, -5]], deep: 2, wide: 7 }];
+const grooves = [{ points: BETWEEN, deep: 2.6, wide: 13 }, { points: ROUND, deep: 3, wide: 11 }, { points: [[32.5, 12, 6.5], [35.5, 9.5, -4.5], [31.5, 7, -20], [18.5, 4.5, -31], [2.5, 0.5, -31.5], [-11, -10.5, -28.5]], deep: 2.6, wide: 11 }, { points: [[-8, -10.5, -28], [4, -21, -24.5], [16, -33.5, -16.5], [26.5, -44, -5]], deep: 2, wide: 9 }];
 const BEFORE = [[16.5, 25.5, 10.5, 2.1], [15.8, 20, 16.5, 2.05], [17, 10, 20.5, 1.95], [18.5, -1.5, 21.5, 1.8], [21, -13, 21, 1.6], [25, -24, 19, 1.4], [29.5, -34, 16, 1.2], [33, -41.5, 13, 1], [35.5, -48, 6.5, 0.8], [32.5, -49.5, -1.5, 0.5]];
 const ABOUT = [[-6.5, 22.5, 10.5, 2], [-9.5, 17.5, 14.5, 2], [-13.5, 12, 16, 2], [-17.5, 4, 17, 1.95], [-21, -5, 15.5, 1.9], [-25, -13.5, 12.5, 1.8], [-28.5, -20.5, 6, 1.7], [-29.5, -25.5, -3, 1.6], [-24.5, -26, -15.5, 1.5], [-15.5, -20, -25, 1.4], [-8, -10.5, -29, 1.4], [4, -21, -24.5, 1.2], [16, -33.5, -16.5, 0.9], [25.5, -43.5, -6, 0.5]];
 const arteries = [
@@ -143,7 +143,7 @@ export function heart(place) {
       skin("the left upper chamber", LEFT_UPPER, 92, 0.52, { on: "the heart's lower chambers" }),
     ],
     tubes: [
-      { name: "the heart's own arteries", kind: "tube", of: "organ", on: "the heart's lower chambers", paths: threads.map((points) => put({ points, paint: 0.6, each: 0.4 })) },
+      { name: "the heart's own arteries", kind: "tube", of: "organ", on: "the heart's lower chambers", paths: threads.map((points) => put({ points, paint: 0.6, each: 0.7 })) },
       { name: "the great vessels", kind: "organ", of: "organ", on: "the heart's lower chambers", paths: VESSELS.map(({ pipe }) => put(pipe)) },
     ],
   };
