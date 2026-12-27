@@ -37,11 +37,14 @@ import hashlib
 import json
 import math
 import os
+import struct
+import sys
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import IntEnum
+from fractions import Fraction
 from pathlib import Path
 from typing import Any
 
@@ -141,6 +144,14 @@ def _erfc_vec(u: np.ndarray) -> np.ndarray:
 
 
 _DD_SPLIT = 134217729.0  # 2**27 + 1 (Veltkamp / Dekker exact FP64 split)
+_TWO_995 = math.ldexp(1.0, 995)
+_TWO_1020 = math.ldexp(1.0, 1020)
+_TWO_M960 = math.ldexp(1.0, -960)
+_TWO_M1020 = math.ldexp(1.0, -1020)
+_TWO_54 = math.ldexp(1.0, 54)
+_TWO_M54 = math.ldexp(1.0, -54)
+_TWO_108 = math.ldexp(1.0, 108)
+_TWO_M108 = math.ldexp(1.0, -108)
 
 
 def _two_sum(a: Any, b: Any) -> tuple[Any, Any]:
@@ -150,16 +161,95 @@ def _two_sum(a: Any, b: Any) -> tuple[Any, Any]:
     return s, e
 
 
-def _two_prod(a: Any, b: Any) -> tuple[Any, Any]:
+def _two_prod_scalar(a: float, b: float) -> tuple[float, float]:
+    """Exact Dekker product matching IEEE-754 ``fma(a, b, -p)`` across all normal FP64 exponents."""
     p = a * b
-    ca = _DD_SPLIT * a
-    a_hi = ca - (ca - a)
-    a_lo = a - a_hi
-    cb = _DD_SPLIT * b
-    b_hi = cb - (cb - b)
-    b_lo = b - b_hi
-    e = ((a_hi * b_hi - p) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo
-    return p, e
+    if p == 0.0 or not math.isfinite(p):
+        return p, 0.0
+    aa = abs(a)
+    ab = abs(b)
+    ap = abs(p)
+    if _TWO_M960 <= aa < _TWO_995 and _TWO_M960 <= ab < _TWO_995 and ap < _TWO_1020:
+        ca = _DD_SPLIT * a
+        a_hi = ca - (ca - a)
+        a_lo = a - a_hi
+        cb = _DD_SPLIT * b
+        b_hi = cb - (cb - b)
+        b_lo = b - b_hi
+        e = ((a_hi * b_hi - p) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo
+        return p, e
+    sa = _TWO_M54 if aa >= _TWO_995 else (_TWO_108 if aa < _TWO_M960 else 1.0)
+    sb = _TWO_M54 if ab >= _TWO_995 else (_TWO_108 if ab < _TWO_M960 else 1.0)
+    if sa == 1.0 and sb == 1.0 and ap >= _TWO_1020:
+        if aa >= ab:
+            sa = _TWO_M54
+        else:
+            sb = _TWO_M54
+    a_s = a * sa
+    b_s = b * sb
+    p_s = (p * sa) * sb
+    ca = _DD_SPLIT * a_s
+    a_hi = ca - (ca - a_s)
+    a_lo = a_s - a_hi
+    cb = _DD_SPLIT * b_s
+    b_hi = cb - (cb - b_s)
+    b_lo = b_s - b_hi
+    e_s = ((a_hi * b_hi - p_s) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo
+    inv_sa = _TWO_54 if sa == _TWO_M54 else (_TWO_M108 if sa == _TWO_108 else 1.0)
+    inv_sb = _TWO_54 if sb == _TWO_M54 else (_TWO_M108 if sb == _TWO_108 else 1.0)
+    return p, (e_s * inv_sa) * inv_sb
+
+
+def _two_prod(a: Any, b: Any) -> tuple[Any, Any]:
+    if isinstance(a, (float, int, np.floating)) and isinstance(b, (float, int, np.floating)):
+        return _two_prod_scalar(float(a), float(b))
+    a_arr, b_arr = np.broadcast_arrays(
+        np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    )
+    p_arr = a_arr * b_arr
+    aa = np.abs(a_arr)
+    ab = np.abs(b_arr)
+    ap = np.abs(p_arr)
+    finite_nz = (p_arr != 0.0) & np.isfinite(p_arr)
+    need_scale = finite_nz & (
+        (aa >= _TWO_995)
+        | (aa < _TWO_M960)
+        | (ab >= _TWO_995)
+        | (ab < _TWO_M960)
+        | (ap >= _TWO_1020)
+    )
+    if not np.any(need_scale) and np.all(finite_nz | (p_arr == 0.0)):
+        ca = _DD_SPLIT * a_arr
+        a_hi = ca - (ca - a_arr)
+        a_lo = a_arr - a_hi
+        cb = _DD_SPLIT * b_arr
+        b_hi = cb - (cb - b_arr)
+        b_lo = b_arr - b_hi
+        e_arr = ((a_hi * b_hi - p_arr) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo
+        return p_arr, np.where(p_arr == 0.0, 0.0, e_arr)
+    sa = np.where(
+        aa >= _TWO_995, _TWO_M54, np.where((aa > 0.0) & (aa < _TWO_M960), _TWO_108, 1.0)
+    )
+    sb = np.where(
+        ab >= _TWO_995, _TWO_M54, np.where((ab > 0.0) & (ab < _TWO_M960), _TWO_108, 1.0)
+    )
+    hi_p = finite_nz & (sa == 1.0) & (sb == 1.0) & (ap >= _TWO_1020)
+    sa = np.where(hi_p & (aa >= ab), _TWO_M54, sa)
+    sb = np.where(hi_p & (aa < ab), _TWO_M54, sb)
+    a_s = np.where(finite_nz, a_arr * sa, 0.0)
+    b_s = np.where(finite_nz, b_arr * sb, 0.0)
+    p_s = np.where(finite_nz, (p_arr * sa) * sb, 0.0)
+    ca = _DD_SPLIT * a_s
+    a_hi = ca - (ca - a_s)
+    a_lo = a_s - a_hi
+    cb = _DD_SPLIT * b_s
+    b_hi = cb - (cb - b_s)
+    b_lo = b_s - b_hi
+    e_s = ((a_hi * b_hi - p_s) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo
+    inv_sa = np.where(sa == _TWO_M54, _TWO_54, np.where(sa == _TWO_108, _TWO_M108, 1.0))
+    inv_sb = np.where(sb == _TWO_M54, _TWO_54, np.where(sb == _TWO_108, _TWO_M108, 1.0))
+    e_arr = np.where(finite_nz, (e_s * inv_sa) * inv_sb, 0.0)
+    return p_arr, e_arr
 
 
 def _dd_add_d(a_hi: Any, a_lo: Any, b: Any) -> tuple[Any, Any]:
@@ -196,18 +286,250 @@ def _dd_sqrt_scalar(a_hi: float, a_lo: float) -> tuple[float, float]:
     return _two_sum(s0, s1)
 
 
+def _td_renorm4(a0: Any, a1: Any, a2: Any, a3: Any) -> tuple[Any, Any, Any]:
+    """Branchless 4-to-3 canonical non-overlapping expansion renormalization (~159 bits)."""
+    t2, t3 = _two_sum(a2, a3)
+    t1, t2 = _two_sum(a1, t2)
+    t0, t1 = _two_sum(a0, t1)
+
+    t0, t1 = _two_sum(t0, t1)
+    t1, t2 = _two_sum(t1, t2)
+    t2, t3 = _two_sum(t2, t3)
+
+    t2, t3 = _two_sum(t2, t3)
+    t1, t2 = _two_sum(t1, t2)
+    t0, t1 = _two_sum(t0, t1)
+
+    t0, t1 = _two_sum(t0, t1)
+    t1, t2 = _two_sum(t1, t2)
+    t0, t1 = _two_sum(t0, t1)
+    t1, t2 = _two_sum(t1, t2)
+    return t0, t1, t2
+
+
+def _td_add_d(a0: Any, a1: Any, a2: Any, x: Any) -> tuple[Any, Any, Any]:
+    return _td_renorm4(a0, a1, a2, x)
+
+
+def _td_add_td(
+    a0: Any, a1: Any, a2: Any, b0: Any, b1: Any, b2: Any
+) -> tuple[Any, Any, Any]:
+    r0, r1, r2 = _td_add_d(a0, a1, a2, b0)
+    r0, r1, r2 = _td_add_d(r0, r1, r2, b1)
+    return _td_add_d(r0, r1, r2, b2)
+
+
+def _td_sub_mul_d(
+    r0: Any, r1: Any, r2: Any, q: Any, v0: float, v1: float, v2: float
+) -> tuple[Any, Any, Any]:
+    p0, e0 = _two_prod(q, v0)
+    r0, r1, r2 = _td_add_d(r0, r1, r2, -p0)
+    r0, r1, r2 = _td_add_d(r0, r1, r2, -e0)
+    if v1 != 0.0:
+        p1, e1 = _two_prod(q, v1)
+        r0, r1, r2 = _td_add_d(r0, r1, r2, -p1)
+        r0, r1, r2 = _td_add_d(r0, r1, r2, -e1)
+    if v2 != 0.0:
+        p2, e2 = _two_prod(q, v2)
+        r0, r1, r2 = _td_add_d(r0, r1, r2, -p2)
+        r0, r1, r2 = _td_add_d(r0, r1, r2, -e2)
+    return r0, r1, r2
+
+
+def _td_mul_d(m: Any, b0: float, b1: float, b2: float) -> tuple[Any, Any, Any]:
+    p0, e0 = _two_prod(m, b0)
+    p1, e1 = _two_prod(m, b1)
+    r0, r1, r2 = _td_renorm4(p0, e0, p1, e1)
+    if b2 != 0.0:
+        r0, r1, r2 = _td_add_d(r0, r1, r2, m * b2)
+    return r0, r1, r2
+
+
+def _td_sqrt_scalar(v0: float, v1: float, v2: float) -> tuple[float, float, float]:
+    s0 = math.sqrt(v0)
+    r0, r1, r2 = _td_sub_mul_d(v0, v1, v2, s0, s0, 0.0, 0.0)
+    s1 = r0 / (2.0 * s0)
+    r0, r1, r2 = _td_sub_mul_d(r0, r1, r2, 2.0 * s1, s0, 0.0, 0.0)
+    r0, r1, r2 = _td_sub_mul_d(r0, r1, r2, s1, s1, 0.0, 0.0)
+    s2 = r0 / (2.0 * s0)
+    return _td_renorm4(s0, s1, s2, 0.0)
+
+
+def _td_to_f64_rn_scalar(s0: float, s1: float, s2: float) -> float:
+    """Exact IEEE-754 round-to-nearest-even of a 3-limb scalar (Boldo-Melquiond RTO)."""
+    if not math.isfinite(s0):
+        return s0
+    scaled = abs(s0) >= _TWO_1020
+    if scaled:
+        s0 = s0 * 0.25
+        s1 = (
+            math.copysign(_TWO_M1020, s1)
+            if (s1 != 0.0 and abs(s1) < _TWO_M1020)
+            else (s1 * 0.25)
+        )
+        s2 = (
+            math.copysign(_TWO_M1020, s2)
+            if (s2 != 0.0 and abs(s2) < _TWO_M1020)
+            else (s2 * 0.25)
+        )
+    s0, s1 = _two_sum(s0, s1)
+    s1, s2 = _two_sum(s1, s2)
+    s0, s1 = _two_sum(s0, s1)
+    if s1 == 0.0:
+        res = s0 + s2
+    else:
+        if s2 != 0.0:
+            u = _f64_to_u64(s1)
+            if (u & 1) == 0:
+                u = (u + 1) if ((s1 > 0.0) == (s2 > 0.0)) else (u - 1)
+                s1 = _u64_to_f64(u)
+        res = s0 + s1
+    return (res * 4.0) if scaled else res
+
+
+def _td_to_f64_rn(s0: Any, s1: Any, s2: Any) -> np.ndarray:
+    """Exact IEEE-754 round-to-nearest-even of a 3-limb expansion (preserving 0-D shape)."""
+    s0_a, s1_a, s2_a = np.broadcast_arrays(
+        np.asarray(s0, dtype=np.float64),
+        np.asarray(s1, dtype=np.float64),
+        np.asarray(s2, dtype=np.float64),
+    )
+    if s0_a.ndim == 0:
+        return np.array(
+            _td_to_f64_rn_scalar(float(s0_a), float(s1_a), float(s2_a)),
+            dtype=np.float64,
+        )
+    out = np.empty(s0_a.shape, dtype=np.float64)
+    out_flat = out.ravel()
+    for idx, (a, b, c) in enumerate(zip(s0_a.ravel(), s1_a.ravel(), s2_a.ravel(), strict=True)):
+        out_flat[idx] = _td_to_f64_rn_scalar(float(a), float(b), float(c))
+    return out
+
+
+def _td_div_td_rn_scalar(
+    t0: float, t1: float, t2: float, v0: float, v1: float, v2: float
+) -> float:
+    """Exact prescaled 3-limb long division by positive 3-limb volume, rounded once to binary64.
+
+    Normalizes numerator and denominator to ``[0.5, 1.0)`` via exact powers of 2
+    (preventing subnormal ``two_prod`` underflow and near-``DBL_MAX`` overflow),
+    evaluates 4 quotient limbs plus an exact midpoint residual when ``s2 == 0``,
+    and applies exact subnormal-grid shifting for ``|Q| < 2^-1022`` (zero double rounding).
+    """
+    if t0 == 0.0:
+        return 0.0
+    if not (math.isfinite(t0) and math.isfinite(v0)):
+        return t0 / v0
+    _, exp_t = math.frexp(t0)
+    _, exp_v = math.frexp(v0)
+    shift = exp_t - exp_v
+    if shift > 1030:
+        return math.copysign(math.inf, t0)
+    if shift < -1080:
+        return 0.0
+    et = -exp_t
+    ev = -exp_v
+    t0_s = math.ldexp(t0, et)
+    t1_s = math.ldexp(t1, et)
+    if t1 != 0.0 and t1_s == 0.0:
+        t1_s = math.copysign(_TWO_M1020, t1)
+    t2_s = math.ldexp(t2, et)
+    if t2 != 0.0 and t2_s == 0.0:
+        t2_s = math.copysign(_TWO_M1020, t2)
+    v0_s = math.ldexp(v0, ev)
+    v1_s = math.ldexp(v1, ev)
+    v2_s = math.ldexp(v2, ev)
+
+    q0 = t0_s / v0_s
+    r0, r1, r2 = _td_sub_mul_d(t0_s, t1_s, t2_s, q0, v0_s, v1_s, v2_s)
+    q1 = r0 / v0_s
+    r0, r1, r2 = _td_sub_mul_d(r0, r1, r2, q1, v0_s, v1_s, v2_s)
+    q2 = r0 / v0_s
+    r0, r1, r2 = _td_sub_mul_d(r0, r1, r2, q2, v0_s, v1_s, v2_s)
+    q3 = r0 / v0_s
+
+    s0, s1, s2 = _td_renorm4(q0, q1, q2, q3)
+    s0, s1 = _two_sum(s0, s1)
+    s1, s2 = _two_sum(s1, s2)
+    s0, s1 = _two_sum(s0, s1)
+    if s1 != 0.0 and s2 == 0.0:
+        m0, m1, m2 = _td_sub_mul_d(t0_s, t1_s, t2_s, s0, v0_s, v1_s, v2_s)
+        m0, m1, m2 = _td_sub_mul_d(m0, m1, m2, s1, v0_s, v1_s, v2_s)
+        s2 = m0 / v0_s
+
+    _, e_s0 = math.frexp(s0)
+    e_q = e_s0 + shift
+    if e_q < -1075:
+        return 0.0
+    if e_q <= -1021:
+        sub_thresh = math.ldexp(1.0, -1022 - shift)
+        is_sub = (e_q <= -1022) or (
+            abs(s0) == sub_thresh and s1 != 0.0 and ((s0 > 0.0) != (s1 > 0.0))
+        )
+        if is_sub:
+            c_shift = math.copysign(sub_thresh, s0)
+            y0, y1, y2 = _td_renorm4(c_shift, s0, s1, s2)
+            y_rn = _td_to_f64_rn_scalar(y0, y1, y2)
+            return math.ldexp(y_rn - c_shift, shift)
+    q_rn = _td_to_f64_rn_scalar(s0, s1, s2)
+    if q_rn == 0.0:
+        return 0.0
+    if math.frexp(q_rn)[1] + shift > 1024:
+        return math.copysign(math.inf, q_rn)
+    return math.ldexp(q_rn, shift)
+
+
+def _td_div_td_rn(
+    t0: Any, t1: Any, t2: Any, v0: float, v1: float, v2: float
+) -> np.ndarray:
+    """Exact 3-limb long division by positive 3-limb volume, rounded once to IEEE-754 binary64."""
+    t0_a, t1_a, t2_a = np.broadcast_arrays(
+        np.asarray(t0, dtype=np.float64),
+        np.asarray(t1, dtype=np.float64),
+        np.asarray(t2, dtype=np.float64),
+    )
+    v0_f, v1_f, v2_f = float(v0), float(v1), float(v2)
+    if t0_a.ndim == 0:
+        return np.array(
+            _td_div_td_rn_scalar(float(t0_a), float(t1_a), float(t2_a), v0_f, v1_f, v2_f),
+            dtype=np.float64,
+        )
+    out = np.empty(t0_a.shape, dtype=np.float64)
+    out_flat = out.ravel()
+    for idx, (a, b, c) in enumerate(zip(t0_a.ravel(), t1_a.ravel(), t2_a.ravel(), strict=True)):
+        out_flat[idx] = _td_div_td_rn_scalar(float(a), float(b), float(c), v0_f, v1_f, v2_f)
+    return out
+
+
 def _dd_volume_constants(
     box_lengths_um: tuple[float, float, float],
-) -> tuple[float, float, float, float, float, float]:
-    """Return 106-bit (sqrt_vol_hi, sqrt_vol_lo, inv_vol_hi, inv_vol_lo,
-    inv_sqrt_vol_hi, inv_sqrt_vol_lo) matching ``cells_pcc_open`` bitwise."""
+) -> tuple[float, float, float, float, float, float, float, float, float, float, float, float]:
+    """Return exact 3-limb volume/sqrt(volume) and 106-bit reciprocal constants matching
+    ``cells_pcc_open`` bitwise."""
     lx, ly, lz = (float(v) for v in box_lengths_um)
     xy_hi, xy_lo = _two_prod(lx, ly)
+    p0, e0 = _two_prod(xy_hi, lz)
+    p1, e1 = _two_prod(xy_lo, lz)
+    vol_0, vol_1, vol_2 = _td_renorm4(p0, e0, p1, e1)
+    sv_0, sv_1, sv_2 = _td_sqrt_scalar(vol_0, vol_1, vol_2)
     vol_hi, vol_lo = _dd_mul_dd(xy_hi, xy_lo, lz, 0.0)
     sv_hi, sv_lo = _dd_sqrt_scalar(vol_hi, vol_lo)
     iv_hi, iv_lo = _dd_inv_scalar(vol_hi, vol_lo)
     isv_hi, isv_lo = _dd_inv_scalar(sv_hi, sv_lo)
-    return sv_hi, sv_lo, iv_hi, iv_lo, isv_hi, isv_lo
+    return (
+        vol_0,
+        vol_1,
+        vol_2,
+        sv_0,
+        sv_1,
+        sv_2,
+        sv_hi,
+        sv_lo,
+        iv_hi,
+        iv_lo,
+        isv_hi,
+        isv_lo,
+    )
 
 
 def _as_double_ptr(arr: np.ndarray | None) -> ct.POINTER(ct.c_double):
@@ -918,6 +1240,12 @@ class PeriodicCubeContactCpu:
             else 0.0
         )
         (
+            self._vol_0,
+            self._vol_1,
+            self._vol_2,
+            self._sqrt_vol_0,
+            self._sqrt_vol_1,
+            self._sqrt_vol_2,
             self._sqrt_vol_hi,
             self._sqrt_vol_lo,
             self._inv_vol_hi,
@@ -940,8 +1268,10 @@ class PeriodicCubeContactCpu:
 
         self._cum_uptake = np.zeros(self._spec.deficit_shape, dtype=np.float64)
         self._cum_err = np.zeros(self._spec.deficit_shape, dtype=np.float64)
+        self._cum_err2 = np.zeros(self._spec.deficit_shape, dtype=np.float64)
         self._incoming = np.zeros((m, n), dtype=np.float64)
         self._incoming_err = np.zeros((m, n), dtype=np.float64)
+        self._incoming_err2 = np.zeros((m, n), dtype=np.float64)
         self._prior_u = np.zeros((m, n), dtype=np.float64)
 
         self._step_idx = 0
@@ -1109,18 +1439,27 @@ class PeriodicCubeContactCpu:
 
         if self._spec.mode_enum == PeriodicCubeContactMode.FOCAL_MATCHED:
             if mt is None:
-                tot_hi = np.zeros(self._spec.n_chambers, dtype=np.float64)
-                tot_lo = np.zeros(self._spec.n_chambers, dtype=np.float64)
+                # Sequential 3-limb chamber sum matches GPU `warp_td_sum` 32-lane tree
+                # reduction to 0 ULP across the 159-bit expansion width (adversarial
+                # multi-body cancellation spanning >159 bits across >=4 scales may differ
+                # in truncation order).
+                tot_0 = np.zeros(self._spec.n_chambers, dtype=np.float64)
+                tot_1 = np.zeros(self._spec.n_chambers, dtype=np.float64)
+                tot_2 = np.zeros(self._spec.n_chambers, dtype=np.float64)
                 for j in range(self._spec.n_bodies):
-                    tot_hi, tot_lo = _dd_add_d(tot_hi, tot_lo, q[:, j])
+                    tot_0, tot_1, tot_2 = _td_add_d(tot_0, tot_1, tot_2, q[:, j])
             else:
-                tot_hi = mt
-                tot_lo = np.zeros(self._spec.n_chambers, dtype=np.float64)
-            u_hi, u_lo = _dd_add_d(tot_hi[:, None], tot_lo[:, None], -q)
-            self._prior_u[...] = u_hi
-            inc_hi, inc_lo = _dd_add_dd(self._incoming, self._incoming_err, u_hi, u_lo)
-            self._incoming[...] = inc_hi
-            self._incoming_err[...] = inc_lo
+                tot_0 = mt
+                tot_1 = np.zeros(self._spec.n_chambers, dtype=np.float64)
+                tot_2 = np.zeros(self._spec.n_chambers, dtype=np.float64)
+            u_0, u_1, u_2 = _td_add_d(tot_0[:, None], tot_1[:, None], tot_2[:, None], -q)
+            self._prior_u[...] = u_0
+            inc_0, inc_1, inc_2 = _td_add_td(
+                self._incoming, self._incoming_err, self._incoming_err2, u_0, u_1, u_2
+            )
+            self._incoming[...] = inc_0
+            self._incoming_err[...] = inc_1
+            self._incoming_err2[...] = inc_2
 
         if self._spec.mode_enum == PeriodicCubeContactMode.SHARED:
             d0_hi = self._delayed[:, 0, 0, 0].copy()
@@ -1136,21 +1475,25 @@ class PeriodicCubeContactCpu:
             ch = np.einsum("mix,miy,miz->mxyz", ax, ay, qz)
             self._recent = ch * carry[None, :, :, :]
 
-            # Exact 106-bit double-double update for k = 0 spectral mode & cumulative mass
-            q_hi = np.zeros(self._spec.n_chambers, dtype=np.float64)
-            q_lo = np.zeros(self._spec.n_chambers, dtype=np.float64)
+            # Exact 3-limb (~159-bit) cumulative mass & 106-bit k = 0 spectral mode
+            q_0 = np.zeros(self._spec.n_chambers, dtype=np.float64)
+            q_1 = np.zeros(self._spec.n_chambers, dtype=np.float64)
+            q_2 = np.zeros(self._spec.n_chambers, dtype=np.float64)
             for i in range(self._spec.n_bodies):
-                q_hi, q_lo = _dd_add_d(q_hi, q_lo, q[:, i])
+                q_0, q_1, q_2 = _td_add_d(q_0, q_1, q_2, q[:, i])
             r0_hi, r0_lo = _dd_mul_dd(
-                q_hi, q_lo, self._inv_sqrt_vol_hi, self._inv_sqrt_vol_lo
+                q_0, q_1, self._inv_sqrt_vol_hi, self._inv_sqrt_vol_lo
             )
             self._delayed[:, 0, 0, 0] = d0_hi
             self._delayed_err[...] = d0_lo
             self._recent[:, 0, 0, 0] = r0_hi
             self._recent_err[...] = r0_lo
-            cu_hi, cu_lo = _dd_add_dd(self._cum_uptake, self._cum_err, q_hi, q_lo)
-            self._cum_uptake[...] = cu_hi
-            self._cum_err[...] = cu_lo
+            cu_0, cu_1, cu_2 = _td_add_td(
+                self._cum_uptake, self._cum_err, self._cum_err2, q_0, q_1, q_2
+            )
+            self._cum_uptake[...] = cu_0
+            self._cum_err[...] = cu_1
+            self._cum_err2[...] = cu_2
         else:
             d0_hi = self._delayed[:, :, 0, 0, 0].copy()
             d0_lo = self._delayed_err.copy()
@@ -1167,7 +1510,7 @@ class PeriodicCubeContactCpu:
             )
             self._recent = ch * carry[None, None, :, :, :]
 
-            # Exact 106-bit double-double update for k = 0 spectral mode & cumulative mass
+            # Exact 3-limb (~159-bit) cumulative mass & 106-bit k = 0 spectral mode
             r0_hi, r0_lo = _dd_mul_dd(
                 q, np.zeros_like(q), self._inv_sqrt_vol_hi, self._inv_sqrt_vol_lo
             )
@@ -1175,9 +1518,10 @@ class PeriodicCubeContactCpu:
             self._delayed_err[...] = d0_lo
             self._recent[:, :, 0, 0, 0] = r0_hi
             self._recent_err[...] = r0_lo
-            cu_hi, cu_lo = _dd_add_d(self._cum_uptake, self._cum_err, q)
-            self._cum_uptake[...] = cu_hi
-            self._cum_err[...] = cu_lo
+            cu_0, cu_1, cu_2 = _td_add_d(self._cum_uptake, self._cum_err, self._cum_err2, q)
+            self._cum_uptake[...] = cu_0
+            self._cum_err[...] = cu_1
+            self._cum_err2[...] = cu_2
 
         self._prev_pos[...] = self._cur_pos
         self._last_q[...] = q
@@ -1241,13 +1585,15 @@ class PeriodicCubeContactCpu:
         self._last_q.fill(0.0)
         self._incoming.fill(0.0)
         self._incoming_err.fill(0.0)
+        self._incoming_err2.fill(0.0)
         self._prior_u.fill(0.0)
         m0 = self._delayed[..., 0, 0, 0]
-        cu_hi, cu_lo = _dd_mul_dd(
-            m0, np.zeros_like(m0), self._sqrt_vol_hi, self._sqrt_vol_lo
+        cu_0, cu_1, cu_2 = _td_mul_d(
+            m0, self._sqrt_vol_0, self._sqrt_vol_1, self._sqrt_vol_2
         )
-        self._cum_uptake[...] = cu_hi
-        self._cum_err[...] = cu_lo
+        self._cum_uptake[...] = cu_0
+        self._cum_err[...] = cu_1
+        self._cum_err2[...] = cu_2
         self._step_idx = 0
         self._offer_ready = False
 
@@ -1266,8 +1612,10 @@ class PeriodicCubeContactCpu:
             "last_q": self._last_q.copy(),
             "cum_uptake": self._cum_uptake.copy(),
             "cum_err": self._cum_err.copy(),
+            "cum_err2": self._cum_err2.copy(),
             "incoming": self._incoming.copy(),
             "incoming_err": self._incoming_err.copy(),
+            "incoming_err2": self._incoming_err2.copy(),
             "prior_u": self._prior_u.copy(),
         }
 
@@ -1294,19 +1642,35 @@ class PeriodicCubeContactCpu:
             "incoming_err": (m, n),
             "prior_u": (m, n),
         }
-        parsed: dict[str, np.ndarray] = {}
-        for key, exp_shape in expected_shapes.items():
-            if key not in state:
-                raise ValueError(f"State missing required key {key!r}")
-            raw_val = state[key]
-            arr = np.asarray(raw_val, dtype=np.float64)
+        optional_shapes: dict[str, tuple[int, ...]] = {
+            "cum_err2": self._spec.deficit_shape,
+            "incoming_err2": (m, n),
+        }
+        def _parse_state_array(raw_val: Any, key: str, exp_shape: tuple[int, ...]) -> np.ndarray:
+            raw_arr = np.asarray(raw_val)
+            if raw_arr.dtype.kind not in ("f", "i", "u"):
+                raise ValueError(
+                    f"State[{key!r}] must have real numeric dtype (got {raw_arr.dtype})"
+                )
+            arr = np.asarray(raw_arr, dtype=np.float64)
             if arr.shape != exp_shape:
                 raise ValueError(
                     f"State[{key!r}] must have shape {exp_shape}, got {arr.shape}"
                 )
             if not np.all(np.isfinite(arr)):
                 raise ValueError(f"State[{key!r}] contains non-finite values")
-            parsed[key] = arr
+            return arr
+
+        parsed: dict[str, np.ndarray] = {}
+        for key, exp_shape in expected_shapes.items():
+            if key not in state:
+                raise ValueError(f"State missing required key {key!r}")
+            parsed[key] = _parse_state_array(state[key], key, exp_shape)
+        for key, exp_shape in optional_shapes.items():
+            if key in state:
+                parsed[key] = _parse_state_array(state[key], key, exp_shape)
+            else:
+                parsed[key] = np.zeros(exp_shape, dtype=np.float64)
 
         self._delayed[...] = parsed["delayed"]
         self._delayed_err[...] = parsed["delayed_err"]
@@ -1316,8 +1680,10 @@ class PeriodicCubeContactCpu:
         self._last_q[...] = parsed["last_q"]
         self._cum_uptake[...] = parsed["cum_uptake"]
         self._cum_err[...] = parsed["cum_err"]
+        self._cum_err2[...] = parsed["cum_err2"]
         self._incoming[...] = parsed["incoming"]
         self._incoming_err[...] = parsed["incoming_err"]
+        self._incoming_err2[...] = parsed["incoming_err2"]
         self._prior_u[...] = parsed["prior_u"]
         self._step_idx = int(step_raw)
         self._offer_ready = False
@@ -1327,16 +1693,179 @@ class PeriodicCubeContactCpu:
         """Return compensated chamber-mean deficit (uM): shape ``(M,)`` or ``(M, N)``."""
         self._ensure_open()
         if self._spec.mode_enum == PeriodicCubeContactMode.FOCAL_MATCHED:
-            tot_hi, tot_lo = _dd_add_dd(
-                self._cum_uptake, self._cum_err, self._incoming, self._incoming_err
+            tot_0, tot_1, tot_2 = _td_add_td(
+                self._cum_uptake,
+                self._cum_err,
+                self._cum_err2,
+                self._incoming,
+                self._incoming_err,
+                self._incoming_err2,
             )
         else:
-            tot_hi, tot_lo = self._cum_uptake, self._cum_err
-        def_hi, _ = _dd_mul_dd(tot_hi, tot_lo, self._inv_vol_hi, self._inv_vol_lo)
-        return np.asarray(def_hi, dtype=np.float64).copy()
+            tot_0, tot_1, tot_2 = self._cum_uptake, self._cum_err, self._cum_err2
+        def_f64 = _td_div_td_rn(
+            tot_0, tot_1, tot_2, self._vol_0, self._vol_1, self._vol_2
+        )
+        return np.asarray(def_f64, dtype=np.float64).copy()
 
 
 _DEFAULT_EXPORT_REL_TOL = 2.0 * float(np.finfo(np.float64).eps)
+_U64_F64_MAX = 0x7FEFFFFFFFFFFFFF
+_F64_MAX = sys.float_info.max
+_F64_MIN_SUBNORMAL = math.nextafter(0.0, math.inf)
+_F64_MAX_FRAC = Fraction(_F64_MAX)
+_F64_MAX_HALF_FRAC = _F64_MAX_FRAC + Fraction(math.ulp(_F64_MAX)) / 2
+
+
+def _f64_to_u64(x: float) -> int:
+    return int(struct.unpack("<Q", struct.pack("<d", x))[0])
+
+
+def _u64_to_f64(u: int) -> float:
+    return float(struct.unpack("<d", struct.pack("<Q", u))[0])
+
+
+def _frac_to_decimal_pos(f: Fraction) -> Decimal:
+    """Convert strictly positive ``Fraction`` to ``Decimal`` without string-digit limits."""
+    num = f.numerator
+    den = f.denominator
+    if num.bit_length() <= 1000 and den.bit_length() <= 1000:
+        return Decimal(num) / Decimal(den)
+    shift = num.bit_length() - den.bit_length()
+    k = 272 - shift
+    mant = (num << k) // den if k >= 0 else num // (den << (-k))
+    return Decimal(mant) * (Decimal(2) ** (-k))
+
+
+def _dec_to_nonneg_float(val: Decimal) -> float:
+    """Convert non-negative ``Decimal`` to ``float``, preserving non-zero positivity."""
+    if val == 0:
+        return 0.0
+    try:
+        res = float(val)
+    except OverflowError:
+        return math.inf
+    return _F64_MIN_SUBNORMAL if res == 0.0 else res
+
+
+def _abs_affine_sqrt_div_v_dec(
+    c: Fraction, d: Fraction, v: Fraction, sqrt_v_d: Decimal, v_d: Decimal
+) -> Decimal:
+    """Evaluate ``|c * sqrt(v) + d| / v`` in high-precision ``Decimal`` without cancellation."""
+    if c == 0:
+        if d == 0:
+            return Decimal(0)
+        return _frac_to_decimal_pos(abs(d / v))
+    if d == 0:
+        return _frac_to_decimal_pos(abs(c)) / sqrt_v_d
+
+    abs_c_d = _frac_to_decimal_pos(abs(c))
+    abs_d_d = _frac_to_decimal_pos(abs(d))
+    sum_pos = abs_c_d * sqrt_v_d + abs_d_d
+    if (c > 0) == (d > 0):
+        return sum_pos / v_d
+    num = abs(c * c * v - d * d)
+    if num == 0:
+        return Decimal(0)
+    return _frac_to_decimal_pos(num) / (v_d * sum_pos)
+
+
+def _abs_affine_sqrt_div_v(
+    c: Fraction, d: Fraction, v: Fraction, sqrt_v_d: Decimal, v_d: Decimal
+) -> float:
+    """Evaluate ``|c * sqrt(v) + d| / v`` accurately without catastrophic cancellation."""
+    return _dec_to_nonneg_float(_abs_affine_sqrt_div_v_dec(c, d, v, sqrt_v_d, v_d))
+
+
+def _exact_round_meter_f64(
+    a: Fraction, q: Fraction, v: Fraction, sqrt_v_d: Decimal, v_d: Decimal
+) -> float:
+    """Exact IEEE-754 binary64 round-to-nearest-even of ``(a * sqrt(v) + q) / v``.
+
+    Uses exact rational ``Fraction`` arithmetic via ``PeriodicContact.meter_cut``
+    (signed-square order comparison eliminating ``sqrt(v)`` without approximation).
+    """
+    if a == 0:
+        if q == 0:
+            return 0.0
+        try:
+            return float(q / v)
+        except OverflowError:
+            return math.inf if q > 0 else -math.inf
+
+    a_sq_v = a * abs(a) * v
+    c0 = a_sq_v + q * abs(q)  # compare(0): >0 iff x > 0, <0 iff x < 0, ==0 iff x == 0
+    if c0 == 0:
+        return 0.0
+    neg = c0 < 0
+    if neg:
+        a = -a
+        q = -q
+        a_sq_v = -a_sq_v
+
+    def _compare(boundary: Fraction) -> Fraction:
+        d = boundary * v - q
+        return a_sq_v - d * abs(d)
+
+    if _compare(_F64_MAX_HALF_FRAC) >= 0:
+        return -math.inf if neg else math.inf
+    if _compare(_F64_MAX_FRAC) >= 0:
+        return -_F64_MAX if neg else _F64_MAX
+
+    # Now 0 < x < _F64_MAX strictly: compare(0) > 0 and compare(_F64_MAX) < 0.
+    lo_u = 0
+    hi_u = _U64_F64_MAX
+
+    est = _abs_affine_sqrt_div_v(a, q, v, sqrt_v_d, v_d)
+    if math.isfinite(est) and 0.0 <= est <= _F64_MAX:
+        u_est = _f64_to_u64(est)
+        c_est = _compare(Fraction(est))
+        if c_est == 0:
+            return 0.0 if est == 0.0 else (-est if neg else est)
+        if c_est > 0:
+            lo_u = u_est
+            if u_est < _U64_F64_MAX:
+                f_hi = _u64_to_f64(u_est + 1)
+                c_hi = _compare(Fraction(f_hi))
+                if c_hi == 0:
+                    return -f_hi if neg else f_hi
+                if c_hi < 0:
+                    hi_u = u_est + 1
+                else:
+                    lo_u = u_est + 1
+        else:
+            hi_u = u_est
+            if u_est > 0:
+                f_lo = _u64_to_f64(u_est - 1)
+                c_lo = _compare(Fraction(f_lo))
+                if c_lo == 0:
+                    return 0.0 if f_lo == 0.0 else (-f_lo if neg else f_lo)
+                if c_lo > 0:
+                    lo_u = u_est - 1
+                else:
+                    hi_u = u_est - 1
+
+    while lo_u + 1 < hi_u:
+        mid_u = (lo_u + hi_u) >> 1
+        f_mid = _u64_to_f64(mid_u)
+        c_mid = _compare(Fraction(f_mid))
+        if c_mid == 0:
+            return 0.0 if f_mid == 0.0 else (-f_mid if neg else f_mid)
+        if c_mid > 0:
+            lo_u = mid_u
+        else:
+            hi_u = mid_u
+
+    lo_f = _u64_to_f64(lo_u)
+    hi_f = _u64_to_f64(hi_u)
+    side = _compare((Fraction(lo_f) + Fraction(hi_f)) / 2)
+    if side > 0:
+        res = hi_f
+    elif side < 0:
+        res = lo_f
+    else:
+        res = lo_f if (lo_u & 1) == 0 else hi_f
+    return 0.0 if res == 0.0 else (-res if neg else res)
 
 
 @dataclass(frozen=True)
@@ -1370,10 +1899,11 @@ def audit_periodic_contact_conservation(
     """Independently audit total dissolved mass conservation, positivity, and kernel symmetry.
 
     Checks:
-      1. Internal mass meter: ``|mean_deficit_uM - float(expected_mean)| <= mass_tol_uM``
-         where ``expected_mean`` is computed in 70-digit exact decimal arithmetic and
-         rounded once to binary64 (strict absolute tolerance with zero export-rounding
-         relaxation),
+      1. Internal mass meter: ``|mean_deficit_uM - expected_meter_f64| <= mass_tol_uM``
+         where ``expected_meter_f64`` is the exact IEEE-754 binary64 round-to-nearest-even
+         value of ``(init_k0 * sqrt(V) + sum(q)) / V`` computed via exact rational
+         ``Fraction`` signed-square comparisons (``PeriodicContact.meter_cut``; strict
+         absolute tolerance with zero export-rounding relaxation),
       2. Exported single-binary64 spectral zero mode:
          ``|k=0 mode / sqrt(V) - expected_mean| <= mass_tol_uM + export_rel_tol * scale``
          where ``scale = max(|expected_mean|, |k=0 mode / sqrt(V)|)`` budgets single-binary64
@@ -1456,38 +1986,62 @@ def audit_periodic_contact_conservation(
             k0_arr = np.asarray(spec_arr[..., 0, 0, 0], dtype=np.float64)
             z_diffs = np.empty(spec.deficit_shape, dtype=np.float64)
             m_diffs = np.empty(spec.deficit_shape, dtype=np.float64)
-            z_scales = np.empty(spec.deficit_shape, dtype=np.float64)
+
+            lx_f, ly_f, lz_f = (Fraction(float(v)) for v in spec.box_lengths_um)
+            vol_f = lx_f * ly_f * lz_f
+            zero_f = Fraction(0)
+
+            worst_z_fail: tuple[Decimal, Decimal, Decimal] | None = None
+            z_nonfinite_fail = False
 
             with decimal.localcontext() as ctx:
-                ctx.prec = 70
-                lx_d, ly_d, lz_d = (Decimal(float(v)) for v in spec.box_lengths_um)
-                vol_d = lx_d * ly_d * lz_d
+                ctx.prec = 80
+                vol_d = _frac_to_decimal_pos(vol_f)
                 sqrt_v_d = vol_d.sqrt()
-                zero_d = Decimal(0)
+                mass_tol_d = Decimal(mass_tol)
+                exp_rel_tol_d = Decimal(exp_rel_tol)
 
                 def _audit_entry(
                     init_a0: float,
                     hist_vals: list[float],
                     exported_a0: float,
                     meter_uM: float,
-                ) -> tuple[float, float, float]:
-                    total_zmol = Decimal(init_a0) * sqrt_v_d if init_a0 != 0.0 else zero_d
-                    for w in hist_vals:
-                        total_zmol += Decimal(w)
-                    expected_uM = total_zmol / vol_d
-                    decoded_uM = Decimal(exported_a0) / sqrt_v_d
-                    z_res = float(abs(decoded_uM - expected_uM))
-                    expected_meter_f64 = float(expected_uM)
+                ) -> tuple[float, float]:
+                    nonlocal worst_z_fail, z_nonfinite_fail
+                    a_f = Fraction(init_a0)
+                    q_f = sum((Fraction(w) for w in hist_vals), zero_f)
+                    exp_a_f = Fraction(exported_a0)
+                    z_res_d = _abs_affine_sqrt_div_v_dec(
+                        exp_a_f - a_f, -q_f, vol_f, sqrt_v_d, vol_d
+                    )
+                    exp_scale_d = _abs_affine_sqrt_div_v_dec(a_f, q_f, vol_f, sqrt_v_d, vol_d)
+                    dec_scale_d = _abs_affine_sqrt_div_v_dec(
+                        exp_a_f, zero_f, vol_f, sqrt_v_d, vol_d
+                    )
+                    scale_d = exp_scale_d if exp_scale_d >= dec_scale_d else dec_scale_d
+                    k0_tol_d = mass_tol_d + exp_rel_tol_d * scale_d
+                    z_res_f = _dec_to_nonneg_float(z_res_d)
+                    k0_tol_f = _dec_to_nonneg_float(k0_tol_d)
+                    if z_res_d > k0_tol_d:
+                        excess_d = z_res_d - k0_tol_d
+                        if worst_z_fail is None or excess_d > worst_z_fail[0]:
+                            worst_z_fail = (excess_d, z_res_d, k0_tol_d)
+                    elif not (math.isfinite(z_res_f) and math.isfinite(k0_tol_f)):
+                        z_nonfinite_fail = True
+
+                    expected_meter_f64 = _exact_round_meter_f64(a_f, q_f, vol_f, sqrt_v_d, vol_d)
                     if math.isfinite(expected_meter_f64):
-                        m_res = float(abs(Decimal(meter_uM) - Decimal(expected_meter_f64)))
+                        try:
+                            m_res = float(abs(Fraction(meter_uM) - Fraction(expected_meter_f64)))
+                        except OverflowError:
+                            m_res = math.inf
                     else:
                         m_res = math.inf
-                    scale = float(max(abs(expected_uM), abs(decoded_uM)))
-                    return z_res, m_res, scale
+                    return z_res_f, m_res
 
                 if spec.mode_enum == PeriodicCubeContactMode.SHARED:
                     for ch in range(m):
-                        zr, mr, sc = _audit_entry(
+                        zr, mr = _audit_entry(
                             float(init_m0_arr[ch]),
                             q_hist[:, ch, :].ravel().tolist(),
                             float(k0_arr[ch]),
@@ -1495,11 +2049,10 @@ def audit_periodic_contact_conservation(
                         )
                         z_diffs[ch] = zr
                         m_diffs[ch] = mr
-                        z_scales[ch] = sc
                 elif spec.mode_enum == PeriodicCubeContactMode.FOCAL_SELF:
                     for ch in range(m):
                         for i in range(n):
-                            zr, mr, sc = _audit_entry(
+                            zr, mr = _audit_entry(
                                 float(init_m0_arr[ch, i]),
                                 q_hist[:, ch, i].tolist(),
                                 float(k0_arr[ch, i]),
@@ -1507,13 +2060,12 @@ def audit_periodic_contact_conservation(
                             )
                             z_diffs[ch, i] = zr
                             m_diffs[ch, i] = mr
-                            z_scales[ch, i] = sc
                 else:
                     assert hist_per_ch is not None
                     for ch in range(m):
                         ch_hist = hist_per_ch[ch]
                         for i in range(n):
-                            zr, mr, sc = _audit_entry(
+                            zr, mr = _audit_entry(
                                 float(init_m0_arr[ch, i]),
                                 ch_hist,
                                 float(k0_arr[ch, i]),
@@ -1521,21 +2073,21 @@ def audit_periodic_contact_conservation(
                             )
                             z_diffs[ch, i] = zr
                             m_diffs[ch, i] = mr
-                            z_scales[ch, i] = sc
 
-            k0_tol = mass_tol + exp_rel_tol * z_scales
             max_zero_res = float(np.max(z_diffs))
             max_def_res = float(np.max(m_diffs))
             max_mass_res = max(max_zero_res, max_def_res)
-            if bool(np.any(z_diffs > k0_tol)):
-                worst_idx = int(np.argmax(z_diffs - k0_tol))
-                worst_res = float(z_diffs.ravel()[worst_idx])
-                worst_tol = float(k0_tol.ravel()[worst_idx])
+            if worst_z_fail is not None:
+                _, worst_res_d, worst_tol_d = worst_z_fail
                 errors.append(
-                    f"Spectral k=0 mass conservation residual {worst_res:.3e} uM > "
-                    f"tol {worst_tol:.3e} uM"
+                    f"Spectral k=0 mass conservation residual {worst_res_d:.3e} uM > "
+                    f"tol {worst_tol_d:.3e} uM"
                 )
-            if max_def_res > mass_tol:
+            elif z_nonfinite_fail or not math.isfinite(max_zero_res):
+                errors.append(
+                    f"Spectral k=0 mass conservation residual {max_zero_res:.3e} uM is non-finite"
+                )
+            if (not math.isfinite(max_def_res)) or max_def_res > mass_tol:
                 errors.append(
                     f"mean_deficit_uM residual {max_def_res:.3e} uM > tol {mass_tol:.3e} uM"
                 )

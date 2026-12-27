@@ -15,7 +15,9 @@ import ctypes as ct
 import math
 import shutil
 import subprocess
+import sys
 import tempfile
+from fractions import Fraction
 from pathlib import Path
 
 import numpy as np
@@ -27,6 +29,8 @@ from cells.execution.cuda_fused.periodic_contact import (
     PeriodicCubeContactGpu,
     PeriodicCubeContactMode,
     PeriodicCubeContactSpec,
+    _td_div_td_rn,
+    _td_to_f64_rn,
     antiderivative_1d,
     audit_periodic_contact_conservation,
     build_gauss_legendre_nodes,
@@ -288,6 +292,69 @@ int main() {{
         for (double v : seq) cells_pcc_math::dd_add_d(hi, lo, v);
         std::printf("D 2 %.17g\\n", hi);
     }
+    {
+        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+        const double seq[3] = {512.0, std::ldexp(1.0, -44), std::ldexp(1.0, -97)};
+        for (double v : seq) cells_pcc_math::td_add_d(a0, a1, a2, v);
+        std::printf("T 0 %.17g\\n", cells_pcc_math::td_div_td_rn(a0, a1, a2, 1.0, 0.0, 0.0));
+    }
+    {
+        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+        const double seq[3] = {std::ldexp(1.0, -97), std::ldexp(1.0, -44), 512.0};
+        for (double v : seq) cells_pcc_math::td_add_d(a0, a1, a2, v);
+        std::printf("T 1 %.17g\\n", cells_pcc_math::td_div_td_rn(a0, a1, a2, 1.0, 0.0, 0.0));
+    }
+    {
+        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+        const double b = 32.0 + 9.0 * std::ldexp(1.0, -47);
+        cells_pcc_math::td_add_d(a0, a1, a2, 544.0);
+        cells_pcc_math::td_add_d(a0, a1, a2, b);
+        std::printf("T 2 %.17g\\n", cells_pcc_math::td_div_td_rn(a0, a1, a2, 1.125, 0.0, 0.0));
+    }
+    {
+        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+        const double b = std::nextafter(32.0 + 9.0 * std::ldexp(1.0, -47), 64.0);
+        cells_pcc_math::td_add_d(a0, a1, a2, 544.0);
+        cells_pcc_math::td_add_d(a0, a1, a2, b);
+        std::printf("T 3 %.17g\\n", cells_pcc_math::td_div_td_rn(a0, a1, a2, 1.125, 0.0, 0.0));
+    }
+    {
+        double xy0 = 0.0, xy1 = 0.0, p0 = 0.0, e0 = 0.0, p1 = 0.0, e1 = 0.0;
+        double v0 = 0.0, v1 = 0.0, v2 = 0.0;
+        cells_pcc_math::two_prod(2.249218486040066, 3.0565847472412435, xy0, xy1);
+        cells_pcc_math::two_prod(xy0, 3.2334774417968393, p0, e0);
+        cells_pcc_math::two_prod(xy1, 3.2334774417968393, p1, e1);
+        cells_pcc_math::td_renorm4(p0, e0, p1, e1, v0, v1, v2);
+        double a0 = 0.0, a1 = 0.0, a2 = 0.0;
+        const double seq[3] = {2537.184734901653, 1.9903838101662753e-13, 9.87592186443087e-30};
+        for (double v : seq) cells_pcc_math::td_add_d(a0, a1, a2, v);
+        std::printf("T 4 %.17g\\n", cells_pcc_math::td_div_td_rn(a0, a1, a2, v0, v1, v2));
+    }
+    {
+        const double q_sub = 3.0 * std::ldexp(1.0, -1074);
+        std::printf("T 5 %.17g\\n", cells_pcc_math::td_div_td_rn(q_sub, 0.0, 0.0, 1.25, 0.0, 0.0));
+    }
+    {
+        const double lx = 1.0 + std::ldexp(1.0, -52);
+        const double ly = 1.0 - std::ldexp(1.0, -53);
+        const double lz = 1.0 + std::ldexp(1.0, -52);
+        double xy0 = 0.0, xy1 = 0.0, p0 = 0.0, e0 = 0.0, p1 = 0.0, e1 = 0.0;
+        double v0 = 0.0, v1 = 0.0, v2 = 0.0;
+        cells_pcc_math::two_prod(lx, ly, xy0, xy1);
+        cells_pcc_math::two_prod(xy0, lz, p0, e0);
+        cells_pcc_math::two_prod(xy1, lz, p1, e1);
+        cells_pcc_math::td_renorm4(p0, e0, p1, e1, v0, v1, v2);
+        std::printf("T 6 %.17g\\n",
+            cells_pcc_math::td_div_td_rn(2.2250738585072019e-308, 0.0, 0.0, v0, v1, v2));
+    }
+    {
+        const double dmax = 0x1.fffffffffffffp+1023;
+        const double hmax = 0x1.0p+970;
+        const double msub = std::ldexp(1.0, -1074);
+        std::printf("T 7 %.17g\\n", cells_pcc_math::td_div_td_rn(dmax, hmax, -msub, 1.0, 0.0, 0.0));
+        const double ovf = cells_pcc_math::td_div_td_rn(dmax, hmax, 0.0, 1.0, 0.0, 0.0);
+        std::printf("T 8 %d\\n", std::isinf(ovf) ? 1 : 0);
+    }
     return 0;
 }
 """
@@ -330,6 +397,35 @@ int main() {{
                     math.fsum([128.0, 2.0**-46, 2.0**-46]),
                 )
                 assert float(parts[2]) == dd_refs[idx]
+            elif tag == "T":
+                upper_512 = math.nextafter(512.0, math.inf)
+                b2_v = (
+                    Fraction(2.249218486040066)
+                    * Fraction(3.0565847472412435)
+                    * Fraction(3.2334774417968393)
+                )
+                b2_ref = float(
+                    (
+                        Fraction(2537.184734901653)
+                        + Fraction(1.9903838101662753e-13)
+                        + Fraction(9.87592186443087e-30)
+                    )
+                    / b2_v
+                )
+                if idx == 8:
+                    assert int(parts[2]) == 1
+                else:
+                    td_refs = (
+                        upper_512,
+                        upper_512,
+                        512.0,
+                        upper_512,
+                        b2_ref,
+                        math.ldexp(2.0, -1074),
+                        math.ldexp(1.0, -1022),
+                        sys.float_info.max,
+                    )
+                    assert float(parts[2]) == td_refs[idx]
         assert max_err < 1e-15, f"Host C++17 vs Python kernel mismatch: {max_err:.3e}"
 
 
@@ -678,6 +774,10 @@ class TestPeriodicCubeContactCpu:
                 {"delayed": 0.0},
                 {"delayed": np.full(spec_b2.spectrum_shape, math.nan)},
                 {"last_q": np.zeros((1, 5))},
+                {"last_q": np.array([[True, False]])},
+                {"last_q": np.array([["1.0", "2.0"]])},
+                {"last_q": np.array([[1.0 + 2.0j, 0.0 + 0.0j]])},
+                {"cum_err2": np.array([True])},
             ):
                 bad_st = dict(good_state)
                 bad_st.update(bad_patch)
@@ -759,6 +859,32 @@ class TestPeriodicCubeContactCpu:
                     withdrawals_history=q_hist,
                     matched_totals_history=np.array([1.0, 1.0]),
                 )
+
+            # B1 regression: overflowing decoded k=0 (1e308 / sqrt(1e-3) > DBL_MAX) must
+            # fail closed (no inf > inf or 0.0 * inf = NaN bypass) with zero RuntimeWarnings.
+            spec_ovf = _base_spec(
+                box_lengths_um=(0.1, 0.1, 0.1),
+                cube_side_um=0.05,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=20.0,
+                n_bodies=1,
+                mode="shared",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            sp_ovf = np.array([[[[1e308]]]], dtype=np.float64)
+            for rel_tol_val in (2.0 * float(np.finfo(np.float64).eps), 0.0):
+                rep_ovf = audit_periodic_contact_conservation(
+                    spec_ovf,
+                    spectrum=sp_ovf,
+                    mean_deficit_uM=np.array([0.0], dtype=np.float64),
+                    withdrawals_history=np.array([[0.0]], dtype=np.float64),
+                    export_rel_tol=rel_tol_val,
+                )
+                assert not rep_ovf.ok
+                assert any("Spectral k=0" in e for e in rep_ovf.errors)
 
     @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
     def test_audit_export_spacing_and_initial_spectrum_cancellation(self, mode: str) -> None:
@@ -911,6 +1037,239 @@ class TestPeriodicCubeContactCpu:
                 offered_history=offers_m,
             )
             assert not rep_m_bad.ok
+
+        # 4. Exact 3-limb meter midpoint rounding (unit_above 106-bit span & V=9/8 box_tie)
+        b_tie = 32.0 + 9.0 * 2.0**-47
+        half_512 = 2.0**-44
+        upper_512 = math.nextafter(512.0, math.inf)
+        midpoint_cases = (
+            (1.0, [512.0, half_512], 512.0),
+            (1.0, [512.0, half_512, 2.0**-97], upper_512),
+            (1.0, [512.0, half_512, 2.0**-96], upper_512),
+            (1.125, [544.0, math.nextafter(b_tie, 0.0)], 512.0),
+            (1.125, [544.0, b_tie], 512.0),
+            (1.125, [544.0, math.nextafter(b_tie, math.inf)], upper_512),
+        )
+        for lz_val, vals, nearest_even in midpoint_cases:
+            spec_mp = _base_spec(
+                box_lengths_um=(1.0, 1.0, lz_val),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=6000.0,
+                n_bodies=1,
+                mode=mode,
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=1,
+            )
+            for hist_mp in (vals, vals[::-1]):
+                with PeriodicCubeContactCpu(spec_mp) as s_mp:
+                    offers_mp = [s_mp.step(pos, [q_v]) for q_v in hist_mp]
+                    sp_mp = s_mp.export_spectrum()
+                    meter_mp = s_mp.mean_deficit_uM()
+                    state_mp = s_mp.export_state()
+                assert meter_mp.item() == nearest_even
+                rep_mp = audit_periodic_contact_conservation(
+                    spec_mp,
+                    spectrum=sp_mp,
+                    mean_deficit_uM=meter_mp,
+                    withdrawals_history=np.asarray(hist_mp, dtype=np.float64)[:, None],
+                    offered_history=offers_mp,
+                )
+                assert rep_mp.ok and rep_mp.max_meter_residual_uM == 0.0
+
+                # Legacy 2-word export_state (without optional cum_err2/incoming_err2)
+                # must still import cleanly, while bad cum_err2 shapes/NaNs fail closed.
+                if lz_val == 1.125 and vals == [544.0, b_tie] and hist_mp == vals:
+                    legacy_state = {
+                        k: v for k, v in state_mp.items() if k not in ("cum_err2", "incoming_err2")
+                    }
+                    with PeriodicCubeContactCpu(spec_mp) as s_leg:
+                        s_leg.import_state(legacy_state)
+                        assert s_leg.mean_deficit_uM().item() == nearest_even
+                        bad_st = dict(state_mp)
+                        bad_st["cum_err2"] = np.full(spec_mp.deficit_shape, math.nan)
+                        with pytest.raises(ValueError):
+                            s_leg.import_state(bad_st)
+
+        # 5. Exact Fraction meter_cut audit reference beyond 70-digit Decimal precision
+        #    (a) unit-cube binary midpoint + 2^-224 / 2^-250 excess
+        spec_ref = _base_spec(
+            box_lengths_um=(1.0, 1.0, 1.0),
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=6000.0,
+            n_bodies=1,
+            mode=mode,
+            gl_inner_nodes=8,
+            gl_outer_nodes=8,
+            k_max=1,
+        )
+        for pwr in (97, 224, 250):
+            for hist_ref in ([512.0, half_512, 2.0**-pwr], [2.0**-pwr, half_512, 512.0]):
+                with PeriodicCubeContactCpu(spec_ref) as s_ref:
+                    off_ref = [s_ref.step(pos, [q_v]) for q_v in hist_ref]
+                    sp_ref = s_ref.export_spectrum()
+                    m_ref = s_ref.mean_deficit_uM()
+                q_ref = np.asarray(hist_ref, dtype=np.float64)[:, None]
+                rep_hi = audit_periodic_contact_conservation(
+                    spec_ref,
+                    spectrum=sp_ref,
+                    mean_deficit_uM=np.full_like(m_ref, upper_512),
+                    withdrawals_history=q_ref,
+                    offered_history=off_ref,
+                )
+                rep_lo = audit_periodic_contact_conservation(
+                    spec_ref,
+                    spectrum=sp_ref,
+                    mean_deficit_uM=np.full_like(m_ref, 512.0),
+                    withdrawals_history=q_ref,
+                    offered_history=off_ref,
+                )
+                assert rep_hi.ok and rep_hi.max_meter_residual_uM == 0.0
+                assert not rep_lo.ok
+
+        #    (b) V = 5/4 nonzero signed initial_spectrum with a = +-2^-224 across both parities
+        spec_ib = _base_spec(
+            box_lengths_um=(1.0, 1.0, 1.25),
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=6000.0,
+            n_bodies=1,
+            mode=mode,
+            gl_inner_nodes=8,
+            gl_outer_nodes=8,
+            k_max=1,
+        )
+        for parity in (0, 1):
+            lo_p = 512.0 + parity * 2.0**-43
+            hi_p = math.nextafter(lo_p, math.inf)
+            for a_init in (2.0**-44, -(2.0**-44), 2.0**-224, -(2.0**-224)):
+                for factor in (1.0, 1.25):
+                    hist_ib = [640.0, (2 * parity + 1) * 5.0 * 2.0**-46, -a_init * factor]
+                    init_ib = np.zeros(spec_ib.spectrum_shape, dtype=np.float64)
+                    init_ib[..., 0, 0, 0] = a_init
+                    with PeriodicCubeContactCpu(spec_ib) as s_ib:
+                        s_ib.import_spectrum(init_ib)
+                        off_ib = [s_ib.step(pos, [q_v]) for q_v in hist_ib]
+                        sp_ib = s_ib.export_spectrum()
+                        m_ib = s_ib.mean_deficit_uM()
+                    want_hi = (a_init > 0.0) == (factor == 1.0)
+                    nearest_ib = hi_p if want_hi else lo_p
+                    other_ib = lo_p if want_hi else hi_p
+                    q_ib = np.asarray(hist_ib, dtype=np.float64)[:, None]
+                    rep_ok_ib = audit_periodic_contact_conservation(
+                        spec_ib,
+                        spectrum=sp_ib,
+                        mean_deficit_uM=np.full_like(m_ib, nearest_ib),
+                        withdrawals_history=q_ib,
+                        offered_history=off_ib,
+                        initial_spectrum=init_ib,
+                    )
+                    rep_bad_ib = audit_periodic_contact_conservation(
+                        spec_ib,
+                        spectrum=sp_ib,
+                        mean_deficit_uM=np.full_like(m_ib, other_ib),
+                        withdrawals_history=q_ib,
+                        offered_history=off_ib,
+                        initial_spectrum=init_ib,
+                    )
+                    assert rep_ok_ib.ok and rep_ok_ib.max_meter_residual_uM == 0.0
+                    assert not rep_bad_ib.ok
+                    if abs(a_init) == 2.0**-44:
+                        assert m_ib.item() == nearest_ib
+
+        # 6. B2 regression: exact post-q2 & midpoint residual on 3-limb volume
+        bx_b2 = (2.249218486040066, 3.0565847472412435, 3.2334774417968393)
+        hist_b2 = [2537.184734901653, 1.9903838101662753e-13, 9.87592186443087e-30]
+        want_b2 = float(
+            sum(map(Fraction, hist_b2))
+            / (Fraction(bx_b2[0]) * Fraction(bx_b2[1]) * Fraction(bx_b2[2]))
+        )
+        spec_b2 = _base_spec(
+            box_lengths_um=bx_b2,
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=20000.0,
+            n_bodies=1,
+            mode=mode,
+            gl_inner_nodes=8,
+            gl_outer_nodes=8,
+            k_max=1,
+        )
+        with PeriodicCubeContactCpu(spec_b2) as s_b2:
+            off_b2 = [s_b2.step(pos, [q_v]) for q_v in hist_b2]
+            sp_b2 = s_b2.export_spectrum()
+            m_b2 = s_b2.mean_deficit_uM()
+        assert m_b2.item() == want_b2
+        rep_b2 = audit_periodic_contact_conservation(
+            spec_b2,
+            spectrum=sp_b2,
+            mean_deficit_uM=m_b2,
+            withdrawals_history=np.asarray(hist_b2, dtype=np.float64)[:, None],
+            offered_history=off_b2,
+        )
+        assert rep_b2.ok and rep_b2.max_meter_residual_uM == 0.0
+
+        # 7. B3 regression: subnormal division, near-DBL_MAX (0-D shape), and q = 2^998
+        if mode == "shared":
+            min_sub = math.nextafter(0.0, math.inf)
+            for bx_sub, q_sub in (
+                ((1.0, 1.0, 1.25), 3.0 * min_sub),
+                ((1.0, 1.0, 1.25), 2.7813423231340002e-308),
+                ((1.0 + 2.0**-52, 1.0 - 2.0**-53, 1.0 + 2.0**-52), 2.2250738585072019e-308),
+            ):
+                spec_sub = _base_spec(
+                    box_lengths_um=bx_sub,
+                    cube_side_um=0.5,
+                    diffusivity_um2_s=1.0,
+                    dt_s=0.02,
+                    background_conc_uM=10.0,
+                    n_bodies=1,
+                    mode="shared",
+                    gl_inner_nodes=8,
+                    gl_outer_nodes=8,
+                    k_max=0,
+                )
+                want_sub = float(
+                    Fraction(q_sub)
+                    / (Fraction(bx_sub[0]) * Fraction(bx_sub[1]) * Fraction(bx_sub[2]))
+                )
+                with PeriodicCubeContactCpu(spec_sub) as s_sub:
+                    s_sub.step(pos, [q_sub])
+                    assert s_sub.mean_deficit_uM().item() == want_sub
+
+            fmax = sys.float_info.max
+            hmax = 0.5 * math.ulp(fmax)
+            r0d_max = _td_to_f64_rn(fmax, hmax, -min_sub)
+            assert r0d_max.shape == () and float(r0d_max) == fmax
+            assert float(_td_to_f64_rn(fmax, hmax, 0.0)) == math.inf
+            assert float(_td_to_f64_rn(-fmax, -hmax, min_sub)) == -fmax
+            assert float(_td_to_f64_rn(-fmax, -hmax, 0.0)) == -math.inf
+            assert float(_td_div_td_rn(fmax, hmax, -min_sub, 1.0, 0.0, 0.0)) == fmax
+            assert float(_td_div_td_rn(fmax, hmax, 0.0, 1.0, 0.0, 0.0)) == math.inf
+
+            q998 = math.ldexp(1.0, 998)
+            spec_998 = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.25),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 1005),
+                n_bodies=1,
+                mode="shared",
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with PeriodicCubeContactCpu(spec_998) as s_998:
+                s_998.step(pos, [q998])
+                assert s_998.mean_deficit_uM().item() == float(Fraction(q998) / Fraction(5, 4))
+                assert math.isfinite(s_998.export_spectrum().item())
 
 
 # ===========================================================================
@@ -1249,3 +1608,179 @@ class TestPeriodicCubeContactGpuLive:
             assert np.array_equal(c_orig, c_spec)
             assert np.array_equal(g_orig.export_spectrum(), g_spec.export_spectrum())
             assert g_orig.export_spectrum()[..., 0, 0, 0].item() == (0.7 if mt else 0.2)
+
+        # Exact 3-limb meter midpoint & exact division GPU == CPU 0-ULP parity
+        b_tie = 32.0 + 9.0 * 2.0**-47
+        half_512 = 2.0**-44
+        upper_512 = math.nextafter(512.0, math.inf)
+        for lz_val, vals in (
+            (1.0, [512.0, half_512]),
+            (1.0, [512.0, half_512, 2.0**-97]),
+            (1.125, [544.0, math.nextafter(b_tie, 0.0)]),
+            (1.125, [544.0, b_tie]),
+            (1.125, [544.0, math.nextafter(b_tie, math.inf)]),
+        ):
+            spec_mp = _base_spec(
+                box_lengths_um=(1.0, 1.0, lz_val),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=6000.0,
+                n_bodies=1,
+                mode=mode,
+                k_max=2,
+            )
+            nearest_even = float(sum(map(Fraction, vals)) / Fraction(lz_val))
+            for hist_mp in (vals, vals[::-1]):
+                with (
+                    PeriodicCubeContactCpu(spec_mp) as cpu_mp,
+                    PeriodicCubeContactGpu(spec_mp, cache_dir=gpu_cache_dir) as gpu_mp,
+                ):
+                    assert gpu_mp.ptxas_diagnostics is not None
+                    assert gpu_mp.ptxas_diagnostics.total_spill_bytes == 0
+                    off_g = [gpu_mp.step(pos, [q_v]) for q_v in hist_mp]
+                    for q_v in hist_mp:
+                        cpu_mp.step(pos, [q_v])
+                    m_cpu = cpu_mp.mean_deficit_uM()
+                    m_gpu = gpu_mp.mean_deficit_uM()
+                    assert m_cpu.item() == nearest_even
+                    assert m_gpu.item() == nearest_even
+                    assert np.array_equal(m_gpu, m_cpu)
+                    assert np.array_equal(
+                        gpu_mp.export_spectrum()[..., 0, 0, 0],
+                        cpu_mp.export_spectrum()[..., 0, 0, 0],
+                    )
+                    rep_g = audit_periodic_contact_conservation(
+                        spec_mp,
+                        spectrum=gpu_mp.export_spectrum(),
+                        mean_deficit_uM=m_gpu,
+                        withdrawals_history=np.asarray(hist_mp, dtype=np.float64)[:, None],
+                        offered_history=off_g,
+                    )
+                    assert rep_g.ok and rep_g.max_meter_residual_uM == 0.0
+
+        # GPU == CPU 0-ULP parity on V = 1.25 initial_boundary (a = +-2^-44, +-2^-224)
+        spec_ib = _base_spec(
+            box_lengths_um=(1.0, 1.0, 1.25),
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=6000.0,
+            n_bodies=1,
+            mode=mode,
+            k_max=2,
+        )
+        for a_init, factor in ((2.0**-44, 1.0), (-(2.0**-44), 1.25), (2.0**-224, 1.0)):
+            hist_ib = [640.0, 5.0 * 2.0**-46, -a_init * factor]
+            init_ib = np.zeros(spec_ib.spectrum_shape, dtype=np.float64)
+            init_ib[..., 0, 0, 0] = a_init
+            with (
+                PeriodicCubeContactCpu(spec_ib) as cpu_ib,
+                PeriodicCubeContactGpu(spec_ib, cache_dir=gpu_cache_dir) as gpu_ib,
+            ):
+                cpu_ib.import_spectrum(init_ib)
+                gpu_ib.import_spectrum(init_ib)
+                assert np.array_equal(gpu_ib.mean_deficit_uM(), cpu_ib.mean_deficit_uM())
+                off_ib = [gpu_ib.step(pos, [q_v]) for q_v in hist_ib]
+                for q_v in hist_ib:
+                    cpu_ib.step(pos, [q_v])
+                assert np.array_equal(gpu_ib.mean_deficit_uM(), cpu_ib.mean_deficit_uM())
+                want_ib = upper_512 if ((a_init > 0.0) == (factor == 1.0)) else 512.0
+                if abs(a_init) == 2.0**-44:
+                    assert gpu_ib.mean_deficit_uM().item() == want_ib
+                rep_ib = audit_periodic_contact_conservation(
+                    spec_ib,
+                    spectrum=gpu_ib.export_spectrum(),
+                    mean_deficit_uM=np.full_like(gpu_ib.mean_deficit_uM(), want_ib),
+                    withdrawals_history=np.asarray(hist_ib, dtype=np.float64)[:, None],
+                    offered_history=off_ib,
+                    initial_spectrum=init_ib,
+                )
+                assert rep_ib.ok and rep_ib.max_meter_residual_uM == 0.0
+
+        # B2 GPU == CPU 0-ULP parity on 3-limb volume midpoint (all 3 modes)
+        bx_b2 = (2.249218486040066, 3.0565847472412435, 3.2334774417968393)
+        hist_b2 = [2537.184734901653, 1.9903838101662753e-13, 9.87592186443087e-30]
+        want_b2 = float(
+            sum(map(Fraction, hist_b2))
+            / (Fraction(bx_b2[0]) * Fraction(bx_b2[1]) * Fraction(bx_b2[2]))
+        )
+        spec_b2 = _base_spec(
+            box_lengths_um=bx_b2,
+            cube_side_um=0.5,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=20000.0,
+            n_bodies=1,
+            mode=mode,
+            k_max=1,
+        )
+        with (
+            PeriodicCubeContactCpu(spec_b2) as cpu_b2,
+            PeriodicCubeContactGpu(spec_b2, cache_dir=gpu_cache_dir) as gpu_b2,
+        ):
+            off_b2 = [gpu_b2.step(pos, [q_v]) for q_v in hist_b2]
+            for q_v in hist_b2:
+                cpu_b2.step(pos, [q_v])
+            m_cpu_b2 = cpu_b2.mean_deficit_uM()
+            m_gpu_b2 = gpu_b2.mean_deficit_uM()
+            assert m_cpu_b2.item() == want_b2
+            assert np.array_equal(m_gpu_b2, m_cpu_b2)
+            rep_b2 = audit_periodic_contact_conservation(
+                spec_b2,
+                spectrum=gpu_b2.export_spectrum(),
+                mean_deficit_uM=m_gpu_b2,
+                withdrawals_history=np.asarray(hist_b2, dtype=np.float64)[:, None],
+                offered_history=off_b2,
+            )
+            assert rep_b2.ok and rep_b2.max_meter_residual_uM == 0.0
+
+        # B3(a) & B3(c) GPU == CPU 0-ULP parity for subnormals and q = 2^998
+        if mode == "shared":
+            min_sub = math.nextafter(0.0, math.inf)
+            for bx_sub, q_sub in (
+                ((1.0, 1.0, 1.25), 3.0 * min_sub),
+                ((1.0 + 2.0**-52, 1.0 - 2.0**-53, 1.0 + 2.0**-52), 2.2250738585072019e-308),
+            ):
+                spec_sub = _base_spec(
+                    box_lengths_um=bx_sub,
+                    cube_side_um=0.5,
+                    diffusivity_um2_s=1.0,
+                    dt_s=0.02,
+                    background_conc_uM=10.0,
+                    n_bodies=1,
+                    mode="shared",
+                    k_max=0,
+                )
+                want_sub = float(
+                    Fraction(q_sub)
+                    / (Fraction(bx_sub[0]) * Fraction(bx_sub[1]) * Fraction(bx_sub[2]))
+                )
+                with (
+                    PeriodicCubeContactCpu(spec_sub) as cpu_sub,
+                    PeriodicCubeContactGpu(spec_sub, cache_dir=gpu_cache_dir) as gpu_sub,
+                ):
+                    cpu_sub.step(pos, [q_sub])
+                    gpu_sub.step(pos, [q_sub])
+                    assert gpu_sub.mean_deficit_uM().item() == want_sub
+                    assert np.array_equal(gpu_sub.mean_deficit_uM(), cpu_sub.mean_deficit_uM())
+
+            q998 = math.ldexp(1.0, 998)
+            spec_998 = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.25),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=math.ldexp(1.0, 1005),
+                n_bodies=1,
+                mode="shared",
+                k_max=0,
+            )
+            with (
+                PeriodicCubeContactCpu(spec_998) as cpu_998,
+                PeriodicCubeContactGpu(spec_998, cache_dir=gpu_cache_dir) as gpu_998,
+            ):
+                cpu_998.step(pos, [q998])
+                gpu_998.step(pos, [q998])
+                assert np.array_equal(gpu_998.mean_deficit_uM(), cpu_998.mean_deficit_uM())
+                assert np.array_equal(gpu_998.export_spectrum(), cpu_998.export_spectrum())
