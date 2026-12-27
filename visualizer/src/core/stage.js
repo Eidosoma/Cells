@@ -97,7 +97,8 @@ export class Stage {
     this.asked = null; // a view's own change of its picture, made once what it needs is (`changeWhenMade`), or null
     this.maker = null; // what the shown view makes beforehand for its picture at a level: a list of pieces (core/making.js)
     this.making = null; // the pieces under way for the change that waits, or null
-    this.busy = false; // whether the frame before made some of them
+    this.aside = new Set(); // what the shown view makes in the page's own time, while nobody waits for it (`meanwhile`)
+    this.busy = false; // whether the frame before made some of what is made beforehand
     this.stillFor = 0; // and how long it has been, in milliseconds
     this.cover = null; // the picture as it stood, fading over the new one (core/cover.js)
     this.warming = null; // while the new picture's shaders are made ready: how to end the wait
@@ -357,9 +358,12 @@ export class Stage {
     this.place = place;
     // The first touch ends the fade: the new picture stands. A flight the page itself flies goes on under it.
     if (!still && this.cover && !rig.flight) this.uncover();
-    if (!this.waiting && !this.asked) return false;
+    const [aside] = this.aside ?? [];
+    if (aside && !this.asked && !this.warming && this.work(aside)) this.aside.delete(aside);
+    if (!this.waiting && !this.asked) return Boolean(this.aside?.size);
     if (this.warming) return true; // one change stands before the next is begun
     this.stillFor = still ? this.stillFor + gap : 0;
+    if (aside && !this.asked && !rig.instant) return true; // one thing at a time
     if (!rig.instant) {
       if (!still && !this.asked) return true; // while the camera is moved the frames are all its own
       if (!this.make() || (this.waiting && this.stillFor < RULES.stillMs)) return true;
@@ -393,20 +397,39 @@ export class Stage {
     this.making = null;
   }
 
-  /** What the change that waits needs, a piece or a few of it. Returns whether all of it is made. */
-  make() {
+  /**
+   * Has `pieces` (core/making.js) made in the page's own time, a little in each frame, also while the camera moves: what a later picture of the shown view
+   * needs, while nobody waits for it. The next picture comes first. Returns how to call it off.
+   */
+  meanwhile(pieces) {
+    const list = (function* () {
+      yield LATER;
+      yield* pieces;
+    })();
+    this.aside.add(list);
+    this.invalidate();
+    return () => this.aside.delete(list);
+  }
+
+  /** As many of the pieces as one frame has room for. Returns whether the last of them is made. */
+  work(pieces) {
     let made = false;
     this.busy = true;
-    this.making ??= this.pieces(this.levelNow());
     drawGuarded(() => {
       const until = performance.now() + PIECES_MS;
       do {
-        const { done, value } = this.making.next();
+        const { done, value } = pieces.next();
         if (done) made = true;
         if (done || value === LATER) return;
       } while (performance.now() < until);
     }, () => this.renderer.getContext().isContextLost());
     return made;
+  }
+
+  /** What the change that waits needs, a piece or a few of it. Returns whether all of it is made. */
+  make() {
+    this.making ??= this.pieces(this.levelNow());
+    return this.work(this.making);
   }
 
   *pieces(level) {
@@ -746,6 +769,7 @@ export class Stage {
     this.tellWait();
     cancelAnimationFrame(this.frameRequest);
     this.listeners.clear();
+    this.aside.clear();
     this.beforeDraw.clear();
     this.afterRender.clear();
     this.paletteListeners.clear();
