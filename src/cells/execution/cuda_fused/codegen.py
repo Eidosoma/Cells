@@ -1037,6 +1037,35 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     w("    __device__ __forceinline__ operator ConstSoA() const { return ConstSoA{ptr, stride}; }")
     w("};")
     w("__device__ __forceinline__ double sq(double x) { return x * x; }")
+    w("template <typename T>")
+    w("__device__ __forceinline__ T ro_ldg(const T* __restrict__ ptr) {")
+    w("#ifdef __CUDA_ARCH__")
+    w("    return __ldg(ptr);")
+    w("#else")
+    w("    return *ptr;")
+    w("#endif")
+    w("}")
+    w("__device__ __forceinline__ double pow_int_exact(double s, int exp) {")
+    w("    if (exp <= 0) return 1.0;")
+    w("    if (exp == 1) return s;")
+    w("    if (exp == 2) return s * s;")
+    w("    if (exp == 3) return (s * s) * s;")
+    w("    if (exp == 4) return sq(sq(s));")
+    w("    if (exp == 5) return sq(sq(s)) * s;")
+    w("    int rem = exp;")
+    w("    double base = s;")
+    w("    double acc = 1.0;")
+    w("    bool has_acc = false;")
+    w("    while (rem > 0) {")
+    w("        if (rem & 1) {")
+    w("            acc = has_acc ? (acc * base) : base;")
+    w("            has_acc = true;")
+    w("        }")
+    w("        rem >>= 1;")
+    w("        if (rem > 0) base = sq(base);")
+    w("    }")
+    w("    return acc;")
+    w("}")
     w("// FMA-immune two-word Kahan error-free transformation (safe under --fmad=true).")
     w("__device__ __forceinline__ void kahan_plus(double &total, double &err, double value) {")
     w("    const double y = __dsub_rn(value, err);")
@@ -1260,20 +1289,124 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     emit_const("c_bnd_cyc_slot", np.array(bnd_cyc_slot, dtype=np.int32), "int")
     emit_const("c_bnd_cyc_nu", np.array(bnd_cyc_nu, dtype=np.float64), "double")
     w("")
+    # Lockstep .rodata CSR tables for warp-parallel compiled_eval_cycle_one (0 B __constant__!)
+    has_reg = pr.reg_substrate_pool >= 0 and pr.reg_weight != 0.0
+    cyc_drive0: list[float] = []
+    cyc_field_nu: list[float] = []
+    cyc_charge_nu: list[float] = []
+    cyc_pref: list[float] = []
+    cyc_inv_sh: list[float] = []
+    cyc_valve_kind: list[int] = []
+    cyc_reg_kind: list[int] = []
+    cyc_in_off: list[int] = [0]
+    cyc_in_pool: list[int] = []
+    cyc_in_nu: list[float] = []
+    cyc_sat_off: list[int] = [0]
+    cyc_sat_sid: list[int] = []
+    cyc_sat_km: list[float] = []
+    for k in active_cycs:
+        cyc_drive0.append(float(ir.drive0[k]))
+        cyc_field_nu.append(float(ir.outside_nu[k, pr.field_pool]))
+        cyc_charge_nu.append(float(ir.charge_nu[k]))
+        cyc_pref.append(-float(ir.capacity[k]) * float(ir.outside_activity[k]))
+        cyc_inv_sh.append(1.0 / float(ir.share[k]))
+        if k == pr.valve_low_cycle:
+            cyc_valve_kind.append(1)
+        elif k == pr.valve_high_cycle:
+            cyc_valve_kind.append(2)
+        else:
+            cyc_valve_kind.append(0)
+        if has_reg and k == pr.reg_cycle_ids[0]:
+            cyc_reg_kind.append(1)
+        elif has_reg and k == pr.reg_cycle_ids[1]:
+            cyc_reg_kind.append(2)
+        elif has_reg and k == pr.reg_cycle_ids[2]:
+            cyc_reg_kind.append(3)
+        else:
+            cyc_reg_kind.append(0)
+        for i in range(ir.n_pools):
+            nu = float(ir.inside_nu[k, i])
+            if nu != 0.0:
+                cyc_in_pool.append(i)
+                cyc_in_nu.append(nu)
+        cyc_in_off.append(len(cyc_in_pool))
+        for sid, km_v in verified_cycle_sat[k]:
+            cyc_sat_sid.append(int(sid))
+            cyc_sat_km.append(float(km_v))
+        cyc_sat_off.append(len(cyc_sat_sid))
+    emit_rodata("c_cyc_drive0", np.array(cyc_drive0, dtype=np.float64), "double")
+    emit_rodata("c_cyc_field_nu", np.array(cyc_field_nu, dtype=np.float64), "double")
+    emit_rodata("c_cyc_charge_nu", np.array(cyc_charge_nu, dtype=np.float64), "double")
+    emit_rodata("c_cyc_pref", np.array(cyc_pref, dtype=np.float64), "double")
+    emit_rodata("c_cyc_inv_sh", np.array(cyc_inv_sh, dtype=np.float64), "double")
+    emit_rodata("c_cyc_valve_kind", np.array(cyc_valve_kind, dtype=np.int8), "int8_t")
+    emit_rodata("c_cyc_reg_kind", np.array(cyc_reg_kind, dtype=np.int8), "int8_t")
+    emit_rodata("c_cyc_in_off", np.array(cyc_in_off, dtype=np.int32), "int32_t")
+    emit_rodata("c_cyc_sat_off", np.array(cyc_sat_off, dtype=np.int32), "int32_t")
+    emit_rodata("c_cyc_in_pool", np.array(cyc_in_pool, dtype=np.int32), "int32_t")
+    emit_rodata("c_cyc_in_nu", np.array(cyc_in_nu, dtype=np.float64), "double")
+    emit_rodata("c_cyc_sat_sid", np.array(cyc_sat_sid, dtype=np.int32), "int32_t")
+    emit_rodata("c_cyc_sat_km", np.array(cyc_sat_km, dtype=np.float64), "double")
+    w("")
     w("__device__ __noinline__ void compiled_eval_cycle_one(")
     w("    int slot, const double* __restrict__ free_c, const double* __restrict__ logs,")
     w("    double g_mM, double lg, double v_rel, double low_valve,")
     w("    double reg0, double reg1, double reg2, double &rate_out, double &heat_out")
     w(") {")
-    w("    (void)free_c; (void)logs; (void)g_mM; (void)lg; (void)v_rel; (void)low_valve;")
-    w("    (void)reg0; (void)reg1; (void)reg2;")
-    w("    switch (slot) {")
-    for slot, k in enumerate(active_cycs):
-        w(f"    case {slot}: {{ // active cycle {k}")
-        emit_cycle_body(k, "        ", "r", emit_scatter=False)
-        w("        break;")
-        w("    }")
-    w("    default: rate_out = 0.0; heat_out = 0.0; break;")
+    w("    (void)slot; (void)free_c; (void)logs; (void)g_mM; (void)lg; (void)v_rel;")
+    w("    (void)low_valve; (void)reg0; (void)reg1; (void)reg2;")
+    w("    if constexpr (N_ACTIVE_CYCLES == 0) {")
+    w("        rate_out = 0.0;")
+    w("        heat_out = 0.0;")
+    w("        return;")
+    w("    } else {")
+    w("        if (slot < 0 || slot >= N_ACTIVE_CYCLES) {")
+    w("            rate_out = 0.0;")
+    w("            heat_out = 0.0;")
+    w("            return;")
+    w("        }")
+    w("        double rel = 0.0;")
+    w("        const int in_b = static_cast<int>(ro_ldg(&c_cyc_in_off[slot]));")
+    w("        const int in_e = static_cast<int>(ro_ldg(&c_cyc_in_off[slot + 1]));")
+    w("        for (int p = in_b; p < in_e; ++p) {")
+    w("            const int pool = static_cast<int>(ro_ldg(&c_cyc_in_pool[p]));")
+    w("            rel += ro_ldg(&c_cyc_in_nu[p]) * logs[pool];")
+    w("        }")
+    w("        double aff = ro_ldg(&c_cyc_drive0[slot]) + rel;")
+    w("        const double fnu = ro_ldg(&c_cyc_field_nu[slot]);")
+    w("        if (fnu != 0.0) aff += fnu * lg;")
+    w("        const double cz = ro_ldg(&c_cyc_charge_nu[slot]);")
+    w("        if (cz != 0.0) aff += cz * v_rel;")
+    w("        double sat = 1.0;")
+    w("        const int sat_b = static_cast<int>(ro_ldg(&c_cyc_sat_off[slot]));")
+    w("        const int sat_e = static_cast<int>(ro_ldg(&c_cyc_sat_off[slot + 1]));")
+    w("        if (sat_b < sat_e) {")
+    w("            double num = 1.0;")
+    w("            double den = 1.0;")
+    w("            for (int p = sat_b; p < sat_e; ++p) {")
+    w("                const int sid = static_cast<int>(ro_ldg(&c_cyc_sat_sid[p]));")
+    w("                const double km_v = ro_ldg(&c_cyc_sat_km[p]);")
+    w("                const double c_val = (sid < NS)")
+    w("                    ? free_c[sid]")
+    w("                    : ((sid == POOL_FIELD + NS) ? g_mM : c_outside[sid - NS]);")
+    w("                num *= c_val;")
+    w("                den *= (c_val + km_v);")
+    w("            }")
+    w("            sat = num / den;")
+    w("        }")
+    w("        double pref = ro_ldg(&c_cyc_pref[slot]);")
+    w("        const int vkind = static_cast<int>(ro_ldg(&c_cyc_valve_kind[slot]));")
+    w("        if (vkind == 1) pref *= low_valve;")
+    w("        else if (vkind == 2) pref *= (1.0 - low_valve);")
+    w("        double r = (pref * sat) * expm1(aff * ro_ldg(&c_cyc_inv_sh[slot]));")
+    w("        if constexpr (HAS_REGULATION) {")
+    w("            const int rkind = static_cast<int>(ro_ldg(&c_cyc_reg_kind[slot]));")
+    w("            if (rkind == 1) r *= reg0;")
+    w("            else if (rkind == 2) r *= reg1;")
+    w("            else if (rkind == 3) r *= reg2;")
+    w("        }")
+    w("        rate_out = r;")
+    w("        heat_out = -r * aff * gibbs_scale;")
     w("    }")
     w("}")
     w("")
@@ -1402,6 +1535,99 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     emit_const("c_ns_sp_slot", np.array(ns_sp_slot, dtype=np.int32), "int")
     emit_const("c_ns_sp_stoich", np.array(ns_sp_stoich, dtype=np.float64), "double")
     w("")
+    # Lockstep .rodata CSR tables for warp-parallel compiled_eval_nonsite_one (0 B __constant__!)
+    ns_rxn_id: list[int] = []
+    ns_kfwd: list[float] = []
+    ns_krev: list[float] = []
+    ns_lhs_off: list[int] = [0]
+    ns_rhs_off: list[int] = [0]
+    ns_cat_kind: list[int] = []
+    ns_cat_arg: list[int] = []
+    ns_scale_kind: list[int] = []
+    ns_lhs_sp: list[int] = []
+    ns_rhs_sp: list[int] = []
+    ns_lhs_exp: list[int] = []
+    ns_rhs_exp: list[int] = []
+    ns_has_high_mol = False
+    for k in ns_rxns:
+        r = ir.reactions[k]
+        ns_rxn_id.append(int(k))
+        is_disabled_exch = bool(
+            disable_cont_ring_exch
+            and sr.exchange_first >= 0
+            and sr.exchange_stride > 0
+            and sr.exchange_first <= k < sr.exchange_first + ir.n_shafts * sr.exchange_stride
+        )
+        mod = r.modifier
+        if is_disabled_exch:
+            ck, ca, sk = 0, 0, 3
+        else:
+            if mod.kind == "rotor_direction_gate" and mot.cw_exchange_gate_enabled:
+                ck, ca = 1, int(mod.shaft)
+            elif mod.gate_id != 0:
+                ck, ca = 2, int(mod.gate_id)
+            else:
+                ck, ca = 0, 0
+
+            if mod.kind == "power_binding" and sig.power_binding_enabled:
+                sk = 1
+            elif mod.kind == "precursor_renewal":
+                sk = 2
+            elif sr.renewal_rxn_id >= 0 and k > sr.renewal_rxn_id and not sig.renewal_enabled:
+                sk = 3
+            else:
+                sk = 0
+        ns_cat_kind.append(ck)
+        ns_cat_arg.append(ca)
+        ns_scale_kind.append(sk)
+        if sk == 3:
+            ns_kfwd.append(0.0)
+            ns_krev.append(0.0)
+            ns_lhs_off.append(len(ns_lhs_sp))
+            ns_rhs_off.append(len(ns_rhs_sp))
+        else:
+            ns_kfwd.append(float(r.k_fwd))
+            ns_krev.append(float(r.k_rev))
+            if len(r.reactants) <= 5 and len(r.products) <= 5:
+                for sp in r.reactants:
+                    ns_lhs_sp.append(int(sp))
+                    ns_lhs_exp.append(1)
+                for sp in r.products:
+                    ns_rhs_sp.append(int(sp))
+                    ns_rhs_exp.append(1)
+            else:
+                ns_has_high_mol = True
+                for sp, cnt in sorted(Counter(r.reactants).items()):
+                    ns_lhs_sp.append(int(sp))
+                    ns_lhs_exp.append(int(cnt))
+                for sp, cnt in sorted(Counter(r.products).items()):
+                    ns_rhs_sp.append(int(sp))
+                    ns_rhs_exp.append(int(cnt))
+            ns_lhs_off.append(len(ns_lhs_sp))
+            ns_rhs_off.append(len(ns_rhs_sp))
+
+    w(f"constexpr bool NS_HAS_HIGH_MOL = {'true' if ns_has_high_mol else 'false'};")
+    emit_rodata("c_ns_rxn_id", np.array(ns_rxn_id, dtype=np.int32), "int32_t")
+    emit_rodata("c_ns_kfwd", np.array(ns_kfwd, dtype=np.float64), "double")
+    emit_rodata("c_ns_krev", np.array(ns_krev, dtype=np.float64), "double")
+    emit_rodata("c_ns_lhs_off", np.array(ns_lhs_off, dtype=np.int32), "int32_t")
+    emit_rodata("c_ns_rhs_off", np.array(ns_rhs_off, dtype=np.int32), "int32_t")
+    emit_rodata("c_ns_cat_kind", np.array(ns_cat_kind, dtype=np.int8), "int8_t")
+    emit_rodata("c_ns_cat_arg", np.array(ns_cat_arg, dtype=np.int32), "int32_t")
+    emit_rodata("c_ns_scale_kind", np.array(ns_scale_kind, dtype=np.int8), "int8_t")
+    emit_rodata("c_ns_lhs_sp", np.array(ns_lhs_sp, dtype=np.int32), "int32_t")
+    emit_rodata("c_ns_rhs_sp", np.array(ns_rhs_sp, dtype=np.int32), "int32_t")
+    emit_rodata(
+        "c_ns_lhs_exp",
+        np.array(ns_lhs_exp if ns_has_high_mol else [], dtype=np.int32),
+        "int32_t",
+    )
+    emit_rodata(
+        "c_ns_rhs_exp",
+        np.array(ns_rhs_exp if ns_has_high_mol else [], dtype=np.int32),
+        "int32_t",
+    )
+    w("")
     w("template <int NET_MODE>")
     w("__device__ __noinline__ double compiled_eval_nonsite_one(")
     w("    int slot, const double* __restrict__ x, const double* __restrict__ p,")
@@ -1412,23 +1638,62 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         "int stride, int b, double h_scale"
     )
     w(") {")
-    w("    (void)x; (void)p; (void)gate; (void)cw; (void)bind_scale; (void)renew_scale;")
-    w("    (void)net; (void)rc_soa; (void)stride; (void)b; (void)h_scale;")
-    w("    double v = 0.0;")
-    w("    switch (slot) {")
-    for slot, k in enumerate(ns_rxns):
-        w(f"    case {slot}: {{ // rxn {k}")
-        w(f"        v = {rxn_rate_expr(k)};")
-        w(f"        if constexpr (NET_MODE == 1) net[{k}] = v;")
-        w(
-            f"        else if constexpr (NET_MODE == 2) "
-            f"acc_extent_soa(net, rc_soa, stride, b, {k}, h_scale * v);"
-        )
-        w("        break;")
-        w("    }")
-    w("    default: break;")
+    w("    (void)slot; (void)x; (void)p; (void)gate; (void)cw; (void)bind_scale;")
+    w("    (void)renew_scale; (void)net; (void)rc_soa; (void)stride; (void)b; (void)h_scale;")
+    w("    if constexpr (N_NONSITE_RXNS == 0) {")
+    w("        return 0.0;")
+    w("    } else {")
+    w("        if (slot < 0 || slot >= N_NONSITE_RXNS) return 0.0;")
+    w("        const int rxn_id = static_cast<int>(ro_ldg(&c_ns_rxn_id[slot]));")
+    w("        const int scale_kind = static_cast<int>(ro_ldg(&c_ns_scale_kind[slot]));")
+    w("        if (scale_kind == 3) {")
+    w("            if constexpr (NET_MODE == 1) net[rxn_id] = 0.0;")
+    w("            return 0.0;")
+    w("        }")
+    w("        double f = ro_ldg(&c_ns_kfwd[slot]);")
+    w("        const int lhs_b = static_cast<int>(ro_ldg(&c_ns_lhs_off[slot]));")
+    w("        const int lhs_e = static_cast<int>(ro_ldg(&c_ns_lhs_off[slot + 1]));")
+    w("        for (int i = lhs_b; i < lhs_e; ++i) {")
+    w("            const int sp = static_cast<int>(ro_ldg(&c_ns_lhs_sp[i]));")
+    w("            const double sv = (sp < MOL) ? x[sp] : p[sp - MOL];")
+    w("            if constexpr (NS_HAS_HIGH_MOL) {")
+    w("                f *= pow_int_exact(sv, static_cast<int>(ro_ldg(&c_ns_lhs_exp[i])));")
+    w("            } else {")
+    w("                f *= sv;")
+    w("            }")
+    w("        }")
+    w("        double r = ro_ldg(&c_ns_krev[slot]);")
+    w("        const int rhs_b = static_cast<int>(ro_ldg(&c_ns_rhs_off[slot]));")
+    w("        const int rhs_e = static_cast<int>(ro_ldg(&c_ns_rhs_off[slot + 1]));")
+    w("        for (int i = rhs_b; i < rhs_e; ++i) {")
+    w("            const int sp = static_cast<int>(ro_ldg(&c_ns_rhs_sp[i]));")
+    w("            const double sv = (sp < MOL) ? x[sp] : p[sp - MOL];")
+    w("            if constexpr (NS_HAS_HIGH_MOL) {")
+    w("                r *= pow_int_exact(sv, static_cast<int>(ro_ldg(&c_ns_rhs_exp[i])));")
+    w("            } else {")
+    w("                r *= sv;")
+    w("            }")
+    w("        }")
+    w("        double cat = 1.0;")
+    w("        const int cat_kind = static_cast<int>(ro_ldg(&c_ns_cat_kind[slot]));")
+    w("        if (cat_kind == 1) {")
+    w("            const int arg = static_cast<int>(ro_ldg(&c_ns_cat_arg[slot]));")
+    w("            cat = (cw[arg] != 0.0) ? cw_access : 1.0;")
+    w("        } else if (cat_kind == 2) {")
+    w("            const int arg = static_cast<int>(ro_ldg(&c_ns_cat_arg[slot]));")
+    w("            cat = gate[arg];")
+    w("        }")
+    w("        double scale = 1.0;")
+    w("        if (scale_kind == 1) scale = bind_scale;")
+    w("        else if (scale_kind == 2) scale = renew_scale;")
+    w("        const double v = (cat * scale) * (f - r);")
+    w("        if constexpr (NET_MODE == 1) net[rxn_id] = v;")
+    w(
+        "        else if constexpr (NET_MODE == 2) "
+        "acc_extent_soa(net, rc_soa, stride, b, rxn_id, h_scale * v);"
+    )
+    w("        return v;")
     w("    }")
-    w("    return v;")
     w("}")
     w("")
 
