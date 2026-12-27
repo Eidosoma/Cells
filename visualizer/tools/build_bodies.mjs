@@ -264,10 +264,10 @@ function thalecress() {
   const shape = [[0, 0.1], [0.08, 0.115], [0.16, 0.16], [0.24, 0.3], [0.34, 0.58], [0.46, 0.85], [0.58, 0.985], [0.68, 1], [0.78, 0.92], [0.87, 0.72], [0.94, 0.45], [0.985, 0.18], [1, 0.02]];
   const leaf = (deg, long, size, [low, arch, turns, droop], k, from = 2) => {
     const t = rad(deg), out = [cos(t), sin(t)];
-    return { name: `leaf ${k}`, kind: "blade", of: k === 1 ? "organ" : "body", middle: shape.map(([s, w]) => [out[0] * (from + long * s), low + arch * sin(PI * min(1, s * turns)) - droop * s * s, out[1] * (from + long * s), 4.5 * size * w]), thick: 0.42 * size, cup: from < 1 ? 0.45 : 0.12, fold: 2.2, wave: [0.03, 2.4 + 0.2 * k], teeth: { count: 11, deep: 0.055 } };
+    return { name: `leaf ${k}`, kind: "blade", of: k === 1 ? "organ" : "body", middle: shape.map(([s, w]) => [out[0] * (from + long * s), low + arch * sin(PI * min(1, s * turns)) - droop * s * s, out[1] * (from + long * s), 4.5 * size * w]), thick: 0.42 * size, ...(k === 1 ? { fine: 2 } : k < 9 ? { fine: 1.4 } : {}), cup: from < 1 ? 0.45 : 0.12, fold: 2.2, wave: [0.03, 2.4 + 0.2 * k], teeth: { count: 11, deep: 0.055 } };
   };
   const veins = [{ path: [[0, 0], [0.3, 0], [0.6, 0], [0.97, 0]], r: 0.05 }];
-  for (let i = 0; i < 6; i++) for (const s of [1, -1]) { const u = 0.27 + i * 0.105 + (s > 0 ? 0.03 : 0), tip = [u + 0.115, s * 0.8]; veins.push({ path: [[u, 0], [u + 0.06, s * 0.34], [u + 0.1, s * 0.62], tip], r: 0.026, much: 0.8 }, { path: [tip, [u + 0.16, s * 0.76], [u + 0.2, s * 0.62]], r: 0.014, much: 0.5 }, { path: [[u + 0.075, s * 0.45], [u + 0.125, s * 0.42], [u + 0.15, s * 0.3]], r: 0.013, much: 0.45 }); }
+  for (let i = 0; i < 6; i++) for (const s of [1, -1]) { const u = 0.27 + i * 0.105 + (s > 0 ? 0.03 : 0), tip = [u + 0.115, s * 0.8]; veins.push({ path: [[u, 0], [u + 0.06, s * 0.34], [u + 0.1, s * 0.62], tip], r: 0.026, much: 0.8 }); if (u < 0.7) veins.push({ path: [tip, [u + 0.16, s * 0.76], [u + 0.2, s * 0.62]], r: 0.014, much: 0.5 }, { path: [[u + 0.075, s * 0.45], [u + 0.125, s * 0.42], [u + 0.15, s * 0.3]], r: 0.013, much: 0.45 }); }
   return {
     note: "A rosette of thale cress seen from above: eight leaves where the outline has them (data/species/shapes/thalecress.json), the first 17 mm long and 9 mm wide, and four young ones at the middle. The leaves' shape with its stalk, its arch, its veins and its shallow teeth is the picture's choice.",
     unit_um: 1000, tissue_on: { x: 11.6, z: 0, on: "leaf 1" }, veins, vein_high: -0.16,
