@@ -2,6 +2,48 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d575-replay"></a>
+
+## 27 December 2026 · Which CPU discrepancies did D575 resolve?
+
+Of the 43 [CPU checks](docs/CPU_REPLAYS.md#replaying-the-d575-checks) on the [published D575 engine](https://github.com/Eidosoma/Cells/tree/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61), 40 passed. The three failures concern offers close to zero. These comparisons cover only CPU execution.
+
+<a id="d575-contact"></a>
+
+### How accurate must the contact debit be?
+
+D575 preserved the exported mean in **24/24 signed returns**, including the 12 that failed on D571. All 208 earlier inventory and meter rows passed. All 96 unforced diffusion intervals preserved the mean, including both kinds of restart. The 18 peer-only sign checks and six ordered series also passed.
+
+For the stationary cube, the engine agreed with exact subtraction of its own inputs on every row below. The separate [integral bounds](#d574-adjacent-offers) test the debit used in those subtractions.
+
+| Sign comparison | D574 vs integral | D575 vs integral | D575 vs stored inputs |
+| --- | ---: | ---: | ---: |
+| Six original histories, three orders | 14/18 | 16/18 | 18/18 |
+| 20 ms sweep | 117/240 | 122/240 | 240/240 |
+| 12–24 ms neighboring offers and controls | 117/156 | 117/156 | 156/156 |
+
+All 78 wider controls passed. Among the 78 deliberately selected neighbors, the engine accepted 10 nonpositive offers and refused 29 positive ones. One tick is 2⁻⁵⁶ zmol. At 16 ms with seven peer ticks and 80/24 nodes the engine returned +1.39 × 10⁻¹⁷ µM where the integral gives about −4.46 × 10⁻¹⁸ µM. The [engine check](claims/periodic-cube-response.md) still fails.
+
+Only **14 and 20 ms** admit one binary64 debit that gives both neighboring decisions. At both step lengths all three quadrature orders missed one neighbor. At the other 11 step lengths even a correctly rounded single word cannot preserve both decisions. The [separate two-word comparison](#d574-adjacent-offers) resolved the neighbors at all 13 step lengths.
+
+<a id="d575-sensor"></a>
+
+### Does the second half see the full dose?
+
+[The earlier transfer gap](#d571-supply-read) closed. At the smallest normal binary64 scale with multiplier 2, the same first-half state gave availability 0.599999999999999 in NumPy and 0.5999999999999991 in compiled CPU JAX. The values differ by one binary64 step. Each equals its own preloaded control.
+
+With the dose supplied during the first half, the change in potassium matched that of a preloaded cell in all eight comparisons. At multiplier 2 and the smallest scale the two paths each gave −1.0393522 × 10⁻⁵ fmol for both cells. All 36 checks of source extent, midpoint dose and response passed, including the three positive extents that compiled CPU JAX had reduced to zero on D569.
+
+The [collective sensor](claims/collective-team-score.md) reads the binary64 quotient of amount and volume. All 34 amount probes matched that contract, with 28 accepted steps and six permitted refusals. The 20 scheduled transfers agreed with the independent calculation at that quotient to within 2.85 × 10⁻¹⁶ relative. The [roundoff controls](claims/collective-team-roundoff.md) and [logarithm checks](claims/weighted-team-activity.md) also passed.
+
+<a id="d575-switch"></a>
+
+### Which switch checks catch a local error?
+
+The coupled direction fixture uses off-diagonal log entries +¼ and −¼. The verifier rejects the previous +¼ and +½ pair only when the coupled redraw uses it. The [cycle check](claims/switch-cycle-balance.md) covered 112 ordinary cycles and 112 direction cycles. The verifier accepted residuals of ±10⁻¹⁰ and their nearest binary64 neighbors toward zero. It rejected both neighbors farther from zero. It also rejected a table whose pair sums were inside tolerance but whose loop residual exceeded it.
+
+All [20 precision decisions](claims/switch-refresh.md) matched, up from 14 on D573. The 24 larger-ring checks included 12 expected refusals. All 128 unaltered jump paths conserved copies. The six group audit controls passed. The [site audit](claims/frozen-site-count.md) accepted seven unchanged controls and rejected all seven one-copy moves with fixed local concentrations. Group totals alone miss those moves.
+
 <a id="d574-adjacent-offers"></a>
 
 ## 27 December 2026 · Can exact subtraction settle a near-zero offer?

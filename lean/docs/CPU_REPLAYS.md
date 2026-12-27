@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,77 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D575 checks
+
+Use the [D575 engine](https://github.com/Eidosoma/Cells/tree/289d7bbbd21fcfa6f688c1a7d971b9a23121cb61) with the [drivers for all 43 commands](https://github.com/Eidosoma/Cells/tree/ed33e8640ce2cd20dd0cb3a3833bd008dac38f9b/lean/checks). The updated direction fixture is required. The first 40 commands should exit 0, including those that check expected refusals.
+
+[Midpoint sensors and collective rates](../PROGRESS.md#d575-sensor), 13 commands
+
+For measured availability use `fed` and `preloaded` from `--source-reader`. In `--source-channel`, `midpoint_gate` is the analytical target. Use `fed_K_fmol` and `preloaded_K_fmol` for the actual potassium changes.
+
+```bash
+"$cells_python" -B checks/quad_fold.py --source-reader
+"$cells_python" -B checks/quad_fold.py --source-channel
+"$cells_python" -B checks/quad_fold.py --source-boundary
+"$cells_python" -B checks/quad_fold.py --source-stages
+"$cells_python" -B checks/quad_fold.py --formation --binary64
+"$cells_python" -B checks/quad_fold.py --trajectory --binary64
+"$cells_python" -B checks/quad_fold.py
+"$cells_python" -B checks/quad_fold.py --offsets
+"$cells_python" -B checks/quad_fold.py --budget
+"$cells_python" -B checks/quad_fold.py --products
+"$cells_python" -B checks/quad_fold.py --coefficients
+"$cells_python" -B checks/collective_activity.py
+"$cells_python" -B checks/collective_activity.py --limits
+```
+
+[Switch cycles and copy audits](../PROGRESS.md#d575-switch), 12 commands
+
+```bash
+"$cells_python" -B checks/switch_square.py --large-rings
+"$cells_python" -B checks/discrete_jump.py --frozen-sites
+"$cells_python" -B checks/switch_square.py
+"$cells_python" -B checks/switch_square.py --uncoupled
+"$cells_python" -B checks/switch_square.py --offsets
+"$cells_python" -B checks/switch_square.py --limits
+"$cells_python" -B checks/switch_square.py --redraw-precision
+"$cells_python" -B checks/discrete_jump.py
+"$cells_python" -B checks/discrete_jump.py --audit
+"$cells_python" -B checks/switch_ring.py --limits
+"$cells_python" -B checks/switch_ring.py
+"$cells_python" -B checks/switch_square.py --direction
+```
+
+[Periodic modes and contact accounting](../PROGRESS.md#d575-contact), 15 commands
+
+```bash
+"$cells_python" -B checks/periodic_cube.py --peer-order
+"$cells_python" -B checks/periodic_cube.py --peer-sign
+"$cells_python" -B checks/periodic_cube.py --inventory-return
+"$cells_python" -B checks/periodic_diffusion.py
+"$cells_python" -B checks/periodic_cube.py
+"$cells_python" -B checks/periodic_cube.py --mass
+"$cells_python" -B checks/periodic_cube.py --initial
+"$cells_python" -B checks/periodic_cube.py --restart
+"$cells_python" -B checks/periodic_cube.py --export
+"$cells_python" -B checks/periodic_cube.py --meter
+"$cells_python" -B checks/periodic_cube.py --midpoint
+"$cells_python" -B checks/periodic_cube.py --meter-reference
+"$cells_python" -B checks/periodic_cube.py --initial-boundary
+"$cells_python" -B checks/periodic_cube.py --inventory
+"$cells_python" -B checks/periodic_cube.py --meter-output
+```
+
+Three [contact sign comparisons](../claims/periodic-cube-response.md) still fail against the integral. Run each separately. All three should print their records and exit 1 on this revision.
+
+```bash
+"$cells_python" -B checks/periodic_short_lag.py
+"$cells_python" -B checks/periodic_short_lag.py --margin
+"$cells_python" -B checks/periodic_short_lag.py --thresholds
+```
+
+The [separate image calculation](#replaying-the-d574-checks) checks the precision needed by the sign decision. It runs independently of the engine.
 
 ### Replaying the D574 checks
 

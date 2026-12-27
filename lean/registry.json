@@ -89,7 +89,7 @@
     "cells.operator.isopotential_partition@1": "src/cells/operators/partition.py#L1116",
     "cells.operator.k_anion_symport_mass_action@1": "src/cells/operators/k_anion_symport.py#L208",
     "cells.operator.liquid_routing@1": "src/cells/operators/liquid_routing.py#L2311",
-    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L3841",
+    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L4526",
     "cells.operator.membrane_entity_state@1": "src/cells/operators/membrane_state.py#L193",
     "cells.operator.moving_slot_division@1": "src/cells/operators/moving_slot_division.py#L2734",
     "cells.operator.neutral_arrival_labels@1": "src/cells/operators/species_labels.py#L2437",
@@ -113,11 +113,11 @@
     "cells.operator.site_occupant_replacement@1": "src/cells/operators/site_occupancy.py#L2801",
     "cells.operator.size_threshold_division@1": "src/cells/models/assembly_lineages_v2/size_division.py#L122",
     "cells.operator.size_threshold_fission@1": "src/cells/models/assembly_lineages/fission.py#L71",
-    "cells.operator.species_regulated_availability@1": "src/cells/operators/species_regulated_availability.py#L1823",
-    "cells.operator.species_regulated_availability@2": "src/cells/operators/species_regulated_availability.py#L2048",
+    "cells.operator.species_regulated_availability@1": "src/cells/operators/species_regulated_availability.py#L1864",
+    "cells.operator.species_regulated_availability@2": "src/cells/operators/species_regulated_availability.py#L2089",
     "cells.operator.templated_polymerisation@1": "src/cells/operators/templated_polymerisation.py#L2937",
     "cells.operator.tension_hold@1": "src/cells/models/assembly_lineages_v2/tension_hold.py#L172",
     "cells.operator.volume_surface_exchange@1": "src/cells/operators/volume_surface_exchange.py#L1898"
   },
-  "revision": "5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de"
+  "revision": "289d7bbbd21fcfa6f688c1a7d971b9a23121cb61"
 }
