@@ -40,7 +40,7 @@ def make_spec(
 ):
     return hooks.SwitchRingSpec.create(
         n_shafts=1,
-        max_ring_sites=N,
+        max_ring_sites=rates.shape[1] - 1,
         refresh_streams_per_shaft=2,
         refresh_rates_s=[4.0],
         ring_weight_table=weights,
@@ -57,7 +57,7 @@ def make_spec(
 
 
 def redraw(spec, n, k, c, d, draw):
-    state = Q * np.array([N - n, n - k, k])
+    state = Q * np.array([spec.max_ring_sites - n, n - k, k])
     before = state.copy()
     result = hooks.apply_refresh_transition_cpu(
         spec,
@@ -185,6 +185,63 @@ def ordinary():
         max_abs_kBT=worst,
         planted_rejected=2,
         passed=True,
+    )
+
+
+def large_rings():
+    """Hold the same reachable (n,k) fixed across the verifier's size boundary."""
+    n, k = 57, 32
+    rows = []
+    for size, mode, sign, stress in product(
+        (64, 65, 129), ("direction", "conformational"), (-1, 1), (False, True)
+    ):
+        # Both coupled gaps are k*slope. At the large offset, k*slope is
+        # half a spacing. Rounding the base first can erase it in both gaps.
+        slope = sign * 2.0**-35
+        offset = sign * 2.0**23 if stress else 0.0
+        rates = legacy.ring([(1.0, 1.0)] * (size + 1)).switch_rate_table.copy()
+        logs, weights = np.zeros_like(rates), np.zeros_like(rates)
+        if mode == "direction":
+            logs[0, n] = ((0, offset), (-offset, 0))
+        else:
+            rates.fill(1.0)
+            logs[0, n, 1] = -offset
+        weights[0, n, 1] = (offset, slope)
+        spec = make_spec(True, rates, logs, weights, table_mode=mode)
+        errors = spec.verify(1)
+        gap = k * slope
+        draw = 0.5 + sign * 2.0**-33
+        expected = int(D(draw) / (1 - D(draw)) < D(gap).exp())
+        # Ordinary inputs must run. At extreme scale allow a safe refusal.
+        row = dict(
+            size=size,
+            mode=mode,
+            offset=offset,
+            slope=slope,
+            draw=draw,
+            expected=expected,
+            gap_kBT=gap,
+            errors=errors,
+            passed=stress and bool(errors),
+        )
+        if not errors:
+            choices = [redraw(spec, n, k, 0, d, draw)[0] for d in (0, 1)]
+            forced = [redraw(spec, n, k, 0, d, 0.1) for d in (0, 1)]
+            row.update(
+                choices=choices,
+                forced=forced,
+                passed=choices == [expected] * 2
+                and all(c == 1 and abs(q - gap) <= 1e-10 for c, q in forced),
+            )
+        rows.append(row)
+    return dict(
+        n=n,
+        k=k,
+        total=len(rows),
+        matched=sum(r["passed"] for r in rows),
+        refused=sum(bool(r["errors"]) for r in rows),
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
     )
 
 
@@ -369,6 +426,9 @@ if __name__ == "__main__":
         action="store_true",
         help="Check interior cycles and common redraw errors",
     )
+    mode.add_argument(
+        "--large-rings", action="store_true", help="Check redraws at 64, 65 and 129 sites"
+    )
     args = parser.parse_args()
     if not args.limits and not hasattr(hooks, "SwitchTableMode"):
         parser.error("This replay needs the conformational switch tables from Stage 4")
@@ -376,6 +436,8 @@ if __name__ == "__main__":
         ctx.prec = 70
         if args.limits:
             report = limits()
+        elif args.large_rings:
+            report = large_rings()
         elif args.redraw_precision:
             report = redraw_precision()
         elif args.uncoupled:
