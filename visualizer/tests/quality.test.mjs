@@ -65,12 +65,13 @@ test("the grounds: each a little darker than the last in both themes, and the pa
     const [low, high] = [light(token(block, "ground-liquid")), light(token(block, "ground-liquid-glow"))];
     assert.ok(high > low && Math.min(contrast(light(token(block, "fg")), low), contrast(light(token(block, "fg")), high)) >= 4.5);
   }
-  // The Cell view's deep ground: no one ink reads on all of it, so each word on it has a plate, of the page's own ground (24 December 2026: "Generic cell" nearly vanished, notes stood at 2.4).
-  const [, plated, plate] = styles.match(/\.frame\[data-ground="deep"\] :is\(([^{]*)\) \{ --plate: color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\); color: var\(--fg\)/), notes = Number(styles.match(/\n\.look-note \{[^}]*var\(--bg\) (\d+)%/)[1]);
+  // The Cell view's deep ground, and the deeper one of Film's figures of organs and bodies: no one ink reads on all of it, so each word on it has a plate, of the page's own ground (24 December 2026: "Generic cell" nearly vanished, notes stood at 2.4).
+  const [, plated, plate] = styles.match(/\.frame:is\(\[data-ground="deep"\], \[data-ground="deeper"\]\) :is\(([^{]*)\) \{ --plate: color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\); color: var\(--fg\)/), notes = Number(styles.match(/\n\.look-note \{[^}]*var\(--bg\) (\d+)%/)[1]);
   for (const word of [".brand", ".label-note", ".hint", ".species-state"]) assert.ok(plated.includes(word), word);
   for (const block of blocks.slice(0, 3)) {
     const over = (share, ground) => light(`#${[1, 3, 5].map((at) => Math.round([token(block, "bg"), ground].reduce((sum, hex, own) => sum + parseInt(hex.slice(at, at + 2), 16) * (own ? 1 - share : share), 0)).toString(16).padStart(2, "0")).join("")}`);
-    for (const part of ["", "-mid", "-glow"]) for (const share of [plate, notes, 66]) assert.ok(contrast(light(token(block, "fg")), over(share / 100, token(block, `ground-deep${part}`))) >= 4.5, `deep${part}, a plate of ${share}%`);
+    for (const name of ["deep", "deeper"]) for (const part of ["", "-mid", "-glow"]) for (const share of [plate, notes, 66]) assert.ok(contrast(light(token(block, "fg")), over(share / 100, token(block, `ground-${name}${part}`))) >= 4.5, `${name}${part}, a plate of ${share}%`);
+    for (const part of ["", "-mid"]) assert.ok(light(token(block, `ground-deeper${part}`)) < light(token(block, `ground-deep${part}`)), `deeper${part}`);
   }
   assert.match(styles, /\.stage \{ position: absolute; inset: 0; background: radial-gradient\(ellipse 75% 70% at 50% 46%, var\(--bg-glow\), var\(--bg\) 78%\); \}/, "the page's own ground is as it was");
 });

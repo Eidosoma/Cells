@@ -27,6 +27,7 @@
   /* The grounds of the quality levels above Standard (src/core/quality.js, GROUNDS): each its edge and its middle. */
   --ground-mist: #d3dce4; --ground-mist-glow: #eaeff4; --ground-slate: #b3c0cb; --ground-slate-glow: #d2dbe3; --ground-dusk: #8d9dab; --ground-dusk-glow: #b3c0cb; --ground-liquid: #d3e1e6; --ground-liquid-glow: #f2f8f9;
   --ground-deep: #3f6673; --ground-deep-mid: #6e98a3; --ground-deep-glow: #9fc3c8;
+  --ground-deeper: #0f2a35; --ground-deeper-mid: #2f5a68; --ground-deeper-glow: #74a3ad;
   --is-dark: 0;
   --font-display: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -49,8 +50,8 @@
   --own-mark-1: #f8d0a9; --own-mark-2: #ea9c64; --own-mark-3: #bd6c3a;
     --seq-0: #1c5cab; --seq-1: #2a78d6; --seq-2: #5598e7; --seq-3: #86b6ef; --seq-4: #b7d3f6;
     --ground-mist: #08111a; --ground-mist-glow: #11222f; --ground-slate: #060c12; --ground-slate-glow: #0d1a25; --ground-dusk: #030608; --ground-dusk-glow: #08111a; --ground-liquid: #08131a; --ground-liquid-glow: #143039;
-  --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039;
-    --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039;
+  --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039; --ground-deeper: #010304; --ground-deeper-mid: #030b0f; --ground-deeper-glow: #113641;
+    --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039; --ground-deeper: #010304; --ground-deeper-mid: #030b0f; --ground-deeper-glow: #113641;
     --is-dark: 1;
     color-scheme: dark;
   }
@@ -71,7 +72,7 @@
   --own-mark-1: #f8d0a9; --own-mark-2: #ea9c64; --own-mark-3: #bd6c3a;
   --seq-0: #1c5cab; --seq-1: #2a78d6; --seq-2: #5598e7; --seq-3: #86b6ef; --seq-4: #b7d3f6;
   --ground-mist: #08111a; --ground-mist-glow: #11222f; --ground-slate: #060c12; --ground-slate-glow: #0d1a25; --ground-dusk: #030608; --ground-dusk-glow: #08111a; --ground-liquid: #08131a; --ground-liquid-glow: #143039;
-  --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039;
+  --ground-deep: #02070a; --ground-deep-mid: #06151b; --ground-deep-glow: #123039; --ground-deeper: #010304; --ground-deeper-mid: #030b0f; --ground-deeper-glow: #113641;
   --is-dark: 1;
   color-scheme: dark;
 }

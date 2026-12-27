@@ -10,7 +10,8 @@ import { KeyShade } from "../core/key_shade.js";
 import { shadersOf } from "../core/making.js";
 import { FINISH, SHADOWS, lampsOf, surfacesOf } from "./body_finish.js";
 
-const TINTED = { day: 0xffffff, warm: 0xfff6ea, behind: { light: 0xeaf6ff, dark: 0xbfe4ff } };
+/** The colour of the lamps, the one that lights a figure and the one behind it, at a level. */
+const TINTED = { standard: [0xffffff, 0xeaf6ff], high: [0xfff6ea, 0xdcf0ff], film: [0xffeed8, 0xa9d8f5] };
 
 /** A figure's file as shapes on the card: `file` as `readBody` gives it. */
 export class BodyShape {
@@ -132,7 +133,7 @@ class Dress {
         if (layer.material.isMeshStandardMaterial) layer.material.envMap = studio;
         const mesh = Object.assign(new THREE.Mesh(geometry, layer.material), { renderOrder: layer.order, name, raycast: () => {} });
         this.group.add(mesh);
-        this.layers.push({ ...layer, mesh, of, geometry });
+        this.layers.push({ ...layer, mesh, kind, of, geometry });
       }
     }
     if (this.finish.takes) this.span = new Span(renderer, this.layers.filter((layer) => layer.spans), this.layers.filter((layer) => layer.solid));
@@ -145,8 +146,8 @@ class Dress {
     this.dark = dark;
     this.light = this.finish.light[dark ? "dark" : "light"];
     const { sun, back, studio, round } = this.light, { uKeyColour, uFillColour, uRound } = this.lamps;
-    uKeyColour.value.set(this.level === "standard" ? TINTED.day : TINTED.warm).multiplyScalar(sun);
-    uFillColour.value.set(TINTED.behind[dark ? "dark" : "light"]).multiplyScalar(back);
+    uKeyColour.value.set(TINTED[this.level][0]).multiplyScalar(sun);
+    uFillColour.value.set(TINTED[this.level][1]).multiplyScalar(back);
     uRound.value = round;
     for (const { material } of this.layers) {
       material.userData.dress?.(dark);
@@ -168,14 +169,29 @@ class Dress {
   }
 }
 
-/** Where the lamps stand, in the world: the key light where the cell's own is, and a weak one across from it. */
-export const KEY = new THREE.Vector3(-0.95, 1.0, 0.02).normalize(), BEHIND = new THREE.Vector3(0.75, 0.15, -0.65).normalize();
+/**
+ * Where the lamps stand as the eye sees them at a stop, to its right, up and toward it: the key light at its upper left, well to the side, so that what is round is
+ * seen to be; and a weak one across from it. They keep their place while the figure is turned at a stop. Where the camera goes round it on the way from the organ to
+ * the whole body, they go with it, so that both stops are lit from the same side.
+ */
+const LAMPS = { key: [-0.72, 0.52, 0.46], behind: [0.72, 0.1, -0.68] };
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const inView = ([x, y, z], { azimuth: a, polar: p }) => new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(x).addScaledVector(new THREE.Vector3(-Math.cos(p) * Math.sin(a), Math.sin(p), -Math.cos(p) * Math.cos(a)), y).addScaledVector(new THREE.Vector3(Math.sin(p) * Math.sin(a), Math.cos(p), Math.sin(p) * Math.cos(a)), z).normalize();
 
 /** One species' figure: its group stands in the world where the sheet of cells rests on it. */
 export class Figure {
   constructor(renderer) {
     Object.assign(this, { renderer, dresses: new Map(), worn: null, shade: null, size: 1, middle: new THREE.Vector3() });
     this.group = new THREE.Group();
+    this.lit({ azimuth: 0, polar: 1 });
+  }
+
+  /** The views of its two stops: from where it is lit at each. */
+  lit(organ, body = organ) {
+    this.lamps = [body, organ].map((view) => ({ key: inView(LAMPS.key, view), behind: inView(LAMPS.behind, view) }));
+    this.turns = this.lamps[0].key.dot(this.lamps[1].key) < 0.99; // whether the lamps go round on the way
+    this.key = new THREE.Vector3();
+    this.back = new THREE.Vector3();
   }
 
   /** `clearance`: how far under the sheet the skin lies, in micrometres. */
@@ -216,10 +232,11 @@ export class Figure {
     if (FINISH[level].shadow && this.shade.of !== shape) {
       this.shade.of = shape;
       dress.group.updateMatrixWorld(true);
-      const casts = dress.layers.filter((layer) => layer.casts && layer.of === "organ"), room = new THREE.Box3();
+      const casts = dress.layers.filter((layer) => layer.casts && layer.of === "organ" || layer.kind === "blade"), room = new THREE.Box3();
       for (const { geometry } of casts) { const own = new THREE.Box3().setFromBufferAttribute(geometry.attributes.position); room.union(own); yield; }
       room.applyMatrix4(this.group.matrixWorld).expandByScalar(0.35 * Math.max(...room.getSize(new THREE.Vector3()).toArray()));
-      this.shade.fit(room, KEY);
+      Object.assign(this, { room, shaded: 1 });
+      this.shade.fit(room, this.lamps[1].key);
       this.shade.cast(casts.map(({ mesh }) => mesh));
     }
     if (FINISH[level].shadow) yield* this.shade.making();
@@ -242,16 +259,33 @@ export class Figure {
     if (!this.group.visible) return;
     const { uKey, uFill, uSky, uNear, uHot } = worn.lamps;
     worn.fade(much);
-    uKey.value.copy(KEY).transformDirection(camera.matrixWorldInverse);
-    uFill.value.copy(BEHIND).transformDirection(camera.matrixWorldInverse);
+    this.key.lerpVectors(this.lamps[0].key, this.lamps[1].key, near).normalize();
+    this.back.lerpVectors(this.lamps[0].behind, this.lamps[1].behind, near).normalize();
+    uKey.value.copy(this.key).transformDirection(camera.matrixWorldInverse);
+    uFill.value.copy(this.back).transformDirection(camera.matrixWorldInverse);
     uSky.value = worn.light.sky / sky;
     uNear.value = near;
     uHot.value.set(...hot);
     if (worn.finish.shadow) {
-      shade.uniforms.uKeyEdge.value.z = worn.finish.shadow;
-      shade.follow(camera);
+      shade.uniforms.uKeyEdge.value.z = worn.finish.shadow * this.shading(near);
+      if (!shade.due) shade.follow(camera);
     }
     worn.span?.draw(camera, this.group.matrixWorld, this.middle, this.size);
+  }
+
+  /**
+   * How much of the shadows there is, 0 to 1. Their pictures are drawn for the lamps of one stop. Where the lamps go round on the way to the other, the shadows go with the way out of the
+   * one and come with the way in to the other, and are drawn anew between the two, one lamp's picture a frame.
+   */
+  shading(near) {
+    const { shade } = this, from = near > 0.5 ? 1 : 0;
+    if (this.turns && this.shaded !== from) {
+      this.shaded = from;
+      shade.fit(this.room, this.lamps[from].key);
+    }
+    if (shade.due) this.redrawn ??= shade.making();
+    if (this.redrawn?.next().done) this.redrawn = null;
+    return shade.due ? 0 : this.turns ? smooth(0.1, 0.8, Math.abs(2 * near - 1)) : 1;
   }
 
   tint(dark) {

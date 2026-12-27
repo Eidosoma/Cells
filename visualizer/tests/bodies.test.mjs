@@ -95,6 +95,21 @@ test("a figure's file is made when it is first asked for, once, and kept by what
   assert.deepEqual(takes, ["body_mesh.js"]);
 });
 
+test("the words beside a figure stand off it, clear of the page's cards, and the line to the ring crosses as little of it as can be", async () => {
+  const { drawnOn, placeFor, viewOf } = await import("../src/lenses/body_words.js"), width = 1200, height = 800;
+  const { seen, at } = viewOf({ target: { x: 3, y: 0, z: 1 }, distance: 10, azimuth: 0.4, polar: 0.9 }, 34, width, height);
+  for (const [x, y] of [[600, 400], [100, 700], [1100, 60]]) assert.ok(seen(at([x, y])).every((v, k) => Math.abs(v - [x, y][k]) < 1e-6), "a place on the page and back");
+  assert.deepEqual(seen([3, 0, 1]).map(Math.round), [600, 400], "what the stop looks at is the picture's middle");
+  // A square of 300 by 300 pixels in the middle, a ring near its lower edge.
+  const corners = [[450, 250], [750, 250], [750, 550], [450, 550]].map(at), drawn = drawnOn([{ corners, index: [0, 1, 2, 0, 2, 3], weight: 1 }], seen, width, height);
+  assert.deepEqual([drawn.at(600, 400), drawn.at(460, 540), drawn.at(400, 400), drawn.at(600, 600)], [1, 1, 0, 0]);
+  const cards = [{ left: 0, top: 0, right: 300, bottom: 800 }, { left: 450, top: 740, right: 750, bottom: 800 }], free = { left: 0, top: 60, right: width, bottom: height }, away = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+  const what = placeFor({ wide: 320, tall: 24, drawn, free, clear: cards, near: [600, 700] }), ring = placeFor({ wide: 320, tall: 24, drawn, free, clear: [...cards, what], to: { x: 600, y: 500, r: 20 } });
+  for (const box of [what, ring]) assert.ok([...cards, { left: 450, top: 250, right: 750, bottom: 550 }].every((other) => away(box, other)), JSON.stringify(box));
+  assert.ok(away(what, ring) && ring.top > 550, "under the ring, the shorter way out");
+  assert.equal(placeFor({ wide: 1300, tall: 24, drawn, free }), null, "where there is no room there is no place");
+});
+
 test("the way out in every species: the outline until the figure has come, then the figure from the sheet to the whole body, at every level; and the outline again wherever there is none", async () => {
   const { bodiesDir, madeDir, done } = await folder(), scene = JSON.parse(await readFile(new URL("../data/architecture/architecture.scene.json", import.meta.url), "utf8"));
   const file = await readFile(await bodyFile("thing", "standard", { bodiesDir, madeDir })), entities = new Map(scene.entities.map((entity) => [entity.id, entity])), had = { document: globalThis.document, fetch: globalThis.fetch, warn: console.warn };

@@ -24,20 +24,26 @@ ul { padding: 0; list-style: none; }
   --deep-part: var(--ground-depth, 100%);
   background: radial-gradient(ellipse 85% 80% at 50% 38%, color-mix(in srgb, var(--ground-deep-glow) var(--deep-part), var(--ground-liquid-glow)), color-mix(in srgb, var(--ground-deep-mid) var(--deep-part), var(--ground-liquid-glow)) 48%, color-mix(in srgb, var(--ground-deep) var(--deep-part), var(--ground-liquid)) 100%);
 }
+/* Behind an organ and a body at Film: light where they stand, and darker round it than the deep ground, as deep as there is of them in the picture. */
+.frame[data-ground="deeper"] .stage {
+  --part: var(--ground-depth, 100%);
+  background: radial-gradient(ellipse 85% 80% at 50% 38%, color-mix(in srgb, var(--ground-deeper-glow) var(--part), var(--ground-deep-glow)), color-mix(in srgb, var(--ground-deeper-mid) var(--part), var(--ground-deep-mid)) 48%, color-mix(in srgb, var(--ground-deeper) var(--part), var(--ground-deep)));
+}
 /* Behind an organ and a body at Standard: a little darker than the page's own ground, as deep as there is of them in the picture. */
 .frame[data-ground="figure"] .stage {
   --part: var(--ground-depth, 100%);
   background: radial-gradient(ellipse 80% 75% at 50% 44%, color-mix(in srgb, var(--ground-mist-glow) var(--part), var(--bg-glow)), color-mix(in srgb, var(--ground-slate) var(--part), var(--bg)) 85%);
 }
-.frame[data-ground="figure"] .label-note { --plate: color-mix(in srgb, var(--bg) 78%, transparent); font-style: normal; background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 5px; }
+.frame:is([data-ground="deep"], [data-ground="deeper"], [data-ground="figure"]) .label-note { font-style: normal; }
+.frame[data-ground="figure"] .label-note { --plate: color-mix(in srgb, var(--bg) 78%, transparent); background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 5px; }
 .frame[data-ground] :is(.labels, .hint, .caveat, .scalebar) { --muted: var(--fg); }
 /* The bar's words of its own may come to lie over a plank or a shadow on it: they stand on a plate, as a name in the picture does. */
 .frame[data-ground] .bar :is(.species-label, .stamp:not(:empty)) { color: var(--fg); background: color-mix(in srgb, var(--bg) 66%, transparent); padding: 1px 7px; border-radius: 5px; }
 /* On the deep ground no one ink reads everywhere: every word that stands on it without a card has a plate, as a part's name has.
    The plate reaches out as a shadow, so that no word moves or is measured anew when the ground comes or goes. */
-.frame[data-ground="deep"] :is(.brand, .label-note, .label-layer, .hint, .species-state:not([aria-pressed="true"])) { --plate: color-mix(in srgb, var(--bg) 74%, transparent); color: var(--fg); background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 3px; }
-.frame[data-ground="deep"] .species-state:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--muted); border-radius: 999px; }
-.frame[data-ground="deep"] .look-note { color: var(--fg); }
+.frame:is([data-ground="deep"], [data-ground="deeper"]) :is(.brand, .label-note, .label-layer, .hint, .species-state:not([aria-pressed="true"])) { --plate: color-mix(in srgb, var(--bg) 74%, transparent); color: var(--fg); background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 3px; }
+.frame:is([data-ground="deep"], [data-ground="deeper"]) .species-state:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--muted); border-radius: 999px; }
+.frame:is([data-ground="deep"], [data-ground="deeper"]) .look-note { color: var(--fg); }
 canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 

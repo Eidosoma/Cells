@@ -480,7 +480,10 @@ export class CellFinery {
     const { row, lens, level } = this, { rig } = lens.stage, out = lens.bodies?.depth() ?? 0, name = (!this.dry && (row ?? level)?.ground) || null;
     // One stage giving way to another is one journey: its ground is that of the place it goes to, whatever lies on the way.
     const distance = lens.change && rig.flight ? rig.flight.to.distance : rig.distance, near = [this.zone, lens.zones.find((zone) => zone.name === "tissue")];
-    if (name) lens.stage.setGround?.(name, row && this.zone ? Math.min(1, near.reduce((sum, zone) => sum + (zone ? lens.reachOf(zone, distance) : 0), out)) : 1);
+    // At the best level a figure stands in a pool of light, and the ground round it is darker still (body_finish.js).
+    const darker = name && out > 0 && lens.bodies.finish?.ground;
+    if (darker) lens.stage.setGround?.(darker, out);
+    else if (name) lens.stage.setGround?.(name, row && this.zone ? Math.min(1, near.reduce((sum, zone) => sum + (zone ? lens.reachOf(zone, distance) : 0), out)) : 1);
     else lens.stage.setGround?.(out > 0 ? "figure" : null, out || 1);
   }
 

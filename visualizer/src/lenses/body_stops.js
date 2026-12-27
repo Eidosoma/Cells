@@ -15,9 +15,9 @@ import { LATER } from "../core/making.js";
 import { RULES } from "../core/quality.js";
 import { CURVES } from "../core/stage.js";
 import { waits } from "../core/waits.js";
-import { hasStages } from "../scene/life_stages.js";
 import { GRAINS, bodyPath, fetchBody, grainOf, heightRound, readBody } from "./body_file.js";
 import { BodyShape, Figure } from "./body_parts.js";
+import { drawnOn, placeFor, viewOf } from "./body_words.js";
 import { quiet } from "./cell_levels.js";
 import { broadLines } from "./outline_parts.js";
 import WORDS from "../../data/species/bodies/words.mjs";
@@ -83,6 +83,7 @@ export class Bodies {
     // The figure is a surface at any distance: it comes in as the sheet goes, under it, however far it is from there to the organ's own stop.
     const first = names[0] && ranges[names[0]].in, sheet = ranges.tissue?.out;
     this.range = first && sheet ? [Math.min(first[0], 0.8 * sheet[0]), Math.min(first[1], 0.8 * sheet[1])] : (first ?? [0, 0]);
+    if (this.figure) this.figure.lit(...this.stops.map((stop) => this.viewAt(stop)));
     this.layRing(sheet);
     this.settle();
     this.press();
@@ -261,30 +262,62 @@ export class Bodies {
     }
   }
 
-  /** The words beside the figure, off the drawing: what it is at the picture's foot (above the strip of a species with stages of life), what the ring is at its head. As the stop is first seen. */
+  /** The words beside the figure: what it is, and what the ring is. Where they stand is found as a stop is come to (`placeWords`). */
   label(labels, note) {
     for (const stop of this.stops) {
-      const { outline, zone } = stop, words = WORDS[this.ref]?.[stop.name], before = zone.labels.length;
-      if (outline.ring !== null) {
-        const view = this.lens.stopView(this.lens.currentStops.find((one) => one.id === stop.name));
-        outline.notes[outline.ring].text = ringSays(stop.level.sheet_mark.note, this.lens.sheet.reach * this.lens.u, this.perPixel(view.distance));
-      }
+      const { outline, zone } = stop, words = WORDS[this.ref]?.[stop.name], before = zone.labels.length, add = (item) => {
+        const had = zone.labels.length, anchor = new THREE.Vector3();
+        note(stop.name, { ...item, anchor, lift: 0 });
+        return zone.labels[had] ?? null;
+      };
+      if (outline.ring !== null) outline.notes[outline.ring].text = ringSays(stop.level.sheet_mark.note, this.lens.sheet.reach * this.lens.u, this.perPixel(this.viewAt(stop).distance));
       for (const item of outline.notes) note(stop.name, item);
       stop.labels.outline = zone.labels.slice(before);
-      stop.labels.figure = [];
-      stop.said = null;
-      if (!stop.own || !this.figure || !words) continue;
-      const { frame, centre, ring } = outline, { azimuth: a, polar: p } = frame, [wide, high] = frame.frame, from = zone.labels.length;
-      const right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), up = new THREE.Vector3(-Math.cos(p) * Math.sin(a), Math.sin(p), -Math.cos(p) * Math.cos(a)), at = (x, y) => centre.clone().add(frame.toward).addScaledVector(right, x * wide).addScaledVector(up, y * high);
-      note(stop.name, { ...words, anchor: at(0, hasStages(this.lens.file) ? -0.27 : -0.385) });
-      if (ring !== null) {
-        const across = centre.clone().add(frame.toward).negate().dot(right) / wide, anchor = at(Math.max(-0.12, Math.min(0.12, across)), 0.36), had = zone.labels.length;
-        note(stop.name, { ...outline.notes[ring], anchor, lift: 1 });
-        if (zone.labels.length > had) stop.said = { label: zone.labels[had], anchor };
-      }
+      const from = zone.labels.length, named = stop.own && this.figure && words;
+      stop.said = named ? { what: add(words), ring: outline.ring === null ? null : add(outline.notes[outline.ring]), end: new THREE.Vector3(), toward: new THREE.Vector3(), of: null, laid: 0 } : null;
       stop.labels.figure = zone.labels.slice(from);
     }
     this.words();
+  }
+
+  viewAt({ name }) {
+    const { lens } = this;
+    return lens.stopView(lens.currentStops.find((one) => one.id === name));
+  }
+
+  /**
+   * The words of a stop given their places, off the drawing and clear of the page's cards (body_words.js): each time the stop is come to, before they show, and
+   * where the window or the figure has changed.
+   */
+  placeWords(stop) {
+    const { said, pressed, zone, name } = stop, { stage, labels } = this.lens, { width, height, camera } = stage;
+    if (zone.fade < 0.05) return void (said && (said.of = null));
+    if (!said || !pressed || zone.fade < 0.3) return;
+    const key = [width, height, pressed.shape.file.grain, said.what?.width, said.ring?.width].join();
+    if (said.of === key) return;
+    said.of = key;
+    const view = viewOf(this.viewAt(stop), camera.fov, width, height), { scale: { x: u }, position: by } = this.figure.group;
+    const parts = pressed.shape.file.press.map(({ of, position, index }) => ({ index, weight: of === "organ" || name === "organism" ? 1 : 0.12, corners: Array.from({ length: position.length / 3 }, (_, i) => [position[3 * i] * u + by.x, position[3 * i + 1] * u + by.y, position[3 * i + 2] * u + by.z]) }));
+    const drawn = drawnOn(parts, view.seen, width, height), free = { left: 12, right: width - 12, top: (labels.keepClear?.top ?? 56) + 10, bottom: height - 10 };
+    const sizeOf = (label) => ({ wide: (label.width || 7.2 * label.text.length) + 8, tall: (label.height || 18) + 8 }), clear = [...(labels.blocked?.() ?? []), ...(labels.under?.() ?? [])], place = (label, more) => {
+      const box = placeFor({ ...sizeOf(label), drawn, free, clear, ...more });
+      if (!box) return null;
+      clear.push(box);
+      label.anchor.set(...view.at([(box.left + box.right) / 2, box.bottom - 4]));
+      return box;
+    };
+    // The stop's own name stands where its species has it.
+    for (const label of zone.labels) if (label.kind === "scale") {
+      const [x, y] = view.seen(label.anchor.toArray()), { wide, tall } = sizeOf(label);
+      clear.push({ left: x - wide / 2, right: x + wide / 2, top: y - tall - 4, bottom: y });
+    }
+    if (said.what && !place(said.what, { near: [width / 2, 0.88 * height] })) said.what.anchor.set(...view.at([width / 2, 0.86 * height]));
+    if (!said.ring) return;
+    const [x, y] = view.seen([0, 0, 0]), radius = ringOn(this.lens.sheet.reach * this.lens.u, this.perPixel(this.viewAt(stop).distance)) / this.perPixel(this.viewAt(stop).distance), box = place(said.ring, { to: { x, y, r: radius } });
+    if (!box) said.ring.anchor.set(...view.at([width / 2, 100]));
+    said.end.set(...view.at(box ? [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2] : [width / 2, 100]));
+    said.toward.set(...view.toward);
+    said.laid = 0;
   }
 
   /** Which of the two sets of words shows. */
@@ -314,7 +347,7 @@ export class Bodies {
 
   /** The figure comes, over the outline. Returns whether frames must go on for it. */
   update(real) {
-    if (!this.stands || this.here >= 1) return false;
+    if (!this.stands || this.here >= 1) return this.stands && Boolean(this.figure.redrawn);
     this.here = this.there < 0.01 || this.lens.stage.rig.instant || this.lens.stage.reducedMotion ? 1 : Math.min(1, this.here + real / COMES);
     this.lens.finery.ground();
     this.words();
@@ -325,6 +358,11 @@ export class Bodies {
   /** How much of the figure is in the picture, 0 to 1: as deep is the ground behind it. */
   depth() {
     return this.stands ? this.there * this.here : 0;
+  }
+
+  /** What the level gives the figure that stands (`FINISH`, body_finish.js). */
+  get finish() {
+    return this.stands ? this.figure.worn.finish : null;
   }
 
   /** Whether something of it takes contact shade: above Standard, where its light has shadows. */
@@ -379,6 +417,7 @@ export class Bodies {
       const turn = (i / RING.points) * 2 * Math.PI, lies = file ? heightRound(file, radius / u, turn) * u - this.clearance : 0;
       return [radius * Math.cos(turn), Math.max(1, 0.01 * radius) + lies, radius * Math.sin(turn)];
     });
+    ring.points = points;
     for (const line of [ring.casing, ring.ink]) lay(line, points.flatMap((point, i) => [...point, ...points[(i + 1) % RING.points]]));
   }
 
@@ -403,14 +442,17 @@ export class Bodies {
     this.group.visible = seen > 0.01;
     if (!this.group.visible) return;
     this.ringNow(stands && this.here > 0.5 ? figure.worn.shape : null);
-    const said = this.stops.find(({ zone, said }) => said && zone.fade > 0.55 && !said.label.hidden)?.said;
+    for (const stop of this.stops) this.placeWords(stop);
+    const said = this.stops.find(({ zone, said }) => said?.ring && said.of && zone.fade > 0.55 && !said.ring.hidden)?.said;
     leader.visible = Boolean(said);
-    if (said && (said !== leader.of || ring.radius !== leader.radius)) {
-      Object.assign(leader, { of: said, radius: ring.radius });
-      const way = said.anchor.clone().normalize().multiplyScalar(ring.radius * 1.04);
-      lay(leader, [...way.toArray(), ...said.anchor.toArray()]);
+    if (said && (leader.of !== said || said.laid !== ring.radius)) {
+      Object.assign(said, { laid: ring.radius });
+      leader.of = said;
+      // From the place of the ring that lies toward the words, as the stop sees it.
+      const { end, toward } = said, way = end.clone().normalize(), from = ring.points.map((point) => new THREE.Vector3(...point)).map((point) => ({ point, flat: point.clone().addScaledVector(toward, -point.dot(toward)) })).reduce((best, one) => (one.flat.dot(way) / one.flat.length() > best.flat.dot(way) / best.flat.length() ? one : best));
+      lay(leader, [...from.point.toArray(), ...end.toArray()]);
     }
-    for (const [line, colour] of [[ring.casing, inks.casing], [ring.ink, inks.ink], [leader, inks.leader]]) {
+    for (const [line, colour] of [[ring.casing, inks.casing], [ring.ink, inks.ink], [leader, this.finish?.ground ? INKS.dark.leader : inks.leader]]) {
       line.material.color.set(colour);
       line.material.opacity = seen;
     }

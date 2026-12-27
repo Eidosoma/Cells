@@ -19,12 +19,13 @@ import { KEY_SHADE_HEAD } from "../core/key_shade.js";
  *   shut      how much being shut in darkens: the light from all round, the lamps'; how warm the dark is; how much light comes through what is thin;
  *   shadow    how much of the lamp a shadow takes;
  *   takes     how much of what lies behind it the inside of the glass takes, at the organ's stop and at the body's, by the way the eye looks through it (`Span`, body_parts.js);
+ *   ground    the ground behind it, where it is another than the view's own (ui/styles.js);
  *   mirrors   how far the far side of the glass mirrors its surroundings too; `cast`: how dark the organ's shadow lies on it.
  */
 export const FINISH = {
   standard: { light: { light: { sky: 0.45, sun: 2.9, back: 0.6, studio: 0.4, round: 1 }, dark: { sky: 0.4, sun: 2.5, back: 1, studio: 0.36, round: 1 } }, lamp: 0.92, shut: [1.4, 0.4, 0.8, 0.3], mirrors: 0.25, cast: 0 },
   high: { light: { light: { sky: 0.34, sun: 3.7, back: 0.8, studio: 0.42, round: 0.55 }, dark: { sky: 0.16, sun: 3.7, back: 1.4, studio: 0.42, round: 0.35 } }, lamp: 0.72, shut: [1.4, 0.5, 1, 0.3], shadow: 0.8, mirrors: 0.25, cast: 0 },
-  film: { light: { light: { sky: 0.2, sun: 4.6, back: 1.1, studio: 0.4, round: 0.3 }, dark: { sky: 0.05, sun: 4.9, back: 2.4, studio: 0.4, round: 0.12 } }, lamp: 0.72, shut: [1.45, 0.6, 1.2, 0.8], shadow: 0.9, takes: [4.5, 8.4], mirrors: 0.8, cast: 0.75 },
+  film: { light: { light: { sky: 0.08, sun: 5.4, back: 4, studio: 0.45, round: 0.12 }, dark: { sky: 0.04, sun: 5.2, back: 4, studio: 0.42, round: 0.08 } }, lamp: 0.68, shut: [2, 0.8, 1.3, 0.6], shadow: 0.95, takes: [5.5, 13], mirrors: 0.8, cast: 0.75, ground: "deeper" },
 };
 /** The lamps' pictures (core/key_shade.js), one set for every level that has shadows. */
 export const SHADOWS = { lamps: 7, soft: 0.006, apart: 0.12, map: 1024 };
@@ -32,8 +33,8 @@ export const SHADOWS = { lamps: 7, soft: 0.006, apart: 0.12, map: 1024 };
 const SOLID = {
   organ: [0xe6e2d9, 0xdfdcd4], inside: [0x7ba6b3, 0x7fb2be], eye: [0x3a4f5b, 0x31444e], horn: [0x9fb0b8, 0x9fb0b8],
 };
-/** The glass: its body and its edge, by day (at Standard, and on the deep ground above it) and by night. */
-const GLASS = { day: [0x6d93a4, 0x355c6e], deep: [0x9ccbd6, 0xffffff], night: [0x5fa6b8, 0xdcf6fb] };
+/** The glass: its body, its edge and what the eye sees where it looks far through it, by day (at Standard, and on the deep ground above it) and by night. */
+const GLASS = { day: [0x6d93a4, 0x355c6e, 0x355c6e], deep: [0x9ccbd6, 0xffffff, 0x0a3f50], night: [0x5fa6b8, 0xdcf6fb, 0x0f5264] };
 
 /**
  * A figure is lit by lamps of its own, whatever else the view is lit by: one key light and a weak one behind. Nothing of the cell's or the sheet's light is
@@ -86,7 +87,7 @@ const SHUT = /* glsl */ `
     soak += colour * (max(0.0, (side + 0.5) / 1.5) - max(0.0, side));
     thru += colour * (max(0.0, 0.35 - 0.65 * side) + 1.6 * eye);
   }
-  reflectedLight.directDiffuse += uLamp * RECIPROCAL_PI * diffuseColor.rgb * uShut.w * (0.30 * soak * uThrough + thru * uThrough * vMarks.y * vMarks.y);
+  reflectedLight.directDiffuse += uLamp * RECIPROCAL_PI * diffuseColor.rgb * uShut.w * (0.30 * soak * uThrough + thru * uThrough * vMarks.y * vMarks.y * (1.0 - 0.7 * veinHere));
 }
 `;
 
@@ -95,7 +96,7 @@ const VEINS = /* glsl */ `
 #include <normal_fragment_maps>
 #ifdef BODY_VEINS
 {
-  vec2 rise = uVeinHigh * vec2(dFdx(veinHere), dFdy(veinHere)); vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
+  vec2 stepX = dFdx(vAlong), stepY = dFdy(vAlong), rise = uVeinHigh * (vec2(texture2D(uVeins, vAlong + stepX).r, texture2D(uVeins, vAlong + stepY).r) - veinHere); vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), r1 = cross(py, normal), r2 = cross(normal, px); float det = dot(px, r1);
   normal = normalize(abs(det) * normal - sign(det) * (rise.x * r1 + rise.y * r2) * (gl_FrontFacing ? 1.0 : -1.0));
 }
 #endif
@@ -129,7 +130,7 @@ function solid(level, { lamps, shade, kind, leaf, veins }) {
   const material = new THREE.MeshPhysicalMaterial({ roughness: inside ? 0.6 : 0.42, clearcoat: rich && !inside ? 0.55 : 0, clearcoatRoughness: film ? 0.14 : 0.2, transparent: true, opacity: inside ? 0.62 : 1, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
   material.forceSinglePass = true;
   material.userData = { base: material.opacity, solidDepth: !inside, dress: (dark) => material.color.set((SOLID[kind] ?? SOLID.organ)[dark ? 1 : 0]) };
-  return { material: lit(material, { lamps, shade, veins, vein: 0.34, key: `solid${level}`, shut, through: film ? 0xffc79a : 0xfff0e4, lamp: lamp * (leaf ? 1.05 : 1), more: [["#include <opaque_fragment>", "outgoingLight *= 1.0 + 0.16 * max(uHot.x, uHot.y);\n#include <opaque_fragment>"]] }), order: inside ? 1 : 0, casts: !inside, solid: !inside };
+  return { material: lit(material, { lamps, shade, veins, vein: film ? 0.5 : 0.34, key: `solid${level}`, shut, through: film ? 0xffc79a : 0xfff0e4, lamp: lamp * (leaf ? (film ? 0.8 : 1.05) : 1), more: [["#include <opaque_fragment>", "outgoingLight *= 1.0 + 0.16 * max(uHot.x, uHot.y);\n#include <opaque_fragment>"]] }), order: inside ? 1 : 0, casts: !inside, solid: !inside };
 }
 
 /** How far through the body the eye looks, at most to what stands in it: near and far faces summed (`Span`, body_parts.js). In the body's own size. */
@@ -143,18 +144,20 @@ const THROUGH = "texelFetch(uSpan, ivec2(gl_FragCoord.xy), 0).r";
 function glass(level, { lamps, shade, blade, veins }) {
   const { takes = null, mirrors, cast } = FINISH[level], rich = level !== "standard", film = level === "film";
   const uniforms = {
-    uTint: { value: new THREE.Color() }, uEdge: { value: new THREE.Color() }, uSpan: { value: null },
+    uTint: { value: new THREE.Color() }, uEdge: { value: new THREE.Color() }, uDeep: { value: new THREE.Color() }, uSpan: { value: null },
     uClear: { value: new THREE.Vector4(blade ? 0.24 : 0.13, blade ? 0.24 : 0.08, blade ? 0.62 : 0.96, 1.7) }, // how much of it is seen straight on, at the body's stop and at the organ's; at its edge; how fast between
     uTakes: { value: new THREE.Vector3(takes?.[1] ?? 0, takes?.[0] ?? 0, cast) }, uGleam: { value: new THREE.Vector2(blade ? 0.4 : 1, blade ? 0.4 : rich ? 0.28 : 0.15) },
   };
-  const head = "uniform vec3 uTint, uEdge, uTakes; uniform vec4 uClear; uniform vec2 uGleam; uniform highp sampler2D uSpan;";
+  const head = "uniform vec3 uTint, uEdge, uDeep, uTakes; uniform vec4 uClear; uniform vec2 uGleam; uniform highp sampler2D uSpan;";
   const face = (back) => /* glsl */ `
   {
     float nv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), rim = pow(1.0 - nv, uClear.w);
-    vec3 gleam = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
+    // The lamps themselves, mirrored beside the organ, would outshine it.
+    vec3 lamps = reflectedLight.directSpecular, gleam = reflectedLight.indirectSpecular;
     #ifdef USE_CLEARCOAT
-    gleam += (clearcoatSpecularDirect + clearcoatSpecularIndirect) * material.clearcoat;
+    lamps += clearcoatSpecularDirect * material.clearcoat; gleam += clearcoatSpecularIndirect * material.clearcoat;
     #endif
+    gleam += lamps * (1.0 - 0.75 * uNear);
     gleam *= mix(uGleam.x, uGleam.y, uNear);
     float fold = 1.0 - vMarks.x, lamp = max(0.0, dot(normal, uKey)), veil = mix(uClear.x, uClear.y, uNear);
     float cover = clamp(veil + (uClear.z - veil) * rim + 0.35 * fold * fold + 0.18 * vMarks.y + 0.4 * veinHere + 0.08 * uHot.x, 0.0, 0.97);
@@ -167,9 +170,14 @@ function glass(level, { lamps, shade, blade, veins }) {
     #else
     float dim = 0.0;
     #endif
-    cover *= 0.45; cover = clamp(cover + 0.22 * far + 0.4 * dim, 0.0, 1.0); body = mix(body, uEdge * 1.15, far) * (1.0 - 0.6 * dim); gleam *= ${mirrors.toFixed(2)};` : "body *= 0.78 + 0.34 * lamp;"}
+    cover *= 0.45; cover = clamp(cover + 0.22 * far + 0.4 * dim, 0.0, 1.0); body = mix(body, uEdge * 1.15, far) * (1.0 - 0.6 * dim); gleam *= ${mirrors.toFixed(2)};` : /* glsl */ `
+    body *= 0.78 + 0.34 * lamp;
+    #ifdef BODY_CAST
+    float there = keyLit(-vViewPosition, dot(normal, uKey) > 0.0 ? normal : -normal), thru = max(0.0, -dot(normal, uKey)); // a leaf in another's shadow; and light through one that stands before the lamp
+    body = mix(uDeep, body, 0.25 + 0.75 * there) * (1.0 + 0.5 * thru * there); cover = clamp(cover + 0.3 * (1.0 - there), 0.0, 0.97); gleam *= 0.2 + 0.8 * there;
+    #endif`}
     #ifdef BODY_SPAN
-    float way = ${THROUGH}, hid = 1.0 - exp(-mix(uTakes.x, uTakes.y, uNear) * way); vec3 deep = uTint * (0.12 + 0.50 * exp(-18.0 * way) + 0.30 * lamp); float both = 1.0 - (1.0 - cover) * (1.0 - hid); body = (body * cover + deep * hid * (1.0 - cover)) / max(both, 1e-4); cover = both;
+    float way = ${THROUGH}, hid = 1.0 - exp(-mix(uTakes.x, uTakes.y, uNear) * way); vec3 deep = mix(uDeep, uTint, 0.75 * exp(-14.0 * way)) * (0.75 + 0.7 * lamp); float both = 1.0 - (1.0 - cover) * (1.0 - hid); body = (body * cover + deep * hid * (1.0 - cover)) / max(both, 1e-4); cover = both;
     #endif
     float shine = clamp(max(gleam.r, max(gleam.g, gleam.b)), 0.0, 1.0), all = 1.0 - (1.0 - cover) * (1.0 - shine * 0.9);
     outgoingLight = (body * cover + gleam) / max(all, 1e-4);
@@ -177,11 +185,11 @@ function glass(level, { lamps, shade, blade, veins }) {
   }
   #include <opaque_fragment>`;
   const make = (back) => {
-    const spans = film && !blade && !back, throws = film && back;
-    const material = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: blade ? 0.35 : 0.22, clearcoat: rich ? 1 : 0, clearcoatRoughness: film ? 0.05 : 0.1, transparent: true, depthWrite: false, side: back ? THREE.BackSide : blade ? THREE.DoubleSide : THREE.FrontSide });
+    const spans = film && !blade && !back, throws = film && (back || blade);
+    const material = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: blade ? 0.35 : 0.22, clearcoat: rich ? 1 : 0, clearcoatRoughness: film ? (blade ? 0.16 : 0.04) : 0.22, transparent: true, depthWrite: false, side: back ? THREE.BackSide : blade ? THREE.DoubleSide : THREE.FrontSide });
     material.forceSinglePass = true;
     material.defines = { ...material.defines, ...(spans ? { BODY_SPAN: 1 } : {}), ...(throws ? { BODY_CAST: 1 } : {}) };
-    material.userData = { base: 1, dress: (dark) => { const [tint, edge] = GLASS[dark ? "night" : rich ? "deep" : "day"]; uniforms.uTint.value.set(tint); uniforms.uEdge.value.set(edge); } };
+    material.userData = { base: 1, dress: (dark) => { const [tint, edge, deep] = GLASS[dark ? "night" : rich ? "deep" : "day"]; uniforms.uTint.value.set(tint); uniforms.uEdge.value.set(edge); uniforms.uDeep.value.set(deep); } };
     const made = lit(material, { lamps, veins, uniforms, head: `${head}${throws ? KEY_SHADE_HEAD : ""}`, key: `glass${level}${back ? "b" : "f"}${blade ? "s" : ""}`, more: [["#include <opaque_fragment>", face(back)]] });
     if (throws) {
       const before = made.onBeforeCompile;
@@ -192,7 +200,7 @@ function glass(level, { lamps, shade, blade, veins }) {
   };
   if (blade) return [{ ...make(false), order: 5 }];
   // Of the near faces only the nearest is drawn: what lies behind it in a fold would else show through as a second skin.
-  const first = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true });
+  const first = new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, polygonOffset: true, polygonOffsetFactor: 0.5, polygonOffsetUnits: 4 }); // a hair farther than it is: another shader's rounding would else hide specks of the face itself
   first.userData = { base: 1 };
   return [{ ...make(true), order: 2 }, { material: first, order: 3 }, { ...make(false), order: 4 }];
 }
