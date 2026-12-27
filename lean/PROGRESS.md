@@ -20,7 +20,9 @@ The sum of squared nonuniform coefficients decreases at least as fast as the squ
 | Shared, focal self and focal matched, with equal own and prescribed totals for the pulse | Tests the unforced evolution without a new peer shift. The earlier sign and inventory-return findings remain separate. |
 | Relative tolerance 10⁻¹³ on nonzero coefficients and 3 × 10⁻¹³ on derived ratios and square bounds | The largest mismatch between normalized second-harmonic amplitude at step n and fundamental at 4n was 5.30 × 10⁻¹⁶ for n = 1 and 2. |
 
-A spectrum-only import resets the lag buffers. Its quiet end spectra also matched the independent calculation. Use a full checkpoint to recover the first short-lag offer. The CPU run took about 1.3 s. A separate in-memory control changed the harmonic factor, swapped two axial factors, dropped a recent term or moved the mean one binary64 spacing. Each change failed all eight affected intervals. GPU execution was outside this replay.
+A spectrum-only import resets the lag buffers. It preserved the mean bit for bit in all 96 intervals and matched the independent calculation for the decaying modes. Use a full checkpoint to recover the first short-lag offer. GPU execution was outside this replay.
+
+Each of five planted faults failed all eight affected intervals. The controls changed a harmonic factor, swapped two axial factors, dropped a recent term, shifted the mean during stepping or shifted it only on spectrum import. The last change moved the mean by one binary64 spacing, a relative error of 2.22 × 10⁻¹⁶. The exact mean check caught it even though the decay tolerance would have allowed it.
 
 <a id="pattern-pitch"></a>
 

@@ -47,7 +47,7 @@ Use the [D572 engine](https://github.com/Eidosoma/Cells/tree/84f14f523832854e682
 "$cells_python" -I -B checks/periodic_diffusion.py --observations
 ```
 
-The CPU result counts 96 quiet intervals. A full checkpoint must recover the spectrum and offer bit for bit. A spectrum-only restart loses short-lag history. The measurement output contains graph readings, predictions from individual anchors and a missing-edge sensitivity calculation. [Results and scope](../PROGRESS.md#d572-periodic-diffusion) · [What the profile can establish](../PROGRESS.md#partial-channel-profiles)
+The CPU result counts 96 quiet intervals. The mean must stay bitwise constant in the uninterrupted run and after either restart. A full checkpoint must also recover the entire spectrum and offer bit for bit. A spectrum-only restart loses short-lag history. The measurement output contains graph readings, predictions from individual anchors and a missing-edge sensitivity calculation. [Results and scope](../PROGRESS.md#d572-periodic-diffusion) · [What the profile can establish](../PROGRESS.md#partial-channel-profiles)
 
 ### Replaying the D571 checks
 

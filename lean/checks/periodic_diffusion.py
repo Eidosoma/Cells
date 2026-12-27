@@ -119,9 +119,12 @@ def replay(pc, mode, case, factors):
                 resumed.export_spectrum().tobytes() == current.tobytes()
                 and offers[0].tobytes() == offers[1].tobytes()
             )
-            err = relative_error(current, initial * factor)
-            fresh = relative_error(collapsed.export_spectrum(), initial * factor)
+            reloaded = collapsed.export_spectrum()
+            expected = initial * factor
+            err = relative_error(current, expected)
+            fresh = relative_error(reloaded, expected)
             zero = current[DC].tobytes() == initial[DC].tobytes()
+            reload_zero = reloaded[DC].tobytes() == initial[DC].tobytes()
             energy = variation(current)
             bound = base * factor[0, 0, 1] ** 2
             decreasing = (
@@ -143,6 +146,7 @@ def replay(pc, mode, case, factors):
                 pair
                 and restart
                 and zero
+                and reload_zero
                 and max(err, fresh) <= RTOL
                 and decreasing
                 and gap
@@ -154,6 +158,7 @@ def replay(pc, mode, case, factors):
                     relative=err,
                     spectrum_restart_relative=fresh,
                     uniform_unchanged=zero,
+                    spectrum_restart_uniform_unchanged=reload_zero,
                     full_restart=restart,
                     decreasing=bool(decreasing),
                     gap_bound=bool(gap),
