@@ -94,6 +94,8 @@ In isolated rat liver mitochondria the intermembrane space was up to 0.5 pH unit
 
 [D567 CPU replays](../PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](../PROGRESS.md#d564-copy-audit). [Run the checks](CPU_REPLAYS.md#replaying-the-d567-checks)
 
+A zero loop sum can hide equal errors on two edges. [D573 redraws](../PROGRESS.md#d573-redraw) lost ln 2 from both log gaps, lowering both switch probabilities from ⅔ to ½. Similarly, a [one-copy move](../PROGRESS.md#d573-site) can preserve a connected group’s total while violating the fixed remainder at both sites. [Reproduce the counterexamples](CPU_REPLAYS.md#replaying-the-d573-checks)
+
 [Two structural studies](../WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](../claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](../WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](../WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](../WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
 [Swimmer mechanics](../PROGRESS.md#d567-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](../WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open.

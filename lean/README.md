@@ -146,6 +146,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D573 switch redraws and copy counts](docs/CPU_REPLAYS.md#replaying-the-d573-checks)
 - [D572 unforced diffusion and measured profiles](docs/CPU_REPLAYS.md#replaying-the-d572-checks)
 - <a id="replaying-the-d571-checks"></a>[D571 periodic contact and channel readout](docs/CPU_REPLAYS.md#replaying-the-d571-checks)
 - <a id="replaying-the-d569-checks"></a>[D569 sensor precision](docs/CPU_REPLAYS.md#replaying-the-d569-checks)

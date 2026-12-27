@@ -123,6 +123,43 @@ theorem lost_gap (draw : ℝ) :
   rw [aux, aux, Real.exp_log (by norm_num : (0 : ℝ) < 2), Real.exp_zero, not_lt, and_comm]
   norm_num
 
+/-- For a lost gap of either sign, the draws at 1/2 ± x/8
+give the wrong decisions even without a tie. The large-ring replay
+uses x = 2⁻³⁰, so the displacement in the draw is 2⁻³³. -/
+theorem small_gap_choices {x : ℝ} (hx : 0 < x) (small : x < 2) :
+    (refresh (-x) < 1 / 2 - x / 8 ∧ 1 / 2 - x / 8 < refresh 0) ∧
+    (refresh 0 < 1 / 2 + x / 8 ∧ 1 / 2 + x / 8 < refresh x) := by
+  have pos : refresh x = Real.exp x / (Real.exp x + 1) := by
+    simpa [bias] using refresh_bias 0 x
+  have hi : 1 / 2 + x / 8 < refresh x := by
+    rw [pos, lt_div_iff₀ (by positivity)]
+    have h := mul_le_mul_of_nonneg_left (Real.add_one_le_exp x) (by linarith : 0 ≤ 4 - x)
+    nlinarith [mul_pos hx (sub_pos.mpr small)]
+  have flip : refresh (-x) = 1 - refresh x := by
+    rw [refresh, IonChannels.stable_sigmoid, neg_neg, pos]
+    field_simp
+    ring
+  have zero : refresh 0 = 1 / 2 := by
+    rw [refresh, IonChannels.stable_sigmoid, neg_zero, Real.exp_zero]
+    norm_num
+  rw [flip, zero]
+  exact ⟨⟨by linarith, by linarith⟩, by linarith, hi⟩
+
+/-- Sufficient error budget for *all* reachable counts. Bound errors
+in the two weight differences and the log difference separately.
+The final term covers multiplication and both additions at this count.
+It must be bounded over the whole range to certify a table. -/
+theorem uniform_gap_bound {a b c A B C k K gap ea eb ec er : ℝ}
+    (lo : 0 ≤ k) (hi : k ≤ K)
+    (base : |A - a| ≤ ea) (slope : |B - b| ≤ eb) (shift : |C - c| ≤ ec)
+    (eval : |gap - (A + k * B + C)| ≤ er) :
+    |gap - (a + k * b + c)| ≤ ea + K * eb + ec + er := by
+  have one : |k * (B - b)| ≤ K * eb := by
+    rw [abs_mul, abs_of_nonneg lo]
+    exact mul_le_mul hi slope (abs_nonneg _) (lo.trans hi)
+  rw [abs_le] at base one shift eval ⊢
+  constructor <;> linarith
+
 /-- A checked individual log gap certifies the actual decision at any
 draw farther from the ideal threshold than a quarter of the gap budget. -/
 theorem draw_stable {x y draw ε : ℝ} (gap : |x - y| ≤ ε)

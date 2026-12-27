@@ -2,6 +2,29 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d573-redraw"></a>
+
+## 27 December 2026 · What a closed switch cycle can miss
+
+On [D573](https://github.com/Eidosoma/Cells/tree/8664dff1a06fc4bff16e85f06eae08b7c40a9b9a), all 112 ordinary CPU cycles closed. Two additional [redraw checks](checks/switch_square.py) found cases where the individual transitions were wrong. These use the host verifier and CPU reference transitions. [Replay commands](docs/CPU_REPLAYS.md#replaying-the-d573-checks)
+
+| Fixed input | D573 | What the check caught |
+| --- | --- | --- |
+| Five occupied sites, two bound, two table modes | 14/20 | Two direction tables exceeded the heat budget. Two conformational tables gave a cycle of magnitude ln 2. In two further cases both forward gaps lost ln 2 while the loop still closed. At a draw of 0.60 the CPU selected 0 instead of 1. |
+| 57 occupied sites, 32 bound, capacities 64, 65 and 129 | 12/24 | All twelve unshifted controls passed. Both table modes lost the gap for either sign of the offset at all three capacities. |
+
+The [direction proof](CellsProofs/Transport/DirectionSwitch.lean) uses L in row order (a,b,c,d) and the loop 00 → 10 → 11 → 01 → 00. In units of kBT the marks book −a and −d. The loop books (c+b) − 2(a+d). When a+d = 0, the four edges have a common potential exactly when c+b = 0. Testing both the loop and c+b to tolerance ε bounds the difference between the exact redraw probabilities by ε/4. A common gap error cancels around the loop. This is why the driver also checks the draw and forces a transition to read its heat.
+
+For the larger rings choose B = ±2²³, slope s = ±2⁻³⁵ of the same sign and a compensating log difference −B. At k = 32, (B + ks) − B should be ±2⁻³⁰. Rounding the first sum to even leaves B. The draw ½ ± 2⁻³³ falls strictly between the exact and rounded thresholds for each sign. The proof bounds errors for all counts given bounds on each arithmetic term. Sampling endpoints alone supplies no such bound.
+
+<a id="d573-site"></a>
+
+### A fixed remainder constrains each copy count
+
+The [six group checks and 128 jump paths](checks/discrete_jump.py) passed on D573. The additional frozen-site test matched **7/14**. In the minimal swimmer fixture, keep concentrations and extents fixed and change only the final counts at two connected sites from (300,300) to (299,301). The group total and the world energy residual stay unchanged. The audit accepted all seven altered records as well as the seven controls. These are constructed audit inputs.
+
+With quantum q > 0 in µM per copy, a site with total x and count n has remainder x − nq. The [proof](CellsProofs/Chemistry/DiscreteJump.lean) shows that two final counts at the same concentration give remainders at least q apart. Requiring error strictly less than half a quantum therefore admits at most one count. With unchanged x, the original count is the only one that can pass a strict quarter-quantum test. The check varies stock size and volume to test whether this one-copy discrepancy survives reconstruction.
+
 <a id="d572-periodic-diffusion"></a>
 
 ## 27 December 2026 · Decay of an unforced periodic field
