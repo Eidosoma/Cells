@@ -104,10 +104,13 @@ test("the words beside a figure stand off it, clear of the page's cards, and the
   const { seen, at } = viewOf({ target: { x: 3, y: 0, z: 1 }, distance: 10, azimuth: 0.4, polar: 0.9 }, 34, width, height);
   for (const [x, y] of [[600, 400], [100, 700], [1100, 60]]) assert.ok(seen(at([x, y])).every((v, k) => Math.abs(v - [x, y][k]) < 1e-6), "a place on the page and back");
   assert.deepEqual(seen([3, 0, 1]).map(Math.round), [600, 400], "what the stop looks at is the picture's middle");
+  assert.deepEqual(viewOf({ target: { x: 3, y: 0, z: 1 }, distance: 10, azimuth: 0.4, polar: 0.9 }, 34, width, height, { right: 300, bottom: 60 }).seen([3, 0, 1]).map(Math.round), [450, 370], "and beside a panel, of the room it leaves");
   // A square of 300 by 300 pixels in the middle, a ring near its lower edge.
   const position = [[450, 250], [750, 250], [750, 550], [450, 550]].flatMap(at), drawn = whole(drawnOn([{ position, index: [0, 1, 2, 0, 2, 3], weight: 1 }], seen, width, height));
   assert.deepEqual([drawn.at(600, 400), drawn.at(460, 540), drawn.at(400, 400), drawn.at(600, 600)], [1, 1, 0, 0]);
   assert.ok(Math.abs(drawn.sum({ left: 0, top: 0, right: width, bottom: height }) - 25 * 25) <= 52 && drawn.sum({ left: 0, top: 0, right: 440, bottom: height }) === 0);
+  const wide = (from) => whole(drawnOn([{ position: [[from, 0], [1200, 0], [1200, 800], [from, 800]].flatMap(at), index: [0, 1, 2, 0, 2, 3], weight: 0.4 }], seen, width, height)).at(1190, 400);
+  assert.ok(Math.abs(wide(1080) - 0.36) < 0.01 && wide(0) < 0.01, "what lies round the drawing is kept clear of the less, the more of the picture it fills");
   const cards = [{ left: 0, top: 0, right: 300, bottom: 800 }, { left: 450, top: 740, right: 750, bottom: 800 }], free = { left: 0, top: 60, right: width, bottom: height }, away = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
   const what = whole(placeFor({ wide: 320, tall: 24, drawn, free, clear: cards, near: [600, 700] })), ring = whole(placeFor({ wide: 320, tall: 24, drawn, free, clear: [...cards, what], to: { x: 600, y: 500, r: 20 } }));
   for (const box of [what, ring]) assert.ok([...cards, { left: 450, top: 250, right: 750, bottom: 550 }].every((other) => away(box, other)), JSON.stringify(box));
@@ -131,8 +134,14 @@ test("the way out in every species: the outline until the figure has come, then 
   globalThis.fetch = async (address) => (asked.push(address), { ok: !address.includes("broken"), status: 404, arrayBuffer: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.length) });
   console.warn = () => {};
   try {
-    const { Bodies, ringOn, ringSays } = await import("../src/lenses/body_stops.js"), { CellLens } = await import("../src/lenses/cell.js"), { hasStages, speciesAt } = await import("../src/scene/life_stages.js"), { lookNumbers } = await import("../src/core/materials.js"), THREE = await import("three");
+    const { Bodies, ringOn, ringSays, roundOn } = await import("../src/lenses/body_stops.js"), { CellLens } = await import("../src/lenses/cell.js"), { hasStages, speciesAt } = await import("../src/scene/life_stages.js"), { lookNumbers } = await import("../src/core/materials.js"), THREE = await import("three");
     assert.ok(names.length >= 6);
+    // The ring is round on any skin, and lies as it does: level on a level one, aslant on a slope, and over a bump as if it were none.
+    for (const [height, slope] of [[() => 4, 0], [(turn) => 4 + 50 * Math.cos(turn - 1), 0.5], [(turn) => (Math.abs(turn - 3) < 0.4 ? 60 : 0), null]]) {
+      const ring = roundOn(height, 100).map((point) => new THREE.Vector3(...point)), middle = ring.reduce((sum, point) => sum.add(point), new THREE.Vector3()).divideScalar(ring.length), across = ring.map((point) => point.distanceTo(middle)), heights = ring.map(({ y }) => y);
+      assert.ok(Math.max(...across) - Math.min(...across) < 1e-6 && Math.abs(across[0] - 100) < 1e-6);
+      if (slope !== null) assert.ok(Math.abs((Math.max(...heights) - Math.min(...heights)) / 2 - (100 * slope) / Math.hypot(1, slope)) < 0.1 && Math.abs(middle.y - 5) < 1e-6);
+    }
     for (const id of names) {
       const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 5e7), stage = { canvas: { ownerDocument: page }, level: "standard", numbers: lookNumbers(), palette: { dark: false }, look: { on: () => true }, scene: new THREE.Scene(), sky: new THREE.HemisphereLight(), camera, renderer, beforeDraw: new Set(), width: 1500, height: 1000, invalidate() {}, meanwhile(pieces) { const turn = () => { for (const until = performance.now() + 5; performance.now() < until; ) if (pieces.next().done) return; timer = setTimeout(turn); }; let timer = setTimeout(turn); return () => clearTimeout(timer); }, rig: { distance: 1, limits: {}, view() { return { target: new THREE.Vector3(), distance: this.distance, azimuth: this.azimuth, polar: this.polar }; } } };
       const lens = Object.assign(Object.create(CellLens.prototype), {

@@ -181,7 +181,7 @@ const inView = ([x, y, z], { azimuth: a, polar: p }) => new THREE.Vector3(Math.c
 /** One species' figure: its group stands in the world where the sheet of cells rests on it. */
 export class Figure {
   constructor(renderer) {
-    Object.assign(this, { renderer, dresses: new Map(), worn: null, shade: null, size: 1, middle: new THREE.Vector3() });
+    Object.assign(this, { renderer, dresses: new Map(), worn: null, shade: null, size: 1, middle: new THREE.Vector3(), at: new THREE.Vector3(), organ: null });
     this.group = new THREE.Group();
     this.lit({ azimuth: 0, polar: 1 });
   }
@@ -202,6 +202,10 @@ export class Figure {
     this.group.updateMatrixWorld(true);
     this.size = file.size * u;
     box.getCenter(this.middle).applyMatrix4(this.group.matrixWorld);
+    const organ = new THREE.Box3();
+    for (const { of, position } of file.press) if (of === "organ") organ.union(new THREE.Box3().setFromArray(position));
+    organ.applyMatrix4(this.group.matrixWorld);
+    this.organ = { middle: organ.getCenter(new THREE.Vector3()), reach: Math.max(1e-6, organ.getSize(new THREE.Vector3()).length() / 2) };
   }
 
   keyOf(shape, level) {
@@ -257,7 +261,7 @@ export class Figure {
     const { worn, shade } = this;
     this.group.visible = Boolean(worn) && much > 0.004;
     if (!this.group.visible) return;
-    const { uKey, uFill, uSky, uNear, uHot } = worn.lamps;
+    const { uKey, uFill, uSky, uNear, uHot, uOrgan } = worn.lamps;
     worn.fade(much);
     this.key.lerpVectors(this.lamps[0].key, this.lamps[1].key, near).normalize();
     this.back.lerpVectors(this.lamps[0].behind, this.lamps[1].behind, near).normalize();
@@ -266,6 +270,8 @@ export class Figure {
     uSky.value = worn.light.sky / sky;
     uNear.value = near;
     uHot.value.set(...hot);
+    const { x, y, z } = this.at.copy(this.organ.middle).applyMatrix4(camera.matrixWorldInverse);
+    uOrgan.value.set(x, y, z, this.organ.reach);
     if (worn.finish.shadow) {
       shade.uniforms.uKeyEdge.value.z = worn.finish.shadow * this.shading(near);
       if (!shade.due) shade.follow(camera);

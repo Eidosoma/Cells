@@ -42,6 +42,17 @@ export function ringOn(sheet, perPixel) {
   return own >= RING.seen ? sheet : perPixel * (RING.seen + (RING.least - RING.seen) * smooth(0, 0.6, 1 - own / RING.seen));
 }
 
+/** A ring of that radius on the plane that lies best on the skin round it (`heightAt(turn)`), a hair above: a ring everywhere, where the skin's own bumps would bend it out of shape. */
+export function roundOn(heightAt, radius, count = RING.points) {
+  let lies = 0, east = 0, south = 0; // the plane's height in the middle, and its slope along x and z
+  for (let i = 0; i < count; i++) { const turn = (i / count) * 2 * Math.PI, height = heightAt(turn); lies += height / count; east += (2 * height * Math.cos(turn)) / (count * radius); south += (2 * height * Math.sin(turn)) / (count * radius); }
+  const steep = Math.hypot(east, south), [cos, sin] = steep ? [east / steep, south / steep] : [1, 0], along = 1 / Math.hypot(1, steep); // of a step up the slope, so much lies along the ground
+  return Array.from({ length: count }, (_, i) => {
+    const turn = (i / count) * 2 * Math.PI, up = radius * Math.cos(turn) * along, over = radius * Math.sin(turn);
+    return [up * cos - over * sin, lies + up * steep + Math.max(1, 0.01 * radius), up * sin + over * cos];
+  });
+}
+
 /** What is written of the ring: a species' own words (`note`) where they are true of it as it is drawn, and else as much as holds for any. */
 export function ringSays(note, sheet, perPixel) {
   const exact = ringOn(sheet, perPixel) === sheet;
@@ -293,13 +304,19 @@ export class Bodies {
     return lens.stopView(lens.currentStops.find((one) => one.id === name));
   }
 
+  /** What the places of a stop's words hold for: the window, what panels take of it, the shape and how wide the words are. */
+  roomOf({ said, pressed }) {
+    const { width, height } = this.lens.stage, insets = this.lens.stage.insets ?? {};
+    return [width, height, insets.right, insets.bottom, insets.left, pressed.shape.file.grain, said.what?.width, said.ring?.width].join();
+  }
+
   /** Whether a stop is near enough for its words to need places, and they have none: it was just come to, or the window, the figure or the words have changed. */
   unplaced(stop) {
-    const { said, pressed, zone } = stop, { width, height } = this.lens.stage;
+    const { said, pressed, zone } = stop;
     if (!said) return false;
     if (zone.fade < 0.05) Object.assign(said, { of: null, from: null, laying: null });
     if (!pressed || zone.fade < 0.2) return false;
-    return said.of !== [width, height, pressed.shape.file.grain, said.what?.width, said.ring?.width].join();
+    return said.of !== this.roomOf(stop);
   }
 
   /**
@@ -307,10 +324,10 @@ export class Bodies {
    * turned to another than its own.
    */
   *placing(stop, from = null) {
-    const { said, pressed, zone, name } = stop, { stage, labels } = this.lens, { width, height, camera } = stage;
-    const of = [width, height, pressed.shape.file.grain, said.what?.width, said.ring?.width].join(), own = this.viewAt(stop), seenFrom = from ?? said.from ?? own;
-    const view = viewOf(seenFrom, camera.fov, width, height), { scale: { x: scale }, position: by } = this.figure.group;
-    const drawn = yield* drawnOn(pressed.shape.file.press.map(({ of: part, position, index }) => ({ position, index, scale, by: by.toArray(), weight: part === "organ" || name === "organism" ? 1 : 0.12 })), view.seen, width, height);
+    const { said, pressed, zone, name } = stop, { stage, labels } = this.lens, { width, height, camera, insets } = stage;
+    const of = this.roomOf(stop), own = this.viewAt(stop), seenFrom = from ?? said.from ?? own;
+    const view = viewOf(seenFrom, camera.fov, width, height, insets ?? undefined), { scale: { x: scale }, position: by } = this.figure.group;
+    const drawn = yield* drawnOn(pressed.shape.file.press.map(({ of: part, position, index }) => ({ position, index, scale, by: by.toArray(), weight: part === "organ" || name === "organism" ? 1 : 0.4 })), view.seen, width, height);
     const free = { left: 12, right: width - 12, top: (labels.keepClear?.top ?? 56) + 10, bottom: height - 10 }, laid = [];
     const sizeOf = (label) => ({ wide: (label.width || 7.2 * label.text.length) + 8, tall: (label.height || 18) + 8 }), clear = [...(labels.blocked?.() ?? []), ...(labels.under?.() ?? [])];
     const put = (label, ...at) => laid.push([label.anchor, view.at(at)]);
@@ -329,11 +346,11 @@ export class Bodies {
       laid.push([label.anchor, label.at.toArray()]);
       clear.push({ left: x - wide / 2, right: x + wide / 2, top: y - tall - 4, bottom: y });
     }
-    if (said.what && !(yield* place(said.what, { near: [width / 2, 0.88 * height] }))) put(said.what, width / 2, 0.86 * height);
+    if (said.what && !(yield* place(said.what, { near: [view.middle[0], 0.88 * height] }))) put(said.what, view.middle[0], 0.86 * height);
     if (said.ring) {
       const [x, y] = view.seen([0, 0, 0]), perPixel = this.perPixel(seenFrom.distance), box = yield* place(said.ring, { to: { x, y, r: ringOn(this.lens.sheet.reach * this.lens.u, perPixel) / perPixel } });
-      if (!box) put(said.ring, width / 2, 100);
-      laid.push([said.end, view.at(box ? [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2] : [width / 2, 100])], [said.toward, view.toward]);
+      if (!box) put(said.ring, view.middle[0], 100);
+      laid.push([said.end, view.at(box ? [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2] : [view.middle[0], 100])], [said.toward, view.toward]);
     }
     for (const [to, at] of laid) to.set(...at);
     Object.assign(said, { of, from: from ?? said.from, laid: 0, laying: null });
@@ -437,6 +454,7 @@ export class Bodies {
     const { lens, group } = this;
     for (const line of group.children.splice(0)) (line.geometry.dispose(), line.material.dispose());
     this.ring = this.leader = null;
+    group.visible = false;
     if (!lens.sheet || !this.stops.length || !sheet) return;
     const nothing = new Array(6 * RING.points).fill(0), make = (width, order, points) => {
       const line = broadLines(points, { width, depthTest: false });
@@ -455,16 +473,14 @@ export class Bodies {
     return (2 * distance * Math.tan((camera.fov * Math.PI) / 360)) / height;
   }
 
-  /** The ring laid on the skin, as large as it is to be seen from here. */
+  /** The ring laid against the skin, as large as it is to be seen from here. */
   ringNow(shape) {
     const { ring, lens } = this, radius = ringOn(lens.sheet.reach * lens.u, this.perPixel(lens.stage.rig.distance));
     if (shape === ring.shape && Math.abs(radius - ring.radius) < 0.003 * radius) return;
     Object.assign(ring, { shape, radius });
-    const { file } = shape ?? {}, u = file?.unit_um, points = Array.from({ length: RING.points }, (_, i) => {
-      const turn = (i / RING.points) * 2 * Math.PI, lies = file ? heightRound(file, radius / u, turn) * u - this.clearance : 0;
-      return [radius * Math.cos(turn), Math.max(1, 0.01 * radius) + lies, radius * Math.sin(turn)];
-    });
-    ring.points = points;
+    const { file } = shape ?? {}, u = file?.unit_um;
+    ring.points = roundOn((turn) => (file ? heightRound(file, radius / u, turn) * u - this.clearance : 0), radius);
+    const { points } = ring;
     for (const line of [ring.casing, ring.ink]) lay(line, points.flatMap((point, i) => [...point, ...points[(i + 1) % RING.points]]));
   }
 

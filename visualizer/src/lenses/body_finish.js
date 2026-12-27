@@ -40,7 +40,7 @@ const GLASS = { day: [0x6d93a4, 0x355c6e, 0x355c6e], deep: [0x9ccbd6, 0xffffff, 
  * A figure is lit by lamps of its own, whatever else the view is lit by: one key light and a weak one behind. Nothing of the cell's or the sheet's light is
  * touched, and what a level gives a figure is the same in every view.
  */
-export const lampsOf = () => ({ uKey: { value: new THREE.Vector3(-0.6, 0.75, 0.2) }, uKeyColour: { value: new THREE.Color(1, 1, 1) }, uFill: { value: new THREE.Vector3(0.7, 0.2, -0.6) }, uFillColour: { value: new THREE.Color(0, 0, 0) }, uSky: { value: 1 }, uRound: { value: 1 }, uNear: { value: 0 }, uHot: { value: new THREE.Vector2() } });
+export const lampsOf = () => ({ uKey: { value: new THREE.Vector3(-0.6, 0.75, 0.2) }, uKeyColour: { value: new THREE.Color(1, 1, 1) }, uFill: { value: new THREE.Vector3(0.7, 0.2, -0.6) }, uFillColour: { value: new THREE.Color(0, 0, 0) }, uSky: { value: 1 }, uRound: { value: 1 }, uNear: { value: 0 }, uHot: { value: new THREE.Vector2() }, uOrgan: { value: new THREE.Vector4(0, 0, 0, 1) } });
 const OWN_LAMPS = THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\n\t\tdirectLight.direction = uKey; directLight.color = uKeyColour * keyShade;\n#elif UNROLLED_LOOP_INDEX == 1\n\t\tdirectLight.direction = uFill; directLight.color = uFillColour;\n#else\n\t\tdirectLight.color = vec3(0.0);\n#endif") + "\nirradiance *= uSky;\n";
 
 const VERTEX_HEAD = /* glsl */ `
@@ -148,7 +148,7 @@ function glass(level, { lamps, shade, blade, veins }) {
     uClear: { value: new THREE.Vector4(blade ? 0.24 : 0.13, blade ? 0.24 : 0.08, blade ? 0.62 : 0.96, 1.7) }, // how much of it is seen straight on, at the body's stop and at the organ's; at its edge; how fast between
     uTakes: { value: new THREE.Vector3(takes?.[1] ?? 0, takes?.[0] ?? 0, cast) }, uGleam: { value: new THREE.Vector2(blade ? 0.4 : 1, blade ? 0.4 : rich ? 0.28 : 0.15) },
   };
-  const head = "uniform vec3 uTint, uEdge, uDeep, uTakes; uniform vec4 uClear; uniform vec2 uGleam; uniform highp sampler2D uSpan;";
+  const head = "uniform vec3 uTint, uEdge, uDeep, uTakes; uniform vec4 uClear, uOrgan; uniform vec2 uGleam; uniform highp sampler2D uSpan;";
   const face = (back) => /* glsl */ `
   {
     float nv = clamp(abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0), rim = pow(1.0 - nv, uClear.w);
@@ -181,7 +181,9 @@ function glass(level, { lamps, shade, blade, veins }) {
     #endif
     float shine = clamp(max(gleam.r, max(gleam.g, gleam.b)), 0.0, 1.0), all = 1.0 - (1.0 - cover) * (1.0 - shine * 0.9);
     outgoingLight = (body * cover + gleam) / max(all, 1e-4);
-    diffuseColor.a = all * opacity;
+    // At the organ's stop the body is what lies round it: the farther from the organ, the less of its edges, which would else cross the picture's own.
+    float beside = 1.0 - 0.85 * uNear * smoothstep(1.0, 2.0, distance(-vViewPosition, uOrgan.xyz) / uOrgan.w);
+    diffuseColor.a = all * beside * opacity;
   }
   #include <opaque_fragment>`;
   const make = (back) => {

@@ -645,11 +645,13 @@ that the light, its shadows and the gel are scenery.
 
 Added on 27 December 2026. At the two stops that nothing simulates stands a figure: what lies round the organ as of clear glass, and the organ solid in it, as of unglazed porcelain.
 It is a placeholder, as the outline before it was, and the page says so beside it and by the bar of scale. One figure serves both stops, with one lamp, one ground behind it and one
-ring round where the sheet lies (`src/lenses/body_stops.js`). The ring is drawn to scale as long as the sheet is ten pixels across or more, and says so; past that it is larger, and says that.
+ring round where the sheet lies (`src/lenses/body_stops.js`). The ring is drawn to scale as long as the sheet is ten pixels across or more, and says so; past that it is larger, and says that. It lies on
+the plane that fits the skin round the sheet best, so that it is a ring on any skin. At the organ's stop the glass steps back the farther it lies from the organ: its edges would else cross the picture's own.
 
 - **The shapes come ready-made.** They are meshed from a species' forms (`data/species/bodies/`) when a file is first asked for, by a process of its own, and kept under `out/bodies` by a name
   made of the forms and the code (`tools/lib/body_files.mjs`); a release carries them all. A page asks only for those its files block names, so a page exported to one file, which carries none, keeps
   its outlines. A species has two files: one for Standard and a finer one that High and Film share. What is flat in a skin is thinned out, so that the clear one, drawn three times, keeps within the levels' numbers.
+- **What is made of them is made ahead** too, once they are here, in the page's own time (`Stage.meanwhile`): one thing after another with the sheet's, and only a few milliseconds of a frame while the camera moves.
 - **They are fetched ahead**: once the first picture stands and the page has nothing else to do, the one for the level shown. Where the browser asks to save data or is a phone's, only when the camera
   leaves the cell outward. A visitor who is there first sees the outline, and the bar of what is waited for; then the figure comes over it.
 - **What a level changes** is the light and the surfaces (`FINISH`, `src/lenses/body_finish.js`), never what stands where or how clear a clear part is at its middle. *Standard* has one light, no shadow, and a ground a
@@ -659,7 +661,8 @@ ring round where the sheet lies (`src/lenses/body_stops.js`). The ring is drawn 
 - **One lamp**, at the picture's upper left at both stops. While the figure is turned at a stop the lamp keeps its place. Where the two stops look from different sides, it goes round with the camera on the way
   between them; its shadows fade on the way and are drawn anew for the other stop.
 - **The words stand off the drawing** (`src/lenses/body_words.js`): what the figure is, what the ring is and the line from it are given places for a stop as it is come to, clear of the figure and of the page's
-  cards, the line by the shortest way that crosses the least of the drawing. Where the visitor turns the figure or steps nearer, they are given places again once the picture stands still.
+  cards. Where the ring lies on the organ itself, the line comes in over the organ's nearest edge. Where the visitor turns the figure or steps nearer, or opens a panel, they are given places again once the picture
+  stands still.
 - **The outline stands instead** wherever a colour means something else ("Colour: Status", a flux, a saved run), at a stage of life with no forms of its own, and where a file cannot be read. Its lines are as broad at every level.
 - Nothing in it moves by itself, is blurred or bends light. Its light, its shadows and its glass are scenery, and the page says that by the look's switch.
 

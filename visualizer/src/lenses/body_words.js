@@ -4,18 +4,23 @@
 
 const GRID = 12, STEP = 24, EDGE = 10;
 
-/** What the camera of a stop sees: a place in the world to the page's pixels, and back to the plane across the view that holds the world's middle (there lies the sheet). */
-export function viewOf({ target, distance, azimuth: a, polar: p }, fov, width, height) {
+/**
+ * What the camera of a stop sees: a place in the world to the page's pixels, and back to the plane across the view that holds the world's middle (there lies the sheet).
+ * `insets`: what the page's panels take of the picture, in whose room its middle then stands (Stage.setInsets).
+ */
+export function viewOf({ target, distance, azimuth: a, polar: p }, fov, width, height, { right: taken = 0, bottom = 0, left = 0 } = {}) {
+  const midX = (width + left - taken) / 2, midY = (height - bottom) / 2;
   const right = [Math.cos(a), 0, -Math.sin(a)], up = [-Math.cos(p) * Math.sin(a), Math.sin(p), -Math.cos(p) * Math.cos(a)], toward = [Math.sin(p) * Math.sin(a), Math.cos(p), Math.sin(p) * Math.cos(a)];
   const dot = (u, v) => u[0] * v[0] + u[1] * v[1] + u[2] * v[2], middle = [target.x, target.y, target.z], far = height / 2 / Math.tan((fov * Math.PI) / 360), own = distance + dot(middle, toward);
   return {
     toward,
+    middle: [midX, midY],
     seen(at) {
       const v = at.map((w, k) => w - middle[k]), scale = far / Math.max(1e-6 * distance, distance - dot(v, toward));
-      return [width / 2 + dot(v, right) * scale, height / 2 - dot(v, up) * scale];
+      return [midX + dot(v, right) * scale, midY - dot(v, up) * scale];
     },
     at([x, y]) {
-      const across = ((x - width / 2) / far) * own, high = ((height / 2 - y) / far) * own, deep = distance - own;
+      const across = ((x - midX) / far) * own, high = ((midY - y) / far) * own, deep = distance - own;
       return middle.map((w, k) => w + across * right[k] + high * up[k] + deep * toward[k]);
     },
   };
@@ -46,6 +51,9 @@ export function* drawnOn(parts, seen, width, height) {
       if (f % 3000 === 0) yield;
     }
   }
+  // What counts for less than one is what lies round the drawing proper: a leg beside it is kept clear of, and a chest that fills the picture is the ground to write on.
+  const round = much.reduce((sum, one) => sum + (one > 0 && one < 1 ? 1 : 0), 0) / much.length;
+  for (let i = 0; i < much.length; i++) if (much[i] < 1) much[i] *= 1 - round;
   // Summed from the corner, so that a box costs four looks, however large.
   const all = new Float64Array((cols + 1) * (rows + 1)), cell = (v, most) => Math.min(most, Math.max(0, v));
   for (let j = 0; j < rows; j++) for (let i = 0, row = 0; i < cols; i++) all[(j + 1) * (cols + 1) + i + 1] = all[j * (cols + 1) + i + 1] + (row += much[j * cols + i]);
