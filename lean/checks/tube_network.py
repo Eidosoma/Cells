@@ -83,6 +83,86 @@ def pressure():
             yield compare(f"wall {u}, orientation {sign}", actual, expected)
 
 
+def solvability():
+    """Component balance, independently chosen gauges and genuine pressure ports."""
+    from cells.models.tube_network import Edge, Network, Wall
+
+    # Roles 0,1 are floating with parallel edges. 2 is an isolated rigid
+    # node. 3,4 have a pressure port. 5,6 have a wall. 7 is an isolated wall.
+    edges = ((0, 1, 2), (0, 1, 1), (3, 4, 2), (5, 6, 2))
+    layouts = (tuple(range(8)), tuple(reversed(range(8))), (6, 5, 0, 4, 3, 2, 7, 1))
+    for ix, node in enumerate(layouts):
+        for sign in (-1, 1):
+            net = Network(
+                8,
+                tuple(
+                    Edge(node[a], node[b], g) if sign == 1 else Edge(node[b], node[a], g)
+                    for a, b, g in edges
+                ),
+            )
+            pins = {node[3]: 7.0}
+            # With h=2 and compliance 1, each storage rate is p - base.
+            walls = {node[6]: Wall(10, 10, 1, exterior=3), node[7]: Wall(10, 10, 1, active=4)}
+            gauge = min(node[:2])
+            gauges = tuple(sorted((gauge, node[2])))
+            name = f"layout {ix}, orientation {sign}"
+            for u in (-1, 0, 1):
+                s = [0.0] * 8
+                s[node[0]], s[node[1]] = 3 * u, -3 * u
+                s[node[4]], s[node[5]], s[node[7]] = -4 * u, 2 * u, -u
+                step = net.step(2, walls, pressure=pins, injection=tuple(s))
+                f = step.flow
+                # The reference node of the floating pair keeps its
+                # prescribed injection. Only the real port supplies 4u.
+                a = 0 if gauge == node[0] else u
+                expected = {
+                    "p": (a, a - u, 0, 7, 7 - 2 * u, 3 + 3 * u, 3 + 2 * u, 4 - u),
+                    "s": (3 * u, -3 * u, 0, 4 * u, -4 * u, 2 * u, 0, -u),
+                    "u": (0, 0, 0, 0, 0, 0, 2 * u, -u),
+                    "q": tuple(sign * u * x for x in (2, 1, 4, 2)),
+                    "v": (10 + 4 * u, 10 - 2 * u),
+                }
+                actual = {
+                    "p": tuple(f.pressure[i] for i in node),
+                    "s": tuple(f.source[i] for i in node),
+                    "u": tuple(f.rate[i] for i in node),
+                    "q": f.discharge,
+                    "v": (step.volume[node[6]], step.volume[node[7]]),
+                }
+                row = compare(
+                    f"{name}, drive {u}",
+                    dict(heat=f.heat_rate, residual=step.residual),
+                    dict(heat=13 * u * u, residual=0),
+                )
+                row.update(
+                    fields=actual, reference=expected, gauges=f.gauges, expected_gauges=gauges
+                )
+                row["passed"] &= tuple(sorted(f.gauges)) == gauges and all(
+                    math.isclose(x, y, rel_tol=2e-13, abs_tol=2e-14)
+                    for k in expected
+                    for x, y in zip(actual[k], expected[k], strict=True)
+                )
+                yield row
+
+            # Opposite deficits in different rigid components sum to zero.
+            # A pressure reference must never cover either deficit.
+            for deficit in (-1, 1):
+                s = [0.0] * 8
+                s[node[0]], s[node[1]], s[node[2]] = 3, -3 - deficit, deficit
+                assert sum(s) == 0
+                refused = None
+                try:
+                    net.step(2, walls, pressure=pins, injection=tuple(s))
+                except ValueError as exc:
+                    refused = str(exc)
+                yield dict(
+                    case=f"{name}, imbalance {deficit}",
+                    injection=s,
+                    refused=refused,
+                    passed=refused == "unbalanced floating component",
+                )
+
+
 def bridge():
     """A compliant bridge with an exact scalar relaxation and steady through-flow."""
     from cells.models.tube_network import Edge, Network, Wall
@@ -686,6 +766,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cases = {
         "pressure": pressure,
+        "solvability": solvability,
         "bridge": bridge,
         "carriage": carriage,
         "gradients": gradients,
