@@ -4030,6 +4030,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-stage4-recheck-20261226/qualification`):**
   - Exact-tip `lean-ready.sh` against `origin/main` (`8329d73cd`): **`GO`** (`gate done = 0` on `961f408e7ace`, `61/61` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `427 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `26` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `23` commits and messages).
 
+## D569: FR-89 4-limb compensated quad precision, exact normal-range `RNDU` bounds & DAZ hardening (`fedb30116` → `9f3fd59cd`) landed
+
+2026-12-27.
+
+- **Scope (`fr89-compensated-fold-precision-20261226`, `fedb30116` → `9f3fd59cd`, `2` files: `src/cells/operators/species_reactions.py`, `tests/unit/test_species_reactions.py`, `+0` new pytest IDs: `28 == 28`):**
+  - **4-limb compensated quad reduction & fail-closed precision checks:** Upgrades `_compensated_fold_pair` and FR-89 collective-team reduction to exact 4-limb compensated quad propagation with fail-closed precision-loss checks across all permutations (closing Lean's `[2^110, 2^55, 1, -2^55, -2^110]` cancellation finding), exact normal-range `RNDU` error budgets, exact sensor-product error tracking (`_exact_prod_err`), raw-bit DAZ/FTZ and subnormal round-up-to-`2^-1022` guards, width-batched `_safe_nonneg_div`, and static `_has_collective_teams(p)` gating so non-team worlds retain bitwise-identical jaxpr graphs (`crossrev 11/11` identical with zero declared diffs).
+  - **FR-89 sensor input contract:** Collective-team scores are defined on binary64 concentrations `c = node_amounts / V` (matching Lean's rounded-concentration replay to `2.84e-16` relative with zero mass/energy residuals) rather than propagating raw two-word `(ref, inc)` storage pairs into the modifier.
+- **Verification & Full `src/` Landing Gate (`/mnt/workspaces/Cells/stack-d569-fr89-20261227/out`):**
+  - Independent audits R1–R7 **`APPROVE`** (`0` blockers, `0` non-blocking; `/mnt/workspaces/Cells/trackD-fr89-precision-audit-20261226/REVIEW.md`), passing all 7 Lean FR-89 CPU suites (`quad_fold.py` default `4/4`, `--offsets` `24/24`, `--budget` `24/24`, `--products` `18/18`, `--coefficients` `28/28`; `collective_activity.py` default & `--limits` `120/120`), D148 `0-ULP` invariance, and `ruff` `0`.
+  - Passed **`done = 0`** against `0e456e585` on physical cores `6,7,8,9,10,11,13,14`: `prelock` `216 s` (`12583 == 12583` IDs), `crossrev` **`11/11` identical** (`104 s`), Tiers 1+2 **`537/537` (`0` changed, `727 s`)**, `G1` **`113/113` worlds bitwise equal (`problems 0`, `114 s`)**, `jax_cache_entries: 0`, privacy scan `0/0/0/0`.
+
+
 
 
 
