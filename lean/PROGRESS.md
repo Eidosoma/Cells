@@ -1,10 +1,134 @@
 # Cells proof comparisons
 
+<a id="d567-switch"></a>
+
+## 26 December 2026 · Stage 4 motor, copy and periodic contact checks
+
+[Engine](https://github.com/Eidosoma/Cells/commit/9d6c5218c4832e9a337a624956c17bdf9bfe871a) · [D567](https://github.com/Eidosoma/Cells/commit/8329d73cdf9d4931df214dca857ee30d32348ba2) · [Frozen drivers](https://github.com/Eidosoma/Cells/tree/e46240c4ab855431a65bef31e0538d17c9960f46/lean/checks) · [Replay commands](README.md#replaying-the-d567-checks)
+
+**The rate and copy checks now pass.** All 40 ordinary periodic cases passed too. Four additional checks distinguish the rounding of a reported mean, the accuracy of the reference and the amount retained in storage. All 19 commands used clean snapshots and CPU binary64 with the compilation cache off (40.9 s). The 18 pre-existing outputs reproduced byte for byte after adding the signed initial-inventory test. These comparisons exercise host checks and CPU reference functions. They leave device execution and experimental validation separate.
+
+| CPU comparison | Result on D567 |
+| --- | --- |
+| [Four-state switch](checks/switch_square.py) | Across 56 occupancy and bound-count rows, 1,792 direction choices, 448 conditional redraws and 112 oriented cycles matched the reference. Maximum absolute cycle heat was zero. Both deliberately inconsistent tables were rejected. |
+| Common shift and coupling | Four offset controls passed, including 2¹⁹ and 2⁵² shifts. All four coupling controls passed. The uncoupled table with unequal directional odds was rejected. Its predicted loop heat was ln(16) kBT. |
+| [Ordinary marks and occupancy](checks/switch_ring.py) | All 96 mark and replay cases, 18 survival sums and 112 conditional choices passed. The 2,182 moves conserved sites and 134 refusals preserved the state. Maximum heat error was 1.65 × 10⁻¹⁹ pJ. |
+
+<a id="d567-log-ratios"></a>
+
+**Rate ratios.** The [host verifier](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/hooks.py#L2654) returned all 56 expected decisions, including the 24 [earlier cases](#d564-logs). The [D565 result](#d565-switch-limits) was 31 of 56. The verifier now refuses the potential shifted by ln(3/2) and accepts the consistent pair when the quotient rounds to the least positive binary64 number.
+
+<a id="d567-copies"></a>
+
+**Discrete copies.** The [study audit](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/graph_ir.py#L4358) passed all six controls. It rejected the disconnected swap and single lost copy that [escaped the earlier check](#d564-copy-audit) at an energy residual of 5.42 × 10⁻²⁰ pJ each. A missing record was also refused. Across 128 actual CPU paths the maximum closure residual was 5.75 × 10⁻¹⁹ pJ or less.
+
+<a id="d567-pivot"></a>
+
+**Swimming mechanics.** All 256 solves, 80 poses and four small turns repeated the [D564 checks](#d564-pivot). Maximum absolute power error was 2.55 × 10⁻²¹ pJ/s or less and maximum position error was 4.14 × 10⁻¹³ µm or less. The independent reference uses the full resistance matrix and a matrix exponential.
+
+<a id="d567-periodic-response"></a>
+
+### Periodic contact and mass conservation
+
+**Moving offers.** [Four runs](checks/periodic_cube.py#L104) covered shared, focal self and focal matched contact, the last with both implicit and explicit totals. Ten offers per run agreed with truncated normal moments and an explicit sum over the retained harmonics to within 1.85 × 10⁻¹³ µM. A common translation across the boundary left the offers unchanged. These tests give no truncation bound for the infinite expansion.
+
+<a id="d567-periodic-mass"></a>
+
+**Ordinary inventory checks.** The other 36 cases passed across 12 signed or positive histories, 12 cancellations against initial inventory, three restarts, three exported coefficients and six meter-spacing cases. The spectrum-only restart comparisons use a preceding step with zero withdrawal and zero peer difference. A full state preserves the lag history.
+
+**Stress checks.** Each row below compares a different quantity. The [engine contract](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L137) compares the reported mean to a rounded reference with a 10⁻¹⁴ µM tolerance. The last row imposes that tolerance on the decoded pair itself as a separate diagnostic.
+
+| Driver option | Matched | Observation |
+| --- | ---: | --- |
+| [`--midpoint`](checks/periodic_cube.py#L352) | 30/42 | The engine refused 12 readings one binary64 spacing from the nearest-even reference. All 42 stored pairs were within 10⁻¹⁴ µM. Replacing just the reading with the nearest word passed every audit. All planted errors were rejected. |
+| [`--meter-reference`](checks/periodic_cube.py#L550) | 24/42 | For 18 histories the audit accepted the lower word and rejected the closer upper word. Both orders and all three modes showed the same boundary. |
+| [`--initial-boundary`](checks/periodic_cube.py#L500) | 42/54 | With a nonzero initial coefficient and volume 5/4 µm³ the audit preferred the farther word in 12 of 24 tiny perturbations. All 24 larger controls and six exact ties passed. |
+| [`--inventory`](checks/periodic_cube.py#L429) | 18/30 | The native readout audit accepted all 30. Decoding both saved words exactly exposed a 2⁻⁴⁵ µM loss in 12 extreme cases. The [representation bound](#what-the-stored-words-can-resolve) applies to every pair of unscaled binary64 words. |
+
+At the [midpoint](#periodic-meter-midpoint) M = 512 + 2⁻⁴⁴ µM the nearest-even choice is 512. In the 9/8 µm³ box the meter returned the upper word at this exact tie. In the unit box it returned 512 for M + 2⁻⁹⁷. The audit refused both cases across two orders and three modes. The separation of the reported words is 2⁻⁴³ µM. The extra absolute error over the best reading is zero at the tie and only 2⁻⁹⁶ µM in the second case.
+
+**Where the reference loses the distinction.** The [70-digit calculation](https://github.com/Eidosoma/Cells/blob/9d6c5218c4832e9a337a624956c17bdf9bfe871a/src/cells/execution/cuda_fused/periodic_contact.py#L1462) has spacing 10⁻⁶⁷ near M. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L320) that a positive excess up to 2⁻²²⁴ disappears when rounded to this grid, although the upper binary64 word is closer. The test at 2⁻²²³ passed. Those at 2⁻²²⁴, 2⁻²²⁵ and 2⁻²⁵⁰ failed.
+
+**An exact reference including initial inventory.** For volume V > 0, initial zero-mode coefficient a and signed withdrawal sum q, the mean is (a√V + q)/V. To compare it with a boundary b, form d = bV − q. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L345) that comparing a|a|V with d|d| gives the same ordering. At the [midpoint of two neighbors](CellsProofs/Tissue/PeriodicContact.lean#L372) this selects the closer word using rational arithmetic. Equality requires a parity check. The [driver](checks/periodic_cube.py#L477) checks the bracket first, then supplies each neighbor to the audit with all other inputs fixed. For V = 5/4 it uses both signs of a, magnitudes 2⁻⁴⁴ and 2⁻²²⁴, and subtracts either a or 5a/4 from a history centered on the midpoint. These are numerical resolution tests. They give no frequency estimate for ordinary runs.
+
+<a id="d566-sensor-trajectory"></a>
+
+## 26 December 2026 · A scheduled source exposes sensor rounding on D566
+
+[Published engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Inputs and checks](https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/checks/quad_fold.py#L363) · [Independent stages](https://github.com/Eidosoma/Cells/blob/976f1f1ce3abbbb1861d918860bbbe82131e6644/lean/checks/quad_fold.py#L395) · [Replay](README.md#replaying-the-d566-checks)
+
+**16 of 20 transfers matched the reference from stored amounts.** All ten controls at 1 mM matched. At the deliberately small scale δ = 2⁻⁵⁷ mM, each CPU path accepted two transfers outside tolerance. The compiled runner reported zero mass and energy residuals for both runs. This example tests numerical resolution. It gives no estimate of the error in an ordinary biological preparation.
+
+Five 1 pL cells start with S00 = (1/32) mM + kδ and S01 = (5/32) mM. A source adds 1/8 fmol of S00 in 125 ms. Over the next 125 ms the source is off and the receptor controls A ⇌ B. Both amount words survive the first interval. [Rounding their sum](CellsProofs/Chemistry/QuadFold.lean#L279) to the nearest binary64 value at 5/32 erases the difference for k = ±1 because the spacing is 4δ. All nonzero inputs in this example are normal. The model starts from parsed initial conditions without injected increments or a restart.
+
+| k | Expected B gain at scale δ (fmol) | Observed B gain on each CPU path (fmol) |
+| ---: | ---: | ---: |
+| −4 | 0.0004492511 | 0.0004492511 |
+| −1 | 0.0066339294 | 0.0121926518 |
+| 0 | 0.0121926518 | 0.0121926518 |
+| +1 | 0.0176244282 | 0.0121926518 |
+| +4 | 0.0233835286 | 0.0233835286 |
+
+The reference first computes z = (S00 − S01) / scale from exact fractions. A and B start at 1 and 0.5 mM, with a fixed denominator of 5/2. For each 1/16 s reaction half set c = 1 / (40(1 + exp(−z))) and u = c(1 − c + 2c²/3). The [two halves](CellsProofs/Chemistry/ReactionSpectralBound.lean#L157) give a net transfer F(z) = u(1 − u) fmol with idle intervening transport. Lean proves that F [strictly increases with z](CellsProofs/Chemistry/ReactionSpectralBound.lean#L224).
+
+The check compares A loss, B gain and booked extent separately at relative tolerance 10⁻¹³ and zero absolute tolerance. NumPy applies four operator halves. Compiled CPU JAX runs both intervals through the composite runner. The clean binary64 replay took 76.2 s with the compilation cache disabled. It reproduced all 20 [original results](https://github.com/Eidosoma/Cells/blob/d035677e3abf77d8320b459b31fbe9e4a2bf78cd/lean/PROGRESS.md#d566-sensor-trajectory) after the independent stage check was added. The discrepancy arises when the score is judged against the two stored words. A score defined on an already rounded concentration would have a different reference.
+
+**How much input rounding matters.** For this reaction pair, [Lean bounds the error](CellsProofs/Chemistry/ReactionSpectralBound.lean#L230) on the same symmetric scale as the comparison.
+
+$$|F(x)-F(y)| \le |x-y|\,\max(F(x),F(y)).$$
+
+Here x is the logit from the stored pair and y uses the rounded amount. Their absolute difference is zero in 12 rows and 2⁻⁵⁷ in four ordinary controls. In those 16 rows the effect of input rounding alone is below 10⁻¹³ relative. The four remaining rows lose one full logit unit. The bound gives no assurance there. Evaluating all six reaction stages independently at 120 decimal digits agrees with the closed-form reference within 2.5 × 10⁻¹⁶ relative. Using y in those stages reproduces every booked extent within 2.84 × 10⁻¹⁶ relative. The theorem concerns exact transfers and leaves stage and output rounding to the numerical check.
+
+<a id="d566-formation"></a>
+
+## 26 December 2026 · From sensor amounts to receptor activity on D566
+
+[Engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Frozen cases](https://github.com/Eidosoma/Cells/blob/f8d965291c6294962a1f4400af44aa3ce82bca54/lean/checks/quad_fold.py#L252) · [Input error bound](CellsProofs/Chemistry/QuadFold.lean#L238) · [Replay](README.md#replaying-the-d566-checks)
+
+**20 of 34 cases matched.** The 17 stress inputs ran on NumPy and compiled CPU JAX using clean snapshots, binary64 and a disabled compilation cache (26.7 s total). Eleven accepted transfers disagreed with the reference. The engine marked three other rates valid before refusing those steps. The coefficient and product checks reproduced their earlier D566 JSON byte for byte. These tests give no estimate of how often the discrepancies occur in a simulation.
+
+| CPU backend | Matched | Wrong transfer accepted | Wrong rate followed by refusal |
+| --- | ---: | ---: | ---: |
+| NumPy | 12 | 5 | 0 |
+| Compiled JAX | 8 | 6 | 3 |
+
+The reference starts from **stored amounts**. It adds the reference and increment as exact fractions, divides by volume, then forms the signed products and logit. For reference n, increment d, reconstructed amount a, volume V, concentration c, weight w and product p, Lean bounds the input error by
+
+$$\left|w\frac{n+d}{V}-p\right|\le\frac{|w|}{V}\bigl(|n+d-a|+|a-Vc|\bigr)+|wc-p|.$$
+
+Each residual uses real arithmetic. Computing a residual with the same rounded operations can hide it. The 5 ms half-step uses the [symmetric reaction pair](#d565-receptor-products). Evaluating the three stages separately with 85 decimal digits agreed with the closed form to relative tolerance 10⁻¹⁵. The CPU checks allow 10⁻¹³ absolute error in the logit and 10⁻¹³ relative error in the rate and transfer. The operator may refuse sensitive cases. Every rate it marks valid must still meet the reference.
+
+* **Division.** One fmol in 3 pL gives 1/3 mM. A second sensor at 1 mM contributes −q, where q = 6004799503160661 × 2⁻⁵⁴ is the nearest binary64 value to 1/3. At scale 2⁻⁵⁴ mM the exact logit is 1/3. Both backends used q for the first sensor too, gave logit zero and transferred 0.001498501 fmol against 0.001745676. Rescaling both weights and the scale by 2⁵⁴ gave the same discrepancy. At 10 pL the analogous 1/10 case gave zero against −1/5. These six differences arise before the concentration-only evaluator. Giving it q directly agrees with the zero result.
+* **Stored increments.** Let t = 2⁻¹⁰²² fmol with volume 1 pL and scale 2⁻¹⁰²² mM. The reference/increment pairs (1.5t, 0), (t, +t/2) and (2t, −t/2) all represent 1.5t exactly. NumPy transferred 0.000816239 fmol in all three. Compiled JAX accepted 0.000816239, 0.000729991 and 0.000879247 fmol respectively. Two more splits gave incorrect rates followed by refusals. We injected these states into the operator. Their reachability in a trajectory remains open.
+* **Lower normal boundary.** In the product and quotient cases the exact value lies halfway between the smallest positive normal and its predecessor. Subtracting the normal value and scaling should give −1. NumPy gave zero and accepted both steps. JAX gave −2⁵³, accepted the product step and refused the quotient step. The corresponding exact-normal controls passed. NumPy warned of overflow during the site multiplication in both quotient cases. In a separate diagnostic, copying the routed concentrations into the two unused columns removed those warnings and left the routed logits and validity flags unchanged.
+
+<a id="d566-coefficients"></a>
+
+## 26 December 2026 · Tiny receptor coefficients on D566
+
+[Published engine](https://github.com/Eidosoma/Cells/commit/a2995a3aea7575b0cf4f46744542266241f97d3d) · [Frozen driver](https://github.com/Eidosoma/Cells/blob/2a97611fc11400b73cddb042b801da59d99210a9/lean/checks/quad_fold.py) · [Masking proof](CellsProofs/Chemistry/CollectiveActivity.lean#L112)
+
+**Three 5 ms transfers were wrong and accepted.** Three other internal rates were wrong but the full steps refused. All six discrepancies occurred on compiled CPU JAX. The `--coefficients` replay used 14 inputs per backend (26.5 s total). NumPy matched all 14. JAX accepted six correct controls and safely refused two extreme cases. Each replay used clean snapshots, float64 and a disabled compilation cache. These are numerical stress tests. They do not estimate the errors' frequency in experiments.
+
+For one team the exact logit is gain × site × (d / scale) + offset, with d the weighted sum minus the setpoint in numerator units. Lean proves that ignoring this contribution preserves the logistic response exactly when gain, site or d is zero. A subnormal coefficient can still give a unit contribution.
+
+| Input | Expected rate (fmol/s) | Compiled rate (fmol/s) | Compiled half-step |
+| --- | ---: | ---: | --- |
+| Weight 2¹⁰²³, gain or site 2⁻¹⁰²³ (two cases) | 0.14621172 | 0.1 | Both accepted |
+| Weight 2⁵⁰, scale 2⁻⁹⁷³ mM, gain 2⁻¹⁰²³ | 0.14621172 | 0.1 | Accepted |
+| Sensor 2⁻¹⁰²³ fmol, weight 2¹⁰²³ | 0.14621172 | 0.1 | Refused |
+| Sensor 2⁻¹⁰²³ fmol, scale 2⁻¹⁰²² mM | 0.12449187 | 0.1 | Refused |
+| Sensor 2⁻¹⁰²² fmol, scale 2⁻¹⁰²² mM, volume 2 pL | 0.24898373 | 0.2 | Refused |
+
+Unlisted factors are one, offsets and the second sensor weight are zero. Default sensor amount is 1 fmol and volume is 1 pL. All three accepted discrepancies returned 0.0004995003 fmol against 0.0007299907 fmol. In the last row every nonzero input is normal. Forming the concentration gives 2⁻¹⁰²³ mM. Doubling that sensor amount restores agreement. The three refused rows concern internal rate evaluations marked valid. They establish no incorrect committed transfer.
+
+The reference divides the exact input amounts by volume before forming products. It starts A and B at 1 and 0.5 mM and scales the [symmetric pair calculation](#d565-receptor-products) by the cell volume. A sensitive case may be refused. Any rate marked valid must meet the reference even if the step refuses. The unit, zero, minimum normal and normal quotient controls require success. The original 18 product rows reproduced their D565 results byte for byte. In the [permutation test](#d564-modifiers) both backends again returned all 120 exact sums per width within the bound and 72 of 120 outside it.
+
 <a id="d565-switch-limits"></a>
 
 ## 26 December 2026 · Four-state motor switching, reaction sums and periodic contacts
 
-The three modules add 38 public theorems. All built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The registered engine comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
+The three modules contain 45 public theorems. Those results and the [coefficient theorem](#d566-coefficients) built under Lean 4.19. The axiom audit found only propext, Classical.choice and Quot.sound. The switch comparison below uses [D565](https://github.com/Eidosoma/Cells/commit/82d141693434a208be39273eb34a86a894e35097) and the [frozen drivers](https://github.com/Eidosoma/Cells/tree/150fa56e0b99861783a3193d4884f65efac1bc06/lean/checks) from clean sources. The [replay commands](README.md#replaying-the-d565-checks) distinguish it from checks that need newer interfaces.
 
 ### A rounded quotient can admit an inconsistent potential
 
@@ -27,9 +151,29 @@ At fixed occupancy let the two bits denote conformation and direction. In the lo
 
 [Hosu and Berg, Table 1](https://doi.org/10.1016/j.bpj.2017.12.001) distinguish direction-locked groups by FliN anisotropy. [Tao et al., Fig. S3](https://doi.org/10.1128/mbio.00189-23) follow the same motor across adjacent frames but measure total FliM brightness. Neither tracks both direction and an independently resolved conformation across all four edges at fixed occupancy. The [measurement notes](checks/data/switch_conformations.json) preserve these differences. No biological rate or cycle heat was fitted.
 
+<a id="d565-receptor-products"></a>
+
+### Sensor multiplication changes an accepted transfer
+
+On D565, [the product check](https://github.com/Eidosoma/Cells/blob/5cb95e042d513940c1e7fae924c402ff3847e3eb/lean/checks/quad_fold.py) tested nine inputs each on NumPy and compiled CPU JAX (29.1 s total) to see whether losing a product residual changes the accepted state. The engine accepted all 18. **Eight missed both the rate and the amount transferred.** This check starts with the two input weights and concentrations. The [earlier order test](#d564-modifiers) started with products already formed.
+
+Let u = 2⁻²⁷. A single team has weights (1+u, −(1+2u)), concentrations (1+u, 1) mM, total scale u² mM, unit gain and zero offsets. The exact numerator is u². [Lean proves](claims/collective-team-score.md) that the first product rounds to 1+2u, so the two terms cancel exactly and the unit logit disappears. All nonzero inputs and both rounded products are normal binary64 numbers. Retaining more terms in the sum cannot recover a loss that occurred in multiplication.
+
+| Case | Backend with a miss | Expected logit | Expected transfer (fmol) | Accepted transfer (fmol) |
+| --- | --- | ---: | ---: | ---: |
+| Cancellation above | Both | 1 | 0.0007299907 | 0.0004995003 |
+| Same weights and scale multiplied by 2⁵⁴ | Both | 1 | 0.0007299907 | 0.0004995003 |
+| Both weights negated | Both | −1 | 0.0002687968 | 0.0004995003 |
+| Weight and scale 2⁻¹⁰²², concentration 0.5 mM | Compiled JAX | 0.5 | 0.0006216851 | 0.0004995003 |
+| Weight 2⁻¹⁰²³, scale 2⁻¹⁰²², concentration 1 mM | Compiled JAX | 0.5 | 0.0006216851 | 0.0004995003 |
+
+Every miss returned logit zero and a rate of 0.1 fmol/s. The first two should give 0.14621172 fmol/s. Both backends passed the unit, unamplified, exactly representable and minimum-normal product controls. NumPy also passed both subnormal cases. These deliberately sensitive inputs establish an error in a single half-step. They do not estimate its frequency in biological runs.
+
+**Independent reference.** The driver forms each sensor product with exact fractions. For logit z the initial rate is sigmoid(z)/5 fmol/s. The sensors stay fixed, and A + B stays at 1.5 mM in 1 pL. The common denominator stays at 2.5. The first-order coefficient is sigmoid(z)/2.5 s⁻¹. With c equal to that coefficient times 0.005 s, the [symmetric pair formula](CellsProofs/Chemistry/ReactionSpectralBound.lean#L131) gives 0.5 c (1 − c + 2 c²/3) fmol. The driver checks the rate, both signed changes in the returned state and zero change in the other species. It requires acceptance of the four controls and permits an explicit refusal of an unsafe case. The absolute logit tolerance is 10⁻¹³. The relative tolerance for rates and transfers is 10⁻¹³ with no absolute floor.
+
 <a id="d565-development"></a>
 
-### Additional proofs awaiting published engine comparisons
+### Additional proofs and the questions posed on D565
 
 | Check | Exact result | Numerical question |
 | --- | --- | --- |
@@ -37,7 +181,26 @@ At fixed occupancy let the two bits denote conformation and direction. In the lo
 | [Four-word sum](CellsProofs/Chemistry/QuadFold.lean) | With exact residuals, the sum of discarded magnitudes bounds the error of the retained four words. Converting to two words requires two more tail error terms. | [The check](checks/quad_fold.py) separates the fold from the parsed reaction rate. For 2¹¹⁰, 2⁵⁵ and 1, subtracting both large offsets must expose a unit logit. A collapsed tail can round 2⁵⁵ + 1 to 2⁵⁵. The driver reads validity from the reaction itself and evaluates the logit only on its routed cell. Including the unused bath can trigger an unrelated precision refusal. |
 | [Periodic cube](CellsProofs/Tissue/PeriodicContact.lean) | Matched sine and cosine modes depend only on displacement. At lag m ≥ 2 the response is carry² × decay^(m−1). The uniform mode accumulates the net withdrawal divided by volume. | [The check](checks/periodic_cube.py) compares moving offers against truncated Gaussian moments and an explicit harmonic sum. It independently checks signed uptake, zero-mode export, the audit and the effect of restoring only the spectrum. |
 
-The spectral identities concern the retained basis. They give no bound on omitted modes, quadrature error, binary64 summation or bitwise continuation. The checks above require their corresponding development interfaces. Their numerical verdicts remain open in this register until a published engine revision is replayed. No GPU execution is claimed.
+The spectral identities concern the retained basis. They give no bound on omitted modes, quadrature error, binary64 summation or bitwise continuation. D567 supplied the [switch](#d567-switch) and [periodic](#d567-periodic-response) interfaces. The four-word reducer remains separate. No GPU execution is claimed.
+
+<a id="fr89-budget"></a>
+
+### A rounded error bound can hide an excess
+
+In the [routed receptor check](checks/quad_fold.py), the four positive terms 2²²⁰, 2¹⁶⁵, 2¹¹⁰ and 2⁵⁵ are followed by a small term d and the negatives in reverse order. The large terms cancel. If the fold drops d, its retained logit is zero, and the absolute error is exactly d × gain / scale.
+
+Let t be the **binary64** value of 10⁻¹³. The spacing at t is 2⁻⁹⁶. For each row, form d once in binary64 and evaluate the loss as a rational number.
+
+| Gain | Scale (mM) | d | Exact loss minus t |
+| ---: | ---: | --- | ---: |
+| 9 | 1 | t / 9 | 3 / 2⁹⁹ |
+| 1 | 7 | t × 7 | 1 / (7 × 2⁹⁵) |
+| 8 | 1 | t / 8 | 0 |
+| 1 | 8 | t × 8 | 0 |
+
+[Lean proves](claims/collective-team-roundoff.md) that both positive excesses are less than half a spacing. Nearest rounding maps both losses back to t. Rounding the bound outward preserves the distinction. The proof also requires an allowance for any error in the final arithmetic.
+
+Run `quad_fold.py --budget` with the four-word reducer. Each row includes the adjacent smaller and larger d on NumPy and compiled CPU JAX, giving 24 cases. Every accepted logit must meet the exact cutoff. The power-of-two cases at and below t must succeed, so refusing every input cannot pass. The comparison covers a single routed reaction.
 
 <a id="periodic-export-spacing"></a>
 
@@ -48,6 +211,31 @@ Start with zero deficit in a 1.25 µm³ box. Withdrawing 300 zmol gives a mean d
 [The export check](checks/periodic_cube.py) brackets the coefficient with exact fractions and identifies the closer neighbor by squaring the midpoint. It checks the exported coefficient and the separate meter in all three modes. The audit should accept the nearest coefficient and reject a 10⁻⁶ perturbation to either quantity separately. This test leaves the internal mass budget unchanged.
 
 The meter has its own output rounding. With a 1.125 µm³ box, the same 300 zmol withdrawal gives 800/3 µM. [The nearest binary64 reading](CellsProofs/Tissue/PeriodicContact.lean#L209) differs by at least 2⁻⁴⁴/3 µM, about 1.895 × 10⁻¹⁴ µM. The `--meter` check computes the rational mean, checks both neighbors and requires the audit to accept the nearest reading and reject a planted error. Checking internal accuracy at a finer resolution requires access to the compensation term.
+
+<a id="periodic-meter-midpoint"></a>
+
+### Two answers can straddle a rounding midpoint
+
+A meter returning one binary64 value answers a different question from an audit of the internal sum. Let x be the exact mean, z the internal estimate, r the nearest reference word and m a nearest word to z. [Lean proves](CellsProofs/Tissue/PeriodicContact.lean#L227) that if |x − z| ≤ e then |x − m| − |x − r| ≤ 2e.
+
+This bounds the extra absolute error of the report. It does not certify the internal error from the reported word. At 512 µM, consecutive words going upward differ by 2⁻⁴³ µM, more than the 10⁻¹⁴ µM audit tolerance. The [midpoint identity](CellsProofs/Tissue/PeriodicContact.lean#L242) gives two controls.
+
+| Box volume (µm³) | Withdrawals (zmol) | Exact mean relative to 512 + 2⁻⁴⁴ µM | Nearest word, ties to even (µM) |
+| ---: | --- | ---: | ---: |
+| 9/8 | 544, 32 + 9 × 2⁻⁴⁷ | Exactly at midpoint | 512 |
+| 1 | 512, 2⁻⁴⁴, 2⁻⁹⁷ | 2⁻⁹⁷ above midpoint | 512 + 2⁻⁴³ |
+
+In the first case either word is equally close. In the second, losing the last withdrawal and rounding down costs just 2⁻⁹⁶ µM of extra absolute error. At exactly 512, moving up one word costs the entire 2⁻⁴³ µM. A uniform one-word allowance would hide the last error.
+
+[`periodic_cube.py --midpoint`](checks/periodic_cube.py) checks seven histories in both orders and all three CPU modes. Each row compares the reported mean with the exact rational answer rounded once, repeats the audit with only the meter corrected, then plants a wrong reading. [D567 results](#d567-periodic-mass)
+
+### What the stored words can resolve
+
+The [single reading](CellsProofs/Tissue/PeriodicContact.lean#L258) 512 µM is nearest to both 512 and 512 + 2⁻⁴⁵ µM. Those two targets are more than twice 10⁻¹⁴ µM apart. No reconstruction from this reading alone can certify that tolerance in both cases.
+
+Even [two unscaled binary64 words](CellsProofs/Tissue/PeriodicContact.lean#L290) have a limit. In a unit cube, the withdrawals 2⁶², 256 and 2⁻⁴⁵ zmol give an exact total at least 2⁻⁴⁵ µM from any such pair. The bound is attained by retaining the first two terms. It is independent of summation order. This is an extreme input, included to identify where an absolute tolerance requires a restricted range or more precision.
+
+The `--inventory` check decodes both saved uptake words as exact fractions. The `--meter-reference` check gives the audit each neighboring word for histories just above a binary midpoint. [D567 results](#d567-periodic-mass) separate the two questions.
 
 <a id="periodic-initial-balance"></a>
 

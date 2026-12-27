@@ -1,4 +1,5 @@
 import CellsProofs.Chemistry.GardCache
+import Mathlib.Algebra.Order.Field.Basic
 import Mathlib.Data.Real.Basic
 import Mathlib.Tactic.Linarith
 
@@ -124,6 +125,91 @@ theorem propagate {a b e : ℝ} (h : |a-b| ≤ e) (m c : ℝ) :
   rw [add_sub_add_right_eq_sub, ← mul_sub, abs_mul]
   exact mul_le_mul_of_nonneg_left h (abs_nonneg m)
 
+/-- If both propagated bounds round outwards, a cutoff check covers the
+scaled loss plus a separate allowance for the final logit arithmetic. -/
+theorem budget_sound {a b e s g c u v z r t : ℝ}
+    (loss : |a-b| ≤ e) (hs : 0 < s)
+    (divide : e / s ≤ u) (gain : |g| * u ≤ v)
+    (other : |(g*(b/s)+c)-z| ≤ r) (accept : v+r ≤ t) :
+    |(g*(a/s)+c)-z| ≤ t := by
+  have scaled : |a/s-b/s| ≤ u := by
+    rw [← sub_div, abs_div, abs_of_pos hs]
+    exact (div_le_div_of_nonneg_right loss hs.le).trans divide
+  exact (abs_sub_le _ (g*(b/s)+c) _).trans
+    ((add_le_add ((propagate scaled g c).trans gain) other).trans accept)
+
+/-- On a uniform grid around a representable cutoff t, the nearest
+word can conceal a strict overshoot. No choice of tie rule helps. -/
+theorem nearest_hides_excess {t y δ a : ℝ} (hδ : 0 < δ)
+    (over : t < y) (small : y < t + δ/2)
+    (grid : ∃ k : ℤ, a = t + (k : ℝ)*δ) (near : |a-y| ≤ |t-y|) :
+    a = t := by
+  obtain ⟨k, rfl⟩ := grid
+  rw [abs_of_neg (sub_neg.mpr over), abs_le] at near
+  have lo : (0 : ℝ) ≤ k := by
+    by_contra! h
+    linarith [mul_neg_of_neg_of_pos h hδ, near.1]
+  have hi : (k : ℝ) < 1 := by
+    by_contra! h
+    linarith [mul_le_mul_of_nonneg_right h hδ.le, near.2]
+  have h0 : (0 : ℤ) ≤ k := by exact_mod_cast lo
+  have h1 : k < 1 := by exact_mod_cast hi
+  simp [show k = 0 by omega]
+
+/-- The binary64 cutoff, its rounded ninth and its rounded sevenfold
+multiple are given as exact significands and powers of two. Both
+propagated losses lie strictly below the next midpoint (spacing 2⁻⁹⁶). -/
+theorem budget_witnesses :
+    let t : ℝ := 7922816251426434 / 2^96
+    let d₉ : ℝ := 7042503334601275 / 2^99
+    let d₇ : ℝ := 6932464219998130 / 2^93
+    let δ : ℝ := 1 / 2^96
+    9*d₉-t = 3/2^99 ∧ d₇/7-t = 1/(7*2^95) ∧
+    (t < 9*d₉ ∧ 9*d₉ < t+δ/2) ∧ (t < d₇/7 ∧ d₇/7 < t+δ/2) := by
+  norm_num
+
+/-- Let xs be the exact sensor products and p their rounding rule. The
+fold's discarded words do not cover errors made before the first insertion. -/
+theorem product_bound (r p : ℝ → ℝ) (xs : List ℝ) :
+    let b := (xs.map p).foldl (step r) ([], 0)
+    |xs.sum - b.1.sum| ≤ (xs.map (fun x => |x - p x|)).sum + b.2 := by
+  have lost := fold_bound r (xs.map p) ([], 0) (by simp)
+  simp only [List.sum_nil, zero_add, sub_zero] at lost
+  have h : xs.sum - (xs.map p).sum = (xs.map (fun x => x - p x)).sum := by
+    rw [sub_eq_iff_eq_add, ← List.sum_map_add]
+    simp
+  have input := Multiset.abs_sum_le_sum_abs
+    (s := (xs.map (fun x => x - p x) : Multiset ℝ))
+  apply (abs_sub_le _ (xs.map p).sum _).trans
+  refine add_le_add ?_ lost
+  rw [h]
+  simpa [Function.comp_def] using input
+
+open CellsProofs.Chemistry.GardCache in
+/-- Measure the sensor products in ticks of 2⁻⁵⁴. The nearest word to
+(1+2⁻²⁷)² cancels the second contribution, although the exact dot product
+is one tick. Dividing by one tick converts this into a whole unit of logit. -/
+theorem product_gap (op : Arithmetic) :
+    let a : ℤ := 2^27 + 1
+    let b : ℤ := 2^54 + 2^28
+    a*a - b = 1 ∧ op.round (a*a) - b = 0 := by
+  intro a b
+  have he : a*a - b = 1 := by norm_num [a, b]
+  have hb : Word b := ⟨2^26 + 1, 28, by norm_num, by norm_num [b]⟩
+  have h := op.nearest (a*a) b hb
+  rw [he, abs_one, abs_le] at h
+  obtain ⟨m, e, hm, hr⟩ := op.represented (a*a)
+  rw [abs_le] at hm
+  refine ⟨he, ?_⟩
+  unfold b at *
+  rcases e with _|_|e
+  · rw [pow_zero, mul_one] at hr
+    omega
+  · rw [pow_one] at hr
+    omega
+  · rw [pow_succ (2 : ℤ) (e+1), pow_succ (2 : ℤ) e, ← mul_assoc, ← mul_assoc] at hr
+    omega
+
 open CellsProofs.Chemistry.GardCache in
 /-- After lossless storage of (2^110, 2^55, 1, 0), collapsing the
 tail rounds 2^55+1 to 2^55. Subtracting the two larger powers exposes
@@ -145,6 +231,76 @@ theorem lost_unit (op : Arithmetic) :
     · rw [pow_succ (2:ℤ) (e+1), pow_succ (2:ℤ) e, ← mul_assoc, ← mul_assoc] at he
       omega
   exact ⟨hfix, by rw [hfix]; ring, by ring⟩
+
+/-- Before insertion the engine reconstructs an amount a from a reference n
+and increment d, divides by volume v to get c, then forms a product p.
+Keep all three residuals even if a subsequent sum is exact. -/
+theorem sensor_input_bound {v : ℝ} (hv : 0 < v) (n d a c w p : ℝ) :
+    |w * ((n+d)/v) - p| ≤ |w| * ((|n+d-a| + |a-v*c|)/v) + |w*c-p| := by
+  have h : |(n+d)/v - c| ≤ (|n+d-a| + |a-v*c|)/v := by
+    calc
+      _ = |(n+d-v*c)/v| := by rw [sub_div, mul_div_cancel_left₀ _ hv.ne']
+      _ ≤ _ := by
+        rw [abs_div, abs_of_pos hv]
+        exact div_le_div_of_nonneg_right (abs_sub_le _ _ _) hv.le
+  apply (abs_sub_le _ (w*c) _).trans
+  rw [← mul_sub, abs_mul]
+  exact add_le_add (mul_le_mul_of_nonneg_left h (abs_nonneg w)) le_rfl
+
+/-- A 1 fmol sensor in 3 pL rounds down on the binary64 grid near 1/3.
+Subtract the representable q via a second sensor at 1 mM. With scale
+one grid spacing, the exact and pre-rounded scores differ by 1/3. -/
+theorem third_gap {a : ℝ} :
+    let δ : ℝ := 1 / 2^54
+    let q := 6004799503160661 * δ
+    (∃ k : ℤ, a = q + (k : ℝ)*δ) → |a - 1/3| ≤ |q - 1/3| →
+    a = q ∧ (1/3 - q)/δ = 1/3 ∧ (a - q)/δ = 0 := by
+  intro δ q grid near
+  have h := nearest_hides_excess (t := q) (δ := δ) (y := 1/3)
+    (by norm_num [δ]) (by norm_num [q, δ]) (by norm_num [q, δ]) grid near
+  exact ⟨h, by norm_num [q, δ], by rw [h, sub_self, zero_div]⟩
+
+/-- At the smallest positive normal t, the lower spacing is t / 2^52.
+Rounding the midpoint up to t erases a unit of scaled signal. The same
+midpoint occurs in (2 − 2⁻⁵²) × (t/2) and ((2 − 2⁻⁵²) × t) / 2. -/
+theorem normal_midpoint {t : ℝ} (ht : 0 < t) :
+    let δ := t / 2^52
+    let y := (2 - 1 / 2^52) * (t/2)
+    y - (t - δ) = δ/2 ∧ t - y = δ/2 ∧ 2^53 * ((y - t)/t) = -1 := by
+  dsimp only
+  refine ⟨by ring, by ring, ?_⟩
+  rw [← mul_div_assoc, div_eq_iff ht.ne']
+  ring
+
+/-- A constant source adds 1/8 fmol to a stored reference near 1/32 fmol.
+At the new total the grid spacing is four times the sensor scale δ. For
+|z| ≤ 1 every nearest word gives zero after subtraction, even though
+both amount words and their exact scaled difference remain available. -/
+theorem stored_increment_gap {a z : ℝ} (hz : |z| ≤ 1) :
+    let δ : ℝ := 1 / 2^57
+    let n := 1/32 + z*δ
+    let q : ℝ := 5/32
+    (∃ k : ℤ, a = q + (k : ℝ)*(4*δ)) →
+    |a-(n+1/8)| ≤ |q-(n+1/8)| →
+    a = q ∧ (n+1/8-q)/δ = z ∧ (a-q)/δ = 0 := by
+  intro δ n q grid nearest
+  have pos : 0 < δ := by norm_num [δ]
+  have diff : n+1/8-q = z*δ := by unfold n q; ring
+  have small : |n+1/8-q| ≤ δ := by
+    rw [diff, abs_mul, abs_of_pos pos]
+    exact mul_le_of_le_one_left pos.le hz
+  rw [abs_sub_comm q] at nearest
+  have close := (abs_sub_le a (n+1/8) q).trans (add_le_add (nearest.trans small) small)
+  have h : a = q := by
+    obtain ⟨k, hk⟩ := grid
+    rw [hk, add_sub_cancel_left, abs_mul, abs_of_pos (show 0 < 4*δ by positivity)] at close
+    have hi : |(k : ℝ)| < 1 := (mul_lt_mul_iff_of_pos_right
+      (show 0 < 4*δ by positivity)).mp (by linarith)
+    have : |k| < 1 := by exact_mod_cast hi
+    obtain ⟨_, _⟩ := abs_lt.mp this
+    rw [show k = 0 by omega] at hk
+    simpa using hk
+  exact ⟨h, by rw [diff, mul_div_cancel_right₀ _ pos.ne'], by rw [h, sub_self, zero_div]⟩
 
 end
 end CellsProofs.Chemistry.QuadFold

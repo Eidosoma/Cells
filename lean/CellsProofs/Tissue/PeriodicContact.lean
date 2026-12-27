@@ -220,5 +220,170 @@ theorem meter_spacing {m : ℝ}
   norm_num at lo hi
   omega
 
+/-- The internal mean z is within e of the exact mean x. A reported
+word m at least as close to z as the reference word r can miss x by
+at most the reference error plus 2e. This implication also covers ties.
+It gives a necessary check, not an upper bound on the hidden error. -/
+theorem meter_rounding_bound {x z m r e : ℝ}
+    (acc : |x - z| ≤ e) (nearest : |z - m| ≤ |z - r|) :
+    |x - m| - |x - r| ≤ 2 * e := by
+  have hm := dist_triangle x z m
+  have hr := dist_triangle z x r
+  rw [dist_comm z x] at hr
+  simp only [Real.dist_eq] at hm hr
+  linarith
+
+/-- For withdrawals 544 and 32 + 9·2⁻⁴⁷ in a box of volume 9/8 the
+mean is exactly halfway between two meter words. With unit volume,
+withdrawals 512, 2⁻⁴⁴ and t shift the mean t above that midpoint.
+Reporting the lower word costs exactly 2t in excess absolute error,
+although the distance between the words exceeds the audit tolerance.
+The bound above is tight if the accumulator loses t and rounds down. -/
+theorem meter_midpoint {t : ℝ} (ht : 0 ≤ t) (hs : t ≤ 1 / 2^44) :
+    let mid : ℝ := 512 + 1 / 2^44
+    let upper : ℝ := 512 + 1 / 2^43
+    (544 + (32 + 9 / 2^47)) / (9/8) = mid ∧
+    |mid - 512| = |mid - upper| ∧
+    |(mid + t) - 512| - |(mid + t) - upper| = 2 * t ∧
+    1 / 10^14 < upper - 512 := by
+  dsimp only
+  refine ⟨by norm_num, by norm_num, ?_, by norm_num⟩
+  rw [abs_of_nonneg (by linarith : 0 ≤ 512 + (1:ℝ) / 2^44 + t - 512),
+      abs_of_nonpos (by linarith : 512 + (1:ℝ) / 2^44 + t - (512 + 1 / 2^43) ≤ 0)]
+  ring
+
+/-- A quarter spacing above 512 rounds to 512. No reconstruction
+from that word alone can place both possible means within the physical
+tolerance. The withdrawal history or an extra observation is essential. -/
+theorem meter_alias {m : ℝ}
+    (grid : 512 ≤ m → m < 1024 → ∃ k : ℤ, m = (k : ℝ) / 2^43)
+    (near : |m - (512 + 1/2^45)| ≤ |512 - (512 + 1/2^45)|) :
+    m = 512 ∧ ∀ recover : ℝ → ℝ, |recover 512 - 512| ≤ 1/10^14 →
+      1/10^14 < |recover m - (512 + 1/2^45)| := by
+  have hm : m = 512 := by
+    rw [show (512:ℝ) - (512 + 1/2^45) = -(1/2^45) by ring,
+      abs_neg, abs_of_pos (by norm_num : (0:ℝ) < 1/2^45), abs_le] at near
+    obtain ⟨k, rfl⟩ := grid (by linarith [near.1]) (by linarith [near.2])
+    have lo : (2:ℝ)^52 ≤ k := by linarith [near.1]
+    have hi : (k:ℝ) < 2^52+1 := by linarith [near.2]
+    norm_cast at lo hi
+    rw [show k = 2^52 by omega]
+    norm_num
+  refine ⟨hm, ?_⟩
+  intro recover h
+  rw [hm]
+  apply lt_abs.mpr
+  right
+  linarith [(abs_le.mp h).2]
+
+/-- The two necessary lattice conditions for an unscaled binary64
+word used below. Larger magnitudes need only lie on these coarse grids.
+No assumption on the signs or ordering of the two words is required. -/
+def inventoryGrid (x : ℝ) : Prop :=
+  (256 ≤ |x| → ∃ k : ℤ, x = (k : ℝ) / 2^44) ∧
+  (2^62 ≤ x → ∃ k : ℤ, x = (k : ℝ) * 1024)
+
+/-- For the unit cube, even the best pair of words misses the absolute
+tolerance on this extreme positive history. If either word has magnitude
+below 256, the other would have to lie strictly between adjacent words
+above 2^62. Otherwise their sum lies on the 2⁻⁴⁴ grid. -/
+theorem inventory_pair_floor {a b : ℝ} (ha : inventoryGrid a) (hb : inventoryGrid b) :
+    let target : ℝ := 2^62 + 256 + 1/2^45
+    1/10^14 < (1:ℝ)/2^45 ∧ (1:ℝ)/2^45 ≤ |a+b-target| ∧
+      |(2^62+256)-target| = (1:ℝ)/2^45 := by
+  intro target
+  refine ⟨by norm_num, ?_, by norm_num [target]⟩
+  by_contra! h
+  unfold target at h
+  obtain ⟨lo, hi⟩ := abs_lt.mp h
+  have large (x y : ℝ) (sum : x+y = a+b) (gx : inventoryGrid x) : 256 ≤ |y| := by
+    by_contra! small
+    obtain ⟨yl, yh⟩ := abs_lt.mp small
+    obtain ⟨k, hk⟩ := gx.2 (by linarith)
+    have kl : (2:ℝ)^52 < k := by linarith
+    have kh : (k:ℝ) < 2^52 + 1 := by linarith
+    norm_cast at kl kh
+    omega
+  obtain ⟨i, hi'⟩ := ha.1 (large b a (add_comm _ _) hb)
+  obtain ⟨j, hj'⟩ := hb.1 (large a b rfl ha)
+  have kl : ((2:ℝ)^62+256)*2^44 < i+j := by linarith
+  have kh : (i:ℝ)+j < (2^62+256)*2^44+1 := by linarith
+  norm_cast at kl kh
+  norm_num at kl kh
+  omega
+
+/-- At the binary midpoint M = 512 + 2⁻⁴⁴ the 70-significant-digit
+decimal grid has spacing 10⁻⁶⁷, and M itself is on the grid. A positive
+excess up to 2⁻²²⁴ rounds to zero in units relative to M, even though
+the upper binary64 neighbor is strictly closer to the exact mean.
+The 2⁻²²³ control lies above the decimal half-spacing. -/
+theorem meter_decimal_limit {t : ℝ} (ht : 0 < t) (hs : t ≤ 1 / 2^224) :
+    let mid : ℝ := 512 + 1/2^44
+    let upper : ℝ := 512 + 1/2^43
+    (∃ i : ℤ, mid = (i : ℝ) / 10^67) ∧
+    t < 1 / (2 * 10^67) ∧ (1:ℝ) / (2 * 10^67) < 1 / 2^223 ∧
+    (∀ k : ℤ, |t - (k : ℝ) / 10^67| ≤ 1 / (2 * 10^67) → k = 0) ∧
+    |mid + t - upper| < |mid + t - 512| := by
+  dsimp only
+  have h := lt_of_le_of_lt hs (by norm_num : (1:ℝ) / 2^224 < 1 / (2 * 10^67))
+  refine ⟨⟨512 * 10^67 + 5^44 * 10^23, by norm_num⟩, h, by norm_num, ?_, ?_⟩
+  · intro k hk
+    rw [abs_le] at hk
+    have lo : (-1:ℝ) < k := by linarith [hk.2]
+    have hi : (k:ℝ) < 1 := by linarith [hk.1]
+    norm_cast at lo hi
+    omega
+  · have gap := (meter_midpoint ht.le (by linarith)).2.2.1
+    linarith
+
+/-- Compare an exact chamber mean with a proposed rounding boundary b.
+Here r = √V, a is the initial zero-mode coefficient and q the signed
+sum of withdrawals. Both comparisons use only rational operations when
+the inputs V, a, q, b are rational. Checking both detects an exact tie.
+The signed squares preserve order even when the initial deficit or net
+withdrawal is negative. -/
+theorem meter_cut {r V : ℝ} (hr : 0 < r) (hv : r^2 = V) (a q b : ℝ) :
+    let d := b * V - q
+    let mean := (a * r + q) / V
+    (mean ≤ b ↔ a * |a| * V ≤ d * |d|) ∧
+    (b ≤ mean ↔ d * |d| ≤ a * |a| * V) := by
+  have mono : StrictMono (fun x : ℝ => x * |x|) := by
+    intro x y h
+    dsimp only
+    rcases le_or_gt 0 x with hx | hx
+    · rw [abs_of_nonneg hx, abs_of_pos (lt_of_le_of_lt hx h)]
+      exact mul_self_lt_mul_self hx h
+    rcases le_or_gt y 0 with hy | hy
+    · rw [abs_of_neg hx, abs_of_nonpos hy, mul_neg, mul_neg, neg_lt_neg_iff]
+      simpa using mul_self_lt_mul_self (neg_nonneg.mpr hy) (neg_lt_neg h)
+    exact lt_trans (mul_neg_of_neg_of_pos hx (abs_pos.mpr hx.ne))
+      (mul_pos hy (abs_pos.mpr hy.ne'))
+  have pos : 0 < V := hv ▸ sq_pos_of_pos hr
+  have eq : a * r * |a * r| = a * |a| * V := by
+    rw [abs_mul, abs_of_pos hr, ← hv]
+    ring
+  dsimp only
+  rw [div_le_iff₀ pos, le_div_iff₀ pos, ← le_sub_iff_add_le, ← sub_le_iff_le_add, ← eq]
+  exact ⟨mono.le_iff_le.symm, mono.le_iff_le.symm⟩
+
+/-- Decide which of two meter readings is closer by testing the total
+at their midpoint. Equality of the signed squares is precisely the tie
+where the reader needs the parity of the adjacent words. -/
+theorem meter_neighbors {r V lo hi : ℝ} (hr : 0 < r) (hv : r^2 = V)
+    (h : lo < hi) (a q : ℝ) :
+    let d := (lo + hi) / 2 * V - q
+    let mean := (a * r + q) / V
+    (|mean - lo| ≤ |mean - hi| ↔ a * |a| * V ≤ d * |d|) ∧
+    (|mean - hi| ≤ |mean - lo| ↔ d * |d| ≤ a * |a| * V) := by
+  have cut := meter_cut hr hv a q ((lo + hi) / 2)
+  have pos : 0 < 2 * (hi - lo) := mul_pos two_pos (sub_pos.mpr h)
+  have scale (x y : ℝ) : x ≤ y ↔ 2 * (hi - lo) * x ≤ 2 * (hi - lo) * y :=
+    (mul_le_mul_iff_of_pos_left pos).symm
+  intro d mean
+  change (mean ≤ _ ↔ _ ≤ d * |d|) ∧ (_ ≤ mean ↔ d * |d| ≤ _) at cut
+  rw [← cut.1, ← cut.2, ← sq_le_sq, ← sq_le_sq,
+    scale mean ((lo + hi) / 2), scale ((lo + hi) / 2) mean]
+  constructor <;> constructor <;> intro h' <;> linarith
+
 end
 end CellsProofs.Tissue.PeriodicContact

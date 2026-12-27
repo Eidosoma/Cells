@@ -230,8 +230,11 @@ class ClaimDocsTests(unittest.TestCase):
         driver.write_text("driver")
         measurement = self.lane / "curve.json"
         measurement.write_text("[0.66]")
-        git("add", "--", "lean/run.py", "lean/curve.json")
-        git("commit", "-qm", "driver and input", "--", "lean/run.py", "lean/curve.json")
+        report = self.lane / "PROGRESS.md"
+        report.write_text('## Initial result\n\n<a id="control"></a>\n')
+        inputs = ("lean/run.py", "lean/curve.json", "lean/PROGRESS.md")
+        git("add", "--", *inputs)
+        git("commit", "-qm", "driver and input", "--", *inputs)
         second = git("rev-parse", "HEAD")
         engine_record = dict(
             kind="engine",
@@ -239,11 +242,13 @@ class ClaimDocsTests(unittest.TestCase):
             record_inputs={"curve": "lean/curve.json"},
             driver="lean/run.py",
             engine_revision=first,
+            record="lean/PROGRESS.md#control",
             record_revision=second,
         )
         reference = dict(
             kind="reference",
             sources={"input": "lean/run.py"},
+            record="lean/PROGRESS.md#initial-result",
             driver="lean/run.py",
             record_revision=second,
         )
@@ -256,6 +261,15 @@ class ClaimDocsTests(unittest.TestCase):
             check_sources(self.lane, first)["changed_comparisons"],
             {"engine": ["lean/curve.json", "lean/run.py"], "reference": ["lean/run.py"]},
         )
+        # A working-tree anchor cannot repair a link to an earlier report.
+        report.write_text('<a id="later"></a>')
+        self.assertEqual(check_sources(self.lane)["changed_claims"], [])
+        engine_record["record"] = "lean/PROGRESS.md#later"
+        self.save([self.claim], comparisons=comparisons)
+        with self.assertRaisesRegex(ValueError, "missing result anchor .*#later"):
+            check_sources(self.lane)
+        engine_record["record"] = "lean/PROGRESS.md#control"
+        self.save([self.claim], comparisons=comparisons)
         measurement.write_text("[0.67]")
         self.assertEqual(
             check_sources(self.lane)["changed_comparisons"], {"engine": ["lean/curve.json"]}

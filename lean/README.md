@@ -14,27 +14,25 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | --- | ---: | ---: | --- | ---: |
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 17 of 17 | 17 checked | 16 |
-| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 24 checked · 1 open | 23 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 36 of 36 | 30 checked · 5 failed · 1 open | 23 |
+| [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 25 checked | 23 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 36 of 36 | 32 checked · 3 failed · 1 open | 23 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 61 of 61 | 57 checked · 2 failed · 2 open | 33 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 61 of 61 | 58 checked · 3 failed | 33 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 
 [Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 73 of 207 claims. Across 105 comparisons, two independent studies support the stated assumption in 55 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
-[Motor switching](PROGRESS.md#d564-switch) passed the ordinary CPU checks for event choices, heat and site counts. The [expanded D565 check](PROGRESS.md#d565-switch-limits) returned 31 expected decisions in 56 cases. At extreme rate ratios one inconsistent jump potential was accepted, 12 valid inputs were refused and 12 cases raised exceptions.
+[D567 CPU replays](PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](PROGRESS.md#d564-copy-audit). [Run the checks](#replaying-the-d567-checks)
+
+[Periodic contact](PROGRESS.md#d567-periodic-response) passed all 40 ordinary cases. At rounding boundaries, the [reported mean, audit reference and stored amount](PROGRESS.md#d567-periodic-mass) can disagree. A [Lean proof](claims/periodic-cube-mass.md) gives an exact way to choose between neighboring readings even with a signed initial inventory.
 
 [Two structural studies](WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
-[Four-word error bounds](claims/collective-team-roundoff.md), [periodic contact symmetry](claims/periodic-cube-response.md) and [mean depletion](claims/periodic-cube-mass.md) have exact proofs. The [export bound](PROGRESS.md#periodic-export-spacing) shows why both the uniform coefficient and the reported mean need rounding allowances even if the withdrawal sum is exact. [Rounding the history subtotal](PROGRESS.md#periodic-initial-balance) can also erase a small final deficit. The [new drivers](PROGRESS.md#d565-development) still need published engine comparisons.
+[Swimmer mechanics](PROGRESS.md#d567-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open.
 
-[Swimmer mechanics](PROGRESS.md#d564-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open. [Replay these checks](#replaying-the-d564-checks)
-
-[Hook C jump accounting](PROGRESS.md#d564-jumps) passed 128 CPU reference paths. In a separate [study audit](PROGRESS.md#d564-copy-audit), two impossible count records passed the energy check. Lean proves that different copy counts can have identical free energy. Check the integer sum separately in each connected group of sites.
-
-The [FR-89 receptor score](PROGRESS.md#d564-modifiers) was exact in all 120 tested orders within the proved range. At an extreme coefficient spread, 48 orders lost a unit term. Both CPU backends gave the same result. The [receptor studies](PROGRESS.md#d564-receptors) distinguish measured ensemble responses from inferred team activities.
+The [D566 scheduled sensor replay](PROGRESS.md#d566-sensor-trajectory) matched 16 of 20 transfers, including all ten ordinary controls. At a scale of 2⁻⁵⁷ mM, rounding erased the difference between three sensor inputs. The compiled runner accepted the same transfer for all three with zero mass and energy residuals. The [four-word sum](claims/collective-team-roundoff.md) has a separate proof and [cutoff check](PROGRESS.md#fr89-budget). [Sensor studies](PROGRESS.md#d564-receptors) distinguish measured ensemble responses from inferred team activities. [Replay the sensor checks](#replaying-the-d566-checks)
 
 [Quinol oxidase](claims/quinol-oxidase-stall.md) passed all 90 CPU cases on D563. Doubling the quinone-to-quinol ratio at stall drove the reaction in reverse. Quadrupling oxygen at the same time restored stall. The [oxygen pulse studies](PROGRESS.md#d563-bd-pulses) support outward proton release. A direct measurement of the reversal remains open. [Proof and replay](PROGRESS.md#d563-quinol) · [Commands](#replaying-the-d563-checks)
 
@@ -190,7 +188,7 @@ Edit the claims register. A stable `id` gives each claim its note under `claims/
 
 Laws inherit the topic of their direct proofs. Use `law_categories` to put a law awaiting its first proof in the right section, or to choose its primary topic when proofs span several categories. Newly registered laws awaiting classification appear together in the overview.
 
-In `formal.about`, list the canonical registry IDs whose law or operator property the theorem establishes. General composition and accounting theorems can leave this empty. In `numerical.comparisons`, list the comparison IDs for the claim. Each comparison names the models, laws and operators it exercised. For engine runs, `engine_revision` identifies the code that ran. The `record_revision` pins the comparison driver, the published result and any measured data files listed in `record_inputs`. The source audit also detects changes to those inputs. For a reference calculation this revision also pins the implementation. File paths in the register start at the checkout root.
+In `formal.about`, list the canonical registry IDs whose law or operator property the theorem establishes. General composition and accounting theorems can leave this empty. In `numerical.comparisons`, list the comparison IDs for the claim. Each comparison names the models, laws and operators it exercised. For engine runs, `engine_revision` identifies the code that ran. The `record_revision` pins the comparison driver, the published result and any measured data files listed in `record_inputs`. The source audit also detects changes to those inputs. For a reference calculation this revision also pins the implementation. File paths in the register start at the checkout root. Commit the result with its driver, or pin the first commit containing the result after checking that its driver and inputs are unchanged. Give the result a stable HTML anchor in the report.
 
 For a global index, read every entry in [claims.json](claims.json) at the revision being displayed. For a piece, match its full ID in `formal.about`. Count distinct claim IDs across pieces and show `formal.status`, `numerical.status` and `biology.status` separately. Some claims concern embedded laws, such as the [ideal flux slope](claims/ideal-flux-sensitivity.md), and have no standalone piece. A comparison can exercise several pieces without identifying which one caused a failure.
 
@@ -226,7 +224,7 @@ python3 -B scripts/generate_claims.py --check-sources
 python3 -B scripts/generate_claims.py --check-sources --since 8f9bc050
 ```
 
-The first command includes historical comparisons. The second checks for changes since the reviewed engine commit. Use the previous landing as the baseline in automation, or `HEAD` for uncommitted edits. Exit 0 means all selected files match, 1 means at least one changed, and 2 means the comparison could not be completed. A changed file identifies a driver to review or rerun. Imports and data omitted from a comparison's citations can also affect its result. A replay establishes the current numerical outcome. [Source review and retests](PROGRESS.md#claim-source-review)
+The first command also verifies that every result file and section link exists at its evidence revision. A report section added in a later commit cannot repair a link to an earlier revision. The second command checks for input changes since the reviewed commit and skips the historical report lookup. Use the previous landing as the baseline in automation, or `HEAD` for uncommitted edits. Exit 0 means all selected files match, 1 means at least one changed, and 2 means the comparison could not be completed. A changed file identifies a driver to review or rerun. Imports and data omitted from a comparison's citations can also affect its result. A replay establishes the current numerical outcome. [Source review and retests](PROGRESS.md#claim-source-review)
 
 These queries list claims with held-out measurements and claims whose recorded comparisons exercised a law under any of its registered spellings.
 
@@ -335,21 +333,61 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
 
+### Replaying the D567 checks
+
+Run the [Stage 4 host checks](PROGRESS.md#d567-switch) from the environment above. These commands exercise the CPU reference paths and input verifiers. They do not launch CUDA kernels.
+
+```bash
+"$cells_python" -B checks/switch_square.py
+"$cells_python" -B checks/switch_square.py --offsets
+"$cells_python" -B checks/switch_square.py --uncoupled
+"$cells_python" -B checks/switch_square.py --limits
+"$cells_python" -B checks/switch_ring.py
+"$cells_python" -B checks/switch_ring.py --limits
+"$cells_python" -B checks/discrete_jump.py
+"$cells_python" -B checks/discrete_jump.py --audit
+"$cells_python" -B checks/stokes_pivot.py
+"$cells_python" -B checks/periodic_cube.py
+for check in mass initial restart export meter; do
+  "$cells_python" -B checks/periodic_cube.py "--$check" || break
+done
+```
+
+All 15 commands above exit 0 on D567. Run the following [precision checks](PROGRESS.md#d567-periodic-mass) individually. Each prints JSON and exits 1 on the stated engine revision.
+
+| Command after `"$cells_python" -B` | What it tests | Matched |
+| --- | --- | ---: |
+| `checks/periodic_cube.py --midpoint` | Reported mean at and around a binary64 tie | 30/42 |
+| `checks/periodic_cube.py --meter-reference` | Audit of both neighboring readings with zero initial deficit | 24/42 |
+| `checks/periodic_cube.py --initial-boundary` | Same comparison with signed initial coefficients in a 5/4 µm³ box | 42/54 |
+| `checks/periodic_cube.py --inventory` | Stronger absolute bound on the two stored words | 18/30 |
+
+### Replaying the D566 checks
+
+Run each check separately. Each reports discrepancies in JSON and exits 1 on D566. For the scheduled case, the driver repeats the six integration stages at 120 decimal digits with both stored and rounded inputs. It scores against the stored inputs.
+
+| Check | Measured against | Matched on D566 |
+| --- | --- | ---: |
+| [Scheduled transfer](PROGRESS.md#d566-sensor-trajectory) | A loss, B gain and booked extent after a source interval in a parsed model | 16 of 20 |
+| [Sensor input](PROGRESS.md#d566-formation) | The exact sum of both stored words divided by volume, including injected states | 20 of 34 |
+| [Coefficients](PROGRESS.md#d566-coefficients) | The response with the declared gain, site factor and sensor amount | 22 of 28 |
+
+```bash
+"$cells_python" -B checks/quad_fold.py --trajectory
+"$cells_python" -B checks/quad_fold.py --formation
+"$cells_python" -B checks/quad_fold.py --coefficients
+```
+
 ### Replaying the D565 checks
 
-[The expanded rate check](PROGRESS.md#d565-switch-limits) runs on D565. It includes the earlier 24 controls. It exits 1 on this revision and records unexpected decisions in JSON.
+The [expanded switch check](PROGRESS.md#d565-switch-limits) includes the earlier 24 controls. The [sensor-product check](PROGRESS.md#d565-receptor-products) compares logit, rate and the accepted half-step state. Run them separately. Both exit 1 on D565 and report the discrepancies in JSON.
 
 ```bash
 "$cells_python" -B checks/switch_square.py --limits
+"$cells_python" -B checks/quad_fold.py --products
 ```
 
-The [remaining checks](PROGRESS.md#d565-development) require newer interfaces. Run each command separately once the matching implementation is available.
-
-| Interface | CPU driver in `checks/` | Additional diagnostics |
-| --- | --- | --- |
-| Conformational direction table | `switch_square.py` | `--offsets` checks common shifts at interior counts. `--uncoupled` checks the passive cycle. |
-| Four-word receptor reduction | `quad_fold.py` | `--offsets` checks the routed cell’s validity, logit and net rate after subtracting both large offsets. |
-| Periodic cube contact | `periodic_cube.py` | `--mass` audits signed and positive withdrawals. `--export` checks the nearest coefficient. `--meter` checks rounding of the reported mean. `--initial` tests cancellation against the initial inventory and a false zero. `--restart` compares a restored spectrum with a full checkpoint after a zero step. |
+D567 supplies the switch and periodic contact interfaces. The [four-word receptor check](PROGRESS.md#d565-development) still needs the corresponding reducer. With that implementation, run `checks/quad_fold.py` alone, then with `--offsets` for the routed rate after cancellation and `--budget` for the cutoff and its neighbors.
 
 ### Replaying the D564 checks
 

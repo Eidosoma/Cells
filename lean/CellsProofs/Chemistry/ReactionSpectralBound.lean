@@ -152,5 +152,92 @@ theorem linear_pair_extent_pos {a b c : ℝ} (hab : b < a) (hc : 0 < c) (hu : 2 
       div_pos (mul_pos (sub_pos.mpr hab) (sub_pos.mpr hg)) (by norm_num)
     _ = _ := by ring
 
+/-- Apply linear_pair_extent on both sides of an idle transport interval.
+The second half starts from the amounts left by the first half. -/
+theorem two_half_transfer (a b c : ℝ) :
+    let u := c * (1 - c + 2*c^2/3)
+    let d := (a-b) * u
+    d + ((a-d)-(b+d)) * u = 2*(a-b)*u*(1-u) := by
+  intro u d
+  unfold d
+  ring
+
+/-- Exact transfer in fmol for the 1 pL control with A = 1, B = 1/2,
+denominator 5/2 and two 1/16 s reaction halves. -/
+def sensorTransfer (z : ℝ) : ℝ :=
+  let c := (1 / (1 + Real.exp (-z))) / 40
+  let u := c * (1 - c + 2*c^2/3)
+  u * (1-u)
+
+private theorem sensor_transfer_pair {x y : ℝ} (h : x < y) :
+    sensorTransfer x < sensorTransfer y ∧
+    (x-y+1) * sensorTransfer y ≤ sensorTransfer x := by
+  let c := (1 / (1 + Real.exp (-x))) / 40
+  let d := (1 / (1 + Real.exp (-y))) / 40
+  let q := fun t : ℝ => 1 - t + 2*t^2/3
+  have hc : 0 < c := by unfold c; positivity
+  have hcd : c < d := by
+    apply div_lt_div_of_pos_right _ (by norm_num : (0:ℝ) < 40)
+    exact one_div_lt_one_div_of_lt (by positivity)
+      (add_lt_add_left (Real.exp_lt_exp.mpr (neg_lt_neg h)) 1)
+  have hd := hc.trans hcd
+  have hd' : d < 1/2 := by
+    have he := one_div_lt_one_div_of_lt (by norm_num : (0:ℝ) < 1)
+      (show 1 < 1 + Real.exp (-y) by linarith [Real.exp_pos (-y)])
+    unfold d
+    linarith
+  have hu : c * q c < d * q d := by
+    have h₁ : 0 < 1 - d - c := by linarith
+    have h₂ : 0 < 1 - d - c + 2*(d^2+d*c+c^2)/3 := by positivity
+    unfold q
+    linarith only [mul_pos (sub_pos.mpr hcd) h₂]
+  have bound : d * q d ≤ d := by
+    apply mul_le_of_le_one_right hd.le
+    unfold q
+    nlinarith
+  constructor
+  · change c * q c * (1 - c * q c) < d * q d * (1 - d * q d)
+    linarith only [mul_pos (sub_pos.mpr hu) (show 0 < 1 - d*q d - c*q c by linarith)]
+  -- The smaller logistic response retains at least exp(x-y) of the larger.
+  have ratio : Real.exp (x-y) * d ≤ c := by
+    unfold c d
+    rw [← mul_div_assoc, ← mul_div_assoc, mul_one]
+    apply div_le_div_of_nonneg_right _ (by norm_num)
+    rw [div_le_div_iff₀ (by positivity) (by positivity), mul_add, mul_one, one_mul,
+      ← Real.exp_add, show x-y + -x = -y by ring]
+    exact add_le_add_right (Real.exp_le_one_iff.mpr (sub_nonpos.mpr h.le)) _
+  -- Both remaining factors decrease as the logistic response increases.
+  have hq : q d ≤ q c := by
+    unfold q
+    linarith only [mul_pos (sub_pos.mpr hcd) (show 0 < 3-2*(d+c) by linarith)]
+  have qpos : 0 < q d := by unfold q; nlinarith
+  have h₁ : 0 ≤ 1 - d * q d := by linarith
+  calc
+    _ ≤ Real.exp (x-y) * (d * q d * (1 - d * q d)) :=
+      mul_le_mul_of_nonneg_right (Real.add_one_le_exp _) (by positivity)
+    _ = (Real.exp (x-y) * d) * q d * (1 - d * q d) := by ring
+    _ ≤ c * q c * (1 - c * q c) :=
+      mul_le_mul (mul_le_mul ratio hq qpos.le hc.le) (sub_le_sub_left hu.le _) h₁
+        (mul_nonneg hc.le (qpos.le.trans hq))
+
+/-- The exact transfer strictly orders distinct sensor logits. -/
+theorem sensor_transfer_strict : StrictMono sensorTransfer :=
+  fun _ _ h => (sensor_transfer_pair h).1
+
+/-- An absolute logit error bounds the transfer error relative to the
+larger exact transfer, the symmetric scale used by the CPU comparison.
+This isolates the input error. Stage and output rounding are separate. -/
+theorem sensor_transfer_budget (x y : ℝ) :
+    |sensorTransfer x - sensorTransfer y| ≤
+      |x-y| * max (sensorTransfer x) (sensorTransfer y) := by
+  wlog hxy : x ≤ y generalizing x y
+  · rw [abs_sub_comm, abs_sub_comm x, max_comm]
+    exact this y x (le_of_not_ge hxy)
+  rcases hxy.eq_or_lt with rfl | hxy
+  · simp
+  obtain ⟨h, bound⟩ := sensor_transfer_pair hxy
+  rw [abs_of_nonpos (sub_nonpos.mpr h.le), abs_of_nonpos (sub_nonpos.mpr hxy.le), max_eq_right h.le]
+  linarith only [bound]
+
 end
 end CellsProofs.Chemistry.ReactionSpectralBound
