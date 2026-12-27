@@ -688,7 +688,7 @@ def debit_checks():
 
 
 def cycles():
-    """A full volume cycle between two grounded ports with initially clear tracer."""
+    """Two clear grounded ports exchange liquid with a tracer-filled chamber."""
     from cells.models.tube_network import Edge, Network, Wall
     from cells.models.tube_transport import Pool, carry
 
@@ -792,6 +792,10 @@ def cycles():
             heat += step.liquid_heat
             drag += step.wall_heat
         delta = (fill - drain) / 4
+        # Each conductance is active for 2 s. Integrating both discharges
+        # gives a floor on the liquid heat even when the heat itself is not read.
+        left_g, right_g = 2 * (fill + drain), 2 * (8 - fill - drain)
+        floor = ql**2 / left_g + qr**2 / right_g
         yield compare(
             f"{label} total",
             dict(
@@ -799,12 +803,98 @@ def cycles():
                 right=qr,
                 work=work,
                 heat=heat,
+                heat_above_floor=heat - floor,
                 drag=drag,
                 tracer=sum(amount.values()),
                 exported=amount[left] + amount[right],
             ),
-            dict(left=delta, right=delta, work=1, heat=0.5, drag=0.5, tracer=8, exported=washed),
+            dict(
+                left=delta,
+                right=delta,
+                work=1,
+                heat=0.5,
+                heat_above_floor=0.5 if fill == drain else 7 / 16,
+                drag=0.5,
+                tracer=8,
+                exported=washed,
+            ),
         )
+
+
+def decay_interval(v, delta, h):
+    """Image of the two volumes adjacent to v under the exact inverse step."""
+    lo, hi = sorted((Fraction(math.nextafter(v, end)) - 8) / delta for end in (-math.inf, math.inf))
+    if not -1 < lo <= hi < 1:
+        raise ValueError("volume neighbors do not enclose a finite positive time")
+    return tuple(Fraction(h) * (1 + x) / (2 * (1 - x)) for x in (lo, hi))
+
+
+def load_decays():
+    """Infer the midpoint relaxation from two outlet loads and test a third."""
+    from cells.models.tube_network import Edge, Network, Wall
+
+    loads = (0.5, 1.0, 2.0)
+    for c, drag, h, sign, delta in product((1, 2), (0, 0.25), (0.25, 2, 8), (-1, 1), (-1, 1)):
+        label = f"C={c} drag={drag} h={h} orientation={sign} initial={delta}"
+        a, b = (0, 1) if sign == 1 else (1, 0)
+        observed = []
+        bounds = []
+        volumes = []
+        for resistance in loads:
+            net = Network(2, (Edge(a, b, 1 / resistance),))
+            wall = Wall(8 + delta, 8, c, drag=drag)
+            step = net.step(h, {1: wall}, pressure={0: 0.0})
+            z = (step.volume[1] - 8) / delta
+            # z can be zero or negative. The midpoint update still has a
+            # unique positive relaxation time for every -1 < z < 1.
+            if not -1 < z < 1:
+                yield dict(case=label, resistance=resistance, multiplier=z, passed=False)
+                break
+            observed.append(h * (1 + z) / (2 * (1 - z)))
+            volumes.append(step.volume[1])
+            bounds.append(decay_interval(step.volume[1], delta, h))
+        else:
+            t1, t2, t3 = observed
+            r1, r2, r3 = loads
+            slope = (t2 - t1) / (r2 - r1)
+            t3_predicted = t1 + slope * (r3 - r1)
+            # R3-R1 = 3(R2-R1). Propagate volume rounding separately from
+            # the relative comparison of two times. Extrapolation reverses
+            # the endpoint order for the first load.
+            (lo1, hi1), (lo2, hi2), (lo3, hi3) = bounds
+            low, high = 3 * lo2 - 2 * hi1, 3 * hi2 - 2 * lo1
+            neighbors = all(
+                lo <= c * (Fraction(r) + Fraction(drag)) <= hi
+                for r, (lo, hi) in zip(loads, bounds, strict=True)
+            )
+            overlap = max(low, lo3) <= min(high, hi3)
+            row = compare(
+                label,
+                dict(
+                    compliance=slope,
+                    intercept=t1 - slope * r1,
+                    third=t3,
+                    third_from_first_two=t3,
+                ),
+                dict(
+                    compliance=c,
+                    intercept=c * drag,
+                    third=c * (r3 + drag),
+                    third_from_first_two=t3_predicted,
+                ),
+            )
+            row.update(
+                volume_pL=volumes,
+                recovered_s=observed,
+                predicted_interval_s=[float(low), float(high)],
+                third_interval_s=[float(lo3), float(hi3)],
+                third_error_s=t3 - t3_predicted,
+                original_abs_screen=abs(t3 - t3_predicted) <= 2e-14,
+                within_neighbors=neighbors,
+                overlap=overlap,
+                passed=row["passed"] and neighbors and overlap,
+            )
+            yield row
 
 
 def product_checks():
@@ -899,6 +989,10 @@ def bench():
     times = parallel["fitted_tau_s"]
     counts = parallel["parallel_pumps"]
     scaled = [times[0] * n / counts[0] for n in counts[1:]]
+    # With identical chambers in parallel a common branch drag adds
+    # a constant to tau. Only the first two reported times set this line.
+    slope = (times[1] - times[0]) / (counts[1] - counts[0])
+    third = times[0] + slope * (counts[2] - counts[0])
 
     def chord(x, y):
         return y[1] - (y[0] + (y[2] - y[0]) * (x[1] - x[0]) / (x[2] - x[0]))
@@ -948,6 +1042,8 @@ def bench():
             capillary["static_uL_per_pixel"] / capillary["static_Pa_per_pixel"]
         ),
         "parallel_pumps_compared": counts[1:],
+        "parallel_affine_third_s": third,
+        "parallel_affine_observed_minus_predicted_s": times[2] - third,
         "parallel_scaled_tau_s": scaled,
         "parallel_observed_minus_scaled_s": [
             t - t_ref for t, t_ref in zip(times[1:], scaled, strict=True)
@@ -969,6 +1065,7 @@ def main():
         "endpoints": endpoints,
         "debits": debit_checks,
         "cycle": cycles,
+        "loads": load_decays,
         "products": product_checks,
     }
     parser.add_argument("section", choices=(*cases, "bench"))

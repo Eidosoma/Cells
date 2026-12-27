@@ -172,5 +172,63 @@ theorem cap_witness :
     debit - cap * 3 = 1 / 2^53 ∧ ¬ (debit / 3 ≤ cap) := by
   norm_num
 
+/-- Invert the actual midpoint step. The observed value is the
+ratio of final to initial departure from equilibrium. It can be
+negative for a long step, so a logarithmic decay fit is unsuitable. -/
+theorem recover_time {τ h z : ℝ} (ht : 0 < τ) (hh : 0 < h)
+    (step : z = (2*τ-h)/(2*τ+h)) :
+    h * (1+z) / (2*(1-z)) = τ := by
+  have hz := (abs_lt.mp (midpoint_multiplier ht hh).1).2
+  rw [← step] at hz
+  have hp : 0 < 2*(1-z) := by linarith
+  rw [div_eq_iff hp.ne']
+  have hd : 0 < 2*τ+h := by positivity
+  rw [eq_div_iff hd.ne'] at step
+  linarith only [step]
+
+/-- Two distinct hydraulic loads predict a third decay time without
+fitting either the compliance or the wall drag to that third record. -/
+theorem three_loads {τ₁ τ₂ τ₃ C R₁ R₂ R₃ η : ℝ} (different : R₁ ≠ R₂)
+    (a : τ₁ = C * (R₁ + η)) (b : τ₂ = C * (R₂ + η)) (c : τ₃ = C * (R₃ + η)) :
+    τ₁ + (τ₂ - τ₁) / (R₂ - R₁) * (R₃ - R₁) = τ₃ := by
+  rw [two_loads different a b, a, c]
+  ring
+
+/-- With n identical parallel chambers at equal pressure and sharing
+the flow equally, compliance adds and each local drag sees 1/n of
+the outlet flow. The outlet itself carries the entire flow. -/
+theorem parallel_time {n : ℝ} (hn : 0 < n) (C R η : ℝ) :
+    (n*C) * (R + η/n) = C * (n*R + η) := by
+  field_simp
+  ring
+
+/-- The signed discrepancy for one, three and six parallel chambers
+is insensitive to a common offset in the time constants. An absolute
+per-value error allowance ε gives an absolute allowance 5ε. -/
+theorem parallel_residual {t₁ t₃ t₆ C R η ε : ℝ}
+    (a : |t₁ - C*(R+η)| ≤ ε) (b : |t₃ - C*(3*R+η)| ≤ ε)
+    (c : |t₆ - C*(6*R+η)| ≤ ε) :
+    |t₆ - (t₁ + (t₃ - t₁)/2 * 5)| ≤ 5*ε := by
+  rw [abs_le] at *
+  constructor <;> linarith only [a.1, a.2, b.1, b.2, c.1, c.2]
+
+/-- A recovered time can be very sensitive to rounding of the volume
+when the midpoint multiplier is near 1. This identity also proves
+monotonicity for the error interval used by the driver. -/
+theorem time_interval {h x y : ℝ} (hh : 0 < h) (order : x ≤ y) (hy : y < 1) :
+    let t := fun z : ℝ => h * (1+z) / (2*(1-z))
+    t y - t x = h * (y-x) / ((1-x)*(1-y)) ∧ t x ≤ t y := by
+  have hx := order.trans_lt hy
+  have hp := sub_pos.mpr hx
+  have hq := sub_pos.mpr hy
+  intro t
+  have d : t y - t x = h * (y-x) / ((1-x)*(1-y)) := by
+    dsimp [t]
+    field_simp
+    ring
+  refine ⟨d, sub_nonneg.mp ?_⟩
+  rw [d]
+  exact div_nonneg (mul_nonneg hh.le (sub_nonneg.mpr order)) (mul_pos hp hq).le
+
 end
 end CellsProofs.Tissue.TubeCycle
