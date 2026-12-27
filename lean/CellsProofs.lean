@@ -102,6 +102,7 @@ import CellsProofs.Tissue.RegionalSampling
 import CellsProofs.Tissue.RegionalTracer
 import CellsProofs.Tissue.RestrictedLumen
 import CellsProofs.Tissue.TriangulatedMembrane
+import CellsProofs.Tissue.TubeCycle
 import CellsProofs.Tissue.TubeNetwork
 import CellsProofs.Tissue.TubePressure
 import CellsProofs.Tissue.TubeTransport

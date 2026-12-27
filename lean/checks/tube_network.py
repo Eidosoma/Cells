@@ -687,6 +687,181 @@ def debit_checks():
                 )
 
 
+def cycles():
+    """A full volume cycle between two grounded ports with initially clear tracer."""
+    from cells.models.tube_network import Edge, Network, Wall
+    from cells.models.tube_transport import Pool, carry
+
+    # The prescribed rest volume changes by +2 and -2. With C=1, drag=1/4
+    # and total incident conductance 4, the midpoint equation reduces to
+    # u = (rest_start + rest_end)/2 - V. Keep each edge orientation explicit.
+    rest = (8, 10, 8, 8, 8)
+    volume_ref = (8, 9, 9, 8, 8)
+    storage = (0, 0.5, 0.5, 0, 0)
+    left, middle, right = (Pool(i, "mixed", "X") for i in range(3))
+    core, rim = Pool(1, "core", "X"), Pool(1, "rim", "X")
+    for fill, drain, sl, sr, layers in product((1, 3), (1, 3), (-1, 1), (-1, 1), (False, True)):
+        label = f"fill={fill}/4 drain={drain}/4 orient={sl},{sr} layered={layers}"
+        volume = (8.0, 8.0, 8.0)
+        amount = {left: 0.0, right: 0.0, **({core: 4.0, rim: 4.0} if layers else {middle: 8.0})}
+        ql = qr = work = heat = drag = 0.0
+        # After filling the two layer concentrations are 5/6 and 17/18.
+        # Only the drainage stroke exports tracer from the middle.
+        washed = 31 / 36 if layers else 8 / 9
+        for i, u in enumerate((1, 0, -1, 0)):
+            a = fill if i < 2 else drain
+            left_edge = Edge(0, 1, a) if sl == 1 else Edge(1, 0, a)
+            right_edge = Edge(1, 2, 4 - a) if sr == 1 else Edge(2, 1, 4 - a)
+            net = Network(3, (left_edge, right_edge))
+            wall = Wall(volume[1], rest[i], 1.0, drag=0.25, rest_end=rest[i + 1])
+            step = net.step(1.0, {1: wall}, pressure={0: 0.0, 2: 0.0})
+            f = step.flow
+            out = carry(
+                net,
+                1.0,
+                volume=volume,
+                layered=(False, layers, False),
+                species=("X",),
+                amount=amount,
+                discharge=f.discharge,
+                source=f.source,
+                inlet={(j, "X"): 0.0 for j, s in enumerate(f.source) if s > 0},
+            )
+            volume, amount = out.volume, out.amount
+            delivered = 0.0 if i < 2 else washed
+            actual = dict(
+                p=f.pressure[1],
+                q_left=sl * f.discharge[0],
+                q_right=sr * f.discharge[1],
+                port_left=f.source[0],
+                port_right=f.source[2],
+                rate=f.rate[1],
+                wall_volume=step.volume[1],
+                tracer_volume=volume[1],
+                port0_volume=volume[0],
+                port2_volume=volume[2],
+                start=step.stored_start,
+                end=step.stored_end,
+                work=step.rest_work,
+                boundary=step.boundary_work,
+                liquid=step.liquid_heat,
+                drag=step.wall_heat,
+                residual=step.residual,
+                left=amount[left],
+                right=amount[right],
+                supplied=sum(out.supplied.values()),
+                removed=sum(out.removed.values()),
+            )
+            reference = dict(
+                p=-u / 4,
+                q_left=a * u / 4,
+                q_right=-(4 - a) * u / 4,
+                port_left=a * u / 4,
+                port_right=(4 - a) * u / 4,
+                rate=u,
+                wall_volume=volume_ref[i + 1],
+                tracer_volume=volume_ref[i + 1],
+                port0_volume=8,
+                port2_volume=8,
+                start=storage[i],
+                end=storage[i + 1],
+                work=float(i == 0),
+                boundary=0,
+                liquid=u * u / 4,
+                drag=u * u / 4,
+                residual=0,
+                left=delivered * drain / 4,
+                right=delivered * (4 - drain) / 4,
+                supplied=0,
+                removed=0,
+            )
+            if layers:
+                actual.update(core=amount[core], rim=amount[rim], radial=out.radial[core])
+                reference.update(
+                    core=15 / 4 if i < 2 else 121 / 36,
+                    rim=17 / 4 if i < 2 else 136 / 36,
+                    radial=(1 / 4, 0, -17 / 72, 0)[i],
+                )
+            else:
+                actual.update(mixed=amount[middle])
+                reference.update(mixed=8 - delivered)
+            yield compare(f"{label} step {i + 1}", actual, reference)
+            ql += sl * f.discharge[0]
+            qr += sr * f.discharge[1]
+            work += step.rest_work
+            heat += step.liquid_heat
+            drag += step.wall_heat
+        delta = (fill - drain) / 4
+        yield compare(
+            f"{label} total",
+            dict(
+                left=ql,
+                right=qr,
+                work=work,
+                heat=heat,
+                drag=drag,
+                tracer=sum(amount.values()),
+                exported=amount[left] + amount[right],
+            ),
+            dict(left=delta, right=delta, work=1, heat=0.5, drag=0.5, tracer=8, exported=washed),
+        )
+
+
+def product_checks():
+    """One rate, so accumulation order cannot explain a disputed reserve decision."""
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, Transfer, carry
+
+    donor, recipient = (Pool(0, "mixed", s) for s in ("X", "Y"))
+    for kind, stock, cap in product(("reaction", "axial"), (1.0, 3.0, 5.0, 7.0), (0.5, 0.9)):
+        rounded = cap * stock
+        for rate in (math.nextafter(rounded, 0.0), rounded, math.nextafter(rounded, math.inf)):
+            excess = Fraction(rate) - Fraction(cap) * Fraction(stock)
+            refusal = None
+            try:
+                if kind == "reaction":
+                    carry(
+                        Network(1, ()),
+                        1.0,
+                        volume=(1.0,),
+                        layered=(False,),
+                        species=("X", "Y"),
+                        amount={donor: stock, recipient: 0.0},
+                        discharge=(),
+                        source=(0.0,),
+                        cap=cap,
+                        reaction=lambda *_args, rate=rate: (Transfer(donor, recipient, rate),),
+                    )
+                else:
+                    # Equal binary halves add exactly. Zero amounts isolate the liquid guard.
+                    carry(
+                        Network(2, (Edge(0, 1, 1.0),)),
+                        1.0,
+                        volume=(stock, stock),
+                        layered=(False, False),
+                        species=("X",),
+                        amount={donor: 0.0, Pool(1, "mixed", "X"): 0.0},
+                        discharge=(0.0,),
+                        source=(0.0, 0.0),
+                        axial=(rate,),
+                        cap=cap,
+                    )
+            except ValueError as exc:
+                refusal = str(exc)
+            reason = "outgoing liquid" if kind == "axial" else "gross debit"
+            ok = refusal is None if excess <= 0 else reason in (refusal or "")
+            yield dict(
+                case=kind,
+                stock=stock,
+                cap=cap,
+                rate=rate,
+                exact_excess=str(excess),
+                expect_accept=excess <= 0,
+                refused=refusal,
+                passed=ok,
+            )
+
+
 def bench():
     """Rescale published observations. No engine call or acceptance threshold."""
     path = Path(__file__).with_name("data") / "tube_observations.json"
@@ -697,6 +872,13 @@ def bench():
     latex = rows["rubio2026_latex@1"]
     capillary = rows["coughlin2026_capillary_decay@1"]
     parallel = rows["gong2012_parallel_membranes@1"]
+    series = rows["kim2006_waveform@1"]
+    vinyl = rows["sherwood2019_vinyl@1"]
+    oscillation = rows["burgmann2009_oscillating@1"]
+    # If the measured outlet volume also crossed R, Cauchy-Schwarz gives
+    # an energy floor of R * time * mean(Q)^2. One kPa mL is one mJ.
+    measured = series["collection_mL_per_min"]
+    predicted = series["pressure_prediction_mL_per_min"]
     # An independent bore predicts the pressure/flow slope up to common factors.
     resistance = (glass["ct_diameter_um"] / glass["hydraulic_diameter_um"]) ** 4
     speed = (
@@ -751,6 +933,17 @@ def bench():
         "latex_reference_fixed_mL": span(True),
         "capillary_length_mm": capillary["capillary_length_mm"],
         "capillary_optical_over_steady_approx": ratios,
+        "series_configurations": series["configurations"],
+        "series_predicted_minus_collected_pct": [
+            100 * (a - b) / b for a, b in zip(predicted, measured, strict=True)
+        ],
+        "series_work_floor_if_equal_volumes_mJ": [
+            series["series_resistance_kPa_s_per_mL"] * series["collection_s"] * (q / 60) ** 2
+            for q in measured
+        ],
+        "vinyl_step_vs_integration_pct": 100
+        * (vinyl["step_fit_nL_per_mmHg_mm"] / vinyl["integration_nL_per_mmHg_mm"] - 1),
+        "near_wall_lead_approx_cycles": oscillation["near_wall_lead_degrees_approx"] / 360,
         "pooled_calibration_ratio_uL_per_Pa": (
             capillary["static_uL_per_pixel"] / capillary["static_Pa_per_pixel"]
         ),
@@ -775,6 +968,8 @@ def main():
         "walls": wall_checks,
         "endpoints": endpoints,
         "debits": debit_checks,
+        "cycle": cycles,
+        "products": product_checks,
     }
     parser.add_argument("section", choices=(*cases, "bench"))
     section = parser.parse_args().section
