@@ -17,12 +17,14 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 25 checked | 23 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 36 of 36 | 33 checked · 3 failed | 23 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 61 of 61 | 58 checked · 3 failed | 33 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 65 of 65 | 58 checked · 3 failed · 4 open | 36 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 73 of 207 claims. Across 105 comparisons, two independent studies support the stated assumption in 55 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 76 of 211 claims. Across 110 comparisons, two independent studies support the stated assumption in 58 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
+
+[Tube networks](PROGRESS.md#fr67-tubes) have proofs of [when pressures exist](PROGRESS.md#fr67-pressure-existence), [unique edge flows](claims/tube-pressure-flow.md), [wall work](claims/tube-wall-work.md), [core and rim transport](claims/tube-layer-carriage.md) and [gross withdrawal limits](claims/tube-donor-reserve.md). A [two-loop example](PROGRESS.md#fr67-bridge) separates steady flow from wall relaxation. Check the [original wall load](PROGRESS.md#fr67-wall-trial) and [the tracer profile before reversal](PROGRESS.md#fr67-pulse). The [pressure-decay studies](PROGRESS.md#fr67-dynamic) leave the absolute time constant unresolved across labs. The FR-67 host comparisons await a published engine revision.
 
 [D567 CPU replays](PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](PROGRESS.md#d564-copy-audit). [Run the checks](#replaying-the-d567-checks)
 
@@ -200,7 +202,9 @@ To review two experiments together, add a `biology.pairs` entry to the claim and
 
 When a pair has been assessed against Cells, record the result in `replay.status` and explain it in `replay.assessment`. Name the shared observable, which inputs came from fitting and which measurements a replay still needs. Pairs awaiting assessment appear as “Awaiting replay”. [Replay verdicts and examples](WET_LAB_EVIDENCE.md#cells-replay-results)
 
-A normal `lake build` checks that each named theorem exists in its declared module, then regenerates the topic overview, claim notes, coverage catalog and paired wet-lab register. With `CELLS_PYTHON` set to the Cells Python interpreter, the build also refreshes the registry inventory from the active checkout. A build using standard-library Python reads the last exported inventory and the checkout’s ID translation table. Commit the generated files alongside edits to the register. The documentation commands below run from `lean/`.
+A normal `lake build` checks that each named theorem exists in its declared module. The [claim checker](scripts/CheckClaims.lean) uses [Lean’s axiom collector](https://github.com/leanprover/lean4/blob/6caaee842e9495688c1567e78c0e68dbb96942aa/src/Lean/Util/CollectAxioms.lean#L21) once across the register, sharing already visited dependencies. The build rejects a proof that depends on a placeholder (`sorryAx`), including through an import. It reports any axioms beyond `propext`, `Classical.choice` and `Quot.sound` for review. Use `#print axioms` on individual theorems to locate any additional physical postulates and record them with the claim.
+
+The build then regenerates the topic overview, claim notes, coverage catalog and paired wet-lab register. With `CELLS_PYTHON` set to the Cells Python interpreter, the build also refreshes the registry inventory from the active checkout. A build using standard-library Python reads the last exported inventory and the checkout’s ID translation table. Commit the generated files alongside edits to the register. The documentation commands below run from `lean/`.
 
 ```bash
 python3 scripts/generate_claims.py
@@ -355,6 +359,11 @@ Run the [injected input check](PROGRESS.md#d569-sensor-input) separately. It exi
 ```
 
 For both `--trajectory` and `--formation`, omit `--binary64` to recover the historical stored-pair target. Those commands exit 1 on D569 with 16/20 and 24/34 respectively.
+### Checking tube flow and storage
+
+Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](PROGRESS.md#fr67-rigid) from the [published values](checks/data/tube_observations.json). It uses only the Python standard library.
+
+The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for each of `pressure`, `solvability`, `bridge`, `carriage`, `gradients`, `pulse`, `pins`, `walls`, `endpoints` and `debits`. The [one-port check](PROGRESS.md#fr67-wall-endpoints) tests whether the original loads leave strictly positive liquid volume. Each section prints JSON and exits 1 for any failed comparison. Missing host modules give exit 2. [Inputs and decision rules](PROGRESS.md#fr67-tubes)
 
 ### Replaying the D567 checks
 
