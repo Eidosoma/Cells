@@ -647,14 +647,13 @@ def _td_peer_offer_rn_scalar(
 
     Implements Lean's ``PeriodicContact.peer_offer_pos`` sign-preserving numerator
     without premature single-word rounding or reciprocal-volume approximation.
-    Uses bounded iterative deferred-limb scaling so extreme exponent spans never
-    drop or subnormal-truncate lower limbs before cancellation. The 3-limb product
-    ``2*(c_bg - old - short)*V`` is exact on 1-limb and 2-limb volumes with
-    ``old = short = 0`` and accurate to the full ~159-bit 3-limb product envelope
-    on general 3-limb volumes.
+    Uses bounded iterative deferred-limb scaling uniformly for zero and nonzero
+    peer uptake (preserving monotonicity across ``I = p = 0`` vs ``I > 0``) so
+    extreme exponent spans never drop or subnormal-truncate lower limbs before
+    cancellation. The 3-limb product ``2*(c_bg - old - short)*V`` is exact on
+    1-limb and 2-limb volumes with ``old = short = 0`` and accurate to the full
+    ~159-bit 3-limb product envelope on general 3-limb volumes.
     """
-    if i0 == 0.0 and i1 == 0.0 and i2 == 0.0 and p0 == 0.0 and p1 == 0.0 and p2 == 0.0:
-        return c_bg - (old_val + short_val)
     if not (
         math.isfinite(c_bg)
         and math.isfinite(old_val)

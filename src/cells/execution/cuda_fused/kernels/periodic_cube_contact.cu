@@ -536,11 +536,12 @@ PCC_HD void split_scale_td(
 }
 
 // Exact 3-limb matched peer offer (2*(c_bg - old - short)*V - (2*I + p)) / (2*V).
-// Uses bounded iterative deferred-limb scaling so extreme exponent spans never
-// underflow or subnormal-truncate lower limbs before cancellation. The 3-limb
-// product 2*(c_bg - old - short)*V is exact on 1-limb and 2-limb volumes with
-// old = short = 0 and accurate to the ~159-bit 3-limb product envelope on general
-// 3-limb volumes.
+// Uses bounded iterative deferred-limb scaling uniformly for zero and nonzero
+// peer uptake (preserving monotonicity across I = p = 0 vs I > 0) so extreme
+// exponent spans never underflow or subnormal-truncate lower limbs before
+// cancellation. The 3-limb product 2*(c_bg - old - short)*V is exact on 1-limb
+// and 2-limb volumes with old = short = 0 and accurate to the ~159-bit 3-limb
+// product envelope on general 3-limb volumes.
 #ifdef __CUDACC__
 [[maybe_unused]] static __host__ __device__ __noinline__
 #else
@@ -552,9 +553,6 @@ double td_peer_offer_rn(
     double p0, double p1, double p2,
     double v0, double v1, double v2
 ) {
-    if (i0 == 0.0 && i1 == 0.0 && i2 == 0.0 && p0 == 0.0 && p1 == 0.0 && p2 == 0.0) {
-        return dsub_rn(c_bg, dadd_rn(old_val, short_val));
-    }
     if (!is_finite_d(c_bg) || !is_finite_d(old_val) || !is_finite_d(short_val) ||
         !is_finite_d(i0) || !is_finite_d(i1) || !is_finite_d(i2) ||
         !is_finite_d(p0) || !is_finite_d(p1) || !is_finite_d(p2) ||

@@ -452,6 +452,16 @@ int main() {{
             std::ldexp(1.0, 1021), 0.0, 0.0,
             -std::ldexp(1.0, -961), 0.0, 0.0, 1.0, 0.0, 0.0
         ));
+        // D574 --peer-order: monotone across h=0 vs h=2^-56 near local cancellation
+        const double po_bg = 0x1.140188de98f12p-1;
+        const double po_old = 0.125 - std::ldexp(1.0, -55);
+        const double po_short = 0x1.a80311bd31e24p-2;
+        std::printf("M 20 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            po_bg, po_old, po_short, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
+        std::printf("M 21 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            po_bg, po_old, po_short, std::ldexp(1.0, -56), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0
+        ));
     }
     return 0;
 }
@@ -588,6 +598,8 @@ int main() {{
                     3.0 * math.ldexp(1.0, -500),
                     -math.ldexp(1.0, -473),
                     -math.ldexp(1.0, -962),
+                    math.ldexp(1.0, -55),
+                    math.ldexp(1.0, -56),
                 ]
                 assert float(parts[2]) == m_refs[idx]
         assert max_err < 1e-15, f"Host C++17 vs Python kernel mismatch: {max_err:.3e}"
@@ -1691,6 +1703,58 @@ class TestPeriodicCubeContactCpu:
                 with pytest.raises(PeriodicContactError):
                     s_b2_live.offer(pos)
 
+            # D574 --peer-order regression: monotone non-increasing offer across h=0..4*2^-56
+            po_base = float.fromhex("0x1.140188de98f12p-1")
+            po_tick = math.ldexp(1.0, -56)
+            po_first = 0.125 - 2.0 * po_tick
+            po_pos2 = np.array([[0.0, 0.0, 0.0], [0.375, 0.375, 0.375]], dtype=np.float64)
+            for n_po in (1, 2):
+                pos_po = po_pos2[:n_po]
+                for off_po in (-math.ldexp(1.0, -20), 0.0, math.ldexp(1.0, -20)):
+                    spec_po = _base_spec(
+                        box_lengths_um=(1.0, 1.0, 1.0),
+                        cube_side_um=0.875,
+                        diffusivity_um2_s=1.0,
+                        dt_s=0.02,
+                        background_conc_uM=po_base + off_po,
+                        n_bodies=n_po,
+                        mode="focal_matched",
+                        gl_inner_nodes=40,
+                        gl_outer_nodes=12,
+                        k_max=0,
+                    )
+                    vals_po: list[float | None] = []
+                    for h_po in (0.0, po_tick, 2.0 * po_tick, 4.0 * po_tick):
+                        with (
+                            PeriodicCubeContactCpu(spec_po) as s_po,
+                            PeriodicCubeContactCpu(spec_po) as s_po_res,
+                        ):
+                            for own_q, peer_q in ((po_first, h_po), (0.25, 0.0)):
+                                if n_po == 1:
+                                    s_po.step(pos_po, [own_q], matched_totals=own_q + peer_q)
+                                else:
+                                    s_po.step(pos_po, [own_q, peer_q])
+                            s_po_res.import_state(s_po.export_state())
+                            pair_out: list[float | None] = []
+                            for eng in (s_po, s_po_res):
+                                try:
+                                    c_out = eng.step(
+                                        pos_po,
+                                        np.zeros(n_po),
+                                        matched_totals=0.0 if n_po == 1 else None,
+                                    )
+                                    pair_out.append(float(c_out[0]))
+                                except PeriodicContactError:
+                                    pair_out.append(None)
+                            assert pair_out[0] == pair_out[1]
+                            vals_po.append(pair_out[0])
+                    if off_po != 0.0:
+                        assert all((v is not None) == (off_po > 0.0) for v in vals_po)
+                    assert all(
+                        b is None or (a is not None and b <= a)
+                        for a, b in zip(vals_po, vals_po[1:], strict=False)
+                    )
+
         # 9. D571 inventory-return regression: 3-limb k=0 spectral mode survives 107-bit return
         for k_max_ir in (0, 2):
             spec_ir = _base_spec(
@@ -2420,6 +2484,70 @@ class TestPeriodicCubeContactGpuLive:
                 with pytest.raises(PeriodicContactError):
                     gpu_b2_g.offer(pos)
                 assert gpu_b2_g.last_error_flag() == -20
+
+            # D574 --peer-order live GPU == CPU 0-ULP monotonicity parity (fmad=False & True)
+            po_base = float.fromhex("0x1.140188de98f12p-1")
+            po_tick = math.ldexp(1.0, -56)
+            po_first = 0.125 - 2.0 * po_tick
+            po_pos2 = np.array([[0.0, 0.0, 0.0], [0.375, 0.375, 0.375]], dtype=np.float64)
+            for fmad_po in (False, True):
+                for n_po in (1, 2):
+                    pos_po = po_pos2[:n_po]
+                    for off_po in (0.0, math.ldexp(1.0, -20)):
+                        spec_po = _base_spec(
+                            box_lengths_um=(1.0, 1.0, 1.0),
+                            cube_side_um=0.875,
+                            diffusivity_um2_s=1.0,
+                            dt_s=0.02,
+                            background_conc_uM=po_base + off_po,
+                            n_bodies=n_po,
+                            mode="focal_matched",
+                            gl_inner_nodes=40,
+                            gl_outer_nodes=12,
+                            k_max=0,
+                        )
+                        vals_g: list[float | None] = []
+                        for h_po in (0.0, po_tick, 2.0 * po_tick, 4.0 * po_tick):
+                            with (
+                                PeriodicCubeContactCpu(spec_po) as cpu_po,
+                                PeriodicCubeContactGpu(
+                                    spec_po, fmad=fmad_po, cache_dir=gpu_cache_dir
+                                ) as gpu_po,
+                            ):
+                                for own_q, peer_q in ((po_first, h_po), (0.25, 0.0)):
+                                    if n_po == 1:
+                                        cpu_po.step(pos_po, [own_q], matched_totals=own_q + peer_q)
+                                        gpu_po.step(pos_po, [own_q], matched_totals=own_q + peer_q)
+                                    else:
+                                        cpu_po.step(pos_po, [own_q, peer_q])
+                                        gpu_po.step(pos_po, [own_q, peer_q])
+                                try:
+                                    c_c = float(
+                                        cpu_po.step(
+                                            pos_po,
+                                            np.zeros(n_po),
+                                            matched_totals=0.0 if n_po == 1 else None,
+                                        )[0]
+                                    )
+                                except PeriodicContactError:
+                                    c_c = None
+                                try:
+                                    c_g = float(
+                                        gpu_po.step(
+                                            pos_po,
+                                            np.zeros(n_po),
+                                            matched_totals=0.0 if n_po == 1 else None,
+                                        )[0]
+                                    )
+                                except PeriodicContactError:
+                                    c_g = None
+                                    assert gpu_po.last_error_flag() == -20
+                                assert c_g == c_c
+                                vals_g.append(c_g)
+                        assert all(
+                            b is None or (a is not None and b <= a)
+                            for a, b in zip(vals_g, vals_g[1:], strict=False)
+                        )
 
         # D571 inventory-return GPU == CPU 0-ULP parity across all 3 modes
         for k_max_ir in (0, 2):

@@ -71,9 +71,12 @@ yields two exact real-space integrals:
 
 On $s \in [0, 1]$, the coordinate transformation $s = u^4$ ($ds = 4 u^3\,du$)
 removes the $t \to 0^+$ diffusive singularity so `gl_inner_nodes` (default `40`)
-Gauss-Legendre nodes integrate both lag-0 and inner lag-1 to full FP64 accuracy;
-`gl_outer_nodes` (default `12`) Gauss-Legendre nodes integrate the smooth outer
-lag-1 interval $s \in [1, 2]$.
+Gauss-Legendre nodes and `gl_outer_nodes` (default `12`) integrate the lag-0
+and lag-1 kernels smoothly; note that the default `40/12` quadrature retains a
+finite quadrature residual near $\sim 10^{-15}\,\mu\text{M}$ cancellation in
+wide-cube regimes (resolved to sub-ULP accuracy by increasing nodes to `80/24`
+or `160/48`), distinct from the exact 3-limb scalar mass and peer-offer
+arithmetic.
 
 Because $q^{(n)}$ is not yet known when `offer(pos^{(n)})` is called, the
 short-lag term combines the exact lag-1 source at $\mathbf{x}^{(n-1)}$ with a
