@@ -17,22 +17,24 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 25 checked | 23 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 36 of 36 | 33 checked · 3 failed | 23 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 61 of 61 | 58 checked · 3 failed | 33 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 65 of 65 | 57 checked · 4 failed · 4 open | 36 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 73 of 207 claims. Across 105 comparisons, two independent studies support the stated assumption in 55 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 76 of 211 claims. Across 110 comparisons, two independent studies support the stated assumption in 58 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
+[Tube networks](PROGRESS.md#fr67-tubes) have proofs of [when pressures exist](PROGRESS.md#fr67-pressure-existence), [unique edge flows](claims/tube-pressure-flow.md), [wall work](claims/tube-wall-work.md), [core and rim transport](claims/tube-layer-carriage.md) and [gross withdrawal limits](claims/tube-donor-reserve.md). A [two-loop example](PROGRESS.md#fr67-bridge) separates steady flow from wall relaxation. Check the [original wall load](PROGRESS.md#fr67-wall-trial) and [the tracer profile before reversal](PROGRESS.md#fr67-pulse). The [pressure-decay studies](PROGRESS.md#fr67-dynamic) leave the absolute time constant unresolved across labs. The FR-67 host comparisons await a published engine revision.
+
 [D567 CPU replays](PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](PROGRESS.md#d564-copy-audit). [Run the checks](#replaying-the-d567-checks)
 
-[Periodic contact](PROGRESS.md#d567-periodic-response) passed all 40 ordinary cases. At rounding boundaries, the [reported mean, audit reference and stored amount](PROGRESS.md#d567-periodic-mass) can disagree. A [Lean proof](claims/periodic-cube-mass.md) gives an exact way to choose between neighboring readings even with a signed initial inventory.
+[D571 periodic contact](PROGRESS.md#d571-periodic-response) passed all 208 earlier CPU checks. The meter itself matched the nearest reading on all 96 audit histories. Near depletion, the CPU accepted four zero and four negative [exact offers](claims/periodic-cube-response.md) as positive. After extreme signed returns, the meter retained the residual while the [uniform spectrum](PROGRESS.md#d571-periodic-mass) lost it in 12 of 24 cases. [Replay commands](#replaying-the-d571-checks)
 
 [Two structural studies](WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
 [Swimmer mechanics](PROGRESS.md#d567-pivot) passed 256 CPU solves and 80 poses. The force-free check requires a consistent resistance matrix and body velocity map. The [swimming studies](WET_LAB_EVIDENCE.md#pair-swimmer-body-bundle) leave mechanical power open.
 
-[D569 collective sensors](PROGRESS.md#d569-quad-replay) passed all seven precision checks and all 20 scheduled transfers at binary64 concentration. [Four injected states](PROGRESS.md#d569-sensor-input) still lose amount information on compiled CPU JAX before the team score is formed. Two change accepted transfers. [Lean bounds the input error](claims/collective-team-score.md), including the distinction from the [stored-pair comparison](PROGRESS.md#d566-sensor-trajectory). [Sensor studies](PROGRESS.md#d564-receptors) · [Replay commands](#replaying-the-d569-checks)
+[D569 collective sensors](PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](PROGRESS.md#d569-sensor-input) separately expose loss during addition. [Lean transfer bounds](claims/collective-team-score.md) · [Sensor studies](PROGRESS.md#d564-receptors) · [Replay commands](#replaying-the-d569-checks)
 
 [Quinol oxidase](claims/quinol-oxidase-stall.md) passed all 90 CPU cases on D563. Doubling the quinone-to-quinol ratio at stall drove the reaction in reverse. Quadrupling oxygen at the same time restored stall. The [oxygen pulse studies](PROGRESS.md#d563-bd-pulses) support outward proton release. A direct measurement of the reversal remains open. [Proof and replay](PROGRESS.md#d563-quinol) · [Commands](#replaying-the-d563-checks)
 
@@ -200,7 +202,9 @@ To review two experiments together, add a `biology.pairs` entry to the claim and
 
 When a pair has been assessed against Cells, record the result in `replay.status` and explain it in `replay.assessment`. Name the shared observable, which inputs came from fitting and which measurements a replay still needs. Pairs awaiting assessment appear as “Awaiting replay”. [Replay verdicts and examples](WET_LAB_EVIDENCE.md#cells-replay-results)
 
-A normal `lake build` checks that each named theorem exists in its declared module, then regenerates the topic overview, claim notes, coverage catalog and paired wet-lab register. With `CELLS_PYTHON` set to the Cells Python interpreter, the build also refreshes the registry inventory from the active checkout. A build using standard-library Python reads the last exported inventory and the checkout’s ID translation table. Commit the generated files alongside edits to the register. The documentation commands below run from `lean/`.
+A normal `lake build` checks that each named theorem exists in its declared module. The [claim checker](scripts/CheckClaims.lean) uses [Lean’s axiom collector](https://github.com/leanprover/lean4/blob/6caaee842e9495688c1567e78c0e68dbb96942aa/src/Lean/Util/CollectAxioms.lean#L21) once across the register, sharing already visited dependencies. The build rejects a proof that depends on a placeholder (`sorryAx`), including through an import. It reports any axioms beyond `propext`, `Classical.choice` and `Quot.sound` for review. Use `#print axioms` on individual theorems to locate any additional physical postulates and record them with the claim.
+
+The build then regenerates the topic overview, claim notes, coverage catalog and paired wet-lab register. With `CELLS_PYTHON` set to the Cells Python interpreter, the build also refreshes the registry inventory from the active checkout. A build using standard-library Python reads the last exported inventory and the checkout’s ID translation table. Commit the generated files alongside edits to the register. The documentation commands below run from `lean/`.
 
 ```bash
 python3 scripts/generate_claims.py
@@ -333,6 +337,24 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
 
+### Replaying the D571 checks
+
+Use the [D571 engine](https://github.com/Eidosoma/Cells/tree/3af0852879bfddae621f31d27abb507f07dfbea6) with this Lean driver. The first ten commands cover the 208 earlier rows. The last command checks the emitted meter word on the same histories used to test the audit. All exit 0 on D571.
+
+```bash
+"$cells_python" -B checks/periodic_cube.py
+for check in mass initial restart export meter midpoint meter-reference initial-boundary inventory meter-output; do
+  "$cells_python" -B checks/periodic_cube.py "--$check" || break
+done
+```
+
+Run each additional check separately. Both report discrepancies and exit 1 on D571.
+
+| Command after `"$cells_python" -B` | Compared with | Matched |
+| --- | --- | ---: |
+| `checks/periodic_cube.py --peer-sign` | [Exact sign of the third offer](PROGRESS.md#d571-periodic-response) | 10/18 |
+| `checks/periodic_cube.py --inventory-return` | [Inventory, meter and zero mode after signed returns](PROGRESS.md#d571-periodic-mass) | 12/24 |
+
 ### Replaying the D569 checks
 
 Run the [seven precision checks](PROGRESS.md#d569-quad-replay) and the scheduled transfer on D569. Each exits 0. The cutoff and cancellation checks include expected refusals.
@@ -348,6 +370,13 @@ Run the [seven precision checks](PROGRESS.md#d569-quad-replay) and the scheduled
 "$cells_python" -B checks/quad_fold.py --trajectory --binary64
 ```
 
+The [source checks](PROGRESS.md#d569-source-boundary) each match 33/36 cases and exit 1 on D569. The first compares the extent with the three rates from the first reaction half. The second runs the full schedule and compares preloaded and supplied cells. Both flag the same three cases.
+
+```bash
+"$cells_python" -B checks/quad_fold.py --source-stages
+"$cells_python" -B checks/quad_fold.py --source-boundary
+```
+
 Run the [injected input check](PROGRESS.md#d569-sensor-input) separately. It exits 1 on D569 and identifies the four disagreements in `node_amounts` by hexadecimal value.
 
 ```bash
@@ -355,6 +384,14 @@ Run the [injected input check](PROGRESS.md#d569-sensor-input) separately. It exi
 ```
 
 For both `--trajectory` and `--formation`, omit `--binary64` to recover the historical stored-pair target. Those commands exit 1 on D569 with 16/20 and 24/34 respectively.
+
+### Checking tube flow and storage
+
+Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](PROGRESS.md#fr67-rigid) from the [published values](checks/data/tube_observations.json). It uses only the Python standard library.
+
+Use `"$cells_python" -B checks/tube_network.py solvability` to check the five disconnected regions. The [30 cases](PROGRESS.md#fr67-pressure-existence) include 12 that must be refused even though injection sums to zero over the whole graph.
+
+The host sections require the FR-67 modules `cells.models.tube_network` and `cells.models.tube_transport`. With those modules available, run `"$cells_python" -B checks/tube_network.py SECTION` for the other sections `pressure`, `bridge`, `carriage`, `gradients`, `pulse`, `pins`, `walls`, `endpoints` and `debits`. The [one-port check](PROGRESS.md#fr67-wall-endpoints) tests whether the original loads leave strictly positive liquid volume. Each section prints JSON and exits 1 for any failed comparison. Missing host modules give exit 2. [Inputs and decision rules](PROGRESS.md#fr67-tubes)
 
 ### Replaying the D567 checks
 
@@ -375,6 +412,8 @@ for check in mass initial restart export meter; do
   "$cells_python" -B checks/periodic_cube.py "--$check" || break
 done
 ```
+
+The [periodic inventory reader](PROGRESS.md#periodic-inventory-reader) sums two or three saved uptake words exactly. The tolerance is unchanged at 10⁻¹⁴ µM.
 
 All 15 commands above exit 0 on D567. Run the following [precision checks](PROGRESS.md#d567-periodic-mass) individually. Each prints JSON and exits 1 on the stated engine revision.
 

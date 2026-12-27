@@ -42,6 +42,41 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d569-source-boundary": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.reversible_saturable_detailed_balance@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "5eb96b0bfe25ad2eb4bf7ec51b72689570a9a6de",
+      "record_revision": "f87ffcbb5afda06a31f60e97248962664fe56d1b",
+      "sources": {
+        "Driven source rate": "src/cells/operators/species_reactions.py#L6625",
+        "Runge–Kutta stages": "src/cells/operators/species_reactions.py#L6930",
+        "Source extent": "src/cells/operators/species_reactions.py#L6998",
+        "Increment and production ledgers": "src/cells/operators/species_reactions.py#L7348",
+        "Node amounts": "src/cells/operators/species_reactions.py#L2881",
+        "Concentration division": "src/cells/operators/species_reactions.py#L6208",
+        "Team evaluation": "src/cells/operators/species_reactions.py#L5837",
+        "Scheduled source": "validation/tissue/species_reactions_fixtures.py#L77",
+        "Reaction fixture": "validation/tissue/species_reactions_fixtures.py#L123",
+        "Model binding": "tests/unit/test_species_reactions_halfstep.py#L60",
+        "Parsed run": "src/cells/execution/runner.py#L487",
+        "Accepted state": "src/cells/execution/runner.py#L456"
+      },
+      "record_inputs": {
+        "Symmetric pair extent": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Sensor input and transfer bounds": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
+        "Route construction": "lean/checks/saturable_reaction.py"
+      },
+      "driver": "lean/checks/quad_fold.py",
+      "record": "lean/PROGRESS.md#d569-source-boundary"
+    },
     "d569-sensor-input": {
       "kind": "engine",
       "models": [
@@ -274,6 +309,27 @@
       "driver": "lean/checks/stokes_pivot.py",
       "record": "lean/PROGRESS.md#d567-pivot"
     },
+    "d571-periodic-response": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "3af0852879bfddae621f31d27abb507f07dfbea6",
+      "record_revision": "50e5adfe50b52f5a5a7f4c61baa6be4b0cce9d83",
+      "sources": {
+        "Retained modes": "src/cells/execution/cuda_fused/periodic_contact.py#L931",
+        "Short lags": "src/cells/execution/cuda_fused/periodic_contact.py#L1090",
+        "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L1380",
+        "Matched shift and sign check": "src/cells/execution/cuda_fused/periodic_contact.py#L1406",
+        "Accumulated peer amounts": "src/cells/execution/cuda_fused/periodic_contact.py#L1457",
+        "Full restart": "src/cells/execution/cuda_fused/periodic_contact.py#L1622"
+      },
+      "record_inputs": {
+        "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+      },
+      "driver": "lean/checks/periodic_cube.py",
+      "record": "lean/PROGRESS.md#d571-periodic-response"
+    },
     "d567-periodic-response": {
       "kind": "engine",
       "models": [],
@@ -293,6 +349,31 @@
       },
       "driver": "lean/checks/periodic_cube.py",
       "record": "lean/PROGRESS.md#d567-periodic-response"
+    },
+    "d571-periodic-mass": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "3af0852879bfddae621f31d27abb507f07dfbea6",
+      "record_revision": "50e5adfe50b52f5a5a7f4c61baa6be4b0cce9d83",
+      "sources": {
+        "Three-word sum": "src/cells/execution/cuda_fused/periodic_contact.py#L310",
+        "Withdrawal and mode update": "src/cells/execution/cuda_fused/periodic_contact.py#L1422",
+        "Delayed uniform coefficient": "src/cells/execution/cuda_fused/periodic_contact.py#L1468",
+        "Spectrum export": "src/cells/execution/cuda_fused/periodic_contact.py#L1543",
+        "Initial spectrum": "src/cells/execution/cuda_fused/periodic_contact.py#L1570",
+        "Stored words": "src/cells/execution/cuda_fused/periodic_contact.py#L1600",
+        "Reported mean": "src/cells/execution/cuda_fused/periodic_contact.py#L1692",
+        "Nearest word reference": "src/cells/execution/cuda_fused/periodic_contact.py#L1780",
+        "Conservation check": "src/cells/execution/cuda_fused/periodic_contact.py#L1885",
+        "Export tolerance": "src/cells/execution/cuda_fused/periodic_contact.py#L2022"
+      },
+      "record_inputs": {
+        "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+      },
+      "driver": "lean/checks/periodic_cube.py",
+      "record": "lean/PROGRESS.md#d571-periodic-mass"
     },
     "d567-periodic-mass": {
       "kind": "engine",
@@ -8454,12 +8535,14 @@
     {
       "id": "periodic-cube-response",
       "category": "tissue-and-conservation",
-      "title": "Symmetry and memory of periodic cube contacts",
-      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1.",
+      "title": "Symmetry, memory and matched offers in periodic cube contacts",
+      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions.",
       "assumptions": [
         "Source and reader use equal real form factors on each axis. Each matched sine and cosine group has one modal weight, including the common decay.",
         "The timestep and diffusivity give a nonnegative modal exponent. At zero, the averaging factor is one. The first two lags have a separate short-range calculation.",
-        "The proof concerns retained modes. No bound on omitted modes or numerical quadrature is assumed."
+        "The proof concerns retained modes. No bound on omitted modes or numerical quadrature is assumed.",
+        "V > 0 in µm³, c in µM, I and p in zmol. The predictor adds p/2 to I. The boundary example has zero local uptake, c = 7505999378950827/2⁵⁴ and two prescribed totals 1/4 − k·2⁻⁵⁵ and 1/4 + 2⁻⁵⁴.",
+        "The impossibility result assumes both midpoint ties bracketing 1/2 round to 1/2. At fixed c and V the predicate sees only this leading word and p. No assumption about rounding other values is needed."
       ],
       "formal": {
         "status": "proved",
@@ -8471,21 +8554,27 @@
           "CellsProofs.Tissue.PeriodicContact.weights": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.recent_only": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.delay": "lean/CellsProofs/Tissue/PeriodicContact.lean",
-          "CellsProofs.Tissue.PeriodicContact.readout": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+          "CellsProofs.Tissue.PeriodicContact.readout": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.peer_offer_pos": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.peer_offer_boundary": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.peer_head_alias": "lean/CellsProofs/Tissue/PeriodicContact.lean"
         },
         "sources": {
           "Imported Mathlib Real.cos_sub to contract each sine and cosine pair": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L560",
           "Imported Mathlib Real.cos_add_int_mul_two_pi for periodicity": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L345",
           "Imported Mathlib Real.add_one_le_exp for the averaging bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L641",
-          "Local delayed-mode recurrence": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Tissue/PeriodicContact.lean#L68"
+          "Local delayed-mode recurrence": "https://github.com/Eidosoma/Cells/blob/6ebfde09d1e5cde925f4a9f893aa207958bc256a/lean/CellsProofs/Tissue/PeriodicContact.lean#L68",
+          "Imported Mathlib div_lt_iff₀ to clear a positive volume": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1080",
+          "Local matched predictor, sign test and indistinguishable rounded inputs": "https://github.com/Eidosoma/Cells/blob/9344fe8c23099e8ea5eed26fbbf461288845c7b6/lean/CellsProofs/Tissue/PeriodicContact.lean#L391"
         }
       },
       "numerical": {
-        "status": "checked",
+        "status": "failed",
         "comparisons": [
+          "d571-periodic-response",
           "d567-periodic-response"
         ],
-        "result": "On D567 the 40 moving offers in four CPU runs agreed with an independent short-lag integral and grouped harmonic sum within 1.85 × 10⁻¹³ µM. A common shift with periodic wraps changed no offer. Full-state restart reproduced the remaining offers and final spectrum bit for bit. This checks the retained expansion."
+        "result": "On D571 and D567 all four ordinary CPU histories passed. Across 40 offers the maximum difference from independent integration and harmonic summation was 1.85 × 10⁻¹³ µM. Near depletion only 10/18 decisions agreed with the exact matched predictor on each revision. Four negative and four zero offers became positive. Full restart preserved the results and all incoming sums were exact. The guard accepted positive computed values. The discrepancy is in the sign of the offer before rounding."
       },
       "biology": {
         "status": "open",
@@ -8498,7 +8587,7 @@
       "id": "periodic-cube-mass",
       "category": "tissue-and-conservation",
       "title": "Mean depletion in shared and focal periodic fields",
-      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. The peer correction replaces local uptake by the matched total. After a zero-withdrawal step it can be folded into the uniform mode in real arithmetic. Rounding the history before adding the initial inventory can erase a representable residual. Even with an exact inventory, a single binary64 word can miss a 10⁻¹⁴ µM target in either the decoded spectrum or the reported mean. If the internal mean is within e of the exact mean, reporting a nearest word adds at most 2e to the minimum achievable absolute error. A single reading can correspond to two inventories more than twice the tolerance apart. At sufficiently large scales even two unscaled binary64 words cannot always encode the inventory to that tolerance. For the initial spectrum and a signed withdrawal history, an exact comparison of signed squares identifies which adjacent meter reading is closer.",
+      "statement": "The uniform mode records the initial mean deficit plus cumulative withdrawal divided by volume. The peer correction replaces local uptake by the matched total. After a zero-withdrawal step it can be folded into the uniform mode in real arithmetic. Rounding the history before adding the initial inventory can erase a representable residual. Even with an exact inventory, a single binary64 word can miss a 10⁻¹⁴ µM target in either the decoded spectrum or the reported mean. If the internal mean is within e of the exact mean, reporting a nearest word adds at most 2e to the minimum achievable absolute error. A single reading can correspond to two inventories more than twice the tolerance apart. At sufficiently large scales even two unscaled binary64 words cannot always encode the inventory to that tolerance. For the initial spectrum and a signed withdrawal history, an exact comparison of signed squares identifies which adjacent meter reading is closer. After returning the two large terms of a three-term history, the two-word limit can force an error above the combined absolute and relative export tolerance.",
       "assumptions": [
         "The volume is positive, the uniform basis value is the reciprocal square root of volume, and its averaging and decay factors both equal one.",
         "Sum all bodies per interval in shared mode, or only the local body in focal mode. In matched mode the reference total and local withdrawal cover the same intervals.",
@@ -8509,7 +8598,8 @@
         "The unit cube starts with zero deficit. A nearest reading in [512, 1024) µM lies on the 2⁻⁴³ grid. The reconstruction has only that reading, without its history.",
         "For the history 2⁶², 256, 2⁻⁴⁵ zmol, assume every stored word of magnitude at least 256 is a multiple of 2⁻⁴⁴ and every word at least 2⁶² is a multiple of 1024. The bound allows either sign and either order.",
         "A 70-significant-digit decimal grid near 512 µM has step 10⁻⁶⁷. The reference limit concerns nearest rounding of the exact total to that grid. The final binary64 tie uses the even neighbor.",
-        "V is positive, a is the initial uniform coefficient, q is the exact signed withdrawal sum and b is a comparison boundary. The signed-square test uses exact arithmetic and the positive square root of V. The driver checks that the two candidate words are adjacent and bracket the mean."
+        "V is positive, a is the initial uniform coefficient, q is the exact signed withdrawal sum and b is a comparison boundary. The signed-square test uses exact arithmetic and the positive square root of V. The driver checks that the two candidate words are adjacent and bracket the mean.",
+        "For the return bound the unit cube starts empty of deficit. Only two unscaled words carry the positive prefix 2⁶² + 256 + d, with d = 2⁻⁴⁵. The subsequent returns and export introduce at most 2⁻⁴⁷ µM additional error relative to those words. The budget for output u is 10⁻¹⁴ + 2⁻⁵¹ max(|d|, |u|) µM."
       ],
       "uses": [
         "periodic-cube-response"
@@ -8533,7 +8623,8 @@
           "CellsProofs.Tissue.PeriodicContact.inventory_pair_floor": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.meter_decimal_limit": "lean/CellsProofs/Tissue/PeriodicContact.lean",
           "CellsProofs.Tissue.PeriodicContact.meter_cut": "lean/CellsProofs/Tissue/PeriodicContact.lean",
-          "CellsProofs.Tissue.PeriodicContact.meter_neighbors": "lean/CellsProofs/Tissue/PeriodicContact.lean"
+          "CellsProofs.Tissue.PeriodicContact.meter_neighbors": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+          "CellsProofs.Tissue.PeriodicContact.inventory_return_floor": "lean/CellsProofs/Tissue/PeriodicContact.lean"
         },
         "sources": {
           "Imported Mathlib Real.exp_zero for the uniform mode": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L197",
@@ -8550,15 +8641,18 @@
           "Imported Mathlib sq_le_sq for the nearer of two readings": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Abs.lean#L104",
           "Local proof of the decimal reference limit": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L320",
           "Local comparison of the mean with a rational boundary": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L345",
-          "Local equivalence between the boundary test and nearest reading": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L372"
+          "Local equivalence between the boundary test and nearest reading": "https://github.com/Eidosoma/Cells/blob/e46240c4ab855431a65bef31e0538d17c9960f46/lean/CellsProofs/Tissue/PeriodicContact.lean#L372",
+          "Imported Mathlib dist_triangle for the return and export bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/MetricSpace/Pseudo/Defs.lean#L188",
+          "Local two-word lower bound after signed returns": "https://github.com/Eidosoma/Cells/blob/9344fe8c23099e8ea5eed26fbbf461288845c7b6/lean/CellsProofs/Tissue/PeriodicContact.lean#L441"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d571-periodic-mass",
           "d567-periodic-mass"
         ],
-        "result": "On D567 all 40 ordinary cases passed, including 36 inventory, output and restart checks. Near a midpoint the meter and audit agreed with exact rounding in 30 of 42 cases. All 42 decoded inventories met the absolute tolerance. When supplied both neighboring readings separately, the audit selected the nearest one in 24 of 42 zero-initial tests and 42 of 54 signed initial-coefficient tests. Separately, 18 of 30 stored pairs met 10⁻¹⁴ µM in the extreme storage test. The engine checks reported words and accepted all 30. These CPU resolution tests leave the exact mass identity intact."
+        "result": "D571 passed all 208 earlier CPU rows, up from 154 on D567. All 30 decoded uptake sums were exact. On the same 96 histories, the audit selected the nearer word or the even tie in 96 cases and the meter emitted it in 96, up from 66 and 48 on D567. The additional signed-return control matched in 12/24 cases. D571 retained every inventory and meter reading. In all 12 early-residual cases the exported uniform coefficient was zero instead of ±2⁻⁴⁵ in the unit cube. The audit caught all 12. Correcting that coefficient alone restored agreement. On D567 the meter also lost these residuals."
       },
       "biology": {
         "status": "open",
@@ -8973,7 +9067,7 @@
       "id": "collective-team-score",
       "category": "reactions-and-binding",
       "title": "Signed contributions to a receptor team score",
-      "statement": "Permuting exact terms preserves the logistic response. A two-word sum is exact under the common-grid tick budget. Before summation, the sensitivity of a mixed team to one sensor is the signed sum over its paths. Lean bounds the change from stored amounts to rounded concentrations, and propagates input, arithmetic and booking errors separately to the transfer for the symmetric reaction pair. Disjoint logit intervals preserve strict transfer order. At the scheduled stress scale two different stored inputs round to one concentration. Any transfer rule using only that concentration must miss one stored-pair target by more than 25% of the larger magnitude.",
+      "statement": "Permuting exact terms preserves the logistic response. A two-word sum is exact under the common-grid tick budget. Before summation, the sensitivity of a mixed team to one sensor is the signed sum over its paths. Lean bounds the change from stored amounts to rounded concentrations, and propagates input, arithmetic and booking errors separately to the transfer for the symmetric reaction pair. Disjoint logit intervals preserve strict transfer order. At the scheduled stress scale two different stored inputs round to one concentration. Any transfer rule using only that concentration must miss one stored-pair target by more than 25% of the larger magnitude. For a separate constant source that doubles the sensor input from 1 to 2, omitting both halves reduces the subsequent transfer by strictly between 16% and 17%.",
       "assumptions": [
         "On the common binary grid each formed term fits a 53-bit word shifted by a nonnegative power of two in tick units. For the two-word theorem the absolute initial score plus the sum of absolute input ticks stays below 2¹⁰⁶.",
         "Assume nearest rounding and error-free TwoSum with finite intermediates and preserved low words. Products, scaling, exponent range and final conversion to one word are separate.",
@@ -8984,7 +9078,8 @@
         "The masking identity uses gain × site × (d / scale) + offset in real arithmetic, with positive scale and d the weighted input less the setpoint in numerator units. The numerical inputs include both true zeros and subnormal values.",
         "The scheduled test uses a 1 pL cell, a source of 1 mM/s for 1/8 s and two 1/16 s reaction halves with idle transport. At 5/32 mM the assumed binary64 grid spacing is 2⁻⁵⁵ mM, four times the stress scale. Nearest rounding then identifies the two inputs one tick either side of the center.",
         "D569 uses binary64 node amounts divided by volume in binary64. The stored-pair target uses the exact sum divided by volume. Their difference is separate from the precision of the subsequent weighted sum.",
-        "The mixed score has positive scales, a shared positive volume and fixed shifts. The input bound combines signed paths for each sensor before taking absolute values. Downstream logit and stage error bounds are hypotheses. The proof does not certify floating-point execution."
+        "The mixed score has positive scales, a shared positive volume and fixed shifts. The input bound combines signed paths for each sensor before taking absolute values. Downstream logit and stage error bounds are hypotheses. The proof does not certify floating-point execution.",
+        "The supply test uses 1 pL cells with initial sensor amount s fmol and scale s mM. The source runs at 4ks fmol/s for 1/8 s, then the symmetric pair alone responds for 1/8 s. The loss bound takes k = 2 and assumes that both source extents vanish. It does not postulate a particular rounding mode."
       ],
       "formal": {
         "status": "proved",
@@ -9014,7 +9109,9 @@
           "CellsProofs.Chemistry.SensorPrecision.stored_transfer_bound": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
           "CellsProofs.Chemistry.SensorPrecision.flanking_transfers": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
           "CellsProofs.Chemistry.SensorPrecision.collision_forces_error": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
-          "CellsProofs.Chemistry.SensorPrecision.rounded_sensor_limit": "lean/CellsProofs/Chemistry/SensorPrecision.lean"
+          "CellsProofs.Chemistry.SensorPrecision.rounded_sensor_limit": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
+          "CellsProofs.Chemistry.SensorPrecision.scheduled_supply": "lean/CellsProofs/Chemistry/SensorPrecision.lean",
+          "CellsProofs.Chemistry.SensorPrecision.lost_supply_transfer": "lean/CellsProofs/Chemistry/SensorPrecision.lean"
         },
         "sources": {
           "Local signed extension of the imported GARD high-word bound": "https://github.com/Eidosoma/Cells/blob/9881b89442b57a2d3e61225b4411cabbe251ac23/lean/CellsProofs/Chemistry/GardCache.lean#L56",
@@ -9035,12 +9132,17 @@
           "Imported Mathlib Finset.abs_sum_le_sum_abs for the mixed input bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234",
           "Local signed sensitivity and reconstruction bound": "https://github.com/Eidosoma/Cells/blob/4c64283e6b798507f3b01cfaaabaab24ad228c1f/lean/CellsProofs/Chemistry/SensorPrecision.lean#L42",
           "Local transfer error composition": "https://github.com/Eidosoma/Cells/blob/4c64283e6b798507f3b01cfaaabaab24ad228c1f/lean/CellsProofs/Chemistry/SensorPrecision.lean#L132",
-          "Local lower bound for a rounded observation": "https://github.com/Eidosoma/Cells/blob/4c64283e6b798507f3b01cfaaabaab24ad228c1f/lean/CellsProofs/Chemistry/SensorPrecision.lean#L190"
+          "Local lower bound for a rounded observation": "https://github.com/Eidosoma/Cells/blob/4c64283e6b798507f3b01cfaaabaab24ad228c1f/lean/CellsProofs/Chemistry/SensorPrecision.lean#L190",
+          "Imported Mathlib Real.exp_bound for rational bounds on exp(−1)": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L528",
+          "Imported Mathlib Real.exp_log for the endpoint comparisons": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Local constant-source stages and two-half dose": "https://github.com/Eidosoma/Cells/blob/76705d1df950e0874f902a310daf2ad2f0b9f71d/lean/CellsProofs/Chemistry/SensorPrecision.lean#L214",
+          "Local conditional transfer bound after loss of the source": "https://github.com/Eidosoma/Cells/blob/76705d1df950e0874f902a310daf2ad2f0b9f71d/lean/CellsProofs/Chemistry/SensorPrecision.lean#L238"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d569-source-boundary",
           "d569-sensor-input",
           "d569-quad-replay",
           "d569-collective-activity",
@@ -9050,7 +9152,7 @@
           "d565-receptor-products",
           "d564-collective-activity"
         ],
-        "result": "D569 matched 20/20 scheduled transfers under its binary64 concentration rule and 16/20 against the exact stored pair. The failure concerns injected states. NumPy matched 17/17 and compiled CPU JAX 13/17 against independent binary64 addition and division. Two splits of the same normal amount produced different accepted transfers. Two other states returned incorrect valid internal rates before refusing the step. The separate node-amount probe already differs in those four cases. Scheduled reachability remains open. D569 also matched all 18 product and 28 coefficient controls, including safe refusals. The D564, D565 and D566 records retain the earlier discrepancies."
+        "result": "D569 matched the original 20/20 scheduled transfers under the binary64 concentration rule and 16/20 against the exact stored pair. A separate source test matched 33/36 scheduled doses and 36/36 transfers conditional on the checkpoint. Compiled CPU JAX accepted three zero extents for a positive source near the normal threshold. The subsequent transfers were 10.2% to 20.1% low. A separate first-half check matched all stage rates and amounts but only 33/36 extents. The injected addition check matched 17/17 on NumPy and 13/17 on CPU JAX. Two injected splits changed accepted transfers and two gave incorrect valid rates before step refusal. The scheduled test did not reproduce those four splits. All 18 product and 28 coefficient controls passed, including safe refusals."
       },
       "biology": {
         "status": "open",
@@ -10378,6 +10480,425 @@
         "status": "open",
         "observable": "Isolated passive-route heat during the same interval as external work and the changes in each chemical pool at a driven node.",
         "unit": "pJ per interval",
+        "evidence": []
+      }
+    },
+    {
+      "id": "tube-pressure-flow",
+      "category": "tissue-and-conservation",
+      "title": "Pressure solvability, unique edge flows and liquid power",
+      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique. Total storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.",
+      "assumptions": [
+        "The finite graph may contain parallel edges and isolated nodes. Each edge has conductance g > 0 and carries Q = g times the tail-to-head pressure drop. The positive quadratic form concerns pressure changes with all pressure ports held fixed.",
+        "Each free node has a fixed injection. A rigid node has zero storage. A wall stores at rate k times pressure above a fixed load, with k = 1/(η + h/(2C)) for positive step h and compliance C and nonnegative drag η. Solvability of the linear equations leaves positive final volumes and floating-point resolution to separate checks.",
+        "The more general edge-flow uniqueness proof compares two existing solutions with the same imposed pressure or the same injected flow at each node. Each pressure difference times the corresponding storage-rate difference is nonnegative.",
+        "Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64.",
+        "The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection."
+      ],
+      "uses": [
+        "reservoir-face-balance"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TubeNetwork.volume_rate": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.pressure_power": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.liquid_dissipation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.discharge_unique": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.shift_invariant": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeTransport.profile_integral": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.tube_discharge": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.darcy_reynolds": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeNetwork.bridge_reduction": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.bridge_heat": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubePressure.system_apply": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.closed_outflow": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.pressure_form": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.kernel_iff": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.injective_iff_anchored": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.linear_equations": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.restore_gauge": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.pressure_exists_iff": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.anchored_form_pos": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.unique_pressure_iff": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.flow_independent": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.node_balance": "lean/CellsProofs/Tissue/TubePressure.lean",
+          "CellsProofs.Tissue.TubePressure.wall_reduction": "lean/CellsProofs/Tissue/TubePressure.lean"
+        },
+        "about": [],
+        "sources": {
+          "Cells face power specialized to hydraulic ports": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91",
+          "Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145",
+          "Imported Mathlib fundamental theorem for the radial profile": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134",
+          "Local hydraulic balance and uniqueness proof": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28",
+          "Local two-loop reduction and heat split": "https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L160",
+          "Imported Mathlib LinearMap.surjective_of_injective for the anchored finite-dimensional system": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/FiniteDimensional/Basic.lean#L276",
+          "Imported Mathlib Finset.strongInductionOn for successively fixing references": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Card.lean#L746",
+          "Imported Mathlib Finset.erase_ssubset to decrease the number of free nodes": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Basic.lean#L173",
+          "Local component compatibility proof using the signed face-power identity": "https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L229",
+          "Local proof of gauge-independent flows and storage": "https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L285"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending."
+      },
+      "biology": {
+        "status": "mixed",
+        "observable": "Pressure drop and volumetric flow in rigid circular tubes with measured diameter and fluid properties.",
+        "unit": "Resistance relative to Poiseuille prediction, or dimensionless Darcy f × Re",
+        "evidence": [
+          {
+            "dataset_id": "neuhaus2023_soda_glass@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Neuhaus et al. (2023)",
+            "doi": "10.3390/app13105984",
+            "locator": "Figs. 3, 4 and 6, Table 6, §§3.1.1 and 3.1.3.",
+            "context": "For water in soda glass, CT gave a bore of 126.9 ± 1.0 µm. The measured pressure–flow slope expressed as a hydraulic diameter gave 126.7 ± 0.3 µm.",
+            "role": "descriptive",
+            "uncertainty": "The diameter uncertainties have coverage factor 2. CT sampled nine positions along the tube. These are spatial samples.",
+            "assessment": "The ratio of observed to predicted resistance is (126.9/126.7)⁴ ≈ 1.006. Use the CT bore as input. The hydraulic diameter already uses Poiseuille’s equation.",
+            "report": "lean/PROGRESS.md#fr67-rigid"
+          },
+          {
+            "dataset_id": "tang2007_glass_water@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Tang et al. (2007)",
+            "doi": "10.1088/0960-1317/17/3/017",
+            "locator": "§2, Figs. 1–3, glass tubes D1–D4.",
+            "context": "In four glass tubes with bores from 50.55 to 530.3 µm, the laminar points follow the Darcy f × Re = 64 line approximately. The team measured pressure, flow and inlet and outlet temperatures.",
+            "role": "descriptive",
+            "uncertainty": "The paper gives mean uncertainties of 4.6% for Reynolds number and 6.3% for friction factor. The two estimates share inputs. No pointwise error for their product is inferred.",
+            "assessment": "The comparison uses the smooth glass series. Transition and the rough steel tubes have different flow conditions.",
+            "report": "lean/PROGRESS.md#fr67-rigid"
+          },
+          {
+            "dataset_id": "brutin2003_silica_tap@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Brutin and Tadrist (2003)",
+            "doi": "10.1063/1.1538612",
+            "locator": "Tables III–V and Figs. 3–4, tap water.",
+            "context": "The measured pressure losses and collected water mass imply Darcy f × Re of 81.5 in the 52.81 µm bore and 66.7 in the 539.69 µm bore. The four intermediate values also exceed 64.",
+            "role": "descriptive",
+            "uncertainty": "The reported relative uncertainties at those endpoints are 3.56% and 2.29%. They do not include the full absolute uncertainty of the bore measurement.",
+            "assessment": "The smallest bore gives 27.3% more resistance than the ideal law predicts. Diameter errors enter to fourth order. The tap-water series cannot isolate the cause of the difference.",
+            "report": "lean/PROGRESS.md#fr67-rigid"
+          }
+        ],
+        "finding": "Two glass-tube experiments support the ideal resistance approximation under their conditions. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. None measured power dissipation independently.",
+        "pairs": [
+          {
+            "id": "tube-glass-resistance",
+            "assumption": "Laminar water flow in smooth round glass tubes approximately follows Poiseuille resistance.",
+            "datasets": [
+              "neuhaus2023_soda_glass@1",
+              "tang2007_glass_water@1"
+            ],
+            "outcome": "both_support",
+            "independence": "METAS measured a soda glass bore by CT. Tang and colleagues measured four glass tubes in a separate apparatus with independent pressure, temperature and flow readings.",
+            "comparison": "The METAS slope gives 1.006 times the CT-based prediction. The four glass series in Tang Fig. 3 track Darcy f × Re ≈ 64 before transition.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The ideal coefficient is derived in Lean. The study comparison rescales reported values without a pointwise host simulation."
+            }
+          },
+          {
+            "id": "tube-small-bore-resistance",
+            "assumption": "Poiseuille resistance approximates both water series in bores near 50 µm.",
+            "datasets": [
+              "tang2007_glass_water@1",
+              "brutin2003_silica_tap@1"
+            ],
+            "outcome": "different_results",
+            "independence": "Separate groups, apparatus and tube sets. Tang used deionized water in glass and Brutin and Tadrist used tap water in fused silica.",
+            "comparison": "Tang’s 50.55 µm series lies near 64. Brutin and Tadrist report 81.5 at 52.81 µm. Fluid composition, surface properties and dimensional uncertainty limit a direct comparison.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "The measurements differ under different conditions. They do not establish a common correction factor."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tube-wall-work",
+      "category": "tissue-and-conservation",
+      "title": "Pressure work with a moving rest volume",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate.",
+      "assumptions": [
+        "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.",
+        "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
+        "Rigid nodes have zero storage rate and zero wall terms. The ledger covers mechanical energy. Chemical work and changes in compliance require separate accounting.",
+        "For relaxation alone, fix rest volume, load and effective port pressure. One wall sees a conductance g > 0 with τ = C(1/g + η). The comparison with a continuous exponential is a numerical diagnostic.",
+        "The one-port sign test has a single edge with positive conductance and no other injection. It permits different rest volumes at the start and end of the step."
+      ],
+      "uses": [
+        "tube-pressure-flow"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TubeNetwork.wall_monotone": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.static_increments": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.wall_work": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.wall_dissipation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.step_work": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.two_port_rate": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.depleted_wall": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.wall_relaxation": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.midpoint_multiplier": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.wall_positive_iff": "lean/CellsProofs/Tissue/TubeNetwork.lean"
+        },
+        "about": [],
+        "sources": {
+          "Local wall identity and network sum": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L109",
+          "Local two-port rate and depletion example": "https://github.com/Eidosoma/Cells/blob/11710d39cc0226357f6ea2c254c2168b27554ba9/lean/CellsProofs/Tissue/TubeNetwork.lean#L139",
+          "Imported Mathlib sum_add_distrib via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L268",
+          "Local constant-load relaxation and crossing threshold": "https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L169",
+          "Imported Mathlib mul_div_cancel_left₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Defs.lean#L186",
+          "Imported Mathlib lt_div_iff₀ and div_lt_iff₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1076",
+          "Local one-port depletion test with changing rest volume": "https://github.com/Eidosoma/Cells/blob/a7f5e73173a20f9d0d75d0a0cd2d73bab773140f/lean/CellsProofs/Tissue/TubeNetwork.lean#L208",
+          "Imported Mathlib mul_pos_iff_of_pos_left": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L43"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Liquid volume, pressure, rest volume, applied load and heat over one common interval.",
+        "unit": "Pa, pL and fJ in the model. Bench values retain the reported units.",
+        "evidence": [
+          {
+            "dataset_id": "rubio2026_latex@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Rubio et al. (2026)",
+            "doi": "10.1038/s41598-026-57450-0",
+            "locator": "Table 1, Fig. 5 and the inflation experiment.",
+            "context": "The photographed latex tube is labeled 42.7, 58.7 and 69.7 mL at 0, 14 and 20 kPa. Initial volume comes from geometry. A syringe supplies volume increments and a manometer measures pressure.",
+            "role": "descriptive",
+            "uncertainty": "The stated uncertainties are 0.5 kPa and 1 mL. The labels refer to the experimental conditions with simulated contours superimposed. They do not provide per-cycle covariance.",
+            "assessment": "The central slopes are 1.14 then 1.83 mL/kPa. The paper reports near-linearity below about 15 kPa in latex. These static points provide no relaxation time or heat measurement.",
+            "report": "lean/PROGRESS.md#fr67-wall"
+          },
+          {
+            "dataset_id": "kitawaki2006_silicone@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Kitawaki and Shimizu (2006)",
+            "doi": "10.1299/jbse.1.183",
+            "locator": "Fig. 3, static silicone tube calibration.",
+            "context": "A 30-minute piston sweep paired volume with pressure. Local area slopes at 2.5, 5, 7.5 and 10 kPa baseline were 0.1883, 0.1790, 0.1856 and 0.1957 mm²/kPa.",
+            "role": "descriptive",
+            "uncertainty": "The local slopes are linear fits over pressure windows. The first window is 2.5–4.3 kPa. No errors for these fitted slopes were reported in Fig. 3.",
+            "assessment": "All slopes are positive. Converting an area slope to volume compliance requires the deforming length. The fitted slopes served as inputs to the subsequent pulse model.",
+            "report": "lean/PROGRESS.md#fr67-wall"
+          },
+          {
+            "dataset_id": "overvelde2015_bare_latex@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Overvelde et al. (2015)",
+            "doi": "10.1073/pnas.1504947112",
+            "locator": "Supplement Fig. S3, solid traces for individual latex tubes.",
+            "context": "The team measured pressure against supplied volume for 22, 26 and 30 mm tubes. The 22 mm photos correspond to 0, 20 and 40 mL supplied. The pressure coordinates are plotted only.",
+            "role": "descriptive",
+            "uncertainty": "The general methods specify a 0–100 kPa transducer with ±2.5% accuracy. Fig. S3 supplies no pointwise errors.",
+            "assessment": "Use the bare tube traces separately from the braided actuator experiments. Supplied volume is an increment. The photographs alone do not determine compliance.",
+            "report": "lean/PROGRESS.md#fr67-wall"
+          },
+          {
+            "dataset_id": "coughlin2026_capillary_decay@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Coughlin et al. (2026)",
+            "doi": "10.1115/1.4071497",
+            "locator": "Journal Figs. 7 and 11(a–c) and Discussion. The preprint shows the same capillary experiment in Fig. 10.",
+            "context": "Steady pressure and collected mass give resistance independently of the optical pressure decay. At 64 mm total length, the graph gives about 9.6 × 10³ Pa s/µL by steady flow and 6.8 × 10³ by decay time divided by static compliance.",
+            "role": "descriptive",
+            "uncertainty": "Fig. 11(b) gives means and SD for n = 5. At 64 mm the SDs read about 1.6 and 2.2 × 10³ Pa s/µL, respectively. Approximate reading precision is 0.2 × 10³. The 14-pump calibration averages are separate.",
+            "assessment": "The optical estimate is about 29% lower for the two capillaries in series. It is closer to the authors’ smooth-tube prediction. The discrepancy alone cannot identify which measurement or assumption accounts for the difference.",
+            "report": "lean/PROGRESS.md#fr67-dynamic"
+          },
+          {
+            "dataset_id": "gong2012_parallel_membranes@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Gong et al. (2012)",
+            "doi": "10.1063/1.4762851",
+            "locator": "Methods around Fig. 4 and Eqs. 7–9, Fig. 8(a–b), deionized water.",
+            "context": "For one, three and six parallel pumps the fitted times are 22, 62 and 121 s. Two of three collected volumes at 0.5, 1 and 2 min determined the time constant. The third checked it. The pressure gauge added compliance, so the direct pressure readings were unreliable.",
+            "role": "descriptive",
+            "uncertainty": "Fig. 8 gives no replicate counts or uncertainties for the individual time constants. Compliance comes from the membrane properties and geometry.",
+            "assessment": "At fixed resistance and identical compliance per pump, scaling the single-pump time gives 66 and 132 s. The reported resistance uses the fitted time, so multiplying it back by compliance would reuse the measurement.",
+            "report": "lean/PROGRESS.md#fr67-dynamic"
+          }
+        ],
+        "finding": "Two static studies support positive local compliance. One dynamic study found a discrepancy between resistance measurements at 64 mm. A second inferred resistance from the decay time. A single compliance over a wide range, an independently predicted decay time across labs and the full energy balance remain open.",
+        "pairs": [
+          {
+            "id": "tube-static-compliance",
+            "assumption": "Increasing transmural pressure increases stored liquid volume over a low-pressure interval.",
+            "datasets": [
+              "rubio2026_latex@1",
+              "kitawaki2006_silicone@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Independent tests with different tube materials. Rubio used syringe increments in a water-filled latex tube. Kitawaki and Shimizu used a slow piston sweep in silicone.",
+            "comparison": "Latex gained 16 mL as pressure rose from 0 to 14 kPa. The silicone area slopes are positive at all four baseline pressures. At fixed length, area and volume slopes have the same sign.",
+            "replay": {
+              "status": "partial",
+              "assessment": "Only the sign is shared. There is no shared numerical compliance and neither static record tests work or relaxation under flow."
+            }
+          },
+          {
+            "id": "tube-pressure-decay",
+            "assumption": "With negligible wall drag, independently measured hydraulic resistance and static compliance predict the decay time after pumping stops.",
+            "datasets": [
+              "coughlin2026_capillary_decay@1",
+              "gong2012_parallel_membranes@1"
+            ],
+            "outcome": "inconclusive",
+            "independence": "Separate groups and devices. Coughlin measured steady resistance independently. Gong inferred resistance from the same discharge that supplied the decay time.",
+            "comparison": "At 64 mm the optical resistance is about 29% below the steady value. Gong found 62 and 121 s with three and six pumps, compared with 66 and 132 s from scaling the single pump at fixed resistance.",
+            "replay": {
+              "status": "unconfirmed",
+              "assessment": "Only one study supplies an independent resistance check. Neither resolves wall drag and mechanical heat over the same interval. The bridge check uses synthetic loads."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tube-layer-carriage",
+      "category": "tissue-and-conservation",
+      "title": "Transport in equal-volume core and rim layers",
+      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A passive step stays within the range of the old and incoming concentrations. After m upwind steps of spacing d in each direction, a pulse returns to its original centroid with added variance 2mp(1 − p)d². Complementary donor fractions produce the same return profile.",
+      "assumptions": [
+        "Area fraction is squared radial distance divided by squared tube radius. The speed profile is linear in this fraction and vanishes at the wall.",
+        "Each layer occupies half the volume. A signed packet uses the upstream concentration. Diffusive withdrawals act in both directions on the same old state.",
+        "The concentration bound requires nonnegative exchange conductances, gross outward volume at most the old volume, no reaction and a positive final volume. A common initial and inlet concentration then stays uniform.",
+        "The pulse has constant spacing, fixed volumes and no physical diffusion, radial exchange or external source. Each step moves a fixed fraction p between 0 and 1 by one cell. The return takes equally many opposite steps. Moments use unwrapped coordinates."
+      ],
+      "uses": [
+        "tube-pressure-flow"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TubeTransport.layer_discharge": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.packet_reverse": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.uniform_packet": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.cross_rate": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.uniform_layers": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.passive_split": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.passive_bounds": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.upwind_observable": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.stroke_moments": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.return_moments": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.return_complement": "lean/CellsProofs/Tissue/TubeTransport.lean"
+        },
+        "about": [],
+        "sources": {
+          "Local core and rim integrals and transport": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L55",
+          "Local donor bounds and reversal of the pulse": "https://github.com/Eidosoma/Cells/blob/b08b2cf27b968f6cafbe4038ab7b9250a353cda8/lean/CellsProofs/Tissue/TubeTransport.lean#L115",
+          "Imported Mathlib Finset.sum_le_sum via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104",
+          "Imported Mathlib Fintype.sum_equiv via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L651",
+          "Imported Mathlib Function.iterate_succ_apply'": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L163",
+          "Imported Mathlib Function.Commute.comp_iterate": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L134",
+          "Imported Mathlib interval integral of a derivative": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Radial velocity, separate core and rim discharges, layer amounts and volume changes in the same tube.",
+        "unit": "mm/s for speed, pL/s for flow and amol for solute",
+        "evidence": [
+          {
+            "dataset_id": "kloosterman2011_capillary@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Kloosterman et al. (2011)",
+            "doi": "10.1007/s00348-010-1015-9",
+            "locator": "Figs. 8–11, especially Fig. 8 with 10× inverted optics.",
+            "context": "At 5 µL/min in a 148 µm capillary, the measured peak speed was 99% of the predicted 9.7 mm/s with 10× inverted optics. A separate one-hour collection checked pump throughput to within 1%.",
+            "role": "descriptive",
+            "uncertainty": "The 1% throughput check is separate from imaging error. Estimated peak speeds depend on depth of correlation and magnification.",
+            "assessment": "The observed radial profile supports the parabolic approximation in this optical setup. Other optics in the paper underestimate the peak. The study did not collect two separate layer discharges.",
+            "report": "lean/PROGRESS.md#fr67-layers"
+          },
+          {
+            "dataset_id": "park2018_circular_piv@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Park et al. (2018)",
+            "doi": "10.1107/S1600577517017398",
+            "locator": "§§2–3, Figs. 4–5, circular pipe.",
+            "context": "At a pump setting of 0.75 mL/min the center-plane speed peaked at 14.15 mm/s. The central region followed the parabolic profile. Projected velocities were lower.",
+            "role": "descriptive",
+            "uncertainty": "The average uses 400 consecutive velocity fields. The authors report increasing near-wall error in the optical profile. The frames are temporally related.",
+            "assessment": "The flow inferred from the peak reuses the profile assumption. No separate core and rim fluxes were measured. This comparison excludes the stenosis.",
+            "report": "lean/PROGRESS.md#fr67-layers"
+          }
+        ],
+        "finding": "Two velocity profiles support the assumed shape in the central region. Both measurements depend on optical sampling. Neither study resolved the layer inventories or the signed radial transfer.",
+        "pairs": [
+          {
+            "id": "tube-central-profile",
+            "assumption": "The central velocity profile in steady laminar round-tube flow is approximately parabolic.",
+            "datasets": [
+              "kloosterman2011_capillary@1",
+              "park2018_circular_piv@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Different groups and experiments. Park cites the earlier optical method and reports a separate measurement in a Newtonian blood analogue.",
+            "comparison": "Kloosterman’s selected optics recovered 99% of the predicted peak. Park measured a center-plane peak of 14.15 mm/s and found larger errors near the wall. The center-plane profiles are the relevant measurements.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The two-layer model integrates the assumed profile. Neither paper measures the ¾ and ¼ discharges or a changing wall’s radial transfer directly."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "tube-donor-reserve",
+      "category": "tissue-and-conservation",
+      "title": "Gross withdrawal limits before credits",
+      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools.",
+      "assumptions": [
+        "The gross debit sums outward packets from the old state. Check liquid against old volume and each solute against its own old amount. Incoming credits are nonnegative.",
+        "The cap is the maximum fraction that can leave, between zero and one. A cap of one permits exact depletion. Local transfers use the same molecular units on both sides.",
+        "The order proof applies to an unchanged multiset of packet values. Binary64 additions may round before the test."
+      ],
+      "uses": [
+        "transfer-inventory"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Tissue.TubeTransport.reserve_order": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.reserve_floor": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.local_total": "lean/CellsProofs/Tissue/TubeTransport.lean"
+        },
+        "about": [],
+        "sources": {
+          "Imported Mathlib List.Perm.sum_eq via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242",
+          "Cells finite transfer cancellation": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Accounting/Transfer.lean#L53",
+          "Local donor bound": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L95"
+        }
+      },
+      "numerical": {
+        "status": "open",
+        "comparisons": [],
+        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "The numerical cap is a step safeguard. Physical transport would require simultaneous observations of old stock and gross outflow, with credits recorded separately.",
+        "unit": "pL or amol",
         "evidence": []
       }
     },

@@ -385,5 +385,75 @@ theorem meter_neighbors {r V lo hi : ℝ} (hr : 0 < r) (hv : r^2 = V)
     scale mean ((lo + hi) / 2), scale ((lo + hi) / 2) mean]
   constructor <;> constructor <;> intro h' <;> linarith
 
+/-- In matched mode I is the sum of completed peer amounts and p is
+the last peer amount in zmol. The predictor adds p/2 once. Here c is
+the concentration remaining after the local response, in µM. -/
+def peerOffer (V c I p : ℝ) : ℝ := c - (I + p/2) / V
+
+/-- An exact positivity test without first rounding a concentration. -/
+theorem peer_offer_pos {V : ℝ} (hV : 0 < V) (c I p : ℝ) :
+    0 < peerOffer V c I p ↔ 2*I + p < 2*c*V := by
+  rw [peerOffer, sub_pos, div_lt_iff₀ hV]
+  constructor <;> intro h <;> linarith
+
+/-- Two explicit peer totals with no local uptake in a 3/2 µm³ box.
+Use the actual binary64 background nearest 5/12. Substituting 5/12
+itself would move the zero. -/
+theorem peer_offer_boundary (k : ℝ) :
+    let δ : ℝ := 1/2^55
+    let c : ℝ := 7505999378950827 / 2^54
+    let a := 1/4 - k*δ
+    let b := 1/4 + 2*δ
+    a + b = 1/2 + (2-k)*δ ∧
+    peerOffer (3/2) c (a+b) b = (2*k-4)*δ/3 ∧
+    (0 < peerOffer (3/2) c (a+b) b ↔ 2 < k) := by
+  dsimp only [peerOffer]
+  refine ⟨by ring, by ring, ?_⟩
+  constructor <;> intro h <;> linarith
+
+/-- The two adjacent midpoint ties round to the even word 1/2.
+For k = 0 and k = 3 the peer histories then have the same leading
+word and last withdrawal but require opposite decisions. This rules
+out every predicate of those two inputs at the fixed c and V. -/
+theorem peer_head_alias (head : ℝ → ℝ)
+    (below : head (1/2 - 1/2^55) = 1/2)
+    (above : head (1/2 + 1/2^54) = 1/2) (accept : ℝ → ℝ → Prop) :
+    let δ : ℝ := 1/2^55
+    let c : ℝ := 7505999378950827 / 2^54
+    let b := 1/4 + 2*δ
+    ¬ ∀ k : ℕ, k ≤ 3 →
+      let I := 1/4 - k*δ + b
+      (accept (head I) b ↔ 0 < peerOffer (3/2) c I b) := by
+  intro δ c b ok
+  have h0 := ok 0 (by decide)
+  have h3 := ok 3 (by decide)
+  dsimp only at h0 h3
+  rw [show 1/4 - (0 : ℕ)*δ + b = 1/2 + 1/2^54 by norm_num [b, δ], above] at h0
+  rw [show 1/4 - (3 : ℕ)*δ + b = 1/2 - 1/2^55 by norm_num [b, δ], below] at h3
+  have h := h0.mp (h3.mpr (by norm_num [peerOffer, b, c, δ]))
+  norm_num [peerOffer, b, c, δ] at h
+
+/-- After a zero-withdrawal interval, suppose a pair of uniform
+coefficient words carries the entire positive prefix in the unit box.
+Return 2^62 and 256. Even allowing a further error of 2⁻⁴⁷ in the
+return and export, the final coefficient u cannot meet the absolute
+plus relative audit budget for the remaining 2⁻⁴⁵. -/
+theorem inventory_return_floor {a b u : ℝ} (ha : inventoryGrid a) (hb : inventoryGrid b)
+    (hr : |a + b - (2^62 + 256) - u| ≤ 1/2^47) :
+    let δ : ℝ := 1/2^45
+    1/10^14 + 1/2^51 * max |δ| |u| < |u - δ| := by
+  intro δ
+  have floor : δ ≤ |a + b - (2^62 + 256) - δ| := by
+    rw [← sub_add_eq_sub_sub]
+    exact (inventory_pair_floor ha hb).2.1
+  have h := dist_triangle (a + b - (2^62 + 256)) u δ
+  have hu := dist_triangle u δ 0
+  simp only [Real.dist_eq, sub_zero] at h hu
+  have bound : max |δ| |u| ≤ |u - δ| + |δ| :=
+    max_le (le_add_of_nonneg_left (abs_nonneg _)) hu
+  rw [abs_of_pos (by norm_num [δ] : 0 < δ)] at bound ⊢
+  dsimp only [δ] at floor h bound ⊢
+  linarith only [floor, hr, h, bound]
+
 end
 end CellsProofs.Tissue.PeriodicContact
