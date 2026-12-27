@@ -782,8 +782,38 @@ def with_sensor_channel(raw, scale):
     return rf.with_coupling(raw, species=["S00"], couplings=[activation])
 
 
-def source_channel():
-    """Equal midpoint sensor concentrations must give equal potassium changes."""
+def channel_readouts(model, control, mid, p, sensor, scale):
+    """Hold the first-half state fixed and vary only the control reader."""
+    host = model.control_view(control, mid, p, xp=np).channel
+    compiled = jax.jit(model.control_view)(control, mid, p).channel
+    for path, values in (("numpy", host), ("jax_cpu_jit", compiled)):
+        gates = np.asarray(values)
+        assert gates.shape == (5,) and np.all(np.isfinite(gates))
+        for k, fed, pre in ((2, 1, 2), (8, 3, 4)):
+            half = float(mid.amount_increment[sensor, fed])
+            assert relative_match(half, F(scale) * k / 4)
+            expected = F(4 + k, 8 + k)
+            baseline_ok = relative_match(float(gates[0]), F(1, 2))
+            preload_ok = relative_match(float(gates[pre]), expected)
+            fed_ok = relative_match(float(gates[fed]), expected)
+            yield dict(
+                backend=path,
+                scale_mM=scale,
+                multiplier=k,
+                host_first_half_hex=half.hex(),
+                expected=float(expected),
+                baseline=float(gates[0]),
+                preloaded=float(gates[pre]),
+                fed=float(gates[fed]),
+                baseline_ok=baseline_ok,
+                preload_ok=preload_ok,
+                fed_ok=fed_ok,
+                passed=baseline_ok and preload_ok and fed_ok,
+            )
+
+
+def source_channel(*, reader_only=False):
+    """Compare matched midpoint inputs at the gate or through an active K channel."""
     from cells.definitions import pump_composite_spec as cs
     from cells.execution.runner import run
 
@@ -807,6 +837,9 @@ def source_channel():
         # A separate host diagnostic. The runner supplies the integrated K changes below.
         mid, valid = op.half_step(state, dt / 2, control, p, xp=np)
         assert bool(valid)
+        if reader_only:
+            rows.extend(channel_readouts(model, control, mid, p, sensor, scale))
+            continue
         factors = model.control_view(control, mid, p, xp=np).channel
         host, valid = model.split_step(state, dt, control, p, xp=np)
         assert bool(valid)
@@ -909,6 +942,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Compare potassium changes at matched midpoint sensor concentrations",
     )
+    mode.add_argument(
+        "--source-reader",
+        action="store_true",
+        help="Read the same first-half state with NumPy and compiled CPU JAX before transport",
+    )
     args = parser.parse_args()
     if args.binary64 and not (args.formation or args.trajectory):
         parser.error("--binary64 requires --formation or --trajectory")
@@ -925,8 +963,8 @@ if __name__ == "__main__":
         report = source_stages()
     elif args.source_boundary:
         report = source_boundary()
-    elif args.source_channel:
-        report = source_channel()
+    elif args.source_channel or args.source_reader:
+        report = source_channel(reader_only=args.source_reader)
     elif args.trajectory:
         report = trajectory(binary64=args.binary64)
     elif args.budget:
