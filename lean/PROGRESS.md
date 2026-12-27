@@ -1,5 +1,54 @@
 # Cells proof comparisons
 
+<a id="d571-periodic-response"></a>
+
+## 27 December 2026 · D571 periodic contact on CPU
+
+[Published engine](https://github.com/Eidosoma/Cells/blob/3af0852879bfddae621f31d27abb507f07dfbea6/docs/DECISIONS.md#L4054) · [Frozen driver](https://github.com/Eidosoma/Cells/blob/6d0258e185057fd501e952e90e5eac1b35989593/lean/checks/periodic_cube.py) · [Commands](README.md#replaying-the-d571-checks)
+
+**All 208 earlier rows passed.** Two additional checks expose a sign error near depletion and a loss in the [uniform mode after returns](#d571-periodic-mass). All 13 JSON reports matched the development build byte for byte. The same driver reproduced all ten original [D567](#d567-periodic-response) reports unchanged. These are CPU comparisons with 64-bit inputs.
+
+The first 40 rows cover four moving histories and 36 mass, restart, export and meter controls. Across the 40 individual offers in those four histories the largest difference from the independent integral and harmonic sum was 1.85 × 10⁻¹³ µM. A common translation across periodic boundaries left the offers unchanged.
+
+### When the sign determines acceptance
+
+The [matched shift](https://github.com/Eidosoma/Cells/blob/3af0852879bfddae621f31d27abb507f07dfbea6/docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L122) gives the exact offer c − (I + p/2)/V. Here c is the concentration left by the local response, I the accumulated peer withdrawal and p its last increment. For positive V, the offer is positive exactly when 2I + p < 2cV. [The sign proof](CellsProofs/Tissue/PeriodicContact.lean#L394) uses real arithmetic.
+
+The [sign check](checks/periodic_cube.py#L640) keeps one body still with zero local uptake. With two supplied totals a and b, the third offer uses I = a + b and p = b. Each input word enters the reference as an exact fraction. Tests use both k_max = 0 and 2.
+
+| Box volume (µm³) | Inputs in µM and zmol | Exact third offer (µM) | Decisions |
+| --- | --- | --- | --- |
+| 1 | c = 3/4 + 2⁻⁵³, a = 3/8 − k·2⁻⁵⁴, b = 1/4 + 2⁻⁵³ | (k − 1)·2⁻⁵⁴ | k = 0 refused, 1 and 2 accepted |
+| 3/2 | δ = 2⁻⁵⁵, c = 7505999378950827/2⁵⁴, a = 1/4 − kδ, b = 1/4 + 2δ | (2k − 4)δ/3 | k = −2 refused, 0, 1, 2, 3 and 8 accepted |
+
+**10/18 decisions matched.** Six positive offers passed and four negative ones were refused. The CPU also accepted four negative and four zero offers. At V = 3/2, c is the binary64 value nearest 5/12. The [CPU shift](https://github.com/Eidosoma/Cells/blob/3af0852879bfddae621f31d27abb507f07dfbea6/src/cells/execution/cuda_fused/periodic_contact.py#L1406) produced +2δ for k = 0 through 3. At k = 2 the leading incoming word is already exact. At k = 0 and 3 the two midpoint ties round to the same 1/2, with the same p but opposite required decisions. [No predicate of those two words](CellsProofs/Tissue/PeriodicContact.lean#L418) can distinguish them under these rounding assumptions.
+
+All 18 incoming sums were exact. Full restart reproduced every decision and returned value. All mass audits passed on the accepted history, including the prefix on refusal. The computed positive readings satisfy the implemented guard. The disagreement concerns the sign before rounding.
+
+<a id="d571-periodic-mass"></a>
+
+### Meter, stored amount and uniform spectrum
+
+| Check | D567 | D571 |
+| --- | ---: | ---: |
+| Reported mean around a midpoint | 30/42 | 42/42 |
+| Audit with each neighboring word, zero initial inventory | 24/42 | 42/42 |
+| Audit with each neighboring word, signed initial grid | 42/54 | 54/54 |
+| Exact decoding of stored uptake against the absolute limit | 18/30 | 30/30 |
+
+These 168 rows plus the first 40 give 208. The [meter output check](checks/periodic_cube.py#L621) scores a second quantity on the same 96 audit histories. On D567 the emitted word was nearest in 6/42 and 42/54. In 18 cases the audit chose correctly while the emitted reading was wrong. On D571 the meter itself matched in 96/96. All 30 decoded uptake sums on D571 were exact.
+
+**12/24 signed returns passed.** The [return check](checks/periodic_cube.py#L710) uses a unit cube, background 2⁶⁷ µM, three contact modes, two mode cutoffs and both signs. With H = 2⁶², M = 256 and d = 2⁻⁴⁵ zmol, compare the two orders and their sign reversals.
+
+| Withdrawal history (zmol) | D571 meter (µM) | Exported uniform coefficient in the unit cube | Audit |
+| --- | --- | --- | --- |
+| H, M, d, 0, −H, −M, 0, 0 | d | 0 | 12/12 refused |
+| H, M, 0, 0, −H, −M, d, 0 | d | d | 12/12 passed |
+
+Signs reverse with the history. D571 retained the prefix, final inventory and meter in all 24 runs. After step four the recent uniform mode was zero. The delayed pair had lost the early d. Replacing just the exported coefficient with the correct signed value restored all 12 refused audits. On D567 the meter also lost the early term, so that replacement alone failed. Full-state restart after step four reproduced the remaining offers, final spectrum, inventory and meter in both versions.
+
+The [return bound](CellsProofs/Tissue/PeriodicContact.lean#L441) applies when the positive prefix is represented solely by two unscaled words on the stated binary64 grids and the subsequent subtraction and export introduce at most 2⁻⁴⁷ µM of further error. The resulting u must miss d by more than 10⁻¹⁴ + 2⁻⁵¹ max(|d|, |u|) µM. This extreme signed test concerns the delayed spectrum. The three-word mass meter is separate.
+
 <a id="d569-quad-replay"></a>
 
 ## 27 December 2026 · FR-89 from the stored amount to the booked transfer
@@ -261,7 +310,7 @@ The [CPU reader](checks/periodic_cube.py#L413) now adds each exported uptake wor
 
 For example, the three withdrawals 2⁶², 256 and 2⁻⁴⁵ zmol in a 1 µm³ box can occupy three separate words. Omitting the last loses 2⁻⁴⁵ µM, above the unchanged 10⁻¹⁴ µM absolute tolerance. The rounded mean alone cannot distinguish this history from one ending in zero.
 
-The revised reader reproduced all ten [D567](#d567-periodic-mass) reports byte for byte, including the 18/30 inventory result. On a three-word development build all 30 exact inventories agreed, with the final word carrying a nonzero amount in 12 cases. All 30 full-state reloads preserved all six uptake and incoming words bit for bit. The full set of ten CPU commands passed 208/208 cases on that build. The register retains the published comparison pending a replay on a landed revision. GPU execution is outside these checks.
+The revised reader reproduced all ten [D567](#d567-periodic-mass) reports byte for byte, including the 18/30 inventory result. On a three-word development build all 30 exact inventories agreed, with the final word carrying a nonzero amount in 12 cases. All 30 full-state reloads preserved all six uptake and incoming words bit for bit. The full set of ten CPU commands passed 208/208 cases on that build. The [published replay](#d571-periodic-mass) checks these results and the spectrum after signed returns. GPU execution is outside these checks.
 
 <a id="d566-sensor-trajectory"></a>
 

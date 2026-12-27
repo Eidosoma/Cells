@@ -28,7 +28,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 [D567 CPU replays](PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](PROGRESS.md#d564-copy-audit). [Run the checks](#replaying-the-d567-checks)
 
-On D567, [periodic contact](PROGRESS.md#d567-periodic-response) passed all 40 ordinary cases. At rounding boundaries, the [reported mean, audit reference and stored amount](PROGRESS.md#d567-periodic-mass) can disagree. A [Lean proof](claims/periodic-cube-mass.md) gives an exact way to choose between neighboring readings even with a signed initial inventory.
+[D571 periodic contact](PROGRESS.md#d571-periodic-response) passed all 208 earlier CPU checks. The meter itself matched the nearest reading on all 96 audit histories. Near depletion, the CPU accepted four zero and four negative [exact offers](claims/periodic-cube-response.md) as positive. After extreme signed returns, the meter retained the residual while the [uniform spectrum](PROGRESS.md#d571-periodic-mass) lost it in 12 of 24 cases. [Replay commands](#replaying-the-d571-checks)
 
 [Two structural studies](WET_LAB_EVIDENCE.md#pair-switch-ring-orientation) found a large change in FliG orientation. The [four-state proof](claims/switch-cycle-balance.md) gives the condition for zero heat around the loop. [Live measurements](WET_LAB_EVIDENCE.md#pair-switch-ring-joint-trace) leave that loop unresolved. [Motor bias](WET_LAB_EVIDENCE.md#pair-motor-signal-bias) rises with active CheY signal, while [dwell distributions](WET_LAB_EVIDENCE.md#pair-motor-dwell-shape) differ across recordings.
 
@@ -336,6 +336,24 @@ export JAX_PLATFORMS=cpu JAX_ENABLE_X64=1 JAX_ENABLE_COMPILATION_CACHE=0
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 cells_python=${CELLS_PYTHON:-python}
 ```
+
+### Replaying the D571 checks
+
+Use the [D571 engine](https://github.com/Eidosoma/Cells/tree/3af0852879bfddae621f31d27abb507f07dfbea6) with this Lean driver. The first ten commands cover the 208 earlier rows. The last command checks the emitted meter word on the same histories used to test the audit. All exit 0 on D571.
+
+```bash
+"$cells_python" -B checks/periodic_cube.py
+for check in mass initial restart export meter midpoint meter-reference initial-boundary inventory meter-output; do
+  "$cells_python" -B checks/periodic_cube.py "--$check" || break
+done
+```
+
+Run each additional check separately. Both report discrepancies and exit 1 on D571.
+
+| Command after `"$cells_python" -B` | Compared with | Matched |
+| --- | --- | ---: |
+| `checks/periodic_cube.py --peer-sign` | [Exact sign of the third offer](PROGRESS.md#d571-periodic-response) | 10/18 |
+| `checks/periodic_cube.py --inventory-return` | [Inventory, meter and zero mode after signed returns](PROGRESS.md#d571-periodic-mass) | 12/24 |
 
 ### Replaying the D569 checks
 
