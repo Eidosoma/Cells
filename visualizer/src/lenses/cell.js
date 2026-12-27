@@ -624,10 +624,10 @@ export class CellLens {
     this.sheetAhead = null;
   }
 
-  /** A solid part has another shader as soon as it is seen through: without this the page stands still for all of them at the first step out. */
+  /** A solid part has another shader as soon as it is seen through: without this the page stands still for all of them at the first step out, or in where it opened farther out. */
   *holdWay() {
     const { pictured } = this, shown = [];
-    this.cellZone?.root.traverseVisible((object) => object.material && turns(object.material) && shown.push(object));
+    for (const child of this.cellZone?.root.children ?? []) child.traverseVisible((object) => object.material && !Array.isArray(object.material) && shown.push(object));
     yield* shadersOf(this.stage.renderer, shown, this.drawnHow);
     this.wayOut = pictured;
     this.sheetAhead = null;

@@ -508,7 +508,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
 /** The same of the cell's tissue (sheet_levels.js), whose dress is made in pieces and put on whole: what stands where, how large and how clear is Standard's, and its finer shapes wait until the finished cell has gone. */
 function sheetDressed(id, lens, finery, drawn) {
   const { stage, sheet } = lens, { renderer, rig } = stage, sheetFinery = new SheetFinery(lens), root = lens.sheetZone.root, trianglesOf = ({ geometry, count = 1 }) => ((geometry.index?.count ?? geometry.attributes.position.count) / 3) * count;
-  const asked = new Map(), ask = ({ material }) => asked.set(material, [...(asked.get(material) ?? []), material.transparent]);
+  const asked = new Map(), ask = ({ material } = {}) => material && asked.set(material, [...(asked.get(material) ?? []), material.transparent]);
   Object.assign(renderer, { info: { programs: [] }, properties: { get: () => ({}) }, compile: ({ traverse }) => traverse(ask) });
   Object.assign(stage, { look: new Look(), liquidAsked: undefined });
   Object.assign(lens, { finery, sheetFinery });
@@ -518,7 +518,7 @@ function sheetDressed(id, lens, finery, drawn) {
   assert.ok(!sheet.drawn && now().every(([, { visible }]) => !visible), `${id}: where the page opens on its cell nothing of the sheet is drawn yet, and a press is answered all the same`);
   // The finished cell's solid parts have, before anybody goes, the shaders they are seen through with; and each surface is left as it was, the one it wears asked for last.
   for (const pieces = lens.holdWay(); !pieces.next().done; );
-  const parts = [...asked];
+  const parts = [...asked].filter(([material]) => turns(material));
   assert.ok(parts.length > 8 && parts.every(([material, states]) => !material.transparent && states.includes(true) && !states.at(-1)) && lens.wayOut === lens.pictured, `${id}: ${parts.length} surfaces`);
   // The way out: the shells first; what stands in them as the finished cell goes; all of it once it has gone.
   at(stop("cell"));
