@@ -5584,6 +5584,7 @@ class DirectionTapeBundle:
     n_issues: int | None = None
     duration_s: float | None = None
     event_schedules: tuple[np.ndarray, ...] | None = None
+    complete: bool = True
 
     def __post_init__(self) -> None:
         if isinstance(self.tapes, (str, bytes)) or not isinstance(self.tapes, Sequence):
@@ -5708,6 +5709,11 @@ class DirectionTapeBundle:
                 sched_clean.append(sc)
             object.__setattr__(self, "event_schedules", tuple(sched_clean))
 
+        if not isinstance(self.complete, bool):
+            raise ValueError(
+                f"DirectionTapeBundle.complete must be a bool, got {self.complete!r}"
+            )
+
     @property
     def issue_hz(self) -> float | None:
         return None if self.issue_dt_s is None else (1.0 / float(self.issue_dt_s))
@@ -5746,6 +5752,7 @@ class DirectionTapeBundle:
             "exit_bound_rate_s": self.exit_bound_rate_s,
             "event_mode": str(self.event_mode),
             "n_shafts": int(self.n_shafts),
+            "complete": bool(self.complete),
         }
         if self.issue_dt_s is not None:
             out["issue_dt_s"] = float(self.issue_dt_s)
@@ -5765,6 +5772,11 @@ class DirectionTapeBundle:
         if "bound_rate_s" not in payload or payload["bound_rate_s"] is None:
             raise ValueError("DirectionTapeBundle.from_dict requires 'bound_rate_s'")
         sched_raw = payload.get("event_schedules")
+        complete_raw = payload.get("complete", True)
+        if not isinstance(complete_raw, bool):
+            raise ValueError(
+                f"DirectionTapeBundle.from_dict 'complete' must be a bool, got {complete_raw!r}"
+            )
         return cls(
             tapes=tuple(payload["tapes"]),
             bound_rate_s=float(payload["bound_rate_s"]),
@@ -5775,6 +5787,7 @@ class DirectionTapeBundle:
             n_issues=payload.get("n_issues"),
             duration_s=payload.get("duration_s"),
             event_schedules=None if sched_raw is None else tuple(sched_raw),
+            complete=complete_raw,
         )
 
     def __len__(self) -> int:
@@ -5798,6 +5811,7 @@ class DirectionTapeBundle:
             n_issues=self.n_issues,
             duration_s=self.duration_s,
             event_schedules=sched_sub,
+            complete=self.complete,
         )
 
     @classmethod
@@ -5846,6 +5860,11 @@ class DirectionTapeBundle:
                 raise ValueError(
                     "Contradictory presence of event_schedules across concatenated direction tapes"
                 )
+            if b.complete != b0.complete:
+                raise ValueError(
+                    f"Contradictory complete flags across concatenated direction tapes: "
+                    f"bundles[0]={b0.complete!r} vs bundles[{idx}]={b.complete!r}"
+                )
         concat_sched = (
             None
             if b0.event_schedules is None
@@ -5861,6 +5880,7 @@ class DirectionTapeBundle:
             n_issues=b0.n_issues,
             duration_s=b0.duration_s,
             event_schedules=concat_sched,
+            complete=b0.complete,
         )
 
 

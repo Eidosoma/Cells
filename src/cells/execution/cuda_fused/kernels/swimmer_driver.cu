@@ -1397,6 +1397,23 @@ __device__ __forceinline__ WorldFieldParams load_cell_world(const DeviceBatch &d
     return w;
 }
 
+__device__ __noinline__ double eval_cell_world_g_mM(
+    const DeviceBatch &db,
+    int b,
+    const CellAux &aux,
+    double speed,
+    double exchange_dt,
+    double edge_s
+) {
+    const WorldFieldParams my_world = load_cell_world(db, b);
+    if (my_world.field_mode == FIELD_MODE_CONSTANT) {
+        return aux.bath_g;
+    }
+    return world_field_uM(
+        my_world, aux.m.x[0], aux.m.h[0], speed, exchange_dt, edge_s, aux.sign
+    ) * 0.001;
+}
+
 template <typename VArr, typename ErrArr>
 __device__ __noinline__ void write_viz_frame_device(
     const DeviceBatch &db,
@@ -2788,6 +2805,32 @@ __global__ void k_advance_issues_thread(
         const int issue = fr >> 1;
         const int half_idx = fr & 1;
 
+        double forced_uM = 0.0;
+        if (step_bath) {
+            const double b_uM = step_bath[bath_stride ? (static_cast<size_t>(df) * B + b) : b];
+            if (!(isfinite(b_uM) && b_uM > 0.0)) {
+                aux.err_code = 17;
+                break;
+            }
+            forced_uM = b_uM;
+            aux.g = forced_uM * 0.001;
+        } else {
+            forced_uM = (aux.sign == 0 && aux.has_levels && levels_b) ? levels_b[fr] : 0.0;
+            if (forced_uM > 0.0) {
+                aux.g = forced_uM * 0.001;
+            } else if (fr > 0) {
+                const int frame_tick = issue * step_ticks + half_idx * half_ticks;
+                const double edge_start = frame_tick * h_phys;
+                aux.g = eval_cell_world_g_mM(
+                    db, b, aux, v[view_speed_um_s], exch_dt, edge_start
+                );
+                if (!(isfinite(aux.g) && aux.g > 0.0)) {
+                    aux.err_code = 17;
+                    break;
+                }
+            }
+        }
+
         if (half_idx == 0) {
             if (!issue_command_device(db, b, issue, ConstSoA(x), aux.g, cmd)) {
                 aux.err_code = 21;
@@ -2821,20 +2864,6 @@ __global__ void k_advance_issues_thread(
                     }
                 }
             }
-        }
-
-        double forced_uM = 0.0;
-        if (step_bath) {
-            const double b_uM = step_bath[bath_stride ? (static_cast<size_t>(df) * B + b) : b];
-            if (!(isfinite(b_uM) && b_uM > 0.0)) {
-                aux.err_code = 17;
-                break;
-            }
-            forced_uM = b_uM;
-            aux.g = forced_uM * 0.001;
-        } else {
-            forced_uM = (aux.sign == 0 && aux.has_levels && levels_b) ? levels_b[fr] : 0.0;
-            if (forced_uM > 0.0) aux.g = forced_uM * 0.001;
         }
 
         for (int j_sub = 0; j_sub < half_ticks && aux.err_code == 0; j_sub += exchange_ticks) {
@@ -2961,15 +2990,9 @@ __global__ void k_advance_issues_thread(
                         if (forced_uM > 0.0) {
                             aux.g = forced_uM * 0.001;
                         } else {
-                            const WorldFieldParams my_world = load_cell_world(db, b);
-                            if (my_world.field_mode == FIELD_MODE_CONSTANT) {
-                                aux.g = aux.bath_g;
-                            } else {
-                                aux.g = world_field_uM(
-                                    my_world, aux.m.x[0], aux.m.h[0], v[view_speed_um_s],
-                                    eff_exch_dt, edge, aux.sign
-                                ) * 0.001;
-                            }
+                            aux.g = eval_cell_world_g_mM(
+                                db, b, aux, v[view_speed_um_s], eff_exch_dt, edge
+                            );
                         }
                     }
                 }
@@ -3858,11 +3881,6 @@ __global__ void k_advance_issues_warp(
     const int m_begin = db.mark_offsets[b];
     const int m_count = db.mark_offsets[b + 1] - m_begin;
     const double* marks_b = db.marks + static_cast<size_t>(m_begin) * EVENT_COLUMNS;
-    double* events_b = db.events_out ? (db.events_out + static_cast<size_t>(m_begin) * event_COUNT) : nullptr;
-    const double* kicks_b = db.kicks + static_cast<size_t>(b) * db.n_kicks;
-    const double* noise_b = db.noise + static_cast<size_t>(b) * (db.n_kicks + 1);
-    const double* levels_b = db.levels ? (db.levels + static_cast<size_t>(b) * db.n_frames) : nullptr;
-    const double exch_dt = exchange_ticks * h_phys;
     const int half_ticks = step_ticks / 2;
     [[maybe_unused]] double min_ref_t = INF_D;
     if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
@@ -3879,6 +3897,35 @@ __global__ void k_advance_issues_warp(
         const int fr = frame_start + df;
         const int issue = fr >> 1;
         const int half_idx = fr & 1;
+
+        bool is_forced = false;
+        if (step_bath) {
+            const double b_uM = step_bath[bath_stride ? (static_cast<size_t>(df) * B + b) : b];
+            if (!(isfinite(b_uM) && b_uM > 0.0)) {
+                if (lane == 0) c.aux.err_code = 17;
+            } else {
+                is_forced = true;
+                if (lane == 0) c.aux.g = b_uM * 0.001;
+            }
+        } else if (lane == 0) {
+            const double lv_uM = (c.aux.sign == 0 && c.aux.has_levels && db.levels)
+                ? db.levels[static_cast<size_t>(b) * db.n_frames + fr] : 0.0;
+            if (lv_uM > 0.0) {
+                is_forced = true;
+                c.aux.g = lv_uM * 0.001;
+            } else if (fr > 0) {
+                const int frame_tick = issue * step_ticks + half_idx * half_ticks;
+                const double edge_start = frame_tick * h_phys;
+                c.aux.g = eval_cell_world_g_mM(
+                    db, b, c.aux, c.v[view_speed_um_s], exchange_ticks * h_phys, edge_start
+                );
+                if (!(isfinite(c.aux.g) && c.aux.g > 0.0)) {
+                    c.aux.err_code = 17;
+                }
+            }
+        }
+        __syncwarp();
+        if (c.aux.err_code != 0) break;
 
         if (half_idx == 0) {
             if (lane == 0) {
@@ -3915,22 +3962,6 @@ __global__ void k_advance_issues_warp(
             if (c.aux.err_code != 0) break;
         }
 
-        double forced_uM = 0.0;
-        if (step_bath) {
-            const double b_uM = step_bath[bath_stride ? (static_cast<size_t>(df) * B + b) : b];
-            if (!(isfinite(b_uM) && b_uM > 0.0)) {
-                if (lane == 0) c.aux.err_code = 17;
-                __syncwarp();
-                break;
-            }
-            forced_uM = b_uM;
-            if (lane == 0) c.aux.g = forced_uM * 0.001;
-        } else {
-            forced_uM = (c.aux.sign == 0 && c.aux.has_levels && levels_b) ? levels_b[fr] : 0.0;
-            if (lane == 0 && forced_uM > 0.0) c.aux.g = forced_uM * 0.001;
-        }
-        __syncwarp();
-
         for (int j_sub = 0; j_sub < half_ticks && c.aux.err_code == 0; j_sub += exchange_ticks) {
             const int j = half_idx * half_ticks + j_sub;
             const int tick_from = issue * step_ticks + j;
@@ -3938,7 +3969,10 @@ __global__ void k_advance_issues_warp(
 
             double t = tick_from * h_phys;
             for (int ti = tick_from + 1; ti <= tick_last && c.aux.err_code == 0; ++ti) {
-                if (lane == 0) c.aux.fluctuation = noise_b[(ti - 1) / step_ticks];
+                if (lane == 0) {
+                    c.aux.fluctuation =
+                        db.noise[static_cast<size_t>(b) * (db.n_kicks + 1) + (ti - 1) / step_ticks];
+                }
                 __syncwarp();
                 const double edge = ti * h_phys;
                 while (t < edge && c.aux.err_code == 0) {
@@ -3981,14 +4015,16 @@ __global__ void k_advance_issues_warp(
                             c.v[view_arc_ends] += 1.0;
                         }
                         if (t == edge && (ti % step_ticks == 0)) {
+                            const double kick_val =
+                                db.kicks[static_cast<size_t>(b) * db.n_kicks + (ti / step_ticks - 1)];
                             if constexpr (HAS_STOKES_PIVOT != 0) {
                                 const double dtheta = 2.0 * asin(
                                     fmin(1.0, sqrt(0.5 * (-expm1(-2.0 * diffusion * c.aux.m.free_time))))
                                 );
-                                stokes_pivot_kick(c.aux.m.h, c.aux.m.tangent, dtheta, kicks_b[ti / step_ticks - 1]);
+                                stokes_pivot_kick(c.aux.m.h, c.aux.m.tangent, dtheta, kick_val);
                                 c.aux.m.free_time = 0.0;
                             } else {
-                                c.aux.m.kick(kicks_b[ti / step_ticks - 1]);
+                                c.aux.m.kick(kick_val);
                             }
                         }
                         if constexpr (HAS_ACTIVE_REFRESH_QUEUE != 0) {
@@ -4003,6 +4039,9 @@ __global__ void k_advance_issues_warp(
                             }
                         }
                         while (c.aux.err_code == 0 && c.aux.mark < m_count && t == marks_b[c.aux.mark * EVENT_COLUMNS]) {
+                            double* ev_out = db.events_out
+                                ? (db.events_out + static_cast<size_t>(m_begin + c.aux.mark) * event_COUNT)
+                                : nullptr;
                             double* sw_ev = db.switch_events_out
                                 ? (db.switch_events_out + static_cast<size_t>(b) * db.max_switch_events * 4)
                                 : nullptr;
@@ -4020,7 +4059,7 @@ __global__ void k_advance_issues_warp(
                                         s.x, c.delta, c.aux, db, c.aux.mark,
                                         marks_b + c.aux.mark * EVENT_COLUMNS,
                                         dir_in_b, dir_out_b,
-                                        events_b ? (events_b + c.aux.mark * event_COUNT) : nullptr,
+                                        ev_out,
                                         sw_ev, sw_cnt, db.max_switch_events
                                     );
                                 } else {
@@ -4029,7 +4068,7 @@ __global__ void k_advance_issues_warp(
                                         marks_b + c.aux.mark * EVENT_COLUMNS,
                                         s.cmd,
                                         db.proposal_bound_rate_s,
-                                        events_b ? (events_b + c.aux.mark * event_COUNT) : nullptr,
+                                        ev_out,
                                         sw_ev, sw_cnt, db.max_switch_events
                                     );
                                 }
@@ -4039,7 +4078,7 @@ __global__ void k_advance_issues_warp(
                                     marks_b + c.aux.mark * EVENT_COLUMNS,
                                     s.cmd,
                                     db.proposal_bound_rate_s,
-                                    events_b ? (events_b + c.aux.mark * event_COUNT) : nullptr,
+                                    ev_out,
                                     sw_ev, sw_cnt, db.max_switch_events
                                 );
                             }
@@ -4050,21 +4089,14 @@ __global__ void k_advance_issues_warp(
                             ++c.aux.mark;
                         }
                         if (c.aux.err_code == 0 && t == edge && (ti % exchange_ticks == 0)) {
-                            const double eff_exch_dt =
-                                (db.launch_double_first_exchange && ti == exchange_ticks)
-                                ? (2.0 * exch_dt) : exch_dt;
-                            if (forced_uM > 0.0) {
-                                c.aux.g = forced_uM * 0.001;
-                            } else {
-                                const WorldFieldParams my_world = load_cell_world(db, b);
-                                if (my_world.field_mode == FIELD_MODE_CONSTANT) {
-                                    c.aux.g = c.aux.bath_g;
-                                } else {
-                                    c.aux.g = world_field_uM(
-                                        my_world, c.aux.m.x[0], c.aux.m.h[0], c.v[view_speed_um_s],
-                                        eff_exch_dt, edge, c.aux.sign
-                                    ) * 0.001;
-                                }
+                            if (!is_forced) {
+                                const double exch_dt_loc = exchange_ticks * h_phys;
+                                const double eff_exch_dt =
+                                    (db.launch_double_first_exchange && ti == exchange_ticks)
+                                    ? (2.0 * exch_dt_loc) : exch_dt_loc;
+                                c.aux.g = eval_cell_world_g_mM(
+                                    db, b, c.aux, c.v[view_speed_um_s], eff_exch_dt, edge
+                                );
                             }
                         }
                     }
@@ -4077,7 +4109,8 @@ __global__ void k_advance_issues_warp(
             if (c.aux.err_code != 0) break;
             if (lane == 0) {
                 c.aux.tick = tick_last;
-                c.aux.fluctuation = noise_b[tick_last / step_ticks];
+                c.aux.fluctuation =
+                    db.noise[static_cast<size_t>(b) * (db.n_kicks + 1) + tick_last / step_ticks];
                 c.v[view_time_s] = t;
             }
             __syncwarp();
@@ -6686,7 +6719,8 @@ extern "C" int cells_cf_session_finish(
     int* h_thinned_log_overflow,
     double* h_final_switch_stats,
     int* h_final_ring_states,
-    int32_t* h_final_jump_copies
+    int32_t* h_final_jump_copies,
+    int* h_completed_marks_out
 ) {
     if (!handle || !h_err_codes) return -1;
     auto* sess = static_cast<CellsCfSession*>(handle);
@@ -6699,6 +6733,9 @@ extern "C" int cells_cf_session_finish(
     const int actual_total_marks = sess->total_marks;
     DeviceBatch &db = sess->db;
 
+    if (h_direction_tape_out && sess->cur_frame < sess->n_frames) {
+        return HOST_ERR_DIRECTION_TAPE_LENGTH;
+    }
     if (h_direction_tape_out && actual_total_marks > max_direction_tape_out) {
         return HOST_ERR_DIRECTION_TAPE_LENGTH;
     }
@@ -6790,7 +6827,10 @@ extern "C" int cells_cf_session_finish(
     CUDA_CHECK(cudaStreamSynchronize(sess->res.stream));
     CUDA_CHECK(cudaGetLastError());
 
-    for (int b = 0; b < B; ++b) h_err_codes[b] = h_aux[b].err_code;
+    for (int b = 0; b < B; ++b) {
+        h_err_codes[b] = h_aux[b].err_code;
+        if (h_completed_marks_out) h_completed_marks_out[b] = h_aux[b].mark;
+    }
 
     float t12 = 0.0f, t23 = 0.0f;
     cudaEventElapsedTime(&t12, sess->ev1, sess->ev2);

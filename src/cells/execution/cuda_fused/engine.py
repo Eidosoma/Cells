@@ -901,6 +901,11 @@ def _unpack_direction_tape(
     with entries strictly in ``{-1, 0, +1}``.
     """
     if isinstance(direction_tape, DirectionTapeBundle):
+        if not direction_tape.complete:
+            raise ValueError(
+                "Refusing incomplete direction_tape (complete=False): "
+                "only complete direction tapes may be replayed"
+            )
         tapes_raw: Sequence[Any] = direction_tape.tapes
         bound: float | None = _validate_optional_bound_value(
             direction_tape.bound_rate_s, "direction_tape.bound_rate_s"
@@ -917,6 +922,17 @@ def _unpack_direction_tape(
     elif isinstance(direction_tape, Mapping):
         if "tapes" not in direction_tape:
             raise ValueError("direction_tape mapping missing required key 'tapes'")
+        if "complete" in direction_tape:
+            comp_val = direction_tape["complete"]
+            if not isinstance(comp_val, bool):
+                raise ValueError(
+                    f"direction_tape['complete'] must be a bool, got {comp_val!r}"
+                )
+            if not comp_val:
+                raise ValueError(
+                    "Refusing incomplete direction_tape (complete=False): "
+                    "only complete direction tapes may be replayed"
+                )
         tapes_raw = direction_tape["tapes"]
         if (
             "bound_rate_s" in direction_tape
@@ -1040,6 +1056,7 @@ def _slice_direction_tapes(
             "clock_hz",
             "n_issues",
             "duration_s",
+            "complete",
         ):
             if opt_k in direction_tape:
                 out[opt_k] = direction_tape[opt_k]
@@ -1185,6 +1202,7 @@ def _reassemble_results(
             n_issues=dt0.n_issues,
             duration_s=dt0.duration_s,
             event_schedules=None if out_scheds is None else tuple(out_scheds),
+            complete=dt0.complete,
         )
 
     return BatchResult(
@@ -2056,7 +2074,7 @@ class FusedCudaEngine:
             dp, dp, dp, dp, dp, dp, dp, dp, dp,
             dp, dp, ip, dp,
             dp, dp, dp, dp, dp, dp, dp, ip, dp,
-            dp, dp, ip, ip, dp, i32p, ct.c_int, dp, u32p, ip, dp, ip, i32p,
+            dp, dp, ip, ip, dp, i32p, ct.c_int, dp, u32p, ip, dp, ip, i32p, ip,
         ]
         self.dll.cells_cf_session_finish.restype = ct.c_int
 
