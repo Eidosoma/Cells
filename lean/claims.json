@@ -11197,7 +11197,7 @@
       "id": "tube-wall-work",
       "category": "tissue-and-conservation",
       "title": "Pressure work with a moving rest volume",
-      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate. Over a closed storage cycle the elastic increments cancel. For a single wall with fixed compliance C and drag η, τ = C(R + η) implies τ/C ≥ R. A second distinct resistance determines C from the change in τ. The signed ratio of final to initial departures from equilibrium determines the time constant of a midpoint step, even after crossing equilibrium. Two loads predict a third. With identical chambers discharging equally into one outlet, the time constant is affine in the chamber count.",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion. With fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate. Over a closed storage cycle the elastic increments cancel. For a single wall with fixed compliance C and drag η, τ = C(R + η) implies τ/C ≥ R. A second distinct resistance determines C from the change in τ. The signed ratio of final to initial departures from equilibrium determines the time constant of a midpoint step, even after crossing equilibrium. Two loads predict a third. With identical chambers discharging equally into one outlet, the time constant is affine in the chamber count. For a single exponential, the time to reach a fixed fraction of the peak is independent of peak height. If some injected volume has already drained, dividing the full injection by the elastic pressure rise overestimates compliance.",
       "assumptions": [
         "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.",
         "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
@@ -11206,7 +11206,7 @@
         "The one-port sign test has a single edge with positive conductance and no other injection. It permits different rest volumes at the start and end of the step.",
         "The two loads share the same positive compliance and nonnegative wall drag. The closed work sum requires the same initial and final elastic energy and a work balance for every step.",
         "Each load starts away from equilibrium. The step length is positive. Parallel chambers have the same pressure, share outlet flow equally and retain the same compliance and local drag.",
-        "For the capillary comparison, resistance per unit length and the conversion from time constant to the 63% crossing time remain fixed. A common added resistance can be included with the drag."
+        "For the capillary comparison assume a common resistance per unit length, a common wall and a single exponential decay of excess pressure after pumping stops. The fraction f of the initial peak is positive (0.37 for a 63% drop). A common added resistance can be included with the drag. For the storage estimate assume a constant compliance, an initially relaxed chamber, a positive elastic pressure rise and positive outflow during filling."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -11232,7 +11232,9 @@
           "CellsProofs.Tissue.TubeCycle.parallel_time": "lean/CellsProofs/Tissue/TubeCycle.lean",
           "CellsProofs.Tissue.TubeCycle.parallel_residual": "lean/CellsProofs/Tissue/TubeCycle.lean",
           "CellsProofs.Tissue.TubeCycle.time_interval": "lean/CellsProofs/Tissue/TubeCycle.lean",
-          "CellsProofs.Tissue.TubeCycle.length_residual": "lean/CellsProofs/Tissue/TubeCycle.lean"
+          "CellsProofs.Tissue.TubeCycle.length_residual": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.pressure_fraction": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeCycle.pulse_storage": "lean/CellsProofs/Tissue/TubeCycle.lean"
         },
         "about": [],
         "sources": {
@@ -11249,7 +11251,10 @@
           "Local proof of time recovery and extrapolation across loads and chamber counts": "https://github.com/Eidosoma/Cells/blob/c29b1515b3644dd5ae8dd67e413910bd7f338dba/lean/CellsProofs/Tissue/TubeCycle.lean#L178",
           "Local inversion of the midpoint multiplier already proved for a single wall": "https://github.com/Eidosoma/Cells/blob/c29b1515b3644dd5ae8dd67e413910bd7f338dba/lean/CellsProofs/Tissue/TubeNetwork.lean#L185",
           "Imported Mathlib div_eq_iff for nonzero denominators": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/GroupWithZero/Units/Basic.lean#L299",
-          "Local error bound for the 1:2:4 length comparison": "https://github.com/Eidosoma/Cells/blob/4c5f801a3b3e58825c4fc7b51380fe8a6c85b22e/lean/CellsProofs/Tissue/TubeCycle.lean#L237"
+          "Local error bound for the 1:2:4 length comparison": "https://github.com/Eidosoma/Cells/blob/4c5f801a3b3e58825c4fc7b51380fe8a6c85b22e/lean/CellsProofs/Tissue/TubeCycle.lean#L237",
+          "Imported Mathlib Real.log_exp for the time at a fixed pressure fraction": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L70",
+          "Imported Mathlib Real.exp_log for positive fractions": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Local proof of the pressure readout and the storage correction": "https://github.com/Eidosoma/Cells/blob/47b6b4ccbfcf756069c7a15ad608b75c524724f5/lean/CellsProofs/Tissue/TubeCycle.lean#L248"
         }
       },
       "numerical": {
@@ -11340,7 +11345,7 @@
             "citation": "Beyer et al. (2014)",
             "doi": "10.1177/1932296813516957",
             "locator": "System characterization and Fig. 3, marked 63% pressure drops.",
-            "context": "The same apparatus design uses a 10 mm length of flexible silicone tubing. For each nominal capillary length, four normalized pressure curves nearly coincide. The marked times to lose 63% of peak pressure are about 1.9, 3.8 and 7.7 s.",
+            "context": "The apparatus uses 10 mm of flexible silicone tubing. For each capillary length, four normalized pressure curves nearly coincide. The marked times for a 63% drop are about 1.9, 3.8 and 7.7 s. Figure 3 and the Results label the bursts in nL. One Methods sentence gives µL. The length comparison uses only the normalized times and capillary lengths.",
             "role": "descriptive",
             "uncertainty": "Each curve is the median of three repeats. The paper supplies no uncertainty for the three vertical markers. An allowance of 0.2 s is about two pixels on the 0–60 s figure, a reading sensitivity only.",
             "assessment": "Assuming resistance varies affinely with length at common bore, viscosity, compliance and drag, the first two times predict 7.6 s at 200 mm. This retrospective comparison cannot separate common resistance from wall drag or test an independently calibrated absolute time.",
