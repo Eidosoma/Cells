@@ -4334,39 +4334,131 @@ class FusedGraphIR:
                 "seed_jump_copies was provided, but this FusedGraphIR has discrete_jumps=None"
             )
 
+        _JUMP_COPY_INT32_MAX = (1 << 31) - 1
+
+        def _parse_jump_copies(
+            raw: Any,
+            expected_shape: tuple[int, ...],
+            label: str,
+            *,
+            raise_on_range: bool,
+        ) -> tuple[np.ndarray, bool]:
+            if not isinstance(raw, np.ndarray):
+                def _check_seq_strict_int(obj: Any) -> None:
+                    if isinstance(obj, np.ndarray):
+                        if obj.dtype == np.dtype(object):
+                            for elem in obj.flat:
+                                _check_seq_strict_int(elem)
+                        elif obj.dtype == np.bool_ or not np.issubdtype(obj.dtype, np.integer):
+                            raise ValueError(
+                                f"{label} must have an integer dtype, got {obj.dtype}"
+                            )
+                    elif isinstance(obj, (list, tuple)):
+                        for item in obj:
+                            _check_seq_strict_int(item)
+                    elif isinstance(obj, (bool, np.bool_)) or not isinstance(
+                        obj, (int, np.integer)
+                    ):
+                        raise ValueError(
+                            f"{label} must contain strict integers (rejecting bool/float/object), "
+                            f"got {obj!r}"
+                        )
+
+                _check_seq_strict_int(raw)
+            arr = np.asarray(raw)
+            if arr.dtype == np.dtype(object):
+                if arr.ndim != len(expected_shape) or arr.shape != expected_shape:
+                    raise ValueError(
+                        f"{label} shape {arr.shape} != expected {expected_shape}"
+                    )
+                vals: list[int] = []
+                in_range = True
+                for elem in arr.flat:
+                    if isinstance(elem, (bool, np.bool_)) or not isinstance(
+                        elem, (int, np.integer)
+                    ):
+                        raise ValueError(
+                            f"{label} must contain strict integers (rejecting bool/float/object), "
+                            f"got {elem!r}"
+                        )
+                    iv = int(elem)
+                    if iv < 0 or iv > _JUMP_COPY_INT32_MAX:
+                        in_range = False
+                        if raise_on_range:
+                            raise ValueError(
+                                f"{label} values must lie in supported int32 non-negative "
+                                f"range [0, {_JUMP_COPY_INT32_MAX}], got {iv}"
+                            )
+                    vals.append(iv)
+                if in_range:
+                    return np.array(vals, dtype=np.int64).reshape(expected_shape), True
+                return arr, False
+
+            if arr.dtype == np.bool_ or not np.issubdtype(arr.dtype, np.integer):
+                raise ValueError(f"{label} must have an integer dtype, got {arr.dtype}")
+            if arr.ndim != len(expected_shape) or arr.shape != expected_shape:
+                raise ValueError(f"{label} shape {arr.shape} != expected {expected_shape}")
+
+            if arr.size == 0:
+                in_range = True
+            elif np.issubdtype(arr.dtype, np.unsignedinteger):
+                in_range = not bool(np.any(arr > np.uint64(_JUMP_COPY_INT32_MAX)))
+            else:
+                in_range = not bool(
+                    np.any(arr < 0) or np.any(arr > _JUMP_COPY_INT32_MAX)
+                )
+            if not in_range:
+                if raise_on_range:
+                    raise ValueError(
+                        f"{label} values must lie in supported int32 non-negative "
+                        f"range [0, {_JUMP_COPY_INT32_MAX}]"
+                    )
+                return arr, False
+            return arr.astype(np.int64, copy=False), True
+
         jump_copy_err: int | None = None
         init_cp_arr: np.ndarray | None = None
         if self.discrete_jumps is not None:
             dj_chk = self.discrete_jumps
             if seed_jump_copies is not None:
-                scp_raw = np.asarray(seed_jump_copies)
-                if scp_raw.dtype == np.bool_ or not np.issubdtype(scp_raw.dtype, np.integer):
-                    raise ValueError(
-                        f"seed_jump_copies must have an integer dtype, got {scp_raw.dtype}"
-                    )
-                init_cp_arr = scp_raw.astype(np.int64, copy=False)
-                if init_cp_arr.ndim != 1 or init_cp_arr.shape != (dj_chk.n_jump_species,):
-                    raise ValueError(
-                        f"seed_jump_copies shape {init_cp_arr.shape} != expected "
-                        f"({dj_chk.n_jump_species},)"
-                    )
-                if np.any(init_cp_arr < 0):
-                    raise ValueError("seed_jump_copies must be non-negative")
+                init_cp_arr, _ = _parse_jump_copies(
+                    seed_jump_copies,
+                    (dj_chk.n_jump_species,),
+                    "seed_jump_copies",
+                    raise_on_range=True,
+                )
             else:
-                init_cp_arr = dj_chk.initial_copies.astype(np.int64, copy=False)
+                init_cp_arr, _ = _parse_jump_copies(
+                    dj_chk.initial_copies,
+                    (dj_chk.n_jump_species,),
+                    "discrete_jumps.initial_copies",
+                    raise_on_range=True,
+                )
 
         def _check_jump_copy_conservation(
             dj_spec: DiscreteJumpSpec,
             seed_cp: np.ndarray,
             final_cp: np.ndarray,
+            *,
+            cp_in_range: bool = True,
         ) -> int:
             comps = dj_spec.connected_components()
             max_err = 0
             for comp in comps:
-                c_idx = np.asarray(comp, dtype=np.intp)
-                seed_sum = int(np.sum(seed_cp[c_idx], dtype=np.int64))
-                final_sums = np.sum(final_cp[:, c_idx], axis=1, dtype=np.int64)
-                comp_err = int(np.max(np.abs(final_sums - seed_sum)))
+                if cp_in_range and len(comp) <= (1 << 31):
+                    c_idx = np.asarray(comp, dtype=np.intp)
+                    seed_sum = int(np.sum(seed_cp[c_idx], dtype=np.int64))
+                    final_sums = np.sum(final_cp[:, c_idx], axis=1, dtype=np.int64)
+                    comp_err = int(np.max(np.abs(final_sums - seed_sum)))
+                else:
+                    # Exact arbitrary-precision Python int summation prevents int64 wraparound
+                    seed_sum_py = sum(int(seed_cp[idx]) for idx in comp)
+                    comp_err = 0
+                    for row_i in range(int(final_cp.shape[0])):
+                        row_sum_py = sum(int(final_cp[row_i, idx]) for idx in comp)
+                        diff_py = abs(row_sum_py - seed_sum_py)
+                        if diff_py > comp_err:
+                            comp_err = diff_py
                 if comp_err > max_err:
                     max_err = comp_err
             return max_err
@@ -4379,20 +4471,17 @@ class FusedGraphIR:
                 g_sig_seed = _cont_gibbs_row(seed_x_arr)
                 g_sig_final = _cont_gibbs_batch(final_x_arr)
             else:
-                cp_raw = np.asarray(final_jump_copies)
-                if cp_raw.dtype == np.bool_ or not np.issubdtype(cp_raw.dtype, np.integer):
-                    raise ValueError(
-                        f"final_jump_copies must have an integer dtype, got {cp_raw.dtype}"
-                    )
-                cp_arr = cp_raw.astype(np.int64, copy=False)
-                if cp_arr.ndim != 2 or cp_arr.shape != (B, dj.n_jump_species):
-                    raise ValueError(
-                        f"final_jump_copies shape {cp_arr.shape} != expected "
-                        f"({B}, {dj.n_jump_species})"
-                    )
-                if np.any(cp_arr < 0):
+                cp_arr, cp_in_range = _parse_jump_copies(
+                    final_jump_copies,
+                    (B, dj.n_jump_species),
+                    "final_jump_copies",
+                    raise_on_range=False,
+                )
+                if not cp_in_range:
                     x_phys_ok = False
-                jump_copy_err = _check_jump_copy_conservation(dj, init_cp_arr, cp_arr)
+                jump_copy_err = _check_jump_copy_conservation(
+                    dj, init_cp_arr, cp_arr, cp_in_range=cp_in_range
+                )
                 q_uM = float(dj.molecule_quantum_uM)
                 ln_q = math.log(q_uM)
                 sp_idx = dj.species_indices.astype(np.intp, copy=False)
@@ -4400,18 +4489,28 @@ class FusedGraphIR:
 
                 seed_y = seed_x_arr.copy()
                 seed_y[sp_idx] = seed_y[sp_idx] - init_cp.astype(np.float64) * q_uM
-                if not (np.all(np.isfinite(seed_y)) and np.all(seed_y[sp_idx] > 0.0)):
+                if not (
+                    np.all(np.isfinite(seed_y))
+                    and np.all(
+                        np.where(ring_mask[sp_idx], seed_y[sp_idx] >= 0.0, seed_y[sp_idx] > 0.0)
+                    )
+                ):
                     raise ValueError(
                         "seed_x - discrete_jumps.initial_copies * quantum must be strictly "
                         "positive on all discrete jump species"
                     )
-                final_y = final_x_arr.copy()
-                final_y[:, sp_idx] = final_y[:, sp_idx] - cp_arr.astype(np.float64) * q_uM
-                if not (
-                    np.all(np.isfinite(final_y))
-                    and np.all(np.where(ring_mask[None, :], final_y >= 0.0, final_y > 0.0))
-                ):
-                    x_phys_ok = False
+                if cp_in_range:
+                    cp_f64 = cp_arr.astype(np.float64)
+                    final_y = final_x_arr.copy()
+                    final_y[:, sp_idx] = final_y[:, sp_idx] - cp_f64 * q_uM
+                    if not (
+                        np.all(np.isfinite(final_y))
+                        and np.all(np.where(ring_mask[None, :], final_y >= 0.0, final_y > 0.0))
+                        and np.all(cp_f64 * q_uM <= final_x_arr[:, sp_idx])
+                    ):
+                        x_phys_ok = False
+                else:
+                    final_y = np.full_like(final_x_arr, math.nan)
 
                 chem_scale = 0.001 * cap.gibbs_scale
                 mu_sp = mu_sig[sp_idx]
@@ -4444,22 +4543,58 @@ class FusedGraphIR:
         else:
             if final_jump_copies is not None:
                 assert self.discrete_jumps is not None and init_cp_arr is not None
-                cp_raw = np.asarray(final_jump_copies)
-                if cp_raw.dtype == np.bool_ or not np.issubdtype(cp_raw.dtype, np.integer):
-                    raise ValueError(
-                        f"final_jump_copies must have an integer dtype, got {cp_raw.dtype}"
-                    )
-                cp_arr = cp_raw.astype(np.int64, copy=False)
-                if cp_arr.ndim != 2 or cp_arr.shape != (B, self.discrete_jumps.n_jump_species):
-                    raise ValueError(
-                        f"final_jump_copies shape {cp_arr.shape} != expected "
-                        f"({B}, {self.discrete_jumps.n_jump_species})"
-                    )
-                if np.any(cp_arr < 0):
+                dj = self.discrete_jumps
+                cp_arr, cp_in_range = _parse_jump_copies(
+                    final_jump_copies,
+                    (B, dj.n_jump_species),
+                    "final_jump_copies",
+                    raise_on_range=False,
+                )
+                if not cp_in_range:
                     x_phys_ok = False
                 jump_copy_err = _check_jump_copy_conservation(
-                    self.discrete_jumps, init_cp_arr, cp_arr
+                    dj, init_cp_arr, cp_arr, cp_in_range=cp_in_range
                 )
+                q_uM = float(dj.molecule_quantum_uM)
+                sp_idx = dj.species_indices.astype(np.intp, copy=False)
+                seed_rem = seed_x_arr[sp_idx] - init_cp_arr.astype(np.float64) * q_uM
+                if not (
+                    np.all(np.isfinite(seed_rem))
+                    and np.all(np.where(ring_mask[sp_idx], seed_rem >= 0.0, seed_rem > 0.0))
+                ):
+                    raise ValueError(
+                        "seed_x - discrete_jumps.initial_copies * quantum must be strictly "
+                        "positive on all discrete jump species"
+                    )
+                if cp_in_range:
+                    cp_f64 = cp_arr.astype(np.float64)
+                    final_y_sp = final_x_arr[:, sp_idx] - cp_f64 * q_uM
+                    if not (
+                        np.all(np.isfinite(final_y_sp))
+                        and np.all(
+                            np.where(
+                                ring_mask[sp_idx][None, :],
+                                final_y_sp >= 0.0,
+                                final_y_sp > 0.0,
+                            )
+                        )
+                        and np.all(cp_f64 * q_uM <= final_x_arr[:, sp_idx])
+                    ):
+                        x_phys_ok = False
+                    delta_n = cp_arr - init_cp_arr[None, :]
+                    delta_x = final_x_arr[:, sp_idx] - seed_x_arr[None, sp_idx]
+                    frozen_site_err = (
+                        float(np.max(np.abs(delta_x - delta_n.astype(np.float64) * q_uM)))
+                        if sp_idx.size > 0
+                        else 0.0
+                    )
+                    frozen_site_tol = min(float(stoich_tol_uM), 0.25 * q_uM)
+                    if not (
+                        math.isfinite(frozen_site_err)
+                        and math.isfinite(frozen_site_tol)
+                        and frozen_site_err < frozen_site_tol
+                    ):
+                        x_phys_ok = False
             elif self.discrete_jumps is not None:
                 unmeasured.append("jump_copy_conservation")
             g_sig_seed = _cont_gibbs_row(seed_x_arr)

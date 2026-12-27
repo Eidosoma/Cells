@@ -4691,6 +4691,311 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
         signal_mu=np.array([-log_ex_hi, 0.0]),
     ) == ()
 
+    # 4. External D571 review regressions (#3a, #3b, #5a, #5b)
+    # #3a: Frozen-mode per-site consistency (300/300 -> 298/302 negative rem & 299/301 positive rem)
+    zero_rxns = np.zeros((1, base_c.n_reactions), dtype=np.float64)
+    zero_cycs = np.zeros((1, base_c.n_cycles), dtype=np.float64)
+    for delta_cp in (2, 1):
+        cp_frz_bad = dj0.initial_copies.copy()
+        cp_frz_bad[0] -= delta_cp
+        cp_frz_bad[1] += delta_cp
+        a_frz_site = base_c.audit_batch(
+            base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+            base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+            mode="study", view_row=VIEW_ROW, final_jump_copies=cp_frz_bad[None, :],
+        )
+        assert not a_frz_site.passed and a_frz_site.max_jump_copy_err == 0
+
+    # #3a: Evolving-mode negative implied remainder (300/300 -> 298/302) rejected
+    z_ev_base = dj0.initial_copies.copy()
+    z_ev_neg = z_ev_base.copy()
+    z_ev_neg[0] -= 2
+    z_ev_neg[1] += 2
+    a_ev_neg = _run_copy_audit(z_ev_base, z_ev_neg)
+    assert not a_ev_neg.passed and a_ev_neg.max_jump_copy_err == 0
+
+    # #3b: Extreme 2^62*4 / uint64(2^63)*2 / big-int(2^64) host copy counts never wrap int64
+    cp_i64_wrap = dj0.initial_copies.astype(np.int64).copy()
+    cp_i64_wrap[0:4] += 1 << 62
+    a_i64_wrap = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+        mode="study", view_row=VIEW_ROW, final_jump_copies=cp_i64_wrap[None, :],
+    )
+    assert not a_i64_wrap.passed and a_i64_wrap.max_jump_copy_err == (1 << 64)
+
+    cp_u64_wrap = dj0.initial_copies.astype(np.uint64).copy()
+    cp_u64_wrap[0] += np.uint64(1 << 63)
+    cp_u64_wrap[1] += np.uint64(1 << 63)
+    a_u64_wrap = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+        mode="study", view_row=VIEW_ROW, final_jump_copies=cp_u64_wrap[None, :],
+    )
+    assert not a_u64_wrap.passed and a_u64_wrap.max_jump_copy_err == (1 << 64)
+
+    cp_py64 = [int(v) for v in dj0.initial_copies]
+    cp_py64[0] += 1 << 64
+    a_py64 = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+        mode="study", view_row=VIEW_ROW, final_jump_copies=[cp_py64],
+    )
+    assert not a_py64.passed and a_py64.max_jump_copy_err == (1 << 64)
+
+    cp_neg = dj0.initial_copies.copy()
+    cp_neg[0] = -1
+    cp_neg[1] += dj0.initial_copies[0] + 1
+    a_neg_cp = base_c.audit_batch(
+        base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+        base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+        mode="study", view_row=VIEW_ROW, final_jump_copies=cp_neg[None, :],
+    )
+    assert not a_neg_cp.passed
+
+    for bad_final_dtype in (
+        np.full((1, dj0.n_jump_species), math.nan, dtype=np.float64),
+        np.ones((1, dj0.n_jump_species), dtype=np.bool_),
+        [[True] + [int(v) for v in dj0.initial_copies[1:]]],
+    ):
+        with pytest.raises(ValueError):
+            base_c.audit_batch(
+                base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+                base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+                mode="study", view_row=VIEW_ROW, final_jump_copies=bad_final_dtype,
+            )
+
+    for bad_seed_cp in (
+        dj0.initial_copies.astype(np.uint64) + np.uint64(1 << 63),
+        [int(dj0.initial_copies[0]) + (1 << 64)] + [int(v) for v in dj0.initial_copies[1:]],
+        np.full(dj0.n_jump_species, -1, dtype=np.int32),
+        [True] + [int(v) for v in dj0.initial_copies[1:]],
+    ):
+        with pytest.raises(ValueError):
+            base_c.audit_batch(
+                base_c.signal0, base_c.start_delta, fv_frz, base_c.start_delta[None, :],
+                base_c.signal0[None, :], zero_rxns, final_cycles=zero_cycs,
+                mode="study", view_row=VIEW_ROW,
+                final_jump_copies=dj0.initial_copies[None, :],
+                seed_jump_copies=bad_seed_cp,
+            )
+
+    # #5a: Legacy SwitchTableMode.DIRECTION + BOLTZMANN_RING_FLIP + coupled off-diag +0.5 refused
+    for od_idx in ((0, 1), (1, 0)):
+        sl_dir_bad = sw_dir.switch_log_table.copy()
+        sl_dir_bad[0, 2, od_idx[0], od_idx[1]] += 0.5
+        sw_dir_bad = SwitchRingSpec.create(
+            n_shafts=ns, max_ring_sites=ms,
+            refresh_streams_per_shaft=sw_dir.refresh_streams_per_shaft,
+            refresh_rates_s=sw_dir.refresh_rates_s,
+            ring_weight_table=sw_dir.ring_weight_table,
+            switch_rate_table=sw_dir.switch_rate_table,
+            switch_log_table=sl_dir_bad,
+            entry_bound_rate_s=sw_dir.entry_bound_rate_s,
+            exit_bound_rate_s=sw_dir.exit_bound_rate_s,
+            refresh_transition_mode="boltzmann_ring_flip",
+            refresh_couple_direction_log=True,
+            switch_table_mode="direction",
+        )
+        errs_dir_od = sw_dir_bad.verify(ns)
+        assert any("4-state cycle closure" in e for e in errs_dir_od)
+
+    sl_dir_bal = sw_dir.switch_log_table.copy()
+    sl_dir_bal[:, :, 1, 0] = 0.25
+    sl_dir_bal[:, :, 0, 1] = -0.25
+    sw_dir_bal = SwitchRingSpec.create(
+        n_shafts=ns, max_ring_sites=ms,
+        refresh_streams_per_shaft=sw_dir.refresh_streams_per_shaft,
+        refresh_rates_s=sw_dir.refresh_rates_s,
+        ring_weight_table=sw_dir.ring_weight_table,
+        switch_rate_table=sw_dir.switch_rate_table,
+        switch_log_table=sl_dir_bal,
+        entry_bound_rate_s=sw_dir.entry_bound_rate_s,
+        exit_bound_rate_s=sw_dir.exit_bound_rate_s,
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=True,
+        switch_table_mode="direction",
+    )
+    assert sw_dir_bal.verify(ns) == ()
+
+    # #5b: Inconsistent parent reaction direction, team_class, or reversed stoichiometry refused
+    bad_dir_arr = dj0.direction.copy()
+    bad_dir_arr[0] = 1
+    bad_dir_arr[1] = 1
+    rep_bad_dir = (
+        replace(base_c, discrete_jumps=replace(dj0, direction=bad_dir_arr))._rehash().verify()
+    )
+    assert not rep_bad_dir.ok and any("modifier.direction" in e for e in rep_bad_dir.errors)
+
+    bad_tc_arr = dj0.team_class.copy()
+    bad_cg_arr = dj0.channel_group.copy()
+    bad_tc_arr[0] = 1
+    bad_tc_arr[1] = 1
+    bad_cg_arr[0] = 1
+    bad_cg_arr[1] = 1
+    rep_bad_tc = replace(
+        base_c, discrete_jumps=replace(dj0, team_class=bad_tc_arr, channel_group=bad_cg_arr)
+    )._rehash().verify()
+    assert not rep_bad_tc.ok and any("modifier.team_class" in e for e in rep_bad_tc.errors)
+
+    rxns_rev = list(base_c.reactions)
+    p0_id = int(dj0.parent_rxn_id[0])
+    rxns_rev[p0_id] = replace(
+        rxns_rev[p0_id],
+        reactants=rxns_rev[p0_id].products,
+        products=rxns_rev[p0_id].reactants,
+    )
+    errs_rev_p = dj0.verify(
+        base_c.n_internal, base_c.n_species_total, base_c.n_classes,
+        base_c.n_reactions, rxns_rev, base_c.signal0, base_c.capacitor.ions,
+        signal_mu=base_c.signal_mu,
+    )
+    assert any("does not match parent reaction" in e for e in errs_rev_p)
+
+    # 5. Lean pre-landing precision regressions (dev-conf-k2, dev-cycle-k2, dev-gap-offset)
+    def _mk_prec_ring(
+        t_mode: str,
+        coupled: bool,
+        rates_arr: np.ndarray,
+        logs_arr: np.ndarray,
+        weights_arr: np.ndarray,
+    ) -> SwitchRingSpec:
+        return SwitchRingSpec.create(
+            n_shafts=1, max_ring_sites=ms, refresh_streams_per_shaft=2,
+            refresh_rates_s=[4.0], ring_weight_table=weights_arr,
+            switch_rate_table=rates_arr, switch_log_table=logs_arr,
+            entry_bound_rate_s=8.0, exit_bound_rate_s=8.0,
+            refresh_transition_mode="boltzmann_ring_flip",
+            ring_occupancy_mode="complement_empty",
+            refresh_couple_direction_log=coupled,
+            switch_table_mode=t_mode,
+            allow_zero_ring_species=True,
+        )
+
+    b_big = float(2**54)
+    ln2 = math.log(2.0)
+    # 5a/5b: Conformational uncoupled & shifted coupled cancellation at interior k=2 (dev-conf-k2)
+    r_c2 = np.ones((1, ms + 1, 2, 2), dtype=np.float64)
+    r_c2[0, 5, 1, 0] = 2.0
+    l_c2_base = np.zeros_like(r_c2)
+    l_c2_base[0, 5, 1, 1] = ln2
+    w_c2_bal = np.zeros_like(r_c2)
+    w_c2_bal[0, 5, 1] = (-2.0 * b_big, b_big)
+    assert _mk_prec_ring("conformational", False, r_c2, l_c2_base, w_c2_bal).verify(1)
+    assert _mk_prec_ring("conformational", True, r_c2, l_c2_base, w_c2_bal).verify(1) == ()
+    l_c2_sh = l_c2_base.copy()
+    l_c2_sh[0, 5, 0, :] = -b_big
+    w_c2_sh = np.zeros_like(r_c2)
+    w_c2_sh[0, 5, 1] = (-3.0 * b_big, b_big)
+    assert _mk_prec_ring("conformational", True, r_c2, l_c2_sh, w_c2_sh).verify(1)
+
+    # 5c: Direction coupled s-2t = -6a > 1e-10 masked at k!=2 by W slope 2^20 (dev-cycle-k2)
+    a_sm = float(2.0**-35)
+    s20 = float(2**20)
+    r_d2 = np.zeros((1, ms + 1, 2, 2), dtype=np.float64)
+    r_d2[:, :, 0, 0] = 1.0
+    r_d2[:, :, 1, 1] = 1.0
+    w_d2 = np.zeros_like(r_d2)
+    w_d2[0, 5, 1] = (-2.0 * s20, s20)
+    l_d2_zero = np.zeros_like(r_d2)
+    assert _mk_prec_ring("direction", True, r_d2, l_d2_zero, w_d2).verify(1) == ()
+    l_d2_bad = np.zeros_like(r_d2)
+    l_d2_bad[0, 5] = ((a_sm, 0.0), (-2.0 * a_sm, a_sm))
+    assert _mk_prec_ring("direction", True, r_d2, l_d2_bad, w_d2).verify(1)
+
+    # 5d: Individual redraw gap cancellation surviving zero 4-state cycle sum (dev-gap-offset)
+    for t_mode in ("direction", "conformational"):
+        for b_off, g_val, expect_err in (
+            (0.0, ln2, False),
+            (b_big, 0.0, False),
+            (b_big, ln2, True),
+        ):
+            r_g = np.ones((1, ms + 1, 2, 2), dtype=np.float64)
+            if t_mode == "direction":
+                r_g.fill(0.0)
+                r_g[:, :, 0, 0] = math.exp(g_val)
+                r_g[:, :, 1, 1] = 1.0
+            l_g = np.zeros_like(r_g)
+            if t_mode == "conformational":
+                l_g[:] = ((-b_off, -b_off), (g_val, g_val))
+            else:
+                l_g[:] = ((-g_val, -b_off), (b_off, g_val))
+            w_g = np.zeros_like(r_g)
+            w_g[:, :, 1, 0] = -b_off
+            errs_g = _mk_prec_ring(t_mode, True, r_g, l_g, w_g).verify(1)
+            assert bool(errs_g) is expect_err, (t_mode, b_off, g_val, errs_g)
+
+    # 5e: Large-ring interior-k precision audit (ms=65, 129: B=0 valid vs B=+-2^23 refused)
+    b_lr = float(2**23)
+    s_lr = float(2.0**-35)
+    for ms_lr in (65, 129):
+        for t_mode in ("direction", "conformational"):
+            for sign_lr in (-1.0, 1.0):
+                for b_off, expect_err in ((0.0, False), (sign_lr * b_lr, True)):
+                    r_lr = np.ones((1, ms_lr + 1, 2, 2), dtype=np.float64)
+                    if t_mode == "direction":
+                        r_lr.fill(0.0)
+                        r_lr[:, :, 0, 0] = 1.0
+                        r_lr[:, :, 1, 1] = 1.0
+                    l_lr = np.zeros_like(r_lr)
+                    if t_mode == "conformational":
+                        l_lr[0, 57, 1, :] = -b_off
+                    else:
+                        l_lr[0, 57, 0, 1] = b_off
+                        l_lr[0, 57, 1, 0] = -b_off
+                    w_lr = np.zeros_like(r_lr)
+                    w_lr[0, 57, 1] = (b_off, sign_lr * s_lr)
+                    sw_lr = SwitchRingSpec.create(
+                        n_shafts=1, max_ring_sites=ms_lr, refresh_streams_per_shaft=2,
+                        refresh_rates_s=[4.0], ring_weight_table=w_lr,
+                        switch_rate_table=r_lr, switch_log_table=l_lr,
+                        entry_bound_rate_s=8.0, exit_bound_rate_s=8.0,
+                        refresh_transition_mode="boltzmann_ring_flip",
+                        ring_occupancy_mode="complement_empty",
+                        refresh_couple_direction_log=True,
+                        switch_table_mode=t_mode,
+                        allow_zero_ring_species=True,
+                    )
+                    errs_lr = sw_lr.verify(1)
+                    assert bool(errs_lr) is expect_err, (ms_lr, t_mode, b_off, errs_lr)
+
+    # 5f: Frozen-site increment check survives stock-level float64 rounding (2^46 uM & 1e12 vol)
+    for scale_v, lvl_uM in ((1.0, float(2**46)), (1.0e12, 32.0), (1.0e12, 100.0)):
+        cap_s = replace(
+            base_c.capacitor,
+            ions=scale_v * base_c.capacitor.ions,
+            volume=scale_v * base_c.capacitor.volume,
+            gibbs_scale=scale_v * base_c.capacitor.gibbs_scale,
+            capacitance=scale_v * base_c.capacitor.capacitance,
+        )
+        dj_s = replace(
+            dj0,
+            molecule_quantum_uM=dj0.molecule_quantum_uM / scale_v,
+            rate_const=dj0.rate_const * scale_v,
+        )
+        x_s = base_c.signal0.copy()
+        sp_s = list(base_c.species)
+        for sp_i in dj_s.species_indices[:2]:
+            x_s[int(sp_i)] = lvl_uM
+            sp_s[int(sp_i)] = replace(sp_s[int(sp_i)], initial=lvl_uM)
+        ir_s = replace(
+            base_c, capacitor=cap_s, discrete_jumps=dj_s, signal0=x_s, species=tuple(sp_s),
+        )._rehash()
+        fv_s = fv_frz.copy()
+        fv_s[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(x_s))
+        for mv_cp, exp_ok in ((0, True), (1, False)):
+            cp_s = dj_s.initial_copies.copy()
+            cp_s[0] -= mv_cp
+            cp_s[1] += mv_cp
+            a_s = ir_s.audit_batch(
+                x_s, ir_s.start_delta, fv_s, ir_s.start_delta[None, :],
+                x_s[None, :], zero_rxns, final_cycles=zero_cycs,
+                mode="study", view_row=VIEW_ROW, final_jump_copies=cp_s[None, :],
+            )
+            assert a_s.passed is exp_ok and a_s.max_jump_copy_err == 0, (
+                scale_v, lvl_uM, mv_cp, a_s,
+            )
+
 
 def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
     """Verify FusedCudaSession ABI bindings, host pre-launch refusals, and step/finish lifecycle."""
