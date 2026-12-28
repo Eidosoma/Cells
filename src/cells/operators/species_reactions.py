@@ -3779,6 +3779,75 @@ def _change_subnormal_safe(values, net, *, xp):
     return _add_subnormal_zero_safe(dn_norm, dn_small, xp=xp)
 
 
+def _scaled_chem_terms_impl(n_s, dn_s, ln_v, *, xp):
+    log_256 = _F64_QUAD_SCALE_EXP * math.log(2.0)
+    ln_c = xp.log(n_s) - ln_v - log_256
+    t1 = dn_s * (ln_c - 1.0)
+    t2 = (n_s + dn_s) * xp.log1p(_div_subnormal_safe_impl(dn_s, n_s, xp=xp))
+    return t1, t2
+
+
+@jax.custom_jvp
+def _scaled_chem_terms_jax(n_s, dn_s, ln_v):
+    return _scaled_chem_terms_impl(n_s, dn_s, ln_v, xp=jnp)
+
+
+@_scaled_chem_terms_jax.defjvp
+def _scaled_chem_terms_jax_jvp(primals, tangents):
+    n_s, dn_s, ln_v = primals
+    dn_s_dot, ddn_s_dot, dln_v_dot = tangents
+    log_256 = _F64_QUAD_SCALE_EXP * math.log(2.0)
+    n_ok = jnp.isfinite(n_s) & (n_s > 0.0)
+    safe_ns = jnp.where(n_ok, n_s, 1.0)
+    x = _div_subnormal_safe_impl(dn_s, safe_ns, xp=jnp)
+    valid = n_ok & jnp.isfinite(x) & (x > -1.0)
+    safe_x = jnp.where(valid, x, 0.0)
+    ln_c = jnp.log(safe_ns) - ln_v - log_256
+    lx = jnp.log1p(safe_x)
+    t1 = jnp.where(valid, dn_s * (ln_c - 1.0), jnp.nan)
+    t2 = jnp.where(valid, (n_s + dn_s) * lx, jnp.nan)
+    c_t1_dn = jnp.where(valid, ln_c - 1.0, 0.0)
+    c_t1_v = jnp.where(valid, -dn_s, 0.0)
+    c_t2_n = jnp.where(valid, lx - safe_x, 0.0)
+    c_t2_dn = jnp.where(valid, lx + 1.0, 0.0)
+    dt1 = safe_x * dn_s_dot + c_t1_dn * ddn_s_dot + c_t1_v * dln_v_dot
+    dt2 = c_t2_n * dn_s_dot + c_t2_dn * ddn_s_dot
+    return (t1, t2), (dt1, dt2)
+
+
+def _scaled_chem_terms(n_s, dn_s, ln_v, *, xp):
+    """Evaluate ``(t1, t2)`` for ``2^256``-scaled ``(n_s, dn_s)`` with analytic JVP avoiding
+    ``1 / n_s`` tangent overflow on deep subnormals ``n < 2^-1024``."""
+    if xp is jnp:
+        return _scaled_chem_terms_jax(
+            jnp.asarray(n_s, dtype=jnp.float64),
+            jnp.asarray(dn_s, dtype=jnp.float64),
+            jnp.asarray(ln_v, dtype=jnp.float64),
+        )
+    return _scaled_chem_terms_impl(n_s, dn_s, ln_v, xp=xp)
+
+
+@jax.custom_jvp
+def _divided_potential_small_poly_jax(xs):
+    return 1.0 + xs / 2.0 - (xs * xs) / 6.0
+
+
+@_divided_potential_small_poly_jax.defjvp
+def _divided_potential_small_poly_jax_jvp(primals, tangents):
+    (xs,) = primals
+    (dxs,) = tangents
+    out = 1.0 + xs / 2.0 - (xs * xs) / 6.0
+    return out, (0.5 - xs / 3.0) * dxs
+
+
+def _divided_potential_small_poly(xs, *, xp):
+    """Evaluate ``1 + xs/2 - xs^2/6`` with analytic JVP ``(1/2 - xs/3) * dxs`` avoiding
+    ``0 * (+inf) = NaN`` when ``xs == 0`` and ``dxs == +inf`` on deep subnormals."""
+    if xp is jnp:
+        return _divided_potential_small_poly_jax(jnp.asarray(xs, dtype=jnp.float64))
+    return 1.0 + xs / 2.0 - (xs * xs) / 6.0
+
+
 def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, standard_pJ, *, xp):
     """DAZ/FTZ-immune chemical free-energy change, magnitude, and standard term matching
     ``adapter.species_chemical_free_energy_pJ`` identically on normal rows while preserving exact
@@ -3794,21 +3863,33 @@ def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, st
     raw_n, raw_dn = _mod_barrier(
         (_float64_raw_bits(safe_n, xp=xp), _float64_raw_bits(safe_change, xp=xp)), xp
     )
-    mag_n = raw_n & u_mag
     mag_dn = raw_dn & u_mag
 
-    low_both = (mag_n != u0) & (mag_n < u_n_cap) & (mag_dn < u_n_cap)
-    low_dn_only = (mag_dn != u0) & (mag_dn < u_thresh) & (mag_n >= u_n_cap) & (mag_n < u_inf)
-    low_n_big_dn = (
-        (raw_n != u0) & (raw_n < u_thresh) & (raw_dn >= u_n_cap) & (raw_dn < u_inf)
-    )
+    n_pos = (raw_n != u0) & (raw_n < u_inf)
+    low_both = n_pos & (raw_n < u_n_cap) & (mag_dn < u_n_cap)
+    low_dn_only = n_pos & (raw_n >= u_n_cap) & (mag_dn != u0) & (mag_dn < u_thresh)
+    low_n_big_dn = n_pos & (raw_n < u_thresh) & (raw_dn >= u_n_cap) & (raw_dn < u_inf)
     special = low_both | low_dn_only | low_n_big_dn
 
-    n_fb = xp.where(special, 1.0, safe_n)
-    dn_fb = xp.where(special, 0.0, safe_change)
-    chemical = adapter.species_chemical_free_energy_pJ(n_fb, dn_fb, volume, temperature, xp=xp)
-    chemical_terms = adapter.species_chemical_magnitude_pJ(n_fb, dn_fb, volume, temperature, xp=xp)
-    standard_rows = standard_pJ[:, None] * dn_fb
+    fb_ok = (
+        n_pos
+        & (~special)
+        & (mag_dn < u_inf)
+        & ((xp.where(n_pos, safe_n, 1.0) + xp.where(mag_dn < u_inf, safe_change, 0.0)) > 0.0)
+    )
+    n_fb = xp.where(fb_ok, safe_n, 1.0)
+    dn_fb = xp.where(fb_ok, safe_change, 0.0)
+    chemical = xp.where(
+        fb_ok,
+        adapter.species_chemical_free_energy_pJ(n_fb, dn_fb, volume, temperature, xp=xp),
+        xp.nan,
+    )
+    chemical_terms = xp.where(
+        fb_ok,
+        adapter.species_chemical_magnitude_pJ(n_fb, dn_fb, volume, temperature, xp=xp),
+        xp.nan,
+    )
+    standard_rows = xp.where(fb_ok, standard_pJ[:, None] * dn_fb, xp.nan)
 
     rt = 1e-3 * R * temperature
     n_sc_b, dn_sc_b, dn_sc_o, n_sc_big = _scale_f64_256_vals(
@@ -3823,9 +3904,7 @@ def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, st
     n_s = xp.where(low_both, n_sc_b, 1.0)
     dn_s_both = xp.where(low_both, dn_sc_b, 0.0)
     ln_v = xp.log(volume)
-    ln_c_both = xp.log(n_s) - ln_v - (_F64_QUAD_SCALE_EXP * math.log(2.0))
-    t1_b = dn_s_both * (ln_c_both - 1.0)
-    t2_b = (n_s + dn_s_both) * xp.log1p(_div_subnormal_safe(dn_s_both, n_s, xp=xp))
+    t1_b, t2_b = _scaled_chem_terms(n_s, dn_s_both, ln_v, xp=xp)
 
     dn_s_only = xp.where(low_dn_only, dn_sc_o, 0.0)
     safe_n_only = xp.where(low_dn_only, safe_n, 1.0)
@@ -3864,19 +3943,31 @@ def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, st
 
     return (
         xp.where(
-            low_both,
-            chem_both,
-            xp.where(low_dn_only, chem_only, xp.where(low_n_big_dn, chem_big, chemical)),
+            ~n_pos,
+            xp.nan,
+            xp.where(
+                low_both,
+                chem_both,
+                xp.where(low_dn_only, chem_only, xp.where(low_n_big_dn, chem_big, chemical)),
+            ),
         ),
         xp.where(
-            low_both,
-            mag_both,
-            xp.where(low_dn_only, mag_only, xp.where(low_n_big_dn, mag_big, chemical_terms)),
+            ~n_pos,
+            xp.nan,
+            xp.where(
+                low_both,
+                mag_both,
+                xp.where(low_dn_only, mag_only, xp.where(low_n_big_dn, mag_big, chemical_terms)),
+            ),
         ),
         xp.where(
-            low_both,
-            std_both,
-            xp.where(low_dn_only, std_only, xp.where(low_n_big_dn, std_big, standard_rows)),
+            ~n_pos,
+            xp.nan,
+            xp.where(
+                low_both,
+                std_both,
+                xp.where(low_dn_only, std_only, xp.where(low_n_big_dn, std_big, standard_rows)),
+            ),
         ),
     )
 
@@ -4313,11 +4404,11 @@ def divided_potential(n, dn, net, *, xp, subnormal_safe=False):
         raw_n, raw_dn = _mod_barrier(
             (_float64_raw_bits(n, xp=xp), _float64_raw_bits(dn, xp=xp)), xp
         )
-        mag_n = raw_n & u_mag
         mag_dn = raw_dn & u_mag
-        is_n_pos_sub = (raw_n != u0) & (raw_n < u_min)
-        is_n_very_low = (raw_n != u0) & (raw_n < u_thresh)
-        low_both = (mag_n != u0) & (mag_n < u_n_cap) & (mag_dn < u_n_cap)
+        n_pos = (raw_n != u0) & (raw_n < u_inf)
+        is_n_pos_sub = n_pos & (raw_n < u_min)
+        is_n_very_low = n_pos & (raw_n < u_thresh)
+        low_both = n_pos & (raw_n < u_n_cap) & (mag_dn < u_n_cap)
         low_n_big_dn = is_n_very_low & (raw_dn >= u_n_cap) & (raw_dn < u_inf)
         special = low_both | low_n_big_dn
         n_sc_b, dn_sc_b, n_sc_sub = _scale_f64_256_vals(
@@ -4330,26 +4421,29 @@ def divided_potential(n, dn, net, *, xp, subnormal_safe=False):
         )
         n_s = xp.where(low_both, n_sc_b, 1.0)
         dn_s = xp.where(low_both, dn_sc_b, 0.0)
-        x_ord = xp.where(special, 0.0, dn) / xp.where(special, 1.0, n)
+        x_ord = xp.where(special | ~n_pos, 0.0, dn) / xp.where(special | ~n_pos, 1.0, n)
         x = xp.where(low_both, _div_subnormal_safe(dn_s, n_s, xp=xp), x_ord)
         small = xp.abs(x) < SERIES_BELOW
         xs = xp.where(small, x, 0.0)
-        ratio_std = xp.where(
-            small,
-            1.0 + xs / 2 - xs * xs / 6,
-            ((1.0 + x) / xp.where(small, 1.0, x)) * xp.log1p(x),
-        )
+        big_valid = (~small) & xp.isfinite(x) & (x > -1.0)
+        xb = xp.where(big_valid, x, 1.0)
+        ratio_big = xp.where(big_valid, ((1.0 + xb) / xb) * xp.log1p(xb), xp.nan)
+        ratio_std = xp.where(small, _divided_potential_small_poly(xs, xp=xp), ratio_big)
         log_256 = _F64_QUAD_SCALE_EXP * math.log(2.0)
         ln_n_sub_all = xp.log(xp.where(is_n_very_low, n_sc_sub, 1.0)) - log_256
         ln_n_all = xp.where(
-            is_n_pos_sub, ln_n_sub_all, xp.log(xp.where(is_n_pos_sub, 1.0, n))
+            is_n_pos_sub, ln_n_sub_all, xp.log(xp.where(is_n_pos_sub | ~n_pos, 1.0, n))
         )
         ln_dn_big = xp.log(xp.where(low_n_big_dn, dn, 1.0))
         ratio = xp.where(low_n_big_dn, ln_dn_big - ln_n_sub_all, ratio_std)
         ln_v = xp.log(net.volume[None, :])
         ln_c = xp.where(low_both, xp.log(n_s) - ln_v - log_256, ln_n_all - ln_v)
         mean = xp.where(low_n_big_dn, ln_dn_big - ln_v - 1.0, ln_c + ratio - 1.0)
-        out = net.RT * mean + net.standard_pJ[:, None]
+        out = xp.where(
+            n_pos,
+            net.RT * mean + net.standard_pJ[:, None],
+            xp.where(raw_n == u_inf, xp.inf, xp.nan),
+        )
         return jax.lax.optimization_barrier(out) if xp is jnp else out
     x = dn / n
     small = xp.abs(x) < SERIES_BELOW
