@@ -71,26 +71,34 @@ yields two exact real-space integrals:
 
 On $s \in [0, 1]$, the coordinate transformation $b = b_{\max} u$ ($s = u^2$,
 $ds = 2 u\,du$, removing the $t \to 0^+$ diffusive singularity) is evaluated
-with a **composite multi-panel Gauss-Legendre rule** using DD Newton-refined
-nodes/weights split around the characteristic error-function turn-on scale
-$\ell / 6$ ($\ell = \min(W, \min(L) - W)$): linear-in-$u$ panels in
-standard/wide-cube regimes ($W \ge 0.25\,b_{\max}$) and a 4-panel
-linear-polynomial + logarithmic-knee + logarithmic-tail + linear-image split in
-small-cube regimes ($W < 0.25\,b_{\max}$), preserving the exact
-`[gl_inner_nodes + gl_outer_nodes, 3]` GPU buffer ABI (`40 + 12 = 52` default
-nodes, `< 1e-12` relative quadrature error down to $W = 0.005\,\mu\text{m}$).
-To eliminate both FP64 summation rounding and host/device `exp`/`erfc` ULP
-divergence, the short-lag antiderivative $A(x, b)$, 1D periodic kernel
-$K_{1\text{D}}$, init-time diagonal self-kernel `(self_k0_hi, self_k0_lo)`, and
-per-step short-lag debit `(short_hi, short_lo)` are evaluated in pure-arithmetic
-FMA-immune double-double precision (using range-reduced polynomial `dd_exp_neg`
-and cancellation-free Taylor / Laplace continued-fraction `antiderivative_1d_dd`,
-yielding bitwise `0-ULP` CPU/GPU parity under both `--fmad=false` and
-`--fmad=true`). The two short-lag words `(short_hi, short_lo)` are kept
-separate—never collapsed prior to subtraction—inside the 3-limb sign-preserving
-offer evaluator `td_peer_offer_rn`, passing all `periodic_short_lag.py`
-threshold (`156/156`), margin (`240/240`), and default (`18/18`) checks across
-`(40, 12)`, `(80, 24)`, and `(160, 48)` quadrature orders.
+with a **composite multi-panel Gauss-Legendre rule** using double-double
+Newton-refined nodes and weights split around the characteristic error-function
+turn-on scale $\ell / 6$ ($\ell = \min(W, \min(L) - W)$): linear-in-$u$ panels
+in standard/wide-cube regimes ($\ell \ge 0.25\,b_{\max}$, allocating `4–5`
+nodes on the near-polynomial $[0, u_0]$ panel and extra resolution to the
+transition panel $[u_0, u_{\text{mid}}]$) and logarithmic-knee panels in
+small-cube and ultra-wide-cube regimes ($\ell < 0.25\,b_{\max}$, with log-tail
+handling for anisotropic boxes), preserving the exact `40 + 12 = 52` default
+node count (`< 1e-12` relative quadrature error down to $W = 0.005\,\mu\text{m}$,
+up to $W = 0.99\,L$, and on anisotropic `(5, 20, 100)` boxes). Both high and
+low double-double words (`nodes[n_nodes, 3]` and `nodes_lo[n_nodes, 3]`) are
+retained for all three columns `(b, w_lag0, w_lag1)` across CPU and GPU
+(`build_gauss_legendre_nodes_dd`, passed as optional `h_nodes_lo` to
+`cells_pcc_open` while preserving the `11` exported `cells_pcc_*` C ABI
+symbols). To eliminate both FP64 table/summation rounding and host/device
+`exp`/`erfc` ULP divergence, the short-lag antiderivative $A(x, b)$, 1D
+periodic kernel $K_{1\text{D}}$, init-time diagonal self-kernel
+`(self_k0_hi, self_k0_lo)`, and per-step short-lag debit `(short_hi, short_lo)`
+are evaluated in pure-arithmetic FMA-immune double-double precision (using
+range-reduced polynomial `dd_exp_neg` and cancellation-free Taylor / Laplace
+continued-fraction `antiderivative_1d_dd`, yielding bitwise `0-ULP` CPU/GPU
+parity under both `--fmad=false` and `--fmad=true`). The two short-lag words
+`(short_hi, short_lo)` are kept separate—never collapsed prior to subtraction—
+inside the 3-limb sign-preserving offer evaluator `td_peer_offer_rn`, passing
+all `periodic_short_lag.py` threshold (`156/156`), margin (`240/240`), moving
+(`96/96`), and default (`18/18`) checks (`510/510`) across `(40, 12)`,
+`(80, 24)`, and `(160, 48)` quadrature orders, as well as all `14/14`
+`periodic_cube.py` modes (`352/352`).
 
 Because $q^{(n)}$ is not yet known when `offer(pos^{(n)})` is called, the
 short-lag term combines the exact lag-1 source at $\mathbf{x}^{(n-1)}$ with a

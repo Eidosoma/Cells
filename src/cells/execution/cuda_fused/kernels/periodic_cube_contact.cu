@@ -776,7 +776,7 @@ void dd_exp_neg(double z0, double z1, double &out0, double &out1) {
 
 // Pure-arithmetic double-double tail-regularized second antiderivative of the
 // 1D Gaussian heat kernel:
-//   A(x, b) = (b / 2) * (exp(-u^2) / sqrt(pi) - u * erfc(u)),  u = |x| / b.
+//   A(x, b) = (b / 2) * (exp(-u^2) / sqrt(pi) - u * erfc(u)),  u = |x| / (b + b_lo).
 // Uses zero host/device transcendental calls for guaranteed 0-ULP CPU == GPU
 // parity and ~85-100 bit accuracy across u in [0, 9].
 #ifdef __CUDACC__
@@ -784,7 +784,7 @@ void dd_exp_neg(double z0, double z1, double &out0, double &out1) {
 #else
 inline
 #endif
-void antiderivative_1d_dd(double x, double b, double &out0, double &out1) {
+void antiderivative_1d_dd(double x, double b, double b_lo, double &out0, double &out1) {
     if (b <= 0.0) {
         out0 = 0.0; out1 = 0.0;
         return;
@@ -794,13 +794,14 @@ void antiderivative_1d_dd(double x, double b, double &out0, double &out1) {
         out0 = 0.0; out1 = 0.0;
         return;
     }
-    const double hb = dmul_rn(0.5, b);
+    const double hb0 = dmul_rn(0.5, b);
+    const double hb1 = dmul_rn(0.5, b_lo);
     if (ax == 0.0) {
-        dd_mul_dd(hb, 0.0, INV_SQRT_PI_HI, INV_SQRT_PI_LO, out0, out1);
+        dd_mul_dd(hb0, hb1, INV_SQRT_PI_HI, INV_SQRT_PI_LO, out0, out1);
         return;
     }
     double u0 = 0.0, u1 = 0.0, u2_0 = 0.0, u2_1 = 0.0;
-    dd_div_dd(ax, 0.0, b, 0.0, u0, u1);
+    dd_div_dd(ax, 0.0, b, b_lo, u0, u1);
     dd_mul_dd(u0, u1, u0, u1, u2_0, u2_1);
     double e0 = 0.0, e1 = 0.0, ep0 = 0.0, ep1 = 0.0;
     dd_exp_neg(u2_0, u2_1, e0, e1);
@@ -831,17 +832,21 @@ void antiderivative_1d_dd(double x, double b, double &out0, double &out1) {
         dd_div_dd(c0, c1, den0, den1, f0, f1);
         dd_mul_dd(ep0, ep1, f0, f1, g0, g1);
     }
-    dd_mul_dd(hb, 0.0, g0, g1, out0, out1);
+    dd_mul_dd(hb0, hb1, g0, g1, out0, out1);
+}
+
+PCC_HD void antiderivative_1d_dd(double x, double b, double &out0, double &out1) {
+    antiderivative_1d_dd(x, b, 0.0, out0, out1);
 }
 
 PCC_HD double antiderivative_1d(double x, double b) {
     double hi = 0.0, lo = 0.0;
-    antiderivative_1d_dd(x, b, hi, lo);
+    antiderivative_1d_dd(x, b, 0.0, hi, lo);
     return hi;
 }
 
 // Double-double 1D periodic cube-to-cube heat kernel at shortest periodic
-// separation d in [0, period / 2], diffusion length b = sqrt(4 * D * tau),
+// separation d in [0, period / 2], diffusion length (b + b_lo) = sqrt(4 * D * tau),
 // cube side `width`, and box period `period > width > 0`.
 #ifdef __CUDACC__
 [[maybe_unused]] static __host__ __device__ __noinline__
@@ -849,7 +854,7 @@ PCC_HD double antiderivative_1d(double x, double b) {
 inline
 #endif
 void kernel_1d_dd(
-    double d, double b, double width, double period,
+    double d, double b, double b_lo, double width, double period,
     double &out0, double &out1
 ) {
     const double lim = dadd_rn(width, dmul_rn(TAIL_SIGMA_CUTOFF, b));
@@ -862,9 +867,9 @@ void kernel_1d_dd(
         double lin0 = 0.0, lin1 = 0.0;
         if (x < width) two_sum(width, -x, lin0, lin1);
         double ap0 = 0.0, ap1 = 0.0, a00 = 0.0, a01 = 0.0, am0 = 0.0, am1 = 0.0;
-        antiderivative_1d_dd(dadd_rn(x, width), b, ap0, ap1);
-        antiderivative_1d_dd(x, b, a00, a01);
-        antiderivative_1d_dd(dsub_rn(x, width), b, am0, am1);
+        antiderivative_1d_dd(dadd_rn(x, width), b, b_lo, ap0, ap1);
+        antiderivative_1d_dd(x, b, b_lo, a00, a01);
+        antiderivative_1d_dd(dsub_rn(x, width), b, b_lo, am0, am1);
         double s0 = 0.0, s1 = 0.0;
         dd_add_dd(lin0, lin1, ap0, ap1, s0, s1);
         dd_add_dd(s0, s1, dmul_rn(-2.0, a00), dmul_rn(-2.0, a01), s0, s1);
@@ -892,15 +897,23 @@ void kernel_1d_dd(
     dd_div_dd(v0, v1, w2_0, w2_1, out0, out1);
 }
 
+PCC_HD void kernel_1d_dd(
+    double d, double b, double width, double period,
+    double &out0, double &out1
+) {
+    kernel_1d_dd(d, b, 0.0, width, period, out0, out1);
+}
+
 PCC_HD double kernel_1d(double d, double b, double width, double period) {
     double hi = 0.0, lo = 0.0;
-    kernel_1d_dd(d, b, width, period, hi, lo);
+    kernel_1d_dd(d, b, 0.0, width, period, hi, lo);
     return hi;
 }
 
 // Double-double 3D space-time averaged cube-to-cube short-lag integrals
-// (lag 0 & lag 1) using IEEE-754 remainder wrapping and precomputed composite
-// Gauss-Legendre table `nodes[n_nodes, 3] = (b, w_lag0, w_lag1)`.
+// (lag 0 & lag 1) using IEEE-754 remainder wrapping and precomputed double-double
+// composite Gauss-Legendre tables `nodes[n_nodes, 3]` and optional `nodes_lo[n_nodes, 3]`
+// carrying high/low words for `(b, w_lag0, w_lag1)`.
 #ifdef __CUDACC__
 [[maybe_unused]] static __host__ __device__ __noinline__
 #else
@@ -912,6 +925,7 @@ void eval_short_pair_lag0_dd(
     double width, double lx, double ly, double lz,
     int n_nodes,
     const double* nodes,
+    const double* nodes_lo,
     double &out0, double &out1
 ) {
     const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
@@ -924,18 +938,33 @@ void eval_short_pair_lag0_dd(
         if (w_now == 0.0) continue;
         const double b = nodes[3 * n + 0];
         if (reach > dadd_rn(width, dmul_rn(TAIL_SIGMA_CUTOFF, b))) continue;
+        const double b_lo = nodes_lo ? nodes_lo[3 * n + 0] : 0.0;
+        const double w_now_lo = nodes_lo ? nodes_lo[3 * n + 1] : 0.0;
         double kx0 = 0.0, kx1 = 0.0, ky0 = 0.0, ky1 = 0.0, kz0 = 0.0, kz1 = 0.0;
-        kernel_1d_dd(dx, b, width, lx, kx0, kx1);
-        kernel_1d_dd(dy, b, width, ly, ky0, ky1);
-        kernel_1d_dd(dz, b, width, lz, kz0, kz1);
+        kernel_1d_dd(dx, b, b_lo, width, lx, kx0, kx1);
+        kernel_1d_dd(dy, b, b_lo, width, ly, ky0, ky1);
+        kernel_1d_dd(dz, b, b_lo, width, lz, kz0, kz1);
         double a0 = 0.0, a1 = 0.0, t0 = 0.0, t1 = 0.0;
         dd_mul_dd(kx0, kx1, ky0, ky1, a0, a1);
         dd_mul_dd(a0, a1, kz0, kz1, a0, a1);
-        dd_mul_dd(w_now, 0.0, a0, a1, t0, t1);
+        dd_mul_dd(w_now, w_now_lo, a0, a1, t0, t1);
         dd_add_dd(k0_hi, k0_lo, t0, t1, k0_hi, k0_lo);
     }
     out0 = k0_hi;
     out1 = k0_lo;
+}
+
+PCC_HD void eval_short_pair_lag0_dd(
+    double xi, double yi, double zi,
+    double xj, double yj, double zj,
+    double width, double lx, double ly, double lz,
+    int n_nodes,
+    const double* nodes,
+    double &out0, double &out1
+) {
+    eval_short_pair_lag0_dd(
+        xi, yi, zi, xj, yj, zj, width, lx, ly, lz, n_nodes, nodes, nullptr, out0, out1
+    );
 }
 
 #ifdef __CUDACC__
@@ -949,6 +978,7 @@ void eval_short_pair_lag1_dd(
     double width, double lx, double ly, double lz,
     int n_nodes,
     const double* nodes,
+    const double* nodes_lo,
     double &out0, double &out1
 ) {
     const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
@@ -961,18 +991,33 @@ void eval_short_pair_lag1_dd(
         if (w_prev == 0.0) continue;
         const double b = nodes[3 * n + 0];
         if (reach > dadd_rn(width, dmul_rn(TAIL_SIGMA_CUTOFF, b))) continue;
+        const double b_lo = nodes_lo ? nodes_lo[3 * n + 0] : 0.0;
+        const double w_prev_lo = nodes_lo ? nodes_lo[3 * n + 2] : 0.0;
         double kx0 = 0.0, kx1 = 0.0, ky0 = 0.0, ky1 = 0.0, kz0 = 0.0, kz1 = 0.0;
-        kernel_1d_dd(dx, b, width, lx, kx0, kx1);
-        kernel_1d_dd(dy, b, width, ly, ky0, ky1);
-        kernel_1d_dd(dz, b, width, lz, kz0, kz1);
+        kernel_1d_dd(dx, b, b_lo, width, lx, kx0, kx1);
+        kernel_1d_dd(dy, b, b_lo, width, ly, ky0, ky1);
+        kernel_1d_dd(dz, b, b_lo, width, lz, kz0, kz1);
         double a0 = 0.0, a1 = 0.0, t0 = 0.0, t1 = 0.0;
         dd_mul_dd(kx0, kx1, ky0, ky1, a0, a1);
         dd_mul_dd(a0, a1, kz0, kz1, a0, a1);
-        dd_mul_dd(w_prev, 0.0, a0, a1, t0, t1);
+        dd_mul_dd(w_prev, w_prev_lo, a0, a1, t0, t1);
         dd_add_dd(k1_hi, k1_lo, t0, t1, k1_hi, k1_lo);
     }
     out0 = k1_hi;
     out1 = k1_lo;
+}
+
+PCC_HD void eval_short_pair_lag1_dd(
+    double xi, double yi, double zi,
+    double xj, double yj, double zj,
+    double width, double lx, double ly, double lz,
+    int n_nodes,
+    const double* nodes,
+    double &out0, double &out1
+) {
+    eval_short_pair_lag1_dd(
+        xi, yi, zi, xj, yj, zj, width, lx, ly, lz, n_nodes, nodes, nullptr, out0, out1
+    );
 }
 
 PCC_HD double eval_short_pair_lag0(
@@ -980,10 +1025,13 @@ PCC_HD double eval_short_pair_lag0(
     double xj, double yj, double zj,
     double width, double lx, double ly, double lz,
     int n_nodes,
-    const double* nodes
+    const double* nodes,
+    const double* nodes_lo = nullptr
 ) {
     double hi = 0.0, lo = 0.0;
-    eval_short_pair_lag0_dd(xi, yi, zi, xj, yj, zj, width, lx, ly, lz, n_nodes, nodes, hi, lo);
+    eval_short_pair_lag0_dd(
+        xi, yi, zi, xj, yj, zj, width, lx, ly, lz, n_nodes, nodes, nodes_lo, hi, lo
+    );
     return hi;
 }
 
@@ -992,10 +1040,13 @@ PCC_HD double eval_short_pair_lag1(
     double xj, double yj, double zj,
     double width, double lx, double ly, double lz,
     int n_nodes,
-    const double* nodes
+    const double* nodes,
+    const double* nodes_lo = nullptr
 ) {
     double hi = 0.0, lo = 0.0;
-    eval_short_pair_lag1_dd(xi, yi, zi, xj, yj, zj, width, lx, ly, lz, n_nodes, nodes, hi, lo);
+    eval_short_pair_lag1_dd(
+        xi, yi, zi, xj, yj, zj, width, lx, ly, lz, n_nodes, nodes, nodes_lo, hi, lo
+    );
     return hi;
 }
 
@@ -1121,12 +1172,13 @@ __global__ void k_cube_form_factors(
 __global__ void k_short_lag_shared(
     int M, int N, int n_nodes, int has_prev,
     double width, double lx, double ly, double lz,
-    const double* __restrict__ nodes, // [n_nodes * 3]
-    const double* __restrict__ pos,   // [M * N * 3]
-    const double* __restrict__ prev,  // [M * N * 3]
-    const double* __restrict__ last,  // [M * N]
-    double* __restrict__ out_short,   // [M * N]
-    double* __restrict__ out_short_lo // [M * N]
+    const double* __restrict__ nodes,    // [n_nodes * 3]
+    const double* __restrict__ nodes_lo, // [n_nodes * 3]
+    const double* __restrict__ pos,      // [M * N * 3]
+    const double* __restrict__ prev,     // [M * N * 3]
+    const double* __restrict__ last,     // [M * N]
+    double* __restrict__ out_short,      // [M * N]
+    double* __restrict__ out_short_lo    // [M * N]
 ) {
     const int cell = blockIdx.x;
     if (cell >= M * N) return;
@@ -1158,12 +1210,12 @@ __global__ void k_short_lag_shared(
         cells_pcc_math::eval_short_pair_lag0_dd(
             xi, yi, zi,
             pos_m[3 * j + 0], pos_m[3 * j + 1], pos_m[3 * j + 2],
-            width, lx, ly, lz, n_nodes, nodes, k0_hi, k0_lo
+            width, lx, ly, lz, n_nodes, nodes, nodes_lo, k0_hi, k0_lo
         );
         cells_pcc_math::eval_short_pair_lag1_dd(
             xi, yi, zi,
             prev_m[3 * j + 0], prev_m[3 * j + 1], prev_m[3 * j + 2],
-            width, lx, ly, lz, n_nodes, nodes, k1_hi, k1_lo
+            width, lx, ly, lz, n_nodes, nodes, nodes_lo, k1_hi, k1_lo
         );
         double kt_hi = 0.0, kt_lo = 0.0, t_hi = 0.0, t_lo = 0.0;
         cells_pcc_math::dd_add_dd(k0_hi, k0_lo, k1_hi, k1_lo, kt_hi, kt_lo);
@@ -1182,12 +1234,13 @@ __global__ void k_short_lag_focal(
     int M, int N, int n_nodes, int has_prev,
     double width, double lx, double ly, double lz,
     double self_k0_hi, double self_k0_lo,
-    const double* __restrict__ nodes, // [n_nodes * 3]
-    const double* __restrict__ pos,   // [M * N * 3]
-    const double* __restrict__ prev,  // [M * N * 3]
-    const double* __restrict__ last,  // [M * N]
-    double* __restrict__ out_short,   // [M * N]
-    double* __restrict__ out_short_lo // [M * N]
+    const double* __restrict__ nodes,    // [n_nodes * 3]
+    const double* __restrict__ nodes_lo, // [n_nodes * 3]
+    const double* __restrict__ pos,      // [M * N * 3]
+    const double* __restrict__ prev,     // [M * N * 3]
+    const double* __restrict__ last,     // [M * N]
+    double* __restrict__ out_short,      // [M * N]
+    double* __restrict__ out_short_lo    // [M * N]
 ) {
     const int cell = blockIdx.x * blockDim.x + threadIdx.x;
     if (cell >= M * N) return;
@@ -1207,7 +1260,7 @@ __global__ void k_short_lag_focal(
     cells_pcc_math::eval_short_pair_lag1_dd(
         pos[c3 + 0], pos[c3 + 1], pos[c3 + 2],
         prev[c3 + 0], prev[c3 + 1], prev[c3 + 2],
-        width, lx, ly, lz, n_nodes, nodes, k1_hi, k1_lo
+        width, lx, ly, lz, n_nodes, nodes, nodes_lo, k1_hi, k1_lo
     );
     double tot_hi = 0.0, tot_lo = 0.0, sh_hi = 0.0, sh_lo = 0.0;
     cells_pcc_math::dd_add_dd(self_k0_hi, self_k0_lo, k1_hi, k1_lo, tot_hi, tot_lo);
@@ -1646,7 +1699,7 @@ struct PccHandle {
     double *d_freq_y = nullptr, *d_scale_y = nullptr;
     double *d_freq_z = nullptr, *d_scale_z = nullptr;
     double *d_decay = nullptr, *d_carry = nullptr;
-    double *d_nodes = nullptr;
+    double *d_nodes = nullptr, *d_nodes_lo = nullptr;
 
     // Working & persistent state buffers
     double *d_pos = nullptr, *d_prev = nullptr, *d_last = nullptr, *d_q = nullptr;
@@ -1737,14 +1790,14 @@ int pcc_launch_offer(
     if (h->mode == PCC_MODE_SHARED) {
         k_short_lag_shared<<<static_cast<unsigned int>(mn), 32, 0, stream>>>(
             h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
-            h->d_nodes, h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
+            h->d_nodes, h->d_nodes_lo, h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
         );
     } else {
         const unsigned int f_blocks = static_cast<unsigned int>((mn + 127u) / 128u);
         k_short_lag_focal<<<f_blocks, 128, 0, stream>>>(
             h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
-            h->self_k0_hi, h->self_k0_lo, h->d_nodes, h->d_pos, h->d_prev, h->d_last,
-            h->d_short, h->d_short_lo
+            h->self_k0_hi, h->self_k0_lo, h->d_nodes, h->d_nodes_lo,
+            h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
         );
     }
 
@@ -1842,6 +1895,7 @@ int cells_pcc_open(
     const double* h_freq_z, const double* h_scale_z,
     const double* h_decay, const double* h_carry,
     const double* h_nodes,
+    const double* h_nodes_lo, // [n_nodes * 3] nullable (low words for b, w_lag0, w_lag1)
     void** handle_out
 ) {
     if (!handle_out) return PCC_ERR_INVALID_ARG;
@@ -1868,6 +1922,10 @@ int cells_pcc_open(
         !h_decay || !h_carry || !h_nodes) {
         return PCC_ERR_INVALID_ARG;
     }
+    if (!host_all_finite(h_nodes, static_cast<size_t>(n_nodes) * 3u) ||
+        (h_nodes_lo && !host_all_finite(h_nodes_lo, static_cast<size_t>(n_nodes) * 3u))) {
+        return PCC_ERR_NONFINITE_INPUT;
+    }
 
     PCC_CUDA_CHECK(cudaSetDevice(device_id));
 
@@ -1891,7 +1949,7 @@ int cells_pcc_open(
     if (mode != PCC_MODE_SHARED) {
         cells_pcc_math::eval_short_pair_lag0_dd(
             0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-            width, lx, ly, lz, n_nodes, h_nodes,
+            width, lx, ly, lz, n_nodes, h_nodes, h_nodes_lo,
             h->self_k0_hi, h->self_k0_lo
         );
     } else {
@@ -1957,6 +2015,7 @@ int cells_pcc_open(
     h->d_decay = dalloc_f64(h->n_modes);
     h->d_carry = dalloc_f64(h->n_modes);
     h->d_nodes = dalloc_f64(static_cast<size_t>(n_nodes) * 3u);
+    h->d_nodes_lo = dalloc_f64(static_cast<size_t>(n_nodes) * 3u);
 
     h->d_pos = dalloc_f64(mn * 3u);
     h->d_prev = dalloc_f64(mn * 3u);
@@ -1996,7 +2055,8 @@ int cells_pcc_open(
     }
 
     if (!h->d_freq_x || !h->d_scale_x || !h->d_freq_y || !h->d_scale_y ||
-        !h->d_freq_z || !h->d_scale_z || !h->d_decay || !h->d_carry || !h->d_nodes ||
+        !h->d_freq_z || !h->d_scale_z || !h->d_decay || !h->d_carry ||
+        !h->d_nodes || !h->d_nodes_lo ||
         !h->d_pos || !h->d_prev || !h->d_last || !h->d_q ||
         !h->d_ax || !h->d_ay || !h->d_az || !h->d_short || !h->d_short_lo || !h->d_offer ||
         !h->d_delayed || !h->d_delayed_err || !h->d_delayed_err2 ||
@@ -2014,6 +2074,9 @@ int cells_pcc_open(
         cudaMemcpyAsync(h->d_decay, h_decay, static_cast<size_t>(h->n_modes) * sizeof(double), cudaMemcpyHostToDevice, h->stream) != cudaSuccess ||
         cudaMemcpyAsync(h->d_carry, h_carry, static_cast<size_t>(h->n_modes) * sizeof(double), cudaMemcpyHostToDevice, h->stream) != cudaSuccess ||
         cudaMemcpyAsync(h->d_nodes, h_nodes, static_cast<size_t>(n_nodes) * 3u * sizeof(double), cudaMemcpyHostToDevice, h->stream) != cudaSuccess ||
+        (h_nodes_lo
+            ? cudaMemcpyAsync(h->d_nodes_lo, h_nodes_lo, static_cast<size_t>(n_nodes) * 3u * sizeof(double), cudaMemcpyHostToDevice, h->stream)
+            : cudaMemsetAsync(h->d_nodes_lo, 0, static_cast<size_t>(n_nodes) * 3u * sizeof(double), h->stream)) != cudaSuccess ||
         cudaMemsetAsync(h->d_prev, 0, mn * 3u * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_last, 0, mn * sizeof(double), h->stream) != cudaSuccess ||
         cudaMemsetAsync(h->d_delayed, 0, n_spec_total * sizeof(double), h->stream) != cudaSuccess ||
