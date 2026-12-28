@@ -730,6 +730,9 @@ The way from the cell to its sheet stands still for less than half as long as be
 a figure do, both drawn for about a quarter of a second. Nothing is left to be made in that time, no shader and no shape; the time goes to the drawing itself and to the page's own words, set anew as the stop changes. This crossing takes more
 triangles than was aimed at before it was measured: 350,000 at Standard, 600,000 at High and 1.5 million at Film. No check holds these numbers; they are what was measured at `4767ff7fb`.
 
+Since then the flights between the sheet, an organ and a body keep the ring in the window (above). Flown again for human and fruit fly at `841c5b543`: 67 to 83 ms from sheet to organ at Standard, 133 to 150 at High and 100 to 117 at Film, and 33 to 83 from organ to body,
+all within the table. From the cell to its sheet, whose flight is as it was, 67 to 83 at Standard and 150 to 217 above it, somewhat longer than in the table; other work came and went on the machine that hour.
+
 ### What the visitor waits for
 
 Added on 27 December 2026 (`src/core/waits.js`). A file on its way, a run, or a picture the visitor asked for that is still being made shows as one thin bar at the page's
