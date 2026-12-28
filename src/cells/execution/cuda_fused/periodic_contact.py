@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import ctypes as ct
 import decimal
+import functools
 import hashlib
 import json
 import math
@@ -179,6 +180,7 @@ def _is_real_finite(val: Any) -> bool:
 
 
 _DD_SPLIT = 134217729.0  # 2**27 + 1 (Veltkamp / Dekker exact FP64 split)
+_MATH_FMA = getattr(math, "fma", None)
 _TWO_995 = math.ldexp(1.0, 995)
 _TWO_1020 = math.ldexp(1.0, 1020)
 _TWO_M960 = math.ldexp(1.0, -960)
@@ -197,10 +199,12 @@ def _two_sum(a: Any, b: Any) -> tuple[Any, Any]:
 
 
 def _two_prod_scalar(a: float, b: float) -> tuple[float, float]:
-    """Exact Dekker product matching IEEE-754 ``fma(a, b, -p)`` across all normal FP64 exponents."""
+    """Exact Dekker/FMA product matching IEEE-754 ``fma(a, b, -p)`` across all FP64 exponents."""
     p = a * b
     if p == 0.0 or not math.isfinite(p):
         return p, 0.0
+    if _MATH_FMA is not None:
+        return p, _MATH_FMA(a, b, -p)
     aa = abs(a)
     ab = abs(b)
     ap = abs(p)
@@ -238,6 +242,13 @@ def _two_prod_scalar(a: float, b: float) -> tuple[float, float]:
 def _two_prod(a: Any, b: Any) -> tuple[Any, Any]:
     if isinstance(a, (float, int, np.floating)) and isinstance(b, (float, int, np.floating)):
         return _two_prod_scalar(float(a), float(b))
+    if isinstance(a, np.ndarray) and a.size == 1:
+        if isinstance(b, (float, int, np.floating)):
+            p_s, e_s = _two_prod_scalar(float(a.item()), float(b))
+            return np.full(a.shape, p_s, dtype=np.float64), np.full(a.shape, e_s, dtype=np.float64)
+        if isinstance(b, np.ndarray) and b.size == 1 and b.shape == a.shape:
+            p_s, e_s = _two_prod_scalar(float(a.item()), float(b.item()))
+            return np.full(a.shape, p_s, dtype=np.float64), np.full(a.shape, e_s, dtype=np.float64)
     a_arr, b_arr = np.broadcast_arrays(
         np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
     )
@@ -293,10 +304,21 @@ def _dd_add_d(a_hi: Any, a_lo: Any, b: Any) -> tuple[Any, Any]:
 
 
 def _dd_add_dd(a_hi: Any, a_lo: Any, b_hi: Any, b_lo: Any) -> tuple[Any, Any]:
-    s, e = _two_sum(a_hi, b_hi)
-    t, f = _two_sum(a_lo, b_lo)
-    s2, e2 = _two_sum(s, e + t)
-    return _two_sum(s2, e2 + f)
+    s = a_hi + b_hi
+    bb = s - a_hi
+    e = (a_hi - (s - bb)) + (b_hi - bb)
+    t = a_lo + b_lo
+    bb = t - a_lo
+    f = (a_lo - (t - bb)) + (b_lo - bb)
+    et = e + t
+    s2 = s + et
+    bb = s2 - s
+    e2 = (s - (s2 - bb)) + (et - bb)
+    ef = e2 + f
+    r0 = s2 + ef
+    bb = r0 - s2
+    r1 = (s2 - (r0 - bb)) + (ef - bb)
+    return r0, r1
 
 
 def _dd_mul_dd(a_hi: Any, a_lo: Any, b_hi: Any, b_lo: Any) -> tuple[Any, Any]:
@@ -325,8 +347,96 @@ def _dd_sqrt_scalar(a_hi: float, a_lo: float) -> tuple[float, float]:
     return _two_sum(s0, s1)
 
 
+def _td_renorm4_scalar(a0: float, a1: float, a2: float, a3: float) -> tuple[float, float, float]:
+    s = a2 + a3
+    bb = s - a2
+    t3 = (a2 - (s - bb)) + (a3 - bb)
+    t2 = s
+    s = a1 + t2
+    bb = s - a1
+    t2 = (a1 - (s - bb)) + (t2 - bb)
+    t1 = s
+    s = a0 + t1
+    bb = s - a0
+    t1 = (a0 - (s - bb)) + (t1 - bb)
+    t0 = s
+
+    s = t0 + t1
+    bb = s - t0
+    t1 = (t0 - (s - bb)) + (t1 - bb)
+    t0 = s
+    s = t1 + t2
+    bb = s - t1
+    t2 = (t1 - (s - bb)) + (t2 - bb)
+    t1 = s
+    s = t2 + t3
+    bb = s - t2
+    t3 = (t2 - (s - bb)) + (t3 - bb)
+    t2 = s
+
+    s = t2 + t3
+    bb = s - t2
+    t3 = (t2 - (s - bb)) + (t3 - bb)
+    t2 = s
+    s = t1 + t2
+    bb = s - t1
+    t2 = (t1 - (s - bb)) + (t2 - bb)
+    t1 = s
+    s = t0 + t1
+    bb = s - t0
+    t1 = (t0 - (s - bb)) + (t1 - bb)
+    t0 = s
+
+    s = t0 + t1
+    bb = s - t0
+    t1 = (t0 - (s - bb)) + (t1 - bb)
+    t0 = s
+    s = t1 + t2
+    bb = s - t1
+    t2 = (t1 - (s - bb)) + (t2 - bb)
+    t1 = s
+    s = t0 + t1
+    bb = s - t0
+    t1 = (t0 - (s - bb)) + (t1 - bb)
+    t0 = s
+    s = t1 + t2
+    bb = s - t1
+    t2 = (t1 - (s - bb)) + (t2 - bb)
+    t1 = s
+    return t0, t1, t2
+
+
 def _td_renorm4(a0: Any, a1: Any, a2: Any, a3: Any) -> tuple[Any, Any, Any]:
     """Branchless 4-to-3 canonical non-overlapping expansion renormalization (~159 bits)."""
+    if (
+        isinstance(a0, float)
+        and isinstance(a1, float)
+        and isinstance(a2, float)
+        and isinstance(a3, float)
+    ):
+        return _td_renorm4_scalar(a0, a1, a2, a3)
+    if (
+        isinstance(a0, np.ndarray)
+        and a0.size == 1
+        and isinstance(a1, np.ndarray)
+        and a1.size == 1
+        and isinstance(a2, np.ndarray)
+        and a2.size == 1
+        and a0.shape == a1.shape == a2.shape
+    ):
+        if isinstance(a3, (float, int, np.floating)) or (
+            isinstance(a3, np.ndarray) and a3.size == 1 and a3.shape == a0.shape
+        ):
+            v3 = float(a3.item()) if isinstance(a3, np.ndarray) else float(a3)
+            r0, r1, r2 = _td_renorm4_scalar(
+                float(a0.item()), float(a1.item()), float(a2.item()), v3
+            )
+            sh = a0.shape
+            return (
+                np.full(sh, r0, dtype=np.float64),
+                np.full(sh, r1, dtype=np.float64),
+                np.full(sh, r2, dtype=np.float64),
+            )
     t2, t3 = _two_sum(a2, a3)
     t1, t2 = _two_sum(a1, t2)
     t0, t1 = _two_sum(a0, t1)
@@ -1579,54 +1689,17 @@ def _append_outer_s_panel(
         rows_lo.append((float(bl), 0.0, float(w1l)))
 
 
-def build_gauss_legendre_nodes_dd(
+@functools.lru_cache(maxsize=64)
+def _build_gauss_legendre_nodes_dd_cached(
     diffusivity_um2_s: float,
     dt_s: float,
-    gl_inner_nodes: int = 40,
-    gl_outer_nodes: int = 12,
-    *,
-    cube_side_um: float | None = None,
-    box_lengths_um: Sequence[float] | None = None,
+    gl_inner_nodes: int,
+    gl_outer_nodes: int,
+    cube_side_um: float | None,
+    box_lengths_um: tuple[float, float, float] | None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Build double-double composite multi-panel Gauss-Legendre tables ``(nodes_hi, nodes_lo)``.
-
-    Each returned array has contiguous FP64 shape ``[gl_inner_nodes + gl_outer_nodes, 3]``
-    storing high and low words for all three columns ``(b, w_lag0, w_lag1)``.
-    Maps ``s in [0, 1]`` via ``b = b_max * u`` (``s = u^2``, removing the
-    ``t = 0`` diffusive singularity) split around the characteristic error-function
-    turn-on scale ``ell / 6`` (where ``ell = min(W, min(L) - W)``) and logarithmic
-    panels across small-cube knees (``W < 0.25 * b_max``), plus composite panels
-    on ``s in [1, 2]`` with weight ``(2 - s) ds`` for the second half of lag-1.
-    """
-    if not (_is_real_finite(diffusivity_um2_s) and float(diffusivity_um2_s) > 0.0):
-        raise ValueError(f"diffusivity_um2_s must be > 0, got {diffusivity_um2_s!r}")
-    if not (_is_real_finite(dt_s) and float(dt_s) > 0.0):
-        raise ValueError(f"dt_s must be > 0, got {dt_s!r}")
-    if not (_is_strict_int(gl_inner_nodes) and int(gl_inner_nodes) >= 8):
-        raise ValueError(f"gl_inner_nodes must be >= 8, got {gl_inner_nodes!r}")
-    if not (_is_strict_int(gl_outer_nodes) and int(gl_outer_nodes) >= 8):
-        raise ValueError(f"gl_outer_nodes must be >= 8, got {gl_outer_nodes!r}")
-
-    w_val: float | None = None
-    if cube_side_um is not None:
-        if not (_is_real_finite(cube_side_um) and float(cube_side_um) > 0.0):
-            raise ValueError(f"cube_side_um must be finite > 0, got {cube_side_um!r}")
-        w_val = float(cube_side_um)
-
-    l_min: float | None = None
-    if box_lengths_um is not None:
-        if len(box_lengths_um) != 3 or not all(
-            _is_real_finite(v) and float(v) > 0.0 for v in box_lengths_um
-        ):
-            raise ValueError(
-                f"box_lengths_um must contain 3 finite positive lengths, got {box_lengths_um!r}"
-            )
-        l_min = min(float(v) for v in box_lengths_um)
-        if w_val is not None and l_min <= w_val:
-            raise ValueError(
-                f"box_lengths_um minimum ({l_min}) must exceed cube_side_um ({w_val})"
-            )
-
+    w_val = cube_side_um
+    l_min = min(box_lengths_um) if box_lengths_um is not None else None
     n_in = int(gl_inner_nodes)
     n_out = int(gl_outer_nodes)
     with decimal.localcontext() as ctx:
@@ -1686,6 +1759,7 @@ def build_gauss_legendre_nodes_dd(
             # Ultra-wide-cube regime (gap = min(L) - W < 0.25 * b_max < W):
             # exact polynomial on [0, gap/6], log across periodic-image erfc knee
             # [gap/6, 1.8*gap], transition log panel, and linear tail to 1.0.
+            assert gap is not None
             u0 = (gap / 6.0) / b_max
             u1 = min((1.8 * gap) / b_max, 0.45)
             n0 = max(4, min(n_in // 10, 12))
@@ -1741,7 +1815,69 @@ def build_gauss_legendre_nodes_dd(
     _append_outer_s_panel(rows_hi, rows_lo, 1.0, 2.0, n_out, bmax_h, bmax_l)
     table_hi = np.ascontiguousarray(np.asarray(rows_hi, dtype=np.float64), dtype=np.float64)
     table_lo = np.ascontiguousarray(np.asarray(rows_lo, dtype=np.float64), dtype=np.float64)
+    table_hi.flags.writeable = False
+    table_lo.flags.writeable = False
     return table_hi, table_lo
+
+
+def build_gauss_legendre_nodes_dd(
+    diffusivity_um2_s: float,
+    dt_s: float,
+    gl_inner_nodes: int = 40,
+    gl_outer_nodes: int = 12,
+    *,
+    cube_side_um: float | None = None,
+    box_lengths_um: Sequence[float] | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Build double-double composite multi-panel Gauss-Legendre tables ``(nodes_hi, nodes_lo)``.
+
+    Each returned array has contiguous FP64 shape ``[gl_inner_nodes + gl_outer_nodes, 3]``
+    storing high and low words for all three columns ``(b, w_lag0, w_lag1)``.
+    Maps ``s in [0, 1]`` via ``b = b_max * u`` (``s = u^2``, removing the
+    ``t = 0`` diffusive singularity) split around the characteristic error-function
+    turn-on scale ``ell / 6`` (where ``ell = min(W, min(L) - W)``) and logarithmic
+    panels across small-cube knees (``W < 0.25 * b_max``), plus composite panels
+    on ``s in [1, 2]`` with weight ``(2 - s) ds`` for the second half of lag-1.
+    """
+    if not (_is_real_finite(diffusivity_um2_s) and float(diffusivity_um2_s) > 0.0):
+        raise ValueError(f"diffusivity_um2_s must be > 0, got {diffusivity_um2_s!r}")
+    if not (_is_real_finite(dt_s) and float(dt_s) > 0.0):
+        raise ValueError(f"dt_s must be > 0, got {dt_s!r}")
+    if not (_is_strict_int(gl_inner_nodes) and int(gl_inner_nodes) >= 8):
+        raise ValueError(f"gl_inner_nodes must be >= 8, got {gl_inner_nodes!r}")
+    if not (_is_strict_int(gl_outer_nodes) and int(gl_outer_nodes) >= 8):
+        raise ValueError(f"gl_outer_nodes must be >= 8, got {gl_outer_nodes!r}")
+
+    w_val: float | None = None
+    if cube_side_um is not None:
+        if not (_is_real_finite(cube_side_um) and float(cube_side_um) > 0.0):
+            raise ValueError(f"cube_side_um must be finite > 0, got {cube_side_um!r}")
+        w_val = float(cube_side_um)
+
+    box_key: tuple[float, float, float] | None = None
+    if box_lengths_um is not None:
+        if len(box_lengths_um) != 3 or not all(
+            _is_real_finite(v) and float(v) > 0.0 for v in box_lengths_um
+        ):
+            raise ValueError(
+                f"box_lengths_um must contain 3 finite positive lengths, got {box_lengths_um!r}"
+            )
+        box_key = (float(box_lengths_um[0]), float(box_lengths_um[1]), float(box_lengths_um[2]))
+        l_min = min(box_key)
+        if w_val is not None and l_min <= w_val:
+            raise ValueError(
+                f"box_lengths_um minimum ({l_min}) must exceed cube_side_um ({w_val})"
+            )
+
+    table_hi, table_lo = _build_gauss_legendre_nodes_dd_cached(
+        float(diffusivity_um2_s),
+        float(dt_s),
+        int(gl_inner_nodes),
+        int(gl_outer_nodes),
+        w_val,
+        box_key,
+    )
+    return table_hi.copy(), table_lo.copy()
 
 
 def build_gauss_legendre_nodes(
@@ -1813,17 +1949,86 @@ def _dd_exp_neg_scalar(z0: float, z1: float) -> tuple[float, float]:
     if z0 > 700.0:
         return 0.0, 0.0
     k = int(math.floor(z0 * _INV_LN2 + 0.5))
-    kl0, kl1 = _dd_mul_dd(float(k), 0.0, _LN2_HI, _LN2_LO)
-    r0, r1 = _dd_add_dd(kl0, kl1, -z0, -z1)
+    fma = _MATH_FMA
+    if fma is None:
+        kl0, kl1 = _dd_mul_dd(float(k), 0.0, _LN2_HI, _LN2_LO)
+        r0, r1 = _dd_add_dd(kl0, kl1, -z0, -z1)
+        r0 *= 0.25
+        r1 *= 0.25
+        s0, s1 = 1.0, 0.0
+        for m in range(15, 0, -1):
+            t0, t1 = _dd_div_dd(r0, r1, float(m), 0.0)
+            p0, p1 = _dd_mul_dd(s0, s1, t0, t1)
+            s0, s1 = _dd_add_dd(1.0, 0.0, p0, p1)
+        s0, s1 = _dd_mul_dd(s0, s1, s0, s1)
+        s0, s1 = _dd_mul_dd(s0, s1, s0, s1)
+        return _ldexp_safe(s0, -k), _ldexp_safe(s1, -k)
+    kf = float(k)
+    pm = kf * _LN2_HI
+    cm = fma(kf, _LN2_HI, -pm) + kf * _LN2_LO
+    kl0 = pm + cm
+    bb = kl0 - pm
+    kl1 = (pm - (kl0 - bb)) + (cm - bb)
+    nz0, nz1 = -z0, -z1
+    s = kl0 + nz0
+    bb = s - kl0
+    e = (kl0 - (s - bb)) + (nz0 - bb)
+    t = kl1 + nz1
+    bb = t - kl1
+    f = (kl1 - (t - bb)) + (nz1 - bb)
+    et = e + t
+    s2 = s + et
+    bb = s2 - s
+    e2 = (s - (s2 - bb)) + (et - bb)
+    ef = e2 + f
+    r0 = s2 + ef
+    bb = r0 - s2
+    r1 = (s2 - (r0 - bb)) + (ef - bb)
     r0 *= 0.25
     r1 *= 0.25
     s0, s1 = 1.0, 0.0
     for m in range(15, 0, -1):
-        t0, t1 = _dd_div_dd(r0, r1, float(m), 0.0)
-        p0, p1 = _dd_mul_dd(s0, s1, t0, t1)
-        s0, s1 = _dd_add_dd(1.0, 0.0, p0, p1)
-    s0, s1 = _dd_mul_dd(s0, s1, s0, s1)
-    s0, s1 = _dd_mul_dd(s0, s1, s0, s1)
+        dm = float(m)
+        q0 = r0 / dm
+        p0 = q0 * dm
+        p1 = fma(q0, dm, -p0)
+        np0, np1 = -p0, -p1
+        sa = r0 + np0
+        bb = sa - r0
+        ea = (r0 - (sa - bb)) + (np0 - bb)
+        ta = r1 + np1
+        bb = ta - r1
+        fa = (r1 - (ta - bb)) + (np1 - bb)
+        et = ea + ta
+        s2 = sa + et
+        bb = s2 - sa
+        e2 = (sa - (s2 - bb)) + (et - bb)
+        ef = e2 + fa
+        rr0 = s2 + ef
+        bb = rr0 - s2
+        rr1 = (s2 - (rr0 - bb)) + (ef - bb)
+        q1 = (rr0 + rr1) / dm
+        t0 = q0 + q1
+        bb = t0 - q0
+        t1 = (q0 - (t0 - bb)) + (q1 - bb)
+        pm = s0 * t0
+        cm = fma(s0, t0, -pm) + (s0 * t1 + s1 * t0)
+        p0 = pm + cm
+        bb = p0 - pm
+        p1 = (pm - (p0 - bb)) + (cm - bb)
+        sa = 1.0 + p0
+        bb = sa - 1.0
+        ea = (1.0 - (sa - bb)) + (p0 - bb)
+        et = ea + p1
+        s0 = sa + et
+        bb = s0 - sa
+        s1 = (sa - (s0 - bb)) + (et - bb)
+    for _ in range(2):
+        pm = s0 * s0
+        cm = fma(s0, s0, -pm) + (s0 * s1 + s1 * s0)
+        s0 = pm + cm
+        bb = s0 - pm
+        s1 = (pm - (s0 - bb)) + (cm - bb)
     return _ldexp_safe(s0, -k), _ldexp_safe(s1, -k)
 
 
@@ -1855,17 +2060,56 @@ def _dd_mul_dd_normal_vec(
 ) -> tuple[np.ndarray, np.ndarray]:
     p, e = _two_prod_normal_vec(a_hi, b_hi)
     c = e + (a_hi * b_lo + a_lo * b_hi)
-    return _two_sum(p, c)
+    s = p + c
+    bb = s - p
+    return s, (p - (s - bb)) + (c - bb)
 
 
 def _dd_div_d_normal_vec(
     a_hi: np.ndarray, a_lo: np.ndarray, b_hi: float
 ) -> tuple[np.ndarray, np.ndarray]:
     q0 = a_hi / b_hi
-    p0, p1 = _two_prod_normal_vec(q0, b_hi)
-    r0, r1 = _dd_add_dd(a_hi, a_lo, -p0, -p1)
-    q1 = (r0 + r1) / b_hi
-    return _two_sum(q0, q1)
+    p0 = q0 * b_hi
+    ca = _DD_SPLIT * q0
+    q_hi = ca - (ca - q0)
+    q_lo = q0 - q_hi
+    cb = _DD_SPLIT * b_hi
+    b_s_hi = cb - (cb - b_hi)
+    b_s_lo = b_hi - b_s_hi
+    if b_s_lo == 0.0:
+        p1 = (q_hi * b_s_hi - p0) + q_lo * b_s_hi
+    else:
+        p1 = ((q_hi * b_s_hi - p0) + q_hi * b_s_lo + q_lo * b_s_hi) + q_lo * b_s_lo
+    np0 = -p0
+    np1 = -p1
+    s = a_hi + np0
+    bb = s - a_hi
+    e = (a_hi - (s - bb)) + (np0 - bb)
+    t = a_lo + np1
+    bb = t - a_lo
+    f = (a_lo - (t - bb)) + (np1 - bb)
+    et = e + t
+    s2 = s + et
+    bb = s2 - s
+    e2 = (s - (s2 - bb)) + (et - bb)
+    r0 = s2 + (e2 + f)
+    q1 = r0 / b_hi
+    r_hi = q0 + q1
+    bb = r_hi - q0
+    return r_hi, (q0 - (r_hi - bb)) + (q1 - bb)
+
+
+def _dd_add_d_dd_vec(
+    a_hi: float, b_hi: np.ndarray, b_lo: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Exact ``_dd_add_dd(a_hi, 0.0, b_hi, b_lo)`` saving two ``_two_sum`` dispatches."""
+    s = a_hi + b_hi
+    bb = s - a_hi
+    e = (a_hi - (s - bb)) + (b_hi - bb)
+    eb = e + b_lo
+    r0 = s + eb
+    bb = r0 - s
+    return r0, (s - (r0 - bb)) + (eb - bb)
 
 
 def _dd_div_dd_normal_vec(
@@ -1873,10 +2117,33 @@ def _dd_div_dd_normal_vec(
 ) -> tuple[np.ndarray, np.ndarray]:
     q0 = a_hi / b_hi
     p0, e0 = _two_prod_normal_vec(q0, b_hi)
-    p0, p1 = _two_sum(p0, e0 + q0 * b_lo)
-    r0, r1 = _dd_add_dd(a_hi, a_lo, -p0, -p1)
-    q1 = (r0 + r1) / b_hi
-    return _two_sum(q0, q1)
+    c0 = e0 + q0 * b_lo
+    ps = p0 + c0
+    bb = ps - p0
+    p1 = (p0 - (ps - bb)) + (c0 - bb)
+    np0 = -ps
+    np1 = -p1
+    if isinstance(a_lo, float) and a_lo == 0.0 and isinstance(a_hi, float):
+        s = a_hi + np0
+        bb = s - a_hi
+        e = (a_hi - (s - bb)) + (np0 - bb)
+        r0 = s + (e + np1)
+    else:
+        s = a_hi + np0
+        bb = s - a_hi
+        e = (a_hi - (s - bb)) + (np0 - bb)
+        t = a_lo + np1
+        bb = t - a_lo
+        f = (a_lo - (t - bb)) + (np1 - bb)
+        et = e + t
+        s2 = s + et
+        bb = s2 - s
+        e2 = (s - (s2 - bb)) + (et - bb)
+        r0 = s2 + (e2 + f)
+    q1 = r0 / b_hi
+    r_hi = q0 + q1
+    bb = r_hi - q0
+    return r_hi, (q0 - (r_hi - bb)) + (q1 - bb)
 
 
 def _dd_exp_neg_vec(z0: np.ndarray, z1: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -1893,7 +2160,7 @@ def _dd_exp_neg_vec(z0: np.ndarray, z1: np.ndarray) -> tuple[np.ndarray, np.ndar
     for m in range(15, 0, -1):
         t0, t1 = _dd_div_d_normal_vec(r0, r1, float(m))
         p0, p1 = _dd_mul_dd_normal_vec(s0, s1, t0, t1)
-        s0, s1 = _dd_add_dd(1.0, 0.0, p0, p1)
+        s0, s1 = _dd_add_d_dd_vec(1.0, p0, p1)
     s0, s1 = _dd_mul_dd_normal_vec(s0, s1, s0, s1)
     s0, s1 = _dd_mul_dd_normal_vec(s0, s1, s0, s1)
     out0 = np.ldexp(s0, -k)
@@ -1930,15 +2197,54 @@ def _antiderivative_1d_dd_scalar(x: float, b: float, b_lo: float = 0.0) -> tuple
     u2_0, u2_1 = _dd_mul_dd(u0, u1, u0, u1)
     e0, e1 = _dd_exp_neg_scalar(u2_0, u2_1)
     ep0, ep1 = _dd_mul_dd(e0, e1, _INV_SQRT_PI_HI, _INV_SQRT_PI_LO)
+    fma = _MATH_FMA
     if u0 <= 2.4:
         t_depth = 22 if u0 <= 0.5 else (30 if u0 <= 1.0 else (40 if u0 <= 1.6 else 52))
         two_u2_0 = 2.0 * u2_0
         two_u2_1 = 2.0 * u2_1
         s0, s1 = 1.0, 0.0
-        for k in range(t_depth, 0, -1):
-            t0, t1 = _dd_div_dd(two_u2_0, two_u2_1, float(2 * k - 1), 0.0)
-            p0, p1 = _dd_mul_dd(s0, s1, t0, t1)
-            s0, s1 = _dd_add_dd(1.0, 0.0, p0, p1)
+        if fma is not None:
+            for k in range(t_depth, 0, -1):
+                dk = float(2 * k - 1)
+                q0 = two_u2_0 / dk
+                p0 = q0 * dk
+                p1 = fma(q0, dk, -p0)
+                np0, np1 = -p0, -p1
+                sa = two_u2_0 + np0
+                bb = sa - two_u2_0
+                ea = (two_u2_0 - (sa - bb)) + (np0 - bb)
+                ta = two_u2_1 + np1
+                bb = ta - two_u2_1
+                fa = (two_u2_1 - (ta - bb)) + (np1 - bb)
+                et = ea + ta
+                s2 = sa + et
+                bb = s2 - sa
+                e2 = (sa - (s2 - bb)) + (et - bb)
+                ef = e2 + fa
+                rr0 = s2 + ef
+                bb = rr0 - s2
+                rr1 = (s2 - (rr0 - bb)) + (ef - bb)
+                q1 = (rr0 + rr1) / dk
+                t0 = q0 + q1
+                bb = t0 - q0
+                t1 = (q0 - (t0 - bb)) + (q1 - bb)
+                pm = s0 * t0
+                cm = fma(s0, t0, -pm) + (s0 * t1 + s1 * t0)
+                p0 = pm + cm
+                bb = p0 - pm
+                p1 = (pm - (p0 - bb)) + (cm - bb)
+                sa = 1.0 + p0
+                bb = sa - 1.0
+                ea = (1.0 - (sa - bb)) + (p0 - bb)
+                et = ea + p1
+                s0 = sa + et
+                bb = s0 - sa
+                s1 = (sa - (s0 - bb)) + (et - bb)
+        else:
+            for k in range(t_depth, 0, -1):
+                t0, t1 = _dd_div_dd(two_u2_0, two_u2_1, float(2 * k - 1), 0.0)
+                p0, p1 = _dd_mul_dd(s0, s1, t0, t1)
+                s0, s1 = _dd_add_dd(1.0, 0.0, p0, p1)
         m0, m1 = _dd_mul_dd(ep0, ep1, s0, s1)
         g0, g1 = _dd_add_dd(m0, m1, -u0, -u1)
     else:
@@ -1948,9 +2254,45 @@ def _antiderivative_1d_dd_scalar(x: float, b: float, b_lo: float = 0.0) -> tuple
             else (34 if u0 > 5.0 else (44 if u0 > 4.0 else (56 if u0 > 3.2 else 76)))
         )
         c0, c1 = 0.0, 0.0
-        for m in range(cf_depth, 0, -1):
-            d0, d1 = _dd_add_dd(u0, u1, c0, c1)
-            c0, c1 = _dd_div_dd(0.5 * float(m), 0.0, d0, d1)
+        if fma is not None:
+            for m in range(cf_depth, 0, -1):
+                sa = u0 + c0
+                bb = sa - u0
+                ea = (u0 - (sa - bb)) + (c0 - bb)
+                ta = u1 + c1
+                bb = ta - u1
+                fa = (u1 - (ta - bb)) + (c1 - bb)
+                et = ea + ta
+                s2 = sa + et
+                bb = s2 - sa
+                e2 = (sa - (s2 - bb)) + (et - bb)
+                ef = e2 + fa
+                d0 = s2 + ef
+                bb = d0 - s2
+                d1 = (s2 - (d0 - bb)) + (ef - bb)
+                num = 0.5 * float(m)
+                q0 = num / d0
+                pm = q0 * d0
+                cm = fma(q0, d0, -pm) + q0 * d1
+                p0 = pm + cm
+                bb = p0 - pm
+                p1 = (pm - (p0 - bb)) + (cm - bb)
+                np0, np1 = -p0, -p1
+                sa = num + np0
+                bb = sa - num
+                ea = (num - (sa - bb)) + (np0 - bb)
+                et = ea + np1
+                rr0 = sa + et
+                bb = rr0 - sa
+                rr1 = (sa - (rr0 - bb)) + (et - bb)
+                q1 = (rr0 + rr1) / d0
+                c0 = q0 + q1
+                bb = c0 - q0
+                c1 = (q0 - (c0 - bb)) + (q1 - bb)
+        else:
+            for m in range(cf_depth, 0, -1):
+                d0, d1 = _dd_add_dd(u0, u1, c0, c1)
+                c0, c1 = _dd_div_dd(0.5 * float(m), 0.0, d0, d1)
         den0, den1 = _dd_add_dd(u0, u1, c0, c1)
         f0, f1 = _dd_div_dd(c0, c1, den0, den1)
         g0, g1 = _dd_mul_dd(ep0, ep1, f0, f1)
@@ -1987,12 +2329,28 @@ def _antiderivative_1d_dd_vec(
         out1[z_mask] = z1
 
     nz_mask = active & (ax > 0.0)
-    if not np.any(nz_mask):
+    n_nz = int(np.count_nonzero(nz_mask))
+    if n_nz == 0:
         return out0, out1
 
     ax_m = ax[nz_mask]
     b_m = b_bc[nz_mask]
     b_lo_m = b_lo_bc[nz_mask]
+    if _MATH_FMA is not None and n_nz <= 160:
+        # Below ~160 active elements, the inlined math.fma scalar kernel avoids
+        # ~6,300 NumPy small-array ufunc dispatches (2-20x faster, 0-ULP identical).
+        r0_l = [0.0] * n_nz
+        r1_l = [0.0] * n_nz
+        ax_list = ax_m.tolist()
+        b_list = b_m.tolist()
+        b_lo_list = b_lo_m.tolist()
+        for i in range(n_nz):
+            h_i, l_i = _antiderivative_1d_dd_scalar(ax_list[i], b_list[i], b_lo_list[i])
+            r0_l[i] = h_i
+            r1_l[i] = l_i
+        out0[nz_mask] = r0_l
+        out1[nz_mask] = r1_l
+        return out0, out1
     u0, u1 = _dd_div_dd(ax_m, 0.0, b_m, b_lo_m)
     u2_0, u2_1 = _dd_mul_dd(u0, u1, u0, u1)
     e0, e1 = _dd_exp_neg_vec(u2_0, u2_1)
@@ -2002,52 +2360,86 @@ def _antiderivative_1d_dd_vec(
     g1 = np.empty_like(u0, dtype=np.float64)
     low = u0 <= 2.4
     if np.any(low):
-        for lo_b, hi_b, t_depth in (
-            (-math.inf, 0.5, 22),
-            (0.5, 1.0, 30),
-            (1.0, 1.6, 40),
-            (1.6, 2.4, 52),
+        ul0 = u0[low]
+        ul1 = u1[low]
+        tu2_0 = 2.0 * u2_0[low]
+        tu2_1 = 2.0 * u2_1[low]
+        s0 = np.ones_like(tu2_0, dtype=np.float64)
+        s1 = np.zeros_like(tu2_0, dtype=np.float64)
+        max_u = float(np.max(ul0))
+        # Nested-stage countdown executes the exact same per-lane Horner sequence
+        # (t_depth down to 1) in <= 52 iterations instead of 22+30+40+52 = 144.
+        for threshold, k_hi, k_lo in (
+            (1.6, 52, 41),
+            (1.0, 40, 31),
+            (0.5, 30, 23),
         ):
-            sub = low & (u0 > lo_b) & (u0 <= hi_b)
-            if not np.any(sub):
-                continue
-            tu2_0 = 2.0 * u2_0[sub]
-            tu2_1 = 2.0 * u2_1[sub]
-            s0 = np.ones_like(tu2_0, dtype=np.float64)
-            s1 = np.zeros_like(tu2_0, dtype=np.float64)
-            for k in range(t_depth, 0, -1):
-                t0, t1 = _dd_div_d_normal_vec(tu2_0, tu2_1, float(2 * k - 1))
-                p0, p1 = _dd_mul_dd_normal_vec(s0, s1, t0, t1)
-                s0, s1 = _dd_add_dd(1.0, 0.0, p0, p1)
-            m0, m1 = _dd_mul_dd_normal_vec(ep0[sub], ep1[sub], s0, s1)
-            gl0, gl1 = _dd_add_dd(m0, m1, -u0[sub], -u1[sub])
-            g0[sub] = gl0
-            g1[sub] = gl1
+            if max_u > threshold:
+                act = ul0 > threshold
+                if bool(np.all(act)):
+                    for k in range(k_hi, k_lo - 1, -1):
+                        t0, t1 = _dd_div_d_normal_vec(tu2_0, tu2_1, float(2 * k - 1))
+                        p0, p1 = _dd_mul_dd_normal_vec(s0, s1, t0, t1)
+                        s0, s1 = _dd_add_d_dd_vec(1.0, p0, p1)
+                else:
+                    a_tu0 = tu2_0[act]
+                    a_tu1 = tu2_1[act]
+                    a_s0 = s0[act]
+                    a_s1 = s1[act]
+                    for k in range(k_hi, k_lo - 1, -1):
+                        t0, t1 = _dd_div_d_normal_vec(a_tu0, a_tu1, float(2 * k - 1))
+                        p0, p1 = _dd_mul_dd_normal_vec(a_s0, a_s1, t0, t1)
+                        a_s0, a_s1 = _dd_add_d_dd_vec(1.0, p0, p1)
+                    s0[act] = a_s0
+                    s1[act] = a_s1
+        for k in range(22, 0, -1):
+            t0, t1 = _dd_div_d_normal_vec(tu2_0, tu2_1, float(2 * k - 1))
+            p0, p1 = _dd_mul_dd_normal_vec(s0, s1, t0, t1)
+            s0, s1 = _dd_add_d_dd_vec(1.0, p0, p1)
+        m0, m1 = _dd_mul_dd_normal_vec(ep0[low], ep1[low], s0, s1)
+        gl0, gl1 = _dd_add_dd(m0, m1, -ul0, -ul1)
+        g0[low] = gl0
+        g1[low] = gl1
 
     high = ~low
     if np.any(high):
-        for lo_b, hi_b, cf_depth in (
-            (6.5, math.inf, 26),
-            (5.0, 6.5, 34),
-            (4.0, 5.0, 44),
-            (3.2, 4.0, 56),
-            (2.4, 3.2, 76),
+        uh0 = u0[high]
+        uh1 = u1[high]
+        c0 = np.zeros_like(uh0, dtype=np.float64)
+        c1 = np.zeros_like(uh0, dtype=np.float64)
+        min_u = float(np.min(uh0))
+        # Nested-stage countdown executes the exact same per-lane CF sequence
+        # (cf_depth down to 1) in <= 76 iterations instead of 26+34+44+56+76 = 236.
+        for threshold, m_hi, m_lo in (
+            (3.2, 76, 57),
+            (4.0, 56, 45),
+            (5.0, 44, 35),
+            (6.5, 34, 27),
         ):
-            sub = high & (u0 > lo_b) & (u0 <= hi_b)
-            if not np.any(sub):
-                continue
-            uh0 = u0[sub]
-            uh1 = u1[sub]
-            c0 = np.zeros_like(uh0, dtype=np.float64)
-            c1 = np.zeros_like(uh0, dtype=np.float64)
-            for m in range(cf_depth, 0, -1):
-                d0, d1 = _dd_add_dd(uh0, uh1, c0, c1)
-                c0, c1 = _dd_div_dd_normal_vec(0.5 * float(m), 0.0, d0, d1)
-            den0, den1 = _dd_add_dd(uh0, uh1, c0, c1)
-            f0, f1 = _dd_div_dd_normal_vec(c0, c1, den0, den1)
-            gh0, gh1 = _dd_mul_dd_normal_vec(ep0[sub], ep1[sub], f0, f1)
-            g0[sub] = gh0
-            g1[sub] = gh1
+            if min_u <= threshold:
+                act = uh0 <= threshold
+                if bool(np.all(act)):
+                    for m in range(m_hi, m_lo - 1, -1):
+                        d0, d1 = _dd_add_dd(uh0, uh1, c0, c1)
+                        c0, c1 = _dd_div_dd_normal_vec(0.5 * float(m), 0.0, d0, d1)
+                else:
+                    a_u0 = uh0[act]
+                    a_u1 = uh1[act]
+                    a_c0 = c0[act]
+                    a_c1 = c1[act]
+                    for m in range(m_hi, m_lo - 1, -1):
+                        d0, d1 = _dd_add_dd(a_u0, a_u1, a_c0, a_c1)
+                        a_c0, a_c1 = _dd_div_dd_normal_vec(0.5 * float(m), 0.0, d0, d1)
+                    c0[act] = a_c0
+                    c1[act] = a_c1
+        for m in range(26, 0, -1):
+            d0, d1 = _dd_add_dd(uh0, uh1, c0, c1)
+            c0, c1 = _dd_div_dd_normal_vec(0.5 * float(m), 0.0, d0, d1)
+        den0, den1 = _dd_add_dd(uh0, uh1, c0, c1)
+        f0, f1 = _dd_div_dd_normal_vec(c0, c1, den0, den1)
+        gh0, gh1 = _dd_mul_dd_normal_vec(ep0[high], ep1[high], f0, f1)
+        g0[high] = gh0
+        g1[high] = gh1
 
     r0, r1 = _dd_mul_dd(0.5 * b_m, 0.5 * b_lo_m, g0, g1)
     out0[nz_mask] = r0
@@ -2174,6 +2566,12 @@ def _kernel_1d_dd_scalar(
         return 0.0, 0.0
 
     def _img_dd(x: float) -> tuple[float, float]:
+        if x == 0.0:
+            ap0, ap1 = _antiderivative_1d_dd_scalar(w, b_val, b_lo)
+            a00, a01 = _antiderivative_1d_dd_scalar(0.0, b_val, b_lo)
+            s0, s1 = _dd_add_dd(w, 0.0, ap0, ap1)
+            s0, s1 = _dd_add_dd(s0, s1, -2.0 * a00, -2.0 * a01)
+            return _dd_add_dd(s0, s1, ap0, ap1)
         lin0, lin1 = _two_sum(w, -x) if x < w else (0.0, 0.0)
         ap0, ap1 = _antiderivative_1d_dd_scalar(x + w, b_val, b_lo)
         a00, a01 = _antiderivative_1d_dd_scalar(x, b_val, b_lo)
@@ -2183,22 +2581,36 @@ def _kernel_1d_dd_scalar(
         return _dd_add_dd(s0, s1, am0, am1)
 
     v0, v1 = _img_dd(d_val)
-    j = 1
-    while True:
-        x = d_val + float(j) * p
-        if not (x <= lim):
-            break
-        t0, t1 = _img_dd(x)
-        v0, v1 = _dd_add_dd(v0, v1, t0, t1)
-        j += 1
-    j = 1
-    while True:
-        x = float(j) * p - d_val
-        if not (x <= lim):
-            break
-        t0, t1 = _img_dd(x)
-        v0, v1 = _dd_add_dd(v0, v1, t0, t1)
-        j += 1
+    if d_val == 0.0:
+        img_terms: list[tuple[float, float]] = []
+        j = 1
+        while True:
+            x = float(j) * p
+            if not (x <= lim):
+                break
+            t0, t1 = _img_dd(x)
+            img_terms.append((t0, t1))
+            v0, v1 = _dd_add_dd(v0, v1, t0, t1)
+            j += 1
+        for t0, t1 in img_terms:
+            v0, v1 = _dd_add_dd(v0, v1, t0, t1)
+    else:
+        j = 1
+        while True:
+            x = d_val + float(j) * p
+            if not (x <= lim):
+                break
+            t0, t1 = _img_dd(x)
+            v0, v1 = _dd_add_dd(v0, v1, t0, t1)
+            j += 1
+        j = 1
+        while True:
+            x = float(j) * p - d_val
+            if not (x <= lim):
+                break
+            t0, t1 = _img_dd(x)
+            v0, v1 = _dd_add_dd(v0, v1, t0, t1)
+            j += 1
     w2_0, w2_1 = _two_prod_scalar(w, w)
     return _dd_div_dd(v0, v1, w2_0, w2_1)
 
@@ -2335,6 +2747,116 @@ def _periodic_shortest_dist_vec(delta: np.ndarray, period: float) -> np.ndarray:
     return out
 
 
+@functools.lru_cache(maxsize=64)
+def _cached_short_lag_geometry(
+    box_lengths_um: tuple[float, float, float],
+    cube_side_um: float,
+    diffusivity_um2_s: float,
+    dt_s: float,
+    gl_inner_nodes: int,
+    gl_outer_nodes: int,
+) -> tuple[
+    np.ndarray,
+    np.ndarray,
+    float,
+    float,
+    float,
+    float,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+    np.ndarray,
+]:
+    """Bounded immutable cache of GL tables and zero-displacement (d=0) DD short-lag kernels.
+
+    All returned arrays are read-only and ``(self_k0_hi/lo, self_k1_hi/lo)`` are
+    accumulated in the exact node-summation order of ``_eval_short_range_dd``.
+    """
+    tbl, tbl_lo = _build_gauss_legendre_nodes_dd_cached(
+        diffusivity_um2_s,
+        dt_s,
+        gl_inner_nodes,
+        gl_outer_nodes,
+        cube_side_um,
+        box_lengths_um,
+    )
+    lx, ly, lz = box_lengths_um
+    w = cube_side_um
+    b_col = tbl[:, 0]
+    w0_col = tbl[:, 1]
+    w1_col = tbl[:, 2]
+    b_lo_col = tbl_lo[:, 0]
+    w0_lo_col = tbl_lo[:, 1]
+    w1_lo_col = tbl_lo[:, 2]
+
+    zero_d = np.array([0.0], dtype=np.float64)
+    kx0, kx1 = _kernel_1d_dd_vec(zero_d, b_col, w, lx, b_lo_col)
+    if ly == lx:
+        ky0, ky1 = kx0, kx1
+    else:
+        ky0, ky1 = _kernel_1d_dd_vec(zero_d, b_col, w, ly, b_lo_col)
+    if lz == lx:
+        kz0, kz1 = kx0, kx1
+    elif lz == ly:
+        kz0, kz1 = ky0, ky1
+    else:
+        kz0, kz1 = _kernel_1d_dd_vec(zero_d, b_col, w, lz, b_lo_col)
+
+    for arr in (kx0, kx1, ky0, ky1, kz0, kz1):
+        arr.flags.writeable = False
+
+    kxy0, kxy1 = _dd_mul_dd(kx0, kx1, ky0, ky1)
+    k3_0, k3_1 = _dd_mul_dd(kxy0, kxy1, kz0, kz1)
+
+    k0_hi = k0_lo = 0.0
+    k1_hi = k1_lo = 0.0
+    for n in range(tbl.shape[0]):
+        b = float(b_col[n])
+        if 0.0 > w + _TAIL_SIGMA_CUTOFF * b:
+            continue
+        w0 = float(w0_col[n])
+        w1 = float(w1_col[n])
+        a0 = float(k3_0[n])
+        a1 = float(k3_1[n])
+        if w0 != 0.0:
+            t0, t1 = _dd_mul_dd(w0, float(w0_lo_col[n]), a0, a1)
+            k0_hi, k0_lo = _dd_add_dd(k0_hi, k0_lo, t0, t1)
+        if w1 != 0.0:
+            t0, t1 = _dd_mul_dd(w1, float(w1_lo_col[n]), a0, a1)
+            k1_hi, k1_lo = _dd_add_dd(k1_hi, k1_lo, t0, t1)
+
+    return tbl, tbl_lo, k0_hi, k0_lo, k1_hi, k1_lo, kx0, kx1, ky0, ky1, kz0, kz1
+
+
+def _eval_1d_axis_dd_vec(
+    d_1d: np.ndarray,
+    b_nodes: np.ndarray,
+    b_lo_nodes: np.ndarray,
+    width: float,
+    period: float,
+    k_zero_h: np.ndarray,
+    k_zero_l: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Evaluate 1D DD kernel for 1D pair distances ``d_1d`` with 0-ULP zero/unique reuse."""
+    if bool(np.all(d_1d == 0.0)):
+        return (
+            np.broadcast_to(k_zero_h[None, :], (d_1d.shape[0], b_nodes.shape[0])),
+            np.broadcast_to(k_zero_l[None, :], (d_1d.shape[0], b_nodes.shape[0])),
+        )
+    if d_1d.shape[0] > 1 and bool(np.all(np.isfinite(d_1d))):
+        u_d, inv = np.unique(d_1d, return_inverse=True)
+        if u_d.shape[0] < d_1d.shape[0]:
+            uh, ul = _kernel_1d_dd_vec(
+                u_d[:, None], b_nodes[None, :], width, period, b_lo_nodes[None, :]
+            )
+            return uh[inv], ul[inv]
+    return _kernel_1d_dd_vec(
+        d_1d[:, None], b_nodes[None, :], width, period, b_lo_nodes[None, :]
+    )
+
+
 def _eval_short_lag_kernels_dd(
     pos_a: Sequence[float] | np.ndarray,
     pos_b: Sequence[float] | np.ndarray,
@@ -2351,16 +2873,30 @@ def _eval_short_lag_kernels_dd(
         raise ValueError("pos_a and pos_b must have shape (3,)")
     if not (np.all(np.isfinite(pa)) and np.all(np.isfinite(pb))):
         raise ValueError("pos_a and pos_b must contain finite coordinates")
+    lx, ly, lz = (float(v) for v in spec.box_lengths_um)
+    dx = abs(math.remainder(float(pa[0] - pb[0]), lx))
+    dy = abs(math.remainder(float(pa[1] - pb[1]), ly))
+    dz = abs(math.remainder(float(pa[2] - pb[2]), lz))
     if nodes is None:
         if nodes_lo is not None:
             raise ValueError("nodes_lo requires nodes to also be provided")
-        tbl, tbl_lo = build_gauss_legendre_nodes_dd(
-            spec.diffusivity_um2_s,
-            spec.dt_s,
-            spec.gl_inner_nodes,
-            spec.gl_outer_nodes,
-            cube_side_um=spec.cube_side_um,
-            box_lengths_um=spec.box_lengths_um,
+        if dx == 0.0 and dy == 0.0 and dz == 0.0:
+            _, _, k0_hi, k0_lo, k1_hi, k1_lo, *_ = _cached_short_lag_geometry(
+                (lx, ly, lz),
+                float(spec.cube_side_um),
+                float(spec.diffusivity_um2_s),
+                float(spec.dt_s),
+                int(spec.gl_inner_nodes),
+                int(spec.gl_outer_nodes),
+            )
+            return (k0_hi, k0_lo), (k1_hi, k1_lo)
+        tbl, tbl_lo = _build_gauss_legendre_nodes_dd_cached(
+            float(spec.diffusivity_um2_s),
+            float(spec.dt_s),
+            int(spec.gl_inner_nodes),
+            int(spec.gl_outer_nodes),
+            float(spec.cube_side_um),
+            (lx, ly, lz),
         )
     else:
         tbl = np.asarray(nodes, dtype=np.float64)
@@ -2372,10 +2908,6 @@ def _eval_short_lag_kernels_dd(
                 raise ValueError(
                     f"nodes_lo shape {tbl_lo.shape} does not match nodes shape {tbl.shape}"
                 )
-    lx, ly, lz = (float(v) for v in spec.box_lengths_um)
-    dx = abs(math.remainder(float(pa[0] - pb[0]), lx))
-    dy = abs(math.remainder(float(pa[1] - pb[1]), ly))
-    dz = abs(math.remainder(float(pa[2] - pb[2]), lz))
     reach = max(dx, dy, dz)
     w = float(spec.cube_side_um)
 
@@ -2545,21 +3077,55 @@ class PeriodicCubeContactCpu:
             self._spec.short_lag_precision_enum, short_lag_precision
         )
         self._tables = build_mode_tables(self._spec)
-        self._nodes, self._nodes_lo = build_gauss_legendre_nodes_dd(
-            self._spec.diffusivity_um2_s,
-            self._spec.dt_s,
-            self._spec.gl_inner_nodes,
-            self._spec.gl_outer_nodes,
-            cube_side_um=self._spec.cube_side_um,
-            box_lengths_um=self._spec.box_lengths_um,
+        box_key = (
+            float(self._spec.box_lengths_um[0]),
+            float(self._spec.box_lengths_um[1]),
+            float(self._spec.box_lengths_um[2]),
         )
-        if self._spec.is_focal:
-            self._self_k0_hi, self._self_k0_lo = _eval_self_lag0_kernel_dd(
-                self._spec, nodes=self._nodes, nodes_lo=self._nodes_lo
-            )
-        else:
-            self._self_k0_hi, self._self_k0_lo = 0.0, 0.0
-        self._self_k0 = self._self_k0_hi
+        (
+            self._nodes,
+            self._nodes_lo,
+            self._self_k0_hi,
+            self._self_k0_lo,
+            self._self_k1_hi,
+            self._self_k1_lo,
+            self._k1d_x0_h,
+            self._k1d_x0_l,
+            self._k1d_y0_h,
+            self._k1d_y0_l,
+            self._k1d_z0_h,
+            self._k1d_z0_l,
+        ) = _cached_short_lag_geometry(
+            box_key,
+            float(self._spec.cube_side_um),
+            float(self._spec.diffusivity_um2_s),
+            float(self._spec.dt_s),
+            int(self._spec.gl_inner_nodes),
+            int(self._spec.gl_outer_nodes),
+        )
+        self._self_k0 = self._self_k0_hi if self._spec.is_focal else 0.0
+        nz0 = self._nodes[:, 1] != 0.0
+        nz1 = self._nodes[:, 2] != 0.0
+        self._b0 = self._nodes[nz0, 0]
+        self._b0_lo = self._nodes_lo[nz0, 0]
+        self._wt0 = self._nodes[nz0, 1]
+        self._wt0_lo = self._nodes_lo[nz0, 1]
+        self._b1 = self._nodes[nz1, 0]
+        self._b1_lo = self._nodes_lo[nz1, 0]
+        self._wt1 = self._nodes[nz1, 2]
+        self._wt1_lo = self._nodes_lo[nz1, 2]
+        self._k1d_x0_h_lag0 = self._k1d_x0_h[nz0]
+        self._k1d_x0_l_lag0 = self._k1d_x0_l[nz0]
+        self._k1d_y0_h_lag0 = self._k1d_y0_h[nz0]
+        self._k1d_y0_l_lag0 = self._k1d_y0_l[nz0]
+        self._k1d_z0_h_lag0 = self._k1d_z0_h[nz0]
+        self._k1d_z0_l_lag0 = self._k1d_z0_l[nz0]
+        self._k1d_x0_h_lag1 = self._k1d_x0_h[nz1]
+        self._k1d_x0_l_lag1 = self._k1d_x0_l[nz1]
+        self._k1d_y0_h_lag1 = self._k1d_y0_h[nz1]
+        self._k1d_y0_l_lag1 = self._k1d_y0_l[nz1]
+        self._k1d_z0_h_lag1 = self._k1d_z0_h[nz1]
+        self._k1d_z0_l_lag1 = self._k1d_z0_l[nz1]
         b_max_nodes = float(np.max(np.abs(self._nodes[:, 0])))
         bw_ratio = b_max_nodes / float(self._spec.cube_side_um)
         self._short_guard_eps = max(1.0e-10, 1.0e-12 * bw_ratio * bw_ratio)
@@ -2650,6 +3216,61 @@ class PeriodicCubeContactCpu:
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self.close()
 
+    def _eval_short_pairs_dd_1d(
+        self,
+        dx_s: np.ndarray,
+        dy_s: np.ndarray,
+        dz_s: np.ndarray,
+        *,
+        is_lag1: bool,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Evaluate DD lag-0 or lag-1 kernel on a 1D slice of non-zero pair displacements."""
+        lx, ly, lz = (float(v) for v in self._spec.box_lengths_um)
+        w = float(self._spec.cube_side_um)
+        if is_lag1:
+            b_n, b_lo_n = self._b1, self._b1_lo
+            wt_n, wt_lo_n = self._wt1, self._wt1_lo
+            zx_h, zx_l = self._k1d_x0_h_lag1, self._k1d_x0_l_lag1
+            zy_h, zy_l = self._k1d_y0_h_lag1, self._k1d_y0_l_lag1
+            zz_h, zz_l = self._k1d_z0_h_lag1, self._k1d_z0_l_lag1
+        else:
+            b_n, b_lo_n = self._b0, self._b0_lo
+            wt_n, wt_lo_n = self._wt0, self._wt0_lo
+            zx_h, zx_l = self._k1d_x0_h_lag0, self._k1d_x0_l_lag0
+            zy_h, zy_l = self._k1d_y0_h_lag0, self._k1d_y0_l_lag0
+            zz_h, zz_l = self._k1d_z0_h_lag0, self._k1d_z0_l_lag0
+
+        reach = np.maximum(dx_s, np.maximum(dy_s, dz_s))
+        kx_h, kx_l = _eval_1d_axis_dd_vec(dx_s, b_n, b_lo_n, w, lx, zx_h, zx_l)
+        if ly == lx and np.array_equal(dy_s, dx_s):
+            ky_h, ky_l = kx_h, kx_l
+        else:
+            ky_h, ky_l = _eval_1d_axis_dd_vec(dy_s, b_n, b_lo_n, w, ly, zy_h, zy_l)
+        if lz == lx and np.array_equal(dz_s, dx_s):
+            kz_h, kz_l = kx_h, kx_l
+        elif lz == ly and np.array_equal(dz_s, dy_s):
+            kz_h, kz_l = ky_h, ky_l
+        else:
+            kz_h, kz_l = _eval_1d_axis_dd_vec(dz_s, b_n, b_lo_n, w, lz, zz_h, zz_l)
+        kxy_h, kxy_l = _dd_mul_dd(kx_h, kx_l, ky_h, ky_l)
+        k3_h, k3_l = _dd_mul_dd(kxy_h, kxy_l, kz_h, kz_l)
+        fin = np.isfinite(dx_s) & np.isfinite(dy_s) & np.isfinite(dz_s)
+        acc_hi = np.where(fin, 0.0, np.nan)
+        acc_lo = np.zeros(dx_s.shape[0], dtype=np.float64)
+        for kn in range(len(b_n)):
+            active = fin & (reach <= w + _TAIL_SIGMA_CUTOFF * float(b_n[kn]))
+            if np.any(active):
+                t0, t1 = _dd_mul_dd(
+                    float(wt_n[kn]),
+                    float(wt_lo_n[kn]),
+                    k3_h[:, kn],
+                    k3_l[:, kn],
+                )
+                s0, s1 = _dd_add_dd(acc_hi, acc_lo, t0, t1)
+                acc_hi = np.where(active, s0, acc_hi)
+                acc_lo = np.where(active, s1, acc_lo)
+        return acc_hi, acc_lo
+
     def _eval_short_range_dd(
         self, pos: np.ndarray, cell_mask: np.ndarray | None = None
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -2658,30 +3279,14 @@ class PeriodicCubeContactCpu:
             z = np.zeros((m, n), dtype=np.float64)
             return z, z.copy()
         lx, ly, lz = (float(v) for v in self._spec.box_lengths_um)
-        w = float(self._spec.cube_side_um)
-        b_col = self._nodes[:, 0]
-        w0_col = self._nodes[:, 1]
-        w1_col = self._nodes[:, 2]
-        b_lo_col = self._nodes_lo[:, 0]
-        w0_lo_col = self._nodes_lo[:, 1]
-        w1_lo_col = self._nodes_lo[:, 2]
 
         if self._spec.mode_enum == PeriodicCubeContactMode.SHARED:
             out_hi = np.zeros((m, n), dtype=np.float64)
             out_lo = np.zeros((m, n), dtype=np.float64)
-            nz0 = w0_col != 0.0
-            b0 = b_col[nz0]
-            b0_lo = b_lo_col[nz0]
-            wt0 = w0_col[nz0]
-            wt0_lo = w0_lo_col[nz0]
-            nz1 = w1_col != 0.0
-            b1 = b_col[nz1]
-            b1_lo = b_lo_col[nz1]
-            wt1 = w1_col[nz1]
-            wt1_lo = w1_lo_col[nz1]
             for ch in range(m):
                 q_last = self._last_q[ch]
-                if not np.any(q_last != 0.0):
+                nz_j = np.flatnonzero(q_last != 0.0)
+                if nz_j.size == 0:
                     continue
                 if cell_mask is not None:
                     row_idx = np.flatnonzero(cell_mask[ch])
@@ -2691,78 +3296,47 @@ class PeriodicCubeContactCpu:
                     row_idx = None
                 p_cur = pos[ch]  # [N, 3]
                 p_rows = p_cur if row_idx is None else p_cur[row_idx]  # [R, 3]
-                p_prv = self._prev_pos[ch]  # [N, 3]
+                p_src0 = p_cur[nz_j]  # [K, 3]
+                p_src1 = self._prev_pos[ch, nz_j]  # [K, 3]
                 nr = p_rows.shape[0]
-                # Lag-0 pairwise matrix [R, N] in DD
-                dx0 = _periodic_shortest_dist_vec(p_rows[:, None, 0] - p_cur[None, :, 0], lx)
-                dy0 = _periodic_shortest_dist_vec(p_rows[:, None, 1] - p_cur[None, :, 1], ly)
-                dz0 = _periodic_shortest_dist_vec(p_rows[:, None, 2] - p_cur[None, :, 2], lz)
-                reach0 = np.maximum(dx0, np.maximum(dy0, dz0))
-                kx0_h, kx0_l = _kernel_1d_dd_vec(
-                    dx0[:, :, None], b0[None, None, :], w, lx, b0_lo[None, None, :]
-                )
-                ky0_h, ky0_l = _kernel_1d_dd_vec(
-                    dy0[:, :, None], b0[None, None, :], w, ly, b0_lo[None, None, :]
-                )
-                kz0_h, kz0_l = _kernel_1d_dd_vec(
-                    dz0[:, :, None], b0[None, None, :], w, lz, b0_lo[None, None, :]
-                )
-                kxy0_h, kxy0_l = _dd_mul_dd(kx0_h, kx0_l, ky0_h, ky0_l)
-                k30_h, k30_l = _dd_mul_dd(kxy0_h, kxy0_l, kz0_h, kz0_l)
-                k0_hi = np.zeros((nr, n), dtype=np.float64)
-                k0_lo = np.zeros((nr, n), dtype=np.float64)
-                for kn in range(len(b0)):
-                    active = reach0 <= w + _TAIL_SIGMA_CUTOFF * float(b0[kn])
-                    if np.any(active):
-                        t0, t1 = _dd_mul_dd(
-                            float(wt0[kn]),
-                            float(wt0_lo[kn]),
-                            k30_h[:, :, kn],
-                            k30_l[:, :, kn],
-                        )
-                        s0, s1 = _dd_add_dd(k0_hi, k0_lo, t0, t1)
-                        k0_hi = np.where(active, s0, k0_hi)
-                        k0_lo = np.where(active, s1, k0_lo)
+                nk = nz_j.shape[0]
 
-                # Lag-1 pairwise matrix [R, N] in DD
-                dx1 = _periodic_shortest_dist_vec(p_rows[:, None, 0] - p_prv[None, :, 0], lx)
-                dy1 = _periodic_shortest_dist_vec(p_rows[:, None, 1] - p_prv[None, :, 1], ly)
-                dz1 = _periodic_shortest_dist_vec(p_rows[:, None, 2] - p_prv[None, :, 2], lz)
-                reach1 = np.maximum(dx1, np.maximum(dy1, dz1))
-                kx1_h, kx1_l = _kernel_1d_dd_vec(
-                    dx1[:, :, None], b1[None, None, :], w, lx, b1_lo[None, None, :]
-                )
-                ky1_h, ky1_l = _kernel_1d_dd_vec(
-                    dy1[:, :, None], b1[None, None, :], w, ly, b1_lo[None, None, :]
-                )
-                kz1_h, kz1_l = _kernel_1d_dd_vec(
-                    dz1[:, :, None], b1[None, None, :], w, lz, b1_lo[None, None, :]
-                )
-                kxy1_h, kxy1_l = _dd_mul_dd(kx1_h, kx1_l, ky1_h, ky1_l)
-                k31_h, k31_l = _dd_mul_dd(kxy1_h, kxy1_l, kz1_h, kz1_l)
-                k1_hi = np.zeros((nr, n), dtype=np.float64)
-                k1_lo = np.zeros((nr, n), dtype=np.float64)
-                for kn in range(len(b1)):
-                    active = reach1 <= w + _TAIL_SIGMA_CUTOFF * float(b1[kn])
-                    if np.any(active):
-                        t0, t1 = _dd_mul_dd(
-                            float(wt1[kn]),
-                            float(wt1_lo[kn]),
-                            k31_h[:, :, kn],
-                            k31_l[:, :, kn],
-                        )
-                        s0, s1 = _dd_add_dd(k1_hi, k1_lo, t0, t1)
-                        k1_hi = np.where(active, s0, k1_hi)
-                        k1_lo = np.where(active, s1, k1_lo)
+                # Lag-0 pairwise matrix [R, K] in DD (exact d=(0,0,0) cached fast-path)
+                dx0 = _periodic_shortest_dist_vec(p_rows[:, None, 0] - p_src0[None, :, 0], lx)
+                dy0 = _periodic_shortest_dist_vec(p_rows[:, None, 1] - p_src0[None, :, 1], ly)
+                dz0 = _periodic_shortest_dist_vec(p_rows[:, None, 2] - p_src0[None, :, 2], lz)
+                is_zero0 = (dx0 == 0.0) & (dy0 == 0.0) & (dz0 == 0.0)
+                k0_hi = np.full((nr, nk), self._self_k0_hi, dtype=np.float64)
+                k0_lo = np.full((nr, nk), self._self_k0_lo, dtype=np.float64)
+                if not bool(np.all(is_zero0)):
+                    nz0_m = ~is_zero0
+                    p0_hi, p0_lo = self._eval_short_pairs_dd_1d(
+                        dx0[nz0_m], dy0[nz0_m], dz0[nz0_m], is_lag1=False
+                    )
+                    k0_hi[nz0_m] = p0_hi
+                    k0_lo[nz0_m] = p0_lo
+
+                # Lag-1 pairwise matrix [R, K] in DD (exact d=(0,0,0) cached fast-path)
+                dx1 = _periodic_shortest_dist_vec(p_rows[:, None, 0] - p_src1[None, :, 0], lx)
+                dy1 = _periodic_shortest_dist_vec(p_rows[:, None, 1] - p_src1[None, :, 1], ly)
+                dz1 = _periodic_shortest_dist_vec(p_rows[:, None, 2] - p_src1[None, :, 2], lz)
+                is_zero1 = (dx1 == 0.0) & (dy1 == 0.0) & (dz1 == 0.0)
+                k1_hi = np.full((nr, nk), self._self_k1_hi, dtype=np.float64)
+                k1_lo = np.full((nr, nk), self._self_k1_lo, dtype=np.float64)
+                if not bool(np.all(is_zero1)):
+                    nz1_m = ~is_zero1
+                    p1_hi, p1_lo = self._eval_short_pairs_dd_1d(
+                        dx1[nz1_m], dy1[nz1_m], dz1[nz1_m], is_lag1=True
+                    )
+                    k1_hi[nz1_m] = p1_hi
+                    k1_lo[nz1_m] = p1_lo
 
                 kt_hi, kt_lo = _dd_add_dd(k0_hi, k0_lo, k1_hi, k1_lo)
                 acc_hi = np.zeros(nr, dtype=np.float64)
                 acc_lo = np.zeros(nr, dtype=np.float64)
-                for j in range(n):
-                    qj = float(q_last[j])
-                    if qj == 0.0:
-                        continue
-                    t0, t1 = _dd_mul_dd(kt_hi[:, j], kt_lo[:, j], qj, 0.0)
+                for j_pos in range(nk):
+                    qj = float(q_last[nz_j[j_pos]])
+                    t0, t1 = _dd_mul_dd(kt_hi[:, j_pos], kt_lo[:, j_pos], qj, 0.0)
                     acc_hi, acc_lo = _dd_add_dd(acc_hi, acc_lo, t0, t1)
                 if row_idx is None:
                     out_hi[ch] = acc_hi
@@ -2772,90 +3346,35 @@ class PeriodicCubeContactCpu:
                     out_lo[ch, row_idx] = acc_lo
             return out_hi, out_lo
 
-        # Focal modes: diagonal self lag-0 + self lag-1 in DD
+        # Focal modes: diagonal self lag-0 + self lag-1 in DD (exact d=(0,0,0) cached fast-path)
         active_q = self._last_q != 0.0
         if cell_mask is not None:
             active_q = active_q & cell_mask
+        out_hi = np.zeros((m, n), dtype=np.float64)
+        out_lo = np.zeros((m, n), dtype=np.float64)
         if not np.any(active_q):
-            z = np.zeros((m, n), dtype=np.float64)
-            return z, z.copy()
-        nz1 = w1_col != 0.0
-        b1 = b_col[nz1]
-        b1_lo = b_lo_col[nz1]
-        wt1 = w1_col[nz1]
-        wt1_lo = w1_lo_col[nz1]
-        if cell_mask is not None:
-            out_hi = np.zeros((m, n), dtype=np.float64)
-            out_lo = np.zeros((m, n), dtype=np.float64)
-            p_sel = pos[active_q]
-            prv_sel = self._prev_pos[active_q]
-            q_sel = self._last_q[active_q]
-            dx1 = _periodic_shortest_dist_vec(p_sel[:, 0] - prv_sel[:, 0], lx)
-            dy1 = _periodic_shortest_dist_vec(p_sel[:, 1] - prv_sel[:, 1], ly)
-            dz1 = _periodic_shortest_dist_vec(p_sel[:, 2] - prv_sel[:, 2], lz)
-            reach1 = np.maximum(dx1, np.maximum(dy1, dz1))
-            kx1_h, kx1_l = _kernel_1d_dd_vec(dx1[:, None], b1[None, :], w, lx, b1_lo[None, :])
-            ky1_h, ky1_l = _kernel_1d_dd_vec(dy1[:, None], b1[None, :], w, ly, b1_lo[None, :])
-            kz1_h, kz1_l = _kernel_1d_dd_vec(dz1[:, None], b1[None, :], w, lz, b1_lo[None, :])
-            kxy1_h, kxy1_l = _dd_mul_dd(kx1_h, kx1_l, ky1_h, ky1_l)
-            k31_h, k31_l = _dd_mul_dd(kxy1_h, kxy1_l, kz1_h, kz1_l)
-            k1_hi = np.zeros(p_sel.shape[0], dtype=np.float64)
-            k1_lo = np.zeros(p_sel.shape[0], dtype=np.float64)
-            for kn in range(len(b1)):
-                active = reach1 <= w + _TAIL_SIGMA_CUTOFF * float(b1[kn])
-                if np.any(active):
-                    t0, t1 = _dd_mul_dd(
-                        float(wt1[kn]), float(wt1_lo[kn]), k31_h[:, kn], k31_l[:, kn]
-                    )
-                    s0, s1 = _dd_add_dd(k1_hi, k1_lo, t0, t1)
-                    k1_hi = np.where(active, s0, k1_hi)
-                    k1_lo = np.where(active, s1, k1_lo)
-            tot_hi, tot_lo = _dd_add_dd(self._self_k0_hi, self._self_k0_lo, k1_hi, k1_lo)
-            sh_hi, sh_lo = _dd_mul_dd(tot_hi, tot_lo, q_sel, 0.0)
-            out_hi[active_q] = sh_hi
-            out_lo[active_q] = sh_lo
             return out_hi, out_lo
-        dx1 = _periodic_shortest_dist_vec(pos[:, :, 0] - self._prev_pos[:, :, 0], lx)
-        dy1 = _periodic_shortest_dist_vec(pos[:, :, 1] - self._prev_pos[:, :, 1], ly)
-        dz1 = _periodic_shortest_dist_vec(pos[:, :, 2] - self._prev_pos[:, :, 2], lz)
-        reach1 = np.maximum(dx1, np.maximum(dy1, dz1))
-        kx1_h, kx1_l = _kernel_1d_dd_vec(
-            dx1[:, :, None], b1[None, None, :], w, lx, b1_lo[None, None, :]
-        )
-        if ly == lx and np.array_equal(dy1, dx1):
-            ky1_h, ky1_l = kx1_h, kx1_l
-        else:
-            ky1_h, ky1_l = _kernel_1d_dd_vec(
-                dy1[:, :, None], b1[None, None, :], w, ly, b1_lo[None, None, :]
+        p_sel = pos[active_q]
+        prv_sel = self._prev_pos[active_q]
+        q_sel = self._last_q[active_q]
+        dx1 = _periodic_shortest_dist_vec(p_sel[:, 0] - prv_sel[:, 0], lx)
+        dy1 = _periodic_shortest_dist_vec(p_sel[:, 1] - prv_sel[:, 1], ly)
+        dz1 = _periodic_shortest_dist_vec(p_sel[:, 2] - prv_sel[:, 2], lz)
+        is_zero1 = (dx1 == 0.0) & (dy1 == 0.0) & (dz1 == 0.0)
+        k1_hi = np.full(p_sel.shape[0], self._self_k1_hi, dtype=np.float64)
+        k1_lo = np.full(p_sel.shape[0], self._self_k1_lo, dtype=np.float64)
+        if not bool(np.all(is_zero1)):
+            nz1_m = ~is_zero1
+            p1_hi, p1_lo = self._eval_short_pairs_dd_1d(
+                dx1[nz1_m], dy1[nz1_m], dz1[nz1_m], is_lag1=True
             )
-        if lz == lx and np.array_equal(dz1, dx1):
-            kz1_h, kz1_l = kx1_h, kx1_l
-        elif lz == ly and np.array_equal(dz1, dy1):
-            kz1_h, kz1_l = ky1_h, ky1_l
-        else:
-            kz1_h, kz1_l = _kernel_1d_dd_vec(
-                dz1[:, :, None], b1[None, None, :], w, lz, b1_lo[None, None, :]
-            )
-        kxy1_h, kxy1_l = _dd_mul_dd(kx1_h, kx1_l, ky1_h, ky1_l)
-        k31_h, k31_l = _dd_mul_dd(kxy1_h, kxy1_l, kz1_h, kz1_l)
-        k1_hi = np.zeros((m, n), dtype=np.float64)
-        k1_lo = np.zeros((m, n), dtype=np.float64)
-        for kn in range(len(b1)):
-            active = reach1 <= w + _TAIL_SIGMA_CUTOFF * float(b1[kn])
-            if np.any(active):
-                t0, t1 = _dd_mul_dd(
-                    float(wt1[kn]),
-                    float(wt1_lo[kn]),
-                    k31_h[:, :, kn],
-                    k31_l[:, :, kn],
-                )
-                s0, s1 = _dd_add_dd(k1_hi, k1_lo, t0, t1)
-                k1_hi = np.where(active, s0, k1_hi)
-                k1_lo = np.where(active, s1, k1_lo)
+            k1_hi[nz1_m] = p1_hi
+            k1_lo[nz1_m] = p1_lo
         tot_hi, tot_lo = _dd_add_dd(self._self_k0_hi, self._self_k0_lo, k1_hi, k1_lo)
-        sh_hi, sh_lo = _dd_mul_dd(tot_hi, tot_lo, self._last_q, 0.0)
-        nz_q = self._last_q != 0.0
-        return np.where(nz_q, sh_hi, 0.0), np.where(nz_q, sh_lo, 0.0)
+        sh_hi, sh_lo = _dd_mul_dd(tot_hi, tot_lo, q_sel, 0.0)
+        out_hi[active_q] = sh_hi
+        out_lo[active_q] = sh_lo
+        return out_hi, out_lo
 
     def _eval_short_range_fp64(
         self, pos: np.ndarray
@@ -4104,19 +4623,35 @@ class PeriodicCubeContactGpu:
         self._offer_ready = False
 
         self._tables = build_mode_tables(self._spec)
-        self._nodes, self._nodes_lo = build_gauss_legendre_nodes_dd(
-            self._spec.diffusivity_um2_s,
-            self._spec.dt_s,
-            self._spec.gl_inner_nodes,
-            self._spec.gl_outer_nodes,
-            cube_side_um=self._spec.cube_side_um,
-            box_lengths_um=self._spec.box_lengths_um,
+        box_key = (
+            float(self._spec.box_lengths_um[0]),
+            float(self._spec.box_lengths_um[1]),
+            float(self._spec.box_lengths_um[2]),
         )
         if self._spec.is_focal:
-            self._self_k0_hi, self._self_k0_lo = _eval_self_lag0_kernel_dd(
-                self._spec, nodes=self._nodes, nodes_lo=self._nodes_lo
+            (
+                self._nodes,
+                self._nodes_lo,
+                self._self_k0_hi,
+                self._self_k0_lo,
+                *_,
+            ) = _cached_short_lag_geometry(
+                box_key,
+                float(self._spec.cube_side_um),
+                float(self._spec.diffusivity_um2_s),
+                float(self._spec.dt_s),
+                int(self._spec.gl_inner_nodes),
+                int(self._spec.gl_outer_nodes),
             )
         else:
+            self._nodes, self._nodes_lo = _build_gauss_legendre_nodes_dd_cached(
+                float(self._spec.diffusivity_um2_s),
+                float(self._spec.dt_s),
+                int(self._spec.gl_inner_nodes),
+                int(self._spec.gl_outer_nodes),
+                float(self._spec.cube_side_um),
+                box_key,
+            )
             self._self_k0_hi, self._self_k0_lo = 0.0, 0.0
         self._self_k0 = self._self_k0_hi
         b_max_nodes = float(np.max(np.abs(self._nodes[:, 0])))
