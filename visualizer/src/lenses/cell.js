@@ -672,8 +672,9 @@ export class CellLens {
     return this.reachOf(this.cellZone);
   }
 
-  /** What the picture at `level` needs, in pieces (core/making.js): the cell's dress, and the sheet's and the figure's where they are in the picture. */
+  /** What the picture at `level` needs, in pieces (core/making.js): the cell's dress, and the sheet's and the figure's where they are in the picture. The other size comes first: a level chosen by hand holds back what is made ahead, and a press on Sizes is not to wait for the level. */
   *making(level) {
+    if (this.unmade) yield* this.unmade.pieces;
     yield* this.finery.making(level);
     if (this.sheetZone?.fade > 0.01) {
       if (!this.sheet.ready) yield* this.sheetPieces(false);

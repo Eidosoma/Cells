@@ -529,7 +529,8 @@ function otherSizeWaits(id, lens) {
   turned.build();
   assert.ok(turned.unmade ? waiting(turned, "schematic") : id === "ecoli", id); // its threads are as long as each size draws them, and the camera goes as far out as they reach
   assert.ok(turned.maxDistance === far && JSON.stringify(turned.stops) === stops, id);
-  turned.finishSize();
+  turned.finery = { *prepare() {}, *making() { yield assert.ok(!turned.unmade, `${id}: a level on its way makes it first`); } };
+  for (const making = turned.making("high"); turned.unmade && !making.next().done; );
   assert.ok(lens.cells.real.probes.nucleus && !lens.unmade && !turned.unmade, `${id}: asked for a place in it, all of it is there`);
   assert.deepEqual([zones.map(({ parts }) => parts.length), parts(lens)], [turned.zones.map(({ parts }) => parts.length), parts(turned)], id);
   assert.deepEqual(Object.keys(lens.cells.real).sort(), known, `${id}: all that a cell hands on can be asked for before it is drawn`);
