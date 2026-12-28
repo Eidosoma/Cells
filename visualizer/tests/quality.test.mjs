@@ -500,6 +500,12 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       assert.ok(finery.zone.mode === "real" && finery.wall && frame() === lamps + sides);
       lens.sizeMode = "schematic";
       dress();
+      // Of a cell just built, all that it is to wear is made in pieces; putting it on then makes nothing (cell_hold.js).
+      finery.clear();
+      const pieces = [...finery.prepare()].length, all = () => [...finery.worn.values(), ...finery.kit.smooth.values()], ahead = all();
+      assert.ok(pieces > 60 && ahead.length > 60 && !finery.had.size, `${id}: ${pieces} pieces`);
+      dress();
+      assert.ok(all().length === ahead.length && all().every((one) => ahead.includes(one)), `${id} at ${level}: ${all().length} where ${ahead.length} were made`);
       stage.palette = palette(!stage.palette.dark);
       finery.light();
     }
@@ -642,13 +648,13 @@ test("a change of species above Standard goes from one whole picture to the othe
     const stage = { renderer: { domElement }, rig: {}, beforeDraw: new Set([say("gel")]), palette: {} };
     const lens = Object.assign(Object.create(CellLens.prototype), {
       active: true, built: true, activeStop: "cell", stage, machine: { open: false }, stops: { schematic: [{ id: "cell" }, { id: "tissue" }] }, sizeMode: "schematic", modes: ["schematic", "real"], root: "the cell",
-      zones: [], dress() {}, light() {}, sheetFinery: { dress() {} },
+      zones: [{ parts: [{ colour: say("coloured") }], neutrals: [] }], dress() {}, light() {}, sheetFinery: { dress() {} },
       finery: { row: {}, due: false, dress: say("worn"), *prepare() { for (let piece = 0; piece < 3; piece++) yield void done.push("a piece"); } },
       ...Object.fromEntries(["plan", "clear", "build", "pose", "applyPalette", "enter", "onChrome"].map((name) => [name, say(name)])),
       refresh() { return this.held ? CellLens.prototype.refresh.call(this) : void done.push("what is chosen"); },
     });
     const change = () => ((done.length = timers.length = 0), (stage.needsRender = true), lens.rebuild({ hold: true }), done.splice(0).join()), told = () => [done.splice(0).join(), Boolean(lens.held), stage.beforeDraw.size, touched.size, waits.waiting];
-    const making = "plan,clear,build,pose,onChrome", shown = "applyPalette,pose,worn,onChrome,enter,what is chosen,onChrome", over = [shown, false, 1, 0, false];
+    const making = "plan,clear,build,coloured,pose,onChrome", shown = "applyPalette,pose,worn,onChrome,enter,what is chosen,onChrome", over = [shown, false, 1, 0, false];
     // Made a little at a time; until then no frame is drawn, and nothing under the pointer is the new cell's.
     assert.equal(change(), making);
     assert.deepEqual([lens.update(16, 0), stage.needsRender, lens.pickRoots, lens.fades(), lens.refresh(), ...told()], [false, false, [], false, undefined, "", true, 2, 3, true]);

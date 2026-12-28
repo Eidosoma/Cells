@@ -469,6 +469,8 @@ export class CellLens {
     this.activeStop = (stops.find((item) => item.id === stop) || stops[stops.length - 1]).id;
     if (this.selected && !this.has(this.selected)) this.selected = null;
     if (!hold) return this.show();
+    // Its surfaces are made over a cell that is coloured and stands as in its picture: `show` does the same for one drawn at once.
+    for (const zone of this.zones) colourZone(zone, this.stage.palette, this.colourBy);
     this.pose();
     this.held = new Hold(this.stage, this.finery.prepare(), (this.showNow ??= () => {
       if (!this.held) return;
