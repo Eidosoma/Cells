@@ -38,8 +38,8 @@ The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates
 
 Two examples show why the comparison needs a separate reference.
 
-- [Moving contacts](PROGRESS.md#d577-contact) gave the same decision on both sides of a periodic boundary. Six decisions still rejected a positive concentration. Recomputing the integral with and without rounding the stored table locates the error.
-- [Two standalone reaction functions](PROGRESS.md#d577-flux) returned zero sensitivity at equilibrium. The [coupled reaction operator](PROGRESS.md#d577-relaxation) recovered both expected rates. [Four readings](docs/EXAMPLES.md#four-relaxation-readings) illustrate when a single rate can be ruled out.
+- [Moving contacts](PROGRESS.md#d580-contact) agreed across a periodic boundary on three revisions. Against the independent integral, correct decisions rose from 72/96 to 90/96 to 96/96. The same mistake can occur on both sides of a boundary.
+- [At equilibrium](PROGRESS.md#d580-flux), a reaction can have zero net flux and a nonzero slope. D580 recovered that slope in both standalone functions while preserving the [coupled operator’s two relaxation rates](PROGRESS.md#d577-relaxation). [Four readings](docs/EXAMPLES.md#four-relaxation-readings) illustrate when a single rate can be ruled out.
 
 For a comparison with experiments, see [which features of a tube cycle have independent measurements](PROGRESS.md#fr67-cycle-evidence). The [withdrawal check](PROGRESS.md#tube-remainders) tests the arithmetic of the remaining stock separately.
 
@@ -153,6 +153,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D580 moving contacts, cutoff bounds and equilibrium derivatives](docs/CPU_REPLAYS.md#replaying-the-d580-checks)
 - [D577 coupled reaction rates](docs/CPU_REPLAYS.md#coupled-reactions-at-equilibrium) · [Moving contacts and ideal reaction derivatives](docs/CPU_REPLAYS.md#replaying-the-d577-checks)
 - [D576 moving contacts and the two-word debit calculation](docs/CPU_REPLAYS.md#replaying-the-d576-checks)
 - [D575 midpoint doses, switch cycles and contact decisions](docs/CPU_REPLAYS.md#replaying-the-d575-checks)
