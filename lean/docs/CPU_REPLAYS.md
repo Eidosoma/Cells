@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,24 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D583 checks
+
+Use the [D583 engine and fixtures](https://github.com/Eidosoma/Cells/tree/97eba0c05b73d5310ef1cc21900c5250c90bead6) with [these readers](https://github.com/Eidosoma/Cells/tree/9006d5dff7b603703e0309f628012cfec15bcb52/lean/checks). Include the root of the engine checkout on `PYTHONPATH` and keep `validation/core_seams/references/` available. Run each line separately. **All five print JSON and exit 1 on D583.** A traceback or missing input is a different outcome.
+
+```bash
+"$cells_python" -B checks/binding_reference.py
+"$cells_python" -B checks/binding_reference.py --joint
+"$cells_python" -B checks/flux_curvature.py
+"$cells_python" -B checks/periodic_gap.py
+"$cells_python" -B checks/periodic_gap.py --restart
+```
+
+- [Change of binding reference](../PROGRESS.md#d583-binding) compares signed balances to a scalar root and positive H inputs to 80-digit bisection. Direct free roots use 10⁻¹¹ relative tolerance and tissue reads use 10⁻⁹. The line search compares the same trial positions to high-precision changes and checks the tiny log partition separately.
+- [Shared release](../PROGRESS.md#d583-joint) uses exact rational directions. For positive room M, bisect C + Σ xᵢ = M with xᵢ = 2C/(√(Hᵢ² + 4C) − Hᵢ) in numerical mM units. The reference checks both balances to 10⁻⁵⁸ relative before rounding. Score the sign, validity and roots separately. The integer directions are a diagnostic.
+- [Flux derivatives](../PROGRESS.md#d583-curvature) compare both 4 × 4 Hessians to an 80-digit reference in each API's own coordinates. Every entry must be within 2 × 10⁻¹² absolutely in every mode. Forward common shifts use 2 × 10⁻¹³ relative tolerance with no absolute floor.
+- [Periodic gaps](../PROGRESS.md#d583-gap) use a 40 × 40 × 25 µm box, D = 915 µm²/s and dt = 1/80 s. The two 0.5 µm runs use 40/12 and 80/24 nodes, the 0.01 µm run uses 80/24. The relative limit is 10⁻¹⁰ for lag zero at 40/12 and 10⁻¹² elsewhere. At the second offer the predictor repeats both unit withdrawals. Negative offers must be refused and positive ones must agree within 10⁻¹² µM.
+- [Contact restarts](../PROGRESS.md#d583-gap) compare effective precision, exact continuation, legacy packets, explicit policy changes and refusal before mutation. The restart fixture uses harmonic cutoff 1 on each axis. The gap fixture uses only the zero mode for the long history.
 
 ### Replaying the D582 checks
 
