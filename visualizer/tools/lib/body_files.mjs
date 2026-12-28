@@ -177,10 +177,30 @@ const THIN = { standard: { off: 2.2e-4, most: 165_000 }, fine: { off: 0.8e-4, mo
 const drawn = (list, grain) => list.reduce((sum, { kind, of, mesh }) => sum + mesh.index.length / 3 * (kind === "skin" && of === "body" && grain !== "press" ? 3 : 1), 0);
 const closed = new Set(["skin", "organ", "inside", "eye", "horn"]);
 
+/**
+ * How far the two faces of a blade look away from each other, summed: a blade's points are its upper face's and then, in the same order, its lower face's
+ * (body_mesh.js). Below nothing, each is wound to look into the blade, as a web between two threads is on one of two sides.
+ */
+export function looksApart({ position, normal }) {
+  const half = position.length / 2;
+  let sum = 0;
+  for (let i = 0; i < half; i++) sum += (normal[i] - normal[half + i]) * (position[i] - position[half + i]);
+  return sum;
+}
+
+/** A blade with both faces looking outward: the light on it goes by that (body_finish.js). */
+function outward(mesh) {
+  if (looksApart(mesh) >= 0) return mesh;
+  const index = mesh.index.slice();
+  for (let t = 0; t < index.length; t += 3) [index[t + 1], index[t + 2]] = [index[t + 2], index[t + 1]];
+  return { ...mesh, index, normal: mesh.normal.map((v) => -v) };
+}
+
 /** The figure's meshes at a grain, its skins thinned. */
 function thinnedMeshes(file, grain, only = null) {
   const names = new Set((file.skins ?? []).map((skin) => skin.name)), all = meshesOf(file, grain, only), { most } = THIN[grain];
   const reach = Math.max(...all.map(({ mesh: { position } }) => { let far = 0; for (let k = 0; k < 3; k++) { let low = Infinity, high = -Infinity; for (let i = k; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i])); far = Math.max(far, high - low); } return far; }));
+  for (const one of all) if (one.kind === "blade") one.mesh = outward(one.mesh);
   if (grain !== "press") for (const one of all) if (names.has(one.name) && ["skin", "organ"].includes(one.kind)) one.mesh = evened(one.mesh);
   for (let { off } = THIN[grain], turn = 0; turn < 12; turn++, off *= 1.35) {
     for (const one of all) if (names.has(one.name) && closed.has(one.kind)) one.mesh = thinned(one.mesh, { most: 200, off: off * reach });

@@ -18,7 +18,7 @@ const FORMS = {
     { name: "body", kind: "skin", of: "body", cells: 44, forms: [{ ball: { at: [0, 0, 0], size: [20, 10, 12] } }] },
     { name: "heart", kind: "organ", of: "organ", cells: 26, forms: [{ ball: { at: [2, -1, 0], size: [4, 3, 3] } }] },
   ],
-  blades: [{ name: "ear", kind: "blade", of: "body", mirror: true, middle: [[14, 8, 6, 1], [18, 9, 9, 3], [22, 9.5, 12, 0.3]], up: [0, 1, 0], thick: 0.4 }],
+  blades: [{ name: "ear", kind: "blade", of: "body", mirror: true, middle: [[14, 8, 6, 1], [18, 9, 9, 3], [22, 9.5, 12, 0.3]], up: [0, 1, 0], thick: 0.4 }, { name: "web", kind: "blade", of: "body", mirror: true, web: [[[4, 12, 2, 0.5], [6, 12, 5, 0.5], [9, 12, 9, 0.5]], [[6, 12, 1, 0.5], [9, 12, 2, 0.5], [14, 12, 4, 0.5]]], thick: 1 }],
   tubes: [{ name: "vessel", kind: "tube", of: "organ", paths: [{ points: [[2, 1, 0, 0.6], [3, 4, 0, 0.5], [5, 6, 0, 0.4]] }] }],
   veins: [{ path: [[0.06, 0], [0.9, 0]], r: 0.05 }], vein_high: 0.1,
 };
@@ -50,6 +50,13 @@ test("a figure's file holds its surfaces, a coarse body to press, the place unde
   assert.ok(Math.abs(figure.tissue_on.y - 10) < 0.1);
   assert.ok(Math.abs(heightRound(figure, 2, 0) - (10 * Math.sqrt(1 - 4 / 400) - 10)) < 0.1 && heightRound(figure, 0, 1) === 0, "its height round the place");
   assert.ok(of("blade").along.some((v) => v > 65000) && of("skin").along === undefined, "a blade says where along and across it a point lies");
+  // Both faces of a blade look out of it, on either side of the body: there is as much room between them left and right, and not less than none.
+  const { position: at, index } = of("blade"), room = [0, 0];
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => [0, 1, 2].map((v) => at[3 * index[t + k] + v]));
+    room[a[2] > 0 ? 1 : 0] += ((a[1] + b[1] + c[1]) / 6) * ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]));
+  }
+  assert.ok(room[0] > 1 && Math.abs(room[0] / room[1] - 1) < 0.02, `the room in the blades: ${room}`);
   assert.ok(figure.veins.data.length === figure.veins.wide * figure.veins.high && figure.veins.data.some((v) => v > 200));
   assert.deepEqual(figure.press.map((one) => one.of), ["organ", "body"]);
   assert.ok(figure.press.every((one) => one.triangles < 3000 && one.normal === undefined));
@@ -187,8 +194,13 @@ test("the way out in every species: the outline until the figure has come, then 
       const { said } = bodies.stops.find(({ name }) => name === "organ"), placed = async (from) => { for (let k = 0; k < 400 && !(said.of && !said.laying && (said.from?.azimuth ?? null) === from); k++) await new Promise((resolve) => setTimeout(resolve, 5)); return said.of && !said.laying && [said.what, said.ring].filter(Boolean).map(({ anchor }) => anchor.toArray().map(Math.round).join()).join(" "); };
       const { azimuth, polar } = lens.stopView(lens.currentStops.find((one) => one.id === "organ")), first = await placed(null), turned = azimuth + 1.2;
       Object.assign(stage.rig, { azimuth: turned, polar });
+      draw();
+      const rested = !bodies.laying;
       bodies.stilled();
+      assert.ok(rested && bodies.laying, `${id}: words on their way are said to be`);
       const then = await placed(turned);
+      draw();
+      assert.ok(!bodies.laying, `${id}: and their line stands with them`);
       assert.ok(first && then && first !== then, `${id}: ${first} | ${then}`);
       // What is said of the ring is how it is drawn at that stop.
       for (const { name, level } of bodies.stops) {

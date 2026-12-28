@@ -661,8 +661,8 @@ the plane that fits the skin round the sheet best, so that it is a ring on any s
 - **One lamp**, at the picture's upper left at both stops. While the figure is turned at a stop the lamp keeps its place. Where the two stops look from different sides, it goes round with the camera on the way
   between them; its shadows fade on the way and are drawn anew for the other stop.
 - **The words stand off the drawing** (`src/lenses/body_words.js`): what the figure is, what the ring is and the line from it are given places for a stop as it is come to, clear of the figure and of the page's
-  cards. Where the ring lies on the organ itself, the line comes in over the organ's nearest edge. Where the visitor turns the figure or steps nearer, or opens a panel, they are given places again once the picture
-  stands still.
+  cards. The ring's words choose first, so that they stand near it, and nothing is written over their line. Where the ring lies on the organ itself, the line comes in over the organ's nearest edge. Where the visitor turns the figure or steps nearer, or opens a panel, they are given places again once the picture
+  stands still. Until the words stand and are fully there, a check that waits for the page to be at rest waits for them (`src/core/busy.js`).
 - **The outline stands instead** wherever a colour means something else ("Colour: Status", a flux, a saved run), at a stage of life with no forms of its own, and where a file cannot be read. Its lines are as broad at every level.
 - Nothing in it moves by itself, is blurred or bends light. Its light, its shadows and its glass are scenery, and the page says that by the look's switch.
 

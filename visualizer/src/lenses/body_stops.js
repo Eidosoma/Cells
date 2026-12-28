@@ -23,6 +23,8 @@ import WORDS from "../../data/species/bodies/words.mjs";
 
 /** How long what is made in one frame may take while the camera moves, and how long the figure takes to come, in milliseconds. */
 const MOVING_MS = 5, COMES = 450;
+/** A view that moves by itself leaves the browser no idle moment: after so long without one, what lies ahead is fetched all the same. */
+const MOVES_ON = 1500;
 /**
  * The ring, in the page's pixels: its ink and the pale casing on both sides of it; the smallest radius at which the sheet's own size is still a ring to be seen, and
  * the one it has where the sheet is far too small for that. And how many points it has.
@@ -346,12 +348,15 @@ export class Bodies {
       laid.push([label.anchor, label.at.toArray()]);
       clear.push({ left: x - wide / 2, right: x + wide / 2, top: y - tall - 4, bottom: y });
     }
-    if (said.what && !(yield* place(said.what, { near: [view.middle[0], 0.88 * height] }))) put(said.what, view.middle[0], 0.86 * height);
+    // The ring's words choose first: they are to stand near it.
     if (said.ring) {
       const [x, y] = view.seen([0, 0, 0]), perPixel = this.perPixel(seenFrom.distance), box = yield* place(said.ring, { to: { x, y, r: ringOn(this.lens.sheet.reach * this.lens.u, perPixel) / perPixel } });
       if (!box) put(said.ring, view.middle[0], 100);
-      laid.push([said.end, view.at(box ? [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2] : [view.middle[0], 100])], [said.toward, view.toward]);
+      const end = box ? [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2] : [view.middle[0], 100];
+      laid.push([said.end, view.at(end)], [said.toward, view.toward]);
+      for (let k = 0; k <= 12; k++) { const at = [x + ((end[0] - x) * k) / 12, y + ((end[1] - y) * k) / 12]; clear.push({ left: at[0], right: at[0], top: at[1], bottom: at[1] }); } // and nothing is written over the line
     }
+    if (said.what && !(yield* place(said.what, { near: [view.middle[0], 0.88 * height] }))) put(said.what, view.middle[0], 0.86 * height);
     for (const [to, at] of laid) to.set(...at);
     Object.assign(said, { of, from: from ?? said.from, laid: 0, laying: null });
     this.words();
@@ -377,6 +382,11 @@ export class Bodies {
   stillSoon() {
     clearTimeout(this.still);
     this.still = setTimeout(() => this.stilled(), 220);
+  }
+
+  /** Whether words of the stop come to are still on their way to where they will stand, or into view (what a check waits for: core/busy.js). */
+  get laying() {
+    return this.group.visible && this.stands && (this.leader?.visible !== Boolean(this.saying()) || this.stops.some((stop) => Boolean(stop.said?.laying) || this.unplaced(stop) || (stop.zone.fade > 0.55 && stop.labels.figure.some(({ element }) => element?.getAnimations?.().some(({ playState }) => playState === "running")))));
   }
 
   /** The words now shown that a line leads to. */
@@ -438,7 +448,7 @@ export class Bodies {
   rest() {
     if (this.idle || this.resting) return;
     this.resting = true;
-    const later = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 300)), look = () => {
+    const later = (callback) => (globalThis.requestIdleCallback ? requestIdleCallback(callback, { timeout: MOVES_ON }) : setTimeout(callback, 300)), look = () => {
       const { stage, active } = this.lens;
       if (!active || stage.disposed) return void (this.resting = false);
       if (waits.waiting || !stage.quality?.met || stage.waiting || stage.rig.flight) return void setTimeout(() => later(look), 400);

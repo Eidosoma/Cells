@@ -327,10 +327,10 @@ class CellsViewer extends HTMLElement {
       // their places: read after those writes, each frame's read laid the whole page out again (100 ms a frame at 32
       // bodies of five parts, 9 December 2026). Where none was read this frame (a layout asked outside one), at once.
       this.labels.blocked = () => this.blockedNow ?? this.blockedRects();
-      // And the line under the picture, for words a view finds a place for itself (lenses/body_words.js): a name of a part may lie over it, a note should not.
+      // And the lines over the picture's head and under its foot, for words a view finds a place for itself (lenses/body_words.js): the first gives way to a part's name, which may lie over the second; a note keeps clear of both.
       this.labels.under = () => {
-        const origin = this.getBoundingClientRect(), box = this.caveat.hidden ? null : this.caveat.getBoundingClientRect();
-        return box?.width ? [{ left: box.left - origin.left, top: box.top - origin.top, right: box.right - origin.left, bottom: box.bottom - origin.top }] : [];
+        const origin = this.getBoundingClientRect();
+        return [this.about.line, this.caveat].filter((element) => !element.hidden && !element.classList.contains("is-waiting")).map((element) => element.getBoundingClientRect()).filter(({ width }) => width).map((box) => ({ left: box.left - origin.left, top: box.top - origin.top, right: box.right - origin.left, bottom: box.bottom - origin.top }));
       };
       // Only where a label stands to be placed: with none, nothing of the page's layout is read at a frame (section 18.23).
       this.stage.onTick(() => ((this.blockedNow = this.labels.wanted() ? this.blockedRects() : null), false));

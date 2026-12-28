@@ -124,13 +124,19 @@ function lit(material, { lamps, lamp = 1, shade = null, shut = [1, 0.3, 0, 0], t
   return material;
 }
 
+/**
+ * A blade is a thin body, open at its rim, whose two faces look outward. What is seen of a face from behind is lit as what is beside it, towards the eye: at the rim that is
+ * its other side, which three.js turns it to; at the crest of a fold, seen from behind for a pixel, it looks to the eye already, and turned it would be a dark dot in a row.
+ */
+const BEHIND = ["#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nif (!gl_FrontFacing && dot(normal, vViewPosition) < 0.0) normal = -normal;\nnonPerturbedNormal = normal;"];
+
 /** Porcelain, and what else is solid. `dress(dark)`: its colour by day and by night. */
 function solid(level, { lamps, shade, kind, leaf, veins }) {
   const { lamp, shut } = FINISH[level], rich = level !== "standard", film = level === "film", inside = kind === "inside";
   const material = new THREE.MeshPhysicalMaterial({ roughness: inside ? 0.6 : 0.42, clearcoat: rich && !inside ? 0.55 : 0, clearcoatRoughness: film ? 0.14 : 0.2, transparent: true, opacity: inside ? 0.62 : 1, side: leaf ? THREE.DoubleSide : THREE.FrontSide });
   material.forceSinglePass = true;
   material.userData = { base: material.opacity, solidDepth: !inside, dress: (dark) => material.color.set((SOLID[kind] ?? SOLID.organ)[dark ? 1 : 0]) };
-  return { material: lit(material, { lamps, shade, veins, vein: film ? 0.5 : 0.34, key: `solid${level}`, shut, through: film ? (leaf ? 0xffe2c8 : 0xffc79a) : 0xfff0e4, lamp: lamp * (leaf ? (film ? 0.9 : 1.05) : 1), more: [["#include <opaque_fragment>", "outgoingLight *= 1.0 + 0.16 * max(uHot.x, uHot.y);\n#include <opaque_fragment>"]] }), order: inside ? 1 : 0, casts: !inside, solid: !inside };
+  return { material: lit(material, { lamps, shade, veins, vein: film ? 0.5 : 0.34, key: `solid${level}${leaf ? "leaf" : ""}`, shut, through: film ? (leaf ? 0xffe2c8 : 0xffc79a) : 0xfff0e4, lamp: lamp * (leaf ? (film ? 0.9 : 1.05) : 1), more: [["#include <opaque_fragment>", "outgoingLight *= 1.0 + 0.16 * max(uHot.x, uHot.y);\n#include <opaque_fragment>"], ...(leaf ? [BEHIND] : [])] }), order: inside ? 1 : 0, casts: !inside, solid: !inside };
 }
 
 /** How far through the body the eye looks, at most to what stands in it: near and far faces summed (`Span`, body_parts.js). In the body's own size. */
