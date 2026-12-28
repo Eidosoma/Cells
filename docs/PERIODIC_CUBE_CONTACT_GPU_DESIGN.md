@@ -69,16 +69,28 @@ yields two exact real-space integrals:
 - **Lag-1 integral** (exact completed prior-step weight on $[0, 2]$):
   $$K_{\text{lag1}}(\mathbf{x}_i, \mathbf{x}_j) = \int_0^1 s\, K_{\text{cube}}(\mathbf{x}_i - \mathbf{x}_j; s\,\Delta t)\,ds + \int_1^2 (2 - s)\, K_{\text{cube}}(\mathbf{x}_i - \mathbf{x}_j; s\,\Delta t)\,ds.$$
 
-On $s \in [0, 1]$, the coordinate transformation $s = u^4$ ($ds = 4 u^3\,du$)
-removes the $t \to 0^+$ diffusive singularity so `gl_inner_nodes` (default `40`)
-Gauss-Legendre nodes and `gl_outer_nodes` (default `12`) integrate the lag-0
-and lag-1 kernels smoothly; note that the default `40/12` quadrature retains a
-finite quadrature residual near $\sim 10^{-15}\,\mu\text{M}$ cancellation in
-wide-cube regimes (increasing nodes to `80/24` or `160/48` resolves the
-wide-cube `40/12` sign flip, `6/6` passing on `periodic_short_lag.py`, while
-FP64 quadrature summation still retains $O(10^{-16}\text{--}10^{-15})\,\mu\text{M}$
-floating-point rounding noise), distinct from the exact 3-limb scalar mass and
-peer-offer arithmetic.
+On $s \in [0, 1]$, the coordinate transformation $b = b_{\max} u$ ($s = u^2$,
+$ds = 2 u\,du$, removing the $t \to 0^+$ diffusive singularity) is evaluated
+with a **composite multi-panel Gauss-Legendre rule** using DD Newton-refined
+nodes/weights split around the characteristic error-function turn-on scale
+$\ell / 6$ ($\ell = \min(W, \min(L) - W)$): linear-in-$u$ panels in
+standard/wide-cube regimes ($W \ge 0.25\,b_{\max}$) and a 4-panel
+linear-polynomial + logarithmic-knee + logarithmic-tail + linear-image split in
+small-cube regimes ($W < 0.25\,b_{\max}$), preserving the exact
+`[gl_inner_nodes + gl_outer_nodes, 3]` GPU buffer ABI (`40 + 12 = 52` default
+nodes, `< 1e-12` relative quadrature error down to $W = 0.005\,\mu\text{m}$).
+To eliminate both FP64 summation rounding and host/device `exp`/`erfc` ULP
+divergence, the short-lag antiderivative $A(x, b)$, 1D periodic kernel
+$K_{1\text{D}}$, init-time diagonal self-kernel `(self_k0_hi, self_k0_lo)`, and
+per-step short-lag debit `(short_hi, short_lo)` are evaluated in pure-arithmetic
+FMA-immune double-double precision (using range-reduced polynomial `dd_exp_neg`
+and cancellation-free Taylor / Laplace continued-fraction `antiderivative_1d_dd`,
+yielding bitwise `0-ULP` CPU/GPU parity under both `--fmad=false` and
+`--fmad=true`). The two short-lag words `(short_hi, short_lo)` are kept
+separate—never collapsed prior to subtraction—inside the 3-limb sign-preserving
+offer evaluator `td_peer_offer_rn`, passing all `periodic_short_lag.py`
+threshold (`156/156`), margin (`240/240`), and default (`18/18`) checks across
+`(40, 12)`, `(80, 24)`, and `(160, 48)` quadrature orders.
 
 Because $q^{(n)}$ is not yet known when `offer(pos^{(n)})` is called, the
 short-lag term combines the exact lag-1 source at $\mathbf{x}^{(n-1)}$ with a
@@ -133,26 +145,29 @@ own total uptake) or may be supplied explicitly via `matched_totals`.
 
 ### Conservation & Fail-Closed Guards
 
-- **Zero-frequency mass balance:** Because $\psi_{\mathbf{0}} = V^{-1/2}$ and
-  $\text{decay}_{\mathbf{0}} = \text{carry}_{\mathbf{0}} = 1$, the $k = 0$
-  spectral mode (`delayed`, `recent`), cumulative uptake meter, and
-  `FOCAL_MATCHED` peer accumulators all use FMA-immune 106-bit double-double
-  (`two_sum` / `two_prod`) arithmetic (`__dadd_rn`, `__dsub_rn`, `__dmul_rn`,
+- **Zero-frequency mass balance & intermediate chamber stock:** Because
+  $\psi_{\mathbf{0}} = V^{-1/2}$ and $\text{decay}_{\mathbf{0}} = \text{carry}_{\mathbf{0}} = 1$,
+  the $k = 0$ spectral mode (`delayed`, `recent`), cumulative uptake meter, and
+  `FOCAL_MATCHED` peer accumulators all use FMA-immune 3-limb (~159-bit)
+  compensated expansion arithmetic (`__dadd_rn`, `__dsub_rn`, `__dmul_rn`,
   `__fma_rn` on device), preserving exact precision across long horizons and
-  severe signed cancellation. `audit_periodic_contact_conservation` computes
-  independent reference totals and decoded zero-mode concentrations in 70-digit
-  exact decimal arithmetic (`decimal.Decimal(float)`), including any
-  `initial_spectrum` inventory in the same high-precision sum before rounding,
-  and separates two checks:
+  severe signed cancellation. `audit_periodic_contact_conservation` uses exact
+  rational `Fraction` / 80-digit `Decimal` arithmetic (including any
+  `initial_spectrum` inventory) and enforces three independent checks:
   - **Internal mass meter:** $|\bar{u}_{\text{cum}} - \operatorname{fl}_{64}(\bar{u}_{\text{ref}})| \le \text{mass\_tol\_uM}$
     (default $10^{-14}\,\mu\text{M}$, comparing the single-binary64 meter
-    readout against the 70-digit exact reference rounded once to binary64 with
-    no export rounding relaxation).
+    readout against the exact rational reference rounded once to nearest-even
+    binary64 with no export rounding relaxation).
   - **Exported single-binary64 zero mode:**
     $|u_{\mathbf{0}} / \sqrt{V} - \bar{u}_{\text{ref}}| \le \text{mass\_tol\_uM} + \text{export\_rel\_tol} \cdot \max(|\bar{u}_{\text{ref}}|, |u_{\mathbf{0}} / \sqrt{V}|)$
     with default $\text{export\_rel\_tol} = 2\varepsilon_{\text{FP64}} \approx 4.44 \times 10^{-16}$,
     budgeting single-binary64 coefficient spacing and $\sqrt{V}$ decoding
     separately from the internal mass check.
+  - **Per-step chamber stock positivity:** Exact `Fraction` running prefix-sum
+    check at initial state and every step $t = 0 \dots T - 1$ verifying
+    $c_{\text{bg}} V - \sum_{r \le t} Q^{(r)} - u_{\mathbf{0}}^{(0)} \sqrt{V} > 0$,
+    failing closed if chamber inventory ever drops $\le 0$ at an intermediate
+    step even when a later signed return restores positive final inventory.
 - **Positivity & finiteness:** `k_eval_offer` validates every offered
   concentration on device and fails closed (`PCC_ERR_NONPOSITIVE_OFFER = -20`)
   if any value is non-finite or $\le 0$.

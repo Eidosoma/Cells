@@ -175,6 +175,104 @@ class TestPeriodicCubeContactKernelMath:
         with pytest.raises(ValueError):
             cube_heat_kernel_1d(0.5, 1.0, 20.0, 20.0)
 
+        # D576 Tier 1: Composite multi-panel GL keeps exact [52, 3] ABI at default (40, 12)
+        # and achieves < 1e-12 relative error vs adaptive scipy.integrate.quad down to
+        # w = 0.01 um (eliminating both small-width near-depletion sign flips).
+        from scipy import integrate
+
+        box_sw = (20.0, 20.0, 16.0)
+        b_max_sw = math.sqrt(4.0 * 500.0 * 0.0125)
+        for w_sw in (2.0, 0.1, 0.01):
+            nodes_sw = build_gauss_legendre_nodes(
+                500.0, 0.0125, 40, 12, cube_side_um=w_sw, box_lengths_um=box_sw
+            )
+            assert nodes_sw.shape == (52, 3)
+            assert float(np.sum(nodes_sw[:, 1])) == pytest.approx(0.5, abs=1e-13)
+            assert float(np.sum(nodes_sw[:, 2])) == pytest.approx(1.0, abs=1e-13)
+            spec_sw = _base_spec(
+                box_lengths_um=box_sw,
+                cube_side_um=w_sw,
+                diffusivity_um2_s=500.0,
+                dt_s=0.0125,
+                background_conc_uM=100.0,
+                n_bodies=1,
+                mode="focal_self",
+                gl_inner_nodes=40,
+                gl_outer_nodes=12,
+                k_max=0,
+            )
+            k0_sw, k1_sw = eval_short_lag_kernels((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), spec_sw)
+            pts_sw = [
+                p
+                for p in (
+                    (w_sw / (6.0 * b_max_sw)) ** 2,
+                    (w_sw / b_max_sw) ** 2,
+                    (2.0 * w_sw / b_max_sw) ** 2,
+                    0.01,
+                    0.1,
+                )
+                if 0.0 < p < 1.0
+            ]
+
+            def _k3_sw(s_val: float, w_cur: float = w_sw) -> float:
+                b_cur = b_max_sw * math.sqrt(s_val)
+                kx = cube_heat_kernel_1d(0.0, b_cur, w_cur, box_sw[0])
+                kz = cube_heat_kernel_1d(0.0, b_cur, w_cur, box_sw[2])
+                return kx * kx * kz
+
+            r0_sw, _ = integrate.quad(
+                lambda s: (1.0 - s) * _k3_sw(s),
+                0.0,
+                1.0,
+                points=pts_sw,
+                epsabs=0.0,
+                epsrel=1e-13,
+                limit=400,
+            )
+            r1a_sw, _ = integrate.quad(
+                lambda s: s * _k3_sw(s),
+                0.0,
+                1.0,
+                points=pts_sw,
+                epsabs=0.0,
+                epsrel=1e-13,
+                limit=400,
+            )
+            r1b_sw, _ = integrate.quad(
+                lambda s: (2.0 - s) * _k3_sw(s), 1.0, 2.0, epsabs=0.0, epsrel=1e-13, limit=200
+            )
+            r1_sw = r1a_sw + r1b_sw
+            assert abs(k0_sw - r0_sw) / r0_sw < 1e-12
+            assert abs(k1_sw - r1_sw) / r1_sw < 1e-12
+
+            # Verify both small-width near-depletion sign flips are eliminated on CPU
+            # (0.1 um false accept under old single-panel GL; 0.01 um false refusal)
+            if w_sw in (0.1, 0.01):
+                debit_ref = r0_sw + r1_sw
+                pos1_sw = np.zeros((1, 3), dtype=np.float64)
+                for mult, expect_pos in ((1.0 - 5e-7, False), (1.0 + 1e-4, True)):
+                    spec_flip = _base_spec(
+                        box_lengths_um=box_sw,
+                        cube_side_um=w_sw,
+                        diffusivity_um2_s=500.0,
+                        dt_s=0.0125,
+                        background_conc_uM=debit_ref * mult,
+                        n_bodies=1,
+                        mode="focal_self",
+                        gl_inner_nodes=40,
+                        gl_outer_nodes=12,
+                        k_max=0,
+                    )
+                    with PeriodicCubeContactCpu(spec_flip) as s_fl:
+                        s_fl.step(pos1_sw, [1.0])
+                        if expect_pos:
+                            c_fl = s_fl.offer(pos1_sw).item()
+                            assert c_fl > 0.0
+                            assert abs(c_fl - debit_ref * (mult - 1.0)) / debit_ref < 1e-12
+                        else:
+                            with pytest.raises(PeriodicContactError, match="non-positive"):
+                                s_fl.offer(pos1_sw)
+
     def test_greens_kernel_symmetry_and_periodic_wrap_invariance(self) -> None:
         spec = _base_spec(
             box_lengths_um=(12.0, 10.0, 8.0),
@@ -462,6 +560,22 @@ int main() {{
         std::printf("M 21 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
             po_bg, po_old, po_short, std::ldexp(1.0, -56), 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0
         ));
+        // D576 Tier 2: two-word (short_hi, short_lo) kept separate on 16 ms adjacent cutoffs
+        const double t16_tick = std::ldexp(1.0, -56);
+        const double t16_first = 0.125 - 8.0 * t16_tick;
+        const double t16_hi = 30259346050315872.0 * t16_tick;
+        const double t16_lo = std::ldexp(2974949119668827.0, -107);
+        // j = m = 30259346050315873 (k=7 -> bg = first + (m+7)*tick) -> exact < 0
+        const double t16_bg_m = t16_first + 30259346050315880.0 * t16_tick;
+        std::printf("M 22 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            t16_bg_m, t16_first, t16_hi,
+            7.0 * t16_tick, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, t16_lo
+        ));
+        // j = m + 1 = 30259346050315874 (k=6 -> bg = first + (m+1+6)*tick) -> exact > 0
+        std::printf("M 23 %.17g\\n", cells_pcc_math::td_peer_offer_rn(
+            t16_bg_m, t16_first, t16_hi,
+            6.0 * t16_tick, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, t16_lo
+        ));
     }
     return 0;
 }
@@ -600,8 +714,22 @@ int main() {{
                     -math.ldexp(1.0, -962),
                     math.ldexp(1.0, -55),
                     math.ldexp(1.0, -56),
+                    float(
+                        Fraction(30259346050315873, 1 << 56)
+                        - Fraction(30259346050315872, 1 << 56)
+                        - Fraction(2974949119668827, 1 << 107)
+                    ),
+                    float(
+                        Fraction(30259346050315874, 1 << 56)
+                        - Fraction(30259346050315872, 1 << 56)
+                        - Fraction(2974949119668827, 1 << 107)
+                    ),
                 ]
                 assert float(parts[2]) == m_refs[idx]
+                if idx == 22:
+                    assert m_refs[idx] < 0.0
+                elif idx == 23:
+                    assert m_refs[idx] > 0.0
         assert max_err < 1e-15, f"Host C++17 vs Python kernel mismatch: {max_err:.3e}"
 
 
@@ -1116,6 +1244,83 @@ class TestPeriodicCubeContactCpu:
                 )
                 assert not rep_sub_st.ok
                 assert any("background stock" in e for e in rep_sub_st.errors)
+
+            # D576 #4a: Intermediate negative/zero chamber inventory (15 -> -1 -> +1 uM
+            # and 15 -> 0 -> +1 uM) must fail closed in audit_periodic_contact_conservation
+            # across shared, focal_self, and focal_matched modes, while strictly positive
+            # signed-return histories (15 -> +1 -> +3 uM) pass cleanly.
+            for mode_dip in ("shared", "focal_self", "focal_matched"):
+                spec_dip = _base_spec(
+                    box_lengths_um=(1.0, 1.0, 1.0),
+                    cube_side_um=0.5,
+                    diffusivity_um2_s=1.0,
+                    dt_s=0.02,
+                    background_conc_uM=15.0,
+                    n_bodies=2 if mode_dip == "shared" else 1,
+                    mode=mode_dip,
+                    gl_inner_nodes=8,
+                    gl_outer_nodes=8,
+                    k_max=0,
+                )
+                pos_dip = (
+                    np.array([[0.1, 0.1, 0.1], [0.6, 0.6, 0.6]], dtype=np.float64)
+                    if spec_dip.n_bodies == 2
+                    else np.zeros((1, 3), dtype=np.float64)
+                )
+                for q_step0, q_step1, expect_ok in (
+                    (16.0, -2.0, False),  # 15 -> -1 -> +1 uM (negative intermediate dip!)
+                    (15.0, -1.0, False),  # 15 ->  0 -> +1 uM (zero intermediate dip!)
+                    (2.0, -1.0, True),    # 15 -> +13 -> +14 uM (valid signed return!)
+                ):
+                    q_dip = (
+                        np.array([[q_step0, 0.0], [q_step1, 0.0]], dtype=np.float64)
+                        if spec_dip.n_bodies == 2
+                        else np.array([[q_step0], [q_step1]], dtype=np.float64)
+                    )
+                    if mode_dip == "focal_matched":
+                        mt_dip = np.array([q_step0, q_step1], dtype=np.float64)
+                        q_used = np.zeros((2, 1), dtype=np.float64)
+                    else:
+                        mt_dip = None
+                        q_used = q_dip
+                    with PeriodicCubeContactCpu(spec_dip) as s_dip:
+                        offs_dip = []
+                        if expect_ok:
+                            for t_d in range(2):
+                                offs_dip.append(
+                                    s_dip.step(
+                                        pos_dip,
+                                        q_used[t_d],
+                                        matched_totals=float(mt_dip[t_d])
+                                        if mt_dip is not None
+                                        else None,
+                                    )
+                                )
+                            sp_dip = s_dip.export_spectrum()
+                            m_dip = s_dip.mean_deficit_uM()
+                        else:
+                            # Step 0 exhausts stock; construct valid final state after step 1 return
+                            sp_dip = np.zeros(spec_dip.spectrum_shape, dtype=np.float64)
+                            sp_dip[..., 0, 0, 0] = q_step0 + q_step1
+                            m_dip = np.full(
+                                spec_dip.deficit_shape, q_step0 + q_step1, dtype=np.float64
+                            )
+                        rep_dip = audit_periodic_contact_conservation(
+                            spec_dip,
+                            spectrum=sp_dip,
+                            mean_deficit_uM=m_dip,
+                            withdrawals_history=q_used,
+                            offered_history=offs_dip if expect_ok else None,
+                            matched_totals_history=mt_dip,
+                        )
+                        if expect_ok:
+                            assert rep_dip.ok, rep_dip.errors
+                        else:
+                            assert not rep_dip.ok
+                            assert any(
+                                "Intermediate chamber inventory <= 0 at step 0" in e
+                                for e in rep_dip.errors
+                            )
 
     @pytest.mark.parametrize("mode", ["shared", "focal_self", "focal_matched"])
     def test_audit_export_spacing_and_initial_spectrum_cancellation(self, mode: str) -> None:
@@ -2592,3 +2797,243 @@ class TestPeriodicCubeContactGpuLive:
                         offered_history=offs_g_ir,
                     )
                     assert rep_g_ir.ok and rep_g_ir.max_mass_residual_uM == 0.0
+
+        # D576 GPU == CPU 0-ULP parity for small contact widths (2.0, 0.1, 0.01 um),
+        # two-word (short_hi, short_lo) 16 ms adjacent thresholds & 160/48 margin,
+        # and intermediate negative stock dip rejection on GPU outputs.
+        if mode in ("shared", "focal_matched"):
+            box_sw = (20.0, 20.0, 16.0)
+            for fmad_d576 in (False, True):
+                for w_sw in (2.0, 0.1, 0.01):
+                    spec_sw = _base_spec(
+                        box_lengths_um=box_sw,
+                        cube_side_um=w_sw,
+                        diffusivity_um2_s=500.0,
+                        dt_s=0.0125,
+                        background_conc_uM=100.0,
+                        n_bodies=2 if mode == "shared" else 1,
+                        mode=mode,
+                        gl_inner_nodes=40,
+                        gl_outer_nodes=12,
+                        k_max=0,
+                    )
+                    p_sw0 = (
+                        np.array([[1.0, 2.0, 3.0], [5.0, 6.0, 7.0]], dtype=np.float64)
+                        if spec_sw.n_bodies == 2
+                        else np.zeros((1, 3), dtype=np.float64)
+                    )
+                    p_sw1 = p_sw0 + 0.02
+                    q_sw = (
+                        np.array([1.0, 0.5], dtype=np.float64)
+                        if spec_sw.n_bodies == 2
+                        else np.array([1.0], dtype=np.float64)
+                    )
+                    with (
+                        PeriodicCubeContactCpu(spec_sw) as cpu_sw,
+                        PeriodicCubeContactGpu(
+                            spec_sw, fmad=fmad_d576, cache_dir=gpu_cache_dir
+                        ) as gpu_sw,
+                    ):
+                        for p_cur in (p_sw0, p_sw1, p_sw1):
+                            cc_sw = cpu_sw.step(p_cur, q_sw)
+                            cg_sw = gpu_sw.step(p_cur, q_sw)
+                            assert np.array_equal(cg_sw, cc_sw)
+
+        if mode == "focal_matched":
+            # Two-word 16 ms adjacent-tick thresholds (40/12 & 160/48) + 20 ms 160/48 margin
+            t16_tick = Fraction(1, 1 << 56)
+            t16_first = Fraction(1, 8) - 8 * t16_tick
+            m16 = 30259346050315873
+            for fmad_d576 in (False, True):
+                for inner_d, outer_d in ((40, 12), (160, 48)):
+                    for j_tick in (m16, m16 + 1):
+                        k_peer = (-j_tick) % 8
+                        bg_16 = float(t16_first + (j_tick + k_peer) * t16_tick)
+                        peer_16 = k_peer * t16_tick
+                        spec_16 = _base_spec(
+                            box_lengths_um=(1.0, 1.0, 1.0),
+                            cube_side_um=0.875,
+                            diffusivity_um2_s=1.0,
+                            dt_s=0.016,
+                            background_conc_uM=bg_16,
+                            n_bodies=1,
+                            mode="focal_matched",
+                            gl_inner_nodes=inner_d,
+                            gl_outer_nodes=outer_d,
+                            k_max=0,
+                        )
+                        with (
+                            PeriodicCubeContactCpu(spec_16) as cpu_16,
+                            PeriodicCubeContactGpu(
+                                spec_16, fmad=fmad_d576, cache_dir=gpu_cache_dir
+                            ) as gpu_16,
+                        ):
+                            for q_s, mt_s in (
+                                (float(t16_first), float(t16_first + peer_16)),
+                                (0.25, 0.25),
+                            ):
+                                assert np.array_equal(
+                                    cpu_16.step(pos, [q_s], matched_totals=mt_s),
+                                    gpu_16.step(pos, [q_s], matched_totals=mt_s),
+                                )
+                            want_pos = j_tick > m16
+                            vals_16 = []
+                            for eng_16 in (cpu_16, gpu_16):
+                                try:
+                                    vals_16.append(
+                                        eng_16.step(pos, [0.0], matched_totals=0.0).item()
+                                    )
+                                except PeriodicContactError:
+                                    vals_16.append(None)
+                            assert vals_16[0] == vals_16[1]
+                            assert (vals_16[0] is not None) == want_pos
+
+                # 20 ms 160/48 margin boundary (8*n + k = 145 positive vs 146 non-positive)
+                bg_20_base = Fraction(2427774404183945, 1 << 52)
+                first_20 = Fraction(1, 8) - 2 * t16_tick
+                for n_step, k_peer, want_pos in ((18, 1, True), (18, 2, False)):
+                    bg_20 = float(bg_20_base - 8 * n_step * t16_tick)
+                    peer_20 = k_peer * t16_tick
+                    spec_20 = _base_spec(
+                        box_lengths_um=(1.0, 1.0, 1.0),
+                        cube_side_um=0.875,
+                        diffusivity_um2_s=1.0,
+                        dt_s=0.02,
+                        background_conc_uM=bg_20,
+                        n_bodies=1,
+                        mode="focal_matched",
+                        gl_inner_nodes=160,
+                        gl_outer_nodes=48,
+                        k_max=0,
+                    )
+                    with (
+                        PeriodicCubeContactCpu(spec_20) as cpu_20,
+                        PeriodicCubeContactGpu(
+                            spec_20, fmad=fmad_d576, cache_dir=gpu_cache_dir
+                        ) as gpu_20,
+                    ):
+                        for q_s, mt_s in (
+                            (float(first_20), float(first_20 + peer_20)),
+                            (0.25, 0.25),
+                        ):
+                            assert np.array_equal(
+                                cpu_20.step(pos, [q_s], matched_totals=mt_s),
+                                gpu_20.step(pos, [q_s], matched_totals=mt_s),
+                            )
+                        vals_20 = []
+                        for eng_20 in (cpu_20, gpu_20):
+                            try:
+                                vals_20.append(
+                                    eng_20.step(pos, [0.0], matched_totals=0.0).item()
+                                )
+                            except PeriodicContactError:
+                                vals_20.append(None)
+                        assert vals_20[0] == vals_20[1]
+                        assert (vals_20[0] is not None) == want_pos
+
+                # Small-width (0.1 um & 0.01 um) near-depletion sign flips on live GPU
+                for w_fl, mult_fl, want_pos in (
+                    (0.1, 1.0 - 5e-7, False),
+                    (0.01, 1.0 + 1e-4, True),
+                ):
+                    spec_ref = _base_spec(
+                        box_lengths_um=(20.0, 20.0, 16.0),
+                        cube_side_um=w_fl,
+                        diffusivity_um2_s=500.0,
+                        dt_s=0.0125,
+                        background_conc_uM=100.0,
+                        n_bodies=1,
+                        mode="focal_self",
+                        gl_inner_nodes=40,
+                        gl_outer_nodes=12,
+                        k_max=0,
+                    )
+                    k0_r, k1_r = eval_short_lag_kernels(
+                        (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), spec_ref
+                    )
+                    spec_fl = _base_spec(
+                        box_lengths_um=(20.0, 20.0, 16.0),
+                        cube_side_um=w_fl,
+                        diffusivity_um2_s=500.0,
+                        dt_s=0.0125,
+                        background_conc_uM=(k0_r + k1_r) * mult_fl,
+                        n_bodies=1,
+                        mode="focal_self",
+                        gl_inner_nodes=40,
+                        gl_outer_nodes=12,
+                        k_max=0,
+                    )
+                    with (
+                        PeriodicCubeContactCpu(spec_fl) as cpu_fl,
+                        PeriodicCubeContactGpu(
+                            spec_fl, fmad=fmad_d576, cache_dir=gpu_cache_dir
+                        ) as gpu_fl,
+                    ):
+                        cpu_fl.step(pos, [1.0])
+                        gpu_fl.step(pos, [1.0])
+                        if want_pos:
+                            assert np.array_equal(gpu_fl.offer(pos), cpu_fl.offer(pos))
+                        else:
+                            with pytest.raises(PeriodicContactError, match="non-positive"):
+                                cpu_fl.offer(pos)
+                            with pytest.raises(PeriodicContactError, match="non-positive"):
+                                gpu_fl.offer(pos)
+
+        # Intermediate negative stock dip (15 -> -1 -> +1 uM) caught on live GPU audit
+        if mode in ("shared", "focal_matched"):
+            spec_gdip = _base_spec(
+                box_lengths_um=(1.0, 1.0, 1.0),
+                cube_side_um=0.5,
+                diffusivity_um2_s=1.0,
+                dt_s=0.02,
+                background_conc_uM=15.0,
+                n_bodies=1,
+                mode=mode,
+                gl_inner_nodes=8,
+                gl_outer_nodes=8,
+                k_max=0,
+            )
+            with PeriodicCubeContactGpu(spec_gdip, cache_dir=gpu_cache_dir) as gpu_dip:
+                # Valid positive signed return (15 -> +13 -> +14 uM) passes
+                mt_ok = np.array([2.0, -1.0]) if mode == "focal_matched" else None
+                q_ok = (
+                    np.zeros((2, 1), dtype=np.float64)
+                    if mode == "focal_matched"
+                    else np.array([[2.0], [-1.0]], dtype=np.float64)
+                )
+                offs_ok = [
+                    gpu_dip.step(
+                        pos,
+                        q_ok[t_d],
+                        matched_totals=float(mt_ok[t_d]) if mt_ok is not None else None,
+                    )
+                    for t_d in range(2)
+                ]
+                rep_gok = audit_periodic_contact_conservation(
+                    spec_gdip,
+                    spectrum=gpu_dip.export_spectrum(),
+                    mean_deficit_uM=gpu_dip.mean_deficit_uM(),
+                    withdrawals_history=q_ok,
+                    offered_history=offs_ok,
+                    matched_totals_history=mt_ok,
+                )
+                assert rep_gok.ok
+                # Dip history (15 -> -1 -> +1 uM) with matching final state (+14 deficit) fails
+                sp_dip_g = np.zeros(spec_gdip.spectrum_shape, dtype=np.float64)
+                sp_dip_g[..., 0, 0, 0] = 14.0
+                m_dip_g = np.full(spec_gdip.deficit_shape, 14.0, dtype=np.float64)
+                rep_gdip = audit_periodic_contact_conservation(
+                    spec_gdip,
+                    spectrum=sp_dip_g,
+                    mean_deficit_uM=m_dip_g,
+                    withdrawals_history=np.zeros((2, 1))
+                    if mode == "focal_matched"
+                    else np.array([[16.0], [-2.0]]),
+                    matched_totals_history=np.array([16.0, -2.0])
+                    if mode == "focal_matched"
+                    else None,
+                )
+                assert not rep_gdip.ok
+                assert any(
+                    "Intermediate chamber inventory <= 0 at step 0" in e for e in rep_gdip.errors
+                )
