@@ -42,6 +42,135 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d580-periodic-contact": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "b0607255524db8cc1eebab439e24ccd5964debba",
+      "record_revision": "6e9a8ae773136a6ec30895ac61d26ecbdb78e671",
+      "sources": {
+        "CPU precision default": "src/cells/execution/cuda_fused/periodic_contact.py#L986",
+        "Two-word nodes and weights": "src/cells/execution/cuda_fused/periodic_contact.py#L1582",
+        "Wide-cube panels": "src/cells/execution/cuda_fused/periodic_contact.py#L1718",
+        "Inner panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1417",
+        "Outer panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1548",
+        "Low words in the debit": "src/cells/execution/cuda_fused/periodic_contact.py#L2665",
+        "Displacement after a step": "src/cells/execution/cuda_fused/periodic_contact.py#L2818",
+        "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L3019",
+        "Strict sign test": "src/cells/execution/cuda_fused/periodic_contact.py#L3075",
+        "Short-lag definition": "docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L67",
+        "Peer arithmetic": "src/cells/execution/cuda_fused/periodic_contact.py#L836",
+        "Quartic inner panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1505",
+        "Retained modes": "src/cells/execution/cuda_fused/periodic_contact.py#L1773",
+        "Checkpoint restore": "src/cells/execution/cuda_fused/periodic_contact.py#L3321"
+      },
+      "record_inputs": {
+        "Analytic bounds": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+        "Sign proof": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+        "Motion and sign bounds": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+        "Early overlap and Gaussian moment": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+        "Retained modes and inventory identities": "lean/CellsProofs/Tissue/PeriodicContact.lean",
+        "Peer and two-body controls": "lean/checks/periodic_cube.py"
+      },
+      "driver": "lean/checks/periodic_short_lag.py",
+      "record": "lean/PROGRESS.md#d580-contact"
+    },
+    "d580-periodic-quadrature": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "b0607255524db8cc1eebab439e24ccd5964debba",
+      "record_revision": "6e9a8ae773136a6ec30895ac61d26ecbdb78e671",
+      "sources": {
+        "CPU precision default": "src/cells/execution/cuda_fused/periodic_contact.py#L986",
+        "Two-word nodes and weights": "src/cells/execution/cuda_fused/periodic_contact.py#L1582",
+        "Wide-cube panels": "src/cells/execution/cuda_fused/periodic_contact.py#L1718",
+        "Inner panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1417",
+        "Outer panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1548",
+        "Low words in the debit": "src/cells/execution/cuda_fused/periodic_contact.py#L2665",
+        "Displacement after a step": "src/cells/execution/cuda_fused/periodic_contact.py#L2818",
+        "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L3019",
+        "Strict sign test": "src/cells/execution/cuda_fused/periodic_contact.py#L3075",
+        "Short-lag definition": "docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L67",
+        "Gauss nodes": "src/cells/execution/cuda_fused/periodic_contact.py#L1333",
+        "CPU table": "src/cells/execution/cuda_fused/periodic_contact.py#L2548",
+        "Two-word arithmetic": "src/cells/execution/cuda_fused/periodic_contact.py#L2653"
+      },
+      "record_inputs": {
+        "Analytic bounds": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+        "Sign proof": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+        "Motion and sign bounds": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+        "Early overlap and Gaussian moment": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+        "CPU history and integral bounds": "lean/checks/periodic_short_lag.py",
+        "Error bounds and cutoff": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+        "Gaussian moment bounds": "lean/CellsProofs/Tissue/GaussianGap.lean"
+      },
+      "driver": "lean/checks/periodic_quadrature.py",
+      "record": "lean/PROGRESS.md#d580-contact"
+    },
+    "d580-ideal-flux-sensitivity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "b0607255524db8cc1eebab439e24ccd5964debba",
+      "record_revision": "6e9a8ae773136a6ec30895ac61d26ecbdb78e671",
+      "sources": {
+        "Signed rate": "src/cells/laws/reactions/mass_action.py#L21",
+        "JAX differential": "src/cells/laws/reactions/mass_action.py#L38",
+        "Dense activities": "src/cells/laws/reactions/mass_action.py#L110",
+        "Entry logs": "src/cells/laws/reactions/mass_action.py#L124",
+        "Passive operator": "src/cells/operators/species_reactions.py#L4438",
+        "Three-stage half-step": "src/cells/operators/species_reactions.py#L4874",
+        "Species fixture": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean",
+        "Derivative at reversal": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+        "Half-step heat control": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/ideal_reaction_limits.py",
+      "record": "lean/PROGRESS.md#d580-flux"
+    },
+    "d580-coupled-relaxation": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "b0607255524db8cc1eebab439e24ccd5964debba",
+      "record_revision": "6e9a8ae773136a6ec30895ac61d26ecbdb78e671",
+      "sources": {
+        "Passive ideal flux": "src/cells/operators/species_reactions.py#L4438",
+        "Net and one-way rates": "src/cells/operators/species_reactions.py#L4509",
+        "Gross consumption check": "src/cells/operators/species_reactions.py#L4788",
+        "Three stages and extents": "src/cells/operators/species_reactions.py#L4874",
+        "Local operator": "src/cells/operators/species_reactions.py#L5868",
+        "Species fixture": "validation/tissue/species_reactions_fixtures.py#L50",
+        "Closed passive control": "tests/unit/test_species_reactions_halfstep.py#L479"
+      },
+      "record_inputs": {
+        "Ideal flux derivative": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+        "Sparse estimates": "lean/CellsProofs/Chemistry/ReactionSpectralBound.lean",
+        "Coupled step derivative": "lean/CellsProofs/Chemistry/ReactionRelaxation.lean",
+        "Continuous signal test": "lean/CellsProofs/Chemistry/RelaxationReadout.lean"
+      },
+      "driver": "lean/checks/ideal_reaction_limits.py",
+      "record": "lean/PROGRESS.md#d580-flux"
+    },
     "d577-coupled-relaxation": {
       "kind": "engine",
       "models": [
@@ -9536,7 +9665,7 @@
       "id": "periodic-cube-response",
       "category": "tissue-and-conservation",
       "title": "Symmetry, memory and matched offers in periodic cube contacts",
-      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V. For a stationary cube, the two short lags have combined time weight 1 up to one step and 2 − t from one to two steps. The integral of each exponential mode and a bound on their weighted tail give a separate test of the sign near zero. For a stationary offer with nonnegative debits, exact subtraction preserves the strict decision at every integer cutoff precisely when the estimated and mathematical debits have the same floor in tick units. Testing the two adjacent cutoffs suffices. On the specified grid, subtracting the high debit word first and comparing the remaining concentration to the low word last preserves the decision when the split estimate has the correct floor. After an axial displacement only the previous interval acquires a phase shift. The stationary tail bounds the absolute contribution of the omitted modes. At a quarter-period shift and 20 ms, the stated interval forces opposite decisions for two adjacent peer totals. No single multiple of four ticks preserves both. The specified pair of words does. A change in the computed short debit splits into integration, table storage and evaluation errors. Given only the three absolute error bounds, all compatible true debits lie in [L, H) exactly when the sum of the bounds is at most E − L and strictly less than H − E, where E is the computed debit. For the 20 ms half-period move, the stated bounds separate the coarsest rule's error from the storage error at both finer resolutions.",
+      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V. For a stationary cube, the two short lags have combined time weight 1 up to one step and 2 − t from one to two steps. The integral of each exponential mode and a bound on their weighted tail give a separate test of the sign near zero. For a stationary offer with nonnegative debits, exact subtraction preserves the strict decision at every integer cutoff precisely when the estimated and mathematical debits have the same floor in tick units. Testing the two adjacent cutoffs suffices. On the specified grid, subtracting the high debit word first and comparing the remaining concentration to the low word last preserves the decision when the split estimate has the correct floor. After an axial displacement only the previous interval acquires a phase shift. The stationary tail bounds the absolute contribution of the omitted modes. At a quarter-period shift and 20 ms, the stated interval forces opposite decisions for two adjacent peer totals. No single multiple of four ticks preserves both. The specified pair of words does. A change in the computed short debit splits into integration, table storage and evaluation errors. Given only the three absolute error bounds, all compatible true debits lie in [L, H) exactly when the sum of the bounds is at most E − L and strictly less than H − E, where E is the computed debit. For the D577 panel and table intervals at the 20 ms half-period move, the stated bounds separate the coarsest rule's error from the storage error at both finer resolutions.",
       "assumptions": [
         "Source and reader use equal real form factors on each axis. Each matched sine and cosine group has one modal weight, including the common decay.",
         "The timestep and diffusivity give a nonnegative modal exponent. At zero, the averaging factor is one. The first two lags have a separate short-range calculation.",
@@ -9552,7 +9681,7 @@
         "At 20 ms and a quarter-period shift take the combined short debit in [0.407408499989914980386431, 0.407408499989914980386940] µM. The two words in tick units are 29356876299874460 and 711963330273775/2⁴⁹. The interval and the words come from separate numerical calculations.",
         "For a probability distribution of displacements with finite first absolute moment, the unnormalized overlap changes by at most the change in displacement. The panel bound assumes nonnegative weights of the correct total mass and exactness for an approximant with a uniform error bound at the nodes and almost everywhere on the panel.",
         "The one-axis Gaussian has density exp(−(y/b)²)/(b√π) with b > 0. Consecutive finite sums enclose the expected positive part above any nonnegative threshold. The tail bound uses b ≤ 1 and a threshold of at least 10b in period units.",
-        "For the half-period example the cutoff is 29113400949467104 × 2⁻⁵⁶ µM. The numerical replay supplies intervals for the integral, the unrounded Gauss sum and the sum on the stored table. At 80/24 and 160/48 nodes the last evaluation error is assumed at most 10⁻²⁷ µM. These inputs are checked separately from the proof."
+        "For the D577 half-period example the cutoff is 29113400949467104 × 2⁻⁵⁶ µM. The numerical replay supplies intervals for the integral, the unrounded Gauss sum and the sum on the stored table. At 80/24 and 160/48 nodes the last evaluation error is assumed at most 10⁻²⁷ µM. These inputs are checked separately from the proof."
       ],
       "formal": {
         "status": "proved",
@@ -9700,8 +9829,10 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d580-periodic-contact",
+          "d580-periodic-quadrature",
           "d577-periodic-contact",
           "d577-periodic-quadrature",
           "d576-moving-offers",
@@ -9713,7 +9844,7 @@
           "d571-periodic-response",
           "d567-periodic-response"
         ],
-        "result": "[D577 CPU](../PROGRESS.md#d577-contact) matched 90/96 moving decisions, all 414 stationary cases and all 24 peer checks. Six positive offers were refused after a half-period move at 20 ms. All decisions matched exact subtraction of the two CPU debit words. A second calculation on the same histories located the sign change at the unrounded rule for 40/12 nodes and at table storage for 80/24 and 160/48. [D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
+        "result": "[D580, default CPU precision](../PROGRESS.md#d580-contact) matched all 96 moving decisions, 414 stationary cases and 24 peer checks. Six previously refused positive offers now pass. Across 17 histories and three resolutions the absolute error bound covered both adjacent decisions in 51/51 cases. The least remaining clearance was 2.93 × 10⁻¹⁹ µM. A separate test of the quartic panel passed all four two-body configurations. GPU and the optional precision modes remain untested here.\n\n[D577 CPU](../PROGRESS.md#d577-contact) matched 90/96 moving decisions, all 414 stationary cases and all 24 peer checks. Six positive offers were refused after a half-period move at 20 ms. All decisions matched exact subtraction of the two CPU debit words. A second calculation on the same histories located the sign change at the unrounded rule for 40/12 nodes and at table storage for 80/24 and 160/48. [D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
       },
       "biology": {
         "status": "open",
@@ -11013,13 +11144,14 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d580-ideal-flux-sensitivity",
           "d577-ideal-flux-sensitivity",
           "d513-ideal-flux-sensitivity",
           "d512-ideal-flux-sensitivity"
         ],
-        "result": "[D577 CPU](../PROGRESS.md#d577-flux) matched 7/9 unit-scale slopes and 28/36 four-input rows. Forward and reverse differentiation of both standalone functions gave zero gradients at all four equilibria. The passive operator, all off-equilibrium rows and all 144 centered differences passed. On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases."
+        "result": "[D580, compiled CPU JAX](../PROGRESS.md#d580-flux) matched all nine unit-scale slopes and all 36 four-input cases. Both standalone functions and the passive operator reproduced the equilibrium derivative. Forward and reverse differentiation agreed with the analytic gradients within 7 × 10⁻¹⁷, and all 144 centered differences agreed within 5.83 × 10⁻¹¹.\n\n[D577 CPU](../PROGRESS.md#d577-flux) matched 7/9 unit-scale slopes and 28/36 four-input rows. Forward and reverse differentiation of both standalone functions gave zero gradients at all four equilibria. The passive operator, all off-equilibrium rows and all 144 centered differences passed. On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases."
       },
       "biology": {
         "status": "open",
@@ -11642,6 +11774,7 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d580-coupled-relaxation",
           "d577-coupled-relaxation",
           "d563-reaction-parity",
           "d556-reaction-parity",
@@ -11651,7 +11784,7 @@
           "fr89-scaled-step-range",
           "fr89-saturable-reaction-parity"
         ],
-        "result": "D577 passed all eight coupled operator checks in compiled CPU JAX. With both reactions active the positive rates were 2.68127 and 4.56873 s⁻¹. Activating one at a time gave 4.5 or 2.75 s⁻¹. Both disabled gave a fixed state. All 512 derivative entries matched within 5.56 × 10⁻¹⁷. The [standalone helper failures](ideal-flux-sensitivity.md) are separate.\n\nThe D563 spectrum and rate output matched D556 exactly. On D556 the equilibrium spectrum and admission at hρ = 0.2 matched the D552 baseline. The five-mode range check remains pinned to D552.\n\nOn D552 the dense Jacobian, step-scaled spectrum and all seven admission and six transfer cases passed. The range driver covered five CPU execution modes. The complete composite runs below were last checked on D499.\n\nThe five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts."
+        "result": "The [D580 network replay](../PROGRESS.md#d580-flux) matched the D577 output byte for byte in all eight cases. The [standalone gradients](ideal-flux-sensitivity.md) also passed on D580.\n\nD577 passed all eight coupled operator checks in compiled CPU JAX. With both reactions active the positive rates were 2.68127 and 4.56873 s⁻¹. Activating one at a time gave 4.5 or 2.75 s⁻¹. Both disabled gave a fixed state. All 512 derivative entries matched within 5.56 × 10⁻¹⁷.\n\nThe D563 spectrum and rate output matched D556 exactly. On D556 the equilibrium spectrum and admission at hρ = 0.2 matched the D552 baseline. The five-mode range check remains pinned to D552.\n\nOn D552 the dense Jacobian, step-scaled spectrum and all seven admission and six transfer cases passed. The range driver covered five CPU execution modes. The complete composite runs below were last checked on D499.\n\nThe five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts."
       },
       "biology": {
         "status": "open",

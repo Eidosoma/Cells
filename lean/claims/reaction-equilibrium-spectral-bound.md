@@ -57,13 +57,23 @@ Uses [A saturable passive reaction keeps its Haldane equilibrium and flux direct
 
 ## Numerical comparison
 
-**Checked.** D577 passed all eight coupled operator checks in compiled CPU JAX. With both reactions active the positive rates were 2.68127 and 4.56873 s⁻¹. Activating one at a time gave 4.5 or 2.75 s⁻¹. Both disabled gave a fixed state. All 512 derivative entries matched within 5.56 × 10⁻¹⁷. The [standalone helper failures](ideal-flux-sensitivity.md) are separate.
+**Checked.** The [D580 network replay](../PROGRESS.md#d580-flux) matched the D577 output byte for byte in all eight cases. The [standalone gradients](ideal-flux-sensitivity.md) also passed on D580.
+
+D577 passed all eight coupled operator checks in compiled CPU JAX. With both reactions active the positive rates were 2.68127 and 4.56873 s⁻¹. Activating one at a time gave 4.5 or 2.75 s⁻¹. Both disabled gave a fixed state. All 512 derivative entries matched within 5.56 × 10⁻¹⁷.
 
 The D563 spectrum and rate output matched D556 exactly. On D556 the equilibrium spectrum and admission at hρ = 0.2 matched the D552 baseline. The five-mode range check remains pinned to D552.
 
 On D552 the dense Jacobian, step-scaled spectrum and all seven admission and six transfer cases passed. The range driver covered five CPU execution modes. The complete composite runs below were last checked on D499.
 
 The five-route Jacobian matched the dense reference. After D499 both CPU backends admitted the previously refused hρ = 0.2 step. All five execution modes matched seven admission and six transfer cases, including refusal at hρ = 4 and a positive 5 × 10⁻¹⁹ fmol transfer. Five complete one-tick runs gave the expected decisions and amounts.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Passive ideal flux](https://github.com/Eidosoma/Cells/blob/b0607255524db8cc1eebab439e24ccd5964debba/src/cells/operators/species_reactions.py#L4438) · [Net and one-way rates](https://github.com/Eidosoma/Cells/blob/b0607255524db8cc1eebab439e24ccd5964debba/src/cells/operators/species_reactions.py#L4509) · [Gross consumption check](https://github.com/Eidosoma/Cells/blob/b0607255524db8cc1eebab439e24ccd5964debba/src/cells/operators/species_reactions.py#L4788) · [Three stages and extents](https://github.com/Eidosoma/Cells/blob/b0607255524db8cc1eebab439e24ccd5964debba/src/cells/operators/species_reactions.py#L4874) · [Local operator](https://github.com/Eidosoma/Cells/blob/b0607255524db8cc1eebab439e24ccd5964debba/src/cells/operators/species_reactions.py#L5868) · [Species fixture](https://github.com/Eidosoma/Cells/blob/b0607255524db8cc1eebab439e24ccd5964debba/validation/tissue/species_reactions_fixtures.py#L50) · [Closed passive control](https://github.com/Eidosoma/Cells/blob/b0607255524db8cc1eebab439e24ccd5964debba/tests/unit/test_species_reactions_halfstep.py#L479) · [Ideal flux derivative](https://github.com/Eidosoma/Cells/blob/6e9a8ae773136a6ec30895ac61d26ecbdb78e671/lean/CellsProofs/Chemistry/IdealFluxDerivative.lean) · [Sparse estimates](https://github.com/Eidosoma/Cells/blob/6e9a8ae773136a6ec30895ac61d26ecbdb78e671/lean/CellsProofs/Chemistry/ReactionSpectralBound.lean) · [Coupled step derivative](https://github.com/Eidosoma/Cells/blob/6e9a8ae773136a6ec30895ac61d26ecbdb78e671/lean/CellsProofs/Chemistry/ReactionRelaxation.lean) · [Continuous signal test](https://github.com/Eidosoma/Cells/blob/6e9a8ae773136a6ec30895ac61d26ecbdb78e671/lean/CellsProofs/Chemistry/RelaxationReadout.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/6e9a8ae773136a6ec30895ac61d26ecbdb78e671/lean/checks/ideal_reaction_limits.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/6e9a8ae773136a6ec30895ac61d26ecbdb78e671/lean/PROGRESS.md#d580-flux)
+
+[Tested engine b0607255524d](https://github.com/Eidosoma/Cells/commit/b0607255524db8cc1eebab439e24ccd5964debba) · [Evidence checkpoint 6e9a8ae77313](https://github.com/Eidosoma/Cells/commit/6e9a8ae773136a6ec30895ac61d26ecbdb78e671)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
 
