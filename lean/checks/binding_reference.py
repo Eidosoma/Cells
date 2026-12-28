@@ -226,6 +226,34 @@ def positive_rows():
             )
 
 
+def competing_root(totals, room):
+    """For unit-weight release forms x_i (x_i - H_i) = C.
+
+    C is the unspent binder and C + sum(x_i) = room. This scalar left
+    side increases from zero for our negative H_i. Bisect it independently
+    of the engine's log-space Newton iteration and its residual scale.
+    """
+    h = tuple(map(D.from_float, totals))
+    assert min(-x for x in h) > 0 and room > 0
+    amount = D(room.numerator) / room.denominator
+
+    def concentrations(c):
+        return [2 * c / ((v * v + 4 * c).sqrt() - v) for v in h]
+
+    a, b = D(0), amount
+    for _ in range(210):
+        c = (a + b) / 2
+        if c + sum(concentrations(c)) > amount:
+            b = c
+        else:
+            a = c
+    c = (a + b) / 2
+    free = concentrations(c)
+    assert abs(c + sum(free) - amount) < D("1e-58") * amount
+    assert all(abs(x * (x - v) - c) < D("1e-58") * c for x, v in zip(free, h, strict=True))
+    return list(map(float, free))
+
+
 def joint_rows():
     """Reuse the three-ligand vertex control with one release at most per binder.
 
@@ -247,6 +275,10 @@ def joint_rows():
     assert np.array_equal(vertices, net["margin_vertices"])
     assert set(exact) == bv.reference_vertices(shapes, 3)
     assert len(exact) == 7 and diagonal == (Fraction(1, 3),) * 3
+    # Diagnostic only. Each exact ray admits zero/one weights. Rescaling
+    # preserves positivity, but need not preserve the value or the minimizer.
+    rays = np.array([[int(x > 0) for x in v] for v in exact], dtype=float)
+    assert np.array_equal(vertices, rays / rays.sum(axis=1, keepdims=True))
     # The first two points have comfortable margins on either side.
     points = [(-0.25, -0.25, -0.25), (-0.375, -0.375, -0.375)]
     for h in (-1 / 16, -3 / 8, -7 / 16):
@@ -273,10 +305,18 @@ def joint_rows():
         weighted = math.fsum(x * (1 / 3) for x in (*totals, 1.0))
         scaled = math.fsum((*totals, 1.0)) / 3
         assert scaled == float(room / 3)
-        verdicts = bf.solver_verdicts(net, tl, tb, held, cl, cb)
+        reference = competing_root(totals, room) if expected else None
         for name, run in bf.MARGINS.items():
             margin = float(run(tl, tb, net["counts"], net["present"], vertices, held)[0])
-            good = verdicts[name]["valid"]
+            ray_positive = bool(run(tl, tb, net["counts"], net["present"], rays, held)[0] > 0)
+            args = tl, tb, net["log_beta"], net["counts"], net["present"], held, cl, cb
+            with np.errstate(all="ignore"):
+                u, ok = bf.SOLVERS[name](*args, vertices=vertices)
+            good = bool(ok[0])
+            free = [math.exp(float(y)) for y in u[:, 0]] if good else None
+            root_ok = None
+            if good and expected:
+                root_ok = bool(np.allclose(free, reference, rtol=ROOT_RTOL, atol=0.0))
             yield dict(
                 totals_mM=totals,
                 binder_mM=1.0,
@@ -288,7 +328,11 @@ def joint_rows():
                 margin_mM=margin,
                 valid=good,
                 margin_ok=(margin > 0) == expected,
-                passed=(margin > 0) == expected and good == expected,
+                integer_ray_positive=ray_positive,
+                reference_free_mM=reference,
+                returned_free_mM=free,
+                root_ok=root_ok,
+                passed=(margin > 0) == expected and good == expected and root_ok is not False,
             )
 
 
@@ -298,12 +342,12 @@ if __name__ == "__main__":
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
+        ctx.prec = 80
         if args.joint:
             rows = list(joint_rows())
             passed = all(r["passed"] for r in rows)
             print(json.dumps(dict(rows=rows, passed=passed), indent=2, allow_nan=False))
             raise SystemExit(0 if passed else 1)
-        ctx.prec = 80
         signed, positive = list(signed_rows()), list(positive_rows())
     passed = all(r["passed"] for r in signed + positive)
     print(
