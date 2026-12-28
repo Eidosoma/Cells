@@ -361,7 +361,7 @@ export class Bodies {
     const place = function* (list, more) {
       const box = yield* placeFor({ ...sizeOf(list), drawn, free, clear, ...more });
       // Where there is no room for them they are not said; nor on a narrow screen across the drawing, where they could not be read (its edge under a corner of them is no matter).
-      if (!box || (width < 600 && drawn.sum(box) > 12)) return void list.forEach((label) => nowhere.add(label));
+      if (!box || (width < 600 && drawn.own(box) > 3)) return void list.forEach((label) => nowhere.add(label));
       clear.push(box);
       plates.push(box);
       put(list, (box.left + box.right) / 2, box.top + 4);
