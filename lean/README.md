@@ -36,7 +36,12 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates the distinction. At the tested dose, Lean gives a channel availability of 0.60. Near the smallest normal binary64 value, [compiled CPU JAX read 0.50 on D571](PROGRESS.md#d571-supply-read). [On D575](PROGRESS.md#d575-sensor), both CPU readings round to 0.60 and differ by one binary64 step. Each path matched the potassium transfer in its preloaded control. This closes the numerical comparison. The biological question remains open.
 
-The [moving contact example](PROGRESS.md#d576-moving-offers) shows how two positions can agree and still give the wrong sign. Its [independent calculation](docs/CPU_REPLAYS.md#replaying-the-d576-checks) runs without Cells. The [tube example](PROGRESS.md#tube-remainders) shows why a correct withdrawal decision can still leave the wrong stock. For the experimental comparison, see [what a tube cycle measures](PROGRESS.md#fr67-cycle).
+Two examples show why the comparison needs a separate reference.
+
+- [Moving contacts](PROGRESS.md#d577-contact) gave the same decision on both sides of a periodic boundary. Six decisions still rejected a positive concentration. Recomputing the integral with and without rounding the stored table locates the error.
+- [Ideal reaction rates](PROGRESS.md#d577-flux) were correct at equilibrium, yet differentiating two standalone functions there gave zero sensitivity. Lean gives the expected slopes in both activity and log-activity coordinates.
+
+For a comparison with experiments, see [which features of a tube cycle have independent measurements](PROGRESS.md#fr67-cycle-evidence). The [withdrawal check](PROGRESS.md#tube-remainders) tests the arithmetic of the remaining stock separately.
 
 A claim page links to its assumptions, theorem names, tested engine and evidence checkpoint. Numerical results span multiple revisions. The [inventory](registry.json) records where the law and operator names came from. To see what has changed, [compare the pinned sources](#checking-whether-the-engine-code-changed).
 
@@ -148,6 +153,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D577 moving contact errors and ideal reaction derivatives](docs/CPU_REPLAYS.md#replaying-the-d577-checks)
 - [D576 moving contacts and the two-word debit calculation](docs/CPU_REPLAYS.md#replaying-the-d576-checks)
 - [D575 midpoint doses, switch cycles and contact decisions](docs/CPU_REPLAYS.md#replaying-the-d575-checks)
 - [D574 neighboring contact thresholds and independent image calculation](docs/CPU_REPLAYS.md#replaying-the-d574-checks)
@@ -178,7 +184,7 @@ Laws inherit the topic of their direct proofs. Use `law_categories` to put a law
 
 In `formal.about`, list the canonical registry IDs whose law or operator property the theorem establishes. General composition and accounting theorems can leave this empty. In `numerical.comparisons`, list the comparison IDs for the claim. Each comparison names the models, laws and operators it exercised. For engine runs, `engine_revision` identifies the code that ran. The `record_revision` pins the comparison driver, the published result and any measured data files listed in `record_inputs`. The source audit also detects changes to those inputs. For a reference calculation this revision also pins the implementation. File paths in the register start at the checkout root. Commit the result with its driver, or pin the first commit containing the result after checking that its driver and inputs are unchanged. Give the result a stable HTML anchor in the report.
 
-For a global index, read every entry in [claims.json](claims.json) at the revision being displayed. For a piece, match its full ID in `formal.about`. Count distinct claim IDs across pieces and show `formal.status`, `numerical.status` and `biology.status` separately. Some claims concern embedded laws, such as the [ideal flux slope](claims/ideal-flux-sensitivity.md), and have no standalone piece. A comparison can exercise several pieces without identifying which one caused a failure.
+For a global index, read every entry in [claims.json](claims.json) at the revision being displayed. For a piece, match its full ID in `formal.about`. Count distinct claim IDs across pieces and show `formal.status`, `numerical.status` and `biology.status` separately. The [ideal flux slope](claims/ideal-flux-sensitivity.md) names an embedded law without a separate registry entry. The [periodic contact claim](claims/periodic-cube-response.md) has no `formal.about` field. Both belong in the global count. A comparison can exercise several pieces without identifying which one caused a failure.
 
 In `biology.observable` and `unit`, name the quantity the claim needs. Use `biology.finding` for a brief published measurement, its scope and its primary citation. The generator puts that finding in the detailed catalog and the claim page. Formal experimental comparisons go in `biology.evidence`. The catalog reads their observed and predicted values, assessment and citation directly from those records. A claim awaiting measurements displays its requested observable.
 
