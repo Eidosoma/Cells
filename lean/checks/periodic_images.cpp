@@ -1,5 +1,5 @@
-// Optional binary128 cross-check of the stationary lag integral in
-// periodic_short_lag.py --thresholds. Requires GNU C++17 and libquadmath.
+// Optional binary128 cross-check of the stationary and displaced lag
+// integrals in periodic_short_lag.py. Requires GNU C++17 and libquadmath.
 // This is an independent convergence check. No rigorous error estimate
 // is attached to the spatial truncation or the time quadrature here.
 #include <cstdio>

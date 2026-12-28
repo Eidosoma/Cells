@@ -82,6 +82,7 @@ import CellsProofs.Tissue.PeriodicContact
 import CellsProofs.Tissue.PeriodicDiffusion
 import CellsProofs.Tissue.PeriodicMotion
 import CellsProofs.Tissue.PeriodicOffer
+import CellsProofs.Tissue.PeriodicOverlap
 import CellsProofs.Tissue.PeriodicShortLag
 import CellsProofs.Tissue.PartialProfile
 import CellsProofs.Tissue.MovingPortInventory

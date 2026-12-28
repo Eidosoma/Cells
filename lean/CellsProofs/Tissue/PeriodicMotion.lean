@@ -6,9 +6,9 @@ import CellsProofs.Tissue.PeriodicShortLag
 In the unit box, the lag-zero prediction uses the current cube center.
 The previous interval uses the earlier center. After a displacement on
 one axis only that second weight acquires a cosine factor. We split time
-at z as in PeriodicShortLag. The Fourier and Gaussian representations,
-including the bounds on each overlap near zero, are physical inputs.
-The lemmas concern real arithmetic. -/
+at z as in PeriodicShortLag. The Fourier and Gaussian representations
+are physical inputs. PeriodicOverlap gives the one-axis geometry and
+tail moment used in the early bound. The lemmas concern real arithmetic. -/
 
 namespace CellsProofs.Tissue.PeriodicMotion
 open CellsProofs.Tissue.PeriodicShortLag MeasureTheory
