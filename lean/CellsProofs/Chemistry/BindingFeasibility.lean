@@ -376,6 +376,42 @@ theorem release_ticks_iff {q : ℝ} (hq : 0 < q) (h : ℤ) (z : B → ℕ)
     ← Finset.mul_sum, Equiv.sum_comp σ (fun b => (z b : ℝ)), ← mul_add, mul_pos_iff_of_pos_left hq]
   norm_cast
 
+/-- All copies here have the same standard log weight w for the release form.
+The reference form has log weight zero, so the released fraction is K/(x+K)
+where K = exp w and x = exp u in the same mM frame. -/
+theorem release_total (T : B → ℝ) (w u : ℝ) :
+    total T (fun _ f => if f then w else 0) (fun _ => releaseCount) (fun _ => u) () =
+      Real.exp u - (∑ b, T b) * (Real.exp w / (Real.exp u + Real.exp w)) := by
+  have hx := Real.exp_pos u
+  have hk := Real.exp_pos w
+  have hp : 0 < Real.exp w / Real.exp u + 1 := by positivity
+  have frac : Real.exp w / Real.exp u / (Real.exp w / Real.exp u + 1) =
+      Real.exp w / (Real.exp u + Real.exp w) := by
+    rw [div_eq_div_iff hp.ne' (add_pos hx hk).ne']
+    field_simp
+    ring
+  simp [total, mean, Fintype.sum_bool, fraction, logWeight, releaseCount,
+    ← sub_eq_add_neg, Real.exp_sub, frac, Finset.sum_mul]
+
+/-- A positive solution for a nonpositive signed total h lies between
+two divisions of the exact remainder. The endpoints coincide in relative
+terms as h approaches −b for fixed K and b. No quadratic cancellation. -/
+theorem release_bracket {x K b h : ℝ} (hx : 0 < x) (hk : 0 < K)
+    (hh : h ≤ 0) (eq : x - b * (K / (x + K)) = h) :
+    K * (h + b) / (K + b) ≤ x ∧ x ≤ K * (h + b) / (K - h) := by
+  have pos := sub_pos.mpr (hh.trans_lt hx)
+  have mul : (x - h) * (x + K) = b * K := by
+    apply (eq_div_iff (add_pos hx hk).ne').mp
+    rw [mul_div_assoc]
+    linarith only [eq]
+  have hb : x - h ≤ b := by
+    apply le_of_mul_le_mul_right _ hk
+    exact (mul_le_mul_of_nonneg_left (le_add_of_nonneg_left hx.le) pos.le).trans_eq mul
+  rw [div_le_iff₀ (add_pos hk (pos.trans_le hb)), le_div_iff₀ (sub_pos.mpr (hh.trans_lt hk))]
+  constructor
+  · linarith only [mul, mul_le_mul_of_nonneg_left hb hx.le]
+  · linarith only [mul, sq_nonneg x]
+
 end
 
 end CellsProofs.Chemistry.BindingFeasibility

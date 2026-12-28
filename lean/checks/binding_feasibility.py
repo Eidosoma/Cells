@@ -3,6 +3,7 @@
 import argparse
 import json
 import math
+from decimal import Decimal, localcontext
 from fractions import Fraction
 from functools import partial
 from itertools import permutations, product
@@ -145,6 +146,28 @@ def release_ticks(total, amounts):
     return ticks, denominator
 
 
+def positive_bracket(net, total, ticks, denominator):
+    """K M/(K+B) <= x <= K M/(K-H) for the copies with common K and H <= 0."""
+    assert total <= 0 and np.all(net["present"])
+    assert np.all(net["counts"][:, :, 0] == (0, -1))
+    w = float(net["log_beta"][0, 1])
+    assert np.all(net["log_beta"] == (0.0, w))
+    if ticks <= 0:
+        return None
+    with localcontext() as ctx:
+        ctx.prec = 70
+        k = Decimal.from_float(w).exp()
+        h = Decimal.from_float(total)
+        margin = Decimal(ticks) / denominator
+        b = margin - h
+        lo, hi = k * margin / (k + b), k * margin / (k - h)
+        # Cross-check against the stable positive root of x²+(K-H)x-KM=0.
+        root = 2 * k * margin / (k - h + ((k - h)**2 + 4*k*margin).sqrt())
+        assert 0 < lo <= root <= hi
+        return {"log_K_mM": w, "lower_mM": str(lo), "upper_mM": str(hi),
+                "positive_root_mM": float(root)}
+
+
 def release_orders():
     """Every distinct rel1 order at the three boundaries and neighboring stored H values.
 
@@ -161,6 +184,7 @@ def release_orders():
         for step, total in sorted(points.items()):
             ticks, denominator = release_ticks(total, binders)
             feasible = ticks > 0
+            bracket = positive_bracket(net, total, ticks, denominator)
             tl = np.array([[total]])
             backends = {name: [] for name in MARGINS}
             for order in sorted(set(permutations(binders))):
@@ -171,7 +195,14 @@ def release_orders():
                 for name, run in MARGINS.items():
                     value = float(np.asarray(run(*args))[0])
                     assert math.isfinite(value)
-                    backends[name].append(dict(order=order, margin_mM=value, **verdicts[name]))
+                    # Report the trial log returned by the call with the margin guard.
+                    # Invalid trials are excluded from the concentration comparison.
+                    result = verdicts[name]
+                    row = dict(order=order, margin_mM=value, **result)
+                    if result["valid"] and bracket:
+                        row["free_H_over_root"] = (math.exp(result["log_free_H"])
+                                                  / bracket["positive_root_mM"])
+                    backends[name].append(row)
             for name, rows in backends.items():
                 tally = counts.setdefault(name, dict(orders=0, margin_misses=0, false_admits=0,
                                                      false_refusals=0, order_sensitive_groups=0))
@@ -182,7 +213,7 @@ def release_orders():
                 tally["order_sensitive_groups"] += len({r["valid"] for r in rows}) > 1
             records.append(dict(case=case, steps_in_H=step, total_H_mM=total,
                                 ticks=ticks, denominator=denominator, feasible=feasible,
-                                backends=backends))
+                                reference=bracket, backends=backends))
     print(json.dumps({"counts": counts, "groups": records}, indent=2, allow_nan=False))
     return int(any(c["margin_misses"] or c["false_admits"] or c["false_refusals"]
                    for c in counts.values()))
