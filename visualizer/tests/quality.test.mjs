@@ -676,6 +676,10 @@ test("a change of species above Standard goes from one whole picture to the othe
       off();
     }
     assert.ok(!lens.held && !waits.waiting);
+    // Opened to scale, where both sizes are drawn at once (E. coli): the schematic cell's beads stand as in a view that opens on them, before any shape is made for them.
+    Object.assign(lens, { built: false, sizeMode: "real", stops: { real: lens.stops.schematic }, cells: { schematic: "the schematic cell" }, animate: (...at) => done.push(at.join(" ")) });
+    lens.draw();
+    assert.equal(done.splice(0).join(), "clear,build,0 0.35 the schematic cell,applyPalette,pose,worn,onChrome,enter");
   } finally {
     Object.assign(globalThis, { setTimeout: had.set, clearTimeout: had.clear, addEventListener: had.add, removeEventListener: had.remove });
   }

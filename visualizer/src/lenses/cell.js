@@ -462,7 +462,8 @@ export class CellLens {
     this.letGo();
     this.clear();
     this.build();
-    if (opening && this.unmade?.mode === this.modes[0]) this.unmade.moved = true;
+    // A view that opens to scale has the schematic cell's beads as they are in a view that opens on them, and so the same rounder shapes for them.
+    if (opening && this.sizeMode !== this.modes[0]) this.unmade ? (this.unmade.moved = true) : this.animate(0, 0.35, this.cells[this.modes[0]]);
     // Stay at the same level where the species has it; else at its largest.
     const stops = this.currentStops;
     this.activeStop = (stops.find((item) => item.id === stop) || stops[stops.length - 1]).id;
@@ -626,8 +627,7 @@ export class CellLens {
     yield* size.drawing();
     if (this.painted) {
       for (const zone of size.zones) colourZone(zone, this.painted, this.colourBy);
-      // A view that opens to scale has the schematic cell's beads as they are in a view that opens on them, and so the same rounder shapes for them.
-      if (size.moved) this.animate(0, 0.35, size.handles);
+      if (size.moved) this.animate(0, 0.35, size.handles); // `draw`
       yield;
       if (finery) yield* finery.prepare(size.zones);
     }
