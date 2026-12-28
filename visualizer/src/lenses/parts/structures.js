@@ -6,18 +6,21 @@
 // cell_parts.js. It draws through the lens's context, from the layout (cell_layout.js).
 // It draws from a stream of chance of its own, so it moves no other part.
 
-import { CUT } from "../cell_layout.js";
+import { CUT, whole } from "../cell_layout.js";
 import { seeded, instanced, dots } from "./geometry.js";
-import { buildStructures } from "../cell_structures.js";
+import { structurePieces } from "../cell_structures.js";
 
 export default {
   kind: "structures",
   draws: ["nucleus", "chromatin", "er", "golgi", "vesicles", "ribosomes"],
   build(env) {
+    return whole(this.pieces(env));
+  },
+  *pieces(env) {
     const { ctx, handles } = env;
     const { mode, real, style, has, parts, organelle, frame, outline, inside, inCytoplasm, NUCLEUS, ER_FACING, GOLGI, CENTROSOME, vacuole, coreAt, coreRadius, coreReach, fine, nm, slab, body, membraneNm, byKind, ribosome, ribosomeFactor } = env.layout;
     // The middle of what regulation acts on (the nucleus, or the free chromosome) is the layout's `core`.
-    const structures = buildStructures({
+    const structures = yield* structurePieces({
       ctx, mode, real, style, frame, parts, has, organelle, cut: CUT, outline, inside, inCytoplasm, instanced, dots,
       nucleusAt: parts.nucleus ? NUCLEUS : null, erFacing: ER_FACING, golgiAt: GOLGI, centrosomeAt: CENTROSOME, vacuole, core: { at: coreAt, radius: coreRadius, reach: coreReach },
       random: seeded(real ? 3103 : 3101),

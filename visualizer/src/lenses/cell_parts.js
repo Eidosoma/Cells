@@ -43,7 +43,7 @@
 
 import * as THREE from "../three.js";
 import { REF } from "./shapes.js";
-import { CUT, SPOT, beadStep, makeLayout, CHANNEL, PUMP, closeUpAngle } from "./cell_layout.js";
+import { CUT, SPOT, beadStep, makeLayout, CHANNEL, PUMP, closeUpAngle, whole } from "./cell_layout.js";
 import { seeded, turnY, instanced, dots } from "./parts/geometry.js";
 import { CELL_PARTS } from "./parts/index.js";
 
@@ -65,14 +65,22 @@ export { CUT, seeded };
  * order, with the same layout and so the same stream of chance (cell_layout.js). `modules` is
  * that list; a caller may give its own, in the same form.
  */
-export function buildCell(ctx, studsCtx, mode, cell, modules = CELL_PARTS) {
-  const layout = makeLayout(mode, cell);
+export const buildCell = (ctx, studsCtx, mode, cell, modules) => whole(cellPieces(ctx, studsCtx, mode, cell, modules));
+
+/**
+ * The same in pieces (core/making.js), so that it can be built a little in each frame: a part each, and a part that takes long
+ * (`pieces`, beside its `build`) in pieces of its own. `layout` is the cell's, where the caller has it already.
+ */
+export function* cellPieces(ctx, studsCtx, mode, cell, modules = CELL_PARTS, layout = makeLayout(mode, cell)) {
   const { style, frame, outline, parts, NUCLEUS, junction, coreAt, coreRadius, uncutSide } = layout;
   const handles = { cages: [], frame, streams: [], signals: [], signalPath: () => new THREE.Vector3() };
   // What a part hands on for those after it and for the builder: the shells' distances, the structures built, the scenery.
   const built = {};
   const env = { ctx, studsCtx, layout, handles, built };
-  for (const part of modules) Object.assign(built, part.build(env));
+  for (const part of modules) {
+    Object.assign(built, part.pieces ? yield* part.pieces(env) : part.build(env));
+    yield;
+  }
 
   const structures = built.structures || {}, scenery = built.scenery || { items: [], reach: 0, notes: [] };
   handles.probes = {
@@ -87,8 +95,7 @@ export function buildCell(ctx, studsCtx, mode, cell, modules = CELL_PARTS) {
     ...(built.growthProbe ? { growth: built.growthProbe } : {}),
     ...(built.rotorProbe ? { rotor: built.rotorProbe } : {}),
   };
-  // The outline, for the lens: a point of it, and how far inside it a point is.
-  handles.shape = { point: outline.point, depth: (point) => outline.depth(point.x, point.z) };
+  handles.shape = shapeOf(outline);
   // Where on the outline the parts stand that something flows through, for flux (layers/cellflux.js).
   handles.spots = { ...SPOT, junction: junction ? SPOT.junction : null, gap: style.neighbourGap };
   // How far outside the cell membrane each shell outside it stands, in the cell's frame (0 where the cell has none).
@@ -104,7 +111,25 @@ export function buildCell(ctx, studsCtx, mode, cell, modules = CELL_PARTS) {
   return handles;
 }
 
+/** The outline, for the lens: a point of it, and how far inside it a point is. */
+export const shapeOf = (outline) => ({ point: outline.point, depth: (point) => outline.depth(point.x, point.z) });
+
 // ------------------------------------------------------------------ molecules
+
+/**
+ * Where the close-up of the membrane is taken, before anything of it is drawn: at the channel on the near side of the cut edge, or
+ * at the pump in a cell that has no channel (`pored`); `view`, how wide and how tall a stretch it shows; and whether it is seen from
+ * the cell's inside. The lens makes the molecule stop of both sizes from this.
+ */
+export function closeUpOf(mode, frame, has = () => true) {
+  const outline = frame.outline, angle = closeUpAngle(has);
+  const at = { outward: outline.normal(angle), centre: outline.point(angle), pored: has("channels") };
+  if (mode === "schematic") return { ...at, view: [5.4, 3.6] };
+  if (!frame.scale?.fine) return { ...at, view: [0.085 / frame.u, 0.056 / frame.u], fromInside: true }; // 85 nm by 56 nm
+  // 85 nm by 56 nm, or as tall as the envelope asks.
+  const { nm, envelope, membraneNm } = frame.scale, reach = (envelope?.outer ? envelope.outer.at + envelope.outer.thick / 2 : membraneNm / 2) + 4;
+  return { ...at, view: [Math.max(85, reach * 2.6) * nm, Math.max(56, reach * 1.8) * nm], fromInside: true };
+}
 
 /**
  * The membrane seen close, at the channel on the near side of the cut edge.
@@ -115,11 +140,8 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
   const outline = frame.outline;
   const NM = 0.001 / frame.u; // one nanometre, in the cell's frame
   // The close-up is of a channel; in a cell that has none, of a pump.
-  const pored = has("channels");
-  const angle = closeUpAngle(has);
-  const patch = outline.point(angle);
-  const outward = outline.normal(angle), sideways = outline.tangent(angle);
-  const handles = { outward, centre: patch.clone(), pored, ions: [], ionPath: () => patch.clone() };
+  const handles = { ...closeUpOf(mode, frame, has), ions: [], ionPath: () => patch.clone() };
+  const { outward, pored } = handles, angle = closeUpAngle(has), patch = outline.point(angle), sideways = outline.tangent(angle);
   const membrane = ctx.part("membrane");
   const channel = ctx.part("channels");
   const tails = [];
@@ -139,7 +161,6 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
       handles.ionPath = (t) => patch.clone().addScaledVector(outward, 1.3 - t * 2.7).setY(CUT + 0.12);
       handles.ions = Array.from({ length: 6 }, () => new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), channel.material({ hue: "bioIon", emissive: 0.25, roughness: 0.3 })));
     }
-    handles.view = [5.4, 3.6];
   } else if (frame.scale?.fine) {
     Object.assign(handles, fineCloseUp(ctx, frame, has, { angle, patch, membrane, channel, tails }));
   } else {
@@ -171,8 +192,6 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
     }
     handles.ionPath = (t) => patch.clone().addScaledVector(outward, (11 - t * 22) * NM).setY(CUT + 0.9 * NM);
     handles.ions = Array.from({ length: 7 }, () => new THREE.Mesh(new THREE.SphereGeometry(0.22 * NM, 10, 8), channel.material({ hue: "bioIon", emissive: 0.25, roughness: 0.3 })));
-    handles.view = [0.085 / frame.u, 0.056 / frame.u]; // 85 nm by 56 nm
-    handles.fromInside = true;
   }
   handles.ions.forEach((ion) => channel.add(ion));
   const strands = new THREE.BufferGeometry();
@@ -224,7 +243,6 @@ function fineCloseUp(ctx, frame, has, { angle, patch, membrane, channel, tails }
   }
   out.pumpAt = at(pumpAlong);
   // The envelope beyond the cell membrane, where the file gives it: the wall as a band, the outer membrane as two leaflets of heads.
-  let reach = membraneNm / 2 + 4;
   if (envelope?.wall) {
     const { at: middle, thick } = envelope.wall, inner = [], outer = [];
     for (let x = -72; x <= 72; x += 2) {
@@ -242,15 +260,10 @@ function fineCloseUp(ctx, frame, has, { angle, patch, membrane, channel, tails }
     const { at: middle, thick } = envelope.outer, side = thick / 2 - 0.35, beads = [];
     for (let index = -70; index <= 70; index++) for (const face of [1, -1]) beads.push({ position: at(index * 0.85, middle + face * side) });
     ctx.illustrate(instanced(new THREE.SphereGeometry(0.4 * nm, 10, 8), ctx.neutral({ opacity: 0.85, glass: 0.2 }), beads));
-    reach = middle + thick / 2 + 4;
   }
-  // The view: 85 nm by 56 nm, or as tall as the envelope asks, from the cell's inside.
-  out.view = [Math.max(85, reach * 2.6) * nm, Math.max(56, reach * 1.8) * nm];
-  out.pored = pored;
   out.note = envelope?.outer
     ? `To scale: the inner membrane ${Number(membraneNm.toPrecision(3))} nm thick, the wall ${Number(envelope.wall?.thick.toPrecision(3))} nm and the outer membrane ${Number(envelope.outer.thick.toPrecision(3))} nm, as one paper measured them`
     : `To scale: the membrane about ${Number(membraneNm.toPrecision(2))} nm thick, ${pored ? `the channel ${CHANNEL.across} nm across` : `the pump ${PUMP.across} nm across`}`;
-  out.fromInside = true;
   return out;
 }
 
