@@ -24,6 +24,9 @@
 // A marked thing is drawn there without the scene's lamps: an unlit material shines by its
 // own colour, a lit one by the light it gives off itself and by its surroundings. How
 // bright it is there is how much it glows; `floor` leaves out what is dimmer than that.
+//
+// Neither extra picture is lit, and three.js must not take it for the lit scene with its lamps put out: it would then set
+// up every lit surface again in every picture (`bare`, and `tellChanged` for what that hid).
 
 import * as THREE from "../three.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
@@ -35,6 +38,18 @@ import { asIf, shadersOf } from "./making.js";
 // Layers used only while the extra pictures are drawn; no camera looks at them otherwise.
 const SOLIDS = 29, GLOW = 30;
 const NO_CUT = {}; // the key for materials that are not cut
+
+// What of a surface is written into its shader, and three.js does not look at before it draws with the shader it has: a view that changes one of them
+// is to say so (`needsUpdate`). As they are; those of which only counts whether they are above nothing; and what may change within.
+const IN_SHADER = [
+  "transparent", "side", "forceSinglePass", "blending", "alphaToCoverage", "alphaHash", "premultipliedAlpha", "dithering", "vertexColors", "flatShading", "fog", "clipIntersection", "combine", "normalMapType",
+  "envMap", "map", "alphaMap", "lightMap", "aoMap", "bumpMap", "normalMap", "displacementMap", "emissiveMap", "metalnessMap", "roughnessMap", "specularMap", "specularColorMap", "specularIntensityMap", "gradientMap",
+  "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "iridescenceMap", "iridescenceThicknessMap", "sheenColorMap", "sheenRoughnessMap", "transmissionMap", "thicknessMap", "anisotropyMap",
+  "vertexShader", "fragmentShader", "onBeforeCompile", "customProgramCacheKey",
+];
+const IN_SHADER_ABOVE_NOTHING = ["alphaTest", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion"];
+/** Whether the scene's lamps fall on a surface: three.js's own list (WebGLRenderer, materialNeedsLights). */
+const lit = (material) => material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial || material.isMeshToonMaterial || material.isShadowMaterial || (material.isShaderMaterial && material.lights === true);
 
 /**
  * Whether a mesh's material is a solid surface now: one that takes part in contact shade
@@ -99,6 +114,8 @@ export class Finish {
     // again, the way it was before 16 November 2026; kept so that the two can be measured side by side).
     this.bloom = { strength: 0, radius: 0.55, floor: 0, pass: null, picture: null, sized: "", over: null, overFor: null, shared: true };
     this.sources = new Set();
+    this.bares = new WeakMap(); // a scene's other name, under which it is drawn without its lamps (`bare`)
+    this.known = new WeakMap(); // what each lit surface's shader was made of at the last picture (`tellChanged`)
     this.spares = new Map(); // the contact pass's shaders for another number of samples, held by a surface of their own (`making`)
     this.facing = new StandIns(() => new THREE.MeshNormalMaterial({ blending: THREE.NoBlending }));
     this.dark = new StandIns(() => new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false }));
@@ -124,6 +141,7 @@ export class Finish {
     if (power !== undefined) this.contact.power = power;
     if (samples !== undefined) this.contact.samples = samples;
     if (corners !== undefined) this.contact.corners = corners;
+    if (!this.active) this.known = new WeakMap();
   }
 
   /** Bloom at this strength; 0 switches it off. */
@@ -131,6 +149,7 @@ export class Finish {
     this.bloom.strength = strength > 0 ? strength : 0;
     if (radius !== undefined) this.bloom.radius = radius;
     if (floor !== undefined) this.bloom.floor = floor;
+    if (!this.active) this.known = new WeakMap();
   }
 
   /** Mark an object, with all it holds, as something the bloom shines from; or unmark it. */
@@ -140,6 +159,48 @@ export class Finish {
   }
 
   // ------------------------------------------------------------ the extra pictures
+
+  /**
+   * The scene under another name, for the pictures its lamps do not light. three.js keeps the lamps it found in a scene by the scene it is handed,
+   * and when they are others than at the last drawing it sets up every lit surface again, one by one, before it draws with it. Drawn under its own
+   * name both ways, without its lamps and then with them, the scene had this done to all of it in every picture (28 December 2026: 77
+   * surfaces of the human cell, about 1 ms of the processor's time of 4 to 7). Under two names it stays set up. It holds nothing of its own: what is read from it, and the one
+   * thing three.js writes to it, are the scene's.
+   */
+  bare(scene) {
+    if (!this.bares.has(scene)) {
+      const own = { get: () => scene.matrixWorldNeedsUpdate, set: (value) => (scene.matrixWorldNeedsUpdate = value) };
+      this.bares.set(scene, Object.create(scene, { matrixWorldNeedsUpdate: own }));
+    }
+    return this.bares.get(scene);
+  }
+
+  /**
+   * Tells three.js of every lit surface whose shader is to be another than at the last picture. Views change such things without saying so (a part
+   * that fades becomes one that is seen through), and three.js draws on with the shader it has. While it set every surface up again in every picture
+   * that went right by itself; now it is asked for here, where something did change. A surface not seen before is told of too.
+   */
+  tellChanged(scene) {
+    const { known } = this, { type, enabled } = this.renderer.shadowMap;
+    const look = (material) => {
+      if (!material || !lit(material)) return;
+      let had = known.get(material), at = 0, changed = !had;
+      if (!had) known.set(material, (had = []));
+      const now = (value) => {
+        if (had[at] !== value) (had[at] = value), (changed = true);
+        at += 1;
+      };
+      now(type);
+      now(enabled);
+      for (const name of IN_SHADER) now(material[name]);
+      for (const name of IN_SHADER_ABOVE_NOTHING) now(material[name] > 0);
+      let defines = "";
+      for (const name in material.defines) defines += `${name}=${material.defines[name]} `;
+      now(defines);
+      if (changed) material.needsUpdate = true;
+    };
+    scene.traverseVisible(({ material }) => (Array.isArray(material) ? material.forEach(look) : look(material)));
+  }
 
   /**
    * Draw the scene once more into `picture`, each visible thing as `as(object)` says: a
@@ -174,7 +235,7 @@ export class Finish {
       renderer.autoClear = false;
       renderer.clear(true, false, false);
     } else renderer.autoClear = true;
-    renderer.render(scene, camera);
+    renderer.render(this.bare(scene), camera);
     renderer.autoClear = auto;
     renderer.setClearColor(this.clear, clearAlpha);
     renderer.shadowMap.autoUpdate = shadows;
@@ -313,6 +374,8 @@ export class Finish {
   before(scene, camera) {
     const { renderer } = this;
     this.ready.contact = this.ready.bloom = false;
+    if (this.contact.size > 0 || (this.bloom.strength > 0 && this.sources.size)) this.tellChanged(scene);
+    else this.known = new WeakMap(); // the picture is drawn alone: what its surfaces were told by then is not known here
     if (this.contact.size > 0) {
       const pass = this.contactPass(scene, camera);
       this.redraw(scene, camera, this.contact.picture, SOLIDS, (object) => (object.isMesh && solid(object.material) ? this.facing.for(object.material, this.contact.corners) : null), 0x7777ff, 1);

@@ -732,6 +732,13 @@ test("the extra pictures swap materials only for the while, and leave the scene 
   assert.equal(finish.contact.corners, false, "and at Standard as it was");
   assert.equal(first.during.clear, 0x7777ff);
   assert.equal(first.during.shadows, false, "the scene's shadows are not worked out again for it");
+  // The scene goes to three.js under another name, by which it keeps these pictures' lamps (none) apart from the page's picture's. It holds nothing of its own.
+  assert.ok(first.scene !== scene && first.scene.isScene && first.scene.children === scene.children);
+  scene.updateMatrixWorld();
+  first.scene.matrixWorldNeedsUpdate = true;
+  assert.deepEqual([scene.matrixWorldNeedsUpdate, Object.keys(first.scene)], [true, []], "what is written to it is written to the scene");
+  first.scene.updateMatrixWorld();
+  assert.equal(scene.matrixWorldNeedsUpdate, false);
   // Afterwards all is as it was.
   assert.deepEqual([solidPart, cutPart, glass, crowd, dots, hidden, bead].map((object) => object.material), own, "every part has its own material back");
   assert.equal(camera.layers.mask, mask);
@@ -746,9 +753,35 @@ test("the extra pictures swap materials only for the while, and leave the scene 
   finish.redraw(scene, camera, picture, 30, (object) => (finish.shines(object) ? true : object.isMesh && solid(object.material) ? finish.dark.for(object.material) : null), 0x000000, 0);
   const second = renderer.log.at(-1);
   assert.deepEqual(second.during.shown, [true, true, false, false, false, false, true], "the marked thing and the solid parts that may hide it");
+  assert.equal(second.scene, first.scene, "under the same other name each time");
   assert.ok(second.during.materials[0].isMeshBasicMaterial && second.during.materials[0].color.getHex() === 0, "a solid part hides the glow behind it, and gives none");
   assert.equal(second.during.materials[1], own[6], "the marked thing shines as itself");
   assert.deepEqual([solidPart, cutPart, glass, crowd, dots, hidden, bead].map((object) => object.material), own);
+});
+
+test("a lit surface whose shader is to be another is told of, whether or not the view says so, and no other is: three.js no longer sets every one up again in every picture", () => {
+  const renderer = recorder(), finish = new Finish(renderer), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100), box = new THREE.BoxGeometry(1, 1, 1);
+  const part = new THREE.MeshPhysicalMaterial(), other = new THREE.MeshStandardMaterial(), ink = new THREE.MeshBasicMaterial();
+  scene.add(new THREE.Mesh(box, part), new THREE.Mesh(box, [other, ink]));
+  finish.setContact(1);
+  /** How many times each was told of in the next picture, after `change`. */
+  const told = (change = () => {}) => {
+    change();
+    const had = [part, other, ink].map(({ version }) => version);
+    finish.before(scene, camera);
+    return [part, other, ink].map(({ version }, at) => version - had[at]);
+  };
+  assert.deepEqual(told(), [1, 1, 0], "the first time each lit one is, for nothing is known of it; what no lamp lights never was");
+  assert.deepEqual([told(), told(() => ((part.opacity = 0.5), part.color.set(0xff0000), (ink.transparent = true)))], [[0, 0, 0], [0, 0, 0]], "a picture like the last, or with other numbers: none");
+  // A view fades a part and does not say so (lenses/cell_dress.js, look): without this it would stay whole.
+  for (const change of [() => (part.transparent = true), () => (part.transparent = false), () => (part.side = THREE.DoubleSide), () => (part.clearcoat = 0.3), () => (part.map = new THREE.Texture()), () => (part.defines.NEW = 1), () => (part.defines.NEW = 2)])
+    assert.deepEqual([told(change), told()], [[1, 0, 0], [0, 0, 0]], String(change));
+  assert.deepEqual([told(() => (part.clearcoat = 0.4)), told(() => (renderer.shadowMap.type = THREE.VSMShadowMap)), told()], [[0, 0, 0], [1, 1, 0], [0, 0, 0]], "another strength is a number; another kind of shadow is another shader for all");
+  // After a time without these passes, when three.js drew on with what it had, all are told of once.
+  finish.setContact(0);
+  finish.setContact(1);
+  assert.deepEqual([told(), told()], [[1, 1, 0], [0, 0, 0]]);
+  finish.dispose();
 });
 
 test("what a view held on the card is let go with it, the copies' places and colours among it, and is sent again to whatever still draws with them", async () => {
