@@ -808,10 +808,11 @@ void antiderivative_1d_dd(double x, double b, double b_lo, double &out0, double 
     dd_mul_dd(e0, e1, INV_SQRT_PI_HI, INV_SQRT_PI_LO, ep0, ep1);
     double g0 = 0.0, g1 = 0.0;
     if (u0 <= 2.4) {
+        const int t_depth = (u0 <= 0.5) ? 22 : (u0 <= 1.0) ? 30 : (u0 <= 1.6) ? 40 : 52;
         const double tu2_0 = dmul_rn(2.0, u2_0);
         const double tu2_1 = dmul_rn(2.0, u2_1);
         double s0 = 1.0, s1 = 0.0;
-        for (int k = 52; k >= 1; --k) {
+        for (int k = t_depth; k >= 1; --k) {
             double t0 = 0.0, t1 = 0.0, p0 = 0.0, p1 = 0.0;
             dd_div_dd(tu2_0, tu2_1, static_cast<double>(2 * k - 1), 0.0, t0, t1);
             dd_mul_dd(s0, s1, t0, t1, p0, p1);
@@ -821,8 +822,10 @@ void antiderivative_1d_dd(double x, double b, double b_lo, double &out0, double 
         dd_mul_dd(ep0, ep1, s0, s1, m0, m1);
         dd_add_dd(m0, m1, -u0, -u1, g0, g1);
     } else {
+        const int cf_depth =
+            (u0 > 6.5) ? 26 : (u0 > 5.0) ? 34 : (u0 > 4.0) ? 44 : (u0 > 3.2) ? 56 : 76;
         double c0 = 0.0, c1 = 0.0;
-        for (int m = 76; m >= 1; --m) {
+        for (int m = cf_depth; m >= 1; --m) {
             double d0 = 0.0, d1 = 0.0;
             dd_add_dd(u0, u1, c0, c1, d0, d1);
             dd_div_dd(dmul_rn(0.5, static_cast<double>(m)), 0.0, d0, d1, c0, c1);
@@ -1050,6 +1053,123 @@ PCC_HD double eval_short_pair_lag1(
     return hi;
 }
 
+// Fast hardware-FP64 short-lag antiderivative, 1D kernel, and compensated pair
+// integrals (used by `short_lag_precision="fp64"` and Pass 1 of `"auto"`).
+PCC_HD double antiderivative_1d_fp64(double x, double b) {
+    if (b <= 0.0) return 0.0;
+    const double ax = fabs_d(x);
+    if (ax > TAIL_SIGMA_CUTOFF * b) return 0.0;
+    if (ax == 0.0) return 0.5 * b * INV_SQRT_PI_HI;
+    const double u = ax / b;
+    double g = 0.0;
+#ifdef __CUDA_ARCH__
+    if (u <= 4.0) {
+        g = exp(-u * u) * INV_SQRT_PI_HI - u * erfc(u);
+    } else {
+        g = exp(-u * u) * (INV_SQRT_PI_HI - u * erfcx(u));
+    }
+#else
+    if (u <= 4.0) {
+        g = std::exp(-u * u) * INV_SQRT_PI_HI - u * std::erfc(u);
+    } else {
+        double c = 0.0;
+        for (int m = 18; m >= 1; --m) {
+            c = (0.5 * static_cast<double>(m)) / (u + c);
+        }
+        g = std::exp(-u * u) * INV_SQRT_PI_HI * (c / (u + c));
+    }
+#endif
+    return (g > 0.0) ? (0.5 * b * g) : 0.0;
+}
+
+PCC_HD double kernel_1d_fp64(double d, double b, double width, double period) {
+    const double lim = width + TAIL_SIGMA_CUTOFF * b;
+    if (d > lim) return 0.0;
+    auto img = [&](double x) -> double {
+        const double lin = (x < width) ? (width - x) : 0.0;
+        return lin
+             + antiderivative_1d_fp64(x + width, b)
+             - 2.0 * antiderivative_1d_fp64(x, b)
+             + antiderivative_1d_fp64(x - width, b);
+    };
+    double val = img(d);
+    for (int j = 1; ; ++j) {
+        const double x = d + static_cast<double>(j) * period;
+        if (x > lim) break;
+        val += img(x);
+    }
+    for (int j = 1; ; ++j) {
+        const double x = static_cast<double>(j) * period - d;
+        if (x > lim) break;
+        val += img(x);
+    }
+    return val / (width * width);
+}
+
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+void eval_short_pair_lag0_fp64(
+    double xi, double yi, double zi,
+    double xj, double yj, double zj,
+    double width, double lx, double ly, double lz,
+    int n_nodes,
+    const double* nodes,
+    double &out0, double &out1
+) {
+    const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
+    const double dy = fabs_d(remainder_d(dsub_rn(yi, yj), ly));
+    const double dz = fabs_d(remainder_d(dsub_rn(zi, zj), lz));
+    const double reach = fmax_d(dx, fmax_d(dy, dz));
+    double k0_hi = 0.0, k0_lo = 0.0;
+    for (int n = 0; n < n_nodes; ++n) {
+        const double w_now = nodes[3 * n + 1];
+        if (w_now == 0.0) continue;
+        const double b = nodes[3 * n + 0];
+        if (reach > width + TAIL_SIGMA_CUTOFF * b) continue;
+        const double kx = kernel_1d_fp64(dx, b, width, lx);
+        const double ky = kernel_1d_fp64(dy, b, width, ly);
+        const double kz = kernel_1d_fp64(dz, b, width, lz);
+        dd_add_d(k0_hi, k0_lo, w_now * ((kx * ky) * kz));
+    }
+    out0 = k0_hi;
+    out1 = k0_lo;
+}
+
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+void eval_short_pair_lag1_fp64(
+    double xi, double yi, double zi,
+    double xj, double yj, double zj,
+    double width, double lx, double ly, double lz,
+    int n_nodes,
+    const double* nodes,
+    double &out0, double &out1
+) {
+    const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
+    const double dy = fabs_d(remainder_d(dsub_rn(yi, yj), ly));
+    const double dz = fabs_d(remainder_d(dsub_rn(zi, zj), lz));
+    const double reach = fmax_d(dx, fmax_d(dy, dz));
+    double k1_hi = 0.0, k1_lo = 0.0;
+    for (int n = 0; n < n_nodes; ++n) {
+        const double w_prev = nodes[3 * n + 2];
+        if (w_prev == 0.0) continue;
+        const double b = nodes[3 * n + 0];
+        if (reach > width + TAIL_SIGMA_CUTOFF * b) continue;
+        const double kx = kernel_1d_fp64(dx, b, width, lx);
+        const double ky = kernel_1d_fp64(dy, b, width, ly);
+        const double kz = kernel_1d_fp64(dz, b, width, lz);
+        dd_add_d(k1_hi, k1_lo, w_prev * ((kx * ky) * kz));
+    }
+    out0 = k1_hi;
+    out1 = k1_lo;
+}
+
 } // namespace cells_pcc_math
 
 #ifndef PCC_HOST_MATH_ONLY
@@ -1065,6 +1185,9 @@ enum : int {
     PCC_MODE_SHARED = 0,
     PCC_MODE_FOCAL_SELF = 1,
     PCC_MODE_FOCAL_MATCHED = 2,
+    PCC_PREC_DOUBLE_DOUBLE = 0,
+    PCC_PREC_AUTO = 1,
+    PCC_PREC_FP64 = 2,
     PCC_ERR_INVALID_ARG = -1,
     PCC_ERR_INVALID_MODE = -2,
     PCC_ERR_NO_PENDING_OFFER = -3,
@@ -1169,6 +1292,8 @@ __global__ void k_cube_form_factors(
 
 // Deterministic warp-parallel lag-0 + lag-1 real-space contraction for SHARED chambers.
 // 1 warp (32 threads) per (m, i) body; zero atomics, deterministic DD lane reduction.
+// When `refine_flag`/`refine_mask` are non-null (Pass 2 of `short_lag_precision="auto"`),
+// unflagged blocks exit immediately before executing any DD arithmetic.
 __global__ void k_short_lag_shared(
     int M, int N, int n_nodes, int has_prev,
     double width, double lx, double ly, double lz,
@@ -1177,11 +1302,15 @@ __global__ void k_short_lag_shared(
     const double* __restrict__ pos,      // [M * N * 3]
     const double* __restrict__ prev,     // [M * N * 3]
     const double* __restrict__ last,     // [M * N]
+    const int* __restrict__ refine_flag, // [1] nullable
+    const int* __restrict__ refine_mask, // [M * N] nullable
     double* __restrict__ out_short,      // [M * N]
     double* __restrict__ out_short_lo    // [M * N]
 ) {
+    if (refine_flag && *refine_flag == 0) return;
     const int cell = blockIdx.x;
     if (cell >= M * N) return;
+    if (refine_mask && !refine_mask[cell]) return;
     const int m = cell / N;
     const int lane = threadIdx.x & 31;
 
@@ -1229,6 +1358,66 @@ __global__ void k_short_lag_shared(
     }
 }
 
+// Fast hardware-FP64 warp-parallel lag-0 + lag-1 contraction for SHARED chambers.
+__global__ void k_short_lag_shared_fp64(
+    int M, int N, int n_nodes, int has_prev,
+    double width, double lx, double ly, double lz,
+    const double* __restrict__ nodes, // [n_nodes * 3]
+    const double* __restrict__ pos,   // [M * N * 3]
+    const double* __restrict__ prev,  // [M * N * 3]
+    const double* __restrict__ last,  // [M * N]
+    double* __restrict__ out_short,   // [M * N]
+    double* __restrict__ out_short_lo // [M * N]
+) {
+    const int cell = blockIdx.x;
+    if (cell >= M * N) return;
+    const int m = cell / N;
+    const int lane = threadIdx.x & 31;
+
+    if (!has_prev) {
+        if (lane == 0) {
+            out_short[cell] = 0.0;
+            out_short_lo[cell] = 0.0;
+        }
+        return;
+    }
+
+    const double xi = pos[3 * static_cast<size_t>(cell) + 0];
+    const double yi = pos[3 * static_cast<size_t>(cell) + 1];
+    const double zi = pos[3 * static_cast<size_t>(cell) + 2];
+
+    const size_t base = static_cast<size_t>(m) * static_cast<size_t>(N);
+    const double* pos_m = pos + base * 3;
+    const double* prev_m = prev + base * 3;
+    const double* last_m = last + base;
+
+    double acc_hi = 0.0, acc_lo = 0.0;
+    for (int j = lane; j < N; j += 32) {
+        const double qj = last_m[j];
+        if (qj == 0.0) continue;
+        double k0_hi = 0.0, k0_lo = 0.0, k1_hi = 0.0, k1_lo = 0.0;
+        cells_pcc_math::eval_short_pair_lag0_fp64(
+            xi, yi, zi,
+            pos_m[3 * j + 0], pos_m[3 * j + 1], pos_m[3 * j + 2],
+            width, lx, ly, lz, n_nodes, nodes, k0_hi, k0_lo
+        );
+        cells_pcc_math::eval_short_pair_lag1_fp64(
+            xi, yi, zi,
+            prev_m[3 * j + 0], prev_m[3 * j + 1], prev_m[3 * j + 2],
+            width, lx, ly, lz, n_nodes, nodes, k1_hi, k1_lo
+        );
+        double kt_hi = 0.0, kt_lo = 0.0, t_hi = 0.0, t_lo = 0.0;
+        cells_pcc_math::dd_add_dd(k0_hi, k0_lo, k1_hi, k1_lo, kt_hi, kt_lo);
+        cells_pcc_math::dd_mul_dd(kt_hi, kt_lo, qj, 0.0, t_hi, t_lo);
+        cells_pcc_math::dd_add_dd(acc_hi, acc_lo, t_hi, t_lo, acc_hi, acc_lo);
+    }
+    warp_dd_sum(acc_hi, acc_lo);
+    if (lane == 0) {
+        out_short[cell] = acc_hi;
+        out_short_lo[cell] = acc_lo;
+    }
+}
+
 // Diagonal lag-0 + lag-1 short-range self-contact contraction for FOCAL_SELF and FOCAL_MATCHED.
 __global__ void k_short_lag_focal(
     int M, int N, int n_nodes, int has_prev,
@@ -1239,11 +1428,15 @@ __global__ void k_short_lag_focal(
     const double* __restrict__ pos,      // [M * N * 3]
     const double* __restrict__ prev,     // [M * N * 3]
     const double* __restrict__ last,     // [M * N]
+    const int* __restrict__ refine_flag, // [1] nullable
+    const int* __restrict__ refine_mask, // [M * N] nullable
     double* __restrict__ out_short,      // [M * N]
     double* __restrict__ out_short_lo    // [M * N]
 ) {
+    if (refine_flag && *refine_flag == 0) return;
     const int cell = blockIdx.x * blockDim.x + threadIdx.x;
     if (cell >= M * N) return;
+    if (refine_mask && !refine_mask[cell]) return;
     if (!has_prev) {
         out_short[cell] = 0.0;
         out_short_lo[cell] = 0.0;
@@ -1269,14 +1462,57 @@ __global__ void k_short_lag_focal(
     out_short_lo[cell] = sh_lo;
 }
 
+// Fast hardware-FP64 diagonal lag-0 + lag-1 contraction for FOCAL_SELF and FOCAL_MATCHED.
+__global__ void k_short_lag_focal_fp64(
+    int M, int N, int n_nodes, int has_prev,
+    double width, double lx, double ly, double lz,
+    double self_k0_hi, double self_k0_lo,
+    const double* __restrict__ nodes, // [n_nodes * 3]
+    const double* __restrict__ pos,   // [M * N * 3]
+    const double* __restrict__ prev,  // [M * N * 3]
+    const double* __restrict__ last,  // [M * N]
+    double* __restrict__ out_short,   // [M * N]
+    double* __restrict__ out_short_lo // [M * N]
+) {
+    const int cell = blockIdx.x * blockDim.x + threadIdx.x;
+    if (cell >= M * N) return;
+    if (!has_prev) {
+        out_short[cell] = 0.0;
+        out_short_lo[cell] = 0.0;
+        return;
+    }
+    const double qi = last[cell];
+    if (qi == 0.0) {
+        out_short[cell] = 0.0;
+        out_short_lo[cell] = 0.0;
+        return;
+    }
+    const size_t c3 = 3 * static_cast<size_t>(cell);
+    double k1_hi = 0.0, k1_lo = 0.0;
+    cells_pcc_math::eval_short_pair_lag1_fp64(
+        pos[c3 + 0], pos[c3 + 1], pos[c3 + 2],
+        prev[c3 + 0], prev[c3 + 1], prev[c3 + 2],
+        width, lx, ly, lz, n_nodes, nodes, k1_hi, k1_lo
+    );
+    double tot_hi = 0.0, tot_lo = 0.0, sh_hi = 0.0, sh_lo = 0.0;
+    cells_pcc_math::dd_add_dd(self_k0_hi, self_k0_lo, k1_hi, k1_lo, tot_hi, tot_lo);
+    cells_pcc_math::dd_mul_dd(tot_hi, tot_lo, qi, 0.0, sh_hi, sh_lo);
+    out_short[cell] = sh_hi;
+    out_short_lo[cell] = sh_lo;
+}
+
 // Evaluate offered concentrations c_offer[m, i] combining background, lag >= 2
 // spectral field, two-word short-range lag 0–1 deficit (short_val, short_lo),
 // and optional homogeneous matched peer deficit shift (in 3-limb sign-preserving
 // arithmetic). Fails closed via err_flag if any offer is non-positive or NaN.
+// `auto_pass`: 0 = direct evaluation, 1 = auto Pass-1 (flags near-zero/non-positive
+// cells for exact DD without setting err_flag), 2 = auto Pass-2 (evaluates only
+// flagged cells and records err_flag).
 __global__ void k_eval_offer(
     int M, int N,
     int nx, int ny, int nz,
     int mode,
+    int auto_pass,
     double c_bg_uM,
     double vol_0, double vol_1, double vol_2,
     const double* __restrict__ carry,         // [n_modes]
@@ -1293,10 +1529,16 @@ __global__ void k_eval_offer(
     const double* __restrict__ prior_u_err,   // [M*N] nullable (FOCAL_MATCHED)
     const double* __restrict__ prior_u_err2,  // [M*N] nullable (FOCAL_MATCHED)
     double* __restrict__ offer_out,           // [M*N]
-    int* __restrict__ err_flag                // [1] device error flag
+    int* __restrict__ err_flag,               // [1] device error flag
+    int* __restrict__ refine_flag,            // [1] nullable (AUTO mode)
+    int* __restrict__ refine_mask             // [M*N] nullable (AUTO mode)
 ) {
     const int cell = blockIdx.x;
     if (cell >= M * N) return;
+    if (auto_pass == 2) {
+        if (!refine_flag || *refine_flag == 0) return;
+        if (!refine_mask || !refine_mask[cell]) return;
+    }
     const int m = cell / N;
     const int is_focal = (mode != PCC_MODE_SHARED) ? 1 : 0;
     const int n_yz = ny * nz;
@@ -1352,8 +1594,38 @@ __global__ void k_eval_offer(
             );
         }
         offer_out[cell] = offer;
-        if (!(isfinite(offer) && offer > 0.0)) {
-            if (err_flag) atomicCAS(err_flag, 0, PCC_ERR_NONPOSITIVE_OFFER);
+        if (auto_pass == 1) {
+            double peer_mag = 0.0;
+            if (mode == PCC_MODE_FOCAL_MATCHED && incoming && prior_u) {
+                peer_mag = cells_pcc_math::ddiv_rn(
+                    cells_pcc_math::dadd_rn(
+                        cells_pcc_math::fabs_d(incoming[cell]),
+                        cells_pcc_math::dmul_rn(0.5, cells_pcc_math::fabs_d(prior_u[cell]))
+                    ),
+                    vol_0
+                );
+            }
+            const double scale = cells_pcc_math::fmax_d(
+                1.0,
+                cells_pcc_math::dadd_rn(
+                    cells_pcc_math::dadd_rn(
+                        cells_pcc_math::fabs_d(c_bg_uM),
+                        cells_pcc_math::fabs_d(total_old)
+                    ),
+                    cells_pcc_math::dadd_rn(
+                        cells_pcc_math::fabs_d(short_val[cell]),
+                        peer_mag
+                    )
+                )
+            );
+            const double guard = cells_pcc_math::dmul_rn(1.0e-10, scale);
+            const int need_dd = (!(isfinite(offer) && offer > guard)) ? 1 : 0;
+            if (refine_mask) refine_mask[cell] = need_dd;
+            if (need_dd && refine_flag) atomicExch(refine_flag, 1);
+        } else {
+            if (!(isfinite(offer) && offer > 0.0)) {
+                if (err_flag) atomicCAS(err_flag, 0, PCC_ERR_NONPOSITIVE_OFFER);
+            }
         }
     }
 }
@@ -1675,6 +1947,7 @@ struct PccHandle {
     int M = 0;
     int N = 0;
     int mode = PCC_MODE_SHARED;
+    int short_lag_precision = PCC_PREC_DOUBLE_DOUBLE;
     int nx = 0, ny = 0, nz = 0;
     int n_modes = 0;
     int n_nodes = 0;
@@ -1714,6 +1987,8 @@ struct PccHandle {
     double *d_cum_uptake = nullptr, *d_cum_err = nullptr, *d_cum_err2 = nullptr;
     double *d_deficit_mean = nullptr;
     int *d_err_flag = nullptr;
+    int *d_refine_flag = nullptr;
+    int *d_refine_mask = nullptr;
 
     cudaStream_t stream = nullptr;
     cudaStream_t last_stream = nullptr;
@@ -1787,28 +2062,64 @@ int pcc_launch_offer(
     );
 
     const int has_prev = (h->step_idx > 0) ? 1 : 0;
-    if (h->mode == PCC_MODE_SHARED) {
-        k_short_lag_shared<<<static_cast<unsigned int>(mn), 32, 0, stream>>>(
-            h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
-            h->d_nodes, h->d_nodes_lo, h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
-        );
-    } else {
-        const unsigned int f_blocks = static_cast<unsigned int>((mn + 127u) / 128u);
-        k_short_lag_focal<<<f_blocks, 128, 0, stream>>>(
-            h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
-            h->self_k0_hi, h->self_k0_lo, h->d_nodes, h->d_nodes_lo,
-            h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
-        );
-    }
+    const unsigned int f_blocks = static_cast<unsigned int>((mn + 127u) / 128u);
 
-    k_eval_offer<<<static_cast<unsigned int>(mn), 128, 0, stream>>>(
-        h->M, h->N, h->nx, h->ny, h->nz, h->mode, h->c_bg_uM,
-        h->vol_0, h->vol_1, h->vol_2,
-        h->d_carry, h->d_delayed, h->d_ax, h->d_ay, h->d_az, h->d_short, h->d_short_lo,
-        h->d_incoming, h->d_incoming_err, h->d_incoming_err2,
-        h->d_prior_u, h->d_prior_u_err, h->d_prior_u_err2,
-        d_offer_dst, h->d_err_flag
-    );
+    auto launch_short_dd = [&](const int* ref_flag, const int* ref_mask) {
+        if (h->mode == PCC_MODE_SHARED) {
+            k_short_lag_shared<<<static_cast<unsigned int>(mn), 32, 0, stream>>>(
+                h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
+                h->d_nodes, h->d_nodes_lo, h->d_pos, h->d_prev, h->d_last,
+                ref_flag, ref_mask, h->d_short, h->d_short_lo
+            );
+        } else {
+            k_short_lag_focal<<<f_blocks, 128, 0, stream>>>(
+                h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
+                h->self_k0_hi, h->self_k0_lo, h->d_nodes, h->d_nodes_lo,
+                h->d_pos, h->d_prev, h->d_last, ref_flag, ref_mask,
+                h->d_short, h->d_short_lo
+            );
+        }
+    };
+    auto launch_short_fp64 = [&]() {
+        if (h->mode == PCC_MODE_SHARED) {
+            k_short_lag_shared_fp64<<<static_cast<unsigned int>(mn), 32, 0, stream>>>(
+                h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
+                h->d_nodes, h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
+            );
+        } else {
+            k_short_lag_focal_fp64<<<f_blocks, 128, 0, stream>>>(
+                h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
+                h->self_k0_hi, h->self_k0_lo, h->d_nodes,
+                h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
+            );
+        }
+    };
+    auto launch_eval_offer = [&](int auto_pass, int* ref_flag, int* ref_mask) {
+        k_eval_offer<<<static_cast<unsigned int>(mn), 128, 0, stream>>>(
+            h->M, h->N, h->nx, h->ny, h->nz, h->mode, auto_pass, h->c_bg_uM,
+            h->vol_0, h->vol_1, h->vol_2,
+            h->d_carry, h->d_delayed, h->d_ax, h->d_ay, h->d_az, h->d_short, h->d_short_lo,
+            h->d_incoming, h->d_incoming_err, h->d_incoming_err2,
+            h->d_prior_u, h->d_prior_u_err, h->d_prior_u_err2,
+            d_offer_dst, h->d_err_flag, ref_flag, ref_mask
+        );
+    };
+
+    if (h->short_lag_precision == PCC_PREC_DOUBLE_DOUBLE) {
+        launch_short_dd(nullptr, nullptr);
+        launch_eval_offer(0, nullptr, nullptr);
+    } else if (h->short_lag_precision == PCC_PREC_FP64) {
+        launch_short_fp64();
+        launch_eval_offer(0, nullptr, nullptr);
+    } else {
+        // AUTO: Pass 1 fast hardware FP64; Pass 2 early-exits in ~2 us when
+        // *d_refine_flag == 0, or refines ONLY flagged near-zero/non-positive cells in DD.
+        PCC_CUDA_CHECK(cudaMemsetAsync(h->d_refine_flag, 0, sizeof(int), stream));
+        launch_short_fp64();
+        launch_eval_offer(1, h->d_refine_flag, h->d_refine_mask);
+        launch_short_dd(h->d_refine_flag, h->d_refine_mask);
+        launch_eval_offer(2, h->d_refine_flag, h->d_refine_mask);
+    }
     PCC_CUDA_CHECK(cudaGetLastError());
     h->offer_ready = 1;
     return 0;
@@ -1886,6 +2197,7 @@ extern "C" {
 int cells_pcc_open(
     int device_id,
     int M, int N, int mode,
+    int short_lag_precision,
     int nx, int ny, int nz,
     int n_nodes,
     double lx, double ly, double lz,
@@ -1901,6 +2213,9 @@ int cells_pcc_open(
     if (!handle_out) return PCC_ERR_INVALID_ARG;
     *handle_out = nullptr;
     if (mode < PCC_MODE_SHARED || mode > PCC_MODE_FOCAL_MATCHED) return PCC_ERR_INVALID_MODE;
+    if (short_lag_precision < PCC_PREC_DOUBLE_DOUBLE || short_lag_precision > PCC_PREC_FP64) {
+        return PCC_ERR_INVALID_ARG;
+    }
     if (M <= 0 || N <= 0 || nx <= 0 || ny <= 0 || nz <= 0 || n_nodes <= 0) {
         return PCC_ERR_INVALID_ARG;
     }
@@ -1934,6 +2249,7 @@ int cells_pcc_open(
     h->M = M;
     h->N = N;
     h->mode = mode;
+    h->short_lag_precision = short_lag_precision;
     h->nx = nx;
     h->ny = ny;
     h->nz = nz;
@@ -2039,6 +2355,13 @@ int cells_pcc_open(
     h->d_cum_err2 = dalloc_f64(h->n_spectra);
     h->d_deficit_mean = dalloc_f64(h->n_spectra);
     h->d_err_flag = dalloc_i32(1);
+    if (short_lag_precision == PCC_PREC_AUTO) {
+        h->d_refine_flag = dalloc_i32(1);
+        h->d_refine_mask = dalloc_i32(mn);
+        if (!h->d_refine_flag || !h->d_refine_mask) {
+            return fail(-1002);
+        }
+    }
 
     if (mode == PCC_MODE_FOCAL_MATCHED) {
         h->d_incoming = dalloc_f64(mn);

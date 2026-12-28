@@ -95,6 +95,21 @@ class TestPeriodicCubeContactSpec:
         s2 = PeriodicCubeContactSpec.from_dict(d)
         assert s2 == s1
         assert s2.sha256 == s1.sha256
+        assert s1.short_lag_precision == "double_double"
+
+        # Finding B: short_lag_precision roundtrip, distinct fingerprint, and fail-closed refusals
+        for prec in ("double_double", "auto", "fp64"):
+            sp_p = _base_spec(short_lag_precision=prec)
+            assert sp_p.short_lag_precision == prec
+            sp_rt = PeriodicCubeContactSpec.from_dict(sp_p.to_dict())
+            assert sp_rt == sp_p and sp_rt.sha256 == sp_p.sha256
+        assert _base_spec(short_lag_precision="auto").sha256 != _base_spec().sha256
+        assert _base_spec(short_lag_precision="fp64").sha256 != _base_spec().sha256
+        for bad_prec in ("fp32", "single", "", True, 0):
+            with pytest.raises(ValueError, match="short_lag_precision"):
+                _base_spec(short_lag_precision=bad_prec)
+        with pytest.raises(ValueError, match="short_lag_precision"):
+            PeriodicCubeContactCpu(_base_spec(), short_lag_precision="invalid")
 
     def test_cutoff_resolution_modes(self) -> None:
         # Tolerance-driven automatic cutoff
@@ -413,6 +428,93 @@ class TestPeriodicCubeContactKernelMath:
                 s_neg.step(p0_c, [0.25, 0.25], matched_totals=0.25)
                 with pytest.raises(PeriodicContactError, match="non-positive"):
                     s_neg.step(p1_c, [0.0, 0.0], matched_totals=0.0)
+
+        # Finding A: Overlapping-cube (0 < d < W) accuracy at default (40, 12) nodes via
+        # quartic v-space (b = b_max * v^2, s = v^4) vs 240-node reference (< 1e-12).
+        for box_ov, w_ov, d_ov, dt_ov, sep_ov in (
+            ((40.0, 40.0, 25.0), 2.0, 915.0, 1.0 / 80.0, (0.083760, 0.298073, 0.080112)),
+            ((20.0, 20.0, 16.0), 2.0, 500.0, 0.0125, (1.0, 0.0, 0.0)),
+        ):
+            sp_ov40 = _base_spec(
+                box_lengths_um=box_ov,
+                cube_side_um=w_ov,
+                diffusivity_um2_s=d_ov,
+                dt_s=dt_ov,
+                background_conc_uM=100.0,
+                n_bodies=2,
+                mode="shared",
+                gl_inner_nodes=40,
+                gl_outer_nodes=12,
+                k_max=0,
+            )
+            sp_ov240 = _base_spec(
+                box_lengths_um=box_ov,
+                cube_side_um=w_ov,
+                diffusivity_um2_s=d_ov,
+                dt_s=dt_ov,
+                background_conc_uM=100.0,
+                n_bodies=2,
+                mode="shared",
+                gl_inner_nodes=240,
+                gl_outer_nodes=48,
+                k_max=0,
+            )
+            k0_ov, k1_ov = eval_short_lag_kernels(sep_ov, (0.0, 0.0, 0.0), sp_ov40)
+            r0_ov, r1_ov = eval_short_lag_kernels(sep_ov, (0.0, 0.0, 0.0), sp_ov240)
+            assert abs(k0_ov - r0_ov) < 1e-12
+            assert abs(k1_ov - r1_ov) / r1_ov < 1e-12
+
+        # Finding B (CPU): auto triggers Pass-2 DD at near-zero (0-ULP == double_double)
+        # and fp64/auto match double_double to <= 1e-13 uM on safe offers.
+        spec_mv_auto = _base_spec(
+            box_lengths_um=(1.0, 1.0, 1.0),
+            cube_side_um=0.875,
+            diffusivity_um2_s=1.0,
+            dt_s=0.02,
+            background_conc_uM=mv_bg,
+            n_bodies=2,
+            mode="focal_matched",
+            gl_inner_nodes=40,
+            gl_outer_nodes=12,
+            k_max=0,
+        )
+        with (
+            PeriodicCubeContactCpu(spec_mv_auto, short_lag_precision="double_double") as s_dd,
+            PeriodicCubeContactCpu(spec_mv_auto, short_lag_precision="auto") as s_au,
+        ):
+            assert s_dd.short_lag_precision == "double_double"
+            assert s_au.short_lag_precision == "auto"
+            s_dd.step(p0_c, [mv_first, mv_first], matched_totals=mv_first)
+            s_au.step(p0_c, [mv_first, mv_first], matched_totals=mv_first)
+            s_dd.step(p0_c, [0.25, 0.25], matched_totals=0.25)
+            s_au.step(p0_c, [0.25, 0.25], matched_totals=0.25)
+            c_dd = s_dd.step(p1_c, [0.0, 0.0], matched_totals=0.0)
+            c_au = s_au.step(p1_c, [0.0, 0.0], matched_totals=0.0)
+            assert np.array_equal(c_au, c_dd)
+        spec_safe_ov = _base_spec(
+            box_lengths_um=(40.0, 40.0, 25.0),
+            cube_side_um=2.0,
+            diffusivity_um2_s=915.0,
+            dt_s=1.0 / 80.0,
+            background_conc_uM=100.0,
+            n_bodies=2,
+            mode="shared",
+            gl_inner_nodes=40,
+            gl_outer_nodes=12,
+            k_max=0,
+        )
+        p_ov = np.array([[0.0, 0.0, 0.0], [0.083760, 0.298073, 0.080112]], dtype=np.float64)
+        with (
+            PeriodicCubeContactCpu(spec_safe_ov, short_lag_precision="double_double") as c_s_dd,
+            PeriodicCubeContactCpu(spec_safe_ov, short_lag_precision="auto") as c_s_au,
+            PeriodicCubeContactCpu(spec_safe_ov, short_lag_precision="fp64") as c_s_fp,
+        ):
+            for q_step in ([0.2, 0.3], [0.15, 0.25], [0.0, 0.0]):
+                o_dd = c_s_dd.step(p_ov, q_step)
+                o_au = c_s_au.step(p_ov, q_step)
+                o_fp = c_s_fp.step(p_ov, q_step)
+                assert np.array_equal(o_au, o_fp)
+                assert float(np.max(np.abs(o_fp - o_dd))) <= 1e-13
 
     def test_greens_kernel_symmetry_and_periodic_wrap_invariance(self) -> None:
         spec = _base_spec(
@@ -3239,6 +3341,152 @@ class TestPeriodicCubeContactGpuLive:
                                 with pytest.raises(PeriodicContactError, match="non-positive"):
                                     gpu_mv.step(p1_mv, [0.0, 0.0], matched_totals=0.0)
                                 assert gpu_mv.last_error_flag() == -20
+
+                # Finding B (live GPU): "auto" mode hits exact 0-ULP DD parity at near-zero
+                # moving half-period (positive + refusal) and small-width sign flips, while
+                # invalid short_lag_precision fails closed.
+                spec_mv_a = _base_spec(
+                    box_lengths_um=(1.0, 1.0, 1.0),
+                    cube_side_um=0.875,
+                    diffusivity_um2_s=1.0,
+                    dt_s=0.02,
+                    background_conc_uM=float.fromhex("0x1.0edcf7c397cfbp-1"),
+                    n_bodies=2,
+                    mode="focal_matched",
+                    gl_inner_nodes=40,
+                    gl_outer_nodes=12,
+                    k_max=0,
+                )
+                p0_a = np.array([[0.0, 0.0, 0.0], [0.875, 0.0, 0.0]], dtype=np.float64)
+                p1_a = np.array([[0.5, 0.0, 0.0], [0.375, 0.0, 0.0]], dtype=np.float64)
+                with (
+                    PeriodicCubeContactGpu(
+                        spec_mv_a,
+                        fmad=fmad_d576,
+                        cache_dir=gpu_cache_dir,
+                        short_lag_precision="double_double",
+                    ) as g_dd,
+                    PeriodicCubeContactGpu(
+                        spec_mv_a,
+                        fmad=fmad_d576,
+                        cache_dir=gpu_cache_dir,
+                        short_lag_precision="auto",
+                    ) as g_au,
+                ):
+                    assert g_au.short_lag_precision == "auto"
+                    for q_s, mt_s in ((float(t16_first), float(t16_first)), (0.25, 0.25)):
+                        g_dd.step(p0_a, [q_s, q_s], matched_totals=mt_s)
+                        g_au.step(p0_a, [q_s, q_s], matched_totals=mt_s)
+                    assert np.array_equal(
+                        g_au.step(p1_a, [0.0, 0.0], matched_totals=0.0),
+                        g_dd.step(p1_a, [0.0, 0.0], matched_totals=0.0),
+                    )
+                with PeriodicCubeContactGpu(
+                    spec_mv_a,
+                    fmad=fmad_d576,
+                    cache_dir=gpu_cache_dir,
+                    short_lag_precision="auto",
+                ) as g_au_neg:
+                    g_au_neg.step(
+                        p0_a,
+                        [float(t16_first), float(t16_first)],
+                        matched_totals=float(t16_first + t16_tick),
+                    )
+                    g_au_neg.step(p0_a, [0.25, 0.25], matched_totals=0.25)
+                    with pytest.raises(PeriodicContactError, match="non-positive"):
+                        g_au_neg.step(p1_a, [0.0, 0.0], matched_totals=0.0)
+                    assert g_au_neg.last_error_flag() == -20
+                for w_fl, mult_fl, want_pos in (
+                    (0.1, 1.0 - 5e-7, False),
+                    (0.01, 1.0 + 1e-4, True),
+                ):
+                    spec_r = _base_spec(
+                        box_lengths_um=(20.0, 20.0, 16.0),
+                        cube_side_um=w_fl,
+                        diffusivity_um2_s=500.0,
+                        dt_s=0.0125,
+                        background_conc_uM=100.0,
+                        n_bodies=1,
+                        mode="focal_self",
+                        gl_inner_nodes=40,
+                        gl_outer_nodes=12,
+                        k_max=0,
+                    )
+                    k0_r, k1_r = eval_short_lag_kernels(
+                        (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), spec_r
+                    )
+                    spec_fa = _base_spec(
+                        box_lengths_um=(20.0, 20.0, 16.0),
+                        cube_side_um=w_fl,
+                        diffusivity_um2_s=500.0,
+                        dt_s=0.0125,
+                        background_conc_uM=(k0_r + k1_r) * mult_fl,
+                        n_bodies=1,
+                        mode="focal_self",
+                        gl_inner_nodes=40,
+                        gl_outer_nodes=12,
+                        k_max=0,
+                        short_lag_precision="auto",
+                    )
+                    with (
+                        PeriodicCubeContactCpu(spec_fa) as c_fa,
+                        PeriodicCubeContactGpu(
+                            spec_fa, fmad=fmad_d576, cache_dir=gpu_cache_dir
+                        ) as g_fa,
+                    ):
+                        c_fa.step(pos, [1.0])
+                        g_fa.step(pos, [1.0])
+                        if want_pos:
+                            o_c = c_fa.offer(pos)
+                            o_g = g_fa.offer(pos)
+                            assert float(o_c.item()) > 0.0 and float(o_g.item()) > 0.0
+                            assert abs(float(o_g.item()) - float(o_c.item())) <= 1e-13 * (
+                                k0_r + k1_r
+                            )
+                        else:
+                            with pytest.raises(PeriodicContactError, match="non-positive"):
+                                c_fa.offer(pos)
+                            with pytest.raises(PeriodicContactError, match="non-positive"):
+                                g_fa.offer(pos)
+                            assert g_fa.last_error_flag() == -20
+
+        if mode == "shared":
+            # Finding B (live GPU): fp64 & auto match double_double <= 1e-13 uM on
+            # overlapping (40x40x25, W=2.0, D=915, 80 Hz) shared chambers; bad precision fails.
+            spec_g_ov = _base_spec(
+                box_lengths_um=(40.0, 40.0, 25.0),
+                cube_side_um=2.0,
+                diffusivity_um2_s=915.0,
+                dt_s=1.0 / 80.0,
+                background_conc_uM=100.0,
+                n_bodies=2,
+                mode="shared",
+                gl_inner_nodes=40,
+                gl_outer_nodes=12,
+                k_max=0,
+            )
+            p_g_ov = np.array([[0.0, 0.0, 0.0], [0.083760, 0.298073, 0.080112]], dtype=np.float64)
+            with (
+                PeriodicCubeContactGpu(
+                    spec_g_ov, cache_dir=gpu_cache_dir, short_lag_precision="double_double"
+                ) as g_ov_dd,
+                PeriodicCubeContactGpu(
+                    spec_g_ov, cache_dir=gpu_cache_dir, short_lag_precision="auto"
+                ) as g_ov_au,
+                PeriodicCubeContactGpu(
+                    spec_g_ov, cache_dir=gpu_cache_dir, short_lag_precision="fp64"
+                ) as g_ov_fp,
+            ):
+                for q_s in ([0.2, 0.3], [0.15, 0.25], [0.0, 0.0]):
+                    od = g_ov_dd.step(p_g_ov, q_s)
+                    oa = g_ov_au.step(p_g_ov, q_s)
+                    of = g_ov_fp.step(p_g_ov, q_s)
+                    assert np.array_equal(oa, of)
+                    assert float(np.max(np.abs(of - od))) <= 1e-13
+            with pytest.raises(ValueError, match="short_lag_precision"):
+                PeriodicCubeContactGpu(
+                    spec_g_ov, cache_dir=gpu_cache_dir, short_lag_precision="bad"
+                )
 
         # Intermediate negative stock dip (15 -> -1 -> +1 uM) caught on live GPU audit
         if mode in ("shared", "focal_matched"):
