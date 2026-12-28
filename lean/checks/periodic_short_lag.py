@@ -11,7 +11,7 @@ import csv
 import json
 from fractions import Fraction as F
 from itertools import combinations_with_replacement, product
-from math import ceil, floor, inf, isqrt, nextafter
+from math import ceil, floor, inf, isfinite, isqrt, nextafter
 
 S = 2**120
 # Mathlib v4.19.0, Mathlib/Data/Real/Pi/Bounds.lean, Real.pi_{gt,lt}_d20.
@@ -175,6 +175,18 @@ def enclosure(split, cutoff, dt=DT, *, monotone=False, quarters=0):
     ) / 4
 
 
+def refusal_minimum(exc, label):
+    """Error -20 also covers nonfinite offers. Require a finite nonpositive minimum."""
+    message = str(exc)
+    prefix, suffix = f"{label}: min_conc=", " uM"
+    if not (message.startswith(prefix) and message.endswith(suffix)):
+        raise exc
+    minimum = float(message[len(prefix) : -len(suffix)])
+    if not isfinite(minimum) or minimum > 0:
+        raise ValueError(f"Unexpected refusal minimum {minimum!r}") from exc
+    return minimum
+
+
 def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
     import numpy as np
 
@@ -219,12 +231,12 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
         if move is None:
             short = field._eval_short_range(pos[None, :, :]).item()
             local_word_offer = bg - first - F(short) - peer
+        minimum = None
         try:
             value = field.step(target, [0.0], matched_totals=0.0).item()
             assert field.step_index == 3 and np.isfinite(value) and value > 0
         except pc.PeriodicContactError as exc:
-            if pc.decode_pcc_error(-20) not in str(exc):
-                raise
+            minimum = refusal_minimum(exc, pc.decode_pcc_error(-20))
             assert field.step_index == 2
             value = None
         if move is not None:
@@ -236,7 +248,8 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
                 reference_uM=[nextafter(float(lower), -inf), nextafter(float(upper), inf)],
                 reference_positive=lower > 0,
                 returned_uM=value,
-                passed=(value is not None) == (lower > 0),
+                refused_minimum_uM=minimum,
+                sign_ok=(value is not None) == (lower > 0),
             )
 
     return dict(
@@ -380,6 +393,9 @@ def step_enclosures(quarters=0):
             if ms == 16 and not quarters:
                 # Both evaluations must imply the hypothesis of sixteen_ms.
                 assert F("0.419932783689512164075866") <= a <= b <= F("0.419932783689512164076338")
+            if ms == 20 and quarters == 1:
+                # The interval in quarter_decisions is rounded outwards.
+                assert F("0.407408499989914980386431") <= a <= b <= F("0.407408499989914980386940")
         yield ms, dt, cuts, boxes, lo, hi, m
 
 
@@ -418,6 +434,14 @@ def split_test(high, low, spans):
     return passed
 
 
+def judge_wrap(pair):
+    """Compare returned words, or the printed minimum for two refused offers."""
+    left, right = pair
+    same = all(left[k] == right[k] for k in ("returned_uM", "refused_minimum_uM"))
+    for row in pair:
+        row.update(same_across_wrap=same, passed=row["sign_ok"] and same)
+
+
 def moving():
     """Displace only the previous source relative to the final readout."""
     first = F(1, 8) - 8 * TICK
@@ -427,6 +451,9 @@ def moving():
         paths = ((0.0, delta), (0.875, (0.875 + delta) % 1))
         for ms, dt, cuts, boxes, lo, hi, m in step_enclosures(quarters):
             spans = list(cutoff_inputs(m, boxes))
+            if ms == 20 and quarters == 1:
+                bg = F(4795509444326931, 2**53)
+                assert [s for s in spans if not s[3]] == [(bg, 3, False, 0), (bg, 2, True, 0)]
             intervals.append(
                 dict(
                     step_ms=ms,
@@ -449,8 +476,7 @@ def moving():
                     assert r["reference_positive"] is positive
                     r.update(step_ms=ms, displacement_um=delta, control=bool(control))
                     pair.append(r)
-                for r in pair:
-                    r["same_across_wrap"] = pair[0]["returned_uM"] == pair[1]["returned_uM"]
+                judge_wrap(pair)
                 rows.extend(pair)
     return dict(
         first_zmol_hex=float(first).hex(),
@@ -486,6 +512,9 @@ def images(path, *, motion=False):
             if not motion and ms == 16 and n == 128:
                 assert high == 30259346050315872 * TICK
                 assert low == F(2974949119668827, 2**107)
+            if quarters == 1 and ms == 20 and n == 128:
+                assert high == 29356876299874460 * TICK
+                assert low == F(711963330273775, 2**49) * TICK
             # The representation test uses exact arithmetic on the two
             # reported words. Do not round the sum back into one word.
             rows.append(

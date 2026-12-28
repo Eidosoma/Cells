@@ -12,6 +12,11 @@ from scipy.integrate import quad
 
 from cells.execution.cuda_fused import periodic_contact as pc
 
+if __package__:
+    from .periodic_short_lag import refusal_minimum
+else:
+    from periodic_short_lag import refusal_minimum
+
 MODES = ("shared", "focal_self", "focal_matched")
 ATOL = 1e-14  # µM, the design's absolute zero-mode tolerance
 
@@ -669,8 +674,7 @@ def peer_sign():
                     value = engine.step(pos, [0.0], matched_totals=0.0).item()
                     assert math.isfinite(value) and value > 0 and engine.step_index == 3
                 except pc.PeriodicContactError as exc:
-                    if pc.decode_pcc_error(-20) not in str(exc):
-                        raise
+                    refusal_minimum(exc, pc.decode_pcc_error(-20))
                     assert engine.step_index == 2
                     value = None
                 observed.append(value)
@@ -739,8 +743,7 @@ def peer_order():
                     assert engine.step_index == 3 and np.all(np.isfinite(offered) & (offered > 0))
                     value = float(offered[0])
                 except pc.PeriodicContactError as exc:
-                    if pc.decode_pcc_error(-20) not in str(exc):
-                        raise
+                    refusal_minimum(exc, pc.decode_pcc_error(-20))
                     assert engine.step_index == 2
                     value = None
                 offers.append(value)
