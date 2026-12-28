@@ -241,6 +241,149 @@ def columns():
     )
 
 
+def network():
+    """Coupled 2A ⇌ B and B + C ⇌ D in one unbuffered 1 pL cell."""
+    h = 0.125
+    stock = np.array([2.0, 4.0, 0.5, 2.0])
+    moieties = [{"x": 1}, {"x": 2}, {"y": 1}, {"x": 2, "y": 1}]
+    raw = fx.species_world(tuple("ABCD"), faces=False, dt=2 * h, end=2 * h)
+    cell = raw["model"]["cells"][0]
+    cell["volume_pL"] = 1.0
+    cell["initial_amount_fmol"].update(zip("ABCD", stock.tolist(), strict=True))
+    species = [fx.species(s, moieties=m) for s, m in zip("ABCD", moieties, strict=True)]
+    routes = [
+        fx.passive("ab", CELL, {"A": 2}, {"B": 1}, 0.5),
+        fx.passive("bcd", CELL, {"B": 1, "C": 1}, {"D": 1}, 0.5),
+    ]
+    controls = [(r["id"], None, [(0.0, 1.0)]) for r in routes]
+    spec, model, op, state, p = bind(fx.with_reactions(raw, species, routes, controls))
+    assert [spec.model.species_ids[i] for i in p.reaction_rows] == list("ABCD")
+    np.testing.assert_array_equal(sr.node_amounts(state, p, xp=np)[:, 0], stock)
+    st, layout, u = jax.tree.map(jnp.asarray, (state, p, initial_control(spec, model)))
+
+    def read(v, mask):
+        # v is a relative change in stock, hence a log-activity tangent at zero.
+        inc = st.amount_increment.at[layout.reaction_rows, 0].add(stock * v)
+        start = st._replace(amount_increment=inc)
+        step, gross, (_, y, z) = sr.half_step_terms(
+            start, mask, h, layout, xp=jnp, one_way=True, stages=True
+        )
+        end, valid = op.half_step(start, h, u._replace(reaction_multiplier=mask), layout, xp=jnp)
+        final = sr.node_amounts(end, layout, xp=jnp)[:, 0]
+        values = jnp.concatenate(
+            (
+                step.rates[0],
+                end.reaction_extent_fmol,
+                y[:, 0] / stock - 1,
+                z[:, 0] / stock - 1,
+                final / stock - 1,
+            )
+        )
+        # The one-way output is indexed by stage, then direction, then route.
+        return values, step.valid & valid, jnp.stack(step.affinities), jnp.asarray(gross)
+
+    def outputs(v, mask):
+        return read(v, mask)[0]
+
+    evaluate = jax.jit(read)
+    forward, reverse = (jax.jit(fn(outputs)) for fn in (jax.jacfwd, jax.jacrev))
+    # Independent stoichiometry and equilibrium turnovers. The operator uses
+    # a sparse entry list. Here the end map is the dense cubic in h L.
+    nu = np.array([[-2, 1, 0, 0], [0, -1, -1, 1]])
+    pools = np.array([[1, 2, 0, 2], [0, 0, 1, 1]])
+    weight = np.diag(stock)
+    inv_root = np.diag(1 / np.sqrt(stock))
+    unit = np.eye(4)
+    zero = np.zeros(4)
+    eps = 2**-17
+    rows = []
+    for mask in np.array([[1, 1], [1, 0], [0, 1], [0, 0]], dtype=float):
+        j = mask * [2.0, 1.0]
+        flux = -j[:, None] * nu
+        gram = -nu.T @ flux
+        scaled = h * gram / stock[:, None]
+        # With both routes active the nonzero rates solve
+        # λ² − 29λ/4 + 49/4 = 0. Either route alone has rank one.
+        if np.all(mask):
+            rates = [0, 0, (29 - math.sqrt(57)) / 8, (29 + math.sqrt(57)) / 8]
+        else:
+            rates = [0, 0, 0, float(mask @ [4.5, 2.75])]
+        y = unit - scaled
+        z = unit - 0.25 * scaled @ (unit + y)
+        extent = (h / 6) * flux @ (unit + y + 4 * z)
+        final = y + scaled @ scaled @ (unit / 2 - scaled / 6)
+        expected = np.vstack((flux, extent, y, z, final))
+        trace = float(np.trace(scaled))
+        row = float(np.max(h * (np.abs(nu).T @ (j * np.abs(nu).sum(axis=1))) / stock))
+        value, valid, affinity, gross = map(np.asarray, evaluate(zero, mask))
+        admitted = [bool(valid)]
+        centered = []
+        for dx in eps * unit:
+            plus, ok_p, *_ = evaluate(dx, mask)
+            minus, ok_m, *_ = evaluate(-dx, mask)
+            admitted.extend([bool(ok_p), bool(ok_m)])
+            centered.append(np.asarray(plus - minus) / (2 * eps))
+        error = float(np.max(np.abs(np.array(centered).T - expected)))
+        for mode, fn in (("forward", forward), ("reverse", reverse)):
+            actual = np.asarray(fn(zero, mask))
+            stiffness = -nu.T @ actual[:2]
+            measured = np.linalg.eigvalsh(inv_root @ stiffness @ inv_root)
+            a, b, c = actual[4:8], actual[8:12], actual[12:]
+            loss = weight - c.T @ weight @ c
+            slack = loss - (h / 6) * (gram + a.T @ gram @ a + 4 * b.T @ gram @ b)
+            eigen = np.linalg.eigvalsh(loss)
+            checks = dict(
+                admission=all(admitted),
+                small_step=min(trace, row) <= 1,
+                fixed=np.all(value == 0),
+                balance=np.all(affinity == 0),
+                turnovers=np.array_equal(gross, np.broadcast_to(j, (3, 2, 2))),
+                spectrum=np.allclose(measured, rates, rtol=0, atol=2e-13),
+                derivatives=np.allclose(actual, expected, atol=2e-13, rtol=0),
+                centered=error <= 1e-9,
+                conserved=np.max(np.abs(pools @ weight @ (c - unit))) <= 2e-13,
+                neutral=np.max(np.abs((c - unit) @ pools.T)) <= 2e-13,
+                loss=np.min(np.linalg.eigvalsh(slack)) >= -2e-13,
+                rank=np.count_nonzero(eigen > 2e-13) == np.count_nonzero(mask),
+            )
+            rows.append(
+                dict(
+                    enabled=mask.astype(int).tolist(),
+                    mode=mode,
+                    scaled_trace=trace,
+                    scaled_row=row,
+                    admitted=admitted,
+                    origin=value.tolist(),
+                    affinity=affinity.tolist(),
+                    one_way_fmol_s=gross.tolist(),
+                    expected_rates_per_s=rates,
+                    linearized_rates_per_s=measured.tolist(),
+                    derivative_error=float(np.max(np.abs(actual - expected))),
+                    centered_error=error,
+                    loss_eigenvalues=eigen.tolist(),
+                    min_slack=float(np.linalg.eigvalsh(slack)[0]),
+                    expected=expected.tolist(),
+                    observed=actual.tolist(),
+                    checks={k: bool(v) for k, v in checks.items()},
+                    passed=bool(all(checks.values())),
+                )
+            )
+    return dict(
+        stock_fmol=stock.tolist(),
+        half_step_s=h,
+        centered_step=eps,
+        rows=rows,
+        output_order=[
+            "initial rates",
+            "extents",
+            "relative stage 2",
+            "relative stage 3",
+            "relative end",
+        ],
+        passed=all(r["passed"] for r in rows),
+    )
+
+
 def heat_reference(case, volume, temperature, h):
     """Independent continuous four-species balance. Concentrations in mM, heat in pJ."""
     q = np.array(case["driven_matrix"]) / h
@@ -402,7 +545,7 @@ def heat():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    sections = {fn.__name__: fn for fn in (scale, tangent, heat, flux, columns)}
+    sections = {fn.__name__: fn for fn in (scale, tangent, heat, flux, columns, network)}
     parser.add_argument("section", nargs="?", choices=sections)
     selected = parser.parse_args().section
     assert jax.config.x64_enabled and jax.default_backend() == "cpu"
