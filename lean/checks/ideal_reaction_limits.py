@@ -145,6 +145,102 @@ def flux():
     return dict(rows=rows, passed=all(row["passed"] for row in rows))
 
 
+def columns():
+    """A ⇌ B. Compare rate Jacobians in each API's native input coordinates."""
+    # The four families share a batch so every equilibrium row has active
+    # neighbors. Keep the bias independent of B when perturbing the inputs.
+    centers = ((1, 1, 1.0), (2, 2, 0.75), (2, 1, 3.0), (1, 2, 0.5))
+    h = 2**-17
+    cases = [
+        (a * (1 + i / 32), b, math.log(a / b), s, i) for a, b, s in centers for i in (-1, 0, 1)
+    ]
+    alpha, beta = jnp.eye(2, dtype=jnp.float64)
+
+    def dense(x):
+        a, b, bias, scale = x.T
+        rate, affinity = mass_action.reversible_flux(
+            jnp.stack((a, b), axis=-1)[..., None],
+            alpha[:, None],
+            beta[:, None],
+            bias[:, None],
+            scale[:, None],
+        )
+        return rate[:, 0], affinity[:, 0]
+
+    def entries(x):
+        return mass_action.reversible_flux_entries(x[:, :2], alpha, beta, x[:, 2], x[:, 3])
+
+    def operator(x):
+        u, v, bias, scale = x.T
+        return sr._passive_ideal_flux(u, v + bias, scale, jnp.log(scale), True, xp=jnp)[:2]
+
+    rows = []
+    for read in (dense, entries, operator):
+        log_input = read is not dense
+        inputs = np.array([c[:4] for c in cases], dtype=np.float64)
+        if log_input:
+            inputs[:, :2] = np.log(inputs[:, :2])
+
+        def rate(x, fn=read):
+            return fn(x)[0]
+
+        evaluate = jax.jit(read)
+        value, affinity = map(np.asarray, evaluate(inputs))
+        forward, reverse = (
+            np.asarray(jax.jit(differentiate(rate))(inputs))
+            for differentiate in (jax.jacfwd, jax.jacrev)
+        )
+        for j, (a, b, bias, s, offset) in enumerate(cases):
+            ratio = math.exp(bias)
+            diff = a - b * ratio
+            expected = np.array([s, -s * ratio, -s * b * ratio, diff])
+            if log_input:
+                expected[:2] *= [a, b]
+            # Perturb only this row, including at the exact zero of the
+            # implemented affinity. Check the entire cross-row AD block too.
+            fd = []
+            for axis in range(4):
+                du = np.zeros_like(inputs)
+                du[j, axis] = h
+                plus = float(evaluate(inputs + du)[0][j])
+                minus = float(evaluate(inputs - du)[0][j])
+                fd.append((plus - minus) / (2 * h))
+            other = np.arange(len(cases)) != j
+            separate = all(np.all(x[j, other] == 0) for x in (forward, reverse))
+            exact_tie = bool(affinity[j] == 0)
+            checks = dict(
+                affinity=exact_tie == (offset == 0)
+                and math.isclose(affinity[j], math.log(a / b) - bias, abs_tol=2e-15, rel_tol=0),
+                value=math.isclose(value[j], s * diff, abs_tol=2e-14, rel_tol=0),
+                forward=np.allclose(forward[j, j], expected, atol=1e-13, rtol=0),
+                reverse=np.allclose(reverse[j, j], expected, atol=1e-13, rtol=0),
+                centered=np.allclose(fd, expected, atol=1e-9, rtol=0),
+                separate=separate,
+            )
+            rows.append(
+                dict(
+                    path=read.__name__,
+                    coordinates="log activities" if log_input else "activities",
+                    inputs=inputs[j].tolist(),
+                    equilibrium=offset == 0,
+                    affinity=float(affinity[j]),
+                    rate_fmol_s=float(value[j]),
+                    expected=expected.tolist(),
+                    forward=forward[j, j].tolist(),
+                    reverse=reverse[j, j].tolist(),
+                    centered=fd,
+                    checks={k: bool(v) for k, v in checks.items()},
+                    passed=all(checks.values()),
+                )
+            )
+    return dict(
+        order=["A", "B", "reverse bias", "scale"],
+        centered_step=h,
+        rows=rows,
+        passed=all(row["passed"] for row in rows),
+    )
+
+
 def heat_reference(case, volume, temperature, h):
     """Independent continuous four-species balance. Concentrations in mM, heat in pJ."""
     q = np.array(case["driven_matrix"]) / h
@@ -306,11 +402,10 @@ def heat():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("section", nargs="?", choices=["heat", "scale", "tangent", "flux"])
+    sections = {fn.__name__: fn for fn in (scale, tangent, heat, flux, columns)}
+    parser.add_argument("section", nargs="?", choices=sections)
     selected = parser.parse_args().section
     assert jax.config.x64_enabled and jax.default_backend() == "cpu"
-    report = {
-        f.__name__: f() for f in (scale, tangent, heat, flux) if selected in (None, f.__name__)
-    }
+    report = {name: fn() for name, fn in sections.items() if selected in (None, name)}
     print(json.dumps(report, indent=2, allow_nan=False))
     raise SystemExit(int(not all(row["passed"] for row in report.values())))
