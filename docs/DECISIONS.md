@@ -4142,6 +4142,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full `src/` Three-Head Landing Gate (`/mnt/workspaces/Cells/stack-d577-clean-sweep-20261228/out`):**
   - Passed **`done = 0`** in `32m 58s` on Lane B (`8–11, 24–27`, `PRELOCK_CPU=23`, D321 Step 2 shared CPU cache): `prelock` `412 s` (`12583 == 12583` IDs, `ruff` `0` issues), `crossrev` **`11/11` identical** (`160 s`), Tiers 1+2 **`537/537` (`0` changed, `1232 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `174 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
 
+## D578: Lean moving periodic-contact proofs/checks, two-word reader pinning & tube reserve proofs (`9524f7a2b` → `a20dd1ad4`) landed
+
+2026-12-28.
+
+- **Lean proofs, checks & D576 replay record (`lean-contact-reserves-20261228`, `9524f7a2bb53` → `a20dd1ad45ae`, `9` commits, `15` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `25` verified lemmas across `CellsProofs/Tissue/PeriodicMotion.lean`, `PeriodicOverlap.lean`, and `TubeTransport.lean` proving moving-cube short-lag overlap tail bounds, two-word `(H, L)` offer sign separation across periodic translations (`16` and `20 ms`, quarter- and half-period shifts), and exact packet-sum reserve bounds.
+  - Adds `lean/checks/periodic_short_lag.py --moving` (`96` moving-contact sign/translation decisions), updates `lean/checks/periodic_cube.py`, `periodic_images.cpp`, and `tube_network.py`, pins the moving-offer reader to the two-word CPU debit diagnostics, and records D576 (`307bfbb3b`) CPU moving-contact (`72/96`) and separate development-host tube settlement (`96/192`) replays.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-contact-reserves-20261228/qualification`):**
+  - Exact-tip `lean-ready.sh` reconfirmed against D577 `origin/main` (`ea9040afd`): **`GO`** (`gate done = 0` on `9524f7a2bb53`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1040 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `15` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `9` commits and messages).
+
+
 
 
 
