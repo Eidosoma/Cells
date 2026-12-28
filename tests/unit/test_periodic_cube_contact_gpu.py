@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -463,6 +464,96 @@ class TestPeriodicCubeContactKernelMath:
             r0_ov, r1_ov = eval_short_lag_kernels(sep_ov, (0.0, 0.0, 0.0), sp_ov240)
             assert abs(k0_ov - r0_ov) < 1e-12
             assert abs(k1_ov - r1_ov) / r1_ov < 1e-12
+
+        # D584 Finding 3a: Narrow nonoverlapping gap (W=0.5, d=0.525, g=0.025 um)
+        # near depletion, small-gap g/W sweep, GL(80, 24) at W=0.01 um, and O(1)
+        # quadrature tolerance hint (excluded from spec.to_dict() / sha256).
+        box_ng = (40.0, 40.0, 25.0)
+        pos_ng = np.array([[0.0, 0.0, 0.0], [0.525, 0.0, 0.0]], dtype=np.float64)
+        q_ng = np.array([1.0, 1.0], dtype=np.float64)
+        sp_ng160 = _base_spec(
+            box_lengths_um=box_ng,
+            cube_side_um=0.5,
+            diffusivity_um2_s=915.0,
+            dt_s=1.0 / 80.0,
+            background_conc_uM=100.0,
+            n_bodies=2,
+            mode="shared",
+            gl_inner_nodes=160,
+            gl_outer_nodes=48,
+            k_max=0,
+        )
+        sp_ng40 = replace(sp_ng160, gl_inner_nodes=40, gl_outer_nodes=12)
+        sp_ng80 = replace(sp_ng160, gl_inner_nodes=80, gl_outer_nodes=24)
+        assert "estimated_short_lag_quadrature_tol" not in sp_ng40.to_dict()
+        assert sp_ng40.estimated_short_lag_quadrature_tol < 1e-9
+        assert sp_ng80.estimated_short_lag_quadrature_tol <= 1e-14
+        r0_ng, r1_ng = eval_short_lag_kernels((0.525, 0.0, 0.0), (0.0, 0.0, 0.0), sp_ng160)
+        bmax_ng = math.sqrt(4.0 * 915.0 / 80.0)
+        pts_ng = [0.025 / bmax_ng, 0.5 / bmax_ng, 0.1, 0.3]
+
+        def _ng_k3(u_val: float) -> float:
+            b_v = bmax_ng * u_val
+            return (
+                cube_heat_kernel_1d(0.525, b_v, 0.5, 40.0)
+                * cube_heat_kernel_1d(0.0, b_v, 0.5, 40.0)
+                * cube_heat_kernel_1d(0.0, b_v, 0.5, 25.0)
+            )
+
+        q0_ng, _ = integrate.quad(
+            lambda u_val: (1.0 - u_val * u_val) * 2.0 * u_val * _ng_k3(u_val),
+            0.0,
+            1.0,
+            points=pts_ng,
+            epsabs=1e-15,
+            epsrel=1e-13,
+            limit=300,
+        )
+        k0_ng40, k1_ng40 = eval_short_lag_kernels((0.525, 0.0, 0.0), (0.0, 0.0, 0.0), sp_ng40)
+        k0_ng80, k1_ng80 = eval_short_lag_kernels((0.525, 0.0, 0.0), (0.0, 0.0, 0.0), sp_ng80)
+        assert abs(r0_ng - q0_ng) / q0_ng < 1e-13
+        assert abs(k0_ng40 - q0_ng) / q0_ng < 1e-10
+        assert abs(k1_ng40 - r1_ng) / r1_ng < 1e-12
+        assert abs(k0_ng80 - q0_ng) / q0_ng < 1e-13
+        assert abs(k1_ng80 - r1_ng) / r1_ng < 1e-13
+        with PeriodicCubeContactCpu(sp_ng160) as c_ng160:
+            c_ng160.step(pos_ng, q_ng)
+            true_def_ng = 100.0 - float(c_ng160.offer(pos_ng)[0])
+        for sp_ng in (sp_ng40, sp_ng80, sp_ng160):
+            with PeriodicCubeContactCpu(
+                replace(sp_ng, background_conc_uM=true_def_ng - 7.31e-9)
+            ) as c_neg:
+                assert (
+                    c_neg.estimated_short_lag_quadrature_tol
+                    == sp_ng.estimated_short_lag_quadrature_tol
+                )
+                c_neg.step(pos_ng, q_ng)
+                with pytest.raises(PeriodicContactError, match="non-positive"):
+                    c_neg.offer(pos_ng)
+        for sp_ng in (sp_ng40, sp_ng80):
+            with PeriodicCubeContactCpu(
+                replace(sp_ng, background_conc_uM=true_def_ng + 7.31e-9)
+            ) as c_pos:
+                c_pos.step(pos_ng, q_ng)
+                o_pos = c_pos.offer(pos_ng)
+                assert float(o_pos[0]) > 0.0 and abs(float(o_pos[0]) - 7.31e-9) < 1e-12
+        for g_frac in (1.0e-4, 1.0e-3, 1.0e-2, 0.05, 0.1, 0.2):
+            sep_g = (0.5 * (1.0 + g_frac), 0.0, 0.0)
+            rg0, rg1 = eval_short_lag_kernels(sep_g, (0.0, 0.0, 0.0), sp_ng80)
+            kg0, kg1 = eval_short_lag_kernels(sep_g, (0.0, 0.0, 0.0), sp_ng40)
+            assert abs(kg0 - rg0) / rg0 < 1e-10
+            assert abs(kg1 - rg1) / rg1 < 1e-12
+        sp_w01_40 = replace(sp_ng40, cube_side_um=0.01)
+        sp_w01_80 = replace(sp_ng80, cube_side_um=0.01)
+        sp_w01_160 = replace(sp_ng160, cube_side_um=0.01)
+        assert sp_w01_40.estimated_short_lag_quadrature_tol > 1e-7
+        assert sp_w01_80.estimated_short_lag_quadrature_tol < 1e-11
+        for frac_w01 in (0.0, 0.5, 1.0, 1.05, 2.0):
+            sep_w01 = (0.01 * frac_w01, 0.0, 0.0)
+            rw0, rw1 = eval_short_lag_kernels(sep_w01, (0.0, 0.0, 0.0), sp_w01_160)
+            kw0, kw1 = eval_short_lag_kernels(sep_w01, (0.0, 0.0, 0.0), sp_w01_80)
+            assert abs(kw0 - rw0) / rw0 < 1e-12
+            assert abs(kw1 - rw1) / rw1 < 1e-12
 
         # Finding B (CPU): auto triggers Pass-2 DD at near-zero (0-ULP == double_double)
         # and fp64/auto match double_double to <= 1e-13 uM on safe offers.
@@ -1496,6 +1587,45 @@ class TestPeriodicCubeContactCpu:
             # Verify existing state remained completely uncorrupted
             assert sn1.step_index == 1
             assert np.array_equal(sn1.export_state()["delayed"], good_state["delayed"])
+
+        # D584 Finding 3b: effective short_lag_precision alignment on solver.spec and
+        # fail-closed checkpoint import_state(..., allow_precision_change=False).
+        with PeriodicCubeContactCpu(spec_b2, short_lag_precision="fp64") as c_fp_3b:
+            assert c_fp_3b.spec.short_lag_precision == "fp64"
+            assert c_fp_3b.short_lag_precision == "fp64"
+            assert c_fp_3b.spec.sha256 == replace(spec_b2, short_lag_precision="fp64").sha256
+            assert c_fp_3b.spec.sha256 != spec_b2.sha256
+            c_fp_3b.step(pos_far, np.array([1.0, 1.0]))
+            st_fp_3b = c_fp_3b.export_state()
+            assert st_fp_3b["short_lag_precision"] == "fp64"
+            assert st_fp_3b["spec_sha256"] == c_fp_3b.spec.sha256
+        with PeriodicCubeContactCpu(spec_b2) as c_dd_3b:
+            assert c_dd_3b.spec.short_lag_precision == "double_double"
+            assert c_dd_3b.spec.sha256 == spec_b2.sha256
+            with pytest.raises(ValueError, match="short_lag_precision"):
+                c_dd_3b.import_state(st_fp_3b)
+            with pytest.raises(ValueError, match="allow_precision_change"):
+                c_dd_3b.import_state(st_fp_3b, allow_precision_change=1)  # type: ignore[arg-type]
+            for bad_3b in (
+                {**st_fp_3b, "short_lag_precision": "bogus"},
+                {**st_fp_3b, "short_lag_precision": None},
+                {**st_fp_3b, "short_lag_precision": "auto"},
+                {**st_fp_3b, "spec_sha256": replace(spec_b2, cube_side_um=1.5).sha256},
+            ):
+                with pytest.raises(ValueError):
+                    c_dd_3b.import_state(bad_3b, allow_precision_change=True)
+            c_dd_3b.import_state(st_fp_3b, allow_precision_change=True)
+            assert c_dd_3b.step_index == 1
+            # Legacy double_double state without short_lag_precision imports into default
+            # double_double cleanly, fails closed into fp64 by default, and migrates on opt-in.
+            st_legacy_3b = c_dd_3b.export_state()
+            st_legacy_3b.pop("short_lag_precision")
+            c_dd_3b.import_state(st_legacy_3b)
+        with PeriodicCubeContactCpu(spec_b2, short_lag_precision="fp64") as c_fp_leg:
+            with pytest.raises(ValueError, match="spec_sha256"):
+                c_fp_leg.import_state(st_legacy_3b)
+            c_fp_leg.import_state(st_legacy_3b, allow_precision_change=True)
+            assert c_fp_leg.step_index == 1
 
         # Planted 1e-6 uM mass-balance fault + B3 fail-closed auditor guards
         spec2 = _base_spec(mode="shared", n_bodies=2, k_max=2)
@@ -3588,12 +3718,52 @@ class TestPeriodicCubeContactGpuLive:
                     spec_g_ov, cache_dir=gpu_cache_dir, short_lag_precision="fp64"
                 ) as g_ov_fp,
             ):
+                assert g_ov_dd.spec.short_lag_precision == "double_double"
+                assert g_ov_au.spec.short_lag_precision == "auto"
+                assert g_ov_fp.spec.short_lag_precision == "fp64"
+                assert g_ov_fp.spec.sha256 == replace(spec_g_ov, short_lag_precision="fp64").sha256
+                assert g_ov_fp.spec.sha256 != spec_g_ov.sha256
+                assert (
+                    g_ov_dd.estimated_short_lag_quadrature_tol
+                    == spec_g_ov.estimated_short_lag_quadrature_tol
+                )
                 for q_s in ([0.2, 0.3], [0.15, 0.25], [0.0, 0.0]):
                     od = g_ov_dd.step(p_g_ov, q_s)
                     oa = g_ov_au.step(p_g_ov, q_s)
                     of = g_ov_fp.step(p_g_ov, q_s)
                     assert np.array_equal(oa, of)
                     assert float(np.max(np.abs(of - od))) <= 1e-13
+            # D584 Finding 3a (live GPU): W=0.5, d=0.525 narrow-gap 0-ULP CPU==GPU parity
+            # and near-depletion -7.31e-9 uM refusal (-20).
+            sp_gng160 = replace(spec_g_ov, cube_side_um=0.5, gl_inner_nodes=160, gl_outer_nodes=48)
+            p_gng = np.array([[0.0, 0.0, 0.0], [0.525, 0.0, 0.0]], dtype=np.float64)
+            q_gng = np.array([1.0, 1.0], dtype=np.float64)
+            with PeriodicCubeContactCpu(sp_gng160) as c_gng_ref:
+                c_gng_ref.step(p_gng, q_gng)
+                def_gng = 100.0 - float(c_gng_ref.offer(p_gng)[0])
+            sp_gng_pos = replace(
+                spec_g_ov, cube_side_um=0.5, background_conc_uM=def_gng + 7.31e-9
+            )
+            sp_gng_neg = replace(
+                spec_g_ov, cube_side_um=0.5, background_conc_uM=def_gng - 7.31e-9
+            )
+            with (
+                PeriodicCubeContactCpu(sp_gng_pos) as c_gp,
+                PeriodicCubeContactGpu(sp_gng_pos, fmad=False, cache_dir=gpu_cache_dir) as g_gp,
+            ):
+                c_gp.step(p_gng, q_gng)
+                g_gp.step(p_gng, q_gng)
+                oc_gp = c_gp.offer(p_gng)
+                og_gp = g_gp.offer(p_gng)
+                assert np.array_equal(oc_gp, og_gp)
+                assert float(oc_gp[0]) > 0.0 and abs(float(oc_gp[0]) - 7.31e-9) < 1e-12
+            with PeriodicCubeContactGpu(
+                sp_gng_neg, fmad=False, cache_dir=gpu_cache_dir
+            ) as g_gn:
+                g_gn.step(p_gng, q_gng)
+                with pytest.raises(PeriodicContactError, match="non-positive"):
+                    g_gn.offer(p_gng)
+                assert g_gn.last_error_flag() == -20
             with pytest.raises(ValueError, match="short_lag_precision"):
                 PeriodicCubeContactGpu(
                     spec_g_ov, cache_dir=gpu_cache_dir, short_lag_precision="bad"

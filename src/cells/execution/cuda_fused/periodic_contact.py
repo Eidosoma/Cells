@@ -44,7 +44,7 @@ import struct
 import sys
 import threading
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from enum import IntEnum
 from fractions import Fraction
@@ -1424,6 +1424,42 @@ class PeriodicCubeContactSpec:
         )
         return hashlib.sha256(payload).hexdigest()
 
+    @property
+    def estimated_short_lag_quadrature_tol(self) -> float:
+        """O(1) Bernstein-strip estimate of worst-case short-lag relative quadrature error.
+
+        Diagnostic-only (excluded from ``to_dict()`` and ``sha256``). Signals when
+        default ``(40, 12)`` nodes already clear ``< 1e-11`` vs when extreme small-cube
+        ratios (``b_max / W > 60``) in ``SHARED`` mode benefit from ``(80, 24)``.
+        """
+        b_max = math.sqrt(4.0 * float(self.diffusivity_um2_s) * float(self.dt_s))
+        w_val = float(self.cube_side_um)
+        gap = min(float(v) for v in self.box_lengths_um) - w_val
+        n_in = int(self.gl_inner_nodes)
+        if w_val <= gap:
+            if self.is_focal and b_max > 60.0 * w_val and 20 <= n_in < 60:
+                u_s = min(0.10 * w_val / b_max, 0.10)
+                if u_s <= 0.0:
+                    return 1.0
+                t_max = math.asinh(1.0 / u_s)
+                return min(1.0, max(1.0e-15, math.exp(-math.pi * n_in / (0.5 * t_max))))
+            if n_in >= 60:
+                u_s = min(0.12 * w_val / b_max, 0.12)
+                if u_s <= 0.0:
+                    return 1.0
+                t_max = math.acosh(1.0 + 1.0 / u_s)
+            else:
+                u_s = min(0.10 * w_val / b_max, 0.10)
+                if u_s <= 0.0:
+                    return 1.0
+                t_max = math.asinh(1.0 / u_s)
+        else:
+            u_s = min(0.10 * max(gap, 1.0e-30) / b_max, 0.10)
+            if u_s <= 0.0:
+                return 1.0
+            t_max = math.asinh(1.0 / u_s)
+        return min(1.0, max(1.0e-15, math.exp(-math.pi * n_in / t_max)))
+
 
 @dataclass(frozen=True)
 class PeriodicContactModeTables:
@@ -1655,6 +1691,70 @@ def _append_quartic_v_panel(
         rows_lo.append((float(bl), float(w0l), float(w1l)))
 
 
+def _append_analytic_u_panel(
+    rows_hi: list[tuple[float, float, float]],
+    rows_lo: list[tuple[float, float, float]],
+    u_s: float,
+    n_pts: int,
+    bmax_h: float,
+    bmax_l: float,
+    *,
+    use_cosh: bool,
+) -> None:
+    """Unsplit analytic map on ``u in [0, 1]`` evaluated in 44-digit Decimal to 106-bit DD.
+
+    - ``use_cosh=False``: ``u(t) = u_s * sinh(t)`` on ``t in [0, asinh(1 / u_s)]``.
+    - ``use_cosh=True``:  ``u(t) = u_s * (cosh(t) - 1)`` on ``t in [0, acosh(1 + 1 / u_s)]``.
+
+    Uses full unsplit ``_leggauss_dd(n_pts)`` (no sub-panel chop or ``n0 <= 12`` cap),
+    giving uniform geometric convergence across self-contact, overlapping pairs, and
+    narrow nonoverlapping gaps ``|d - W| << W``.
+    """
+    xh, xl, wh, wl = _leggauss_dd(n_pts)
+    with decimal.localcontext() as ctx:
+        ctx.prec = 44
+        d_bmax = Decimal.from_float(bmax_h) + Decimal.from_float(bmax_l)
+        d_us = Decimal.from_float(u_s)
+        one = Decimal(1)
+        two = Decimal(2)
+        half = Decimal("0.5")
+        if use_cosh:
+            y = one + one / d_us
+            d_t_max = (y + (y * y - one).sqrt()).ln()
+        else:
+            inv_us = one / d_us
+            d_t_max = (inv_us + (one + inv_us * inv_us).sqrt()).ln()
+        half_t = half * d_t_max
+        for i in range(n_pts):
+            xi = Decimal.from_float(float(xh[i])) + Decimal.from_float(float(xl[i]))
+            wi = Decimal.from_float(float(wh[i])) + Decimal.from_float(float(wl[i]))
+            t = half_t * (one + xi)
+            dt_g = half_t * wi
+            et = t.exp()
+            emt = one / et
+            sh = half * (et - emt)
+            ch = half * (et + emt)
+            if use_cosh:
+                u = d_us * (ch - one)
+                du = d_us * sh * dt_g
+            else:
+                u = d_us * sh
+                du = d_us * ch * dt_g
+            s = u * u
+            ds = two * u * du
+            d_b = d_bmax * u
+            d_w0 = (one - s) * ds
+            d_w1 = s * ds
+            bh = float(d_b)
+            bh, bl = _two_sum(bh, float(d_b - Decimal.from_float(bh)))
+            w0h = float(d_w0)
+            w0h, w0l = _two_sum(w0h, float(d_w0 - Decimal.from_float(w0h)))
+            w1h = float(d_w1)
+            w1h, w1l = _two_sum(w1h, float(d_w1 - Decimal.from_float(w1h)))
+            rows_hi.append((float(bh), float(w0h), float(w1h)))
+            rows_lo.append((float(bl), float(w0l), float(w1l)))
+
+
 def _append_outer_s_panel(
     rows_hi: list[tuple[float, float, float]],
     rows_lo: list[tuple[float, float, float]],
@@ -1697,6 +1797,7 @@ def _build_gauss_legendre_nodes_dd_cached(
     gl_outer_nodes: int,
     cube_side_um: float | None,
     box_lengths_um: tuple[float, float, float] | None,
+    off_diagonal: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     w_val = cube_side_um
     l_min = min(box_lengths_um) if box_lengths_um is not None else None
@@ -1720,16 +1821,25 @@ def _build_gauss_legendre_nodes_dd_cached(
     if w_val is not None:
         ell = min(w_val, gap) if (gap is not None and gap > 0.0) else w_val
 
-    if ell is not None and ell < 0.25 * b_max and n_in >= 20:
-        if gap is None or w_val <= gap:
-            # Small-cube regime: exact polynomial on [0, w/6], log across erfc knee
-            # [w/6, 1.8*w], log across 1/b^3 tail [1.8*w, u_img], plus periodic-image
-            # panel [u_img, 1.0] (log when u_img < 0.45 for anisotropic boxes).
-            assert w_val is not None
+    if w_val is not None and (gap is None or w_val <= gap):
+        # Cube-in-box regime (W <= min(L) / 2):
+        # - Focal self-contact (off_diagonal=False) at extreme b_max / W > 60 and
+        #   n_in < 60 preserves < 1e-12 self-contact log-knee accuracy down to W = 0.005 um.
+        # - Otherwise (all SHARED modes, all focal modes with b_max/W <= 60, and all
+        #   n_in >= 60): unsplit smooth analytic map evaluated in 44-digit Decimal:
+        #     * n_in >= 60: u(t) = u_s * (cosh(t) - 1), u_s = min(0.12 * W / b_max, 0.12)
+        #     * 20 <= n_in < 60: u(t) = u_s * sinh(t), u_s = min(0.10 * W / b_max, 0.10)
+        #   eliminating the Panel-0 narrow-gap bottleneck for any separation d >= 0.
+        if (
+            (not off_diagonal)
+            and b_max > 60.0 * w_val
+            and 20 <= n_in < 60
+            and (w_val / 6.0) / b_max > 0.0
+        ):
             u0 = (w_val / 6.0) / b_max
             u1 = min((1.8 * w_val) / b_max, 0.45)
             u_img = min(0.5, gap / (6.0 * b_max)) if gap is not None else 0.5
-            n0 = max(4, min(n_in // 10, 12))
+            n0 = max(4, n_in // 10)
             rem = n_in - n0
             _append_lin_u_panel(rows_hi, rows_lo, 0.0, u0, n0, bmax_h, bmax_l)
             if u_img > u1 * 1.3 and u_img < 0.85 and rem >= 16:
@@ -1755,39 +1865,46 @@ def _build_gauss_legendre_nodes_dd_cached(
                 c = _split_panel_budget(rem, (16.0, 20.0), min_pts=4)
                 _append_log_u_panel(rows_hi, rows_lo, u0, u1, c[0], bmax_h, bmax_l)
                 _append_log_u_panel(rows_hi, rows_lo, u1, 1.0, c[1], bmax_h, bmax_l)
-        else:
-            # Ultra-wide-cube regime (gap = min(L) - W < 0.25 * b_max < W):
-            # exact polynomial on [0, gap/6], log across periodic-image erfc knee
-            # [gap/6, 1.8*gap], transition log panel, and linear tail to 1.0.
-            assert gap is not None
-            u0 = (gap / 6.0) / b_max
-            u1 = min((1.8 * gap) / b_max, 0.45)
-            n0 = max(4, min(n_in // 10, 12))
-            rem = n_in - n0
-            _append_lin_u_panel(rows_hi, rows_lo, 0.0, u0, n0, bmax_h, bmax_l)
-            if u1 < 0.35 and rem >= 16:
-                u2 = min(0.5, max(u1 * 3.0, 0.35))
-                c = _split_panel_budget(rem, (14.0, 12.0, 10.0), min_pts=4)
-                _append_log_u_panel(rows_hi, rows_lo, u0, u1, c[0], bmax_h, bmax_l)
-                _append_log_u_panel(rows_hi, rows_lo, u1, u2, c[1], bmax_h, bmax_l)
-                _append_lin_u_panel(rows_hi, rows_lo, u2, 1.0, c[2], bmax_h, bmax_l)
+        elif n_in >= 60:
+            u_s = min(0.12 * w_val / b_max, 0.12)
+            t_max = math.acosh(1.0 + 1.0 / u_s) if u_s > 0.0 else math.inf
+            if 2.0 * t_max <= n_in:
+                _append_analytic_u_panel(
+                    rows_hi, rows_lo, u_s, n_in, bmax_h, bmax_l, use_cosh=True
+                )
             else:
-                c = _split_panel_budget(rem, (18.0, 18.0), min_pts=4)
-                _append_log_u_panel(rows_hi, rows_lo, u0, u1, c[0], bmax_h, bmax_l)
-                _append_lin_u_panel(rows_hi, rows_lo, u1, 1.0, c[1], bmax_h, bmax_l)
-    elif w_val is not None and (gap is None or w_val <= gap):
-        # Standard cube-in-box regime (W >= 0.25 * b_max and W <= min(L) / 2):
-        # quartic v-space mapping (b = b_max * v^2, s = v^4) split at v0 = sqrt(W / (6 * b_max)),
-        # clustering nodes toward b = 0 to resolve both self-contact and overlapping
-        # cube pairs (0 < d < W) while maintaining degree-13+ polynomial exactness.
-        u0 = w_val / (6.0 * b_max)
-        if 1e-6 < u0 < 0.7 and n_in >= 16:
-            v0 = math.sqrt(u0)
-            n0 = max(7, min(n_in // 2, int(round(0.35 * n_in))))
-            _append_quartic_v_panel(rows_hi, rows_lo, 0.0, v0, n0, bmax_h, bmax_l)
-            _append_quartic_v_panel(rows_hi, rows_lo, v0, 1.0, n_in - n0, bmax_h, bmax_l)
+                _append_quartic_v_panel(rows_hi, rows_lo, 0.0, 1.0, n_in, bmax_h, bmax_l)
+        elif n_in >= 20:
+            u_s = min(0.10 * w_val / b_max, 0.10)
+            t_max = math.asinh(1.0 / u_s) if u_s > 0.0 else math.inf
+            if 2.0 * t_max <= n_in:
+                _append_analytic_u_panel(
+                    rows_hi, rows_lo, u_s, n_in, bmax_h, bmax_l, use_cosh=False
+                )
+            else:
+                _append_quartic_v_panel(rows_hi, rows_lo, 0.0, 1.0, n_in, bmax_h, bmax_l)
         else:
             _append_quartic_v_panel(rows_hi, rows_lo, 0.0, 1.0, n_in, bmax_h, bmax_l)
+    elif ell is not None and ell < 0.25 * b_max and n_in >= 20:
+        # Ultra-wide-cube regime (gap = min(L) - W < 0.25 * b_max < W):
+        # exact polynomial on [0, gap/6], log across periodic-image erfc knee
+        # [gap/6, 1.8*gap], transition log panel, and linear tail to 1.0.
+        assert gap is not None
+        u0 = (gap / 6.0) / b_max
+        u1 = min((1.8 * gap) / b_max, 0.45)
+        n0 = max(4, min(n_in // 10, 12))
+        rem = n_in - n0
+        _append_lin_u_panel(rows_hi, rows_lo, 0.0, u0, n0, bmax_h, bmax_l)
+        if u1 < 0.35 and rem >= 16:
+            u2 = min(0.5, max(u1 * 3.0, 0.35))
+            c = _split_panel_budget(rem, (14.0, 12.0, 10.0), min_pts=4)
+            _append_log_u_panel(rows_hi, rows_lo, u0, u1, c[0], bmax_h, bmax_l)
+            _append_log_u_panel(rows_hi, rows_lo, u1, u2, c[1], bmax_h, bmax_l)
+            _append_lin_u_panel(rows_hi, rows_lo, u2, 1.0, c[2], bmax_h, bmax_l)
+        else:
+            c = _split_panel_budget(rem, (18.0, 18.0), min_pts=4)
+            _append_log_u_panel(rows_hi, rows_lo, u0, u1, c[0], bmax_h, bmax_l)
+            _append_lin_u_panel(rows_hi, rows_lo, u1, 1.0, c[1], bmax_h, bmax_l)
     else:
         # Wide-cube (W > min(L) / 2) and geometry-free regime: linear-in-u (s = u^2)
         # composite panels aligned with the nearest error-function turn-on scale ell / 6.
@@ -1828,16 +1945,18 @@ def build_gauss_legendre_nodes_dd(
     *,
     cube_side_um: float | None = None,
     box_lengths_um: Sequence[float] | None = None,
+    off_diagonal: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Build double-double composite multi-panel Gauss-Legendre tables ``(nodes_hi, nodes_lo)``.
+    """Build double-double composite/analytic Gauss-Legendre tables ``(nodes_hi, nodes_lo)``.
 
     Each returned array has contiguous FP64 shape ``[gl_inner_nodes + gl_outer_nodes, 3]``
     storing high and low words for all three columns ``(b, w_lag0, w_lag1)``.
-    Maps ``s in [0, 1]`` via ``b = b_max * u`` (``s = u^2``, removing the
-    ``t = 0`` diffusive singularity) split around the characteristic error-function
-    turn-on scale ``ell / 6`` (where ``ell = min(W, min(L) - W)``) and logarithmic
-    panels across small-cube knees (``W < 0.25 * b_max``), plus composite panels
-    on ``s in [1, 2]`` with weight ``(2 - s) ds`` for the second half of lag-1.
+    Uses an unsplit smooth analytic map (``sinh`` for ``20 <= n_in < 60``,
+    ``cosh - 1`` for ``n_in >= 60``) in the cube-in-box regime (``W <= min(L) / 2``)
+    so narrow nonoverlapping gaps, overlapping pairs, and self-contact are resolved
+    uniformly; preserves focal self-contact log-knee precision for ``off_diagonal=False``
+    at extreme ``b_max / W > 60`` when ``n_in < 60``; and keeps wide-cube
+    (``W > min(L) / 2``) and geometry-free linear-in-``u`` composite panels unchanged.
     """
     if not (_is_real_finite(diffusivity_um2_s) and float(diffusivity_um2_s) > 0.0):
         raise ValueError(f"diffusivity_um2_s must be > 0, got {diffusivity_um2_s!r}")
@@ -1847,6 +1966,8 @@ def build_gauss_legendre_nodes_dd(
         raise ValueError(f"gl_inner_nodes must be >= 8, got {gl_inner_nodes!r}")
     if not (_is_strict_int(gl_outer_nodes) and int(gl_outer_nodes) >= 8):
         raise ValueError(f"gl_outer_nodes must be >= 8, got {gl_outer_nodes!r}")
+    if not isinstance(off_diagonal, bool):
+        raise ValueError(f"off_diagonal must be a bool, got {off_diagonal!r}")
 
     w_val: float | None = None
     if cube_side_um is not None:
@@ -1876,6 +1997,7 @@ def build_gauss_legendre_nodes_dd(
         int(gl_outer_nodes),
         w_val,
         box_key,
+        off_diagonal,
     )
     return table_hi.copy(), table_lo.copy()
 
@@ -1888,8 +2010,9 @@ def build_gauss_legendre_nodes(
     *,
     cube_side_um: float | None = None,
     box_lengths_um: Sequence[float] | None = None,
+    off_diagonal: bool = True,
 ) -> np.ndarray:
-    """Build composite multi-panel Gauss-Legendre table ``[n_nodes, 3] = (b, w_lag0, w_lag1)``.
+    """Build composite/analytic Gauss-Legendre table ``[n_nodes, 3] = (b, w_lag0, w_lag1)``.
 
     Returns the high-word FP64 table (see ``build_gauss_legendre_nodes_dd`` for
     both high and low words). Preserves the exact ``[gl_inner_nodes + gl_outer_nodes, 3]``
@@ -1902,6 +2025,7 @@ def build_gauss_legendre_nodes(
         gl_outer_nodes,
         cube_side_um=cube_side_um,
         box_lengths_um=box_lengths_um,
+        off_diagonal=off_diagonal,
     )
     return table_hi
 
@@ -2755,6 +2879,7 @@ def _cached_short_lag_geometry(
     dt_s: float,
     gl_inner_nodes: int,
     gl_outer_nodes: int,
+    off_diagonal: bool = True,
 ) -> tuple[
     np.ndarray,
     np.ndarray,
@@ -2781,6 +2906,7 @@ def _cached_short_lag_geometry(
         gl_outer_nodes,
         cube_side_um,
         box_lengths_um,
+        off_diagonal,
     )
     lx, ly, lz = box_lengths_um
     w = cube_side_um
@@ -2877,27 +3003,35 @@ def _eval_short_lag_kernels_dd(
     dx = abs(math.remainder(float(pa[0] - pb[0]), lx))
     dy = abs(math.remainder(float(pa[1] - pb[1]), ly))
     dz = abs(math.remainder(float(pa[2] - pb[2]), lz))
+    kx0_z = kx1_z = ky0_z = ky1_z = kz0_z = kz1_z = None
     if nodes is None:
         if nodes_lo is not None:
             raise ValueError("nodes_lo requires nodes to also be provided")
-        if dx == 0.0 and dy == 0.0 and dz == 0.0:
-            _, _, k0_hi, k0_lo, k1_hi, k1_lo, *_ = _cached_short_lag_geometry(
-                (lx, ly, lz),
-                float(spec.cube_side_um),
-                float(spec.diffusivity_um2_s),
-                float(spec.dt_s),
-                int(spec.gl_inner_nodes),
-                int(spec.gl_outer_nodes),
-            )
-            return (k0_hi, k0_lo), (k1_hi, k1_lo)
-        tbl, tbl_lo = _build_gauss_legendre_nodes_dd_cached(
+        off_diag = spec.mode_enum == PeriodicCubeContactMode.SHARED
+        (
+            tbl,
+            tbl_lo,
+            k0_hi,
+            k0_lo,
+            k1_hi,
+            k1_lo,
+            kx0_z,
+            kx1_z,
+            ky0_z,
+            ky1_z,
+            kz0_z,
+            kz1_z,
+        ) = _cached_short_lag_geometry(
+            (lx, ly, lz),
+            float(spec.cube_side_um),
             float(spec.diffusivity_um2_s),
             float(spec.dt_s),
             int(spec.gl_inner_nodes),
             int(spec.gl_outer_nodes),
-            float(spec.cube_side_um),
-            (lx, ly, lz),
+            off_diag,
         )
+        if dx == 0.0 and dy == 0.0 and dz == 0.0:
+            return (k0_hi, k0_lo), (k1_hi, k1_lo)
     else:
         tbl = np.asarray(nodes, dtype=np.float64)
         if nodes_lo is None:
@@ -2917,12 +3051,19 @@ def _eval_short_lag_kernels_dd(
     b_lo_col = tbl_lo[:, 0]
     w0_lo_col = tbl_lo[:, 1]
     w1_lo_col = tbl_lo[:, 2]
-    kx0, kx1 = _kernel_1d_dd_vec(np.array([dx]), b_col, w, lx, b_lo_col)
-    if dy == dx and ly == lx:
+    if dx == 0.0 and kx0_z is not None and kx1_z is not None:
+        kx0, kx1 = kx0_z, kx1_z
+    else:
+        kx0, kx1 = _kernel_1d_dd_vec(np.array([dx]), b_col, w, lx, b_lo_col)
+    if dy == 0.0 and ky0_z is not None and ky1_z is not None:
+        ky0, ky1 = ky0_z, ky1_z
+    elif dy == dx and ly == lx:
         ky0, ky1 = kx0, kx1
     else:
         ky0, ky1 = _kernel_1d_dd_vec(np.array([dy]), b_col, w, ly, b_lo_col)
-    if dz == dx and lz == lx:
+    if dz == 0.0 and kz0_z is not None and kz1_z is not None:
+        kz0, kz1 = kz0_z, kz1_z
+    elif dz == dx and lz == lx:
         kz0, kz1 = kx0, kx1
     elif dz == dy and lz == ly:
         kz0, kz1 = ky0, ky1
@@ -3072,9 +3213,15 @@ class PeriodicCubeContactCpu:
         *,
         short_lag_precision: str | ShortLagPrecision | None = None,
     ) -> None:
-        self._spec = spec.validate()
+        validated = spec.validate()
         self._short_lag_precision = _resolve_short_lag_precision(
-            self._spec.short_lag_precision_enum, short_lag_precision
+            validated.short_lag_precision_enum, short_lag_precision
+        )
+        eff_prec = _PRECISION_ENUM_TO_STR[self._short_lag_precision]
+        self._spec = (
+            validated
+            if validated.short_lag_precision == eff_prec
+            else replace(validated, short_lag_precision=eff_prec)
         )
         self._tables = build_mode_tables(self._spec)
         box_key = (
@@ -3102,6 +3249,7 @@ class PeriodicCubeContactCpu:
             float(self._spec.dt_s),
             int(self._spec.gl_inner_nodes),
             int(self._spec.gl_outer_nodes),
+            self._spec.mode_enum == PeriodicCubeContactMode.SHARED,
         )
         self._self_k0 = self._self_k0_hi if self._spec.is_focal else 0.0
         nz0 = self._nodes[:, 1] != 0.0
@@ -3185,6 +3333,10 @@ class PeriodicCubeContactCpu:
     @property
     def short_lag_precision(self) -> str:
         return _PRECISION_ENUM_TO_STR[self._short_lag_precision]
+
+    @property
+    def estimated_short_lag_quadrature_tol(self) -> float:
+        return self._spec.estimated_short_lag_quadrature_tol
 
     @property
     def step_index(self) -> int:
@@ -3817,6 +3969,7 @@ class PeriodicCubeContactCpu:
         self._ensure_open()
         return {
             "spec_sha256": self._spec.sha256,
+            "short_lag_precision": self.short_lag_precision,
             "step_idx": int(self._step_idx),
             "delayed": self._delayed.copy(),
             "delayed_err": self._delayed_err.copy(),
@@ -3837,11 +3990,55 @@ class PeriodicCubeContactCpu:
             "prior_u_err2": self._prior_u_err2.copy(),
         }
 
-    def import_state(self, state: Mapping[str, Any]) -> None:
+    def import_state(
+        self,
+        state: Mapping[str, Any],
+        *,
+        allow_precision_change: bool = False,
+    ) -> None:
         """Atomically validate and restore exact mid-trajectory state from ``export_state()``."""
         self._ensure_open()
-        if state.get("spec_sha256") != self._spec.sha256:
+        if not isinstance(allow_precision_change, bool):
+            raise ValueError(
+                f"allow_precision_change must be a bool, got {allow_precision_change!r}"
+            )
+        has_prec = "short_lag_precision" in state
+        state_prec: str | None = None
+        if has_prec:
+            raw_prec = state["short_lag_precision"]
+            if not (isinstance(raw_prec, str) and raw_prec in _PRECISION_STR_TO_ENUM):
+                raise ValueError(
+                    f"State short_lag_precision must be one of "
+                    f"{sorted(_PRECISION_STR_TO_ENUM)}, got {raw_prec!r}"
+                )
+            state_prec = raw_prec
+        state_sha = state.get("spec_sha256")
+        if not isinstance(state_sha, str):
             raise ValueError("State spec_sha256 does not match solver specification")
+        if not allow_precision_change:
+            if state_prec is not None and state_prec != self.short_lag_precision:
+                raise ValueError(
+                    f"State short_lag_precision ({state_prec!r}) does not match solver "
+                    f"({self.short_lag_precision!r}); pass allow_precision_change=True to "
+                    f"permit cross-precision restoration"
+                )
+            if state_sha != self._spec.sha256:
+                raise ValueError("State spec_sha256 does not match solver specification")
+        else:
+            if state_prec is not None:
+                expected_sha = replace(self._spec, short_lag_precision=state_prec).sha256
+                if state_sha != expected_sha:
+                    raise ValueError(
+                        "State spec_sha256 does not match solver specification for "
+                        f"short_lag_precision={state_prec!r}"
+                    )
+            else:
+                valid_shas = {
+                    replace(self._spec, short_lag_precision=p).sha256
+                    for p in VALID_SHORT_LAG_PRECISIONS
+                }
+                if state_sha not in valid_shas:
+                    raise ValueError("State spec_sha256 does not match solver specification")
         step_raw = state.get("step_idx")
         if not (_is_strict_int(step_raw) and int(step_raw) >= 0):
             raise ValueError(f"State step_idx must be a strict int >= 0, got {step_raw!r}")
@@ -4426,6 +4623,7 @@ def audit_periodic_contact_conservation(
                 spec.gl_outer_nodes,
                 cube_side_um=spec.cube_side_um,
                 box_lengths_um=spec.box_lengths_um,
+                off_diagonal=(spec.mode_enum == PeriodicCubeContactMode.SHARED),
             )
             k_pts = min(pos.shape[0], 16)
             for i in range(k_pts):
@@ -4609,9 +4807,15 @@ class PeriodicCubeContactGpu:
         cache_dir: Path | None = None,
         short_lag_precision: str | ShortLagPrecision | None = None,
     ) -> None:
-        self._spec = spec.validate()
+        validated = spec.validate()
         self._short_lag_precision = _resolve_short_lag_precision(
-            self._spec.short_lag_precision_enum, short_lag_precision
+            validated.short_lag_precision_enum, short_lag_precision
+        )
+        eff_prec = _PRECISION_ENUM_TO_STR[self._short_lag_precision]
+        self._spec = (
+            validated
+            if validated.short_lag_precision == eff_prec
+            else replace(validated, short_lag_precision=eff_prec)
         )
         if not (_is_strict_int(device_id) and int(device_id) >= 0):
             raise ValueError(f"device_id must be a strict int >= 0, got {device_id!r}")
@@ -4642,6 +4846,7 @@ class PeriodicCubeContactGpu:
                 float(self._spec.dt_s),
                 int(self._spec.gl_inner_nodes),
                 int(self._spec.gl_outer_nodes),
+                False,
             )
         else:
             self._nodes, self._nodes_lo = _build_gauss_legendre_nodes_dd_cached(
@@ -4651,6 +4856,7 @@ class PeriodicCubeContactGpu:
                 int(self._spec.gl_outer_nodes),
                 float(self._spec.cube_side_um),
                 box_key,
+                True,
             )
             self._self_k0_hi, self._self_k0_lo = 0.0, 0.0
         self._self_k0 = self._self_k0_hi
@@ -4719,6 +4925,10 @@ class PeriodicCubeContactGpu:
     @property
     def short_lag_precision(self) -> str:
         return _PRECISION_ENUM_TO_STR[self._short_lag_precision]
+
+    @property
+    def estimated_short_lag_quadrature_tol(self) -> float:
+        return self._spec.estimated_short_lag_quadrature_tol
 
     @property
     def step_index(self) -> int:
