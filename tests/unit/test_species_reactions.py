@@ -4400,29 +4400,83 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             ]
         )
 
-    # Equilibrium AD (dn == 0) at 0.5*t & deep subnormal 2^-1070 (B1) + masked zero/end-zero
-    # lanes (B2) for _chemical_energy_subnormal_safe (c+s, mag) & divided_potential.
-    eq_n = jnp.array([[0.5 * t_min, math.ldexp(1.0, -1070), 1.0, 0.0, 1.0]], dtype=jnp.float64)
-    eq_dn = jnp.array([[0.0, 0.0, 0.0, 0.0, -1.0]], dtype=jnp.float64)
-    eq_vol = jnp.full((5,), 2.0, dtype=jnp.float64)
-    eq_mask = jnp.array([[True, True, True, False, False]])
-    eq_dp_net = DpNet(eq_vol, dp_rt, dp_net_j.standard_pJ)
+    # Equilibrium AD (dn == 0) at 0.5*t & deep subnormal 2^-1070 (B1), nonzero-dn huge-ratio and
+    # subnormal AD (B1-R2), masked zero/end-zero/nonfinite-dn/zero-vol lanes (B2, B2-R2, NB1-R2),
+    # and warning-free NumPy subnormal n+dn <= 0 (B3-R2) in one shared JIT compile.
+    eq_n = jnp.array(
+        [
+            [
+                0.5 * t_min,
+                math.ldexp(1.0, -1070),
+                1.0,
+                math.ldexp(1.0, -600),
+                t_min,
+                math.ldexp(1.0, -1070),
+                math.ldexp(1.0, -423),
+                0.0,
+                1.0,
+                0.5 * t_min,
+                1.0,
+                0.5 * t_min,
+                1.0,
+            ]
+        ],
+        dtype=jnp.float64,
+    )
+    eq_dn = jnp.array(
+        [
+            [
+                0.0,
+                0.0,
+                0.0,
+                math.ldexp(1.0, -100),
+                0.5 * t_min,
+                math.ldexp(1.0, -960),
+                math.ldexp(1.0, -1074),
+                0.0,
+                -1.0,
+                math.inf,
+                -math.inf,
+                math.nan,
+                0.1,
+            ]
+        ],
+        dtype=jnp.float64,
+    )
+    eq_vol = jnp.array([2.0] * 12 + [0.0], dtype=jnp.float64)
+    eq_mask = jnp.array([[True] * 7 + [False] * 6])
 
-    def _eq_ad_all(n_a, dn_a):
+    def _eq_ad_all(n_a, dn_a, vol_a):
         c_e, m_e, s_e = species_reactions._chemical_energy_subnormal_safe(
-            n_a, dn_a, eq_vol, 310.0, dp_net_j.standard_pJ, xp=jnp
+            n_a, dn_a, vol_a, 310.0, dp_net_j.standard_pJ, xp=jnp
         )
         dp_e = species_reactions.divided_potential(
-            n_a, dn_a, eq_dp_net, xp=jnp, subnormal_safe=True
+            n_a, dn_a, DpNet(vol_a, dp_rt, dp_net_j.standard_pJ), xp=jnp, subnormal_safe=True
         )
         cs_m = jnp.where(eq_mask, c_e + s_e, 0.0)[0]
         mg_m = jnp.where(eq_mask, m_e, 0.0)[0]
         dp_m = jnp.where(eq_mask, dp_e, 0.0)[0]
-        return jnp.array([cs_m[0], cs_m[1], mg_m[1], dp_m[0], dp_m[1], cs_m[2], dp_m[2]])
+        return jnp.array(
+            [
+                cs_m[0],
+                cs_m[1],
+                mg_m[1],
+                dp_m[0],
+                dp_m[1],
+                cs_m[2],
+                dp_m[2],
+                cs_m[3],
+                dp_m[3],
+                dp_m[4],
+                dp_m[5],
+                cs_m[5],
+                cs_m[6],
+            ]
+        )
 
     u_pt = jnp.array([-0.5 * t_min, 0.5 * t_min, 0.25 * t_min, 0.5 * t_min], dtype=jnp.float64)
     unsc1_j, neg_log_j, le_j, div0_j, ec_j, jf_u, jr_u, eq_f, eq_r = jax.jit(
-        lambda lo, hi, v, a, u, na, dna, nl, la, lb: (
+        lambda lo, hi, v, a, u, na, dna, va, nl, la, lb: (
             species_reactions._unscale_f64_pow2(jnp.float64(0.5 * t_min), jnp.uint64(1), xp=jnp),
             species_reactions._log_pos_subnormal_safe(nl, xp=jnp),
             species_reactions._f64_le_subnormal_safe(la, lb, xp=jnp),
@@ -4432,8 +4486,8 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
             species_reactions._exact_prod_cmp_bounds(lo, hi, v, a, xp=jnp),
             jax.jacfwd(_unit_ad_vec)(u),
             jax.jacrev(_unit_ad_vec)(u),
-            jax.jacfwd(_eq_ad_all, argnums=(0, 1))(na, dna),
-            jax.jacrev(_eq_ad_all, argnums=(0, 1))(na, dna),
+            jax.jacfwd(_eq_ad_all, argnums=(0, 1, 2))(na, dna, va),
+            jax.jacrev(_eq_ad_all, argnums=(0, 1, 2))(na, dna, va),
         )
     )(
         jnp.asarray(ec_lo),
@@ -4443,6 +4497,7 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         u_pt,
         eq_n,
         eq_dn,
+        eq_vol,
         jnp.asarray(neg_log_arr),
         jnp.asarray(le_a),
         jnp.asarray(le_b),
@@ -4459,8 +4514,8 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     assert math.isclose(jf_u[4, 1], 1.0 / (0.5 * t_min), rel_tol=1e-14)
     assert math.isclose(jf_u[6, 2], 1.0 / (0.5 * t_min), rel_tol=1e-14)
     assert math.isclose(jf_u[6, 3], -0.5 / (0.5 * t_min), rel_tol=1e-14)
-    eq_fn, eq_fdn = np.asarray(eq_f[0]), np.asarray(eq_f[1])
-    eq_rn, eq_rdn = np.asarray(eq_r[0]), np.asarray(eq_r[1])
+    eq_fn, eq_fdn, eq_fv = np.asarray(eq_f[0]), np.asarray(eq_f[1]), np.asarray(eq_f[2])
+    eq_rn, eq_rdn, eq_rv = np.asarray(eq_r[0]), np.asarray(eq_r[1]), np.asarray(eq_r[2])
     # B1: equilibrium at 0.5*t and deep subnormal 2^-1070 (jacfwd == jacrev, finite c+s & mag,
     # exact 0.0 wrt n, and +inf == +inf with zero NaN for divided_potential).
     exp_eq0 = dp_rt * (math.log(0.5 * t_min) - math.log(2.0)) + 10.0
@@ -4478,13 +4533,47 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     assert math.isclose(float(eq_rdn[3, 0, 0]), dp_rt / t_min, rel_tol=1e-13)
     assert math.isinf(float(eq_fdn[4, 0, 1])) and float(eq_fdn[4, 0, 1]) > 0.0
     assert math.isinf(float(eq_rdn[4, 0, 1])) and float(eq_rdn[4, 0, 1]) > 0.0
-    # B2: masked zero (col 3) & n+dn=0 (col 4) lanes have exact 0.0 cotangent (zero NaN leak).
-    assert np.all(eq_fn[:, 0, 3:] == 0.0) and np.all(eq_fdn[:, 0, 3:] == 0.0)
-    assert np.all(eq_rn[:, 0, 3:] == 0.0) and np.all(eq_rdn[:, 0, 3:] == 0.0)
+    # B1-R2: nonzero dn AD across huge normal ratio (col 3: 2^-600, 2^-100), t_min + 0.5*t_min
+    # (col 4), deep subnormal (col 5: 2^-1070, 2^-960), and low_dn_only edge (col 6).
+    exp_huge_cn = dp_rt * math.log1p(math.ldexp(1.0, 500))
+    assert math.isclose(float(eq_fn[7, 0, 3]), exp_huge_cn, rel_tol=1e-12)
+    assert math.isclose(float(eq_rn[7, 0, 3]), float(eq_fn[7, 0, 3]), rel_tol=1e-12)
+    for out_i, col_i, n_c, dn_c in (
+        (8, 3, math.ldexp(1.0, -600), math.ldexp(1.0, -100)),
+        (9, 4, t_min, 0.5 * t_min),
+        (10, 5, math.ldexp(1.0, -1070), math.ldexp(1.0, -960)),
+    ):
+        x_c = dn_c / n_c
+        lx_c = math.log1p(x_c)
+        exp_dn_c = dp_rt * lx_c / dn_c
+        exp_ddn_c = dp_rt * (1.0 - lx_c / x_c) / dn_c
+        assert math.isclose(float(eq_fn[out_i, 0, col_i]), exp_dn_c, rel_tol=1e-12)
+        assert math.isclose(float(eq_rn[out_i, 0, col_i]), exp_dn_c, rel_tol=1e-12)
+        assert math.isclose(float(eq_fdn[out_i, 0, col_i]), exp_ddn_c, rel_tol=1e-12)
+        assert math.isclose(float(eq_rdn[out_i, 0, col_i]), exp_ddn_c, rel_tol=1e-12)
+    exp_deep_cn = dp_rt * math.log1p(math.ldexp(1.0, 110))
+    assert math.isclose(float(eq_fn[11, 0, 5]), exp_deep_cn, rel_tol=1e-12)
+    assert math.isclose(float(eq_rn[11, 0, 5]), float(eq_fn[11, 0, 5]), rel_tol=1e-12)
+    assert math.isclose(float(eq_fn[12, 0, 6]), dp_rt * math.ldexp(1.0, -651), rel_tol=1e-12)
+    assert math.isclose(float(eq_rn[12, 0, 6]), float(eq_fn[12, 0, 6]), rel_tol=1e-12)
+    # B2 & B2-R2 & NB1-R2: masked invalid lanes (cols 7..12) yield exact 0.0 cotangents.
+    assert np.all(eq_fn[:, 0, 7:] == 0.0) and np.all(eq_fdn[:, 0, 7:] == 0.0)
+    assert np.all(eq_rn[:, 0, 7:] == 0.0) and np.all(eq_rdn[:, 0, 7:] == 0.0)
+    assert np.all(eq_fv[:, 7:] == 0.0) and np.all(eq_rv[:, 7:] == 0.0)
     assert math.isclose(
         float(eq_rdn[5, 0, 2]), dp_rt * (math.log(1.0) - math.log(2.0)) + 10.0, rel_tol=1e-13
     )
     assert math.isclose(float(eq_rdn[6, 0, 2]), dp_rt / 2.0, rel_tol=1e-13)
+    # B3-R2: NumPy subnormal n + dn <= 0 returns (nan, nan, nan) with zero RuntimeWarning.
+    c_b3, m_b3, s_b3 = species_reactions._chemical_energy_subnormal_safe(
+        np.array([[0.5 * t_min, math.ldexp(1.0, -1070), 0.5 * t_min]], dtype=np.float64),
+        np.array([[-0.5 * t_min, -math.ldexp(1.0, -1070), -t_min]], dtype=np.float64),
+        np.array([2.0, 2.0, 2.0], dtype=np.float64),
+        310.0,
+        np.array([10.0], dtype=np.float64),
+        xp=np,
+    )
+    assert np.all(np.isnan(c_b3)) and np.all(np.isnan(m_b3)) and np.all(np.isnan(s_b3))
 
     # Full 5 ms A -> B collective-team AD (cell + outside) vs centered FD.
     raw_ad = rfx.species_world(
