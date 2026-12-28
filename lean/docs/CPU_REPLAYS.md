@@ -40,7 +40,7 @@ For an engine in a different clean checkout or frozen snapshot, point `PYTHONPAT
 
 ### Replaying the D576 checks
 
-Use the [D576 engine](https://github.com/Eidosoma/Cells/tree/307bfbb3b20d9d197c8bb84a16c65ed4c5a3d5b4) and [contact drivers](https://github.com/Eidosoma/Cells/tree/7fb7c816ac90d1bf247296652f9052584880fe36/lean/checks). Keep both Python files together. The peer checks exit 0. The four integral checks exit 1 on this engine. Run each independently to retain all the results.
+Use the [D576 engine](https://github.com/Eidosoma/Cells/tree/307bfbb3b20d9d197c8bb84a16c65ed4c5a3d5b4) and [contact drivers](https://github.com/Eidosoma/Cells/tree/c053b6f83e77dc7453be132ace6fd56d9b514518/lean/checks). Keep both Python files together. The peer checks exit 0. The four integral checks exit 1 on this engine. Run each independently to retain all the results.
 
 ```bash
 "$cells_python" -B checks/periodic_cube.py --peer-sign

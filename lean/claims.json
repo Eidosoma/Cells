@@ -48,7 +48,7 @@
         "laws": [],
         "operators": [],
         "engine_revision": "307bfbb3b20d9d197c8bb84a16c65ed4c5a3d5b4",
-        "record_revision": "38584fe914ccb99bfcbb23d83149165f5aca4b13",
+        "record_revision": "c053b6f83e77dc7453be132ace6fd56d9b514518",
         "sources": {
           "Time quadrature": "src/cells/execution/cuda_fused/periodic_contact.py#L1208",
           "Short-range input": "src/cells/execution/cuda_fused/periodic_contact.py#L1639",
