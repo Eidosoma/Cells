@@ -6,9 +6,10 @@ periodic_short_lag.py checks the other side, wider controls and translations.
 
 I is the continuous-time debit enclosed by the Fourier/image calculation.
 Q is a Gauss rule on the specified binary64 panel endpoints, with real nodes
-and weights. S uses the CPU's actual stored triples. E is the exact sum of
-the two returned CPU debit words. The same image calculation encloses Q, S
-and a hypothetical table with separately rounded residuals in all columns.
+and weights. S uses every stored word of each CPU width and lag weight.
+E is the exact sum of the two returned CPU debit words. For D577 the
+extra columns are hypothetical residuals. For a two-word table we also
+evaluate the high words alone and the effects of dropping either correction.
 None of these numerical interval computations is implemented in Lean.
 """
 
@@ -130,15 +131,23 @@ def gauss(n):
     return nodes
 
 
-def panels(dt, inner, outer, *, extra_middle=0):
-    """D577 wide-cube schedule, including the binary64 interior boundaries."""
+def schedule(dt, inner, outer, paired):
+    """The two wide-cube schedules on this particular range of step lengths."""
     width = (point(4) * point(dt)).sqrt()
     stop = 0.125 / (6 * width.word())
     assert 0 < 3 * stop < 0.3 and inner in (40, 80, 160)
-    a = max(6, min(inner // 3, round(inner * 1.7 * stop)))
-    b = (inner - a) // 2
+    a = max(4 if paired else 6, min(inner // 3, round(inner * (1.7 * stop))))
+    # On the new schedule an odd leftover node goes to the transition panel.
+    b = (inner - a + int(paired)) // 2
+    return width, stop, (a, b, inner - a - b, outer)
+
+
+def panels(dt, inner, outer, *, paired=False, extra_middle=0):
+    width, stop, counts = schedule(dt, inner, outer, paired)
     edges = (0.0, stop, 0.3, 1.0, 2.0)
-    for i, n in enumerate((a, b + extra_middle, inner - a - b, outer)):
+    for i, n in enumerate(counts):
+        if i == 1:
+            n += extra_middle
         chunks = ceil(n / 40)
         left, right = edges[i : i + 2]
         low = point(left)
@@ -253,6 +262,27 @@ def verdict(value, m):
     return lo == m
 
 
+def margin_budget(integral, Q, S, E, cut, scale):
+    """Apply offer_sign to exact subtraction at both adjacent cutoffs.
+
+    Round the component bounds up and the two margins down before comparing.
+    A failed sufficient bound leaves the two signs undecided by this test.
+    """
+
+    def upper(v):
+        return ceil(F(max(abs(v.lo), abs(v.hi)) * scale, U))
+
+    budget = upper(Q - integral) + upper(S - Q) + upper(E - S)
+    below = (E - point(cut - lag.TICK)).out(scale)[0]
+    above = (point(cut) - E).out(scale)[0]
+    return dict(
+        error_upper=budget,
+        lower_clearance=below - budget,
+        upper_clearance=above - budget,
+        both=below >= budget and above > budget,
+    )
+
+
 def analyze(order, quarters, ms, dt, span, integral, boxes, m):
     inner, outer = order
     bg, k, positive, control = span
@@ -272,29 +302,40 @@ def analyze(order, quarters, ms, dt, span, integral, boxes, m):
         move=(0.0, quarters / 4),
         capture=captured.append,
     )
-    (actual,) = captured
+    ((actual, low),) = captured
+    paired = low is not None
     assert actual.shape == (inner + outer, 3)
     E = point(lag.stored_debit(row))
     assert E.lo == E.hi
-    real = list(panels(dt, inner, outer))
-    stored = [tuple(point(float(v)) for v in triple) for triple in actual]
-    split = [tuple(v.split() for v in triple) for triple in real]
+    real = list(panels(dt, inner, outer, paired=paired))
+    high = [tuple(point(float(v)) for v in triple) for triple in actual]
+    if paired:
+        assert low.shape == actual.shape
+        split = [
+            tuple(hi + point(float(lo)) for hi, lo in zip(head, tail, strict=True))
+            for head, tail in zip(high, low, strict=True)
+        ]
+    else:
+        split = [tuple(v.split() for v in triple) for triple in real]
     mismatches = [
         sum(t[j].word() != float(r[j]) for t, r in zip(real, actual, strict=True)) for j in range(3)
     ]
     Q = debit(real, quarters)
-    S = debit(stored, quarters)
-    # Change one part of the hypothetical table at a time. No CPU run uses these.
+    S = debit(split if paired else high, quarters)
+    # Keep one set of residuals at a time at the same panel boundaries and orders.
     alternatives = {
         "width_only": debit(
-            [(b[0], w[1], w[2]) for b, w in zip(split, stored, strict=True)], quarters
+            [(b[0], w[1], w[2]) for b, w in zip(split, high, strict=True)], quarters
         ),
         "weights_only": debit(
-            [(b[0], w[1], w[2]) for b, w in zip(stored, split, strict=True)], quarters
+            [(b[0], w[1], w[2]) for b, w in zip(high, split, strict=True)], quarters
         ),
-        "all": debit(split, quarters),
     }
-    if inner == 40:
+    if paired:
+        alternatives["high_only"] = debit(high, quarters)
+    else:
+        alternatives["all"] = debit(split, quarters)
+    if not paired and inner == 40:
         # Sensitivity only. Add one node to the panel from the first split to u=0.3.
         more = panels(dt, inner, outer, extra_middle=1)
         alternatives["extra_node_all"] = debit(
@@ -305,7 +346,11 @@ def analyze(order, quarters, ms, dt, span, integral, boxes, m):
     estimates = dict(Q=Q, S=S, E=E, **alternatives)
     assert all(v.hi - v.lo < F(U, scale) for v in estimates.values())
     flags = {}
-    if ms == 20 and quarters == 2:
+    if paired:
+        flags["words_per_column"] = 2
+        flags["panel_counts"] = schedule(dt, inner, outer, paired)[2]
+        flags["margin_budget"] = margin_budget(integral, Q, S, E, cut, scale)
+    elif ms == 20 and quarters == 2:
         assert cut == F(29113400949467104, 2**56)
         assert inside(
             integral, [(F("0.404029600740528404312402"), F("0.404029600740528404312940"))]

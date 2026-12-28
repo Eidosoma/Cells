@@ -231,7 +231,11 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None, c
         field.step(pos, [float(first)], matched_totals=float(first + peer))
         field.step(pos, [0.25], matched_totals=0.25)
         if capture is not None:
-            capture(field.gl_nodes)
+            # gl_nodes exposes only the high words even on two-word engines.
+            low = getattr(field, "_nodes_lo", None)
+            if hasattr(pc, "build_gauss_legendre_nodes_dd") and low is None:
+                raise RuntimeError("The engine's low node table is unavailable")
+            capture((field.gl_nodes, None if low is None else low.copy()))
         state = field.export_state()
         assert F(state["delayed"].item()) == first
         for stem, expected in (("incoming", peer), ("prior_u", F(0))):
