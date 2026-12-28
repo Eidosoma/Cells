@@ -97,7 +97,7 @@ file, about 12 MB more, by `docs/XENOPUS.md`.
 | Part | Raw | gzip 6 | brotli 11 |
 | --- | ---: | ---: | ---: |
 | The scene, a JSON block (its largest part, `entities`, is 1.6 MB) | 2,406,573 | 297,714 | 184,228 |
-| The viewer's code, one module script, not minified | 1,928,664 | 513,966 | 397,895 |
+| The viewer's code, one module script, not minified (the site's is since 28 December 2026, section 12) | 1,928,664 | 513,966 | 397,895 |
 | The page's style | 5,482 | | |
 
 Minifying the code (esbuild's own option, measured on the head's code) takes it from 1.86 MB to
@@ -1520,13 +1520,33 @@ script, or whose viewer's element holds other than one JSON block or names a sce
 two back into the shell gives back the page. The site's words, the scene's revision and the replay cards' openings are
 read from the staged page, before the scene leaves it.
 
+**The script is served written short** (28 December 2026; `minified` in `tools/lib/build_page.mjs`, by the bundler
+itself): 2.96 MB for 5.07, and as sent 786 kB for 1,040. Its words, its shaders and the names of what its objects hold are as they
+were; the names of its variables, functions and classes are not, so an error on the page still says what is wrong and no
+longer names the function it is in. The licence of three.js stands before it, for it holds add-on modules of three.js.
+The public pages and the unlisted one name the same script. What is read or refused by the script's text (the views'
+names, a module from outside the folder, a path of this machine) is read from the staged page's own, before; the staging
+then holds that the short one imports three.js as often and from the same address. `shell.plain_script` in `release.json`
+gives the bytes and SHA-256 of the script it was made from, and the bundler's version.
+
+Which check runs on which: `npm test`, the local server and so the browser checks run on the plain script, and
+`tools/check_site.mjs` on a staged site's own. Any browser check runs on the short one with `CELLS_PAGE_SCRIPT=served`
+before it, as the whole set does: `CELLS_PAGE_SCRIPT=served node tools/check_all.mjs --release`, before a release is staged.
+
+**The three files the first picture waits for are asked for by the head** (`firstFiles`): the script and three.js by
+`modulepreload`, the scene by `preload`. Before, each was found by the one before it: three.js once the script had been
+read, and the scene once both ran. Each is asked for in the way the page then asks for it, so that the browser gives the page
+the copy it has; a `preload` that differs in that (its `crossorigin`) is fetched twice. The unlisted page asks for them after its
+`no-referrer`.
+
 ### What release.json holds
 
 Still `cells.visualizer.release@1`; besides what it held (section 10):
 
 - `files`: the release's own files alone, each with its bytes, SHA-256, format and copies.
 - `block`: the block's format, element and store, how many keys the public pages' block holds and the unlisted page's.
-- `shell`: the script's and the scene's addresses, and the bytes of each page.
+- `shell`: the script's and the scene's addresses, the script it was written short from (`plain_script`), the addresses the
+  head asks for at once (`first_files`), and the bytes of each page.
 - `totals.store`: the objects the release uses, their files and bytes, their copies' bytes, and what this staging wrote.
 - `store`: the folder (`r/store/`), the address (`/r/store/`), the hash and the listing in words, and `objects`, one for
   each object the release uses: its `key` (the path the release held it at before the store, and the page asks for it
