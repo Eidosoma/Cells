@@ -18,7 +18,6 @@ from cells.laws.reactions import rapid_binding as kernel
 from tests.unit import test_rapid_binding_kernel as fixture
 from tests.unit.test_rapid_binding_world import reference_cell
 
-
 MARGINS = {
     "numpy": partial(kernel.joint_margin, xp=np),
     "jax_jit_cpu": jax.jit(partial(kernel.joint_margin, xp=jnp)),
@@ -30,8 +29,15 @@ SOLVERS = {
 
 
 def registry_counts(ligands, binders):
-    return [np.array([[form.get("counts", {}).get(ligand, 0) for ligand in ligands]
-                      for form in fixture.REGISTRY["binders"][b]["forms"]]) for b in binders]
+    return [
+        np.array(
+            [
+                [form.get("counts", {}).get(ligand, 0) for ligand in ligands]
+                for form in fixture.REGISTRY["binders"][b]["forms"]
+            ]
+        )
+        for b in binders
+    ]
 
 
 def primal_margin(forms, held, target, binders):
@@ -42,9 +48,12 @@ def primal_margin(forms, held, target, binders):
     inventory = (owner == np.arange(len(forms))[:, None]).astype(float)
     answer = linprog(
         np.r_[np.zeros(len(owner)), -1.0],
-        A_ub=np.column_stack((rows, np.ones(len(rows)))), b_ub=target[held],
-        A_eq=np.column_stack((inventory, np.zeros(len(forms)))), b_eq=binders,
-        bounds=[(0, None)] * len(owner) + [(None, None)], method="highs",
+        A_ub=np.column_stack((rows, np.ones(len(rows)))),
+        b_ub=target[held],
+        A_eq=np.column_stack((inventory, np.zeros(len(forms)))),
+        b_eq=binders,
+        bounds=[(0, None)] * len(owner) + [(None, None)],
+        method="highs",
     )
     assert answer.success, answer.message
     return float(answer.x[-1])
@@ -71,15 +80,21 @@ def registered(name):
     ligands, binders, volume, net = fixture.system(name)
     tl, tb = fixture.totals(name, ligands, binders)
     forms = registry_counts(ligands, binders)
-    frozen = np.array([float(Fraction(row["t_star_exact"]) / Fraction(volume))
-                       for row in fixture.VALUES["validity"]["systems"][name]])
+    frozen = np.array(
+        [
+            float(Fraction(row["t_star_exact"]) / Fraction(volume))
+            for row in fixture.VALUES["validity"]["systems"][name]
+        ]
+    )
     result = {}
     for bits in product((False, True), repeat=len(ligands)):
         pick = np.array(bits)
         held = np.broadcast_to(pick[:, None], tl.shape)
         ref = None
         if any(bits):
-            ref = np.array([primal_margin(forms, pick, t, b) for t, b in zip(tl.T, tb.T, strict=True)])
+            ref = np.array(
+                [primal_margin(forms, pick, t, b) for t, b in zip(tl.T, tb.T, strict=True)]
+            )
             if all(bits):
                 assert np.all(np.abs(ref - frozen) <= fixture.margin_bound(tl, tb, net))
                 assert np.all(frozen > 0)
@@ -112,8 +127,12 @@ def planted(name, state):
     errors = compare_margins(net, tl, tb, held, np.array([primal]))
     verdicts = solver_verdicts(net, tl, tb, held, cl, cb)
     assert all(result["valid"] == (exact > 0) for result in verdicts.values())
-    return {"exact_margin_mM": str(exact), "primal_margin_mM": primal, "verdicts": verdicts,
-            "absolute_error_mM": errors}
+    return {
+        "exact_margin_mM": str(exact),
+        "primal_margin_mM": primal,
+        "verdicts": verdicts,
+        "absolute_error_mM": errors,
+    }
 
 
 def release_network(size):
@@ -122,7 +141,9 @@ def release_network(size):
     binders = []
     for index in range(size):
         binder_id = f"rel_{index}"
-        forms = tuple((f"{binder_id}_{form_id}", counts, beta) for form_id, counts, beta in source[1])
+        forms = tuple(
+            (f"{binder_id}_{form_id}", counts, beta) for form_id, counts, beta in source[1]
+        )
         binders.append((binder_id, forms, *source[2:]))
     return kernel.network(("H",), tuple(binders))
 
@@ -162,10 +183,14 @@ def positive_bracket(net, total, ticks, denominator):
         b = margin - h
         lo, hi = k * margin / (k + b), k * margin / (k - h)
         # Cross-check against the stable positive root of x²+(K-H)x-KM=0.
-        root = 2 * k * margin / (k - h + ((k - h)**2 + 4*k*margin).sqrt())
+        root = 2 * k * margin / (k - h + ((k - h) ** 2 + 4 * k * margin).sqrt())
         assert 0 < lo <= root <= hi
-        return {"log_K_mM": w, "lower_mM": str(lo), "upper_mM": str(hi),
-                "positive_root_mM": float(root)}
+        return {
+            "log_K_mM": w,
+            "lower_mM": str(lo),
+            "upper_mM": str(hi),
+            "positive_root_mM": float(root),
+        }
 
 
 def release_orders():
@@ -200,23 +225,42 @@ def release_orders():
                     result = verdicts[name]
                     row = dict(order=order, margin_mM=value, **result)
                     if result["valid"] and bracket:
-                        row["free_H_over_root"] = (math.exp(result["log_free_H"])
-                                                  / bracket["positive_root_mM"])
+                        row["free_H_over_root"] = (
+                            math.exp(result["log_free_H"]) / bracket["positive_root_mM"]
+                        )
                     backends[name].append(row)
             for name, rows in backends.items():
-                tally = counts.setdefault(name, dict(orders=0, margin_misses=0, false_admits=0,
-                                                     false_refusals=0, order_sensitive_groups=0))
+                tally = counts.setdefault(
+                    name,
+                    dict(
+                        orders=0,
+                        margin_misses=0,
+                        false_admits=0,
+                        false_refusals=0,
+                        order_sensitive_groups=0,
+                    ),
+                )
                 tally["orders"] += len(rows)
                 tally["margin_misses"] += sum((r["margin_mM"] > 0) != feasible for r in rows)
                 tally["false_admits"] += sum(r["valid"] and not feasible for r in rows)
                 tally["false_refusals"] += sum(not r["valid"] and feasible for r in rows)
                 tally["order_sensitive_groups"] += len({r["valid"] for r in rows}) > 1
-            records.append(dict(case=case, steps_in_H=step, total_H_mM=total,
-                                ticks=ticks, denominator=denominator, feasible=feasible,
-                                reference=bracket, backends=backends))
+            records.append(
+                dict(
+                    case=case,
+                    steps_in_H=step,
+                    total_H_mM=total,
+                    ticks=ticks,
+                    denominator=denominator,
+                    feasible=feasible,
+                    reference=bracket,
+                    backends=backends,
+                )
+            )
     print(json.dumps({"counts": counts, "groups": records}, indent=2, allow_nan=False))
-    return int(any(c["margin_misses"] or c["false_admits"] or c["false_refusals"]
-                   for c in counts.values()))
+    return int(
+        any(c["margin_misses"] or c["false_admits"] or c["false_refusals"] for c in counts.values())
+    )
 
 
 def release_boundary():
@@ -235,10 +279,21 @@ def release_boundary():
             verdict = verdicts[name]
             verdict["margin_mM"] = margin
             if (margin > 0) != (exact > 0) or verdict["valid"] != (exact > 0):
-                failures.append({"case": case, "backend": name, "expected_valid": exact > 0,
-                                 "margin_positive": margin > 0, "valid": verdict["valid"]})
-        result[case] = {"total_H_mM": total, "binder_totals_mM": amounts,
-                        "exact_margin_of_stored_inputs_mM": str(exact), "backends": verdicts}
+                failures.append(
+                    {
+                        "case": case,
+                        "backend": name,
+                        "expected_valid": exact > 0,
+                        "margin_positive": margin > 0,
+                        "valid": verdict["valid"],
+                    }
+                )
+        result[case] = {
+            "total_H_mM": total,
+            "binder_totals_mM": amounts,
+            "exact_margin_of_stored_inputs_mM": str(exact),
+            "backends": verdicts,
+        }
     return result, failures
 
 
@@ -264,15 +319,31 @@ def host_domain():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--orders", action="store_true", help="signed one-ligand boundary permutations")
+    parser.add_argument(
+        "--orders", action="store_true", help="signed one-ligand boundary permutations"
+    )
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]):
         if args.orders:
             raise SystemExit(release_orders())
         systems = {name: registered(name) for name in fixture.INPUTS["systems"]}
-        plants = {name: planted(name, state) for name, state in fixture.INPUTS["validity"]["planted"].items()}
+        plants = {
+            name: planted(name, state)
+            for name, state in fixture.INPUTS["validity"]["planted"].items()
+        }
         edges, failures = release_boundary()
-    print(json.dumps({"registered": systems, "planted": plants, "release_boundary": edges,
-                      "tissue_initial_H_mM": host_domain(), "classification_failures": failures}, indent=2, allow_nan=False))
+    print(
+        json.dumps(
+            {
+                "registered": systems,
+                "planted": plants,
+                "release_boundary": edges,
+                "tissue_initial_H_mM": host_domain(),
+                "classification_failures": failures,
+            },
+            indent=2,
+            allow_nan=False,
+        )
+    )
     raise SystemExit(int(bool(failures)))
