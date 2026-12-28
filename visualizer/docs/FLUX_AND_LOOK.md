@@ -662,7 +662,8 @@ the plane that fits the skin round the sheet best, so that it is a ring on any s
   between them; its shadows fade on the way and are drawn anew for the other stop.
 - **The words stand off the drawing** (`src/lenses/body_words.js`): what the figure is, what the ring is and the line from it are given places for a stop as it is come to, clear of the figure and of the page's
   cards. The ring's words choose first, so that they stand near it, and nothing is written over their line. Where the ring lies on the organ itself, the line comes in over the organ's nearest edge. Where the visitor turns the figure or steps nearer, or opens a panel, they are given places again once the picture
-  stands still. Until the words stand and are fully there, a check that waits for the page to be at rest waits for them (`src/core/busy.js`).
+  stands still. The outline's words are placed in the same way, off its lines, on every page and in every colour; a line of the drawing under them counts for more than a longer way to the ring.
+  Words that the page has since covered (a flux says what it is over the picture, and the opening line moves down for it) are placed again too, and words for which there is no room, or on a phone none beside the drawing, are left out. Until the words stand and are fully there, a check that waits for the page to be at rest waits for them (`src/core/busy.js`).
 - **The outline stands instead** wherever a colour means something else ("Colour: Status", a flux, a saved run), at a stage of life with no forms of its own, and where a file cannot be read. Its lines are as broad at every level.
 - Nothing in it moves by itself, is blurred or bends light. Its light, its shadows and its glass are scenery, and the page says that by the look's switch.
 

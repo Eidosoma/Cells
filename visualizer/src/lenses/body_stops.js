@@ -16,7 +16,7 @@ import { CURVES } from "../core/stage.js";
 import { waits } from "../core/waits.js";
 import { GRAINS, bodyPath, fetchBody, grainOf, heightRound, readBody } from "./body_file.js";
 import { BodyShape, Figure } from "./body_parts.js";
-import { drawnOn, placeFor, viewOf } from "./body_words.js";
+import { apart, drawnOn, placeFor, viewOf } from "./body_words.js";
 import { quiet } from "./cell_levels.js";
 import { broadLines } from "./outline_parts.js";
 import WORDS from "../../data/species/bodies/words.mjs";
@@ -31,6 +31,8 @@ const MOVES_ON = 1500;
  */
 const RING = { ink: 2.4, casing: 5.4, seen: 5, least: 15, points: 96 };
 const INKS = { light: { casing: 0xffffff, ink: 0x8a2f12, leader: 0x0b1f2c }, dark: { casing: 0x04090d, ink: 0xffd9a0, leader: 0xe6edf3 } };
+/** How far apart lines of words stand that belong together, in the page's pixels. */
+const LINE_GAP = 6;
 const smooth = (a, b, x) => { const t = a === b ? Number(x >= b) : Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; // two stops may stand at one distance
 
 /** Whether the browser asks to save data or is a phone's: then nothing is fetched before the way there is taken. */
@@ -78,7 +80,7 @@ export class Bodies {
   /** After the lens has built a species or a stage of one: which of its levels a figure stands for. */
   build() {
     const { lens } = this, { outlines, levels, zones, ranges } = lens, names = ["organ", "organism"].filter((name) => outlines[name]), ref = names.length ? levels[names[0]].shape.ref : null;
-    this.stops = names.map((name) => ({ name, level: levels[name], outline: outlines[name], zone: zones.find((zone) => zone.name === name), own: levels[name].shape.ref === ref, labels: { outline: [], figure: [] } }));
+    this.stops = names.map((name) => ({ name, level: levels[name], outline: outlines[name], zone: zones.find((zone) => zone.name === name), own: levels[name].shape.ref === ref, said: null }));
     this.work?.();
     this.work = null;
     if (ref !== this.ref) {
@@ -177,9 +179,8 @@ export class Bodies {
 
   /** What is to be made now, if anything, as pieces: places for the words of the stop come to, the ring's shader, a file read, its shape's surfaces and its numbers on the card. */
   due() {
+    for (const stop of this.stops) for (const said of this.wordsOf(stop)) if (said.laying || this.unplaced(stop, said)) return (said.laying ??= this.placing(stop, said));
     if (!this.figure) return null;
-    const stop = this.stands && this.stops.find((one) => one.said?.laying || this.unplaced(one));
-    if (stop) return (stop.said.laying ??= this.placing(stop));
     if (this.ring && !this.ring.ready) {
       this.ring.ready = true;
       return shadersOf(this.lens.stage.renderer, this.group.children, this.how());
@@ -283,20 +284,21 @@ export class Bodies {
     }
   }
 
-  /** The words beside the figure: what it is, and what the ring is. Where they stand is found as a stop is come to (`placeWords`). */
+  /**
+   * The words beside what is drawn at a stop: what it is, and what the ring is. There is a set for the outline and one for the figure (`said`), each off its own drawing;
+   * where they stand is found as the stop is come to (`placing`).
+   */
   label(labels, note) {
     for (const stop of this.stops) {
-      const { outline, zone } = stop, words = WORDS[this.ref]?.[stop.name], before = zone.labels.length, add = (item) => {
-        const had = zone.labels.length, anchor = new THREE.Vector3();
-        note(stop.name, { ...item, anchor, lift: 0 });
+      const { outline, zone } = stop, words = WORDS[this.ref]?.[stop.name], add = (item) => {
+        const had = zone.labels.length;
+        note(stop.name, { ...item, anchor: new THREE.Vector3(), lift: 0 });
         return zone.labels[had] ?? null;
       };
+      const setOf = (what, near = null) => ({ what: what.map(add).filter(Boolean), near, ring: outline.ring === null ? null : add(outline.notes[outline.ring]), end: new THREE.Vector3(), toward: new THREE.Vector3(), of: null, from: null, laid: 0, laying: null, plates: [], against: "", nowhere: new Set() });
       if (outline.ring !== null) outline.notes[outline.ring].text = ringSays(stop.level.sheet_mark.note, this.lens.sheet.reach * this.lens.u, this.perPixel(this.viewAt(stop).distance));
-      for (const item of outline.notes) note(stop.name, item);
-      stop.labels.outline = zone.labels.slice(before);
-      const from = zone.labels.length, named = stop.own && this.figure && words;
-      stop.said = named ? { what: add(words), ring: outline.ring === null ? null : add(outline.notes[outline.ring]), end: new THREE.Vector3(), toward: new THREE.Vector3(), of: null, laid: 0 } : null;
-      stop.labels.figure = zone.labels.slice(from);
+      const notes = outline.notes.filter((_, i) => i !== outline.ring);
+      stop.said = { outline: setOf(notes, notes[0]?.anchor.toArray()), figure: stop.own && this.figure && words ? setOf([words]) : null };
     }
     this.words();
   }
@@ -306,98 +308,144 @@ export class Bodies {
     return lens.stopView(lens.currentStops.find((one) => one.id === name));
   }
 
-  /** What the places of a stop's words hold for: the window, what panels take of it, the shape and how wide the words are. */
-  roomOf({ said, pressed }) {
-    const { width, height } = this.lens.stage, insets = this.lens.stage.insets ?? {};
-    return [width, height, insets.right, insets.bottom, insets.left, pressed.shape.file.grain, said.what?.width, said.ring?.width].join();
+  /** The set of words of a stop that shows: the figure's once that is what is seen, and else the outline's. */
+  shownOf({ said }) {
+    return (this.stands && this.here > 0.5 && said?.figure) || said?.outline || null;
   }
 
-  /** Whether a stop is near enough for its words to need places, and they have none: it was just come to, or the window, the figure or the words have changed. */
-  unplaced(stop) {
-    const { said, pressed, zone } = stop;
-    if (!said) return false;
-    if (zone.fade < 0.05) Object.assign(said, { of: null, from: null, laying: null });
-    if (!pressed || zone.fade < 0.2) return false;
-    return said.of !== this.roomOf(stop);
+  /** The sets of a stop that are to have places: the one that shows, and the figure's as soon as that stands. */
+  wordsOf(stop) {
+    const shown = this.shownOf(stop), next = this.stands ? stop.said?.figure : null;
+    return [shown, next !== shown && next].filter(Boolean);
+  }
+
+  /** What the places of words hold for: the window, what panels take of it, what they stand beside and how wide they are. */
+  roomOf({ said: { figure }, pressed }, said) {
+    const { width, height } = this.lens.stage, insets = this.lens.stage.insets ?? {};
+    return [width, height, insets.right, insets.bottom, insets.left, said === figure ? pressed.shape.file.grain : "outline", ...labelsOf(said).map((label) => label.width)].join();
+  }
+
+  /** What the page has over the picture now that a stop's words are to stand clear of: its cards, the lines at its head and foot, and what the picture says of a layer. */
+  taken({ zone }) {
+    const { labels } = this.lens, says = (labels.labels ?? []).filter((label) => label.boost >= 1000 && !label.hidden && label.shown && !zone.labels.includes(label));
+    return [...(labels.blocked?.() ?? []), ...(labels.under?.() ?? []), ...says.map(({ x, y, width, height }) => ({ left: x - width / 2, right: x + width / 2, top: y - height, bottom: y }))];
+  }
+
+  /** Whether something of the page has come over words since they were given their places, or has moved since there was no room for one. */
+  covered(stop, said) {
+    const taken = this.taken(stop);
+    return said.against !== keyOf(taken) && (said.nowhere.size > 0 || said.plates.some((plate) => taken.some((box) => !apart(plate, box, 0))));
+  }
+
+  /** Whether a stop is near enough for a set of its words to need places, and they have none: it was just come to, or the window, the figure or the words have changed. */
+  unplaced(stop, said) {
+    const { fade } = stop.zone;
+    if (fade < 0.05) Object.assign(said, { of: null, from: null, laying: null });
+    if (fade < 0.2 || (said === stop.said.figure && !stop.pressed)) return false;
+    return said.of !== this.roomOf(stop, said);
   }
 
   /**
-   * The words of a stop given their places, off the drawing and clear of the page's cards (body_words.js), as pieces of work. `from`: the view it is seen in, where it has been
+   * A set of a stop's words given its places, off the drawing and clear of the page's cards (body_words.js), as pieces of work. `from`: the view it is seen in, where it has been
    * turned to another than its own.
    */
-  *placing(stop, from = null) {
-    const { said, pressed, zone, name } = stop, { stage, labels } = this.lens, { width, height, camera, insets } = stage;
-    const of = this.roomOf(stop), own = this.viewAt(stop), seenFrom = from ?? said.from ?? own;
-    const view = viewOf(seenFrom, camera.fov, width, height, insets ?? undefined), { scale: { x: scale }, position: by } = this.figure.group;
-    const drawn = yield* drawnOn(pressed.shape.file.press.map(({ of: part, position, index }) => ({ position, index, scale, by: by.toArray(), weight: part === "organ" || name === "organism" ? 1 : 0.4 })), view.seen, width, height);
-    const free = { left: 12, right: width - 12, top: (labels.keepClear?.top ?? 56) + 10, bottom: height - 10 }, laid = [];
-    const sizeOf = (label) => ({ wide: (label.width || 7.2 * label.text.length) + 8, tall: (label.height || 18) + 8 }), clear = [...(labels.blocked?.() ?? []), ...(labels.under?.() ?? [])];
-    const put = (label, ...at) => laid.push([label.anchor, view.at(at)]);
-    const place = function* (label, more) {
-      const box = yield* placeFor({ ...sizeOf(label), drawn, free, clear, ...more });
-      if (!box) return null;
+  *placing(stop, said, from = null) {
+    const { zone } = stop, { stage, labels } = this.lens, { width, height, camera, insets } = stage;
+    const of = this.roomOf(stop, said), own = this.viewAt(stop), seenFrom = from ?? said.from ?? own;
+    const view = viewOf(seenFrom, camera.fov, width, height, insets ?? undefined), drawn = yield* drawnOn(said === stop.said.figure ? this.pressedOf(stop) : stop.outline.sketch, view.seen, width, height);
+    const free = { left: 12, right: width - 12, top: (labels.keepClear?.top ?? 56) + 10, bottom: height - 10 }, laid = [], plates = [], nowhere = new Set(), taken = this.taken(stop);
+    // Lines of words that belong together stand under one another, `LINE_GAP` apart, on one plate.
+    const wideOf = (label) => label.width || 7.2 * label.text.length, tallOf = (label) => label.height || 18;
+    const sizeOf = (list) => ({ wide: Math.max(...list.map(wideOf)) + 8, tall: list.reduce((sum, label) => sum + tallOf(label) + LINE_GAP, 8 - LINE_GAP) }), clear = [...taken];
+    const put = (list, x, top) => { let foot = top - LINE_GAP; for (const label of list) laid.push([label.anchor, view.at([x, (foot += tallOf(label) + LINE_GAP)])]); };
+    const place = function* (list, more) {
+      const box = yield* placeFor({ ...sizeOf(list), drawn, free, clear, ...more });
+      // Where there is no room for them they are not said; nor on a narrow screen across the drawing, where they could not be read (its edge under a corner of them is no matter).
+      if (!box || (width < 600 && drawn.sum(box) > 12)) return void list.forEach((label) => nowhere.add(label));
       clear.push(box);
-      put(label, (box.left + box.right) / 2, box.bottom - 4);
+      plates.push(box);
+      put(list, (box.left + box.right) / 2, box.top + 4);
       return box;
     };
     // The stop's own name stands where its species has it, seen from the stop's own view; from another it too finds a place.
     for (const label of zone.labels) if (label.kind === "scale") {
       label.at ??= label.anchor.clone();
-      const [x, y] = view.seen(label.at.toArray()), { wide, tall } = sizeOf(label);
-      if (seenFrom !== own && (yield* place(label, { near: [x, y] }))) continue;
+      const [x, y] = view.seen(label.at.toArray()), { wide, tall } = sizeOf([label]);
+      if (seenFrom !== own && (yield* place([label], { near: [x, y] }))) continue;
       laid.push([label.anchor, label.at.toArray()]);
       clear.push({ left: x - wide / 2, right: x + wide / 2, top: y - tall - 4, bottom: y });
     }
     // The ring's words choose first: they are to stand near it.
     if (said.ring) {
-      const [x, y] = view.seen([0, 0, 0]), perPixel = this.perPixel(seenFrom.distance), box = yield* place(said.ring, { to: { x, y, r: ringOn(this.lens.sheet.reach * this.lens.u, perPixel) / perPixel } });
-      if (!box) put(said.ring, view.middle[0], 100);
-      const end = box ? [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2] : [view.middle[0], 100];
-      laid.push([said.end, view.at(end)], [said.toward, view.toward]);
-      for (let k = 0; k <= 12; k++) { const at = [x + ((end[0] - x) * k) / 12, y + ((end[1] - y) * k) / 12]; clear.push({ left: at[0], right: at[0], top: at[1], bottom: at[1] }); } // and nothing is written over the line
+      const [x, y] = view.seen([0, 0, 0]), perPixel = this.perPixel(seenFrom.distance), r = ringOn(this.lens.sheet.reach * this.lens.u, perPixel) / perPixel, box = yield* place([said.ring], { to: { x, y, r } });
+      if (box) {
+        const end = [Math.min(Math.max(x, box.left + 12), box.right - 12), y > (box.top + box.bottom) / 2 ? box.bottom - 2 : box.top + 2];
+        laid.push([said.end, view.at(end)], [said.toward, view.toward]);
+        for (let k = 0; k <= 12; k++) { const at = [x + ((end[0] - x) * k) / 12, y + ((end[1] - y) * k) / 12]; clear.push({ left: at[0], right: at[0], top: at[1], bottom: at[1] }); }
+      }
+      clear.push({ left: x - r, right: x + r, top: y - r, bottom: y + r }); // nothing is written over the line, or over the ring
     }
-    if (said.what && !(yield* place(said.what, { near: [view.middle[0], 0.88 * height] }))) put(said.what, view.middle[0], 0.86 * height);
+    // The outline's stand near where its species' file has them, the figure's under it.
+    if (said.what.length) yield* place(said.what, { near: said.near ? view.seen(said.near) : [view.middle[0], 0.88 * height] });
     for (const [to, at] of laid) to.set(...at);
-    Object.assign(said, { of, from: from ?? said.from, laid: 0, laying: null });
+    Object.assign(said, { of, from: from ?? said.from, laid: 0, laying: null, plates, nowhere, against: keyOf(taken) });
     this.words();
     stage.invalidate();
   }
 
-  /** The picture stands still: words that a turn or a step nearer has brought over the drawing are given other places, and the line to the ring goes or comes with its words. */
+  /** The figure's coarse shapes as a drawing on paper: at the organ's stop what lies round the organ counts for less. */
+  pressedOf({ pressed, name }) {
+    const { scale, position: by } = this.figure.group;
+    return pressed.shape.file.press.map(({ of, position, index }) => ({ position, index, scale: scale.x, by: by.toArray(), weight: of === "organ" || name === "organism" ? 1 : 0.4 }));
+  }
+
+  /** The camera stands still: words that a turn or a step nearer has brought over the drawing, or that the page has since covered, are given other places, and the line to the ring goes or comes with its words. */
   stilled() {
+    clearTimeout(this.still);
     this.still = null;
     const { lens, leader } = this, { stage } = lens, { rig } = stage;
     if (!lens.active || stage.disposed || !this.group.visible) return;
-    if (stage.moving || rig.flight) return void this.stillSoon();
+    if (rig.flight) return void this.stillSoon();
     let again = leader?.visible !== Boolean(this.saying());
-    for (const stop of this.stops) if (stop.said?.of) {
-      const last = stop.said.from ?? this.viewAt(stop), turned = Math.max(Math.abs(rig.azimuth - last.azimuth), Math.abs(rig.polar - last.polar)), nearer = Math.abs(Math.log(rig.distance / last.distance));
-      if (turned < 0.15 && nearer < 0.15) continue;
-      stop.said.laying = this.placing(stop, rig.view());
+    for (const stop of this.stops) {
+      const said = this.shownOf(stop);
+      if (!said?.of || said.laying) continue;
+      const last = said.from ?? this.viewAt(stop), turned = Math.max(Math.abs(rig.azimuth - last.azimuth), Math.abs(rig.polar - last.polar)), nearer = Math.abs(Math.log(rig.distance / last.distance));
+      const moved = turned >= 0.15 || nearer >= 0.15;
+      if (!moved && (stop.zone.fade < 0.55 || !this.covered(stop, said))) continue;
+      said.laying = this.placing(stop, said, moved ? rig.view() : null);
       this.wake();
     }
     if (again) stage.invalidate();
   }
 
+  /** Looks again in a moment, and once more for as long as the camera moves; what else moves in the picture (a flux) does not put it off. */
   stillSoon() {
-    clearTimeout(this.still);
-    this.still = setTimeout(() => this.stilled(), 220);
+    if (this.still) return;
+    const { rig } = this.lens.stage, pose = () => [rig.azimuth, rig.polar, rig.distance].join(), was = pose();
+    this.still = setTimeout(() => {
+      this.still = null;
+      if (pose() === was) this.stilled();
+      else this.stillSoon();
+    }, 220);
   }
 
   /** Whether words of the stop come to are still on their way to where they will stand, or into view (what a check waits for: core/busy.js). */
   get laying() {
-    return this.group.visible && this.stands && (this.leader?.visible !== Boolean(this.saying()) || this.stops.some((stop) => Boolean(stop.said?.laying) || this.unplaced(stop) || (stop.zone.fade > 0.55 && stop.labels.figure.some(({ element }) => element?.getAnimations?.().some(({ playState }) => playState === "running")))));
+    if (!this.group.visible) return false;
+    if (this.leader.visible !== Boolean(this.saying())) return true;
+    const coming = ({ element }) => element?.getAnimations?.().some(({ playState }) => playState === "running");
+    return this.stops.some((stop) => this.wordsOf(stop).some((said) => Boolean(said.laying) || this.unplaced(stop, said)) || (stop.zone.fade > 0.55 && labelsOf(this.shownOf(stop)).some(coming)));
   }
 
   /** The words now shown that a line leads to. */
   saying() {
-    return this.stops.find(({ zone, said }) => said?.ring && said.of && zone.fade > 0.55 && !said.ring.hidden && said.ring.shown !== false)?.said;
+    return this.stops.filter(({ zone }) => zone.fade > 0.55).map((stop) => this.shownOf(stop)).find((said) => said?.ring && said.of && !said.ring.hidden && said.ring.shown !== false);
   }
 
-  /** Which of the two sets of words shows. */
+  /** Which of the two sets of words shows: none before it has its places. */
   words() {
-    const figure = this.stands && this.here > 0.5;
-    for (const { zone, labels, said } of this.stops) for (const [of, list] of Object.entries(labels)) for (const label of list) label.hidden = zone.fade < 0.55 || (of === "figure" && !said?.of) || (labels.figure.length > 0 && (of === "figure") !== figure);
+    for (const stop of this.stops) for (const said of Object.values(stop.said ?? {})) for (const label of labelsOf(said)) label.hidden = stop.zone.fade < 0.55 || !said.of || said.nowhere.has(label) || said !== this.shownOf(stop);
   }
 
   /** Whether the figure is what is seen at the stop the camera is nearest to, for the words beside the look's switch; and what the bar of scale calls what is drawn out here. */
@@ -416,7 +464,7 @@ export class Bodies {
     this.there = this.figure ? smooth(...this.range, distance) * (lens.pictureWeight ?? 1) : 0;
     this.near = organ === undefined ? 0 : body === undefined ? 1 : 1 - smooth(organ + 0.1 * (body - organ), body - 0.1 * (body - organ), Math.log(distance));
     this.words();
-    if (this.figure) this.wake();
+    this.wake();
   }
 
   /** The figure comes, over the outline. Returns whether frames must go on for it. */
@@ -516,8 +564,8 @@ export class Bodies {
     this.group.visible = seen > 0.01;
     if (!this.group.visible) return;
     this.ringNow(stands && this.here > 0.5 ? figure.worn.shape : null);
-    if (stands && !this.work && this.stops.some((stop) => this.unplaced(stop))) this.wake();
-    if (this.stands) this.stillSoon();
+    if (!this.work && this.stops.some((stop) => this.wordsOf(stop).some((said) => this.unplaced(stop, said)))) this.wake();
+    this.stillSoon();
     const said = this.saying();
     leader.visible = leader.casing.visible = Boolean(said);
     if (said && (leader.of !== said || said.laid !== ring.radius)) {
@@ -558,6 +606,16 @@ export class Bodies {
     }
     this.files.clear();
   }
+}
+
+/** The words of a set, what the ring says last. */
+function labelsOf(said) {
+  return said ? [...said.what, said.ring].filter(Boolean) : [];
+}
+
+/** Boxes of the page, to tell whether they are the same. */
+function keyOf(boxes) {
+  return boxes.map(({ left, top, right, bottom }) => [left, top, right, bottom].map(Math.round).join()).join(" ");
 }
 
 /** Other points for lines that have as many. */
