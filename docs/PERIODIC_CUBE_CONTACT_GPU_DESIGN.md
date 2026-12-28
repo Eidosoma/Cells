@@ -69,28 +69,63 @@ yields two exact real-space integrals:
 - **Lag-1 integral** (exact completed prior-step weight on $[0, 2]$):
   $$K_{\text{lag1}}(\mathbf{x}_i, \mathbf{x}_j) = \int_0^1 s\, K_{\text{cube}}(\mathbf{x}_i - \mathbf{x}_j; s\,\Delta t)\,ds + \int_1^2 (2 - s)\, K_{\text{cube}}(\mathbf{x}_i - \mathbf{x}_j; s\,\Delta t)\,ds.$$
 
-On $s \in [0, 1]$, the coordinate transformation $b = b_{\max} u$ ($s = u^2$,
-$ds = 2 u\,du$, removing the $t \to 0^+$ diffusive singularity) is evaluated
-with a **composite multi-panel Gauss-Legendre rule** using DD Newton-refined
-nodes/weights split around the characteristic error-function turn-on scale
-$\ell / 6$ ($\ell = \min(W, \min(L) - W)$): linear-in-$u$ panels in
-standard/wide-cube regimes ($W \ge 0.25\,b_{\max}$) and a 4-panel
-linear-polynomial + logarithmic-knee + logarithmic-tail + linear-image split in
-small-cube regimes ($W < 0.25\,b_{\max}$), preserving the exact
-`[gl_inner_nodes + gl_outer_nodes, 3]` GPU buffer ABI (`40 + 12 = 52` default
-nodes, `< 1e-12` relative quadrature error down to $W = 0.005\,\mu\text{m}$).
-To eliminate both FP64 summation rounding and host/device `exp`/`erfc` ULP
-divergence, the short-lag antiderivative $A(x, b)$, 1D periodic kernel
-$K_{1\text{D}}$, init-time diagonal self-kernel `(self_k0_hi, self_k0_lo)`, and
-per-step short-lag debit `(short_hi, short_lo)` are evaluated in pure-arithmetic
-FMA-immune double-double precision (using range-reduced polynomial `dd_exp_neg`
-and cancellation-free Taylor / Laplace continued-fraction `antiderivative_1d_dd`,
-yielding bitwise `0-ULP` CPU/GPU parity under both `--fmad=false` and
-`--fmad=true`). The two short-lag words `(short_hi, short_lo)` are kept
-separate—never collapsed prior to subtraction—inside the 3-limb sign-preserving
-offer evaluator `td_peer_offer_rn`, passing all `periodic_short_lag.py`
-threshold (`156/156`), margin (`240/240`), and default (`18/18`) checks across
-`(40, 12)`, `(80, 24)`, and `(160, 48)` quadrature orders.
+On $s \in [0, 1]$, the short-lag time integral (removing the $t \to 0^+$
+diffusive singularity) is evaluated with a **composite multi-panel
+Gauss-Legendre rule** using double-double Newton-refined nodes and weights
+split around the characteristic error-function turn-on scale $\ell / 6$
+($\ell = \min(W, \min(L) - W)$):
+- **Standard cube-in-box regime** ($W \ge 0.25\,b_{\max}$ and $W \le \min(L)/2$):
+  quartic $v$-space mapping $b = b_{\max} v^2$ ($s = v^4$, $ds = 4 v^3\,dv$)
+  split at $v_0 = \sqrt{W / (6 b_{\max})}$, clustering nodes toward $b = 0$ so
+  both self-contact and overlapping cube pairs ($0 < d < W$, e.g. $W = 2\,\mu\text{m}$
+  in `(40, 40, 25)` and `(20, 20, 16)` boxes) achieve `< 1e-12` accuracy at
+  default `40 + 12 = 52` nodes.
+- **Wide-cube regime** ($W > \min(L)/2$ and $\ell \ge 0.25\,b_{\max}$):
+  linear-in-$u$ panels ($b = b_{\max} u$, $s = u^2$, $ds = 2 u\,du$) with a
+  four-node minimum on the near-polynomial $[0, u_0]$ panel—for example, a
+  $7/8\,\mu\text{m}$ cube in a $1\,\mu\text{m}$ box at $D = 1\,\mu\text{m}^2/\text{s}$
+  uses six nodes at $12\text{–}16\,\text{ms}$ and five at $20\,\text{ms}$—freeing
+  extra resolution for the transition panel $[u_0, u_{\text{mid}}]$.
+- **Small-cube and ultra-wide-cube regimes** ($\ell < 0.25\,b_{\max}$):
+  logarithmic-knee panels (with log-tail handling for anisotropic boxes),
+  preserving the exact `40 + 12 = 52` default node count (`< 1e-12` relative
+  quadrature error across cubic boxes from $W = 0.005\,\mu\text{m}$ up to
+  $W = 0.99\,L$, and `~1e-10` to `< 1e-12` across $W = 0.05\text{–}2.0\,\mu\text{m}$
+  on anisotropic `(5, 20, 100)` boxes, including `< 1e-12` at
+  $W = 0.5, 1.0, 2.0\,\mu\text{m}$).
+
+Both high and low double-double words (`nodes[n_nodes, 3]` and
+`nodes_lo[n_nodes, 3]`) are retained for all three columns `(b, w_lag0, w_lag1)`
+across CPU and GPU (`build_gauss_legendre_nodes_dd`, passed as optional
+`h_nodes_lo` to `cells_pcc_open` while preserving the `11` exported
+`cells_pcc_*` C ABI symbols). To reduce FP64 table and summation roundoff and
+eliminate host/device `exp`/`erfc` ULP divergence, the default
+`short_lag_precision="double_double"` mode evaluates the short-lag
+antiderivative $A(x, b)$, 1D periodic kernel $K_{1\text{D}}$, init-time
+diagonal self-kernel `(self_k0_hi, self_k0_lo)`, and per-step short-lag debit
+`(short_hi, short_lo)` in pure-arithmetic FMA-immune double-double precision
+(using range-reduced polynomial `dd_exp_neg` and monotone adaptive-depth
+Taylor / Laplace continued-fraction `antiderivative_1d_dd`, yielding bitwise
+`0-ULP` CPU/GPU parity under both `--fmad=false` and `--fmad=true`). For
+high-throughput multi-body runs where offers stay far from zero,
+`short_lag_precision` also supports `"fp64"` (hardware `exp`/`erfc`/`erfcx`
+with compensated node summation, `<= 1.5e-14 µM` vs DD on standard
+$W = 2\,\mu\text{m}$ non-cancelling offers; extreme small-$W$ or cancelling
+signed withdrawals can exhibit larger FP64 cancellation) and `"auto"` (Pass 1
+hardware FP64 tracking `short_abs = \sum_j |q_j| (|K_0| + |K_1|)` in `SHARED`
+mode with zero-host-sync per-body Pass-2 exact DD refinement whenever
+`!(isfinite(offer) && isfinite(guard) && offer > guard)`, where
+`guard = max(1e-10, 1e-12 * (b_max / W)^2) * max(1, |c_bg| + |old| + short_abs + |peer|)`,
+routing straight to DD when `max(1e-10, 1e-12 * (b_max / W)^2) >= 0.1`),
+recovering full hardware FP64 L4 throughput (`~2.05 s/sim-s` on
+`M = 10 x 43`, `80 Hz`) while preserving exact near-zero DD sign decisions. The two short-lag words
+`(short_hi, short_lo)` are kept separate—never collapsed prior to subtraction—
+inside the 3-limb sign-preserving offer evaluator `td_peer_offer_rn`, passing
+all `periodic_short_lag.py` threshold (`156/156`), margin (`240/240`), moving
+(`96/96`), and default (`18/18`) checks (`510/510`) across `(40, 12)`,
+`(80, 24)`, and `(160, 48)` quadrature orders, all `14/14` `periodic_cube.py`
+modes (`352/352`), and all `51/51` `periodic_quadrature.py --series` cutoffs
+under both `"double_double"` and `"auto"`.
 
 Because $q^{(n)}$ is not yet known when `offer(pos^{(n)})` is called, the
 short-lag term combines the exact lag-1 source at $\mathbf{x}^{(n-1)}$ with a
@@ -192,8 +227,8 @@ with zero non-deterministic atomics in the numeric path:
 | Kernel | Launch Geometry | Role |
 |---|---|---|
 | `k_cube_form_factors` | `128` threads/block over `M * N * max(nx, ny, nz)` | 1D periodic cube form factors `ax, ay, az` |
-| `k_short_lag_shared` | 1 warp (`32` threads) per `(m, i)` | Deterministic warp-reduced pairwise lag 0+1 integral |
-| `k_short_lag_focal` | `128` threads/block over `M * N` | Diagonal self lag 0+1 integral |
+| `k_short_lag_shared` / `k_short_lag_shared_fp64` | 1 warp (`32` threads) per `(m, i)` | Deterministic warp-reduced pairwise lag 0+1 integral (DD / fast FP64) |
+| `k_short_lag_focal` / `k_short_lag_focal_fp64` | `128` threads/block over `M * N` | Diagonal self lag 0+1 integral (DD / fast FP64) |
 | `k_eval_offer` | `128` threads (4 warps) per `(m, i)` | Spectral contraction + short-lag + positivity guard |
 | `k_update_matched_port` | 1 warp (`32` threads) per chamber `m` | Deterministic double-double chamber sum + matched shift |
 | `k_take_shared` / `k_take_focal` | `256` threads/block over `n_spectra * n_modes` | Spectral damping/projection + 106-bit double-double mass accounting |
