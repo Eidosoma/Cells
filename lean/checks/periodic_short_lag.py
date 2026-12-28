@@ -187,6 +187,14 @@ def refusal_minimum(exc, label):
     return minimum
 
 
+def stored_debit(row):
+    """Reconstruct the debit without rounding a two-word result back to its high word."""
+    high = F(float.fromhex(row["engine_short_uM_hex"]))
+    if "engine_short_low_uM_hex" in row:
+        return high + F(float.fromhex(row["engine_short_low_uM_hex"]))
+    return high
+
+
 def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
     import numpy as np
 
@@ -227,10 +235,16 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
                 if stem + suffix in state
             )
             assert stem in state and total == expected
-        # This internal input is diagnostic only. It never enters the enclosure.
-        if move is None:
-            short = field._eval_short_range(pos[None, :, :]).item()
-            local_word_offer = bg - first - F(short) - peer
+        # Diagnose subtraction separately from the integral. Read at the
+        # actual target. A high-word helper alone can hide the correction.
+        words = {}
+        split = getattr(field, "_eval_short_range_dd", None)
+        if split is not None:
+            high, low = split(target[None, :, :])
+            words["engine_short_uM_hex"] = high.item().hex()
+            words["engine_short_low_uM_hex"] = low.item().hex()
+        elif move is None:
+            words["engine_short_uM_hex"] = field._eval_short_range(target[None, :, :]).item().hex()
         minimum = None
         try:
             value = field.step(target, [0.0], matched_totals=0.0).item()
@@ -239,6 +253,15 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
             minimum = refusal_minimum(exc, pc.decode_pcc_error(-20))
             assert field.step_index == 2
             value = None
+        diagnostic = {}
+        if words:
+            cutoff = bg - first - peer
+            exact = cutoff - stored_debit(words)
+            words["exact_on_engine_inputs_uM"] = float(exact)
+            diagnostic["same_sign_on_engine_inputs"] = (value is not None) == (exact > 0)
+            if split is not None:
+                high = F(float.fromhex(words["engine_short_uM_hex"]))
+                diagnostic["same_sign_on_high_only"] = (value is not None) == (cutoff > high)
         if move is not None:
             return dict(
                 nodes=[inner, outer],
@@ -250,6 +273,8 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
                 returned_uM=value,
                 refused_minimum_uM=minimum,
                 sign_ok=(value is not None) == (lower > 0),
+                **words,
+                **diagnostic,
             )
 
     return dict(
@@ -257,10 +282,9 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
         background_offset_uM=float(offset),
         peer_ticks=ticks,
         reference_uM=[nextafter(float(lower), -inf), nextafter(float(upper), inf)],
-        engine_short_uM_hex=short.hex(),
-        exact_on_engine_inputs_uM=float(local_word_offer),
+        **words,
         returned_uM=value,
-        same_sign_on_engine_inputs=(value is not None) == (local_word_offer > 0),
+        **diagnostic,
         passed=(value is not None) == (lower > 0),
     )
 
@@ -349,11 +373,11 @@ def margin():
             group.append(row)
         rows.extend(group)
         # A common engine debit is a diagnostic, never an input to the oracle.
-        debits = sorted({r["engine_short_uM_hex"] for r in group})
+        debits = sorted({stored_debit(r) for r in group})
         orders.append(
             dict(
                 nodes=[inner, outer],
-                available_ticks=[str((BG - FIRST - F(float.fromhex(d))) / TICK) for d in debits],
+                available_ticks=[str((BG - FIRST - d) / TICK) for d in debits],
                 matched=sum(r["passed"] for r in group),
                 same_sign_on_engine_inputs=sum(r["same_sign_on_engine_inputs"] for r in group),
                 false_accept=sum(not r["passed"] and not r["reference_positive"] for r in group),
@@ -585,13 +609,13 @@ def thresholds():
                 )
                 group.append(r)
             rows.extend(group)
-            # The stored word must be the same on both sides to apply
-            # the adjacent_tests theorem. Check that hypothesis directly.
-            short = {x["engine_short_uM_hex"] for x in group}
+            # The same estimated debit must apply on both sides. A split
+            # estimate can lie strictly between adjacent integer cutoffs.
+            short = {stored_debit(x) for x in group}
             assert len(short) == 1
-            ticks = F(float.fromhex(short.pop())) / TICK
-            assert ticks % 4 == 0
-            assert (ticks == m) == all(
+            ticks = short.pop() / TICK
+            assert all(F(float.fromhex(x["engine_short_uM_hex"])) % (4 * TICK) == 0 for x in group)
+            assert (floor(ticks) == m) == all(
                 (r["exact_on_engine_inputs_uM"] > 0) == r["reference_positive"]
                 for r in group
                 if not r["control"]
@@ -599,7 +623,9 @@ def thresholds():
             groups.append(
                 dict(
                     nodes=[inner, outer],
-                    stored_minus_floor_ticks=int(ticks - m),
+                    stored_minus_floor_ticks=int(ticks - m)
+                    if ticks.denominator == 1
+                    else str(ticks - m),
                     matched=sum(x["passed"] for x in group),
                     word_sign_matches=sum(x["same_sign_on_engine_inputs"] for x in group),
                 )

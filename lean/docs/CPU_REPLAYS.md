@@ -53,6 +53,8 @@ Use the [D576 engine](https://github.com/Eidosoma/Cells/tree/307bfbb3b20d9d197c8
 
 For [moving contacts](../PROGRESS.md#d576-moving-offers), compare `returned_uM` to the sign of `reference_uM`. A refused offer has a null return and a finite, nonpositive `refused_minimum_uM` from the diagnostic. The minimum is printed to seven significant digits. The row passes only if `sign_ok` and `same_across_wrap` both hold. The two translations of each case appear next to one another. The [stationary checks](#replaying-the-d574-checks) use the same refusal guard.
 
+When replaying a later CPU kernel with two debit words, use the current driver. It adds `engine_short_low_uM_hex` to `engine_short_uM_hex` as exact fractions before testing `same_sign_on_engine_inputs`. The field `same_sign_on_high_only` shows whether discarding the low word would give the same decision. The threshold report preserves fractional tick offsets as rational strings. These diagnostics never set the independent sign bound.
+
 To repeat the independent calculation without Cells, use GNU C++17 with libquadmath. The Python driver checks the image estimates against both enclosures. It reports four resolutions and tests the finest for its exit code.
 
 ```bash
