@@ -233,7 +233,8 @@ test("the way out in every species: the outline until the figure has come, then 
       const rig = new OrbitRig(camera, { style: {}, addEventListener() {} }, () => {}), cells = () => (camera.updateMatrixWorld(), new THREE.Vector3().project(camera)), inside = (said) => { const { x, y } = cells(); assert.ok(Math.max(Math.abs(x), Math.abs(y)) < 0.92, `${id}, ${said}: the cells at ${x.toFixed(2)}, ${y.toFixed(2)}`); };
       Object.assign(rig, { limits: { minDistance: 0.03, maxDistance: lens.maxDistance, minPolar: 0.1, maxPolar: 2.35 }, scales: () => lens.wayIn() });
       const { home, near, middle, far } = lens.wayIn(), viewOfStop = (name) => lens.stopView(lens.currentStops.find((one) => one.id === name));
-      for (const { name } of bodies.stops) {
+      for (const sizes of Object.keys(lens.cells).reverse()) for (const { name } of bodies.stops) {
+        lens.sizeMode = sizes;
         const from = viewOfStop(name);
         rig.setView(from);
         inside(name);
@@ -243,7 +244,7 @@ test("the way out in every species: the outline until the figure has come, then 
         assert.deepEqual([rig.azimuth, rig.polar], [from.azimuth, from.polar], "turned by nobody");
         for (; rig.distance < far; ) (rig.zoom(1 / 0.85), rig.apply(), inside(`out again to ${rig.distance}`));
         assert.ok(rig.target.distanceTo(middle) < 0.03 * far, `${id}: back out, the body is ${rig.target.distanceTo(middle)} µm aside`);
-        for (const [one, other] of [[name, "cell"], ["cell", name], ["tissue", name]]) {
+        for (const [one, other] of [[name, "cell"], ["cell", name], ["tissue", name], ["organ", "organism"], ["organism", "organ"]]) {
           rig.setView(viewOfStop(one));
           rig.flyTo(viewOfStop(other), 1700);
           while (rig.flight) (rig.update(50), inside(`in flight from ${one} to ${other}`));
