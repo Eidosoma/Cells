@@ -85,6 +85,7 @@ STEP_CAP = 4.0  # The largest change of any ln x_L in one iteration.
 FULL_STEP = 0.25  # max |d| (ln units) at or below which the full Newton step is taken.
 ARMIJO = 1e-4
 TINY_mM = 1e-300  # The start's floor for a free ligand, mM.
+SMALL_FORM_TAIL = 1e-8  # Below this, log1p and shifted Cov avoid 1 + s cancellation.
 LAG_BUDGET_PX = b4.LAG_BUDGET_PH  # 1e-3 in log10 units of every free ligand, B4's budget.
 LN10 = math.log(10.0)
 
@@ -97,6 +98,119 @@ def _jax_loop(xp):
     return jax.lax.fori_loop
 
 
+def _barrier(value, xp):
+    """jax.lax.optimization_barrier on the device; the identity on the host."""
+    if xp is np:
+        return value
+    import jax
+
+    return jax.lax.optimization_barrier(value)
+
+
+def _two_sum(a, b, *, xp):
+    """Knuth's error-free transformation: (s, e) with s + e == a + b exactly in R."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            s = a + b
+            v = s - a
+            e = (a - (s - v)) + (b - v)
+            return s, e
+    s = _barrier(a + b, xp)
+    v = _barrier(s - a, xp)
+    e = _barrier(_barrier(a - _barrier(s - v, xp), xp) + _barrier(b - v, xp), xp)
+    return s, e
+
+
+def _exact_sum_axis0(terms, *, xp):
+    """Order-independent exact-sign, faithfully rounded sum of `terms [M, ...]` along axis 0.
+
+    Shewchuk's Grow-Expansion (Theorem 12) followed by branchless Compress (Theorem 23), built from
+    Knuth's TwoSum with JAX optimization barriers so host NumPy and compiled JAX execute identical
+    IEEE-754 operations. Non-finite inputs fall back to xp.sum.
+    """
+    m = terms.shape[0]
+    if m == 0:
+        return xp.zeros(terms.shape[1:], dtype=terms.dtype)
+    if m == 1:
+        return terms[0]
+    if m == 2:
+        return terms[0] + terms[1]
+    all_finite = xp.all(xp.isfinite(terms), axis=0)
+    safe = xp.where(all_finite[None], terms, 0.0)
+    exp = [safe[0]]
+    for k in range(1, m):
+        q = safe[k]
+        for i in range(k):
+            q, h = _two_sum(q, exp[i], xp=xp)
+            exp[i] = h
+        exp.append(q)
+    q = exp[m - 1]
+    top = [None] * m
+    for i in range(m - 2, -1, -1):
+        s, r = _two_sum(q, exp[i], xp=xp)
+        nz = r != 0.0
+        top[i + 1] = xp.where(nz, s, 0.0)
+        q = xp.where(nz, r, s)
+    top[0] = q
+    q = top[0]
+    for i in range(1, m):
+        q = _barrier(q + top[i], xp)
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            fallback = xp.sum(terms, axis=0)
+    else:
+        fallback = xp.sum(terms, axis=0)
+    return xp.where(all_finite & xp.isfinite(q), q, fallback)
+
+
+def _lowest_counts(counts, present, *, xp):
+    """min_f n_L,f [B, L] over present forms (<= 0; the base form is always present with 0)."""
+    return xp.min(xp.where(present[:, :, None], counts, 0.0), axis=1)
+
+
+def _ligand_room(total_ligand, total_binder, lowest, *, xp):
+    """T_L - sum_B T_B min_f n_L,f [L, ...] (mM), with T_L inside the exact sum so signed totals
+    near the floor never cancel catastrophically or depend on binder order."""
+    shape = (1,) * (total_ligand.ndim - 1)
+    low_b = lowest.reshape(lowest.shape + shape)  # [B, L, 1, ...]
+    nonzero = low_b != 0.0
+    bind_vals = xp.where(nonzero, total_binder[:, None], 0.0)
+    bind_terms = xp.where(nonzero, (-low_b) * bind_vals, 0.0)  # [B, L, ...]
+    terms = xp.concatenate((total_ligand[None], bind_terms), axis=0)  # [1 + B, L, ...]
+    return _exact_sum_axis0(terms, xp=xp)
+
+
+def _log_partition(a, mask, *, xp):
+    """(ln P [B, ...], p [B, F, ...]) from masked form log weights a [B, F, ...].
+
+    Uses log1p on the non-anchor forms whenever their sum is below SMALL_FORM_TAIL so tiny
+    secondary forms (down to 1e-300) are never swallowed by + 1.0, while keeping ordinary states
+    bitwise identical to log(sum(exp(a - top))).
+    """
+    a = xp.where(mask, a, -xp.inf)
+    top = xp.max(a, axis=1)  # The base is always present, so finite.
+    idx = xp.argmax(a, axis=1)
+    shape = (1,) * (a.ndim - 2)
+    anchor = xp.arange(a.shape[1]).reshape((1, a.shape[1]) + shape) == idx[:, None]
+    other = mask & ~anchor
+    shifted = xp.where(other, a - top[:, None], -xp.inf)
+    rest = xp.sum(xp.where(other, xp.exp(shifted), 0.0), axis=1)
+    small = rest < SMALL_FORM_TAIL
+    log_offset = xp.log1p(xp.where(small, rest, 0.0))
+    log_p_std = top + xp.log(xp.sum(xp.exp(a - top[:, None]), axis=1))
+    log_p = xp.where(small, top + log_offset, log_p_std)
+    p = xp.where(
+        mask,
+        xp.where(
+            small[:, None],
+            xp.exp((a - top[:, None]) - log_offset[:, None]),
+            xp.exp(a - log_p[:, None]),
+        ),
+        0.0,
+    )
+    return log_p, p
+
+
 def _forms(u, log_beta, counts, present, *, xp):
     """(a [B, F, ...], ln P [B, ...], p [B, F, ...]): each form's log weight, the binding
     polynomial and the form fractions at u [L, ...]."""
@@ -104,9 +218,7 @@ def _forms(u, log_beta, counts, present, *, xp):
     a = log_beta.reshape(log_beta.shape + shape) + xp.einsum("bfl,l...->bf...", counts, u)
     mask = present.reshape(present.shape + shape)
     a = xp.where(mask, a, -xp.inf)
-    top = xp.max(a, axis=1)  # The base is always present, so finite.
-    log_p = top + xp.log(xp.sum(xp.exp(a - top[:, None]), axis=1))
-    p = xp.where(mask, xp.exp(a - log_p[:, None]), 0.0)
+    log_p, p = _log_partition(a, mask, xp=xp)
     return a, log_p, p
 
 
@@ -115,7 +227,18 @@ def _moments(p, counts, *, xp):
     mean = xp.einsum("bf...,bfl->bl...", p, counts)
     absolute = xp.einsum("bf...,bfl->bl...", p, xp.abs(counts))
     second = xp.einsum("bf...,bfl,bfm->blm...", p, counts, counts)
-    cov = second - mean[:, :, None] * mean[:, None, :]
+    cov_std = second - mean[:, :, None] * mean[:, None, :]
+    shape = (1,) * (p.ndim - 2)
+    idx = xp.argmax(p, axis=1)
+    anchor = xp.arange(p.shape[1]).reshape((1, p.shape[1]) + shape) == idx[:, None]
+    rest_p = xp.sum(xp.where(~anchor, p, 0.0), axis=1)
+    extreme = rest_p < SMALL_FORM_TAIL
+    center = xp.einsum("bf...,bfl->bl...", anchor.astype(p.dtype), counts)
+    dc = counts.reshape(counts.shape + shape) - center[:, None]
+    dmean = xp.einsum("bf...,bfl...->bl...", p, dc)
+    dsecond = xp.einsum("bf...,bfl...,bfm...->blm...", p, dc, dc)
+    cov_ext = dsecond - dmean[:, :, None] * dmean[:, None, :]
+    cov = xp.where(extreme[:, None, None], cov_ext, cov_std)
     return mean, absolute, cov
 
 
@@ -126,8 +249,17 @@ def residual(u, total_ligand, total_binder, log_beta, counts, present, held, *, 
     _, _, p = _forms(u, log_beta, counts, present, xp=xp)
     mean, absolute, _ = _moments(p, counts, xp=xp)
     bound = xp.einsum("b...,bl...->l...", total_binder, mean)
+    g_std = x + bound - total_ligand
+    lowest = _lowest_counts(counts, present, xp=xp)
+    room = _ligand_room(total_ligand, total_binder, lowest, xp=xp)
+    use_floor = held & (total_ligand < 0.0) & (room < -total_ligand)
+    shifted = xp.where(present[:, :, None], counts - lowest[:, None, :], 0.0)
+    shifted_mean = xp.einsum("bf...,bfl->bl...", p, shifted)
+    shifted_bound = xp.einsum("b...,bl...->l...", total_binder, shifted_mean)
+    g_floor = x + shifted_bound - room
+    g = xp.where(use_floor, g_floor, g_std)
     scale = x + xp.einsum("b...,bl...->l...", total_binder, absolute)
-    return xp.where(held, x + bound - total_ligand, 0.0), xp.where(held, scale, 0.0)
+    return xp.where(held, g, 0.0), xp.where(held, scale, 0.0)
 
 
 def _hessian(u, total_binder, log_beta, counts, present, held, *, xp):
@@ -170,9 +302,28 @@ def _spd_solve(hess, rhs, *, xp):
 
 def _phi(u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, comp_b, *, xp):
     """Phi per connected ligand set [C, ...]: sum over its held ligands of e^u - T u, plus
-    sum over its binders of T_B ln P_B."""
-    _, log_p, _ = _forms(u, log_beta, counts, present, xp=xp)
-    ligand = xp.where(held, xp.exp(u) - total_ligand * u, 0.0)
+    sum over its binders of T_B ln P_B. Where a held ligand sits closer to its negative floor
+    than to zero (T_L < 0 and room < -T_L), shifts that ligand's counts to the floor so
+    cancellation between -T_L u and sum_B T_B ln P_B never swamps Armijo backtracking."""
+    shape = (1,) * (u.ndim - 1)
+    mask = present.reshape(present.shape + shape)
+    lowest = _lowest_counts(counts, present, xp=xp)
+    room = _ligand_room(total_ligand, total_binder, lowest, xp=xp)
+    use_floor = held & (total_ligand < 0.0) & (room < -total_ligand)
+    eff_low = xp.where(use_floor[None], lowest.reshape(lowest.shape + shape), 0.0)
+    shifted = xp.where(
+        mask[:, :, None],
+        counts.reshape(counts.shape + shape) - eff_low[:, None],
+        0.0,
+    )
+    at_floor = mask & xp.all(shifted == 0.0, axis=2)
+    has_floor = xp.any(at_floor, axis=1)
+    lb = log_beta.reshape(log_beta.shape + shape)
+    floor_beta = xp.where(has_floor, xp.max(xp.where(at_floor, lb, -xp.inf), axis=1), 0.0)
+    a = (lb - floor_beta[:, None]) + xp.einsum("bfl...,l...->bf...", shifted, u)
+    log_p, _ = _log_partition(a, mask, xp=xp)
+    eff_t = xp.where(use_floor, room, total_ligand)
+    ligand = xp.where(held, xp.exp(u) - eff_t * u, 0.0)
     binder = total_binder * log_p
     return xp.einsum("cl...,l...->c...", comp_l, ligand) + xp.einsum(
         "cb...,b...->c...", comp_b, binder
@@ -183,7 +334,7 @@ def admissible_floor(total_binder, counts, present, *, xp):
     """sum_B T_B min_f n_L,f [L, ...] (mM): a ligand total at or below it has no speciation (for
     one ligand exactly; with several ligands and mixed-sign counts only necessarily, CORE_SEAMS §19
     as amended: the joint condition is the solve's own validity)."""
-    lowest = xp.min(xp.where(present[:, :, None], counts, 0.0), axis=1)  # [B, L]; the base's 0.
+    lowest = _lowest_counts(counts, present, xp=xp)
     return xp.einsum("b...,bl->l...", total_binder, lowest)
 
 
@@ -193,8 +344,8 @@ def newton_ligands(total_ligand, total_binder, log_beta, counts, present, held, 
     start ln(max(T_L - floor_L, TINY)) at held ligands and ln T_L elsewhere. Every argument is
     already masked: total_binder is 0 where a binder is not held, held [L, ...] marks the held
     ligands, comp_l [C, L, ...] and comp_b [C, B, ...] are the connected sets' one-hots."""
-    floor = admissible_floor(total_binder, counts, present, xp=xp)
-    room = xp.where(held, total_ligand - floor, total_ligand)
+    lowest = _lowest_counts(counts, present, xp=xp)
+    room = xp.where(held, _ligand_room(total_ligand, total_binder, lowest, xp=xp), total_ligand)
     u0 = xp.log(xp.maximum(room, TINY_mM))
     ladder = [0.5**k for k in range(LINE_STEPS)]
     args = (log_beta, counts, present, held)
@@ -263,13 +414,20 @@ def joint_margin(total_ligand, total_binder, counts, present, vertices, held, *,
     (module docstring, amendment C4), leaving out each vertex that weighs a ligand not held at the
     node; +inf at a node that holds none."""
     shape = (1,) * (total_ligand.ndim - 1)
-    linear = xp.einsum("vl,l...->v...", vertices, total_ligand)
+    v_shape = vertices.shape + shape
+    support = (vertices > 0).reshape(v_shape)  # [V, L, ...]
+    allowed = xp.all(~support | held[None], axis=1)  # [V, ...]
+    lig_vals = xp.where(support, total_ligand[None], 0.0)
+    lig_terms = xp.where(support, vertices.reshape(v_shape) * lig_vals, 0.0)
     projected = xp.einsum("vl,bfl->vbf", vertices, counts)
     lowest = xp.min(xp.where(present[None], projected, xp.inf), axis=2)  # [V, B]; the base's 0.
-    bound = xp.einsum("vb,b...->v...", lowest, total_binder)
-    support = (vertices > 0).reshape(vertices.shape + shape)  # [V, L, ...]
-    allowed = xp.all(~support | held[None], axis=1)  # [V, ...]
-    return xp.min(xp.where(allowed, linear - bound, xp.inf), axis=0)
+    low_b = lowest.reshape(lowest.shape + shape)
+    nonzero = low_b != 0.0
+    bind_vals = xp.where(nonzero, total_binder[None], 0.0)
+    bind_terms = xp.where(nonzero, (-low_b) * bind_vals, 0.0)
+    terms = xp.concatenate((lig_terms, bind_terms), axis=1)  # [V, L + B, ...]
+    margins = _exact_sum_axis0(xp.moveaxis(terms, 1, 0), xp=xp)  # [V, ...]
+    return xp.min(xp.where(allowed, margins, xp.inf), axis=0)
 
 
 MARGIN_VERTEX_CAP = 4096  # The most margin vertices a closure may have (the parse refuses more).

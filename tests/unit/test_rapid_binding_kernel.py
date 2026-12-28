@@ -240,10 +240,12 @@ def test_the_four_planted_states_meet_their_margins_and_verdicts():
             assert np.all(np.abs(g) <= kernel.RESIDUAL_RTOL * scale)
 
 
-# The Lean lane's signed proton totals at float64 resolution (21 November 2026): copies of the
-# registry's rel1 binder (forms holding 0 and -1 H), whose exact margin is T_H + sum T_B. Their
-# margins are within an ulp of 0, where the margin's float sign misclassifies (exact 0 admitted,
-# +2^-54 refused; -2^-53 admitted by NumPy, refused by compiled JAX).
+# The Lean lane's signed proton totals at float64 resolution (21 November 2026; D583/D584):
+# copies of the registry's rel1 binder (forms holding 0 and -1 H), whose exact margin is
+# T_H + sum T_B. Their exact margins sit within an ulp of 0 (0, +2^-54, -2^-53); exact-sum
+# margin and floor-shifted dual/residual classify all binder orders accurately and recover the
+# tiny-margin positive root without cancellation, while positive_held_totals still refuses every
+# non-positive held total at the stage read.
 LEAN_SIGNED = (
     (-1.7, (0.5, 0.6, 0.6), "exact margin 0"),
     (-0.8999999999999999, (0.3, 0.3, 0.3), "exact margin +2^-54"),
@@ -255,23 +257,60 @@ LEAN_SIGNED = (
 def test_the_closures_read_refuses_a_signed_held_total_on_its_own_sign(h_total, binders, label):
     """The read's precondition by construction (kinds/proton_buffer.py, positive_held_totals; host
     only, under 0.1 s each): each of the Lean lane's three cases holds a negative H total, so the
-    closure's read refuses it on the total's own sign, whatever the margin's float verdict. Planted,
-    the guard lifted: the read is the kernel's verdict alone, and the exact-zero case is admitted
-    with its non-positive total unrefused."""
+    closure's read refuses it on the total's own sign, whatever the margin's verdict. Direct kernel
+    (D584): the exact-sum margin and floor-shifted solve match the exact sign across all binder
+    orders (exact 0 and -2^-53 refused, +2^-54 admitted with accurate free H). Planted, the guard
+    lifted: on the feasible +2^-54 case the kernel admits the negative total unrefused."""
+    from fractions import Fraction
+    from itertools import permutations
+
     from cells.kinds import proton_buffer
 
     specs = tuple((f"rel1_{k}",) + binder_spec("rel1", ("H",))[1:] for k in range(len(binders)))
     net = kernel.network(("H",), specs)
-    tl, tb = np.array([[h_total]]), np.array([[b] for b in binders])
     held, comp_l, comp_b = masks(net, 1)
-    with np.errstate(all="ignore"):
-        _, admitted = kernel.free_ligands(tl, tb, net["log_beta"], net["counts"], net["present"],
-                                          held, comp_l, comp_b, vertices=net["margin_vertices"],
-                                          xp=np)  # fmt: skip
-    guard = proton_buffer.positive_held_totals(tl, held, xp=np)
-    assert not bool(guard[0]) and not bool(admitted[0] & guard[0]), label
-    if label == "exact margin 0":  # Planted: the guard lifted, the kernel's verdict alone.
-        assert bool(admitted[0]), "the misclassification the guard closes"
+    exact_margin = Fraction.from_float(h_total) + sum(map(Fraction.from_float, binders))
+    feasible = exact_margin > 0
+    k_rel = math.exp(float(net["log_beta"][0, 1]))
+    for order in sorted(set(permutations(binders))):
+        tl, tb = np.array([[h_total]]), np.array([[b] for b in order])
+        margin = float(
+            kernel.joint_margin(
+                tl, tb, net["counts"], net["present"], net["margin_vertices"], held, xp=np
+            )[0]
+        )
+        assert (margin > 0.0) is feasible and (margin == 0.0) is (exact_margin == 0), (label, order)
+        with np.errstate(all="ignore"):
+            u, admitted = kernel.free_ligands(
+                tl, tb, net["log_beta"], net["counts"], net["present"],
+                held, comp_l, comp_b, vertices=net["margin_vertices"], xp=np,
+            )  # fmt: skip
+        assert bool(admitted[0]) is feasible, (label, order)
+        guard = proton_buffer.positive_held_totals(tl, held, xp=np)
+        assert not bool(guard[0]) and not bool(admitted[0] & guard[0]), (label, order)
+        if feasible:
+            m_f = float(exact_margin)
+            root = (
+                2.0 * k_rel * m_f
+                / (k_rel - h_total + math.hypot(k_rel - h_total, 2.0 * math.sqrt(k_rel * m_f)))
+            )
+            assert abs(math.exp(float(u[0, 0])) / root - 1.0) <= 1e-12, (label, order)
+    if label == "exact margin 0":
+        # Tiny positive neighbor (+1 ULP above -1.7): admitted and accurate across all orders.
+        h_pos = math.nextafter(h_total, math.inf)
+        exact_pos = Fraction.from_float(h_pos) + sum(map(Fraction.from_float, binders))
+        m_pos = float(exact_pos)
+        root_pos = (
+            2.0 * k_rel * m_pos
+            / (k_rel - h_pos + math.hypot(k_rel - h_pos, 2.0 * math.sqrt(k_rel * m_pos)))
+        )
+        for order in sorted(set(permutations(binders))):
+            tl_p, tb_p = np.array([[h_pos]]), np.array([[b] for b in order])
+            u_p, ok_p = kernel.free_ligands(
+                tl_p, tb_p, net["log_beta"], net["counts"], net["present"],
+                held, comp_l, comp_b, vertices=net["margin_vertices"], xp=np,
+            )  # fmt: skip
+            assert bool(ok_p[0]) and abs(math.exp(float(u_p[0, 0])) / root_pos - 1.0) <= 1e-12
 
 
 def test_two_forms_below_base_in_different_ligands_meet_the_joint_margin():
@@ -317,6 +356,18 @@ def test_b4s_path_is_b4_bit_for_bit_and_newton_agrees(name):
     *_, u_newton, valid_newton = solve(name, path="newton")
     assert valid_newton.all()
     assert np.all(deviations(name, ligands, binders, net, tb, u_newton) <= 1.0)
+    if name == "S1":
+        # D584 positive trace H (2^-54 .. 3*2^-53 mM): log1p log-partition keeps Armijo accurate.
+        trace_h = np.array([[2.0**-52, 2.0**-54, 3.0 * 2.0**-54, 3.0 * 2.0**-53]])
+        trace_b = np.repeat(tb[:, :1], trace_h.shape[1], axis=1)
+        t_held, t_cl, t_cb = masks(net, trace_h.shape[1])
+        u_tr, ok_tr = kernel.free_ligands(
+            trace_h, trace_b, net["log_beta"], net["counts"], net["present"],
+            t_held, t_cl, t_cb, path="newton", vertices=net["margin_vertices"], xp=np,
+        )  # fmt: skip
+        h_ref, ok_ref = b4.free_proton(trace_h[0], trace_b, k[:, None], xp=np)
+        assert ok_tr.all() and ok_ref.all()
+        assert np.allclose(np.exp(u_tr[0]), h_ref, rtol=1e-12, atol=0.0)
 
 
 def test_disjoint_ligand_sets_solve_exactly_as_if_alone():
@@ -775,6 +826,40 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     u_dev, valid_dev = run(jnp.asarray(tl), jnp.asarray(tb))
     assert np.asarray(valid_dev).all()
     assert np.allclose(np.asarray(u_dev), u, rtol=0, atol=1e-12)
+    # D584 compiled JAX parity on signed boundary permutations and positive trace H.
+    rel_specs = tuple((f"rel1_{k}",) + binder_spec("rel1", ("H",))[1:] for k in range(3))
+    rnet = kernel.network(("H",), rel_specs)
+    r_held, r_cl, r_cb = masks(rnet, 3)
+    r_tl = np.array([[-1.7, math.nextafter(-1.7, math.inf), math.nextafter(-1.7, -math.inf)]])
+    r_tb = np.array([[0.5, 0.6, 0.6], [0.6, 0.5, 0.6], [0.6, 0.6, 0.5]])
+    r_args = [jnp.asarray(a) for a in (rnet["log_beta"], rnet["counts"], rnet["present"],
+                                       r_held, r_cl, r_cb)]
+    r_v = jnp.asarray(rnet["margin_vertices"])
+    u_r_dev, ok_r_dev = jax.jit(
+        lambda a, b: kernel.free_ligands(a, b, *r_args, vertices=r_v, xp=jnp)
+    )(jnp.asarray(r_tl), jnp.asarray(r_tb))
+    assert np.asarray(ok_r_dev).tolist() == [False, True, False]
+    k_rel = math.exp(float(rnet["log_beta"][0, 1]))
+    m_pos = 2.0**-52
+    h_pos = float(r_tl[0, 1])
+    root_pos = (
+        2.0 * k_rel * m_pos
+        / (k_rel - h_pos + math.hypot(k_rel - h_pos, 2.0 * math.sqrt(k_rel * m_pos)))
+    )
+    assert abs(math.exp(float(u_r_dev[0, 1])) / root_pos - 1.0) <= 1e-12
+    _, s1_b, _, s1_net = system("S1")
+    _, s1_tb = totals("S1", ("H",), s1_b)
+    s1_held, s1_cl, s1_cb = masks(s1_net, 1)
+    s1_tl = np.array([[2.0**-52]])
+    s1_args = [jnp.asarray(a) for a in (s1_net["log_beta"], s1_net["counts"], s1_net["present"],
+                                        s1_held, s1_cl, s1_cb)]
+    s1_v = jnp.asarray(s1_net["margin_vertices"])
+    u_s1_dev, ok_s1_dev = jax.jit(
+        lambda a, b: kernel.free_ligands(a, b, *s1_args, vertices=s1_v, xp=jnp)
+    )(jnp.asarray(s1_tl), jnp.asarray(s1_tb[:, :1]))
+    h_s1_ref, _ = b4.free_proton(s1_tl[0], s1_tb[:, :1], one_step_k(s1_b, "H")[:, None], xp=np)
+    assert bool(ok_s1_dev[0])
+    assert abs(math.exp(float(u_s1_dev[0, 0])) / float(h_s1_ref[0]) - 1.0) <= 1e-12
 
 
 # ------------------------------------------------------------------ Phase A0 buffered_volume_gauge
