@@ -641,6 +641,14 @@ the strip and in a machine's closer view it is off, whole, and the level keeps i
 No crowd, fluid, concentration or optical property is modelled by any of it, and nothing in it moves. The page says beside the look's switch
 that the light, its shadows and the gel are scenery.
 
+### The sheet of cells, at every level
+
+Added on 27 December 2026 (`src/lenses/sheet_parts.js`, `sheet_shapes.js`). Its cells are irregular, as a living layer's are, and lie among plain ones that fade into the ground. The finished cell stands in the middle; the sheet comes
+first and the cell gives way after it. Above Standard the tissue wears the cell's own look (`SheetFinery`, `src/lenses/sheet_levels.js`): the same light from one side, soft shadows over the whole sheet, wet surfaces and rounder shapes; at Film light also
+comes through the cells. Places, sizes, colours and how clear a cell is are those of Standard. The finer shapes go on once the finished cell has left the picture. It is worn on the cell's terms: off with "Colour: Status", with any flux, a saved run
+or a machine's closer view. The sheet, its dress and the shaders of the way out are made ahead in the page's own time, a few milliseconds of a frame; a visitor who is there first sees the finished cell stand, under the page's bar, until the sheet is
+made. None of it is modelled, and nothing in it moves by itself.
+
 ### An organ and a body in clear glass
 
 Added on 27 December 2026. At the two stops that nothing simulates stands a figure: what lies round the organ as of clear glass, and the organ solid in it, as of unglazed porcelain.
@@ -651,6 +659,9 @@ the plane that fits the skin round the sheet best, so that it is a ring on any s
 - **The shapes come ready-made.** They are meshed from a species' forms (`data/species/bodies/`) when a file is first asked for, by a process of its own, and kept under `out/bodies` by a name
   made of the forms and the code (`tools/lib/body_files.mjs`); a release carries them all. A page asks only for those its files block names, so a page exported to one file, which carries none, keeps
   its outlines. A species has two files: one for Standard and a finer one that High and Film share. What is flat in a skin is thinned out, so that the clear one, drawn three times, keeps within the levels' numbers.
+- **How a form is made** (`tools/build_bodies.mjs`): soft bodies that flow into each other, thin blades, and round threads. What shows through clear glass decided it. A gap between two forms is either wider than the mesh's grid or filled, since a
+  narrower one tears. Where two forms meet they blend over a wide radius, since a sharp meeting shows as a line inside the glass. A thread or pipe is closed and round where it begins. The human heart is drawn as an anatomy plate shows it, with four chambers, both
+  ears, the great vessels cut open and its own arteries in their grooves, and it lies on the body's own left. Left and right are the animal's own in every species. Sizes with a source are the source's; the rest is the picture's choice, and each file's note says which.
 - **What is made of them is made ahead** too, once they are here, in the page's own time (`Stage.meanwhile`): one thing after another with the sheet's, and only a few milliseconds of a frame while the camera moves.
 - **They are fetched ahead**: once the first picture stands and nothing is waited for, the one for the level shown: at the page's next idle moment, or after a second and a half without one, since a view that moves by itself may leave none. Where the browser asks to save data or is a phone's, only when the camera
   leaves the cell outward. A visitor who is there first sees the outline, and the bar of what is waited for; then the figure comes over it.
@@ -676,6 +687,32 @@ parts with no shader code of ours (`src/core/liquid.js`):
 - **A faint haze with distance**, in the liquid's tint. It begins behind what the camera looks at, follows the camera, and at
   the farthest corner of the shelf is a fifth of the way to its tint and no more. It lies on the organelles alone: a tray's colour is the legend's.
 - **A ground that is lighter above and darker below**, at rest.
+
+### What the way out from the cell takes
+
+Measured on 28 December 2026 on one strong card, with nothing else computing on it, in a window of 1440 × 900 without a screen: six species at three levels, each flown once from the cell to its sheet, its organ and its body, beside the page as it
+was then public. One flight each: read these as what to expect, not to the millisecond.
+
+| The longest time between two pictures, in ms; before, in brackets | Standard | High | Film |
+| --- | --- | --- | --- |
+| Cell to sheet | 67 to 133 (150 to 200) | 117 to 133 (167 to 183)¹ | 150 to 200 (150 to 200) |
+| Sheet to organ | 50 to 100 (33) | 100 to 150 (67)¹ | 100 to 233 (83 to 283) |
+| Organ to body | 33 to 67 (33 to 83) | 50 to 67 (50)¹ | 67 to 83 (50 to 67) |
+
+| Triangles | Standard | High | Film |
+| --- | --- | --- | --- |
+| The sheet, at rest | 180,000 to 232,000 | 378,000 to 487,000 | 1.01 to 1.31 million |
+| The organ or the body, at rest | 64,000 to 164,000 | 200,000 to 468,000 | 200,000 to 468,000 |
+| The most in one picture, in flight from cell to sheet | 774,000 | 787,000 | 1.31 million |
+| The most in one picture, in flight from sheet to organ | 355,000 | 828,000 | 1.65 million |
+
+¹ Before, of the human and thale cress alone.
+
+A visitor who stops between the cell and its sheet can have more in one picture than a flight has: up to 794,000 triangles at Standard and 1.97 million at High and Film (thale cress).
+
+The way from the cell to its sheet stands still for less than half as long as before at Standard in five of the six species, though more is drawn there. **From the sheet to the organ it now stands longer at Standard and High than it did**, by one to four pictures of a screen: two outlines of thin lines crossed there before, and now a sheet of cells and
+a figure do, both drawn for about a quarter of a second. Nothing is left to be made in that time, no shader and no shape; the time goes to the drawing itself and to the page's own words, set anew as the stop changes. The bounds for that crossing are therefore 360,000 triangles at Standard,
+850,000 at High and 1.7 million at Film; they had been set at 350,000, 600,000 and 1.5 million before it was measured. At rest the bounds are 240,000, 500,000 and 1.5 million.
 
 ### What the visitor waits for
 
