@@ -69,6 +69,16 @@ For the [ideal reaction slopes](../PROGRESS.md#d577-flux), use the [reaction dri
 
 In `columns.rows`, read `coordinates` before comparing `forward`, `reverse` and `centered` with `expected`. Forward and reverse refer to the two modes of differentiation of the same net rate. The last three commands check a half-step extent derivative, extreme scales and the choice of heat formula. The heat check uses `checks/data/saturable_reaction.json`.
 
+#### Reading a two-word node table
+
+The [current driver](../checks/periodic_quadrature.py) also recognizes the two-word schedule for the same 17 histories. With this schedule, the public node array holds only the leading words. The driver reads the CPU's low array as well. It stops if the engine advertises a two-word builder and the low array is missing.
+
+For rows with `words_per_column = 2`, S uses both words of all three columns. The width-only and weights-only alternatives keep just those corrections, and `high_only` drops both. All use the same `panel_counts`. The older hypothetical D577 tables are defined above.
+
+In `margin_budget`, `table_upper` bounds the storage error by summing the absolute effects of each width and weight before cancellation. It uses the [table bound](../CellsProofs/Tissue/PeriodicQuadrature.lean#L127) with mean absolute displacement 1/√π ≤ 1 in kernel widths. `error_upper` adds integration and evaluation bounds. All amounts here use 10⁻³⁶ µM units.
+
+The [two-cutoff theorem](../CellsProofs/Tissue/PeriodicQuadrature.lean#L209) permits `lower_clearance` ≥ 0 and requires `upper_clearance` > 0. These are the distances of the computed debit to the neighboring thresholds after subtracting `error_upper`. If either condition fails, the magnitude bounds alone cannot establish both decisions. The signed intervals may still decide them. Only the positive neighbor is executed in this diagnostic. Use the companion history replay to exercise both.
+
 ### Replaying the D576 checks
 
 Use the [D576 engine](https://github.com/Eidosoma/Cells/tree/307bfbb3b20d9d197c8bb84a16c65ed4c5a3d5b4) and [contact drivers](https://github.com/Eidosoma/Cells/tree/c053b6f83e77dc7453be132ace6fd56d9b514518/lean/checks). Keep both Python files together. The peer checks exit 0. The four integral checks exit 1 on this engine. Run each independently to retain all the results.
