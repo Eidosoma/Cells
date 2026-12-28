@@ -652,7 +652,7 @@ the plane that fits the skin round the sheet best, so that it is a ring on any s
   made of the forms and the code (`tools/lib/body_files.mjs`); a release carries them all. A page asks only for those its files block names, so a page exported to one file, which carries none, keeps
   its outlines. A species has two files: one for Standard and a finer one that High and Film share. What is flat in a skin is thinned out, so that the clear one, drawn three times, keeps within the levels' numbers.
 - **What is made of them is made ahead** too, once they are here, in the page's own time (`Stage.meanwhile`): one thing after another with the sheet's, and only a few milliseconds of a frame while the camera moves.
-- **They are fetched ahead**: once the first picture stands and the page has nothing else to do, the one for the level shown. Where the browser asks to save data or is a phone's, only when the camera
+- **They are fetched ahead**: once the first picture stands and nothing is waited for, the one for the level shown: at the page's next idle moment, or after a second and a half without one, since a view that moves by itself may leave none. Where the browser asks to save data or is a phone's, only when the camera
   leaves the cell outward. A visitor who is there first sees the outline, and the bar of what is waited for; then the figure comes over it.
 - **What a level changes** is the light and the surfaces (`FINISH`, `src/lenses/body_finish.js`), never what stands where or how clear a clear part is at its middle. *Standard* has one light, no shadow, and a ground a
   little darker than the page's own, so that what is pale stands out. *High* has the key light's soft shadows, thrown by the organ on itself, gloss, and the deep ground. *Film* has a darker
