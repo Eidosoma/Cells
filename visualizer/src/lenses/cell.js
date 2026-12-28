@@ -614,6 +614,7 @@ export class CellLens {
     const { sheet, stage, sheetFinery } = this, there = this.sheetZone.fade > 0.01;
     if (!there && this.arrival && stage.asked === this.arrival) stage.changeWhenMade(null); // gone again before it was made: nobody waits for it
     if (!there || !stage.asked) this.arrival = null;
+    if (this.sheetAhead?.gone) this.sheetAhead = null; // the card was lost under it: begun anew
     if (there) {
       if (sheet.ready && !sheetFinery.due) return;
       this.leaveSheet();
@@ -1338,13 +1339,22 @@ export class CellLens {
     stage.raycaster.params.Points.threshold = 0.06 * this.u;
     stage.rig.limits = { minDistance: 0.03 * Math.min(1, this.u), maxDistance: this.maxDistance, minPolar: 0.1, maxPolar: 2.35 };
     this.stood = { id: this.activeStop, view: this.stopView(this.currentStops.find((stop) => stop.id === this.activeStop)) };
+    stage.rig.scales = () => this.wayIn();
     stage.rig.setView(this.stood.view);
     this.buildLabels();
     this.fades(true);
   }
 
+  /** Where the wheel, a pinch and the keys lead between the largest picture and the cells (core/controls.js, `zoom`): the cells stand where the ring is, seldom in the middle of an organ or a body. Null for a species, or a stage of one, that has neither. */
+  wayIn() {
+    if (!this.sheet || !this.bodies.stops.length) return null;
+    const { ranges, currentStops: stops } = this, view = (id) => this.stopView(stops.find((stop) => stop.id === id)), { target: middle, distance: far } = this.stopView(stops.at(-1));
+    return { home: view("cell").target, near: view("tissue").distance, middle, far, bare: [ranges.tissue.out[1], ranges[stops[stops.findIndex(({ id }) => id === "tissue") + 1].id].in[0]] };
+  }
+
   deactivate() {
     this.active = false;
+    this.stage.rig.scales = null;
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);

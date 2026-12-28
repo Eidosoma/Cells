@@ -86,11 +86,11 @@ function askTurned(renderer, thing, how) {
   ask(renderer, thing, how); // three.js draws with the one asked for last
 }
 
-/** Tells, without waiting for the answer, whether the card has done all it was asked up to here. */
+/** Tells, without waiting for the answer, whether the card has done all it was asked up to here. Of a mark set before the page lost the card and had it back it says nothing (null), ever: there is nothing to wait for then. */
 function doneWith(gl) {
   const mark = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   gl.flush?.();
-  return () => !mark || gl.isContextLost() || gl.getSyncParameter(mark, gl.SYNC_STATUS) === gl.SIGNALED;
+  return () => !mark || gl.isContextLost() || [gl.SIGNALED, null].includes(gl.getSyncParameter(mark, gl.SYNC_STATUS));
 }
 
 /** What a shader depends on beside the surface: two things of one surface that are alike in it are drawn by one. */

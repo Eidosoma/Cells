@@ -691,6 +691,19 @@ parts with no shader code of ours (`src/core/liquid.js`):
   the farthest corner of the shelf is a fifth of the way to its tint and no more. It lies on the organelles alone: a tray's colour is the legend's.
 - **A ground that is lighter above and darker below**, at rest.
 
+### The way in and out by hand
+
+Added on 28 December 2026. The cells lie where the ring is, which is seldom the middle of an organ or a body. The wheel, a pinch and the `+` and `-` keys used to change the camera's distance alone, so that the way in from a body ended in the middle of its glass
+with the cells far outside the window. Now they lead (`OrbitRig.zoom`, `src/core/controls.js`; the lens says where to, `CellLens.wayIn`):
+
+- **In, to the cells**: the farther in, the nearer the ring is to the middle of the picture, and from the sheet's own stop inward the finished cell is there. **Out, to the body's middle**, so that the whole of it stands in the picture again. The ring never leaves the window on the way.
+- **What the visitor has done stays**: a view turned by hand stays turned. An aim moved by hand goes back to the cells step by step on the way in, never at once, and stays on the way out.
+- **Between the organ and the sheet**, where only the ring is drawn, a step goes up to two and a half times as far. In a species whose two pictures meet there is no such stretch.
+- **Flights** between the stops of the scale keep the ring in the window too. Before, the aim went by even steps while the distance fell by powers of ten, and the way led several windows past the cells.
+- Nearer than the sheet's own stop, in a species with no sheet, and in every other view, only the distance changes, as before.
+
+A graphics card that the page loses and gets back (a machine that slept, a driver that began anew) no longer leaves a body, its words or the page's bar waiting: what was being made for it is begun again (`Stage.meanwhile`, `gone`).
+
 ### What the way out from the cell takes
 
 Measured on 28 December 2026 on one strong card, with nothing else computing on it, in a window of 1440 × 900 without a screen: six species at three levels, each flown once from the cell to its sheet, its organ and its body, beside the page as it

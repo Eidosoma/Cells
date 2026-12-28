@@ -985,6 +985,30 @@ try {
   const cellOfSheet = await screen(`${VIEWER}.current.probes.sheetCell.clone()`);
   await click(cellOfSheet.x, cellOfSheet.y);
   check("zoom: at the sheet, a click selects the sheet and not the faded cell", (await selected()) === "cap.sheet", String(await selected()));
+  // From a whole body the wheel leads to its cells, which lie where the ring is and not in the body's middle, and back out to the body
+  // (tests/bodies.test.mjs holds it for every species). The card is lost as the page opens: the body comes all the same.
+  await open("lens=cell&species=human&select=scale.organism");
+  await evaluate(`(() => { const gone = ${VIEWER}.stage.renderer.getContext().getExtension("WEBGL_lose_context"); gone.loseContext(); return new Promise((done) => setTimeout(() => done(gone.restoreContext()), 20)); })()`);
+  const stands = await until(`(() => { const lens = ${VIEWER}.current; return lens.bodies.stands && !lens.bodies.laying && !lens.bodies.work && lens.activeStop === "organism"; })()`, 60);
+  check("zoom: the card lost as a body is on its way, the body and its words come once it is back", stands);
+  await settled();
+  const cells = () => evaluate(`(() => { const { camera, rig } = ${VIEWER}.stage, at = camera.position.clone().set(0, 0, 0); camera.updateMatrixWorld(); at.project(camera); return { distance: rig.distance, aim: rig.target.length(), x: at.x, y: at.y, stop: ${VIEWER}.current.activeStop }; })()`);
+  const whole = await cells(), way = [whole];
+  for (let step = 0; step < 60 && way.at(-1).stop !== "cell"; step++) {
+    await wheel(640, 420, -120);
+    await sleep(30);
+    way.push(await cells());
+  }
+  const arrived = way.at(-1), strayed = way.filter(({ x, y }) => Math.max(Math.abs(x), Math.abs(y)) > 0.8);
+  check("zoom: wheeling in from a whole body, its cells never leave the window, and one of them is come to", arrived.stop === "cell" && strayed.length === 0 && arrived.aim < 0.1 * arrived.distance, JSON.stringify([way.length - 1, arrived, strayed.slice(0, 2)]));
+  for (let step = 0; step < 60 && (await cells()).distance < whole.distance; step++) {
+    await wheel(640, 420, 120);
+    await sleep(30);
+  }
+  const back = await cells();
+  check("zoom: and wheeling out again, the body stands where it stood", back.stop === "organism" && Math.abs(back.aim / whole.aim - 1) < 0.15, JSON.stringify([whole, back]));
+  const elsewhere = await evaluate(`(async () => { const viewer = ${VIEWER}; const led = Boolean(viewer.stage.rig.scales); await viewer.setLens("machines"); return [led, viewer.stage.rig.scales]; })()`);
+  check("zoom: another view is not led", elsewhere[0] === true && elsewhere[1] === null, JSON.stringify(elsewhere));
   took("zoom", zoomFrom);
   }
 } catch (error) {

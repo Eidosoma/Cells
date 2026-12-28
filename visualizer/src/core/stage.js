@@ -132,6 +132,7 @@ export class Stage {
     this.onLost = () => {
       this.uncover();
       this.timer = this.making = null;
+      this.aside.clear(); // whoever had it made begins anew once the card is back (`gone`)
       this.quality.lost();
     };
     canvas.addEventListener("webglcontextlost", this.onLost);
@@ -359,6 +360,7 @@ export class Stage {
     // The first touch ends the fade: the new picture stands. A flight the page itself flies goes on under it.
     if (!still && this.cover && !rig.flight) this.uncover();
     // What the visitor asked for and waits for comes before what is made ahead; a level the page goes to by itself, after it.
+    if (this.aside?.size && this.renderer.getContext().isContextLost()) return false; // nothing can be made: its coming back asks for a frame (`onRestored`)
     const [aside] = this.aside ?? [], ahead = aside && !this.asked && !(this.waiting && this.quality.choice !== "auto");
     if (ahead && !this.warming && this.work(aside)) this.aside.delete(aside);
     if (!this.waiting && !this.asked) return Boolean(this.aside?.size);
@@ -403,6 +405,7 @@ export class Stage {
    * at a time, in the order they came, and however many there are a frame has the same few milliseconds for them, also while the camera moves. A list may
    * wait for the card (LATER), and the others wait with it: one that needs a file is handed over once the file is there. Returns how to call it off;
    * and, as that function's `first`, how to have it go before the others where it is needed soon. Either does nothing once it is made.
+   * `gone` tells that it is no longer on the list: where that was not the caller's doing the card was lost, and what is still needed is to be asked for again.
    */
   meanwhile(pieces) {
     const list = (function* () {
@@ -411,7 +414,8 @@ export class Stage {
     })();
     this.aside.add(list);
     this.invalidate();
-    return Object.assign(() => this.aside.delete(list), { first: () => this.aside.has(list) && (this.aside = new Set([list, ...this.aside])) });
+    const off = Object.assign(() => this.aside.delete(list), { first: () => this.aside.has(list) && (this.aside = new Set([list, ...this.aside])) });
+    return Object.defineProperty(off, "gone", { get: () => !this.aside.has(list) });
   }
 
   /** As many of the pieces as one frame has room for. Returns whether the last of them is made. */

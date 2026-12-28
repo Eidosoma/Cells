@@ -17,7 +17,7 @@ import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
-import { LATER } from "../src/core/making.js";
+import { LATER, shadersOf } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
@@ -696,6 +696,24 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     second();
     for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 40);
     assert.deepEqual([done.join(""), third.first(), stage.aside.size], ["aaccca", false, 0]);
+    // The card is lost: nothing is made and no frame is asked for until it is back; whoever had something made can tell that it has gone.
+    const { getContext } = stage.renderer, held = stage.meanwhile(list("e"));
+    stage.renderer.getContext = () => ({ ...getContext?.(), isContextLost: () => true });
+    done.length = 0;
+    assert.deepEqual([stage.watchLevel(16), stage.watchLevel(16), done.length, held.gone], [false, false, 0, false]);
+    stage.renderer.getContext = getContext;
+    stage.aside.clear();
+    assert.ok(held.gone);
+    // And a mark set before that is answered with nothing, for good: there is nothing to wait for.
+    for (const [answer, over] of [[2, true], [null, true], [0, false]]) {
+      const program = { isReady: () => true, getUniforms() {} }, programs = [], surface = new THREE.MeshBasicMaterial(), pieces = shadersOf({
+        info: { programs }, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile() { if (!programs.length) programs.push(program); }, properties: { get: () => ({ programs }) },
+        getContext: () => ({ isContextLost: () => false, fenceSync: () => ({}), SIGNALED: 2, getSyncParameter: () => answer }),
+      }, [new THREE.Mesh(new THREE.BufferGeometry(), surface)], { scene: new THREE.Scene(), camera });
+      let left = 20;
+      while (left && !pieces.next().done) left -= 1;
+      assert.equal(left > 0, over, `${answer}`);
+    }
     const said = (level) => level === "high" && done.push(level);
     stage.levelListeners.add(said);
     // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before.

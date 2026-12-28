@@ -151,8 +151,14 @@ export class Bodies {
       this.files.set(key, file);
       fetchBody(path, (file.job = waits.begin("the shape of a body", { ahead: !needed }))).then((bytes) => Object.assign(file, { state: "here", bytes }), (error) => this.failed(file, error)).then(() => this.wake());
     }
-    if (needed) file.job?.wanted();
+    if (needed && !file.shape && file.state !== "failed") (file.job ??= waits.begin("the shape of a body")).wanted();
     return file;
+  }
+
+  /** A file that nobody waits for any more, as the page went to another level or another species before its shape was made, is no wait: the page's bar would else stand for good. */
+  unasked() {
+    const { stage } = this.lens, own = this.shapeOf(this.grainAt(stage.level)), there = own && this.figure?.dressed(own, stage.level), asked = this.grainAt(stage.waiting ?? stage.level);
+    for (const [key, file] of this.files) if (file.job && (!this.figure || !key.startsWith(`${this.ref} `) || (there && key !== `${this.ref} ${asked}`))) file.job = file.job.end() ?? null;
   }
 
   failed(file, error) {
@@ -199,6 +205,7 @@ export class Bodies {
       yield* this.reading(file);
       yield* figure.making(file.shape, level, this.how());
     } catch (error) {
+      if (this.lens.stage.renderer.getContext().isContextLost()) throw error; // the card is gone, and not the file at fault: made again once it is back
       return this.failed(file, error);
     }
     file.job = file.job?.end() ?? null;
@@ -246,6 +253,11 @@ export class Bodies {
     const { stage, active } = this.lens;
     if (!active || stage.disposed) return;
     this.ask();
+    this.unasked();
+    if (this.work?.gone) {
+      this.work = null; // the card was lost under it: words half placed, and shapes half made, are begun anew
+      for (const { said } of this.stops) for (const set of Object.values(said ?? {})) if (set) set.laying = null;
+    }
     const first = this.work ? null : this.due();
     if (first) this.work = stage.meanwhile(this.working(first));
   }
