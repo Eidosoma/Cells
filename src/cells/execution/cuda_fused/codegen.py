@@ -36,6 +36,7 @@ import numpy as np
 
 from .graph_ir import FusedGraphIR
 from .hooks import (
+    CooperativeRingJumpSpec,
     CoupledActivityFallbackMode,
     CoupledActivityLutSpec,
     DiscreteJumpSpec,
@@ -242,18 +243,68 @@ def render_graph_header(ir: FusedGraphIR) -> str:
                 raise ValueError(
                     f"Codegen refused Hook C {_aname} exceeding int8_t range [-128, 127]"
                 )
+    rbj: CooperativeRingJumpSpec | None = None
+    if dj is not None and dj.ring_binding_jumps is not None:
+        if not isinstance(dj.ring_binding_jumps, CooperativeRingJumpSpec):
+            raise ValueError("Codegen refused non-CooperativeRingJumpSpec ring_binding_jumps")
+        rbj = dj.ring_binding_jumps
     if sw is not None:
         if not isinstance(sw, SwitchRingSpec):
             raise ValueError("Codegen refused non-SwitchRingSpec switch_rings")
+        n_rjch = rbj.n_channels if rbj is not None else 0
+        rj_off = (
+            rbj.resolved_prng_channel_offset(dj.prng_channel_offset, dj.n_jump_channels)
+            if (rbj is not None and dj is not None)
+            else None
+        )
         sw_errs = sw.verify(
             ir.n_shafts,
             n_jump_channels=(dj.n_jump_channels if dj is not None else 0),
             jump_prng_channel_offset=(dj.prng_channel_offset if dj is not None else 0),
+            n_ring_jump_channels=n_rjch,
+            ring_jump_prng_channel_offset=rj_off,
             ring_first=sr.ring_first,
             n_internal=ir.n_internal,
         )
         if sw_errs:
             raise ValueError(f"Codegen refused invalid Hook D switch_rings: {sw_errs}")
+    if rbj is not None:
+        if sw is None:
+            raise ValueError(
+                "Codegen refused CooperativeRingJumpSpec without Hook D switch_rings"
+            )
+        if (
+            not sw.allow_zero_ring_species
+            or not sw.continuous_ring_exchange_disabled
+            or sw.ring_occupancy_mode != "complement_empty"
+            or sw.refresh_transition_mode != "boltzmann_ring_flip"
+            or (sw.refresh_couple_direction_log and sw.switch_table_mode != "conformational")
+        ):
+            raise ValueError(
+                "Codegen refused CooperativeRingJumpSpec with incompatible SwitchRingSpec modes"
+            )
+        assert dj is not None
+        rbj_errs = rbj.verify(
+            n_shafts=ir.n_shafts,
+            n_internal=ir.n_internal,
+            n_species_total=ir.n_species_total,
+            n_reactions=ir.n_reactions,
+            ring_first=sr.ring_first,
+            exchange_first=sr.exchange_first,
+            exchange_stride=sr.exchange_stride,
+            max_ring_sites=sw.max_ring_sites,
+            molecule_quantum_uM=dj.molecule_quantum_uM,
+            unit_to_uM=mot.unit_to_uM,
+            jump_species_indices=dj.species_indices,
+            jump_prng_channel_offset=dj.prng_channel_offset,
+            n_jump_channels=dj.n_jump_channels,
+            reactions=ir.reactions,
+            signal0=ir.signal0,
+            signal_mu=ir.signal_mu,
+            thinned_channel_mask=sw.thinned_channel_mask,
+        )
+        if rbj_errs:
+            raise ValueError(f"Codegen refused invalid CooperativeRingJumpSpec: {rbj_errs}")
 
     has_coupled_lut = 1 if lut is not None else 0
     ion_readout_mode = int(sig.ion_readout_mode)
@@ -481,10 +532,31 @@ def render_graph_header(ir: FusedGraphIR) -> str:
     w(f"constexpr uint64_t JUMP_PRNG_SALT = {int(dj.prng_seed_salt) if dj else 0}ull;")
     for cname, val in (
         ("QUANTUM_UM", dj.molecule_quantum_uM if dj else 0.0),
+        ("INV_QUANTUM_UM", _safe_inv(dj.molecule_quantum_uM) if dj else 0.0),
         ("JUMP_MIDPOINT_TOL_S", dj.midpoint_tol_s if dj else 1.0e-14),
         ("JUMP_HAZARD_OVERSHOOT_TOL", dj.hazard_overshoot_tol if dj else 1.0e-12),
     ):
         w(f"constexpr double {cname} = {_hex(val)};")
+
+    # Wave 3 (2B.5) cooperative ring-binding discrete jump compile-time scalars
+    has_coop_ring_jumps = 1 if rbj is not None else 0
+    n_ring_jump_ch = rbj.n_channels if rbj is not None else 0
+    ring_jump_prng_off = (
+        rbj.resolved_prng_channel_offset(dj.prng_channel_offset, dj.n_jump_channels)
+        if (rbj is not None and dj is not None)
+        else 0
+    )
+    for cname, val in (
+        ("HAS_COOP_RING_JUMPS", has_coop_ring_jumps),
+        ("N_RING_JUMP_CHANNELS", n_ring_jump_ch),
+        ("RING_FREE_SUB_IDX", int(rbj.free_subunit_idx) if rbj is not None else -1),
+        ("RING_FREE_LIG_IDX", int(rbj.free_ligand_idx) if rbj is not None else -1),
+        ("RING_WATER_IDX", int(rbj.water_port_idx) if rbj is not None else -1),
+        ("RING_PI_IDX", int(rbj.pi_port_idx) if rbj is not None else -1),
+        ("RING_PROTON_IDX", int(rbj.proton_port_idx) if rbj is not None else -1),
+    ):
+        w(f"constexpr int {cname} = {val};")
+    w(f"constexpr uint32_t RING_JUMP_PRNG_CH_OFFSET = {int(ring_jump_prng_off)}u;")
 
     # Hook D compile-time scalars (NEVER embed ring_weight/switch_rate/switch_log tables as text!)
     n_thinned_ch = (
@@ -756,6 +828,51 @@ def render_graph_header(ir: FusedGraphIR) -> str:
         emit_rodata("c_jump_rate_const", empty_f64, "double")
         emit_const("c_jump_grp_cls", empty_i8, "int8_t")
         emit_const("c_jump_grp_shift", np.zeros((1, max(n_classes, 1)), dtype=np.float64), "double")
+
+    # Wave 3 (2B.5) cooperative ring-binding lookup tables strictly in .rodata (+0 B __constant__!)
+    empty_ring_i16 = np.zeros(0, dtype=np.int16)
+    if rbj is not None:
+        ring_kfwd = np.array(
+            [
+                float(ir.reactions[sr.exchange_first + 4 * j + p].k_fwd)
+                for j in range(ir.n_shafts)
+                for p in range(4)
+            ],
+            dtype=np.float64,
+        )
+        ring_krev = np.array(
+            [
+                float(ir.reactions[sr.exchange_first + 4 * j + p].k_rev)
+                for j in range(ir.n_shafts)
+                for p in range(4)
+            ],
+            dtype=np.float64,
+        )
+        ring_rxn_ids = np.array(
+            [
+                int(sr.exchange_first + 4 * j + p)
+                for j in range(ir.n_shafts)
+                for p in range(4)
+            ],
+            dtype=np.int32,
+        )
+        emit_rodata(
+            "c_ring_local_lig_idx",
+            _narrow(rbj.local_ligand_indices, np.int16, "ring_local_lig_idx"),
+            "int16_t",
+        )
+        emit_rodata("c_ring_kfwd", ring_kfwd, "double")
+        emit_rodata("c_ring_krev", ring_krev, "double")
+        emit_rodata(
+            "c_ring_rxn_id",
+            _narrow(ring_rxn_ids, np.int16, "ring_rxn_id"),
+            "int16_t",
+        )
+    else:
+        emit_rodata("c_ring_local_lig_idx", empty_ring_i16, "int16_t")
+        emit_rodata("c_ring_kfwd", empty_f64, "double")
+        emit_rodata("c_ring_krev", empty_f64, "double")
+        emit_rodata("c_ring_rxn_id", empty_ring_i16, "int16_t")
 
     # Hook D tiny constant scalars/masks ([1] sentinels when disabled; large lookup
     # tables ring_weight / switch_rate / switch_log live in read-only global __ldg!)
