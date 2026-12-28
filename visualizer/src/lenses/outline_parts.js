@@ -31,8 +31,9 @@ export function broadLines(positions, { width, ...how }) {
 }
 /** How broad an outline's lines are, in the page's pixels. */
 export const LINE = 1.4;
-/** What a line of it under words counts for (body_words.js), a solid figure being 1: a longer way to the ring is better than words with a line through them. */
-const UNDER = 4;
+/** What a line of it under words counts for (body_words.js), a solid figure being 1: a longer way to the ring is better than words with a line through them.
+ * The pale lines of what lies round the level's own parts count for less: where words must cross a line, they cross one of those. */
+const UNDER = 4, ROUND = 1.5;
 
 const vector = (xyz) => new THREE.Vector3(xyz[0], xyz[1], xyz[2]);
 
@@ -178,9 +179,9 @@ export function buildOutline(ctx, { level, shape, entity, zone, sheet }) {
   const drawn = [], much = { value: 1 }, sketch = [], by = origin.toArray();
   const keep = (object) => (drawn.push(object), object);
   /** The lines of a geometry in a surface of the view's own (its colour and its fade are that one's), broad. */
-  const lines = (geometry, plain) => {
+  const lines = (geometry, plain, weight = UNDER) => {
     const ends = geometry.attributes.position.array;
-    if (plain.opacity > 0) sketch.push({ lines: ends, by, weight: UNDER });
+    if (plain.opacity > 0) sketch.push({ lines: ends, by, weight });
     const object = broadLines(ends, { width: LINE }), { material } = object; // its own, kept here: a pass may have put another in its place while it draws (core/passes.js)
     geometry.dispose();
     object.onBeforeRender = (renderer) => {
@@ -220,7 +221,7 @@ export function buildOutline(ctx, { level, shape, entity, zone, sheet }) {
     if (part.kind !== "loft") continue;
     const shapes = loftShapes(part);
     const faint = part.context || {};
-    ctx.illustrate(lines(shapes.edge, ctx.neutralLine({ opacity: faint.edge ?? 0.4 })), zone);
+    ctx.illustrate(lines(shapes.edge, ctx.neutralLine({ opacity: faint.edge ?? 0.4 }), ROUND), zone);
     if (faint.fill ?? part.fill) ctx.illustrate(keep(place(new THREE.Mesh(shapes.fill(), ctx.neutral({ opacity: faint.fill ?? 0.06, side: THREE.DoubleSide })))), zone);
   }
   // Where a note would stand, all else alike (`anchor`): its place is found when the stop is come to (body_stops.js).

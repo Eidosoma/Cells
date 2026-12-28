@@ -27,7 +27,7 @@ export function viewOf({ target, distance, azimuth: a, polar: p }, fov, width, h
 }
 
 /**
- * The picture of a drawing on a coarse grid: how much of it there is in each cell (`at`) and in a box (`sum`, in cells). `parts`: [{ position, index, weight, scale, by }], a corner
+ * The picture of a drawing on a coarse grid: how much of it there is in each cell (`at`) and in a box (`sum`, in cells), and how many cells of a box lie on what counts for the most in it, the drawing proper (`own`). `parts`: [{ position, index, weight, scale, by }], a corner
  * a place of `position`, `scale` times as large and moved `by`; or, with `lines` in place of the two, pieces of line, both ends of each. `seen`: as `viewOf` has it.
  */
 export function* drawnOn(parts, seen, width, height) {
@@ -63,6 +63,7 @@ export function* drawnOn(parts, seen, width, height) {
       if (f % 3000 === 0) yield;
     }
   }
+  const most = Math.max(...parts.map(({ weight }) => weight));
   // What counts for less than one is what lies round the drawing proper: a leg beside it is kept clear of, and a chest that fills the picture is the ground to write on.
   const round = much.reduce((sum, one) => sum + (one > 0 && one < 1 ? 1 : 0), 0) / much.length;
   for (let i = 0; i < much.length; i++) if (much[i] < 1) much[i] *= 1 - round;
@@ -71,6 +72,11 @@ export function* drawnOn(parts, seen, width, height) {
   for (let j = 0; j < rows; j++) for (let i = 0, row = 0; i < cols; i++) all[(j + 1) * (cols + 1) + i + 1] = all[j * (cols + 1) + i + 1] + (row += much[j * cols + i]);
   return {
     at: (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? 0 : much[Math.floor(y / GRID) * cols + Math.floor(x / GRID)]),
+    own(box) {
+      let cells = 0;
+      for (let j = Math.max(0, Math.floor(box.top / GRID)); j < Math.min(rows, Math.ceil(box.bottom / GRID)); j++) for (let i = Math.max(0, Math.floor(box.left / GRID)); i < Math.min(cols, Math.ceil(box.right / GRID)); i++) cells += much[j * cols + i] >= most;
+      return cells;
+    },
     sum(box) {
       const [left, right] = [cell(Math.floor(box.left / GRID), cols), cell(Math.ceil(box.right / GRID), cols)], [top, foot] = [cell(Math.floor(box.top / GRID), rows) * (cols + 1), cell(Math.ceil(box.bottom / GRID), rows) * (cols + 1)];
       return all[foot + right] - all[foot + left] - all[top + right] + all[top + left];
