@@ -275,14 +275,16 @@ class TestPeriodicCubeContactKernelMath:
                             with pytest.raises(PeriodicContactError, match="non-positive"):
                                 s_fl.offer(pos1_sw)
 
-        # D578: Double-double GL node table (all 3 columns have low words) + < 1e-12
+        # D578: Double-double GL node table (all 3 columns have low words) + quadrature
         # accuracy across ultra-small (0.005 um), wide (0.8*L, 0.99*L), and anisotropic
-        # (5, 20, 100) geometries at default (40, 12) nodes.
-        for box_g, w_g, d_g, dt_g in (
-            ((20.0, 20.0, 16.0), 0.005, 500.0, 0.0125),
-            ((1.0, 1.0, 1.0), 0.80, 1.0, 0.02),
-            ((1.0, 1.0, 1.0), 0.99, 1.0, 0.02),
-            ((5.0, 20.0, 100.0), 1.0, 500.0, 0.0125),
+        # (5, 20, 100) geometries (W = 0.10, 0.50, 1.0 um) at default (40, 12) nodes.
+        for box_g, w_g, d_g, dt_g, tol_g in (
+            ((20.0, 20.0, 16.0), 0.005, 500.0, 0.0125, 1e-12),
+            ((1.0, 1.0, 1.0), 0.80, 1.0, 0.02, 1e-12),
+            ((1.0, 1.0, 1.0), 0.99, 1.0, 0.02, 1e-12),
+            ((5.0, 20.0, 100.0), 0.10, 500.0, 0.0125, 2e-10),
+            ((5.0, 20.0, 100.0), 0.50, 500.0, 0.0125, 1e-12),
+            ((5.0, 20.0, 100.0), 1.0, 500.0, 0.0125, 1e-12),
         ):
             nh_g, nl_g = build_gauss_legendre_nodes_dd(
                 d_g, dt_g, 40, 12, cube_side_um=w_g, box_lengths_um=box_g
@@ -372,8 +374,8 @@ class TestPeriodicCubeContactKernelMath:
                 lambda s: (2.0 - s) * _k3_g(s), 1.0, 2.0, epsabs=0.0, epsrel=1e-13, limit=200
             )
             r1_g = r1a_g + r1b_g
-            assert abs(k0_g - r0_g) / r0_g < 1e-12
-            assert abs(k1_g - r1_g) / r1_g < 1e-12
+            assert abs(k0_g - r0_g) / r0_g < tol_g
+            assert abs(k1_g - r1_g) / r1_g < tol_g
 
         # D578 CPU moving half-period (20 ms, d=0.5) regression across (40,12), (80,24), (160,48)
         # and both periodic placements (0.0 -> 0.5 and 0.875 -> 0.375)

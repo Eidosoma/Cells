@@ -1565,11 +1565,14 @@ def build_gauss_legendre_nodes_dd(
                     _append_log_u_panel(rows_hi, rows_lo, u0, u1, c[0], bmax_h, bmax_l)
                     _append_log_u_panel(rows_hi, rows_lo, u1, u_img, c[1], bmax_h, bmax_l)
                     _append_lin_u_panel(rows_hi, rows_lo, u_img, 1.0, c[2], bmax_h, bmax_l)
-            elif u0 * 1.3 < u_img < u1 and rem >= 16:
+            elif u0 * 1.3 < u_img < u1 / 1.3 and rem >= 16:
                 c = _split_panel_budget(rem, (12.0, 12.0, 12.0), min_pts=4)
                 _append_log_u_panel(rows_hi, rows_lo, u0, u_img, c[0], bmax_h, bmax_l)
                 _append_log_u_panel(rows_hi, rows_lo, u_img, u1, c[1], bmax_h, bmax_l)
-                _append_lin_u_panel(rows_hi, rows_lo, u1, 1.0, c[2], bmax_h, bmax_l)
+                if u1 < 0.35:
+                    _append_log_u_panel(rows_hi, rows_lo, u1, 1.0, c[2], bmax_h, bmax_l)
+                else:
+                    _append_lin_u_panel(rows_hi, rows_lo, u1, 1.0, c[2], bmax_h, bmax_l)
             else:
                 c = _split_panel_budget(rem, (16.0, 20.0), min_pts=4)
                 _append_log_u_panel(rows_hi, rows_lo, u0, u1, c[0], bmax_h, bmax_l)
@@ -1596,8 +1599,8 @@ def build_gauss_legendre_nodes_dd(
     else:
         # Standard & wide-cube regime: linear-in-u (s = u^2) composite panels
         # aligned with the nearest error-function turn-on scale ell / 6.
-        # On [0, u0], the integrand is degree-6 polynomial up to O(erfc(6)) so 4-5
-        # points suffice, giving extra resolution to the transition panel [u0, u_mid].
+        # On [0, u0], the integrand is degree-6 polynomial up to O(erfc(6)), so a
+        # four-node minimum suffices, freeing resolution for the transition panel [u0, u_mid].
         u0 = (ell / (6.0 * b_max)) if (ell is not None and ell / (6.0 * b_max) < 0.7) else None
         if u0 is not None and u0 > 1e-6 and n_in >= 16:
             n0 = max(4, min(n_in // 3, int(round(n_in * min(0.35, 1.7 * u0)))))

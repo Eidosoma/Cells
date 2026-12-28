@@ -74,18 +74,23 @@ $ds = 2 u\,du$, removing the $t \to 0^+$ diffusive singularity) is evaluated
 with a **composite multi-panel Gauss-Legendre rule** using double-double
 Newton-refined nodes and weights split around the characteristic error-function
 turn-on scale $\ell / 6$ ($\ell = \min(W, \min(L) - W)$): linear-in-$u$ panels
-in standard/wide-cube regimes ($\ell \ge 0.25\,b_{\max}$, allocating `4–5`
-nodes on the near-polynomial $[0, u_0]$ panel and extra resolution to the
-transition panel $[u_0, u_{\text{mid}}]$) and logarithmic-knee panels in
-small-cube and ultra-wide-cube regimes ($\ell < 0.25\,b_{\max}$, with log-tail
-handling for anisotropic boxes), preserving the exact `40 + 12 = 52` default
-node count (`< 1e-12` relative quadrature error down to $W = 0.005\,\mu\text{m}$,
-up to $W = 0.99\,L$, and on anisotropic `(5, 20, 100)` boxes). Both high and
-low double-double words (`nodes[n_nodes, 3]` and `nodes_lo[n_nodes, 3]`) are
-retained for all three columns `(b, w_lag0, w_lag1)` across CPU and GPU
+in standard/wide-cube regimes ($\ell \ge 0.25\,b_{\max}$, with a four-node
+minimum on the near-polynomial $[0, u_0]$ panel—for example, a $7/8\,\mu\text{m}$
+cube in a $1\,\mu\text{m}$ box at $D = 1\,\mu\text{m}^2/\text{s}$ uses six nodes
+at $12\text{–}16\,\text{ms}$ and five at $20\,\text{ms}$—freeing extra
+resolution for the transition panel $[u_0, u_{\text{mid}}]$) and
+logarithmic-knee panels in small-cube and ultra-wide-cube regimes
+($\ell < 0.25\,b_{\max}$, with log-tail handling for anisotropic boxes),
+preserving the exact `40 + 12 = 52` default node count (`< 1e-12` relative
+quadrature error across cubic boxes from $W = 0.005\,\mu\text{m}$ up to
+$W = 0.99\,L$, and `~1e-10` to `< 1e-12` across $W = 0.05\text{–}2.0\,\mu\text{m}$
+on anisotropic `(5, 20, 100)` boxes, including `< 1e-12` at
+$W = 0.5, 1.0, 2.0\,\mu\text{m}$). Both high and low double-double words
+(`nodes[n_nodes, 3]` and `nodes_lo[n_nodes, 3]`) are retained for all three
+columns `(b, w_lag0, w_lag1)` across CPU and GPU
 (`build_gauss_legendre_nodes_dd`, passed as optional `h_nodes_lo` to
 `cells_pcc_open` while preserving the `11` exported `cells_pcc_*` C ABI
-symbols). To eliminate both FP64 table/summation rounding and host/device
+symbols). To reduce FP64 table and summation roundoff and eliminate host/device
 `exp`/`erfc` ULP divergence, the short-lag antiderivative $A(x, b)$, 1D
 periodic kernel $K_{1\text{D}}$, init-time diagonal self-kernel
 `(self_k0_hi, self_k0_lo)`, and per-step short-lag debit `(short_hi, short_lo)`
