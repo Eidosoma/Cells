@@ -79,6 +79,7 @@ import CellsProofs.Tissue.ReservoirFaceBalance
 import CellsProofs.Tissue.BufferedFieldMixing
 import CellsProofs.Tissue.OverlappingFieldExchange
 import CellsProofs.Tissue.BoxContact
+import CellsProofs.Tissue.GaussianGap
 import CellsProofs.Tissue.PeriodicContact
 import CellsProofs.Tissue.PeriodicDiffusion
 import CellsProofs.Tissue.PeriodicMotion
