@@ -1,0 +1,66 @@
+{
+  "scope": "Motor-local fluorescence in E. coli. Binding and ring assembly have separate reporters and calibrations. The two Tao records use different figures in one study. No heat or transition constant was fitted.",
+  "datasets": [
+    {
+      "id": "fukuoka2014_cw_chey@1",
+      "citation": "Fukuoka et al. (2014)",
+      "doi": "10.1126/scisignal.2004963",
+      "locator": "Abstract, simultaneous motor fluorescence and direction. See also the authors’ calibration in Methods in Molecular Biology, §3.5, DOI 10.1007/978-1-4939-6927-2_17.",
+      "system": "Tethered E. coli, motor-local CheY tagged with EGFP and brightfield rotation",
+      "cw_bound_estimate": 13,
+      "reported_plus_minus": 7,
+      "association_or_loss_ms_approx": 100,
+      "calibration": "A separate FliM fluorescence standard assumes 34 ± 2 subunits.",
+      "context": "The authors inferred 13 ± 7 motor-bound CheY molecules at clockwise (CW) rotation. Binding or loss accompanied a switch within about 100 ms.",
+      "uncertainty": "The public abstract reports ±7 without identifying the statistic or sample count.",
+      "assessment": "A separate FliM fluorescence calibration assumes 34 ± 2 subunits. The optical readout does not resolve the phosphate on each molecule."
+    },
+    {
+      "id": "tao2023_cw_chey@1",
+      "citation": "Tao et al. (2023)",
+      "doi": "10.1128/mbio.00189-23",
+      "locator": "Fig. 3A–B and the motor CheY intensity analysis.",
+      "system": "Tethered E. coli, tagged CheY, whole-cell fluorescence density and motor brightness during selected CW intervals",
+      "cw_bound_low_bias_approx": 21,
+      "cw_bound_high_bias_approx": 45,
+      "calibration": "Separate FliG standard set to 34. CheY density is an optical proxy.",
+      "context": "The motor signal during CW intervals rose from about 21 to about 45 inferred molecules across the cellular fluorescence range. The first CW interval longer than five frames supplied frames two through four.",
+      "uncertainty": "Fig. 3B shows SEM. Per-bin sample sizes were not verified. The separate bias curve in panel A does not measure binding affinity.",
+      "assessment": "The authors used a separate 34-FliG standard. The panel measures neither free local CheY concentration nor the total site count on that same motor."
+    },
+    {
+      "id": "lele2012_flim_direction@1",
+      "citation": "Lele et al. (2012)",
+      "doi": "10.1073/pnas.1212327109",
+      "locator": "Fig. 1B, motor brightness distributions.",
+      "system": "E. coli lacking CheY in both groups, with a FliG mutation in the CW group",
+      "cw_mean": 34,
+      "cw_sd": 12,
+      "cw_motors": 57,
+      "ccw_mean": 43.7,
+      "ccw_sd": 22.9,
+      "ccw_motors": 63,
+      "calibration": "CW mean set to 34.",
+      "context": "The counterclockwise (CCW) group had a higher mean FliM signal than the CW group. The fitted means correspond to 43.7 and 34 copies.",
+      "uncertainty": "Gaussian SDs were 22.9 and 12 for 63 CCW and 57 CW motors. The CW mean of 34 sets the scale.",
+      "assessment": "The ratio of fitted means is about 1.29. Both groups lacked CheY and the CW group carried a FliG mutation. These are separate motors."
+    },
+    {
+      "id": "tao2023_flim_direction@1",
+      "citation": "Tao et al. (2023)",
+      "doi": "10.1128/mbio.00189-23",
+      "locator": "Fig. 2A–C, separate locked groups and calibrant.",
+      "system": "E. coli, CW locked by active CheY, CCW locked by deleting CheY",
+      "cw_mean": 45,
+      "cw_sd": 11,
+      "cw_cells": 82,
+      "ccw_mean": 58,
+      "ccw_sd": 11,
+      "ccw_cells": 92,
+      "calibration": "Separate FliG standard set to 34 (66 cells).",
+      "context": "FliM copy estimates averaged 58 in the CCW group and 45 in the CW group on a separate FliG scale.",
+      "uncertainty": "Gaussian SDs were 11 copies in both groups, with 92 CCW and 82 CW cells. The 66-cell calibrant assumes 34 FliG.",
+      "assessment": "The ratio of fitted means is about 1.29. These locked populations differ from the CW intervals in Fig. 3 and from the adjacent frames in Fig. S3."
+    }
+  ]
+}
