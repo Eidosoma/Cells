@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,20 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D582 checks
+
+Use the [D582 engine and test fixtures](https://github.com/Eidosoma/Cells/tree/0815fdf1be98d3fd8181507137f39f4a3a282dde) with [these drivers and data](https://github.com/Eidosoma/Cells/tree/90fc6069b0bc66cb7d4f97cccb73d726467201c9/lean/checks). Include the checkout root on `PYTHONPATH` so the scripts can read the original test fixtures. Keep the registry data under `validation/core_seams/references/`.
+
+```bash
+"$cells_python" -B checks/cooperative_ring.py
+"$cells_python" -B checks/binding_feasibility.py
+"$cells_python" -B checks/binding_feasibility.py --orders
+```
+
+Run the commands separately. The [ring check](../PROGRESS.md#d582-ring) exits 0 on D582. For the rate comparison, `disabled + 2 × reversible_edges` must equal `proposals`. The three `planted_misses` counts show how often the deliberately wrong computations leave tolerance. Compare `cooperative_kBT` and `total_kBT` separately in both loops. The optical counts are descriptive and do not enter the pass flag.
+
+The [binding checks](../PROGRESS.md#d582-release) both exit 1 on D582. The first reports five entries in `classification_failures`. The second checks all orderings at fixed batch width. Read `ticks / denominator` as an exact margin in mM. A positive margin admits a positive equilibrium in real arithmetic. The output gives `free_H_over_root` only for accepted, feasible rows. A low residual alone gives no relative error bound on free H.
 
 ### Replaying the D580 checks
 
@@ -826,7 +840,7 @@ For finite binding, compare the fractions of every form in S1–S7 at fixed free
 "$cells_python" -B checks/binding_ensemble.py
 ```
 
-For the inverse binding problem, the first command checks uniqueness, the second checks the finite directions that decide feasibility for the registered chemistries, and the third reproduces the float64 sign failures near zero. The third command exits with status 1 while those failures remain. [Equilibrium and measured endpoints](../claims/binding-equilibrium-unique.md) · [Finite direction tests](../claims/binding-margin-vertices.md) · [Signed-total cases](../claims/binding-equilibrium-feasibility.md)
+For the [signed release margin and binder permutations](#replaying-the-d582-checks), use the D582 checks above. For the inverse binding problem, the first command checks uniqueness, the second checks the finite directions that decide feasibility for the registered chemistries, and the third reproduces the float64 sign failures near zero. The third command exits with status 1 while those failures remain. [Equilibrium and measured endpoints](../claims/binding-equilibrium-unique.md) · [Finite direction tests](../claims/binding-margin-vertices.md) · [Signed-total cases](../claims/binding-equilibrium-feasibility.md)
 
 ```bash
 "$cells_python" -B checks/binding_equilibrium.py

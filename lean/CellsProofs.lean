@@ -138,6 +138,7 @@ import CellsProofs.Transport.LoadedRotor
 import CellsProofs.Transport.SerialRotor
 import CellsProofs.Transport.StokesPivot
 import CellsProofs.Transport.SwitchRing
+import CellsProofs.Transport.CooperativeRing
 import CellsProofs.Transport.SwitchSquare
 import CellsProofs.Transport.DirectionSwitch
 import CellsProofs.Transport.MixedMembrane

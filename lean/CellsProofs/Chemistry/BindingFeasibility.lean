@@ -340,6 +340,78 @@ theorem positive_totals_admit_equilibrium (T : B → ℝ) (hT : ∀ b, 0 ≤ T b
   exact sub_pos.mpr ((Finset.sum_nonpos (fun b _ => mul_nonpos_of_nonneg_of_nonpos
     (hT b) (floorNonpos b))).trans_lt free)
 
+/-- A copy of the release binder either holds the reference form (0)
+or releases one H equivalent (−1). There is one held ligand. -/
+def releaseCount (f : Bool) (_ : Unit) : ℤ := if f then -1 else 0
+
+/-- The only direction of the one-ligand simplex weighs H by one.
+In particular, a zero signed remainder cannot support a positive free pool. -/
+theorem release_iff (T : B → ℝ) (hT : ∀ b, 0 ≤ T b) (a : B → Bool → ℝ) (h : ℝ) :
+    (∃! u, total T a (fun _ => releaseCount) u = fun _ => h) ↔ 0 < h + ∑ b, T b := by
+  have fl : formFloor releaseCount (fun _ => 1) = -1 := by
+    apply le_antisymm
+    · simpa [projected, releaseCount] using floor_le releaseCount (fun _ => 1) true
+    obtain ⟨i, hi⟩ := attains_floor releaseCount (fun _ => 1)
+    rw [hi]
+    cases i <;> simp [projected, releaseCount]
+  rw [existsUnique_equilibrium_iff T hT]
+  constructor
+  · intro H
+    simpa [margin, fl] using H (fun _ => 1) (by constructor <;> simp)
+  · intro H d hd
+    have one : d = fun _ => 1 := by
+      funext i
+      simpa using hd.2
+    simpa [one, margin, fl] using H
+
+/-- Lift stored amounts to a common positive unit (e.g. a binary power in mM).
+The strict test is one unbounded integer sign, independent of binder order.
+The log weights can differ among binders. This is an existence criterion,
+with no claim about convergence of a finite-precision nonlinear solver. -/
+theorem release_ticks_iff {q : ℝ} (hq : 0 < q) (h : ℤ) (z : B → ℕ)
+    (a : B → Bool → ℝ) (σ : Equiv.Perm B) :
+    (∃! u, total (fun b => q * z (σ b)) a (fun _ => releaseCount) u = fun _ => q * h) ↔
+      0 < h + ∑ b, (z b : ℤ) := by
+  rw [release_iff _ (fun b => mul_nonneg hq.le (Nat.cast_nonneg _)),
+    ← Finset.mul_sum, Equiv.sum_comp σ (fun b => (z b : ℝ)), ← mul_add, mul_pos_iff_of_pos_left hq]
+  norm_cast
+
+/-- All copies here have the same standard log weight w for the release form.
+The reference form has log weight zero, so the released fraction is K/(x+K)
+where K = exp w and x = exp u in the same mM frame. -/
+theorem release_total (T : B → ℝ) (w u : ℝ) :
+    total T (fun _ f => if f then w else 0) (fun _ => releaseCount) (fun _ => u) () =
+      Real.exp u - (∑ b, T b) * (Real.exp w / (Real.exp u + Real.exp w)) := by
+  have hx := Real.exp_pos u
+  have hk := Real.exp_pos w
+  have hp : 0 < Real.exp w / Real.exp u + 1 := by positivity
+  have frac : Real.exp w / Real.exp u / (Real.exp w / Real.exp u + 1) =
+      Real.exp w / (Real.exp u + Real.exp w) := by
+    rw [div_eq_div_iff hp.ne' (add_pos hx hk).ne']
+    field_simp
+    ring
+  simp [total, mean, Fintype.sum_bool, fraction, logWeight, releaseCount,
+    ← sub_eq_add_neg, Real.exp_sub, frac, Finset.sum_mul]
+
+/-- A positive solution for a nonpositive signed total h lies between
+two divisions of the exact remainder. The endpoints coincide in relative
+terms as h approaches −b for fixed K and b. No quadratic cancellation. -/
+theorem release_bracket {x K b h : ℝ} (hx : 0 < x) (hk : 0 < K)
+    (hh : h ≤ 0) (eq : x - b * (K / (x + K)) = h) :
+    K * (h + b) / (K + b) ≤ x ∧ x ≤ K * (h + b) / (K - h) := by
+  have pos := sub_pos.mpr (hh.trans_lt hx)
+  have mul : (x - h) * (x + K) = b * K := by
+    apply (eq_div_iff (add_pos hx hk).ne').mp
+    rw [mul_div_assoc]
+    linarith only [eq]
+  have hb : x - h ≤ b := by
+    apply le_of_mul_le_mul_right _ hk
+    exact (mul_le_mul_of_nonneg_left (le_add_of_nonneg_left hx.le) pos.le).trans_eq mul
+  rw [div_le_iff₀ (add_pos hk (pos.trans_le hb)), le_div_iff₀ (sub_pos.mpr (hh.trans_lt hk))]
+  constructor
+  · linarith only [mul, mul_le_mul_of_nonneg_left hb hx.le]
+  · linarith only [mul, sq_nonneg x]
+
 end
 
 end CellsProofs.Chemistry.BindingFeasibility

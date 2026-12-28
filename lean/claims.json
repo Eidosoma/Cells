@@ -42,6 +42,59 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d582-cooperative-ring": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "0815fdf1be98d3fd8181507137f39f4a3a282dde",
+      "record_revision": "df807b6656545446adad638bfcd318d0472910fb",
+      "sources": {
+        "Four reversible ring pairs": "src/cells/execution/cuda_fused/hooks.py#L2791-L2808",
+        "Secant reservoir": "src/cells/execution/cuda_fused/hooks.py#L2738-L2761",
+        "Cooperative log difference": "src/cells/execution/cuda_fused/hooks.py#L4683-L4711",
+        "Site quantization": "src/cells/execution/cuda_fused/hooks.py#L4714-L4751",
+        "Proposal rates and occupancy guards": "src/cells/execution/cuda_fused/hooks.py#L4784-L4872",
+        "Site, cofactor and port updates": "src/cells/execution/cuda_fused/hooks.py#L4875-L5148",
+        "Five-shaft test fixture": "tests/unit/test_cuda_fused_backend.py#L2508"
+      },
+      "record_inputs": {
+        "Cooperative ring identities": "lean/CellsProofs/Transport/CooperativeRing.lean",
+        "Factorial site energy": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+        "Acceptance probability": "lean/CellsProofs/Transport/SwitchRing.lean",
+        "Base fixture": "lean/checks/discrete_jump.py#L164",
+        "Motor fluorescence observations": "lean/checks/data/cooperative_ring.json"
+      },
+      "driver": "lean/checks/cooperative_ring.py",
+      "record": "lean/PROGRESS.md#d582-ring"
+    },
+    "d582-binding-feasibility": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "0815fdf1be98d3fd8181507137f39f4a3a282dde",
+      "record_revision": "df807b6656545446adad638bfcd318d0472910fb",
+      "sources": {
+        "Binding residual and scale": "src/cells/laws/reactions/rapid_binding.py#L122-L132",
+        "Newton iterations": "src/cells/laws/reactions/rapid_binding.py#L190-L229",
+        "Verdict and summation": "src/cells/laws/reactions/rapid_binding.py#L230-L274",
+        "Tissue domain": "src/cells/kinds/proton_buffer.py#L91-L104",
+        "Release forms": "validation/core_seams/references/reference_inputs.json#L14584-L14600",
+        "Binding reference fixtures": "tests/unit/test_rapid_binding_kernel.py#L53-L77",
+        "Tissue fixture": "tests/unit/test_rapid_binding_world.py#L232-L279"
+      },
+      "record_inputs": {
+        "Feasibility and small-root bounds": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Held-total equation": "lean/CellsProofs/Chemistry/BindingEquilibrium.lean"
+      },
+      "driver": "lean/checks/binding_feasibility.py",
+      "record": "lean/PROGRESS.md#d582-release"
+    },
     "d580-periodic-contact": {
       "kind": "engine",
       "models": [],
@@ -9199,6 +9252,183 @@
     }
   },
   "claims": [
+    {
+      "id": "cooperative-ring-inventory",
+      "category": "pumps-and-cotransport",
+      "title": "Ring inventory across binding, release and reattachment",
+      "statement": "Each of four reversible reactions preserves the number of ring sites, the total number of subunits and the ligand and phosphate balances including the ports. Restoring the three site counts requires equal net attachment and release and makes net binding equal total hydrolysis. The ring can return to its starting counts while consuming ligand.",
+      "assumptions": [
+        "Count signed extents in common quanta. A vacant site, an unbound subunit and a bound subunit are mutually exclusive states. A move requires its donor and any needed cofactors.",
+        "Hydrolysis produces free product, phosphate and a proton, with or without releasing the subunit. Count transfers through fixed-concentration ports as well as changes to finite pools.",
+        "For a coupled clockwise ring the occupancy guard forbids attachment to an empty ring and removal of the last subunit. The support check concerns subunit count, distinct from bound ligand count.",
+        "Testing a capacity against molecule counts would require simultaneous calibrated subunit and bound counts from the same motor, with one binding site per subunit."
+      ],
+      "uses": [
+        "jump-copy-inventory"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.CooperativeRing.successive": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.undo": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.conserved": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.returns_iff": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.net_conversion": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.fits_iff": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.occupancy_gate": "lean/CellsProofs/Transport/CooperativeRing.lean"
+        },
+        "sources": {
+          "Cells proves the four signed stoichiometries locally and extends its earlier one-copy site balance": "https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Chemistry/DiscreteJump.lean#L18-L26",
+          "Imported integer addition structure for the signed counts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Group/Int/Defs.lean#L33-L38"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d582-cooperative-ring"
+        ],
+        "result": "On the [D582 CPU reference](../PROGRESS.md#d582-ring) all 40 channels fired and reversed. All 15 channels with rejection sampling also rejected a controlled offer without changing any inventory or extent. Each of the two paths used one ligand and one water and restored every ring count. All five shafts refused fractional sites and excessive support, and the ten depletion checks disabled their channels."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Count vacant, unbound and occupied sites alongside free subunits, ligand and product through the same binding and hydrolysis sequence.",
+        "unit": "estimated molecules per motor",
+        "finding": "Two labs observed motor-local CheY during clockwise rotation. In two separately calibrated FliM series the ratio of counterclockwise to clockwise group means was about 1.29. No experiment resolved a complete single-event balance. Tao’s two panels are distinct readouts within one study.",
+        "evidence": [
+          {
+            "dataset_id": "fukuoka2014_cw_chey@1",
+            "manifest": "lean/checks/data/cooperative_ring.json",
+            "citation": "Fukuoka et al. (2014)",
+            "doi": "10.1126/scisignal.2004963",
+            "locator": "Abstract, simultaneous motor fluorescence and direction. See also the authors’ calibration in Methods in Molecular Biology, §3.5, DOI 10.1007/978-1-4939-6927-2_17.",
+            "context": "The authors inferred 13 ± 7 motor-bound CheY molecules at clockwise (CW) rotation. Binding or loss accompanied a switch within about 100 ms.",
+            "role": "descriptive",
+            "uncertainty": "The public abstract reports ±7 without identifying the statistic or sample count.",
+            "assessment": "A separate FliM fluorescence calibration assumes 34 ± 2 subunits. The optical readout does not resolve the phosphate on each molecule.",
+            "report": "lean/PROGRESS.md#d582-ring-observations"
+          },
+          {
+            "dataset_id": "tao2023_cw_chey@1",
+            "manifest": "lean/checks/data/cooperative_ring.json",
+            "citation": "Tao et al. (2023)",
+            "doi": "10.1128/mbio.00189-23",
+            "locator": "Fig. 3A–B and the motor CheY intensity analysis.",
+            "context": "The motor signal during CW intervals rose from about 21 to about 45 inferred molecules across the cellular fluorescence range. The first CW interval longer than five frames supplied frames two through four.",
+            "role": "descriptive",
+            "uncertainty": "Fig. 3B shows SEM. Per-bin sample sizes were not verified. The separate bias curve in panel A does not measure binding affinity.",
+            "assessment": "The authors used a separate 34-FliG standard. The panel measures neither free local CheY concentration nor the total site count on that same motor.",
+            "report": "lean/PROGRESS.md#d582-ring-observations"
+          },
+          {
+            "dataset_id": "lele2012_flim_direction@1",
+            "manifest": "lean/checks/data/cooperative_ring.json",
+            "citation": "Lele et al. (2012)",
+            "doi": "10.1073/pnas.1212327109",
+            "locator": "Fig. 1B, motor brightness distributions.",
+            "context": "The counterclockwise (CCW) group had a higher mean FliM signal than the CW group. The fitted means correspond to 43.7 and 34 copies.",
+            "role": "descriptive",
+            "uncertainty": "Gaussian SDs were 22.9 and 12 for 63 CCW and 57 CW motors. The CW mean of 34 sets the scale.",
+            "assessment": "The ratio of fitted means is about 1.29. Both groups lacked CheY and the CW group carried a FliG mutation. These are separate motors.",
+            "report": "lean/PROGRESS.md#d582-ring-observations"
+          },
+          {
+            "dataset_id": "tao2023_flim_direction@1",
+            "manifest": "lean/checks/data/cooperative_ring.json",
+            "citation": "Tao et al. (2023)",
+            "doi": "10.1128/mbio.00189-23",
+            "locator": "Fig. 2A–C, separate locked groups and calibrant.",
+            "context": "FliM copy estimates averaged 58 in the CCW group and 45 in the CW group on a separate FliG scale.",
+            "role": "descriptive",
+            "uncertainty": "Gaussian SDs were 11 copies in both groups, with 92 CCW and 82 CW cells. The 66-cell calibrant assumes 34 FliG.",
+            "assessment": "The ratio of fitted means is about 1.29. These locked populations differ from the CW intervals in Fig. 3 and from the adjacent frames in Fig. S3.",
+            "report": "lean/PROGRESS.md#d582-ring-observations"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "motor-cw-chey",
+            "assumption": "Motor-local tagged CheY is detectable during clockwise rotation of individual E. coli motors.",
+            "datasets": [
+              "fukuoka2014_cw_chey@1",
+              "tao2023_cw_chey@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Separate groups used their own tethered motors and fluorescence standards. Fukuoka used FliM as the calibrant and Tao used FliG.",
+            "comparison": "Fukuoka inferred 13 ± 7 molecules around CW switching. Tao inferred roughly 21 to 45 during selected CW intervals across an intracellular fluorescence range. The two records do not define a common threshold.",
+            "replay": {
+              "status": "partial",
+              "assessment": "An estimate of 45 bound molecules exceeds this 34-site fixture by 11 under a literal one-to-one reading. The model permits other capacities. The fluorescence measurements leave free local concentration and the same-motor site count unresolved."
+            }
+          },
+          {
+            "id": "motor-flim-groups",
+            "assumption": "The mean FliM signal is higher in counterclockwise than clockwise locked E. coli motors.",
+            "datasets": [
+              "lele2012_flim_direction@1",
+              "tao2023_flim_direction@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Lele and Tao used separate preparations and different ways to lock rotation. Tao’s CheY experiment in Fig. 3 is separate from its Fig. 2 FliM groups.",
+            "comparison": "Counterclockwise over clockwise fitted means were 43.7/34 ≈ 1.285 and 58/45 ≈ 1.289. Taking ratios within each lab removes a common fluorescence multiplier. The groups cannot resolve single-site transfers.",
+            "replay": {
+              "status": "partial",
+              "assessment": "The engine allows changes in occupied subunit number at fixed capacity. No calibrated rate set predicts the two population means here. The 34-site fixture cannot encode the larger means as literal counts."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "cooperative-ring-heat",
+      "category": "pumps-and-cotransport",
+      "title": "Cooperative heat and the reverse rate after a ring jump",
+      "statement": "For an enabled pair, kBT times the log ratio of accepted forward to post-event reverse rates equals the signed jump heat. The cooperative contribution is a potential difference. With unchanged reservoirs, hydrolysis with subunit retention and hydrolysis followed by reattachment give the same heat.",
+      "assumptions": [
+        "Use a fixed positive quantum q in µM per copy, a positive energy scale s in pJ per µM and s q = kBT. The site energy uses log factorials and each site has zero continuous remainder.",
+        "Parent forward and reverse constants satisfy the standard chemical potential identity in one concentration frame. Reservoir factors use finite-pool secants or fixed port values. Both directions share a positive access multiplier.",
+        "Thin a proposal by the actual reservoir factor divided by a positive upper bound. Use the accepted intensities, with the reverse evaluated after updating the counts and cofactors. No log ratio is taken at a disabled edge.",
+        "Each row stores an offset, a slope per bound ligand and an optional direction log. The path sum includes every row change. Closure of the cooperative term requires matching endpoint potentials.",
+        "Reattachment uses the opposite subunit secant. No other event changes that pool or the water, product, phosphate and proton inputs between the two steps."
+      ],
+      "uses": [
+        "cooperative-ring-inventory",
+        "jump-site-energy",
+        "switch-dwell-survival"
+      ],
+      "formal": {
+        "status": "proved",
+        "theorems": {
+          "CellsProofs.Transport.CooperativeRing.endpoint": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.fixed_row": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.common_offset": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.diagonal": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.path_heat": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.site_energy": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.release_reattach": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.accepted_rate": "lean/CellsProofs/Transport/CooperativeRing.lean",
+          "CellsProofs.Transport.CooperativeRing.local_balance": "lean/CellsProofs/Transport/CooperativeRing.lean"
+        },
+        "sources": {
+          "Imported Mathlib log of a product and quotient, specialized to accepted rates": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125-L130",
+          "Imported Mathlib telescoping sum via the additive form of Finset.prod_range_div": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L862-L866",
+          "Specializes the Cells one-copy factorial identity": "https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Chemistry/DiscreteJump.lean#L43-L51",
+          "Specializes the Cells thinning identity to a reservoir activity": "https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Transport/SwitchRing.lean#L17-L20"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d582-cooperative-ring"
+        ],
+        "result": "The [D582 CPU reference](../PROGRESS.md#d582-ring) matched all 41,630 enabled forward and reverse pairs to within 8.89 × 10⁻¹⁶ in log units. Across 195 offers the largest absolute heat error was about 6.66 × 10⁻¹⁵ kBT. Both paths had zero cooperative heat and 2.3711331 kBT total. The comparison used a 2⁴⁰ table offset and detected all three types of planted error."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure accepted forward and reverse rates at their corresponding occupancies, the input and output cofactor activities and the heat of the same conversion.",
+        "unit": "s⁻¹ and pJ per event",
+        "evidence": []
+      }
+    },
     {
       "id": "frozen-site-count",
       "category": "reactions-and-binding",
@@ -22824,7 +23054,8 @@
       "assumptions": [
         "The model uses ideal activities, finite standard log weights, nonnegative binder totals and a finite nonempty set of chemically present forms per binder. Relative ligand counts are signed integers.",
         "Free concentrations are exponentials of finite real log concentrations in a common mM frame. Each unheld free concentration is fixed and positive.",
-        "The existence proof uses every nonnegative direction in the unit simplex. The finite vertex claim proves the reduction for one and two ligands and for common lowest forms in any dimension. Engine enumeration and the finite Newton budget receive separate implementation checks."
+        "The existence proof uses every nonnegative direction in the unit simplex. The finite vertex claim proves the reduction for one and two ligands and for common lowest forms in any dimension. Engine enumeration and the finite Newton budget receive separate implementation checks.",
+        "For the signed release example each binder has a zero-count form and a −1 form. The strict test uses exact integer ticks of one common unit. The concentration bracket also assumes a common release weight K and a nonpositive total H."
       ],
       "formal": {
         "status": "proved",
@@ -22836,21 +23067,29 @@
           "CellsProofs.Chemistry.BindingFeasibility.equilibrium_of_margin": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
           "CellsProofs.Chemistry.BindingFeasibility.existsUnique_equilibrium_iff": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
           "CellsProofs.Chemistry.BindingFeasibility.existsUnique_held_equilibrium_iff": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
-          "CellsProofs.Chemistry.BindingFeasibility.positive_totals_admit_equilibrium": "lean/CellsProofs/Chemistry/BindingFeasibility.lean"
+          "CellsProofs.Chemistry.BindingFeasibility.positive_totals_admit_equilibrium": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+          "CellsProofs.Chemistry.BindingFeasibility.release_iff": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+          "CellsProofs.Chemistry.BindingFeasibility.release_ticks_iff": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+          "CellsProofs.Chemistry.BindingFeasibility.release_total": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+          "CellsProofs.Chemistry.BindingFeasibility.release_bracket": "lean/CellsProofs/Chemistry/BindingFeasibility.lean"
         },
         "sources": {
           "Mathlib compactness of the ligand simplex, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Convex/Topology.lean#L74-L79",
           "Mathlib extreme value theorem for a continuous potential, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/Compact.lean#L268-L276",
           "Mathlib derivative at a local minimum, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/LocalExtr/Basic.lean#L253-L255",
-          "Cells equilibrium total and uniqueness": "lean/CellsProofs/Chemistry/BindingEquilibrium.lean"
+          "Cells equilibrium total and uniqueness": "lean/CellsProofs/Chemistry/BindingEquilibrium.lean",
+          "Imported Mathlib Equiv.sum_comp for reordered binder totals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658-L660",
+          "Imported Mathlib two-term sum, the additive form of Fintype.prod_bool": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L38-L40",
+          "Local specialization of the strict simplex criterion to one signed release step": "https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Chemistry/BindingFeasibility.lean#L264-L268"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d582-binding-feasibility",
           "binding-equilibrium-feasibility"
         ],
-        "result": "Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
+        "result": "[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
       },
       "biology": {
         "status": "open",
