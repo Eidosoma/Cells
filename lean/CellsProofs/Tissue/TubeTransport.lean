@@ -206,4 +206,79 @@ theorem return_complement (p d : ℝ) (m : ℕ) :
     ring
   rw [← (commute p).comp_iterate, ← (commute (1-p)).comp_iterate, pair]
 
+/-! ### Exact comparison and settlement
+
+Represent each old stock, rate, timestep and cap as an integer divided
+by the same positive d. For finite binary64 inputs one may take d = 2^1074.
+The integer products below are unbounded. The physical inputs are the
+represented rates, with direction resolved before summing. -/
+
+noncomputable def charge (d h : ℤ) (rates : List ℤ) : ℝ :=
+  (rates.map fun r : ℤ => (h : ℝ) / d * ((r : ℝ) / d)).sum
+
+/-- Exact rate products require the square of the input denominator. -/
+theorem charge_scaled (d h : ℤ) (rates : List ℤ) :
+    charge d h rates = ((h * rates.sum : ℤ) : ℝ) / (d : ℝ)^2 := by
+  unfold charge
+  simp only [div_eq_mul_inv, inv_pow]
+  rw [List.sum_map_mul_left, List.sum_map_mul_right, Int.cast_mul, Int.cast_list_sum]
+  ring
+
+/-- Compare the two integer numerators before admitting any incoming
+credit. Equality passes, including the case of zero stock and zero debit. -/
+theorem charge_guard {d : ℤ} (hd : 0 < d) (h cap stock : ℤ) (outgoing : List ℤ) :
+    charge d h outgoing ≤ (cap : ℝ) / d * ((stock : ℝ) / d) ↔
+      h * outgoing.sum ≤ cap * stock := by
+  have hd' : (0 : ℝ) < d := by exact_mod_cast hd
+  rw [charge_scaled, div_mul_div_comm, ← sq, div_le_div_iff_of_pos_right (sq_pos_of_pos hd')]
+  exact_mod_cast Iff.rfl
+
+/-- Settle from the unrounded numerator, even when the rounded gross
+amount would coincide with the old stock. Only the final quotient needs
+conversion to the output type. -/
+theorem charge_settle {d : ℤ} (hd : 0 < d) (h stock : ℤ) (outgoing incoming : List ℤ) :
+    (stock : ℝ) / d - charge d h outgoing + charge d h incoming =
+      ((d * stock - h * outgoing.sum + h * incoming.sum : ℤ) : ℝ) / (d : ℝ)^2 := by
+  have hd' : (0 : ℝ) < d := by exact_mod_cast hd
+  rw [charge_scaled, charge_scaled]
+  push_cast
+  field_simp
+  ring
+
+/-- Neither side of the ledger depends on the order of the packets. -/
+theorem charge_order (d h stock cap : ℤ) {a b u v : List ℤ}
+    (sent : a.Perm b) (received : u.Perm v) :
+    (h * a.sum ≤ cap * stock ↔ h * b.sum ≤ cap * stock) ∧
+    d * stock - h * a.sum + h * u.sum = d * stock - h * b.sum + h * v.sum := by
+  rw [sent.sum_eq, received.sum_eq]
+  exact ⟨Iff.rfl, rfl⟩
+
+/-- If three distinct gross amounts have the same stored value, no
+decision and settlement based on that value alone can distinguish them.
+With cap one, a shortfall t and exact depletion both pass but leave
+different balances. The overdraft is forbidden even with a credit. -/
+theorem rounded_gross_collision (round : ℝ → ℝ) {x t : ℝ} (ht : 0 < t)
+    (below : round (x - t) = round x) (above : round (x + t) = round x)
+    (credit : ℝ) :
+    (¬ ∃ accept : ℝ → Prop, accept (round x) ∧ ¬accept (round (x + t))) ∧
+    (¬ ∃ settle : ℝ → ℝ, settle (round (x - t)) = t + credit ∧
+      settle (round x) = credit) := by
+  rw [below, above]
+  constructor
+  · rintro ⟨_, h, h'⟩
+    exact h' h
+  · rintro ⟨_, h, h'⟩
+    linarith
+
+/-- The three exact packets in the host probe use a tick equal to
+2⁻⁵⁴ times the old stock. This also covers a subnormal remainder
+when the stock equals 2⁻¹⁰²⁰. The third packet is zero, t or 2t. -/
+theorem last_tick {x : ℝ} (hx : 0 < x) (credit : ℝ) :
+    let t := x / 2^54
+    let debited (p : ℝ) := x/2 + (x/2-t) + p
+    debited 0 < x ∧ debited t = x ∧ x < debited (2*t) ∧
+      x - debited 0 + credit = t + credit ∧ x - debited t + credit = credit := by
+  dsimp only
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> linarith
+
 end CellsProofs.Tissue.TubeTransport

@@ -16,6 +16,10 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 ## Fluid flow and periodic fields
 
+**Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on [D576](../PROGRESS.md#d576-moving-offers). In 12 of those pairs both positions gave the wrong decision near zero. A [separate image calculation](CPU_REPLAYS.md#replaying-the-d576-checks) tests how much precision is needed to distinguish the two closest offers.
+
+**How much remains after a legal withdrawal?** From one unit, two exact packets of 1/2 and 1/2 − 2⁻⁵⁴ leave 2⁻⁵⁴. Rounding the sum first loses the entire remainder. The [tube check](../PROGRESS.md#tube-remainders) tests admission before credits and stock after credits separately.
+
 **How much faster does a fine pattern fade?** [Periodic diffusion](../PROGRESS.md#d572-periodic-diffusion) predicts that halving the spacing divides the time to the same relative amplitude by four. [Two solution experiments](../PROGRESS.md#pattern-pitch) let us check that ratio without fitting a common diffusivity. In a [channel image with a missing edge](../PROGRESS.md#partial-channel-profiles), decay is easier to resolve than conservation of the mean. [Replay both calculations](CPU_REPLAYS.md#replaying-the-d572-checks)
 
 **Does returning the liquid put the tracer back?** In the [tube cycle](../PROGRESS.md#fr67-cycle), the wall returns to 8 pL while 31/36 amol of tracer reaches the ports. [Fixed conductance ratios](../claims/tube-pressure-flow.md) prevent net pumping under the stated boundary conditions. Changing those ratios can transfer liquid between ports. The [measured profiles](../claims/tube-layer-carriage.md) show when the assumed velocity shape is plausible.

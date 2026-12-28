@@ -2,6 +2,42 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d576-moving-offers"></a>
+
+## 28 December 2026 · Moving a contact across the periodic boundary
+
+The [D576 CPU replay](docs/CPU_REPLAYS.md#replaying-the-d576-checks) matched **72 of 96 decisions** against independent bounds on the concentration offered to one moving cube. Each history had a twin translated across the periodic boundary. All 48 pairs agreed on the returned value or the printed minimum on refusal. In 12 pairs both placements gave the wrong decision.
+
+| Background | Decisions | Positive offers refused | Nonpositive offers accepted |
+| --- | ---: | ---: | ---: |
+| Two closest cutoffs | 24/48 | 22 | 2 |
+| Controls shifted outward by 2⁻²⁰ µM | 48/48 | 0 | 0 |
+
+These cases target the sign boundary. We used 16 and 20 ms, displacements of ¼ and ½ µm along one axis, and 40/12, 80/24 and 160/48 quadrature nodes. The [stationary comparisons](#d575-contact) repeated at 16/18, 122/240 and 117/156. All 18 peer-only decisions and six ordering series passed. The checks require a finite nonpositive minimum on refusal. A planted one-bit change in a returned positive concentration broke agreement, and nonfinite minima failed the check.
+
+**Reproduce the false acceptance.** In a periodic box of side 1 µm, use a cube of side 7/8 µm, diffusivity 1 µm²/s, matched peers and only the mean for the older history. At 20 ms and 80/24 nodes set the background to `0x1.1097d8cf23613p-1` µM. One tick is 2⁻⁵⁶ zmol. Withdraw 1/8 zmol less eight ticks locally, then 1/4 zmol. Add three peer ticks to the first total only. Before the third offer move from 0 to ¼ µm, or from ⅞ to ⅛ µm. The CPU returned +1.249 × 10⁻¹⁶ µM. The bounded offer lies between −3.674 and −3.673 × 10⁻¹⁸ µM. With two peer ticks it is positive, about +1.020 × 10⁻¹⁷ µM.
+
+**What the proof establishes.** Only the previous interval follows the old center. [Lean](CellsProofs/Tissue/PeriodicMotion.lean) bounds the magnitude of the omitted signed modes by the stationary tail. At early times the [one-axis proof](CellsProofs/Tissue/PeriodicOverlap.lean) reduces the unit-period overlap to 3/4 plus the overlap of two gaps of width 1/8 and computes the Gaussian tail moment. The numerical calculation supplies two enclosures of each debit. Given the 20 ms quarter-period enclosure, Lean proves both decisions above and rules out a single debit on the four-tick binary64 grid that would preserve them under exact subtraction.
+
+Only the 16 ms quarter-period case admits one such word among the four step and displacement combinations. At 32, 64 and 128 subdivisions the [independent image calculation](checks/periodic_images.cpp) placed all four split debits inside both enclosures. Subtracting the high word first and comparing the low word last gave all 16 signs at each of those resolutions. At 16 subdivisions none of the four estimates lay in both enclosures. This is a convergence check. The [engine comparison](claims/periodic-cube-response.md) remains failed on CPU. No GPU result follows.
+
+<a id="tube-remainders"></a>
+
+## 28 December 2026 · What remains after a tube withdrawal?
+
+The [development host](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage) matched **96 of 192** reserve and settlement cases. All inputs remained unchanged. The reaction and partition paths share the settlement code. With stock x, withdrawal cap one and t = x/2⁵⁴, the driver tests the following totals before applying a credit of zero or t from another pool.
+
+| Gross withdrawal | Required outcome | Observed |
+| --- | --- | --- |
+| x − 2t | Keep 2t plus the credit | 48/48 correct |
+| x − t | Keep t plus the credit | 48/48 lost t |
+| x | Keep the credit | 48/48 correct |
+| x + t | Refuse even if the credit would cover t | 48/48 accepted |
+
+The last three totals round to x. Use packets x/2 and x/2 − t plus zero, t or 2t. For the first row use x/2 − 2t as the second packet and zero as the third. Each packet is exact at a step of 1/8 s. The two stocks are 1 and 2⁻¹⁰²⁰ amol, so the smaller tick is the least positive binary64 number. Each row covers all six orders, two stocks, two credit choices and both paths.
+
+[Lean](CellsProofs/Tissue/TubeTransport.lean#L216) gives an exact comparison and settlement rule. With a common positive denominator d for all inputs, compare the step numerator times the sum of outgoing rate numerators with the cap numerator times the old stock numerator. Keep the unrounded numerator through settlement, then divide by d². The earlier single-product and permutation checks repeated at 46/48 and 71/96. The [registered comparison](claims/tube-donor-reserve.md) stays open until there is a published engine to replay.
+
 <a id="d575-replay"></a>
 
 ## 27 December 2026 · Which CPU discrepancies did D575 resolve?

@@ -1,4 +1,4 @@
-"""Enclose a stationary cube's two short lags independently of the engine quadrature.
+"""Enclose a periodic cube's two short lags independently of the engine quadrature.
 
 Unit periodic box. Only the uniform mode survives in the older history by
 construction (k_max=0). The first two lags still include all spatial modes.
@@ -11,7 +11,7 @@ import csv
 import json
 from fractions import Fraction as F
 from itertools import combinations_with_replacement, product
-from math import ceil, floor, inf, isqrt, nextafter
+from math import ceil, floor, inf, isfinite, isqrt, nextafter
 
 S = 2**120
 # Mathlib v4.19.0, Mathlib/Data/Real/Pi/Bounds.lean, Real.pi_{gt,lt}_d20.
@@ -27,7 +27,7 @@ def sqrt_lower(x):
     return F(isqrt(floor(S**2 * x)), S)
 
 
-def early(z, dt):
+def early(z, dt, *, moved=False):
     """Use t=z*u², u in [0,1]. Integrate the cubed linear part analytically."""
     # For Y normal with variance 2*dt*t, the overlap is w - |Y| up to
     # |Y| = 1-w. Beyond that the correction is between 0 and |Y|.
@@ -40,7 +40,21 @@ def early(z, dt):
     delta = b_hi / 2 ** floor((1 - W) ** 2 / (4 * dt * z))
 
     def area(b):
-        return z * (a**3 - 2 * a**2 * b + F(3, 2) * a * b**2 - F(2, 5) * b**3)
+        fixed = z * (a**3 - 2 * a**2 * b + F(3, 2) * a * b**2 - F(2, 5) * b**3)
+        if not moved:
+            return fixed
+        # A displacement of 1/4 or 1/2 leaves the two 1/8-wide
+        # complements disjoint until |Y| >= 1/8. Any excess overlap
+        # is at most 1/8, so the same delta bounds the shifted axis.
+        # Integrate 2zu [(1-t)L^3 + t C L^2], t = z u², L = a - b u.
+        c = (2 * W - 1) / W**2
+        assert a - b >= c > 0 and z <= 1
+        return fixed + 2 * z**2 * (
+            (c * a**2 - a**3) / 4
+            + (3 * a**2 - 2 * c * a) * b / 5
+            + (c - 3 * a) * b**2 / 6
+            + b**3 / 7
+        )
 
     return area(b_hi), area(b_lo) + 3 * z * a**2 * delta
 
@@ -64,12 +78,12 @@ def up(n, d):
     return -(-n // d)
 
 
-def time_weights(z, cutoff, gl, gh):
+def time_weights(z, cutoff, gl, gh, *, previous=False):
     """Scaled decay bounds gl and gh are for the unit squared frequency."""
     a, b = F(gl, S), F(gh, S)
     ql, qh = exp_minus(a * z, b * z)
     vl, vh = exp_minus(a, b)
-    zero = (F(3, 2) - z) * S
+    zero = (1 - z**2 / 2 if previous else F(3, 2) - z) * S
     weights = [(floor(zero), ceil(zero))]
     q_min = q_max = v_min = v_max = S
     for r in range(1, cutoff**2 + 1):
@@ -79,8 +93,17 @@ def time_weights(z, cutoff, gl, gh):
         xl, xh = gl * r, gh * r
         q_min, q_max = q_min * ql // S, up(q_max * qh, S)
         v_min, v_max = v_min * vl // S, up(v_max * vh, S)
-        lo = q_min * S // xh - up(v_max * (S - v_min) * S, xl**2)
-        hi = up(q_max * S, xl) - v_min * (S - v_max) * S // xh**2
+        if previous:
+            # Only the lag-1 weight moves. For fixed x the integral
+            # is ((1+xz)q - v(2-v))/x². v(2-v) increases on [0,1].
+            assert xl == xh
+            factor = z.denominator * S + z.numerator * xl
+            den = z.denominator * xl**2
+            lo = (factor * q_min - z.denominator * v_max * (2 * S - v_max)) * S // den
+            hi = up((factor * q_max - z.denominator * v_min * (2 * S - v_min)) * S, den)
+        else:
+            lo = q_min * S // xh - up(v_max * (S - v_min) * S, xl**2)
+            hi = up(q_max * S, xl) - v_min * (S - v_max) * S // xh**2
         assert 0 <= v_min <= v_max <= S and hi >= max(0, lo)
         weights.append((max(0, lo), hi))
 
@@ -105,10 +128,11 @@ def axis_weights(cutoff):
             yield k * k, lo, hi
 
 
-def enclosure(split, cutoff, dt=DT, *, monotone=False):
+def enclosure(split, cutoff, dt=DT, *, monotone=False, quarters=0):
     """Include all sign choices and permutations inside a sphere in mode space."""
     z = F(1, split)
-    start_lo, start_hi = early(z, dt)
+    assert quarters in (0, 1, 2)
+    start_lo, start_hi = early(z, dt, moved=bool(quarters))
     gl, gh = floor(S * 4 * PI_LO**2 * dt), ceil(S * 4 * PI_HI**2 * dt)
     if monotone:
         # The whole time integral decreases with the decay constant.
@@ -120,6 +144,11 @@ def enclosure(split, cutoff, dt=DT, *, monotone=False):
         assert all(0 <= a <= b for a, b in weights)
     else:
         weights, tail = time_weights(z, cutoff, gl, gh)
+    if quarters:
+        prev_lo, _ = time_weights(z, cutoff, gh, gh, previous=True)
+        prev_hi, _ = time_weights(z, cutoff, gl, gl, previous=True)
+        # 1 - cos(2π k d) for displacement d along a single axis.
+        loss = {k * k: (0, 1, 2, 1)[(k * quarters) % 4] for k in range(cutoff + 1)}
     low = high = 0
     for (i, il, ih), (j, jl, jh), (k, kl, kh) in combinations_with_replacement(
         axis_weights(cutoff), 3
@@ -131,11 +160,42 @@ def enclosure(split, cutoff, dt=DT, *, monotone=False):
         wl, wh = weights[r]
         low += mult * il * jl * kl * wl
         high += mult * ih * jh * kh * wh
+        if quarters:
+            # Average over which frequency lies on the moved axis,
+            # counting exactly the distinct permutations of the triple.
+            count, rem = divmod(mult * (loss[i] + loss[j] + loss[k]), 3)
+            assert not rem
+            low -= count * ih * jh * kh * prev_hi[r][1]
+            high -= count * il * jl * kl * prev_lo[r][0]
     # The most recent local withdrawal is 1/4 zmol.
-    return (start_lo + F(low, S**4)) / 4, (start_hi + F(high, S**4) + tail) / 4
+    # With a moving source the omitted modes can have either sign.
+    # Their absolute time weights are bounded by the stationary ones.
+    return (start_lo + F(low, S**4) - (tail if quarters else 0)) / 4, (
+        start_hi + F(high, S**4) + tail
+    ) / 4
 
 
-def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST):
+def refusal_minimum(exc, label):
+    """Error -20 also covers nonfinite offers. Require a finite nonpositive minimum."""
+    message = str(exc)
+    prefix, suffix = f"{label}: min_conc=", " uM"
+    if not (message.startswith(prefix) and message.endswith(suffix)):
+        raise exc
+    minimum = float(message[len(prefix) : -len(suffix)])
+    if not isfinite(minimum) or minimum > 0:
+        raise ValueError(f"Unexpected refusal minimum {minimum!r}") from exc
+    return minimum
+
+
+def stored_debit(row):
+    """Reconstruct the debit without rounding a two-word result back to its high word."""
+    high = F(float.fromhex(row["engine_short_uM_hex"]))
+    if "engine_short_low_uM_hex" in row:
+        return high + F(float.fromhex(row["engine_short_low_uM_hex"]))
+    return high
+
+
+def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
     import numpy as np
 
     from cells.execution.cuda_fused import periodic_contact as pc
@@ -160,6 +220,9 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST):
         gl_outer_nodes=outer,
     )
     pos = np.zeros((1, 3))
+    target = pos.copy()
+    if move is not None:
+        pos[0, 0], target[0, 0] = move
     with pc.PeriodicCubeContactCpu(spec) as field:
         field.step(pos, [float(first)], matched_totals=float(first + peer))
         field.step(pos, [0.25], matched_totals=0.25)
@@ -172,27 +235,56 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST):
                 if stem + suffix in state
             )
             assert stem in state and total == expected
-        # This internal input is diagnostic only. It never enters the enclosure.
-        short = field._eval_short_range(pos[None, :, :]).item()
-        local_word_offer = bg - first - F(short) - peer
+        # Diagnose subtraction separately from the integral. Read at the
+        # actual target. A high-word helper alone can hide the correction.
+        words = {}
+        split = getattr(field, "_eval_short_range_dd", None)
+        if split is not None:
+            high, low = split(target[None, :, :])
+            words["engine_short_uM_hex"] = high.item().hex()
+            words["engine_short_low_uM_hex"] = low.item().hex()
+        elif move is None:
+            words["engine_short_uM_hex"] = field._eval_short_range(target[None, :, :]).item().hex()
+        minimum = None
         try:
-            value = field.step(pos, [0.0], matched_totals=0.0).item()
+            value = field.step(target, [0.0], matched_totals=0.0).item()
             assert field.step_index == 3 and np.isfinite(value) and value > 0
         except pc.PeriodicContactError as exc:
-            if pc.decode_pcc_error(-20) not in str(exc):
-                raise
+            minimum = refusal_minimum(exc, pc.decode_pcc_error(-20))
             assert field.step_index == 2
             value = None
+        diagnostic = {}
+        if words:
+            cutoff = bg - first - peer
+            exact = cutoff - stored_debit(words)
+            words["exact_on_engine_inputs_uM"] = float(exact)
+            diagnostic["same_sign_on_engine_inputs"] = (value is not None) == (exact > 0)
+            if split is not None:
+                high = F(float.fromhex(words["engine_short_uM_hex"]))
+                diagnostic["same_sign_on_high_only"] = (value is not None) == (cutoff > high)
+        if move is not None:
+            return dict(
+                nodes=[inner, outer],
+                x_um=move,
+                background_uM_hex=float(bg).hex(),
+                peer_ticks=ticks,
+                reference_uM=[nextafter(float(lower), -inf), nextafter(float(upper), inf)],
+                reference_positive=lower > 0,
+                returned_uM=value,
+                refused_minimum_uM=minimum,
+                sign_ok=(value is not None) == (lower > 0),
+                **words,
+                **diagnostic,
+            )
 
     return dict(
         nodes=[inner, outer],
         background_offset_uM=float(offset),
         peer_ticks=ticks,
         reference_uM=[nextafter(float(lower), -inf), nextafter(float(upper), inf)],
-        engine_short_uM_hex=short.hex(),
-        exact_on_engine_inputs_uM=float(local_word_offer),
+        **words,
         returned_uM=value,
-        same_sign_on_engine_inputs=(value is not None) == (local_word_offer > 0),
+        **diagnostic,
         passed=(value is not None) == (lower > 0),
     )
 
@@ -281,11 +373,11 @@ def margin():
             group.append(row)
         rows.extend(group)
         # A common engine debit is a diagnostic, never an input to the oracle.
-        debits = sorted({r["engine_short_uM_hex"] for r in group})
+        debits = sorted({stored_debit(r) for r in group})
         orders.append(
             dict(
                 nodes=[inner, outer],
-                available_ticks=[str((BG - FIRST - F(float.fromhex(d))) / TICK) for d in debits],
+                available_ticks=[str((BG - FIRST - d) / TICK) for d in debits],
                 matched=sum(r["passed"] for r in group),
                 same_sign_on_engine_inputs=sum(r["same_sign_on_engine_inputs"] for r in group),
                 false_accept=sum(not r["passed"] and not r["reference_positive"] for r in group),
@@ -306,14 +398,15 @@ def margin():
     )
 
 
-def step_enclosures():
-    """Repeat every millisecond from 12 through 24, independent of engine output."""
-    for ms in range(12, 25):
+def step_enclosures(quarters=0):
+    """The moving checks reuse the 16 and 20 ms stationary examples."""
+    steps = (16, 20) if quarters else range(12, 25)
+    for ms in steps:
         dt = F(ms / 1000)
         # Hold dt * split_time roughly fixed across the family. The two
         # evaluations share analytic bounds but use different cutoffs.
         cuts = ((20 * ms, 176), (24 * ms, 200))
-        boxes = [enclosure(*cut, dt=dt, monotone=True) for cut in cuts]
+        boxes = [enclosure(*cut, dt=dt, monotone=True, quarters=quarters) for cut in cuts]
         lo, hi = max(a for a, _ in boxes), min(b for _, b in boxes)
         assert lo <= hi
         m = floor(lo / TICK)
@@ -321,9 +414,12 @@ def step_enclosures():
             assert F(1, 4) < a <= b < F(1, 2)
             assert m * TICK < a and b < (m + 1) * TICK
             assert b - a < F(1, 10**21)
-            if ms == 16:
+            if ms == 16 and not quarters:
                 # Both evaluations must imply the hypothesis of sixteen_ms.
                 assert F("0.419932783689512164075866") <= a <= b <= F("0.419932783689512164076338")
+            if ms == 20 and quarters == 1:
+                # The interval in quarter_decisions is rounded outwards.
+                assert F("0.407408499989914980386431") <= a <= b <= F("0.407408499989914980386940")
         yield ms, dt, cuts, boxes, lo, hi, m
 
 
@@ -362,25 +458,87 @@ def split_test(high, low, spans):
     return passed
 
 
-def images(path):
+def judge_wrap(pair):
+    """Compare returned words, or the printed minimum for two refused offers."""
+    left, right = pair
+    same = all(left[k] == right[k] for k in ("returned_uM", "refused_minimum_uM"))
+    for row in pair:
+        row.update(same_across_wrap=same, passed=row["sign_ok"] and same)
+
+
+def moving():
+    """Displace only the previous source relative to the final readout."""
+    first = F(1, 8) - 8 * TICK
+    rows, intervals = [], []
+    for quarters in (1, 2):
+        delta = quarters / 4
+        paths = ((0.0, delta), (0.875, (0.875 + delta) % 1))
+        for ms, dt, cuts, boxes, lo, hi, m in step_enclosures(quarters):
+            spans = list(cutoff_inputs(m, boxes))
+            if ms == 20 and quarters == 1:
+                bg = F(4795509444326931, 2**53)
+                assert [s for s in spans if not s[3]] == [(bg, 3, False, 0), (bg, 2, True, 0)]
+            intervals.append(
+                dict(
+                    step_ms=ms,
+                    dt_s_hex=float(dt).hex(),
+                    displacement_um=delta,
+                    cuts=cuts,
+                    short_bounds_in_1e_minus_24_uM=[
+                        [floor(10**24 * a), ceil(10**24 * b)] for a, b in boxes
+                    ],
+                    floor_ticks=m,
+                    both_possible_with_one_binary64=m % 4 == 0,
+                )
+            )
+            for (inner, outer), (bg, k, positive, control) in product(
+                ((40, 12), (80, 24), (160, 48)), spans
+            ):
+                pair = []
+                for path in paths:
+                    r = run(inner, outer, bg - BG, k, lo, hi, dt=dt, first=first, move=path)
+                    assert r["reference_positive"] is positive
+                    r.update(step_ms=ms, displacement_um=delta, control=bool(control))
+                    pair.append(r)
+                judge_wrap(pair)
+                rows.extend(pair)
+    return dict(
+        first_zmol_hex=float(first).hex(),
+        tick_zmol=float(TICK),
+        intervals=intervals,
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
+    )
+
+
+def images(path, *, motion=False):
     """Compare optional binary128 real-space estimates with both rational enclosures."""
     with open(path, newline="", encoding="ascii") as f:
         data = list(csv.DictReader(f))
-    by_key = {(int(r["ms"]), int(r["subdivisions"])): r["debit_uM"] for r in data}
+    by_key = {
+        (int(r.get("quarters", 0)), int(r["ms"]), int(r["subdivisions"])): r["debit_uM"]
+        for r in data
+    }
     orders = (16, 32, 64, 128)
-    if len(data) != len(by_key) or set(by_key) != set(product(range(12, 25), orders)):
+    shifts, steps = ((1, 2), (16, 20)) if motion else ((0,), range(12, 25))
+    if len(data) != len(by_key) or set(by_key) != set(product(shifts, steps, orders)):
         raise ValueError("Expected one debit per timestep and resolution")
     rows = []
-    for ms, _, _, boxes, _, _, m in step_enclosures():
+    for quarters, (ms, _, _, boxes, _, _, m) in (
+        (q, values) for q in shifts for values in step_enclosures(q)
+    ):
         spans = list(cutoff_inputs(m, boxes))
         for n in orders:
-            value = by_key[ms, n]
+            value = by_key[quarters, ms, n]
             q = F(value)
             high = F(float(q))
             low = F(float(q - high))
-            if ms == 16 and n == 128:
+            if not motion and ms == 16 and n == 128:
                 assert high == 30259346050315872 * TICK
                 assert low == F(2974949119668827, 2**107)
+            if quarters == 1 and ms == 20 and n == 128:
+                assert high == 29356876299874460 * TICK
+                assert low == F(711963330273775, 2**49) * TICK
             # The representation test uses exact arithmetic on the two
             # reported words. Do not round the sum back into one word.
             rows.append(
@@ -397,6 +555,8 @@ def images(path):
                     two_words=m * TICK - high <= low < (m + 1) * TICK - high,
                 )
             )
+            if motion:
+                rows[-1]["displacement_um"] = quarters / 4
 
     def counts(test):
         return {n: sum(test(r) for r in rows if r["subdivisions"] == n) for n in orders}
@@ -449,13 +609,13 @@ def thresholds():
                 )
                 group.append(r)
             rows.extend(group)
-            # The stored word must be the same on both sides to apply
-            # the adjacent_tests theorem. Check that hypothesis directly.
-            short = {x["engine_short_uM_hex"] for x in group}
+            # The same estimated debit must apply on both sides. A split
+            # estimate can lie strictly between adjacent integer cutoffs.
+            short = {stored_debit(x) for x in group}
             assert len(short) == 1
-            ticks = F(float.fromhex(short.pop())) / TICK
-            assert ticks % 4 == 0
-            assert (ticks == m) == all(
+            ticks = short.pop() / TICK
+            assert all(F(float.fromhex(x["engine_short_uM_hex"])) % (4 * TICK) == 0 for x in group)
+            assert (floor(ticks) == m) == all(
                 (r["exact_on_engine_inputs_uM"] > 0) == r["reference_positive"]
                 for r in group
                 if not r["control"]
@@ -463,7 +623,9 @@ def thresholds():
             groups.append(
                 dict(
                     nodes=[inner, outer],
-                    stored_minus_floor_ticks=int(ticks - m),
+                    stored_minus_floor_ticks=int(ticks - m)
+                    if ticks.denominator == 1
+                    else str(ticks - m),
                     matched=sum(x["passed"] for x in group),
                     word_sign_matches=sum(x["same_sign_on_engine_inputs"] for x in group),
                 )
@@ -505,8 +667,16 @@ if __name__ == "__main__":
     group.add_argument(
         "--images", metavar="CSV", help="Check periodic_images.cpp estimates without the engine"
     )
+    group.add_argument("--moving", action="store_true", help="Move a quarter or half period")
+    group.add_argument(
+        "--moving-images", metavar="CSV", help="Check periodic_images.cpp --moving estimates"
+    )
     args = parser.parse_args()
-    if args.images is not None:
+    if args.moving_images is not None:
+        report = images(args.moving_images, motion=True)
+    elif args.moving:
+        report = moving()
+    elif args.images is not None:
         report = images(args.images)
     elif args.thresholds:
         report = thresholds()
