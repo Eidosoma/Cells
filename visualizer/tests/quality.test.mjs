@@ -527,7 +527,17 @@ function otherSizeWaits(id, lens) {
   const waiting = (one, mode) => one.unmade?.mode === mode && one.unmade.zones.every((zone) => !zone.parts.length && !zone.root.children.length);
   const { zones, stage } = lens, dressed = new CellFinery(lens), stops = JSON.stringify(lens.stops), far = lens.maxDistance, known = Object.keys(lens.cells.real).sort();
   assert.ok(waiting(lens, "real") && lens.closestApproach() > 0 && lens.sizeNote.call({ ...lens, sizeWords: lens.sizeWords, sizeMode: "real" }) !== undefined && waiting(lens, "real"), `${id}: its stops, its ranges and the card's words ask for nothing of it`);
-  lens.unmade.pieces.next();
+  // Made in the time the frames leave over too, for as long as the view is shown.
+  const idle = [], had = globalThis.requestIdleCallback, spare = (pieces) => idle.shift()({ timeRemaining: () => (pieces-- > 0 ? 9 : 0) });
+  globalThis.requestIdleCallback = (callback) => idle.push(callback);
+  Object.assign(stage, { meanwhile: () => () => {} });
+  lens.aheadOfSize();
+  spare(1);
+  assert.equal(idle.length, 1);
+  lens.leaveSize();
+  spare(1e3);
+  assert.ok(lens.unmade && !idle.length, id);
+  globalThis.requestIdleCallback = had;
   assert.ok(lens.unmade.zones.some((zone) => zone.parts.length) && dressed.zones.every(({ mode }) => mode === "schematic") && dressed.zones.length === 3, `${id}: half drawn, nothing is put on it`);
   // Opened to scale: the other way round, with the same stops, the same reach and every part in the same order.
   const turned = Object.assign(Object.create(CellLens.prototype), lens, { sizeMode: "real", root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map() });

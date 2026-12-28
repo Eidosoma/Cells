@@ -642,10 +642,16 @@ export class CellLens {
     stage.remake?.();
   }
 
-  /** It is drawn once the page's picture stands, a little in each frame (`meanwhile`, core/stage.js), so that a press on Sizes finds it there. */
+  /** It is drawn once the page's picture stands, a little in each frame (`meanwhile`, core/stage.js) and in the time the frames leave over, so that a press on Sizes soon after finds it there. */
   aheadOfSize() {
     if (this.sizeAhead?.gone) this.sizeAhead = null; // the card was lost under it: gone on with
-    this.sizeAhead ??= this.stage.meanwhile(this.unmade.pieces);
+    if (this.sizeAhead) return;
+    const { pieces } = this.unmade, ahead = (this.sizeAhead = this.stage.meanwhile(pieces)), wanted = () => this.sizeAhead === ahead && this.unmade?.pieces === pieces;
+    const between = (idle) => {
+      while (wanted() && idle.timeRemaining() > 1) pieces.next();
+      if (wanted()) requestIdleCallback(between);
+    };
+    globalThis.requestIdleCallback?.(between);
   }
 
   leaveSize() {
