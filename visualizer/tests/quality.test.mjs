@@ -617,7 +617,7 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
   const stage = Object.assign(Object.create(Stage.prototype), {
     look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set([(level) => calls.push(level)]), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null,
     camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; }, *making() {} }, numbers: lookNumbers(), afterRender: new Set(),
-    renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; } }, invalidate() {}, facts: () => CARD,
+    renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; }, getContext: () => ({ isContextLost: () => true, getExtension: () => null, getParameter: () => null }) }, invalidate() {},
   });
   stage.look.onChange(() => stage.applyLook());
   quality.onChange(() => stage.applyLook());
@@ -631,6 +631,11 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     stage.watchLevel(16);
     assert.equal(idle, null, "a view with Standard alone: the machine is not looked at");
     stage.dress({ rich: true }, table);
+    stage.watchLevel(16);
+    // The card is lost in the page's first seconds: it says nothing of itself then, and is asked again once it is back. (It was held to be one that lacks what High needs, for as long as the page was open.)
+    idle();
+    assert.deepEqual([quality.met, quality.out, quality.level], [false, null, "standard"]);
+    stage.facts = () => CARD;
     stage.watchLevel(16);
     idle();
     assert.deepEqual([quality.level, stage.level, stage.waiting, stage.settled], ["high", "standard", "high", false]);

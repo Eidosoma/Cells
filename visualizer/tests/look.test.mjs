@@ -13,7 +13,7 @@ import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE, WINDOW_MS, S
 import { soften, enrich, jostle, lookNumbers, TEXTURES } from "../src/core/materials.js";
 import { solid, Finish } from "../src/core/passes.js";
 import { makeEnvironment, makeStudio } from "../src/core/environment.js";
-import { Stage } from "../src/core/stage.js";
+import { Stage, disposeTree } from "../src/core/stage.js";
 import { CellLens, LOOK } from "../src/lenses/cell.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -749,6 +749,24 @@ test("the extra pictures swap materials only for the while, and leave the scene 
   assert.ok(second.during.materials[0].isMeshBasicMaterial && second.during.materials[0].color.getHex() === 0, "a solid part hides the glow behind it, and gives none");
   assert.equal(second.during.materials[1], own[6], "the marked thing shines as itself");
   assert.deepEqual([solidPart, cutPart, glass, crowd, dots, hidden, bead].map((object) => object.material), own);
+});
+
+test("what a view held on the card is let go with it, the copies' places and colours among it, and is sent again to whatever still draws with them", async () => {
+  const { WebGLAttributes } = await import("three/src/renderers/webgl/WebGLAttributes.js"), { WebGLObjects } = await import("three/src/renderers/webgl/WebGLObjects.js");
+  let held = 0;
+  const gl = { createBuffer: () => ((held += 1), {}), deleteBuffer: () => (held -= 1), bindBuffer() {}, bufferData() {}, FLOAT: 1 }, info = { render: { frame: 0 } };
+  const objects = WebGLObjects(gl, { get: (object, geometry) => geometry, update() {} }, WebGLAttributes(gl), info);
+  const draw = (...drawn) => ((info.render.frame += 1), drawn.forEach((object) => objects.update(object)));
+  const root = new THREE.Group(), copies = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3), caster = new THREE.InstancedMesh(copies.geometry, new THREE.MeshBasicMaterial(), 0);
+  copies.setColorAt(0, new THREE.Color());
+  root.add(new THREE.Group().add(copies));
+  caster.instanceMatrix = copies.instanceMatrix; // as what casts the key light's shadow does (core/key_shade.js)
+  draw(copies, caster);
+  assert.equal(held, 2);
+  disposeTree(root);
+  assert.equal(held, 0);
+  draw(caster);
+  assert.equal(held, 1);
 });
 
 test("one studio and one plain room for each renderer, whoever asks and however often; both made again when a lost context comes back", () => {
