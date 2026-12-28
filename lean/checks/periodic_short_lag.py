@@ -27,14 +27,15 @@ def sqrt_lower(x):
     return F(isqrt(floor(S**2 * x)), S)
 
 
-def early(z, dt, *, moved=False):
+def early(z, dt, *, moved=False, pi_bounds=(PI_LO, PI_HI)):
     """Use t=z*u², u in [0,1]. Integrate the cubed linear part analytically."""
     # For Y normal with variance 2*dt*t, the overlap is w - |Y| up to
     # |Y| = 1-w. Beyond that the correction is between 0 and |Y|.
     # E[|Y|; |Y| >= 1-w] / w² = b*u*exp(-(1-w)²/(4*dt*t)).
     a = 1 / W
-    b_lo = 2 * sqrt_lower(dt * z / PI_HI) / W**2
-    b_hi = 2 * (sqrt_lower(dt * z / PI_LO) + F(1, S)) / W**2
+    pi_lo, pi_hi = pi_bounds
+    b_lo = 2 * sqrt_lower(dt * z / pi_hi) / W**2
+    b_hi = 2 * (sqrt_lower(dt * z / pi_lo) + F(1, S)) / W**2
     assert 0 < b_lo < b_hi < a
     # exp(1)>2. Bound the uniform one-axis correction, then the cube.
     delta = b_hi / 2 ** floor((1 - W) ** 2 / (4 * dt * z))
@@ -113,8 +114,9 @@ def time_weights(z, cutoff, gl, gh, *, previous=False):
     return weights, F(8 * q_max, S)
 
 
-def axis_weights(cutoff):
+def axis_weights(cutoff, pi_bounds=(PI_LO, PI_HI)):
     """Pair ±k and use sin²(7πk/8) = sin²(πk/8) before bounding π."""
+    pi_lo, pi_hi = pi_bounds
     s = sqrt_lower(2)
     # sin² for residues 0..4. The sign of the sqrt(2) term varies.
     lower = (0, (2 - s - F(1, S)) / 4, F(1, 2), (2 + s) / 4, 1)
@@ -123,17 +125,19 @@ def axis_weights(cutoff):
     for k in range(1, cutoff + 1):
         i = min(k % 8, 8 - k % 8)
         if i:
-            lo = floor(2 * S * lower[i] / (PI_HI * W * k) ** 2)
-            hi = ceil(2 * S * upper[i] / (PI_LO * W * k) ** 2)
+            lo = floor(2 * S * lower[i] / (pi_hi * W * k) ** 2)
+            hi = ceil(2 * S * upper[i] / (pi_lo * W * k) ** 2)
             yield k * k, lo, hi
 
 
-def enclosure(split, cutoff, dt=DT, *, monotone=False, quarters=0):
+def enclosure(split, cutoff, dt=DT, *, monotone=False, quarters=0, pi_bounds=(PI_LO, PI_HI)):
     """Include all sign choices and permutations inside a sphere in mode space."""
     z = F(1, split)
     assert quarters in (0, 1, 2)
-    start_lo, start_hi = early(z, dt, moved=bool(quarters))
-    gl, gh = floor(S * 4 * PI_LO**2 * dt), ceil(S * 4 * PI_HI**2 * dt)
+    pi_lo, pi_hi = pi_bounds
+    assert PI_LO <= pi_lo <= pi_hi <= PI_HI
+    start_lo, start_hi = early(z, dt, moved=bool(quarters), pi_bounds=pi_bounds)
+    gl, gh = floor(S * 4 * pi_lo**2 * dt), ceil(S * 4 * pi_hi**2 * dt)
     if monotone:
         # The whole time integral decreases with the decay constant.
         # Evaluate the two endpoints separately to retain that dependence
@@ -151,7 +155,7 @@ def enclosure(split, cutoff, dt=DT, *, monotone=False, quarters=0):
         loss = {k * k: (0, 1, 2, 1)[(k * quarters) % 4] for k in range(cutoff + 1)}
     low = high = 0
     for (i, il, ih), (j, jl, jh), (k, kl, kh) in combinations_with_replacement(
-        axis_weights(cutoff), 3
+        axis_weights(cutoff, pi_bounds), 3
     ):
         r = i + j + k
         if r > cutoff**2:
@@ -195,7 +199,7 @@ def stored_debit(row):
     return high
 
 
-def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
+def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None, capture=None):
     import numpy as np
 
     from cells.execution.cuda_fused import periodic_contact as pc
@@ -226,6 +230,8 @@ def run(inner, outer, offset, ticks, lo, hi, *, dt=DT, first=FIRST, move=None):
     with pc.PeriodicCubeContactCpu(spec) as field:
         field.step(pos, [float(first)], matched_totals=float(first + peer))
         field.step(pos, [0.25], matched_totals=0.25)
+        if capture is not None:
+            capture(field.gl_nodes)
         state = field.export_state()
         assert F(state["delayed"].item()) == first
         for stem, expected in (("incoming", peer), ("prior_u", F(0))):
