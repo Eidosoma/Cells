@@ -301,7 +301,7 @@ export class Bodies {
         return zone.labels[had] ?? null;
       };
       const setOf = (what, near = null) => ({ what: what.map(add).filter(Boolean), near, ring: outline.ring === null ? null : add(outline.notes[outline.ring]), end: new THREE.Vector3(), toward: new THREE.Vector3(), of: null, from: null, laid: 0, laying: null, plates: [], against: "", nowhere: new Set() });
-      if (outline.ring !== null) outline.notes[outline.ring].text = ringSays(stop.level.sheet_mark.note, this.lens.sheet.reach * this.lens.u, this.perPixel(this.viewAt(stop).distance));
+      if (outline.ring !== null) outline.notes[outline.ring].text = this.ofRing(stop);
       const notes = outline.notes.filter((_, i) => i !== outline.ring);
       stop.said = { outline: setOf(notes, notes[0]?.anchor.toArray()), figure: stop.own && this.figure && words ? setOf([words]) : null };
     }
@@ -356,12 +356,19 @@ export class Bodies {
     return [shown, next !== shown && next].filter(Boolean);
   }
 
+  /** What is true of the ring as a stop draws it now. */
+  ofRing(stop) {
+    return ringSays(stop.level.sheet_mark.note, this.lens.sheet.reach * this.lens.u, this.perPixel(this.viewAt(stop).distance));
+  }
+
   /** What the places of words hold for: the window, what panels take of it, what they stand beside and how wide they are. */
   roomOf({ said: { figure }, pressed }, said) {
-    const { width, height } = this.lens.stage, insets = this.lens.stage.insets ?? {}, room = [width, height, insets.right].join();
+    const { width, height, cardsLeft } = this.lens.stage, insets = this.lens.stage.insets ?? {}, room = [width, height, insets.right, cardsLeft].join();
     // Beside an open panel the long ones have more lines (styles.js, .label-beside): measured again as it opens or shuts.
     if (this.room !== room) {
       this.room = room;
+      // And the ring may be drawn to scale no longer, or again: a stop stands farther back in a small room.
+      for (const stop of this.stops) for (const { ring } of [stop.said.outline, stop.said.figure].filter(Boolean)) if (ring && ring.text !== this.ofRing(stop)) this.lens.labels?.setText?.(ring, this.ofRing(stop));
       this.lens.labels?.measure?.(this.stops.flatMap(({ said }) => [said.outline, said.figure].filter(Boolean).flatMap(labelsOf)));
     }
     return [width, height, insets.right, insets.bottom, insets.left, this.lens.stage.cardsLeft, said === figure ? pressed.shape.file.grain : "outline", ...labelsOf(said).map((label) => label.width)].join();

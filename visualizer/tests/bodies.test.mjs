@@ -157,7 +157,7 @@ test("the way out in every species: the outline until the figure has come, then 
       const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 5e7), stage = { canvas: { ownerDocument: page }, level: "standard", numbers: lookNumbers(), palette: { dark: false }, look: { on: () => true }, scene: new THREE.Scene(), sky: new THREE.HemisphereLight(), camera, renderer, beforeDraw: new Set(), width: 1500, height: 1000, invalidate() {}, meanwhile(pieces) { const turn = () => { for (const until = performance.now() + 5; performance.now() < until; ) if (pieces.next().done) return; timer = setTimeout(turn); }; let timer = setTimeout(turn); return () => clearTimeout(timer); }, rig: { distance: 1, limits: {}, view() { return { target: new THREE.Vector3(), distance: this.distance, azimuth: this.azimuth, polar: this.polar }; } } };
       const lens = Object.assign(Object.create(CellLens.prototype), {
         active: true, stage, model, root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), colourBy: "biology", sizeMode: "schematic", dustFade: 1, runs: new Map(), pictureWeight: 1, capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(),
-        flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, fade: 0, clear() {} }, stagePlayer: { playing: false }, labels: { blocked: () => [{ left: 0, top: 0, right: 280, bottom: 1000 }] }, finery: { ground() {}, clear() {}, inkOf: () => 1 }, file: scene.species.find((species) => species.id === id),
+        flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, fade: 0, clear() {} }, stagePlayer: { playing: false }, labels: { blocked: () => [{ left: 0, top: 0, right: 280, bottom: 1000 }], setText: (label, text) => Object.assign(label, { text }) }, finery: { ground() {}, clear() {}, inkOf: () => 1 }, file: scene.species.find((species) => species.id === id),
       });
       const stages = hasStages(lens.file), show = (at) => { lens.species = stages ? speciesAt(lens.file, at) : lens.file; lens.clear(); lens.plan(); lens.build(); };
       lens.bodies = new Bodies(lens);
@@ -196,14 +196,21 @@ test("the way out in every species: the outline until the figure has come, then 
       }
       assert.equal(asked.length, 2, `${id}: High and Film are drawn from one file: ${asked}`);
       // Beside the page's cards a body stands whole, and an organ as far as it can without giving way to the body; where they cover nothing, a stop has its own place.
-      const own = { ...stage, aspect: camera.aspect }, plain = (name) => lens.stopView.call({ stage }, lens.currentStops.find((one) => one.id === name));
-      for (const [width, height, right] of [[1280, 800, 0], [1920, 1080, 0], [1100, 800, 392], [1280, 800, 392], [1440, 900, 392]]) {
+      const own = { ...stage, aspect: camera.aspect }, spoken = new Set(), plain = (name) => lens.stopView.call({ stage }, lens.currentStops.find((one) => one.id === name));
+      for (const [width, height, right] of [[1280, 800, 0], [1920, 1080, 0], [1100, 800, 392], [1280, 800, 392], [1440, 900, 392], [1000, 700, 392]]) {
         Object.assign(stage, { width, height, insets: { right, bottom: 0 }, cardsLeft: 268 });
         camera.aspect = width / height;
-        for (const { name, outline, zone } of bodies.stops) {
+        for (const stop of bodies.stops) {
+          const { name, outline, zone } = stop;
           const at = lens.stopView(lens.currentStops.find((one) => one.id === name)), { seen } = viewOf(at, camera.fov, width, height, stage.insets), back = at.distance / plain(name).distance;
           const across = outline.sketch.filter(({ lines, weight }) => lines && weight === UNDER).flatMap(({ lines, by }) => Array.from({ length: lines.length / 3 }, (_, i) => seen([0, 1, 2].map((k) => lines[3 * i + k] + by[k]))[0]));
           const from = across.reduce((least, x) => Math.min(least, x), Infinity), to = across.reduce((most, x) => Math.max(most, x), -Infinity), said = `${id} ${name} at ${width}, ${right}: ${[from, to].map(Math.round)}, x${back.toFixed(2)}`;
+          // What is said of the ring stays true where a stop had to stand farther back.
+          bodies.roomOf(stop, stop.said.outline);
+          const says = ringSays(stop.level.sheet_mark.note, lens.sheet.reach * lens.u, bodies.perPixel(at.distance));
+          assert.equal(stop.said.outline.ring.text, says, said);
+          spoken.add(`${id} ${name}: ${/not to scale/.test(says)}`);
+          if (width === 1000) continue; // a room too small for all of a body
           if (name === "organism") assert.ok(from > 268 && to < width - right, said);
           else assert.ok(back === 1 || (back <= 1.2501 && lens.reachOf(zone, at.distance) > 0.99), said);
           if (!right && width === 1920) assert.ok(back === 1 && at.target.equals(plain(name).target), said);
@@ -211,6 +218,7 @@ test("the way out in every species: the outline until the figure has come, then 
       }
       Object.assign(stage, { width: own.width, height: own.height, insets: own.insets, cardsLeft: own.cardsLeft });
       camera.aspect = own.aspect;
+      if (id === "thalecress") assert.ok(spoken.has(`${id} organism: true`) && spoken.has(`${id} organism: false`), "a plant's ring is to scale in a large window and not in a small one");
       // The words are given places as the stop is come to, and others once the figure has been turned and stands still.
       const { said: { figure: said } } = bodies.stops.find(({ name }) => name === "organ"), placed = async (from) => { for (let k = 0; k < 400 && !(said.of && !said.laying && (said.from?.azimuth ?? null) === from); k++) await new Promise((resolve) => setTimeout(resolve, 5)); return said.of && !said.laying && [...said.what, said.ring].filter(Boolean).map(({ anchor }) => anchor.toArray().map(Math.round).join()).join(" "); };
       const { azimuth, polar } = lens.stopView(lens.currentStops.find((one) => one.id === "organ")), first = await placed(null), turned = azimuth + 1.2;
