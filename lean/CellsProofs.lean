@@ -14,6 +14,8 @@ import CellsProofs.Chemistry.HillProduct
 import CellsProofs.Chemistry.RateEquations
 import CellsProofs.Chemistry.ReactionCycles
 import CellsProofs.Chemistry.ReactionDivision
+import CellsProofs.Chemistry.ReactionRelaxation
+import CellsProofs.Chemistry.RelaxationReadout
 import CellsProofs.Chemistry.ReactionSpectralBound
 import CellsProofs.Chemistry.SaturableReaction
 import CellsProofs.Chemistry.ReactionModifiers

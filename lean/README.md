@@ -22,13 +22,13 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 18 of 18 | 18 checked | 16 |
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 25 of 25 | 25 checked | 23 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 37 of 37 | 35 checked · 2 failed | 23 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 37 of 37 | 35 checked · 2 failed | 24 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 60 checked · 3 failed · 4 open | 38 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
-| **All topics** | 75 of 75 | 215 of 215 | 205 checked · 6 failed · 4 open | 146 |
+| **All topics** | 75 of 75 | 215 of 215 | 205 checked · 6 failed · 4 open | 147 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 77 of 215 claims. Across 111 comparisons, two independent studies support the stated assumption in 59 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 78 of 215 claims. Across 112 comparisons, two independent studies support the stated assumption in 60 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -39,7 +39,7 @@ The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates
 Two examples show why the comparison needs a separate reference.
 
 - [Moving contacts](PROGRESS.md#d577-contact) gave the same decision on both sides of a periodic boundary. Six decisions still rejected a positive concentration. Recomputing the integral with and without rounding the stored table locates the error.
-- [Ideal reaction rates](PROGRESS.md#d577-flux) were correct at equilibrium, yet differentiating two standalone functions there gave zero sensitivity. Lean gives the expected slopes in both activity and log-activity coordinates.
+- [Two standalone reaction functions](PROGRESS.md#d577-flux) returned zero sensitivity at equilibrium. The [coupled reaction operator](PROGRESS.md#d577-relaxation) recovered both expected rates. [Four readings](docs/EXAMPLES.md#four-relaxation-readings) illustrate when a single rate can be ruled out.
 
 For a comparison with experiments, see [which features of a tube cycle have independent measurements](PROGRESS.md#fr67-cycle-evidence). The [withdrawal check](PROGRESS.md#tube-remainders) tests the arithmetic of the remaining stock separately.
 
@@ -153,7 +153,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
-- [D577 moving contact errors and ideal reaction derivatives](docs/CPU_REPLAYS.md#replaying-the-d577-checks)
+- [D577 coupled reaction rates](docs/CPU_REPLAYS.md#coupled-reactions-at-equilibrium) · [Moving contacts and ideal reaction derivatives](docs/CPU_REPLAYS.md#replaying-the-d577-checks)
 - [D576 moving contacts and the two-word debit calculation](docs/CPU_REPLAYS.md#replaying-the-d576-checks)
 - [D575 midpoint doses, switch cycles and contact decisions](docs/CPU_REPLAYS.md#replaying-the-d575-checks)
 - [D574 neighboring contact thresholds and independent image calculation](docs/CPU_REPLAYS.md#replaying-the-d574-checks)

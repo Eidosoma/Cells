@@ -1,0 +1,48 @@
+{
+  "scope": "Two optical responses after a temperature jump. Times are in ms. Each pair refers to one binding system. The experiments did not use the synthetic A, B, C and D network.",
+  "datasets": [
+    {
+      "id": "ciatto1999_poly_a_proflavine@1",
+      "citation": "Ciatto et al. (1999)",
+      "doi": "10.1016/S0006-3495(99)77105-5",
+      "locator": "Fig. 4B, traces d and e, p. 2721. Table 1, p. 2720.",
+      "system": "Parent proflavine (PR) binding to double-stranded poly(A), monitored by absorbance at 430 nm",
+      "temperature_C": 25,
+      "pH": 5.2,
+      "ionic_strength_M": 0.1,
+      "dye_uM": 30,
+      "reported_CS_over_CD": 3.33,
+      "without_polarizer_ms": [
+        0.41,
+        4.2
+      ],
+      "polarizer_55_deg_ms": [
+        0.38,
+        4.6
+      ],
+      "context": "Proflavine binding to double-stranded poly(A) gave two relaxation times of 0.41 and 4.2 ms at 430 nm. With the polarizer at 55° the times were 0.38 and 4.6 ms.",
+      "uncertainty": "Fig. 4B gives no replicate count or uncertainty for these times. The 55° trace controls for orientation in the same experiment.",
+      "assessment": "Both time scales survive the optical control. Table 1 includes an independent equilibrium titration. The authors estimated microscopic rates from the relaxation series itself."
+    },
+    {
+      "id": "thomas1980_ni_3_amp@1",
+      "citation": "Thomas, Frey and Stuehr (1980)",
+      "doi": "10.1021/ic50204a045",
+      "locator": "Results, p. 506, Fig. 3 and Table II. Equilibrium titrations in Table I.",
+      "system": "Nickel(II) binding to adenosine 3′-monophosphate, monitored by pH-indicator absorbance",
+      "temperature_C": 15,
+      "KNO3_M": 0.1,
+      "wavelength_range_nm": [
+        528,
+        570
+      ],
+      "approximate_times_across_series_ms": [
+        0.2,
+        3
+      ],
+      "context": "For nickel(II) and 3′-AMP the authors resolved a fast response around 0.2 ms and a slower one around 3 ms in the same solutions. These are approximate time scales across pH and concentration settings.",
+      "uncertainty": "The authors estimate ±20% for the fast time and less than 10% for the slow time. They give no standard error for this summary.",
+      "assessment": "The titrations constrain equilibrium constants. The pH indicator couples to proton transfer, and kinetic parameters come from the relaxation experiments. Assigning the two signals to particular reaction steps requires a model."
+    }
+  ]
+}

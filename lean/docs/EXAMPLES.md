@@ -164,6 +164,19 @@ In a matched Cells control, a donor loses the same amount of labelled protein un
 
 ## Reactions and assembly
 
+<a id="four-relaxation-readings"></a>
+
+**Can one rate explain four readings?** Take four equally spaced samples after a perturbation. With a fixed linear readout and a constant baseline, a single exponential makes the successive changes x, y and z obey **xz = y²**. This works even if a change is zero. The [proof](../CellsProofs/Chemistry/RelaxationReadout.lean) derives the condition for the continuous equilibrium linearization when all active reactions change species in the same proportions.
+
+| Synthetic readings | Changes | xz − y² |
+| --- | --- | ---: |
+| 320, 256, 224, 208 | −64, −32, −16 | 0 |
+| 384, 272, 228, 209 | −112, −44, −19 | 192 |
+
+If each reading can be off by at most ε, one rate requires |xz − y²| ≤ 2ε(|x| + 2|y| + |z|) + 8ε², using the measured changes. At ε = ¼ the second row exceeds the bound of 110. At ε = ½ the bound is 221, so the test is inconclusive. The first row has a baseline of 192 and a component that halves each interval. The second adds a component that starts at 64 and quarters each interval.
+
+An unresolved mode or an insensitive detector can also give zero. The [two binding experiments](../PROGRESS.md#d577-relaxation) report two time scales each. Neither was scored with this synthetic example's error allowance.
+
 **Can the flux be zero and the slope nonzero?** For A ⇌ B with unit scale and no bias the flux is A − B. At A = B = 1, increasing A still has slope one. [Two standalone helpers](../PROGRESS.md#d577-flux) gave zero for this derivative in compiled CPU JAX. The passive operator and centered differences gave one to within 10⁻⁹. [Proof in both input conventions](../claims/ideal-flux-sensitivity.md) · [Check all four inputs](CPU_REPLAYS.md#replaying-the-d577-checks)
 
 [D569 collective sensors](../PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](../PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](../PROGRESS.md#d569-sensor-input) exposed loss during addition. [D575](../PROGRESS.md#d575-sensor) preserved all three supplies and matched all 34 amount probes. [Lean transfer bounds](../claims/collective-team-score.md) · [Sensor studies](../PROGRESS.md#d564-receptors) · [Replay commands](CPU_REPLAYS.md#replaying-the-d569-checks)
