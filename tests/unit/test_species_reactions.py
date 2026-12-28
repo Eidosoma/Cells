@@ -4401,8 +4401,8 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
         )
 
     # Equilibrium AD (dn == 0) at 0.5*t & deep subnormal 2^-1070 (B1), nonzero-dn huge-ratio and
-    # subnormal AD (B1-R2), masked zero/end-zero/nonfinite-dn/zero-vol lanes (B2, B2-R2, NB1-R2),
-    # and warning-free NumPy subnormal n+dn <= 0 (B3-R2) in one shared JIT compile.
+    # subnormal AD (B1-R2), c_mag_n overflow boundary (B1-R3), masked invalid lanes (B2, B2-R2,
+    # NB1-R2, B1-R3, NB1-R3), and warning-free NumPy subnormal n+dn <= 0 (B3-R2) in one JIT.
     eq_n = jnp.array(
         [
             [
@@ -4413,11 +4413,15 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                 t_min,
                 math.ldexp(1.0, -1070),
                 math.ldexp(1.0, -423),
+                0.5 * t_min,
+                t_min,
                 0.0,
                 1.0,
                 0.5 * t_min,
                 1.0,
                 0.5 * t_min,
+                1.0,
+                t_min,
                 1.0,
             ]
         ],
@@ -4433,18 +4437,22 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                 0.5 * t_min,
                 math.ldexp(1.0, -960),
                 math.ldexp(1.0, -1074),
+                1.0,
+                1.0,
                 0.0,
                 -1.0,
                 math.inf,
                 -math.inf,
                 math.nan,
                 0.1,
+                1.0,
+                1e308,
             ]
         ],
         dtype=jnp.float64,
     )
-    eq_vol = jnp.array([2.0] * 12 + [0.0], dtype=jnp.float64)
-    eq_mask = jnp.array([[True] * 7 + [False] * 6])
+    eq_vol = jnp.array([2.0] * 14 + [0.0, 2.0, 2.0], dtype=jnp.float64)
+    eq_mask = jnp.array([[True] * 9 + [False] * 8])
 
     def _eq_ad_all(n_a, dn_a, vol_a):
         c_e, m_e, s_e = species_reactions._chemical_energy_subnormal_safe(
@@ -4471,6 +4479,8 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
                 dp_m[5],
                 cs_m[5],
                 cs_m[6],
+                mg_m[7],
+                mg_m[8],
             ]
         )
 
@@ -4556,10 +4566,20 @@ def test_fr89_canonical_dict_order_snapshot_reload_and_cancelling_weights(tmp_pa
     assert math.isclose(float(eq_rn[11, 0, 5]), float(eq_fn[11, 0, 5]), rel_tol=1e-12)
     assert math.isclose(float(eq_fn[12, 0, 6]), dp_rt * math.ldexp(1.0, -651), rel_tol=1e-12)
     assert math.isclose(float(eq_rn[12, 0, 6]), float(eq_fn[12, 0, 6]), rel_tol=1e-12)
-    # B2 & B2-R2 & NB1-R2: masked invalid lanes (cols 7..12) yield exact 0.0 cotangents.
-    assert np.all(eq_fn[:, 0, 7:] == 0.0) and np.all(eq_fdn[:, 0, 7:] == 0.0)
-    assert np.all(eq_rn[:, 0, 7:] == 0.0) and np.all(eq_rdn[:, 0, 7:] == 0.0)
-    assert np.all(eq_fv[:, 7:] == 0.0) and np.all(eq_rv[:, 7:] == 0.0)
+    # B1-R3: DBL_MAX / (2*RT) < dn/n <= DBL_MAX ((0.5*t_min, 1.0) col 7 & (t_min, 1.0) col 8):
+    # finite d(mag)/d(dn) and d(mag)/d(vol) with jacfwd == jacrev and exact -inf d(mag)/dn.
+    for out_i, col_i, n_c in ((13, 7, 0.5 * t_min), (14, 8, t_min)):
+        exp_mg_dn = dp_rt * (math.log(2.0) + 2.0 - 2.0 * math.log(n_c))
+        assert math.isinf(float(eq_fn[out_i, 0, col_i])) and float(eq_fn[out_i, 0, col_i]) < 0.0
+        assert math.isinf(float(eq_rn[out_i, 0, col_i])) and float(eq_rn[out_i, 0, col_i]) < 0.0
+        assert math.isclose(float(eq_fdn[out_i, 0, col_i]), exp_mg_dn, rel_tol=1e-12)
+        assert math.isclose(float(eq_rdn[out_i, 0, col_i]), exp_mg_dn, rel_tol=1e-12)
+        assert math.isclose(float(eq_fv[out_i, col_i]), dp_rt / 2.0, rel_tol=1e-12)
+        assert math.isclose(float(eq_rv[out_i, col_i]), dp_rt / 2.0, rel_tol=1e-12)
+    # B2 & B2-R2 & NB1-R2 & B1-R3 & NB1-R3: masked lanes (cols 9..16) yield exact 0.0 cotangents.
+    assert np.all(eq_fn[:, 0, 9:] == 0.0) and np.all(eq_fdn[:, 0, 9:] == 0.0)
+    assert np.all(eq_rn[:, 0, 9:] == 0.0) and np.all(eq_rdn[:, 0, 9:] == 0.0)
+    assert np.all(eq_fv[:, 9:] == 0.0) and np.all(eq_rv[:, 9:] == 0.0)
     assert math.isclose(
         float(eq_rdn[5, 0, 2]), dp_rt * (math.log(1.0) - math.log(2.0)) + 10.0, rel_tol=1e-13
     )

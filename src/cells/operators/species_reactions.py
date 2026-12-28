@@ -4126,8 +4126,20 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
     dchem_v = jnp.where(dnv_ovf, -sgn_dn_v * _ovf_mul_jax(v_dot), -c_v_fin * v_dot)
 
     safe_temp = jnp.where(jnp.isfinite(temperature) & (temperature > 0.0), temperature, 1.0)
-    dchem_t = jnp.where(ok_all, chem_out / safe_temp, 0.0) * t_dot
-    dmag_t = jnp.where(ok_all, mag_out / safe_temp, 0.0) * t_dot
+    c_chem_t = chem_out / safe_temp
+    chem_t_ovf = ok_all & (~jnp.isfinite(c_chem_t))
+    dchem_t = jnp.where(
+        chem_t_ovf,
+        jnp.where(chem_out < 0.0, -1.0, 1.0) * _ovf_mul_jax(t_dot),
+        jnp.where(ok_all & (~chem_t_ovf), c_chem_t, 0.0) * t_dot,
+    )
+    c_mag_t = mag_out / safe_temp
+    mag_t_ovf = ok_all & (~jnp.isfinite(c_mag_t))
+    dmag_t = jnp.where(
+        mag_t_ovf,
+        _ovf_mul_jax(t_dot),
+        jnp.where(ok_all & (~mag_t_ovf), c_mag_t, 0.0) * t_dot,
+    )
 
     dchem = c_sum_n * n_dot + c_sum_dn * dn_dot + dchem_v + dchem_t
 
@@ -4151,7 +4163,12 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
             ),
         ),
     )
-    dmag_n_opp = jnp.where(x_any_ovf, s1 * _ovf_mul_jax(n_dot), c_mag_n_fin * n_dot)
+    c_mag_n_ovf = x_any_ovf | (ok_all & (~jnp.isfinite(c_mag_n_fin)))
+    dmag_n_opp = jnp.where(
+        c_mag_n_ovf,
+        s1 * _ovf_mul_jax(n_dot),
+        jnp.where(c_mag_n_ovf, 0.0, c_mag_n_fin) * n_dot,
+    )
     c_mag_dn_opp = jnp.where(
         both_ok,
         rt * (s1 * (ln_c_b - 1.0) + s2 * (lx_b + 1.0)),
@@ -4374,7 +4391,11 @@ def _divided_potential_subnormal_safe_jax_jvp(primals, tangents):
         inv_v_ovf, -_ovf_mul_jax(v_dot), -jnp.where(ok_all, inv_v, 0.0) * v_dot
     )
     dmean = c_n * n_dot_eff + c_dn * dn_dot_eff + dmean_v
-    dout = rt * dmean + jnp.where(ok_all, mean, 0.0) * rt_dot + std_dot[:, None]
+    dout = (
+        rt * dmean
+        + jnp.where(ok_all, mean, 0.0) * rt_dot
+        + jnp.where(ok_all, 1.0, 0.0) * std_dot[:, None]
+    )
     return out, dout
 
 
