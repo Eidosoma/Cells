@@ -901,6 +901,131 @@ __device__ __noinline__ int eval_jump_group_modifiers_warp(
 // Exact half-transfer midpoint propensity & discrete jump firing
 // ---------------------------------------------------------------------------
 
+// Compile-time active continuous-channel indexing for RK3 Simpson extent passes:
+// when frozen discrete jumps replace continuous site write/erase pairs, all
+// `2 * N_PAIRS` channels in `[WRITE_FIRST, WRITE_FIRST + 2 * N_PAIRS)` have
+// identically zero continuous rate across Stages A/B/C and are skipped cleanly.
+constexpr bool RK3_CONT_SITE_PAIRS_ACTIVE =
+    !(HAS_DISCRETE_JUMPS && JUMP_REPLACES_SITE_PAIRS && jump_cfg::REMAINDER_MODE == 0);
+constexpr int RK3_SKIP_SITE_END = WRITE_FIRST + 2 * N_PAIRS;
+constexpr bool RK3_SKIP_INACTIVE_SITES =
+    (!RK3_CONT_SITE_PAIRS_ACTIVE && N_PAIRS > 0 &&
+     WRITE_FIRST >= 0 && RK3_SKIP_SITE_END <= CHANNELS);
+constexpr int RK3_ACTIVE_CH =
+    RK3_SKIP_INACTIVE_SITES ? (CHANNELS - 2 * N_PAIRS) : CHANNELS;
+
+__device__ __forceinline__ int rk3_active_channel_idx(int idx) {
+    if constexpr (RK3_SKIP_INACTIVE_SITES) {
+        return (idx < WRITE_FIRST) ? idx : (idx + 2 * N_PAIRS);
+    } else {
+        return idx;
+    }
+}
+
+// Zero-SMEM register cache for the up-to-4 shared site-pair cofactor reservoir factors
+// (IDX_DONOR, IDX_BYPRODUCT, IDX_ERASE_COSUB, IDX_ERASE_PROD).
+// Evaluates secant_reservoir(x_mid[idx], -QUANTUM_UM) once per propensity sweep instead
+// of once per directed jump channel, preserving 0-ULP identity and exact lazy fail-closed
+// semantics (errors are only raised when an active channel with cp > 0 reads that slot).
+struct JumpCofactorCache {
+    double val[4];
+    int8_t st[4];  // 1 = valid > 0, 0 = sub-quantum (rate 0), -1 = invalid (fail closed)
+};
+
+template <int IDX, typename XArr>
+__device__ __forceinline__ void eval_jump_cofactor_slot_static(
+    XArr x_mid,
+    const double* __restrict__ p_mid,
+    double &val_out,
+    int8_t &st_out
+) {
+    if constexpr (IDX < 0) {
+        (void)x_mid; (void)p_mid;
+        val_out = 1.0;
+        st_out = 1;
+    } else if constexpr (IDX < MOL) {
+        (void)p_mid;
+        const double xc_val = x_mid[IDX];
+        if (!(isfinite(xc_val) && xc_val > 0.0)) {
+            val_out = JUMP_QUIET_NAN;
+            st_out = -1;
+            return;
+        }
+        if (xc_val <= QUANTUM_UM) {
+            val_out = 0.0;
+            st_out = 0;
+            return;
+        }
+        const double r = secant_reservoir(xc_val, -QUANTUM_UM);
+        if (!(isfinite(r) && r > 0.0)) {
+            val_out = JUMP_QUIET_NAN;
+            st_out = -1;
+            return;
+        }
+        val_out = r;
+        st_out = 1;
+    } else {
+        (void)x_mid;
+        const double r = p_mid[IDX - MOL];
+        if (!(isfinite(r) && r > 0.0)) {
+            val_out = JUMP_QUIET_NAN;
+            st_out = -1;
+            return;
+        }
+        val_out = r;
+        st_out = 1;
+    }
+}
+
+template <typename XArr>
+__device__ __forceinline__ JumpCofactorCache build_jump_cofactor_cache_thread(
+    XArr x_mid,
+    const double* __restrict__ p_mid
+) {
+    JumpCofactorCache c;
+    eval_jump_cofactor_slot_static<IDX_DONOR>(x_mid, p_mid, c.val[0], c.st[0]);
+    eval_jump_cofactor_slot_static<IDX_BYPRODUCT>(x_mid, p_mid, c.val[1], c.st[1]);
+    eval_jump_cofactor_slot_static<IDX_ERASE_COSUB>(x_mid, p_mid, c.val[2], c.st[2]);
+    eval_jump_cofactor_slot_static<IDX_ERASE_PROD>(x_mid, p_mid, c.val[3], c.st[3]);
+    return c;
+}
+
+__device__ __forceinline__ JumpCofactorCache build_jump_cofactor_cache_warp(
+    int lane,
+    const double* __restrict__ x_mid,
+    const double* __restrict__ p_mid
+) {
+    double my_val = 1.0;
+    int my_st = 1;
+    if (lane == 0) {
+        int8_t s8 = 1;
+        eval_jump_cofactor_slot_static<IDX_DONOR>(x_mid, p_mid, my_val, s8);
+        my_st = static_cast<int>(s8);
+    } else if (lane == 1) {
+        int8_t s8 = 1;
+        eval_jump_cofactor_slot_static<IDX_BYPRODUCT>(x_mid, p_mid, my_val, s8);
+        my_st = static_cast<int>(s8);
+    } else if (lane == 2) {
+        int8_t s8 = 1;
+        eval_jump_cofactor_slot_static<IDX_ERASE_COSUB>(x_mid, p_mid, my_val, s8);
+        my_st = static_cast<int>(s8);
+    } else if (lane == 3) {
+        int8_t s8 = 1;
+        eval_jump_cofactor_slot_static<IDX_ERASE_PROD>(x_mid, p_mid, my_val, s8);
+        my_st = static_cast<int>(s8);
+    }
+    JumpCofactorCache c;
+    c.val[0] = __shfl_sync(0xFFFFFFFFu, my_val, 0);
+    c.st[0]  = static_cast<int8_t>(__shfl_sync(0xFFFFFFFFu, my_st, 0));
+    c.val[1] = __shfl_sync(0xFFFFFFFFu, my_val, 1);
+    c.st[1]  = static_cast<int8_t>(__shfl_sync(0xFFFFFFFFu, my_st, 1));
+    c.val[2] = __shfl_sync(0xFFFFFFFFu, my_val, 2);
+    c.st[2]  = static_cast<int8_t>(__shfl_sync(0xFFFFFFFFu, my_st, 2));
+    c.val[3] = __shfl_sync(0xFFFFFFFFu, my_val, 3);
+    c.st[3]  = static_cast<int8_t>(__shfl_sync(0xFFFFFFFFu, my_st, 3));
+    return c;
+}
+
 // Evaluates exact half-transfer midpoint propensity for directed channel `e`.
 // Reads per-channel tables via `__ldg` (supporting `__device__ const` .rodata).
 // Preserves exact discrete detailed balance ln(r_fwd / r_rev) = -dG_jump / k_B T:
@@ -917,11 +1042,15 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
     const double* __restrict__ group_act,
     const double (*work_factor)[2],
     double erase_enzyme_conc,
-    double &rate_out
+    double &rate_out,
+    const JumpCofactorCache* __restrict__ cof_cache = nullptr,
+    const double* __restrict__ r_site_cache = nullptr,
+    const double* __restrict__ af_cache = nullptr
 ) {
     if constexpr (!HAS_DISCRETE_JUMPS) {
         (void)e; (void)x_mid; (void)p_mid; (void)copies;
         (void)group_act; (void)work_factor; (void)erase_enzyme_conc;
+        (void)cof_cache; (void)r_site_cache; (void)af_cache;
         rate_out = 0.0;
         return true;
     } else {
@@ -939,6 +1068,7 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
         const int src_sp = static_cast<int>(c_jump_sp_idx[src]);
         double r_site = 0.0;
         if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+            (void)r_site_cache;
             const double x_src_val = x_mid[src_sp];
             const double rem_src = x_src_val - static_cast<double>(cp) * QUANTUM_UM;
             if (!(isfinite(x_src_val) && x_src_val > 0.0 && isfinite(rem_src) && rem_src > 0.0)) {
@@ -947,7 +1077,9 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
             }
             r_site = static_cast<double>(cp) * QUANTUM_UM;
         } else {
-            r_site = secant_reservoir(x_mid[src_sp], -QUANTUM_UM);
+            r_site = (r_site_cache != nullptr)
+                ? r_site_cache[src]
+                : secant_reservoir(x_mid[src_sp], -QUANTUM_UM);
             if (!(isfinite(r_site) && r_site > 0.0)) {
                 rate_out = JUMP_QUIET_NAN;
                 return false;
@@ -957,23 +1089,63 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
         const int cin = static_cast<int>(jump_detail::ldg_ro(&c_jump_cin[e]));
         double r_cof = 1.0;
         if (cin >= 0) {
-            if (cin < MOL) {
-                const double xc_val = x_mid[cin];
-                if (!(isfinite(xc_val) && xc_val > 0.0)) {
+            double cached_r = 0.0;
+            int8_t cached_st = 2;  // 2 = cache miss
+            if (cof_cache != nullptr) {
+                if constexpr (IDX_DONOR >= 0) {
+                    if (cin == IDX_DONOR) {
+                        cached_r = cof_cache->val[0];
+                        cached_st = cof_cache->st[0];
+                    }
+                }
+                if constexpr (IDX_BYPRODUCT >= 0) {
+                    if (cached_st == 2 && cin == IDX_BYPRODUCT) {
+                        cached_r = cof_cache->val[1];
+                        cached_st = cof_cache->st[1];
+                    }
+                }
+                if constexpr (IDX_ERASE_COSUB >= 0) {
+                    if (cached_st == 2 && cin == IDX_ERASE_COSUB) {
+                        cached_r = cof_cache->val[2];
+                        cached_st = cof_cache->st[2];
+                    }
+                }
+                if constexpr (IDX_ERASE_PROD >= 0) {
+                    if (cached_st == 2 && cin == IDX_ERASE_PROD) {
+                        cached_r = cof_cache->val[3];
+                        cached_st = cof_cache->st[3];
+                    }
+                }
+            }
+            if (cached_st != 2) {
+                if (cached_st < 0) {
                     rate_out = JUMP_QUIET_NAN;
                     return false;
                 }
-                if (xc_val <= QUANTUM_UM) {
+                if (cached_st == 0) {
                     rate_out = 0.0;
                     return true;
                 }
-                r_cof = secant_reservoir(xc_val, -QUANTUM_UM);
+                r_cof = cached_r;
             } else {
-                r_cof = p_mid[cin - MOL];
-            }
-            if (!(isfinite(r_cof) && r_cof > 0.0)) {
-                rate_out = JUMP_QUIET_NAN;
-                return false;
+                if (cin < MOL) {
+                    const double xc_val = x_mid[cin];
+                    if (!(isfinite(xc_val) && xc_val > 0.0)) {
+                        rate_out = JUMP_QUIET_NAN;
+                        return false;
+                    }
+                    if (xc_val <= QUANTUM_UM) {
+                        rate_out = 0.0;
+                        return true;
+                    }
+                    r_cof = secant_reservoir(xc_val, -QUANTUM_UM);
+                } else {
+                    r_cof = p_mid[cin - MOL];
+                }
+                if (!(isfinite(r_cof) && r_cof > 0.0)) {
+                    rate_out = JUMP_QUIET_NAN;
+                    return false;
+                }
             }
         }
 
@@ -991,14 +1163,26 @@ __device__ __forceinline__ bool eval_jump_channel_propensity(
         if (direc == 0) {
             mod = (1.0 - a_c) * wf;
             if constexpr (APPLY_ACTIVITY_FACTOR) {
-                constexpr double num_w = write_k_act + 1.0 - basal_act;
-                mod *= num_w / (write_k_act + 1.0 - a_c);
+                if (af_cache != nullptr) {
+                    mod *= af_cache[2 * grp];
+                } else {
+                    constexpr double num_w = write_k_act + 1.0 - basal_act;
+                    mod *= num_w / (write_k_act + 1.0 - a_c);
+                }
+            } else {
+                (void)af_cache;
             }
         } else {
             mod = (a_c * erase_enzyme_conc) * wf;
             if constexpr (APPLY_ACTIVITY_FACTOR) {
-                constexpr double num_e = erase_k_act + basal_act;
-                mod *= num_e / (erase_k_act + a_c);
+                if (af_cache != nullptr) {
+                    mod *= af_cache[2 * grp + 1];
+                } else {
+                    constexpr double num_e = erase_k_act + basal_act;
+                    mod *= num_e / (erase_k_act + a_c);
+                }
+            } else {
+                (void)af_cache;
             }
         }
 
@@ -1458,11 +1642,14 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
             int e_win = -1;
             bool hit = false;
             bool converged = false;
+            bool exact_h_match = false;
+            double min_pred_bio = JUMP_POS_INF;
 
             for (int it = 0; it < JUMP_MAX_MIDPOINT_ITERS; ++it) {
                 if ((it + 1) > stats.max_sub_iters) {
                     stats.max_sub_iters = it + 1;
                 }
+                min_pred_bio = JUMP_POS_INF;
                 for (int i = 0; i < MOL; ++i) {
                     const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? d_a_buf[i] : d_buf[i];
                     const double xm = x[i] + 0.5 * h * d0_i;
@@ -1471,18 +1658,32 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                     if constexpr (jump_cfg::REMAINDER_MODE == 1) {
                         const double rm = continuous_conc(pred, copies, i);
                         if (!is_valid_species_conc(i, rm)) return JUMP_ERR_STEP_FAILED;
+                        if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                min_pred_bio = fmin(min_pred_bio, rm);
+                            }
+                        }
+                    } else {
+                        if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                min_pred_bio = fmin(min_pred_bio, xm);
+                            }
+                        }
                     }
                 }
 
                 const int gm_rc = group_mod_fn(pred, p_mid, group_act, work_factor, erase_enz);
                 if (gm_rc != 0) return gm_rc;
 
+                const JumpCofactorCache cof_cache = build_jump_cofactor_cache_thread(pred, p_mid);
                 double h_best = JUMP_POS_INF;
                 int e_best = -1;
+                double h_thresh = rem_t * (1.0 + 1.0e-12);
                 for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
                     double re_val = 0.0;
                     if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
-                            e, pred, p_mid, copies, group_act, work_factor, erase_enz, re_val)) {
+                            e, pred, p_mid, copies, group_act, work_factor, erase_enz,
+                            re_val, &cof_cache)) {
                         return JUMP_ERR_STEP_FAILED;
                     }
                     if (re_val > 0.0) {
@@ -1490,11 +1691,16 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                         if (!(isfinite(haz_e) && haz_e >= 0.0)) {
                             return JUMP_ERR_STEP_FAILED;
                         }
-                        const double he = haz_e / re_val;
-                        // Strict '<' enforces smallest channel index on exact ties (matches warp_argmin)
-                        if (he < h_best) {
-                            h_best = he;
-                            e_best = e;
+                        if (haz_e <= h_thresh * re_val) {
+                            const double he = haz_e / re_val;
+                            // Strict '<' enforces smallest channel index on exact ties (matches warp_argmin)
+                            if (he < h_best) {
+                                h_best = he;
+                                e_best = e;
+                                if (he < rem_t) {
+                                    h_thresh = he * (1.0 + 1.0e-12);
+                                }
+                            }
                         }
                     }
                 }
@@ -1512,6 +1718,7 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                 }
 
                 if (fabs(h_new - h) <= JUMP_MIDPOINT_TOL_S) {
+                    exact_h_match = (h_new == h);
                     h = h_new;
                     converged = true;
                     break;
@@ -1521,25 +1728,26 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
             if (!converged) return JUMP_ERR_STEP_FAILED;
 
             // 3. Re-evaluate converged midpoint state `pred` and group modifiers
-            double min_pred_bio = JUMP_POS_INF;
-            for (int i = 0; i < MOL; ++i) {
-                const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? d_a_buf[i] : d_buf[i];
-                const double xm = x[i] + 0.5 * h * d0_i;
-                if (!is_valid_species_conc(i, xm)) return JUMP_ERR_STEP_FAILED;
-                pred[i] = xm;
-                if constexpr (jump_cfg::REMAINDER_MODE == 1) {
-                    const double rm = continuous_conc(pred, copies, i);
-                    if (!is_valid_species_conc(i, rm)) return JUMP_ERR_STEP_FAILED;
-                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
-                        min_pred_bio = fmin(min_pred_bio, rm);
-                    }
-                } else {
-                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
-                        min_pred_bio = fmin(min_pred_bio, xm);
+            //    only when `h` moved away from the last fixed-point iterate (0-ULP).
+            if (!exact_h_match) {
+                min_pred_bio = JUMP_POS_INF;
+                for (int i = 0; i < MOL; ++i) {
+                    const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? d_a_buf[i] : d_buf[i];
+                    const double xm = x[i] + 0.5 * h * d0_i;
+                    if (!is_valid_species_conc(i, xm)) return JUMP_ERR_STEP_FAILED;
+                    pred[i] = xm;
+                    if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+                        const double rm = continuous_conc(pred, copies, i);
+                        if (!is_valid_species_conc(i, rm)) return JUMP_ERR_STEP_FAILED;
+                        if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                            min_pred_bio = fmin(min_pred_bio, rm);
+                        }
+                    } else {
+                        if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                            min_pred_bio = fmin(min_pred_bio, xm);
+                        }
                     }
                 }
-            }
-            {
                 const int gm_rc = group_mod_fn(pred, p_mid, group_act, work_factor, erase_enz);
                 if (gm_rc != 0) return gm_rc;
             }
@@ -1559,27 +1767,32 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                     }
                     if constexpr (TRACK_EXTENTS) {
                         if (reactions_soa && rc_soa) {
-                            for (int k = 0; k < CHANNELS; ++k) {
+                            for (int idx = 0; idx < RK3_ACTIVE_CH; ++idx) {
+                                const int k = rk3_active_channel_idx(idx);
                                 rk3_net_a[k] = rk3_net_a[k] + 4.0 * rk3_net_b[k];
                             }
                         }
                     }
 
                     // Elapse hazards using converged midpoint `pred` BEFORE Stage C overwrites `pred`
-                    for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
-                        double re_val = 0.0;
-                        if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
-                                e, pred, p_mid, copies, group_act, work_factor, erase_enz, re_val)) {
-                            return JUMP_ERR_STEP_FAILED;
-                        }
-                        double haz = remaining[e] - h * re_val;
-                        if (!hit || e != e_win) {
-                            if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+                    {
+                        const JumpCofactorCache cof_cache = build_jump_cofactor_cache_thread(pred, p_mid);
+                        for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                            double re_val = 0.0;
+                            if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                                    e, pred, p_mid, copies, group_act, work_factor, erase_enz,
+                                    re_val, &cof_cache)) {
                                 return JUMP_ERR_STEP_FAILED;
                             }
-                            if (haz < 0.0) haz = 0.0;
+                            double haz = remaining[e] - h * re_val;
+                            if (!hit || e != e_win) {
+                                if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+                                    return JUMP_ERR_STEP_FAILED;
+                                }
+                                if (haz < 0.0) haz = 0.0;
+                            }
+                            remaining[e] = haz;
                         }
-                        remaining[e] = haz;
                     }
 
                     // Stage C at Kutta endpoint `x_c = x + h * (2 * d_b - d_a)` (reuses `pred` in-place)
@@ -1773,9 +1986,12 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                     plus(additional_bath, additional_bath_err, h * w_bar);
                     if constexpr (TRACK_EXTENTS) {
                         if (reactions_soa && rc_soa) {
-                            for (int k = 0; k < CHANNELS; ++k) {
+                            for (int idx = 0; idx < RK3_ACTIVE_CH; ++idx) {
+                                const int k = rk3_active_channel_idx(idx);
                                 const double net_bar = (rk3_net_a[k] + rk3_net_b[k]) * (1.0 / 6.0);
-                                acc_extent_soa(reactions_soa, rc_soa, stride, b, k, h * net_bar);
+                                if (net_bar != 0.0) {
+                                    acc_extent_soa(reactions_soa, rc_soa, stride, b, k, h * net_bar);
+                                }
                             }
                         }
                     }
@@ -1932,20 +2148,24 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                 }
 
                 // 5. Elapse hazards across all channels (recomputing rate_e on the fly at pred)
-                for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
-                    double re_val = 0.0;
-                    if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
-                            e, pred, p_mid, copies, group_act, work_factor, erase_enz, re_val)) {
-                        return JUMP_ERR_STEP_FAILED;
-                    }
-                    double haz = remaining[e] - h * re_val;
-                    if (!hit || e != e_win) {
-                        if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+                {
+                    const JumpCofactorCache cof_cache = build_jump_cofactor_cache_thread(pred, p_mid);
+                    for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                        double re_val = 0.0;
+                        if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                                e, pred, p_mid, copies, group_act, work_factor, erase_enz,
+                                re_val, &cof_cache)) {
                             return JUMP_ERR_STEP_FAILED;
                         }
-                        if (haz < 0.0) haz = 0.0;
+                        double haz = remaining[e] - h * re_val;
+                        if (!hit || e != e_win) {
+                            if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+                                return JUMP_ERR_STEP_FAILED;
+                            }
+                            if (haz < 0.0) haz = 0.0;
+                        }
+                        remaining[e] = haz;
                     }
-                    remaining[e] = haz;
                 }
             }
 
@@ -2097,16 +2317,29 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
             }
 
             // 2. Fixed-point midpoint horizon refinement across 32 lanes
+            //    In RK3 mode (`CHEMISTRY_INTEGRATOR == 1`), `d_buf` and `rk3->d_b` are free
+            //    SMEM scratch throughout Steps 2-3 (+0 B WarpSwimSmem): reuse them to cache
+            //    per-species `r_site` (frozen mode) and per-group activity factors (both modes).
+            constexpr bool RK3_WARP_CACHE_RSITE =
+                (jump_cfg::CHEMISTRY_INTEGRATOR == 1 && jump_cfg::REMAINDER_MODE == 0 &&
+                 N_JUMP_SPECIES > 0 && N_JUMP_SPECIES <= NV);
+            constexpr bool RK3_WARP_CACHE_AF =
+                (jump_cfg::CHEMISTRY_INTEGRATOR == 1 && APPLY_ACTIVITY_FACTOR &&
+                 N_ACTIVITY_GROUPS > 0 && (2 * N_ACTIVITY_GROUPS) <= NV);
+
             double h = rem_t;
             int e_win = -1;
             bool hit = false;
             bool converged = false;
+            bool exact_h_match = false;
+            double local_min_pred_bio = INF_D;
 
             for (int it = 0; it < JUMP_MAX_MIDPOINT_ITERS; ++it) {
                 if (lane == 0 && (it + 1) > stats.max_sub_iters) {
                     stats.max_sub_iters = it + 1;
                 }
                 int mid_ok = 1;
+                local_min_pred_bio = INF_D;
                 for (int i = lane; i < MOL; i += 32) {
                     const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? rk3->d_a[i] : d_buf[i];
                     const double xm = x[i] + 0.5 * h * d0_i;
@@ -2115,6 +2348,17 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                     if constexpr (jump_cfg::REMAINDER_MODE == 1) {
                         const double rm = continuous_conc(pred, js.copies, i);
                         if (!is_valid_species_conc(i, rm)) mid_ok = 0;
+                        if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                local_min_pred_bio = fmin(local_min_pred_bio, rm);
+                            }
+                        }
+                    } else {
+                        if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
+                            if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                                local_min_pred_bio = fmin(local_min_pred_bio, xm);
+                            }
+                        }
                     }
                 }
                 __syncwarp();
@@ -2123,13 +2367,41 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                 const int gm_rc = group_mod_fn(lane, pred, p_mid, js);
                 if (gm_rc != 0) return gm_rc;
 
+                const JumpCofactorCache cof_cache = build_jump_cofactor_cache_warp(lane, pred, p_mid);
+                const double* r_site_cache = nullptr;
+                const double* af_cache = nullptr;
+                if constexpr (RK3_WARP_CACHE_RSITE) {
+                    for (int s = lane; s < N_JUMP_SPECIES; s += 32) {
+                        const int32_t cp = js.copies[s];
+                        d_buf[s] = (cp > 0)
+                            ? secant_reservoir(pred[static_cast<int>(c_jump_sp_idx[s])], -QUANTUM_UM)
+                            : 0.0;
+                    }
+                    r_site_cache = d_buf;
+                }
+                if constexpr (RK3_WARP_CACHE_AF) {
+                    constexpr double num_w = write_k_act + 1.0 - basal_act;
+                    constexpr double num_e = erase_k_act + basal_act;
+                    for (int g = lane; g < N_ACTIVITY_GROUPS; g += 32) {
+                        const double a_c = js.group_act[g];
+                        rk3->d_b[2 * g]     = num_w / (write_k_act + 1.0 - a_c);
+                        rk3->d_b[2 * g + 1] = num_e / (erase_k_act + a_c);
+                    }
+                    af_cache = rk3->d_b;
+                }
+                if constexpr (RK3_WARP_CACHE_RSITE || RK3_WARP_CACHE_AF) {
+                    __syncwarp();
+                }
+
                 double local_h = JUMP_POS_INF;
                 int local_ch = -1;
+                double h_thresh = rem_t * (1.0 + 1.0e-12);
                 int rate_ok = 1;
                 for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
                     double re_val = 0.0;
                     if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
-                            e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz, re_val)) {
+                            e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz,
+                            re_val, &cof_cache, r_site_cache, af_cache)) {
                         rate_ok = 0;
                     } else {
                         l2.rate[e] = re_val;
@@ -2137,11 +2409,14 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                             const double haz_e = l2.remaining[e];
                             if (!(isfinite(haz_e) && haz_e >= 0.0)) {
                                 rate_ok = 0;
-                            } else {
+                            } else if (haz_e <= h_thresh * re_val) {
                                 const double he = haz_e / re_val;
                                 if (he < local_h) {
                                     local_h = he;
                                     local_ch = e;
+                                    if (he < rem_t) {
+                                        h_thresh = he * (1.0 + 1.0e-12);
+                                    }
                                 }
                             }
                         }
@@ -2170,6 +2445,7 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                 }
 
                 if (fabs(h_new - h) <= JUMP_MIDPOINT_TOL_S) {
+                    exact_h_match = (h_new == h);
                     h = h_new;
                     converged = true;
                     break;
@@ -2179,27 +2455,73 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
             if (!converged) return JUMP_ERR_STEP_FAILED;
 
             // 3. Re-evaluate converged midpoint state `pred`, group modifiers, and `l2.rate`
-            int mid_ok = 1;
-            double local_min_pred_bio = INF_D;
-            for (int i = lane; i < MOL; i += 32) {
-                const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? rk3->d_a[i] : d_buf[i];
-                const double xm = x[i] + 0.5 * h * d0_i;
-                pred[i] = xm;
-                if (!is_valid_species_conc(i, xm)) mid_ok = 0;
-                if constexpr (jump_cfg::REMAINDER_MODE == 1) {
-                    const double rm = continuous_conc(pred, js.copies, i);
-                    if (!is_valid_species_conc(i, rm)) mid_ok = 0;
-                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
-                        local_min_pred_bio = fmin(local_min_pred_bio, rm);
-                    }
-                } else {
-                    if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
-                        local_min_pred_bio = fmin(local_min_pred_bio, xm);
+            //    only when `h` moved away from the last fixed-point iterate (0-ULP).
+            if (!exact_h_match) {
+                int mid_ok = 1;
+                local_min_pred_bio = INF_D;
+                for (int i = lane; i < MOL; i += 32) {
+                    const double d0_i = (jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? rk3->d_a[i] : d_buf[i];
+                    const double xm = x[i] + 0.5 * h * d0_i;
+                    pred[i] = xm;
+                    if (!is_valid_species_conc(i, xm)) mid_ok = 0;
+                    if constexpr (jump_cfg::REMAINDER_MODE == 1) {
+                        const double rm = continuous_conc(pred, js.copies, i);
+                        if (!is_valid_species_conc(i, rm)) mid_ok = 0;
+                        if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                            local_min_pred_bio = fmin(local_min_pred_bio, rm);
+                        }
+                    } else {
+                        if (!(HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0 && is_ring_slot(i))) {
+                            local_min_pred_bio = fmin(local_min_pred_bio, xm);
+                        }
                     }
                 }
+                __syncwarp();
+                if (!__all_sync(0xFFFFFFFFu, mid_ok)) return JUMP_ERR_STEP_FAILED;
+
+                const int gm_rc = group_mod_fn(lane, pred, p_mid, js);
+                if (gm_rc != 0) return gm_rc;
+
+                const JumpCofactorCache cof_cache = build_jump_cofactor_cache_warp(lane, pred, p_mid);
+                const double* r_site_cache = nullptr;
+                const double* af_cache = nullptr;
+                if constexpr (RK3_WARP_CACHE_RSITE) {
+                    for (int s = lane; s < N_JUMP_SPECIES; s += 32) {
+                        const int32_t cp = js.copies[s];
+                        d_buf[s] = (cp > 0)
+                            ? secant_reservoir(pred[static_cast<int>(c_jump_sp_idx[s])], -QUANTUM_UM)
+                            : 0.0;
+                    }
+                    r_site_cache = d_buf;
+                }
+                if constexpr (RK3_WARP_CACHE_AF) {
+                    constexpr double num_w = write_k_act + 1.0 - basal_act;
+                    constexpr double num_e = erase_k_act + basal_act;
+                    for (int g = lane; g < N_ACTIVITY_GROUPS; g += 32) {
+                        const double a_c = js.group_act[g];
+                        rk3->d_b[2 * g]     = num_w / (write_k_act + 1.0 - a_c);
+                        rk3->d_b[2 * g + 1] = num_e / (erase_k_act + a_c);
+                    }
+                    af_cache = rk3->d_b;
+                }
+                if constexpr (RK3_WARP_CACHE_RSITE || RK3_WARP_CACHE_AF) {
+                    __syncwarp();
+                }
+
+                int rate_ok = 1;
+                for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
+                    double re_val = 0.0;
+                    if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                            e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz,
+                            re_val, &cof_cache, r_site_cache, af_cache)) {
+                        rate_ok = 0;
+                    } else {
+                        l2.rate[e] = re_val;
+                    }
+                }
+                __syncwarp();
+                if (!__all_sync(0xFFFFFFFFu, rate_ok)) return JUMP_ERR_STEP_FAILED;
             }
-            __syncwarp();
-            if (!__all_sync(0xFFFFFFFFu, mid_ok)) return JUMP_ERR_STEP_FAILED;
 
             if constexpr (jump_cfg::CHEMISTRY_INTEGRATOR == 1) {
                 const double step_min_pred = warp_min(local_min_pred_bio);
@@ -2208,23 +2530,24 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                 (void)local_min_pred_bio;
             }
 
+            // 3.5. 32-lane parallel hazard elapse immediately while `l2.rate` and `l2.remaining`
+            //      are hot in L1/L2 (before Stage B & Stage C touch chemistry/extent buffers).
             {
-                const int gm_rc = group_mod_fn(lane, pred, p_mid, js);
-                if (gm_rc != 0) return gm_rc;
-            }
-
-            int rate_ok = 1;
-            for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
-                double re_val = 0.0;
-                if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
-                        e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz, re_val)) {
-                    rate_ok = 0;
-                } else {
-                    l2.rate[e] = re_val;
+                int ov_ok = 1;
+                for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
+                    double haz = l2.remaining[e] - h * l2.rate[e];
+                    if (!hit || e != e_win) {
+                        if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
+                            ov_ok = 0;
+                        } else if (haz < 0.0) {
+                            haz = 0.0;
+                        }
+                    }
+                    l2.remaining[e] = haz;
                 }
+                __syncwarp();
+                if (!__all_sync(0xFFFFFFFFu, ov_ok)) return JUMP_ERR_STEP_FAILED;
             }
-            __syncwarp();
-            if (!__all_sync(0xFFFFFFFFu, rate_ok)) return JUMP_ERR_STEP_FAILED;
 
             // 4. Advance continuous ODE over h
             if (h > 0.0) {
@@ -2247,7 +2570,8 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                     }
                     if constexpr (TRACK_EXTENTS) {
                         if (reactions_soa && rc_soa) {
-                            for (int k = lane; k < CHANNELS; k += 32) {
+                            for (int idx = lane; idx < RK3_ACTIVE_CH; idx += 32) {
+                                const int k = rk3_active_channel_idx(idx);
                                 rk3_net_a[k] = rk3_net_a[k] + 4.0 * rk3_net_b[k];
                             }
                         }
@@ -2475,9 +2799,12 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                     if (js.rc != 0) return js.rc;
                     if constexpr (TRACK_EXTENTS) {
                         if (reactions_soa && rc_soa) {
-                            for (int k = lane; k < CHANNELS; k += 32) {
+                            for (int idx = lane; idx < RK3_ACTIVE_CH; idx += 32) {
+                                const int k = rk3_active_channel_idx(idx);
                                 const double net_bar = (rk3_net_a[k] + rk3_net_b[k]) * (1.0 / 6.0);
-                                acc_extent_soa(reactions_soa, rc_soa, stride, b, k, h * net_bar);
+                                if (net_bar != 0.0) {
+                                    acc_extent_soa(reactions_soa, rc_soa, stride, b, k, h * net_bar);
+                                }
                             }
                             __syncwarp();
                         }
@@ -2642,22 +2969,6 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                     if (js.rc != 0) return js.rc;
                 }
             }
-
-            // 5. 32-lane parallel hazard elapse over coalesced L2 view with overshoot guard
-            int ov_ok = 1;
-            for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
-                double haz = l2.remaining[e] - h * l2.rate[e];
-                if (!hit || e != e_win) {
-                    if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
-                        ov_ok = 0;
-                    } else if (haz < 0.0) {
-                        haz = 0.0;
-                    }
-                }
-                l2.remaining[e] = haz;
-            }
-            __syncwarp();
-            if (!__all_sync(0xFFFFFFFFu, ov_ok)) return JUMP_ERR_STEP_FAILED;
 
             elapsed = hit ? (elapsed + h) : h_chem;
 

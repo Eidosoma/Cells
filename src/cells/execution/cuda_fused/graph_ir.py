@@ -1911,6 +1911,12 @@ def plan_l2_batch_chunk(
     kernel_mode: int = 0,
     is_rk3_simpson: bool = False,
     has_world_params_batch: bool = False,
+    n_sample_frames: int = 0,
+    sample_bytes_per_frame_per_cell: int = 0,
+    bath_tape_len: int = 0,
+    record_exch_bath: bool = False,
+    n_total_exch: int = 0,
+    has_native_direction_tape: bool = False,
 ) -> L2ChunkPlan:
     """Compute an L2- and VRAM-aware batch chunk size accounting for duration and recording tier.
 
@@ -1938,6 +1944,10 @@ def plan_l2_batch_chunk(
         ("n_jump_species", n_jump_species),
         ("max_jump_log", max_jump_log),
         ("max_thinned_log", max_thinned_log),
+        ("n_sample_frames", n_sample_frames),
+        ("sample_bytes_per_frame_per_cell", sample_bytes_per_frame_per_cell),
+        ("bath_tape_len", bath_tape_len),
+        ("n_total_exch", n_total_exch),
     ):
         if (
             isinstance(_pval, (bool, np.bool_))
@@ -2136,10 +2146,18 @@ def plan_l2_batch_chunk(
         vram_bytes_per_cell += est_marks * 7 * 8
         if has_direction_tape:
             vram_bytes_per_cell += est_marks * 4
+        if has_native_direction_tape:
+            vram_bytes_per_cell += est_marks * 4 + 4 * n_shafts
         if has_imposed:
             vram_bytes_per_cell += 8 * (eff_issues + 1) * n_shafts
         if has_levels:
             vram_bytes_per_cell += 8 * eff_frames
+        if bath_tape_len > 0:
+            vram_bytes_per_cell += 8 * int(bath_tape_len)
+        if record_exch_bath and n_total_exch > 0:
+            vram_bytes_per_cell += 8 * (int(n_total_exch) + 1)
+        if n_sample_frames > 0 and sample_bytes_per_frame_per_cell > 0:
+            vram_bytes_per_cell += int(n_sample_frames) * int(sample_bytes_per_frame_per_cell)
         if eff_rec_events:
             event_width = 20 + 2 * n_shafts
             vram_bytes_per_cell += est_marks * event_width * 8
@@ -4093,16 +4111,36 @@ class FusedGraphIR:
         )
 
         # Strict pre-arithmetic shape & dimension validation (never allow implicit broadcasting)
-        seed_x_arr = np.asarray(seed_x, dtype=np.float64)
-        seed_delta_arr = np.asarray(seed_delta, dtype=np.float64)
         final_x_arr = np.asarray(final_x, dtype=np.float64)
         final_delta_arr = np.asarray(final_delta, dtype=np.float64)
         final_view_arr = np.asarray(final_view, dtype=np.float64)
 
-        if seed_x_arr.ndim != 1 or seed_x_arr.shape != (self.n_internal,):
+        if (
+            final_x_arr.ndim != 2
+            or final_x_arr.shape[0] < 1
+            or final_x_arr.shape[1] != self.n_internal
+        ):
             raise ValueError(
-                f"seed_x shape {seed_x_arr.shape} != expected ({self.n_internal},)"
+                f"final_x must have shape (B, {self.n_internal}) with B >= 1, "
+                f"got {final_x_arr.shape}"
             )
+        B = int(final_x_arr.shape[0])
+
+        seed_x_raw = np.asarray(seed_x)
+        if seed_x_raw.dtype == np.bool_:
+            raise ValueError("seed_x must have a numeric dtype, got bool")
+        seed_x_arr = np.asarray(seed_x_raw, dtype=np.float64)
+        seed_delta_raw = np.asarray(seed_delta)
+        if seed_delta_raw.dtype == np.bool_:
+            raise ValueError("seed_delta must have a numeric dtype, got bool")
+        seed_delta_arr = np.asarray(seed_delta_raw, dtype=np.float64)
+
+        if seed_x_arr.shape not in ((self.n_internal,), (B, self.n_internal)):
+            raise ValueError(
+                f"seed_x shape {seed_x_arr.shape} != expected ({self.n_internal},) "
+                f"or ({B}, {self.n_internal})"
+            )
+        seed_x_mat = seed_x_arr[None, :] if seed_x_arr.ndim == 1 else seed_x_arr
         allow_zero_ring = bool(
             self.switch_rings is not None
             and self.switch_rings.allow_zero_ring_species
@@ -4115,33 +4153,24 @@ class FusedGraphIR:
             if r0 < r1:
                 ring_mask[r0:r1] = True
         seed_pos_ok = bool(
-            np.all(np.isfinite(seed_x_arr))
-            and np.all(np.where(ring_mask, seed_x_arr >= 0.0, seed_x_arr > 0.0))
+            np.all(np.isfinite(seed_x_mat))
+            and np.all(np.where(ring_mask[None, :], seed_x_mat >= 0.0, seed_x_mat > 0.0))
         )
         if not seed_pos_ok:
             raise ValueError(
                 "seed_x must contain finite strictly positive concentrations"
                 + (" (>= 0.0 allowed on ring slots)" if allow_zero_ring else "")
             )
-        if seed_delta_arr.ndim != 1 or seed_delta_arr.shape != (self.n_pools,):
+        if seed_delta_arr.shape not in ((self.n_pools,), (B, self.n_pools)):
             raise ValueError(
-                f"seed_delta shape {seed_delta_arr.shape} != expected ({self.n_pools},)"
+                f"seed_delta shape {seed_delta_arr.shape} != expected ({self.n_pools},) "
+                f"or ({B}, {self.n_pools})"
             )
-        if not np.all(np.isfinite(seed_delta_arr)):
+        seed_delta_mat = seed_delta_arr[None, :] if seed_delta_arr.ndim == 1 else seed_delta_arr
+        if not np.all(np.isfinite(seed_delta_mat)):
             raise ValueError("seed_delta must contain finite values")
-        if not np.all((self.model_initial + seed_delta_arr) > 0.0):
+        if not np.all((self.model_initial[None, :] + seed_delta_mat) > 0.0):
             raise ValueError("model_initial + seed_delta must be strictly positive")
-
-        if (
-            final_x_arr.ndim != 2
-            or final_x_arr.shape[0] < 1
-            or final_x_arr.shape[1] != self.n_internal
-        ):
-            raise ValueError(
-                f"final_x must have shape (B, {self.n_internal}) with B >= 1, "
-                f"got {final_x_arr.shape}"
-            )
-        B = int(final_x_arr.shape[0])
 
         if final_delta_arr.ndim != 2 or final_delta_arr.shape != (B, self.n_pools):
             raise ValueError(
@@ -4223,13 +4252,13 @@ class FusedGraphIR:
             inv_err = 0.0
             if self.inventory_matrix is not None and self.inventory_matrix.size > 0:
                 inv_err = float(
-                    np.max(np.abs((final_x_arr - seed_x_arr[None, :]) @ self.inventory_matrix.T))
+                    np.max(np.abs((final_x_arr - seed_x_mat) @ self.inventory_matrix.T))
                 )
 
             # 2. Full reaction stoichiometry closure (when extents tracked)
             stoich_err: float | None
             if extents_arr is not None:
-                recon_x = seed_x_arr[None, :] + extents_arr @ self.stoichiometry_internal().T
+                recon_x = seed_x_mat + extents_arr @ self.stoichiometry_internal().T
                 stoich_err = float(np.max(np.abs(final_x_arr - recon_x)))
             else:
                 stoich_err = None
@@ -4259,7 +4288,7 @@ class FusedGraphIR:
                     if int(self.port_external[j]) == 0:
                         pool_from_ports[:, int(self.port_map[j])] += port_delta_mM[:, j]
                 recon_delta = (
-                    seed_delta_arr[None, :] + cycles_arr @ self.inside_nu + pool_from_ports
+                    seed_delta_mat + cycles_arr @ self.inside_nu + pool_from_ports
                 )
                 proton_xch = required_cols["leak_mM"] + required_cols["shaft_mM"]
                 recon_delta[:, h_idx] += proton_xch
@@ -4421,9 +4450,15 @@ class FusedGraphIR:
         if self.discrete_jumps is not None:
             dj_chk = self.discrete_jumps
             if seed_jump_copies is not None:
+                raw_sc_ndim = np.asarray(seed_jump_copies).ndim
+                exp_sc_shape = (
+                    (B, dj_chk.n_jump_species)
+                    if raw_sc_ndim == 2
+                    else (dj_chk.n_jump_species,)
+                )
                 init_cp_arr, _ = _parse_jump_copies(
                     seed_jump_copies,
-                    (dj_chk.n_jump_species,),
+                    exp_sc_shape,
                     "seed_jump_copies",
                     raise_on_range=True,
                 )
@@ -4442,19 +4477,21 @@ class FusedGraphIR:
             *,
             cp_in_range: bool = True,
         ) -> int:
+            seed_cp_2d = seed_cp[None, :] if seed_cp.ndim == 1 else seed_cp
             comps = dj_spec.connected_components()
             max_err = 0
             for comp in comps:
                 if cp_in_range and len(comp) <= (1 << 31):
                     c_idx = np.asarray(comp, dtype=np.intp)
-                    seed_sum = int(np.sum(seed_cp[c_idx], dtype=np.int64))
+                    seed_sums = np.sum(seed_cp_2d[:, c_idx], axis=1, dtype=np.int64)
                     final_sums = np.sum(final_cp[:, c_idx], axis=1, dtype=np.int64)
-                    comp_err = int(np.max(np.abs(final_sums - seed_sum)))
+                    comp_err = int(np.max(np.abs(final_sums - seed_sums)))
                 else:
                     # Exact arbitrary-precision Python int summation prevents int64 wraparound
-                    seed_sum_py = sum(int(seed_cp[idx]) for idx in comp)
                     comp_err = 0
                     for row_i in range(int(final_cp.shape[0])):
+                        s_row = 0 if seed_cp_2d.shape[0] == 1 else row_i
+                        seed_sum_py = sum(int(seed_cp_2d[s_row, idx]) for idx in comp)
                         row_sum_py = sum(int(final_cp[row_i, idx]) for idx in comp)
                         diff_py = abs(row_sum_py - seed_sum_py)
                         if diff_py > comp_err:
@@ -4468,7 +4505,11 @@ class FusedGraphIR:
             dj = self.discrete_jumps
             if final_jump_copies is None:
                 unmeasured.extend(("separable_jump_free_energy_pJ", "jump_copy_conservation"))
-                g_sig_seed = _cont_gibbs_row(seed_x_arr)
+                g_sig_seed: float | np.ndarray = (
+                    _cont_gibbs_row(seed_x_arr)
+                    if seed_x_arr.ndim == 1
+                    else _cont_gibbs_batch(seed_x_arr)
+                )
                 g_sig_final = _cont_gibbs_batch(final_x_arr)
             else:
                 cp_arr, cp_in_range = _parse_jump_copies(
@@ -4485,20 +4526,70 @@ class FusedGraphIR:
                 q_uM = float(dj.molecule_quantum_uM)
                 ln_q = math.log(q_uM)
                 sp_idx = dj.species_indices.astype(np.intp, copy=False)
-                init_cp = init_cp_arr
+                chem_scale = 0.001 * cap.gibbs_scale
+                mu_sp = mu_sig[sp_idx]
 
-                seed_y = seed_x_arr.copy()
-                seed_y[sp_idx] = seed_y[sp_idx] - init_cp.astype(np.float64) * q_uM
-                if not (
-                    np.all(np.isfinite(seed_y))
-                    and np.all(
-                        np.where(ring_mask[sp_idx], seed_y[sp_idx] >= 0.0, seed_y[sp_idx] > 0.0)
+                if seed_x_arr.ndim == 1 and init_cp_arr.ndim == 1:
+                    init_cp = init_cp_arr
+                    seed_y = seed_x_arr.copy()
+                    seed_y[sp_idx] = seed_y[sp_idx] - init_cp.astype(np.float64) * q_uM
+                    if not (
+                        np.all(np.isfinite(seed_y))
+                        and np.all(
+                            np.where(ring_mask[sp_idx], seed_y[sp_idx] >= 0.0, seed_y[sp_idx] > 0.0)
+                        )
+                    ):
+                        raise ValueError(
+                            "seed_x - discrete_jumps.initial_copies * quantum must be strictly "
+                            "positive on all discrete jump species"
+                        )
+                    g_disc_seed = chem_scale * q_uM * float(
+                        sum(
+                            int(init_cp[s]) * (float(mu_sp[s]) + ln_q)
+                            + math.lgamma(int(init_cp[s]) + 1)
+                            for s in range(dj.n_jump_species)
+                        )
                     )
-                ):
-                    raise ValueError(
-                        "seed_x - discrete_jumps.initial_copies * quantum must be strictly "
-                        "positive on all discrete jump species"
+                    g_sig_seed = g_disc_seed + _cont_gibbs_row(seed_y)
+                else:
+                    seed_x_b = np.broadcast_to(seed_x_mat, (B, self.n_internal))
+                    init_cp_2d = (
+                        init_cp_arr[None, :] if init_cp_arr.ndim == 1 else init_cp_arr
                     )
+                    init_cp_b = np.broadcast_to(init_cp_2d, (B, dj.n_jump_species))
+                    seed_y_mat = np.array(seed_x_b, dtype=np.float64, copy=True)
+                    seed_y_mat[:, sp_idx] = (
+                        seed_y_mat[:, sp_idx] - init_cp_b.astype(np.float64) * q_uM
+                    )
+                    if not (
+                        np.all(np.isfinite(seed_y_mat))
+                        and np.all(
+                            np.where(
+                                ring_mask[sp_idx][None, :],
+                                seed_y_mat[:, sp_idx] >= 0.0,
+                                seed_y_mat[:, sp_idx] > 0.0,
+                            )
+                        )
+                    ):
+                        raise ValueError(
+                            "seed_x - seed_jump_copies * quantum must be strictly "
+                            "positive on all discrete jump species"
+                        )
+                    max_zs = int(np.max(init_cp_b)) if init_cp_b.size > 0 else 0
+                    if max_zs <= 100_000:
+                        lg_lut_s = np.array(
+                            [math.lgamma(k + 1) for k in range(max_zs + 1)], dtype=np.float64
+                        )
+                        lg_mat_s = lg_lut_s[init_cp_b]
+                    else:
+                        lg_mat_s = np.array(
+                            [math.lgamma(int(v) + 1) for v in init_cp_b.ravel()], dtype=np.float64
+                        ).reshape(init_cp_b.shape)
+                    g_disc_seed_b = chem_scale * q_uM * np.sum(
+                        init_cp_b.astype(np.float64) * (mu_sp[None, :] + ln_q) + lg_mat_s, axis=1
+                    )
+                    g_sig_seed = g_disc_seed_b + _cont_gibbs_batch(seed_y_mat)
+
                 if cp_in_range:
                     cp_f64 = cp_arr.astype(np.float64)
                     final_y = final_x_arr.copy()
@@ -4511,17 +4602,6 @@ class FusedGraphIR:
                         x_phys_ok = False
                 else:
                     final_y = np.full_like(final_x_arr, math.nan)
-
-                chem_scale = 0.001 * cap.gibbs_scale
-                mu_sp = mu_sig[sp_idx]
-                g_disc_seed = chem_scale * q_uM * float(
-                    sum(
-                        int(init_cp[s]) * (float(mu_sp[s]) + ln_q)
-                        + math.lgamma(int(init_cp[s]) + 1)
-                        for s in range(dj.n_jump_species)
-                    )
-                )
-                g_sig_seed = g_disc_seed + _cont_gibbs_row(seed_y)
 
                 if x_phys_ok:
                     max_z = int(np.max(cp_arr)) if cp_arr.size > 0 else 0
@@ -4557,10 +4637,13 @@ class FusedGraphIR:
                 )
                 q_uM = float(dj.molecule_quantum_uM)
                 sp_idx = dj.species_indices.astype(np.intp, copy=False)
-                seed_rem = seed_x_arr[sp_idx] - init_cp_arr.astype(np.float64) * q_uM
+                init_cp_2d = init_cp_arr[None, :] if init_cp_arr.ndim == 1 else init_cp_arr
+                seed_rem = seed_x_mat[:, sp_idx] - init_cp_2d.astype(np.float64) * q_uM
                 if not (
                     np.all(np.isfinite(seed_rem))
-                    and np.all(np.where(ring_mask[sp_idx], seed_rem >= 0.0, seed_rem > 0.0))
+                    and np.all(
+                        np.where(ring_mask[sp_idx][None, :], seed_rem >= 0.0, seed_rem > 0.0)
+                    )
                 ):
                     raise ValueError(
                         "seed_x - discrete_jumps.initial_copies * quantum must be strictly "
@@ -4581,8 +4664,8 @@ class FusedGraphIR:
                         and np.all(cp_f64 * q_uM <= final_x_arr[:, sp_idx])
                     ):
                         x_phys_ok = False
-                    delta_n = cp_arr - init_cp_arr[None, :]
-                    delta_x = final_x_arr[:, sp_idx] - seed_x_arr[None, sp_idx]
+                    delta_n = cp_arr - init_cp_2d
+                    delta_x = final_x_arr[:, sp_idx] - seed_x_mat[:, sp_idx]
                     frozen_site_err = (
                         float(np.max(np.abs(delta_x - delta_n.astype(np.float64) * q_uM)))
                         if sp_idx.size > 0
@@ -4597,7 +4680,11 @@ class FusedGraphIR:
                         x_phys_ok = False
             elif self.discrete_jumps is not None:
                 unmeasured.append("jump_copy_conservation")
-            g_sig_seed = _cont_gibbs_row(seed_x_arr)
+            g_sig_seed = (
+                _cont_gibbs_row(seed_x_arr)
+                if seed_x_arr.ndim == 1
+                else _cont_gibbs_batch(seed_x_arr)
+            )
             g_sig_final = _cont_gibbs_batch(final_x_arr)
 
         ref = self.gibbs_ref
@@ -4638,11 +4725,18 @@ class FusedGraphIR:
 
         dG_sig = g_sig_final - g_sig_seed
 
-        g_fuel_seed_arr, seed_phys_ok = fuel_gibbs_batch(
-            seed_delta_arr[None, :], seed_x_arr[None, :]
-        )
+        if seed_delta_arr.ndim == 1 and seed_x_arr.ndim == 1:
+            g_fuel_seed_arr, seed_phys_ok = fuel_gibbs_batch(
+                seed_delta_arr[None, :], seed_x_arr[None, :]
+            )
+            g_fuel_seed: float | np.ndarray = g_fuel_seed_arr[0]
+        else:
+            g_fuel_seed, seed_phys_ok = fuel_gibbs_batch(
+                np.broadcast_to(seed_delta_mat, (B, self.n_pools)),
+                np.broadcast_to(seed_x_mat, (B, self.n_internal)),
+            )
         g_fuel_final, delta_phys_ok = fuel_gibbs_batch(final_delta_arr, final_x_arr)
-        dG_fuel = g_fuel_final - g_fuel_seed_arr[0]
+        dG_fuel = g_fuel_final - g_fuel_seed
 
         heat = required_cols["body_heat_pJ"] + required_cols["reaction_heat_pJ"]
         work = required_cols["shaft_work_pJ"]

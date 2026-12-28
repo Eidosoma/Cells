@@ -78,8 +78,13 @@ class FusedCudaSession:
         bath_uM: np.ndarray | float | None = None,
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
+        initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        seed_jump_copies: np.ndarray | Sequence[int] | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
+        bath_tape_uM: np.ndarray | None = None,
+        bath_tape_window: tuple[int, int] | None = None,
+        record_exch_bath: bool = False,
         chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
         table_ids: Sequence[int] | np.ndarray | None = None,
         precomputed_tapes: PrecomputedTapeInput | None = None,
@@ -112,6 +117,8 @@ class FusedCudaSession:
         capture_discrete_events: bool | None = None,
         max_switch_events: int | None = None,
         initial_tangents: np.ndarray | None = None,
+        initial_tangent: np.ndarray | None = None,
+        initial_pivot_shape: np.ndarray | None = None,
         max_jump_log: int = 0,
         device_id: int | None = None,
     ) -> None:
@@ -120,7 +127,9 @@ class FusedCudaSession:
             _FRAME_HZ,
             _ISSUE_DT_S,
             CudaExecutionError,
+            _CellsCfWave2bArgs,
             _ptr,
+            _resolve_initial_tangents_arg,
             _resolve_run_recording,
             _slice_tables_for_indices,
             _unpack_precomputed_tapes,
@@ -214,6 +223,27 @@ class FusedCudaSession:
         )
 
         (
+            bath_tape_arr,
+            bt_start,
+            bt_end,
+            n_total_exch,
+            eff_record_exch_bath,
+        ) = engine._validate_bath_tape_and_exch(
+            B=B,
+            n_frames=n_frames,
+            step_ticks=step_ticks,
+            exchange_ticks=exchange_ticks,
+            bath_tape_uM=bath_tape_uM,
+            bath_tape_window=bath_tape_window,
+            record_exch_bath=record_exch_bath,
+            levels=levels,
+            world=world,
+            world_params_batch=world_params_batch,
+            bath_uM=bath_uM,
+        )
+        is_full_bath_tape = bath_tape_arr is not None and bath_tape_window is None
+
+        (
             wspec,
             bath_arr,
             sx,
@@ -230,7 +260,7 @@ class FusedCudaSession:
             n_issues=n_issues,
             n_frames=n_frames,
             world=world,
-            bath_uM=bath_uM,
+            bath_uM=None if is_full_bath_tape else bath_uM,
             signs_arr=signs_arr,
             seed_x=seed_x,
             seed_delta=seed_delta,
@@ -249,6 +279,21 @@ class FusedCudaSession:
             allow_cross_schedule_intervention=allow_cross_schedule_intervention,
             world_params_batch=world_params_batch,
             decoupled_native_ring=eff_decoupled_native,
+            step_ticks=step_ticks,
+            h_phys=h_phys,
+        )
+        if is_full_bath_tape:
+            assert bath_tape_arr is not None
+            bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
+
+        init_rings_arr, seed_copies_arr, init_shape_arr = (
+            engine._validate_wave2b_initial_states(
+                B=B,
+                sx=sx,
+                initial_ring_states=initial_ring_states,
+                seed_jump_copies=seed_jump_copies,
+                initial_pivot_shape=initial_pivot_shape,
+            )
         )
 
         eff_viz_stride = 0
@@ -274,8 +319,9 @@ class FusedCudaSession:
             if eff_max_sw <= 0:
                 raise ValueError(f"max_switch_events must be positive, got {eff_max_sw!r}")
 
+        eff_init_tan_in = _resolve_initial_tangents_arg(initial_tangents, initial_tangent)
         init_tan_arr = engine._validate_initial_tangents(
-            initial_tangents, B, keys_arr, precomputed_tapes
+            eff_init_tan_in, B, keys_arr, precomputed_tapes
         )
 
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
@@ -457,6 +503,10 @@ class FusedCudaSession:
                 and engine.ir.discrete_jumps.chemistry_integrator == "rk3_simpson"
             ),
             has_world_params_batch=worlds_batch_arr is not None,
+            bath_tape_len=0 if bath_tape_arr is None else int(bath_tape_arr.shape[1]),
+            record_exch_bath=eff_record_exch_bath,
+            n_total_exch=n_total_exch,
+            has_native_direction_tape=bool(eff_decoupled_native and eff_record_dir_tape),
         )
 
         # Ensure persistent read-only tables (Hooks A & D) are resident on dev
@@ -480,7 +530,17 @@ class FusedCudaSession:
         init_err = np.empty(B, dtype=np.int32)
         handle = ct.c_void_p()
 
-        rc = engine.dll.cells_cf_session_open(
+        use_open_ext = (
+            sx.ndim == 2
+            or sd.ndim == 2
+            or init_rings_arr is not None
+            or seed_copies_arr is not None
+            or init_shape_arr is not None
+            or bath_tape_arr is not None
+            or eff_record_exch_bath
+            or (eff_decoupled_native and eff_record_dir_tape)
+        )
+        open_args = (
             dev,
             B,
             _ptr(world_arr),
@@ -553,6 +613,30 @@ class FusedCudaSession:
             _ptr(init_err, ct.c_int),
             ct.byref(handle),
         )
+        if use_open_ext:
+            if not hasattr(engine.dll, "cells_cf_session_open_ext"):
+                raise CudaExecutionError(
+                    "Compiled CUDA library does not export cells_cf_session_open_ext"
+                )
+            open_ext = _CellsCfWave2bArgs(
+                seed_x_batched=1 if sx.ndim == 2 else 0,
+                seed_delta_batched=1 if sd.ndim == 2 else 0,
+                bath_tape_start=int(bt_start),
+                bath_tape_end=int(bt_end),
+                record_exch_bath=1 if eff_record_exch_bath else 0,
+                max_native_direction_tape_out=0,
+                record_native_direction_tape=(
+                    1 if (eff_decoupled_native and eff_record_dir_tape) else 0
+                ),
+                n_sample_frames=0,
+                h_initial_ring_states=_ptr(init_rings_arr, ct.c_int),
+                h_seed_jump_copies=_ptr(seed_copies_arr, ct.c_int32),
+                h_initial_pivot_shape=_ptr(init_shape_arr),
+                h_bath_tape=_ptr(bath_tape_arr),
+            )
+            rc = engine.dll.cells_cf_session_open_ext(*open_args, ct.byref(open_ext))
+        else:
+            rc = engine.dll.cells_cf_session_open(*open_args)
         if rc == -5:
             raise ValueError(
                 f"GPU Philox mark generation overflowed max_marks_per_shaft={max_marks_per_shaft}"
@@ -587,6 +671,12 @@ class FusedCudaSession:
         self._n_issues = n_issues
         self._n_frames = n_frames
         self._step_ticks = step_ticks
+        self._exchange_ticks = exchange_ticks
+        self._n_total_exch = n_total_exch
+        self._eff_record_exch_bath = eff_record_exch_bath
+        self._bath_tape_window = (
+            (int(bt_start), int(bt_end)) if bath_tape_arr is not None else None
+        )
         self._h_phys = h_phys
         self._cur_frame = 0
         self._use_gpu_philox = use_gpu_philox
@@ -917,7 +1007,13 @@ class FusedCudaSession:
 
     def finish(self, *, require_complete: bool = True) -> BatchResult:
         """Finalize session on GPU, copy outputs D2H, release VRAM, and return ``BatchResult``."""
-        from .engine import BatchResult, CudaExecutionError, _ptr, decode_cuda_error
+        from .engine import (
+            BatchResult,
+            CudaExecutionError,
+            _CellsCfWave2bFinishArgs,
+            _ptr,
+            decode_cuda_error,
+        )
 
         handle = self._require_open(allow_errored=True)
         if not isinstance(require_complete, bool):
@@ -1026,11 +1122,28 @@ class FusedCudaSession:
         final_ring_states = (
             np.empty((B, ir.n_shafts), dtype=np.int32) if ir.switch_rings is not None else None
         )
+        final_native_ring_states = (
+            np.empty((B, ir.n_shafts), dtype=np.int32)
+            if (ir.switch_rings is not None and self._eff_decoupled_native)
+            else None
+        )
         dir_tape_out_flat: np.ndarray | None = None
         max_dir_tape_out = 0
         if self._eff_record_dir_tape and not is_partial:
             max_dir_tape_out = max(total_marks, 1)
             dir_tape_out_flat = np.zeros(max_dir_tape_out, dtype=np.int32)
+
+        native_dir_tape_out_flat: np.ndarray | None = None
+        max_native_dir_tape_out = 0
+        if self._eff_record_dir_tape and self._eff_decoupled_native and not is_partial:
+            max_native_dir_tape_out = max(total_marks, 1)
+            native_dir_tape_out_flat = np.zeros(max_native_dir_tape_out, dtype=np.int32)
+
+        exch_bath_out = (
+            np.empty((B, self._n_total_exch + 1), dtype=np.float64)
+            if self._eff_record_exch_bath
+            else None
+        )
 
         completed_marks = np.full(B, -1, dtype=np.int32)
 
@@ -1042,46 +1155,68 @@ class FusedCudaSession:
             thinned_log_counts = np.zeros(B, dtype=np.uint32)
             thinned_log_overflow = np.zeros(B, dtype=np.int32)
 
+        use_finish_ext = (
+            native_dir_tape_out_flat is not None
+            or final_native_ring_states is not None
+            or exch_bath_out is not None
+        )
+        finish_args = (
+            handle,
+            _ptr(events_flat),
+            _ptr(proposed),
+            _ptr(applied),
+            _ptr(frames_view),
+            _ptr(frames_low),
+            _ptr(frames_delta),
+            _ptr(frames_x),
+            _ptr(frames_cycles),
+            _ptr(frames_extents),
+            _ptr(viz_frames),
+            _ptr(sw_events_buf),
+            _ptr(sw_counts_buf, ct.c_int),
+            _ptr(final_rotor_phases),
+            _ptr(final_view),
+            _ptr(final_delta),
+            _ptr(final_x),
+            _ptr(final_cycles),
+            _ptr(final_extents),
+            _ptr(final_heat),
+            _ptr(final_low),
+            _ptr(err_codes, ct.c_int),
+            _ptr(timings_arr),
+            _ptr(final_pivot_aux),
+            _ptr(jump_log_buf),
+            _ptr(jump_log_counts, ct.c_int),
+            _ptr(jump_log_overflow, ct.c_int),
+            _ptr(final_jump_stats),
+            _ptr(dir_tape_out_flat, ct.c_int32),
+            int(max_dir_tape_out),
+            _ptr(thinned_log_buf),
+            _ptr(thinned_log_counts, ct.c_uint32),
+            _ptr(thinned_log_overflow, ct.c_int),
+            _ptr(final_switch_stats),
+            _ptr(final_ring_states, ct.c_int),
+            _ptr(final_jump_copies, ct.c_int32),
+            _ptr(completed_marks, ct.c_int),
+        )
         try:
-            rc = self._engine.dll.cells_cf_session_finish(
-                handle,
-                _ptr(events_flat),
-                _ptr(proposed),
-                _ptr(applied),
-                _ptr(frames_view),
-                _ptr(frames_low),
-                _ptr(frames_delta),
-                _ptr(frames_x),
-                _ptr(frames_cycles),
-                _ptr(frames_extents),
-                _ptr(viz_frames),
-                _ptr(sw_events_buf),
-                _ptr(sw_counts_buf, ct.c_int),
-                _ptr(final_rotor_phases),
-                _ptr(final_view),
-                _ptr(final_delta),
-                _ptr(final_x),
-                _ptr(final_cycles),
-                _ptr(final_extents),
-                _ptr(final_heat),
-                _ptr(final_low),
-                _ptr(err_codes, ct.c_int),
-                _ptr(timings_arr),
-                _ptr(final_pivot_aux),
-                _ptr(jump_log_buf),
-                _ptr(jump_log_counts, ct.c_int),
-                _ptr(jump_log_overflow, ct.c_int),
-                _ptr(final_jump_stats),
-                _ptr(dir_tape_out_flat, ct.c_int32),
-                int(max_dir_tape_out),
-                _ptr(thinned_log_buf),
-                _ptr(thinned_log_counts, ct.c_uint32),
-                _ptr(thinned_log_overflow, ct.c_int),
-                _ptr(final_switch_stats),
-                _ptr(final_ring_states, ct.c_int),
-                _ptr(final_jump_copies, ct.c_int32),
-                _ptr(completed_marks, ct.c_int),
-            )
+            if use_finish_ext:
+                if not hasattr(self._engine.dll, "cells_cf_session_finish_ext"):
+                    raise CudaExecutionError(
+                        "Compiled CUDA library does not export cells_cf_session_finish_ext"
+                    )
+                fin_ext = _CellsCfWave2bFinishArgs(
+                    max_native_direction_tape_out=int(max_native_dir_tape_out),
+                    max_exch_bath_len=(
+                        int(self._n_total_exch + 1) if exch_bath_out is not None else 0
+                    ),
+                    h_native_direction_tape_out=_ptr(native_dir_tape_out_flat, ct.c_int32),
+                    h_final_native_ring_states=_ptr(final_native_ring_states, ct.c_int),
+                    h_exch_bath_out=_ptr(exch_bath_out),
+                )
+                rc = self._engine.dll.cells_cf_session_finish_ext(*finish_args, ct.byref(fin_ext))
+            else:
+                rc = self._engine.dll.cells_cf_session_finish(*finish_args)
         finally:
             self._finished = True
             self.close()
@@ -1100,6 +1235,41 @@ class FusedCudaSession:
                 f"(first={first_code}: {decode_cuda_error(first_code)})"
             )
 
+        if np.any(completed_marks < -1):
+            bad_cm = int(np.flatnonzero(completed_marks < -1)[0])
+            raise CudaExecutionError(
+                f"GPU session finalize reported invalid negative completed_marks[{bad_cm}]="
+                f"{int(completed_marks[bad_cm])}"
+            )
+        if self._offsets is not None:
+            if not is_partial:
+                for b in range(B):
+                    m_tot = int(self._offsets[b + 1]) - int(self._offsets[b])
+                    cm_b = int(completed_marks[b])
+                    if cm_b != m_tot:
+                        raise CudaExecutionError(
+                            f"GPU session finalized full horizon with incomplete or out-of-range "
+                            f"mark consumption on cell {b}: completed_marks={cm_b} != "
+                            f"scheduled={m_tot}"
+                        )
+            else:
+                has_sentinel = bool(np.any(completed_marks == -1))
+                has_non_sentinel = bool(np.any(completed_marks >= 0))
+                if has_sentinel and has_non_sentinel:
+                    raise CudaExecutionError(
+                        "GPU session finalize reported mixed populated and sentinel (-1) "
+                        "completed_marks on partial run"
+                    )
+                if has_non_sentinel:
+                    for b in range(B):
+                        m_tot = int(self._offsets[b + 1]) - int(self._offsets[b])
+                        cm_b = int(completed_marks[b])
+                        if cm_b < 0 or cm_b > m_tot:
+                            raise CudaExecutionError(
+                                f"GPU session partial finalize reported out-of-range "
+                                f"completed_marks[{b}]={cm_b} (scheduled={m_tot})"
+                            )
+
         events_per_cell: list[np.ndarray] | None = None
         if events_flat is not None and self._offsets is not None:
             if is_partial:
@@ -1108,8 +1278,9 @@ class FusedCudaSession:
                     m_beg = int(self._offsets[b])
                     m_end = int(self._offsets[b + 1])
                     m_tot = m_end - m_beg
-                    if int(completed_marks[b]) >= 0:
-                        n_done = min(int(completed_marks[b]), m_tot)
+                    cm_b = int(completed_marks[b])
+                    if cm_b >= 0:
+                        n_done = cm_b
                     elif self._cur_frame == 0 or m_tot == 0 or self._marks_flat is None:
                         n_done = 0
                     else:
@@ -1151,6 +1322,10 @@ class FusedCudaSession:
                 if viz_frames is not None:
                     viz_frames = viz_frames[:, :n_done_viz, :].copy()
                 viz_times_out = self._viz_times_s[:n_done_viz].copy()
+            if exch_bath_out is not None:
+                exch_per_frame = (self._step_ticks // 2) // self._exchange_ticks
+                n_done_exch = self._cur_frame * exch_per_frame + 1
+                exch_bath_out = exch_bath_out[:, :n_done_exch].copy()
 
         viz_switches: list[np.ndarray] | None = None
         sw_overflow = False
@@ -1175,6 +1350,7 @@ class FusedCudaSession:
             ]
 
         recorded_dir_bundle: DirectionTapeBundle | None = None
+        recorded_nat_dir_bundle: DirectionTapeBundle | None = None
         if (
             dir_tape_out_flat is not None
             and self._offsets is not None
@@ -1205,6 +1381,26 @@ class FusedCudaSession:
                 duration_s=float(n_issues * self._issue_dt_s),
                 event_schedules=per_cell_sched,
             )
+            if native_dir_tape_out_flat is not None:
+                per_cell_nat = tuple(
+                    native_dir_tape_out_flat[
+                        int(self._offsets[b]) : int(self._offsets[b + 1])
+                    ].copy()
+                    if int(self._offsets[b + 1]) > int(self._offsets[b])
+                    else np.empty(0, dtype=np.int32)
+                    for b in range(B)
+                )
+                recorded_nat_dir_bundle = DirectionTapeBundle(
+                    tapes=per_cell_nat,
+                    bound_rate_s=float(self._eff_proposal_bound),
+                    exit_bound_rate_s=self._eff_exit_bound,
+                    n_shafts=ir.n_shafts,
+                    event_mode="reversible" if self._eff_exit_bound is not None else "baseline",
+                    issue_dt_s=self._issue_dt_s,
+                    n_issues=int(n_issues),
+                    duration_s=float(n_issues * self._issue_dt_s),
+                    event_schedules=per_cell_sched,
+                )
 
         thinned_logs: list[np.ndarray] | None = None
         thinned_overflow = False
@@ -1264,6 +1460,9 @@ class FusedCudaSession:
             "completed_time_s": completed_time_s,
             "total_time_s": float(n_frames * self._frame_dt_s),
             "direction_tape_suppressed": bool(is_partial and self._eff_record_dir_tape),
+            "bath_tape_window": self._bath_tape_window,
+            "n_total_exch": int(self._n_total_exch),
+            "exch_hz": float(self._n_total_exch / (n_issues * self._issue_dt_s)),
         }
 
         return BatchResult(
@@ -1307,6 +1506,9 @@ class FusedCudaSession:
             thinned_logs=thinned_logs,
             recording_tier=self._resolved_tier,
             metadata=meta,
+            native_direction_tape=recorded_nat_dir_bundle,
+            final_native_ring_states=final_native_ring_states,
+            exch_bath_uM=exch_bath_out,
         )
 
 
