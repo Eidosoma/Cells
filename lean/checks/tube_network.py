@@ -961,6 +961,89 @@ def product_checks():
             )
 
 
+def remainder_checks():
+    """A legal donor remainder can vanish even when the guard agrees.
+
+    Form every individual packet exactly. Move the gross sum across the
+    old stock by one tick, with an optional credit from a separate pool.
+    Both guards use a cap of one. No concentration tolerance applies.
+    """
+    from cells.models.tube_network import Network
+    from cells.models.tube_transport import Pool, Transfer, carry, redistribute
+
+    species = ("A", "B", "C", "D", "E")
+    donor, *targets, source = [Pool(0, "mixed", s) for s in species]
+    h = 1 / 8
+    for exponent, credit_ticks in product((0, -1020), (0, 1)):
+        stock = 2.0**exponent
+        tick = stock / 2**54
+        credit = credit_ticks * tick
+        initial = {donor: stock, source: tick, **{p: 0.0 for p in targets}}
+        for excess in (-2, -1, 0, 1):
+            # -2 is an exactly representable gross amount. The other
+            # three round to stock, despite requiring different answers.
+            units = (2**53, 2**53 - (2 if excess == -2 else 1), max(0, 1 + excess))
+            rates = tuple(u * tick / h for u in units)
+            packets = tuple(Fraction(h) * Fraction(r) for r in rates)
+            incoming = Fraction(h) * Fraction(credit / h)
+            left = Fraction(stock) - sum(packets)
+            assert left == -excess * Fraction(tick) and incoming == Fraction(credit)
+            assert float(sum(packets)) == (stock if excess >= -1 else stock - 2 * tick)
+            expected = {
+                donor: left + incoming,
+                source: Fraction(tick) - incoming,
+                **dict(zip(targets, packets, strict=True)),
+            }
+            assert all(Fraction(float(x)) == x for x in expected.values())
+            outgoing = tuple(Transfer(donor, p, r) for p, r in zip(targets, rates, strict=True))
+            receipt = Transfer(source, donor, credit / h)
+            for kind, order in product(("reaction", "partition"), permutations(range(3))):
+                # Present the same credit first on one path and last on the other.
+                debits = tuple(outgoing[i] for i in order)
+                amounts = initial.copy()
+                refusal = result = None
+                try:
+                    if kind == "partition":
+                        result = redistribute(amounts, (*debits, receipt), h)
+                    else:
+                        result = carry(
+                            Network(1, ()),
+                            h,
+                            volume=(1.0,),
+                            layered=(False,),
+                            species=species,
+                            amount=amounts,
+                            discharge=(),
+                            source=(0.0,),
+                            cap=1.0,
+                            reaction=lambda *_args, ts=(receipt, *debits): ts,
+                        ).amount
+                except ValueError as exc:
+                    refusal = str(exc)
+                unchanged = amounts == initial
+                guard = result is not None if left >= 0 else "gross debit" in (refusal or "")
+                endpoint = None
+                if left >= 0 and result is not None:
+                    endpoint = result == expected
+                yield dict(
+                    case=kind,
+                    stock_hex=stock.hex(),
+                    tick_hex=tick.hex(),
+                    step_s=h,
+                    credit_ticks=credit_ticks,
+                    outgoing_ticks=units,
+                    order=order,
+                    gross_excess_ticks=excess,
+                    expected_donor_hex=float(expected[donor]).hex() if left >= 0 else None,
+                    returned_donor_hex=result[donor].hex() if result is not None else None,
+                    refused=refusal,
+                    input_unchanged=unchanged,
+                    guard_ok=guard,
+                    all_pools_exact=endpoint,
+                    passed=unchanged and guard and (left < 0 or endpoint is True),
+                )
+
+
 def bench():
     """Rescale published observations. No engine call or acceptance threshold."""
     path = Path(__file__).with_name("data") / "tube_observations.json"
@@ -1087,6 +1170,7 @@ def main():
         "cycle": cycles,
         "loads": load_decays,
         "products": product_checks,
+        "remainders": remainder_checks,
     }
     parser.add_argument("section", choices=(*cases, "bench"))
     section = parser.parse_args().section
