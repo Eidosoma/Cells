@@ -633,6 +633,52 @@ function sheetDressed(id, lens, finery, drawn) {
   assert.ok(same() && !sheetFinery.kits.size, `${id}: taken off`);
 }
 
+test("a change of species above Standard goes from one whole picture to the other: the old one stands until all the new one wears is made, and anybody who cannot wait meets the new one", () => {
+  const done = [], timers = [], touched = new Map(), had = { set: globalThis.setTimeout, clear: globalThis.clearTimeout, add: globalThis.addEventListener, remove: globalThis.removeEventListener };
+  Object.assign(globalThis, { setTimeout: (step) => timers.push(step), clearTimeout() {}, addEventListener: (name, over) => touched.set(name, over), removeEventListener: (name) => touched.delete(name) });
+  try {
+    const say = (name) => () => void done.push(name), domElement = { width: 1440, height: 900 };
+    const stage = { renderer: { domElement }, rig: {}, beforeDraw: new Set([say("gel")]), palette: {} };
+    const lens = Object.assign(Object.create(CellLens.prototype), {
+      active: true, built: true, activeStop: "cell", stage, machine: { open: false }, stops: { schematic: [{ id: "cell" }, { id: "tissue" }] }, sizeMode: "schematic", modes: ["schematic", "real"], root: "the cell",
+      zones: [], dress() {}, light() {}, sheetFinery: { dress() {} },
+      finery: { row: {}, due: false, dress: say("worn"), *prepare() { for (let piece = 0; piece < 3; piece++) yield void done.push("a piece"); } },
+      ...Object.fromEntries(["plan", "clear", "build", "pose", "applyPalette", "enter", "onChrome"].map((name) => [name, say(name)])),
+    });
+    const change = () => ((done.length = timers.length = 0), (stage.needsRender = true), lens.rebuild({ hold: true }), done.splice(0).join()), told = () => [done.splice(0).join(), Boolean(lens.held), stage.beforeDraw.size, touched.size, waits.waiting];
+    const making = "plan,clear,build,pose,onChrome", shown = "applyPalette,pose,worn,onChrome,enter,onChrome", over = [shown, false, 1, 0, false];
+    // Made a little at a time; until then no frame is drawn, and nothing under the pointer is the new cell's.
+    assert.equal(change(), making);
+    assert.deepEqual([lens.update(16, 0), stage.needsRender, lens.pickRoots, lens.fades(), lens.refresh(), ...told()], [false, false, [], false, undefined, "", true, 2, 3, true]);
+    timers.shift()();
+    assert.deepEqual(told(), [`a piece,a piece,a piece,${shown}`, ...over.slice(1)], "all at once, when the last piece is made");
+    // Another choice while it waits: the first is never seen.
+    change();
+    assert.equal(change(), making);
+    assert.deepEqual(told(), ["", true, 2, 3, true]);
+    // A press, a key, a turn of the wheel; a call from the page; a canvas of another size, which is empty.
+    const press = (name) => () => touched.get(name)();
+    for (const end of [press("pointerdown"), press("keydown"), press("wheel"), () => lens.redress(), () => CellLens.prototype.applyPalette.call(lens, {}), () => { domElement.width += 1; assert.equal(lens.held.stands(), false); lens.showNow(); }]) {
+      change();
+      end();
+      assert.deepEqual(told(), over, String(end));
+    }
+    // A picture drawn all the same: of the new cell, with what is done before every picture done for it.
+    change();
+    for (const callback of stage.beforeDraw) callback();
+    assert.deepEqual(told(), [`gel,${shown},gel`, ...over.slice(1)]);
+    // At once, as ever: at Standard, with transitions off, while the camera flies or another change is on its way, and away from the cell.
+    for (const [on, off] of [[() => (lens.finery.row = null), () => (lens.finery.row = {})], [() => (stage.rig.instant = true), () => (stage.rig.instant = false)], [() => (stage.rig.flight = {}), () => (stage.rig.flight = null)], [() => (stage.asked = () => {}), () => (stage.asked = null)], [() => (lens.activeStop = "tissue"), () => (lens.activeStop = "cell")]]) {
+      on();
+      assert.equal(change(), `plan,clear,build,${shown}`, String(on));
+      off();
+    }
+    assert.ok(!lens.held && !waits.waiting);
+  } finally {
+    Object.assign(globalThis, { setTimeout: had.set, clearTimeout: had.clear, addEventListener: had.add, removeEventListener: had.remove });
+  }
+});
+
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {
   const { quality } = made(), calls = [], table = { high: {} };
   const camera = new THREE.PerspectiveCamera();

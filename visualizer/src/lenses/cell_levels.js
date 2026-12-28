@@ -305,7 +305,7 @@ export class CellFinery {
   }
 
   /** The surfaces and shapes that `zones`, drawn since the look was put on, are to wear, made in pieces: `wear` then has nothing more to make. */
-  *prepare(zones) {
+  *prepare(zones = this.zones) {
     const { kit } = this;
     for (const thing of kit ? this.things(kit, zones) : []) {
       this.surfaceOf(kit, thing);

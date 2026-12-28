@@ -22,6 +22,7 @@ import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
 import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
 import { R, CUT } from "./cell_parts.js";
+import { Hold } from "./cell_hold.js";
 import { CellSize } from "./cell_sizes.js";
 import { Sheet } from "./sheet_parts.js";
 import { SheetFinery } from "./sheet_levels.js";
@@ -160,6 +161,7 @@ export class CellLens {
     this.built = false; // whether anything is drawn
     this.unmade = null; // the size of the cell not shown (cell_sizes.js), until all of it is drawn
     this.sizeAhead = null; // how to call off its drawing (`aheadOfSize`), or null
+    this.held = null; // while the picture of the species before still stands (cell_hold.js), or null
     this.activeStop = "cell";
     this.dustFade = 1;
     // How the schematic picture sizes a ribosome the species' file measures (cell_layout.js, RIBOSOME_RULES): set and rebuild to compare.
@@ -233,7 +235,7 @@ export class CellLens {
     this.change = null;
     this.pictureWeight = 1;
     this.makeJourney();
-    this.rebuild();
+    this.rebuild({ hold: true });
   }
 
   // ------------------------------------------------------------ the species' life stages (schema/SPECIES_STAGES.md)
@@ -438,7 +440,7 @@ export class CellLens {
     const type = cellTypeOf(this.species, id);
     if (!type || type.id === this.cellType?.id) return;
     this.cellType = type;
-    this.rebuild();
+    this.rebuild({ hold: true });
   }
 
   /** The cell types of the species shown, its own first. */
@@ -446,27 +448,49 @@ export class CellLens {
     return cellTypesOf(this.species);
   }
 
-  /** Draw the species and cell type shown afresh, staying at the level the visitor was at where the cell has it. */
-  rebuild() {
+  /** Draw the species and cell type shown afresh, staying at the level the visitor was at where the cell has it. `hold`: from one whole picture to the other, where the picture is one that can wait (`mayHold`). */
+  rebuild({ hold = false } = {}) {
     this.plan();
     if (!this.built) return; // drawn once the view is shown
-    this.draw();
+    this.draw(hold && (this.held || this.mayHold));
     this.onChrome?.();
   }
 
-  draw() {
+  draw(hold = false) {
     const stop = this.activeStop, opening = !this.built;
     this.built = true;
+    this.letGo();
     this.clear();
     this.build();
     if (opening && this.unmade?.mode === this.modes[0]) this.unmade.moved = true;
-    this.applyPalette(this.stage.palette);
-    if (this.active) this.redress();
     // Stay at the same level where the species has it; else at its largest.
     const stops = this.currentStops;
     this.activeStop = (stops.find((item) => item.id === stop) || stops[stops.length - 1]).id;
     if (this.selected && !this.has(this.selected)) this.selected = null;
+    if (!hold) return this.show();
+    this.pose();
+    this.held = new Hold(this.stage, this.finery.prepare(), (this.showNow ??= () => this.held && (this.show(), this.onChrome?.())));
+  }
+
+  /** What was built is put into the picture, in the page's colours and the level's dress, with the camera at its stop and its names. */
+  show() {
+    const { activeStop } = this;
+    this.letGo();
+    this.applyPalette(this.stage.palette);
+    if (this.active) this.redress();
+    this.activeStop = activeStop; // the lines above went by the camera as it stood for what was drawn before
     if (this.active) this.enter();
+  }
+
+  /** Whether the picture that stands may stand on until all of the next one is made: above Standard, where that is more than a moment's work, at rest at the cell or in its close-up, and with nothing else on its way. */
+  get mayHold() {
+    const { stage, finery, machine } = this;
+    return Boolean(this.active && finery.row && !finery.due && ["cell", "molecule"].includes(this.activeStop) && !machine.open && !stage.rig.instant && !stage.rig.flight && ![stage.asked, stage.waiting, stage.cover, stage.warming].some(Boolean));
+  }
+
+  letGo() {
+    this.held?.end();
+    this.held = null;
   }
 
   /** What follows from the species and its cell type before anything is drawn: its levels, its cell's size and what has no place in it. */
@@ -874,7 +898,7 @@ export class CellLens {
    * stop's place as it now is.
    */
   roomChanged() {
-    const { rig } = this.stage, { id, view } = this.stood ?? {}, stop = this.active && this.bodies.stops.some(({ name }) => name === id) && this.currentStops.find((one) => one.id === id);
+    const { rig } = this.stage, { id, view } = this.stood ?? {}, stop = this.active && !this.held && this.bodies.stops.some(({ name }) => name === id) && this.currentStops.find((one) => one.id === id);
     if (!stop) return;
     const next = this.stopView(stop), { flight } = rig;
     if (sameView(view, next) || !sameView(view, flight?.to ?? rig)) return;
@@ -1266,7 +1290,7 @@ export class CellLens {
   }
 
   get pickRoots() {
-    return [this.root];
+    return this.held ? [] : [this.root];
   }
 
   activate() {
@@ -1303,8 +1327,8 @@ export class CellLens {
 
   /** The cell's dress above Standard put on or taken off as the level and the colours now have it, and the light that goes with it. */
   redress() {
-    // In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them.
-    this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
+    if (this.held) return this.showNow();
+    this.pose();
     this.finery.dress();
     if (this.sheet?.ready) this.leaveSheet(); // a dress on its way was for the look before
     this.sheetFinery.dress();
@@ -1314,6 +1338,11 @@ export class CellLens {
     this.light();
     this.stage.remake?.(); // what is made beforehand for a change that waits: of the cell as it now is
     this.onChrome?.();
+  }
+
+  /** In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them. */
+  pose() {
+    this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
   }
 
   reachNow() {
@@ -1351,6 +1380,7 @@ export class CellLens {
 
   /** Look closer at a machine of the species' cell (`id`, or its first): fetched, built at its foot, flown to. */
   lookCloser(id, options) {
+    this.showNow?.();
     return this.machine?.lookCloser(id, options);
   }
 
@@ -1415,6 +1445,7 @@ export class CellLens {
   }
 
   deactivate() {
+    this.showNow?.();
     this.active = false;
     this.stage.rig.scales = null;
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
@@ -1514,6 +1545,7 @@ export class CellLens {
   }
 
   goToScale(id, immediate = false) {
+    this.showNow?.();
     if (id === MACHINE_STOP) {
       if (!this.machine?.open || this.machine?.leaving) this.machine?.lookCloser(null)?.then((shown) => shown && this.onShown?.(this.machine?.entry && `machine:${this.machine?.entry.id}`));
       return;
@@ -1562,6 +1594,7 @@ export class CellLens {
 
   /** "biology": each kind of part has its own colour. "status": colour shows status, as in the engine lens. */
   setColourBy(mode) {
+    this.showNow?.();
     const by = mode === "status" ? "status" : "biology";
     const change = () => {
       this.colourAsked = null;
@@ -1592,6 +1625,7 @@ export class CellLens {
   setSizeMode(mode) {
     if (!this.modes.includes(mode) || mode === this.sizeMode) return;
     if (!this.built) return void (this.sizeMode = mode);
+    this.showNow?.();
     const atMolecule = this.activeStop === "molecule";
     this.finishSize();
     this.sizeMode = mode;
@@ -1614,6 +1648,7 @@ export class CellLens {
   }
 
   refresh() {
+    if (this.held) return; // all of it is done as the new picture comes
     for (const [id, parts] of this.byEntity) {
       const lit = this.lit(parts[0].entity);
       const hot = id === this.selected || id === this.hovered;
@@ -1640,6 +1675,7 @@ export class CellLens {
   }
 
   focus(id) {
+    this.showNow?.();
     const entity = this.model.get(id);
     if (!entity) return;
     if (entity.kind === "scale") {
@@ -1667,6 +1703,7 @@ export class CellLens {
   }
 
   fades(force = false) {
+    if (this.held) return false;
     const rig = this.stage.rig;
     const distance = rig.distance, u = this.u;
     let changed = false;
@@ -1726,6 +1763,8 @@ export class CellLens {
   }
 
   update(dt, time, real = dt) {
+    if (this.held?.stands()) return false;
+    this.showNow?.();
     // A species' stages: the plain change under way, and a run's span playing on the strip.
     const staging = this.change ? this.stepChange(real) : false;
     const playing = this.stagePlayer?.playing ? this.stagePlayer.tick(real) : false;
@@ -1792,6 +1831,7 @@ export class CellLens {
   }
 
   applyPalette(palette) {
+    if (this.held) return this.showNow();
     this.painted = palette;
     this.machine?.applyPalette(palette);
     for (const zone of this.zones) colourZone(zone, palette, this.colourBy);
@@ -1808,6 +1848,7 @@ export class CellLens {
     this.stopLevel?.();
     this.leaveSheet();
     this.leaveSize();
+    this.letGo();
     this.sheetFinery.strip();
     this.finery.strip();
     this.bodies.dispose();
