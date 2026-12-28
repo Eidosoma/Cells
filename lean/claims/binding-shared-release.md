@@ -2,13 +2,14 @@
 
 # Several ligands compete for one release budget
 
-Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test.
+Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.
 
 ## Assumptions
 
 - The held ligand set is finite and nonempty. Hⱼ are signed targets. Binder totals are nonnegative and the release alternatives are mutually exclusive.
 - With a single binder, base concentration C and equal log weights, xⱼ(xⱼ − Hⱼ) = C for numerical concentrations in mM. The standard concentration is 1 mM. The proof also covers unequal weights.
 - Rescaling each direction can change the value and location of the minimum. Only positivity is compared for the integer directions.
+- The [interval calculation](../docs/EXAMPLES.md#binding-release-bounds) starts at zero excess over max(Hⱼ, 0). It requires nonzero targets and positive release coefficients. The existence test itself allows zero targets.
 
 ## Lean proof
 
@@ -21,16 +22,24 @@ Suppose each binder has a base form and one form that releases one unit of ligan
 - [CellsProofs.Chemistry.BindingDirections.remaining_inventory](../CellsProofs/Chemistry/BindingDirections.lean#L134)
 - [CellsProofs.Chemistry.BindingDirections.one_binder_balance](../CellsProofs/Chemistry/BindingDirections.lean#L146)
 - [CellsProofs.Chemistry.BindingDirections.third_margin](../CellsProofs/Chemistry/BindingDirections.lean#L168)
+- [CellsProofs.Chemistry.BindingReleaseBounds.pool_bound](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L30)
+- [CellsProofs.Chemistry.BindingReleaseBounds.refine_bounds](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L46)
+- [CellsProofs.Chemistry.BindingReleaseBounds.twice](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L81)
+- [CellsProofs.Chemistry.BindingReleaseBounds.of_equilibrium](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L112)
+- [CellsProofs.Chemistry.BindingReleaseBounds.fixture_unique](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L156)
+- [CellsProofs.Chemistry.BindingReleaseBounds.fixture_interval](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L165)
 
 Direct proof subject `cells.binding.rapid_binding@1`
 
-Proof sources [Mathlib mapping a finite infimum, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L893-L895) · [Mathlib multiplication of a minimum by a nonnegative factor, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L529) · [Mathlib sum over an optional index, imported as Fintype.sum_option](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L98) · [Cells joint equilibrium criterion, specialized locally](../CellsProofs/Chemistry/BindingFeasibility.lean#L264) · [Exclusive forms and free inventory, proved locally](../CellsProofs/Chemistry/BindingDirections.lean#L63-L164)
+Proof sources [Mathlib mapping a finite infimum, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L893-L895) · [Mathlib multiplication of a minimum by a nonnegative factor, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L529) · [Mathlib sum over an optional index, imported as Fintype.sum_option](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L98) · [Cells joint equilibrium criterion, specialized locally](../CellsProofs/Chemistry/BindingFeasibility.lean#L264) · [Exclusive forms and free inventory, proved locally](../CellsProofs/Chemistry/BindingDirections.lean#L63-L164) · [Mathlib ordered finite sums, imported as Finset.sum_le_sum](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104-L106) · [Mathlib one term of a nonnegative sum, imported as Finset.single_le_sum](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L164) · [Mathlib comparison of positive denominators, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1201-L1205) · [Mathlib expansion of a finite sum, imported as Fin.sum_univ_succ](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Fin.lean#L70-L74) · [Cells interval refinement and exact three-ligand example, proved locally](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L46-L177)
 
 Uses [Changing the reference form leaves the binding equilibrium unchanged](binding-reference-shift.md) · [Finite vertex tests for binding equilibria](binding-margin-vertices.md)
 
 ## Numerical comparison
 
 **Failed.** [D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.
+
+For the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.
 
 **Engine** `cells.binding.rapid_binding@1`
 

@@ -40,7 +40,7 @@ Three examples show what an independent reference can catch.
 
 - [Moving contacts](PROGRESS.md#d580-contact) agreed across a periodic boundary on three revisions. Against the independent integral, correct decisions rose from 72/96 to 90/96 to 96/96. [D583](PROGRESS.md#d583-gap) exposed a different problem. Two cubes separated by a 0.025 µm gap received a positive offer when the reference required refusal.
 - [At equilibrium](PROGRESS.md#d580-flux), a reaction can have zero net flux and a nonzero slope. D580 recovered that slope in both standalone functions while preserving the [coupled operator’s two relaxation rates](PROGRESS.md#d577-relaxation). [D583](PROGRESS.md#d583-curvature) missed the curvature of the squared flux at equilibrium.
-- [Three ligands sharing one binder](PROGRESS.md#d583-joint) illustrate why the feasibility test and the computed concentrations need separate checks. One accepted free concentration already exceeded the entire available inventory.
+- [Three ligands sharing one binder](PROGRESS.md#d583-joint) illustrate why the feasibility test and the computed concentrations need separate checks. One accepted free concentration already exceeded the entire available inventory. [Two interval refinements](docs/EXAMPLES.md#binding-release-bounds) identify the correct rounded reference value.
 
 For a worked example, [four readings](docs/EXAMPLES.md#four-relaxation-readings) show when a single relaxation rate can be ruled out. For a comparison with experiments, see [which features of a tube cycle have independent measurements](PROGRESS.md#fr67-cycle-evidence). The [withdrawal check](PROGRESS.md#tube-remainders) tests the arithmetic of the remaining stock separately.
 

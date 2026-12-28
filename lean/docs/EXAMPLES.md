@@ -170,6 +170,21 @@ In a matched Cells control, a donor loses the same amount of labelled protein un
 
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
+<a id="binding-release-bounds"></a>
+
+**Can we check the answer without another root solver?** For one binder with mutually exclusive releases, let C denote its base concentration. Work in mM and put M = B + Σ min(Hᵢ, 0). Write xᵢ for the excess of free ligand over max(Hᵢ, 0). For nonzero targets and positive release coefficients Kᵢ the [balance equations](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L112) give
+
+- C + Σ xᵢ = M, so every xᵢ lies between 0 and M.
+- xᵢ/C = Kᵢ/(|Hᵢ| + xᵢ). The ratio decreases as xᵢ increases.
+
+Given lower and upper bounds on xᵢ, substitute the upper endpoint into the ratio to get a lower bound rᵢ and the lower endpoint to get an upper bound Rᵢ. Then
+
+```text
+M rᵢ / (1 + Σ Rⱼ)  ≤  xᵢ  ≤  M Rᵢ / (1 + Σ rⱼ).
+```
+
+[Two refinements](../PROGRESS.md#binding-root-interval) from [0, M] place the first free concentration in the example above strictly between the two rounding midpoints around 5.2027187764860886 × 10⁻¹⁷ mM. This precision is specific to the example.
+
 **Can a change of reference matter?** Writing the same two forms relative to the other form changes the numerical target. [Lean proves](../claims/binding-reference-shift.md) that a consistent translation preserves the residual, free equilibrium and descent decisions in exact arithmetic. Only [five of eleven examples](../PROGRESS.md#d583-binding) passed in both representations on both CPU backends.
 
 **Can reordering identical binders change a verdict?** In the [signed H example](../PROGRESS.md#d582-release), a total of −1.7 mM and three binder totals of 0.5, 0.6 and 0.6 mM leave exactly zero. Changing their order flips the verdict on both CPU paths. The exact criterion is a strict sign test. Even an accepted solution with a positive margin can have a large relative concentration error near this floor.
