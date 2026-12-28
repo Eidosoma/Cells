@@ -42,6 +42,33 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+      "d576-moving-offers": {
+        "kind": "engine",
+        "models": [],
+        "laws": [],
+        "operators": [],
+        "engine_revision": "307bfbb3b20d9d197c8bb84a16c65ed4c5a3d5b4",
+        "record_revision": "38584fe914ccb99bfcbb23d83149165f5aca4b13",
+        "sources": {
+          "Time quadrature": "src/cells/execution/cuda_fused/periodic_contact.py#L1208",
+          "Short-range input": "src/cells/execution/cuda_fused/periodic_contact.py#L1639",
+          "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L1704",
+          "Short-lag definition": "docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L67",
+          "Peer offer arithmetic": "src/cells/execution/cuda_fused/periodic_contact.py#L632",
+          "Displaced focal lag": "src/cells/execution/cuda_fused/periodic_contact.py#L1692",
+          "Refusal diagnostic": "src/cells/execution/cuda_fused/periodic_contact.py#L1748"
+        },
+        "record_inputs": {
+          "Analytic bounds": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+          "Sign proof": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "Binary128 image check": "lean/checks/periodic_images.cpp",
+          "Motion and sign bounds": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "Early overlap and Gaussian moment": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+          "Peer controls": "lean/checks/periodic_cube.py"
+        },
+        "driver": "lean/checks/periodic_short_lag.py",
+        "record": "lean/PROGRESS.md#d576-moving-offers"
+      },
       "d575-periodic-mass": {
         "kind": "engine",
         "models": [],
@@ -9390,7 +9417,7 @@
       "id": "periodic-cube-response",
       "category": "tissue-and-conservation",
       "title": "Symmetry, memory and matched offers in periodic cube contacts",
-      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V. For a stationary cube, the two short lags have combined time weight 1 up to one step and 2 − t from one to two steps. The integral of each exponential mode and a bound on their weighted tail give a separate test of the sign near zero. For a stationary offer with nonnegative debits, exact subtraction preserves the strict decision at every integer cutoff precisely when the estimated and mathematical debits have the same floor in tick units. Testing the two adjacent cutoffs suffices. On the specified grid, subtracting the high debit word first and comparing the remaining concentration to the low word last preserves the decision when the split estimate has the correct floor.",
+      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V. For a stationary cube, the two short lags have combined time weight 1 up to one step and 2 − t from one to two steps. The integral of each exponential mode and a bound on their weighted tail give a separate test of the sign near zero. For a stationary offer with nonnegative debits, exact subtraction preserves the strict decision at every integer cutoff precisely when the estimated and mathematical debits have the same floor in tick units. Testing the two adjacent cutoffs suffices. On the specified grid, subtracting the high debit word first and comparing the remaining concentration to the low word last preserves the decision when the split estimate has the correct floor. After an axial displacement only the previous interval acquires a phase shift. The stationary tail bounds the absolute contribution of the omitted modes. At a quarter-period shift and 20 ms, the stated interval forces opposite decisions for two adjacent peer totals. No single multiple of four ticks preserves both. The specified pair of words does.",
       "assumptions": [
         "Source and reader use equal real form factors on each axis. Each matched sine and cosine group has one modal weight, including the common decay.",
         "The timestep and diffusivity give a nonnegative modal exponent. At zero, the averaging factor is one. The first two lags have a separate short-range calculation.",
@@ -9401,7 +9428,9 @@
         "For the stationary cube use the Gaussian overlap at early times, with its stated one-axis error bound, and the nonnegative squared sinc weights with bounded total mass at later times. The split time z is in (0,1] in units of a timestep. The omitted-mode bound uses exponents x ≥ 1.",
         "In the unit-box replay only the older history is truncated to its mean. The positive margin for the four offers assumes a short-lag debit of at most 0.414074208424125355 µM. The rational enclosure of that debit is a numerical check. The formal statements do not certify floating-point quadrature.",
         "The cube width is 7/8 of the period for the squared sinc mass bound. Numerical enclosures supply the debit intervals at 16 and 20 ms. One tick is 2⁻⁵⁶ µM. The proof treats the input words as exact numbers and does not establish rounding behavior of the compiled kernel.",
-        "For the split comparison, measure in ticks. The background is a multiple of eight, the old local history is 2⁵³ − 8 and peer withdrawal is 0 to 7. The high word is a multiple of four within 2³⁷ of the cutoff. Each subtraction preserves exact signed integers i and 4i for |i| ≤ 2⁵³."
+        "For the split comparison, measure in ticks. The background is a multiple of eight, the old local history is 2⁵³ − 8 and peer withdrawal is 0 to 7. The high word is a multiple of four within 2³⁷ of the cutoff. Each subtraction preserves exact signed integers i and 4i for |i| ≤ 2⁵³.",
+        "The moving example uses a 1 µm period, a width of 7/8 µm and diffusivity 1 µm²/s. Use the periodic sum of triangular overlaps with Gaussian displacement of variance 2DΔt times the dimensionless lag on each axis. The two transverse axes stay centered. The shifted early bound uses a displacement between 1/4 and 3/4 of a period.",
+        "At 20 ms and a quarter-period shift take the combined short debit in [0.407408499989914980386431, 0.407408499989914980386940] µM. The two words in tick units are 29356876299874460 and 711963330273775/2⁴⁹. The interval and the words come from separate numerical calculations."
       ],
       "formal": {
         "status": "proved",
@@ -9459,7 +9488,26 @@
           "CellsProofs.Tissue.PeriodicShortLag.cube_mass": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
           "CellsProofs.Tissue.PeriodicShortLag.cube_tail": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
           "CellsProofs.Tissue.PeriodicOffer.remaining_exact": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
-          "CellsProofs.Tissue.PeriodicOffer.split_decision": "lean/CellsProofs/Tissue/PeriodicOffer.lean"
+          "CellsProofs.Tissue.PeriodicOffer.split_decision": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+          "CellsProofs.Tissue.PeriodicMotion.moved_split": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.previous_bounds": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.previous_antitone": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.previous_zero": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.previous_nonzero": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.moved_abs": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.moved_tail": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.quarter_loss": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.wrap": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.blend_bounds": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.early_moved_bound": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.early_moved_linear": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.quarter_decisions": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicMotion.quarter_precision": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+          "CellsProofs.Tissue.PeriodicOverlap.complement": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+          "CellsProofs.Tissue.PeriodicOverlap.centered": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+          "CellsProofs.Tissue.PeriodicOverlap.displaced": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+          "CellsProofs.Tissue.PeriodicOverlap.tail_moment": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+          "CellsProofs.Tissue.PeriodicOverlap.tail_halvings": "lean/CellsProofs/Tissue/PeriodicOverlap.lean"
         },
         "sources": {
           "Imported Mathlib Real.cos_sub to contract each sine and cosine pair": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L560",
@@ -9485,12 +9533,21 @@
           "Imported Mathlib Summable.mul_of_nonneg for the cube": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Normed/Ring/InfiniteSum.lean#L30",
           "Imported Mathlib Summable.tsum_mul_tsum for the cube mass": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Algebra/InfiniteSum/Ring.lean#L164",
           "Local proof of the subtraction order on the tick grid": "https://github.com/Eidosoma/Cells/blob/7195abd3ba02d569e2b6a18bb7ec3aa120426d71/lean/CellsProofs/Tissue/PeriodicOffer.lean#L305",
-          "Imported Mathlib Int.cast_sub for the scaled integer identities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Int/Cast/Basic.lean#L112"
+          "Imported Mathlib Int.cast_sub for the scaled integer identities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Int/Cast/Basic.lean#L112",
+          "Local proof of displaced time weights and the signed tail": "https://github.com/Eidosoma/Cells/blob/7fb7c816ac90d1bf247296652f9052584880fe36/lean/CellsProofs/Tissue/PeriodicMotion.lean#L35",
+          "Local proof of early interpolation and adjacent decisions": "https://github.com/Eidosoma/Cells/blob/7fb7c816ac90d1bf247296652f9052584880fe36/lean/CellsProofs/Tissue/PeriodicMotion.lean#L226",
+          "Local reduction of the periodic images and Gaussian tail moment": "https://github.com/Eidosoma/Cells/blob/7fb7c816ac90d1bf247296652f9052584880fe36/lean/CellsProofs/Tissue/PeriodicOverlap.lean#L62",
+          "Imported Mathlib norm_tsum_le_tsum_norm for signed modes": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Normed/Group/InfiniteSum.lean#L123",
+          "Imported Mathlib Real.cos_add_nat_mul_two_pi for quarter periods": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L341",
+          "Imported Mathlib Equiv.tsum_eq via to_additive to recenter the image sum": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Algebra/InfiniteSum/Basic.lean#L462",
+          "Imported Mathlib abs_sub_round for the nearest period": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L190",
+          "Imported Mathlib Real.tendsto_exp_atBot for the Gaussian moment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Exp.lean#L229"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d576-moving-offers",
           "d575-adjacent-offers",
           "d575-periodic-response",
           "d574-adjacent-offers",
@@ -9499,7 +9556,7 @@
           "d571-periodic-response",
           "d567-periodic-response"
         ],
-        "result": "D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
+        "result": "[D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
       },
       "biology": {
         "status": "open",
@@ -11919,12 +11976,13 @@
       "id": "tube-donor-reserve",
       "category": "tissue-and-conservation",
       "title": "Gross withdrawal limits before credits",
-      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools. The product and ratio guards are equivalent in exact arithmetic. With the binary64 inputs called 2.7, 3 and 0.9, the debit exceeds the allowed product by 2⁻⁵³.",
+      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools. The product and ratio guards are equivalent in exact arithmetic. With the binary64 inputs called 2.7, 3 and 0.9, the debit exceeds the allowed product by 2⁻⁵³. With a common integer denominator, the guard and final stock can use unrounded integer numerators. If x − t, x and x + t round to x, that rounded debit alone cannot distinguish a legal remainder from exact depletion or an overdraft.",
       "assumptions": [
         "The gross debit sums outward packets from the old state. Check liquid against old volume and each solute against its own old amount. Incoming credits are nonnegative.",
         "The cap is the maximum fraction that can leave, between zero and one. A cap of one permits exact depletion. Local transfers use the same molecular units on both sides.",
         "The order proof applies to an unchanged multiset of packet values. Binary64 additions may round before the test.",
-        "The ratio form requires positive stock. The product witness uses the exact rational values of the three binary64 inputs."
+        "The ratio form requires positive stock. The product witness uses the exact rational values of the three binary64 inputs.",
+        "Use the same positive denominator for step, rates, cap and stock. Compare products before rounding. In the last-tick example x > 0, t = x/2⁵⁴, the cap is one and the credit is fixed. The collision result assumes equality of the rounded gross amounts. Each packet and each legal final balance is separately representable in the replay."
       ],
       "uses": [
         "transfer-inventory"
@@ -11936,7 +11994,13 @@
           "CellsProofs.Tissue.TubeTransport.reserve_floor": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.local_total": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeCycle.cap_forms": "lean/CellsProofs/Tissue/TubeCycle.lean",
-          "CellsProofs.Tissue.TubeCycle.cap_witness": "lean/CellsProofs/Tissue/TubeCycle.lean"
+          "CellsProofs.Tissue.TubeCycle.cap_witness": "lean/CellsProofs/Tissue/TubeCycle.lean",
+          "CellsProofs.Tissue.TubeTransport.charge_scaled": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.charge_guard": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.charge_settle": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.charge_order": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.rounded_gross_collision": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.last_tick": "lean/CellsProofs/Tissue/TubeTransport.lean"
         },
         "about": [],
         "sources": {
@@ -11944,13 +12008,17 @@
           "Cells finite transfer cancellation": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Accounting/Transfer.lean#L53",
           "Local donor bound": "https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L95",
           "Local proof of exact cap and a rounded product witness": "https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L164",
-          "Imported Mathlib div_le_iff₀ for the positive stock ratio": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072"
+          "Imported Mathlib div_le_iff₀ for the positive stock ratio": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072",
+          "Local proof of integer reserve and settlement rules": "https://github.com/Eidosoma/Cells/blob/2cf9601ff2408368736532b7cdfd20a633a690e6/lean/CellsProofs/Tissue/TubeTransport.lean#L220",
+          "Local proof of indistinguishable rounded debits and a one-tick remainder": "https://github.com/Eidosoma/Cells/blob/2cf9601ff2408368736532b7cdfd20a633a690e6/lean/CellsProofs/Tissue/TubeTransport.lean#L260",
+          "Imported Mathlib List.sum_map_mul_left and List.sum_map_mul_right for scaled packet sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/List.lean#L77",
+          "Imported Mathlib Int.cast_list_sum for exact conversion of the total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L346"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending. The [products check](../PROGRESS.md#fr67-cycle) tests both the reaction and axial paths on either side of the exact product."
+        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending. The [products check](../PROGRESS.md#fr67-cycle) tests both the reaction and axial paths on either side of the exact product. The [remainder check](../PROGRESS.md#tube-remainders) compares every pool after admission and requires refusal before credit for a one-tick overdraft. Development runs do not close the published comparison."
       },
       "biology": {
         "status": "open",
