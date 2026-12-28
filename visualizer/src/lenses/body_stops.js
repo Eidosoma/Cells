@@ -465,6 +465,7 @@ export class Bodies {
     };
     this.ring = { casing: make(RING.casing, 20, nothing), ink: make(RING.ink, 21, nothing), radius: 0, shape: null, range: [0.55 * sheet[0], 0.95 * sheet[0]] };
     this.leader = make(1.2, 19, new Array(6).fill(0));
+    this.leader.casing = make(3, 18, new Array(6).fill(0)); // it is read on what is pale and on what is dark
   }
 
   /** How many micrometres a pixel of the page is, seen from so far. */
@@ -508,17 +509,18 @@ export class Bodies {
     if (stands && !this.work && this.stops.some((stop) => this.unplaced(stop))) this.wake();
     if (this.stands) this.stillSoon();
     const said = this.saying();
-    leader.visible = Boolean(said);
+    leader.visible = leader.casing.visible = Boolean(said);
     if (said && (leader.of !== said || said.laid !== ring.radius)) {
       Object.assign(said, { laid: ring.radius });
       leader.of = said;
       // From the place of the ring that lies toward the words, as the stop sees it.
       const { end, toward } = said, way = end.clone().normalize(), from = ring.points.map((point) => new THREE.Vector3(...point)).map((point) => ({ point, flat: point.clone().addScaledVector(toward, -point.dot(toward)) })).reduce((best, one) => (one.flat.dot(way) / one.flat.length() > best.flat.dot(way) / best.flat.length() ? one : best));
-      lay(leader, [...from.point.toArray(), ...end.toArray()]);
+      for (const line of [leader, leader.casing]) lay(line, [...from.point.toArray(), ...end.toArray()]);
     }
-    for (const [line, colour] of [[ring.casing, inks.casing], [ring.ink, inks.ink], [leader, this.finish?.ground ? INKS.dark.leader : inks.leader]]) {
+    const lead = this.finish?.ground ? INKS.dark : inks;
+    for (const [line, colour, share = 1] of [[ring.casing, inks.casing], [ring.ink, inks.ink], [leader, lead.leader], [leader.casing, lead.casing, 0.45]]) {
       line.material.color.set(colour);
-      line.material.opacity = seen;
+      line.material.opacity = seen * share;
     }
   }
 
