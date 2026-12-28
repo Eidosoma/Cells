@@ -9,6 +9,7 @@ A finite binding ensemble has exactly one positive equilibrium if and only if ev
 - The model uses ideal activities, finite standard log weights, nonnegative binder totals and a finite nonempty set of chemically present forms per binder. Relative ligand counts are signed integers.
 - Free concentrations are exponentials of finite real log concentrations in a common mM frame. Each unheld free concentration is fixed and positive.
 - The existence proof uses every nonnegative direction in the unit simplex. The finite vertex claim proves the reduction for one and two ligands and for common lowest forms in any dimension. Engine enumeration and the finite Newton budget receive separate implementation checks.
+- For the signed release example each binder has a zero-count form and a −1 form. The strict test uses exact integer ticks of one common unit. The concentration bracket also assumes a common release weight K and a nonpositive total H.
 
 ## Lean proof
 
@@ -19,16 +20,28 @@ A finite binding ensemble has exactly one positive equilibrium if and only if ev
 - [CellsProofs.Chemistry.BindingFeasibility.existsUnique_equilibrium_iff](../CellsProofs/Chemistry/BindingFeasibility.lean#L264)
 - [CellsProofs.Chemistry.BindingFeasibility.existsUnique_held_equilibrium_iff](../CellsProofs/Chemistry/BindingFeasibility.lean#L306)
 - [CellsProofs.Chemistry.BindingFeasibility.positive_totals_admit_equilibrium](../CellsProofs/Chemistry/BindingFeasibility.lean#L324)
+- [CellsProofs.Chemistry.BindingFeasibility.release_iff](../CellsProofs/Chemistry/BindingFeasibility.lean#L349)
+- [CellsProofs.Chemistry.BindingFeasibility.release_ticks_iff](../CellsProofs/Chemistry/BindingFeasibility.lean#L371)
+- [CellsProofs.Chemistry.BindingFeasibility.release_total](../CellsProofs/Chemistry/BindingFeasibility.lean#L382)
+- [CellsProofs.Chemistry.BindingFeasibility.release_bracket](../CellsProofs/Chemistry/BindingFeasibility.lean#L399)
 
 Direct proof subject `cells.binding.rapid_binding@1`
 
-Proof sources [Mathlib compactness of the ligand simplex, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Convex/Topology.lean#L74-L79) · [Mathlib extreme value theorem for a continuous potential, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/Compact.lean#L268-L276) · [Mathlib derivative at a local minimum, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/LocalExtr/Basic.lean#L253-L255) · [Cells equilibrium total and uniqueness](../CellsProofs/Chemistry/BindingEquilibrium.lean)
+Proof sources [Mathlib compactness of the ligand simplex, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Convex/Topology.lean#L74-L79) · [Mathlib extreme value theorem for a continuous potential, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/Compact.lean#L268-L276) · [Mathlib derivative at a local minimum, imported](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/LocalExtr/Basic.lean#L253-L255) · [Cells equilibrium total and uniqueness](../CellsProofs/Chemistry/BindingEquilibrium.lean) · [Imported Mathlib Equiv.sum_comp for reordered binder totals](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658-L660) · [Imported Mathlib two-term sum, the additive form of Fintype.prod_bool](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L38-L40) · [Local specialization of the strict simplex criterion to one signed release step](https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Chemistry/BindingFeasibility.lean#L264-L268)
 
 Uses [Prescribed totals admit at most one binding equilibrium](binding-equilibrium-unique.md)
 
 ## Numerical comparison
 
-**Failed.** Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories.
+**Failed.** [D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.
+
+Earlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories.
+
+**Engine** `cells.model.resolved_pump_tissue@3`, `cells.binding.rapid_binding@1`
+
+[Binding residual and scale](https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/src/cells/laws/reactions/rapid_binding.py#L122-L132) · [Newton iterations](https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/src/cells/laws/reactions/rapid_binding.py#L190-L229) · [Verdict and summation](https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/src/cells/laws/reactions/rapid_binding.py#L230-L274) · [Tissue domain](https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/src/cells/kinds/proton_buffer.py#L91-L104) · [Release forms](https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/validation/core_seams/references/reference_inputs.json#L14584-L14600) · [Binding reference fixtures](https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/tests/unit/test_rapid_binding_kernel.py#L53-L77) · [Tissue fixture](https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/tests/unit/test_rapid_binding_world.py#L232-L279) · [Feasibility and small-root bounds](https://github.com/Eidosoma/Cells/blob/df807b6656545446adad638bfcd318d0472910fb/lean/CellsProofs/Chemistry/BindingFeasibility.lean) · [Held-total equation](https://github.com/Eidosoma/Cells/blob/df807b6656545446adad638bfcd318d0472910fb/lean/CellsProofs/Chemistry/BindingEquilibrium.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/df807b6656545446adad638bfcd318d0472910fb/lean/checks/binding_feasibility.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/df807b6656545446adad638bfcd318d0472910fb/lean/PROGRESS.md#d582-release)
+
+[Tested engine 0815fdf1be98](https://github.com/Eidosoma/Cells/commit/0815fdf1be98d3fd8181507137f39f4a3a282dde) · [Evidence checkpoint df807b665654](https://github.com/Eidosoma/Cells/commit/df807b6656545446adad638bfcd318d0472910fb)
 
 **Engine** `resolved_pump_tissue@3`, `rapid_binding@1`
 
