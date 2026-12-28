@@ -271,6 +271,40 @@ def test_reversible_flux_entries_matches_dense_reversible_flux():
         )
         return jnp.array([jnp.where(mask2, n_v, 0.0)[0], jnp.where(mask2, a_v, 0.0)[0]])
 
+    def _masked_sq_loss(x_m):
+        n_v, a_v = reversible_flux_entries(
+            x_m[:, :2], alpha2, beta2, jnp.zeros_like(x_m[:, 0]), x_m[:, 2]
+        )
+        return jnp.sum(jnp.where(mask2, n_v, 0.0) ** 2 + jnp.where(mask2, a_v, 0.0))
+
+    def _dense_sq_1d(x_s):
+        return reversible_flux(
+            jnp.array([[x_s], [1.0]]),
+            alpha2[:, None],
+            beta2[:, None],
+            jnp.array([0.0]),
+            jnp.array([1.0]),
+        )[0][0] ** 2
+
+    def _entries_sq_1d(x_s):
+        return reversible_flux_entries(
+            jnp.array([jnp.log(x_s), 0.0]), alpha2, beta2, jnp.float64(0.0), jnp.float64(1.0)
+        )[0] ** 2
+
+    def _shift_flux(t_s, eps_a, sc_v):
+        return reversible_flux_entries(
+            jnp.stack((eps_a + t_s, jnp.broadcast_to(t_s, eps_a.shape)), axis=-1),
+            alpha2,
+            beta2,
+            jnp.zeros_like(eps_a),
+            sc_v,
+        )[0]
+
+    def _gap_scalar(x_g):
+        return reversible_flux_entries(
+            x_g[:2], alpha2, beta2, jnp.float64(0.0), x_g[2]
+        )[0]
+
     (
         val_d,
         jf_d,
@@ -280,10 +314,22 @@ def test_reversible_flux_entries_matches_dense_reversible_flux():
         jr_e,
         hess_d,
         hess_e,
+        hess_d_sq,
+        hess_e_sq,
+        sq1d_d_ff,
+        sq1d_d_rr,
+        sq1d_e_ff,
+        sq1d_e_rr,
         mf_bad,
         mr_bad,
+        mh_bad,
+        sh_d1,
+        sh_d2,
+        gap_f,
+        gap_r,
+        gap_h,
     ) = jax.jit(
-        lambda x_d, x_e, p_d, p_e, bf, br, bs: (
+        lambda x_d, x_e, p_d, p_e, bf, br, bs, x_m, sh_e, sh_s, x_g: (
             _dense_batch(x_d),
             jax.jacfwd(_dense_batch)(x_d),
             jax.jacrev(_dense_batch)(x_d),
@@ -292,8 +338,20 @@ def test_reversible_flux_entries_matches_dense_reversible_flux():
             jax.jacrev(_entries_batch)(x_e),
             jax.hessian(_dense_scalar)(p_d),
             jax.hessian(_entries_scalar)(p_e),
+            jax.hessian(lambda q: _dense_scalar(q) ** 2)(p_d),
+            jax.hessian(lambda q: _entries_scalar(q) ** 2)(p_e),
+            jax.jacfwd(jax.jacfwd(_dense_sq_1d))(jnp.float64(1.0)),
+            jax.jacrev(jax.jacrev(_dense_sq_1d))(jnp.float64(1.0)),
+            jax.jacfwd(jax.jacfwd(_entries_sq_1d))(jnp.float64(1.0)),
+            jax.jacrev(jax.jacrev(_entries_sq_1d))(jnp.float64(1.0)),
             jax.jacfwd(_masked_pair, argnums=(0, 1, 2))(bf, br, bs),
             jax.jacrev(_masked_pair, argnums=(0, 1, 2))(bf, br, bs),
+            jax.hessian(_masked_sq_loss)(x_m),
+            jax.jacfwd(_shift_flux)(jnp.float64(0.0), sh_e, sh_s),
+            jax.jacfwd(jax.jacfwd(_shift_flux))(jnp.float64(0.0), sh_e, sh_s),
+            jax.jacfwd(_gap_scalar)(x_g),
+            jax.jacrev(_gap_scalar)(x_g),
+            jax.hessian(_gap_scalar)(x_g),
         )
     )(
         jnp.asarray(act_in),
@@ -303,6 +361,10 @@ def test_reversible_flux_entries_matches_dense_reversible_flux():
         jnp.array([math.log(2.0), 1000.0]),
         jnp.array([math.log(2.0), math.nan]),
         jnp.array([3.0, math.inf]),
+        jnp.array([[math.log(2.0), math.log(2.0), 3.0], [1000.0, math.nan, math.inf]]),
+        jnp.array([1e-20, 1e-20, -1e-20, -1e-20]),
+        jnp.array([1e20, -1e20, 1e20, -1e20]),
+        jnp.array([100.0, -100.0, 1.0]),
     )
     val_d_np = reversible_flux(
         np.stack((act_in[:, 0], act_in[:, 1]), axis=-1)[..., None],
@@ -358,6 +420,42 @@ def test_reversible_flux_entries_matches_dense_reversible_flux():
         atol=1e-13,
         rtol=0,
     )
+    # D582 #4a: 2nd-order AD of composed J^2 at equilibrium (1D & 4-variable Hessian, both dense
+    # reversible_flux and sparse reversible_flux_entries, jacfwd/jacrev/hessian).
+    for sq_val in (sq1d_d_ff, sq1d_d_rr, sq1d_e_ff, sq1d_e_rr):
+        assert math.isclose(float(sq_val), 2.0, abs_tol=1e-14, rel_tol=0.0)
+    gd_eq = np.array([3.0, -6.0, -6.0, 0.0])
+    ge_eq = np.array([6.0, -6.0, -6.0, 0.0])
+    np.testing.assert_allclose(
+        np.asarray(hess_d_sq), 2.0 * np.outer(gd_eq, gd_eq), atol=1e-13, rtol=0
+    )
+    np.testing.assert_allclose(
+        np.asarray(hess_e_sq), 2.0 * np.outer(ge_eq, ge_eq), atol=1e-13, rtol=0
+    )
+    # D582 #4c: common log-shift 1st & 2nd jacfwd at k=20 (all 4 sign combinations of affinity &
+    # scale), huge asymmetric gap (100, -100, 1) exact exp(-100) partial, and masked invalid lane
+    # 2nd-order Hessian with zero NaN leaks.
+    np.testing.assert_allclose(
+        np.asarray(sh_d1), np.array([1.0, -1.0, -1.0, 1.0]), rtol=1e-14, atol=0
+    )
+    np.testing.assert_allclose(
+        np.asarray(sh_d2), np.array([1.0, -1.0, -1.0, 1.0]), rtol=1e-14, atol=0
+    )
+    gap_f, gap_r, gap_h = np.asarray(gap_f), np.asarray(gap_r), np.asarray(gap_h)
+    exp_neg100 = math.exp(-100.0)
+    assert math.isclose(float(gap_f[1]), -exp_neg100, rel_tol=1e-14, abs_tol=0.0)
+    assert math.isclose(float(gap_r[1]), -exp_neg100, rel_tol=1e-14, abs_tol=0.0)
+    assert math.isclose(float(gap_h[1, 1]), -exp_neg100, rel_tol=1e-14, abs_tol=0.0)
+    assert math.isclose(float(gap_h[1, 2]), -exp_neg100, rel_tol=1e-14, abs_tol=0.0)
+    mh_bad = np.asarray(mh_bad)
+    assert np.all(np.isfinite(mh_bad))
+    assert np.all(mh_bad[1, :, :, :] == 0.0) and np.all(mh_bad[:, :, 1, :] == 0.0)
+    np.testing.assert_allclose(
+        mh_bad[0, :, 0, :],
+        2.0 * np.outer([6.0, -6.0, 0.0], [6.0, -6.0, 0.0]),
+        atol=1e-12,
+        rtol=0.0,
+    )
     for a_i, exp_col in enumerate((6.0, -6.0, 0.0)):
         af, ar = np.asarray(mf_bad[a_i]), np.asarray(mr_bad[a_i])
         assert np.all(af[:, 1] == 0.0) and np.all(ar[:, 1] == 0.0)
@@ -370,15 +468,20 @@ def test_reversible_flux_entries_matches_dense_reversible_flux():
         )
         return jnp.array([n_v, a_v])
 
-    jf_ext, jr_ext = jax.jit(
+    j_ext = jax.jit(
         lambda f_v, r_v, s_v: (
             jax.jacfwd(_ext_pair, argnums=(0, 1, 2))(f_v, r_v, s_v),
             jax.jacrev(_ext_pair, argnums=(0, 1, 2))(f_v, r_v, s_v),
         )
-    )(jnp.float64(800.0), jnp.float64(0.0), jnp.float64(1.0))
-    assert float(jf_ext[0][0]) == math.inf and float(jr_ext[0][0]) == math.inf
-    assert float(jf_ext[1][0]) == -1.0 and float(jr_ext[1][0]) == -1.0
-    assert float(jf_ext[2][0]) == math.inf and float(jr_ext[2][0]) == math.inf
+    )
+    for f_ov, r_ov, e0, e1, e2 in (
+        (800.0, 0.0, math.inf, -1.0, math.inf),
+        (800.0, 799.0, math.inf, -math.inf, math.inf),
+        (799.0, 800.0, math.inf, -math.inf, -math.inf),
+    ):
+        jf_ext, jr_ext = j_ext(jnp.float64(f_ov), jnp.float64(r_ov), jnp.float64(1.0))
+        assert [float(jf_ext[i][0]) for i in range(3)] == [e0, e1, e2]
+        assert [float(jr_ext[i][0]) for i in range(3)] == [e0, e1, e2]
 
 
 def test_unbounded_product_driven_reaction_uses_dynamic_entry_width():

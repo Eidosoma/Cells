@@ -38,7 +38,7 @@ def _flux_from_logs_jax(forward, reverse, scale_fmol_per_s):
 def _flux_from_logs_jax_jvp(primals, tangents):
     forward, reverse, scale = primals
     dforward, dreverse, dscale = tangents
-    net, affinity = _flux_from_logs_impl(forward, reverse, scale, xp=jnp)
+    net, affinity = _flux_from_logs_jax(forward, reverse, scale)
 
     zero = jnp.zeros((), dtype=forward.dtype)
     one = jnp.ones((), dtype=forward.dtype)
@@ -59,23 +59,13 @@ def _flux_from_logs_jax_jvp(primals, tangents):
     exp_f = jnp.where(ef_fin, jnp.exp(jnp.where(ef_fin, forward, zero)), zero)
     exp_r = jnp.where(er_fin, jnp.exp(jnp.where(er_fin, reverse, zero)), zero)
 
-    cf_raw = safe_s * exp_f
-    cr_raw = -safe_s * exp_r
-    cf_ok = ef_fin & jnp.isfinite(cf_raw)
-    cr_ok = er_fin & jnp.isfinite(cr_raw)
-    cf_ovf = ok & (safe_s != zero) & (~cf_ok)
-    cr_ovf = ok & (safe_s != zero) & (~cr_ok)
     sgn_s = jnp.where(safe_s < zero, neg_one, one)
+    aff_mask = jnp.where(pair_ok, one, zero)
+    daffinity = aff_mask * dforward - aff_mask * dreverse
 
-    dnet_f = jnp.where(
-        cf_ovf, sgn_s * _ovf_mul_jax(dforward), jnp.where(cf_ok, cf_raw, zero) * dforward
-    )
-    dnet_r = jnp.where(
-        cr_ovf, -sgn_s * _ovf_mul_jax(dreverse), jnp.where(cr_ok, cr_raw, zero) * dreverse
-    )
-
-    # Smooth two-branch expm1 for d(net)/d(scale) = exp(F) - exp(R) so both 1st- and 2nd-order
-    # AD remain exact across equilibrium while guarding overflow and masked invalid lanes.
+    # Smooth two-branch expm1 for d(net)/d(scale) = exp(F) - exp(R) and factored differential
+    # s*(exp(F)*dF - exp(R)*dR) = s*(exp(F) - exp(R))*d_max + s*exp(min(F, R))*(dF - dR),
+    # keeping common log shifts cancellation-free, asymmetric gaps exact, and 2nd-order AD exact.
     ge = affinity >= zero
     pos_arg = jnp.where(ok & ge, -affinity, zero)
     neg_arg = jnp.where(ok & (~ge), affinity, zero)
@@ -87,9 +77,27 @@ def _flux_from_logs_jax_jvp(primals, tangents):
         cs_ovf, sgn_a * _ovf_mul_jax(dscale), jnp.where(cs_fin, cs_raw, zero) * dscale
     )
 
-    dnet = dnet_f + dnet_r + dnet_s
-    aff_mask = jnp.where(pair_ok, one, zero)
-    daffinity = aff_mask * dforward - aff_mask * dreverse
+    d_max = jnp.where(ge, dforward, dreverse)
+    c_net_raw = safe_s * cs_raw
+    c_net_ok = cs_fin & jnp.isfinite(c_net_raw)
+    c_net_ovf = ok & (safe_s != zero) & (affinity != zero) & (~c_net_ok)
+    dnet_common = jnp.where(
+        c_net_ovf,
+        (sgn_s * sgn_a) * _ovf_mul_jax(d_max),
+        jnp.where(c_net_ok, c_net_raw, zero) * d_max,
+    )
+
+    e_min_fin = jnp.where(ge, er_fin, ef_fin)
+    c_min_raw = safe_s * jnp.where(ge, exp_r, exp_f)
+    c_min_ok = e_min_fin & jnp.isfinite(c_min_raw)
+    c_min_ovf = ok & (safe_s != zero) & (~c_min_ok)
+    dnet_diff = jnp.where(
+        c_min_ovf,
+        sgn_s * _ovf_mul_jax(daffinity),
+        jnp.where(c_min_ok, c_min_raw, zero) * daffinity,
+    )
+
+    dnet = dnet_common + dnet_diff + dnet_s
     return (net, affinity), (dnet, daffinity)
 
 
