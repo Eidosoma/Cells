@@ -89,6 +89,8 @@ button.label-district:hover { background: var(--bg-raised); box-shadow: 0 0 0 1p
 .label-scale { font-family: var(--font-display); font-size: calc(13 * var(--label-px)); font-weight: 600; color: var(--fg); padding: calc(3 * var(--label-px)) calc(9 * var(--label-px)); border-radius: 999px; border: 1px dashed var(--ghost); background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .label-note { font-size: max(var(--label-least), calc(11 * var(--label-px))); color: var(--muted); font-style: italic; pointer-events: none; }
 @media (max-width: 759px) { .label-note { max-width: min(300px, calc(100% - 16px)); white-space: normal; text-wrap: pretty; text-align: center; } }
+/* Beside an open panel a long note has two lines where one would run across the drawing. */
+@media (min-width: 760px) and (max-width: 1439px) { .has-panel .label-note { max-width: calc(258 * var(--label-px)); white-space: normal; text-wrap: balance; text-align: center; } }
 
 /* ---------------------------------------------------------------- top bar */
 .bar { position: absolute; inset: 0 0 auto 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
