@@ -112,6 +112,10 @@ PCC_HD bool is_finite_d(double x) {
 #endif
 }
 
+PCC_HD double quiet_nan_d() {
+    return u64_to_double(0x7ff8000000000000ULL);
+}
+
 PCC_HD double fabs_d(double x) {
 #ifdef __CUDA_ARCH__
     return fabs(x);
@@ -785,6 +789,10 @@ void dd_exp_neg(double z0, double z1, double &out0, double &out1) {
 inline
 #endif
 void antiderivative_1d_dd(double x, double b, double b_lo, double &out0, double &out1) {
+    if (!is_finite_d(x) || !is_finite_d(b) || !is_finite_d(b_lo)) {
+        out0 = quiet_nan_d(); out1 = 0.0;
+        return;
+    }
     if (b <= 0.0) {
         out0 = 0.0; out1 = 0.0;
         return;
@@ -860,7 +868,16 @@ void kernel_1d_dd(
     double d, double b, double b_lo, double width, double period,
     double &out0, double &out1
 ) {
+    if (!is_finite_d(d) || !is_finite_d(b) || !is_finite_d(b_lo) ||
+        !is_finite_d(width) || !is_finite_d(period) || !(width > 0.0) || !(period > 0.0)) {
+        out0 = quiet_nan_d(); out1 = 0.0;
+        return;
+    }
     const double lim = dadd_rn(width, dmul_rn(TAIL_SIGMA_CUTOFF, b));
+    if (!is_finite_d(lim)) {
+        out0 = quiet_nan_d(); out1 = 0.0;
+        return;
+    }
     if (d > lim) {
         out0 = 0.0; out1 = 0.0;
         return;
@@ -883,14 +900,14 @@ void kernel_1d_dd(
     image_contrib_dd(d, v0, v1);
     for (int j = 1; ; ++j) {
         const double x = dadd_rn(d, dmul_rn(static_cast<double>(j), period));
-        if (x > lim) break;
+        if (!(x <= lim)) break;
         double t0 = 0.0, t1 = 0.0;
         image_contrib_dd(x, t0, t1);
         dd_add_dd(v0, v1, t0, t1, v0, v1);
     }
     for (int j = 1; ; ++j) {
         const double x = dsub_rn(dmul_rn(static_cast<double>(j), period), d);
-        if (x > lim) break;
+        if (!(x <= lim)) break;
         double t0 = 0.0, t1 = 0.0;
         image_contrib_dd(x, t0, t1);
         dd_add_dd(v0, v1, t0, t1, v0, v1);
@@ -934,6 +951,10 @@ void eval_short_pair_lag0_dd(
     const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
     const double dy = fabs_d(remainder_d(dsub_rn(yi, yj), ly));
     const double dz = fabs_d(remainder_d(dsub_rn(zi, zj), lz));
+    if (!is_finite_d(dx) || !is_finite_d(dy) || !is_finite_d(dz)) {
+        out0 = quiet_nan_d(); out1 = 0.0;
+        return;
+    }
     const double reach = fmax_d(dx, fmax_d(dy, dz));
     double k0_hi = 0.0, k0_lo = 0.0;
     for (int n = 0; n < n_nodes; ++n) {
@@ -987,6 +1008,10 @@ void eval_short_pair_lag1_dd(
     const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
     const double dy = fabs_d(remainder_d(dsub_rn(yi, yj), ly));
     const double dz = fabs_d(remainder_d(dsub_rn(zi, zj), lz));
+    if (!is_finite_d(dx) || !is_finite_d(dy) || !is_finite_d(dz)) {
+        out0 = quiet_nan_d(); out1 = 0.0;
+        return;
+    }
     const double reach = fmax_d(dx, fmax_d(dy, dz));
     double k1_hi = 0.0, k1_lo = 0.0;
     for (int n = 0; n < n_nodes; ++n) {
@@ -1056,6 +1081,7 @@ PCC_HD double eval_short_pair_lag1(
 // Fast hardware-FP64 short-lag antiderivative, 1D kernel, and compensated pair
 // integrals (used by `short_lag_precision="fp64"` and Pass 1 of `"auto"`).
 PCC_HD double antiderivative_1d_fp64(double x, double b) {
+    if (!is_finite_d(x) || !is_finite_d(b)) return quiet_nan_d();
     if (b <= 0.0) return 0.0;
     const double ax = fabs_d(x);
     if (ax > TAIL_SIGMA_CUTOFF * b) return 0.0;
@@ -1079,11 +1105,17 @@ PCC_HD double antiderivative_1d_fp64(double x, double b) {
         g = std::exp(-u * u) * INV_SQRT_PI_HI * (c / (u + c));
     }
 #endif
+    if (!is_finite_d(g)) return quiet_nan_d();
     return (g > 0.0) ? (0.5 * b * g) : 0.0;
 }
 
 PCC_HD double kernel_1d_fp64(double d, double b, double width, double period) {
+    if (!is_finite_d(d) || !is_finite_d(b) ||
+        !is_finite_d(width) || !is_finite_d(period) || !(width > 0.0) || !(period > 0.0)) {
+        return quiet_nan_d();
+    }
     const double lim = width + TAIL_SIGMA_CUTOFF * b;
+    if (!is_finite_d(lim)) return quiet_nan_d();
     if (d > lim) return 0.0;
     auto img = [&](double x) -> double {
         const double lin = (x < width) ? (width - x) : 0.0;
@@ -1095,12 +1127,12 @@ PCC_HD double kernel_1d_fp64(double d, double b, double width, double period) {
     double val = img(d);
     for (int j = 1; ; ++j) {
         const double x = d + static_cast<double>(j) * period;
-        if (x > lim) break;
+        if (!(x <= lim)) break;
         val += img(x);
     }
     for (int j = 1; ; ++j) {
         const double x = static_cast<double>(j) * period - d;
-        if (x > lim) break;
+        if (!(x <= lim)) break;
         val += img(x);
     }
     return val / (width * width);
@@ -1122,6 +1154,10 @@ void eval_short_pair_lag0_fp64(
     const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
     const double dy = fabs_d(remainder_d(dsub_rn(yi, yj), ly));
     const double dz = fabs_d(remainder_d(dsub_rn(zi, zj), lz));
+    if (!is_finite_d(dx) || !is_finite_d(dy) || !is_finite_d(dz)) {
+        out0 = quiet_nan_d(); out1 = 0.0;
+        return;
+    }
     const double reach = fmax_d(dx, fmax_d(dy, dz));
     double k0_hi = 0.0, k0_lo = 0.0;
     for (int n = 0; n < n_nodes; ++n) {
@@ -1154,6 +1190,10 @@ void eval_short_pair_lag1_fp64(
     const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
     const double dy = fabs_d(remainder_d(dsub_rn(yi, yj), ly));
     const double dz = fabs_d(remainder_d(dsub_rn(zi, zj), lz));
+    if (!is_finite_d(dx) || !is_finite_d(dy) || !is_finite_d(dz)) {
+        out0 = quiet_nan_d(); out1 = 0.0;
+        return;
+    }
     const double reach = fmax_d(dx, fmax_d(dy, dz));
     double k1_hi = 0.0, k1_lo = 0.0;
     for (int n = 0; n < n_nodes; ++n) {
@@ -1367,7 +1407,8 @@ __global__ void k_short_lag_shared_fp64(
     const double* __restrict__ prev,  // [M * N * 3]
     const double* __restrict__ last,  // [M * N]
     double* __restrict__ out_short,   // [M * N]
-    double* __restrict__ out_short_lo // [M * N]
+    double* __restrict__ out_short_lo,// [M * N]
+    double* __restrict__ out_short_abs// [M * N] nullable (AUTO mode cancellation bound)
 ) {
     const int cell = blockIdx.x;
     if (cell >= M * N) return;
@@ -1378,6 +1419,7 @@ __global__ void k_short_lag_shared_fp64(
         if (lane == 0) {
             out_short[cell] = 0.0;
             out_short_lo[cell] = 0.0;
+            if (out_short_abs) out_short_abs[cell] = 0.0;
         }
         return;
     }
@@ -1391,7 +1433,7 @@ __global__ void k_short_lag_shared_fp64(
     const double* prev_m = prev + base * 3;
     const double* last_m = last + base;
 
-    double acc_hi = 0.0, acc_lo = 0.0;
+    double acc_hi = 0.0, acc_lo = 0.0, acc_abs = 0.0;
     for (int j = lane; j < N; j += 32) {
         const double qj = last_m[j];
         if (qj == 0.0) continue;
@@ -1410,11 +1452,17 @@ __global__ void k_short_lag_shared_fp64(
         cells_pcc_math::dd_add_dd(k0_hi, k0_lo, k1_hi, k1_lo, kt_hi, kt_lo);
         cells_pcc_math::dd_mul_dd(kt_hi, kt_lo, qj, 0.0, t_hi, t_lo);
         cells_pcc_math::dd_add_dd(acc_hi, acc_lo, t_hi, t_lo, acc_hi, acc_lo);
+        if (out_short_abs) {
+            acc_abs += cells_pcc_math::fabs_d(qj) *
+                       (cells_pcc_math::fabs_d(k0_hi) + cells_pcc_math::fabs_d(k1_hi));
+        }
     }
     warp_dd_sum(acc_hi, acc_lo);
+    if (out_short_abs) acc_abs = warp_sum_d(acc_abs);
     if (lane == 0) {
         out_short[cell] = acc_hi;
         out_short_lo[cell] = acc_lo;
+        if (out_short_abs) out_short_abs[cell] = acc_abs;
     }
 }
 
@@ -1514,6 +1562,7 @@ __global__ void k_eval_offer(
     int mode,
     int auto_pass,
     double c_bg_uM,
+    double short_guard_eps,
     double vol_0, double vol_1, double vol_2,
     const double* __restrict__ carry,         // [n_modes]
     const double* __restrict__ delayed,       // [M or M*N, n_modes]
@@ -1522,6 +1571,7 @@ __global__ void k_eval_offer(
     const double* __restrict__ az,            // [M*N, nz]
     const double* __restrict__ short_val,     // [M*N]
     const double* __restrict__ short_lo,      // [M*N]
+    const double* __restrict__ short_abs,     // [M*N] nullable (AUTO SHARED cancellation bound)
     const double* __restrict__ incoming,      // [M*N] nullable (FOCAL_MATCHED)
     const double* __restrict__ incoming_err,  // [M*N] nullable (FOCAL_MATCHED)
     const double* __restrict__ incoming_err2, // [M*N] nullable (FOCAL_MATCHED)
@@ -1605,6 +1655,9 @@ __global__ void k_eval_offer(
                     vol_0
                 );
             }
+            const double s_mag = short_abs
+                ? short_abs[cell]
+                : cells_pcc_math::fabs_d(short_val[cell]);
             const double scale = cells_pcc_math::fmax_d(
                 1.0,
                 cells_pcc_math::dadd_rn(
@@ -1613,13 +1666,13 @@ __global__ void k_eval_offer(
                         cells_pcc_math::fabs_d(total_old)
                     ),
                     cells_pcc_math::dadd_rn(
-                        cells_pcc_math::fabs_d(short_val[cell]),
+                        s_mag,
                         peer_mag
                     )
                 )
             );
-            const double guard = cells_pcc_math::dmul_rn(1.0e-10, scale);
-            const int need_dd = (!(isfinite(offer) && offer > guard)) ? 1 : 0;
+            const double guard = cells_pcc_math::dmul_rn(short_guard_eps, scale);
+            const int need_dd = (!(isfinite(offer) && isfinite(guard) && offer > guard)) ? 1 : 0;
             if (refine_mask) refine_mask[cell] = need_dd;
             if (need_dd && refine_flag) atomicExch(refine_flag, 1);
         } else {
@@ -1948,6 +2001,7 @@ struct PccHandle {
     int N = 0;
     int mode = PCC_MODE_SHARED;
     int short_lag_precision = PCC_PREC_DOUBLE_DOUBLE;
+    int auto_force_dd = 0;
     int nx = 0, ny = 0, nz = 0;
     int n_modes = 0;
     int n_nodes = 0;
@@ -1958,6 +2012,7 @@ struct PccHandle {
     double lx = 0.0, ly = 0.0, lz = 0.0;
     double width = 0.0;
     double c_bg_uM = 0.0;
+    double short_guard_eps = 1.0e-10;
     double self_k0 = 0.0;
     double self_k0_hi = 0.0, self_k0_lo = 0.0;
     double vol_0 = 0.0, vol_1 = 0.0, vol_2 = 0.0;
@@ -1977,7 +2032,7 @@ struct PccHandle {
     // Working & persistent state buffers
     double *d_pos = nullptr, *d_prev = nullptr, *d_last = nullptr, *d_q = nullptr;
     double *d_ax = nullptr, *d_ay = nullptr, *d_az = nullptr;
-    double *d_short = nullptr, *d_short_lo = nullptr, *d_offer = nullptr;
+    double *d_short = nullptr, *d_short_lo = nullptr, *d_short_abs = nullptr, *d_offer = nullptr;
     double *d_delayed = nullptr, *d_delayed_err = nullptr, *d_delayed_err2 = nullptr;
     double *d_recent = nullptr, *d_recent_err = nullptr, *d_recent_err2 = nullptr;
     double *d_spectrum = nullptr;
@@ -2080,11 +2135,12 @@ int pcc_launch_offer(
             );
         }
     };
-    auto launch_short_fp64 = [&]() {
+    auto launch_short_fp64 = [&](double* short_abs_out) {
         if (h->mode == PCC_MODE_SHARED) {
             k_short_lag_shared_fp64<<<static_cast<unsigned int>(mn), 32, 0, stream>>>(
                 h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
-                h->d_nodes, h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
+                h->d_nodes, h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo,
+                short_abs_out
             );
         } else {
             k_short_lag_focal_fp64<<<f_blocks, 128, 0, stream>>>(
@@ -2094,31 +2150,35 @@ int pcc_launch_offer(
             );
         }
     };
-    auto launch_eval_offer = [&](int auto_pass, int* ref_flag, int* ref_mask) {
+    auto launch_eval_offer = [&](int auto_pass, const double* short_abs_ptr, int* ref_flag, int* ref_mask) {
         k_eval_offer<<<static_cast<unsigned int>(mn), 128, 0, stream>>>(
             h->M, h->N, h->nx, h->ny, h->nz, h->mode, auto_pass, h->c_bg_uM,
+            h->short_guard_eps,
             h->vol_0, h->vol_1, h->vol_2,
-            h->d_carry, h->d_delayed, h->d_ax, h->d_ay, h->d_az, h->d_short, h->d_short_lo,
+            h->d_carry, h->d_delayed, h->d_ax, h->d_ay, h->d_az,
+            h->d_short, h->d_short_lo, short_abs_ptr,
             h->d_incoming, h->d_incoming_err, h->d_incoming_err2,
             h->d_prior_u, h->d_prior_u_err, h->d_prior_u_err2,
             d_offer_dst, h->d_err_flag, ref_flag, ref_mask
         );
     };
 
-    if (h->short_lag_precision == PCC_PREC_DOUBLE_DOUBLE) {
+    if (h->short_lag_precision == PCC_PREC_DOUBLE_DOUBLE ||
+        (h->short_lag_precision == PCC_PREC_AUTO && h->auto_force_dd)) {
         launch_short_dd(nullptr, nullptr);
-        launch_eval_offer(0, nullptr, nullptr);
+        launch_eval_offer(0, nullptr, nullptr, nullptr);
     } else if (h->short_lag_precision == PCC_PREC_FP64) {
-        launch_short_fp64();
-        launch_eval_offer(0, nullptr, nullptr);
+        launch_short_fp64(nullptr);
+        launch_eval_offer(0, nullptr, nullptr, nullptr);
     } else {
-        // AUTO: Pass 1 fast hardware FP64; Pass 2 early-exits in ~2 us when
-        // *d_refine_flag == 0, or refines ONLY flagged near-zero/non-positive cells in DD.
+        // AUTO: Pass 1 fast hardware FP64 (tracking short_abs in SHARED mode);
+        // Pass 2 early-exits in ~2 us when *d_refine_flag == 0, or refines ONLY
+        // flagged near-zero/non-positive/cancelling cells in exact DD.
         PCC_CUDA_CHECK(cudaMemsetAsync(h->d_refine_flag, 0, sizeof(int), stream));
-        launch_short_fp64();
-        launch_eval_offer(1, h->d_refine_flag, h->d_refine_mask);
+        launch_short_fp64(h->d_short_abs);
+        launch_eval_offer(1, h->d_short_abs, h->d_refine_flag, h->d_refine_mask);
         launch_short_dd(h->d_refine_flag, h->d_refine_mask);
-        launch_eval_offer(2, h->d_refine_flag, h->d_refine_mask);
+        launch_eval_offer(2, nullptr, h->d_refine_flag, h->d_refine_mask);
     }
     PCC_CUDA_CHECK(cudaGetLastError());
     h->offer_ready = 1;
@@ -2262,6 +2322,15 @@ int cells_pcc_open(
     h->width = width;
     h->c_bg_uM = c_bg_uM;
     h->self_k0 = self_k0;
+    double b_max_nodes = 0.0;
+    for (int i = 0; i < n_nodes; ++i) {
+        const double bi = std::fabs(h_nodes[3 * i]);
+        if (bi > b_max_nodes) b_max_nodes = bi;
+    }
+    const double bw_ratio = b_max_nodes / width;
+    const double scaled_eps = 1.0e-12 * bw_ratio * bw_ratio;
+    h->short_guard_eps = (scaled_eps > 1.0e-10) ? scaled_eps : 1.0e-10;
+    h->auto_force_dd = (!std::isfinite(h->short_guard_eps) || h->short_guard_eps >= 0.1) ? 1 : 0;
     if (mode != PCC_MODE_SHARED) {
         cells_pcc_math::eval_short_pair_lag0_dd(
             0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
@@ -2355,10 +2424,14 @@ int cells_pcc_open(
     h->d_cum_err2 = dalloc_f64(h->n_spectra);
     h->d_deficit_mean = dalloc_f64(h->n_spectra);
     h->d_err_flag = dalloc_i32(1);
-    if (short_lag_precision == PCC_PREC_AUTO) {
+    if (short_lag_precision == PCC_PREC_AUTO && !h->auto_force_dd) {
         h->d_refine_flag = dalloc_i32(1);
         h->d_refine_mask = dalloc_i32(mn);
-        if (!h->d_refine_flag || !h->d_refine_mask) {
+        if (mode == PCC_MODE_SHARED) {
+            h->d_short_abs = dalloc_f64(mn);
+        }
+        if (!h->d_refine_flag || !h->d_refine_mask ||
+            (mode == PCC_MODE_SHARED && !h->d_short_abs)) {
             return fail(-1002);
         }
     }

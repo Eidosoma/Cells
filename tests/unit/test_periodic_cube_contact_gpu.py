@@ -516,6 +516,59 @@ class TestPeriodicCubeContactKernelMath:
                 assert np.array_equal(o_au, o_fp)
                 assert float(np.max(np.abs(o_fp - o_dd))) <= 1e-13
 
+        # Audit R3 B1 (CPU): "auto" Pass-1 guard catches signed shared cancellation
+        # (short_abs), scaled small-W (b_max/W)^2 cancellation (W=1e-4 um, force_dd=False),
+        # and extreme small-W (W=1e-6 um, force_dd=True), refusing -20 like DD even where
+        # raw "fp64" false-accepts a genuinely negative offer.
+        for w_b1, p_b1, q_b1 in (
+            (
+                2.0,
+                np.array([[0.0, 0.0, 0.0], [2.0e-5, 0.0, 0.0]], dtype=np.float64),
+                np.array([1.0e10, -1.0e10], dtype=np.float64),
+            ),
+            (1.0e-4, np.zeros((1, 3), dtype=np.float64), np.array([1.0], dtype=np.float64)),
+            (1.0e-6, np.zeros((1, 3), dtype=np.float64), np.array([1.0], dtype=np.float64)),
+        ):
+            spec_b1_ref = _base_spec(
+                box_lengths_um=(20.0, 20.0, 16.0),
+                cube_side_um=w_b1,
+                diffusivity_um2_s=500.0,
+                dt_s=0.0125,
+                background_conc_uM=1.0e12,
+                n_bodies=len(q_b1),
+                mode="shared",
+                gl_inner_nodes=40,
+                gl_outer_nodes=12,
+                k_max=0,
+            )
+            with PeriodicCubeContactCpu(spec_b1_ref) as c_ref:
+                c_ref.step(p_b1, q_b1)
+                sd_b1, _ = c_ref._eval_short_range_dd(p_b1[None, :, :])
+                sf_b1, _, _ = c_ref._eval_short_range_fp64(p_b1[None, :, :])
+                s_dd_0 = float(sd_b1[0, 0])
+                s_fp_0 = float(sf_b1[0, 0])
+            assert s_fp_0 < s_dd_0
+            spec_b1 = _base_spec(
+                box_lengths_um=(20.0, 20.0, 16.0),
+                cube_side_um=w_b1,
+                diffusivity_um2_s=500.0,
+                dt_s=0.0125,
+                background_conc_uM=s_dd_0 - 0.3 * (s_dd_0 - s_fp_0),
+                n_bodies=len(q_b1),
+                mode="shared",
+                gl_inner_nodes=40,
+                gl_outer_nodes=12,
+                k_max=0,
+            )
+            with PeriodicCubeContactCpu(spec_b1, short_lag_precision="fp64") as c_fp_only:
+                c_fp_only.step(p_b1, q_b1)
+                assert float(c_fp_only.offer(p_b1)[0]) > 0.0
+            for prec_b1 in ("double_double", "auto"):
+                with PeriodicCubeContactCpu(spec_b1, short_lag_precision=prec_b1) as c_b1:
+                    c_b1.step(p_b1, q_b1)
+                    with pytest.raises(PeriodicContactError, match="non-positive"):
+                        c_b1.offer(p_b1)
+
     def test_greens_kernel_symmetry_and_periodic_wrap_invariance(self) -> None:
         spec = _base_spec(
             box_lengths_um=(12.0, 10.0, 8.0),
@@ -876,6 +929,27 @@ int main() {{
         );
         std::printf("V 0 %.17g %.17g %.17g %.17g\\n", k0h, k0l, k1h, k1l);
     }
+    {
+        // Audit R3 B2: NaN inputs must propagate NaN immediately without looping
+        const double qnan = std::nan("");
+        const double a_fp = cells_pcc_math::antiderivative_1d_fp64(qnan, 1.0);
+        const double k_fp = cells_pcc_math::kernel_1d_fp64(qnan, 1.0, 2.0, 20.0);
+        double k_dd0 = 0.0, k_dd1 = 0.0;
+        cells_pcc_math::kernel_1d_dd(qnan, 1.0, 0.0, 2.0, 20.0, k_dd0, k_dd1);
+        double p0h = 0.0, p0l = 0.0, p1h = 0.0, p1l = 0.0;
+        cells_pcc_math::eval_short_pair_lag0_fp64(
+            qnan, 0.0, 0.0, 0.0, 0.0, 0.0, W, LX, LY, LZ, n_nodes, nodes, p0h, p0l
+        );
+        cells_pcc_math::eval_short_pair_lag1_dd(
+            qnan, 0.0, 0.0, 0.0, 0.0, 0.0, W, LX, LY, LZ, n_nodes, nodes, nullptr, p1h, p1l
+        );
+        std::printf("N 0 %d %d %d %d %d\\n",
+            std::isnan(a_fp) ? 1 : 0,
+            std::isnan(k_fp) ? 1 : 0,
+            std::isnan(k_dd0) ? 1 : 0,
+            std::isnan(p0h) ? 1 : 0,
+            std::isnan(p1h) ? 1 : 0);
+    }
     return 0;
 }
 """
@@ -918,6 +992,15 @@ int main() {{
                     math.fsum([128.0, 2.0**-46, 2.0**-46]),
                 )
                 assert float(parts[2]) == dd_refs[idx]
+            elif tag == "N":
+                assert [int(v) for v in parts[2:7]] == [1, 1, 1, 1, 1]
+                from cells.execution.cuda_fused.periodic_contact import (
+                    _antiderivative_1d_fp64_vec,
+                    _kernel_1d_fp64_vec,
+                )
+
+                assert math.isnan(float(_antiderivative_1d_fp64_vec(np.nan, 1.0)))
+                assert math.isnan(float(_kernel_1d_fp64_vec(np.nan, 1.0, 2.0, 20.0)))
             elif tag == "V":
                 assert float(parts[2]) == mv_k0_ref[0]
                 assert float(parts[3]) == mv_k0_ref[1]
@@ -2605,6 +2688,34 @@ class TestPeriodicCubeContactGpuLive:
                 c_next = g_ext.offer(pos_far)
                 assert np.all(c_next > 0.0)
                 assert g_ext.last_error_flag() == 0
+
+            # Audit R3 B2: device-NaN position via offer_device must fail closed (-20)
+            # immediately (never hanging in periodic image loops) across all precisions.
+            pos_nan = pos_far.copy()
+            pos_nan[0, 0] = np.nan
+            d_pos_nan = ct.c_void_p()
+            assert cudart.cudaMalloc(ct.byref(d_pos_nan), pos_bytes) == 0
+            try:
+                rc_cp = cudart.cudaMemcpyAsync(
+                    d_pos_nan, pos_nan.ctypes.data, pos_bytes, h2d, ext_stream
+                )
+                assert rc_cp == 0
+                assert cudart.cudaStreamSynchronize(ext_stream) == 0
+                for prec_nan in ("double_double", "auto", "fp64"):
+                    with PeriodicCubeContactGpu(
+                        spec, cache_dir=gpu_cache_dir, short_lag_precision=prec_nan
+                    ) as g_nan:
+                        g_nan.offer_device(
+                            int(d_pos_far.value), int(d_offer.value), stream=st, sync=True
+                        )
+                        g_nan.take_device(int(d_q_small.value), stream=st, sync=True)
+                        with pytest.raises(PeriodicContactError, match="non-positive"):
+                            g_nan.offer_device(
+                                int(d_pos_nan.value), int(d_offer.value), stream=st, sync=True
+                            )
+                        assert g_nan.last_error_flag() == -20
+            finally:
+                cudart.cudaFree(d_pos_nan)
             assert cudart.cudaStreamSynchronize(ext_stream) == 0
         finally:
             for ptr in (d_pos_far, d_pos_ovl, d_offer, d_q_big, d_q_neg, d_q_small):
@@ -3487,6 +3598,64 @@ class TestPeriodicCubeContactGpuLive:
                 PeriodicCubeContactGpu(
                     spec_g_ov, cache_dir=gpu_cache_dir, short_lag_precision="bad"
                 )
+
+            # Audit R3 B1 (live GPU, fmad=False & fmad=True): "auto" Pass-1 guard catches
+            # signed shared cancellation (short_abs), scaled small-W (W=1e-4 um, force_dd=False),
+            # and extreme small-W (W=1e-6 um, force_dd=True), refusing -20 like DD.
+            b1_gpu_cases: list[tuple[PeriodicCubeContactSpec, np.ndarray, np.ndarray]] = []
+            for w_gb1, p_gb1, q_gb1 in (
+                (
+                    2.0,
+                    np.array([[0.0, 0.0, 0.0], [2.0e-5, 0.0, 0.0]], dtype=np.float64),
+                    np.array([1.0e10, -1.0e10], dtype=np.float64),
+                ),
+                (1.0e-4, pos, np.array([1.0], dtype=np.float64)),
+                (1.0e-6, pos, np.array([1.0], dtype=np.float64)),
+            ):
+                sp_ref = _base_spec(
+                    box_lengths_um=(20.0, 20.0, 16.0),
+                    cube_side_um=w_gb1,
+                    diffusivity_um2_s=500.0,
+                    dt_s=0.0125,
+                    background_conc_uM=1.0e12,
+                    n_bodies=len(q_gb1),
+                    mode="shared",
+                    gl_inner_nodes=40,
+                    gl_outer_nodes=12,
+                    k_max=0,
+                )
+                with PeriodicCubeContactCpu(sp_ref) as c_ref:
+                    c_ref.step(p_gb1, q_gb1)
+                    sd_g, _ = c_ref._eval_short_range_dd(p_gb1[None, :, :])
+                    sf_g, _, _ = c_ref._eval_short_range_fp64(p_gb1[None, :, :])
+                    sd0, sf0 = float(sd_g[0, 0]), float(sf_g[0, 0])
+                assert sf0 < sd0
+                sp_b1 = _base_spec(
+                    box_lengths_um=(20.0, 20.0, 16.0),
+                    cube_side_um=w_gb1,
+                    diffusivity_um2_s=500.0,
+                    dt_s=0.0125,
+                    background_conc_uM=sd0 - 0.3 * (sd0 - sf0),
+                    n_bodies=len(q_gb1),
+                    mode="shared",
+                    gl_inner_nodes=40,
+                    gl_outer_nodes=12,
+                    k_max=0,
+                )
+                b1_gpu_cases.append((sp_b1, p_gb1, q_gb1))
+            for fmad_b1 in (False, True):
+                for sp_b1, p_b1, q_b1 in b1_gpu_cases:
+                    for prec_b1 in ("double_double", "auto"):
+                        with PeriodicCubeContactGpu(
+                            sp_b1,
+                            fmad=fmad_b1,
+                            cache_dir=gpu_cache_dir,
+                            short_lag_precision=prec_b1,
+                        ) as g_b1:
+                            g_b1.step(p_b1, q_b1)
+                            with pytest.raises(PeriodicContactError, match="non-positive"):
+                                g_b1.offer(p_b1)
+                            assert g_b1.last_error_flag() == -20
 
         # Intermediate negative stock dip (15 -> -1 -> +1 uM) caught on live GPU audit
         if mode in ("shared", "focal_matched"):

@@ -1915,6 +1915,8 @@ def _antiderivative_1d_dd_scalar(x: float, b: float, b_lo: float = 0.0) -> tuple
     Uses zero host/device transcendental calls (pure IEEE-754 arithmetic + ``ldexp``)
     for guaranteed 0-ULP CPU/GPU parity and ~85-100 bit accuracy across ``u in [0, 9]``.
     """
+    if not (math.isfinite(x) and math.isfinite(b) and math.isfinite(b_lo)):
+        return math.nan, 0.0
     if b <= 0.0:
         return 0.0, 0.0
     ax = abs(x)
@@ -1968,10 +1970,11 @@ def _antiderivative_1d_dd_vec(
     x_bc, b_bc, b_lo_bc = np.broadcast_arrays(
         np.asarray(x, dtype=np.float64), b_arr, b_lo_arr
     )
+    finite_in = np.isfinite(x_bc) & np.isfinite(b_bc) & np.isfinite(b_lo_bc)
     ax = np.abs(x_bc)
-    out0 = np.zeros_like(ax, dtype=np.float64)
+    out0 = np.where(finite_in, 0.0, np.nan)
     out1 = np.zeros_like(ax, dtype=np.float64)
-    active = (b_bc > 0.0) & (ax <= _TAIL_SIGMA_CUTOFF * b_bc)
+    active = finite_in & (b_bc > 0.0) & (ax <= _TAIL_SIGMA_CUTOFF * b_bc)
     if not np.any(active):
         return out0, out1
 
@@ -2059,9 +2062,10 @@ def _antiderivative_1d_fp64_vec(x: np.ndarray, b: np.ndarray) -> np.ndarray:
     x_bc, b_bc = np.broadcast_arrays(
         np.asarray(x, dtype=np.float64), np.asarray(b, dtype=np.float64)
     )
+    finite_in = np.isfinite(x_bc) & np.isfinite(b_bc)
     ax = np.abs(x_bc)
-    out = np.zeros_like(ax, dtype=np.float64)
-    active = (b_bc > 0.0) & (ax <= _TAIL_SIGMA_CUTOFF * b_bc)
+    out = np.where(finite_in, 0.0, np.nan)
+    active = finite_in & (b_bc > 0.0) & (ax <= _TAIL_SIGMA_CUTOFF * b_bc)
     if not np.any(active):
         return out
     z_mask = active & (ax == 0.0)
@@ -2082,7 +2086,7 @@ def _antiderivative_1d_fp64_vec(x: np.ndarray, b: np.ndarray) -> np.ndarray:
     if np.any(high):
         uh = u[high]
         g[high] = exp_u2[high] * (_INV_SQRT_PI_HI - uh * _sp.erfcx(uh))
-    out[nz_mask] = np.where(g > 0.0, 0.5 * b_m * g, 0.0)
+    out[nz_mask] = np.where(~np.isfinite(g), np.nan, np.where(g > 0.0, 0.5 * b_m * g, 0.0))
     return out
 
 
@@ -2095,8 +2099,9 @@ def _kernel_1d_fp64_vec(
     b_arr = np.asarray(b, dtype=np.float64)
     lim = w + _TAIL_SIGMA_CUTOFF * b_arr
     d_bc, b_bc = np.broadcast_arrays(np.asarray(d, dtype=np.float64), b_arr)
-    active = d_bc <= lim
-    out = np.zeros_like(d_bc, dtype=np.float64)
+    finite_in = np.isfinite(d_bc) & np.isfinite(b_bc) & np.isfinite(lim)
+    active = finite_in & (d_bc <= lim)
+    out = np.where(finite_in, 0.0, np.nan)
     if not np.any(active):
         return out
     da = d_bc[active]
@@ -2152,7 +2157,19 @@ def _kernel_1d_dd_scalar(
     d_val: float, b_val: float, w: float, p: float, b_lo: float = 0.0
 ) -> tuple[float, float]:
     """Double-double 1D periodic cube heat kernel matching ``cells_pcc_math::kernel_1d_dd``."""
+    if not (
+        math.isfinite(d_val)
+        and math.isfinite(b_val)
+        and math.isfinite(b_lo)
+        and math.isfinite(w)
+        and math.isfinite(p)
+        and w > 0.0
+        and p > 0.0
+    ):
+        return math.nan, 0.0
     lim = w + _TAIL_SIGMA_CUTOFF * b_val
+    if not math.isfinite(lim):
+        return math.nan, 0.0
     if d_val > lim:
         return 0.0, 0.0
 
@@ -2169,7 +2186,7 @@ def _kernel_1d_dd_scalar(
     j = 1
     while True:
         x = d_val + float(j) * p
-        if x > lim:
+        if not (x <= lim):
             break
         t0, t1 = _img_dd(x)
         v0, v1 = _dd_add_dd(v0, v1, t0, t1)
@@ -2177,7 +2194,7 @@ def _kernel_1d_dd_scalar(
     j = 1
     while True:
         x = float(j) * p - d_val
-        if x > lim:
+        if not (x <= lim):
             break
         t0, t1 = _img_dd(x)
         v0, v1 = _dd_add_dd(v0, v1, t0, t1)
@@ -2225,8 +2242,9 @@ def _kernel_1d_dd_vec(
     d_bc, b_bc, b_lo_bc = np.broadcast_arrays(
         np.asarray(d, dtype=np.float64), b_arr, b_lo_arr
     )
-    active = d_bc <= lim
-    out0 = np.zeros_like(d_bc, dtype=np.float64)
+    finite_in = np.isfinite(d_bc) & np.isfinite(b_bc) & np.isfinite(b_lo_bc) & np.isfinite(lim)
+    active = finite_in & (d_bc <= lim)
+    out0 = np.where(finite_in, 0.0, np.nan)
     out1 = np.zeros_like(d_bc, dtype=np.float64)
     if not np.any(active):
         return out0, out1
@@ -2542,6 +2560,12 @@ class PeriodicCubeContactCpu:
         else:
             self._self_k0_hi, self._self_k0_lo = 0.0, 0.0
         self._self_k0 = self._self_k0_hi
+        b_max_nodes = float(np.max(np.abs(self._nodes[:, 0])))
+        bw_ratio = b_max_nodes / float(self._spec.cube_side_um)
+        self._short_guard_eps = max(1.0e-10, 1.0e-12 * bw_ratio * bw_ratio)
+        self._auto_force_dd = (not math.isfinite(self._short_guard_eps)) or (
+            self._short_guard_eps >= 0.1
+        )
         (
             self._vol_0,
             self._vol_1,
@@ -2833,12 +2857,14 @@ class PeriodicCubeContactCpu:
         nz_q = self._last_q != 0.0
         return np.where(nz_q, sh_hi, 0.0), np.where(nz_q, sh_lo, 0.0)
 
-    def _eval_short_range_fp64(self, pos: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Fast hardware-FP64 short-lag evaluation with compensated node summation."""
+    def _eval_short_range_fp64(
+        self, pos: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Fast hardware-FP64 short-lag evaluation with compensated sum & cancellation bound."""
         m, n = self._spec.n_chambers, self._spec.n_bodies
         if self._step_idx == 0:
             z = np.zeros((m, n), dtype=np.float64)
-            return z, z.copy()
+            return z, z.copy(), z.copy()
         lx, ly, lz = (float(v) for v in self._spec.box_lengths_um)
         w = float(self._spec.cube_side_um)
         b_col = self._nodes[:, 0]
@@ -2848,6 +2874,7 @@ class PeriodicCubeContactCpu:
         if self._spec.mode_enum == PeriodicCubeContactMode.SHARED:
             out_hi = np.zeros((m, n), dtype=np.float64)
             out_lo = np.zeros((m, n), dtype=np.float64)
+            out_abs = np.zeros((m, n), dtype=np.float64)
             nz0 = w0_col != 0.0
             b0, wt0 = b_col[nz0], w0_col[nz0]
             nz1 = w1_col != 0.0
@@ -2897,19 +2924,22 @@ class PeriodicCubeContactCpu:
                 kt_hi, kt_lo = _dd_add_dd(k0_hi, k0_lo, k1_hi, k1_lo)
                 acc_hi = np.zeros(n, dtype=np.float64)
                 acc_lo = np.zeros(n, dtype=np.float64)
+                acc_abs = np.zeros(n, dtype=np.float64)
                 for j in range(n):
                     qj = float(q_last[j])
                     if qj == 0.0:
                         continue
                     t0, t1 = _dd_mul_dd(kt_hi[:, j], kt_lo[:, j], qj, 0.0)
                     acc_hi, acc_lo = _dd_add_dd(acc_hi, acc_lo, t0, t1)
+                    acc_abs += abs(qj) * (np.abs(k0_hi[:, j]) + np.abs(k1_hi[:, j]))
                 out_hi[ch] = acc_hi
                 out_lo[ch] = acc_lo
-            return out_hi, out_lo
+                out_abs[ch] = acc_abs
+            return out_hi, out_lo, out_abs
 
         if not np.any(self._last_q != 0.0):
             z = np.zeros((m, n), dtype=np.float64)
-            return z, z.copy()
+            return z, z.copy(), z.copy()
         nz1 = w1_col != 0.0
         b1, wt1 = b_col[nz1], w1_col[nz1]
         dx1 = _periodic_shortest_dist_vec(pos[:, :, 0] - self._prev_pos[:, :, 0], lx)
@@ -2943,7 +2973,8 @@ class PeriodicCubeContactCpu:
         tot_hi, tot_lo = _dd_add_dd(self._self_k0_hi, self._self_k0_lo, k1_hi, k1_lo)
         sh_hi, sh_lo = _dd_mul_dd(tot_hi, tot_lo, self._last_q, 0.0)
         nz_q = self._last_q != 0.0
-        return np.where(nz_q, sh_hi, 0.0), np.where(nz_q, sh_lo, 0.0)
+        sh_abs = np.where(nz_q, np.abs(self._last_q) * (abs(self._self_k0_hi) + np.abs(k1_hi)), 0.0)
+        return np.where(nz_q, sh_hi, 0.0), np.where(nz_q, sh_lo, 0.0), sh_abs
 
     def _eval_short_range(self, pos: np.ndarray) -> np.ndarray:
         short_hi, _ = self._eval_short_range_dd(pos)
@@ -3011,14 +3042,16 @@ class PeriodicCubeContactCpu:
             tmp_y = np.einsum("mixy,miy->mix", tmp_z, ay)
             old_val = np.einsum("mix,mix->mi", tmp_y, ax)
 
-        if self._short_lag_precision == ShortLagPrecision.DOUBLE_DOUBLE:
+        if self._short_lag_precision == ShortLagPrecision.DOUBLE_DOUBLE or (
+            self._short_lag_precision == ShortLagPrecision.AUTO and self._auto_force_dd
+        ):
             short_hi, short_lo = self._eval_short_range_dd(pos)
             conc = self._eval_offer_from_short(old_val, short_hi, short_lo)
         elif self._short_lag_precision == ShortLagPrecision.FP64:
-            short_hi, short_lo = self._eval_short_range_fp64(pos)
+            short_hi, short_lo, _ = self._eval_short_range_fp64(pos)
             conc = self._eval_offer_from_short(old_val, short_hi, short_lo)
         else:
-            short_hi, short_lo = self._eval_short_range_fp64(pos)
+            short_hi, short_lo, short_abs = self._eval_short_range_fp64(pos)
             conc = self._eval_offer_from_short(old_val, short_hi, short_lo)
             if self._spec.mode_enum == PeriodicCubeContactMode.FOCAL_MATCHED:
                 peer_mag = (
@@ -3030,11 +3063,11 @@ class PeriodicCubeContactCpu:
                 1.0,
                 abs(float(self._spec.background_conc_uM))
                 + np.abs(old_val)
-                + np.abs(short_hi)
+                + short_abs
                 + peer_mag,
             )
-            guard = 1.0e-10 * scale
-            need_dd = ~(np.isfinite(conc) & (conc > guard))
+            guard = self._short_guard_eps * scale
+            need_dd = ~(np.isfinite(conc) & np.isfinite(guard) & (conc > guard))
             if np.any(need_dd):
                 dd_hi, dd_lo = self._eval_short_range_dd(pos, cell_mask=need_dd)
                 conc_dd = self._eval_offer_from_short(old_val, dd_hi, dd_lo)
@@ -4086,6 +4119,12 @@ class PeriodicCubeContactGpu:
         else:
             self._self_k0_hi, self._self_k0_lo = 0.0, 0.0
         self._self_k0 = self._self_k0_hi
+        b_max_nodes = float(np.max(np.abs(self._nodes[:, 0])))
+        bw_ratio = b_max_nodes / float(self._spec.cube_side_um)
+        self._short_guard_eps = max(1.0e-10, 1.0e-12 * bw_ratio * bw_ratio)
+        self._auto_force_dd = (not math.isfinite(self._short_guard_eps)) or (
+            self._short_guard_eps >= 0.1
+        )
 
         self._dll, self._lib_path, self._ptxas = _load_pcc_dll(
             arch=arch,

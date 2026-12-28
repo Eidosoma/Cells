@@ -109,11 +109,16 @@ Taylor / Laplace continued-fraction `antiderivative_1d_dd`, yielding bitwise
 `0-ULP` CPU/GPU parity under both `--fmad=false` and `--fmad=true`). For
 high-throughput multi-body runs where offers stay far from zero,
 `short_lag_precision` also supports `"fp64"` (hardware `exp`/`erfc`/`erfcx`
-with compensated node summation, `<= 1.5e-14 µM` vs DD) and `"auto"` (Pass 1
-hardware FP64 with zero-host-sync per-body Pass-2 exact DD refinement whenever
-`offer <= 1e-10 * max(1, |c_bg| + |old| + |short| + |peer|)`), recovering full
-hardware FP64 L4 throughput (`~2.05 s/sim-s` on `M = 10 x 43`, `80 Hz`) while
-preserving exact near-zero DD sign decisions. The two short-lag words
+with compensated node summation, `<= 1.5e-14 µM` vs DD on standard
+$W = 2\,\mu\text{m}$ non-cancelling offers; extreme small-$W$ or cancelling
+signed withdrawals can exhibit larger FP64 cancellation) and `"auto"` (Pass 1
+hardware FP64 tracking `short_abs = \sum_j |q_j| (|K_0| + |K_1|)` in `SHARED`
+mode with zero-host-sync per-body Pass-2 exact DD refinement whenever
+`!(isfinite(offer) && isfinite(guard) && offer > guard)`, where
+`guard = max(1e-10, 1e-12 * (b_max / W)^2) * max(1, |c_bg| + |old| + short_abs + |peer|)`,
+routing straight to DD when `max(1e-10, 1e-12 * (b_max / W)^2) >= 0.1`),
+recovering full hardware FP64 L4 throughput (`~2.05 s/sim-s` on
+`M = 10 x 43`, `80 Hz`) while preserving exact near-zero DD sign decisions. The two short-lag words
 `(short_hi, short_lo)` are kept separate—never collapsed prior to subtraction—
 inside the 3-limb sign-preserving offer evaluator `td_peer_offer_rn`, passing
 all `periodic_short_lag.py` threshold (`156/156`), margin (`240/240`), moving
