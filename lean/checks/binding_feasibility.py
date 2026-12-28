@@ -1,9 +1,11 @@
 """Check cells.binding.rapid_binding@1 feasibility against independent binder inventories."""
 
+import argparse
 import json
+import math
 from fractions import Fraction
 from functools import partial
-from itertools import product
+from itertools import permutations, product
 
 import jax
 import jax.numpy as jnp
@@ -124,17 +126,72 @@ def release_network(size):
     return kernel.network(("H",), tuple(binders))
 
 
+RELEASE_CASES = (
+    ("feasible_control", -1.0, (0.5, 0.6, 0.6)),
+    ("infeasible_control", -2.0, (0.5, 0.6, 0.6)),
+    ("exact_boundary", -1.7, (0.5, 0.6, 0.6)),
+    ("representable_interior", -0.8999999999999999, (0.3, 0.3, 0.3)),
+    ("below_floor", -3.8000000000000003, (0.3, 0.3, 1.0, 1.1, 1.1)),
+)
+
+
+def release_ticks(total, amounts):
+    """One common binary unit, with no rounded binder subtotal or tolerance at zero."""
+    pairs = [x.as_integer_ratio() for x in (total, *amounts)]
+    denominator = max(d for _, d in pairs)
+    ticks = sum(n * (denominator // d) for n, d in pairs)
+    exact = Fraction.from_float(total) + sum(map(Fraction.from_float, amounts))
+    assert Fraction(ticks, denominator) == exact
+    return ticks, denominator
+
+
+def release_orders():
+    """Every distinct rel1 order at the three boundaries and neighboring stored H values.
+
+    Each call keeps the same one-column shape. A different batch layout can select
+    a different reduction. The two ordinary controls stay at their original H.
+    """
+    records, counts = [], {}
+    for case, h, binders in RELEASE_CASES:
+        net = release_network(len(binders))
+        held, cl, cb = fixture.masks(net, 1)
+        points = {0: h}
+        if not case.endswith("_control"):
+            points.update({side: math.nextafter(h, side * math.inf) for side in (-1, 1)})
+        for step, total in sorted(points.items()):
+            ticks, denominator = release_ticks(total, binders)
+            feasible = ticks > 0
+            tl = np.array([[total]])
+            backends = {name: [] for name in MARGINS}
+            for order in sorted(set(permutations(binders))):
+                assert release_ticks(total, order) == (ticks, denominator)
+                tb = np.array(order)[:, None]
+                args = tl, tb, net["counts"], net["present"], net["margin_vertices"], held
+                verdicts = solver_verdicts(net, tl, tb, held, cl, cb, compare_residual_only=True)
+                for name, run in MARGINS.items():
+                    value = float(np.asarray(run(*args))[0])
+                    assert math.isfinite(value)
+                    backends[name].append(dict(order=order, margin_mM=value, **verdicts[name]))
+            for name, rows in backends.items():
+                tally = counts.setdefault(name, dict(orders=0, margin_misses=0, false_admits=0,
+                                                     false_refusals=0, order_sensitive_groups=0))
+                tally["orders"] += len(rows)
+                tally["margin_misses"] += sum((r["margin_mM"] > 0) != feasible for r in rows)
+                tally["false_admits"] += sum(r["valid"] and not feasible for r in rows)
+                tally["false_refusals"] += sum(not r["valid"] and feasible for r in rows)
+                tally["order_sensitive_groups"] += len({r["valid"] for r in rows}) > 1
+            records.append(dict(case=case, steps_in_H=step, total_H_mM=total,
+                                ticks=ticks, denominator=denominator, feasible=feasible,
+                                backends=backends))
+    print(json.dumps({"counts": counts, "groups": records}, indent=2, allow_nan=False))
+    return int(any(c["margin_misses"] or c["false_admits"] or c["false_refusals"]
+                   for c in counts.values()))
+
+
 def release_boundary():
     """At least one positive free solution exists exactly when total H + sum(T_B) is positive."""
-    cases = [
-        ("feasible_control", -1.0, (0.5, 0.6, 0.6)),
-        ("infeasible_control", -2.0, (0.5, 0.6, 0.6)),
-        ("exact_boundary", -1.7, (0.5, 0.6, 0.6)),
-        ("representable_interior", -0.8999999999999999, (0.3, 0.3, 0.3)),
-        ("below_floor", -3.8000000000000003, (0.3, 0.3, 1.0, 1.1, 1.1)),
-    ]
     result, failures = {}, []
-    for case, total, amounts in cases:
+    for case, total, amounts in RELEASE_CASES:
         net = release_network(len(amounts))
         held, cl, cb = fixture.masks(net, 1)
         tl = np.array([[total]])
@@ -175,8 +232,13 @@ def host_domain():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--orders", action="store_true", help="signed one-ligand boundary permutations")
+    args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]):
+        if args.orders:
+            raise SystemExit(release_orders())
         systems = {name: registered(name) for name in fixture.INPUTS["systems"]}
         plants = {name: planted(name, state) for name, state in fixture.INPUTS["validity"]["planted"].items()}
         edges, failures = release_boundary()

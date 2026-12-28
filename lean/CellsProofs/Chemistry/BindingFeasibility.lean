@@ -340,6 +340,42 @@ theorem positive_totals_admit_equilibrium (T : B → ℝ) (hT : ∀ b, 0 ≤ T b
   exact sub_pos.mpr ((Finset.sum_nonpos (fun b _ => mul_nonpos_of_nonneg_of_nonpos
     (hT b) (floorNonpos b))).trans_lt free)
 
+/-- A copy of the release binder either holds the reference form (0)
+or releases one H equivalent (−1). There is one held ligand. -/
+def releaseCount (f : Bool) (_ : Unit) : ℤ := if f then -1 else 0
+
+/-- The only direction of the one-ligand simplex weighs H by one.
+In particular, a zero signed remainder cannot support a positive free pool. -/
+theorem release_iff (T : B → ℝ) (hT : ∀ b, 0 ≤ T b) (a : B → Bool → ℝ) (h : ℝ) :
+    (∃! u, total T a (fun _ => releaseCount) u = fun _ => h) ↔ 0 < h + ∑ b, T b := by
+  have fl : formFloor releaseCount (fun _ => 1) = -1 := by
+    apply le_antisymm
+    · simpa [projected, releaseCount] using floor_le releaseCount (fun _ => 1) true
+    obtain ⟨i, hi⟩ := attains_floor releaseCount (fun _ => 1)
+    rw [hi]
+    cases i <;> simp [projected, releaseCount]
+  rw [existsUnique_equilibrium_iff T hT]
+  constructor
+  · intro H
+    simpa [margin, fl] using H (fun _ => 1) (by constructor <;> simp)
+  · intro H d hd
+    have one : d = fun _ => 1 := by
+      funext i
+      simpa using hd.2
+    simpa [one, margin, fl] using H
+
+/-- Lift stored amounts to a common positive unit (e.g. a binary power in mM).
+The strict test is one unbounded integer sign, independent of binder order.
+The log weights can differ among binders. This is an existence criterion,
+with no claim about convergence of a finite-precision nonlinear solver. -/
+theorem release_ticks_iff {q : ℝ} (hq : 0 < q) (h : ℤ) (z : B → ℕ)
+    (a : B → Bool → ℝ) (σ : Equiv.Perm B) :
+    (∃! u, total (fun b => q * z (σ b)) a (fun _ => releaseCount) u = fun _ => q * h) ↔
+      0 < h + ∑ b, (z b : ℤ) := by
+  rw [release_iff _ (fun b => mul_nonneg hq.le (Nat.cast_nonneg _)),
+    ← Finset.mul_sum, Equiv.sum_comp σ (fun b => (z b : ℝ)), ← mul_add, mul_pos_iff_of_pos_left hq]
+  norm_cast
+
 end
 
 end CellsProofs.Chemistry.BindingFeasibility
