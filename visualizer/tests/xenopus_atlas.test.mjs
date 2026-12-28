@@ -80,7 +80,7 @@ const SHELF_SOURCES = [
   ["Xenbase", "non-commercial", "UniProt"],
 ];
 
-test("the species file says what it is: an animal whose generic cell and sheet Cells models, drawn as an adult, with placeholder outlines", () => {
+test("the species file says what it is: an animal whose generic cell and sheet Cells models, drawn as an adult, with placeholder shapes", () => {
   assert.deepEqual(Object.keys(species), ["format", "id", "label", "organism", "taxon", "plain", "group", "order", "default", "made", "modelled", "levels", "cell", "stages", "sources"]);
   assert.deepEqual([species.format, species.id, species.label, species.organism, species.taxon, species.group, species.default], ["cells.visualizer.species@1", "xenopus", "Frog", "Xenopus laevis", 8355, "Animals", false]);
   // Among the animals, after the mouse and before the planarian.
@@ -88,7 +88,7 @@ test("the species file says what it is: an animal whose generic cell and sheet C
   // The mouse's state and words, and nothing more of the engine: no record of the egg, and no stage gives a word of its own.
   assert.equal(species.modelled.state, "generic");
   assert.match(species.modelled.text, /^Cells models a generic cell and a sheet of such cells, not this animal\./);
-  assert.match(species.modelled.text, /placeholder outlines: nothing at those scales is simulated\.$/);
+  assert.match(species.modelled.text, /placeholder shapes: nothing at those scales is simulated\.$/);
   // One stage gives a word of its own: the fertilised egg, planned, on the record's five places (the two decisions, the
   // plan, the design note and the entry of the first prediction's failure). No other stage gives one, and none says more.
   assert.ok(!("record" in species.modelled));

@@ -53,7 +53,7 @@ const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
 const count = (rows, test_) => rows.filter(test_).length;
 const said = (n) => n.toLocaleString("en-US");
 
-test("the species file says what it is: a plant whose cell is given as data, with placeholder outlines and no model", () => {
+test("the species file says what it is: a plant whose cell is given as data, with placeholder shapes and no model", () => {
   assert.deepEqual(Object.keys(species), ["format", "id", "label", "organism", "taxon", "plain", "group", "order", "default", "made", "modelled", "levels", "cell", "capability_sources", "sources"]);
   assert.deepEqual([species.format, species.id, species.label, species.organism, species.taxon, species.group, species.default], ["cells.visualizer.species@1", "thalecress", "Thale cress", "Arabidopsis thaliana", 3702, "Plants", false]);
   assert.equal(species.modelled.state, "generic");

@@ -11,7 +11,7 @@
  "made": "2026-11-15",
  "modelled": {
   "state": "generic",
-  "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet is drawn on a wing for the scales only. The wings and the fly are placeholder outlines: nothing at those scales is simulated."
+  "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet is drawn on a wing for the scales only. The wings and the fly are placeholder shapes: nothing at those scales is simulated."
  },
  "levels": [
   {
@@ -87,7 +87,7 @@
      "body"
     ]
    },
-   "note": "The outline drawn is a fly's two wings, folded back over its body, as a placeholder. The wing is the picture's choice of organ: a visitor knows it, and the project's record names the Drosophila wing disc as a long-term target of its work on how a tissue takes its shape (the user's decisions of 9 November 2026 on the morphogenesis plan). No wing and no wing disc is modelled. The sheet of cells is drawn on a wing so that the scales follow one another; it is not the wing's tissue. Each wing is drawn 2 mm long: the picture's choice, since no measurement was read for this file.",
+   "note": "The shape drawn is a fly's two wings, folded back over its body, as a placeholder. The wing is the picture's choice of organ: a visitor knows it, and the project's record names the Drosophila wing disc as a long-term target of its work on how a tissue takes its shape (the user's decisions of 9 November 2026 on the morphogenesis plan). No wing and no wing disc is modelled. The sheet of cells is drawn on a wing so that the scales follow one another; it is not the wing's tissue. Each wing is drawn 2 mm long: the picture's choice, since no measurement was read for this file.",
    "view": {
     "frame_um": [
      3300,
@@ -121,7 +121,7 @@
     "kind": "outline",
     "ref": "fruitfly"
    },
-   "note": "The outline drawn is a fruit fly with its wings folded back, 2.5 mm long, as a placeholder. The sheet of cells is drawn on a wing for the scales only. The fly's length, its width and its proportions are the picture's choice: no measurement was read for this file.",
+   "note": "The shape drawn is a fruit fly with its wings folded back, 2.5 mm long, as a placeholder. The sheet of cells is drawn on a wing for the scales only. The fly's length, its width and its proportions are the picture's choice: no measurement was read for this file.",
    "view": {
     "frame_um": [
      6600,

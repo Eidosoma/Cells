@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-28T01:40:13Z",
+  "generated_at": "2026-12-28T01:50:47Z",
   "revision": "3073b34e3",
   "revision_date": "2026-12-25",
   "dirty": false,
@@ -4072,7 +4072,7 @@
    "made": "2026-11-15",
    "modelled": {
     "state": "generic",
-    "text": "Cells models a generic cell and a sheet of such cells, with laws whose candidate proteins are named by their human genes; that generic cell is the one drawn. No human cell type, organ or body is modelled yet. The first human cell type is designed, not modelled: a ventricular heart cell, whose laws follow O'Hara and Rudy's model of 2011 (the endocardial cell). Its design note is on main, and its status there reads proposed, with its choices decided by D184 (decisions D183 and D184, 16 November 2026); nothing of it is built yet, and the present plan lists the human cardiac law set among its deferred items. The heart and the body are placeholder outlines.",
+    "text": "Cells models a generic cell and a sheet of such cells, with laws whose candidate proteins are named by their human genes; that generic cell is the one drawn. No human cell type, organ or body is modelled yet. The first human cell type is designed, not modelled: a ventricular heart cell, whose laws follow O'Hara and Rudy's model of 2011 (the endocardial cell). Its design note is on main, and its status there reads proposed, with its choices decided by D184 (decisions D183 and D184, 16 November 2026); nothing of it is built yet, and the present plan lists the human cardiac law set among its deferred items. The heart and the body are placeholder shapes.",
     "record": [
      {
       "path": "docs/history/DECISIONS_D001_D400.md",
@@ -4167,7 +4167,7 @@
        "trunk"
       ]
      },
-     "note": "The outline drawn is a human heart with its great vessels, as a placeholder. The heart is the picture's choice of organ: a paper on the injured heart is the user's high priority among the published models to reproduce (14 November 2026). No heart is modelled. The sheet of cells is drawn on the chest over the heart so that the scales follow one another; it is not heart tissue, and the heart's own cells are not modelled. The heart is drawn about 12 cm long, 9 cm broad and 6 cm thick, the size that an anatomy textbook of 1918 gives for an adult's heart; the shapes of its chambers and the sizes, the courses and the cut ends of the vessels are the picture's choice. It is seen from the front of the chest, as an anatomy plate shows it: its tip down and to the body's own left.",
+     "note": "The shape drawn is a human heart with its great vessels, as a placeholder. The heart is the picture's choice of organ: a paper on the injured heart is the user's high priority among the published models to reproduce (14 November 2026). No heart is modelled. The sheet of cells is drawn on the chest over the heart so that the scales follow one another; it is not heart tissue, and the heart's own cells are not modelled. The heart is drawn about 12 cm long, 9 cm broad and 6 cm thick, the size that an anatomy textbook of 1918 gives for an adult's heart; the shapes of its chambers and the sizes, the courses and the cut ends of the vessels are the picture's choice. It is seen from the front of the chest, as an anatomy plate shows it: its tip down and to the body's own left.",
      "sheet_mark": {
       "band": 0.22,
       "note": "Here lies the sheet, 0.24 mm across: too small to see, so its ring is not to scale"
@@ -4206,7 +4206,7 @@
       "kind": "outline",
       "ref": "human"
      },
-     "note": "The outline drawn is a human body lying on its back, 1.7 m long, as a placeholder. The sheet of cells is drawn on the chest for the scales only. Its length is the picture's choice, within the range of mean adult heights that one study gives, about 1.4 to 1.8 m; the body's proportions are the picture's choice too.",
+     "note": "The shape drawn is a human body lying on its back, 1.7 m long, as a placeholder. The sheet of cells is drawn on the chest for the scales only. Its length is the picture's choice, within the range of mean adult heights that one study gives, about 1.4 to 1.8 m; the body's proportions are the picture's choice too.",
      "sheet_mark": {
       "band": 0.22,
       "note": "Here lies the sheet: too small to see, so its ring is not to scale",
@@ -4390,7 +4390,7 @@
      "own": true,
      "modelled": {
       "state": "generic",
-      "text": "Cells models a generic cell and a sheet of such cells, with laws whose candidate proteins are named by their human genes; that generic cell is the one drawn. No human cell type, organ or body is modelled yet. The first human cell type is designed, not modelled: a ventricular heart cell, whose laws follow O'Hara and Rudy's model of 2011 (the endocardial cell). Its design note is on main, and its status there reads proposed, with its choices decided by D184 (decisions D183 and D184, 16 November 2026); nothing of it is built yet, and the present plan lists the human cardiac law set among its deferred items. The heart and the body are placeholder outlines.",
+      "text": "Cells models a generic cell and a sheet of such cells, with laws whose candidate proteins are named by their human genes; that generic cell is the one drawn. No human cell type, organ or body is modelled yet. The first human cell type is designed, not modelled: a ventricular heart cell, whose laws follow O'Hara and Rudy's model of 2011 (the endocardial cell). Its design note is on main, and its status there reads proposed, with its choices decided by D184 (decisions D183 and D184, 16 November 2026); nothing of it is built yet, and the present plan lists the human cardiac law set among its deferred items. The heart and the body are placeholder shapes.",
       "record": [
        {
         "path": "docs/history/DECISIONS_D001_D400.md",
@@ -4563,7 +4563,7 @@
    "made": "2026-11-16",
    "modelled": {
     "state": "generic",
-    "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the ear for the scales only. The ear and the mouse are placeholder outlines: nothing at those scales is simulated. In the project's record the mouse is named for a planned comparison: in the work on excitable tissue, a generic cell comes first for qualification, then the mouse for the first comparison, then the human (decision D155, 14 November 2026). That comparison concerns heart muscle cells, and nothing of it is built yet."
+    "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the ear for the scales only. The ear and the mouse are placeholder shapes: nothing at those scales is simulated. In the project's record the mouse is named for a planned comparison: in the work on excitable tissue, a generic cell comes first for qualification, then the mouse for the first comparison, then the human (decision D155, 14 November 2026). That comparison concerns heart muscle cells, and nothing of it is built yet."
    },
    "default": false,
    "levels": [
@@ -4641,7 +4641,7 @@
        "left ear"
       ]
      },
-     "note": "The outline drawn is a mouse's ear, as a placeholder: a thin rounded blade, laid back flat from the head so that the sheet of cells, drawn level, can lie on it. The ear is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no ear is modelled, and the ear's own cells are not modelled. The sheet is drawn on the ear so that the scales follow one another; it is not the ear's tissue. The ear is drawn 13.3 mm long, the mean that one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice; its breadth, its thickness, its shape and the way it lies are the picture's choice.",
+     "note": "The shape drawn is a mouse's ear, as a placeholder: a thin rounded blade, laid back flat from the head so that the sheet of cells, drawn level, can lie on it. The ear is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no ear is modelled, and the ear's own cells are not modelled. The sheet is drawn on the ear so that the scales follow one another; it is not the ear's tissue. The ear is drawn 13.3 mm long, the mean that one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice; its breadth, its thickness, its shape and the way it lies are the picture's choice.",
      "sources": [
       "islam2021"
      ],
@@ -4676,7 +4676,7 @@
       "kind": "outline",
       "ref": "mouse"
      },
-     "note": "The outline drawn is a mouse on its feet, as a placeholder: 78.5 mm from the nose to the base of the tail, with a tail of 85.3 mm, the means that one study measured in four house mice trapped in Qatar. Those were wild house mice, not laboratory mice, so the sizes are indicative. The widths, the height and the proportions are the picture's choice. The sheet of cells is drawn on the right ear for the scales only.",
+     "note": "The shape drawn is a mouse on its feet, as a placeholder: 78.5 mm from the nose to the base of the tail, with a tail of 85.3 mm, the means that one study measured in four house mice trapped in Qatar. Those were wild house mice, not laboratory mice, so the sizes are indicative. The widths, the height and the proportions are the picture's choice. The sheet of cells is drawn on the right ear for the scales only.",
      "sources": [
       "islam2021"
      ],
@@ -4725,7 +4725,7 @@
       ]
      },
      {
-      "label": "The outlines' sizes",
+      "label": "The shapes' sizes",
       "value": "head and body 78.5 mm, tail 85.3 mm, ear 13.3 mm: the means of four house mice trapped in Qatar, wild and not laboratory mice",
       "sources": [
        "islam2021"
@@ -4857,7 +4857,7 @@
      "own": true,
      "modelled": {
       "state": "generic",
-      "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the ear for the scales only. The ear and the mouse are placeholder outlines: nothing at those scales is simulated. In the project's record the mouse is named for a planned comparison: in the work on excitable tissue, a generic cell comes first for qualification, then the mouse for the first comparison, then the human (decision D155, 14 November 2026). That comparison concerns heart muscle cells, and nothing of it is built yet."
+      "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the ear for the scales only. The ear and the mouse are placeholder shapes: nothing at those scales is simulated. In the project's record the mouse is named for a planned comparison: in the work on excitable tissue, a generic cell comes first for qualification, then the mouse for the first comparison, then the human (decision D155, 14 November 2026). That comparison concerns heart muscle cells, and nothing of it is built yet."
      },
      "levels": [
       {
@@ -4951,7 +4951,7 @@
        ]
       },
       {
-       "label": "The outlines' sizes",
+       "label": "The shapes' sizes",
        "value": "head and body 78.5 mm, tail 85.3 mm, ear 13.3 mm: the means of four house mice trapped in Qatar, wild and not laboratory mice",
        "sources": [
         "islam2021"
@@ -5016,7 +5016,7 @@
    "made": "2026-11-19",
    "modelled": {
     "state": "generic",
-    "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on a hind foot for the scales only. The foot and the frog are placeholder outlines: nothing at those scales is simulated."
+    "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on a hind foot for the scales only. The foot and the frog are placeholder shapes: nothing at those scales is simulated."
    },
    "default": false,
    "levels": [
@@ -5095,7 +5095,7 @@
        "right hind leg"
       ]
      },
-     "note": "The outline drawn is a frog's webbed hind foot, as a placeholder: a flat blade from the ankle, widening to the spread of its five toes, laid level so that the sheet of cells, drawn level, can lie on it. The foot is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no foot is modelled, and the foot's own cells are not modelled. The sheet is drawn on the foot so that the scales follow one another; it is not the foot's tissue. The foot's length, its breadth, its thickness and its shape are the picture's choice: no measurement of a foot was read for this file.",
+     "note": "The shape drawn is a frog's webbed hind foot, as a placeholder: a flat blade from the ankle, widening to the spread of its five toes, laid level so that the sheet of cells, drawn level, can lie on it. The foot is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no foot is modelled, and the foot's own cells are not modelled. The sheet is drawn on the foot so that the scales follow one another; it is not the foot's tissue. The foot's length, its breadth, its thickness and its shape are the picture's choice: no measurement of a foot was read for this file.",
      "sheet_mark": {
       "band": 0.15,
       "note": "The sheet, to scale: drawn on the foot for the scales only",
@@ -5123,7 +5123,7 @@
       "kind": "outline",
       "ref": "xenopus"
      },
-     "note": "The outline drawn is an adult frog seen from above, its hind legs bent as in a kick, as a placeholder: 12.1 cm from snout to vent, 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs, a thigh 3.4 cm wide, the means that one study measured in 198 adult females (190 for the thigh) kept as laboratory animals. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and the pose are the picture's choice. The sheet of cells is drawn on the right hind foot for the scales only.",
+     "note": "The shape drawn is an adult frog seen from above, its hind legs bent as in a kick, as a placeholder: 12.1 cm from snout to vent, 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs, a thigh 3.4 cm wide, the means that one study measured in 198 adult females (190 for the thigh) kept as laboratory animals. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and the pose are the picture's choice. The sheet of cells is drawn on the right hind foot for the scales only.",
      "sources": [
       "boswald2022"
      ],
@@ -5172,7 +5172,7 @@
       ]
      },
      {
-      "label": "The outline's sizes",
+      "label": "The shape's sizes",
       "value": "12.1 cm from snout to vent, 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs, a thigh 3.4 cm wide: the means of 198 adult females (190 for the thigh) kept as laboratory animals; males were 7.7 cm from snout to vent",
       "sources": [
        "boswald2022"
@@ -5395,7 +5395,7 @@
      "own": true,
      "modelled": {
       "state": "generic",
-      "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on a hind foot for the scales only. The foot and the frog are placeholder outlines: nothing at those scales is simulated."
+      "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on a hind foot for the scales only. The foot and the frog are placeholder shapes: nothing at those scales is simulated."
      },
      "levels": [
       {
@@ -5490,7 +5490,7 @@
        ]
       },
       {
-       "label": "The outline's sizes",
+       "label": "The shape's sizes",
        "value": "12.1 cm from snout to vent, 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs, a thigh 3.4 cm wide: the means of 198 adult females (190 for the thigh) kept as laboratory animals; males were 7.7 cm from snout to vent",
        "sources": [
         "boswald2022"
@@ -5507,13 +5507,13 @@
    "label": "Planarian",
    "organism": "Schmidtea mediterranea",
    "taxon": 79327,
-   "plain": "A freshwater flatworm that regrows its whole body from a fragment. Its protein atlas is of Schmidtea mediterranea; the outlines drawn are of a planarian in general, with indicative sizes.",
+   "plain": "A freshwater flatworm that regrows its whole body from a fragment. Its protein atlas is of Schmidtea mediterranea; the shapes drawn are of a planarian in general, with indicative sizes.",
    "group": "Animals",
    "order": 20,
    "made": "2026-11-15",
    "modelled": {
     "state": "generic",
-    "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the worm for the scales only. The brain and the worm are placeholder outlines: nothing at those scales is simulated."
+    "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the worm for the scales only. The brain and the worm are placeholder shapes: nothing at those scales is simulated."
    },
    "default": true,
    "levels": [
@@ -5593,7 +5593,7 @@
        "body"
       ]
      },
-     "note": "The outline drawn is a planarian flatworm's brain with its two nerve cords, as a placeholder. The sheet of cells stands for skin-like tissue lying over the brain, drawn on the worm's head so that the scales follow one another; it is not the worm's tissue. The brain's own cells are neurons and glia, which Cells does not model. The size of the brain is the picture's choice: no measurement of it was read.",
+     "note": "The shape drawn is a planarian flatworm's brain with its two nerve cords, as a placeholder. The sheet of cells stands for skin-like tissue lying over the brain, drawn on the worm's head so that the scales follow one another; it is not the worm's tissue. The brain's own cells are neurons and glia, which Cells does not model. The size of the brain is the picture's choice: no measurement of it was read.",
      "centre_um": [
       790,
       -30,
@@ -5661,7 +5661,7 @@
       "kind": "outline",
       "ref": "planarian"
      },
-     "note": "The outline drawn is a planarian flatworm, about 10 mm long, as a placeholder. The sheet of cells stands for skin-like tissue and is drawn on the worm's head for the scales only. Its length is the picture's choice, within the 1 to 14 mm of the animals that one study of Schmidtea mediterranea used; its width and its proportions are the picture's choice, and no measurement of them was read.",
+     "note": "The shape drawn is a planarian flatworm, about 10 mm long, as a placeholder. The sheet of cells stands for skin-like tissue and is drawn on the worm's head for the scales only. Its length is the picture's choice, within the 1 to 14 mm of the animals that one study of Schmidtea mediterranea used; its width and its proportions are the picture's choice, and no measurement of them was read.",
      "sources": [
       "lu2025"
      ],
@@ -5779,7 +5779,7 @@
      "own": true,
      "modelled": {
       "state": "generic",
-      "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the worm for the scales only. The brain and the worm are placeholder outlines: nothing at those scales is simulated."
+      "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the worm for the scales only. The brain and the worm are placeholder shapes: nothing at those scales is simulated."
      },
      "levels": [
       {
@@ -5890,7 +5890,7 @@
    "made": "2026-11-15",
    "modelled": {
     "state": "generic",
-    "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet is drawn on a wing for the scales only. The wings and the fly are placeholder outlines: nothing at those scales is simulated."
+    "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet is drawn on a wing for the scales only. The wings and the fly are placeholder shapes: nothing at those scales is simulated."
    },
    "default": false,
    "levels": [
@@ -5967,7 +5967,7 @@
        "body"
       ]
      },
-     "note": "The outline drawn is a fly's two wings, folded back over its body, as a placeholder. The wing is the picture's choice of organ: a visitor knows it, and the project's record names the Drosophila wing disc as a long-term target of its work on how a tissue takes its shape (the user's decisions of 9 November 2026 on the morphogenesis plan). No wing and no wing disc is modelled. The sheet of cells is drawn on a wing so that the scales follow one another; it is not the wing's tissue. Each wing is drawn 2 mm long: the picture's choice, since no measurement was read for this file.",
+     "note": "The shape drawn is a fly's two wings, folded back over its body, as a placeholder. The wing is the picture's choice of organ: a visitor knows it, and the project's record names the Drosophila wing disc as a long-term target of its work on how a tissue takes its shape (the user's decisions of 9 November 2026 on the morphogenesis plan). No wing and no wing disc is modelled. The sheet of cells is drawn on a wing so that the scales follow one another; it is not the wing's tissue. Each wing is drawn 2 mm long: the picture's choice, since no measurement was read for this file.",
      "view": {
       "frame_um": [
        3300,
@@ -6001,7 +6001,7 @@
       "kind": "outline",
       "ref": "fruitfly"
      },
-     "note": "The outline drawn is a fruit fly with its wings folded back, 2.5 mm long, as a placeholder. The sheet of cells is drawn on a wing for the scales only. The fly's length, its width and its proportions are the picture's choice: no measurement was read for this file.",
+     "note": "The shape drawn is a fruit fly with its wings folded back, 2.5 mm long, as a placeholder. The sheet of cells is drawn on a wing for the scales only. The fly's length, its width and its proportions are the picture's choice: no measurement was read for this file.",
      "view": {
       "frame_um": [
        6600,
@@ -6159,7 +6159,7 @@
      "own": true,
      "modelled": {
       "state": "generic",
-      "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet is drawn on a wing for the scales only. The wings and the fly are placeholder outlines: nothing at those scales is simulated."
+      "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet is drawn on a wing for the scales only. The wings and the fly are placeholder shapes: nothing at those scales is simulated."
      },
      "levels": [
       {
@@ -14711,7 +14711,7 @@
    "made": "2026-11-15",
    "modelled": {
     "state": "generic",
-    "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder outlines: nothing at those scales is simulated."
+    "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder shapes: nothing at those scales is simulated."
    },
    "default": false,
    "levels": [
@@ -14790,7 +14790,7 @@
        "other leaves"
       ]
      },
-     "note": "The outline drawn is one leaf of the rosette, as a placeholder. The leaf is the picture's choice of organ: it is what a visitor knows of the plant, and where its chloroplasts work. No leaf is modelled. The sheet of cells is drawn on the leaf so that the scales follow one another; it is not the leaf's tissue. The leaf is drawn 17 mm long and 9 mm wide: the picture's choice of a blade whose area is near the 121 mm² that one paper gives for its reference leaf.",
+     "note": "The shape drawn is one leaf of the rosette, as a placeholder. The leaf is the picture's choice of organ: it is what a visitor knows of the plant, and where its chloroplasts work. No leaf is modelled. The sheet of cells is drawn on the leaf so that the scales follow one another; it is not the leaf's tissue. The leaf is drawn 17 mm long and 9 mm wide: the picture's choice of a blade whose area is near the 121 mm² that one paper gives for its reference leaf.",
      "sheet_mark": {
       "band": 0.02,
       "note": "The sheet, to scale: drawn on the leaf for the scales only"
@@ -14816,7 +14816,7 @@
       "kind": "outline",
       "ref": "thalecress"
      },
-     "note": "The outline drawn is a rosette of 8 leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
+     "note": "The shape drawn is a rosette of 8 leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
      "view": {
       "frame_um": [
        68000,
@@ -15047,7 +15047,7 @@
      "own": true,
      "modelled": {
       "state": "generic",
-      "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder outlines: nothing at those scales is simulated."
+      "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder shapes: nothing at those scales is simulated."
      },
      "levels": [
       {
@@ -15657,7 +15657,7 @@
  "shapes": {
   "fruitfly": {
    "format": "cells.visualizer.outline@1",
-   "note": "A fruit fly with its wings folded back over its body, as placeholder outlines. The fly is drawn 2.5 mm long and each wing 2 mm long: these sizes, the widths and the proportions are the picture's choice, and no measurement was read for them. The numbers were written out by tools/build_fruitfly_atlas.py from three rounded humps for the head, the thorax and the abdomen, and one flat blade for each wing.",
+   "note": "A fruit fly with its wings folded back over its body, as placeholder shapes. The fly is drawn 2.5 mm long and each wing 2 mm long: these sizes, the widths and the proportions are the picture's choice, and no measurement was read for them. The numbers were written out by tools/build_fruitfly_atlas.py from three rounded humps for the head, the thorax and the abdomen, and one flat blade for each wing.",
    "tissue_on": {
     "at_um": [
      1950,
@@ -16391,7 +16391,7 @@
   },
   "human": {
    "format": "cells.visualizer.outline@1",
-   "note": "A human body lying on its back, and its heart, as placeholder outlines. Sizes are indicative: the body is drawn 1.7 m long, within the range of adult mean heights that one study reports (about 1.4 to 1.8 m), and the heart about 12 cm long, 9 cm broad and 6 cm thick, as an anatomy textbook of 1918 gives for an adult (12 cm, 8 to 9 cm and 6 cm). Both sources were read and are named in the species file. The proportions of the body and the sizes of the vessels are the picture's choice. The heart's lines are written by tools/build_bodies.mjs from the forms of the finer heart (data/species/bodies/human.json), as they are seen from the heart's own stop.",
+   "note": "A human body lying on its back, and its heart, as placeholder shapes. Sizes are indicative: the body is drawn 1.7 m long, within the range of adult mean heights that one study reports (about 1.4 to 1.8 m), and the heart about 12 cm long, 9 cm broad and 6 cm thick, as an anatomy textbook of 1918 gives for an adult (12 cm, 8 to 9 cm and 6 cm). Both sources were read and are named in the species file. The proportions of the body and the sizes of the vessels are the picture's choice. The heart's lines are written by tools/build_bodies.mjs from the forms of the finer heart (data/species/bodies/human.json), as they are seen from the heart's own stop.",
    "tissue_on": {
     "at_um": [
      480000,
@@ -20285,7 +20285,7 @@
   },
   "mouse": {
    "format": "cells.visualizer.outline@1",
-   "note": "A mouse on its feet, with its ears laid back flat, as placeholder outlines. The head and body are drawn 78.5 mm long from the nose to the base of the tail, the tail 85.3 mm and each ear 13.3 mm: the means one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice. The study is named in the species file. Every width, the height, the ear's breadth and thickness, the way the ears lie and the tail's curve are the picture's choice. The numbers were written out by tools/build_mouse_atlas.py from two rounded humps for the head and the body, a tapering tail, and one thin blade for each ear.",
+   "note": "A mouse on its feet, with its ears laid back flat, as placeholder shapes. The head and body are drawn 78.5 mm long from the nose to the base of the tail, the tail 85.3 mm and each ear 13.3 mm: the means one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice. The study is named in the species file. Every width, the height, the ear's breadth and thickness, the way the ears lie and the tail's curve are the picture's choice. The numbers were written out by tools/build_mouse_atlas.py from two rounded humps for the head and the body, a tapering tail, and one thin blade for each ear.",
    "tissue_on": {
     "at_um": [
      19306,
@@ -21217,7 +21217,7 @@
   },
   "planarian": {
    "format": "cells.visualizer.outline@1",
-   "note": "A planarian flatworm and its nervous system, as placeholder outlines. Sizes are indicative: the worm is drawn 10 mm long and 1.3 mm wide, with a brain a little under 1 mm long. The length lies within the 1 to 14 mm of the animals that one open study of Schmidtea mediterranea used; the study was read and is named in the species file. The width, the thickness and the size of the brain are the picture's choice: no measurement of them was read. The numbers were written out from the drawing the viewer held in code until 14 November 2026.",
+   "note": "A planarian flatworm and its nervous system, as placeholder shapes. Sizes are indicative: the worm is drawn 10 mm long and 1.3 mm wide, with a brain a little under 1 mm long. The length lies within the 1 to 14 mm of the animals that one open study of Schmidtea mediterranea used; the study was read and is named in the species file. The width, the thickness and the size of the brain are the picture's choice: no measurement of them was read. The numbers were written out from the drawing the viewer held in code until 14 November 2026.",
    "tissue_on": {
     "at_um": [
      790,
@@ -26298,7 +26298,7 @@
   },
   "thalecress": {
    "format": "cells.visualizer.outline@1",
-   "note": "One leaf of thale cress and a rosette of 8 leaves seen from above, as placeholder outlines. The leaf is drawn 17 mm long and 9 mm wide: the picture's choice of a blade whose area is near the 121 mm² that one open paper gives for its reference leaf (the paper is named in the species file). The number of leaves, their lengths, the rosette's width and the leaf's thickness are the picture's choice, and no measurement was read for them. The numbers were written out by tools/build_thalecress_atlas.py from one rounded blade, turned about the plant's centre.",
+   "note": "One leaf of thale cress and a rosette of 8 leaves seen from above, as placeholder shapes. The leaf is drawn 17 mm long and 9 mm wide: the picture's choice of a blade whose area is near the 121 mm² that one open paper gives for its reference leaf (the paper is named in the species file). The number of leaves, their lengths, the rosette's width and the leaf's thickness are the picture's choice, and no measurement was read for them. The numbers were written out by tools/build_thalecress_atlas.py from one rounded blade, turned about the plant's centre.",
    "tissue_on": {
     "at_um": [
      10500,
@@ -27614,7 +27614,7 @@
   },
   "xenopus": {
    "format": "cells.visualizer.outline@1",
-   "note": "An adult frog seen from above, its hind legs bent as in a kick, as placeholder outlines. The head and body are drawn 12.1 cm from the snout to the vent, 5.1 cm wide behind the forelimbs and 6.2 cm wide in front of the hindlimbs, and a thigh 3.4 cm wide at its broadest: the means one study measured in adult females kept as laboratory animals. The study is named in the species file. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and their webs and the pose are the picture's choice. The numbers were written out by tools/build_xenopus_atlas.py from one rounded body, a jointed loft for each limb, and one flat blade for each hind foot with five lines for its toes.",
+   "note": "An adult frog seen from above, its hind legs bent as in a kick, as placeholder shapes. The head and body are drawn 12.1 cm from the snout to the vent, 5.1 cm wide behind the forelimbs and 6.2 cm wide in front of the hindlimbs, and a thigh 3.4 cm wide at its broadest: the means one study measured in adult females kept as laboratory animals. The study is named in the species file. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and their webs and the pose are the picture's choice. The numbers were written out by tools/build_xenopus_atlas.py from one rounded body, a jointed loft for each limb, and one flat blade for each hind foot with five lines for its toes.",
    "tissue_on": {
     "at_um": [
      210000,
@@ -43337,7 +43337,7 @@
    "status": "planned",
    "order": 3,
    "plain": "A first whole organ, defined as data. Planned; the organ and species are not yet chosen.",
-   "note": "The outline drawn is a placeholder, from the species shown. Nothing at this scale is simulated. The sizes are indicative.",
+   "note": "The shape drawn is a placeholder, from the species shown. Nothing at this scale is simulated. The sizes are indicative.",
    "sources": [
     {
      "path": "docs/ROADMAP.md",
@@ -43353,7 +43353,7 @@
    "status": "planned",
    "order": 4,
    "plain": "Interacting organ systems, and in time whole animals. A long-term goal; nothing is built.",
-   "note": "The outline drawn is a placeholder, from the species shown. Nothing at this scale is simulated. The sizes are indicative.",
+   "note": "The shape drawn is a placeholder, from the species shown. Nothing at this scale is simulated. The sizes are indicative.",
    "sources": [
     {
      "path": "README.md",

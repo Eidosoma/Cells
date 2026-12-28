@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Build the viewer's data on thale cress, Arabidopsis thaliana: the species with its levels and
-placeholder outlines, its side of the protein atlas, and its own proteins on a plant cell's shelves.
+placeholder shapes, its side of the protein atlas, and its own proteins on a plant cell's shelves.
 
 Six files are written, each from saved answers of public databases and one open paper:
 
     data/species/thalecress.json           the species file (schema/SPECIES.md)
-    data/species/shapes/thalecress.json    placeholder outlines of a leaf and a rosette (schema/SPECIES_SHAPES.md)
+    data/species/shapes/thalecress.json    placeholder shapes of a leaf and a rosette (schema/SPECIES_SHAPES.md)
     data/proteins/atlases/thalecress.json  its side of the protein atlas (schema/SPECIES_ATLAS.md)
     data/proteins/thalecress/              shelves.json, proteins.tsv and README.md (schema/SPECIES_PROTEINS.md)
 
@@ -216,7 +216,7 @@ def outlines():
         others.append({"points": [point(t, 1) for t in steps] + [point(t, -1) for t in reversed(steps[1:-1])], "closed": True})
     return {
         "format": "cells.visualizer.outline@1",
-        "note": f"One leaf of thale cress and a rosette of {LEAVES} leaves seen from above, as placeholder outlines. The leaf is drawn {LEAF_UM // 1000} mm long and {LEAF_WIDE_UM // 1000} mm wide: the picture's choice of a blade whose area is near the 121 mm² that one open paper gives for its reference leaf (the paper is named in the species file). The number of leaves, their lengths, the rosette's width and the leaf's thickness are the picture's choice, and no measurement was read for them. The numbers were written out by tools/build_thalecress_atlas.py from one rounded blade, turned about the plant's centre.",
+        "note": f"One leaf of thale cress and a rosette of {LEAVES} leaves seen from above, as placeholder shapes. The leaf is drawn {LEAF_UM // 1000} mm long and {LEAF_WIDE_UM // 1000} mm wide: the picture's choice of a blade whose area is near the 121 mm² that one open paper gives for its reference leaf (the paper is named in the species file). The number of leaves, their lengths, the rosette's width and the leaf's thickness are the picture's choice, and no measurement was read for them. The numbers were written out by tools/build_thalecress_atlas.py from one rounded blade, turned about the plant's centre.",
         "tissue_on": {"at_um": [HUB_UM + LEAF_UM // 2, 103, 0], "clearance_um": 3, "note": "On the upper side of one leaf, half-way along it."},
         "parts": [
             {"name": "leaf", "group": "leaf", "kind": "loft", "stations": blade, "rings": {"every": 4, "first": 2, "points": 18}, "lines": [0.5, 1.5], "strength": 0.8, "alone": 0.95, "edge": 0.8, "pick": 10},
@@ -412,7 +412,7 @@ def build(datasets_folder, snapshot):
         "format": "cells.visualizer.species@1", "id": SPECIES_ID, "label": LABEL, "organism": ORGANISM, "taxon": TAXON,
         "plain": f"A small flowering plant of the laboratory: {stated['genes']:,} genes in UniProt's reference proteome, with one protein shown for each. Its cells have a wall, a large vacuole and chloroplasts, and membranes that an animal cell lacks.",
         "group": "Plants", "order": 70, "default": False, "made": made,
-        "modelled": {"state": "generic", "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder outlines: nothing at those scales is simulated."},
+        "modelled": {"state": "generic", "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder shapes: nothing at those scales is simulated."},
         "levels": [
             {"id": "molecules"},
             {"id": "cell", "shape": {"kind": "prism", "sides": 4, "across_um": box_um, "height_um": high_um, "corner_um": 4},
@@ -422,11 +422,11 @@ def build(datasets_folder, snapshot):
              "note": "The sheet stands for the one Cells simulates: a single layer of coupled cells. It is drawn packed in squares, as box-shaped cells stand side against side; that packing is the picture's choice, and the sheets Cells has run are joined in sixes. It stands for no particular tissue of the plant, and a plant's cells are joined by plasmodesmata, which the sheet does not model.",
              "notes": [{"text": "The sheet Cells simulates: a single layer of coupled cells", "short": "The simulated sheet"}], "fade_in_um": [240, 440]},
             {"id": "organ", "label": "Leaf", "shape": {"kind": "outline", "ref": SPECIES_ID, "parts": ["leaf"], "context": ["other leaves"]},
-             "note": f"The outline drawn is one leaf of the rosette, as a placeholder. The leaf is the picture's choice of organ: it is what a visitor knows of the plant, and where its chloroplasts work. No leaf is modelled. The sheet of cells is drawn on the leaf so that the scales follow one another; it is not the leaf's tissue. The leaf is drawn {LEAF_UM // 1000} mm long and {LEAF_WIDE_UM // 1000} mm wide: the picture's choice of a blade whose area is near the 121 mm² that one paper gives for its reference leaf.",
+             "note": f"The shape drawn is one leaf of the rosette, as a placeholder. The leaf is the picture's choice of organ: it is what a visitor knows of the plant, and where its chloroplasts work. No leaf is modelled. The sheet of cells is drawn on the leaf so that the scales follow one another; it is not the leaf's tissue. The leaf is drawn {LEAF_UM // 1000} mm long and {LEAF_WIDE_UM // 1000} mm wide: the picture's choice of a blade whose area is near the 121 mm² that one paper gives for its reference leaf.",
              "sheet_mark": {"band": 0.02, "note": "The sheet, to scale: drawn on the leaf for the scales only"},
              "notes": [{"text": "A leaf: a placeholder outline"}, {"text": "The leaf's own cells are not modelled", "lift": -22, "roomy": True}], "sources": ["tolleter2024"]},
             {"id": "organism", "label": "Whole plant", "shape": {"kind": "outline", "ref": SPECIES_ID},
-             "note": f"The outline drawn is a rosette of {LEAVES} leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
+             "note": f"The shape drawn is a rosette of {LEAVES} leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
              "view": {"frame_um": [68000, 42500], "toward_um": [-3200, 0, 1900]},
              "sheet_mark": {"band": 0.02, "note": "The sheet, to scale", "roomy": True}, "notes": [{"text": "A rosette of leaves: a placeholder outline"}], "sources": ["tolleter2024"]},
         ],

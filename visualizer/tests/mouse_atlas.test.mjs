@@ -67,7 +67,7 @@ const SHELF_SOURCES = [
   ["SignalP", "non-commercial", "UniProt"], ["TargetP", "non-commercial", "UniProt"], ["Memsat", "no stated terms", "UniProt"], ["Predotar", "no stated terms", "UniProt"], ["big-PI", "no stated terms", "UniProt"],
 ];
 
-test("the species file says what it is: an animal whose generic cell and sheet Cells models, with placeholder outlines, and the record's one line on the mouse", async () => {
+test("the species file says what it is: an animal whose generic cell and sheet Cells models, with placeholder shapes, and the record's one line on the mouse", async () => {
   assert.deepEqual(Object.keys(species), ["format", "id", "label", "organism", "taxon", "plain", "group", "order", "default", "made", "modelled", "levels", "cell", "sources"]);
   assert.deepEqual([species.format, species.id, species.label, species.organism, species.taxon, species.group, species.default], ["cells.visualizer.species@1", "mouse", "Mouse", "Mus musculus", 10090, "Animals", false]);
   // In the switch after the human and before the planarian.
@@ -75,7 +75,7 @@ test("the species file says what it is: an animal whose generic cell and sheet C
   assert.ok(human.order < species.order && species.order < planarian.order, `order ${species.order}`);
   assert.equal(species.modelled.state, "generic");
   assert.match(species.modelled.text, /not this animal/);
-  assert.match(species.modelled.text, /placeholder outlines: nothing at those scales is simulated/);
+  assert.match(species.modelled.text, /placeholder shapes: nothing at those scales is simulated/);
   // What the record says, and no more: D155's point 5, for a comparison of heart cells that is not built.
   assert.match(species.modelled.text, /decision D155, 14 November 2026\)\. That comparison concerns heart muscle cells, and nothing of it is built yet\.$/);
   assert.deepEqual(species.levels.map((item) => item.id), ["molecules", "cell", "tissue", "organ", "organism"]);
