@@ -787,7 +787,7 @@ try {
       s.draw();
       return {
         level: s.level, row: Boolean(finery.row), gel: Boolean(finery.row && finery.gel), worn: [...finery.had.keys()].filter((mesh) => mesh.isMesh).length, casting: finery.row ? finery.casting.length : 0, sun: s.sun.castShadow, fog: Boolean(s.scene.fog),
-        ground: v.frame.dataset.ground ?? null, depth: v.frame.style.getPropertyValue("--ground-depth"), notes: [...v.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" "), flowing: lens.flux.flowing,
+        ground: v.frame.dataset.ground ?? null, depth: v.canvas.parentElement.style.getPropertyValue("--ground-depth"), notes: [...v.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" "), flowing: lens.flux.flowing,
       };
     })()`);
     /** The dress is as the colours now ask, and stands: it goes and comes in the view's next frame. */
@@ -907,7 +907,12 @@ try {
     await evaluate(`${V}.current.goToScale("tissue", true)`);
     await redressed();
     d = await dressed();
-    check("out at the tissue the deep ground has given way to the pale one, for outlines are thin", d.row && d.ground === "deep" && d.depth === "0%", JSON.stringify(d));
+    check("out at the tissue the deep ground stands behind the sheet too", d.row && d.ground === "deep" && d.depth === "100%", JSON.stringify(d));
+    // This page carries no figures (core/files.js names none), so an outline stands at the organ, in thin lines.
+    await evaluate(`${V}.current.goToScale("organ", true)`);
+    await redressed();
+    d = { ...(await dressed()), drawn: await evaluate(`${V}.current.bodies.called`) };
+    check("and gives way to the pale one where an outline stands, for its lines are thin", d.row && d.drawn === "outline" && d.ground === "deep" && d.depth === "0%", JSON.stringify(d));
     await evaluate(`${V}.current.goToScale("cell", true)`);
     await pressLevel("Standard");
     await levelled();
