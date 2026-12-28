@@ -207,7 +207,7 @@ LEAF_UM, LEAF_WIDE_UM, LEAVES, HUB_UM = 17000, 9000, 8, 2000  # the picture's ch
 def outlines():
     width = lambda t: LEAF_WIDE_UM * math.sin(math.pi * t) ** 0.55 if 0 < t < 1 else 0
     steps = [step / 16 for step in range(17)]
-    blade = [[round(HUB_UM + LEAF_UM * t), 0, 0, round(width(t)), 200 if 0 < t < 1 else 0] for t in steps]
+    blade = [[round(HUB_UM + LEAF_UM * t), 0, 0, round(width(t) / 2), 200 if 0 < t < 1 else 0] for t in steps]  # a loft gives half its width
     others = []
     for index in range(1, LEAVES):
         angle, scale = 2 * math.pi * index / LEAVES, 0.72 + 0.28 * ((index * 5) % LEAVES) / LEAVES
@@ -427,6 +427,7 @@ def build(datasets_folder, snapshot):
              "notes": [{"text": "A leaf: a placeholder outline"}, {"text": "The leaf's own cells are not modelled", "lift": -22, "roomy": True}], "sources": ["tolleter2024"]},
             {"id": "organism", "label": "Whole plant", "shape": {"kind": "outline", "ref": SPECIES_ID},
              "note": f"The outline drawn is a rosette of {LEAVES} leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
+             "view": {"frame_um": [68000, 42500], "toward_um": [-3200, 0, 1900]},
              "sheet_mark": {"band": 0.02, "note": "The sheet, to scale", "roomy": True}, "notes": [{"text": "A rosette of leaves: a placeholder outline"}], "sources": ["tolleter2024"]},
         ],
         "cell": {

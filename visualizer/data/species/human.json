@@ -105,7 +105,7 @@
      "trunk"
     ]
    },
-   "note": "The outline drawn is a human heart with its great vessels, as a placeholder. The heart is the picture's choice of organ: a paper on the injured heart is the user's high priority among the published models to reproduce (14 November 2026). No heart is modelled. The sheet of cells is drawn on the chest over the heart so that the scales follow one another; it is not heart tissue, and the heart's own cells are not modelled. The heart is drawn about 12 cm long, 9 cm broad and 6 cm thick, the size that an anatomy textbook of 1918 gives for an adult's heart; the sizes of the vessels are the picture's choice.",
+   "note": "The outline drawn is a human heart with its great vessels, as a placeholder. The heart is the picture's choice of organ: a paper on the injured heart is the user's high priority among the published models to reproduce (14 November 2026). No heart is modelled. The sheet of cells is drawn on the chest over the heart so that the scales follow one another; it is not heart tissue, and the heart's own cells are not modelled. The heart is drawn about 12 cm long, 9 cm broad and 6 cm thick, the size that an anatomy textbook of 1918 gives for an adult's heart; the shapes of its chambers and the sizes, the courses and the cut ends of the vessels are the picture's choice. It is seen from the front of the chest, as an anatomy plate shows it: its tip down and to the body's own left.",
    "sheet_mark": {
     "band": 0.22,
     "note": "Here lies the sheet, 0.24 mm across: too small to see, so its ring is not to scale"
@@ -123,14 +123,18 @@
    "sources": [
     "gray1918"
    ],
+   "centre_um": [
+    410000,
+    42000,
+    -11000
+   ],
    "view": {
-    "toward_um": [
-     -8000,
-     0,
-     0
+    "frame_um": [
+     300000,
+     246000
     ],
-    "azimuth": -0.5,
-    "polar": 0.9
+    "azimuth": 1.7,
+    "polar": 0.32
    }
   },
   {
@@ -156,11 +160,11 @@
    ],
    "view": {
     "toward_um": [
-     -130000,
+     -50000,
      0,
      0
     ],
-    "azimuth": -0.3,
+    "azimuth": 0.3,
     "polar": 0.98
    }
   }

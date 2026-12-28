@@ -107,7 +107,7 @@ test("the species file says what it is: an animal whose generic cell and sheet C
   assert.deepEqual(level("tissue").shape, theirs.tissue.shape);
   assert.equal(level("cell").note, theirs.cell.note.replace("a mouse's skin cell", "a frog's skin cell"));
   const [, , , organ, organism] = species.levels;
-  assert.deepEqual([organ.label, organ.shape, organism.label, organism.shape], ["Hind foot", { kind: "outline", ref: "xenopus", parts: ["left hind foot", "left hind toes"], context: ["head and body", "left hind leg"] }, "Whole frog", { kind: "outline", ref: "xenopus" }]);
+  assert.deepEqual([organ.label, organ.shape, organism.label, organism.shape], ["Hind foot", { kind: "outline", ref: "xenopus", parts: ["right hind foot", "right hind toes"], context: ["head and body", "right hind leg"] }, "Whole frog", { kind: "outline", ref: "xenopus" }]);
   for (const item of [organ, organism]) assert.match(item.note, /the picture's choice/);
   // No measurement of a foot was read: the foot's sizes are the picture's choice and it names no source; the body's rest on the paper.
   assert.match(organ.note, /no measurement of a foot was read for this file/);
@@ -151,8 +151,8 @@ test("its life stages: the block kept by hand, as the tool writes it; the egg an
   assert.ok(!/xenbase/i.test(JSON.stringify(species.stages)) && !/xenbase/i.test(JSON.stringify(kept)));
 });
 
-test("the outline: an adult frog, its length and widths the paper's, with the sheet on the left hind foot", () => {
-  assert.deepEqual([shapes.format, shapes.parts.map((item) => [item.name, item.group ?? null, item.kind])], ["cells.visualizer.outline@1", [["head and body", "body", "loft"], ["left hind leg", "hind legs", "loft"], ["right hind leg", "hind legs", "loft"], ["left hind foot", "hind feet", "loft"], ["left hind toes", "hind feet", "lines"], ["right hind foot", "hind feet", "loft"], ["right hind toes", "hind feet", "lines"], ["left foreleg", "forelegs", "loft"], ["right foreleg", "forelegs", "loft"]]]);
+test("the outline: an adult frog, its length and widths the paper's, with the sheet on the right hind foot", () => {
+  assert.deepEqual([shapes.format, shapes.parts.map((item) => [item.name, item.group ?? null, item.kind])], ["cells.visualizer.outline@1", [["head and body", "body", "loft"], ["right hind leg", "hind legs", "loft"], ["left hind leg", "hind legs", "loft"], ["right hind foot", "hind feet", "loft"], ["right hind toes", "hind feet", "lines"], ["left hind foot", "hind feet", "loft"], ["left hind toes", "hind feet", "lines"], ["right foreleg", "forelegs", "loft"], ["left foreleg", "forelegs", "loft"]]]);
   assert.match(shapes.note, /the picture's choice/);
   // Snout to vent 12.1 cm; 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs; a thigh 3.4 cm wide (Table 1's means for females).
   const body = part("head and body").stations;
@@ -160,13 +160,13 @@ test("the outline: an adult frog, its length and widths the paper's, with the sh
   assert.equal(Math.max(...body.map((station) => station[3])) * 2, 62000);
   assert.ok(body.some((station) => station[3] * 2 === 51000), "the width behind the forelimbs is a station's");
   assert.ok(body.some((station) => station[3] * 2 === 62000), "the width in front of the hindlimbs is a station's");
-  for (const name of ["left hind leg", "right hind leg"]) assert.equal(Math.max(...part(name).stations.map((station) => station[3])) * 2, 34000, name);
+  for (const name of ["right hind leg", "left hind leg"]) assert.equal(Math.max(...part(name).stations.map((station) => station[3])) * 2, 34000, name);
   for (const value of ["12.1 ± 1.0 cm", "5.1 ± 0.5 cm", "6.2 ± 0.7 cm", "3.4 ± 0.3 cm", "7.7 ± 0.3 cm"]) assert.ok(species.sources.boswald2022.text.includes(value), value);
   assert.deepEqual([species.sources.boswald2022.class, species.sources.boswald2022.doi], ["permissive", "10.3390/ani12212986"]);
-  // The sheet lies on the upper face of the left hind foot, half-way along it.
-  const foot = part("left hind foot").stations, middle = foot[10];
+  // The sheet lies on the upper face of the right hind foot, half-way along it.
+  const foot = part("right hind foot").stations, middle = foot[10];
   assert.deepEqual(shapes.tissue_on.at_um, [middle[0], middle[1] + middle[4], middle[2]]);
-  assert.ok(middle[2] < 0, "the left foot is on the side of negative z");
+  assert.ok(middle[2] < 0, "the right foot is on the side of negative z");
 });
 
 test("rules 1, 2 and 5: both copies of a gene shown; a reviewed entry wins over its unreviewed twins; the counts the build asserts, and what still stands twice", () => {

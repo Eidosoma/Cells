@@ -116,6 +116,17 @@
     "ref": "thalecress"
    },
    "note": "The outline drawn is a rosette of 8 leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
+   "view": {
+    "frame_um": [
+     68000,
+     42500
+    ],
+    "toward_um": [
+     -3200,
+     0,
+     1900
+    ]
+   },
    "sheet_mark": {
     "band": 0.02,
     "note": "The sheet, to scale",

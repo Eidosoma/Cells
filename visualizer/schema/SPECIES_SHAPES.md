@@ -153,6 +153,8 @@ a scale nothing simulates.
   is across. `tissue_on.at_um` is the point of the body's surface on which the species'
   sheet of cells lies, and `clearance_um` the gap left under the sheet. The scales are
   nested there: zooming out from the sheet leads into the organ and then the body.
+  Left and right are the animal's own: its left is at +z when it stands on its feet or lies
+  on its belly, and at -z when it lies on its back.
 - **`parts`** are drawn in the order given. Each has a `name`, may share a `group` with
   others, and has a `kind`:
 
@@ -164,7 +166,9 @@ a scale nothing simulates.
 
 - **Strengths** run from 0 to 1: `strength` for a part's lines, `edge` for a loft's
   outline, `fill` for its fill, and `alone` for the part's lines at a level that names
-  it among its own parts. `context` is `{"edge", "fill"}`: the strengths used when the
+  it among its own parts. A loft whose `strength`, `edge` and `alone` are 0 is not seen, only
+  pressed (`pick`): the human's heart is drawn in lines, which cannot be pressed, and has one.
+  `context` is `{"edge", "fill"}`: the strengths used when the
   part is another level's surroundings. Only a loft can be a level's surroundings.
 - **A loft's middle line** may bend and rise: where a station gives no direction across
   the part, it is level and at right angles to the way the line runs there. So a limb or

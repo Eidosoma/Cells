@@ -89,7 +89,7 @@ test("the species file says what it is: an animal whose generic cell and sheet C
   // Nothing of a flatworm's skin is said of the mouse.
   assert.ok(!/flatworm|basement membrane/.test(JSON.stringify(species)));
   const [, , , organ, organism] = species.levels;
-  assert.deepEqual([organ.label, organ.shape, organism.label, organism.shape], ["Ear", { kind: "outline", ref: "mouse", parts: ["left ear"], context: ["head and body", "right ear"] }, "Whole mouse", { kind: "outline", ref: "mouse" }]);
+  assert.deepEqual([organ.label, organ.shape, organism.label, organism.shape], ["Ear", { kind: "outline", ref: "mouse", parts: ["right ear"], context: ["head and body", "left ear"] }, "Whole mouse", { kind: "outline", ref: "mouse" }]);
   for (const item of [organ, organism]) {
     assert.match(item.note, /the picture's choice/);
     assert.match(item.note, /four house mice trapped in Qatar/);
@@ -104,20 +104,20 @@ test("the species file says what it is: an animal whose generic cell and sheet C
   for (const text of [JSON.stringify(species), JSON.stringify(atlas), shelvesText, readme]) assert.ok(!/\b(is|are|was|were) modelled\b(?! \.)|Cells models (the mouse|this animal|Mus\b)/i.test(text.replace(/no ear is modelled/g, "").replace(/own cells are not modelled/g, "")));
 });
 
-test("the outlines: a mouse and its ears, their lengths the paper's, with the sheet on the left ear", () => {
-  assert.deepEqual([shapes.format, shapes.parts.map((item) => [item.name, item.group ?? null, item.kind])], ["cells.visualizer.outline@1", [["head and body", "body", "loft"], ["tail", "body", "loft"], ["left ear", "ears", "loft"], ["right ear", "ears", "loft"]]]);
+test("the outlines: a mouse and its ears, their lengths the paper's, with the sheet on the right ear", () => {
+  assert.deepEqual([shapes.format, shapes.parts.map((item) => [item.name, item.group ?? null, item.kind])], ["cells.visualizer.outline@1", [["head and body", "body", "loft"], ["tail", "body", "loft"], ["right ear", "ears", "loft"], ["left ear", "ears", "loft"]]]);
   assert.match(shapes.note, /the picture's choice/);
   // The head and body, the tail and the ear are drawn as long as the paper's means: 78.5, 85.3 and 13.3 mm.
   const body = part("head and body").stations;
   assert.equal(body.at(-1)[0] - body[0][0], 78500);
   assert.ok(Math.abs(along(part("tail").stations) - 85300) < 853, `tail ${along(part("tail").stations)}`);
-  for (const name of ["left ear", "right ear"]) assert.ok(Math.abs(along(part(name).stations) - 13300) < 133, `${name} ${along(part(name).stations)}`);
+  for (const name of ["right ear", "left ear"]) assert.ok(Math.abs(along(part(name).stations) - 13300) < 133, `${name} ${along(part(name).stations)}`);
   for (const value of ["78.5 ± 2.4 mm", "85.3 ± 4.1 mm", "13.3 ± 1.7 mm"]) assert.ok(species.sources.islam2021.text.includes(value), value);
   assert.equal(species.sources.islam2021.class, "permissive");
-  // The sheet lies on the upper face of the left ear, half-way along it.
-  const ear = part("left ear").stations, middle = ear[10];
+  // The sheet lies on the upper face of the right ear, half-way along it.
+  const ear = part("right ear").stations, middle = ear[10];
   assert.deepEqual(shapes.tissue_on.at_um, [middle[0], middle[1] + middle[4], middle[2]]);
-  assert.ok(middle[2] < 0, "the left ear is on the side of negative z");
+  assert.ok(middle[2] < 0, "the right ear is on the side of negative z");
 });
 
 test("the catalogue is the whole reference proteome: one protein for each gene, reviewed or not, with its gene's further entries counted", () => {

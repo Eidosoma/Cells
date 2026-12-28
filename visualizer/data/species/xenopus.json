@@ -81,12 +81,12 @@
     "kind": "outline",
     "ref": "xenopus",
     "parts": [
-     "left hind foot",
-     "left hind toes"
+     "right hind foot",
+     "right hind toes"
     ],
     "context": [
      "head and body",
-     "left hind leg"
+     "right hind leg"
     ]
    },
    "note": "The outline drawn is a frog's webbed hind foot, as a placeholder: a flat blade from the ankle, widening to the spread of its five toes, laid level so that the sheet of cells, drawn level, can lie on it. The foot is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no foot is modelled, and the foot's own cells are not modelled. The sheet is drawn on the foot so that the scales follow one another; it is not the foot's tissue. The foot's length, its breadth, its thickness and its shape are the picture's choice: no measurement of a foot was read for this file.",
@@ -117,7 +117,7 @@
     "kind": "outline",
     "ref": "xenopus"
    },
-   "note": "The outline drawn is an adult frog seen from above, its hind legs bent as in a kick, as a placeholder: 12.1 cm from snout to vent, 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs, a thigh 3.4 cm wide, the means that one study measured in 198 adult females (190 for the thigh) kept as laboratory animals. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and the pose are the picture's choice. The sheet of cells is drawn on the left hind foot for the scales only.",
+   "note": "The outline drawn is an adult frog seen from above, its hind legs bent as in a kick, as a placeholder: 12.1 cm from snout to vent, 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs, a thigh 3.4 cm wide, the means that one study measured in 198 adult females (190 for the thigh) kept as laboratory animals. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and the pose are the picture's choice. The sheet of cells is drawn on the right hind foot for the scales only.",
    "sources": [
     "boswald2022"
    ],

@@ -81,17 +81,21 @@
     "kind": "outline",
     "ref": "mouse",
     "parts": [
-     "left ear"
+     "right ear"
     ],
     "context": [
      "head and body",
-     "right ear"
+     "left ear"
     ]
    },
    "note": "The outline drawn is a mouse's ear, as a placeholder: a thin rounded blade, laid back flat from the head so that the sheet of cells, drawn level, can lie on it. The ear is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no ear is modelled, and the ear's own cells are not modelled. The sheet is drawn on the ear so that the scales follow one another; it is not the ear's tissue. The ear is drawn 13.3 mm long, the mean that one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice; its breadth, its thickness, its shape and the way it lies are the picture's choice.",
    "sources": [
     "islam2021"
    ],
+   "view": {
+    "azimuth": -0.7,
+    "polar": 0.6
+   },
    "sheet_mark": {
     "band": 0.15,
     "note": "The sheet, to scale: drawn on the ear for the scales only",
@@ -119,7 +123,7 @@
     "kind": "outline",
     "ref": "mouse"
    },
-   "note": "The outline drawn is a mouse on its feet, as a placeholder: 78.5 mm from the nose to the base of the tail, with a tail of 85.3 mm, the means that one study measured in four house mice trapped in Qatar. Those were wild house mice, not laboratory mice, so the sizes are indicative. The widths, the height and the proportions are the picture's choice. The sheet of cells is drawn on the left ear for the scales only.",
+   "note": "The outline drawn is a mouse on its feet, as a placeholder: 78.5 mm from the nose to the base of the tail, with a tail of 85.3 mm, the means that one study measured in four house mice trapped in Qatar. Those were wild house mice, not laboratory mice, so the sizes are indicative. The widths, the height and the proportions are the picture's choice. The sheet of cells is drawn on the right ear for the scales only.",
    "sources": [
     "islam2021"
    ],

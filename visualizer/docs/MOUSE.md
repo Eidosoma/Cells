@@ -59,7 +59,7 @@ Numbers are as built on 16 November 2026; the build prints them again.
 - **The organ is the ear,** a choice put to the user (see the hand-back). It is drawn as a
   thin rounded blade laid back flat from the head, because the viewer draws the sheet
   level and a sheet can only lie on a face that is level. A live mouse holds its ears up;
-  the way the ear lies is the picture's choice. The sheet lies on the left ear, half-way
+  the way the ear lies is the picture's choice. The sheet lies on the right ear, half-way
   along it, and its ring there is drawn to scale.
 - **Sizes from one open paper.** Islam and others (2021, Animals 11:2162, CC BY) measured
   four house mice (*Mus musculus*) trapped in Qatar: head and body 78.5 ± 2.4 mm, tail

@@ -144,19 +144,20 @@ def outlines():
     hump = lambda x, start, end, peak: peak * math.sin(math.pi * (x - start) / (end - start)) ** 0.55 if start < x < end else 0
     body = []
     for x in range(0, BODY_UM + 1, 50):
-        wide = max(hump(x, 0, 520, 700), hump(x, 430, 1420, 880), hump(x, 1300, BODY_UM, 900))
-        high = max(hump(x, 0, 520, 620), hump(x, 430, 1420, 920), hump(x, 1300, BODY_UM, 780))
+        # Half the width and half the height of the head, the thorax and the abdomen.
+        wide = max(hump(x, 0, 520, 330), hump(x, 430, 1420, 350), hump(x, 1300, BODY_UM, 355))
+        high = max(hump(x, 0, 520, 240), hump(x, 430, 1420, 335), hump(x, 1300, BODY_UM, 300))
         body.append([x, 0, 0, round(wide), round(high)])
-    wing = lambda side: [[round(950 + WING_UM * t), round(430 + 60 * t), round(side * (260 + 120 * t)), round(880 * math.sin(math.pi * t) ** 0.55) if 0 < t < 1 else 0, 14 if 0 < t < 1 else 0] for t in [step / 20 for step in range(21)]]
+    wing = lambda side: [[round(950 + WING_UM * t), round(430 + 60 * t), round(side * (260 + 120 * t)), round(445 * math.sin(math.pi * t) ** 0.55) if 0 < t < 1 else 0, 14 if 0 < t < 1 else 0] for t in [step / 20 for step in range(21)]]
     wing_look = {"rings": {"every": 4, "first": 2, "points": 18}, "lines": [0.5, 1.5], "strength": 0.8, "alone": 0.95, "edge": 0.8, "pick": 10}
     return {
         "format": "cells.visualizer.outline@1",
         "note": f"A fruit fly with its wings folded back over its body, as placeholder outlines. The fly is drawn {BODY_UM / 1000:g} mm long and each wing {WING_UM / 1000:g} mm long: these sizes, the widths and the proportions are the picture's choice, and no measurement was read for them. The numbers were written out by tools/build_fruitfly_atlas.py from three rounded humps for the head, the thorax and the abdomen, and one flat blade for each wing.",
-        "tissue_on": {"at_um": [1950, 468, -320], "clearance_um": 3, "note": "On the left wing, about half-way along it."},
+        "tissue_on": {"at_um": [1950, 468, -320], "clearance_um": 3, "note": "On the right wing, about half-way along it."},
         "parts": [
             {"name": "body", "kind": "loft", "stations": body, "rings": {"from": 0.04, "to": 0.97, "step": 0.04, "points": 28}, "lines": [0.25, 0.5, 0.75, 1.25, 1.5, 1.75], "strength": 0.5, "edge": 1, "fill": 0.07, "pick": 20, "context": {"edge": 0.4, "fill": 0.06}},
-            {"name": "left wing", "group": "wings", "kind": "loft", "stations": wing(-1), **wing_look},
-            {"name": "right wing", "group": "wings", "kind": "loft", "stations": wing(1), **wing_look},
+            {"name": "right wing", "group": "wings", "kind": "loft", "stations": wing(-1), **wing_look},
+            {"name": "left wing", "group": "wings", "kind": "loft", "stations": wing(1), **wing_look},
         ],
     }
 
@@ -327,10 +328,13 @@ def build(datasets_folder, snapshot):
              "notes": [{"text": "The sheet Cells simulates: a single layer of coupled cells", "short": "The simulated sheet"}], "fade_in_um": [100, 190]},
             {"id": "organ", "label": "Wing", "shape": {"kind": "outline", "ref": SPECIES_ID, "parts": ["wings"], "context": ["body"]},
              "note": f"The outline drawn is a fly's two wings, folded back over its body, as a placeholder. The wing is the picture's choice of organ: a visitor knows it, and the project's record names the Drosophila wing disc as a long-term target of its work on how a tissue takes its shape (the user's decisions of 9 November 2026 on the morphogenesis plan). No wing and no wing disc is modelled. The sheet of cells is drawn on a wing so that the scales follow one another; it is not the wing's tissue. Each wing is drawn {WING_UM / 1000:g} mm long: the picture's choice, since no measurement was read for this file.",
+             # The far wing, with the sheet on it, whole; the other wing and the body beside it.
+             "view": {"frame_um": [3300, 2080], "toward_um": [-60, 0, -40]},
              "sheet_mark": {"band": 0.05, "note": "The sheet, to scale: drawn on a wing for the scales only"},
              "notes": [{"text": "A fly's wings: a placeholder outline"}, {"text": "The wing's own cells are not modelled", "lift": -22, "roomy": True}]},
             {"id": "organism", "label": "Whole fly", "shape": {"kind": "outline", "ref": SPECIES_ID},
              "note": f"The outline drawn is a fruit fly with its wings folded back, {BODY_UM / 1000:g} mm long, as a placeholder. The sheet of cells is drawn on a wing for the scales only. The fly's length, its width and its proportions are the picture's choice: no measurement was read for this file.",
+             "view": {"frame_um": [6600, 4150], "toward_um": [-280, -160, 0]},
              "sheet_mark": {"band": 0.05, "note": "The sheet, to scale", "roomy": True}, "notes": [{"text": "A fruit fly: a placeholder outline"}]},
         ],
         "cell": {
