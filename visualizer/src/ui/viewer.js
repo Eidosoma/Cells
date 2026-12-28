@@ -88,7 +88,7 @@ const GRAPHICS_ROOM = { width: 1600, height: 900, low: 960, bar: 1240 };
 const firstPath = (scene) => Boolean(scene.replays?.runs?.length && !scene.replays.hidden);
 
 const LENSES = [
-  { id: "cell", label: "Scope", short: "Scope", styles: PROTEIN_KEY_CSS, make: (stage, model, labels) => new CellLens(stage, model, labels) },
+  { id: "cell", label: "Scope", short: "Scope", styles: PROTEIN_KEY_CSS, make: (stage, model, labels, first) => new CellLens(stage, model, labels, first) },
   // The Machines catalogue (schema/MACHINE_CATALOGUE.md), by species. "present": how it shows a part of another view's that it holds too (a unit with laws).
   { id: "machines", label: "Machines", short: "Machines", needs: (scene) => scene.catalogue?.entries?.length || Object.keys(scene.catalogue?.benches || {}).length, owns: machinesOwn, doorsFor: machinesDoors, textSections: machinesSections, textDescribe: machinesDescribe, present: machinesPresent, styles: MACHINES_CSS, make: (stage, model, labels) => new MachinesLens(stage, model, labels) },
   { id: "proteins", label: "Proteins", short: "Proteins", needs: (scene) => scene.proteins, make: (stage, model, labels) => new ProteinLens(stage, model, labels) },
@@ -472,7 +472,7 @@ class CellsViewer extends HTMLElement {
       if ((!own && !named) || !firstPath(this.model.raw)) this.state.landing = true;
       else if (!own && !(wanted === "experiments" && select && !select.startsWith("tissue:"))) this.state.part = openingPart(this.model.raw.replays);
     }
-    this.setLens(this.views.some((lens) => lens.id === wanted) ? wanted : this.views[0].id);
+    this.setLens(this.views.some((lens) => lens.id === wanted) ? wanted : this.views[0].id, false, null, { size: query.get("size") });
     if (wanted === "laws") this.current?.restore?.(query);
     // A stage named and not drawn cannot be entered: its card opens, over the species at the stage it opens on.
     const named = query.get("stage") && this.lenses.get("cell") ? stageFromAddress(query.get("stage"), this.lenses.get("cell").file).open : null;
@@ -560,7 +560,8 @@ class CellsViewer extends HTMLElement {
     this.labels?.measure();
   }
 
-  setLens(id, fromUser = false, selection = null) {
+  /** `first`: what the page's address names of a view as it is made (the Scope view's `size`), so that it is drawn so at once and not twice. */
+  setLens(id, fromUser = false, selection = null, first = {}) {
     const spec = this.views?.find((lens) => lens.id === id);
     if (!spec || !this.model) return;
     this.navigation++;
@@ -594,7 +595,7 @@ class CellsViewer extends HTMLElement {
         });
         // From a part, its networks: the whole's opening run, not whatever run the runs' view held last (another card's).
         const whole = part ? (this.model.raw.replays?.experiments || []).find((item) => item.id === part)?.part_of : null;
-        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: this.localPage(), unlisted: pack.unlisted === true, root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true, fetches: pack.fetches ?? null }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels);
+        const lens = made ? made.lens : pack ? new SpatialLens(this.stage, this.labels, { resolver: pack.resolver, name: pack.name, local: this.localPage(), unlisted: pack.unlisted === true, root: this.shadowRoot, autoplay: !this.frame.classList.contains("is-still"), species: this.model.raw.species || [], hints: true, fetches: pack.fetches ?? null }) : part ? makeTissueLens(this.stage, this.model, this.labels, part, { root: this.shadowRoot, back: () => this.showExample(null, { run: whole ? this.replays.openingRun(whole) : null }), open: (id) => this.showPart(id) }) : spec.make(this.stage, this.model, this.labels, first);
         lens.onChrome = () => {
           if (this.current === lens) this.renderChrome();
         };

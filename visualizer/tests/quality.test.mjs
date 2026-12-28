@@ -383,6 +383,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
     globalThis.document = { createElement: () => ({ getContext: () => pen }) };
     try {
       lens.build();
+      otherSizeWaits(id, lens);
     } finally {
       if (had === undefined) delete globalThis.document;
       else globalThis.document = had;
@@ -513,6 +514,27 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
     if (lens.sheet) sheetDressed(id, lens, finery, drawn);
   }
 });
+
+/** Of the cell's two Sizes the one shown is drawn, and the other as soon as anything of it is asked for (cell_sizes.js); half drawn, it takes no dress; and it is then what it is where it is drawn first. */
+function otherSizeWaits(id, lens) {
+  const parts = (one) => [...one.byEntity].map(([entity, list]) => [entity, list.map(({ zone, anchor }) => [zone.name, zone.mode, anchor?.toArray()])]);
+  const waiting = (one, mode) => one.unmade?.mode === mode && one.unmade.zones.every((zone) => !zone.parts.length && !zone.root.children.length);
+  const { zones, stage } = lens, dressed = new CellFinery(lens), stops = JSON.stringify(lens.stops), far = lens.maxDistance, known = Object.keys(lens.cells.real).sort();
+  assert.ok(waiting(lens, "real") && lens.closestApproach() > 0 && lens.sizeNote.call({ ...lens, sizeWords: lens.sizeWords, sizeMode: "real" }) !== undefined && waiting(lens, "real"), `${id}: its stops, its ranges and the card's words ask for nothing of it`);
+  lens.unmade.pieces.next();
+  assert.ok(lens.unmade.zones.some((zone) => zone.parts.length) && dressed.zones.every(({ mode }) => mode === "schematic") && dressed.zones.length === 3, `${id}: half drawn, nothing is put on it`);
+  // Opened to scale: the other way round, with the same stops, the same reach and every part in the same order.
+  const turned = Object.assign(Object.create(CellLens.prototype), lens, { sizeMode: "real", root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map() });
+  turned.bodies = new Bodies(turned);
+  turned.build();
+  assert.ok(turned.unmade ? waiting(turned, "schematic") : id === "ecoli", id); // its threads are as long as each size draws them, and the camera goes as far out as they reach
+  assert.ok(turned.maxDistance === far && JSON.stringify(turned.stops) === stops, id);
+  turned.finishSize();
+  assert.ok(lens.cells.real.probes.nucleus && !lens.unmade && !turned.unmade, `${id}: asked for a place in it, all of it is there`);
+  assert.deepEqual([zones.map(({ parts }) => parts.length), parts(lens)], [turned.zones.map(({ parts }) => parts.length), parts(turned)], id);
+  assert.deepEqual(Object.keys(lens.cells.real).sort(), known, `${id}: all that a cell hands on can be asked for before it is drawn`);
+  for (const { cells } of [lens, turned]) for (const cell of Object.values(cells)) assert.ok(Object.values(Object.getOwnPropertyDescriptors(cell)).every(({ get }) => !get), `${id}: nothing of a cell that is drawn is still to come`);
+}
 
 /** The same of the cell's tissue (sheet_levels.js), whose dress is made in pieces and put on whole: what stands where, how large and how clear is Standard's, and its finer shapes wait until the finished cell has gone. */
 function sheetDressed(id, lens, finery, drawn) {
