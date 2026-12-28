@@ -31,7 +31,7 @@ const MOVES_ON = 1500;
  */
 const RING = { ink: 2.4, casing: 5.4, seen: 5, least: 15, points: 96 };
 const INKS = { light: { casing: 0xffffff, ink: 0x8a2f12, leader: 0x0b1f2c }, dark: { casing: 0x04090d, ink: 0xffd9a0, leader: 0xe6edf3 } };
-const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const smooth = (a, b, x) => { const t = a === b ? Number(x >= b) : Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; // two stops may stand at one distance
 
 /** Whether the browser asks to save data or is a phone's: then nothing is fetched before the way there is taken. */
 export function sparing({ navigator, matchMedia, screen } = globalThis) {
