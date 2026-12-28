@@ -2146,7 +2146,8 @@ __global__ void k_init_cells(
     int seed_delta_batched = 0,
     const int* __restrict__ initial_ring_states = nullptr,
     const int32_t* __restrict__ seed_jump_copies = nullptr,
-    const double* __restrict__ initial_pivot_shape = nullptr
+    const double* __restrict__ initial_pivot_shape = nullptr,
+    const int* __restrict__ initial_motor_states = nullptr
 ) {
     const int b = blockIdx.x * blockDim.x + threadIdx.x;
     if (b >= db.B) return;
@@ -2332,13 +2333,27 @@ __global__ void k_init_cells(
             const int st = initial_ring_states
                 ? initial_ring_states[static_cast<size_t>(b) * N_SHAFTS + j]
                 : static_cast<int>(c_init_ring_states[j]);
+            const int dm = initial_motor_states
+                ? initial_motor_states[static_cast<size_t>(b) * N_SHAFTS + j]
+                : (is_ring_pol ? st : 0);
             if (st != 0 && st != 1) {
                 if (aux.err_code == 0) aux.err_code = RING_ERR_INVALID_MARK;
+            } else if (dm != 0 && dm != 1) {
+                if (aux.err_code == 0) aux.err_code = RING_ERR_INVALID_MARK;
+            } else if (!is_ring_pol && dm != 0) {
+                if (aux.err_code == 0) aux.err_code = 12;
             } else {
                 aux.set_ring_state(j, st);
-                if (is_ring_pol && st != 0) {
-                    aux.m.active[j] = 1;
-                    init_cw += 1;
+                if (is_ring_pol) {
+                    if constexpr (ring_cfg::SWITCH_TABLE_MODE != RING_SWITCH_TABLE_CONFORMATIONAL) {
+                        if (initial_motor_states && dm != st) {
+                            if (aux.err_code == 0) aux.err_code = RING_ERR_INVALID_MARK;
+                        }
+                    }
+                    if (dm != 0) {
+                        aux.m.active[j] = 1;
+                        init_cw += 1;
+                    }
                 }
             }
         }
@@ -2360,6 +2375,15 @@ __global__ void k_init_cells(
         }
     } else {
         (void)initial_ring_states;
+        if (initial_motor_states) {
+            #pragma unroll
+            for (int j = 0; j < N_SHAFTS; ++j) {
+                const int dm = initial_motor_states[static_cast<size_t>(b) * N_SHAFTS + j];
+                if (dm != 0) {
+                    if (aux.err_code == 0) aux.err_code = 12;
+                }
+            }
+        }
     }
 
     if (aux.err_code == 0) {
@@ -5682,6 +5706,7 @@ struct CellsCfWave2bArgs {
     double* h_sample_extents;
     double* h_sample_tangent;
     double* h_sample_pivot_shape;
+    const int* h_initial_motor_states;
 };
 
 struct CellsCfWave2bFinishArgs {
@@ -5812,6 +5837,7 @@ static int cells_cf_run_trajectories_batch_impl(
     const int seed_x_batched = (ext && ext->seed_x_batched != 0) ? 1 : 0;
     const int seed_delta_batched = (ext && ext->seed_delta_batched != 0) ? 1 : 0;
     const int* h_initial_ring_states = ext ? ext->h_initial_ring_states : nullptr;
+    const int* h_initial_motor_states = ext ? ext->h_initial_motor_states : nullptr;
     const int32_t* h_seed_jump_copies = ext ? ext->h_seed_jump_copies : nullptr;
     const double* h_initial_pivot_shape = ext ? ext->h_initial_pivot_shape : nullptr;
     const double* h_bath_tape = ext ? ext->h_bath_tape : nullptr;
@@ -5839,6 +5865,21 @@ static int cells_cf_run_trajectories_batch_impl(
         } else {
             for (size_t i = 0; i < size_t(B) * N_SHAFTS; ++i) {
                 if (h_initial_ring_states[i] != 0 && h_initial_ring_states[i] != 1) return -1;
+            }
+        }
+    }
+    if (h_initial_motor_states) {
+        for (int b = 0; b < B; ++b) {
+            bool is_ring_pol = false;
+            if constexpr (HAS_SWITCH_RINGS != 0) {
+                is_ring_pol =
+                    (h_policies[b] == RING_POLICY_REVERSIBLE_MARK_SWITCH) ||
+                    (h_policies[b] == RING_POLICY_IMPOSED_DIRECTION_TAPE);
+            }
+            for (int j = 0; j < N_SHAFTS; ++j) {
+                const int dm = h_initial_motor_states[static_cast<size_t>(b) * N_SHAFTS + j];
+                if (dm != 0 && dm != 1) return -1;
+                if (!is_ring_pol && dm != 0) return -1;
             }
         }
     }
@@ -6140,7 +6181,8 @@ static int cells_cf_run_trajectories_batch_impl(
     double *d_seed_x = nullptr, *d_seed_delta = nullptr, *d_headings = nullptr, *d_bath = nullptr;
     double *d_initial_tangents = nullptr, *d_worlds_batch = nullptr;
     double *d_initial_pivot_shape = nullptr, *d_bath_tape = nullptr;
-    int *d_initial_ring_states = nullptr, *d_sample_frame_to_slot = nullptr;
+    int *d_initial_ring_states = nullptr, *d_initial_motor_states = nullptr;
+    int *d_sample_frame_to_slot = nullptr;
     int32_t *d_seed_jump_copies = nullptr;
     int *d_signs = nullptr, *d_policies = nullptr, *d_table_ids = nullptr, *d_has_levels = nullptr;
     double *d_marks = nullptr, *d_kicks = nullptr, *d_noise = nullptr, *d_imposed = nullptr, *d_levels = nullptr;
@@ -6153,6 +6195,7 @@ static int cells_cf_run_trajectories_batch_impl(
     if (h_initial_tangents) ALLOC(d_initial_tangents, size_t(B) * 3);
     if (h_initial_pivot_shape) ALLOC(d_initial_pivot_shape, size_t(B) * 2u);
     if (h_initial_ring_states) ALLOC(d_initial_ring_states, size_t(B) * N_SHAFTS);
+    if (h_initial_motor_states) ALLOC(d_initial_motor_states, size_t(B) * N_SHAFTS);
     if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
         if (h_seed_jump_copies) ALLOC(d_seed_jump_copies, size_t(B) * N_JUMP_SPECIES);
     }
@@ -6216,6 +6259,7 @@ static int cells_cf_run_trajectories_batch_impl(
     if (h_initial_tangents) H2D(d_initial_tangents, h_initial_tangents, size_t(B) * 3);
     if (h_initial_pivot_shape) H2D(d_initial_pivot_shape, h_initial_pivot_shape, size_t(B) * 2u);
     if (h_initial_ring_states) H2D(d_initial_ring_states, h_initial_ring_states, size_t(B) * N_SHAFTS);
+    if (h_initial_motor_states) H2D(d_initial_motor_states, h_initial_motor_states, size_t(B) * N_SHAFTS);
     if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
         if (h_seed_jump_copies) H2D(d_seed_jump_copies, h_seed_jump_copies, size_t(B) * N_JUMP_SPECIES);
     }
@@ -6418,7 +6462,7 @@ static int cells_cf_run_trajectories_batch_impl(
             db, d_seed_x, d_seed_delta, d_headings, d_initial_tangents, d_bath,
             d_signs, d_policies, d_table_ids, d_has_levels, track_extents, warp_jump_layout,
             seed_x_batched, seed_delta_batched, d_initial_ring_states,
-            d_seed_jump_copies, d_initial_pivot_shape
+            d_seed_jump_copies, d_initial_pivot_shape, d_initial_motor_states
         );
         for (int ist = 0; ist < n_issues; ist += chunk) {
             const int icnt = (ist + chunk <= n_issues) ? chunk : (n_issues - ist);
@@ -6787,6 +6831,7 @@ static int cells_cf_session_open_impl(
     const int seed_x_batched = (ext && ext->seed_x_batched != 0) ? 1 : 0;
     const int seed_delta_batched = (ext && ext->seed_delta_batched != 0) ? 1 : 0;
     const int* h_initial_ring_states = ext ? ext->h_initial_ring_states : nullptr;
+    const int* h_initial_motor_states = ext ? ext->h_initial_motor_states : nullptr;
     const int32_t* h_seed_jump_copies = ext ? ext->h_seed_jump_copies : nullptr;
     const double* h_initial_pivot_shape = ext ? ext->h_initial_pivot_shape : nullptr;
     const double* h_bath_tape = ext ? ext->h_bath_tape : nullptr;
@@ -6802,6 +6847,21 @@ static int cells_cf_session_open_impl(
         } else {
             for (size_t i = 0; i < size_t(B) * N_SHAFTS; ++i) {
                 if (h_initial_ring_states[i] != 0 && h_initial_ring_states[i] != 1) return -1;
+            }
+        }
+    }
+    if (h_initial_motor_states) {
+        for (int b = 0; b < B; ++b) {
+            bool is_ring_pol = false;
+            if constexpr (HAS_SWITCH_RINGS != 0) {
+                is_ring_pol =
+                    (h_policies[b] == RING_POLICY_REVERSIBLE_MARK_SWITCH) ||
+                    (h_policies[b] == RING_POLICY_IMPOSED_DIRECTION_TAPE);
+            }
+            for (int j = 0; j < N_SHAFTS; ++j) {
+                const int dm = h_initial_motor_states[static_cast<size_t>(b) * N_SHAFTS + j];
+                if (dm != 0 && dm != 1) return -1;
+                if (!is_ring_pol && dm != 0) return -1;
             }
         }
     }
@@ -7095,7 +7155,7 @@ static int cells_cf_session_open_impl(
     double *d_seed_x = nullptr, *d_seed_delta = nullptr, *d_headings = nullptr, *d_bath = nullptr;
     double *d_initial_tangents = nullptr, *d_worlds_batch = nullptr;
     double *d_initial_pivot_shape = nullptr, *d_bath_tape = nullptr;
-    int *d_initial_ring_states = nullptr;
+    int *d_initial_ring_states = nullptr, *d_initial_motor_states = nullptr;
     int32_t *d_seed_jump_copies = nullptr;
     int *d_signs = nullptr, *d_policies = nullptr, *d_table_ids = nullptr, *d_has_levels = nullptr;
     double *d_marks = nullptr, *d_kicks = nullptr, *d_noise = nullptr, *d_imposed = nullptr, *d_levels = nullptr;
@@ -7107,6 +7167,7 @@ static int cells_cf_session_open_impl(
     if (h_initial_tangents) S_ALLOC(d_initial_tangents, size_t(B) * 3);
     if (h_initial_pivot_shape) S_ALLOC(d_initial_pivot_shape, size_t(B) * 2u);
     if (h_initial_ring_states) S_ALLOC(d_initial_ring_states, size_t(B) * N_SHAFTS);
+    if (h_initial_motor_states) S_ALLOC(d_initial_motor_states, size_t(B) * N_SHAFTS);
     if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
         if (h_seed_jump_copies) S_ALLOC(d_seed_jump_copies, size_t(B) * N_JUMP_SPECIES);
     }
@@ -7170,6 +7231,7 @@ static int cells_cf_session_open_impl(
     if (h_initial_tangents) S_H2D(d_initial_tangents, h_initial_tangents, size_t(B) * 3);
     if (h_initial_pivot_shape) S_H2D(d_initial_pivot_shape, h_initial_pivot_shape, size_t(B) * 2u);
     if (h_initial_ring_states) S_H2D(d_initial_ring_states, h_initial_ring_states, size_t(B) * N_SHAFTS);
+    if (h_initial_motor_states) S_H2D(d_initial_motor_states, h_initial_motor_states, size_t(B) * N_SHAFTS);
     if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
         if (h_seed_jump_copies) S_H2D(d_seed_jump_copies, h_seed_jump_copies, size_t(B) * N_JUMP_SPECIES);
     }
@@ -7338,7 +7400,7 @@ static int cells_cf_session_open_impl(
         db, d_seed_x, d_seed_delta, d_headings, d_initial_tangents, d_bath,
         d_signs, d_policies, d_table_ids, d_has_levels, track_extents, warp_jump_layout,
         seed_x_batched, seed_delta_batched, d_initial_ring_states,
-        d_seed_jump_copies, d_initial_pivot_shape
+        d_seed_jump_copies, d_initial_pivot_shape, d_initial_motor_states
     );
     S_CHECK(cudaGetLastError());
     S_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
