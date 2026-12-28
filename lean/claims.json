@@ -42,6 +42,106 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d583-binding-reference": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "97eba0c05b73d5310ef1cc21900c5250c90bead6",
+      "record_revision": "e1cece09fc2359bb2acf174f8dc08d053aa2ee48",
+      "sources": {
+        "Form fractions and moments": "src/cells/laws/reactions/rapid_binding.py#L100-L121",
+        "Held residual and response": "src/cells/laws/reactions/rapid_binding.py#L122-L144",
+        "Potential and Newton search": "src/cells/laws/reactions/rapid_binding.py#L171-L229",
+        "Free root and joint margin": "src/cells/laws/reactions/rapid_binding.py#L230-L274",
+        "One-buffer comparison": "src/cells/laws/reactions/rapid_proton_buffer.py#L80",
+        "Tissue stage read": "src/cells/kinds/proton_buffer.py#L383",
+        "Bound tissue state": "tests/unit/test_proton_buffer_kind.py#L92",
+        "Tissue domain": "src/cells/kinds/proton_buffer.py#L91-L104",
+        "Release forms": "validation/core_seams/references/reference_inputs.json#L14584-L14600",
+        "Binding reference fixtures": "tests/unit/test_rapid_binding_kernel.py#L53-L77",
+        "Tissue fixture": "tests/unit/test_rapid_binding_world.py#L232-L279"
+      },
+      "record_inputs": {
+        "Change of reference": "lean/CellsProofs/Chemistry/BindingReference.lean",
+        "Signed balance and scalar bracket": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Signed test cases and scalar roots": "lean/checks/binding_feasibility.py#L138-L195",
+        "Three-ligand control module": "lean/checks/binding_vertices.py"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d583-binding"
+    },
+    "d583-shared-release": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "97eba0c05b73d5310ef1cc21900c5250c90bead6",
+      "record_revision": "e1cece09fc2359bb2acf174f8dc08d053aa2ee48",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L53-L77"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d583-joint"
+    },
+    "d583-ideal-flux-curvature": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [],
+      "engine_revision": "97eba0c05b73d5310ef1cc21900c5250c90bead6",
+      "record_revision": "e1cece09fc2359bb2acf174f8dc08d053aa2ee48",
+      "sources": {
+        "Signed rate": "src/cells/laws/reactions/mass_action.py#L21",
+        "JAX differential": "src/cells/laws/reactions/mass_action.py#L38",
+        "Dense activities": "src/cells/laws/reactions/mass_action.py#L110",
+        "Entry logs": "src/cells/laws/reactions/mass_action.py#L124"
+      },
+      "record_inputs": {
+        "Rate and squared-rate curvature": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+        "First derivative": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean"
+      },
+      "driver": "lean/checks/flux_curvature.py",
+      "record": "lean/PROGRESS.md#d583-curvature"
+    },
+    "d583-periodic-gap": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "97eba0c05b73d5310ef1cc21900c5250c90bead6",
+      "record_revision": "e1cece09fc2359bb2acf174f8dc08d053aa2ee48",
+      "sources": {
+        "Short-lag nodes": "src/cells/execution/cuda_fused/periodic_contact.py#L1582",
+        "Cube kernel": "src/cells/execution/cuda_fused/periodic_contact.py#L2338",
+        "CPU precision override": "src/cells/execution/cuda_fused/periodic_contact.py#L2537",
+        "Offer": "src/cells/execution/cuda_fused/periodic_contact.py#L3019",
+        "Checkpoint export and import": "src/cells/execution/cuda_fused/periodic_contact.py#L3295-L3351"
+      },
+      "record_inputs": {
+        "Spatial reference for one axis": "lean/checks/periodic_cube.py"
+      },
+      "driver": "lean/checks/periodic_gap.py",
+      "record": "lean/PROGRESS.md#d583-gap"
+    },
     "d582-cooperative-ring": {
       "kind": "engine",
       "models": [],
@@ -10059,8 +10159,9 @@
         }
       },
       "numerical": {
-        "status": "checked",
+        "status": "failed",
         "comparisons": [
+          "d583-periodic-gap",
           "d580-periodic-contact",
           "d580-periodic-quadrature",
           "d577-periodic-contact",
@@ -10074,7 +10175,7 @@
           "d571-periodic-response",
           "d567-periodic-response"
         ],
-        "result": "[D580, default CPU precision](../PROGRESS.md#d580-contact) matched all 96 moving decisions, 414 stationary cases and 24 peer checks. Six previously refused positive offers now pass. Across 17 histories and three resolutions the absolute error bound covered both adjacent decisions in 51/51 cases. The least remaining clearance was 2.93 × 10⁻¹⁹ µM. A separate test of the quartic panel passed all four two-body configurations. GPU and the optional precision modes remain untested here.\n\n[D577 CPU](../PROGRESS.md#d577-contact) matched 90/96 moving decisions, all 414 stationary cases and all 24 peer checks. Six positive offers were refused after a half-period move at 20 ms. All decisions matched exact subtraction of the two CPU debit words. A second calculation on the same histories located the sign change at the unrounded rule for 40/12 nodes and at table storage for 80/24 and 160/48. [D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
+        "result": "[D583 CPU](../PROGRESS.md#d583-gap) matched 32/66 short-lag coefficients and 1/4 offers near the threshold. With a 0.025 µm gap the default rule gave a positive offer where the reference required refusal. The separate checkpoint check passed 5/21 cases, including nine unsupported precision-change tests in the denominator. Default continuation was byte-identical.\n\n[D580, default CPU precision](../PROGRESS.md#d580-contact) matched all 96 moving decisions, 414 stationary cases and 24 peer checks. Six previously refused positive offers now pass. Across 17 histories and three resolutions the absolute error bound covered both adjacent decisions in 51/51 cases. The least remaining clearance was 2.93 × 10⁻¹⁹ µM. A separate test of the quartic panel passed all four two-body configurations. That comparison covered the default CPU mode only.\n\n[D577 CPU](../PROGRESS.md#d577-contact) matched 90/96 moving decisions, all 414 stationary cases and all 24 peer checks. Six positive offers were refused after a half-period move at 20 ms. All decisions matched exact subtraction of the two CPU debit words. A second calculation on the same histories located the sign change at the unrounded rule for 40/12 nodes and at table storage for 80/24 and 160/48. [D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
       },
       "biology": {
         "status": "open",
@@ -11387,6 +11488,55 @@
         "status": "open",
         "observable": "Rate response to a small activity change at fixed product activity",
         "unit": "unit-scale rate per unit activity",
+        "evidence": []
+      }
+    },
+    {
+      "id": "ideal-flux-curvature",
+      "category": "reactions-and-binding",
+      "title": "Curvature of a squared reversible rate at equilibrium",
+      "statement": "Let J = s(exp F − exp R). At F = R, the second derivative of J² along an affine perturbation is 2(s exp F)²(dF − dR)². It vanishes exactly for zero scale or equal log perturbations. A common shift of both logs multiplies J by the exponential of the shift. Its first and second derivatives at zero both equal J.",
+      "uses": [
+        "ideal-flux-sensitivity"
+      ],
+      "assumptions": [
+        "F and R are finite dimensionless log activities including fixed offsets. The common scale s is in fmol/s. The path coordinate is dimensionless.",
+        "The directional formula uses affine changes of F, R and s. The product rule for the square at zero also applies to smooth nonlinear coordinates.",
+        "J² has units (fmol/s)². This is a derivative check, with no heat or dissipation interpretation."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.FluxCurvature.factored_tangent": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "CellsProofs.Chemistry.FluxCurvature.common_shift": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "CellsProofs.Chemistry.FluxCurvature.common_shift_derivatives": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "CellsProofs.Chemistry.FluxCurvature.flux_second": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "CellsProofs.Chemistry.FluxCurvature.square_at_zero": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "CellsProofs.Chemistry.FluxCurvature.equilibrium_square": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "CellsProofs.Chemistry.FluxCurvature.square_null_iff": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "CellsProofs.Chemistry.FluxCurvature.square_mixed": "lean/CellsProofs/Chemistry/FluxCurvature.lean"
+        },
+        "sources": {
+          "Mathlib derivative of a product, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L200",
+          "Mathlib constant times a differentiable function, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L282",
+          "Mathlib exponential derivative, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/ExpDeriv.lean#L284",
+          "Cells squared-rate and common-shift identities, proved locally": "lean/CellsProofs/Chemistry/FluxCurvature.lean"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d583-ideal-flux-curvature"
+        ],
+        "result": "[D583 compiled CPU JAX](../PROGRESS.md#d583-curvature) passed 16/24 Hessian cases and 3/9 forward common shifts. Both APIs missed J² in all four balanced cases each. At unit equilibrium the first diagonal was 0 instead of 2. The largest absolute error on the Hessian of J alone was about 2.22 × 10⁻¹⁶. Reverse common-shift contractions were recorded separately."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "A rate measured on both sides of independently located equilibrium would constrain the local response. A squared experimental signal would also need correction for measurement noise.",
+        "unit": "fmol/s for J and (fmol/s)² for the squared rate",
         "evidence": []
       }
     },
@@ -23086,10 +23236,12 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d583-binding-reference",
+          "d583-shared-release",
           "d582-binding-feasibility",
           "binding-equilibrium-feasibility"
         ],
-        "result": "[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
+        "result": "[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
       },
       "biology": {
         "status": "open",
@@ -23163,6 +23315,111 @@
         "status": "open",
         "observable": "The finite directions follow from the model’s form counts. Experiments measure free and bound ligand at fixed inventories, as described under the linked equilibrium claim.",
         "unit": "mM for the associated concentration measurements",
+        "evidence": []
+      }
+    },
+    {
+      "id": "binding-reference-shift",
+      "category": "reactions-and-binding",
+      "title": "Changing the reference form leaves the binding equilibrium unchanged",
+      "statement": "Subtract the same count vector kᵦ and log weight cᵦ from every form of binder b. Subtract Σᵦ Tᵦ kᵦ from the held targets as well. Form fractions, residuals, the free equilibrium, the response matrix and every directional margin stay fixed. The potential changes by −Σᵦ Tᵦ cᵦ, so the same trial and required change give the same descent decision.",
+      "uses": [
+        "binding-ligand-response",
+        "binding-equilibrium-feasibility"
+      ],
+      "assumptions": [
+        "Each binder has a finite nonempty set of present forms. Counts are integers relative to a reference. Tᵦ and the held targets are concentrations in mM.",
+        "All shifts are fixed across trial points. Fixed activities are included in the log weights. A single form need not attain all coordinate minima.",
+        "The identities use real arithmetic. A residual tolerance scaled by the numerical target can change when that target shifts."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.binding.rapid_binding@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.BindingReference.log_partition_anchor": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.positive_tail": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.mean_shift": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.covariance_shift": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.relative_weight": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.same_fraction": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.same_residual": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.same_equilibrium": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.same_response": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.potential_shift": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.same_armijo": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.translated_floor": "lean/CellsProofs/Chemistry/BindingReference.lean",
+          "CellsProofs.Chemistry.BindingReference.same_margin": "lean/CellsProofs/Chemistry/BindingReference.lean"
+        },
+        "sources": {
+          "Mathlib log of a quotient, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L129",
+          "Mathlib finite sum split at one form, imported as Finset.add_sum_erase": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L724-L727",
+          "Mathlib attainment of a finite infimum, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L1085",
+          "Cells reference changes and objective identity, proved locally": "lean/CellsProofs/Chemistry/BindingReference.lean#L66-L192"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d583-binding-reference"
+        ],
+        "result": "[D583 CPU](../PROGRESS.md#d583-binding) passed 5/11 signed cases in both coordinates on both backends. The translated totals were exactly representable. Eight ordinary positive tissue controls passed and eight trace cases failed at initialization. At twice the trace root, the NumPy line search accepted 2/80 downhill trials and rejected 2/8 uphill controls."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Changing bookkeeping describes the same preparation. The associated measurements are free and bound concentrations at fixed physical inventories. A numerical line search has no biological counterpart.",
+        "unit": "mM",
+        "evidence": []
+      }
+    },
+    {
+      "id": "binding-shared-release",
+      "category": "reactions-and-binding",
+      "title": "Several ligands compete for one release budget",
+      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test.",
+      "uses": [
+        "binding-reference-shift",
+        "binding-margin-vertices"
+      ],
+      "assumptions": [
+        "The held ligand set is finite and nonempty. Hⱼ are signed targets. Binder totals are nonnegative and the release alternatives are mutually exclusive.",
+        "With a single binder, base concentration C and equal log weights, xⱼ(xⱼ − Hⱼ) = C for numerical concentrations in mM. The standard concentration is 1 mM. The proof also covers unequal weights.",
+        "Rescaling each direction can change the value and location of the minimum. Only positivity is compared for the integer directions."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.binding.rapid_binding@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.BindingDirections.scale_margin": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+          "CellsProofs.Chemistry.BindingDirections.integer_direction": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+          "CellsProofs.Chemistry.BindingDirections.exclusive_margin": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+          "CellsProofs.Chemistry.BindingDirections.exclusive_iff": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+          "CellsProofs.Chemistry.BindingDirections.remaining_inventory": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+          "CellsProofs.Chemistry.BindingDirections.one_binder_balance": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+          "CellsProofs.Chemistry.BindingDirections.third_margin": "lean/CellsProofs/Chemistry/BindingDirections.lean"
+        },
+        "sources": {
+          "Mathlib mapping a finite infimum, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L893-L895",
+          "Mathlib multiplication of a minimum by a nonnegative factor, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L529",
+          "Mathlib sum over an optional index, imported as Fintype.sum_option": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L98",
+          "Cells joint equilibrium criterion, specialized locally": "lean/CellsProofs/Chemistry/BindingFeasibility.lean#L264",
+          "Exclusive forms and free inventory, proved locally": "lean/CellsProofs/Chemistry/BindingDirections.lean#L63-L164"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d583-shared-release"
+        ],
+        "result": "[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure the free ligands and the base and occupied forms of the same binder at fixed inventories. The signed direct-kernel cases exercise a numerical boundary outside the tissue parser.",
+        "unit": "mM",
         "evidence": []
       }
     },
