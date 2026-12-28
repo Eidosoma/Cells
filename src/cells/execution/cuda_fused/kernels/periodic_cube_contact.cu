@@ -3,8 +3,10 @@
 // Solves linear isotropic diffusion in M independent periodic rectangular boxes
 // [0, Lx) x [0, Ly) x [0, Lz) coupled to N moving cubic bodies of side W:
 //   - Lag-0 & lag-1 short-range interactions are integrated directly in real
-//     space via Gauss-Legendre quadrature over the exact 1D periodic cube-to-cube
-//     heat kernel (IEEE-754 remainder, exp, erfc; zero voxel interpolation).
+//     space via composite multi-panel Gauss-Legendre quadrature over the exact
+//     1D periodic cube-to-cube heat kernel in pure-arithmetic FMA-immune
+//     double-double precision (IEEE-754 remainder + DD exp/erfc; zero voxel
+//     interpolation, two-word (short_hi, short_lo) debit).
 //   - All older interactions (lag >= 2) are propagated through exact orthonormal
 //     real trigonometric modes with cube form factors sinc(W * f) and analytic
 //     exponential damping exp(-4 * pi^2 * D * |f|^2 * dt).
@@ -35,7 +37,11 @@
 
 namespace cells_pcc_math {
 
-constexpr double INV_SQRT_PI = 0.564189583547756286948079451560772585844;
+constexpr double INV_SQRT_PI_HI = 0.5641895835477563;     // 0x1.20dd750429b6dp-1
+constexpr double INV_SQRT_PI_LO = 7.66772980658294e-18;   // 0x1.1ae3a914fed80p-57
+constexpr double LN2_HI = 0.6931471805599453;             // 0x1.62e42fefa39efp-1
+constexpr double LN2_LO = 2.3190468138462996e-17;         // 0x1.abc9e3b39803fp-56
+constexpr double INV_LN2 = 1.4426950408889634;            // 0x1.71547652b82fep+0
 constexpr double TWO_PI = 6.283185307179586476925286766559005768394;
 constexpr double TAIL_SIGMA_CUTOFF = 9.0;
 
@@ -146,6 +152,22 @@ PCC_HD double ldexp_d(double x, int e) {
 #endif
 }
 
+PCC_HD double floor_d(double x) {
+#ifdef __CUDA_ARCH__
+    return floor(x);
+#else
+    return std::floor(x);
+#endif
+}
+
+PCC_HD double remainder_d(double x, double y) {
+#ifdef __CUDA_ARCH__
+    return remainder(x, y);
+#else
+    return std::remainder(x, y);
+#endif
+}
+
 PCC_HD double inf_d() {
     return u64_to_double(0x7ff0000000000000ULL);
 }
@@ -199,14 +221,21 @@ PCC_HD void dd_mul_dd(
     two_sum(p, c, out_hi, out_lo);
 }
 
-PCC_HD void dd_inv(double a_hi, double a_lo, double &out_hi, double &out_lo) {
-    const double q0 = 1.0 / a_hi;
-    double p_hi = 0.0, p_lo = 0.0;
-    dd_mul_dd(a_hi, a_lo, q0, 0.0, p_hi, p_lo);
-    double r_hi = 0.0, r_lo = 0.0;
-    dd_add_dd(1.0, 0.0, -p_hi, -p_lo, r_hi, r_lo);
-    const double q1 = r_hi / a_hi;
+PCC_HD void dd_div_dd(
+    double a_hi, double a_lo,
+    double b_hi, double b_lo,
+    double &out_hi, double &out_lo
+) {
+    const double q0 = ddiv_rn(a_hi, b_hi);
+    double p0 = 0.0, p1 = 0.0, r0 = 0.0, r1 = 0.0;
+    dd_mul_dd(q0, 0.0, b_hi, b_lo, p0, p1);
+    dd_add_dd(a_hi, a_lo, -p0, -p1, r0, r1);
+    const double q1 = ddiv_rn(dadd_rn(r0, r1), b_hi);
     two_sum(q0, q1, out_hi, out_lo);
+}
+
+PCC_HD void dd_inv(double a_hi, double a_lo, double &out_hi, double &out_lo) {
+    dd_div_dd(1.0, 0.0, a_hi, a_lo, out_hi, out_lo);
 }
 
 PCC_HD void dd_sqrt(double a_hi, double a_lo, double &out_hi, double &out_lo) {
@@ -507,6 +536,14 @@ PCC_HD void sort3_abs_desc(double &x0, double &x1, double &x2) {
     if (fabs_d(x0) < fabs_d(x1)) { double t = x0; x0 = x1; x1 = t; }
 }
 
+PCC_HD void sort4_abs_desc(double &x0, double &x1, double &x2, double &x3) {
+    if (fabs_d(x0) < fabs_d(x1)) { double t = x0; x0 = x1; x1 = t; }
+    if (fabs_d(x2) < fabs_d(x3)) { double t = x2; x2 = x3; x3 = t; }
+    if (fabs_d(x0) < fabs_d(x2)) { double t = x0; x0 = x2; x2 = t; }
+    if (fabs_d(x1) < fabs_d(x3)) { double t = x1; x1 = x3; x3 = t; }
+    if (fabs_d(x1) < fabs_d(x2)) { double t = x1; x1 = x2; x2 = t; }
+}
+
 PCC_HD void split_scale_td(
     double &x0, double &x1, double &x2, int shift,
     double &s0, double &s1, double &s2
@@ -535,13 +572,43 @@ PCC_HD void split_scale_td(
     x0 = r0; x1 = r1; x2 = r2;
 }
 
-// Exact 3-limb matched peer offer (2*(c_bg - old - short)*V - (2*I + p)) / (2*V).
-// Uses bounded iterative deferred-limb scaling uniformly for zero and nonzero
-// peer uptake (preserving monotonicity across I = p = 0 vs I > 0) so extreme
-// exponent spans never underflow or subnormal-truncate lower limbs before
-// cancellation. The 3-limb product 2*(c_bg - old - short)*V is exact on 1-limb
-// and 2-limb volumes with old = short = 0 and accurate to the ~159-bit 3-limb
-// product envelope on general 3-limb volumes.
+PCC_HD void split_scale_qd(
+    double &x0, double &x1, double &x2, double &x3, int shift,
+    double &s0, double &s1, double &s2, double &s3
+) {
+    s0 = 0.0; s1 = 0.0; s2 = 0.0; s3 = 0.0;
+    double r0 = 0.0, r1 = 0.0, r2 = 0.0, r3 = 0.0;
+    int ex = 0;
+    if (x0 != 0.0) {
+        (void)frexp_d(x0, &ex);
+        if (ex + shift < -800) r0 = x0; else s0 = ldexp_d(x0, shift);
+    }
+    if (x1 != 0.0) {
+        (void)frexp_d(x1, &ex);
+        if (ex + shift < -800) r1 = x1; else s1 = ldexp_d(x1, shift);
+    }
+    if (x2 != 0.0) {
+        (void)frexp_d(x2, &ex);
+        if (ex + shift < -800) r2 = x2; else s2 = ldexp_d(x2, shift);
+    }
+    if (x3 != 0.0) {
+        (void)frexp_d(x3, &ex);
+        if (ex + shift < -800) r3 = x3; else s3 = ldexp_d(x3, shift);
+    }
+    sort4_abs_desc(s0, s1, s2, s3);
+    sort4_abs_desc(r0, r1, r2, r3);
+    x0 = r0; x1 = r1; x2 = r2; x3 = r3;
+}
+
+// Exact 3-limb offer (2*(c_bg - old - short_hi - short_lo)*V - (2*I + p)) / (2*V).
+// Keeps short_hi and short_lo separate through subtraction and sign evaluation
+// (Lean PeriodicOffer.split_decision) and uses bounded iterative deferred-limb
+// scaling uniformly for zero and nonzero peer uptake (preserving monotonicity
+// across I = p = 0 vs I > 0) so extreme exponent spans never underflow or
+// subnormal-truncate lower limbs before cancellation. The 3-limb product
+// 2*(c_bg - old - short_hi - short_lo)*V is exact on 1-limb and 2-limb volumes
+// with old = short = 0 and accurate to the ~159-bit 3-limb product envelope on
+// general 3-limb volumes.
 #ifdef __CUDACC__
 [[maybe_unused]] static __host__ __device__ __noinline__
 #else
@@ -551,16 +618,18 @@ double td_peer_offer_rn(
     double c_bg, double old_val, double short_val,
     double i0, double i1, double i2,
     double p0, double p1, double p2,
-    double v0, double v1, double v2
+    double v0, double v1, double v2,
+    double short_lo = 0.0
 ) {
     if (!is_finite_d(c_bg) || !is_finite_d(old_val) || !is_finite_d(short_val) ||
+        !is_finite_d(short_lo) ||
         !is_finite_d(i0) || !is_finite_d(i1) || !is_finite_d(i2) ||
         !is_finite_d(p0) || !is_finite_d(p1) || !is_finite_d(p2) ||
         !is_finite_d(v0)) {
         return nan_d();
     }
-    double c0 = c_bg, c1 = -old_val, c2 = -short_val;
-    sort3_abs_desc(c0, c1, c2);
+    double c0 = c_bg, c1 = -old_val, c2 = -short_val, c3 = -short_lo;
+    sort4_abs_desc(c0, c1, c2, c3);
     sort3_abs_desc(i0, i1, i2);
     sort3_abs_desc(p0, p1, p2);
 
@@ -623,9 +692,9 @@ double td_peer_offer_rn(
             if (exps[t] == SENTINEL) break;
             const int tag = tags[t];
             if (tag == 0) {
-                double s0 = 0.0, s1 = 0.0, s2 = 0.0;
-                split_scale_td(c0, c1, c2, ec, s0, s1, s2);
-                td_renorm4(s0, s1, s2, 0.0, s0, s1, s2);
+                double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+                split_scale_qd(c0, c1, c2, c3, ec, s0, s1, s2, s3);
+                td_renorm4(s0, s1, s2, s3, s0, s1, s2);
                 if (s0 != 0.0) {
                     double a0 = 0.0, a1 = 0.0, a2 = 0.0;
                     td_mul_td(s0, s1, s2, v0_s, v1_s, v2_s, a0, a1, a2);
@@ -670,47 +739,242 @@ double td_peer_offer_rn(
     return 0.0;
 }
 
-// Tail-regularized second antiderivative of the 1D Gaussian heat kernel:
-//   A(x, b) = (b / 2) * (exp(-u^2) / sqrt(pi) - u * erfc(u)),  u = |x| / b.
-// Satisfies d^2 A / dx^2 = (1 / (sqrt(pi) * b)) * exp(-x^2 / b^2) - delta(x).
-PCC_HD double antiderivative_1d(double x, double b) {
-    if (b <= 0.0) return 0.0;
-    const double u = fabs(x) / b;
-    if (u > TAIL_SIGMA_CUTOFF) return 0.0;
-    return 0.5 * b * (exp(-u * u) * INV_SQRT_PI - u * erfc(u));
+// Pure-arithmetic ~100-bit exp(-(z0 + z1)) for z >= 0 (0-ULP CPU == GPU parity,
+// FMA-immune under both --fmad=false and --fmad=true).
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+void dd_exp_neg(double z0, double z1, double &out0, double &out1) {
+    if (z0 == 0.0 && z1 == 0.0) {
+        out0 = 1.0; out1 = 0.0;
+        return;
+    }
+    if (z0 > 700.0) {
+        out0 = 0.0; out1 = 0.0;
+        return;
+    }
+    const int k = static_cast<int>(floor_d(dadd_rn(dmul_rn(z0, INV_LN2), 0.5)));
+    double kl0 = 0.0, kl1 = 0.0, r0 = 0.0, r1 = 0.0;
+    dd_mul_dd(static_cast<double>(k), 0.0, LN2_HI, LN2_LO, kl0, kl1);
+    dd_add_dd(kl0, kl1, -z0, -z1, r0, r1);
+    r0 = dmul_rn(r0, 0.25);
+    r1 = dmul_rn(r1, 0.25);
+    double s0 = 1.0, s1 = 0.0;
+    for (int m = 15; m >= 1; --m) {
+        double t0 = 0.0, t1 = 0.0, p0 = 0.0, p1 = 0.0;
+        dd_div_dd(r0, r1, static_cast<double>(m), 0.0, t0, t1);
+        dd_mul_dd(s0, s1, t0, t1, p0, p1);
+        dd_add_dd(1.0, 0.0, p0, p1, s0, s1);
+    }
+    dd_mul_dd(s0, s1, s0, s1, s0, s1);
+    dd_mul_dd(s0, s1, s0, s1, s0, s1);
+    out0 = ldexp_d(s0, -k);
+    out1 = ldexp_d(s1, -k);
 }
 
-// Exact 1D periodic cube-to-cube heat kernel at shortest periodic separation
-// d in [0, period / 2], diffusion length b = sqrt(4 * D * tau), cube side `width`,
-// and box period `period > width > 0`.
-PCC_HD double kernel_1d(double d, double b, double width, double period) {
-    const double lim = width + TAIL_SIGMA_CUTOFF * b;
-    if (d > lim) return 0.0;
+// Pure-arithmetic double-double tail-regularized second antiderivative of the
+// 1D Gaussian heat kernel:
+//   A(x, b) = (b / 2) * (exp(-u^2) / sqrt(pi) - u * erfc(u)),  u = |x| / b.
+// Uses zero host/device transcendental calls for guaranteed 0-ULP CPU == GPU
+// parity and ~85-100 bit accuracy across u in [0, 9].
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+void antiderivative_1d_dd(double x, double b, double &out0, double &out1) {
+    if (b <= 0.0) {
+        out0 = 0.0; out1 = 0.0;
+        return;
+    }
+    const double ax = fabs_d(x);
+    if (ax > dmul_rn(TAIL_SIGMA_CUTOFF, b)) {
+        out0 = 0.0; out1 = 0.0;
+        return;
+    }
+    const double hb = dmul_rn(0.5, b);
+    if (ax == 0.0) {
+        dd_mul_dd(hb, 0.0, INV_SQRT_PI_HI, INV_SQRT_PI_LO, out0, out1);
+        return;
+    }
+    double u0 = 0.0, u1 = 0.0, u2_0 = 0.0, u2_1 = 0.0;
+    dd_div_dd(ax, 0.0, b, 0.0, u0, u1);
+    dd_mul_dd(u0, u1, u0, u1, u2_0, u2_1);
+    double e0 = 0.0, e1 = 0.0, ep0 = 0.0, ep1 = 0.0;
+    dd_exp_neg(u2_0, u2_1, e0, e1);
+    dd_mul_dd(e0, e1, INV_SQRT_PI_HI, INV_SQRT_PI_LO, ep0, ep1);
+    double g0 = 0.0, g1 = 0.0;
+    if (u0 <= 2.4) {
+        const double tu2_0 = dmul_rn(2.0, u2_0);
+        const double tu2_1 = dmul_rn(2.0, u2_1);
+        double s0 = 1.0, s1 = 0.0;
+        for (int k = 52; k >= 1; --k) {
+            double t0 = 0.0, t1 = 0.0, p0 = 0.0, p1 = 0.0;
+            dd_div_dd(tu2_0, tu2_1, static_cast<double>(2 * k - 1), 0.0, t0, t1);
+            dd_mul_dd(s0, s1, t0, t1, p0, p1);
+            dd_add_dd(1.0, 0.0, p0, p1, s0, s1);
+        }
+        double m0 = 0.0, m1 = 0.0;
+        dd_mul_dd(ep0, ep1, s0, s1, m0, m1);
+        dd_add_dd(m0, m1, -u0, -u1, g0, g1);
+    } else {
+        double c0 = 0.0, c1 = 0.0;
+        for (int m = 76; m >= 1; --m) {
+            double d0 = 0.0, d1 = 0.0;
+            dd_add_dd(u0, u1, c0, c1, d0, d1);
+            dd_div_dd(dmul_rn(0.5, static_cast<double>(m)), 0.0, d0, d1, c0, c1);
+        }
+        double den0 = 0.0, den1 = 0.0, f0 = 0.0, f1 = 0.0;
+        dd_add_dd(u0, u1, c0, c1, den0, den1);
+        dd_div_dd(c0, c1, den0, den1, f0, f1);
+        dd_mul_dd(ep0, ep1, f0, f1, g0, g1);
+    }
+    dd_mul_dd(hb, 0.0, g0, g1, out0, out1);
+}
 
-    auto image_contrib = [&](double x) -> double {
-        return fmax(0.0, width - x)
-             + antiderivative_1d(x + width, b)
-             - 2.0 * antiderivative_1d(x, b)
-             + antiderivative_1d(x - width, b);
+PCC_HD double antiderivative_1d(double x, double b) {
+    double hi = 0.0, lo = 0.0;
+    antiderivative_1d_dd(x, b, hi, lo);
+    return hi;
+}
+
+// Double-double 1D periodic cube-to-cube heat kernel at shortest periodic
+// separation d in [0, period / 2], diffusion length b = sqrt(4 * D * tau),
+// cube side `width`, and box period `period > width > 0`.
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+void kernel_1d_dd(
+    double d, double b, double width, double period,
+    double &out0, double &out1
+) {
+    const double lim = dadd_rn(width, dmul_rn(TAIL_SIGMA_CUTOFF, b));
+    if (d > lim) {
+        out0 = 0.0; out1 = 0.0;
+        return;
+    }
+
+    auto image_contrib_dd = [&](double x, double &r0, double &r1) {
+        double lin0 = 0.0, lin1 = 0.0;
+        if (x < width) two_sum(width, -x, lin0, lin1);
+        double ap0 = 0.0, ap1 = 0.0, a00 = 0.0, a01 = 0.0, am0 = 0.0, am1 = 0.0;
+        antiderivative_1d_dd(dadd_rn(x, width), b, ap0, ap1);
+        antiderivative_1d_dd(x, b, a00, a01);
+        antiderivative_1d_dd(dsub_rn(x, width), b, am0, am1);
+        double s0 = 0.0, s1 = 0.0;
+        dd_add_dd(lin0, lin1, ap0, ap1, s0, s1);
+        dd_add_dd(s0, s1, dmul_rn(-2.0, a00), dmul_rn(-2.0, a01), s0, s1);
+        dd_add_dd(s0, s1, am0, am1, r0, r1);
     };
 
-    double v = image_contrib(d);
+    double v0 = 0.0, v1 = 0.0;
+    image_contrib_dd(d, v0, v1);
     for (int j = 1; ; ++j) {
-        const double x = d + static_cast<double>(j) * period;
+        const double x = dadd_rn(d, dmul_rn(static_cast<double>(j), period));
         if (x > lim) break;
-        v += image_contrib(x);
+        double t0 = 0.0, t1 = 0.0;
+        image_contrib_dd(x, t0, t1);
+        dd_add_dd(v0, v1, t0, t1, v0, v1);
     }
     for (int j = 1; ; ++j) {
-        const double x = static_cast<double>(j) * period - d;
+        const double x = dsub_rn(dmul_rn(static_cast<double>(j), period), d);
         if (x > lim) break;
-        v += image_contrib(x);
+        double t0 = 0.0, t1 = 0.0;
+        image_contrib_dd(x, t0, t1);
+        dd_add_dd(v0, v1, t0, t1, v0, v1);
     }
-    return v / (width * width);
+    double w2_0 = 0.0, w2_1 = 0.0;
+    two_prod(width, width, w2_0, w2_1);
+    dd_div_dd(v0, v1, w2_0, w2_1, out0, out1);
 }
 
-// Exact 3D space-time averaged cube-to-cube short-lag integrals (lag 0 & lag 1)
-// using IEEE-754 remainder wrapping and precomputed Gauss-Legendre table
-// `nodes[n_nodes, 3] = (b, w_lag0, w_lag1)`.
+PCC_HD double kernel_1d(double d, double b, double width, double period) {
+    double hi = 0.0, lo = 0.0;
+    kernel_1d_dd(d, b, width, period, hi, lo);
+    return hi;
+}
+
+// Double-double 3D space-time averaged cube-to-cube short-lag integrals
+// (lag 0 & lag 1) using IEEE-754 remainder wrapping and precomputed composite
+// Gauss-Legendre table `nodes[n_nodes, 3] = (b, w_lag0, w_lag1)`.
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+void eval_short_pair_lag0_dd(
+    double xi, double yi, double zi,
+    double xj, double yj, double zj,
+    double width, double lx, double ly, double lz,
+    int n_nodes,
+    const double* nodes,
+    double &out0, double &out1
+) {
+    const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
+    const double dy = fabs_d(remainder_d(dsub_rn(yi, yj), ly));
+    const double dz = fabs_d(remainder_d(dsub_rn(zi, zj), lz));
+    const double reach = fmax_d(dx, fmax_d(dy, dz));
+    double k0_hi = 0.0, k0_lo = 0.0;
+    for (int n = 0; n < n_nodes; ++n) {
+        const double w_now = nodes[3 * n + 1];
+        if (w_now == 0.0) continue;
+        const double b = nodes[3 * n + 0];
+        if (reach > dadd_rn(width, dmul_rn(TAIL_SIGMA_CUTOFF, b))) continue;
+        double kx0 = 0.0, kx1 = 0.0, ky0 = 0.0, ky1 = 0.0, kz0 = 0.0, kz1 = 0.0;
+        kernel_1d_dd(dx, b, width, lx, kx0, kx1);
+        kernel_1d_dd(dy, b, width, ly, ky0, ky1);
+        kernel_1d_dd(dz, b, width, lz, kz0, kz1);
+        double a0 = 0.0, a1 = 0.0, t0 = 0.0, t1 = 0.0;
+        dd_mul_dd(kx0, kx1, ky0, ky1, a0, a1);
+        dd_mul_dd(a0, a1, kz0, kz1, a0, a1);
+        dd_mul_dd(w_now, 0.0, a0, a1, t0, t1);
+        dd_add_dd(k0_hi, k0_lo, t0, t1, k0_hi, k0_lo);
+    }
+    out0 = k0_hi;
+    out1 = k0_lo;
+}
+
+#ifdef __CUDACC__
+[[maybe_unused]] static __host__ __device__ __noinline__
+#else
+inline
+#endif
+void eval_short_pair_lag1_dd(
+    double xi, double yi, double zi,
+    double xj, double yj, double zj,
+    double width, double lx, double ly, double lz,
+    int n_nodes,
+    const double* nodes,
+    double &out0, double &out1
+) {
+    const double dx = fabs_d(remainder_d(dsub_rn(xi, xj), lx));
+    const double dy = fabs_d(remainder_d(dsub_rn(yi, yj), ly));
+    const double dz = fabs_d(remainder_d(dsub_rn(zi, zj), lz));
+    const double reach = fmax_d(dx, fmax_d(dy, dz));
+    double k1_hi = 0.0, k1_lo = 0.0;
+    for (int n = 0; n < n_nodes; ++n) {
+        const double w_prev = nodes[3 * n + 2];
+        if (w_prev == 0.0) continue;
+        const double b = nodes[3 * n + 0];
+        if (reach > dadd_rn(width, dmul_rn(TAIL_SIGMA_CUTOFF, b))) continue;
+        double kx0 = 0.0, kx1 = 0.0, ky0 = 0.0, ky1 = 0.0, kz0 = 0.0, kz1 = 0.0;
+        kernel_1d_dd(dx, b, width, lx, kx0, kx1);
+        kernel_1d_dd(dy, b, width, ly, ky0, ky1);
+        kernel_1d_dd(dz, b, width, lz, kz0, kz1);
+        double a0 = 0.0, a1 = 0.0, t0 = 0.0, t1 = 0.0;
+        dd_mul_dd(kx0, kx1, ky0, ky1, a0, a1);
+        dd_mul_dd(a0, a1, kz0, kz1, a0, a1);
+        dd_mul_dd(w_prev, 0.0, a0, a1, t0, t1);
+        dd_add_dd(k1_hi, k1_lo, t0, t1, k1_hi, k1_lo);
+    }
+    out0 = k1_hi;
+    out1 = k1_lo;
+}
+
 PCC_HD double eval_short_pair_lag0(
     double xi, double yi, double zi,
     double xj, double yj, double zj,
@@ -718,22 +982,9 @@ PCC_HD double eval_short_pair_lag0(
     int n_nodes,
     const double* nodes
 ) {
-    const double dx = fabs(remainder(xi - xj, lx));
-    const double dy = fabs(remainder(yi - yj, ly));
-    const double dz = fabs(remainder(zi - zj, lz));
-    const double reach = fmax(dx, fmax(dy, dz));
-    double k0 = 0.0;
-    for (int n = 0; n < n_nodes; ++n) {
-        const double w_now = nodes[3 * n + 1];
-        if (w_now == 0.0) continue;
-        const double b = nodes[3 * n + 0];
-        if (reach > width + TAIL_SIGMA_CUTOFF * b) continue;
-        const double a = kernel_1d(dx, b, width, lx)
-                       * kernel_1d(dy, b, width, ly)
-                       * kernel_1d(dz, b, width, lz);
-        k0 += w_now * a;
-    }
-    return k0;
+    double hi = 0.0, lo = 0.0;
+    eval_short_pair_lag0_dd(xi, yi, zi, xj, yj, zj, width, lx, ly, lz, n_nodes, nodes, hi, lo);
+    return hi;
 }
 
 PCC_HD double eval_short_pair_lag1(
@@ -743,22 +994,9 @@ PCC_HD double eval_short_pair_lag1(
     int n_nodes,
     const double* nodes
 ) {
-    const double dx = fabs(remainder(xi - xj, lx));
-    const double dy = fabs(remainder(yi - yj, ly));
-    const double dz = fabs(remainder(zi - zj, lz));
-    const double reach = fmax(dx, fmax(dy, dz));
-    double k1 = 0.0;
-    for (int n = 0; n < n_nodes; ++n) {
-        const double w_prev = nodes[3 * n + 2];
-        if (w_prev == 0.0) continue;
-        const double b = nodes[3 * n + 0];
-        if (reach > width + TAIL_SIGMA_CUTOFF * b) continue;
-        const double a = kernel_1d(dx, b, width, lx)
-                       * kernel_1d(dy, b, width, ly)
-                       * kernel_1d(dz, b, width, lz);
-        k1 += w_prev * a;
-    }
-    return k1;
+    double hi = 0.0, lo = 0.0;
+    eval_short_pair_lag1_dd(xi, yi, zi, xj, yj, zj, width, lx, ly, lz, n_nodes, nodes, hi, lo);
+    return hi;
 }
 
 } // namespace cells_pcc_math
@@ -801,6 +1039,15 @@ __device__ __forceinline__ double warp_sum_d(double v) {
         v += __shfl_down_sync(0xffffffffu, v, off);
     }
     return v;
+}
+
+__device__ __forceinline__ void warp_dd_sum(double &a0, double &a1) {
+    #pragma unroll
+    for (int off = 16; off > 0; off >>= 1) {
+        const double o0 = __shfl_down_sync(0xffffffffu, a0, off);
+        const double o1 = __shfl_down_sync(0xffffffffu, a1, off);
+        cells_pcc_math::dd_add_dd(a0, a1, o0, o1, a0, a1);
+    }
 }
 
 __device__ __forceinline__ void warp_td_sum(double &a0, double &a1, double &a2) {
@@ -870,7 +1117,7 @@ __global__ void k_cube_form_factors(
 }
 
 // Deterministic warp-parallel lag-0 + lag-1 real-space contraction for SHARED chambers.
-// 1 warp (32 threads) per (m, i) body; zero atomics, exact deterministic lane reduction.
+// 1 warp (32 threads) per (m, i) body; zero atomics, deterministic DD lane reduction.
 __global__ void k_short_lag_shared(
     int M, int N, int n_nodes, int has_prev,
     double width, double lx, double ly, double lz,
@@ -878,7 +1125,8 @@ __global__ void k_short_lag_shared(
     const double* __restrict__ pos,   // [M * N * 3]
     const double* __restrict__ prev,  // [M * N * 3]
     const double* __restrict__ last,  // [M * N]
-    double* __restrict__ out_short    // [M * N]
+    double* __restrict__ out_short,   // [M * N]
+    double* __restrict__ out_short_lo // [M * N]
 ) {
     const int cell = blockIdx.x;
     if (cell >= M * N) return;
@@ -886,7 +1134,10 @@ __global__ void k_short_lag_shared(
     const int lane = threadIdx.x & 31;
 
     if (!has_prev) {
-        if (lane == 0) out_short[cell] = 0.0;
+        if (lane == 0) {
+            out_short[cell] = 0.0;
+            out_short_lo[cell] = 0.0;
+        }
         return;
     }
 
@@ -899,61 +1150,76 @@ __global__ void k_short_lag_shared(
     const double* prev_m = prev + base * 3;
     const double* last_m = last + base;
 
-    double acc = 0.0;
+    double acc_hi = 0.0, acc_lo = 0.0;
     for (int j = lane; j < N; j += 32) {
         const double qj = last_m[j];
         if (qj == 0.0) continue;
-        const double k0 = cells_pcc_math::eval_short_pair_lag0(
+        double k0_hi = 0.0, k0_lo = 0.0, k1_hi = 0.0, k1_lo = 0.0;
+        cells_pcc_math::eval_short_pair_lag0_dd(
             xi, yi, zi,
             pos_m[3 * j + 0], pos_m[3 * j + 1], pos_m[3 * j + 2],
-            width, lx, ly, lz, n_nodes, nodes
+            width, lx, ly, lz, n_nodes, nodes, k0_hi, k0_lo
         );
-        const double k1 = cells_pcc_math::eval_short_pair_lag1(
+        cells_pcc_math::eval_short_pair_lag1_dd(
             xi, yi, zi,
             prev_m[3 * j + 0], prev_m[3 * j + 1], prev_m[3 * j + 2],
-            width, lx, ly, lz, n_nodes, nodes
+            width, lx, ly, lz, n_nodes, nodes, k1_hi, k1_lo
         );
-        acc += (k0 + k1) * qj;
+        double kt_hi = 0.0, kt_lo = 0.0, t_hi = 0.0, t_lo = 0.0;
+        cells_pcc_math::dd_add_dd(k0_hi, k0_lo, k1_hi, k1_lo, kt_hi, kt_lo);
+        cells_pcc_math::dd_mul_dd(kt_hi, kt_lo, qj, 0.0, t_hi, t_lo);
+        cells_pcc_math::dd_add_dd(acc_hi, acc_lo, t_hi, t_lo, acc_hi, acc_lo);
     }
-    acc = warp_sum_d(acc);
-    if (lane == 0) out_short[cell] = acc;
+    warp_dd_sum(acc_hi, acc_lo);
+    if (lane == 0) {
+        out_short[cell] = acc_hi;
+        out_short_lo[cell] = acc_lo;
+    }
 }
 
 // Diagonal lag-0 + lag-1 short-range self-contact contraction for FOCAL_SELF and FOCAL_MATCHED.
 __global__ void k_short_lag_focal(
     int M, int N, int n_nodes, int has_prev,
     double width, double lx, double ly, double lz,
-    double self_k0,
+    double self_k0_hi, double self_k0_lo,
     const double* __restrict__ nodes, // [n_nodes * 3]
     const double* __restrict__ pos,   // [M * N * 3]
     const double* __restrict__ prev,  // [M * N * 3]
     const double* __restrict__ last,  // [M * N]
-    double* __restrict__ out_short    // [M * N]
+    double* __restrict__ out_short,   // [M * N]
+    double* __restrict__ out_short_lo // [M * N]
 ) {
     const int cell = blockIdx.x * blockDim.x + threadIdx.x;
     if (cell >= M * N) return;
     if (!has_prev) {
         out_short[cell] = 0.0;
+        out_short_lo[cell] = 0.0;
         return;
     }
     const double qi = last[cell];
     if (qi == 0.0) {
         out_short[cell] = 0.0;
+        out_short_lo[cell] = 0.0;
         return;
     }
     const size_t c3 = 3 * static_cast<size_t>(cell);
-    const double k1 = cells_pcc_math::eval_short_pair_lag1(
+    double k1_hi = 0.0, k1_lo = 0.0;
+    cells_pcc_math::eval_short_pair_lag1_dd(
         pos[c3 + 0], pos[c3 + 1], pos[c3 + 2],
         prev[c3 + 0], prev[c3 + 1], prev[c3 + 2],
-        width, lx, ly, lz, n_nodes, nodes
+        width, lx, ly, lz, n_nodes, nodes, k1_hi, k1_lo
     );
-    out_short[cell] = (self_k0 + k1) * qi;
+    double tot_hi = 0.0, tot_lo = 0.0, sh_hi = 0.0, sh_lo = 0.0;
+    cells_pcc_math::dd_add_dd(self_k0_hi, self_k0_lo, k1_hi, k1_lo, tot_hi, tot_lo);
+    cells_pcc_math::dd_mul_dd(tot_hi, tot_lo, qi, 0.0, sh_hi, sh_lo);
+    out_short[cell] = sh_hi;
+    out_short_lo[cell] = sh_lo;
 }
 
 // Evaluate offered concentrations c_offer[m, i] combining background, lag >= 2
-// spectral field, short-range lag 0–1 deficit, and optional homogeneous matched
-// peer deficit shift (in 3-limb sign-preserving arithmetic). Fails closed via
-// err_flag if any offer is non-positive or NaN.
+// spectral field, two-word short-range lag 0–1 deficit (short_val, short_lo),
+// and optional homogeneous matched peer deficit shift (in 3-limb sign-preserving
+// arithmetic). Fails closed via err_flag if any offer is non-positive or NaN.
 __global__ void k_eval_offer(
     int M, int N,
     int nx, int ny, int nz,
@@ -966,6 +1232,7 @@ __global__ void k_eval_offer(
     const double* __restrict__ ay,            // [M*N, ny]
     const double* __restrict__ az,            // [M*N, nz]
     const double* __restrict__ short_val,     // [M*N]
+    const double* __restrict__ short_lo,      // [M*N]
     const double* __restrict__ incoming,      // [M*N] nullable (FOCAL_MATCHED)
     const double* __restrict__ incoming_err,  // [M*N] nullable (FOCAL_MATCHED)
     const double* __restrict__ incoming_err2, // [M*N] nullable (FOCAL_MATCHED)
@@ -1019,10 +1286,17 @@ __global__ void k_eval_offer(
                 c_bg_uM, total_old, short_val[cell],
                 incoming[cell], incoming_err[cell], incoming_err2[cell],
                 prior_u[cell], prior_u_err[cell], prior_u_err2[cell],
-                vol_0, vol_1, vol_2
+                vol_0, vol_1, vol_2,
+                short_lo[cell]
             );
         } else {
-            offer = c_bg_uM - (total_old + short_val[cell]);
+            offer = cells_pcc_math::td_peer_offer_rn(
+                c_bg_uM, total_old, short_val[cell],
+                0.0, 0.0, 0.0,
+                0.0, 0.0, 0.0,
+                1.0, 0.0, 0.0,
+                short_lo[cell]
+            );
         }
         offer_out[cell] = offer;
         if (!(isfinite(offer) && offer > 0.0)) {
@@ -1359,6 +1633,7 @@ struct PccHandle {
     double width = 0.0;
     double c_bg_uM = 0.0;
     double self_k0 = 0.0;
+    double self_k0_hi = 0.0, self_k0_lo = 0.0;
     double vol_0 = 0.0, vol_1 = 0.0, vol_2 = 0.0;
     double sqrt_vol_0 = 0.0, sqrt_vol_1 = 0.0, sqrt_vol_2 = 0.0;
     double inv_sqrt_vol_0 = 0.0, inv_sqrt_vol_1 = 0.0, inv_sqrt_vol_2 = 0.0;
@@ -1376,7 +1651,7 @@ struct PccHandle {
     // Working & persistent state buffers
     double *d_pos = nullptr, *d_prev = nullptr, *d_last = nullptr, *d_q = nullptr;
     double *d_ax = nullptr, *d_ay = nullptr, *d_az = nullptr;
-    double *d_short = nullptr, *d_offer = nullptr;
+    double *d_short = nullptr, *d_short_lo = nullptr, *d_offer = nullptr;
     double *d_delayed = nullptr, *d_delayed_err = nullptr, *d_delayed_err2 = nullptr;
     double *d_recent = nullptr, *d_recent_err = nullptr, *d_recent_err2 = nullptr;
     double *d_spectrum = nullptr;
@@ -1462,20 +1737,21 @@ int pcc_launch_offer(
     if (h->mode == PCC_MODE_SHARED) {
         k_short_lag_shared<<<static_cast<unsigned int>(mn), 32, 0, stream>>>(
             h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
-            h->d_nodes, h->d_pos, h->d_prev, h->d_last, h->d_short
+            h->d_nodes, h->d_pos, h->d_prev, h->d_last, h->d_short, h->d_short_lo
         );
     } else {
         const unsigned int f_blocks = static_cast<unsigned int>((mn + 127u) / 128u);
         k_short_lag_focal<<<f_blocks, 128, 0, stream>>>(
             h->M, h->N, h->n_nodes, has_prev, h->width, h->lx, h->ly, h->lz,
-            h->self_k0, h->d_nodes, h->d_pos, h->d_prev, h->d_last, h->d_short
+            h->self_k0_hi, h->self_k0_lo, h->d_nodes, h->d_pos, h->d_prev, h->d_last,
+            h->d_short, h->d_short_lo
         );
     }
 
     k_eval_offer<<<static_cast<unsigned int>(mn), 128, 0, stream>>>(
         h->M, h->N, h->nx, h->ny, h->nz, h->mode, h->c_bg_uM,
         h->vol_0, h->vol_1, h->vol_2,
-        h->d_carry, h->d_delayed, h->d_ax, h->d_ay, h->d_az, h->d_short,
+        h->d_carry, h->d_delayed, h->d_ax, h->d_ay, h->d_az, h->d_short, h->d_short_lo,
         h->d_incoming, h->d_incoming_err, h->d_incoming_err2,
         h->d_prior_u, h->d_prior_u_err, h->d_prior_u_err2,
         d_offer_dst, h->d_err_flag
@@ -1612,6 +1888,16 @@ int cells_pcc_open(
     h->width = width;
     h->c_bg_uM = c_bg_uM;
     h->self_k0 = self_k0;
+    if (mode != PCC_MODE_SHARED) {
+        cells_pcc_math::eval_short_pair_lag0_dd(
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            width, lx, ly, lz, n_nodes, h_nodes,
+            h->self_k0_hi, h->self_k0_lo
+        );
+    } else {
+        h->self_k0_hi = 0.0;
+        h->self_k0_lo = 0.0;
+    }
 
     double xy_hi = 0.0, xy_lo = 0.0, vol_hi = 0.0, vol_lo = 0.0;
     cells_pcc_math::two_prod(lx, ly, xy_hi, xy_lo);
@@ -1680,6 +1966,7 @@ int cells_pcc_open(
     h->d_ay = dalloc_f64(mn * static_cast<size_t>(ny));
     h->d_az = dalloc_f64(mn * static_cast<size_t>(nz));
     h->d_short = dalloc_f64(mn);
+    h->d_short_lo = dalloc_f64(mn);
     h->d_offer = dalloc_f64(mn);
     h->d_delayed = dalloc_f64(n_spec_total);
     h->d_delayed_err = dalloc_f64(h->n_spectra);
@@ -1711,7 +1998,7 @@ int cells_pcc_open(
     if (!h->d_freq_x || !h->d_scale_x || !h->d_freq_y || !h->d_scale_y ||
         !h->d_freq_z || !h->d_scale_z || !h->d_decay || !h->d_carry || !h->d_nodes ||
         !h->d_pos || !h->d_prev || !h->d_last || !h->d_q ||
-        !h->d_ax || !h->d_ay || !h->d_az || !h->d_short || !h->d_offer ||
+        !h->d_ax || !h->d_ay || !h->d_az || !h->d_short || !h->d_short_lo || !h->d_offer ||
         !h->d_delayed || !h->d_delayed_err || !h->d_delayed_err2 ||
         !h->d_recent || !h->d_recent_err || !h->d_recent_err2 || !h->d_spectrum ||
         !h->d_cum_uptake || !h->d_cum_err || !h->d_cum_err2 || !h->d_deficit_mean || !h->d_err_flag) {
