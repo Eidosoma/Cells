@@ -5,6 +5,7 @@ import CellsProofs.Chemistry.AssemblyMixing
 import CellsProofs.Chemistry.BindingEnsemble
 import CellsProofs.Chemistry.BindingEquilibrium
 import CellsProofs.Chemistry.BindingFeasibility
+import CellsProofs.Chemistry.BindingReference
 import CellsProofs.Chemistry.BindingResponse
 import CellsProofs.Chemistry.BindingVertices
 import CellsProofs.Chemistry.Enzyme
@@ -25,6 +26,7 @@ import CellsProofs.Chemistry.SensorPrecision
 import CellsProofs.Chemistry.SupplyRead
 import CellsProofs.Chemistry.DiscreteJump
 import CellsProofs.Chemistry.IdealFluxDerivative
+import CellsProofs.Chemistry.FluxCurvature
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter

@@ -1,0 +1,246 @@
+"""A change of binding coordinates and a small positive H inventory.
+
+NumPy and compiled CPU JAX solve the same direct Newton equations. Only
+the positive-input cases also pass through the tissue parser and stage
+read. A refused iterate is never used as an equilibrium measurement.
+"""
+
+import json
+import math
+from decimal import Decimal as D
+from decimal import localcontext
+from fractions import Fraction
+
+import binding_feasibility as bf
+import jax
+import numpy as np
+
+from cells.kinds import proton_buffer
+from cells.laws.reactions import rapid_binding as kernel
+from tests.unit.test_proton_buffer_kind import host
+
+# Independent root checks in these well-conditioned scalar coordinates.
+# These are diagnostics, not a change to the engine's residual test.
+ROOT_RTOL = 1e-11
+READ_RTOL = 1e-9  # Reconstructing a held amount from the increment loses digits.
+
+
+def measure(valid, x, expected, *, rtol=ROOT_RTOL):
+    """A zero or negative margin requires refusal. It has no reference root."""
+    if not valid:
+        return dict(valid=False, passed=expected is None)
+    if x is None or not math.isfinite(x) or x <= 0 or expected is None:
+        return dict(valid=True, passed=False)
+    return dict(
+        valid=True,
+        free_H_mM=x,
+        relative_error=x / expected - 1,
+        passed=math.isclose(x, expected, rel_tol=rtol, abs_tol=0.0),
+    )
+
+
+def solve(net, tl, tb, expected):
+    # Use the general Newton path explicitly for *both* coordinates.
+    # The network's preferred shortcut for a one-site buffer is a separate check.
+    args = tl, tb, net["log_beta"], net["counts"], net["present"], *bf.fixture.masks(net, 1)
+    out = {}
+    for name, read in bf.SOLVERS.items():
+        with np.errstate(all="ignore"):
+            u, ok = read(*args, vertices=net["margin_vertices"])
+        x = math.exp(float(u[0, 0])) if ok[0] else None
+        out[name] = measure(bool(ok[0]), x, expected)
+    return out
+
+
+def rebase(net):
+    """[1, K/x] becomes [1, x/K] in the opposite order, shifting H by sum(B)."""
+    assert net["path"] == "newton" and np.all(net["counts"][:, :, 0] == [0, -1])
+    binders = tuple(
+        (f"b{i}", ((f"u{i}", (), 0.0), (f"v{i}", (("H", 1),), -float(w))), 1.0, (("H", 1.0),))
+        for i, w in enumerate(net["log_beta"][:, 1])
+    )
+    other = kernel.network(("H",), binders)
+    assert np.array_equal(other["counts"], net["counts"][:, ::-1] + 1)
+    assert np.array_equal(other["log_beta"], net["log_beta"][:, ::-1] - net["log_beta"][:, 1:])
+    assert np.array_equal(other["margin_vertices"], net["margin_vertices"])
+    return other
+
+
+def signed_rows():
+    """One declared order per case. binding_feasibility.py --orders covers permutations."""
+    for case, h, amounts in bf.RELEASE_CASES:
+        signed = bf.release_network(len(amounts))
+        shifted = rebase(signed)
+        tb = np.array(amounts)[:, None]
+        targets = [h]
+        if not case.endswith("_control"):
+            targets += [math.nextafter(h, side * math.inf) for side in (-1, 1)]
+        for total in targets:
+            ticks, denominator = bf.release_ticks(total, amounts)
+            room = Fraction(ticks, denominator)
+            assert Fraction(float(room)) == room
+            bracket = bf.positive_bracket(signed, total, ticks, denominator)
+            root = bracket["positive_root_mM"] if bracket else None
+            original = solve(signed, np.array([[total]]), tb, root)
+            translated = solve(shifted, np.array([[float(room)]]), tb, root)
+            yield dict(
+                case=case,
+                total_H_mM=total,
+                binder_totals_mM=amounts,
+                exact_room_mM=str(room),
+                root_mM=root,
+                signed=original,
+                shifted=translated,
+                passed=all(x["passed"] for t in (original, translated) for x in t.values()),
+            )
+
+
+def independent_root(h, b, k):
+    """Monotone one-site balance x + B x/(K+x) = H in mM."""
+    lo, hi = D(0), h
+    for _ in range(240):
+        mid = (lo + hi) / 2
+        if mid + b * mid / (k + mid) > h:
+            hi = mid
+        else:
+            lo = mid
+    return float((lo + hi) / 2)
+
+
+def search_steps(net, tl, tb, k, root):
+    """At twice the root, test descent and a planted uphill direction.
+
+    Hold every other ligand fixed. In both fixtures this component consists
+    of H and buf1 alone. Compare changes to 80-digit evaluations at the
+    same binary64 trial positions, independently of the stopping iteration.
+    """
+    h, b = D.from_float(float(tl[0, 0])), D.from_float(float(tb[0, 0]))
+    held, cl, cb = bf.fixture.masks(net, 1)
+    label = int(np.flatnonzero(cl[:, 0, 0])[0])
+    assert cl[label, :, 0].sum() == cb[label, :, 0].sum() == cb[label, 0, 0] == 1
+    args = tl, tb, net["log_beta"], net["counts"], net["present"], held, cl, cb
+    u = np.zeros_like(tl)
+    u[0, 0] = math.log(2 * root)
+    gradient = kernel.residual(u, *args[:6], xp=np)[0]
+    step = -kernel._spd_solve(kernel._hessian(u, *args[1:6], xp=np), gradient, xp=np)
+    assert kernel.FULL_STEP < -step[0, 0] < kernel.STEP_CAP
+
+    def energy(v):
+        z = D.from_float(float(v[0, 0]))
+        ref = z.exp() - h * z + b * (1 + z.exp() / k).ln()
+        return float(kernel._phi(v, *args, xp=np)[label, 0]), ref
+
+    phi, exact = energy(u)
+    log_p = float(kernel._forms(u, *args[2:5], xp=np)[1][0, 0])
+    tail = float((1 + D.from_float(float(u[0, 0])).exp() / k).ln())
+    assert tail > 0  # A dropped tail cannot pass a purely relative check.
+    trials = []
+    for alpha in [2.0**-j for j in range(kernel.LINE_STEPS)] + [-1.0]:
+        v = u.copy()
+        v[0, 0] += alpha * step[0, 0]
+        trial, oracle = energy(v)
+        arm = float(kernel.ARMIJO * alpha * (gradient[0, 0] * step[0, 0]))
+        accept = trial <= phi + arm
+        expected = oracle <= exact + D.from_float(arm)
+        assert expected == (alpha > 0)
+        trials.append(
+            dict(
+                alpha=alpha,
+                drop=phi - trial,
+                reference_drop=float(exact - oracle),
+                accept=accept,
+                expected=expected,
+                passed=accept == expected,
+            )
+        )
+    return dict(
+        log_partition=log_p,
+        expected_log_partition=tail,
+        trials=trials,
+        passed=math.isclose(log_p, tail, rel_tol=ROOT_RTOL, abs_tol=0.0)
+        and all(t["passed"] for t in trials),
+    )
+
+
+def tissue(raw, root):
+    stage = "parse"
+    try:
+        spec = bf.parse_spec(raw)
+        stage = "bind"
+        _, state, p, _ = host(spec)
+        stage = "read"
+        read, ok = proton_buffer.stage_read(state, p, xp=np)
+    except (bf.ConfigError, ValueError) as exc:
+        return dict(stage=stage, refusal=str(exc), valid=False, passed=False)
+    row = list(spec.model.species_ids).index("H")
+    x = float((p.amount_reference + read.amount_increment)[row, 0] / p.volume[0])
+    return dict(stage=stage, **measure(bool(ok), x, root, rtol=READ_RTOL))
+
+
+def positive_rows():
+    for series in ("S1", "S5"):
+        lig, binders, _, net = bf.fixture.system(series)
+        assert lig[0] == "H" and binders[0] == "buf1"
+        counts = net["counts"]
+        assert np.array_equal(counts[0, :, 0], [0, 1]) and not counts[0, :, 1:].any()
+        assert not counts[1:, :, 0].any() and net["log_beta"][0, 0] == 0.0
+        k = (-D.from_float(float(net["log_beta"][0, 1]))).exp()
+        tl, tb = (a[:, :1].copy() for a in bf.fixture.totals(series, lig, binders))
+        vol = bf.reference_cell(series, 0)[0]["model"]["cells"][0]["volume_pL"]
+        unit = 1.0 / (602214076.0 * vol)
+        traces = [2.0**-52, 2.0**-54, 3 * 2.0**-54, 3 * 2.0**-53]
+        for target in [None, 1e-12, unit, 10 * unit, *traces]:
+            raw, _ = bf.reference_cell(series, 0)
+            cell = raw["model"]["cells"][0]
+            stock = cell["initial_amount_fmol"]
+            assert vol == cell["volume_pL"]
+            if target is not None:
+                cell["fixed_charge_equivalent_fmol"] -= vol * target - stock["H"]
+                stock["H"] = vol * target
+            h, b = stock["H"] / vol, stock["buf1"] / vol
+            tl[0, 0], tb[0, 0] = h, b
+            root = independent_root(D.from_float(h), D.from_float(b), k)
+            direct = solve(net, tl, tb, root)
+            x, ok = kernel.b4.free_proton(
+                np.array([h]), np.array([[b]]), np.array([[float(k)]]), xp=np
+            )
+            one = measure(bool(ok[0]), float(x[0]), root)
+            read = tissue(raw, root)
+            step = search_steps(net, tl, tb, k, root) if target in traces else None
+            yield dict(
+                series=series,
+                target_mM=target,
+                stored_H_mM=h,
+                binder_mM=b,
+                volume_pL=vol,
+                H_molecule_equivalents=stock["H"] * 602214076.0,
+                root_mM=root,
+                direct=direct,
+                one_buffer=one,
+                tissue=read,
+                search=step,
+                passed=all(t["passed"] for t in (*direct.values(), one, read))
+                and (step is None or step["passed"]),
+            )
+
+
+if __name__ == "__main__":
+    jax.config.update("jax_enable_x64", True)
+    with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
+        ctx.prec = 80
+        signed, positive = list(signed_rows()), list(positive_rows())
+    passed = all(r["passed"] for r in signed + positive)
+    print(
+        json.dumps(
+            dict(
+                signed=signed,
+                positive=positive,
+                root_rtol=ROOT_RTOL,
+                read_rtol=READ_RTOL,
+                passed=passed,
+            ),
+            indent=2,
+            allow_nan=False,
+        )
+    )
+    raise SystemExit(0 if passed else 1)
