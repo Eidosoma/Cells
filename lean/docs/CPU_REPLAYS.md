@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,30 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D576 checks
+
+Use the [D576 engine](https://github.com/Eidosoma/Cells/tree/307bfbb3b20d9d197c8bb84a16c65ed4c5a3d5b4) and [contact drivers](https://github.com/Eidosoma/Cells/tree/7fb7c816ac90d1bf247296652f9052584880fe36/lean/checks). Keep both Python files together. The peer checks exit 0. The four integral checks exit 1 on this engine. Run each independently to retain all the results.
+
+```bash
+"$cells_python" -B checks/periodic_cube.py --peer-sign
+"$cells_python" -B checks/periodic_cube.py --peer-order
+"$cells_python" -B checks/periodic_short_lag.py --moving
+"$cells_python" -B checks/periodic_short_lag.py
+"$cells_python" -B checks/periodic_short_lag.py --margin
+"$cells_python" -B checks/periodic_short_lag.py --thresholds
+```
+
+For [moving contacts](../PROGRESS.md#d576-moving-offers), compare `returned_uM` to the sign of `reference_uM`. A refused offer has a null return and a finite, nonpositive `refused_minimum_uM` from the diagnostic. The minimum is printed to seven significant digits. The row passes only if `sign_ok` and `same_across_wrap` both hold. The two translations of each case appear next to one another. The [stationary checks](#replaying-the-d574-checks) use the same refusal guard.
+
+To repeat the independent calculation without Cells, use GNU C++17 with libquadmath. The Python driver checks the image estimates against both enclosures. It reports four resolutions and tests the finest for its exit code.
+
+```bash
+mkdir -p .lake/tmp
+g++ -std=gnu++17 -O2 -Wall -Wextra -Werror checks/periodic_images.cpp -lquadmath -o .lake/tmp/periodic-images
+.lake/tmp/periodic-images --moving > .lake/tmp/moving-images.csv
+python3 -I -B checks/periodic_short_lag.py --moving-images .lake/tmp/moving-images.csv
+```
 
 ### Replaying the D575 checks
 
@@ -224,6 +248,8 @@ For both `--trajectory` and `--formation`, omit `--binary64` to recover the hist
 ### Checking tube flow and storage
 
 Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](../PROGRESS.md#fr67-rigid) from the [published values](../checks/data/tube_observations.json). It uses only the Python standard library.
+
+For [the donor remainder check](../PROGRESS.md#tube-remainders), use the [updated driver](https://github.com/Eidosoma/Cells/blob/7fb7c816ac90d1bf247296652f9052584880fe36/lean/checks/tube_network.py) with an FR-67 host. Run `"$cells_python" -B checks/tube_network.py remainders`. First check `guard_ok` against gross withdrawals. For an admitted case also check `all_pools_exact` after the credit. The hexadecimal fields preserve the smallest remainder. D576 lacks the host modules, so this command exits 2 there.
 
 For an engine with the FR-67 host modules, use `"$cells_python" -B checks/tube_network.py solvability` to check the five disconnected regions. The [30 cases](../PROGRESS.md#fr67-pressure-existence) include 12 that must be refused even though injection sums to zero over the whole graph.
 

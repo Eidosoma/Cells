@@ -36,7 +36,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates the distinction. At the tested dose, Lean gives a channel availability of 0.60. Near the smallest normal binary64 value, [compiled CPU JAX read 0.50 on D571](PROGRESS.md#d571-supply-read). [On D575](PROGRESS.md#d575-sensor), both CPU readings round to 0.60 and differ by one binary64 step. Each path matched the potassium transfer in its preloaded control. This closes the numerical comparison. The biological question remains open.
 
-The [contact example](PROGRESS.md#d575-contact) shows why exact subtraction can still give the wrong sign. Its [independent calculation](docs/CPU_REPLAYS.md#replaying-the-d574-checks) runs without Cells. The [tube example](PROGRESS.md#fr67-cycle) separates net flow, tracer transport and heat, then asks which of these the experiments measured.
+The [moving contact example](PROGRESS.md#d576-moving-offers) shows how two positions can agree and still give the wrong sign. Its [independent calculation](docs/CPU_REPLAYS.md#replaying-the-d576-checks) runs without Cells. The [tube example](PROGRESS.md#tube-remainders) shows why a correct withdrawal decision can still leave the wrong stock. For the experimental comparison, see [what a tube cycle measures](PROGRESS.md#fr67-cycle).
 
 A claim page links to its assumptions, theorem names, tested engine and evidence checkpoint. Numerical results span multiple revisions. The [inventory](registry.json) records where the law and operator names came from. To see what has changed, [compare the pinned sources](#checking-whether-the-engine-code-changed).
 
@@ -148,6 +148,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D576 moving contacts and the two-word debit calculation](docs/CPU_REPLAYS.md#replaying-the-d576-checks)
 - [D575 midpoint doses, switch cycles and contact decisions](docs/CPU_REPLAYS.md#replaying-the-d575-checks)
 - [D574 neighboring contact thresholds and independent image calculation](docs/CPU_REPLAYS.md#replaying-the-d574-checks)
 - [D573 near-zero offers, peer order, switch redraws and copy counts](docs/CPU_REPLAYS.md#replaying-the-d573-checks)
