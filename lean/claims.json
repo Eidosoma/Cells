@@ -23386,7 +23386,8 @@
         "The held ligand set is finite and nonempty. Hⱼ are signed targets. Binder totals are nonnegative and the release alternatives are mutually exclusive.",
         "With a single binder, base concentration C and equal log weights, xⱼ(xⱼ − Hⱼ) = C for numerical concentrations in mM. The standard concentration is 1 mM. The proof also covers unequal weights.",
         "Rescaling each direction can change the value and location of the minimum. Only positivity is compared for the integer directions.",
-        "The [interval calculation](../docs/EXAMPLES.md#binding-release-bounds) starts at zero excess over max(Hⱼ, 0). It requires nonzero targets and positive release coefficients. The existence test itself allows zero targets."
+        "The [interval calculation](../docs/EXAMPLES.md#binding-release-bounds) starts at zero excess over max(Hⱼ, 0). It requires nonzero targets and positive release coefficients. The existence test itself allows zero targets.",
+        "The [projected balance](../docs/EXAMPLES.md#projected-binding-balance) also holds for arbitrary finite form sets. Where the directional margin is positive, a relative error allowance on that balance implies a necessary upper bound on projected free concentration."
       ],
       "formal": {
         "status": "proved",
@@ -23406,7 +23407,10 @@
           "CellsProofs.Chemistry.BindingReleaseBounds.twice": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
           "CellsProofs.Chemistry.BindingReleaseBounds.of_equilibrium": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
           "CellsProofs.Chemistry.BindingReleaseBounds.fixture_unique": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
-          "CellsProofs.Chemistry.BindingReleaseBounds.fixture_interval": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean"
+          "CellsProofs.Chemistry.BindingReleaseBounds.fixture_interval": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
+          "CellsProofs.Chemistry.BindingReleaseBounds.slack_nonneg": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
+          "CellsProofs.Chemistry.BindingReleaseBounds.projected_balance": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
+          "CellsProofs.Chemistry.BindingReleaseBounds.projected_limit": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean"
         },
         "sources": {
           "Mathlib mapping a finite infimum, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L893-L895",
@@ -23418,7 +23422,9 @@
           "Mathlib one term of a nonnegative sum, imported as Finset.single_le_sum": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L164",
           "Mathlib comparison of positive denominators, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1201-L1205",
           "Mathlib expansion of a finite sum, imported as Fin.sum_univ_succ": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Fin.lean#L70-L74",
-          "Cells interval refinement and exact three-ligand example, proved locally": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L46-L177"
+          "Cells interval refinement and exact three-ligand example, proved locally": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L46-L177",
+          "Mathlib finite infimum below each term, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L867",
+          "Cells projected balance and necessary limit, proved locally": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L186-L233"
         }
       },
       "numerical": {

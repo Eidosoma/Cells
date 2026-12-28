@@ -174,6 +174,66 @@ theorem fixture_interval (u : Fin 3 → ℝ) (heq : held u = targets) :
   refine ⟨lt_of_lt_of_le ?_ lo, lt_of_le_of_lt hi ?_⟩ <;>
     norm_num [endpoint, Fin.sum_univ_succ, targets]
 
+section Projection
+
+open BindingFeasibility BindingResponse
+
+variable {I B : Type*} [Fintype I] [Nonempty I]
+  {F : B → Type*} [Fintype B] [∀ b, Fintype (F b)] [∀ b, Nonempty (F b)]
+
+/-- Project each form before taking the mean. The contribution of every
+form attaining the minimum is exactly zero. -/
+def slack (w : I → ℝ) (n : I → L → ℤ) (v : L → ℝ) : ℝ :=
+  mean w (fun i => (∑ j, (n i j : ℝ) * v j) - formFloor n v)
+
+theorem slack_nonneg (w : I → ℝ) (n : I → L → ℤ) (v : L → ℝ) :
+    0 ≤ slack w n v := by
+  have pos : 0 < ∑ i, Real.exp (w i) :=
+    Finset.sum_pos (fun _ _ => Real.exp_pos _) Finset.univ_nonempty
+  refine Finset.sum_nonneg fun i _ => mul_nonneg
+    (div_nonneg (Real.exp_pos _).le pos.le) (sub_nonneg.mpr ?_)
+  exact Finset.inf'_le (fun z => ∑ j, (n z j : ℝ) * v j) (Finset.mem_univ i)
+
+private theorem slack_eq (w : I → ℝ) (n : I → L → ℤ) (v : L → ℝ) :
+    slack w n v = (∑ j, mean w (fun i => (n i j : ℝ)) * v j) - formFloor n v := by
+  have pos : 0 < ∑ i, Real.exp (w i) :=
+    Finset.sum_pos (fun _ _ => Real.exp_pos _) Finset.univ_nonempty
+  have norm : ∑ i, fraction w i = 1 := by
+    simp only [fraction, ← Finset.sum_div, div_self pos.ne']
+  simp only [slack, mean, mul_sub, Finset.sum_sub_distrib]
+  rw [← Finset.sum_mul, norm, one_mul]
+  simp only [Finset.mul_sum, Finset.sum_mul, mul_assoc]
+  exact congrArg (· - formFloor n v) Finset.sum_comm
+
+/-- A residual can be evaluated directly in a limiting direction, even
+when no single form attains the minima of all coordinates. This identity
+holds at an arbitrary trial u, before convergence. -/
+theorem projected_balance (T : B → ℝ) (a : (b : B) → F b → ℝ)
+    (n : (b : B) → F b → L → ℤ) (u t v : L → ℝ) :
+    (∑ j, Real.exp (u j) * v j) +
+      ∑ b, T b * slack (fun i => logWeight (a b i) (n b i) u) (n b) v =
+    margin T n t v + ∑ j, (total T a n u j - t j) * v j := by
+  simp_rw [slack_eq]
+  simp only [margin, total, mul_sub, sub_mul, add_mul, Finset.sum_sub_distrib,
+    Finset.sum_add_distrib, Finset.sum_mul, Finset.mul_sum, mul_assoc]
+  rw [Finset.sum_comm (s := (Finset.univ : Finset B)) (t := (Finset.univ : Finset L))]
+  ring
+
+/-- For nonnegative v, the projected free concentration alone gives a
+necessary test at any chosen relative tolerance on the directional balance.
+It need not suffice to check just this inequality. -/
+theorem projected_limit (T : B → ℝ) (hT : ∀ b, 0 ≤ T b)
+    (a : (b : B) → F b → ℝ) (n : (b : B) → F b → L → ℤ) (u t v : L → ℝ)
+    {ε : ℝ} (h : |∑ j, (total T a n u j - t j) * v j| ≤ ε * margin T n t v) :
+    ∑ j, Real.exp (u j) * v j ≤ (1 + ε) * margin T n t v := by
+  have pos := Finset.sum_nonneg (s := Finset.univ) fun b _ =>
+    mul_nonneg (hT b) (slack_nonneg (fun i => logWeight (a b i) (n b i) u) (n b) v)
+  rw [add_mul, one_mul]
+  exact (le_add_of_nonneg_right pos).trans <|
+    (projected_balance T a n u t v).trans_le (add_le_add le_rfl ((le_abs_self _).trans h))
+
+end Projection
+
 end
 
 end CellsProofs.Chemistry.BindingReleaseBounds

@@ -8,7 +8,7 @@
 
 For [the positive neighbor tested on D583](#d583-joint), take one 1 mM binder, all log weights zero and targets (−1/16, −1/16, −7/8 + 2⁻⁵³) mM. Lean proves [existence and uniqueness](CellsProofs/Chemistry/BindingReleaseBounds.lean#L156) and places the first free concentration strictly between **16883787724368049 / 2¹⁰⁸** and **16883787724368051 / 2¹⁰⁸** mM. The proof uses [two interval refinements](docs/EXAMPLES.md#binding-release-bounds) without numerical root finding.
 
-At this scale binary64 spacing is 2⁻¹⁰⁷ mM. The nearest value is 8441893862184025 / 2¹⁰⁷ mM, or 5.2027187764860886 × 10⁻¹⁷ mM. That agrees with the [scalar bisection](checks/binding_reference.py#L229). The existing [CPU result](claims/binding-shared-release.md#numerical-comparison) remains failed. This proof establishes a reference value, without making a claim about correctly rounded arithmetic in the solver.
+At this scale binary64 spacing is 2⁻¹⁰⁷ mM. The nearest value is 8441893862184025 / 2¹⁰⁷ mM, or 5.2027187764860886 × 10⁻¹⁷ mM. That agrees with the [scalar bisection](checks/binding_reference.py#L229). The existing [CPU result](claims/binding-shared-release.md#numerical-comparison) remains failed. The proof concerns the exact solution. The accepted NumPy free concentrations sum to about 28.29 times the remaining inventory. The [projected balance](docs/EXAMPLES.md#projected-binding-balance) rules that result out without bisection.
 
 <a id="d583-binding"></a>
 

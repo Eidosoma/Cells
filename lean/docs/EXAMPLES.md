@@ -185,6 +185,14 @@ M rᵢ / (1 + Σ Rⱼ)  ≤  xᵢ  ≤  M Rᵢ / (1 + Σ rⱼ).
 
 [Two refinements](../PROGRESS.md#binding-root-interval) from [0, M] place the first free concentration in the example above strictly between the two rounding midpoints around 5.2027187764860886 × 10⁻¹⁷ mM. This precision is specific to the example.
 
+<a id="projected-binding-balance"></a>
+
+**Why check the sum if each ligand already passed?** An error small compared with each total can exceed the amount left when the totals nearly cancel. For any nonnegative weights v on the held ligands, let m be the target inventory in that direction after subtracting the minimum contribution of each binder. For each form, subtract its binder’s minimum from its weighted count. The result is nonnegative.
+
+[Lean proves](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L211) that the weighted free inventory plus the sum of these nonnegative contributions, each multiplied by its form concentration, equals m plus the weighted residual. With m > 0 and residual magnitude at most εm, the weighted free inventory cannot exceed (1 + ε)m. This bound can rule out a trial. It cannot certify the individual concentrations.
+
+In the [D583 example](../PROGRESS.md#d583-joint), set all three weights to one. Only the base form contributes above the minimum. The returned free concentrations alone total 28.29 times the remaining inventory, so no base concentration can close the balance.
+
 **Can a change of reference matter?** Writing the same two forms relative to the other form changes the numerical target. [Lean proves](../claims/binding-reference-shift.md) that a consistent translation preserves the residual, free equilibrium and descent decisions in exact arithmetic. Only [five of eleven examples](../PROGRESS.md#d583-binding) passed in both representations on both CPU backends.
 
 **Can reordering identical binders change a verdict?** In the [signed H example](../PROGRESS.md#d582-release), a total of −1.7 mM and three binder totals of 0.5, 0.6 and 0.6 mM leave exactly zero. Changing their order flips the verdict on both CPU paths. The exact criterion is a strict sign test. Even an accepted solution with a positive margin can have a large relative concentration error near this floor.
