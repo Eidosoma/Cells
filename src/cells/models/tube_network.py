@@ -7,6 +7,7 @@ See docs/TUBE_NETWORK.md for the signs, units and domain of the model.
 """
 
 from dataclasses import dataclass
+from fractions import Fraction
 from functools import lru_cache
 from math import fsum, isfinite, pi
 from typing import Mapping
@@ -185,9 +186,11 @@ class Network:
                     raise ValueError("unbalanced floating component")
                 gauges.append(group[0])
                 pins[group[0]] = 0.0
-            # Removing a constant pressure preserves a stationary component exactly.
-            i = anchors[0] if anchors else group[0]
-            shift[list(group)] = pins[i] if i in pins else walls[i][0]
+            # Prefer a zero (or small) port over a large offset that could
+            # erase a low-pressure boundary. Certify against original loads.
+            ports = [i for i in group if i in pins]
+            offset = min((pins[i] for i in ports), key=abs) if ports else walls[anchors[0]][0]
+            shift[list(group)] = offset
         rhs = np.array(s, dtype=float)
         diag = np.zeros(self.size)
         values = np.zeros(len(sym.row))
@@ -214,6 +217,8 @@ class Network:
             raise ValueError("invalid pressure factor")
         relative = sc.solve(factor, rhs, sp, xp=np)
         p = tuple(map(float, relative + shift))
+        if any(p[i] != value for i, value in pins.items()):
+            raise ValueError("unresolved pressure boundary")
         q = tuple(float(e.conductance * (relative[e.tail] - relative[e.head])) for e in self.edges)
         zero = (0.0,) * self.size
         internal = self.balance(q, zero)
@@ -224,7 +229,10 @@ class Network:
         _finite(*p, *q, *u, heat)
         for e, x in zip(self.edges, q, strict=True):
             head = x / e.conductance
-            if abs((p[e.tail] - p[e.head]) - head) > 1e-10 * max(1.0, abs(head)):
+            drop = p[e.tail] - p[e.head]
+            if abs(drop - head) > 1e-10 * max(1.0, abs(head)) or abs(
+                drop * e.conductance - x
+            ) > 1e-10 * max(1.0, abs(x)):
                 raise ValueError("unresolved pressure difference")
         for i, v in enumerate(u):
             target = (relative[i] - (walls[i][0] - shift[i])) * walls[i][1] if i in walls else 0.0
@@ -234,6 +242,51 @@ class Network:
         if abs(power - heat) > 1e-10 * max(1.0, heat):
             raise ValueError("unresolved pressure power")
         return Flow(p, q, tuple(s), u, heat, tuple(gauges))
+
+    def _certify_storage(self, h, flow, walls, ports):
+        """Enclose exact wall rates using the unshifted nodal residuals.
+
+        On free nodes (L + diag(w)) e = r for pressure error e. Sum
+        over e > 0. Interior edges cancel and cut flows are nonnegative,
+        so each positive w_i*e_i is at most the sum of positive residuals.
+        Apply the same argument to -e. Use the original binary64 loads,
+        including rest changes, without rounding the eliminated base.
+        """
+        if not walls:
+            return
+        dt = Fraction(h)
+        p = tuple(map(Fraction, flow.pressure))
+        residual = list(map(Fraction, flow.source))
+        for edge in self.edges:
+            q = Fraction(edge.conductance) * (p[edge.tail] - p[edge.head])
+            residual[edge.tail] -= q
+            residual[edge.head] += q
+        rate = {}
+        for i, wall in walls.items():
+            c = Fraction(wall.compliance)
+            elastic = (
+                Fraction(wall.volume) - (Fraction(wall.rest) + Fraction(wall.target)) / 2
+            ) / c
+            drive = p[i] - Fraction(wall.active) - Fraction(wall.exterior) - elastic
+            rate[i] = drive / (Fraction(wall.drag) + dt / (2 * c))
+            residual[i] -= rate[i]
+        groups = _pattern(self.size, tuple((e.tail, e.head) for e in self.edges))[3]
+        for group in groups:
+            # A pressure pin fixes the error at zero and has no free equation.
+            lower = sum(min(0, residual[i]) for i in group if i not in ports)
+            upper = sum(max(0, residual[i]) for i in group if i not in ports)
+            for i in group:
+                if i not in walls:
+                    continue
+                lo, hi = rate[i] + lower, rate[i] + upper
+                start = Fraction(walls[i].volume)
+                if start + dt * hi <= 0:
+                    raise ValueError("depleted volume")
+                if start + dt * lo <= 0:
+                    raise ValueError("unresolved wall volume")
+                u = Fraction(flow.rate[i])
+                if max(abs(lo - u), abs(hi - u)) > 1e-10 * max(1.0, abs(flow.rate[i])):
+                    raise ValueError("unresolved wall pressure balance")
 
     def steady(self, *, pressure: Mapping[int, float] | None = None, injection=None):
         """Kirchhoff solve. Floating components take zero pressure at their lowest index."""
@@ -245,6 +298,7 @@ class Network:
         if h <= 0:
             raise ValueError("nonpositive step")
         flow = self._solve(pressure, injection, {i: w.reduction(h) for i, w in walls.items()})
+        self._certify_storage(h, flow, walls, pressure or {})
         v = {}
         exterior = active = rest = before = after = drag = 0.0
         for i, w in walls.items():

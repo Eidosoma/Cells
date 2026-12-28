@@ -1,6 +1,7 @@
 """FR-67 host kernels. Analytic cases and invalid trials, no compiled worlds."""
 
 from dataclasses import replace
+from itertools import permutations
 from math import exp, fsum, pi
 
 import pytest
@@ -179,6 +180,12 @@ def test_malformed_and_depleted_trials():
         one.step(1.0, {0: Wall(1, 2, 1)}, injection=(-2.0,))
     with pytest.raises(ValueError, match="wall"):
         one.step(1.0, {0: Wall(1, 1, 1, drag=-1)})
+    # Empty in exact arithmetic even if the sparse solve returns a tiny positive volume.
+    for active, drag, target in ((1.5, 0, 1), (2.5, 0.5, 2)):
+        w = Wall(1, 1, 1, drag=drag, active=active, rest_end=target)
+        for port in (0, 1):
+            with pytest.raises(ValueError, match="volume"):
+                Network(2, (Edge(0, 1, 1),)).step(1.0, {1 - port: w}, pressure={port: 0.0})
     a = Pool(0, "mixed", "a")
     kw = dict(
         volume=(1.0,),
@@ -279,8 +286,37 @@ def test_bad_head_resolution_and_atomic_rejection():
     net = Network(2, (Edge(0, 1, 1.0),))
     with pytest.raises(ValueError, match="pressure difference"):
         net.steady(injection=(1.0, 0.0), pressure={1: 1e20})
+    g = 2.0**44
+    for i, j, k in permutations(range(3)):
+        pinned = Network(3, (Edge(i, j, 2.0**-10), Edge(j, k, g)))
+        f = pinned.steady(pressure={i: 1024, j: 1 / g, k: 0})
+        assert f.pressure[j] == 1 / g and f.discharge[1] == 1
+    # Both pins can agree while cancellation erases the original wall load.
+    stiff = Network(2, (Edge(0, 1, 2 * g),))
+    with pytest.raises(ValueError, match="unresolved"):
+        stiff.step(1.0, {1: Wall(8, 8, g, active=1 / g, exterior=1024)}, pressure={0: 1024})
+    with pytest.raises(ValueError, match="volume"):
+        Network(2, (Edge(0, 1, 6),)).step(1, {1: Wall(2.0**-54, 1, 1, active=1)}, pressure={0: 0})
     a, b = Pool(0, "core", "x"), Pool(0, "rim", "x")
     m = {a: 1.0, b: 3.0}
+    # The total endpoint is positive but the half-volume is not representable.
+    tiny = 2.0**-1074
+    for volume, source, stock, reason in (
+        (4 * tiny, -3 * tiny, 0.0, "layer volume"),
+        (8.0, 0.0, tiny, "concentration"),
+    ):
+        with pytest.raises(ValueError, match=reason):
+            carry(
+                Network(1, ()),
+                1.0,
+                volume=(volume,),
+                layered=(True,),
+                species=("x",),
+                amount={a: stock, b: 0.0},
+                discharge=(),
+                source=(source,),
+                cap=1.0,
+            )
 
     def bad_hook(amount, concentration):
         amount[a] = 0.0
@@ -298,6 +334,35 @@ def test_bad_head_resolution_and_atomic_rejection():
             source=(0.0,),
             reaction=bad_hook,
         )
+    # The exact binary64 cap is below 2.7/3. A rounded ratio hides the excess.
+    x, y = Pool(0, "mixed", "x"), Pool(1, "mixed", "x")
+    z = Pool(0, "wall", "x")
+    for kind in ("reaction", "axial"):
+        with pytest.raises(
+            ValueError, match="gross debit" if kind == "reaction" else "outgoing liquid"
+        ):
+            carry(
+                net,
+                1.0,
+                volume=(3.0, 3.0),
+                layered=(False, False),
+                species=("x",),
+                amount={x: 3.0, y: 0.0, z: 0.0},
+                stationary={z: 1.0},
+                discharge=(0.0,),
+                source=(0.0, 0.0),
+                axial=(2.7 if kind == "axial" else 0.0,),
+                reaction=(lambda *_: (Transfer(x, z, 2.7),)) if kind == "reaction" else None,
+            )
+    for stock in (1.0, 2.0**-1020):
+        tick = stock / 2**54
+        old = {a: stock, b: tick}
+        parts = (Transfer(a, b, stock / 2), Transfer(a, b, stock / 2 - tick), Transfer(b, a, tick))
+        for moves in permutations(parts):
+            assert redistribute(old, moves, 1.0)[a] == 2 * tick
+            with pytest.raises(ValueError, match="gross debit"):
+                redistribute(old, (*moves, Transfer(a, b, 2 * tick)), 1.0)
+        assert old == {a: stock, b: tick}
     assert m == {a: 1.0, b: 3.0}
     with pytest.raises(ValueError):
         redistribute(m, [Transfer(a, b, float("nan"))], 0.5)

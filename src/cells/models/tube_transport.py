@@ -7,7 +7,8 @@ All inputs stay untouched on rejection. No reconstruction or clipping.
 
 from collections import defaultdict
 from dataclasses import dataclass
-from math import fsum
+from fractions import Fraction
+from math import fsum, isfinite, ulp
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping
 
@@ -48,43 +49,79 @@ class Transport:
     max_debit: float
 
 
+def _packet(x, y):
+    """One binary64 transfer. Refuse a vanished nonzero product."""
+    value = x * y
+    if (not value and x and y) or not isfinite(value):
+        raise ValueError("unresolved transfer packet")
+    return value
+
+
+def _concentration(amount, volume):
+    if volume <= 0:
+        raise ValueError("unresolved layer volume")
+    value = amount / volume
+    if (amount and not value) or not isfinite(value):
+        raise ValueError("unresolved concentration")
+    return value
+
+
+def _debit(packets, stock, cap, reason):
+    """Check the unrounded gross sum against cap * old stock.
+
+    Packets are the binary64 amounts actually handed between owners.
+    Near the boundary, resolve even a subnormal excess with dyadic ratios.
+    The rounded fraction returned here is only a diagnostic.
+    """
+    total = fsum(packets)
+    if total == 0:
+        return 0.0
+    limit = cap * stock
+    if abs(total - limit) <= 2 * max(ulp(total), ulp(limit)):
+        exact = sum(map(Fraction, packets))
+        if exact > Fraction(cap) * Fraction(stock):
+            raise ValueError(reason)
+        return float(exact / Fraction(stock))
+    if total > limit:
+        raise ValueError(reason)
+    return total / stock
+
+
 class _Book:
     def __init__(self, amount):
         self.amount = dict(amount)
         _finite(*self.amount.values())
         if not self.amount or min(self.amount.values()) < 0:
             raise ValueError("invalid amounts")
-        self.sent = defaultdict(float)
-        self.received = defaultdict(float)
-        self.converted = defaultdict(float)
+        self.sent = defaultdict(list)
+        self.received = defaultdict(list)
+        self.converted = defaultdict(list)
 
     def move(self, a, b, x):
         _finite(x)
         if x < 0:
             a, b, x = b, a, -x
-        self.sent[a] += x
-        self.received[b] += x
+        self.sent[a].append(x)
+        self.received[b].append(x)
 
     def reactions(self, h, transfers):
         for t in transfers:
             a, b = t.donor, t.receiver
             if a == b or a.node != b.node or a not in self.amount or b not in self.amount:
                 raise ValueError("expected two distinct declared local pools")
-            x = h * t.amol_s
+            x = _packet(h, t.amol_s)
             self.move(a, b, x)
-            self.converted[a] -= x
-            self.converted[b] += x
+            self.converted[a].append(-x)
+            self.converted[b].append(x)
 
     def settle(self, cap):
         new = {}
         peak = 0.0
         for k, x in self.amount.items():
-            debit = self.sent[k]
-            if debit > cap * x:
-                raise ValueError(f"gross debit exceeds reserve at {k}")
-            if x:
-                peak = max(peak, debit / x)
-            new[k] = fsum((x, -debit, self.received[k]))
+            out = self.sent[k]
+            peak = max(peak, _debit(out, x, cap, "gross debit exceeds reserve"))
+            # Retain small remainders. Even fsum(out) can round to x.
+            new[k] = fsum((x, *(-d for d in out), *self.received[k]))
             _finite(new[k])
             if new[k] < 0:
                 raise ValueError("negative endpoint")
@@ -176,11 +213,10 @@ def carry(
     book = _Book(amount)
     if book.amount.keys() != pools.keys():
         raise ValueError("pool ownership mismatch")
-    c = {p: book.amount[p] / v for p, v in pools.items()}
-    _finite(*c.values())
-    credit = defaultdict(float)
-    loss = defaultdict(float)
-    capacity = defaultdict(float)
+    c = {p: _concentration(book.amount[p], v) for p, v in pools.items()}
+    incoming = defaultdict(list)
+    outgoing = defaultdict(list)
+    capacity = defaultdict(list)
     faces = {}
     cross = {}
 
@@ -189,26 +225,27 @@ def carry(
 
     def packet(a, b, vol, replace=False):
         """Withdrawal and delivery at a common stage. Return the donor packet."""
-        capacity[a] += vol
-        x = vol * c[a]
+        capacity[a].append(vol)
+        x = _packet(vol, c[a])
         if replace:
-            loss[a] += x
-            credit[b] += vol * c[b]
+            outgoing[a].append(x)
+            incoming[b].append(_packet(vol, c[b]))
         else:
             book.move(a, b, x)
         return x
 
     for j, e in enumerate(net.edges):
         q = discharge[j]
+        d = _packet(_packet(h, axial[j]), 0.5)
         for layer, f in LAYERS:
+            vol = _packet(_packet(h, f), abs(q))
             for s in species:
                 a, b = mobile(e.tail, layer, s), mobile(e.head, layer, s)
                 x = (
-                    packet(a, b, h * f * q, replace_local)
+                    packet(a, b, vol, replace_local)
                     if q >= 0
-                    else -packet(b, a, -h * f * q, replace_local)
+                    else -packet(b, a, vol, replace_local)
                 )
-                d = h * axial[j] / 2
                 x += packet(a, b, d) - packet(b, a, d)
                 faces[j, layer, s] = x
     for i in range(n):
@@ -216,39 +253,47 @@ def carry(
             for layer, f in LAYERS:
                 p = mobile(i, layer, s)
                 if source[i] > 0:
-                    credit[p] += h * f * source[i] * inlet[i, s]
+                    v = _packet(_packet(h, f), source[i])
+                    incoming[p].append(_packet(v, inlet[i, s]))
                 elif source[i] < 0:
-                    v = -h * f * source[i]
-                    loss[p] += v * c[p]
-                    capacity[p] += v
+                    v = _packet(_packet(h, f), -source[i])
+                    outgoing[p].append(_packet(v, c[p]))
+                    capacity[p].append(v)
             if layered[i]:
                 a, b = Pool(i, "core", s), Pool(i, "rim", s)
-                adv = rate[i] / 4
-                cross[a] = packet(a, b, h * (radial[i] + max(adv, 0.0))) - packet(
-                    b, a, h * (radial[i] + max(-adv, 0.0))
-                )
-    for k, dx in credit.items():
-        book.received[k] += dx
-    for k, dx in loss.items():
-        book.sent[k] += dx
+                adv = _packet(h, _packet(rate[i], 0.25))
+                mix = _packet(h, radial[i])
+                drift = packet(a, b, adv) if adv >= 0 else -packet(b, a, -adv)
+                cross[a] = fsum((drift, packet(a, b, mix), -packet(b, a, mix)))
+    for k, terms in incoming.items():
+        book.received[k].extend(terms)
+    for k, terms in outgoing.items():
+        book.sent[k].extend(terms)
     if reaction is not None:
         book.reactions(h, reaction(MappingProxyType(book.amount), MappingProxyType(c)))
-    max_volume = max((v / pools[p] for p, v in capacity.items()), default=0.0)
-    if max_volume > cap:
-        raise ValueError("outgoing liquid and exchange exceed reserve")
+    max_volume = max(
+        (
+            _debit(terms, pools[p], cap, "outgoing liquid and exchange exceed reserve")
+            for p, terms in capacity.items()
+        ),
+        default=0.0,
+    )
     new, peak = book.settle(cap)
+    credit = {p: fsum(incoming[p]) for p in new}
+    loss = {p: fsum(outgoing[p]) for p in new}
+    converted = {p: fsum(book.converted[p]) for p in new}
     conc = {
-        p: new[p]
-        / (stationary[p] if p in stationary else end[p.node] / (2 if layered[p.node] else 1))
+        p: _concentration(
+            new[p],
+            stationary[p] if p in stationary else end[p.node] / (2 if layered[p.node] else 1),
+        )
         for p in new
     }
     _finite(*conc.values(), *faces.values(), *cross.values())
     for s in {p.species for p in new}:
         keys = [p for p in new if p.species == s]
         residual = fsum(
-            v
-            for p in keys
-            for v in (new[p], -book.amount[p], -credit[p], loss[p], -book.converted[p])
+            v for p in keys for v in (new[p], -book.amount[p], -credit[p], loss[p], -converted[p])
         )
         if abs(residual) > 1e-12 * max(1.0, fsum(book.amount[p] + new[p] for p in keys)):
             raise ValueError("unresolved species balance")
@@ -256,9 +301,9 @@ def carry(
         end,
         new,
         conc,
-        dict(credit),
-        dict(loss),
-        dict(book.converted),
+        credit,
+        loss,
+        converted,
         faces,
         cross,
         max(peak, max_volume),

@@ -30,6 +30,24 @@ active pressure. Loads, conductances and compliance are fixed per step.
 Eliminating $u$ adds a positive diagonal to the Kirchhoff matrix. Parallel
 links add. A constant pressure shift per component reduces cancellation.
 The solve uses cells.numerics.sparse_cholesky with the NumPy backend.
+It checks each original pressure pin and each pressure drop in both
+pressure and flow units. A second check uses the unshifted loads to
+enclose the final volume before accepting a wall step.
+
+For each free row write $w_i=1/(\eta_i+h/(2C_i))$ on walls and zero
+on rigid rows. At the computed pressures form the original wall rate
+$t_i=w_i(p_i-p_{0,i})$ and residual $r_i=s_i-\sum_j g_{ij}(p_i-p_j)-t_i$
+using rational arithmetic on the supplied binary64 values. A rigid
+row has $t_i=0$. Within a component let $P$ and $N$ sum the positive
+and negative parts of the free-row residuals, both as magnitudes.
+The exact wall rate lies in $[t_i-N,t_i+P]$. To see this, sum the
+pressure error equations over rows with positive error. Internal
+edges cancel and all cut terms are nonnegative, bounding each positive
+rate correction by $P$. Negating the equations gives the other bound.
+The entire volume interval must be positive. Both rate bounds must
+agree with the reported rate within $10^{-10}\max(1,|u_i|)$ in pL/s.
+An unresolved step is refused. This is a check of the discrete law.
+
 Each section has one liquid owner. The edges on either side report its
 two fluxes independently. Restart from returned volumes, final rests and
 the same parameters and port schedule. Changing compliance discontinuously
@@ -80,6 +98,12 @@ The explicit donor stage rejects gross withdrawals above the declared
 fraction (default 0.90) of old amounts, even if credits would cover them.
 Outgoing mobile volumes including diffusive conductances have the same
 guard, including at zero concentration. No time subdivision or repairs.
+Packets are formed in binary64. The cap applies to the sum of those
+individual withdrawals before credits. A close comparison uses the
+exact sum and exact product of the cap and stock. The displayed ratio
+can round to the cap. Settle each pool with one accurate sum over its
+initial amount and every signed packet so a small remainder survives
+even when the rounded gross total equals the old stock.
 Reaction laws must guard their own auxiliary variables and stiffness.
 First-order upwind introduces spreading even with zero physical diffusion.
 
