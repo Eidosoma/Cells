@@ -60,7 +60,7 @@ const GEL = {
 export const CELL_LEVELS = { high: { look: LIT, ground: WATER.ground, back: 0.8 }, film: { look: GEL, ground: WATER.ground, back: 0.8 } };
 
 /** The key light: from the left, above, and a little behind the cell as its stop sees it, so that shadows fall toward the eye. */
-const KEY = new THREE.Vector3(-0.95, 1.0, 0.02).normalize(), KEY_COLOUR = 0xfff6ea;
+export const KEY = new THREE.Vector3(-0.95, 1.0, 0.02).normalize(), KEY_COLOUR = 0xfff6ea;
 /** The weak light from behind and the right, which sets off the edges the key light leaves dark. */
 const BEHIND = [80, 18, -60];
 const COPY = new THREE.Matrix4();
@@ -249,11 +249,11 @@ export class CellFinery {
   }
 
   /**
-   * How much more ink the outlines of what lies past the cell take, its tissue, its organ and its body. A line is one of the picture's
-   * own pixels wide, and above Standard those are finer: with as much more ink as it is thinner, it reads as it does there.
+   * How much more ink the lines of the cell's sheet take. A line is one of the picture's
+   * own pixels wide, and above Standard those are finer: with as much more ink as it is thinner, it reads as it does there. (An outline's lines are as broad at every level: outline_parts.js.)
    */
   inkOf(zone) {
-    return DRESSED.includes(zone.name) ? 1 : (this.lens.stage.finerBy ?? 1);
+    return zone.name !== "tissue" ? 1 : (this.lens.stage.finerBy ?? 1);
   }
 
   /** The surface an object has without the look, whatever it wears now, where the colours show `by`: a planned part has another for its status (cell_dress.js). */
@@ -472,14 +472,19 @@ export class CellFinery {
   }
 
   /**
-   * The ground behind the picture. The look's own is deep as far as the cell itself is what is seen: out at its tissue, its organ and
-   * its body it is the pale one of a liquid, on which their thin outlines are read, as it is where the look is off.
+   * The ground behind the picture. The look's own is deep under the cell and its sheet, and all the way out under the figures of its organ and its body
+   * (body_stops.js); under their outlines it is the pale one of a liquid, on which thin lines are read, as it is where the look is off. At Standard a
+   * figure has a ground a little darker than the page's, so that what is thin and clear of it stands out.
    */
   ground() {
-    const { row, lens, level } = this, { rig } = lens.stage, name = (!this.dry && (row ?? level)?.ground) || null;
+    const { row, lens, level } = this, { rig } = lens.stage, out = lens.bodies?.depth() ?? 0, name = (!this.dry && (row ?? level)?.ground) || null;
     // One stage giving way to another is one journey: its ground is that of the place it goes to, whatever lies on the way.
-    const distance = lens.change && rig.flight ? rig.flight.to.distance : rig.distance;
-    lens.stage.setGround?.(name, row && this.zone ? lens.reachOf(this.zone, distance) : 1);
+    const distance = lens.change && rig.flight ? rig.flight.to.distance : rig.distance, near = [this.zone, lens.zones.find((zone) => zone.name === "tissue")];
+    // At the best level a figure stands in a pool of light, and the ground round it is darker still (body_finish.js).
+    const darker = name && out > 0 && lens.bodies.finish?.ground;
+    if (darker) lens.stage.setGround?.(darker, out);
+    else if (name) lens.stage.setGround?.(name, row && this.zone ? Math.min(1, near.reduce((sum, zone) => sum + (zone ? lens.reachOf(zone, distance) : 0), out)) : 1);
+    else lens.stage.setGround?.(out > 0 ? "figure" : null, out || 1);
   }
 
   /** Before each picture. */

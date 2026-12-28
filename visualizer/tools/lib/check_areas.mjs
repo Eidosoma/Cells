@@ -48,7 +48,7 @@ export const AREAS = [
   },
   {
     area: "the Cell view, its flux and its look",
-    files: ["src/lenses/cell.js", "src/lenses/cell_*.js", "src/lenses/parts/**", "src/layers/cellflux.js", "src/layers/flux.js", "src/layers/loop.js",
+    files: ["src/lenses/cell.js", "src/lenses/cell_*.js", "src/lenses/sheet_*.js", "src/lenses/body_*.js", "tools/lib/body_files.mjs", "tools/lib/thin_mesh.mjs", "tools/lib/heart_*.mjs", "src/lenses/parts/**", "src/layers/cellflux.js", "src/layers/flux.js", "src/layers/loop.js",
       "src/layers/closeup.js", "src/layers/statement.js", "src/layers/scale.js", "src/lenses/protein_words.js", "src/ui/protein_key.js", "data/species/**", "data/parts/**", "data/layers/flux.json"],
     scenarios: ["^flux-", "^input-(cell|zoom|species)$", "^cell-", "^look-", "^stages-", "^machine-", "^fetches$", "^laws-(address|main)$", "^origin-(main|dark|short)$", "^species"],
   },
@@ -152,11 +152,11 @@ export const AREAS = [
 /** Files no scenario opens, each with why. */
 export const NO_BROWSER = [
   { files: ["src/standalone/**", "tools/build_view_page.mjs"], why: "the standalone pages of a view, held by tests/standalone_page.test.mjs; the page the browser check opens does not load them" },
-  { files: ["tools/build_*.py", "tools/gather_*.py", "tools/extract_*.py", "tools/import_protein_inventory.py", "tools/measure_particle.py", "tools/shape_particle.py", "tools/shape_units.py",
+  { files: ["tools/build_*.py", "tools/build_bodies.mjs", "tools/gather_*.py", "tools/extract_*.py", "tools/import_protein_inventory.py", "tools/measure_particle.py", "tools/shape_particle.py", "tools/shape_units.py",
     "tools/read_planarian_scan.py", "tools/move_paths.py", "tools/lib/protein_atlas.py", "tools/lib/proteome_shelves.py", "tools/lib/species.py", "tools/lib/entries.py",
     "tools/lib/ribosome.py", "tools/lib/hex_layout.py", "tools/lib/static_eval.py", "tools/lib/vesicle_bundle.py"],
   why: "a tool that writes tracked data: the page reads what it wrote (data/), and a change to the data runs that data's area" },
-  { files: ["tools/adapt_run.py", "tools/adapt_assembly_run.py", "tools/replay_schema.py", "tools/lib/replay_contract.py", "tools/lib/npy_reader.py", "tools/make_run_fixture.py",
+  { files: ["tools/adapt_run.py", "tools/adapt_assembly_run.py", "tools/lib/saved_runs.mjs", "tools/replay_schema.py", "tools/lib/replay_contract.py", "tools/lib/npy_reader.py", "tools/make_run_fixture.py",
     "tools/reference_flow.py", "tools/check_package.py", "tools/check_machine_sources.py", "tools/make_engine_view_fixture.sh"],
   why: "the adapter and its contract write the replays under out/runs, made before a check and never by it; their own tests hold them" },
   { files: ["tools/stage_publish.py", "tools/stage_site.mjs", "tools/make_site_packages.mjs", "tools/lib/site_packages.mjs", "tools/lib/traced_run.py", "tools/unlisted_experiment.mjs", "tools/make_share.mjs",

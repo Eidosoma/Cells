@@ -4,14 +4,14 @@
  "label": "Planarian",
  "organism": "Schmidtea mediterranea",
  "taxon": 79327,
- "plain": "A freshwater flatworm that regrows its whole body from a fragment. Its protein atlas is of Schmidtea mediterranea; the outlines drawn are of a planarian in general, with indicative sizes.",
+ "plain": "A freshwater flatworm that regrows its whole body from a fragment. Its protein atlas is of Schmidtea mediterranea; the shapes drawn are of a planarian in general, with indicative sizes.",
  "group": "Animals",
  "order": 20,
  "default": true,
  "made": "2026-11-15",
  "modelled": {
   "state": "generic",
-  "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the worm for the scales only. The brain and the worm are placeholder outlines: nothing at those scales is simulated."
+  "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the worm for the scales only. The brain and the worm are placeholder shapes: nothing at those scales is simulated."
  },
  "levels": [
   {
@@ -90,7 +90,7 @@
      "body"
     ]
    },
-   "note": "The outline drawn is a planarian flatworm's brain with its two nerve cords, as a placeholder. The sheet of cells stands for skin-like tissue lying over the brain, drawn on the worm's head so that the scales follow one another; it is not the worm's tissue. The brain's own cells are neurons and glia, which Cells does not model. The size of the brain is the picture's choice: no measurement of it was read.",
+   "note": "The shape drawn is a planarian flatworm's brain with its two nerve cords, as a placeholder. The sheet of cells stands for skin-like tissue lying over the brain, drawn on the worm's head so that the scales follow one another; it is not the worm's tissue. The brain's own cells are neurons and glia, which Cells does not model. The size of the brain is the picture's choice: no measurement of it was read.",
    "centre_um": [
     790,
     -30,
@@ -102,7 +102,7 @@
      1900
     ],
     "toward_um": [
-     120,
+     30,
      0,
      0
     ],
@@ -158,7 +158,7 @@
     "kind": "outline",
     "ref": "planarian"
    },
-   "note": "The outline drawn is a planarian flatworm, about 10 mm long, as a placeholder. The sheet of cells stands for skin-like tissue and is drawn on the worm's head for the scales only. Its length is the picture's choice, within the 1 to 14 mm of the animals that one study of Schmidtea mediterranea used; its width and its proportions are the picture's choice, and no measurement of them was read.",
+   "note": "The shape drawn is a planarian flatworm, about 10 mm long, as a placeholder. The sheet of cells stands for skin-like tissue and is drawn on the worm's head for the scales only. Its length is the picture's choice, within the 1 to 14 mm of the animals that one study of Schmidtea mediterranea used; its width and its proportions are the picture's choice, and no measurement of them was read.",
    "sources": [
     "lu2025"
    ],
@@ -173,7 +173,7 @@
      9600
     ],
     "toward_um": [
-     -400,
+     -700,
      0,
      0
     ],

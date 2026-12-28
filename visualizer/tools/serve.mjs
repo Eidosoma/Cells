@@ -17,6 +17,8 @@ import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { MANIFEST_FILE, safePath } from "../src/spatial/contract.js";
 import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, claimsFiles, landingFiles, wrap, contentSecurityPolicy, ROOT, THREE_CDN, THREE_LOCAL, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_PROTEINS, DEFAULT_MEMBERS, DEFAULT_MACHINES, DEFAULT_CARDS } from "./lib/build_page.mjs";
+import { bodyFile, bodyKeys } from "./lib/body_files.mjs";
+import { FILES_ELEMENT, FILES_FORMAT } from "../src/core/files.js";
 
 // Reports script errors and blocked loads back to this server, in previews only.
 const REPORTER = `<script>
@@ -31,9 +33,13 @@ const REPORTER = `<script>
 /**
  * `proteins` is the folder of the species' own proteins and `members` where the files of a
  * large catalogue's members are written; `proteins: null` serves none of them, as a page
- * published without those files would find.
+ * published without those files would find. `bodies` says where the forms of organs and bodies
+ * are and where their figures are kept, made when the page first asks for one (lib/body_files.mjs, whose own places stand
+ * where nothing is said); null serves none, and the page draws the outline.
  */
 export const DEFAULT_PACKAGES = path.join(ROOT, "out", "packages");
+/** Where this server keeps the figures of organs and bodies it makes (lib/body_files.mjs): each at an address made of what it is made of, as a release's store has it. */
+const MADE = "/made/";
 const PACKAGE_NAME = /^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$/;
 
 /** A file of a package folder, by its path inside it: a plain file reached through no link, or null. */
@@ -72,7 +78,7 @@ export async function listPackages(dir, { notListed = [] } = {}) {
   return found;
 }
 
-export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offline = false, log = console.log, proteins = DEFAULT_PROTEINS, members = DEFAULT_MEMBERS, machines = DEFAULT_MACHINES, cards = DEFAULT_CARDS, packages = null } = {}) {
+export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offline = false, log = console.log, proteins = DEFAULT_PROTEINS, members = DEFAULT_MEMBERS, machines = DEFAULT_MACHINES, cards = DEFAULT_CARDS, packages = null, bodies = {} } = {}) {
   // `packages` is a folder of play packages, or null: a server made without one says nothing of packages to its page,
   // so the tools that picture and check the page see it as a published page is.
   // The files beside the page, by the address the page fetches them at. Listed again with each page, so a rebuilt scene is followed.
@@ -124,6 +130,18 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
         else response.writeHead(200, { "content-type": source.endsWith(".json") ? "application/json" : "application/octet-stream", "content-length": file.byteLength, "cache-control": "no-store" }).end(file);
         return;
       }
+      // The figures of organs and bodies: made now where this one was never asked for, and never the same twice.
+      const figure = bodies ? /^\/made\/([0-9a-f]{32})\/([a-z0-9-]+)\.([a-z]+)\.bin$/.exec(url.pathname) : null;
+      if (figure) {
+        const [, key, name, grain] = figure;
+        if ((await bodyKeys(bodies))[`bodies/${name}.${grain}.bin`] !== key) {
+          response.writeHead(404).end("not found");
+          return;
+        }
+        const file = await readFile(await bodyFile(name, grain, bodies));
+        response.writeHead(200, { "content-type": "application/octet-stream", "content-length": file.byteLength, "cache-control": "no-store" }).end(file);
+        return;
+      }
       // Replays are served beside the page, as the published artifact serves them.
       const run = /^\/runs\/([a-z0-9.-]+\.json)$/.exec(url.pathname);
       if (run) {
@@ -162,7 +180,9 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
         const preparedScene = await list();
         const content = await buildPage({ preparedScene, runsDir: runs, cardsPath: cards, three: offline ? THREE_LOCAL : THREE_CDN });
         // The page is told where this server keeps play packages; a published page is told nothing, and offers none.
-        const html = wrap(content, { theme: url.searchParams.get("theme"), head: `${REPORTER}${packages ? '<meta name="cells-packages" content="/packages/">' : ""}` });
+        // And where it keeps the figures of organs and bodies, in the words a release's page has them in (src/core/files.js).
+        const figures = bodies ? `<script type="application/json" id="${FILES_ELEMENT}">${JSON.stringify({ format: FILES_FORMAT, store: MADE, files: await bodyKeys(bodies) })}</script>` : "";
+        const html = wrap(content, { theme: url.searchParams.get("theme"), head: `${REPORTER}${packages ? '<meta name="cells-packages" content="/packages/">' : ""}${figures}` });
         response.writeHead(200, {
           "content-type": "text/html; charset=utf-8",
           "content-security-policy": contentSecurityPolicy({ local: true }),

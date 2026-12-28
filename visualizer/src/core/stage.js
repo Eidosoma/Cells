@@ -12,6 +12,7 @@ import { GpuTimer } from "./gpu_timer.js";
 import { coverOf } from "./cover.js";
 import { asIf, LATER, PIECES_MS, shadersOf } from "./making.js";
 import { drawGuarded } from "./frame_guard.js";
+import { waits } from "./waits.js";
 
 // What a view that asks for nothing gets of the look at rest: nothing (see dress()).
 const FIT = { rich: false, filmic: true, exposure: 1.08, contact: true, reach: 1, shade: 0.6 };
@@ -96,7 +97,8 @@ export class Stage {
     this.asked = null; // a view's own change of its picture, made once what it needs is (`changeWhenMade`), or null
     this.maker = null; // what the shown view makes beforehand for its picture at a level: a list of pieces (core/making.js)
     this.making = null; // the pieces under way for the change that waits, or null
-    this.busy = false; // whether the frame before made some of them
+    this.aside = new Set(); // what the shown view makes in the page's own time, while nobody waits for it (`meanwhile`)
+    this.busy = false; // whether the frame before made some of what is made beforehand
     this.stillFor = 0; // and how long it has been, in milliseconds
     this.cover = null; // the picture as it stood, fading over the new one (core/cover.js)
     this.warming = null; // while the new picture's shaders are made ready: how to end the wait
@@ -130,6 +132,7 @@ export class Stage {
     this.onLost = () => {
       this.uncover();
       this.timer = this.making = null;
+      this.aside.clear(); // whoever had it made begins anew once the card is back (`gone`)
       this.quality.lost();
     };
     canvas.addEventListener("webglcontextlost", this.onLost);
@@ -299,6 +302,7 @@ export class Stage {
     if (level === this.level) {
       if (!this.waiting) return;
       this.waiting = this.making = null; // what was made for the one that waited is not wanted: the view lets go of it
+      this.tellWait();
       if (!this.dressing) for (const callback of this.levelListeners) callback(level);
       return;
     }
@@ -309,6 +313,7 @@ export class Stage {
       this.waiting = level;
       this.making = null;
       this.stillFor = 0;
+      this.tellWait();
       this.invalidate();
     }
   }
@@ -339,6 +344,7 @@ export class Stage {
    */
   watchLevel(gap) {
     this.busy = false;
+    this.tellWait();
     if (this.levels && !this.quality.met && !this.meeting) {
       this.meeting = true;
       const idle = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200));
@@ -353,15 +359,27 @@ export class Stage {
     this.place = place;
     // The first touch ends the fade: the new picture stands. A flight the page itself flies goes on under it.
     if (!still && this.cover && !rig.flight) this.uncover();
-    if (!this.waiting && !this.asked) return false;
+    // What the visitor asked for and waits for comes before what is made ahead; a level the page goes to by itself, after it.
+    if (this.aside?.size && this.renderer.getContext().isContextLost()) return false; // nothing can be made: its coming back asks for a frame (`onRestored`)
+    const [aside] = this.aside ?? [], ahead = aside && !this.asked && !(this.waiting && this.quality.choice !== "auto");
+    if (ahead && !this.warming && this.work(aside)) this.aside.delete(aside);
+    if (!this.waiting && !this.asked) return Boolean(this.aside?.size);
     if (this.warming) return true; // one change stands before the next is begun
     this.stillFor = still ? this.stillFor + gap : 0;
+    if (ahead && !rig.instant) return true; // one thing at a time
     if (!rig.instant) {
       if (!still && !this.asked) return true; // while the camera is moved the frames are all its own
       if (!this.make() || (this.waiting && this.stillFor < RULES.stillMs)) return true;
     }
     this.changeOver(still || Boolean(rig.flight));
     return false;
+  }
+
+  /** Tells the page's bar (core/waits.js) of a picture the visitor asked for and waits for. A level the page goes to by itself is no wait. */
+  tellWait() {
+    const on = !this.disposed && Boolean(this.asked || (this.waiting && this.quality.choice !== "auto") || (this.warming && this.wait));
+    if (on) this.wait ??= waits.begin("the picture");
+    else this.wait = this.wait?.end() ?? null;
   }
 
   /**
@@ -372,6 +390,7 @@ export class Stage {
     const at = change && this.rig.instant; // transitions off: there is no picture between, and no wait
     this.asked = at ? null : change;
     this.making = null;
+    this.tellWait();
     if (at) this.fadeOver(change);
     else this.invalidate();
   }
@@ -381,20 +400,43 @@ export class Stage {
     this.making = null;
   }
 
-  /** What the change that waits needs, a piece or a few of it. Returns whether all of it is made. */
-  make() {
+  /**
+   * Has `pieces` (core/making.js) made in the page's own time: what a later picture of the shown view needs, while nobody waits for it. Lists are taken one
+   * at a time, in the order they came, and however many there are a frame has the same few milliseconds for them, also while the camera moves. A list may
+   * wait for the card (LATER), and the others wait with it: one that needs a file is handed over once the file is there. Returns how to call it off;
+   * and, as that function's `first`, how to have it go before the others where it is needed soon. Either does nothing once it is made.
+   * `gone` tells that it is no longer on the list: where that was not the caller's doing the card was lost, and what is still needed is to be asked for again.
+   */
+  meanwhile(pieces) {
+    const list = (function* () {
+      yield LATER;
+      yield* pieces;
+    })();
+    this.aside.add(list);
+    this.invalidate();
+    const off = Object.assign(() => this.aside.delete(list), { first: () => this.aside.has(list) && (this.aside = new Set([list, ...this.aside])) });
+    return Object.defineProperty(off, "gone", { get: () => !this.aside.has(list) });
+  }
+
+  /** As many of the pieces as one frame has room for. Returns whether the last of them is made. */
+  work(pieces) {
     let made = false;
     this.busy = true;
-    this.making ??= this.pieces(this.levelNow());
     drawGuarded(() => {
       const until = performance.now() + PIECES_MS;
       do {
-        const { done, value } = this.making.next();
+        const { done, value } = pieces.next();
         if (done) made = true;
         if (done || value === LATER) return;
       } while (performance.now() < until);
     }, () => this.renderer.getContext().isContextLost());
     return made;
+  }
+
+  /** What the change that waits needs, a piece or a few of it. Returns whether all of it is made. */
+  make() {
+    this.making ??= this.pieces(this.levelNow());
+    return this.work(this.making);
   }
 
   *pieces(level) {
@@ -731,8 +773,10 @@ export class Stage {
   dispose() {
     this.disposed = true;
     this.waiting = this.asked = this.making = this.maker = null;
+    this.tellWait();
     cancelAnimationFrame(this.frameRequest);
     this.listeners.clear();
+    this.aside.clear();
     this.beforeDraw.clear();
     this.afterRender.clear();
     this.paletteListeners.clear();

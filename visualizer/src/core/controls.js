@@ -6,7 +6,29 @@ import * as THREE from "../three.js";
 import { focalOf } from "./focal.js";
 
 const TWO_PI = Math.PI * 2;
+const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+/**
+ * How far from a smaller picture to a larger one a distance is, 0 to 1, for a camera whose aim goes from the one's middle
+ * to the other's as it goes: by the distance itself, so that what the smaller picture is of never leaves the window on the
+ * way, and a little faster than that (`GATHER`), so that it comes to the middle. Even steps of time or of the
+ * distance's logarithm leave the aim far off while the picture is already small, and the way leads past it.
+ */
+export const alongScales = (distance, near, far) => (far > near * 1.01 ? clamp((distance ** GATHER - near ** GATHER) / (far ** GATHER - near ** GATHER), 0, 1) : 1);
+const GATHER = 1.5;
+
+/** How many steps one counts for at a distance: `STRIDE` where nothing is drawn, from one at either end of that stretch. */
+export const strideAt = (distance, [near, far]) => 1 + (STRIDE - 1) * clamp(Math.min(Math.log2(distance / near), Math.log2(far / distance)), 0, 1);
+const STRIDE = 2.5;
+
+/** The same for a flight at a distance on its way, from its beginning to its end; `t` where the two are as near as each other. */
+function shareOf({ from, to }, distance, t) {
+  const [near, far] = [from.distance, to.distance].sort((a, b) => a - b);
+  if (far <= near * 1.01) return t;
+  const much = alongScales(distance, near, far);
+  return to.distance > from.distance ? much : 1 - much;
+}
 
 export class OrbitRig {
   constructor(camera, element, onChange) {
@@ -23,6 +45,10 @@ export class OrbitRig {
     this.dragged = false;
     this.enabled = true;
     this.instant = false; // set for still pictures: flights arrive at once
+    // A lens whose pictures lie one within the other, not in each other's middles, says where the way in leads: () => ({ home, near,
+    // middle, far, bare }), from the middle of the largest picture, seen from `far`, to `home`, reached at `near`. Between the two distances
+    // of `bare` no picture is drawn, and a step goes farther. Null: only the distance changes.
+    this.scales = null;
     this.pointers = new Map();
     this.listen();
     this.apply();
@@ -70,8 +96,28 @@ export class OrbitRig {
       this.flight.startOffset = from.target.clone().sub(path.getPoint(0));
       this.flight.endOffset = to.target.clone().sub(path.getPoint(1));
     }
+    // Between the pictures of a lens that has them one within the other, the aim goes as the distance does.
+    const near = this.scales?.()?.near;
+    this.flight.byScale = !path && Math.max(from.distance, to.distance) > near * 1.01;
     this.velocity.azimuth = this.velocity.polar = 0;
     this.onChange();
+  }
+
+  /**
+   * Nearer (a factor under 1) or farther. Where the lens has its pictures one within the other, the way in leads to what the
+   * smallest is of, and the way out to the middle of the largest: what a hand has moved the aim by goes on the way in,
+   * and stays on the way out.
+   */
+  zoom(factor) {
+    const from = this.distance, lead = this.scales?.();
+    this.distance *= factor ** (lead ? strideAt(from, lead.bare) : 1);
+    if (!lead || Math.max(from, this.distance) <= lead.near) return;
+    this.distance = clamp(this.distance, this.limits.minDistance, this.limits.maxDistance);
+    const [was, now] = [from, this.distance].map((distance) => alongScales(distance, lead.near, lead.far));
+    const route = (much) => lead.home.clone().lerp(lead.middle, much), aside = this.target.clone().sub(route(was));
+    // Never more at once than the cube of the step: an aim moved by hand just outside the smallest picture does not jump.
+    if (now < was) aside.multiplyScalar(Math.max(now / was, (this.distance / from) ** 3));
+    this.target.copy(route(now)).add(aside);
   }
 
   /** Advance animation by dt milliseconds. Returns true while something is still moving. */
@@ -84,8 +130,9 @@ export class OrbitRig {
       if (flight.path) {
         flight.path.getPoint(t, this.target).addScaledVector(flight.startOffset, 1 - t).addScaledVector(flight.endOffset, t);
         flight.progress = t;
-      } else this.target.lerpVectors(flight.from.target, flight.to.target, t);
+      }
       this.distance = Math.exp(Math.log(flight.from.distance) * (1 - t) + Math.log(flight.to.distance) * t);
+      if (!flight.path) this.target.lerpVectors(flight.from.target, flight.to.target, flight.byScale ? shareOf(flight, this.distance, t) : t);
       this.azimuth = flight.from.azimuth + (flight.to.azimuth - flight.from.azimuth) * t;
       this.polar = flight.from.polar + (flight.to.polar - flight.from.polar) * t;
       if (flight.elapsed >= flight.duration) this.flight = null;
@@ -170,7 +217,7 @@ export class OrbitRig {
     if (this.pointers.size >= 2) {
       const now = this.pinchState();
       if (this.pinch && now) {
-        this.distance *= this.pinch.spread / Math.max(1, now.spread);
+        this.zoom(this.pinch.spread / Math.max(1, now.spread));
         this.pan(now.x - this.pinch.x, now.y - this.pinch.y);
       }
       this.pinch = now;
@@ -199,7 +246,7 @@ export class OrbitRig {
     event.preventDefault();
     const step = event.deltaMode === 1 ? event.deltaY * 30 : event.deltaY;
     this.flight = null;
-    this.distance *= Math.exp(Math.max(-240, Math.min(240, step)) * 0.0014);
+    this.zoom(Math.exp(Math.max(-240, Math.min(240, step)) * 0.0014));
     this.apply();
     this.onChange();
   }
@@ -227,8 +274,8 @@ export class OrbitRig {
     else if (key === "ArrowRight") this.azimuth += step;
     else if (key === "ArrowUp") this.polar -= step;
     else if (key === "ArrowDown") this.polar += step;
-    else if (key === "+" || key === "=") this.distance *= 0.85;
-    else if (key === "-" || key === "_") this.distance /= 0.85;
+    else if (key === "+" || key === "=") this.zoom(0.85);
+    else if (key === "-" || key === "_") this.zoom(1 / 0.85);
     else return false;
     this.flight = null;
     this.apply();

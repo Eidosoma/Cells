@@ -12,14 +12,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { problemsOf, AssemblySet, decodeEvents } from "../src/lenses/assembly_run.js";
 import { mergeRunFiles } from "../src/lenses/lineage_entry.js";
+import { rootOf } from "../tools/lib/saved_runs.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TOOL = path.join(ROOT, "tools", "adapt_assembly_run.py");
 const MAKE = path.join(ROOT, "tests", "fixtures", "assembly-engine-run", "make.py");
 // The engine's provisional set of 17 November 2026 (read only), or the folder ASSEMBLY_RUNS names: "<evidence root>::<run folder>,<run folder>".
 const REAL = process.env.ASSEMBLY_RUNS || "/mnt/workspaces/Cells::gard-g1-part2-20261117/probes-6af93a51/probes/lineage,gard-g1-part2-20261117/probes-6af93a51/probes/lineage_single_event";
-const [REAL_ROOT, REAL_LIST] = REAL.split("::");
+const [NAMED_ROOT, REAL_LIST] = REAL.split("::");
 const REAL_RUNS = (REAL_LIST || "").split(",").filter(Boolean);
+const REAL_ROOT = rootOf(NAMED_ROOT, REAL_RUNS[0]);
 const realHere = REAL_RUNS.length > 0 && REAL_RUNS.every((run) => existsSync(path.join(REAL_ROOT, run, "run.json")));
 
 const py = (args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });

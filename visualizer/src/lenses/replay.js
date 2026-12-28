@@ -26,6 +26,7 @@
 import * as THREE from "../three.js";
 import { disposeTree } from "../core/stage.js";
 import { loadRun, loadPart } from "../replay/source.js";
+import { waits } from "../core/waits.js";
 import { Player, speedWords } from "../replay/player.js";
 import { Catalogue, RUN, CELL } from "../replay/catalogue.js";
 import { Ramp, parse } from "../replay/ramp.js";
@@ -151,7 +152,7 @@ export class ReplayLens {
     this.clear();
     this.onChrome?.();
     try {
-      const run = await loadRun(entry);
+      const run = await waits.on(loadRun(entry), "a run");
       this.keep(id, run);
       if (token !== this.token) return; // another run was asked for meanwhile
       this.loading = false;
@@ -782,7 +783,7 @@ export class ReplayLens {
       this.layerError = null;
       this.onChrome?.();
       try {
-        await Promise.all(fed.parts.map((part) => loadPart(run, part)));
+        await waits.on(Promise.all(fed.parts.map((part) => loadPart(run, part))), "a layer's records");
       } catch (error) {
         this.fetching.delete(id);
         if (run === this.run) {

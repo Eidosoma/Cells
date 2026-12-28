@@ -8,6 +8,9 @@
 // z across). The lens puts the frame where the species' sheet of cells lies on the body.
 
 import * as THREE from "../three.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { instanced } from "./cell_parts.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -16,6 +19,23 @@ const pairs = (points, out, closed = false) => {
   if (closed && points.length > 2) out.push(points[points.length - 1], points[0]);
 };
 const lineGeometry = (segments) => new THREE.BufferGeometry().setFromPoints(segments);
+
+/**
+ * Lines as broad in the page's own pixels at every level and in every browser (a line of WebGL's own is one of the picture's pixels wide, whatever
+ * that is). `positions`: x, y, z of both ends of each piece of line. Never pressed.
+ */
+export function broadLines(positions, { width, ...how }) {
+  const lines = new LineSegments2(new LineSegmentsGeometry().setPositions(positions), new LineMaterial({ transparent: true, depthWrite: false, toneMapped: false, linewidth: width, ...how }));
+  lines.raycast = () => {};
+  return lines;
+}
+/** How broad an outline's lines are, in the page's pixels. */
+export const LINE = 1.4;
+/** What a line of it under words counts for (body_words.js), a solid figure being 1: a longer way to the ring is better than words with a line through them.
+ * The pale lines of what lies round the level's own parts count for less: where words must cross a line, they cross one of those. */
+export const UNDER = 4;
+const ROUND = 1.5;
+
 const vector = (xyz) => new THREE.Vector3(xyz[0], xyz[1], xyz[2]);
 
 /** A loft's stations: the point on its middle line, its half width and half height, any flap, and the direction across it. */
@@ -145,7 +165,8 @@ export function outlineOrigin(shape) {
  * Draws one level of a species as an outline: its own parts bound to the level's entity
  * (so they can be clicked and take its status), and its surroundings faintly, as scenery.
  * `sheet` is the radius of the species' sheet of cells in the world, or 0 where it has none.
- * Returns where the level lies, how to frame it and the notes written beside it.
+ * Returns where the level lies, how to frame it, the notes written beside it and the drawing they are to stand off (`sketch`, as body_words.js takes it: its lines
+ * count most, and a body's inside less).
  */
 export function buildOutline(ctx, { level, shape, entity, zone, sheet }) {
   const origin = outlineOrigin(shape);
@@ -155,6 +176,22 @@ export function buildOutline(ctx, { level, shape, entity, zone, sheet }) {
     object.position.copy(origin);
     return object;
   };
+  // All that is drawn and pressed of it, so that a figure can take its place (body_stops.js), and how much of its lines there is then.
+  const drawn = [], much = { value: 1 }, sketch = [], by = origin.toArray();
+  const keep = (object) => (drawn.push(object), object);
+  /** The lines of a geometry in a surface of the view's own (its colour and its fade are that one's), broad. */
+  const lines = (geometry, plain, weight = UNDER) => {
+    const ends = geometry.attributes.position.array;
+    if (plain.opacity > 0) sketch.push({ lines: ends, by, weight });
+    const object = broadLines(ends, { width: LINE }), { material } = object; // its own, kept here: a pass may have put another in its place while it draws (core/passes.js)
+    geometry.dispose();
+    object.onBeforeRender = (renderer) => {
+      LineSegments2.prototype.onBeforeRender.call(object, renderer);
+      material.color.copy(plain.color);
+      material.opacity = plain.opacity * much.value;
+    };
+    return keep(place(object));
+  };
   const own = ctx.scale(entity, centre.clone().add(frame.label));
   const mine = ownParts(level, shape);
   // The level's own parts are the whole file's unless it names some; a part named alone is drawn a little stronger.
@@ -163,17 +200,21 @@ export function buildOutline(ctx, { level, shape, entity, zone, sheet }) {
     const strength = (alone ? part.alone : undefined) ?? part.strength ?? 0.8;
     if (part.kind === "loft") {
       const shapes = loftShapes(part);
-      if (shapes.wire) own.add(place(new THREE.LineSegments(shapes.wire, own.lineMaterial({ opacity: strength }))));
-      own.add(place(new THREE.LineSegments(shapes.edge, own.lineMaterial({ opacity: (alone ? part.alone : undefined) ?? part.edge ?? strength }))));
-      if (shapes.skin) own.add(place(new THREE.Mesh(shapes.skin, own.proxyMaterial())));
-      if (part.fill) ctx.illustrate(place(new THREE.Mesh(shapes.fill(), ctx.neutral({ opacity: part.fill, side: THREE.DoubleSide }))), zone);
+      if (shapes.wire) own.add(lines(shapes.wire, own.lineMaterial({ opacity: strength })));
+      own.add(lines(shapes.edge, own.lineMaterial({ opacity: (alone ? part.alone : undefined) ?? part.edge ?? strength })));
+      if (shapes.skin) {
+        own.add(keep(place(new THREE.Mesh(shapes.skin, own.proxyMaterial()))));
+        sketch.push({ position: shapes.skin.attributes.position.array, index: shapes.skin.index.array, by, weight: 0.5 });
+      }
+      if (part.fill) ctx.illustrate(keep(place(new THREE.Mesh(shapes.fill(), ctx.neutral({ opacity: part.fill, side: THREE.DoubleSide })))), zone);
     } else if (part.kind === "lines") {
       const segments = [];
       for (const path of part.paths) pairs(path.points.map(vector), segments, Boolean(path.closed));
-      own.add(place(new THREE.LineSegments(lineGeometry(segments), own.lineMaterial({ opacity: strength }))));
+      own.add(lines(lineGeometry(segments), own.lineMaterial({ opacity: strength })));
     } else {
       const disc = new THREE.CircleGeometry(part.radius_um, 16).rotateX(-Math.PI / 2);
-      ctx.illustrate(instanced(disc, ctx.neutral({ opacity: strength, colour: "fg", side: THREE.DoubleSide }), part.at.map((at) => ({ position: vector(at).add(origin) }))), zone);
+      sketch.push({ lines: part.at.flatMap((at) => [...at, ...at]), by, weight: UNDER });
+      ctx.illustrate(keep(instanced(disc, ctx.neutral({ opacity: strength, colour: "fg", side: THREE.DoubleSide }), part.at.map((at) => ({ position: vector(at).add(origin) })))), zone);
     }
   }
   // Its surroundings: the outline of a part it lies in, faint, so the level is seen where it lies.
@@ -181,27 +222,18 @@ export function buildOutline(ctx, { level, shape, entity, zone, sheet }) {
     if (part.kind !== "loft") continue;
     const shapes = loftShapes(part);
     const faint = part.context || {};
-    ctx.illustrate(place(new THREE.LineSegments(shapes.edge, ctx.neutralLine({ opacity: faint.edge ?? 0.4 }))), zone);
-    if (faint.fill ?? part.fill) ctx.illustrate(place(new THREE.Mesh(shapes.fill(), ctx.neutral({ opacity: faint.fill ?? 0.06, side: THREE.DoubleSide }))), zone);
+    ctx.illustrate(lines(shapes.edge, ctx.neutralLine({ opacity: faint.edge ?? 0.4 }), ROUND), zone);
+    if (faint.fill ?? part.fill) ctx.illustrate(keep(place(new THREE.Mesh(shapes.fill(), ctx.neutral({ opacity: faint.fill ?? 0.06, side: THREE.DoubleSide })))), zone);
   }
+  // Where a note would stand, all else alike (`anchor`): its place is found when the stop is come to (body_stops.js).
   const notes = [];
-  // A ring the size of the sheet, where the sheet is: it says how small the simulated tissue is here.
-  const mark = level.sheet_mark;
-  if (sheet && mark) {
-    const band = mark.band ?? 0.02;
-    // Beside a body thousands of times its size the sheet could not be seen: its ring is then
-    // drawn large enough to find, and the species' note beside it says that it is not to scale.
-    const drawn = Math.max(sheet, frame.frame[0] / 240);
-    const ring = new THREE.Mesh(new THREE.RingGeometry(drawn * (1 - band), drawn * (1 + band), 48), ctx.neutral({ opacity: 0.9, colour: "fg", side: THREE.DoubleSide }));
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = Math.max(1, drawn * 0.004);
-    ctx.illustrate(ring, zone);
-    // "roomy" marks a note that is written only where the screen is wide enough for it.
-    if (mark.note) notes.push({ text: mark.note, anchor: mark.note_at_um ? vector(mark.note_at_um) : new THREE.Vector3(0, 0, drawn * 1.6), roomy: Boolean(mark.roomy) });
-  }
+  // What the ring says that shows where the sheet lies and how small it is here (the ring itself is one for both levels: body_stops.js).
+  const mark = level.sheet_mark, ring = sheet && mark?.note ? notes.length : null;
+  // "roomy" marks a note that is written only where the screen is wide enough for it.
+  if (ring !== null) notes.push({ text: mark.note, roomy: Boolean(mark.roomy) });
   for (const item of level.notes || []) {
     const note = typeof item === "string" ? { text: item } : item;
-    notes.push({ text: note.text, short: note.short, anchor: centre.clone().add(note.at_um ? vector(note.at_um) : new THREE.Vector3(0, 0, frame.size.z / 2 + frame.frame[0] * 0.05)), lift: note.lift, roomy: Boolean(note.roomy) });
+    notes.push({ text: note.text, short: note.short, anchor: centre.clone().add(note.at_um ? vector(note.at_um) : new THREE.Vector3(0, 0, frame.size.z / 2 + frame.frame[0] * 0.05)), roomy: Boolean(note.roomy) });
   }
-  return { notes, centre, frame };
+  return { notes, ring, centre, frame, drawn, much, sketch };
 }

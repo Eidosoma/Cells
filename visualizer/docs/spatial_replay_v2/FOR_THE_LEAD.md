@@ -3866,3 +3866,40 @@ served). No shape is fetched for the shelves themselves.
 **Not mended, and there before**: what the thirtieth head's note lists; on a phone 390 pixels wide the ends of "A membrane, not told which" run slightly past the window's edge; in the Engine view a neighbour's name
 can lie over a block, so that a press on the block's top chooses the neighbour (at 1280 by 800 "Checkpoints and files" over the energy check, in 30 of 30 openings); and the blue ball over a group that holds
 proteins of Cells' units among others is explained by the legend's count alone, not in words.
+
+### The thirty-second head: the sheet, an organ and a whole body at every level, 28 December 2026
+
+One push over the thirty-first head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. No engine file, no law, no status and no count changes. Sentences of made data do: where the
+page called what is drawn of an organ and a body an outline, it says shape, true of the figure and of its outline (the six species' files, their shapes, `data/species/overlay` and four builders).
+
+**What it holds** (`docs/FLUX_AND_LOOK.md`, section 13), for the six species that have these levels: human, mouse, frog, planarian, fruit fly, thale cress.
+
+- **The sheet of cells** has irregular cells among plain ones that fade out, and wears the cell's own light, shadows and surfaces at High and Film.
+- **An organ and a body stand in clear glass**, the organ solid in it, at every level (the user, 27 December 2026). They are placeholders, as the outlines were, and the page says so. Their shapes are made from forms
+  written in this lane (`data/species/bodies/`); no scan and no outside mesh is in them. The outline stands instead with "Colour: Status", a flux, a saved run, and where no file is carried.
+- **A thin bar at the top right** says that something is waited for, after a quarter of a second. What a stop needs is fetched and made ahead.
+- **A stop stands whole between the page's cards**, also with a panel open, where a body's head lay under a card before.
+- **The wheel, a pinch and the keys lead to the cells**, and back out to the body's middle (the user, 28 December 2026: zooming in from the whole human ended in the middle of the body). They changed the distance alone, on main too, and the cells do not
+  lie in the middle of an organ or a body. The flights between these stops keep the cells in the window as well. Other views, and species with no sheet, zoom as they did.
+- **A graphics card that is lost and comes back** leaves no body, words or bar waiting.
+- The single cell, the molecules and the bacteria are as they were at Standard.
+
+**For your own tests.** `tests/lineage_engine.test.mjs` and `tests/adapt_assembly_run.test.mjs` fail on main on this machine since 27 December: the saved run's folder has become a link to another disk, and both compared its
+path with the link's. Mended here (`tools/lib/saved_runs.mjs`).
+
+**What it costs.** See the tables of section 13. From the cell to its sheet the picture stands still for less long than before; from the sheet to the organ a little longer at Standard and High. The page's own bound is set from 7.55 to 7.85 MB (it is 7.67).
+Twelve files of shapes, 0.19 to 0.87 MB each as served, are the site's alone; a visit fetches one, when it is needed or the page is idle.
+
+**Shared files it changes**, which other views use: `src/core/stage.js`, `controls.js` (the camera: the same for every other view), `making.js`, `busy.js`, `labels.js`, `quality.js` (and the new `waits.js`), `src/ui/viewer.js`, `styles.js`, `about.js`; in the tools `serve.mjs`, `stage_site.mjs`.
+In the browser's check, `tools/check_look.mjs` reads the ground anew (deep under the sheet and the figures, pale under an outline), and the page's bound is raised.
+
+**How it was checked.** The head is `841c5b543`; one paragraph of `docs/FLUX_AND_LOOK.md` and this note come after it.
+
+- **The Node release set at `841c5b543`**: 1,286 rows in 93 files, 1,280 passed, none failed, 6 not run; five of those ran on an unpacked copy of the packed November runs and passed, and one needs a folder of a real run's output.
+- **The files of rows that read the engine, against main's own engine at `e8cdce158`** (D579), merged on trial with this head: 454 rows, 447 passed, none failed, 7 not run.
+- **The whole browser release set at `841c5b543`**: all 135 scenarios pass, 4,027 of 4,027 checks, drawn on the graphics card. 127 passed at their first run. The other eight missed rows that wait for time or a file to come, while browsers this lane had
+  left running by mistake loaded the machine: three passed when run again, and the other five (the shelves' three window sizes, the units' picture, the Laws atlas on a phone) once those browsers were stopped. The flight up to the shelf then took 1.32 to 1.47 s, of 1.30 to 1.43 s planned.
+- **The site's check on the release staged from `841c5b543`**: 272 of 272.
+- **Looked at**: all six species at the three stops and three levels, light and some dark; an organ and a body with a panel open at 1100, 1280 and 1440 pixels at Standard, at 1280 at Film, and with "Colour: Status".
+
+**Not mended**: at 1100 pixels with a panel open some words lie over an organ; on a phone a few of these words are left out where there is no room; two fields of the species' files (`note_at_um`, and `lift` at these stops) are no longer read.

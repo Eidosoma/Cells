@@ -182,7 +182,7 @@ export class Part {
   look(fade, dim, hot) {
     for (const material of this.materials) {
       const data = material.userData;
-      const opacity = data.base * fade * (dim ? 0.14 : 1) * (data.dust ? this.lens.dustFade : 1);
+      const opacity = data.base * (data.share ?? 1) * fade * (dim ? 0.14 : 1) * (data.dust ? this.lens.dustFade : 1); // `share`: how much of it is there, where it comes apart from its zone (sheet_parts.js)
       material.opacity = opacity;
       material.transparent = opacity < 0.999 || data.dust === true;
       material.depthWrite = data.solidDepth && opacity > 0.9;
@@ -353,6 +353,9 @@ export function colourZone(zone, palette, colourBy) {
     material.userData.rim?.uRimColor.value.copy(material.color).lerp(WHITE, 0.5);
   }
 }
+
+/** Whether a surface is solid while its zone is whole, and seen through while that fades (`Part.look`): scenery is always seen through. */
+export const turns = ({ userData: { hue, base, dust } }) => hue !== undefined && base >= 0.999 && !dust;
 
 /** A zone's fade on what it holds: its parts' look, and its scenery's opacity. `dustFade` is the host's, for what is drawn as dots, and `ink` for its lines (`inkOf`, cell_levels.js). */
 export function showZone(zone, fade, dustFade = 1, ink = 1) {

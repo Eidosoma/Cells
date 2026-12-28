@@ -275,6 +275,14 @@ export class Quality {
     return this.level !== "standard";
   }
 
+  /**
+   * Whether the machine has room to fetch and make things before anybody asks for them: one that is drawn above Standard, whoever chose that,
+   * in a browser that does not ask to save data. Elsewhere a thing is fetched when it is needed.
+   */
+  get ahead() {
+    return this.met && this.level !== "standard" && !this.facts?.saveData && !this.slow;
+  }
+
   /** Whether the page may still go up to Film by itself. */
   get climbing() {
     return this.choice === "auto" && this.level === "high" && this.top === "film" && !this.climbed && !this.stepped;

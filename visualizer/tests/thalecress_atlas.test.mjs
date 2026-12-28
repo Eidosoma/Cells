@@ -53,7 +53,7 @@ const sum = (numbers) => numbers.reduce((total, number) => total + number, 0);
 const count = (rows, test_) => rows.filter(test_).length;
 const said = (n) => n.toLocaleString("en-US");
 
-test("the species file says what it is: a plant whose cell is given as data, with placeholder outlines and no model", () => {
+test("the species file says what it is: a plant whose cell is given as data, with placeholder shapes and no model", () => {
   assert.deepEqual(Object.keys(species), ["format", "id", "label", "organism", "taxon", "plain", "group", "order", "default", "made", "modelled", "levels", "cell", "capability_sources", "sources"]);
   assert.deepEqual([species.format, species.id, species.label, species.organism, species.taxon, species.group, species.default], ["cells.visualizer.species@1", "thalecress", "Thale cress", "Arabidopsis thaliana", 3702, "Plants", false]);
   assert.equal(species.modelled.state, "generic");
@@ -73,6 +73,8 @@ test("the species file says what it is: a plant whose cell is given as data, wit
   assert.deepEqual([species.cell.capabilities["cap.junctions"].place, species.cell.capabilities["cap.pumps"].place], ["absent", "present"]);
   assert.deepEqual([shapes.format, shapes.parts.map((part) => [part.name, part.group ?? null, part.kind])], ["cells.visualizer.outline@1", [["leaf", "leaf", "loft"], ["other leaves", null, "lines"]]]);
   assert.match(shapes.note, /the picture's choice/);
+  const leaf = shapes.parts[0].stations, wide = 2 * Math.max(...leaf.map((at) => at[3])); // a station gives half the width
+  assert.ok(Math.abs(wide - 9000) < 50, `the leaf is ${wide} µm wide`);
 });
 
 test("the catalogue is the whole reference proteome: one protein for each gene, reviewed or not, with its gene's further entries counted", () => {

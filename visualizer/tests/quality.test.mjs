@@ -17,10 +17,14 @@ import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
-import { LATER } from "../src/core/making.js";
+import { LATER, shadersOf } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
+import { waits } from "../src/core/waits.js";
+import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
+import { SheetFinery } from "../src/lenses/sheet_levels.js";
+import { turns } from "../src/lenses/cell_dress.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { showZone } from "../src/lenses/cell_dress.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
@@ -64,12 +68,13 @@ test("the grounds: each a little darker than the last in both themes, and the pa
     const [low, high] = [light(token(block, "ground-liquid")), light(token(block, "ground-liquid-glow"))];
     assert.ok(high > low && Math.min(contrast(light(token(block, "fg")), low), contrast(light(token(block, "fg")), high)) >= 4.5);
   }
-  // The Cell view's deep ground: no one ink reads on all of it, so each word on it has a plate, of the page's own ground (24 December 2026: "Generic cell" nearly vanished, notes stood at 2.4).
-  const [, plated, plate] = styles.match(/\.frame\[data-ground="deep"\] :is\(([^{]*)\) \{ --plate: color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\); color: var\(--fg\)/), notes = Number(styles.match(/\n\.look-note \{[^}]*var\(--bg\) (\d+)%/)[1]);
+  // The Cell view's deep ground, and the deeper one of Film's figures of organs and bodies: no one ink reads on all of it, so each word on it has a plate, of the page's own ground (24 December 2026: "Generic cell" nearly vanished, notes stood at 2.4).
+  const [, plated, plate] = styles.match(/\.frame:is\(\[data-ground="deep"\], \[data-ground="deeper"\]\) :is\(([^{]*)\) \{ --plate: color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\); color: var\(--fg\)/), notes = Number(styles.match(/\n\.look-note \{[^}]*var\(--bg\) (\d+)%/)[1]);
   for (const word of [".brand", ".label-note", ".hint", ".species-state"]) assert.ok(plated.includes(word), word);
   for (const block of blocks.slice(0, 3)) {
     const over = (share, ground) => light(`#${[1, 3, 5].map((at) => Math.round([token(block, "bg"), ground].reduce((sum, hex, own) => sum + parseInt(hex.slice(at, at + 2), 16) * (own ? 1 - share : share), 0)).toString(16).padStart(2, "0")).join("")}`);
-    for (const part of ["", "-mid", "-glow"]) for (const share of [plate, notes, 66]) assert.ok(contrast(light(token(block, "fg")), over(share / 100, token(block, `ground-deep${part}`))) >= 4.5, `deep${part}, a plate of ${share}%`);
+    for (const name of ["deep", "deeper"]) for (const part of ["", "-mid", "-glow"]) for (const share of [plate, notes, 66]) assert.ok(contrast(light(token(block, "fg")), over(share / 100, token(block, `ground-${name}${part}`))) >= 4.5, `${name}${part}, a plate of ${share}%`);
+    for (const part of ["", "-mid"]) assert.ok(light(token(block, `ground-deeper${part}`)) < light(token(block, `ground-deep${part}`)), `deeper${part}`);
   }
   assert.match(styles, /\.stage \{ position: absolute; inset: 0; background: radial-gradient\(ellipse 75% 70% at 50% 46%, var\(--bg-glow\), var\(--bg\) 78%\); \}/, "the page's own ground is as it was");
 });
@@ -371,6 +376,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(), flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, clear() {} }, stagePlayer: { playing: false },
       species: scene.species.find((species) => species.id === id),
     });
+    lens.bodies = new Bodies(lens);
     lens.plan();
     // The painted dots and signs want a canvas: one that draws nothing.
     const pen = new Proxy({}, { get: (_, name) => (name === "getImageData" ? () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }) : () => ({ width: 1 })), set: () => true }), had = globalThis.document;
@@ -451,9 +457,14 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       part.dim = false;
       finery.casts();
       assert.ok(finery.casting.length === cast && frame() === lamps + sides);
-      // Out at the tissue the deep ground gives way to the pale one.
-      const { distance } = rig;
-      rig.distance *= 30;
+      // The deep ground goes on under the cell's sheet; past it, where an outline stands and no figure, it gives way to the pale one.
+      const { distance } = rig, sheet = lens.currentStops.find((stop) => stop.id === "tissue");
+      if (sheet) {
+        rig.distance = lens.stopView(sheet).distance;
+        finery.ground();
+        assert.ok(grounds.at(-1)[0] === "deep" && grounds.at(-1)[1] > 0.99, id);
+      }
+      rig.distance = 300 * distance;
       finery.ground();
       assert.deepEqual(grounds.at(-1), ["deep", lens.levels.tissue ? 0 : 1], id);
       [lens.change, rig.flight] = [{}, { to: { distance } }];
@@ -461,11 +472,11 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       assert.deepEqual(grounds.at(-1), ["deep", 1], "a stage giving way to another: the ground of the cell it goes to, not of the tissue passed on the way");
       [lens.change, rig.flight] = [null, null];
       rig.distance = distance;
-      // And its outlines, a pixel wide, have as much more ink as the level's pixels are finer.
+      // And the lines of its sheet, a pixel wide, have as much more ink as the level's pixels are finer; an outline's are as broad at every level.
       stage.finerBy = 1.5;
       for (const zone of lens.zones) {
         showZone(zone, 1, 1, finery.inkOf(zone));
-        for (const { isLineBasicMaterial, opacity, userData: { base } } of zone.neutrals) assert.equal(opacity, isLineBasicMaterial && !["cell", "studs", "molecules"].includes(zone.name) ? Math.min(1, 1.5 * base) : base, `${id}: ${zone.name}`);
+        for (const { isLineBasicMaterial, opacity, userData: { base } } of zone.neutrals) assert.equal(opacity, isLineBasicMaterial && zone.name === "tissue" ? Math.min(1, 1.5 * base) : base, `${id}: ${zone.name}`);
         showZone(zone, 1);
       }
       // While any colour says an amount or a status, or a run plays, it is off, whole; and on again as it was, with nothing made anew.
@@ -499,8 +510,106 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
     dress();
     whole("taken off");
     assert.deepEqual([finery.worn.size, finery.shade, finery.gel], [0, null, null]);
+    if (lens.sheet) sheetDressed(id, lens, finery, drawn);
   }
 });
+
+/** The same of the cell's tissue (sheet_levels.js), whose dress is made in pieces and put on whole: what stands where, how large and how clear is Standard's, and its finer shapes wait until the finished cell has gone. */
+function sheetDressed(id, lens, finery, drawn) {
+  const { stage, sheet } = lens, { renderer, rig } = stage, sheetFinery = new SheetFinery(lens), root = lens.sheetZone.root, trianglesOf = ({ geometry, count = 1 }) => ((geometry.index?.count ?? geometry.attributes.position.count) / 3) * count;
+  const asked = new Map(), ask = ({ material } = {}) => material && asked.set(material, [...(asked.get(material) ?? []), material.transparent]);
+  Object.assign(renderer, { info: { programs: [] }, properties: { get: () => ({}) }, compile: ({ traverse }) => traverse(ask) });
+  Object.assign(stage, { look: new Look(), liquidAsked: undefined });
+  Object.assign(lens, { finery, sheetFinery });
+  const stop = (name) => lens.stopView(lens.currentStops.find((one) => one.id === name)).distance, [start, end] = lens.ranges.cell.out;
+  const now = () => { const all = []; root.traverse((object) => object.isMesh && all.push([object, object.material, object.geometry])); return all; };
+  const at = (distance) => ((rig.distance = distance), lens.standSheet(1)), shown = () => now().reduce((sum, [object, { visible }]) => sum + (visible && object.visible ? trianglesOf(object) : 0), 0);
+  assert.ok(!sheet.drawn && now().every(([, { visible }]) => !visible), `${id}: where the page opens on its cell nothing of the sheet is drawn yet, and a press is answered all the same`);
+  // A visitor who is there before it is made waits for it, and the page says so: until then the finished cell stands and nothing half made is seen.
+  const ahead = [], cell = lens.cellZone, seen = () => (lens.fades(true), lens.aheadOfSheet(), [lens.late, root.visible, cell.fade > 0.99]);
+  Object.assign(stage, { asked: null, meanwhile: (pieces) => (ahead.push(pieces), () => ahead.pop()), changeWhenMade: (change) => (stage.asked = change) });
+  Object.assign(lens.machine, { veil: () => 0, watch() {} });
+  lens.redress = lens.dress = () => {};
+  rig.distance = stop("cell");
+  assert.deepEqual([seen(), ahead.length, stage.asked], [[false, false, true], 1, null], `${id}: made ahead at the cell`);
+  ahead[0].next();
+  rig.distance = stop("tissue");
+  assert.deepEqual([seen(), ahead.length, typeof stage.asked], [[true, false, true], 0, "function"], `${id}: there too early`);
+  rig.distance = stop("cell");
+  assert.deepEqual([seen(), ahead.length, stage.asked], [[false, false, true], 1, null], `${id}: back before it is made, nobody waits`);
+  rig.distance = stop("tissue");
+  seen();
+  const { remake } = stage, own = (lens.finery.making = function* () {}, lens.making("standard"));
+  stage.remake = () => assert.fail("the change that draws it is not begun anew for it");
+  while (!own.next().done);
+  Object.assign(stage, { remake });
+  delete lens.finery.making;
+  assert.deepEqual(seen(), [true, false, true], `${id}: not before the change itself`);
+  stage.asked();
+  assert.deepEqual([seen(), sheet.ready, cell.fade], [[false, true, false], true, 0], `${id}: there`);
+  rig.distance = stop("cell");
+  assert.deepEqual(seen(), [false, false, true], `${id}: and back`);
+  delete lens.redress;
+  delete lens.dress;
+  asked.clear();
+  // The finished cell's solid parts have, before anybody goes, the shaders they are seen through with; and each surface is left as it was, the one it wears asked for last.
+  for (const pieces = lens.holdWay(); !pieces.next().done; );
+  const parts = [...asked].filter(([material]) => turns(material));
+  assert.ok(parts.length > 8 && parts.every(([material, states]) => !material.transparent && states.includes(true) && !states.at(-1)) && lens.wayOut === lens.pictured, `${id}: ${parts.length} surfaces`);
+  // The way out: the shells first; what stands in them as the finished cell goes; all of it once it has gone.
+  at(stop("cell"));
+  const shells = shown();
+  at(start + 0.2 * (end - start));
+  assert.equal(shown(), shells, `${id}: the shells alone while the finished cell is nearly whole`);
+  at(end);
+  const whole = shown(), plain = now();
+  assert.ok(sheet.inner.every(({ visible }) => visible) && sheet.copy.every(({ visible }) => visible) && whole > 1.6 * shells && whole < 240_000, `${id}: ${shells} triangles of shells, ${whole} in all`);
+  const same = () => now().every((one, k) => one.every((value, part) => value === plain[k][part]));
+  for (const level of LEVELS.slice(1)) {
+    stage.level = level;
+    finery.dress();
+    sheetFinery.dress();
+    assert.ok(sheetFinery.due && same(), `${id} at ${level}: not put on before it is made`);
+    asked.clear();
+    for (const pieces = sheetFinery.making(level); !pieces.next().done; );
+    assert.ok(asked.size > 25 && [...asked].every(([material, states]) => states.at(-1) === material.transparent && (!turns(material) || new Set(states).size === 2)), `${id} at ${level}: shaders for the fade and for the rest`);
+    at(start);
+    sheetFinery.dress();
+    assert.ok(!sheetFinery.due && now().every(([, , geometry], k) => geometry === plain[k][2]), `${id} at ${level}: Standard's shapes while the finished cell is there`);
+    at(end);
+    let finely = 0, dressed = 0;
+    for (const [k, [object, worn]] of now().entries()) {
+      const [, material, geometry] = plain[k];
+      finely += material.visible ? trianglesOf(object) : 0;
+      if (worn === material) continue;
+      dressed += 1;
+      assert.ok(["color", "userData", "opacity", "transparent", "side", "depthWrite", "vertexColors"].every((name) => worn[name] === material[name]) && worn.clippingPlanes === material.clippingPlanes, `${id} at ${level}: ${material.userData.hue}`);
+      const [was, is] = [geometry, object.geometry].map((shape) => (shape.computeBoundingBox(), shape.boundingBox));
+      for (const side of ["min", "max"]) assert.ok(was[side].distanceTo(is[side]) < 0.03 * was.max.distanceTo(was.min), `${id} at ${level}: a ${material.userData.hue} of another size`);
+      const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+      worn.onBeforeCompile(shader, renderer);
+      assert.ok(/keyLit\(-vViewPosition/.test(shader.fragmentShader) && /#if 0\s+diffuseColor\.a = 1\.0;/.test(shader.fragmentShader) && /directLight\.color \*= keyShade/.test(shader.fragmentShader), `${id} at ${level}: the light's shadows, and a fade by the shader it has`);
+      assert.equal(/onIt = vec3\(1/.test(shader.fragmentShader), level === "film" && material.userData.wear === "near", "Film's light on the swollen tops");
+    }
+    assert.ok(dressed > 25 && finely > 1.3 * whole && finely < (level === "film" ? 1_400_000 : 480_000), `${id} at ${level}: ${dressed} dressed, ${finely} triangles`);
+    // The light's own pictures were drawn with the rest; a turn of the camera draws none.
+    drawn.length = 0;
+    sheetFinery.follow();
+    assert.equal(drawn.length, 0, `${id} at ${level}`);
+    // Off, whole, while a colour says anything else; on again with nothing made anew.
+    lens.colourBy = "status";
+    finery.dress();
+    sheetFinery.dress();
+    assert.ok(same() && !sheetFinery.kit, `${id} at ${level}: off while colour says a status`);
+    lens.colourBy = "biology";
+    finery.dress();
+    sheetFinery.dress();
+    assert.ok(sheetFinery.kit && !sheetFinery.due && !same());
+  }
+  sheetFinery.strip();
+  finery.strip();
+  assert.ok(same() && !sheetFinery.kits.size, `${id}: taken off`);
+}
 
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {
   const { quality } = made(), calls = [], table = { high: {} };
@@ -570,11 +679,58 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     for (const [first, then] of [["status", "biology"], ["status", null], ["status", undefined]]) {
       stage.changeWhenMade(() => changed.push(first));
       for (let at = 0; at < 5; at++) assert.ok((camera.position.x += 1) && stage.watchLevel(16) && !stage.settled);
+      assert.deepEqual(waits.names, ["the picture"], "waited for: the page's bar");
       if (then !== undefined) stage.changeWhenMade(then && (() => changed.push(then)));
       for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 40);
-      assert.ok(stage.settled && !stage.asked);
+      stage.tellWait(); // as the frame does after it
+      assert.deepEqual([stage.settled, stage.asked, waits.names], [true, null, []], "made or called off, nobody waits");
     }
     assert.deepEqual(changed, ["biology", "status"]);
+    // What a view makes ahead, in the page's own time: a list at a time in the order they came, also while the camera moves; one that is needed goes before the others.
+    const done = [], list = function* (name, many = 3) { for (let at = 0; at < many; at++) yield (done.push(name), LATER); };
+    stage.aside = new Set();
+    const [, second, third] = ["a", "b", "c"].map((name) => stage.meanwhile(list(name)));
+    for (count = 0; count < 3; count++) assert.ok((camera.position.x += 1) && stage.watchLevel(16));
+    assert.deepEqual(done, ["a", "a"], "the first after a frame that is the picture's own, and nothing of the others");
+    third.first();
+    second();
+    for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 40);
+    assert.deepEqual([done.join(""), third.first(), stage.aside.size], ["aaccca", false, 0]);
+    // The card is lost: nothing is made and no frame is asked for until it is back; whoever had something made can tell that it has gone.
+    const { getContext } = stage.renderer, held = stage.meanwhile(list("e"));
+    stage.renderer.getContext = () => ({ ...getContext?.(), isContextLost: () => true });
+    done.length = 0;
+    assert.deepEqual([stage.watchLevel(16), stage.watchLevel(16), done.length, held.gone], [false, false, 0, false]);
+    stage.renderer.getContext = getContext;
+    stage.aside.clear();
+    assert.ok(held.gone);
+    // And a mark set before that is answered with nothing, for good: there is nothing to wait for.
+    for (const [answer, over] of [[2, true], [null, true], [0, false]]) {
+      const program = { isReady: () => true, getUniforms() {} }, programs = [], surface = new THREE.MeshBasicMaterial(), pieces = shadersOf({
+        info: { programs }, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile() { if (!programs.length) programs.push(program); }, properties: { get: () => ({ programs }) },
+        getContext: () => ({ isContextLost: () => false, fenceSync: () => ({}), SIGNALED: 2, getSyncParameter: () => answer }),
+      }, [new THREE.Mesh(new THREE.BufferGeometry(), surface)], { scene: new THREE.Scene(), camera });
+      let left = 20;
+      while (left && !pieces.next().done) left -= 1;
+      assert.equal(left > 0, over, `${answer}`);
+    }
+    const said = (level) => level === "high" && done.push(level);
+    stage.levelListeners.add(said);
+    // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before.
+    for (const [ask, order] of [[() => quality.reach("high"), "ddhigh"], [() => { quality.choice = "high"; quality.reach("high"); }, "highdd"], [() => stage.changeWhenMade(() => done.push("own")), "owndd"]]) {
+      quality.reach("standard");
+      while (stage.watchLevel(16)) assert.ok(renderer);
+      [done.length, calls.length] = [0, 0];
+      stage.meanwhile(list("d", 2));
+      ask();
+      for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 60);
+      while (stage.aside.size) stage.watchLevel(16);
+      assert.equal(done.join(""), order);
+    }
+    stage.levelListeners.delete(said);
+    quality.choice = "auto";
+    quality.reach("standard");
+    while (stage.watchLevel(16)) assert.ok(renderer);
     stage.dress({ rich: true }, table);
     quality.reach("high");
     while (stage.watchLevel(16)) assert.ok(renderer);

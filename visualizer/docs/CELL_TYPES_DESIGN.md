@@ -256,7 +256,7 @@ flowchart LR
   VW --> PL["src/lenses/proteins.js<br/>atlas and shelves by species id"]
   VW --> RL["src/lenses/replay.js<br/>names no species"]
   CL --> BC["cell_parts.js buildCell: 658 lines, 11 sections"]
-  CL --> BT["cell_parts.js buildTissue, buildMolecules"]
+  CL --> BT["cell_parts.js buildMolecules, sheet_parts.js Sheet"]
   CL --> BO["outline_parts.js buildOutline"]
   BC --> SHP["shapes.js cellFrame: sphere, capsule, prism"]
   BC --> STR["cell_structures.js buildStructures"]
@@ -299,7 +299,7 @@ Where the **generic animal cell** is built into the drawing:
   - `NUCLEUS_HOME`, `ER_HOME`, `GOLGI_HOME`, `MACHINE`, `MITO_AT_SURFACE` and
     `CAGES_AT_SURFACE`;
   - `STYLE`: the nucleus's radius, the ER's ribbons and the Golgi's stack, for each size mode.
-- **The tissue.** `buildTissue` has one kind, a sheet packed in sixes or squares. Replacement and
+- **The tissue.** `Sheet` (sheet_parts.js) has one kind, a sheet packed in sixes or squares. Replacement and
   mechanics sit at fixed cells (`{q: 3, r: -1}`, `{q: -2, r: 3}` and a patch).
 - **The close-up.** `buildMolecules` is "one membrane patch with one channel and one pump"
   (README, Known limits).
@@ -368,7 +368,7 @@ No repository species combines a long shape with a nucleus and a tissue level. *
 | The junction's anchor (`SPOT.junction = 0`) | (9.3, 0), on side 0 | (41.7, 0): **at the cell's end**, so junctions at the ends already follow from the convention |
 | Nucleus, Golgi and mitochondria | (1.7, −1.3), (−4.9, 4.3), (6.6, 0.9) | the same places, all within about 7 units of the middle of an 83-unit cell: the parts bunch in its middle fifth |
 | The six neighbours (a lattice in sixes, 18.4 units out) | none overlaps the cell | **all six overlap the cell itself** |
-| A cell of the sheet | a six-sided prism | **a six-sided prism**: `buildTissue` takes 6 sides for any cell that is not a prism, so a sheet of rods is drawn as hexagons |
+| A cell of the sheet | a six-sided prism | **a six-sided prism**: `Sheet` takes 6 sides for any cell that is not a prism, so a sheet of rods is drawn as hexagons |
 
 So a long cell needs a layout that spreads the parts along it, neighbours placed by the shape
 (end to end, and side by side), and a tissue kind of its own. That is a new tissue kind (a

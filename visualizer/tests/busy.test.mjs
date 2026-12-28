@@ -26,6 +26,7 @@ test("at rest the page says nothing; each thing it is busy with is said while it
     ["a run is on its way", (v) => (v.current.pending = { id: "run", promise: Promise.resolve() })],
     ["a layer's records are on their way", (v) => v.current.fetching.add("voltage")],
     ["a family is opening", (v) => (v.current.mounted.opening = Promise.resolve())],
+    ["words are given their places", (v) => (v.current.bodies = { laying: true })],
     ["the landing's cards are on their way", (v) => (v.landingView.fetching = Promise.resolve())],
     ["the cards' details are on their way", (v) => (v.landingView.detailsFetching = Promise.resolve())],
     ["the camera is in flight", (v) => (v.stage.rig.flight = { elapsed: 0, duration: 600 })],

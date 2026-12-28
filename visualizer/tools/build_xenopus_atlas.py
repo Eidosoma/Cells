@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Build the viewer's data on the African clawed frog, Xenopus laevis: the species with its levels and
-placeholder outlines of an adult, its side of the protein atlas, and its own proteins on shelves.
+placeholder shapes of an adult, its side of the protein atlas, and its own proteins on shelves.
 
 Six files are written, each from saved answers of public databases and three open papers:
 
     data/species/xenopus.json           the species file (schema/SPECIES.md)
-    data/species/shapes/xenopus.json    placeholder outlines of an adult frog and its hind foot (schema/SPECIES_SHAPES.md)
+    data/species/shapes/xenopus.json    placeholder shapes of an adult frog and its hind foot (schema/SPECIES_SHAPES.md)
     data/proteins/atlases/xenopus.json  its side of the protein atlas (schema/SPECIES_ATLAS.md)
     data/proteins/xenopus/              shelves.json, proteins.tsv and README.md (schema/SPECIES_PROTEINS.md,
                                         "A whole reference proteome")
@@ -417,25 +417,25 @@ def outlines():
         halves = [5200 - 2800 * i / (len(points) - 1) for i in range(len(points))]
         return limb(points, halves, flatten=0.7)
 
-    left = foot(-1)
-    middle = left[10]
+    one = foot(-1)  # at the side of -z, the right one: a frog on its belly, its head toward -x, has its own left at +z
+    middle = one[10]
     foot_look = {"rings": {"every": 4, "first": 2, "points": 18}, "lines": [0.5, 1.5], "strength": 0.8, "alone": 0.95, "edge": 0.8, "pick": 10, "context": {"edge": 0.35, "fill": 0.05}}
     leg_look = {"rings": {"every": 3, "first": 1, "points": 16}, "strength": 0.5, "edge": 0.85, "fill": 0.05, "pick": 10, "context": {"edge": 0.35, "fill": 0.05}}
     arm_look = {"rings": {"every": 2, "first": 1, "points": 12}, "strength": 0.45, "edge": 0.8, "pick": 8}
     return {
         "format": "cells.visualizer.outline@1",
-        "note": f"An adult frog seen from above, its hind legs bent as in a kick, as placeholder outlines. The head and body are drawn {BODY_UM / 10000:g} cm from the snout to the vent, {CRANIAL_UM / 10000:g} cm wide behind the forelimbs and {CAUDAL_UM / 10000:g} cm wide in front of the hindlimbs, and a thigh {THIGH_UM / 10000:g} cm wide at its broadest: the means one study measured in adult females kept as laboratory animals. The study is named in the species file. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and their webs and the pose are the picture's choice. The numbers were written out by tools/build_xenopus_atlas.py from one rounded body, a jointed loft for each limb, and one flat blade for each hind foot with five lines for its toes.",
-        "tissue_on": {"at_um": [middle[0], middle[1] + middle[4], middle[2]], "clearance_um": 3, "note": "On the left hind foot, about half-way along it."},
+        "note": f"An adult frog seen from above, its hind legs bent as in a kick, as placeholder shapes. The head and body are drawn {BODY_UM / 10000:g} cm from the snout to the vent, {CRANIAL_UM / 10000:g} cm wide behind the forelimbs and {CAUDAL_UM / 10000:g} cm wide in front of the hindlimbs, and a thigh {THIGH_UM / 10000:g} cm wide at its broadest: the means one study measured in adult females kept as laboratory animals. The study is named in the species file. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and their webs and the pose are the picture's choice. The numbers were written out by tools/build_xenopus_atlas.py from one rounded body, a jointed loft for each limb, and one flat blade for each hind foot with five lines for its toes.",
+        "tissue_on": {"at_um": [middle[0], middle[1] + middle[4], middle[2]], "clearance_um": 3, "note": "On the right hind foot, about half-way along it."},
         "parts": [
             {"name": "head and body", "group": "body", "kind": "loft", "stations": body, "rings": {"every": 3, "first": 1, "points": 28}, "lines": [0.25, 0.5, 0.75, 1.25, 1.5, 1.75], "strength": 0.5, "edge": 1, "fill": 0.07, "pick": 20, "context": {"edge": 0.4, "fill": 0.06}},
-            {"name": "left hind leg", "group": "hind legs", "kind": "loft", "stations": hind(-1), **leg_look},
-            {"name": "right hind leg", "group": "hind legs", "kind": "loft", "stations": hind(1), **leg_look},
-            {"name": "left hind foot", "group": "hind feet", "kind": "loft", "stations": left, **foot_look},
-            {"name": "left hind toes", "group": "hind feet", "kind": "lines", "paths": toes(-1), "strength": 0.55, "alone": 0.8},
-            {"name": "right hind foot", "group": "hind feet", "kind": "loft", "stations": foot(1), **foot_look},
-            {"name": "right hind toes", "group": "hind feet", "kind": "lines", "paths": toes(1), "strength": 0.55, "alone": 0.8},
-            {"name": "left foreleg", "group": "forelegs", "kind": "loft", "stations": fore(-1), **arm_look},
-            {"name": "right foreleg", "group": "forelegs", "kind": "loft", "stations": fore(1), **arm_look},
+            {"name": "right hind leg", "group": "hind legs", "kind": "loft", "stations": hind(-1), **leg_look},
+            {"name": "left hind leg", "group": "hind legs", "kind": "loft", "stations": hind(1), **leg_look},
+            {"name": "right hind foot", "group": "hind feet", "kind": "loft", "stations": one, **foot_look},
+            {"name": "right hind toes", "group": "hind feet", "kind": "lines", "paths": toes(-1), "strength": 0.55, "alone": 0.8},
+            {"name": "left hind foot", "group": "hind feet", "kind": "loft", "stations": foot(1), **foot_look},
+            {"name": "left hind toes", "group": "hind feet", "kind": "lines", "paths": toes(1), "strength": 0.55, "alone": 0.8},
+            {"name": "right foreleg", "group": "forelegs", "kind": "loft", "stations": fore(-1), **arm_look},
+            {"name": "left foreleg", "group": "forelegs", "kind": "loft", "stations": fore(1), **arm_look},
         ],
     }
 
@@ -801,7 +801,7 @@ def build(datasets_folder, snapshot):
         "format": "cells.visualizer.species@1", "id": SPECIES_ID, "label": LABEL, "organism": ORGANISM, "taxon": TAXON,
         "plain": f"The African clawed frog of the laboratory: {s['genes']:,} genes in UniProt's reference proteome, on two sets of chromosomes, L and S, and {s['shown']:,} proteins shown, both copies of a gene among them. Its cell is drawn as the mouse's is: one cell of a sheet that stands for skin-like tissue. The frog is drawn as an adult; on the strip of its life stages its fertilised egg is drawn too, and four stages between are named and not drawn.",
         "group": "Animals", "order": 17, "default": False, "made": made,  # after the mouse, before the planarian
-        "modelled": {"state": "generic", "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on a hind foot for the scales only. The foot and the frog are placeholder outlines: nothing at those scales is simulated."},
+        "modelled": {"state": "generic", "text": "Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on a hind foot for the scales only. The foot and the frog are placeholder shapes: nothing at those scales is simulated."},
         "levels": [
             {"id": "molecules"},
             {"id": "cell", "shape": {"kind": "prism", "sides": 6, "radius_um": 10.6, "height_um": 13, "corner_um": 2.4, "edge_um": 1.3},
@@ -810,12 +810,12 @@ def build(datasets_folder, snapshot):
             {"id": "tissue", "shape": {"kind": "cell sheet", "rings": 6, "beyond": [[8, 0.34], [10, 0.2], [11, 0.1]]},
              "note": "The sheet stands for skin-like tissue: a single layer of cells. It is drawn on the hind foot of the placeholder frog for the scales only; the simulated sheet is not the frog's skin.",
              "notes": [{"text": "The sheet stands for skin-like tissue: a single layer of cells", "short": "Stands for skin-like tissue"}], "fade_in_um": [100, 190]},
-            {"id": "organ", "label": "Hind foot", "shape": {"kind": "outline", "ref": SPECIES_ID, "parts": ["left hind foot", "left hind toes"], "context": ["head and body", "left hind leg"]},
-             "note": "The outline drawn is a frog's webbed hind foot, as a placeholder: a flat blade from the ankle, widening to the spread of its five toes, laid level so that the sheet of cells, drawn level, can lie on it. The foot is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no foot is modelled, and the foot's own cells are not modelled. The sheet is drawn on the foot so that the scales follow one another; it is not the foot's tissue. The foot's length, its breadth, its thickness and its shape are the picture's choice: no measurement of a foot was read for this file.",
+            {"id": "organ", "label": "Hind foot", "shape": {"kind": "outline", "ref": SPECIES_ID, "parts": ["right hind foot", "right hind toes"], "context": ["head and body", "right hind leg"]},
+             "note": "The shape drawn is a frog's webbed hind foot, as a placeholder: a flat blade from the ankle, widening to the spread of its five toes, laid level so that the sheet of cells, drawn level, can lie on it. The foot is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no foot is modelled, and the foot's own cells are not modelled. The sheet is drawn on the foot so that the scales follow one another; it is not the foot's tissue. The foot's length, its breadth, its thickness and its shape are the picture's choice: no measurement of a foot was read for this file.",
              "sheet_mark": {"band": 0.15, "note": "The sheet, to scale: drawn on the foot for the scales only", "note_at_um": [0, 0, -16000]},
              "notes": [{"text": "A frog's hind foot: a placeholder outline"}, {"text": "The foot's own cells are not modelled", "lift": -22, "roomy": True}]},
             {"id": "organism", "label": "Whole frog", "shape": {"kind": "outline", "ref": SPECIES_ID},
-             "note": f"The outline drawn is an adult frog seen from above, its hind legs bent as in a kick, as a placeholder: {sizes}, the means that one study measured in 198 adult females (190 for the thigh) kept as laboratory animals. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and the pose are the picture's choice. The sheet of cells is drawn on the left hind foot for the scales only.",
+             "note": f"The shape drawn is an adult frog seen from above, its hind legs bent as in a kick, as a placeholder: {sizes}, the means that one study measured in 198 adult females (190 for the thigh) kept as laboratory animals. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and the pose are the picture's choice. The sheet of cells is drawn on the right hind foot for the scales only.",
              "sources": [PAPER["key"]],
              "view": VIEW,
              "sheet_mark": {"band": 0.22, "note": "Here lies the sheet: too small to see, so its ring is not to scale", "note_at_um": [0, 0, -14000], "roomy": True},
@@ -826,7 +826,7 @@ def build(datasets_folder, snapshot):
                 {"label": "Proteins", "value": f"{s['genes']:,} genes in UniProt's reference proteome, with {s['entries']:,} entries: {s['reviewed']:,} reviewed by a curator and {s['unreviewed']:,} annotated automatically. Both copies of a gene are shown, each as its own protein; where a gene has a reviewed entry, its unreviewed entries in UniProt's gene-by-gene set ({s['not_shown']:,}) are not shown: {s['shown']:,} proteins in all", "sources": ["uniprot"]},
                 {"label": "Copies", "value": f"of the {s['shown']:,} proteins shown, UniProt places {copies['L']:,} on an L chromosome, {copies['S']:,} on an S chromosome, {copies['L and S']:,} on chromosomes of both sets, and {copies['neither stated']:,} on neither (an unplaced scaffold, or the mitochondrion)", "sources": ["uniprot"]},
                 {"label": "Cells' units", "value": machines, "sources": ["uniprot"]},
-                {"label": "The outline's sizes", "value": f"{sizes}: the means of 198 adult females (190 for the thigh) kept as laboratory animals; males were {MALE_UM / 10000:g} cm from snout to vent", "sources": [PAPER["key"]]},
+                {"label": "The shape's sizes", "value": f"{sizes}: the means of 198 adult females (190 for the thigh) kept as laboratory animals; males were {MALE_UM / 10000:g} cm from snout to vent", "sources": [PAPER["key"]]},
             ],
             "parts": {"membranes": 1, "wall": False, "nucleus": True, "organelles": ["er", "golgi", "mitochondria"]},
         },

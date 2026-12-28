@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Build the viewer's data on the laboratory mouse, Mus musculus: the species with its levels and
-placeholder outlines, its side of the protein atlas, and its own proteins on shelves.
+placeholder shapes, its side of the protein atlas, and its own proteins on shelves.
 
 Six files are written, each from saved answers of public databases and one open paper:
 
     data/species/mouse.json           the species file (schema/SPECIES.md)
-    data/species/shapes/mouse.json    placeholder outlines of the mouse and its ears (schema/SPECIES_SHAPES.md)
+    data/species/shapes/mouse.json    placeholder shapes of the mouse and its ears (schema/SPECIES_SHAPES.md)
     data/proteins/atlases/mouse.json  its side of the protein atlas (schema/SPECIES_ATLAS.md)
     data/proteins/mouse/              shelves.json, proteins.tsv and README.md (schema/SPECIES_PROTEINS.md,
                                       "A whole reference proteome")
@@ -233,18 +233,18 @@ def outlines():
             stations.append([round(EAR_AT_UM + EAR_UM * back * t), round(top + EAR_UM * EAR_RISE * t), round(side * (4200 + EAR_UM * EAR_OUT * t)), round(half), 150 if t < 1 else 0])
         return stations
 
-    left = ear(-1)
-    middle = left[10]
+    one = ear(-1)  # at the side of -z, the right one: a mouse on its feet, its head toward -x, has its own left at +z
+    middle = one[10]
     ear_look = {"rings": {"every": 4, "first": 2, "points": 18}, "lines": [0.5, 1.5], "strength": 0.8, "alone": 0.95, "edge": 0.8, "pick": 10, "context": {"edge": 0.35, "fill": 0.05}}
     return {
         "format": "cells.visualizer.outline@1",
-        "note": f"A mouse on its feet, with its ears laid back flat, as placeholder outlines. The head and body are drawn {BODY_UM / 1000:g} mm long from the nose to the base of the tail, the tail {TAIL_UM / 1000:g} mm and each ear {EAR_UM / 1000:g} mm: the means one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice. The study is named in the species file. Every width, the height, the ear's breadth and thickness, the way the ears lie and the tail's curve are the picture's choice. The numbers were written out by tools/build_mouse_atlas.py from two rounded humps for the head and the body, a tapering tail, and one thin blade for each ear.",
-        "tissue_on": {"at_um": [middle[0], middle[1] + middle[4], middle[2]], "clearance_um": 3, "note": "On the left ear, about half-way along it."},
+        "note": f"A mouse on its feet, with its ears laid back flat, as placeholder shapes. The head and body are drawn {BODY_UM / 1000:g} mm long from the nose to the base of the tail, the tail {TAIL_UM / 1000:g} mm and each ear {EAR_UM / 1000:g} mm: the means one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice. The study is named in the species file. Every width, the height, the ear's breadth and thickness, the way the ears lie and the tail's curve are the picture's choice. The numbers were written out by tools/build_mouse_atlas.py from two rounded humps for the head and the body, a tapering tail, and one thin blade for each ear.",
+        "tissue_on": {"at_um": [middle[0], middle[1] + middle[4], middle[2]], "clearance_um": 3, "note": "On the right ear, about half-way along it."},
         "parts": [
             {"name": "head and body", "group": "body", "kind": "loft", "stations": body, "rings": {"every": 3, "first": 1, "points": 28}, "lines": [0.25, 0.5, 0.75, 1.25, 1.5, 1.75], "strength": 0.5, "edge": 1, "fill": 0.07, "pick": 20, "context": {"edge": 0.4, "fill": 0.06}},
             {"name": "tail", "group": "body", "kind": "loft", "stations": tail, "rings": {"every": 4, "first": 2, "points": 12}, "strength": 0.45, "edge": 0.8, "pick": 8},
-            {"name": "left ear", "group": "ears", "kind": "loft", "stations": left, **ear_look},
-            {"name": "right ear", "group": "ears", "kind": "loft", "stations": ear(1), **ear_look},
+            {"name": "right ear", "group": "ears", "kind": "loft", "stations": one, **ear_look},
+            {"name": "left ear", "group": "ears", "kind": "loft", "stations": ear(1), **ear_look},
         ],
     }
 
@@ -455,7 +455,7 @@ def build(datasets_folder, snapshot):
         "format": "cells.visualizer.species@1", "id": SPECIES_ID, "label": LABEL, "organism": ORGANISM, "taxon": TAXON,
         "plain": f"The laboratory mouse: {stated['genes']:,} genes in UniProt's reference proteome, with one protein shown for each. Its cell is drawn as the planarian's is: one cell of a sheet that stands for skin-like tissue.",
         "group": "Animals", "order": 15, "default": False, "made": made,  # after the human, before the planarian
-        "modelled": {"state": "generic", "text": f"Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the ear for the scales only. The ear and the mouse are placeholder outlines: nothing at those scales is simulated. {RECORD}"},
+        "modelled": {"state": "generic", "text": f"Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the ear for the scales only. The ear and the mouse are placeholder shapes: nothing at those scales is simulated. {RECORD}"},
         "levels": [
             {"id": "molecules"},
             {"id": "cell", "shape": {"kind": "prism", "sides": 6, "radius_um": 10.6, "height_um": 13, "corner_um": 2.4, "edge_um": 1.3},
@@ -464,13 +464,15 @@ def build(datasets_folder, snapshot):
             {"id": "tissue", "shape": {"kind": "cell sheet", "rings": 6, "beyond": [[8, 0.34], [10, 0.2], [11, 0.1]]},
              "note": "The sheet stands for skin-like tissue: a single layer of cells. It is drawn on the ear of the placeholder mouse for the scales only; the simulated sheet is not the mouse's skin.",
              "notes": [{"text": "The sheet stands for skin-like tissue: a single layer of cells", "short": "Stands for skin-like tissue"}], "fade_in_um": [100, 190]},
-            {"id": "organ", "label": "Ear", "shape": {"kind": "outline", "ref": SPECIES_ID, "parts": ["left ear"], "context": ["head and body", "right ear"]},
-             "note": f"The outline drawn is a mouse's ear, as a placeholder: a thin rounded blade, laid back flat from the head so that the sheet of cells, drawn level, can lie on it. The ear is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no ear is modelled, and the ear's own cells are not modelled. The sheet is drawn on the ear so that the scales follow one another; it is not the ear's tissue. The ear is drawn {EAR_UM / 1000:g} mm long, the mean that one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice; its breadth, its thickness, its shape and the way it lies are the picture's choice.",
+            {"id": "organ", "label": "Ear", "shape": {"kind": "outline", "ref": SPECIES_ID, "parts": ["right ear"], "context": ["head and body", "left ear"]},
+             "note": f"The shape drawn is a mouse's ear, as a placeholder: a thin rounded blade, laid back flat from the head so that the sheet of cells, drawn level, can lie on it. The ear is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no ear is modelled, and the ear's own cells are not modelled. The sheet is drawn on the ear so that the scales follow one another; it is not the ear's tissue. The ear is drawn {EAR_UM / 1000:g} mm long, the mean that one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice; its breadth, its thickness, its shape and the way it lies are the picture's choice.",
              "sources": ["islam2021"],
+             # From in front and above, so that the ear stands whole beside the head and the other ear stays at the picture's edge.
+             "view": {"azimuth": -0.7, "polar": 0.6},
              "sheet_mark": {"band": 0.15, "note": "The sheet, to scale: drawn on the ear for the scales only", "note_at_um": [0, 0, 1800]},
              "notes": [{"text": "A mouse's ear: a placeholder outline"}, {"text": "The ear's own cells are not modelled", "lift": -22, "roomy": True}]},
             {"id": "organism", "label": "Whole mouse", "shape": {"kind": "outline", "ref": SPECIES_ID},
-             "note": f"The outline drawn is a mouse on its feet, as a placeholder: {BODY_UM / 1000:g} mm from the nose to the base of the tail, with a tail of {TAIL_UM / 1000:g} mm, the means that one study measured in four house mice trapped in Qatar. Those were wild house mice, not laboratory mice, so the sizes are indicative. The widths, the height and the proportions are the picture's choice. The sheet of cells is drawn on the left ear for the scales only.",
+             "note": f"The shape drawn is a mouse on its feet, as a placeholder: {BODY_UM / 1000:g} mm from the nose to the base of the tail, with a tail of {TAIL_UM / 1000:g} mm, the means that one study measured in four house mice trapped in Qatar. Those were wild house mice, not laboratory mice, so the sizes are indicative. The widths, the height and the proportions are the picture's choice. The sheet of cells is drawn on the right ear for the scales only.",
              "sources": ["islam2021"],
              # Framed a little wider than its parts and toward the head, so that the panel on the left covers none of it.
              "view": {"frame_um": [270000, 160000], "toward_um": [-8000, 0, 0]},
@@ -481,7 +483,7 @@ def build(datasets_folder, snapshot):
             "facts": [
                 {"label": "Proteins", "value": f"{stated['genes']:,} genes in UniProt's reference proteome, with {stated['entries']:,} entries: {stated['reviewed']:,} reviewed by a curator and {stated['unreviewed']:,} annotated automatically. One protein is shown for each gene", "sources": ["uniprot"]},
                 {"label": "Cells' units", "value": machines, "sources": ["uniprot"]},
-                {"label": "The outlines' sizes", "value": f"head and body {BODY_UM / 1000:g} mm, tail {TAIL_UM / 1000:g} mm, ear {EAR_UM / 1000:g} mm: the means of four house mice trapped in Qatar, wild and not laboratory mice", "sources": ["islam2021"]},
+                {"label": "The shapes' sizes", "value": f"head and body {BODY_UM / 1000:g} mm, tail {TAIL_UM / 1000:g} mm, ear {EAR_UM / 1000:g} mm: the means of four house mice trapped in Qatar, wild and not laboratory mice", "sources": ["islam2021"]},
                 *SHELF_FACTS,
             ],
             # `shelf`: organelles the Cell view does not draw, which stand on the Machines view's shelf alone (schema/SPECIES_SHAPES.md).

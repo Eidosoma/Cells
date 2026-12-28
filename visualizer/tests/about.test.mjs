@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { ABOUT, ABOUT_FORMAT, INTRO_KEY, NEW_TAB, aboutAsked, aboutOf, introClosed, keepIntroClosed, licenceUrl, pageFacts, placeIntro } from "../src/ui/about.js";
+import { ABOUT, ABOUT_FORMAT, CLEAR_OF, INTRO_KEY, NEW_TAB, aboutAsked, aboutOf, introClosed, keepIntroClosed, licenceUrl, pageFacts, placeIntro } from "../src/ui/about.js";
 import { formatDate } from "../src/ui/dom.js";
 import { KEEP_MOST } from "../src/lenses/spatial_keep.js";
 
@@ -110,6 +110,10 @@ test("the line stands in the first band under the bar that covers nothing the pa
   // A name keeps its own clearance (6 px across, 2 px up and down): the line stands 3 px above a name under it.
   assert.deepEqual(placeIntro({ width: 1280, height: 720, top: 67, taken: [{ left: 16, top: 64, right: 252, bottom: 184 }, { left: 712, top: 100, right: 784, bottom: 120, gapX: 6, gapY: 2 }], size: { width: 518, height: 30 } }), { left: 381, top: 67 });
   assert.equal(placeIntro({ width: 1280, height: 720, top: 67, reach: 0.15, taken: [{ left: 16, top: 64, right: 252, bottom: 184 }, { left: 712, top: 100, right: 784, bottom: 120 }], size: { width: 518, height: 30 } }), null, "with the 8 px of a card it waits");
+  // From the name of a level at the head of the picture (Tissue, Organ, Organism) it keeps more: where 7 px over a part's name would do, it goes beside or under it, or waits.
+  const small = { width: 518, height: 30 }, tissue = { left: 600, top: 104, right: 680, bottom: 130 }, at = (kind, more = {}) => placeIntro({ width: 1280, height: 720, top: 67, taken: [{ left: 16, top: 64, right: 252, bottom: 184 }, { ...tissue, ...CLEAR_OF[kind] }], size: small, depth: 96, ...more });
+  assert.deepEqual([at("part"), at("scale"), at("note")], [{ left: 381, top: 67 }, { left: 708, top: 67 }, { left: 708, top: 67 }]);
+  assert.deepEqual(at("scale", { width: 1100 }), { left: 291, top: 145 }, "no room beside it: 15 px under it");
   // It stays under the bar: no deeper than `depth` (the page gives 96 px), never among a view's names further down.
   const deep = [{ left: 300, top: 60, right: 1000, bottom: 200, gapX: 6, gapY: 2 }];
   assert.deepEqual(placeIntro({ width: 1280, height: 720, top: 65, taken: deep, size: { width: 518, height: 26 } }), { left: 381, top: 203 });

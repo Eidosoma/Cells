@@ -18,6 +18,7 @@ import path from "node:path";
 import { ROOT } from "../tools/lib/build_page.mjs";
 import { REF, cellAcross, cellFrame, polygonOutline, stadiumOutline, solidGeometry } from "../src/lenses/shapes.js";
 import { outlineFrame, outlineOrigin } from "../src/lenses/outline_parts.js";
+import { muscle, HEART_AXES } from "../tools/lib/heart_forms.mjs";
 import { CellLens, defaultSpecies, MODELLED } from "../src/lenses/cell.js";
 import { css } from "../src/ui/styles.js";
 
@@ -208,6 +209,9 @@ test("the repository's species hold to the contracts, and one of them is the def
   for (const item of own.species) {
     assert.ok(item.levels.some((level) => level.id === "molecules") && item.levels.some((level) => level.id === "cell"), item.id);
     assert.ok(!MACHINE.test(JSON.stringify(item)), `machine path in ${item.id}`);
+    // Two stops at one distance would be one stop, and what is drawn between them would have no measure: the body is seen from well beyond the organ.
+    const [organ, body] = ["organ", "organism"].map((id) => item.levels.find((level) => level.id === id && level.shape.kind === "outline")).map((level) => level && outlineFrame(level, own.shapes[level.shape.ref]).frame);
+    if (organ && body) assert.ok(body.every((much, k) => much > 1.2 * organ[k]), `${item.id}: ${organ} and ${body}`);
   }
 });
 
@@ -242,6 +246,43 @@ test("the planarian's levels and shapes are data, with the numbers its drawing h
   // The notes that keep the picture honest come from the file.
   const said = JSON.stringify(planarian.levels);
   for (const words of ["stands for skin-like tissue", "placeholder outline", "are not modelled", "the picture's choice"]) assert.ok(said.includes(words), words);
+});
+
+test("what a species' outline calls left and right is the animal's own left and right", () => {
+  // A body's left is up x forward. An animal on its feet has its up at +y and its head at -x: its left is at +z. One on its back, up being from its middle to its head, faces +y: its left is at -z.
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sided = {};
+  for (const [id, { note, parts, tissue_on: on }] of Object.entries(own.shapes)) {
+    const left = /on its back/.test(note) ? cross([-1, 0, 0], [0, 1, 0]) : cross([0, 1, 0], [-1, 0, 0]), side = (at) => (at[2] * left[2] > 0 ? "left" : "right");
+    for (const part of parts) {
+      const said = /\b(left|right)\b/.exec(part.name)?.[1], points = part.stations ?? part.at ?? part.paths.flatMap((path) => path.points);
+      if (said && part.group !== "heart") assert.deepEqual([part.name, side([0, 0, points.reduce((sum, at) => sum + at[2], 0)])], [part.name, said]), (sided[id] = (sided[id] ?? 0) + 1);
+    }
+    const said = /\b(left|right)\b/.exec(on.note)?.[1]; // the limb that bears the sheet
+    if (said) assert.deepEqual([id, on.note, side(on.at_um)], [id, on.note, said]);
+  }
+  assert.deepEqual(sided, { fruitfly: 2, human: 4, mouse: 2, xenopus: 8 });
+});
+
+test("the human's heart is as large as its source says, and lies in the chest as an anatomy plate has it", async () => {
+  // 12 cm from base to tip, 8 to 9 cm across and 6 cm through, without its vessels: about half a second's meshing.
+  const { position } = muscle().mesh({ cells: 60 }), size = {};
+  for (const [name, way] of Object.entries(HEART_AXES)) {
+    let low = Infinity, high = -Infinity;
+    for (let i = 0; i < position.length; i += 3) { const at = position[i] * way[0] + position[i + 1] * way[1] + position[i + 2] * way[2]; low = Math.min(low, at); high = Math.max(high, at); }
+    size[name] = high - low;
+  }
+  assert.ok(Math.abs(size.long / 120 - 1) < 0.05 && size.across > 80 && size.across < 94 && Math.abs(size.through / 60 - 1) < 0.05, JSON.stringify(size));
+  // The body lies on its back, its head toward -x and its front toward +y: its own left is -z. The heart's tip, its lowest point, lies to that side.
+  const { skins, tubes } = JSON.parse(await readFile(path.join(SPECIES, "bodies", "human.json"), "utf8"));
+  const lowest = skins.find(({ name }) => name === "the heart's lower chambers").forms.flatMap(({ loft }) => loft.stations).reduce((best, at) => (at[0] > best[0] ? at : best));
+  assert.ok(lowest[2] < -40, `the heart's tip at ${lowest.slice(0, 3)}`);
+  // Every vessel is cut open at its end, and none reaches out of the chest over the heart.
+  for (const { points, open } of tubes.find(({ name }) => name === "the great vessels").paths) assert.ok(open.wall > 0 && points.every(([, y]) => y < 75), JSON.stringify(points.at(-1)));
+  // The outline's heart is this heart, drawn in lines: each part of it once, its tip where this one's is, and one unseen loft to press.
+  const parts = own.shapes.human.parts.filter(({ group }) => group === "heart"), drawn = parts.filter(({ kind }) => kind === "lines"), tip = drawn.find(({ name }) => name === "lower chambers").paths.flatMap(({ points }) => points).reduce((best, at) => (at[0] > best[0] ? at : best));
+  assert.ok(drawn.length === 10 && drawn.every(({ paths }) => paths.length) && drawn.reduce((sum, { paths }) => sum + paths.length, 0) < 24, JSON.stringify(drawn.map(({ name, paths }) => [name, paths.length])));
+  assert.ok(Math.hypot(tip[0] / 1000 - lowest[0], tip[2] / 1000 - lowest[2]) < 6, `${tip} and ${lowest}`);
+  assert.deepEqual(parts.filter(({ kind }) => kind === "loft").map(({ strength, edge, alone, pick }) => [strength, edge, alone, pick > 0]), [[0, 0, 0, true]]);
 });
 
 test("a level that gives no framing is framed from the size of its own parts", () => {

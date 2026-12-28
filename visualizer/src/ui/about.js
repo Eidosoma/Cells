@@ -103,6 +103,13 @@ export function keepIntroClosed(store = () => globalThis.localStorage) {
 }
 
 /**
+ * How far the first-visit line keeps from a name on the picture, across and up and down, in pixels: more from a level's own name and the words beside it
+ * than from a part's, for they stand alone at the head of the picture and are read with the room round them.
+ */
+export const CLEAR_OF = Object.freeze({ part: { gapX: 14, gapY: 6 }, scale: { gapX: 28, gapY: 14 }, note: { gapX: 28, gapY: 14 } });
+const clearOf = (label) => CLEAR_OF[["scale", "note"].find((kind) => label.classList.contains(`label-${kind}`)) ?? "part"];
+
+/**
  * Where the first-visit line stands, in the frame's coordinates: in the first band from `top` (under the bar) down to
  * `depth` below it (and never past `reach` of the frame's height: it stays under the bar, never among a view's names further
  * down) where a box of `size` comes within `gap` of none of `taken` (the rectangles of what the
@@ -301,9 +308,8 @@ export class AboutPart {
     // (Not the species' dropdown, nor the graphics' list: each opens over everything for a moment, the line under it.)
     const elements = [viewer.legend, viewer.viewCard, viewer.viewToggle, viewer.backButton, viewer.rail, viewer.railToggle, viewer.graphicsToggle, viewer.proteins?.toggle, viewer.proteins?.body, viewer.panel, viewer.index, viewer.timeline, viewer.sweepCard, viewer.scaleBar, viewer.caveat, viewer.hint, viewer.atlasNav?.trail, viewer.atlasNav?.map, viewer.landingView?.box];
     const rects = elements.filter(seen).map((element) => element.getBoundingClientRect());
-    // The names on the picture the view shows now: the line yields to them, so that none is hidden for it. It keeps from a
-    // name the clearance a name keeps from a card (src/core/labels.js: 6 px across, 2 px up and down).
-    const names = [...(viewer.labelBox?.querySelectorAll(".label:not(.is-off)") || [])].map((label) => label.getBoundingClientRect());
+    // The names on the picture the view shows now: the line yields to them, so that none is hidden for it (CLEAR_OF).
+    const names = [...(viewer.labelBox?.querySelectorAll(".label:not(.is-off)") || [])].map((label) => [label.getBoundingClientRect(), clearOf(label)]);
     // Where no 3D can be drawn, the page's note says so in a line of words at the head of its box, which reaches the foot.
     if (seen(viewer.fallback)) {
       const range = document.createRange();
@@ -312,7 +318,7 @@ export class AboutPart {
     }
     const inFrame = (rect, more = {}) => ({ left: rect.left - frame.left, top: rect.top - frame.top, right: rect.right - frame.left, bottom: rect.bottom - frame.top, ...more });
     const real = (rect) => rect.width > 0 && rect.height > 0;
-    return [...rects.filter(real).map((rect) => inFrame(rect)), ...names.filter(real).map((rect) => inFrame(rect, { gapX: 6, gapY: 2 }))];
+    return [...rects.filter(real).map((rect) => inFrame(rect)), ...names.filter(([rect]) => real(rect)).map(([rect, clear]) => inFrame(rect, clear))];
   }
 
   /** Put the line where it covers nothing, or out of sight while no band holds it and while a panel or a sheet is open. */

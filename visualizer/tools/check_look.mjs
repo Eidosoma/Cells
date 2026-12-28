@@ -787,7 +787,7 @@ try {
       s.draw();
       return {
         level: s.level, row: Boolean(finery.row), gel: Boolean(finery.row && finery.gel), worn: [...finery.had.keys()].filter((mesh) => mesh.isMesh).length, casting: finery.row ? finery.casting.length : 0, sun: s.sun.castShadow, fog: Boolean(s.scene.fog),
-        ground: v.frame.dataset.ground ?? null, depth: v.frame.style.getPropertyValue("--ground-depth"), notes: [...v.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" "), flowing: lens.flux.flowing,
+        ground: v.frame.dataset.ground ?? null, depth: v.canvas.parentElement.style.getPropertyValue("--ground-depth"), notes: [...v.shadowRoot.querySelectorAll(".look-note")].map((p) => p.textContent).join(" "), flowing: lens.flux.flowing,
       };
     })()`);
     /** The dress is as the colours now ask, and stands: it goes and comes in the view's next frame. */
@@ -907,7 +907,17 @@ try {
     await evaluate(`${V}.current.goToScale("tissue", true)`);
     await redressed();
     d = await dressed();
-    check("out at the tissue the deep ground has given way to the pale one, for outlines are thin", d.row && d.ground === "deep" && d.depth === "0%", JSON.stringify(d));
+    check("out at the tissue the deep ground stands behind the sheet too", d.row && d.ground === "deep" && d.depth === "100%", JSON.stringify(d));
+    await evaluate(`${V}.current.goToScale("organ", true)`);
+    await redressed();
+    const drawn = async () => ({ ...(await dressed()), drawn: await evaluate(`${V}.current.bodies.called`) });
+    d = await drawn();
+    check("and at Film the organ's figure stands in a pool of light on a ground darker still", d.row && d.drawn === "shape" && d.ground === "deeper" && d.depth === "100%", JSON.stringify(d));
+    // As where a figure's file could not be read: its outline stands, in thin lines.
+    await evaluate(`((b) => { for (const file of b.files.values()) Object.assign(file, { state: "failed", shape: null }); b.figure.wear(null); b.settle(); b.lens.finery.ground(); })(${V}.current.bodies)`);
+    await redressed();
+    d = await drawn();
+    check("under an outline the deep ground gives way to the pale one, for its lines are thin", d.row && d.drawn === "outline" && d.ground === "deep" && d.depth === "0%", JSON.stringify(d));
     await evaluate(`${V}.current.goToScale("cell", true)`);
     await pressLevel("Standard");
     await levelled();

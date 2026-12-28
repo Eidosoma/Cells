@@ -11,7 +11,7 @@
  "made": "2026-11-15",
  "modelled": {
   "state": "generic",
-  "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder outlines: nothing at those scales is simulated."
+  "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder shapes: nothing at those scales is simulated."
  },
  "levels": [
   {
@@ -89,7 +89,7 @@
      "other leaves"
     ]
    },
-   "note": "The outline drawn is one leaf of the rosette, as a placeholder. The leaf is the picture's choice of organ: it is what a visitor knows of the plant, and where its chloroplasts work. No leaf is modelled. The sheet of cells is drawn on the leaf so that the scales follow one another; it is not the leaf's tissue. The leaf is drawn 17 mm long and 9 mm wide: the picture's choice of a blade whose area is near the 121 mm² that one paper gives for its reference leaf.",
+   "note": "The shape drawn is one leaf of the rosette, as a placeholder. The leaf is the picture's choice of organ: it is what a visitor knows of the plant, and where its chloroplasts work. No leaf is modelled. The sheet of cells is drawn on the leaf so that the scales follow one another; it is not the leaf's tissue. The leaf is drawn 17 mm long and 9 mm wide: the picture's choice of a blade whose area is near the 121 mm² that one paper gives for its reference leaf.",
    "sheet_mark": {
     "band": 0.02,
     "note": "The sheet, to scale: drawn on the leaf for the scales only"
@@ -115,7 +115,18 @@
     "kind": "outline",
     "ref": "thalecress"
    },
-   "note": "The outline drawn is a rosette of 8 leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
+   "note": "The shape drawn is a rosette of 8 leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
+   "view": {
+    "frame_um": [
+     68000,
+     42500
+    ],
+    "toward_um": [
+     -3200,
+     0,
+     1900
+    ]
+   },
    "sheet_mark": {
     "band": 0.02,
     "note": "The sheet, to scale",

@@ -66,6 +66,7 @@ import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE, ROOT } from "./lib/build_page.mjs";
 import { pageWaits } from "./lib/page_waits.mjs";
 import { seenRow } from "./lib/seen_text.mjs";
+import { rootOf } from "./lib/saved_runs.mjs";
 
 const outDir = process.argv[2] ? path.resolve(process.argv[2]) : null;
 if (outDir) await mkdir(outDir, { recursive: true });
@@ -113,8 +114,8 @@ if (CASE === "pair") {
     // Where the runs' folders are, to hold each line to run.json's own text (the adapter names each folder relative to it).
     engineRoot = process.env.ENGINE_ROOT || "/mnt/workspaces/Cells";
   } else {
-    const [root, list] = (process.env.ENGINE_RUNS || "/mnt/workspaces/Cells::gard-g1-part2-20261117/probes-6af93a51/probes/lineage,gard-g1-part2-20261117/probes-6af93a51/probes/lineage_single_event").split("::");
-    const runs = (list || "").split(",").filter(Boolean);
+    const [named, list] = (process.env.ENGINE_RUNS || "/mnt/workspaces/Cells::gard-g1-part2-20261117/probes-6af93a51/probes/lineage,gard-g1-part2-20261117/probes-6af93a51/probes/lineage_single_event").split("::");
+    const runs = (list || "").split(",").filter(Boolean), root = rootOf(named, runs[0]);
     if (!runs.length || !runs.every((run) => existsSync(path.join(root, run, "run.json")))) {
       console.log(`skip  the engine's runs: GARD's entry names none, and the run folders are not at hand (${root}::${runs.join(",")})`);
       console.log("0 of 0 checks passed");

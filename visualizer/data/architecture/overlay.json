@@ -11093,7 +11093,7 @@
       "label": "Tissue",
       "order": 2,
       "plain": "Sheets of coupled cells run today. The roadmap's milestone M6 is a multiscale tissue unit; an integrated tissue unit with mechanics and the lifecycle was the last gate of the plan before the reset of 30 November 2026, which the present plan does not hold.",
-      "note": "The sheet is a single layer of the cells of the species shown. The cells outlined beyond the sheet's edge are scenery.",
+      "note": "The sheet is a single layer of the cells of the species shown. Their uneven outlines are the picture's choice. The plain cells beyond show that a layer goes on; they are not part of the sheet. What is seen in the cells is the opened cell's, repeated and simplified.",
       "sources": [
         {
           "path": "docs/history/CURRENT_PLAN_BEFORE_2026-11-30.md",
@@ -11115,7 +11115,7 @@
       "order": 3,
       "status": "planned",
       "plain": "A first whole organ, defined as data. Planned; the organ and species are not yet chosen.",
-      "note": "The outline drawn is a placeholder, from the species shown. Nothing at this scale is simulated. The sizes are indicative.",
+      "note": "The shape drawn is a placeholder, from the species shown. Nothing at this scale is simulated. The sizes are indicative.",
       "sources": [
         {
           "path": "docs/ROADMAP.md",
@@ -11129,7 +11129,7 @@
       "order": 4,
       "status": "planned",
       "plain": "Interacting organ systems, and in time whole animals. A long-term goal; nothing is built.",
-      "note": "The outline drawn is a placeholder, from the species shown. Nothing at this scale is simulated. The sizes are indicative.",
+      "note": "The shape drawn is a placeholder, from the species shown. Nothing at this scale is simulated. The sizes are indicative.",
       "sources": [
         {
           "path": "README.md",

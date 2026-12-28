@@ -114,7 +114,7 @@ drawn; the build remarks on it.
 
 | Kind | Takes | What is drawn |
 | --- | --- | --- |
-| `cell sheet` | `rings`, how many rings of cells lie round the middle one (6 gives 127 cells packed in sixes, or 13 by 13 packed in squares); `beyond`, optional, a list of `[ring, strength]` out to which the layer goes on as faint outlines | A single layer of the species' own cells, packed side against side, each as wide and as tall as the cell |
+| `cell sheet` | `rings`, how many rings of cells lie round the middle one (6 gives 127 cells packed in sixes, or 13 by 13 packed in squares); `beyond`, optional, a list of `[ring, strength]`: the layer goes on as plain cells that fade with distance, out to one ring past the farthest one named | A single layer of the species' own cells, packed side against side, each as wide and as tall as the cell, with uneven outlines (the picture's choice) and, seen in them, the nucleus and the organelles the species' cell holds, fewer and simpler |
 
 The sheet stands for the one Cells simulates. It is packed as the cell's sides ask, so
 that its cells stand side against side: in squares for a four-sided cell, in sixes for
@@ -153,6 +153,8 @@ a scale nothing simulates.
   is across. `tissue_on.at_um` is the point of the body's surface on which the species'
   sheet of cells lies, and `clearance_um` the gap left under the sheet. The scales are
   nested there: zooming out from the sheet leads into the organ and then the body.
+  Left and right are the animal's own: its left is at +z when it stands on its feet or lies
+  on its belly, and at -z when it lies on its back.
 - **`parts`** are drawn in the order given. Each has a `name`, may share a `group` with
   others, and has a `kind`:
 
@@ -164,7 +166,9 @@ a scale nothing simulates.
 
 - **Strengths** run from 0 to 1: `strength` for a part's lines, `edge` for a loft's
   outline, `fill` for its fill, and `alone` for the part's lines at a level that names
-  it among its own parts. `context` is `{"edge", "fill"}`: the strengths used when the
+  it among its own parts. A loft whose `strength`, `edge` and `alone` are 0 is not seen, only
+  pressed (`pick`): the human's heart is drawn in lines, which cannot be pressed, and has one.
+  `context` is `{"edge", "fill"}`: the strengths used when the
   part is another level's surroundings. Only a loft can be a level's surroundings.
 - **A loft's middle line** may bend and rise: where a station gives no direction across
   the part, it is level and at right angles to the way the line runs there. So a limb or
@@ -179,11 +183,11 @@ A level of a species file may also give:
 
 | Field | Meaning |
 | --- | --- |
-| `notes` | Sentences written beside the drawing: a list of strings, or of `{"text", "short", "at_um", "lift", "roomy"}`. `short` is the form on a narrow screen; `roomy` marks a note that is left out there |
+| `notes` | Sentences written beside the drawing: a list of strings, or of `{"text", "short", "at_um", "lift", "roomy"}`. `short` is the form on a narrow screen; `roomy` marks a note that is left out there. `at_um` is where they would stand, from the level's centre: they stand as near it as they can clear of the drawing and of the page's cards, one under the other (`lift` is no longer read) |
 | `centre_um` | The middle of the level in the shape file's frame. Left out: the middle of its own parts |
 | `view` | `{"frame_um": [width, height], "toward_um": [x, y, z], "azimuth", "polar"}`: the stretch the camera frames, where it looks from the centre, and from which side |
 | `label_um` | Where the level's name is written, from its centre |
-| `sheet_mark` | `{"band", "note", "note_at_um", "roomy"}`: the ring that marks the sheet at this level, and the words beside it |
+| `sheet_mark` | `{"note", "roomy"}`: the words beside the ring that marks the sheet at this level. They find their own place, with a line to the ring (`note_at_um` and `band` are no longer read) |
 | `fade_in_um`, `fade_out_um` | The camera distances between which the level appears and gives way |
 
 Left out, each is worked out from the sizes of the shapes, so a species needs only its
@@ -191,9 +195,16 @@ shapes to be drawn: the camera frames the level's own parts, and one level gives
 the next between their two stops. `sheet_mark` is the exception: no ring is drawn unless
 the level asks for one.
 
-The sheet's ring is to scale where the sheet can be seen. Beside a body thousands of
-times its size it could not be, so the ring is then drawn large enough to find, and the
-note beside it must say that it is not to scale.
+The sheet's ring is to scale where the sheet can be seen, ten pixels across or more. Beside a
+body thousands of times its size it could not be, so the ring is then drawn large enough to
+find, and the note beside it must say that it is not to scale. In a window so large or so small
+that the note does not hold for the ring as drawn, the page writes plain words of its own
+(`ringSays`, `src/lenses/body_stops.js`).
+
+A shape file that has a file of forms of the same name beside it, `data/species/bodies/<name>.json`,
+is drawn as a figure with surfaces where a page carries its ready-made shapes
+(`docs/FLUX_AND_LOOK.md`, section 13), and as the outline everywhere else. What is written beside a
+figure stands in `data/species/bodies/words.mjs`.
 
 ## What follows from a species without code
 
