@@ -2,6 +2,34 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d580-contact"></a>
+
+## 28 December 2026 · Six positive offers recovered after a half-period move
+
+The [D580 CPU replay](docs/CPU_REPLAYS.md#replaying-the-d580-checks) passed **534/534** decisions and series at the default `double_double` precision. The tested engine is [b06072555](https://github.com/Eidosoma/Cells/commit/b0607255524db8cc1eebab439e24ccd5964debba). Its engine source is unchanged at D581.
+
+| Moving contact | Correct decisions | Pairs agreeing across a periodic boundary |
+| --- | ---: | ---: |
+| [D576](#d576-moving-offers) | 72/96 | 48/48 |
+| [D577](#d577-contact) | 90/96 | 48/48 |
+| D580 | 96/96 | 48/48 |
+
+All six corrections concern the [same 20 ms history](#d577-contact) at two placements and three resolutions. After a move of ½ µm, the independent integral leaves about **+7.98975 × 10⁻¹⁹ µM**. The CPU now returns +7.42748, +7.98975 and +7.98975 in units of 10⁻¹⁹ µM at 40/12, 80/24 and 160/48 nodes. Agreement across the boundary alone missed the old errors. The other 438 checks covered 414 stationary cases, 18 peer signs and six peer-order series.
+
+**How close to the cutoff?** The [two-cutoff theorem](CellsProofs/Tissue/PeriodicQuadrature.lean#L209) checks whether the total absolute error bound B keeps the true debit in [L, H). For computed debit E, the required margins are E − L ≥ B and H − E > B. The lower cutoff may equal the debit because a zero offer is refused. The upper cutoff must leave a positive offer. The [interval calculation](checks/periodic_quadrature.py) adds the integration bound, a termwise bound on storage of the width and two weights, and the evaluation bound. It reads both words in every column.
+
+All **51/51** budgets covered both adjacent decisions. The smallest clearance after deducting B was 2.93 × 10⁻¹⁹ µM for a stationary cube at 22 ms and 160/48 nodes. The largest storage bound was 4.7983 × 10⁻³² µM. Recomputing on the same panels with only leading table words preserved both signs in 48/51 cases. The 51 rows reuse 17 histories at three resolutions. The diagnostic executes the positive neighbor and bounds both signs. The decision replay above executes both neighbors. Lean proves the implication from the bounds. The numerical enclosures are computed separately.
+
+**Which panel was exercised?** The 7/8 µm cube in the unit box uses the wide-cube rule. A separate two-body test uses ¼ µm cubes in a 1 × 1.25 × 1.5 µm box and exercises the quartic inner panel. All four configurations passed. Across 40 offers the maximum absolute difference from the independent calculation was 4.28 × 10⁻¹² µM, rounded to three significant figures. Translations gave identical values, restarted trajectories matched, and all four planted changes to the uniform mode were detected. These comparisons cover the default CPU path. GPU, `auto` and `fp64` require their own checks.
+
+<a id="d580-flux"></a>
+
+## 28 December 2026 · Sensitivity at zero net flux
+
+The [D580 replay](docs/CPU_REPLAYS.md#replaying-the-d580-checks) recovered the [equilibrium derivative](claims/ideal-flux-sensitivity.md) in both standalone functions. For a = 2, b = 1, δ = log 2 and s = 3, the net rate s(a − b exp δ) is zero. In both forward and reverse CPU JAX differentiation, the gradient in (a, b, δ, s) was **(3, −6, −6, 0)**. In log activities the gradient was **(6, −6, −6, 0)**. Both helpers had returned zero vectors on [D577](#d577-flux).
+
+All **9/9** unit-scale slopes and **36/36** four-input cases passed. Across 144 components, the maximum absolute error against the analytic derivative was below 7 × 10⁻¹⁷ in either differentiation mode and below 5.83 × 10⁻¹¹ for centered differences. The [coupled network](#d577-relaxation) passed 8/8 cases with all 512 derivative entries within 5.56 × 10⁻¹⁷ of the rational calculation. The network, half-step derivative (3/3), scale (6/6) and heat selection (2/2) outputs matched D577 byte for byte. The heat cases check the choice of formula. They give no new accuracy bound for integration.
+
 <a id="d577-relaxation"></a>
 
 ## 28 December 2026 · How many relaxation rates can a reaction produce?
@@ -15,7 +43,7 @@ At equilibrium, both reactions can turn over while their net rates are zero. Wha
 | B + C ⇌ D | 0, 1 | 2.75 | 0.34375 |
 | Neither | 0, 0 | None | 0 |
 
-The [D577 CPU check](docs/CPU_REPLAYS.md#coupled-reactions-at-equilibrium) passed **8/8** rows, four settings in each mode of compiled JAX differentiation. A + 2B + 2D and C + D stayed conserved within tolerance. All 512 derivative entries agreed with both the dense calculation and a rational reconstruction to within 5.56 × 10⁻¹⁷. The maximum centered difference error was below 9.71 × 10⁻¹². A preliminary reader confused the three stages with the two directions. The [corrected reader](checks/ideal_reaction_limits.py) checks both directions at every stage. The [standalone gradient failures](#d577-flux) persist.
+The [D577 CPU check](docs/CPU_REPLAYS.md#coupled-reactions-at-equilibrium) passed **8/8** rows, four settings in each mode of compiled JAX differentiation. A + 2B + 2D and C + D stayed conserved within tolerance. All 512 derivative entries agreed with both the dense calculation and a rational reconstruction to within 5.56 × 10⁻¹⁷. The maximum centered difference error was below 9.71 × 10⁻¹². A preliminary reader confused the three stages with the two directions. The [corrected reader](checks/ideal_reaction_limits.py) checks both directions at every stage. The [standalone gradient failures on this revision](#d577-flux) were resolved on [D580](#d580-flux).
 
 **Why the bound applies.** With fixed volume and positive equilibrium amounts n, write a small change as δn = n v componentwise. Let ν contain product minus reactant counts by reaction and j the one-way equilibrium rates. The linearized equation is dv/dt = −Lv with L = diag(n)⁻¹ νᵀ diag(j) ν. The [proof](CellsProofs/Chemistry/ReactionRelaxation.lean) differentiates the ideal three-stage step and bounds every perturbation, including mixtures of decaying and conserved directions.
 
@@ -47,7 +75,7 @@ At 40/12, either the integration error or the storage error alone exceeds the ma
 
 **How far the diagnosis extends.** One positive cutoff from each of 13 stationary and four moving histories gives 51 rows across the three resolutions. These reuse the decisions above. All 6,188 node triples, counting repeats, matched their independently rounded widths and two weights. The largest absolute evaluation error was below 5.11 × 10⁻²⁸ µM. For a hypothetical table storing each column as a high word plus a rounded residual, the two adjacent signs agreed in 16/17, 17/17 and 17/17 histories. Adding one node on the panel ending at 0.3 gave 17/17 at the coarsest setting with panel counts 6, 18, 17, 12. Splitting only weights there introduced a new miss at 14 ms. Matching two signs does not establish accuracy throughout the integral enclosure.
 
-[Lean bounds](CellsProofs/Tissue/PeriodicQuadrature.lean) separate changes in width and weight from the panel integration error. The panel bound assumes nonnegative weights of the correct total and exactness for a reference function. The [Gaussian proof](CellsProofs/Tissue/GaussianGap.lean) expresses each image by a second difference, encloses the excess moment between successive sums and bounds its tail. The [driver](checks/periodic_quadrature.py) brackets Legendre roots, checks polynomial moments and uses outward rounding. It supplies the numerical intervals assumed by `half_coarse` and `half_fine`. The proofs do not certify the Python implementation. The [CPU comparison](claims/periodic-cube-response.md) remains failed. GPU behavior is untested here.
+[Lean bounds](CellsProofs/Tissue/PeriodicQuadrature.lean) separate changes in width and weight from the panel integration error. The panel bound assumes nonnegative weights of the correct total and exactness for a reference function. The [Gaussian proof](CellsProofs/Tissue/GaussianGap.lean) expresses each image by a second difference, encloses the excess moment between successive sums and bounds its tail. The [driver](checks/periodic_quadrature.py) brackets Legendre roots, checks polynomial moments and uses outward rounding. It supplies the numerical intervals assumed by `half_coarse` and `half_fine`. The proofs do not certify the Python implementation. The [CPU comparison](claims/periodic-cube-response.md) failed on D577 and passed on [D580](#d580-contact). GPU behavior is untested here.
 
 <a id="d577-flux"></a>
 
@@ -65,7 +93,7 @@ For positive activities a and b, reverse bias δ in RT units and scale s in fmol
 
 [Lean](CellsProofs/Chemistry/IdealFluxDerivative.lean) proves that the signed expression and both active branches equal s(exp F − exp R) for forward and reverse logs F and R. At equality the differential is s exp F (dF − dR). In the standalone expression the magnitude and the sign both vanish. Applying the product rule to the factors with any finite assigned tangents gives zero. The combined function is smooth.
 
-The [driver](checks/ideal_reaction_limits.py) checks each derivative within 10⁻¹³. All rates, affinities and zero cross-row derivatives passed. All 144 centered differences at step 2⁻¹⁷ matched within 5.83 × 10⁻¹¹. The half-step extent derivative (3/3), extreme scales (6/6) and heat selection (2/2) passed separately. The selected heat was 8.14% of the independently integrated heat in that coarse step. The selection check concerns the formula and sign. The [standalone derivative comparison](claims/ideal-flux-sensitivity.md) remains failed.
+The [driver](checks/ideal_reaction_limits.py) checks each derivative within 10⁻¹³. All rates, affinities and zero cross-row derivatives passed. All 144 centered differences at step 2⁻¹⁷ matched within 5.83 × 10⁻¹¹. The half-step extent derivative (3/3), extreme scales (6/6) and heat selection (2/2) passed separately. The selected heat was 8.14% of the independently integrated heat in that coarse step. The selection check concerns the formula and sign. The [standalone derivative comparison](claims/ideal-flux-sensitivity.md) failed on D577 and passed on [D580](#d580-flux).
 
 <a id="d576-moving-offers"></a>
 

@@ -16,7 +16,7 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 ## Fluid flow and periodic fields
 
-**Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on both revisions. Both positions gave the wrong decision in 12 pairs on [D576](../PROGRESS.md#d576-moving-offers) and three on [D577](../PROGRESS.md#d577-contact). The remaining misses all involved a half-period move. At the two finer resolutions, rounding the table alone reversed the sign. [Repeat the calculation](CPU_REPLAYS.md#replaying-the-d577-checks)
+**Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on three revisions. Both positions gave the wrong decision in 12 pairs on [D576](../PROGRESS.md#d576-moving-offers), three on [D577](../PROGRESS.md#d577-contact) and none on [D580](../PROGRESS.md#d580-contact). On D580 each of 51 error bounds also leaves enough room for the two neighboring decisions. [Repeat the calculation](CPU_REPLAYS.md#replaying-the-d580-checks)
 
 **How much remains after a legal withdrawal?** From one unit, two exact packets of 1/2 and 1/2 − 2⁻⁵⁴ leave 2⁻⁵⁴. Rounding the sum first loses the entire remainder. The [tube check](../PROGRESS.md#tube-remainders) tests admission before credits and stock after credits separately.
 
@@ -177,7 +177,7 @@ If each reading can be off by at most ε, one rate requires |xz − y²| ≤ 2ε
 
 An unresolved mode or an insensitive detector can also give zero. The [two binding experiments](../PROGRESS.md#d577-relaxation) report two time scales each. Neither was scored with this synthetic example's error allowance.
 
-**Can the flux be zero and the slope nonzero?** For A ⇌ B with unit scale and no bias the flux is A − B. At A = B = 1, increasing A still has slope one. [Two standalone helpers](../PROGRESS.md#d577-flux) gave zero for this derivative in compiled CPU JAX. The passive operator and centered differences gave one to within 10⁻⁹. [Proof in both input conventions](../claims/ideal-flux-sensitivity.md) · [Check all four inputs](CPU_REPLAYS.md#replaying-the-d577-checks)
+**Can the flux be zero and the slope nonzero?** For A ⇌ B with unit scale and no bias the flux is A − B. At A = B = 1, increasing A still has slope one. Both standalone helpers gave zero on [D577](../PROGRESS.md#d577-flux). On [D580](../PROGRESS.md#d580-flux) they give one in compiled CPU JAX, agreeing with the passive operator and centered differences to within 10⁻⁹. [Proof in both input conventions](../claims/ideal-flux-sensitivity.md) · [Check all four inputs](CPU_REPLAYS.md#replaying-the-d580-checks)
 
 [D569 collective sensors](../PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](../PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](../PROGRESS.md#d569-sensor-input) exposed loss during addition. [D575](../PROGRESS.md#d575-sensor) preserved all three supplies and matched all 34 amount probes. [Lean transfer bounds](../claims/collective-team-score.md) · [Sensor studies](../PROGRESS.md#d564-receptors) · [Replay commands](CPU_REPLAYS.md#replaying-the-d569-checks)
 
@@ -211,7 +211,7 @@ Two independent groups recovered human serum albumin from uncoated expanded PTFE
 
 ## Earlier reviews and repairs
 
-The [failed numerical checks](../COVERAGE.md#failing-numerical-checks) also include the earlier single-port and shared-voxel misses under extreme depletion on D552, binding feasibility, GARD v1 and the equilibrium derivative of the standalone reaction helpers.
+The four [failed numerical checks](../COVERAGE.md#failing-numerical-checks) concern the single-port and shared-voxel cases under extreme depletion on D552, binding feasibility and GARD v1.
 
 All [nine checks that failed on D508](../PROGRESS.md#d512-replay) pass on D512. The [D513 replay](../PROGRESS.md#d513-replay) confirms the field results.
 

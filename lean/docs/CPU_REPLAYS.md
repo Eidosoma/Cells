@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,51 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D580 checks
+
+Use [the D580 engine](https://github.com/Eidosoma/Cells/tree/b0607255524db8cc1eebab439e24ccd5964debba). For the [contact checks](../PROGRESS.md#d580-contact), use the [three drivers at 70b52ddbc](https://github.com/Eidosoma/Cells/tree/70b52ddbc6d27e28d9400bfabbb9d087a0ad893c/lean/checks). The [D581 checkout](https://github.com/Eidosoma/Cells/tree/2c2b3e7225975316845f6a1527ff29740e592f74) has the same engine source but still needs this two-word table reader. Use the [environment above](#environment) with assertions enabled.
+
+```bash
+"$cells_python" -B checks/periodic_short_lag.py --moving
+"$cells_python" -B checks/periodic_short_lag.py
+"$cells_python" -B checks/periodic_short_lag.py --margin
+"$cells_python" -B checks/periodic_short_lag.py --thresholds
+"$cells_python" -B checks/periodic_cube.py --peer-sign
+"$cells_python" -B checks/periodic_cube.py --peer-order
+"$cells_python" -B checks/periodic_cube.py
+"$cells_python" -B checks/periodic_quadrature.py
+```
+
+The first six commands should pass 96, 18, 240, 156, 18 and 6 rows respectively. The seventh checks four two-body configurations on the quartic panel. The eighth reads three resolutions for the half-period move. All should exit 0 on the default CPU path.
+
+For all 17 histories, verify the [two-word margins](#reading-a-two-word-node-table) separately. The driver's exit status checks the executed offer. The assertions below also require two words per column, a matching panel schedule and enough clearance for the other neighbor. The three rows above are included.
+
+```bash
+"$cells_python" -B checks/periodic_quadrature.py --series | "$cells_python" -c '
+import json, sys
+rows = json.load(sys.stdin)["rows"]
+assert len(rows) == 51
+for row in rows:
+    assert row["passed"] and row["words_per_column"] == 2
+    assert sum(row["panel_counts"]) == sum(row["nodes"])
+    assert row["table_word_mismatches"] == [0, 0, 0]
+    budget = row["margin_budget"]
+    assert budget["both"] and budget["lower_clearance"] >= 0 and budget["upper_clearance"] > 0
+print("Both cutoffs covered in all 51 cases")
+'
+```
+
+For [reaction gradients](../PROGRESS.md#d580-flux), keep the [D581 reaction driver and fixtures](https://github.com/Eidosoma/Cells/tree/24423b08b5eaf6052fed9b78500f49e0e58e42fb/lean/checks) together. All six commands should exit 0 with 36, 9, 8, 3, 6 and 2 rows in that order. Read `columns` in the indicated activity or log-activity coordinates. See [the network output order](#coupled-reactions-at-equilibrium) for the eight coupled cases.
+
+```bash
+(
+for section in columns flux network tangent scale heat
+do
+    "$cells_python" -B checks/ideal_reaction_limits.py "$section" || exit 1
+done
+)
+```
 
 ### Coupled reactions at equilibrium
 
@@ -80,6 +125,16 @@ For the [ideal reaction slopes](../PROGRESS.md#d577-flux), use the [reaction dri
 ```
 
 In `columns.rows`, read `coordinates` before comparing `forward`, `reverse` and `centered` with `expected`. Forward and reverse refer to the two modes of differentiation of the same net rate. The last three commands check a half-step extent derivative, extreme scales and the choice of heat formula. The heat check uses `checks/data/saturable_reaction.json`.
+
+#### Reading a two-word node table
+
+The [current driver](../checks/periodic_quadrature.py) also recognizes the two-word schedule for the same 17 histories. With this schedule, the public node array holds only the leading words. The driver reads the CPU's low array as well. It stops if the engine advertises a two-word builder and the low array is missing.
+
+For rows with `words_per_column = 2`, S uses both words of all three columns. The width-only and weights-only alternatives keep just those corrections, and `high_only` drops both. All use the same `panel_counts`. The older hypothetical D577 tables are defined above.
+
+In `margin_budget`, `table_upper` bounds the storage error by summing the absolute effects of each width and weight before cancellation. It uses the [table bound](../CellsProofs/Tissue/PeriodicQuadrature.lean#L127) with mean absolute displacement 1/√π ≤ 1 in kernel widths. `error_upper` adds integration and evaluation bounds. All amounts here use 10⁻³⁶ µM units.
+
+The [two-cutoff theorem](../CellsProofs/Tissue/PeriodicQuadrature.lean#L209) permits `lower_clearance` ≥ 0 and requires `upper_clearance` > 0. These are the distances of the computed debit to the neighboring thresholds after subtracting `error_upper`. If either condition fails, the magnitude bounds alone cannot establish both decisions. The signed intervals may still decide them. Only the positive neighbor is executed in this diagnostic. Use the companion history replay to exercise both.
 
 ### Replaying the D576 checks
 
