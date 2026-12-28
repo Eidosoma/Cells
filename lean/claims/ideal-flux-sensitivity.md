@@ -2,25 +2,46 @@
 
 # Instantaneous ideal flux slope at equilibrium
 
-For a symmetric reaction with unit scale and positive activities, the derivative of the signed flux with respect to the first activity is one, including at equal activities.
+For forward and reverse logs F and R with common scale s, the signed net rate and both branches equal s(exp F − exp R). At equilibrium its differential is s exp F (dF − dR). For unit stoichiometry and zero bias the slope in the first activity is the scale, including at equal activities.
 
 ## Assumptions
 
-- The second activity is fixed. The standard bias is zero. The numerical comparison fixes the second activity at one and tests the instantaneous rate before integration.
+- Logs and reverse bias are dimensionless. The common scale is in fmol/s and positive for an active reaction. The real-valued inputs may vary along a differentiable path.
+- For A ⇌ B, take positive activities a and b, F = log a and R = log b + δ. Vary δ independently of b. The unit-scale control holds b = 1 and δ = 0. The four-input comparison varies a, b, δ and s, using log activities where required by the function.
+- The factor calculation assigns finite tangents separately to the sign and magnitude at zero. It does not assume either factor is differentiable there. The numerical comparison concerns the instantaneous rate before integration.
 
 ## Lean proof
 
 **Proved**
 
 - [CellsProofs.Chemistry.IdealReactionLimits.unit_flux_slope](../CellsProofs/Chemistry/IdealReactionLimits.lean#L24)
+- [CellsProofs.Chemistry.IdealFluxDerivative.forward_eq](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L26)
+- [CellsProofs.Chemistry.IdealFluxDerivative.reverse_eq](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L33)
+- [CellsProofs.Chemistry.IdealFluxDerivative.signed_eq](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L41)
+- [CellsProofs.Chemistry.IdealFluxDerivative.signed_tangent](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L56)
+- [CellsProofs.Chemistry.IdealFluxDerivative.tie_tangent](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L64)
+- [CellsProofs.Chemistry.IdealFluxDerivative.factor_tangent_at_zero](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L77)
+- [CellsProofs.Chemistry.IdealFluxDerivative.active_tie](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L83)
+- [CellsProofs.Chemistry.IdealFluxDerivative.activity_tangent](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L89)
+- [CellsProofs.Chemistry.IdealFluxDerivative.equilibrium_columns](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L103)
+- [CellsProofs.Chemistry.IdealFluxDerivative.log_columns](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L112)
+- [CellsProofs.Chemistry.IdealFluxDerivative.biased_control](../CellsProofs/Chemistry/IdealFluxDerivative.lean#L126)
 
 Direct proof subject `cells.species_reaction.ideal_detailed_balance_mass_action@1`
 
-Proof sources [Mathlib exponential of a logarithm, specialized at positive activities](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54) · [Mathlib derivative of the identity, specialized locally](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Basic.lean#L614)
+Proof sources [Mathlib exponential of a logarithm, specialized at positive activities](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54) · [Mathlib derivative of the identity, specialized locally](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Basic.lean#L614) · [Local proof of the signed rate identity and derivatives in both input conventions](https://github.com/Eidosoma/Cells/blob/45d8b82ff89f55eec065dfd6866f0a01ad9f27c4/lean/CellsProofs/Chemistry/IdealFluxDerivative.lean#L41) · [Imported Mathlib Real.sign at and around zero](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Sign.lean#L31) · [Imported Mathlib HasDerivAt.exp for both log inputs](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/ExpDeriv.lean#L284) · [Imported Mathlib HasDerivAt.mul for the varying scale](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L200)
 
 ## Numerical comparison
 
-**Failed.** On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases.
+**Failed.** [D577 CPU](../PROGRESS.md#d577-flux) matched 7/9 unit-scale slopes and 28/36 four-input rows. Forward and reverse differentiation of both standalone functions gave zero gradients at all four equilibria. The passive operator, all off-equilibrium rows and all 144 centered differences passed. On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Standalone signed flux](https://github.com/Eidosoma/Cells/blob/27b06af1d3a1de72676627854c20a89ebbd14e42/src/cells/laws/reactions/mass_action.py#L8) · [Dense activities](https://github.com/Eidosoma/Cells/blob/27b06af1d3a1de72676627854c20a89ebbd14e42/src/cells/laws/reactions/mass_action.py#L19) · [Entry logs](https://github.com/Eidosoma/Cells/blob/27b06af1d3a1de72676627854c20a89ebbd14e42/src/cells/laws/reactions/mass_action.py#L33) · [Operator comparison](https://github.com/Eidosoma/Cells/blob/27b06af1d3a1de72676627854c20a89ebbd14e42/src/cells/operators/species_reactions.py#L4438) · [Exact comparison](https://github.com/Eidosoma/Cells/blob/a62e6e2011b94c953e62e0c1b81f6efb6e470b54/lean/CellsProofs/Chemistry/IdealReactionLimits.lean) · [Derivative at reversal](https://github.com/Eidosoma/Cells/blob/a62e6e2011b94c953e62e0c1b81f6efb6e470b54/lean/CellsProofs/Chemistry/IdealFluxDerivative.lean) · [Half-step heat control](https://github.com/Eidosoma/Cells/blob/a62e6e2011b94c953e62e0c1b81f6efb6e470b54/lean/checks/data/saturable_reaction.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/a62e6e2011b94c953e62e0c1b81f6efb6e470b54/lean/checks/ideal_reaction_limits.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/a62e6e2011b94c953e62e0c1b81f6efb6e470b54/lean/PROGRESS.md#d577-flux)
+
+[Tested engine 27b06af1d3a1](https://github.com/Eidosoma/Cells/commit/27b06af1d3a1de72676627854c20a89ebbd14e42) · [Evidence checkpoint a62e6e2011b9](https://github.com/Eidosoma/Cells/commit/a62e6e2011b94c953e62e0c1b81f6efb6e470b54)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
 

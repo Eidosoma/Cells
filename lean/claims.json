@@ -42,6 +42,93 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d577-periodic-contact": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "27b06af1d3a1de72676627854c20a89ebbd14e42",
+      "record_revision": "a62e6e2011b94c953e62e0c1b81f6efb6e470b54",
+      "sources": {
+        "Time quadrature": "src/cells/execution/cuda_fused/periodic_contact.py#L1462",
+        "Inner panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1355",
+        "Outer panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1430",
+        "Stored table": "src/cells/execution/cuda_fused/periodic_contact.py#L2238",
+        "Two-word debit": "src/cells/execution/cuda_fused/periodic_contact.py#L2255",
+        "Displaced focal lag": "src/cells/execution/cuda_fused/periodic_contact.py#L2345",
+        "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L2380",
+        "Refusal diagnostic": "src/cells/execution/cuda_fused/periodic_contact.py#L2444",
+        "Short-lag definition": "docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L67",
+        "Peer arithmetic": "src/cells/execution/cuda_fused/periodic_contact.py#L680"
+      },
+      "record_inputs": {
+        "Analytic bounds": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+        "Sign proof": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+        "Motion and sign bounds": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+        "Early overlap and Gaussian moment": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+        "Peer controls": "lean/checks/periodic_cube.py"
+      },
+      "driver": "lean/checks/periodic_short_lag.py",
+      "record": "lean/PROGRESS.md#d577-contact"
+    },
+    "d577-periodic-quadrature": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "27b06af1d3a1de72676627854c20a89ebbd14e42",
+      "record_revision": "a62e6e2011b94c953e62e0c1b81f6efb6e470b54",
+      "sources": {
+        "Time quadrature": "src/cells/execution/cuda_fused/periodic_contact.py#L1462",
+        "Inner panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1355",
+        "Outer panel": "src/cells/execution/cuda_fused/periodic_contact.py#L1430",
+        "Stored table": "src/cells/execution/cuda_fused/periodic_contact.py#L2238",
+        "Two-word debit": "src/cells/execution/cuda_fused/periodic_contact.py#L2255",
+        "Displaced focal lag": "src/cells/execution/cuda_fused/periodic_contact.py#L2345",
+        "CPU offer": "src/cells/execution/cuda_fused/periodic_contact.py#L2380",
+        "Refusal diagnostic": "src/cells/execution/cuda_fused/periodic_contact.py#L2444",
+        "Short-lag definition": "docs/PERIODIC_CUBE_CONTACT_GPU_DESIGN.md#L67"
+      },
+      "record_inputs": {
+        "Analytic bounds": "lean/CellsProofs/Tissue/PeriodicShortLag.lean",
+        "Sign proof": "lean/CellsProofs/Tissue/PeriodicOffer.lean",
+        "Motion and sign bounds": "lean/CellsProofs/Tissue/PeriodicMotion.lean",
+        "Early overlap and Gaussian moment": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+        "Peer controls": "lean/checks/periodic_cube.py",
+        "CPU history and integral bounds": "lean/checks/periodic_short_lag.py",
+        "Error bounds and cutoff": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+        "Gaussian moment bounds": "lean/CellsProofs/Tissue/GaussianGap.lean"
+      },
+      "driver": "lean/checks/periodic_quadrature.py",
+      "record": "lean/PROGRESS.md#d577-contact"
+    },
+    "d577-ideal-flux-sensitivity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "27b06af1d3a1de72676627854c20a89ebbd14e42",
+      "record_revision": "a62e6e2011b94c953e62e0c1b81f6efb6e470b54",
+      "sources": {
+        "Standalone signed flux": "src/cells/laws/reactions/mass_action.py#L8",
+        "Dense activities": "src/cells/laws/reactions/mass_action.py#L19",
+        "Entry logs": "src/cells/laws/reactions/mass_action.py#L33",
+        "Operator comparison": "src/cells/operators/species_reactions.py#L4438"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean",
+        "Derivative at reversal": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+        "Half-step heat control": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/ideal_reaction_limits.py",
+      "record": "lean/PROGRESS.md#d577-flux"
+    },
       "d576-moving-offers": {
         "kind": "engine",
         "models": [],
@@ -9417,7 +9504,7 @@
       "id": "periodic-cube-response",
       "category": "tissue-and-conservation",
       "title": "Symmetry, memory and matched offers in periodic cube contacts",
-      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V. For a stationary cube, the two short lags have combined time weight 1 up to one step and 2 − t from one to two steps. The integral of each exponential mode and a bound on their weighted tail give a separate test of the sign near zero. For a stationary offer with nonnegative debits, exact subtraction preserves the strict decision at every integer cutoff precisely when the estimated and mathematical debits have the same floor in tick units. Testing the two adjacent cutoffs suffices. On the specified grid, subtracting the high debit word first and comparing the remaining concentration to the low word last preserves the decision when the split estimate has the correct floor. After an axial displacement only the previous interval acquires a phase shift. The stationary tail bounds the absolute contribution of the omitted modes. At a quarter-period shift and 20 ms, the stated interval forces opposite decisions for two adjacent peer totals. No single multiple of four ticks preserves both. The specified pair of words does.",
+      "statement": "Each retained sine and cosine pair depends only on displacement. The finite three-dimensional response is symmetric and invariant under a common translation or integer phase wraps. For lag m ≥ 2, an impulse contributes the input and output averaging factors times decay raised to m−1. With local concentration c, volume V, accumulated peer withdrawal I and last peer increment p, a matched offer is positive exactly when 2I + p < 2cV. In a 3/2 µm³ box, two histories with the same rounded I and the same p can require opposite decisions. Holding the local history fixed, additional earlier and last-interval peer withdrawals a and b lower the next offer by (a + 3b/2)/V. For a stationary cube, the two short lags have combined time weight 1 up to one step and 2 − t from one to two steps. The integral of each exponential mode and a bound on their weighted tail give a separate test of the sign near zero. For a stationary offer with nonnegative debits, exact subtraction preserves the strict decision at every integer cutoff precisely when the estimated and mathematical debits have the same floor in tick units. Testing the two adjacent cutoffs suffices. On the specified grid, subtracting the high debit word first and comparing the remaining concentration to the low word last preserves the decision when the split estimate has the correct floor. After an axial displacement only the previous interval acquires a phase shift. The stationary tail bounds the absolute contribution of the omitted modes. At a quarter-period shift and 20 ms, the stated interval forces opposite decisions for two adjacent peer totals. No single multiple of four ticks preserves both. The specified pair of words does. A change in the computed short debit splits into integration, table storage and evaluation errors. A margin larger than their combined absolute bounds preserves the sign. For the 20 ms half-period move, the stated bounds separate the coarsest rule's error from the storage error at both finer resolutions.",
       "assumptions": [
         "Source and reader use equal real form factors on each axis. Each matched sine and cosine group has one modal weight, including the common decay.",
         "The timestep and diffusivity give a nonnegative modal exponent. At zero, the averaging factor is one. The first two lags have a separate short-range calculation.",
@@ -9430,7 +9517,10 @@
         "The cube width is 7/8 of the period for the squared sinc mass bound. Numerical enclosures supply the debit intervals at 16 and 20 ms. One tick is 2⁻⁵⁶ µM. The proof treats the input words as exact numbers and does not establish rounding behavior of the compiled kernel.",
         "For the split comparison, measure in ticks. The background is a multiple of eight, the old local history is 2⁵³ − 8 and peer withdrawal is 0 to 7. The high word is a multiple of four within 2³⁷ of the cutoff. Each subtraction preserves exact signed integers i and 4i for |i| ≤ 2⁵³.",
         "The moving example uses a 1 µm period, a width of 7/8 µm and diffusivity 1 µm²/s. Use the periodic sum of triangular overlaps with Gaussian displacement of variance 2DΔt times the dimensionless lag on each axis. The two transverse axes stay centered. The shifted early bound uses a displacement between 1/4 and 3/4 of a period.",
-        "At 20 ms and a quarter-period shift take the combined short debit in [0.407408499989914980386431, 0.407408499989914980386940] µM. The two words in tick units are 29356876299874460 and 711963330273775/2⁴⁹. The interval and the words come from separate numerical calculations."
+        "At 20 ms and a quarter-period shift take the combined short debit in [0.407408499989914980386431, 0.407408499989914980386940] µM. The two words in tick units are 29356876299874460 and 711963330273775/2⁴⁹. The interval and the words come from separate numerical calculations.",
+        "For a probability distribution of displacements with finite first absolute moment, the unnormalized overlap changes by at most the change in displacement. The panel bound assumes nonnegative weights of the correct total mass and exactness for an approximant with a uniform error bound at the nodes and almost everywhere on the panel.",
+        "The one-axis Gaussian has density exp(−(y/b)²)/(b√π) with b > 0. Consecutive finite sums enclose the expected positive part above any nonnegative threshold. The tail bound uses b ≤ 1 and a threshold of at least 10b in period units.",
+        "For the half-period example the cutoff is 29113400949467104 × 2⁻⁵⁶ µM. The numerical replay supplies intervals for the integral, the unrounded Gauss sum and the sum on the stored table. At 80/24 and 160/48 nodes the last evaluation error is assumed at most 10⁻²⁷ µM. These inputs are checked separately from the proof."
       ],
       "formal": {
         "status": "proved",
@@ -9507,7 +9597,28 @@
           "CellsProofs.Tissue.PeriodicOverlap.centered": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
           "CellsProofs.Tissue.PeriodicOverlap.displaced": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
           "CellsProofs.Tissue.PeriodicOverlap.tail_moment": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
-          "CellsProofs.Tissue.PeriodicOverlap.tail_halvings": "lean/CellsProofs/Tissue/PeriodicOverlap.lean"
+          "CellsProofs.Tissue.PeriodicOverlap.tail_halvings": "lean/CellsProofs/Tissue/PeriodicOverlap.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.overlap_change": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.axis_bound": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.axis_change": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.kernel_bound": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.kernel_change": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.table_bound": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.panel_error": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.error_split": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.offer_sign": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.half_coarse": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.PeriodicQuadrature.half_fine": "lean/CellsProofs/Tissue/PeriodicQuadrature.lean",
+          "CellsProofs.Tissue.GaussianGap.triangle": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.series_side": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.series_bounds": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.excess_eq": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.scaled": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.negative_threshold": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.excess_bounds": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.tail_factor": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.excess_tail": "lean/CellsProofs/Tissue/GaussianGap.lean",
+          "CellsProofs.Tissue.GaussianGap.image": "lean/CellsProofs/Tissue/GaussianGap.lean"
         },
         "sources": {
           "Imported Mathlib Real.cos_sub to contract each sine and cosine pair": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Trigonometric.lean#L560",
@@ -9541,12 +9652,23 @@
           "Imported Mathlib Real.cos_add_nat_mul_two_pi for quarter periods": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Trigonometric/Basic.lean#L341",
           "Imported Mathlib Equiv.tsum_eq via to_additive to recenter the image sum": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Algebra/InfiniteSum/Basic.lean#L462",
           "Imported Mathlib abs_sub_round for the nearest period": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L190",
-          "Imported Mathlib Real.tendsto_exp_atBot for the Gaussian moment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Exp.lean#L229"
+          "Imported Mathlib Real.tendsto_exp_atBot for the Gaussian moment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Exp.lean#L229",
+          "Local proof of the panel, table and cutoff bounds": "https://github.com/Eidosoma/Cells/blob/fdef9fee04ad9e7aa60c740a56c7067131209648/lean/CellsProofs/Tissue/PeriodicQuadrature.lean#L127",
+          "Imported Mathlib round_le for distance to the nearest image": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L138",
+          "Imported Mathlib abs_integral_le_integral_abs for the panel residual": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/Bochner/Basic.lean#L880",
+          "Imported Mathlib Finset.abs_sum_le_sum_abs for table errors": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234",
+          "Local bounds for the Gaussian moment and proof of the image formula": "https://github.com/Eidosoma/Cells/blob/acc65ecf5f561a1822e89ad3eb65f7832f6f3f06/lean/CellsProofs/Tissue/GaussianGap.lean#L239",
+          "Imported Mathlib integral_gaussian_Ioi for the Gaussian normalization": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Gaussian/GaussianIntegral.lean#L317",
+          "Imported Mathlib integral_pow for the finite sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Integrals.lean#L401",
+          "Imported Mathlib integral_comp_mul_left_Ioi for the width rescaling": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntegralEqImproper.lean#L1100",
+          "Imported Mathlib Real.exp_one_gt_d9 for the ten-width tail": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L32"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d577-periodic-contact",
+          "d577-periodic-quadrature",
           "d576-moving-offers",
           "d575-adjacent-offers",
           "d575-periodic-response",
@@ -9556,7 +9678,7 @@
           "d571-periodic-response",
           "d567-periodic-response"
         ],
-        "result": "[D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
+        "result": "[D577 CPU](../PROGRESS.md#d577-contact) matched 90/96 moving decisions, all 414 stationary cases and all 24 peer checks. Six positive offers were refused after a half-period move at 20 ms. All decisions matched exact subtraction of the two CPU debit words. A second calculation on the same histories located the sign change at the unrounded rule for 40/12 nodes and at table storage for 80/24 and 160/48. [D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
       },
       "biology": {
         "status": "open",
@@ -10820,9 +10942,11 @@
       "id": "ideal-flux-sensitivity",
       "category": "reactions-and-binding",
       "title": "Instantaneous ideal flux slope at equilibrium",
-      "statement": "For a symmetric reaction with unit scale and positive activities, the derivative of the signed flux with respect to the first activity is one, including at equal activities.",
+      "statement": "For forward and reverse logs F and R with common scale s, the signed net rate and both branches equal s(exp F − exp R). At equilibrium its differential is s exp F (dF − dR). For unit stoichiometry and zero bias the slope in the first activity is the scale, including at equal activities.",
       "assumptions": [
-        "The second activity is fixed. The standard bias is zero. The numerical comparison fixes the second activity at one and tests the instantaneous rate before integration."
+        "Logs and reverse bias are dimensionless. The common scale is in fmol/s and positive for an active reaction. The real-valued inputs may vary along a differentiable path.",
+        "For A ⇌ B, take positive activities a and b, F = log a and R = log b + δ. Vary δ independently of b. The unit-scale control holds b = 1 and δ = 0. The four-input comparison varies a, b, δ and s, using log activities where required by the function.",
+        "The factor calculation assigns finite tangents separately to the sign and magnitude at zero. It does not assume either factor is differentiable there. The numerical comparison concerns the instantaneous rate before integration."
       ],
       "uses": [],
       "formal": {
@@ -10831,20 +10955,36 @@
           "cells.species_reaction.ideal_detailed_balance_mass_action@1"
         ],
         "theorems": {
-          "CellsProofs.Chemistry.IdealReactionLimits.unit_flux_slope": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean"
+          "CellsProofs.Chemistry.IdealReactionLimits.unit_flux_slope": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.forward_eq": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.reverse_eq": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.signed_eq": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.signed_tangent": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.tie_tangent": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.factor_tangent_at_zero": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.active_tie": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.activity_tangent": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.equilibrium_columns": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.log_columns": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+          "CellsProofs.Chemistry.IdealFluxDerivative.biased_control": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean"
         },
         "sources": {
           "Mathlib exponential of a logarithm, specialized at positive activities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
-          "Mathlib derivative of the identity, specialized locally": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Basic.lean#L614"
+          "Mathlib derivative of the identity, specialized locally": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Basic.lean#L614",
+          "Local proof of the signed rate identity and derivatives in both input conventions": "https://github.com/Eidosoma/Cells/blob/45d8b82ff89f55eec065dfd6866f0a01ad9f27c4/lean/CellsProofs/Chemistry/IdealFluxDerivative.lean#L41",
+          "Imported Mathlib Real.sign at and around zero": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Sign.lean#L31",
+          "Imported Mathlib HasDerivAt.exp for both log inputs": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/ExpDeriv.lean#L284",
+          "Imported Mathlib HasDerivAt.mul for the varying scale": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L200"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d577-ideal-flux-sensitivity",
           "d513-ideal-flux-sensitivity",
           "d512-ideal-flux-sensitivity"
         ],
-        "result": "On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases."
+        "result": "[D577 CPU](../PROGRESS.md#d577-flux) matched 7/9 unit-scale slopes and 28/36 four-input rows. Forward and reverse differentiation of both standalone functions gave zero gradients at all four equilibria. The passive operator, all off-equilibrium rows and all 144 centered differences passed. On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases."
       },
       "biology": {
         "status": "open",

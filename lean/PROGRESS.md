@@ -2,6 +2,46 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d577-contact"></a>
+
+## 28 December 2026 · Which part of a moving contact changes the sign?
+
+The [D577 CPU replay](docs/CPU_REPLAYS.md#replaying-the-d577-checks) matched **90 of 96 moving decisions**, up from [72 on D576](#d576-moving-offers). All 48 translated pairs agreed. The six errors were refusals of the same positive offer after a half-period move at 20 ms, at three resolutions and two placements. All 48 wider controls passed. The stationary checks passed 18/18, 240/240 and 156/156, as did 18 peer signs and six ordering series.
+
+**Reproduce the cutoff.** Use a 1 µm periodic box, a cube of side 7/8 µm, diffusivity 1 µm²/s, `focal_matched` and `k_max = 0`. Set the background to `0x1.0edcf7c397cfbp-1` µM. Withdraw 1/8 − 8 × 2⁻⁵⁶ zmol, then 1/4 zmol, with no extra peer uptake. Before the third offer move from 0 to ½ µm or from ⅞ to ⅜ µm. The available concentration before subtracting the short-lag debit is 29113400949467104 × 2⁻⁵⁶ µM. The bounded integral leaves **+7.98975 × 10⁻¹⁹ µM** to the precision shown.
+
+The [calculation](checks/periodic_quadrature.py) compares the integral I, the Gauss sum Q with real nodes and weights on the CPU's panel boundaries, the real sum S on the stored binary64 table, and the exact sum E of the two CPU debit words. Positive errors increase the debit and reduce the offer. All entries below are in **10⁻¹⁸ µM**, rounded for display.
+
+| Inner/outer nodes | Integration Q − I | Storage S − Q | Evaluation E − S | Cutoff − E |
+| --- | ---: | ---: | ---: | ---: |
+| 40/12 | +1.020537 | +1.595172 | −5.76 × 10⁻¹¹ | −1.816734 |
+| 80/24 | −1.44 × 10⁻⁷ | +4.134844 | −2.78 × 10⁻¹⁰ | −3.335869 |
+| 160/48 | [1.70, 4.30] × 10⁻¹⁵ | +1.586719 | −1.53 × 10⁻¹⁰ | −0.787744 |
+
+At 40/12, either the integration error or the storage error alone exceeds the margin. At both finer resolutions the real rule preserves the sign and the stored table reverses it. All 96 decisions agree with exact subtraction using both CPU words. Discarding the low word changes 12 decisions.
+
+**How far the diagnosis extends.** One positive cutoff from each of 13 stationary and four moving histories gives 51 rows across the three resolutions. These reuse the decisions above. All 6,188 node triples, counting repeats, matched their independently rounded widths and two weights. The largest absolute evaluation error was below 5.11 × 10⁻²⁸ µM. For a hypothetical table storing each column as a high word plus a rounded residual, the two adjacent signs agreed in 16/17, 17/17 and 17/17 histories. Adding one node on the panel ending at 0.3 gave 17/17 at the coarsest setting with panel counts 6, 18, 17, 12. Splitting only weights there introduced a new miss at 14 ms. Matching two signs does not establish accuracy throughout the integral enclosure.
+
+[Lean bounds](CellsProofs/Tissue/PeriodicQuadrature.lean) separate changes in width and weight from the panel integration error. The panel bound assumes nonnegative weights of the correct total and exactness for a reference function. The [Gaussian proof](CellsProofs/Tissue/GaussianGap.lean) expresses each image by a second difference, encloses the excess moment between successive sums and bounds its tail. The [driver](checks/periodic_quadrature.py) brackets Legendre roots, checks polynomial moments and uses outward rounding. It supplies the numerical intervals assumed by `half_coarse` and `half_fine`. The proofs do not certify the Python implementation. The [CPU comparison](claims/periodic-cube-response.md) remains failed. GPU behavior is untested here.
+
+<a id="d577-flux"></a>
+
+## 28 December 2026 · Four slopes at zero net reaction rate
+
+The [D577 reaction checks](docs/CPU_REPLAYS.md#replaying-the-d577-checks) again matched 7/9 [unit-scale slopes](#d512-flux). The expanded check matched **28 of 36** rows across four equilibria and their neighbors. Both standalone functions returned an all-zero gradient at all four equilibria in both modes of compiled CPU JAX differentiation. The passive operator matched all 12 rows. All 24 rows away from equilibrium passed across the three paths.
+
+For positive activities a and b, reverse bias δ in RT units and scale s in fmol/s, the rate is s(a − b exp δ). At a = 2, b = 1, δ = log 2 and s = 3 the two input conventions give different slopes.
+
+| Path | Inputs in order | Expected gradient | Observed at equilibrium |
+| --- | --- | --- | --- |
+| Dense helper | a, b, δ, s | (3, −6, −6, 0) | (0, 0, 0, 0) |
+| Entry helper | log a, log b, δ, s | (6, −6, −6, 0) | (0, 0, 0, 0) |
+| Passive operator | log a, log b, δ, s | (6, −6, −6, 0) | (6, −6, −6, 0) |
+
+[Lean](CellsProofs/Chemistry/IdealFluxDerivative.lean) proves that the signed expression and both active branches equal s(exp F − exp R) for forward and reverse logs F and R. At equality the differential is s exp F (dF − dR). In the standalone expression the magnitude and the sign both vanish. Applying the product rule to the factors with any finite assigned tangents gives zero. The combined function is smooth.
+
+The [driver](checks/ideal_reaction_limits.py) checks each derivative within 10⁻¹³. All rates, affinities and zero cross-row derivatives passed. All 144 centered differences at step 2⁻¹⁷ matched within 5.83 × 10⁻¹¹. The half-step extent derivative (3/3), extreme scales (6/6) and heat selection (2/2) passed separately. The selected heat was 8.14% of the independently integrated heat in that coarse step. The selection check concerns the formula and sign. The [standalone derivative comparison](claims/ideal-flux-sensitivity.md) remains failed.
+
 <a id="d576-moving-offers"></a>
 
 ## 28 December 2026 · Moving a contact across the periodic boundary

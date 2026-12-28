@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,37 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D577 checks
+
+Use the [D577 engine](https://github.com/Eidosoma/Cells/tree/27b06af1d3a1de72676627854c20a89ebbd14e42) and the [three contact drivers](https://github.com/Eidosoma/Cells/tree/e6aea0ff06804ea716454a10d50f82fd6393fd4e/lean/checks) together. Run the commands individually with assertions enabled. On this revision the first five commands exit 0. The last three exit 1 and print the [remaining moving-contact discrepancies](../PROGRESS.md#d577-contact).
+
+```bash
+"$cells_python" -B checks/periodic_cube.py --peer-sign
+"$cells_python" -B checks/periodic_cube.py --peer-order
+"$cells_python" -B checks/periodic_short_lag.py
+"$cells_python" -B checks/periodic_short_lag.py --margin
+"$cells_python" -B checks/periodic_short_lag.py --thresholds
+"$cells_python" -B checks/periodic_short_lag.py --moving
+"$cells_python" -B checks/periodic_quadrature.py
+"$cells_python" -B checks/periodic_quadrature.py --series
+```
+
+Start with `periodic_quadrature.py` for the 20 ms half-period move at three resolutions. It reads the CPU's width and two weights at each node. In `scaled_uM`, keep endpoints as integers until subtraction is complete. One unit is 10⁻³⁶ µM. Compare `cut_minus_I` with the sum of `Q_minus_I`, `S_minus_Q` and `E_minus_S`. The offer stays positive only when the debit error is smaller than the positive margin. Check `D577_lemma_premises` before applying the [two numerical lemmas](../CellsProofs/Tissue/PeriodicQuadrature.lean).
+
+`--series` includes those three rows. It takes one positive cutoff from each of 17 histories at each resolution. In `adjacent_signs`, a true entry places that estimate between the two neighboring decision thresholds. The `width_only`, `weights_only`, `all` and `extra_node_all` entries describe hypothetical ways to store or refine the rule. Use `--moving` for actual decisions at both thresholds, their wider controls and translations.
+
+For the [ideal reaction slopes](../PROGRESS.md#d577-flux), use the [reaction driver and its data](https://github.com/Eidosoma/Cells/tree/45d8b82ff89f55eec065dfd6866f0a01ad9f27c4/lean/checks) with the same engine. The first two commands exit 1. The other three exit 0.
+
+```bash
+"$cells_python" -B checks/ideal_reaction_limits.py flux
+"$cells_python" -B checks/ideal_reaction_limits.py columns
+"$cells_python" -B checks/ideal_reaction_limits.py tangent
+"$cells_python" -B checks/ideal_reaction_limits.py scale
+"$cells_python" -B checks/ideal_reaction_limits.py heat
+```
+
+In `columns.rows`, read `coordinates` before comparing `forward`, `reverse` and `centered` with `expected`. Forward and reverse refer to the two modes of differentiation of the same net rate. The last three commands check a half-step extent derivative, extreme scales and the choice of heat formula. The heat check uses `checks/data/saturable_reaction.json`.
 
 ### Replaying the D576 checks
 

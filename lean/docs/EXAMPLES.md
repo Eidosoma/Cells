@@ -16,7 +16,7 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 ## Fluid flow and periodic fields
 
-**Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on [D576](../PROGRESS.md#d576-moving-offers). In 12 of those pairs both positions gave the wrong decision near zero. A [separate image calculation](CPU_REPLAYS.md#replaying-the-d576-checks) tests how much precision is needed to distinguish the two closest offers.
+**Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on both revisions. Both positions gave the wrong decision in 12 pairs on [D576](../PROGRESS.md#d576-moving-offers) and three on [D577](../PROGRESS.md#d577-contact). The remaining misses all involved a half-period move. At the two finer resolutions, rounding the table alone reversed the sign. [Repeat the calculation](CPU_REPLAYS.md#replaying-the-d577-checks)
 
 **How much remains after a legal withdrawal?** From one unit, two exact packets of 1/2 and 1/2 − 2⁻⁵⁴ leave 2⁻⁵⁴. Rounding the sum first loses the entire remainder. The [tube check](../PROGRESS.md#tube-remainders) tests admission before credits and stock after credits separately.
 
@@ -163,6 +163,8 @@ In a purified *E. coli* experiment, polymerase remained on DNA after RNA release
 In a matched Cells control, a donor loses the same amount of labelled protein under transfer and degradation. A receiver gain or a clearance record distinguishes the mechanisms. Imaging of PSD-95 shows label spreading from one spine to two neighbors. The fate of the original label across the whole neuron over 48 hours remains open. Representing a neutral tracer by separate species rows can also change the heat attributed to mixing. [Matched donors](../claims/transfer-or-degradation.md) · [Whole-cell balance](../claims/regional-pulse-balance.md) · [Neutral label diffusion](../claims/neutral-label-diffusion.md) · [Effect on booked heat](../claims/label-mixing-power.md)
 
 ## Reactions and assembly
+
+**Can the flux be zero and the slope nonzero?** For A ⇌ B with unit scale and no bias the flux is A − B. At A = B = 1, increasing A still has slope one. [Two standalone helpers](../PROGRESS.md#d577-flux) gave zero for this derivative in compiled CPU JAX. The passive operator and centered differences gave one to within 10⁻⁹. [Proof in both input conventions](../claims/ideal-flux-sensitivity.md) · [Check all four inputs](CPU_REPLAYS.md#replaying-the-d577-checks)
 
 [D569 collective sensors](../PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](../PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](../PROGRESS.md#d569-sensor-input) exposed loss during addition. [D575](../PROGRESS.md#d575-sensor) preserved all three supplies and matched all 34 amount probes. [Lean transfer bounds](../claims/collective-team-score.md) · [Sensor studies](../PROGRESS.md#d564-receptors) · [Replay commands](CPU_REPLAYS.md#replaying-the-d569-checks)
 

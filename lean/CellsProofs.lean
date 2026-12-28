@@ -22,6 +22,7 @@ import CellsProofs.Chemistry.QuadFold
 import CellsProofs.Chemistry.SensorPrecision
 import CellsProofs.Chemistry.SupplyRead
 import CellsProofs.Chemistry.DiscreteJump
+import CellsProofs.Chemistry.IdealFluxDerivative
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter
@@ -78,11 +79,13 @@ import CellsProofs.Tissue.ReservoirFaceBalance
 import CellsProofs.Tissue.BufferedFieldMixing
 import CellsProofs.Tissue.OverlappingFieldExchange
 import CellsProofs.Tissue.BoxContact
+import CellsProofs.Tissue.GaussianGap
 import CellsProofs.Tissue.PeriodicContact
 import CellsProofs.Tissue.PeriodicDiffusion
 import CellsProofs.Tissue.PeriodicMotion
 import CellsProofs.Tissue.PeriodicOffer
 import CellsProofs.Tissue.PeriodicOverlap
+import CellsProofs.Tissue.PeriodicQuadrature
 import CellsProofs.Tissue.PeriodicShortLag
 import CellsProofs.Tissue.PartialProfile
 import CellsProofs.Tissue.MovingPortInventory
