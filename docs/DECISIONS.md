@@ -4152,6 +4152,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-contact-reserves-20261228/qualification`):**
   - Exact-tip `lean-ready.sh` reconfirmed against D577 `origin/main` (`ea9040afd`): **`GO`** (`gate done = 0` on `9524f7a2bb53`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1040 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `15` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `9` commits and messages).
 
+## D579: Lean D577 contact-quadrature & ideal-reaction-gradient proofs/checks and operator link refresh (`547263d0e` → `02d20f638`) landed
+
+2026-12-28.
+
+- **Lean proofs, checks & D577 replay record (`lean-d577-contact-gradients-20261228`, `547263d0ee51` superseding `3d64cdd84` → `02d20f638330`, `7` commits, `16` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `32` supporting theorems across `CellsProofs/Chemistry/IdealFluxDerivative.lean`, `CellsProofs/Tissue/GaussianGap.lean`, and `CellsProofs/Tissue/PeriodicQuadrature.lean`, plus three CPU comparisons (`lean/checks/periodic_quadrature.py`, `lean/checks/ideal_reaction_limits.py columns`, and updated `lean/checks/periodic_short_lag.py`), refreshes the three D577 operator links in `lean/registry.json`, and updates `lean/README.md`, `lean/COVERAGE.md`, `lean/PROGRESS.md`, `lean/docs/CPU_REPLAYS.md`, and `lean/docs/EXAMPLES.md` (`215` proved claims, `75/75` laws, `40/40` operators; historical outcomes preserved).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d577-contact-gradients-20261228/qualification`):**
+  - Exact-tip `lean-ready.sh` against D578 `origin/main` (`f6a56c16a`): **`GO`** (`gate done = 0` on `547263d0ee51`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1507 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `16` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `7` commits and messages).
+
+
 
 
 
