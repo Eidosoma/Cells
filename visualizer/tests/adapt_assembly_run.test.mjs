@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,10 +18,16 @@ const TOOL = path.join(ROOT, "tools", "adapt_assembly_run.py");
 const MAKE = path.join(ROOT, "tests", "fixtures", "assembly-engine-run", "make.py");
 // The engine's provisional set of 17 November 2026 (read only), or the folder ASSEMBLY_RUNS names: "<evidence root>::<run folder>,<run folder>".
 const REAL = process.env.ASSEMBLY_RUNS || "/mnt/workspaces/Cells::gard-g1-part2-20261117/probes-6af93a51/probes/lineage,gard-g1-part2-20261117/probes-6af93a51/probes/lineage_single_event";
-const [REAL_ROOT, REAL_LIST] = REAL.split("::");
+const [NAMED_ROOT, REAL_LIST] = REAL.split("::");
 const REAL_RUNS = (REAL_LIST || "").split(",").filter(Boolean);
+// The tool takes only what truly lies under its root, and a run folder that was moved to an archive is a link: so the root is the one the first run lies under.
+const REAL_ROOT = rootOf(NAMED_ROOT, REAL_RUNS[0]);
 const realHere = REAL_RUNS.length > 0 && REAL_RUNS.every((run) => existsSync(path.join(REAL_ROOT, run, "run.json")));
 
+function rootOf(root, run) {
+  const lies = run && existsSync(path.join(root, run)) ? realpathSync(path.join(root, run)) : "";
+  return lies.endsWith(path.sep + run) ? lies.slice(0, -run.length - 1) : root;
+}
 const py = (args) => spawnSync("python3", ["-I", ...args], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 const adapt = (root, out, runs) => py([TOOL, "--evidence", root, "--out", out, "--standing", "development", "--standing-from", "a test", ...runs]);
 const readAll = (dir) => readdirSync(dir).sort().map((name) => ({ name, text: readFileSync(path.join(dir, name), "utf8") }));
