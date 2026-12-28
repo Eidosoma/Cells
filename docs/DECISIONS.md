@@ -4197,6 +4197,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-d580-replay-20261228/qualification`):**
   - Exact-tip `lean-ready.sh` reconfirmed against `origin/main` (`57473c111`, Viewer Head 32): **`GO`** (`gate done = 0` on `e836792bf18b`, `275/275` selected files — `268` run, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1232 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `12` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `6` commits and messages).
 
+## D583: Lean cooperative-ring inventory & heat proofs/replays and signed binding feasibility diagnostics (`b47da0017` → `b12046321`) landed
+
+2026-12-28.
+
+- **Lean proofs, checks & replays (`lean-cooperative-ring-20261228`, `b47da00176cf` → `b12046321388`, `6` commits, `16` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `20` verified theorems across `lean/CellsProofs/Transport/CooperativeRing.lean` and `lean/CellsProofs/Chemistry/BindingFeasibility.lean`, plus `lean/checks/cooperative_ring.py`, `lean/checks/data/cooperative_ring.json`, updated `lean/checks/binding_feasibility.py`, and new claim documents `lean/claims/cooperative-ring-inventory.md` and `lean/claims/cooperative-ring-heat.md` alongside register/coverage/doc updates (`217` proved claims: `209` numerically passed, `4` failed, `4` open; all `365` earlier comparison records intact).
+  - **Cooperative ring CPU replay:** passes all `40` channels, `100,800` directed rates, and `41,630` reversible pairs (both paths restore site counts and consume one ligand and one water; net cooperative heat `0`, total heat `2.37113 kBT`; no GPU or wet-lab heat claim).
+  - **Two `rapid_binding` diagnostics logged for `main` follow-up:** (1) signed direct-kernel release guard gave `21/108` wrong verdicts in NumPy and `16/108` in compiled CPU JAX on exact zero-sum boundary permutations (`H = -1.7 mM`, binder totals `(0.5, 0.6, 0.6)`), plus `11–42×` high free `H` on `45` admitted tiny margins (signed starts are outside the tissue reader); (2) trace positive `H = volume * 2^-52 mM` (`< 2e-7` molecule equivalents, outside register; ordinary / `1e-12 mM` / 1- and 10-molecule controls pass) produced `8` setup refusals on `S1`/`S5` where a two-form `log1p` calculation matched all `80` high-precision line-search decisions.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-cooperative-ring-20261228/qualification`):**
+  - Exact-tip `lean-ready.sh` verified against D582 `origin/main` (`0815fdf1b`): **`GO`** (`gate done = 0` on `b47da00176cf`, `275/275` selected files — `268` run, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1923 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `16` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `6` commits and messages).
+
+
 
 
 
