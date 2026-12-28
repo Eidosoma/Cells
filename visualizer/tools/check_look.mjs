@@ -908,11 +908,16 @@ try {
     await redressed();
     d = await dressed();
     check("out at the tissue the deep ground stands behind the sheet too", d.row && d.ground === "deep" && d.depth === "100%", JSON.stringify(d));
-    // This page carries no figures (core/files.js names none), so an outline stands at the organ, in thin lines.
     await evaluate(`${V}.current.goToScale("organ", true)`);
     await redressed();
-    d = { ...(await dressed()), drawn: await evaluate(`${V}.current.bodies.called`) };
-    check("and gives way to the pale one where an outline stands, for its lines are thin", d.row && d.drawn === "outline" && d.ground === "deep" && d.depth === "0%", JSON.stringify(d));
+    const drawn = async () => ({ ...(await dressed()), drawn: await evaluate(`${V}.current.bodies.called`) });
+    d = await drawn();
+    check("and at Film the organ's figure stands in a pool of light on a ground darker still", d.row && d.drawn === "shape" && d.ground === "deeper" && d.depth === "100%", JSON.stringify(d));
+    // As where a figure's file could not be read: its outline stands, in thin lines.
+    await evaluate(`((b) => { for (const file of b.files.values()) Object.assign(file, { state: "failed", shape: null }); b.figure.wear(null); b.settle(); b.lens.finery.ground(); })(${V}.current.bodies)`);
+    await redressed();
+    d = await drawn();
+    check("under an outline the deep ground gives way to the pale one, for its lines are thin", d.row && d.drawn === "outline" && d.ground === "deep" && d.depth === "0%", JSON.stringify(d));
     await evaluate(`${V}.current.goToScale("cell", true)`);
     await pressLevel("Standard");
     await levelled();
