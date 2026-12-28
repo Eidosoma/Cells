@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-27T21:41:35Z",
+  "generated_at": "2026-12-28T01:40:13Z",
   "revision": "3073b34e3",
   "revision_date": "2026-12-25",
   "dirty": false,
@@ -4222,11 +4222,11 @@
      ],
      "view": {
       "toward_um": [
-       -130000,
+       -50000,
        0,
        0
       ],
-      "azimuth": -0.3,
+      "azimuth": 0.3,
       "polar": 0.98
      }
     }
@@ -4634,17 +4634,21 @@
       "kind": "outline",
       "ref": "mouse",
       "parts": [
-       "left ear"
+       "right ear"
       ],
       "context": [
        "head and body",
-       "right ear"
+       "left ear"
       ]
      },
      "note": "The outline drawn is a mouse's ear, as a placeholder: a thin rounded blade, laid back flat from the head so that the sheet of cells, drawn level, can lie on it. The ear is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no ear is modelled, and the ear's own cells are not modelled. The sheet is drawn on the ear so that the scales follow one another; it is not the ear's tissue. The ear is drawn 13.3 mm long, the mean that one study measured in four house mice trapped in Qatar, wild mice and not laboratory mice; its breadth, its thickness, its shape and the way it lies are the picture's choice.",
      "sources": [
       "islam2021"
      ],
+     "view": {
+      "azimuth": -0.7,
+      "polar": 0.6
+     },
      "sheet_mark": {
       "band": 0.15,
       "note": "The sheet, to scale: drawn on the ear for the scales only",
@@ -4672,7 +4676,7 @@
       "kind": "outline",
       "ref": "mouse"
      },
-     "note": "The outline drawn is a mouse on its feet, as a placeholder: 78.5 mm from the nose to the base of the tail, with a tail of 85.3 mm, the means that one study measured in four house mice trapped in Qatar. Those were wild house mice, not laboratory mice, so the sizes are indicative. The widths, the height and the proportions are the picture's choice. The sheet of cells is drawn on the left ear for the scales only.",
+     "note": "The outline drawn is a mouse on its feet, as a placeholder: 78.5 mm from the nose to the base of the tail, with a tail of 85.3 mm, the means that one study measured in four house mice trapped in Qatar. Those were wild house mice, not laboratory mice, so the sizes are indicative. The widths, the height and the proportions are the picture's choice. The sheet of cells is drawn on the right ear for the scales only.",
      "sources": [
       "islam2021"
      ],
@@ -5083,12 +5087,12 @@
       "kind": "outline",
       "ref": "xenopus",
       "parts": [
-       "left hind foot",
-       "left hind toes"
+       "right hind foot",
+       "right hind toes"
       ],
       "context": [
        "head and body",
-       "left hind leg"
+       "right hind leg"
       ]
      },
      "note": "The outline drawn is a frog's webbed hind foot, as a placeholder: a flat blade from the ankle, widening to the spread of its five toes, laid level so that the sheet of cells, drawn level, can lie on it. The foot is the picture's choice of organ, so that the sheet that stands for skin-like tissue lies on a part of the animal a visitor knows; no foot is modelled, and the foot's own cells are not modelled. The sheet is drawn on the foot so that the scales follow one another; it is not the foot's tissue. The foot's length, its breadth, its thickness and its shape are the picture's choice: no measurement of a foot was read for this file.",
@@ -5119,7 +5123,7 @@
       "kind": "outline",
       "ref": "xenopus"
      },
-     "note": "The outline drawn is an adult frog seen from above, its hind legs bent as in a kick, as a placeholder: 12.1 cm from snout to vent, 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs, a thigh 3.4 cm wide, the means that one study measured in 198 adult females (190 for the thigh) kept as laboratory animals. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and the pose are the picture's choice. The sheet of cells is drawn on the left hind foot for the scales only.",
+     "note": "The outline drawn is an adult frog seen from above, its hind legs bent as in a kick, as a placeholder: 12.1 cm from snout to vent, 5.1 cm wide behind the forelimbs and 6.2 cm in front of the hindlimbs, a thigh 3.4 cm wide, the means that one study measured in 198 adult females (190 for the thigh) kept as laboratory animals. Where along the body the widths are drawn, the height, the head's shape, every limb's length, the feet and the pose are the picture's choice. The sheet of cells is drawn on the right hind foot for the scales only.",
      "sources": [
       "boswald2022"
      ],
@@ -5601,7 +5605,7 @@
        1900
       ],
       "toward_um": [
-       120,
+       30,
        0,
        0
       ],
@@ -5672,7 +5676,7 @@
        9600
       ],
       "toward_um": [
-       -400,
+       -700,
        0,
        0
       ],
@@ -5964,6 +5968,17 @@
       ]
      },
      "note": "The outline drawn is a fly's two wings, folded back over its body, as a placeholder. The wing is the picture's choice of organ: a visitor knows it, and the project's record names the Drosophila wing disc as a long-term target of its work on how a tissue takes its shape (the user's decisions of 9 November 2026 on the morphogenesis plan). No wing and no wing disc is modelled. The sheet of cells is drawn on a wing so that the scales follow one another; it is not the wing's tissue. Each wing is drawn 2 mm long: the picture's choice, since no measurement was read for this file.",
+     "view": {
+      "frame_um": [
+       3300,
+       2080
+      ],
+      "toward_um": [
+       -60,
+       0,
+       -40
+      ]
+     },
      "sheet_mark": {
       "band": 0.05,
       "note": "The sheet, to scale: drawn on a wing for the scales only"
@@ -5987,6 +6002,17 @@
       "ref": "fruitfly"
      },
      "note": "The outline drawn is a fruit fly with its wings folded back, 2.5 mm long, as a placeholder. The sheet of cells is drawn on a wing for the scales only. The fly's length, its width and its proportions are the picture's choice: no measurement was read for this file.",
+     "view": {
+      "frame_um": [
+       6600,
+       4150
+      ],
+      "toward_um": [
+       -280,
+       -160,
+       0
+      ]
+     },
      "sheet_mark": {
       "band": 0.05,
       "note": "The sheet, to scale",
@@ -14791,6 +14817,17 @@
       "ref": "thalecress"
      },
      "note": "The outline drawn is a rosette of 8 leaves seen from above, as a placeholder. The sheet of cells is drawn on one leaf for the scales only. The number of leaves, their lengths and the rosette's width are the picture's choice: the paper's three-week-old rosette has 29 leaves, and no measurement of a rosette's width was read for this file. The plant's stem, flowers and roots are not drawn.",
+     "view": {
+      "frame_um": [
+       68000,
+       42500
+      ],
+      "toward_um": [
+       -3200,
+       0,
+       1900
+      ]
+     },
      "sheet_mark": {
       "band": 0.02,
       "note": "The sheet, to scale",
@@ -15628,7 +15665,7 @@
      -320
     ],
     "clearance_um": 3,
-    "note": "On the left wing, about half-way along it."
+    "note": "On the right wing, about half-way along it."
    },
    "parts": [
     {
@@ -15646,344 +15683,344 @@
        50,
        0,
        0,
-       359,
-       318
+       169,
+       123
       ],
       [
        100,
        0,
        0,
-       513,
-       454
+       242,
+       176
       ],
       [
        150,
        0,
        0,
-       614,
-       544
+       289,
+       210
       ],
       [
        200,
        0,
        0,
-       675,
-       598
+       318,
+       231
       ],
       [
        250,
        0,
        0,
-       699,
-       619
+       330,
+       240
       ],
       [
        300,
        0,
        0,
-       689,
-       610
+       325,
+       236
       ],
       [
        350,
        0,
        0,
-       643,
-       569
+       303,
+       220
       ],
       [
        400,
        0,
        0,
-       558,
-       495
+       263,
+       191
       ],
       [
        450,
        0,
        0,
-       429,
-       380
+       202,
+       147
       ],
       [
        500,
        0,
        0,
-       383,
-       400
+       152,
+       146
       ],
       [
        550,
        0,
        0,
-       511,
-       534
+       203,
+       194
       ],
       [
        600,
        0,
        0,
-       610,
-       638
+       243,
+       232
       ],
       [
        650,
        0,
        0,
-       690,
-       721
+       274,
+       263
       ],
       [
        700,
        0,
        0,
-       754,
-       789
+       300,
+       287
       ],
       [
        750,
        0,
        0,
-       805,
-       841
+       320,
+       306
       ],
       [
        800,
        0,
        0,
-       842,
-       880
+       335,
+       320
       ],
       [
        850,
        0,
        0,
-       866,
-       906
+       345,
+       330
       ],
       [
        900,
        0,
        0,
-       878,
-       918
+       349,
+       334
       ],
       [
        950,
        0,
        0,
-       878,
-       918
+       349,
+       334
       ],
       [
        1000,
        0,
        0,
-       866,
-       906
+       345,
+       330
       ],
       [
        1050,
        0,
        0,
-       842,
-       880
+       335,
+       320
       ],
       [
        1100,
        0,
        0,
-       805,
-       841
+       320,
+       306
       ],
       [
        1150,
        0,
        0,
-       754,
-       789
+       300,
+       287
       ],
       [
        1200,
        0,
        0,
-       690,
-       721
+       274,
+       263
       ],
       [
        1250,
        0,
        0,
-       610,
-       638
+       243,
+       232
       ],
       [
        1300,
        0,
        0,
-       511,
-       534
+       203,
+       194
       ],
       [
        1350,
        0,
        0,
-       383,
-       400
+       152,
+       146
       ],
       [
        1400,
        0,
        0,
-       428,
-       371
+       169,
+       143
       ],
       [
        1450,
        0,
        0,
-       531,
-       460
+       209,
+       177
       ],
       [
        1500,
        0,
        0,
-       615,
-       533
+       242,
+       205
       ],
       [
        1550,
        0,
        0,
-       685,
-       594
+       270,
+       228
       ],
       [
        1600,
        0,
        0,
-       744,
-       645
+       293,
+       248
       ],
       [
        1650,
        0,
        0,
-       792,
-       687
+       313,
+       264
       ],
       [
        1700,
        0,
        0,
-       832,
-       721
+       328,
+       277
       ],
       [
        1750,
        0,
        0,
-       862,
-       747
+       340,
+       287
       ],
       [
        1800,
        0,
        0,
-       883,
-       765
+       348,
+       294
       ],
       [
        1850,
        0,
        0,
-       896,
-       776
+       353,
+       299
       ],
       [
        1900,
        0,
        0,
-       900,
-       780
+       355,
+       300
       ],
       [
        1950,
        0,
        0,
-       896,
-       776
+       353,
+       299
       ],
       [
        2000,
        0,
        0,
-       883,
-       765
+       348,
+       294
       ],
       [
        2050,
        0,
        0,
-       862,
-       747
+       340,
+       287
       ],
       [
        2100,
        0,
        0,
-       832,
-       721
+       328,
+       277
       ],
       [
        2150,
        0,
        0,
-       792,
-       687
+       313,
+       264
       ],
       [
        2200,
        0,
        0,
-       744,
-       645
+       293,
+       248
       ],
       [
        2250,
        0,
        0,
-       685,
-       594
+       270,
+       228
       ],
       [
        2300,
        0,
        0,
-       615,
-       533
+       242,
+       205
       ],
       [
        2350,
        0,
        0,
-       531,
-       460
+       209,
+       177
       ],
       [
        2400,
        0,
        0,
-       428,
-       371
+       169,
+       143
       ],
       [
        2450,
        0,
        0,
-       294,
-       255
+       116,
+       98
       ],
       [
        2500,
@@ -16017,7 +16054,7 @@
      }
     },
     {
-     "name": "left wing",
+     "name": "right wing",
      "group": "wings",
      "kind": "loft",
      "stations": [
@@ -16032,133 +16069,133 @@
        1050,
        433,
        -266,
-       317,
+       160,
        14
       ],
       [
        1150,
        436,
        -272,
-       461,
+       233,
        14
       ],
       [
        1250,
        439,
        -278,
-       570,
+       288,
        14
       ],
       [
        1350,
        442,
        -284,
-       657,
+       332,
        14
       ],
       [
        1450,
        445,
        -290,
-       727,
+       368,
        14
       ],
       [
        1550,
        448,
        -296,
-       783,
+       396,
        14
       ],
       [
        1650,
        451,
        -302,
-       826,
+       418,
        14
       ],
       [
        1750,
        454,
        -308,
-       856,
+       433,
        14
       ],
       [
        1850,
        457,
        -314,
-       874,
+       442,
        14
       ],
       [
        1950,
        460,
        -320,
-       880,
+       445,
        14
       ],
       [
        2050,
        463,
        -326,
-       874,
+       442,
        14
       ],
       [
        2150,
        466,
        -332,
-       856,
+       433,
        14
       ],
       [
        2250,
        469,
        -338,
-       826,
+       418,
        14
       ],
       [
        2350,
        472,
        -344,
-       783,
+       396,
        14
       ],
       [
        2450,
        475,
        -350,
-       727,
+       368,
        14
       ],
       [
        2550,
        478,
        -356,
-       657,
+       332,
        14
       ],
       [
        2650,
        481,
        -362,
-       570,
+       288,
        14
       ],
       [
        2750,
        484,
        -368,
-       461,
+       233,
        14
       ],
       [
        2850,
        487,
        -374,
-       317,
+       160,
        14
       ],
       [
@@ -16184,7 +16221,7 @@
      "pick": 10
     },
     {
-     "name": "right wing",
+     "name": "left wing",
      "group": "wings",
      "kind": "loft",
      "stations": [
@@ -16199,133 +16236,133 @@
        1050,
        433,
        266,
-       317,
+       160,
        14
       ],
       [
        1150,
        436,
        272,
-       461,
+       233,
        14
       ],
       [
        1250,
        439,
        278,
-       570,
+       288,
        14
       ],
       [
        1350,
        442,
        284,
-       657,
+       332,
        14
       ],
       [
        1450,
        445,
        290,
-       727,
+       368,
        14
       ],
       [
        1550,
        448,
        296,
-       783,
+       396,
        14
       ],
       [
        1650,
        451,
        302,
-       826,
+       418,
        14
       ],
       [
        1750,
        454,
        308,
-       856,
+       433,
        14
       ],
       [
        1850,
        457,
        314,
-       874,
+       442,
        14
       ],
       [
        1950,
        460,
        320,
-       880,
+       445,
        14
       ],
       [
        2050,
        463,
        326,
-       874,
+       442,
        14
       ],
       [
        2150,
        466,
        332,
-       856,
+       433,
        14
       ],
       [
        2250,
        469,
        338,
-       826,
+       418,
        14
       ],
       [
        2350,
        472,
        344,
-       783,
+       396,
        14
       ],
       [
        2450,
        475,
        350,
-       727,
+       368,
        14
       ],
       [
        2550,
        478,
        356,
-       657,
+       332,
        14
       ],
       [
        2650,
        481,
        362,
-       570,
+       288,
        14
       ],
       [
        2750,
        484,
        368,
-       461,
+       233,
        14
       ],
       [
        2850,
        487,
        374,
-       317,
+       160,
        14
       ],
       [
@@ -16354,7 +16391,7 @@
   },
   "human": {
    "format": "cells.visualizer.outline@1",
-   "note": "A human body lying on its back, and its heart, as placeholder outlines. Sizes are indicative: the body is drawn 1.7 m long, within the range of adult mean heights that one study reports (about 1.4 to 1.8 m), and the heart about 12 cm long, 9 cm broad and 6 cm thick, as an anatomy textbook of 1918 gives for an adult (12 cm, 8 to 9 cm and 6 cm). Both sources were read and are named in the species file. The proportions of the body and the sizes of the vessels are the picture's choice.",
+   "note": "A human body lying on its back, and its heart, as placeholder outlines. Sizes are indicative: the body is drawn 1.7 m long, within the range of adult mean heights that one study reports (about 1.4 to 1.8 m), and the heart about 12 cm long, 9 cm broad and 6 cm thick, as an anatomy textbook of 1918 gives for an adult (12 cm, 8 to 9 cm and 6 cm). Both sources were read and are named in the species file. The proportions of the body and the sizes of the vessels are the picture's choice. The heart's lines are written by tools/build_bodies.mjs from the forms of the finer heart (data/species/bodies/human.json), as they are seen from the heart's own stop.",
    "tissue_on": {
     "at_um": [
      480000,
@@ -17497,287 +17534,287 @@
       [
        335000,
        0,
-       222000,
+       222018,
        0,
        0
       ],
       [
        336172,
        0,
-       223703,
+       223731,
        9250,
        10109
       ],
       [
        337500,
        0,
-       226125,
+       226166,
        22750,
        24875
       ],
       [
        341328,
        0,
-       228984,
+       229077,
        36375,
        39703
       ],
       [
        350000,
        0,
-       232000,
+       232285,
        46000,
        50000
       ],
       [
        364258,
        0,
-       235266,
+       236079,
        50188,
        54062
       ],
       [
        382812,
        0,
-       238875,
+       240728,
        51250,
        54500
       ],
       [
        404961,
        0,
-       242547,
+       246094,
        50688,
        53188
       ],
       [
        430000,
        0,
-       246000,
+       251935,
        50000,
        52000
       ],
       [
        460039,
        0,
-       249234,
+       258508,
        49203,
        51062
       ],
       [
        494688,
        0,
-       252375,
+       265837,
        47625,
        49500
       ],
       [
        529492,
        0,
-       255328,
+       272999,
        45734,
        47688
       ],
       [
        560000,
        0,
-       258000,
+       279065,
        44000,
        46000
       ],
       [
        583711,
        0,
-       260234,
+       283572,
        42359,
        44406
       ],
       [
        603438,
        0,
-       262125,
+       287017,
        40625,
        42750
       ],
       [
        622695,
        0,
-       263953,
+       289996,
        39078,
        41219
       ],
       [
        645000,
        0,
-       266000,
+       292838,
        38000,
        40000
       ],
       [
        671055,
        0,
-       268359,
+       295323,
        37812,
        39453
       ],
       [
        699062,
        0,
-       270875,
+       297457,
        38250,
        39375
       ],
       [
        728789,
        0,
-       273453,
+       299250,
        38562,
        39109
       ],
       [
        760000,
        0,
-       276000,
+       300667,
        38000,
        38000
       ],
       [
        795234,
        0,
-       278641,
+       301803,
        35922,
        35562
       ],
       [
        833750,
        0,
-       281375,
+       302815,
        32875,
        32250
       ],
       [
        870391,
        0,
-       283922,
+       303851,
        29891,
        28812
       ],
       [
        900000,
        0,
-       286000,
+       304936,
        28000,
        26000
       ],
       [
        919727,
        0,
-       287422,
+       305865,
        27422,
        24031
       ],
       [
        932812,
        0,
-       288375,
+       306583,
        27625,
        22500
       ],
       [
        943242,
        0,
-       289141,
+       307222,
        28516,
        21219
       ],
       [
        955000,
        0,
-       290000,
+       308007,
        30000,
        20000
       ],
       [
        968750,
        0,
-       291000,
+       309000,
        32953,
        18859
       ],
       [
        982500,
        0,
-       292000,
+       310000,
        37125,
        17875
       ],
       [
        996250,
        0,
-       293000,
+       311000,
        40734,
        16953
       ],
       [
        1010000,
        0,
-       294000,
+       312000,
        42000,
        16000
       ],
       [
        1024570,
        0,
-       295047,
+       313047,
        40203,
        15188
       ],
       [
        1039688,
        0,
-       296125,
+       314125,
        36375,
        14500
       ],
       [
        1053711,
        0,
-       297141,
+       315141,
        31359,
        13562
       ],
       [
        1065000,
        0,
-       298000,
+       316000,
        26000,
        12000
       ],
       [
        1072930,
        0,
-       298688,
+       316688,
        19594,
        9281
       ],
       [
        1078438,
        0,
-       299250,
+       317250,
        12000,
        5750
       ],
       [
        1082227,
        0,
-       299688,
+       317688,
        4906,
        2344
       ],
       [
        1085000,
        0,
-       300000,
+       318000,
        0,
        0
       ]
@@ -17805,287 +17842,287 @@
       [
        335000,
        0,
-       -222000,
+       -222018,
        0,
        0
       ],
       [
        336172,
        0,
-       -223703,
+       -223731,
        9250,
        10109
       ],
       [
        337500,
        0,
-       -226125,
+       -226166,
        22750,
        24875
       ],
       [
        341328,
        0,
-       -228984,
+       -229077,
        36375,
        39703
       ],
       [
        350000,
        0,
-       -232000,
+       -232285,
        46000,
        50000
       ],
       [
        364258,
        0,
-       -235266,
+       -236079,
        50188,
        54062
       ],
       [
        382812,
        0,
-       -238875,
+       -240728,
        51250,
        54500
       ],
       [
        404961,
        0,
-       -242547,
+       -246094,
        50688,
        53188
       ],
       [
        430000,
        0,
-       -246000,
+       -251935,
        50000,
        52000
       ],
       [
        460039,
        0,
-       -249234,
+       -258508,
        49203,
        51062
       ],
       [
        494688,
        0,
-       -252375,
+       -265837,
        47625,
        49500
       ],
       [
        529492,
        0,
-       -255328,
+       -272999,
        45734,
        47688
       ],
       [
        560000,
        0,
-       -258000,
+       -279065,
        44000,
        46000
       ],
       [
        583711,
        0,
-       -260234,
+       -283572,
        42359,
        44406
       ],
       [
        603438,
        0,
-       -262125,
+       -287017,
        40625,
        42750
       ],
       [
        622695,
        0,
-       -263953,
+       -289996,
        39078,
        41219
       ],
       [
        645000,
        0,
-       -266000,
+       -292838,
        38000,
        40000
       ],
       [
        671055,
        0,
-       -268359,
+       -295323,
        37812,
        39453
       ],
       [
        699062,
        0,
-       -270875,
+       -297457,
        38250,
        39375
       ],
       [
        728789,
        0,
-       -273453,
+       -299250,
        38562,
        39109
       ],
       [
        760000,
        0,
-       -276000,
+       -300667,
        38000,
        38000
       ],
       [
        795234,
        0,
-       -278641,
+       -301803,
        35922,
        35562
       ],
       [
        833750,
        0,
-       -281375,
+       -302815,
        32875,
        32250
       ],
       [
        870391,
        0,
-       -283922,
+       -303851,
        29891,
        28812
       ],
       [
        900000,
        0,
-       -286000,
+       -304936,
        28000,
        26000
       ],
       [
        919727,
        0,
-       -287422,
+       -305865,
        27422,
        24031
       ],
       [
        932812,
        0,
-       -288375,
+       -306583,
        27625,
        22500
       ],
       [
        943242,
        0,
-       -289141,
+       -307222,
        28516,
        21219
       ],
       [
        955000,
        0,
-       -290000,
+       -308007,
        30000,
        20000
       ],
       [
        968750,
        0,
-       -291000,
+       -309000,
        32953,
        18859
       ],
       [
        982500,
        0,
-       -292000,
+       -310000,
        37125,
        17875
       ],
       [
        996250,
        0,
-       -293000,
+       -311000,
        40734,
        16953
       ],
       [
        1010000,
        0,
-       -294000,
+       -312000,
        42000,
        16000
       ],
       [
        1024570,
        0,
-       -295047,
+       -313047,
        40203,
        15188
       ],
       [
        1039688,
        0,
-       -296125,
+       -314125,
        36375,
        14500
       ],
       [
        1053711,
        0,
-       -297141,
+       -315141,
        31359,
        13562
       ],
       [
        1065000,
        0,
-       -298000,
+       -316000,
        26000,
        12000
       ],
       [
        1072930,
        0,
-       -298688,
+       -316688,
        19594,
        9281
       ],
       [
        1078438,
        0,
-       -299250,
+       -317250,
        12000,
        5750
       ],
       [
        1082227,
        0,
-       -299688,
+       -317688,
        4906,
        2344
       ],
       [
        1085000,
        0,
-       -300000,
+       -318000,
        0,
        0
       ]
@@ -18106,508 +18143,2143 @@
      "fill": 0.06
     },
     {
-     "name": "ventricles and atria",
-     "group": "heart",
-     "kind": "loft",
-     "stations": [
-      [
-       428000,
-       55000,
-       -2000,
-       24000,
-       24000
-      ],
-      [
-       429410,
-       55000,
-       -2604,
-       27259,
-       19081
-      ],
-      [
-       431567,
-       55000,
-       -3529,
-       31852,
-       22296
-      ],
-      [
-       434720,
-       55000,
-       -4880,
-       36000,
-       25200
-      ],
-      [
-       439117,
-       55000,
-       -6764,
-       39222,
-       27456
-      ],
-      [
-       444510,
-       55000,
-       -9076,
-       42000,
-       29400
-      ],
-      [
-       450400,
-       55000,
-       -11600,
-       44000,
-       30800
-      ],
-      [
-       456788,
-       55000,
-       -14338,
-       45074,
-       31552
-      ],
-      [
-       463674,
-       55000,
-       -17289,
-       45370,
-       31759
-      ],
-      [
-       470560,
-       55000,
-       -20240,
-       45000,
-       31500
-      ],
-      [
-       477280,
-       55000,
-       -23120,
-       43926,
-       30748
-      ],
-      [
-       484000,
-       55000,
-       -26000,
-       42185,
-       29530
-      ],
-      [
-       490720,
-       55000,
-       -28880,
-       40000,
-       28000
-      ],
-      [
-       497523,
-       55000,
-       -31796,
-       37481,
-       26237
-      ],
-      [
-       504326,
-       55000,
-       -34711,
-       34519,
-       24163
-      ],
-      [
-       510880,
-       55000,
-       -37520,
-       31000,
-       21700
-      ],
-      [
-       517268,
-       55000,
-       -40258,
-       26815,
-       18770
-      ],
-      [
-       523407,
-       55000,
-       -42889,
-       22074,
-       15452
-      ],
-      [
-       528800,
-       55000,
-       -45200,
-       17000,
-       11900
-      ],
-      [
-       533446,
-       55000,
-       -47191,
-       10926,
-       7648
-      ],
-      [
-       537345,
-       55000,
-       -48862,
-       4519,
-       3163
-      ],
-      [
-       540000,
-       55000,
-       -50000,
-       0,
-       0
-      ]
-     ],
-     "rings": {
-      "every": 3,
-      "first": 2,
-      "points": 20
-     },
-     "lines": [
-      0.5,
-      1.5
-     ],
-     "strength": 0.8,
-     "alone": 0.95,
-     "edge": 0.85,
-     "pick": 12
-    },
-    {
-     "name": "aorta",
-     "group": "heart",
-     "kind": "loft",
-     "stations": [
-      [
-       436000,
-       62000,
-       -10000,
-       12000,
-       12000
-      ],
-      [
-       428593,
-       63185,
-       -10222,
-       12000,
-       12000
-      ],
-      [
-       418074,
-       64815,
-       -10667,
-       12000,
-       12000
-      ],
-      [
-       408000,
-       66000,
-       -12000,
-       12000,
-       12000
-      ],
-      [
-       399259,
-       66444,
-       -14519,
-       12000,
-       12000
-      ],
-      [
-       390963,
-       66444,
-       -17926,
-       12000,
-       12000
-      ],
-      [
-       384000,
-       66000,
-       -22000,
-       12000,
-       12000
-      ],
-      [
-       378296,
-       65037,
-       -26963,
-       12000,
-       12000
-      ],
-      [
-       373926,
-       63630,
-       -32593,
-       12000,
-       12000
-      ],
-      [
-       372000,
-       62000,
-       -38000,
-       12000,
-       12000
-      ],
-      [
-       372667,
-       60148,
-       -43111,
-       12000,
-       12000
-      ],
-      [
-       375778,
-       58074,
-       -48000,
-       12000,
-       12000
-      ],
-      [
-       382000,
-       56000,
-       -52000,
-       12000,
-       12000
-      ],
-      [
-       391037,
-       53926,
-       -54741,
-       12000,
-       12000
-      ],
-      [
-       403185,
-       51852,
-       -56593,
-       12000,
-       12000
-      ],
-      [
-       420000,
-       50000,
-       -58000,
-       12000,
-       12000
-      ],
-      [
-       446519,
-       48370,
-       -59037,
-       12000,
-       12000
-      ],
-      [
-       477704,
-       46963,
-       -59630,
-       12000,
-       12000
-      ],
-      [
-       500000,
-       46000,
-       -60000,
-       12000,
-       12000
-      ]
-     ],
-     "rings": {
-      "every": 4,
-      "first": 2,
-      "points": 20
-     },
-     "strength": 0.7,
-     "alone": 0.9,
-     "edge": 0.75
-    },
-    {
-     "name": "pulmonary trunk",
-     "group": "heart",
-     "kind": "loft",
-     "stations": [
-      [
-       440000,
-       66000,
-       -22000,
-       11000,
-       11000
-      ],
-      [
-       432889,
-       67259,
-       -23778,
-       11000,
-       11000
-      ],
-      [
-       422889,
-       68963,
-       -26000,
-       11000,
-       11000
-      ],
-      [
-       414000,
-       70000,
-       -26000,
-       11000,
-       11000
-      ],
-      [
-       407481,
-       69852,
-       -22370,
-       11000,
-       11000
-      ],
-      [
-       402074,
-       69037,
-       -16519,
-       11000,
-       11000
-      ],
-      [
-       398000,
-       68000,
-       -10000,
-       11000,
-       11000
-      ],
-      [
-       395630,
-       66667,
-       -2296,
-       11000,
-       11000
-      ],
-      [
-       394593,
-       65111,
-       6074,
-       11000,
-       11000
-      ],
-      [
-       394000,
-       64000,
-       12000,
-       11000,
-       11000
-      ]
-     ],
-     "rings": {
-      "every": 4,
-      "first": 2,
-      "points": 20
-     },
-     "strength": 0.7,
-     "alone": 0.9,
-     "edge": 0.75
-    },
-    {
-     "name": "great vein",
-     "group": "heart",
-     "kind": "loft",
-     "stations": [
-      [
-       436000,
-       52000,
-       16000,
-       10000,
-       10000
-      ],
-      [
-       425630,
-       51926,
-       17185,
-       10000,
-       10000
-      ],
-      [
-       410815,
-       51852,
-       18815,
-       10000,
-       10000
-      ],
-      [
-       396000,
-       52000,
-       20000,
-       10000,
-       10000
-      ],
-      [
-       381185,
-       52593,
-       20296,
-       10000,
-       10000
-      ],
-      [
-       366370,
-       53407,
-       20148,
-       10000,
-       10000
-      ],
-      [
-       356000,
-       54000,
-       20000,
-       10000,
-       10000
-      ]
-     ],
-     "rings": {
-      "every": 4,
-      "first": 2,
-      "points": 20
-     },
-     "strength": 0.7,
-     "alone": 0.9,
-     "edge": 0.75
-    },
-    {
-     "name": "groove",
+     "name": "lower chambers",
      "group": "heart",
      "kind": "lines",
      "paths": [
       {
        "points": [
         [
-         452000,
-         84000,
-         -14000
+         402300,
+         52700,
+         -39800
         ],
         [
-         488000,
-         83000,
+         400400,
+         50300,
+         -39200
+        ],
+        [
+         399700,
+         50100,
+         -38600
+        ],
+        [
+         398500,
+         50600,
+         -36900
+        ],
+        [
+         397400,
+         50200,
+         -35500
+        ],
+        [
+         397400,
+         51200,
+         -34800
+        ],
+        [
+         398600,
+         54600,
+         -34300
+        ]
+       ]
+      },
+      {
+       "points": [
+        [
+         407200,
+         64300,
+         -30100
+        ],
+        [
+         407800,
+         66500,
+         -28300
+        ],
+        [
+         407900,
+         68200,
+         -26400
+        ],
+        [
+         407700,
+         69500,
+         -24100
+        ],
+        [
+         407400,
+         70200,
+         -21500
+        ],
+        [
+         407300,
+         70400,
+         -18000
+        ],
+        [
+         406700,
+         69800,
+         -15400
+        ],
+        [
+         406500,
+         68200,
+         -12200
+        ],
+        [
+         407300,
+         67200,
+         -10200
+        ],
+        [
+         409800,
+         66500,
+         -8700
+        ],
+        [
+         411400,
+         65200,
+         -7000
+        ],
+        [
+         414400,
+         64000,
+         -4200
+        ],
+        [
+         416100,
+         62900,
+         -1900
+        ],
+        [
+         418300,
+         62500,
+         0
+        ],
+        [
+         419900,
+         61600,
+         1300
+        ],
+        [
+         422200,
+         61300,
+         2600
+        ],
+        [
+         426400,
+         59200,
+         5200
+        ],
+        [
+         433600,
+         57600,
+         9200
+        ],
+        [
+         439800,
+         55600,
+         12400
+        ],
+        [
+         443500,
+         53200,
+         14700
+        ],
+        [
+         447300,
+         51400,
+         16000
+        ],
+        [
+         450400,
+         50700,
+         16400
+        ],
+        [
+         453400,
+         49800,
+         16100
+        ],
+        [
+         456000,
+         49600,
+         15600
+        ],
+        [
+         458100,
+         48700,
+         14900
+        ],
+        [
+         460400,
+         46800,
+         13500
+        ],
+        [
+         462200,
+         46300,
+         11700
+        ],
+        [
+         464100,
+         47000,
+         9700
+        ],
+        [
+         467100,
+         47300,
+         5800
+        ],
+        [
+         469000,
+         46800,
+         2300
+        ],
+        [
+         471400,
+         47100,
+         -4000
+        ],
+        [
+         473700,
+         47600,
+         -11100
+        ],
+        [
+         474500,
+         47400,
+         -15000
+        ],
+        [
+         475800,
+         47800,
+         -20000
+        ],
+        [
+         477800,
+         47400,
+         -28800
+        ],
+        [
+         478300,
+         47600,
+         -30800
+        ],
+        [
+         478900,
+         47500,
+         -34400
+        ],
+        [
+         479700,
+         46500,
+         -40600
+        ],
+        [
+         480700,
+         45600,
+         -45400
+        ],
+        [
+         481900,
+         45200,
+         -49500
+        ],
+        [
+         482200,
+         45600,
+         -52900
+        ],
+        [
+         482000,
+         45700,
+         -55000
+        ],
+        [
+         480900,
+         45600,
+         -56900
+        ],
+        [
+         479200,
+         45600,
+         -58300
+        ],
+        [
+         477200,
+         46000,
+         -59800
+        ],
+        [
+         474700,
+         46600,
+         -61000
+        ],
+        [
+         468100,
+         47000,
+         -62900
+        ],
+        [
+         466100,
+         47500,
+         -63200
+        ],
+        [
+         463200,
+         47400,
+         -63500
+        ],
+        [
+         458300,
+         48200,
+         -63900
+        ],
+        [
+         454500,
+         48300,
+         -63900
+        ],
+        [
+         450500,
+         48000,
+         -63400
+        ],
+        [
+         447800,
+         48600,
+         -63100
+        ],
+        [
+         445600,
+         48400,
+         -62800
+        ],
+        [
+         441000,
+         48900,
+         -61900
+        ],
+        [
+         437800,
+         48700,
+         -61200
+        ],
+        [
+         430300,
+         49300,
+         -58800
+        ],
+        [
+         424500,
+         49400,
+         -56500
+        ],
+        [
+         421800,
+         49000,
+         -55400
+        ],
+        [
+         417200,
+         49700,
+         -52700
+        ],
+        [
+         416400,
+         50300,
+         -51900
+        ],
+        [
+         415900,
+         53100,
+         -49700
+        ],
+        [
+         416300,
+         57500,
+         -45500
+        ],
+        [
+         416300,
+         59600,
+         -42600
+        ],
+        [
+         416100,
+         61100,
+         -39700
+        ],
+        [
+         415700,
+         61900,
+         -37300
+        ],
+        [
+         414900,
+         62300,
+         -35800
+        ],
+        [
+         413300,
+         62500,
+         -34400
+        ],
+        [
+         411600,
+         62700,
+         -33800
+        ]
+       ]
+      },
+      {
+       "points": [
+        [
+         412400,
+         64000,
          -30000
         ],
         [
-         520000,
-         74000,
-         -42000
+         419700,
+         64900,
+         -30600
         ],
         [
-         536000,
-         62000,
-         -48000
+         421400,
+         64700,
+         -30800
+        ],
+        [
+         429300,
+         65100,
+         -31600
+        ],
+        [
+         433200,
+         65000,
+         -32200
+        ],
+        [
+         443000,
+         64100,
+         -34100
+        ],
+        [
+         452400,
+         62600,
+         -36900
+        ],
+        [
+         461200,
+         60300,
+         -40600
+        ],
+        [
+         470000,
+         56600,
+         -44900
+        ],
+        [
+         475600,
+         52900,
+         -47600
+        ],
+        [
+         478500,
+         50000,
+         -48600
+        ],
+        [
+         480200,
+         47600,
+         -49200
         ]
        ]
       }
      ],
-     "strength": 0.6,
-     "alone": 0.8
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "right upper chamber",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         405700,
+         66600,
+         -10100
+        ],
+        [
+         403600,
+         66500,
+         -9900
+        ],
+        [
+         402300,
+         66400,
+         -9300
+        ],
+        [
+         401500,
+         66700,
+         -8400
+        ],
+        [
+         401100,
+         67200,
+         -7200
+        ],
+        [
+         401100,
+         67500,
+         -4800
+        ],
+        [
+         401000,
+         66400,
+         1500
+        ],
+        [
+         400900,
+         65500,
+         4300
+        ],
+        [
+         401500,
+         63200,
+         10300
+        ],
+        [
+         403000,
+         59600,
+         17500
+        ],
+        [
+         404100,
+         58300,
+         20200
+        ],
+        [
+         406300,
+         54900,
+         25500
+        ],
+        [
+         407300,
+         54300,
+         26800
+        ],
+        [
+         409000,
+         54100,
+         28100
+        ],
+        [
+         411900,
+         53400,
+         29400
+        ],
+        [
+         414400,
+         52800,
+         29800
+        ],
+        [
+         420000,
+         48800,
+         30000
+        ],
+        [
+         424400,
+         47100,
+         29900
+        ],
+        [
+         427300,
+         45700,
+         29500
+        ],
+        [
+         430200,
+         45700,
+         29300
+        ],
+        [
+         433100,
+         44500,
+         28900
+        ],
+        [
+         436100,
+         44200,
+         28800
+        ],
+        [
+         438400,
+         42900,
+         28400
+        ],
+        [
+         442200,
+         41900,
+         27500
+        ],
+        [
+         445200,
+         40600,
+         26600
+        ],
+        [
+         449000,
+         39200,
+         24700
+        ],
+        [
+         450600,
+         38900,
+         23300
+        ],
+        [
+         452300,
+         39000,
+         21300
+        ],
+        [
+         453400,
+         39500,
+         19200
+        ],
+        [
+         453800,
+         40000,
+         18200
+        ],
+        [
+         454600,
+         43200,
+         16800
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "left upper chamber",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         414500,
+         48700,
+         -51600
+        ],
+        [
+         414200,
+         48300,
+         -51800
+        ],
+        [
+         413400,
+         48100,
+         -52300
+        ],
+        [
+         410600,
+         49400,
+         -52700
+        ],
+        [
+         407400,
+         50600,
+         -52000
+        ],
+        [
+         405400,
+         51200,
+         -51100
+        ],
+        [
+         404200,
+         52000,
+         -50100
+        ],
+        [
+         403700,
+         52900,
+         -49100
+        ],
+        [
+         403900,
+         55300,
+         -46700
+        ],
+        [
+         404000,
+         55600,
+         -46200
+        ],
+        [
+         403800,
+         55500,
+         -45700
+        ],
+        [
+         402300,
+         51900,
+         -44700
+        ],
+        [
+         396100,
+         36000,
+         -42600
+        ],
+        [
+         394400,
+         32800,
+         -41700
+        ],
+        [
+         393700,
+         31800,
+         -40900
+        ],
+        [
+         393100,
+         31600,
+         -39600
+        ],
+        [
+         393200,
+         31900,
+         -39200
+        ],
+        [
+         394300,
+         35000,
+         -38600
+        ]
+       ]
+      },
+      {
+       "points": [
+        [
+         403200,
+         54600,
+         -39900
+        ],
+        [
+         405100,
+         58700,
+         -39700
+        ],
+        [
+         405900,
+         60300,
+         -39400
+        ],
+        [
+         406700,
+         61900,
+         -38600
+        ],
+        [
+         407400,
+         62800,
+         -37300
+        ],
+        [
+         408300,
+         63100,
+         -35600
+        ],
+        [
+         409400,
+         63000,
+         -34400
+        ],
+        [
+         411200,
+         62800,
+         -33800
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "aorta and its branches",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         382600,
+         59100,
+         -12200
+        ],
+        [
+         380400,
+         56200,
+         -12100
+        ],
+        [
+         377600,
+         53700,
+         -12500
+        ],
+        [
+         374300,
+         48700,
+         -13700
+        ],
+        [
+         372900,
+         46900,
+         -14700
+        ],
+        [
+         371600,
+         46500,
+         -15900
+        ]
+       ]
+      },
+      {
+       "points": [
+        [
+         352800,
+         38100,
+         -26100
+        ],
+        [
+         351500,
+         37000,
+         -26800
+        ],
+        [
+         348600,
+         37000,
+         -27600
+        ],
+        [
+         343800,
+         37700,
+         -30000
+        ],
+        [
+         341200,
+         38500,
+         -31000
+        ],
+        [
+         340100,
+         39400,
+         -30400
+        ],
+        [
+         339200,
+         40600,
+         -28700
+        ],
+        [
+         338400,
+         40900,
+         -27100
+        ],
+        [
+         337600,
+         40600,
+         -25500
+        ],
+        [
+         337500,
+         40200,
+         -23800
+        ],
+        [
+         338500,
+         39700,
+         -22600
+        ],
+        [
+         344400,
+         38600,
+         -19600
+        ],
+        [
+         347100,
+         38500,
+         -18600
+        ],
+        [
+         349100,
+         41100,
+         -18000
+        ],
+        [
+         350700,
+         44600,
+         -17500
+        ],
+        [
+         351500,
+         47000,
+         -16800
+        ],
+        [
+         351400,
+         47400,
+         -16500
+        ],
+        [
+         351100,
+         47400,
+         -16200
+        ],
+        [
+         349500,
+         46300,
+         -15600
+        ],
+        [
+         348100,
+         46200,
+         -15400
+        ],
+        [
+         341100,
+         48100,
+         -15700
+        ],
+        [
+         339200,
+         49100,
+         -15400
+        ],
+        [
+         338400,
+         49600,
+         -14500
+        ],
+        [
+         338300,
+         50400,
+         -11200
+        ],
+        [
+         338300,
+         50100,
+         -9500
+        ],
+        [
+         338800,
+         49700,
+         -8300
+        ],
+        [
+         342000,
+         48300,
+         -7500
+        ],
+        [
+         346800,
+         46600,
+         -7200
+        ],
+        [
+         348000,
+         47000,
+         -7000
+        ],
+        [
+         348700,
+         47800,
+         -6900
+        ],
+        [
+         349900,
+         50700,
+         -6600
+        ],
+        [
+         350500,
+         53500,
+         -6200
+        ],
+        [
+         350200,
+         54800,
+         -5700
+        ],
+        [
+         349600,
+         55200,
+         -5300
+        ],
+        [
+         345800,
+         56500,
+         -3300
+        ],
+        [
+         337200,
+         59900,
+         3000
+        ],
+        [
+         336900,
+         60300,
+         4000
+        ],
+        [
+         337600,
+         61000,
+         5500
+        ],
+        [
+         339300,
+         61600,
+         7600
+        ],
+        [
+         340500,
+         61200,
+         9300
+        ],
+        [
+         342000,
+         59400,
+         11600
+        ],
+        [
+         343400,
+         58400,
+         11900
+        ],
+        [
+         351800,
+         55000,
+         6500
+        ],
+        [
+         355100,
+         54000,
+         5200
+        ],
+        [
+         357500,
+         53700,
+         4700
+        ],
+        [
+         358700,
+         54200,
+         4700
+        ],
+        [
+         360900,
+         56200,
+         5200
+        ],
+        [
+         364200,
+         57400,
+         7200
+        ],
+        [
+         365800,
+         57600,
+         8200
+        ],
+        [
+         367700,
+         57300,
+         9300
+        ],
+        [
+         371800,
+         57600,
+         10800
+        ],
+        [
+         377200,
+         58000,
+         11800
+        ],
+        [
+         381500,
+         58200,
+         11900
+        ],
+        [
+         385100,
+         57800,
+         11800
+        ],
+        [
+         388700,
+         56700,
+         11400
+        ],
+        [
+         391500,
+         56500,
+         11000
+        ],
+        [
+         395300,
+         55800,
+         10100
+        ],
+        [
+         396900,
+         56300,
+         9600
+        ],
+        [
+         398400,
+         58500,
+         9000
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "aorta behind the heart",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         365200,
+         40800,
+         -34800
+        ],
+        [
+         362800,
+         35300,
+         -34500
+        ],
+        [
+         361600,
+         34100,
+         -34100
+        ],
+        [
+         359400,
+         35300,
+         -32400
+        ],
+        [
+         357200,
+         37700,
+         -29900
+        ],
+        [
+         354800,
+         40400,
+         -26500
+        ],
+        [
+         354000,
+         41900,
+         -24700
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "lung artery",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         406900,
+         63900,
+         -30600
+        ],
+        [
+         406000,
+         63100,
+         -31700
+        ],
+        [
+         404900,
+         62800,
+         -32500
+        ],
+        [
+         399400,
+         63000,
+         -34300
+        ],
+        [
+         397800,
+         62700,
+         -34700
+        ],
+        [
+         396100,
+         61600,
+         -35200
+        ],
+        [
+         394900,
+         60100,
+         -35600
+        ],
+        [
+         393300,
+         57100,
+         -36100
+        ],
+        [
+         390200,
+         49600,
+         -37000
+        ],
+        [
+         388700,
+         45100,
+         -37800
+        ],
+        [
+         387700,
+         41800,
+         -39300
+        ],
+        [
+         387200,
+         38600,
+         -41600
+        ],
+        [
+         387100,
+         36200,
+         -43900
+        ],
+        [
+         387500,
+         32900,
+         -47800
+        ],
+        [
+         387900,
+         31400,
+         -50500
+        ],
+        [
+         388000,
+         31100,
+         -51700
+        ],
+        [
+         387800,
+         31600,
+         -53300
+        ],
+        [
+         386600,
+         33500,
+         -55200
+        ],
+        [
+         385200,
+         34900,
+         -56500
+        ],
+        [
+         383000,
+         36000,
+         -57700
+        ],
+        [
+         380400,
+         36500,
+         -58600
+        ],
+        [
+         377200,
+         36300,
+         -59100
+        ],
+        [
+         375000,
+         35900,
+         -58800
+        ],
+        [
+         373500,
+         35800,
+         -57900
+        ],
+        [
+         372700,
+         36300,
+         -56400
+        ],
+        [
+         371500,
+         39200,
+         -51900
+        ],
+        [
+         370200,
+         47200,
+         -42700
+        ],
+        [
+         370500,
+         53800,
+         -35600
+        ],
+        [
+         371400,
+         58400,
+         -31600
+        ],
+        [
+         371900,
+         59900,
+         -29300
+        ],
+        [
+         372400,
+         60500,
+         -26600
+        ],
+        [
+         373000,
+         61000,
+         -25300
+        ],
+        [
+         374800,
+         62200,
+         -21900
+        ],
+        [
+         376400,
+         63300,
+         -20100
+        ],
+        [
+         377800,
+         63500,
+         -18400
+        ],
+        [
+         381000,
+         64600,
+         -15700
+        ],
+        [
+         385200,
+         66200,
+         -13300
+        ],
+        [
+         389600,
+         66200,
+         -11000
+        ],
+        [
+         392800,
+         66000,
+         -9900
+        ],
+        [
+         394800,
+         65900,
+         -9500
+        ],
+        [
+         397600,
+         66300,
+         -9100
+        ],
+        [
+         400600,
+         66300,
+         -9200
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "right branch of the lung artery",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         377900,
+         43600,
+         29900
+        ],
+        [
+         376100,
+         38900,
+         31100
+        ],
+        [
+         375500,
+         37200,
+         32200
+        ],
+        [
+         375600,
+         36400,
+         34300
+        ],
+        [
+         375900,
+         36200,
+         36400
+        ],
+        [
+         376400,
+         36100,
+         37600
+        ],
+        [
+         377100,
+         36200,
+         38100
+        ],
+        [
+         380800,
+         37300,
+         38500
+        ],
+        [
+         384300,
+         37100,
+         38300
+        ],
+        [
+         386200,
+         36300,
+         38000
+        ],
+        [
+         388000,
+         35100,
+         37700
+        ],
+        [
+         390100,
+         32700,
+         36900
+        ],
+        [
+         390800,
+         31900,
+         36100
+        ],
+        [
+         391200,
+         31700,
+         34700
+        ],
+        [
+         391200,
+         31700,
+         32400
+        ],
+        [
+         391300,
+         32300,
+         31300
+        ],
+        [
+         392000,
+         35300,
+         30300
+        ],
+        [
+         392700,
+         38200,
+         29800
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "upper great vein",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         368900,
+         56200,
+         11500
+        ],
+        [
+         365200,
+         56700,
+         12000
+        ],
+        [
+         362900,
+         57700,
+         12500
+        ],
+        [
+         362100,
+         58400,
+         13300
+        ],
+        [
+         362300,
+         60200,
+         15200
+        ],
+        [
+         363500,
+         62100,
+         18800
+        ],
+        [
+         363900,
+         62500,
+         20800
+        ],
+        [
+         364200,
+         62400,
+         22900
+        ],
+        [
+         364400,
+         61900,
+         24900
+        ],
+        [
+         364500,
+         60900,
+         27000
+        ],
+        [
+         364600,
+         58900,
+         29400
+        ],
+        [
+         365200,
+         57800,
+         30400
+        ],
+        [
+         366500,
+         57200,
+         30600
+        ],
+        [
+         375800,
+         54400,
+         29000
+        ],
+        [
+         379200,
+         54000,
+         28700
+        ],
+        [
+         382800,
+         52800,
+         28300
+        ],
+        [
+         387700,
+         52400,
+         28300
+        ],
+        [
+         398800,
+         49600,
+         28300
+        ],
+        [
+         403400,
+         49000,
+         28100
+        ],
+        [
+         404500,
+         49700,
+         27700
+        ],
+        [
+         405000,
+         50500,
+         27400
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "lower great vein",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         450300,
+         35200,
+         23900
+        ],
+        [
+         450600,
+         33900,
+         24200
+        ],
+        [
+         451500,
+         33100,
+         24300
+        ],
+        [
+         457000,
+         30400,
+         23900
+        ],
+        [
+         458700,
+         29900,
+         23900
+        ],
+        [
+         462400,
+         29700,
+         23900
+        ],
+        [
+         465200,
+         28900,
+         23800
+        ],
+        [
+         466600,
+         28500,
+         23500
+        ],
+        [
+         467300,
+         28400,
+         23000
+        ],
+        [
+         468100,
+         29100,
+         21600
+        ],
+        [
+         469000,
+         31400,
+         18000
+        ],
+        [
+         469200,
+         32100,
+         15600
+        ],
+        [
+         469200,
+         32200,
+         13200
+        ],
+        [
+         468900,
+         31900,
+         11100
+        ],
+        [
+         468300,
+         31100,
+         9000
+        ],
+        [
+         467300,
+         28400,
+         5700
+        ],
+        [
+         466800,
+         27900,
+         4800
+        ],
+        [
+         466000,
+         27800,
+         4300
+        ],
+        [
+         465200,
+         28500,
+         4100
+        ],
+        [
+         465100,
+         29700,
+         4100
+        ],
+        [
+         465700,
+         35000,
+         4000
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "lung veins",
+     "group": "heart",
+     "kind": "lines",
+     "paths": [
+      {
+       "points": [
+        [
+         411400,
+         33200,
+         31500
+        ],
+        [
+         408200,
+         24200,
+         32900
+        ],
+        [
+         408000,
+         23200,
+         33900
+        ],
+        [
+         408400,
+         23200,
+         35900
+        ],
+        [
+         409100,
+         23100,
+         37000
+        ],
+        [
+         409900,
+         23300,
+         37400
+        ],
+        [
+         411600,
+         23600,
+         37500
+        ],
+        [
+         413700,
+         23700,
+         37100
+        ],
+        [
+         415100,
+         23400,
+         36800
+        ],
+        [
+         416900,
+         22400,
+         36400
+        ],
+        [
+         418600,
+         20600,
+         35700
+        ],
+        [
+         419100,
+         20100,
+         35200
+        ],
+        [
+         419300,
+         19800,
+         33900
+        ],
+        [
+         419500,
+         20600,
+         33000
+        ],
+        [
+         419900,
+         22200,
+         32400
+        ],
+        [
+         422000,
+         29700,
+         31300
+        ]
+       ]
+      },
+      {
+       "points": [
+        [
+         420000,
+         30200,
+         -57400
+        ],
+        [
+         417000,
+         21500,
+         -57700
+        ],
+        [
+         415700,
+         19100,
+         -58200
+        ],
+        [
+         415000,
+         19400,
+         -58600
+        ],
+        [
+         413100,
+         21000,
+         -59300
+        ],
+        [
+         411300,
+         21700,
+         -59800
+        ],
+        [
+         408100,
+         21500,
+         -60300
+        ],
+        [
+         406400,
+         21300,
+         -60000
+        ],
+        [
+         405400,
+         21500,
+         -58100
+        ],
+        [
+         404800,
+         22000,
+         -55300
+        ],
+        [
+         404700,
+         22500,
+         -54300
+        ],
+        [
+         405500,
+         25000,
+         -53300
+        ],
+        [
+         408100,
+         32400,
+         -52700
+        ]
+       ]
+      },
+      {
+       "points": [
+        [
+         389600,
+         30300,
+         37800
+        ],
+        [
+         389800,
+         28900,
+         38500
+        ],
+        [
+         393200,
+         28600,
+         39300
+        ],
+        [
+         395200,
+         27600,
+         39500
+        ],
+        [
+         397500,
+         25500,
+         39600
+        ],
+        [
+         398200,
+         24800,
+         39000
+        ],
+        [
+         398600,
+         24600,
+         38200
+        ],
+        [
+         399100,
+         24400,
+         34600
+        ],
+        [
+         399600,
+         24900,
+         32500
+        ],
+        [
+         400600,
+         27700,
+         31300
+        ],
+        [
+         403200,
+         36200,
+         30000
+        ]
+       ]
+      },
+      {
+       "points": [
+        [
+         401700,
+         33900,
+         -52100
+        ],
+        [
+         399200,
+         25800,
+         -52800
+        ],
+        [
+         398300,
+         23100,
+         -53700
+        ],
+        [
+         397800,
+         22400,
+         -55700
+        ],
+        [
+         396900,
+         22600,
+         -59000
+        ],
+        [
+         395700,
+         23500,
+         -59800
+        ],
+        [
+         393700,
+         25300,
+         -59700
+        ],
+        [
+         392300,
+         26100,
+         -59400
+        ],
+        [
+         390400,
+         26400,
+         -59100
+        ],
+        [
+         387400,
+         26200,
+         -58200
+        ],
+        [
+         386600,
+         26200,
+         -57200
+        ],
+        [
+         386500,
+         26400,
+         -56200
+        ],
+        [
+         387200,
+         28100,
+         -54800
+        ]
+       ]
+      }
+     ],
+     "strength": 0.75,
+     "alone": 0.95
+    },
+    {
+     "name": "the heart's reach",
+     "group": "heart",
+     "kind": "loft",
+     "stations": [
+      [
+       384000,
+       36000,
+       -15000,
+       7000,
+       6000,
+       0,
+       0,
+       1
+      ],
+      [
+       394000,
+       39000,
+       -10000,
+       34000,
+       25000,
+       0,
+       0,
+       1
+      ],
+      [
+       404000,
+       39000,
+       -13000,
+       39000,
+       29000,
+       0,
+       0,
+       1
+      ],
+      [
+       414000,
+       40000,
+       -11000,
+       41000,
+       28000,
+       0,
+       0,
+       1
+      ],
+      [
+       424000,
+       41000,
+       -14000,
+       42000,
+       27000,
+       0,
+       0,
+       1
+      ],
+      [
+       434000,
+       41000,
+       -16000,
+       44000,
+       25000,
+       0,
+       0,
+       1
+      ],
+      [
+       444000,
+       42000,
+       -18000,
+       44000,
+       24000,
+       0,
+       0,
+       1
+      ],
+      [
+       454000,
+       43000,
+       -23000,
+       39000,
+       21000,
+       0,
+       0,
+       1
+      ],
+      [
+       464000,
+       44000,
+       -27000,
+       35000,
+       18000,
+       0,
+       0,
+       1
+      ],
+      [
+       474000,
+       44000,
+       -39000,
+       21000,
+       10000,
+       0,
+       0,
+       1
+      ],
+      [
+       480000,
+       44000,
+       -52000,
+       4000,
+       4000,
+       0,
+       0,
+       1
+      ]
+     ],
+     "strength": 0,
+     "alone": 0,
+     "edge": 0,
+     "pick": 14
     }
    ]
   },
@@ -18621,7 +20293,7 @@
      -9653
     ],
     "clearance_um": 3,
-    "note": "On the left ear, about half-way along it."
+    "note": "On the right ear, about half-way along it."
    },
    "parts": [
     {
@@ -19200,7 +20872,7 @@
      "pick": 8
     },
     {
-     "name": "left ear",
+     "name": "right ear",
      "group": "ears",
      "kind": "loft",
      "stations": [
@@ -19371,7 +21043,7 @@
      }
     },
     {
-     "name": "right ear",
+     "name": "left ear",
      "group": "ears",
      "kind": "loft",
      "stations": [
@@ -24653,105 +26325,105 @@
        3062,
        0,
        0,
-       3663,
+       1832,
        200
       ],
       [
        4125,
        0,
        0,
-       5306,
+       2653,
        200
       ],
       [
        5188,
        0,
        0,
-       6514,
+       3257,
        200
       ],
       [
        6250,
        0,
        0,
-       7438,
+       3719,
        200
       ],
       [
        7312,
        0,
        0,
-       8131,
+       4066,
        200
       ],
       [
        8375,
        0,
        0,
-       8617,
+       4308,
        200
       ],
       [
        9438,
        0,
        0,
-       8904,
+       4452,
        200
       ],
       [
        10500,
        0,
        0,
-       9000,
+       4500,
        200
       ],
       [
        11562,
        0,
        0,
-       8904,
+       4452,
        200
       ],
       [
        12625,
        0,
        0,
-       8617,
+       4308,
        200
       ],
       [
        13688,
        0,
        0,
-       8131,
+       4066,
        200
       ],
       [
        14750,
        0,
        0,
-       7438,
+       3719,
        200
       ],
       [
        15812,
        0,
        0,
-       6514,
+       3257,
        200
       ],
       [
        16875,
        0,
        0,
-       5306,
+       2653,
        200
       ],
       [
        17938,
        0,
        0,
-       3663,
+       1832,
        200
       ],
       [
@@ -25950,7 +27622,7 @@
      -38500
     ],
     "clearance_um": 3,
-    "note": "On the left hind foot, about half-way along it."
+    "note": "On the right hind foot, about half-way along it."
    },
    "parts": [
     {
@@ -26339,7 +28011,7 @@
      }
     },
     {
-     "name": "left hind leg",
+     "name": "right hind leg",
      "group": "hind legs",
      "kind": "loft",
      "stations": [
@@ -26450,7 +28122,7 @@
      }
     },
     {
-     "name": "right hind leg",
+     "name": "left hind leg",
      "group": "hind legs",
      "kind": "loft",
      "stations": [
@@ -26561,7 +28233,7 @@
      }
     },
     {
-     "name": "left hind foot",
+     "name": "right hind foot",
      "group": "hind feet",
      "kind": "loft",
      "stations": [
@@ -26732,7 +28404,7 @@
      }
     },
     {
-     "name": "left hind toes",
+     "name": "right hind toes",
      "group": "hind feet",
      "kind": "lines",
      "paths": [
@@ -26816,7 +28488,7 @@
      "alone": 0.8
     },
     {
-     "name": "right hind foot",
+     "name": "left hind foot",
      "group": "hind feet",
      "kind": "loft",
      "stations": [
@@ -26987,7 +28659,7 @@
      }
     },
     {
-     "name": "right hind toes",
+     "name": "left hind toes",
      "group": "hind feet",
      "kind": "lines",
      "paths": [
@@ -27071,7 +28743,7 @@
      "alone": 0.8
     },
     {
-     "name": "left foreleg",
+     "name": "right foreleg",
      "group": "forelegs",
      "kind": "loft",
      "stations": [
@@ -27149,7 +28821,7 @@
      "pick": 8
     },
     {
-     "name": "right foreleg",
+     "name": "left foreleg",
      "group": "forelegs",
      "kind": "loft",
      "stations": [

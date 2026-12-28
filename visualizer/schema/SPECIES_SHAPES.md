@@ -187,7 +187,7 @@ A level of a species file may also give:
 | `centre_um` | The middle of the level in the shape file's frame. Left out: the middle of its own parts |
 | `view` | `{"frame_um": [width, height], "toward_um": [x, y, z], "azimuth", "polar"}`: the stretch the camera frames, where it looks from the centre, and from which side |
 | `label_um` | Where the level's name is written, from its centre |
-| `sheet_mark` | `{"band", "note", "note_at_um", "roomy"}`: the ring that marks the sheet at this level, and the words beside it |
+| `sheet_mark` | `{"note", "note_at_um", "roomy"}`: the words beside the ring that marks the sheet at this level, and where they stand beside an outline (`band` is no longer read) |
 | `fade_in_um`, `fade_out_um` | The camera distances between which the level appears and gives way |
 
 Left out, each is worked out from the sizes of the shapes, so a species needs only its
@@ -195,9 +195,16 @@ shapes to be drawn: the camera frames the level's own parts, and one level gives
 the next between their two stops. `sheet_mark` is the exception: no ring is drawn unless
 the level asks for one.
 
-The sheet's ring is to scale where the sheet can be seen. Beside a body thousands of
-times its size it could not be, so the ring is then drawn large enough to find, and the
-note beside it must say that it is not to scale.
+The sheet's ring is to scale where the sheet can be seen, ten pixels across or more. Beside a
+body thousands of times its size it could not be, so the ring is then drawn large enough to
+find, and the note beside it must say that it is not to scale. In a window so large or so small
+that the note does not hold for the ring as drawn, the page writes plain words of its own
+(`ringSays`, `src/lenses/body_stops.js`).
+
+A shape file that has a file of forms of the same name beside it, `data/species/bodies/<name>.json`,
+is drawn as a figure with surfaces where a page carries its ready-made shapes
+(`docs/FLUX_AND_LOOK.md`, section 13), and as the outline everywhere else. What is written beside a
+figure stands in `data/species/bodies/words.mjs`.
 
 ## What follows from a species without code
 

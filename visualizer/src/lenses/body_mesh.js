@@ -9,11 +9,14 @@
 
 import { Skin, spline, unit, cross, clamp, smooth, mix } from "./body_field.js";
 
-/** How finely each level follows a form: a skin's grid is the share of what its file asks for at Film; the points along and across a blade; the sides of a tube. */
+/**
+ * How finely each grain follows a form: a skin's grid is the share `cells` of what its file asks for (what lies nearly flat is thinned out afterwards, tools/lib/body_files.mjs);
+ * the points along and across a blade; the sides of a tube, and its points between two of its line's. `press`: a coarse body that is never drawn, only pressed.
+ */
 export const GRAIN = {
-  standard: { cells: 0.42, along: 40, across: 18, sides: 6, run: 3 },
-  high: { cells: 0.7, along: 84, across: 40, sides: 10, run: 5 },
-  film: { cells: 1, along: 150, across: 72, sides: 16, run: 7 },
+  standard: { cells: 0.75, along: 40, across: 18, sides: 7, run: 3 },
+  fine: { cells: 1, along: 84, across: 40, sides: 12, run: 5 },
+  press: { cells: 0.4, along: 12, across: 6, sides: 4, run: 1 },
 };
 
 const { PI, abs, floor, max, min, round } = Math;

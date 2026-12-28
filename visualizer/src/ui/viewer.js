@@ -327,6 +327,11 @@ class CellsViewer extends HTMLElement {
       // their places: read after those writes, each frame's read laid the whole page out again (100 ms a frame at 32
       // bodies of five parts, 9 December 2026). Where none was read this frame (a layout asked outside one), at once.
       this.labels.blocked = () => this.blockedNow ?? this.blockedRects();
+      // And the lines over the picture's head and under its foot, for words a view finds a place for itself (lenses/body_words.js): the first gives way to a part's name, which may lie over the second; a note keeps clear of both.
+      this.labels.under = () => {
+        const origin = this.getBoundingClientRect();
+        return [this.about.line, this.caveat].filter((element) => !element.hidden && !element.classList.contains("is-waiting")).map((element) => element.getBoundingClientRect()).filter(({ width }) => width).map((box) => ({ left: box.left - origin.left, top: box.top - origin.top, right: box.right - origin.left, bottom: box.bottom - origin.top }));
+      };
       // Only where a label stands to be placed: with none, nothing of the page's layout is read at a frame (section 18.23).
       this.stage.onTick(() => ((this.blockedNow = this.labels.wanted() ? this.blockedRects() : null), false));
       this.stage.afterRender.add(() => (this.labels.layout(), (this.blockedNow = null)));
@@ -426,10 +431,15 @@ class CellsViewer extends HTMLElement {
     // "ground=" names the ground behind the views drawn above Standard; "liquid=" (on, off) puts the liquid's look
     // (core/liquid.js) on a view that has it, or takes it off.
     if (this.stage) {
+      try {
+        globalThis.CSS?.registerProperty?.({ name: "--ground-depth", syntax: "<percentage>", inherits: false, initialValue: "100%" });
+      } catch {
+        // Told already, by another viewer on the page.
+      }
       this.stage.onGround = (name, depth = 1) => {
         if (name && name !== "plain") this.frame.dataset.ground = name;
         else delete this.frame.dataset.ground;
-        this.frame.style.setProperty("--ground-depth", `${100 * depth}%`); // how much of the deep ground there is (styles.js)
+        this.canvas.parentElement.style.setProperty("--ground-depth", `${100 * depth}%`); // how much of the deep ground there is (styles.js): of the picture's own box alone, or every word and card on the page is styled anew with each step of it
       };
       this.stage.groundAsked = query.get("ground");
       this.stage.liquidAsked = query.get("liquid");

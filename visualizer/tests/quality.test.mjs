@@ -21,6 +21,7 @@ import { LATER } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
+import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
@@ -67,12 +68,13 @@ test("the grounds: each a little darker than the last in both themes, and the pa
     const [low, high] = [light(token(block, "ground-liquid")), light(token(block, "ground-liquid-glow"))];
     assert.ok(high > low && Math.min(contrast(light(token(block, "fg")), low), contrast(light(token(block, "fg")), high)) >= 4.5);
   }
-  // The Cell view's deep ground: no one ink reads on all of it, so each word on it has a plate, of the page's own ground (24 December 2026: "Generic cell" nearly vanished, notes stood at 2.4).
-  const [, plated, plate] = styles.match(/\.frame\[data-ground="deep"\] :is\(([^{]*)\) \{ --plate: color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\); color: var\(--fg\)/), notes = Number(styles.match(/\n\.look-note \{[^}]*var\(--bg\) (\d+)%/)[1]);
+  // The Cell view's deep ground, and the deeper one of Film's figures of organs and bodies: no one ink reads on all of it, so each word on it has a plate, of the page's own ground (24 December 2026: "Generic cell" nearly vanished, notes stood at 2.4).
+  const [, plated, plate] = styles.match(/\.frame:is\(\[data-ground="deep"\], \[data-ground="deeper"\]\) :is\(([^{]*)\) \{ --plate: color-mix\(in srgb, var\(--bg\) (\d+)%, transparent\); color: var\(--fg\)/), notes = Number(styles.match(/\n\.look-note \{[^}]*var\(--bg\) (\d+)%/)[1]);
   for (const word of [".brand", ".label-note", ".hint", ".species-state"]) assert.ok(plated.includes(word), word);
   for (const block of blocks.slice(0, 3)) {
     const over = (share, ground) => light(`#${[1, 3, 5].map((at) => Math.round([token(block, "bg"), ground].reduce((sum, hex, own) => sum + parseInt(hex.slice(at, at + 2), 16) * (own ? 1 - share : share), 0)).toString(16).padStart(2, "0")).join("")}`);
-    for (const part of ["", "-mid", "-glow"]) for (const share of [plate, notes, 66]) assert.ok(contrast(light(token(block, "fg")), over(share / 100, token(block, `ground-deep${part}`))) >= 4.5, `deep${part}, a plate of ${share}%`);
+    for (const name of ["deep", "deeper"]) for (const part of ["", "-mid", "-glow"]) for (const share of [plate, notes, 66]) assert.ok(contrast(light(token(block, "fg")), over(share / 100, token(block, `ground-${name}${part}`))) >= 4.5, `${name}${part}, a plate of ${share}%`);
+    for (const part of ["", "-mid"]) assert.ok(light(token(block, `ground-deeper${part}`)) < light(token(block, `ground-deep${part}`)), `deeper${part}`);
   }
   assert.match(styles, /\.stage \{ position: absolute; inset: 0; background: radial-gradient\(ellipse 75% 70% at 50% 46%, var\(--bg-glow\), var\(--bg\) 78%\); \}/, "the page's own ground is as it was");
 });
@@ -374,6 +376,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       capabilityByPart: new Map(model.ofKind("capability").map((entity) => [entity.part, entity])), leftOut: new Set(), flux: { flowing: false, build() {}, clear() {} }, machine: { open: false, clear() {} }, stagePlayer: { playing: false },
       species: scene.species.find((species) => species.id === id),
     });
+    lens.bodies = new Bodies(lens);
     lens.plan();
     // The painted dots and signs want a canvas: one that draws nothing.
     const pen = new Proxy({}, { get: (_, name) => (name === "getImageData" ? () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 }) : () => ({ width: 1 })), set: () => true }), had = globalThis.document;
@@ -454,9 +457,14 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       part.dim = false;
       finery.casts();
       assert.ok(finery.casting.length === cast && frame() === lamps + sides);
-      // Out at the tissue the deep ground gives way to the pale one.
-      const { distance } = rig;
-      rig.distance *= 30;
+      // The deep ground goes on under the cell's sheet; past it, where an outline stands and no figure, it gives way to the pale one.
+      const { distance } = rig, sheet = lens.currentStops.find((stop) => stop.id === "tissue");
+      if (sheet) {
+        rig.distance = lens.stopView(sheet).distance;
+        finery.ground();
+        assert.ok(grounds.at(-1)[0] === "deep" && grounds.at(-1)[1] > 0.99, id);
+      }
+      rig.distance = 300 * distance;
       finery.ground();
       assert.deepEqual(grounds.at(-1), ["deep", lens.levels.tissue ? 0 : 1], id);
       [lens.change, rig.flight] = [{}, { to: { distance } }];
@@ -464,11 +472,11 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       assert.deepEqual(grounds.at(-1), ["deep", 1], "a stage giving way to another: the ground of the cell it goes to, not of the tissue passed on the way");
       [lens.change, rig.flight] = [null, null];
       rig.distance = distance;
-      // And its outlines, a pixel wide, have as much more ink as the level's pixels are finer.
+      // And the lines of its sheet, a pixel wide, have as much more ink as the level's pixels are finer; an outline's are as broad at every level.
       stage.finerBy = 1.5;
       for (const zone of lens.zones) {
         showZone(zone, 1, 1, finery.inkOf(zone));
-        for (const { isLineBasicMaterial, opacity, userData: { base } } of zone.neutrals) assert.equal(opacity, isLineBasicMaterial && !["cell", "studs", "molecules"].includes(zone.name) ? Math.min(1, 1.5 * base) : base, `${id}: ${zone.name}`);
+        for (const { isLineBasicMaterial, opacity, userData: { base } } of zone.neutrals) assert.equal(opacity, isLineBasicMaterial && zone.name === "tissue" ? Math.min(1, 1.5 * base) : base, `${id}: ${zone.name}`);
         showZone(zone, 1);
       }
       // While any colour says an amount or a status, or a run plays, it is off, whole; and on again as it was, with nothing made anew.
