@@ -4178,6 +4178,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full `src/` Three-Head Landing Gate (`/mnt/workspaces/Cells/stack-d580-clean-sweep-20261228/out`):**
   - Passed **`done = 0`** in `36m 20s` on Lane A (`0–3, 16–19`, `PRELOCK_CPU=23`, D321 Step 2 shared CPU cache): `prelock` `596 s` (`12583 == 12583` IDs, `ruff` `0` issues), `crossrev` **`11/11` identical** (`169 s`), Tiers 1+2 **`537/537` (`0` changed, `1243 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `171 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
 
+## D581: Lean coupled reaction-relaxation proofs, D577 CPU JAX derivative replays & binding-study register (`24423b08b` → `ccdba269e`) landed
+
+2026-12-28.
+
+- **Lean proofs, checks & D577 coupled-reaction replay record (`lean-reaction-relaxation-20261228`, `24423b08b5ea` → `ccdba269e593`, `4` commits, `13` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `23` verified theorems across `CellsProofs/Chemistry/ReactionRelaxation.lean` and `RelaxationReadout.lean`, confirms all `8/8` coupled D577 operator checks on CPU JAX (`512` derivative entries verified within `5.56 × 10⁻¹⁷` against exact arithmetic), adds `lean/checks/data/reaction_relaxation.json`, updates `lean/checks/ideal_reaction_limits.py`, `lean/claims/reaction-equilibrium-spectral-bound.md`, `lean/WET_LAB_EVIDENCE.md`, `lean/README.md`, `lean/COVERAGE.md`, `lean/PROGRESS.md`, and replay docs (`215` proved claims, `75/75` laws, `40/40` operators; all `360` earlier comparisons preserved).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-reaction-relaxation-20261228/qualification`):**
+  - Exact-tip `lean-ready.sh` reconfirmed against D580 `origin/main` (`8835c7d7e`): **`GO`** (`gate done = 0` on `24423b08b5ea`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1065 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `13` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `4` commits and messages).
+
+
 
 
 
