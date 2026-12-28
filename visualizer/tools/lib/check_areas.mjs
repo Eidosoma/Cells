@@ -156,7 +156,7 @@ export const NO_BROWSER = [
     "tools/read_planarian_scan.py", "tools/move_paths.py", "tools/lib/protein_atlas.py", "tools/lib/proteome_shelves.py", "tools/lib/species.py", "tools/lib/entries.py",
     "tools/lib/ribosome.py", "tools/lib/hex_layout.py", "tools/lib/static_eval.py", "tools/lib/vesicle_bundle.py"],
   why: "a tool that writes tracked data: the page reads what it wrote (data/), and a change to the data runs that data's area" },
-  { files: ["tools/adapt_run.py", "tools/adapt_assembly_run.py", "tools/replay_schema.py", "tools/lib/replay_contract.py", "tools/lib/npy_reader.py", "tools/make_run_fixture.py",
+  { files: ["tools/adapt_run.py", "tools/adapt_assembly_run.py", "tools/lib/saved_runs.mjs", "tools/replay_schema.py", "tools/lib/replay_contract.py", "tools/lib/npy_reader.py", "tools/make_run_fixture.py",
     "tools/reference_flow.py", "tools/check_package.py", "tools/check_machine_sources.py", "tools/make_engine_view_fixture.sh"],
   why: "the adapter and its contract write the replays under out/runs, made before a check and never by it; their own tests hold them" },
   { files: ["tools/stage_publish.py", "tools/stage_site.mjs", "tools/make_site_packages.mjs", "tools/lib/site_packages.mjs", "tools/lib/traced_run.py", "tools/unlisted_experiment.mjs", "tools/make_share.mjs",

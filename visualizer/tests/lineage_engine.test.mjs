@@ -20,10 +20,12 @@ import { LineageLens } from "../src/lenses/lineage.js";
 import { mergeRunFiles } from "../src/lenses/lineage_entry.js";
 import { FINE } from "../src/lenses/lineage_clock.js";
 import { STREAM_CAP } from "../src/lenses/lipid_assembly.js";
+import { rootOf } from "../tools/lib/saved_runs.mjs";
 
 const REAL = process.env.ASSEMBLY_RUNS || "/mnt/workspaces/Cells::gard-g1-part2-20261117/probes-6af93a51/probes/lineage,gard-g1-part2-20261117/probes-6af93a51/probes/lineage_single_event";
-const [REAL_ROOT, REAL_LIST] = REAL.split("::");
+const [NAMED_ROOT, REAL_LIST] = REAL.split("::");
 const REAL_RUNS = (REAL_LIST || "").split(",").filter(Boolean);
+const REAL_ROOT = rootOf(NAMED_ROOT, REAL_RUNS[0]);
 const here = REAL_RUNS.length > 0 && REAL_RUNS.every((run) => existsSync(path.join(REAL_ROOT, run, "run.json")));
 const skip = here ? false : `the engine's run folders are not at hand (${REAL})`;
 
