@@ -2,6 +2,46 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d582-ring"></a>
+
+## 28 December 2026 · A closed ring can still consume fuel
+
+The [cooperative ring replay](docs/CPU_REPLAYS.md#replaying-the-d582-checks) used the CPU reference on [D582](https://github.com/Eidosoma/Cells/commit/0815fdf1be98d3fd8181507137f39f4a3a282dde). The same engine source shipped in D580. Each of five shafts has 34 sites in the fixture. Of the 100,800 directed rate evaluations across all 630 site triples, two conformations and two directions, 17,540 were disabled. The remaining **41,630 reversible pairs** all satisfied local detailed balance within 8.89 × 10⁻¹⁶ in log units. The comparison uses the accepted forward rate and the reverse rate at the resulting state.
+
+Starting with 10 vacancies, 14 unbound subunits and 10 bound subunits, both sequences ended with those same counts. Each consumed one local ligand and one water, returning one free product, one phosphate and one proton. The [inventory identity](CellsProofs/Transport/CooperativeRing.lean) allows this conversion even when every site count returns.
+
+| Channels on shaft 0 | Cooperative heat / kBT | Total heat / kBT |
+| --- | ---: | ---: |
+| 2, 4 · Bind, hydrolyze and keep the subunit | 0 | 2.3711330991736927 |
+| 2, 6, 0 · Bind, hydrolyze, release and reattach | 0 | 2.371133099173692 |
+
+All 40 channels fired. A rejected offer on each of the 15 channels that use thinning advanced the proposal ordinal and refreshed its threshold while preserving the physical state. Across 195 offers the maximum heat error was about 6.66 × 10⁻¹⁵ kBT. The separate boundary controls covered fractional copies, depletion, zero acceptance and exceeded support limits on every shaft.
+
+The [reader](checks/cooperative_ring.py) evaluates endpoint energies at 60 decimal digits from the stored tables, including an offset of 2⁴⁰. Its absolute tolerance is 2 × 10⁻¹² in log units or heat divided by kBT. Direct subtraction of rounded absolute potentials missed 41,545 edges. Using raw proposal rates missed 29,740. Taking the reverse proposal at the old state missed all 41,630. These are CPU event checks. They leave GPU execution, random waiting-time statistics and measurements of single-event heat open.
+
+<a id="d582-ring-observations"></a>
+
+**What do the experiments resolve?** The [optical records](checks/data/cooperative_ring.json) distinguish motor-local CheY from the number of FliM subunits. [Fukuoka](https://doi.org/10.1126/scisignal.2004963) and [Tao](https://doi.org/10.1128/mbio.00189-23) observed CheY at clockwise motors. Tao’s high-bias estimate of about 45 molecules is 11 above the example capacity under a one-reporter-per-site reading. Capacity is configurable. In separate locked groups, the ratio of average counterclockwise to clockwise FliM signal was 43.7/34 ≈ 1.285 in [Lele](https://doi.org/10.1073/pnas.1212327109) and 58/45 ≈ 1.289 in Tao. These within-study ratios cancel a common fluorescence scale. Neither experiment supplies paired single-event inventories and heat. Tao’s two panels count as one laboratory.
+
+<a id="d582-release"></a>
+
+## 28 December 2026 · The sign of the release margin depends on summation order in float64
+
+The [D582 replay](docs/CPU_REPLAYS.md#replaying-the-d582-checks) preserved the [five earlier errors](#binding-equilibrium-feasibility). The default report was byte-identical before and after adding the permutation test. The 80 registered states, 236 nonempty projections and four planted cases still passed. At H = −1.7 mM the stored inputs H, 0.5, 0.6, 0.6 sum exactly to zero. Both CPU paths admitted this ordering. NumPy refused the order 0.6, 0.5, 0.6 and compiled CPU JAX refused 0.6, 0.6, 0.5. The tissue parser refuses nonpositive initial H. The examples use the direct kernel.
+
+The [permutation check](checks/binding_feasibility.py) holds the one-column shape fixed. It uses two ordinary controls and three boundary cases at the original H and its two adjacent binary64 values. All distinct permutations give 108 trials per backend in 11 groups. Each float is expressed in integer ticks of a common binary unit and checked against an exact rational sum.
+
+| CPU backend | False admits | False refusals | Groups with order-dependent verdicts |
+| --- | ---: | ---: | ---: |
+| NumPy | 10 | 11 | 3 |
+| Compiled JAX | 2 | 14 | 2 |
+
+**Free concentration near the floor**
+
+Write B for the combined binder total, M = H + B, K for the release form’s standard weight in mM and x for free H in mM. For identical copies M = x + Bx/(x + K). At H ≤ 0 and M > 0, [Lean bounds x](CellsProofs/Chemistry/BindingFeasibility.lean#L399) between KM/(K+B) and KM/(K−H). The reference checks the positive quadratic root against both bounds at 70 decimal digits.
+
+One step toward positive H from each boundary gave three small roots between 8.76 × 10⁻²³ and 1.86 × 10⁻²² mM. Across the 45 accepted trials at these inputs, reported free H was **about 11–42 times** the root. The residual tolerance scales with bulk amounts and can pass at this precision. This is a concentration diagnostic. The failed claim counts the feasibility disagreements once, preserving the previous comparison and its scope.
+
 <a id="d580-contact"></a>
 
 ## 28 December 2026 · Six positive offers recovered after a half-period move

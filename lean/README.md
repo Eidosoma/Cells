@@ -153,6 +153,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D582 cooperative ring jumps and signed binding margins](docs/CPU_REPLAYS.md#replaying-the-d582-checks)
 - [D580 moving contacts, cutoff bounds and equilibrium derivatives](docs/CPU_REPLAYS.md#replaying-the-d580-checks)
 - [D577 coupled reaction rates](docs/CPU_REPLAYS.md#coupled-reactions-at-equilibrium) · [Moving contacts and ideal reaction derivatives](docs/CPU_REPLAYS.md#replaying-the-d577-checks)
 - [D576 moving contacts and the two-word debit calculation](docs/CPU_REPLAYS.md#replaying-the-d576-checks)

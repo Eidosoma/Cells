@@ -104,6 +104,8 @@ In isolated rat liver mitochondria the intermembrane space was up to 0.5 pH unit
 
 ## Motors and motion
 
+**Does returning to the same site counts mean the motor used no fuel?** Two [cooperative ring paths](../PROGRESS.md#d582-ring) restored all three counts. One kept the subunit and the other released and replaced it. Each used one ligand and one water. Cooperative heat was zero on both paths, while total heat was about 2.371 kBT. The [motor fluorescence studies](../PROGRESS.md#d582-ring-observations) provide occupancy estimates and leave the heat unmeasured.
+
 [D567 CPU replays](../PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](../PROGRESS.md#d564-copy-audit). [Run the checks](CPU_REPLAYS.md#replaying-the-d567-checks)
 
 A zero loop sum can hide equal errors on two edges. [D573 redraws](../PROGRESS.md#d573-redraw) lost ln 2 from both log gaps, lowering both switch probabilities from ⅔ to ½. Similarly, a [one-copy move](../PROGRESS.md#d573-site) can preserve a connected group’s total while violating the fixed remainder at both sites. [Reproduce the counterexamples](CPU_REPLAYS.md#replaying-the-d573-checks). [D575](../PROGRESS.md#d575-switch) recovered the two probabilities and rejected all seven transfers that changed the fixed remainders.
@@ -163,6 +165,8 @@ In a purified *E. coli* experiment, polymerase remained on DNA after RNA release
 In a matched Cells control, a donor loses the same amount of labelled protein under transfer and degradation. A receiver gain or a clearance record distinguishes the mechanisms. Imaging of PSD-95 shows label spreading from one spine to two neighbors. The fate of the original label across the whole neuron over 48 hours remains open. Representing a neutral tracer by separate species rows can also change the heat attributed to mixing. [Matched donors](../claims/transfer-or-degradation.md) · [Whole-cell balance](../claims/regional-pulse-balance.md) · [Neutral label diffusion](../claims/neutral-label-diffusion.md) · [Effect on booked heat](../claims/label-mixing-power.md)
 
 ## Reactions and assembly
+
+**Can reordering identical binders change a verdict?** In the [signed H example](../PROGRESS.md#d582-release), a total of −1.7 mM and three binder totals of 0.5, 0.6 and 0.6 mM leave exactly zero. Changing their order flips the verdict on both CPU paths. The exact criterion is a strict sign test. Even an accepted solution with a positive margin can have a large relative concentration error near this floor.
 
 <a id="four-relaxation-readings"></a>
 
