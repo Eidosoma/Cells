@@ -2788,6 +2788,554 @@ def _safe_log_ratio(num: float, den: float) -> float:
 
 
 @dataclass(frozen=True)
+class CooperativeRingJumpSpec:
+    """Declarative binding for N_SHAFTS x 4 cooperative discrete ring-binding pairs.
+
+    Binds ``8 * n_shafts`` directed discrete jump channels appended immediately after the
+    Hook C site channels (indices ``N_JUMP_CHANNELS + 8*j + m`` for shaft ``j`` and
+    subchannel ``m in 0..7``). Reuses Hook D's ``ring_weight_table``, ``switch_log_table``,
+    support limits, motor parameters, and raw parent reaction rates at
+    ``reactions[exchange_first + 4*j + p]`` (``p = 0..3``).
+    """
+
+    free_subunit_idx: int
+    local_ligand_indices: np.ndarray
+    free_ligand_idx: int
+    water_port_idx: int
+    pi_port_idx: int
+    proton_port_idx: int
+    prng_channel_offset: int | None = None
+
+    def __post_init__(self) -> None:
+        for fname in (
+            "free_subunit_idx",
+            "free_ligand_idx",
+            "water_port_idx",
+            "pi_port_idx",
+            "proton_port_idx",
+        ):
+            object.__setattr__(
+                self,
+                fname,
+                _require_strict_int(
+                    getattr(self, fname),
+                    f"CooperativeRingJumpSpec.{fname}",
+                    min_val=0,
+                    max_val=2_147_483_647,
+                ),
+            )
+        norm_loc = _as_strict_int_array(
+            self.local_ligand_indices,
+            np.int32,
+            "CooperativeRingJumpSpec.local_ligand_indices",
+        )
+        if norm_loc.ndim != 1 or norm_loc.size == 0 or bool(np.any(norm_loc < 0)):
+            raise ValueError(
+                "CooperativeRingJumpSpec.local_ligand_indices must be a non-empty 1D array of "
+                f"non-negative int32 indices, got shape={norm_loc.shape}"
+            )
+        if norm_loc is not self.local_ligand_indices:
+            object.__setattr__(self, "local_ligand_indices", norm_loc)
+        if self.prng_channel_offset is not None:
+            object.__setattr__(
+                self,
+                "prng_channel_offset",
+                _require_strict_int(
+                    self.prng_channel_offset,
+                    "CooperativeRingJumpSpec.prng_channel_offset",
+                    min_val=0,
+                    max_val=0xFFFFFFFF,
+                ),
+            )
+
+    @classmethod
+    def create(
+        cls,
+        *,
+        free_subunit_idx: int,
+        local_ligand_indices: np.ndarray | Sequence[int],
+        free_ligand_idx: int,
+        water_port_idx: int,
+        pi_port_idx: int,
+        proton_port_idx: int,
+        prng_channel_offset: int | None = None,
+    ) -> CooperativeRingJumpSpec:
+        """Factory normalizing fields with strict non-bool/non-float integer validation."""
+        return cls(
+            free_subunit_idx=_require_strict_int(
+                free_subunit_idx,
+                "CooperativeRingJumpSpec.free_subunit_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            local_ligand_indices=_as_strict_int_array(
+                local_ligand_indices,
+                np.int32,
+                "CooperativeRingJumpSpec.local_ligand_indices",
+            ),
+            free_ligand_idx=_require_strict_int(
+                free_ligand_idx,
+                "CooperativeRingJumpSpec.free_ligand_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            water_port_idx=_require_strict_int(
+                water_port_idx,
+                "CooperativeRingJumpSpec.water_port_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            pi_port_idx=_require_strict_int(
+                pi_port_idx,
+                "CooperativeRingJumpSpec.pi_port_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            proton_port_idx=_require_strict_int(
+                proton_port_idx,
+                "CooperativeRingJumpSpec.proton_port_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            prng_channel_offset=(
+                None
+                if prng_channel_offset is None
+                else _require_strict_int(
+                    prng_channel_offset,
+                    "CooperativeRingJumpSpec.prng_channel_offset",
+                    min_val=0,
+                    max_val=0xFFFFFFFF,
+                )
+            ),
+        )
+
+    @property
+    def n_shafts(self) -> int:
+        return (
+            int(self.local_ligand_indices.shape[0])
+            if self.local_ligand_indices.ndim == 1
+            else 0
+        )
+
+    @property
+    def n_channels(self) -> int:
+        return 8 * self.n_shafts
+
+    def resolved_prng_channel_offset(
+        self,
+        jump_prng_channel_offset: int,
+        n_jump_channels: int,
+    ) -> int:
+        """Return effective SplitMix64 channel offset for ring-binding jump channels."""
+        if self.prng_channel_offset is not None:
+            return int(self.prng_channel_offset)
+        return int(jump_prng_channel_offset) + int(n_jump_channels)
+
+    def rodata_bytes(self) -> int:
+        """Read-only ``.rodata`` (``__ldg``) footprint: 74 B/shaft (370 B for 5 shafts)."""
+        ns = self.n_shafts
+        # c_ring_local_lig_idx (int16[ns]) + c_ring_kfwd (f64[4*ns])
+        # + c_ring_krev (f64[4*ns]) + c_ring_rxn_id (int16[4*ns])
+        return (2 + 32 + 32 + 8) * ns
+
+    def verify(
+        self,
+        *,
+        n_shafts: int,
+        n_internal: int,
+        n_species_total: int,
+        n_reactions: int,
+        ring_first: int,
+        exchange_first: int,
+        exchange_stride: int,
+        max_ring_sites: int,
+        molecule_quantum_uM: float,
+        unit_to_uM: float,
+        jump_species_indices: np.ndarray,
+        jump_prng_channel_offset: int,
+        n_jump_channels: int,
+        reactions: Sequence[Any] | None = None,
+        signal0: np.ndarray | None = None,
+        signal_mu: np.ndarray | None = None,
+        thinned_channel_mask: np.ndarray | None = None,
+    ) -> tuple[str, ...]:
+        """Statically validate cooperative ring-binding jump channels and thermodynamics."""
+        errors: list[str] = []
+        ns_ok = _is_strict_int(n_shafts) and int(n_shafts) >= 1
+        ns = int(n_shafts) if ns_ok else 0
+        if not ns_ok:
+            errors.append(
+                f"CooperativeRingJumpSpec requires n_shafts >= 1, got {n_shafts!r}"
+            )
+        ni_ok = _is_strict_int(n_internal) and int(n_internal) >= 1
+        ni = int(n_internal) if ni_ok else 0
+        ntot_ok = _is_strict_int(n_species_total) and int(n_species_total) >= ni
+        ntot = int(n_species_total) if ntot_ok else 0
+        nr_ok = _is_strict_int(n_reactions) and int(n_reactions) >= 0
+        nr = int(n_reactions) if nr_ok else 0
+        ms_ok = _is_strict_int(max_ring_sites) and int(max_ring_sites) >= 0
+        cap = int(max_ring_sites) if ms_ok else 0
+        if not ms_ok:
+            errors.append(
+                f"CooperativeRingJumpSpec requires max_ring_sites >= 0, got {max_ring_sites!r}"
+            )
+
+        loc_ok = (
+            isinstance(self.local_ligand_indices, np.ndarray)
+            and self.local_ligand_indices.ndim == 1
+            and self.local_ligand_indices.dtype == np.int32
+            and ns_ok
+            and self.local_ligand_indices.shape == (ns,)
+        )
+        if not loc_ok:
+            errors.append(
+                f"CooperativeRingJumpSpec.local_ligand_indices must be 1D int32 of length "
+                f"{ns}, got dtype={getattr(self.local_ligand_indices, 'dtype', None)}, "
+                f"shape={getattr(self.local_ligand_indices, 'shape', None)}"
+            )
+
+        ring_ok = (
+            ns_ok
+            and ni_ok
+            and _is_strict_int(ring_first)
+            and int(ring_first) >= 0
+            and int(ring_first) + 3 * ns <= ni
+        )
+        if not ring_ok:
+            errors.append(
+                f"CooperativeRingJumpSpec requires ring_first >= 0 and "
+                f"ring_first + 3*n_shafts <= n_internal, got ring_first={ring_first!r}, "
+                f"n_shafts={n_shafts!r}, n_internal={n_internal!r}"
+            )
+
+        exch_ok = (
+            ns_ok
+            and nr_ok
+            and _is_strict_int(exchange_first)
+            and _is_strict_int(exchange_stride)
+            and int(exchange_first) >= 0
+            and int(exchange_stride) == 4
+            and int(exchange_first) + 4 * ns <= nr
+        )
+        if not exch_ok:
+            errors.append(
+                f"CooperativeRingJumpSpec requires exchange_first >= 0, exchange_stride == 4, "
+                f"and exchange_first + 4*n_shafts <= n_reactions, got "
+                f"exchange_first={exchange_first!r}, exchange_stride={exchange_stride!r}, "
+                f"n_shafts={n_shafts!r}, n_reactions={n_reactions!r}"
+            )
+
+        q_ok = (
+            _is_real_number(molecule_quantum_uM)
+            and _is_real_number(unit_to_uM)
+            and math.isfinite(float(molecule_quantum_uM))
+            and math.isfinite(float(unit_to_uM))
+            and float(molecule_quantum_uM) > 0.0
+            and float(unit_to_uM) > 0.0
+        )
+        if not q_ok:
+            errors.append(
+                f"CooperativeRingJumpSpec requires finite positive molecule_quantum_uM and "
+                f"unit_to_uM, got ({molecule_quantum_uM!r}, {unit_to_uM!r})"
+            )
+        elif not math.isclose(
+            float(molecule_quantum_uM),
+            float(unit_to_uM),
+            rel_tol=1.0e-12,
+            abs_tol=0.0,
+        ):
+            errors.append(
+                "CooperativeRingJumpSpec requires molecule_quantum_uM "
+                f"({float(molecule_quantum_uM)!r}) == motor.unit_to_uM "
+                f"({float(unit_to_uM)!r}) within rel_tol=1e-12"
+            )
+
+        ring_slots = (
+            set(range(int(ring_first), int(ring_first) + 3 * ns)) if ring_ok else set()
+        )
+        jump_sp_set = (
+            {int(s) for s in np.asarray(jump_species_indices).ravel().tolist()}
+            if jump_species_indices is not None
+            else set()
+        )
+        overlap_ring_jump = sorted(ring_slots & jump_sp_set)
+        if overlap_ring_jump:
+            errors.append(
+                f"CooperativeRingJumpSpec ring species slots {overlap_ring_jump} must be "
+                "disjoint from DiscreteJumpSpec.species_indices"
+            )
+
+        # Validate internal cofactor indices (< n_internal, <= int16 max)
+        cof_ok = True
+        for fname in ("free_subunit_idx", "free_ligand_idx"):
+            iv = int(getattr(self, fname))
+            if not (0 <= iv < ni and iv <= 32767):
+                errors.append(
+                    f"CooperativeRingJumpSpec.{fname}={iv} out of internal range "
+                    f"[0, {min(ni, 32768)})"
+                )
+                cof_ok = False
+            elif iv in ring_slots:
+                errors.append(
+                    f"CooperativeRingJumpSpec.{fname}={iv} collides with ring species block"
+                )
+                cof_ok = False
+            elif iv in jump_sp_set:
+                errors.append(
+                    f"CooperativeRingJumpSpec.{fname}={iv} collides with "
+                    "DiscreteJumpSpec.species_indices"
+                )
+                cof_ok = False
+
+        if loc_ok:
+            for j in range(ns):
+                lv = int(self.local_ligand_indices[j])
+                if not (0 <= lv < ni and lv <= 32767):
+                    errors.append(
+                        f"CooperativeRingJumpSpec.local_ligand_indices[{j}]={lv} out of "
+                        f"internal range [0, {min(ni, 32768)})"
+                    )
+                    cof_ok = False
+                elif lv in ring_slots:
+                    errors.append(
+                        f"CooperativeRingJumpSpec.local_ligand_indices[{j}]={lv} collides "
+                        "with ring species block"
+                    )
+                    cof_ok = False
+                elif lv in jump_sp_set:
+                    errors.append(
+                        f"CooperativeRingJumpSpec.local_ligand_indices[{j}]={lv} collides "
+                        "with DiscreteJumpSpec.species_indices"
+                    )
+                    cof_ok = False
+
+        # Validate general species/port cofactor indices (< n_species_total, <= int16 max)
+        for fname in ("water_port_idx", "pi_port_idx", "proton_port_idx"):
+            iv = int(getattr(self, fname))
+            if not (0 <= iv < ntot and iv <= 32767):
+                errors.append(
+                    f"CooperativeRingJumpSpec.{fname}={iv} out of species/port range "
+                    f"[0, {min(ntot, 32768)})"
+                )
+                cof_ok = False
+            elif iv in ring_slots:
+                errors.append(
+                    f"CooperativeRingJumpSpec.{fname}={iv} collides with ring species block"
+                )
+                cof_ok = False
+            elif iv in jump_sp_set:
+                errors.append(
+                    f"CooperativeRingJumpSpec.{fname}={iv} collides with "
+                    "DiscreteJumpSpec.species_indices"
+                )
+                cof_ok = False
+
+        shared_cofs = (
+            int(self.free_subunit_idx),
+            int(self.free_ligand_idx),
+            int(self.water_port_idx),
+            int(self.pi_port_idx),
+            int(self.proton_port_idx),
+        )
+        if len(set(shared_cofs)) != len(shared_cofs):
+            errors.append(
+                "CooperativeRingJumpSpec cofactors (free_subunit_idx, free_ligand_idx, "
+                "water_port_idx, pi_port_idx, proton_port_idx) must be pairwise distinct"
+            )
+            cof_ok = False
+
+        # Validate exact stoichiometry and mass-action detailed balance on parent ring reactions
+        if reactions is not None and ring_ok and exch_ok and loc_ok and cof_ok:
+            sig_mu_arr: np.ndarray | None = None
+            if signal_mu is not None:
+                sm = np.asarray(signal_mu, dtype=np.float64)
+                if sm.ndim == 1 and sm.shape[0] == ntot and np.all(np.isfinite(sm)):
+                    sig_mu_arr = sm
+            fs = int(self.free_subunit_idx)
+            fl = int(self.free_ligand_idx)
+            wat = int(self.water_port_idx)
+            pi_i = int(self.pi_port_idx)
+            pr_i = int(self.proton_port_idx)
+            r0 = int(ring_first)
+            ex0 = int(exchange_first)
+            for j in range(ns):
+                e_sp = r0 + 3 * j + 0
+                u_sp = r0 + 3 * j + 1
+                b_sp = r0 + 3 * j + 2
+                loc_j = int(self.local_ligand_indices[j])
+                expected_pairs = (
+                    (sorted((e_sp, fs)), [u_sp]),
+                    (sorted((u_sp, loc_j)), [b_sp]),
+                    (sorted((b_sp, wat)), sorted((u_sp, fl, pi_i, pr_i))),
+                    (sorted((b_sp, wat)), sorted((e_sp, fs, fl, pi_i, pr_i))),
+                )
+                for p_idx, (exp_r, exp_p) in enumerate(expected_pairs):
+                    rid = ex0 + 4 * j + p_idx
+                    rxn = reactions[rid]
+                    got_r = sorted(int(s) for s in rxn.reactants)
+                    got_p = sorted(int(s) for s in rxn.products)
+                    if got_r != exp_r or got_p != exp_p:
+                        errors.append(
+                            f"CooperativeRingJumpSpec shaft {j} pair {p_idx} reaction[{rid}] "
+                            f"({getattr(rxn, 'name', rid)!r}) stoichiometry mismatch: "
+                            f"expected ({exp_r} -> {exp_p}), got ({got_r} -> {got_p})"
+                        )
+                        continue
+                    kf = float(rxn.k_fwd)
+                    kr = float(rxn.k_rev)
+                    if not (math.isfinite(kf) and kf > 0.0 and math.isfinite(kr) and kr > 0.0):
+                        errors.append(
+                            f"CooperativeRingJumpSpec shaft {j} pair {p_idx} reaction[{rid}] "
+                            f"requires finite positive k_fwd/k_rev, got ({kf!r}, {kr!r})"
+                        )
+                        continue
+                    if sig_mu_arr is not None:
+                        mu_lhs = sum(float(sig_mu_arr[s]) for s in got_r)
+                        mu_rhs = sum(float(sig_mu_arr[s]) for s in got_p)
+                        db_err = abs(math.log(kf / kr) - (mu_lhs - mu_rhs))
+                        if not (math.isfinite(db_err) and db_err < 1.0e-10):
+                            errors.append(
+                                f"CooperativeRingJumpSpec shaft {j} pair {p_idx} reaction[{rid}] "
+                                f"violates mass-action detailed balance: "
+                                f"|ln(kf/kr)-dmu|={db_err:.3e}"
+                            )
+
+        # Validate initial ring quantization signal0[ring_slot] == z * q and a + b + k == CAP
+        if signal0 is not None and ring_ok and q_ok and ms_ok:
+            s0 = np.asarray(signal0, dtype=np.float64)
+            if s0.ndim == 1 and s0.shape[0] == ni:
+                q = float(molecule_quantum_uM)
+                q_tol = 1.0e-12 * max(1.0, float(cap) * q)
+                r0 = int(ring_first)
+                for j in range(ns):
+                    counts: list[int] = []
+                    slot_ok = True
+                    for off in range(3):
+                        sp = r0 + 3 * j + off
+                        xv = float(s0[sp])
+                        if not (math.isfinite(xv) and xv >= 0.0):
+                            errors.append(
+                                f"CooperativeRingJumpSpec signal0[{sp}]={xv!r} must be finite >= 0"
+                            )
+                            slot_ok = False
+                            break
+                        zv = int(round(xv / q))
+                        if zv < 0 or abs(xv - float(zv) * q) > q_tol:
+                            errors.append(
+                                f"CooperativeRingJumpSpec signal0[{sp}]={xv!r} uM is not an "
+                                f"exact integer multiple of quantum={q!r} uM "
+                                f"(|err|={abs(xv - float(zv) * q):.3e} > {q_tol:.3e})"
+                            )
+                            slot_ok = False
+                            break
+                        counts.append(zv)
+                    if slot_ok and sum(counts) != cap:
+                        errors.append(
+                            f"CooperativeRingJumpSpec shaft {j} initial ring counts "
+                            f"(a,b,k)={tuple(counts)} sum to {sum(counts)} != max_ring_sites={cap}"
+                        )
+
+        # Validate optional thinned_channel_mask matches canonical [0,0,1,0,0,1,0,1] * n_shafts
+        if thinned_channel_mask is not None and ns_ok:
+            tm = np.asarray(thinned_channel_mask)
+            exp_mask = np.tile(np.array([0, 0, 1, 0, 0, 1, 0, 1], dtype=np.uint8), ns)
+            if tm.ndim != 1 or tm.dtype != np.uint8 or not np.array_equal(tm, exp_mask):
+                errors.append(
+                    "CooperativeRingJumpSpec requires SwitchRingSpec.thinned_channel_mask to be "
+                    "None or equal to [0, 0, 1, 0, 0, 1, 0, 1] * n_shafts"
+                )
+
+        # Validate SplitMix64 PRNG channel range separation (2 channels per ring channel)
+        if (
+            ns_ok
+            and _is_strict_int(jump_prng_channel_offset)
+            and _is_strict_int(n_jump_channels)
+            and int(jump_prng_channel_offset) >= 0
+            and int(n_jump_channels) >= 0
+        ):
+            j_end = int(jump_prng_channel_offset) + int(n_jump_channels)
+            r_off = self.resolved_prng_channel_offset(
+                int(jump_prng_channel_offset), int(n_jump_channels)
+            )
+            if r_off < j_end:
+                errors.append(
+                    f"CooperativeRingJumpSpec.prng_channel_offset={r_off} must be >= "
+                    f"Hook C jump channel upper bound {j_end}"
+                )
+            elif r_off + 2 * (8 * ns) > 0x100000000:
+                errors.append(
+                    "CooperativeRingJumpSpec prng_channel_offset + 2*N_RING_JUMP_CHANNELS "
+                    "exceeds uint32 range"
+                )
+
+        return tuple(errors)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to a JSON-compatible dictionary."""
+        out: dict[str, Any] = {
+            "free_subunit_idx": int(self.free_subunit_idx),
+            "local_ligand_indices": self.local_ligand_indices.tolist(),
+            "free_ligand_idx": int(self.free_ligand_idx),
+            "water_port_idx": int(self.water_port_idx),
+            "pi_port_idx": int(self.pi_port_idx),
+            "proton_port_idx": int(self.proton_port_idx),
+        }
+        if self.prng_channel_offset is not None:
+            out["prng_channel_offset"] = int(self.prng_channel_offset)
+        return out
+
+    @classmethod
+    def from_dict(cls, payload: Mapping[str, Any]) -> CooperativeRingJumpSpec:
+        """Deserialize a ``CooperativeRingJumpSpec`` from a dictionary produced by ``to_dict``."""
+        if not isinstance(payload, Mapping):
+            raise ValueError("CooperativeRingJumpSpec payload must be a mapping")
+        raw_off = payload.get("prng_channel_offset", None)
+        return cls.create(
+            free_subunit_idx=_require_strict_int(
+                payload["free_subunit_idx"],
+                "CooperativeRingJumpSpec.free_subunit_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            local_ligand_indices=payload["local_ligand_indices"],
+            free_ligand_idx=_require_strict_int(
+                payload["free_ligand_idx"],
+                "CooperativeRingJumpSpec.free_ligand_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            water_port_idx=_require_strict_int(
+                payload["water_port_idx"],
+                "CooperativeRingJumpSpec.water_port_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            pi_port_idx=_require_strict_int(
+                payload["pi_port_idx"],
+                "CooperativeRingJumpSpec.pi_port_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            proton_port_idx=_require_strict_int(
+                payload["proton_port_idx"],
+                "CooperativeRingJumpSpec.proton_port_idx",
+                min_val=0,
+                max_val=2_147_483_647,
+            ),
+            prng_channel_offset=(
+                None
+                if raw_off is None
+                else _require_strict_int(
+                    raw_off,
+                    "CooperativeRingJumpSpec.prng_channel_offset",
+                    min_val=0,
+                    max_val=0xFFFFFFFF,
+                )
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class DiscreteJumpSpec:
     """Hybrid continuous-ODE + discrete integer-molecule Poisson jump specification."""
 
@@ -2821,8 +3369,16 @@ class DiscreteJumpSpec:
     remainder_mode: str = "frozen"
     chemistry_integrator: str = "midpoint"
     omitted_site_pair_rxn_ids: tuple[int, ...] = ()
+    ring_binding_jumps: CooperativeRingJumpSpec | None = None
 
     def __post_init__(self) -> None:
+        if self.ring_binding_jumps is not None and not isinstance(
+            self.ring_binding_jumps, CooperativeRingJumpSpec
+        ):
+            raise ValueError(
+                "DiscreteJumpSpec.ring_binding_jumps must be a CooperativeRingJumpSpec or None, "
+                f"got {type(self.ring_binding_jumps).__name__}"
+            )
         if not isinstance(self.replaces_continuous_site_pairs, bool):
             raise ValueError(
                 "DiscreteJumpSpec.replaces_continuous_site_pairs must be a bool, "
@@ -2938,6 +3494,7 @@ class DiscreteJumpSpec:
         remainder_mode: str | JumpRemainderMode = "frozen",
         chemistry_integrator: str | ChemistryIntegratorMode = "midpoint",
         omitted_site_pair_rxn_ids: Sequence[int] = (),
+        ring_binding_jumps: CooperativeRingJumpSpec | None = None,
     ) -> DiscreteJumpSpec:
         """Factory normalizing all arrays to contiguous canonical dtypes without silent coercion."""
         if isinstance(remainder_mode, JumpRemainderMode):
@@ -3045,6 +3602,7 @@ class DiscreteJumpSpec:
             remainder_mode=rem_mode_val,
             chemistry_integrator=chem_int_val,
             omitted_site_pair_rxn_ids=tuple(sorted(set(omitted_norm))),
+            ring_binding_jumps=ring_binding_jumps,
         )
 
     @property
@@ -3054,6 +3612,14 @@ class DiscreteJumpSpec:
     @property
     def n_jump_channels(self) -> int:
         return int(self.src_species.shape[0]) if self.src_species.ndim == 1 else 0
+
+    @property
+    def n_ring_jump_channels(self) -> int:
+        return 0 if self.ring_binding_jumps is None else int(self.ring_binding_jumps.n_channels)
+
+    @property
+    def total_jump_channels(self) -> int:
+        return self.n_jump_channels + self.n_ring_jump_channels
 
     def connected_components(self) -> tuple[tuple[int, ...], ...]:
         """Undirected connected components of discrete species ``0..n_jump_species-1``."""
@@ -3111,9 +3677,13 @@ class DiscreteJumpSpec:
         """Read-only ``__device__ const`` (``.rodata`` / L2 ``__ldg``) bytes for per-channel tables.
 
         Covers 6 ``int16_t`` index arrays (12 B/ch), 4 ``int8_t`` tag arrays (4 B/ch),
-        and ``double rate_const`` (8 B/ch) = 24 B/channel.
+        and ``double rate_const`` (8 B/ch) = 24 B/site-channel, plus optional cooperative
+        ring-binding tables (74 B/shaft when enabled).
         """
-        return 24 * self.n_jump_channels
+        base = 24 * self.n_jump_channels
+        if self.ring_binding_jumps is not None:
+            base += self.ring_binding_jumps.rodata_bytes()
+        return base
 
     def constant_bytes(self, *, n_internal: int = 0) -> int:
         """Compact device ``__constant__`` byte footprint for Hook C species/group tables.
@@ -3678,6 +4248,8 @@ class DiscreteJumpSpec:
         }
         if self.omitted_site_pair_rxn_ids:
             out["omitted_site_pair_rxn_ids"] = [int(i) for i in self.omitted_site_pair_rxn_ids]
+        if self.ring_binding_jumps is not None:
+            out["ring_binding_jumps"] = self.ring_binding_jumps.to_dict()
         return out
 
     @classmethod
@@ -3699,6 +4271,12 @@ class DiscreteJumpSpec:
         else:
             raw_replaces = None
         raw_omitted = payload.get("omitted_site_pair_rxn_ids", ())
+        raw_rbj = payload.get("ring_binding_jumps", None)
+        rbj_spec = (
+            None
+            if raw_rbj is None
+            else CooperativeRingJumpSpec.from_dict(raw_rbj)
+        )
         return cls.create(
             molecule_quantum_uM=_require_real_float(
                 payload["molecule_quantum_uM"], "DiscreteJumpSpec.molecule_quantum_uM"
@@ -3741,6 +4319,7 @@ class DiscreteJumpSpec:
             remainder_mode=raw_rem_mode,
             chemistry_integrator=raw_chem_int,
             omitted_site_pair_rxn_ids=raw_omitted,
+            ring_binding_jumps=rbj_spec,
         )
 
 
@@ -3748,19 +4327,34 @@ def continuous_remainder_concentrations(
     spec: DiscreteJumpSpec,
     x: np.ndarray,
     copies: np.ndarray,
+    *,
+    allow_zero_mask: np.ndarray | None = None,
 ) -> np.ndarray:
     """Return continuous remainder ``y_rem = x - copies * q`` on jump species (``x`` elsewhere).
 
     In ``remainder_mode == 'frozen'``, returns a contiguous copy of ``x`` unchanged.
     Fails closed with ``ValueError`` (``ERR_JUMP_STEP_FAILED``) if any entry is non-positive
-    or non-finite.
+    (or negative on ``allow_zero_mask`` ring slots) or non-finite.
     """
     y = np.ascontiguousarray(x, dtype=np.float64).copy()
-    if y.ndim != 1 or not (np.all(np.isfinite(y)) and np.all(y > 0.0)):
+    if y.ndim != 1 or not np.all(np.isfinite(y)):
         raise ValueError(
             f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
-            "total concentrations must be finite and strictly positive"
+            "x must be a finite 1D array"
         )
+    if allow_zero_mask is None:
+        if not np.all(y > 0.0):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                "x must be a finite strictly positive 1D array"
+            )
+    else:
+        mask = np.asarray(allow_zero_mask, dtype=bool)
+        if mask.shape != y.shape or not np.all(np.where(mask, y >= 0.0, y > 0.0)):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                "x must be finite and positive (or >= 0 on allowed zero-ring slots)"
+            )
     if spec.remainder_mode != "evolving":
         return y
     q = float(spec.molecule_quantum_uM)
@@ -4021,6 +4615,537 @@ class DiscreteJumpStepResult:
     jump_log_overflow: bool
     signal_mid_pJ: float = 0.0
     rem_conc: np.ndarray | None = None
+    switch_heat_pJ: float = 0.0
+    switch_dG_pJ: float = 0.0
+
+
+@dataclass
+class CooperativeRingJumpCpuContext:
+    """Runtime Hook D + motor context for CPU reference cooperative ring-binding jumps."""
+
+    switch_rings: SwitchRingSpec
+    ring_states: np.ndarray          # int32 [n_shafts] (values in {0, 1})
+    cw: np.ndarray                   # float64 [n_shafts] (0.0 or 1.0)
+    policy: int                      # 4=REVERSIBLE_MARK_SWITCH, 5=IMPOSED_DIRECTION_TAPE, etc.
+    ring_first: int
+    ring_kfwd: np.ndarray            # float64 [n_shafts, 4]
+    ring_krev: np.ndarray            # float64 [n_shafts, 4]
+    ring_rxn_id: np.ndarray          # int32 [n_shafts, 4]
+    cw_exchange_gate_enabled: bool = True
+    cw_access: float = 1.0
+    release_fraction: float = 0.0
+    kb_t_pJ: float = _DEFAULT_KB_PJ
+    thinning_tracker: ThinningTrackerCpu | None = None
+    thinned_log_out: list[tuple[float, int, float]] | None = None
+    max_thinned_log: int = 0
+    thinned_log_overflow: bool = False
+
+
+def _eval_cofactor_reservoir_cpu(
+    idx: int,
+    x: np.ndarray,
+    p_mid: np.ndarray,
+    q: float,
+) -> float:
+    """Unified internal-species secant reservoir / boundary-port concentration helper."""
+    n_int = int(x.shape[0])
+    if idx < n_int:
+        xv = float(x[idx])
+        if not (math.isfinite(xv) and xv > 0.0):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                f"invalid internal cofactor {idx} concentration {xv!r}"
+            )
+        if xv <= q:
+            return 0.0
+        res = secant_reservoir(xv, -q)
+        if not (math.isfinite(res) and res > 0.0):
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                f"invalid internal cofactor {idx} secant reservoir {res!r}"
+            )
+        return res
+    pk = idx - n_int
+    if pk < 0 or pk >= int(p_mid.shape[0]):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"port cofactor index {idx} out of bounds"
+        )
+    pv = float(p_mid[pk])
+    if not (math.isfinite(pv) and pv > 0.0):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"invalid port cofactor {idx} concentration {pv!r}"
+        )
+    return pv
+
+
+def ring_delta_ell_cpu(
+    switch_rings: SwitchRingSpec,
+    shaft: int,
+    n_before: int,
+    k_before: int,
+    n_after: int,
+    k_after: int,
+    ring_state: int,
+    dir_bit: int,
+    *,
+    use_dir_log: bool = True,
+) -> float:
+    """Exact offset-cancelling cooperative potential difference ``ell(after) - ell(before)``."""
+    rw = switch_rings.ring_weight_table
+    sl = switch_rings.switch_log_table
+    sh = int(shaft)
+    nb, kb = int(n_before), int(k_before)
+    na, ka = int(n_after), int(k_after)
+    s = int(ring_state)
+    d = int(dir_bit)
+    if na == nb:
+        dk = float(ka - kb)
+        if dk == 0.0:
+            return 0.0
+        return dk * float(rw[sh, nb, s, 1])
+    dw0 = float(rw[sh, na, s, 0]) - float(rw[sh, nb, s, 0])
+    dw1 = float(rw[sh, na, s, 1]) - float(rw[sh, nb, s, 1])
+    d_ell = dw0 + (dw1 * float(kb))
+    if use_dir_log:
+        d_ell = d_ell + (float(sl[sh, na, s, d]) - float(sl[sh, nb, s, d]))
+    if ka != kb:
+        d_ell = d_ell + float(ka - kb) * float(rw[sh, na, s, 1])
+    return d_ell
+
+
+def _decode_ring_triplet_cpu(
+    x: np.ndarray,
+    ring_first: int,
+    shaft: int,
+    q: float,
+    max_ring_sites: int,
+) -> tuple[int, int, int, int]:
+    """Decode exact integer ring triplet ``(a, b, k, n)`` with zero-remainder guard."""
+    inv_q = 1.0 / q
+    r_base = int(ring_first) + 3 * int(shaft)
+    xe = float(x[r_base + 0])
+    xu = float(x[r_base + 1])
+    xb = float(x[r_base + 2])
+    if not (math.isfinite(xe) and math.isfinite(xu) and math.isfinite(xb)):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"non-finite ring species on shaft {shaft}"
+        )
+    a = int(round(xe * inv_q))
+    b = int(round(xu * inv_q))
+    k = int(round(xb * inv_q))
+    tol = 1.0e-9 * q
+    if (
+        a < 0
+        or b < 0
+        or k < 0
+        or (a + b + k) != int(max_ring_sites)
+        or abs(xe - float(a) * q) > tol
+        or abs(xu - float(b) * q) > tol
+        or abs(xb - float(k) * q) > tol
+    ):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"invalid ring quantization on shaft {shaft}: x=({xe!r},{xu!r},{xb!r}), "
+            f"decoded=({a},{b},{k}), max_ring_sites={max_ring_sites}, q={q!r}"
+        )
+    return a, b, k, int(max_ring_sites) - a
+
+
+def init_ring_jump_hazards_cpu(
+    spec: DiscreteJumpSpec,
+    x_init: np.ndarray,
+    prng_key: int,
+    *,
+    ring_first: int,
+    max_ring_sites: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Validate ring integer quantization and draw initial ``Exp(1)`` ring-jump hazards."""
+    rbj = spec.ring_binding_jumps
+    if rbj is None:
+        return np.zeros(0, dtype=np.float64), np.zeros(0, dtype=np.uint32)
+    q = float(spec.molecule_quantum_uM)
+    ns = rbj.n_shafts
+    for j in range(ns):
+        _decode_ring_triplet_cpu(x_init, ring_first, j, q, max_ring_sites)
+    n_rch = rbj.n_channels
+    ring_off = rbj.resolved_prng_channel_offset(spec.prng_channel_offset, spec.n_jump_channels)
+    salt = int(spec.prng_seed_salt)
+    key64 = int(prng_key) & _MASK64
+    rem = np.empty(n_rch, dtype=np.float64)
+    fir = np.zeros(n_rch, dtype=np.uint32)
+    for r in range(n_rch):
+        rem[r] = splitmix64_exp_threshold(key64, ring_off + 2 * r, 0, salt)
+    return rem, fir
+
+
+def eval_ring_jump_propensity_cpu(
+    spec: DiscreteJumpSpec,
+    ring_ch_idx: int,
+    x: np.ndarray,
+    p_mid: np.ndarray,
+    ring_ctx: CooperativeRingJumpCpuContext,
+) -> float:
+    """Reference CPU proposal rate (``s^-1``) matching ``ring_binding_jump.cuh`` bit-for-bit."""
+    rbj = spec.ring_binding_jumps
+    if rbj is None:
+        return 0.0
+    r = int(ring_ch_idx)
+    j = r >> 3
+    m = r & 7
+    sw = ring_ctx.switch_rings
+    cap = int(sw.max_ring_sites)
+    q = float(spec.molecule_quantum_uM)
+    a, b, k, n = _decode_ring_triplet_cpu(x, ring_ctx.ring_first, j, q, cap)
+    s = int(ring_ctx.ring_states[j])
+    if s not in (0, 1):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid ring_state={s!r} on shaft {j}"
+        )
+    cw_j = float(ring_ctx.cw[j])
+    is_cw = cw_j != 0.0
+    dir_bit = 1 if is_cw else 0
+    reversible = bool(sw.refresh_couple_direction_log) and int(ring_ctx.policy) in (4, 5)
+
+    # Zero-rate lock across all 8 ring-binding channels when reversible && is_cw && n == 0
+    if reversible and is_cw and n == 0:
+        return 0.0
+
+    xgate = float(ring_ctx.cw_access) if (ring_ctx.cw_exchange_gate_enabled and is_cw) else 1.0
+    keep = 1.0 - cw_j * float(ring_ctx.release_fraction)
+    rel_part = 1.0 - keep
+    local_lim = float(sw.local_support_limit)
+    rev_lim = float(sw.reverse_support_limit)
+
+    rate = 0.0
+    if m == 0:
+        if a > 0:
+            res_fs = _eval_cofactor_reservoir_cpu(int(rbj.free_subunit_idx), x, p_mid, q)
+            if res_fs > 0.0:
+                d_ell = ring_delta_ell_cpu(
+                    sw, j, n, k, n + 1, k, s, dir_bit, use_dir_log=reversible
+                )
+                rate = (((xgate * float(ring_ctx.ring_kfwd[j, 0])) * res_fs) * float(a)) * math.exp(
+                    0.5 * d_ell
+                )
+    elif m == 1:
+        if b > 0 and (not reversible or not is_cw or n > 1):
+            d_ell = ring_delta_ell_cpu(sw, j, n, k, n - 1, k, s, dir_bit, use_dir_log=reversible)
+            rate = ((xgate * float(ring_ctx.ring_krev[j, 0])) * float(b)) * math.exp(0.5 * d_ell)
+    elif m == 2:
+        if b > 0:
+            w1 = float(sw.ring_weight_table[j, n, s, 1])
+            rate = ((float(ring_ctx.ring_kfwd[j, 1]) * local_lim) * float(b)) * math.exp(w1)
+    elif m == 3:
+        if k > 0:
+            rate = float(ring_ctx.ring_krev[j, 1]) * float(k)
+    elif m == 4:
+        if k > 0 and keep > 0.0:
+            res_w = _eval_cofactor_reservoir_cpu(int(rbj.water_port_idx), x, p_mid, q)
+            rate = ((keep * float(ring_ctx.ring_kfwd[j, 2])) * float(k)) * res_w
+    elif m == 5:
+        if b > 0 and keep > 0.0:
+            w1 = float(sw.ring_weight_table[j, n, s, 1])
+            rate = (((keep * float(ring_ctx.ring_krev[j, 2])) * float(b)) * rev_lim) * math.exp(w1)
+    elif m == 6:
+        if k > 0 and rel_part > 0.0 and (not reversible or not is_cw or n > 1):
+            res_w = _eval_cofactor_reservoir_cpu(int(rbj.water_port_idx), x, p_mid, q)
+            rate = ((rel_part * float(ring_ctx.ring_kfwd[j, 3])) * float(k)) * res_w
+    else:  # m == 7
+        if a > 0 and rel_part > 0.0:
+            res_fs = _eval_cofactor_reservoir_cpu(int(rbj.free_subunit_idx), x, p_mid, q)
+            if res_fs > 0.0:
+                d_ell = ring_delta_ell_cpu(
+                    sw, j, n, k, n + 1, k + 1, s, dir_bit, use_dir_log=reversible
+                )
+                rate = (
+                    (((rel_part * float(ring_ctx.ring_krev[j, 3])) * res_fs) * float(a)) * rev_lim
+                ) * math.exp(d_ell)
+
+    if not (math.isfinite(rate) and rate >= 0.0):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"invalid ring jump propensity {rate!r} on shaft {j} subchannel {m}"
+        )
+    return rate
+
+
+def fire_ring_jump_cpu(
+    spec: DiscreteJumpSpec,
+    e_win: int,
+    t_prop: float,
+    x_cur: np.ndarray,
+    p_arr: np.ndarray,
+    haz: np.ndarray,
+    ord_cur: np.ndarray,
+    port_corr: np.ndarray,
+    mu_arr: np.ndarray,
+    p_ext: np.ndarray,
+    chem_scale: float,
+    key64: int,
+    ring_ctx: CooperativeRingJumpCpuContext,
+    ext_cur: np.ndarray | None,
+) -> tuple[bool, float, float, float, float, float, float]:
+    """Execute one cooperative ring-binding jump (with Lewis-Shedler thinning for m in {2,5,7}).
+
+    Returns ``(accepted, j_heat_int, j_heat_ports, j_exch, q_coop, dG_coop, j_tot)``.
+    Always advances ``ord_cur[e_win]`` and redraws ``haz[e_win]`` on both accepted and
+    rejected thinned offers. Mutates ``x_cur``, ``port_corr``, ``ext_cur``, and
+    ``ring_ctx.thinning_tracker`` only according to the thinning/firing contract.
+    """
+    rbj = spec.ring_binding_jumps
+    assert rbj is not None
+    n_site_ch = spec.n_jump_channels
+    r = int(e_win) - n_site_ch
+    if r < 0 or r >= rbj.n_channels:
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid ring winner {e_win}"
+        )
+    j = r >> 3
+    m = r & 7
+    sw = ring_ctx.switch_rings
+    cap = int(sw.max_ring_sites)
+    q = float(spec.molecule_quantum_uM)
+    n_internal = int(x_cur.shape[0])
+    ring_off = rbj.resolved_prng_channel_offset(spec.prng_channel_offset, n_site_ch)
+    prng_salt = int(spec.prng_seed_salt)
+
+    a, b, k, n = _decode_ring_triplet_cpu(x_cur, ring_ctx.ring_first, j, q, cap)
+    s = int(ring_ctx.ring_states[j])
+    if s not in (0, 1):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid ring_state={s!r} on shaft {j}"
+        )
+    dir_bit = 1 if float(ring_ctx.cw[j]) != 0.0 else 0
+    reversible = bool(sw.refresh_couple_direction_log) and int(ring_ctx.policy) in (4, 5)
+
+    r_base = int(ring_ctx.ring_first) + 3 * j
+    e_sp = r_base + 0
+    u_sp = r_base + 1
+    b_sp = r_base + 2
+    fs_idx = int(rbj.free_subunit_idx)
+    loc_idx = int(rbj.local_ligand_indices[j])
+    fl_idx = int(rbj.free_ligand_idx)
+    wat_idx = int(rbj.water_port_idx)
+    pi_idx = int(rbj.pi_port_idx)
+    pr_idx = int(rbj.proton_port_idx)
+
+    if m == 0:
+        src_sp, dst_sp, z_src, z_dst, n_aft, k_aft, pair_i, psgn = (
+            e_sp, u_sp, a, b, n + 1, k, 0, 1
+        )
+        cin_list: tuple[int, ...] = (fs_idx,)
+        cout_list: tuple[int, ...] = ()
+        is_thinned, is_local = False, False
+    elif m == 1:
+        src_sp, dst_sp, z_src, z_dst, n_aft, k_aft, pair_i, psgn = (
+            u_sp, e_sp, b, a, n - 1, k, 0, -1
+        )
+        cin_list = ()
+        cout_list = (fs_idx,)
+        is_thinned, is_local = False, False
+    elif m == 2:
+        src_sp, dst_sp, z_src, z_dst, n_aft, k_aft, pair_i, psgn = (
+            u_sp, b_sp, b, k, n, k + 1, 1, 1
+        )
+        cin_list = (loc_idx,)
+        cout_list = ()
+        is_thinned, is_local = True, True
+    elif m == 3:
+        src_sp, dst_sp, z_src, z_dst, n_aft, k_aft, pair_i, psgn = (
+            b_sp, u_sp, k, b, n, k - 1, 1, -1
+        )
+        cin_list = ()
+        cout_list = (loc_idx,)
+        is_thinned, is_local = False, False
+    elif m == 4:
+        src_sp, dst_sp, z_src, z_dst, n_aft, k_aft, pair_i, psgn = (
+            b_sp, u_sp, k, b, n, k - 1, 2, 1
+        )
+        cin_list = (wat_idx,)
+        cout_list = (fl_idx, pi_idx, pr_idx)
+        is_thinned, is_local = False, False
+    elif m == 5:
+        src_sp, dst_sp, z_src, z_dst, n_aft, k_aft, pair_i, psgn = (
+            u_sp, b_sp, b, k, n, k + 1, 2, -1
+        )
+        cin_list = (fl_idx, pi_idx, pr_idx)
+        cout_list = (wat_idx,)
+        is_thinned, is_local = True, False
+    elif m == 6:
+        src_sp, dst_sp, z_src, z_dst, n_aft, k_aft, pair_i, psgn = (
+            b_sp, e_sp, k, a, n - 1, k - 1, 3, 1
+        )
+        cin_list = (wat_idx,)
+        cout_list = (fs_idx, fl_idx, pi_idx, pr_idx)
+        is_thinned, is_local = False, False
+    else:  # m == 7
+        src_sp, dst_sp, z_src, z_dst, n_aft, k_aft, pair_i, psgn = (
+            e_sp, b_sp, a, k, n + 1, k + 1, 3, -1
+        )
+        cin_list = (fs_idx, fl_idx, pi_idx, pr_idx)
+        cout_list = (wat_idx,)
+        is_thinned, is_local = True, False
+
+    if z_src <= 0:
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"attempt to fire ring channel {e_win} (shaft {j}, m={m}) with z_src={z_src}"
+        )
+
+    cur_ord = int(ord_cur[e_win])
+    accepted = True
+    if is_thinned:
+        trk = ring_ctx.thinning_tracker
+        if trk is None:
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                "ring_ctx.thinning_tracker is required for thinned ring-binding channels"
+            )
+        if is_local:
+            actual = _eval_cofactor_reservoir_cpu(loc_idx, x_cur, p_arr, q)
+            limit = float(sw.local_support_limit)
+        else:
+            r_fl = _eval_cofactor_reservoir_cpu(fl_idx, x_cur, p_arr, q)
+            r_pi = _eval_cofactor_reservoir_cpu(pi_idx, x_cur, p_arr, q)
+            r_h = _eval_cofactor_reservoir_cpu(pr_idx, x_cur, p_arr, q)
+            actual = (r_fl * r_pi) * r_h
+            limit = float(sw.reverse_support_limit)
+
+        tp = float(t_prop)
+        if not (
+            math.isfinite(tp)
+            and math.isfinite(trk.last_thinned_time)
+            and tp >= trk.last_thinned_time
+        ):
+            raise ValueError(
+                f"ERR_THINNED_TIME_NONMONOTONIC ({ERR_THINNED_TIME_NONMONOTONIC}): "
+                f"t_prop={tp!r} < last_thinned_time={trk.last_thinned_time!r}"
+            )
+        if not (
+            math.isfinite(limit)
+            and limit > 0.0
+            and math.isfinite(actual)
+            and 0.0 <= actual <= limit
+        ):
+            raise ValueError(
+                f"ERR_SUPPORT_BOUND_VIOLATION ({ERR_SUPPORT_BOUND_VIOLATION}): "
+                f"actual={actual!r} violates limit={limit!r} on ring channel {e_win}"
+            )
+        ratio = actual / limit
+        if not math.isfinite(ratio):
+            raise ValueError(
+                f"ERR_SUPPORT_BOUND_VIOLATION ({ERR_SUPPORT_BOUND_VIOLATION}): "
+                f"non-finite thinning ratio on ring channel {e_win}"
+            )
+        if is_local:
+            if ratio > trk.max_local_ratio:
+                trk.max_local_ratio = ratio
+        else:
+            if ratio > trk.max_reverse_ratio:
+                trk.max_reverse_ratio = ratio
+        trk.last_thinned_time = tp
+        trk.thinned_count += 1
+        if ring_ctx.thinned_log_out is not None and ring_ctx.max_thinned_log > 0:
+            if len(ring_ctx.thinned_log_out) < ring_ctx.max_thinned_log:
+                ring_ctx.thinned_log_out.append((tp, int(e_win), ratio))
+            else:
+                ring_ctx.thinned_log_overflow = True
+
+        u_acc = splitmix64_u01(key64, ring_off + 2 * r + 1, cur_ord, prng_salt)
+        accepted = (u_acc * limit) < actual
+
+    # Always advance ordinal & redraw next Exp(1) threshold (both accepted and rejected)
+    next_ord = cur_ord + 1
+    next_haz = splitmix64_exp_threshold(key64, ring_off + 2 * r, next_ord, prng_salt)
+    ord_cur[e_win] = np.uint32(next_ord)
+    haz[e_win] = next_haz
+
+    if not accepted:
+        return False, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+
+    # 1. Exact discrete Stirling chemical-potential delta for ring species (zero remainder)
+    j_heat_int = 0.0
+    j_heat_ports = 0.0
+    j_exch = 0.0
+    j_heat_int += -chem_scale * (-q) * (float(mu_arr[src_sp]) + math.log(q * float(z_src)))
+    j_heat_int += -chem_scale * (+q) * (float(mu_arr[dst_sp]) + math.log(q * float(z_dst + 1)))
+
+    # 2. Multi-cofactor trial-then-commit validation (before any state mutation!)
+    int_updates: list[tuple[int, float]] = []
+    port_updates: list[tuple[int, float]] = []
+    for c_idx in cin_list:
+        if c_idx < n_internal:
+            xc_old = float(x_cur[c_idx])
+            xc_new = xc_old - q
+            if not (math.isfinite(xc_new) and xc_new > 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                    f"cofactor_in={c_idx} depleted below quantum on ring channel {e_win}"
+                )
+            j_heat_int += -chem_scale * (-q) * (
+                float(mu_arr[c_idx]) + mean_log_scalar(xc_old, -q)
+            )
+            int_updates.append((c_idx, xc_new))
+        else:
+            pk = c_idx - n_internal
+            ep = -chem_scale * (-q) * (float(mu_arr[c_idx]) + math.log(float(p_arr[pk])))
+            j_heat_ports += ep
+            if int(p_ext[pk]) != 0:
+                j_exch += ep
+            port_updates.append((pk, 0.001 * (-q)))
+    for c_idx in cout_list:
+        if c_idx < n_internal:
+            xc_old = float(x_cur[c_idx])
+            xc_new = xc_old + q
+            if not (math.isfinite(xc_new) and xc_new > 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                    f"cofactor_out={c_idx} invalid post-state on ring channel {e_win}"
+                )
+            j_heat_int += -chem_scale * (+q) * (
+                float(mu_arr[c_idx]) + mean_log_scalar(xc_old, +q)
+            )
+            int_updates.append((c_idx, xc_new))
+        else:
+            pk = c_idx - n_internal
+            ep = -chem_scale * (+q) * (float(mu_arr[c_idx]) + math.log(float(p_arr[pk])))
+            j_heat_ports += ep
+            if int(p_ext[pk]) != 0:
+                j_exch += ep
+            port_updates.append((pk, 0.001 * (+q)))
+
+    # 3. Cooperative ring coupling energetics (matches boltzmann_ring_flip & conformational table)
+    d_ell = ring_delta_ell_cpu(sw, j, n, k, n_aft, k_aft, s, dir_bit, use_dir_log=reversible)
+    q_coop = float(ring_ctx.kb_t_pJ) * d_ell
+    dG_coop = -q_coop
+    j_tot = j_heat_int + j_heat_ports + q_coop
+    if not (
+        math.isfinite(j_heat_int)
+        and math.isfinite(j_heat_ports)
+        and math.isfinite(j_exch)
+        and math.isfinite(q_coop)
+        and math.isfinite(j_tot)
+    ):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"non-finite jump heat on ring channel {e_win}"
+        )
+
+    # 4. Commit exact zero-drift integer ring concentrations + cofactors + extents
+    x_cur[src_sp] = float(z_src - 1) * q
+    x_cur[dst_sp] = float(z_dst + 1) * q
+    for c_idx, xc_new in int_updates:
+        x_cur[c_idx] = xc_new
+    for pk, dp in port_updates:
+        port_corr[pk] += dp
+    if ext_cur is not None:
+        rxn_id = int(ring_ctx.ring_rxn_id[j, pair_i])
+        ext_cur[rxn_id] += float(psgn) * q
+
+    return True, j_heat_int, j_heat_ports, j_exch, q_coop, dG_coop, j_tot
 
 
 def _callable_takes_three_positional(fn: Callable[..., Any]) -> bool:
@@ -4051,6 +5176,7 @@ def _instant_cont_heat_work(
     sp_to_slot: dict[int, int],
     q: float,
     evolving: bool,
+    allow_zero_mask: np.ndarray | None = None,
 ) -> tuple[float, float]:
     """Compute instantaneous continuous heat and external-port bath work (pJ/s)."""
     n_int = int(x_st.shape[0])
@@ -4068,6 +5194,13 @@ def _instant_cont_heat_work(
                     f"non-positive continuous concentration {ci!r} for species {i}"
                 )
             heat += -di * (float(mu_arr[i]) + math.log(ci)) * chem_scale
+        elif allow_zero_mask is not None and bool(allow_zero_mask[i]):
+            ci = float(x_st[i])
+            if not (math.isfinite(ci) and ci >= 0.0):
+                raise ValueError(
+                    f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                    f"invalid ring concentration {ci!r} for species {i}"
+                )
     for k in range(n_p):
         dk = float(d_st[n_int + k])
         if dk != 0.0:
@@ -4106,6 +5239,8 @@ def _step_hybrid_discrete_jump_cpu_impl(
     erase_k_act: float | None = None,
     basal_act: float | None = None,
     signaling: Any | None = None,
+    ring_ctx: CooperativeRingJumpCpuContext | None = None,
+    t_sub_end: float | None = None,
 ) -> DiscreteJumpStepResult:
     eff_apply_af, eff_wk, eff_ek, eff_ba = _resolve_jump_activity_factor_params(
         apply_activity_factor=apply_activity_factor,
@@ -4145,6 +5280,30 @@ def _step_hybrid_discrete_jump_cpu_impl(
     n_internal = int(x_cur.shape[0])
     n_ports = int(p_arr.shape[0])
     n_ch = spec.n_jump_channels
+    has_ring_jumps = (ring_ctx is not None) and (spec.ring_binding_jumps is not None)
+    if (ring_ctx is not None) != (spec.ring_binding_jumps is not None):
+        if ring_ctx is not None:
+            raise ValueError(
+                f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+                "ring_ctx provided but spec.ring_binding_jumps is None"
+            )
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            "spec.ring_binding_jumps is enabled but ring_ctx was not provided"
+        )
+    n_ring_ch = spec.n_ring_jump_channels if has_ring_jumps else 0
+    n_tot_ch = n_ch + n_ring_ch
+    if haz.shape != (n_tot_ch,) or ord_cur.shape != (n_tot_ch,):
+        raise ValueError(
+            f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
+            f"remaining/fired shapes ({haz.shape}, {ord_cur.shape}) != ({n_tot_ch},)"
+        )
+    allow_zero_mask: np.ndarray | None = None
+    if has_ring_jumps:
+        assert ring_ctx is not None and spec.ring_binding_jumps is not None
+        allow_zero_mask = np.zeros(n_internal, dtype=bool)
+        r0 = int(ring_ctx.ring_first)
+        allow_zero_mask[r0 : r0 + 3 * spec.ring_binding_jumps.n_shafts] = True
     q = float(spec.molecule_quantum_uM)
     chem_scale = 0.001 * float(gibbs_scale)
     max_iters = int(spec.max_midpoint_iters)
@@ -4159,7 +5318,9 @@ def _step_hybrid_discrete_jump_cpu_impl(
     }
 
     if evolving:
-        continuous_remainder_concentrations(spec, x_cur, cp_cur)
+        continuous_remainder_concentrations(
+            spec, x_cur, cp_cur, allow_zero_mask=allow_zero_mask
+        )
         rem_c = x_cur[spec.species_indices] - cp_cur.astype(np.float64) * q
     else:
         if rem_conc is None:
@@ -4199,7 +5360,14 @@ def _step_hybrid_discrete_jump_cpu_impl(
         return arr
 
     def _check_positive_state(x_st: np.ndarray, label: str) -> None:
-        if not (np.all(np.isfinite(x_st)) and np.all(x_st > 0.0)):
+        if allow_zero_mask is None:
+            ok_pos = bool(np.all(np.isfinite(x_st)) and np.all(x_st > 0.0))
+        else:
+            ok_pos = bool(
+                np.all(np.isfinite(x_st))
+                and np.all(np.where(allow_zero_mask, x_st >= 0.0, x_st > 0.0))
+            )
+        if not ok_pos:
             raise ValueError(
                 f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): "
                 f"{label} concentration became non-positive or non-finite"
@@ -4220,13 +5388,15 @@ def _step_hybrid_discrete_jump_cpu_impl(
     signal_mid = 0.0
     jump_heat_tot = 0.0
     min_jump_heat = math.inf
+    switch_heat_tot = 0.0
+    switch_dG_tot = 0.0
     total_jumps = 0
     max_sub_iters = 0
     jump_log_list: list[tuple[float, int]] = []
     jump_log_overflow = False
 
     elapsed = 0.0
-    rates = np.zeros(n_ch, dtype=np.float64)
+    rates = np.zeros(n_tot_ch, dtype=np.float64)
 
     while elapsed < h_total:
         rem_t = h_total - elapsed
@@ -4235,7 +5405,17 @@ def _step_hybrid_discrete_jump_cpu_impl(
         net_a = _eval_ext_rates(x_cur) if use_rk3 else None
         q_a, w_a = (
             _instant_cont_heat_work(
-                x_cur, cp_cur, d_a, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
+                x_cur,
+                cp_cur,
+                d_a,
+                p_arr,
+                mu_arr,
+                p_ext,
+                chem_scale,
+                sp_to_slot,
+                q,
+                evolving,
+                allow_zero_mask,
             )
             if use_rk3
             else (0.0, 0.0)
@@ -4253,21 +5433,27 @@ def _step_hybrid_discrete_jump_cpu_impl(
             grp_act, wf, erase_enz = eval_group_modifiers(x_mid, p_arr)
             h_best = math.inf
             e_best = -1
-            for e in range(n_ch):
-                re_val = eval_jump_channel_propensity(
-                    spec,
-                    e,
-                    x_mid,
-                    p_arr,
-                    cp_cur,
-                    grp_act,
-                    workload_factor=wf,
-                    erase_enzyme_conc=erase_enz,
-                    apply_activity_factor=eff_apply_af,
-                    write_k_act=eff_wk,
-                    erase_k_act=eff_ek,
-                    basal_act=eff_ba,
-                )
+            for e in range(n_tot_ch):
+                if e < n_ch:
+                    re_val = eval_jump_channel_propensity(
+                        spec,
+                        e,
+                        x_mid,
+                        p_arr,
+                        cp_cur,
+                        grp_act,
+                        workload_factor=wf,
+                        erase_enzyme_conc=erase_enz,
+                        apply_activity_factor=eff_apply_af,
+                        write_k_act=eff_wk,
+                        erase_k_act=eff_ek,
+                        basal_act=eff_ba,
+                    )
+                else:
+                    assert ring_ctx is not None
+                    re_val = eval_ring_jump_propensity_cpu(
+                        spec, e - n_ch, x_mid, p_arr, ring_ctx
+                    )
                 rates[e] = re_val
                 if re_val > 0.0:
                     he = float(haz[e]) / re_val
@@ -4301,28 +5487,44 @@ def _step_hybrid_discrete_jump_cpu_impl(
         x_mid = x_cur + 0.5 * h * d0_int
         _check_positive_state(x_mid, "converged midpoint")
         grp_act, wf, erase_enz = eval_group_modifiers(x_mid, p_arr)
-        for e in range(n_ch):
-            rates[e] = eval_jump_channel_propensity(
-                spec,
-                e,
-                x_mid,
-                p_arr,
-                cp_cur,
-                grp_act,
-                workload_factor=wf,
-                erase_enzyme_conc=erase_enz,
-                apply_activity_factor=eff_apply_af,
-                write_k_act=eff_wk,
-                erase_k_act=eff_ek,
-                basal_act=eff_ba,
-            )
+        for e in range(n_tot_ch):
+            if e < n_ch:
+                rates[e] = eval_jump_channel_propensity(
+                    spec,
+                    e,
+                    x_mid,
+                    p_arr,
+                    cp_cur,
+                    grp_act,
+                    workload_factor=wf,
+                    erase_enzyme_conc=erase_enz,
+                    apply_activity_factor=eff_apply_af,
+                    write_k_act=eff_wk,
+                    erase_k_act=eff_ek,
+                    basal_act=eff_ba,
+                )
+            else:
+                assert ring_ctx is not None
+                rates[e] = eval_ring_jump_propensity_cpu(
+                    spec, e - n_ch, x_mid, p_arr, ring_ctx
+                )
 
         # Advance continuous ODE over h with exact secant heat (internal species + ports)
         if h > 0.0:
             d_b = _eval_rhs(x_mid)
             net_b = _eval_ext_rates(x_mid)
             q_b, w_b = _instant_cont_heat_work(
-                x_mid, cp_cur, d_b, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
+                x_mid,
+                cp_cur,
+                d_b,
+                p_arr,
+                mu_arr,
+                p_ext,
+                chem_scale,
+                sp_to_slot,
+                q,
+                evolving,
+                allow_zero_mask,
             )
             if use_rk3:
                 x_c = x_cur + h * (2.0 * d_b[:n_internal] - d0_int)
@@ -4330,7 +5532,17 @@ def _step_hybrid_discrete_jump_cpu_impl(
                 d_c = _eval_rhs(x_c)
                 net_c = _eval_ext_rates(x_c)
                 q_c, w_c = _instant_cont_heat_work(
-                    x_c, cp_cur, d_c, p_arr, mu_arr, p_ext, chem_scale, sp_to_slot, q, evolving
+                    x_c,
+                    cp_cur,
+                    d_c,
+                    p_arr,
+                    mu_arr,
+                    p_ext,
+                    chem_scale,
+                    sp_to_slot,
+                    q,
+                    evolving,
+                    allow_zero_mask,
                 )
                 d_bar = (d_a + 4.0 * d_b + d_c) * (1.0 / 6.0)
                 q_bar = (q_a + 4.0 * q_b + q_c) * (1.0 / 6.0)
@@ -4386,7 +5598,7 @@ def _step_hybrid_discrete_jump_cpu_impl(
             _ = _eval_rhs(x_mid)
 
         # Elapse hazards across all channels with overshoot guard
-        for e in range(n_ch):
+        for e in range(n_tot_ch):
             haz[e] -= h * float(rates[e])
             if not hit or e != e_win:
                 if haz[e] < -ov_tol:
@@ -4401,10 +5613,55 @@ def _step_hybrid_discrete_jump_cpu_impl(
 
         # Fire winning discrete jump channel
         if hit:
-            if e_win < 0 or e_win >= n_ch:
+            if e_win < 0 or e_win >= n_tot_ch:
                 raise ValueError(
                     f"ERR_JUMP_STEP_FAILED ({ERR_JUMP_STEP_FAILED}): invalid winner {e_win}"
                 )
+            if e_win >= n_ch:
+                assert ring_ctx is not None
+                t_prop = float(t_start) + elapsed
+                if t_sub_end is not None and math.isfinite(float(t_sub_end)):
+                    t_prop = min(t_prop, float(t_sub_end))
+                (
+                    acc_ring,
+                    j_heat_int,
+                    j_heat_ports,
+                    j_exch,
+                    q_coop,
+                    dG_coop,
+                    j_tot,
+                ) = fire_ring_jump_cpu(
+                    spec,
+                    e_win,
+                    t_prop,
+                    x_cur,
+                    p_arr,
+                    haz,
+                    ord_cur,
+                    port_corr,
+                    mu_arr,
+                    p_ext,
+                    chem_scale,
+                    key64,
+                    ring_ctx,
+                    ext_cur,
+                )
+                if acc_ring:
+                    disc_signal += j_heat_int
+                    disc_exchange += j_exch
+                    signal_mid += j_heat_int + j_heat_ports
+                    jump_heat_tot += j_tot
+                    if j_tot < min_jump_heat:
+                        min_jump_heat = j_tot
+                    switch_heat_tot += q_coop
+                    switch_dG_tot += dG_coop
+                    total_jumps += 1
+                    if max_jump_log > 0:
+                        if len(jump_log_list) < max_jump_log:
+                            jump_log_list.append((t_prop, int(e_win)))
+                        else:
+                            jump_log_overflow = True
+                continue
             src = int(spec.src_species[e_win])
             dst = int(spec.dst_species[e_win])
             old_src_cp = int(cp_cur[src])
@@ -4549,6 +5806,8 @@ def _step_hybrid_discrete_jump_cpu_impl(
         jump_log_overflow=jump_log_overflow,
         signal_mid_pJ=signal_mid,
         rem_conc=final_rem,
+        switch_heat_pJ=switch_heat_tot,
+        switch_dG_pJ=switch_dG_tot,
     )
 
 
@@ -4579,6 +5838,8 @@ def step_hybrid_discrete_jump_cpu(
     erase_k_act: float | None = None,
     basal_act: float | None = None,
     signaling: Any | None = None,
+    ring_ctx: CooperativeRingJumpCpuContext | None = None,
+    t_sub_end: float | None = None,
 ) -> DiscreteJumpStepResult:
     """Reference CPU hybrid continuous-ODE + discrete-jump stepper (midpoint or RK3/Simpson).
 
@@ -4623,6 +5884,8 @@ def step_hybrid_discrete_jump_cpu(
         erase_k_act=erase_k_act,
         basal_act=basal_act,
         signaling=signaling,
+        ring_ctx=ring_ctx,
+        t_sub_end=t_sub_end,
     )
 
 
@@ -4653,6 +5916,8 @@ def step_hybrid_discrete_jump_rk3_cpu(
     erase_k_act: float | None = None,
     basal_act: float | None = None,
     signaling: Any | None = None,
+    ring_ctx: CooperativeRingJumpCpuContext | None = None,
+    t_sub_end: float | None = None,
 ) -> DiscreteJumpStepResult:
     """Reference CPU hybrid stepper explicitly using 3rd-order Kutta RK3 + Simpson quadrature."""
     return _step_hybrid_discrete_jump_cpu_impl(
@@ -4680,6 +5945,8 @@ def step_hybrid_discrete_jump_rk3_cpu(
         erase_k_act=erase_k_act,
         basal_act=basal_act,
         signaling=signaling,
+        ring_ctx=ring_ctx,
+        t_sub_end=t_sub_end,
     )
 
 
@@ -5059,6 +6326,8 @@ class SwitchRingSpec:
         n_jump_channels: int = 0,
         *,
         jump_prng_channel_offset: int = 0,
+        n_ring_jump_channels: int = 0,
+        ring_jump_prng_channel_offset: int | None = None,
         ring_first: int | None = None,
         n_internal: int | None = None,
     ) -> tuple[str, ...]:
@@ -6099,6 +7368,35 @@ class SwitchRingSpec:
                             f"Hook C jump channel upper bound {j_end} "
                             f"(prng_channel_offset={j_off} + "
                             f"n_jump_channels={int(n_jump_channels)}) to avoid PRNG collision"
+                        )
+            if _is_strict_int(n_ring_jump_channels) and int(n_ring_jump_channels) > 0:
+                if ring_jump_prng_channel_offset is None:
+                    j_off_eff = (
+                        int(jump_prng_channel_offset)
+                        if _is_strict_int(jump_prng_channel_offset)
+                        else 0
+                    )
+                    n_j_eff = int(n_jump_channels) if _is_strict_int(n_jump_channels) else 0
+                    r_off = j_off_eff + n_j_eff
+                elif (
+                    not _is_strict_int(ring_jump_prng_channel_offset)
+                    or int(ring_jump_prng_channel_offset) < 0
+                ):
+                    errors.append(
+                        f"Cooperative ring jump prng_channel_offset must be a non-negative "
+                        f"integer, got {ring_jump_prng_channel_offset!r}"
+                    )
+                    r_off = -1
+                else:
+                    r_off = int(ring_jump_prng_channel_offset)
+                if r_off >= 0:
+                    r_end = r_off + 2 * int(n_ring_jump_channels)
+                    if ch_base < r_end:
+                        errors.append(
+                            f"SwitchRingSpec.refresh_prng_channel_base={ch_base} must be >= "
+                            f"cooperative ring-jump PRNG upper bound {r_end} "
+                            f"(ring_off={r_off} + 2*{int(n_ring_jump_channels)}) to avoid "
+                            "PRNG collision"
                         )
             if ns_ok and mref_ok and ch_base + 2 * total_streams > 0x100000000:
                 errors.append(
@@ -7351,6 +8649,7 @@ def apply_refresh_transition_cpu(
     gibbs_scale: float | None = None,
     log_out: list[tuple[float, int, float]] | None = None,
     max_log: int = 0,
+    zero_cw_empty_lock: bool = False,
 ) -> RefreshTransitionResult:
     """CPU reference matching ``poisson_stream.cuh::process_refresh_transition_device``.
 
@@ -7510,6 +8809,20 @@ def apply_refresh_transition_cpu(
                 err_code=ERR_SUPPORT_BOUND_VIOLATION,
             )
         d_bit = int(native_dir_bit)
+        if zero_cw_empty_lock and d_bit != 0 and n_sites == 0:
+            trk.last_thinned_time = tp
+            trk.thinned_count += 1
+            return RefreshTransitionResult(
+                ok=True,
+                accepted=False,
+                did_transition=False,
+                new_ring_state=st,
+                applied_delta_n=0,
+                transition_heat_pJ=0.0,
+                delta_G_pJ=0.0,
+                err_code=0,
+                overflowed=False,
+            )
 
         w00 = float(spec.ring_weight_table[shaft, n_sites, 0, 0])
         w01 = float(spec.ring_weight_table[shaft, n_sites, 0, 1])
@@ -7952,6 +9265,8 @@ def eval_decoupled_direction_tape_cpu(
 
 __all__ = [
     "ChemistryIntegratorMode",
+    "CooperativeRingJumpCpuContext",
+    "CooperativeRingJumpSpec",
     "CoupledActivityFallbackMode",
     "CoupledActivityLutSpec",
     "DecoupledDirectionStepResult",
@@ -7997,12 +9312,16 @@ __all__ = [
     "eval_jump_propensity_cpu",
     "eval_poly3d_horner",
     "eval_reversible_mark_switch_cpu",
+    "eval_ring_jump_propensity_cpu",
     "eval_split_ion_readout",
     "extract_mark_schedule",
+    "fire_ring_jump_cpu",
+    "init_ring_jump_hazards_cpu",
     "load_table_ref",
     "mark_schedule_fingerprint",
     "mean_log_scalar",
     "quaternions_from_heading_tangent",
+    "ring_delta_ell_cpu",
     "secant_reservoir",
     "separable_free_energy_pJ",
     "serialize_table_ref",

@@ -119,6 +119,14 @@ from cells.execution.cuda_fused.engine import (
     _slice_tables_for_indices,
 )
 from cells.execution.cuda_fused.graph_ir import philox_initial_headings
+from cells.execution.cuda_fused.hooks import (
+    CooperativeRingJumpCpuContext,
+    CooperativeRingJumpSpec,
+    eval_ring_jump_propensity_cpu,
+    fire_ring_jump_cpu,
+    init_ring_jump_hazards_cpu,
+    ring_delta_ell_cpu,
+)
 
 
 def _has_cuda_l4() -> bool:
@@ -2495,6 +2503,296 @@ def _make_hook_d_ir(
         initial_ring_states=initial_ring_states,
     )
     return replace(base_ir, switch_rings=rings)._rehash()
+
+
+def _make_coop_ring_jump_ir(
+    base_ir: FusedGraphIR,
+    *,
+    max_ring_sites: int = 34,
+    init_counts: tuple[int, int, int] = (10, 14, 10),
+    chemistry_integrator: str = "rk3_simpson",
+    remainder_mode: str = "evolving",
+    refresh_rate_s: float = 12.0,
+    local_support_limit: float = 4.0,
+    reverse_support_limit: float = 1.0e4,
+    ring_rate_scale: float = 200.0,
+    couple_direction_log: bool = True,
+    with_hooks_ab: bool = True,
+    initial_ring_states: tuple[int, ...] = (0, 0, 0, 0, 0),
+    ring_weight_offset: float = 0.0,
+) -> FusedGraphIR:
+    """Build a valid Hook A+B+C+D IR with 40 cooperative ring-binding jump channels."""
+    assert sum(init_counts) == max_ring_sites
+    ir0 = _make_hook_b_ir(_make_hook_a_ir(base_ir), viscoelastic=True) if with_hooks_ab else base_ir
+    ns = ir0.n_shafts
+    sr0 = ir0.signal_roles
+    q_uM = 1000.0 / float(ir0.capacitor.ions)
+
+    old_ni = ir0.n_internal
+    old_ports = [s for s in ir0.species if s.id >= old_ni]
+    old_pm = [int(v) for v in ir0.port_map]
+    old_pe = [int(v) for v in ir0.port_external]
+
+    new_int_species = list(ir0.species[:old_ni])
+    rf0 = sr0.ring_first
+    for j in range(ns):
+        for off, cnt in enumerate(init_counts):
+            sp_i = rf0 + 3 * j + off
+            new_int_species[sp_i] = replace(
+                new_int_species[sp_i],
+                initial=float(cnt) * q_uM,
+                valence=(1.0 if off == 2 else 0.0),
+                mu0=(-21.0 if off == 2 else new_int_species[sp_i].mu0),
+            )
+
+    local_lig_indices: list[int] = []
+    for j in range(ns):
+        sp_id = len(new_int_species)
+        local_lig_indices.append(sp_id)
+        new_int_species.append(
+            SpeciesSpec(
+                id=sp_id,
+                name=f"local_lig_{j}",
+                kind="internal",
+                valence=1.0,
+                mu0=-20.5 + 0.05 * j,
+                initial=0.35,
+            )
+        )
+    new_ni = len(new_int_species)
+
+    def _remap(old_id: int) -> int:
+        if old_id < 0 or old_id < old_ni:
+            return old_id
+        return new_ni + (old_id - old_ni)
+
+    new_ports = [replace(p, id=new_ni + idx) for idx, p in enumerate(old_ports)]
+    p_h_id = new_ni + len(new_ports)
+    new_ports.append(
+        SpeciesSpec(
+            id=p_h_id,
+            name="p_H",
+            kind="port_internal",
+            valence=float(ir0.pool_valence[0]),
+            mu0=float(ir0.body_mu[0] - math.log(1000.0)),
+            initial=float(1000.0 * ir0.free_kinetic0[0]),
+            pool_map=0,
+        )
+    )
+    new_pm = old_pm + [0]
+    new_pe = old_pe + [0]
+    all_species = tuple(new_int_species + new_ports)
+    sig_mu = np.array([s.mu0 for s in all_species], dtype=np.float64)
+    sig_z = np.array([s.valence for s in all_species[:new_ni]], dtype=np.float64)
+    sig0 = np.array([s.initial for s in all_species[:new_ni]], dtype=np.float64)
+
+    free_sub_idx = 0
+    free_lig_idx = 1
+    pi_port_idx = _remap(old_ni + 2)
+    water_port_idx = _remap(old_ni + 4)
+    proton_port_idx = p_h_id
+
+    ex_old_start = sr0.exchange_first
+    ex_old_end = ex_old_start + ns * sr0.exchange_stride
+    new_rxns: list[ReactionSpec] = []
+    old_to_new_rid: dict[int, int] = {}
+
+    for r in ir0.reactions[:ex_old_start]:
+        nid = len(new_rxns)
+        old_to_new_rid[r.id] = nid
+        new_rxns.append(
+            replace(
+                r,
+                id=nid,
+                reactants=tuple(_remap(s) for s in r.reactants),
+                products=tuple(_remap(s) for s in r.products),
+            )
+        )
+
+    new_ex_first = len(new_rxns)
+    for j in range(ns):
+        e_sp = rf0 + 3 * j + 0
+        u_sp = rf0 + 3 * j + 1
+        b_sp = rf0 + 3 * j + 2
+        loc_j = local_lig_indices[j]
+        pair_defs = (
+            (f"ring_p0_sub_{j}", (e_sp, free_sub_idx), (u_sp,), 0.8 * ring_rate_scale),
+            (f"ring_p1_bind_{j}", (u_sp, loc_j), (b_sp,), 1.4 * ring_rate_scale),
+            (
+                f"ring_p2_hyd_{j}",
+                (b_sp, water_port_idx),
+                (u_sp, free_lig_idx, pi_port_idx, proton_port_idx),
+                2.0e-7 * ring_rate_scale,
+            ),
+            (
+                f"ring_p3_rel_{j}",
+                (b_sp, water_port_idx),
+                (e_sp, free_sub_idx, free_lig_idx, pi_port_idx, proton_port_idx),
+                1.5e-7 * ring_rate_scale,
+            ),
+        )
+        for nm, r_sp, p_sp, kf in pair_defs:
+            dmu = sum(float(sig_mu[s]) for s in p_sp) - sum(float(sig_mu[s]) for s in r_sp)
+            new_rxns.append(
+                ReactionSpec(
+                    id=len(new_rxns),
+                    name=nm,
+                    reactants=r_sp,
+                    products=p_sp,
+                    k_fwd=kf,
+                    k_rev=kf * math.exp(dmu),
+                    modifier=ModifierSpec(kind="mass_action"),
+                )
+            )
+
+    for r in ir0.reactions[ex_old_end:]:
+        nid = len(new_rxns)
+        old_to_new_rid[r.id] = nid
+        new_rxns.append(
+            replace(
+                r,
+                id=nid,
+                reactants=tuple(_remap(s) for s in r.reactants),
+                products=tuple(_remap(s) for s in r.products),
+            )
+        )
+
+    new_w_first = old_to_new_rid[sr0.write_first] if sr0.write_first >= 0 else -1
+    new_w_end = (old_to_new_rid[sr0.write_end - 1] + 1) if sr0.write_end > sr0.write_first else -1
+    new_sr = replace(
+        sr0,
+        ring_first=rf0,
+        site_first=sr0.site_first,
+        write_first=new_w_first,
+        write_end=new_w_end,
+        exchange_first=new_ex_first,
+        exchange_stride=4,
+        binding_rxn_id=old_to_new_rid[sr0.binding_rxn_id] if sr0.binding_rxn_id >= 0 else -1,
+        renewal_rxn_id=old_to_new_rid[sr0.renewal_rxn_id] if sr0.renewal_rxn_id >= 0 else -1,
+        redox_ox_idx=_remap(sr0.redox_ox_idx),
+        redox_red_idx=_remap(sr0.redox_red_idx),
+        proton_bound_idx=_remap(sr0.proton_bound_idx),
+        proton_free_idx=_remap(sr0.proton_free_idx),
+        proton_port_idx=proton_port_idx,
+        carrier_primary_idx=_remap(sr0.carrier_primary_idx),
+        carrier_fallback_idx=_remap(sr0.carrier_fallback_idx),
+        ligand_bound_idx=_remap(sr0.ligand_bound_idx),
+        donor_idx=_remap(sr0.donor_idx),
+        byproduct_idx=_remap(sr0.byproduct_idx),
+        erase_cosubstrate_idx=_remap(sr0.erase_cosubstrate_idx),
+        erase_product_idx=_remap(sr0.erase_product_idx),
+        erase_enzyme_idx=_remap(sr0.erase_enzyme_idx),
+        binding_regulator_idx=_remap(sr0.binding_regulator_idx),
+        energy_port_idx=_remap(sr0.energy_port_idx),
+        reductant_port_idx=_remap(sr0.reductant_port_idx),
+        carbon_port_idx=_remap(sr0.carbon_port_idx),
+        field_port_idx=_remap(sr0.field_port_idx),
+    )
+
+    ir_rebuilt = FusedGraphIR.create(
+        name=f"{base_ir.name}_w3_coop",
+        species=all_species,
+        pools=ir0.pools,
+        reactions=tuple(new_rxns),
+        cycles=ir0.cycles,
+        pool_roles=ir0.pool_roles,
+        signal_roles=new_sr,
+        capacitor=ir0.capacitor,
+        motor=replace(ir0.motor, unit_to_uM=q_uM),
+        signaling=ir0.signaling,
+        model_initial=ir0.model_initial,
+        outside=ir0.outside,
+        free_kinetic0=ir0.free_kinetic0,
+        mu_out=ir0.mu_out,
+        gibbs_ref=ir0.gibbs_ref,
+        gibbs_mu=ir0.gibbs_mu,
+        pool_valence=ir0.pool_valence,
+        inside_nu=ir0.inside_nu,
+        outside_nu=ir0.outside_nu,
+        drive0=ir0.drive0,
+        charge_nu=ir0.charge_nu,
+        capacity=ir0.capacity,
+        share=ir0.share,
+        km=ir0.km,
+        sat_index=ir0.sat_index,
+        outside_activity=ir0.outside_activity,
+        body_mu=ir0.body_mu,
+        signal0=sig0,
+        start_delta=ir0.start_delta,
+        signal_mu=sig_mu,
+        signal_z=sig_z,
+        port_map=np.array(new_pm, dtype=np.int32),
+        port_external=np.array(new_pe, dtype=np.int32),
+        inventory_matrix=None,
+        coupled_activity_lut=ir0.coupled_activity_lut,
+        stokes_pivot=ir0.stokes_pivot,
+    )
+
+    ir_c = _make_hook_c_ir(ir_rebuilt)
+    assert ir_c.discrete_jumps is not None
+    dj_base = ir_c.discrete_jumps
+    rbj = CooperativeRingJumpSpec.create(
+        local_ligand_indices=local_lig_indices,
+        free_subunit_idx=free_sub_idx,
+        free_ligand_idx=free_lig_idx,
+        water_port_idx=water_port_idx,
+        pi_port_idx=pi_port_idx,
+        proton_port_idx=proton_port_idx,
+    )
+    dj = replace(
+        dj_base,
+        replaces_continuous_site_pairs=(remainder_mode == "frozen"),
+        remainder_mode=remainder_mode,
+        chemistry_integrator=chemistry_integrator,
+        ring_binding_jumps=rbj,
+    )
+
+    rw = np.zeros((ns, max_ring_sites + 1, 2, 2), dtype=np.float64)
+    sr_t = np.zeros((ns, max_ring_sites + 1, 2, 2), dtype=np.float64)
+    sl_t = np.zeros((ns, max_ring_sites + 1, 2, 2), dtype=np.float64)
+    for sh in range(ns):
+        for n in range(max_ring_sites + 1):
+            frac = n / float(max(max_ring_sites, 1))
+            rw[sh, n, 0, 0] = ring_weight_offset + 0.06 * n - 0.12 * sh
+            rw[sh, n, 0, 1] = -0.18 + 0.04 * frac
+            rw[sh, n, 1, 0] = ring_weight_offset - 0.08 * n + 0.15 * sh
+            rw[sh, n, 1, 1] = 0.24 - 0.05 * frac
+            kf0, kr0 = 1.1 + 1.8 * frac, 3.2 - 1.5 * frac
+            kf1, kr1 = 3.8 - 1.2 * frac, 1.0 + 1.4 * frac
+            sr_t[sh, n, 0, 0], sr_t[sh, n, 0, 1] = kf0, kr0
+            sr_t[sh, n, 1, 0], sr_t[sh, n, 1, 1] = kf1, kr1
+            sl_t[sh, n, 0, 0] = 0.15 * (sh + 1) - 0.02 * n
+            sl_t[sh, n, 0, 1] = sl_t[sh, n, 0, 0] + math.log(kf0 / kr0)
+            sl_t[sh, n, 1, 0] = -0.10 * (sh + 1) + 0.03 * n
+            sl_t[sh, n, 1, 1] = sl_t[sh, n, 1, 0] + math.log(kf1 / kr1)
+
+    rbj_prng_end = (
+        rbj.resolved_prng_channel_offset(dj.prng_channel_offset, dj.n_jump_channels)
+        + 2 * rbj.n_channels
+    )
+    sw = SwitchRingSpec.create(
+        n_shafts=ns,
+        max_ring_sites=max_ring_sites,
+        refresh_streams_per_shaft=(0 if refresh_rate_s == 0.0 else 2),
+        refresh_rates_s=np.full(ns, refresh_rate_s, dtype=np.float64),
+        ring_weight_table=rw,
+        switch_rate_table=sr_t,
+        switch_log_table=sl_t,
+        entry_bound_rate_s=float(np.max(sr_t[..., 0])) + 1.0,
+        exit_bound_rate_s=float(np.max(sr_t[..., 1])) + 1.0,
+        thinned_channel_mask=np.tile(np.array([0, 0, 1, 0, 0, 1, 0, 1], dtype=np.uint8), ns),
+        local_support_limit=local_support_limit,
+        reverse_support_limit=reverse_support_limit,
+        refresh_prng_channel_base=rbj_prng_end,
+        initial_ring_states=initial_ring_states,
+        ring_occupancy_mode="complement_empty",
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=couple_direction_log,
+        switch_table_mode=SwitchTableMode.CONFORMATIONAL,
+        allow_zero_ring_species=True,
+        continuous_ring_exchange_disabled=True,
+    )
+    return replace(ir_c, discrete_jumps=dj, switch_rings=sw)._rehash()
 
 
 def test_hook_d_spec_tapes_bounds_codegen_and_audit(tmp_path: Path) -> None:
@@ -5305,6 +5603,497 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
             DiscreteJumpSpec.create(**kw_create)
         with pytest.raises(ValueError):
             DiscreteJumpSpec.from_dict(kw_create)
+
+    # 7. Stage 5 Wave 3 (2B.5): CooperativeRingJumpSpec validation, thermodynamics,
+    #    zero_cw_empty_lock, CPU reference, study-mode audit + 5 planted faults, & codegen
+    ir_rbj = _make_coop_ring_jump_ir(base_c, ring_weight_offset=1.0e6)
+    assert ir_rbj.verify().ok, ir_rbj.verify().errors
+    assert ir_rbj.discrete_jumps is not None and ir_rbj.switch_rings is not None
+    dj_rbj = ir_rbj.discrete_jumps
+    rbj0 = dj_rbj.ring_binding_jumps
+    sw_rbj = ir_rbj.switch_rings
+    assert rbj0 is not None and rbj0.n_shafts == 5 and rbj0.n_channels == 40
+    assert dj_rbj.n_ring_jump_channels == 40
+    assert dj_rbj.total_jump_channels == dj_rbj.n_jump_channels + 40
+    assert rbj0.rodata_bytes() == 74 * 5
+
+    # 7a. Strict Branch-C validation on CooperativeRingJumpSpec (__post_init__, create, from_dict)
+    rbj_dict = rbj0.to_dict()
+    rbj_rt = CooperativeRingJumpSpec.from_dict(rbj_dict)
+    assert np.array_equal(rbj_rt.local_ligand_indices, rbj0.local_ligand_indices)
+    assert rbj_rt.proton_port_idx == rbj0.proton_port_idx
+    dj_rbj_rt = DiscreteJumpSpec.from_dict(dj_rbj.to_dict())
+    assert dj_rbj_rt.ring_binding_jumps is not None
+    assert "ring_binding_jumps" not in dj0.to_dict()
+
+    bad_rbj_overrides: tuple[tuple[str, object], ...] = (
+        ("local_ligand_indices", [True, 32, 33, 34, 35]),
+        ("local_ligand_indices", np.ones(5, dtype=np.bool_)),
+        ("local_ligand_indices", [31.5, 32.0, 33.0, 34.0, 35.0]),
+        ("local_ligand_indices", []),
+        ("local_ligand_indices", [[31, 32]]),
+        ("local_ligand_indices", [-1, 32, 33, 34, 35]),
+        ("free_subunit_idx", True),
+        ("free_subunit_idx", 1.5),
+        ("free_ligand_idx", -1),
+        ("water_port_idx", (1 << 31)),
+        ("pi_port_idx", False),
+        ("proton_port_idx", "36"),
+        ("prng_channel_offset", True),
+        ("prng_channel_offset", -1),
+        ("prng_channel_offset", 1 << 32),
+    )
+    for bad_f, bad_v in bad_rbj_overrides:
+        with pytest.raises(ValueError):
+            replace(rbj0, **{bad_f: bad_v})
+        kw_r = dict(rbj_dict)
+        kw_r[bad_f] = bad_v
+        with pytest.raises(ValueError):
+            CooperativeRingJumpSpec.create(**kw_r)
+        with pytest.raises(ValueError):
+            CooperativeRingJumpSpec.from_dict(kw_r)
+
+    # 7b. FusedGraphIR.sha256 invariance when ring_binding_jumps=None & verify() refusals
+    ir_no_rbj = replace(
+        ir_rbj, discrete_jumps=replace(dj_rbj, ring_binding_jumps=None)
+    )._rehash()
+    assert ir_no_rbj.verify().ok, ir_no_rbj.verify().errors
+    assert ir_no_rbj.sha256 != ir_rbj.sha256
+    # Missing Hook D
+    assert not replace(ir_rbj, switch_rings=None).verify().ok
+    # direction mode with refresh_couple_direction_log=True refused
+    assert not replace(
+        ir_rbj, switch_rings=replace(sw_rbj, switch_table_mode=SwitchTableMode.DIRECTION)
+    ).verify().ok
+    # allow_zero_ring_species=False or continuous_ring_exchange_disabled=False refused
+    assert not replace(
+        ir_rbj, switch_rings=replace(sw_rbj, allow_zero_ring_species=False)
+    ).verify().ok
+    assert not replace(
+        ir_rbj, switch_rings=replace(sw_rbj, continuous_ring_exchange_disabled=False)
+    ).verify().ok
+    # unit_to_uM != molecule_quantum_uM refused
+    assert not replace(
+        ir_rbj, motor=replace(ir_rbj.motor, unit_to_uM=2.0 * dj_rbj.molecule_quantum_uM)
+    ).verify().ok
+    # PRNG collision with Hook D refresh streams refused
+    assert not replace(
+        ir_rbj, switch_rings=replace(sw_rbj, refresh_prng_channel_base=dj_rbj.n_jump_channels)
+    ).verify().ok
+    # Bad thinned_channel_mask refused
+    assert not replace(
+        ir_rbj, switch_rings=replace(sw_rbj, thinned_channel_mask=np.ones(40, dtype=np.uint8))
+    ).verify().ok
+    # Non-quantized ring signal0 refused
+    sig_bad_q = ir_rbj.signal0.copy()
+    sig_bad_q[ir_rbj.signal_roles.ring_first] += 0.25 * dj_rbj.molecule_quantum_uM
+    sp_bad_q = list(ir_rbj.species)
+    rf_bad_q = ir_rbj.signal_roles.ring_first
+    sp_bad_q[rf_bad_q] = replace(sp_bad_q[rf_bad_q], initial=float(sig_bad_q[rf_bad_q]))
+    assert not replace(ir_rbj, signal0=sig_bad_q, species=tuple(sp_bad_q)).verify().ok
+    # Detailed-balance mismatch on parent ring reaction refused
+    rx_bad_db = list(ir_rbj.reactions)
+    ex0_r = ir_rbj.signal_roles.exchange_first
+    rx_bad_db[ex0_r] = replace(rx_bad_db[ex0_r], k_rev=rx_bad_db[ex0_r].k_rev * 1.5)
+    assert not replace(ir_rbj, reactions=tuple(rx_bad_db)).verify().ok
+
+    # 7c. Exact 4-state (n, k, s, d) cycle closure & +1e6 offset cancellation
+    for sh_c in range(5):
+        for s_c in (0, 1):
+            for d_c in (0, 1):
+                # Closed 4-step cycle: (n,k) -> (n+1,k) -> (n+1,k+1) -> (n,k+1) -> (n,k)
+                n0_c, k0_c = 12, 5
+                cyc_sum = (
+                    ring_delta_ell_cpu(sw_rbj, sh_c, n0_c, k0_c, n0_c + 1, k0_c, s_c, d_c)
+                    + ring_delta_ell_cpu(sw_rbj, sh_c, n0_c + 1, k0_c, n0_c + 1, k0_c + 1, s_c, d_c)
+                    + ring_delta_ell_cpu(sw_rbj, sh_c, n0_c + 1, k0_c + 1, n0_c, k0_c + 1, s_c, d_c)
+                    + ring_delta_ell_cpu(sw_rbj, sh_c, n0_c, k0_c + 1, n0_c, k0_c, s_c, d_c)
+                )
+                assert abs(cyc_sum) < 1.0e-12, (sh_c, s_c, d_c, cyc_sum)
+                # Direct (n,k) -> (n+1,k+1) equals sum of legs to < 1e-12 even with +1e6 offset!
+                diag_d = ring_delta_ell_cpu(
+                    sw_rbj, sh_c, n0_c, k0_c, n0_c + 1, k0_c + 1, s_c, d_c
+                )
+                legs_d = (
+                    ring_delta_ell_cpu(sw_rbj, sh_c, n0_c, k0_c, n0_c + 1, k0_c, s_c, d_c)
+                    + ring_delta_ell_cpu(sw_rbj, sh_c, n0_c + 1, k0_c, n0_c + 1, k0_c + 1, s_c, d_c)
+                )
+                assert abs(diag_d - legs_d) < 1.0e-12
+
+    # 7d. Exact detailed balance ln(r_true_fwd / r_true_rev) == -(dG_stoich + dG_coop)/kT
+    #     across all 4 pairs + zero_cw_empty_lock on all 8 channels + n > 1 guards on m=1,6
+    rf_r = ir_rbj.signal_roles.ring_first
+    q_r = dj_rbj.molecule_quantum_uM
+    p_r = np.array(
+        [
+            18.5
+            if (
+                int(ir_rbj.port_external[i]) != 0
+                and int(ir_rbj.port_map[i]) == ir_rbj.pool_roles.field_pool
+            )
+            else float(
+                (
+                    ir_rbj.outside[int(ir_rbj.port_map[i])]
+                    if int(ir_rbj.port_external[i]) != 0
+                    else ir_rbj.free_kinetic0[int(ir_rbj.port_map[i])]
+                )
+                * 1000.0
+            )
+            for i in range(ir_rbj.n_ports)
+        ],
+        dtype=np.float64,
+    )
+    kf_r = np.array(
+        [ir_rbj.reactions[ex0_r + 4 * j + p].k_fwd for j in range(5) for p in range(4)],
+        dtype=np.float64,
+    ).reshape(5, 4)
+    kr_r = np.array(
+        [ir_rbj.reactions[ex0_r + 4 * j + p].k_rev for j in range(5) for p in range(4)],
+        dtype=np.float64,
+    ).reshape(5, 4)
+    rid_r = np.array(
+        [ex0_r + 4 * j + p for j in range(5) for p in range(4)],
+        dtype=np.int32,
+    ).reshape(5, 4)
+    ctx_db = CooperativeRingJumpCpuContext(
+        switch_rings=sw_rbj,
+        ring_states=np.array([1, 0, 1, 0, 1], dtype=np.int32),
+        cw=np.array([1.0, 0.0, 1.0, 0.0, 1.0], dtype=np.float64),
+        policy=int(PolicyMode.REVERSIBLE_MARK_SWITCH),
+        ring_first=rf_r,
+        ring_kfwd=kf_r,
+        ring_krev=kr_r,
+        ring_rxn_id=rid_r,
+        cw_exchange_gate_enabled=ir_rbj.motor.cw_exchange_gate_enabled,
+        cw_access=ir_rbj.motor.cw_access,
+        release_fraction=ir_rbj.motor.release_fraction,
+        kb_t_pJ=ir_rbj.capacitor.kb_pJ,
+        thinning_tracker=ThinningTrackerCpu(),
+    )
+    x_db = ir_rbj.signal0.copy()
+    # Check detailed balance for shaft 0 on all 4 pairs (a=10, b=14, k=10 -> n=24)
+    pair_specs_db = (
+        (0, 1, 24, 10, 25, 10, (rf_r + 0, rbj0.free_subunit_idx), (rf_r + 1,), 1.0, 1.0),
+        (
+            2,
+            3,
+            24,
+            10,
+            24,
+            11,
+            (rf_r + 1, int(rbj0.local_ligand_indices[0])),
+            (rf_r + 2,),
+            float(x_db[int(rbj0.local_ligand_indices[0])]) / sw_rbj.local_support_limit,
+            1.0,
+        ),
+        (
+            4,
+            5,
+            24,
+            10,
+            24,
+            9,
+            (rf_r + 2, rbj0.water_port_idx),
+            (rf_r + 1, rbj0.free_ligand_idx, rbj0.pi_port_idx, rbj0.proton_port_idx),
+            1.0,
+            (
+                float(x_db[rbj0.free_ligand_idx])
+                * float(p_r[rbj0.pi_port_idx - ir_rbj.n_internal])
+                * float(p_r[rbj0.proton_port_idx - ir_rbj.n_internal])
+            )
+            / sw_rbj.reverse_support_limit,
+        ),
+        (
+            6,
+            7,
+            24,
+            10,
+            23,
+            9,
+            (rf_r + 2, rbj0.water_port_idx),
+            (
+                rf_r + 0,
+                rbj0.free_subunit_idx,
+                rbj0.free_ligand_idx,
+                rbj0.pi_port_idx,
+                rbj0.proton_port_idx,
+            ),
+            1.0,
+            (
+                float(x_db[rbj0.free_ligand_idx])
+                * float(p_r[rbj0.pi_port_idx - ir_rbj.n_internal])
+                * float(p_r[rbj0.proton_port_idx - ir_rbj.n_internal])
+            )
+            / sw_rbj.reverse_support_limit,
+        ),
+    )
+    ring_set_db = set(range(rf_r, rf_r + 15))
+
+    def _secant_ml_db(c0: float, dc: float) -> float:
+        c1 = c0 + dc
+        return ((c1 * math.log(c1) - c0 * math.log(c0)) - dc) / dc
+
+    for mf, mr, nb, kb, na, ka, lhs_sp, rhs_sp, _acc_f, _acc_r in pair_specs_db:
+        # Evaluate forward propensity at before-state and reverse propensity at exact after-state!
+        eff_acc_f = (
+            math.exp(_secant_ml_db(float(x_db[int(rbj0.local_ligand_indices[0])]), -q_r))
+            / sw_rbj.local_support_limit
+            if mf == 2
+            else 1.0
+        )
+        r_fwd = eval_ring_jump_propensity_cpu(dj_rbj, mf, x_db, p_r, ctx_db) * eff_acc_f
+        x_aft = x_db.copy()
+        x_aft[rf_r + 0] = float(sw_rbj.max_ring_sites - na) * q_r
+        x_aft[rf_r + 1] = float(na - ka) * q_r
+        x_aft[rf_r + 2] = float(ka) * q_r
+        for s_l in lhs_sp:
+            if s_l < ir_rbj.n_internal and s_l not in ring_set_db:
+                x_aft[s_l] -= q_r
+        for s_r in rhs_sp:
+            if s_r < ir_rbj.n_internal and s_r not in ring_set_db:
+                x_aft[s_r] += q_r
+        eff_acc_r = (
+            (
+                math.exp(_secant_ml_db(float(x_aft[rbj0.free_ligand_idx]), -q_r))
+                * float(p_r[rbj0.pi_port_idx - ir_rbj.n_internal])
+                * float(p_r[rbj0.proton_port_idx - ir_rbj.n_internal])
+            )
+            / sw_rbj.reverse_support_limit
+            if mr in (5, 7)
+            else 1.0
+        )
+        r_rev = eval_ring_jump_propensity_cpu(dj_rbj, mr, x_aft, p_r, ctx_db) * eff_acc_r
+        assert r_fwd > 0.0 and r_rev > 0.0
+        mu_lhs = 0.0
+        for sp_i in lhs_sp:
+            if sp_i in ring_set_db:
+                mu_lhs += float(ir_rbj.signal_mu[sp_i]) + math.log(float(x_db[sp_i]))
+            elif sp_i < ir_rbj.n_internal:
+                mu_lhs += float(ir_rbj.signal_mu[sp_i]) + _secant_ml_db(float(x_db[sp_i]), -q_r)
+            else:
+                mu_lhs += float(ir_rbj.signal_mu[sp_i]) + math.log(
+                    float(p_r[sp_i - ir_rbj.n_internal])
+                )
+        mu_rhs = 0.0
+        for sp_i in rhs_sp:
+            if sp_i in ring_set_db:
+                mu_rhs += float(ir_rbj.signal_mu[sp_i]) + math.log(float(x_aft[sp_i]))
+            elif sp_i < ir_rbj.n_internal:
+                mu_rhs += float(ir_rbj.signal_mu[sp_i]) + _secant_ml_db(float(x_db[sp_i]), q_r)
+            else:
+                mu_rhs += float(ir_rbj.signal_mu[sp_i]) + math.log(
+                    float(p_r[sp_i - ir_rbj.n_internal])
+                )
+        d_ell_db = ring_delta_ell_cpu(sw_rbj, 0, nb, kb, na, ka, 1, 1)
+        assert abs(math.log(r_fwd / r_rev) - ((mu_lhs - mu_rhs) + d_ell_db)) < 1.0e-11
+
+    # zero_cw_empty_lock at n=0 && CW (all 8 ring channels == 0 + refresh flip == 0)
+    x_empty = x_db.copy()
+    x_empty[rf_r + 0] = float(sw_rbj.max_ring_sites) * q_r
+    x_empty[rf_r + 1] = 0.0
+    x_empty[rf_r + 2] = 0.0
+    for m_ch in range(8):
+        assert eval_ring_jump_propensity_cpu(dj_rbj, m_ch, x_empty, p_r, ctx_db) == 0.0
+    trk_lk = ThinningTrackerCpu()
+    ref_lk = apply_refresh_transition_cpu(
+        sw_rbj, trk_lk, 0.001, 0, 0.0, x_empty, 1,
+        ring_first=rf_r, unit_to_uM=q_r, native_dir_bit=1, zero_cw_empty_lock=True,
+    )
+    assert (
+        ref_lk.ok
+        and not ref_lk.accepted
+        and not ref_lk.did_transition
+        and ref_lk.new_ring_state == 1
+        and ref_lk.transition_heat_pJ == 0.0
+    )
+    # Symmetric n > 1 guards on m=1 and m=6 at n=1 && CW
+    x_n1 = x_db.copy()
+    x_n1[rf_r + 0] = float(sw_rbj.max_ring_sites - 1) * q_r
+    x_n1[rf_r + 1] = q_r
+    x_n1[rf_r + 2] = 0.0
+    assert eval_ring_jump_propensity_cpu(dj_rbj, 1, x_n1, p_r, ctx_db) == 0.0
+    x_n1b = x_db.copy()
+    x_n1b[rf_r + 0] = float(sw_rbj.max_ring_sites - 1) * q_r
+    x_n1b[rf_r + 1] = 0.0
+    x_n1b[rf_r + 2] = q_r
+    assert eval_ring_jump_propensity_cpu(dj_rbj, 6, x_n1b, p_r, ctx_db) == 0.0
+
+    # 7e. CPU hybrid step (midpoint + RK3), fail-closed ERR 27 & 28, study audit, & 5 faults
+    rem_c = np.full(dj_rbj.total_jump_channels, 1.0e9, dtype=np.float64)
+    fir_c = np.zeros(dj_rbj.total_jump_channels, dtype=np.uint32)
+    rr_c, fr_c = init_ring_jump_hazards_cpu(
+        dj_rbj, ir_rbj.signal0, 777, ring_first=rf_r, max_ring_sites=sw_rbj.max_ring_sites
+    )
+    rem_c[dj_rbj.n_jump_channels :] = rr_c
+    fir_c[dj_rbj.n_jump_channels :] = fr_c
+    for step_fn_w3 in (step_hybrid_discrete_jump_cpu, step_hybrid_discrete_jump_rk3_cpu):
+        ctx_run = CooperativeRingJumpCpuContext(
+            switch_rings=sw_rbj, ring_states=np.zeros(5, dtype=np.int32),
+            cw=np.zeros(5, dtype=np.float64), policy=int(PolicyMode.REVERSIBLE_MARK_SWITCH),
+            ring_first=rf_r, ring_kfwd=kf_r, ring_krev=kr_r, ring_rxn_id=rid_r,
+            cw_exchange_gate_enabled=ir_rbj.motor.cw_exchange_gate_enabled,
+            cw_access=ir_rbj.motor.cw_access, release_fraction=ir_rbj.motor.release_fraction,
+            kb_t_pJ=ir_rbj.capacitor.kb_pJ, thinning_tracker=ThinningTrackerCpu(),
+        )
+        res_w3 = step_fn_w3(
+            dj_rbj, h_chem=0.002, t_start=0.0, x=ir_rbj.signal0.copy(), p_mid=p_r,
+            copies=dj_rbj.initial_copies.copy(),
+            rem_conc=ir_rbj.signal0[dj_rbj.species_indices] - dj_rbj.initial_copies * q_r,
+            remaining=rem_c.copy(), fired=fir_c.copy(), prng_key=777,
+            signal_mu=ir_rbj.signal_mu, port_external=ir_rbj.port_external,
+            gibbs_scale=ir_rbj.capacitor.gibbs_scale,
+            eval_cont_rhs=lambda _x, _p: np.zeros(ir_rbj.n_species_total, dtype=np.float64),
+            eval_group_modifiers=lambda _x, _p: (np.zeros(dj_rbj.n_activity_groups), None, 1.0),
+            extents=np.zeros(ir_rbj.n_reactions, dtype=np.float64),
+            eval_cont_extents=lambda _x, _p: np.zeros(ir_rbj.n_reactions, dtype=np.float64),
+            ring_ctx=ctx_run, t_sub_end=0.002,
+        )
+        assert res_w3.total_jumps > 0
+        assert ctx_run.thinning_tracker.thinned_count > 0
+        assert ctx_run.thinning_tracker.max_local_ratio > 0.0
+        assert ctx_run.thinning_tracker.max_reverse_ratio > 0.0
+        assert abs(res_w3.switch_heat_pJ + res_w3.switch_dG_pJ) < 1.0e-18
+
+    # Fail-closed ERR_SUPPORT_BOUND_VIOLATION (28) on undersized local & reverse limits
+    for ch_off_b, loc_b, rev_b in ((2, 0.01, 1.0e4), (5, 4.0, 100.0)):
+        sw_bad_lim = replace(sw_rbj, local_support_limit=loc_b, reverse_support_limit=rev_b)
+        ctx_lim = CooperativeRingJumpCpuContext(
+            switch_rings=sw_bad_lim, ring_states=np.zeros(5, dtype=np.int32),
+            cw=np.zeros(5, dtype=np.float64), policy=int(PolicyMode.REVERSIBLE_MARK_SWITCH),
+            ring_first=rf_r, ring_kfwd=kf_r, ring_krev=kr_r, ring_rxn_id=rid_r,
+            cw_exchange_gate_enabled=ir_rbj.motor.cw_exchange_gate_enabled,
+            cw_access=ir_rbj.motor.cw_access, release_fraction=ir_rbj.motor.release_fraction,
+            kb_t_pJ=ir_rbj.capacitor.kb_pJ, thinning_tracker=ThinningTrackerCpu(),
+        )
+        with pytest.raises(ValueError, match=str(ERR_SUPPORT_BOUND_VIOLATION)):
+            fire_ring_jump_cpu(
+                dj_rbj, dj_rbj.n_jump_channels + ch_off_b, 0.001, ir_rbj.signal0.copy(), p_r,
+                rem_c.copy(), fir_c.copy(), np.zeros(ir_rbj.n_ports), ir_rbj.signal_mu,
+                ir_rbj.port_external, 0.001 * ir_rbj.capacitor.gibbs_scale, 777, ctx_lim, None,
+            )
+
+    # Fail-closed ERR_THINNED_TIME_NONMONOTONIC (27) when t_prop < last_thinned_time
+    trk_nm = ThinningTrackerCpu(last_thinned_time=0.05)
+    ctx_nm = CooperativeRingJumpCpuContext(
+        switch_rings=sw_rbj, ring_states=np.zeros(5, dtype=np.int32),
+        cw=np.zeros(5, dtype=np.float64), policy=int(PolicyMode.REVERSIBLE_MARK_SWITCH),
+        ring_first=rf_r, ring_kfwd=kf_r, ring_krev=kr_r, ring_rxn_id=rid_r,
+        cw_exchange_gate_enabled=ir_rbj.motor.cw_exchange_gate_enabled,
+        cw_access=ir_rbj.motor.cw_access, release_fraction=ir_rbj.motor.release_fraction,
+        kb_t_pJ=ir_rbj.capacitor.kb_pJ, thinning_tracker=trk_nm,
+    )
+    with pytest.raises(ValueError, match=str(ERR_THINNED_TIME_NONMONOTONIC)):
+        fire_ring_jump_cpu(
+            dj_rbj, dj_rbj.n_jump_channels + 2, 0.001, ir_rbj.signal0.copy(), p_r,
+            rem_c.copy(), fir_c.copy(), np.zeros(ir_rbj.n_ports), ir_rbj.signal_mu,
+            ir_rbj.port_external, 0.001 * ir_rbj.capacitor.gibbs_scale, 777, ctx_nm, None,
+        )
+
+    # Study-mode audit on a 1-jump exact synthetic state + all 5 planted faults
+    x_1j = ir_rbj.signal0.copy()
+    pcorr_1j = np.zeros(ir_rbj.n_ports, dtype=np.float64)
+    ext_1j = np.zeros(ir_rbj.n_reactions, dtype=np.float64)
+    ctx_1j = CooperativeRingJumpCpuContext(
+        switch_rings=sw_rbj, ring_states=np.zeros(5, dtype=np.int32),
+        cw=np.zeros(5, dtype=np.float64), policy=int(PolicyMode.REVERSIBLE_MARK_SWITCH),
+        ring_first=rf_r, ring_kfwd=kf_r, ring_krev=kr_r, ring_rxn_id=rid_r,
+        cw_exchange_gate_enabled=ir_rbj.motor.cw_exchange_gate_enabled,
+        cw_access=ir_rbj.motor.cw_access, release_fraction=ir_rbj.motor.release_fraction,
+        kb_t_pJ=ir_rbj.capacitor.kb_pJ, thinning_tracker=ThinningTrackerCpu(),
+    )
+    acc_1j, j_int_1j, _, j_exc_1j, q_coop_1j, dG_coop_1j, _ = fire_ring_jump_cpu(
+        dj_rbj, dj_rbj.n_jump_channels + 0, 0.001, x_1j, p_r,
+        rem_c.copy(), fir_c.copy(), pcorr_1j, ir_rbj.signal_mu, ir_rbj.port_external,
+        0.001 * ir_rbj.capacitor.gibbs_scale, 777, ctx_1j, ext_1j,
+    )
+    assert acc_1j
+    fv_1j = np.zeros((1, len(VIEW_ROW)), dtype=np.float64)
+    fv_1j[0, VIEW_ROW["voltage_mV"]] = 1000.0 * ir_rbj.capacitor.v0
+    fv_1j[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+    fv_1j[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(x_1j))
+    fv_1j[0, VIEW_ROW["reaction_heat_pJ"]] = j_int_1j + j_exc_1j
+    fv_1j[0, VIEW_ROW["additional_bath_pJ"]] = j_exc_1j
+    z_cycs_r = np.zeros((1, ir_rbj.n_cycles), dtype=np.float64)
+    aud_1j = ir_rbj.audit_batch(
+        ir_rbj.signal0, ir_rbj.start_delta, fv_1j, ir_rbj.start_delta[None, :],
+        x_1j[None, :], ext_1j[None, :], final_cycles=z_cycs_r, mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.array([q_coop_1j]), switch_dG_pJ=np.array([dG_coop_1j]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, 5), dtype=np.int32),
+    )
+    assert aud_1j.passed and aud_1j.max_world_pJ < 1.0e-15
+    assert aud_1j.max_switch_work_pJ is not None and aud_1j.max_switch_work_pJ < 1.0e-15
+    assert aud_1j.max_jump_copy_err == 0
+    # Planted faults 1..5: +1 copy, +0.25*q rem, cancelling +eps/-eps, flipped sign, omitted rings
+    x_p1 = x_1j.copy()
+    x_p1[rf_r] += q_r
+    assert not ir_rbj.audit_batch(
+        ir_rbj.signal0, ir_rbj.start_delta, fv_1j, ir_rbj.start_delta[None, :],
+        x_p1[None, :], ext_1j[None, :], final_cycles=z_cycs_r, mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.array([q_coop_1j]), switch_dG_pJ=np.array([dG_coop_1j]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, 5), dtype=np.int32),
+    ).passed
+    x_p2 = x_1j.copy()
+    x_p2[rf_r + 1] += 0.25 * q_r
+    assert not ir_rbj.audit_batch(
+        ir_rbj.signal0, ir_rbj.start_delta, fv_1j, ir_rbj.start_delta[None, :],
+        x_p2[None, :], ext_1j[None, :], final_cycles=z_cycs_r, mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.array([q_coop_1j]), switch_dG_pJ=np.array([dG_coop_1j]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, 5), dtype=np.int32),
+    ).passed
+    eps_p = 1.0e-5
+    assert not ir_rbj.audit_batch(
+        ir_rbj.signal0, ir_rbj.start_delta, fv_1j, ir_rbj.start_delta[None, :],
+        x_1j[None, :], ext_1j[None, :], final_cycles=z_cycs_r, mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.array([q_coop_1j - eps_p]), switch_dG_pJ=np.array([dG_coop_1j + eps_p]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, 5), dtype=np.int32),
+    ).passed
+    assert not ir_rbj.audit_batch(
+        ir_rbj.signal0, ir_rbj.start_delta, fv_1j, ir_rbj.start_delta[None, :],
+        x_1j[None, :], ext_1j[None, :], final_cycles=z_cycs_r, mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.array([-q_coop_1j]), switch_dG_pJ=np.array([-dG_coop_1j]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, 5), dtype=np.int32),
+    ).passed
+    aud_p5 = ir_rbj.audit_batch(
+        ir_rbj.signal0, ir_rbj.start_delta, fv_1j, ir_rbj.start_delta[None, :],
+        x_1j[None, :], ext_1j[None, :], final_cycles=z_cycs_r, mode="study", view_row=VIEW_ROW,
+        hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.array([q_coop_1j]), switch_dG_pJ=np.array([dG_coop_1j]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=None,
+    )
+    assert not aud_p5.passed and "cooperative_ring_potential_pJ" in aud_p5.unmeasured_checks
+
+    # 7f. L2 chunk planning accounts for +40 channels & codegen keeps +0 B __constant__
+    p_no_r = plan_l2_batch_chunk(
+        136, 14, 10, 8, 438, 5, 512, n_jump_channels=768, n_jump_species=80
+    )
+    p_wi_r = plan_l2_batch_chunk(
+        136, 14, 10, 8, 438, 5, 512, n_jump_channels=808, n_jump_species=80
+    )
+    assert p_wi_r.vram_bytes_per_cell > p_no_r.vram_bytes_per_cell
+    hdr_no_r = render_graph_header(ir_no_rbj)
+    hdr_wi_r = render_graph_header(ir_rbj)
+    m_no_r = re.search(r"total_constant_bytes=(\d+)\s+total_rodata_bytes=(\d+)", hdr_no_r)
+    m_wi_r = re.search(r"total_constant_bytes=(\d+)\s+total_rodata_bytes=(\d+)", hdr_wi_r)
+    assert m_no_r is not None and m_wi_r is not None
+    assert int(m_wi_r.group(1)) == int(m_no_r.group(1))  # +0 B __constant__!
+    assert int(m_wi_r.group(2)) > int(m_no_r.group(2))
+    assert "constexpr int HAS_COOP_RING_JUMPS = 1;" in hdr_wi_r
+    assert "constexpr int N_RING_JUMP_CHANNELS = 40;" in hdr_wi_r
+    assert "__device__ const double c_ring_kfwd[20]" in hdr_wi_r
+    assert "__device__ const double c_ring_krev[20]" in hdr_wi_r
+    assert "__device__ const int16_t c_ring_local_lig_idx[5]" in hdr_wi_r
+    assert "__device__ const int16_t c_ring_rxn_id[20]" in hdr_wi_r
 
 
 def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
@@ -9017,3 +9806,202 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
             )
             sh_diff = r_zero_sh.final_pivot_aux[:, :2] - r_mono.final_pivot_aux[:, :2]
             assert float(np.max(np.abs(sh_diff))) > 1e-5
+
+    # =========================================================================
+    # 9. Stage 5 Wave 3 (2B.5): Live L4 40 cooperative ring-binding jump channels
+    #    (rk3_simpson + fmad=False + +1e5 offset + zero_cw_empty_lock + rank-2
+    #    decoupled + session 0-ULP + study audit < 1e-15 pJ + ERR 28 fail-closed)
+    # =========================================================================
+    ir_w3 = _make_coop_ring_jump_ir(
+        base,
+        chemistry_integrator="rk3_simpson",
+        remainder_mode="evolving",
+        refresh_rate_s=24.0,
+        ring_weight_offset=1.0e5,
+    )
+    assert ir_w3.verify().ok, ir_w3.verify().errors
+    assert ir_w3.discrete_jumps is not None and ir_w3.switch_rings is not None
+    rf_w3 = ir_w3.signal_roles.ring_first
+    ex0_w3 = ir_w3.signal_roles.exchange_first
+    q_w3 = ir_w3.discrete_jumps.molecule_quantum_uM
+    cap_w3 = ir_w3.switch_rings.max_ring_sites
+
+    with FusedCudaEngine(ir_w3, default_world=world_const, fmad=False, cache_dir=cache) as eng_w3:
+        assert eng_w3.warp_smem_bytes <= 12288
+        assert eng_w3.get_warp_occupancy(track_extents=True, fast_log=False) >= 8
+        warn_w3 = [
+            ln
+            for ln in (eng_w3.ptxas_diagnostics.raw_log or "").splitlines()
+            if "warning" in ln.lower() and "ptxas info" not in ln.lower()
+        ]
+        assert warn_w3 == []
+
+        r3_th = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.05, tier="study", record_direction_tape=True,
+            max_jump_log=128, max_thinned_log=128, kernel_mode="thread",
+        )
+        r3_wp = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.05, tier="study", record_direction_tape=True,
+            max_jump_log=128, max_thinned_log=128, kernel_mode="warp",
+        )
+        assert r3_wp.final_jump_stats is not None and r3_wp.final_switch_stats is not None
+        assert int(np.sum(r3_wp.final_jump_stats[:, 2])) > 0
+        assert int(np.sum(r3_wp.final_switch_stats[:, 2])) > 0
+        assert float(np.max(r3_wp.final_switch_stats[:, 3])) > 0.0
+        assert float(np.max(r3_wp.final_switch_stats[:, 4])) > 0.0
+        assert np.array_equal(
+            r3_th.final_x[:, rf_w3 : rf_w3 + 15], r3_wp.final_x[:, rf_w3 : rf_w3 + 15]
+        )
+        assert np.array_equal(r3_th.final_jump_copies, r3_wp.final_jump_copies)
+        assert np.array_equal(r3_th.final_jump_stats, r3_wp.final_jump_stats)
+        assert np.array_equal(r3_th.final_switch_stats, r3_wp.final_switch_stats)
+        assert np.array_equal(r3_th.final_ring_states, r3_wp.final_ring_states)
+        assert np.array_equal(r3_th.final_switch_heat_pJ, r3_wp.final_switch_heat_pJ)
+        assert np.array_equal(r3_th.final_switch_dG_pJ, r3_wp.final_switch_dG_pJ)
+        assert np.allclose(r3_th.final_view, r3_wp.final_view, rtol=1e-14, atol=1e-14)
+        assert np.allclose(r3_th.final_x, r3_wp.final_x, rtol=1e-14, atol=1e-14)
+
+        # Persistent session 0-ULP parity on warp
+        with eng_w3.open_session(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.05, tier="study", record_direction_tape=True,
+            max_jump_log=128, max_thinned_log=128, kernel_mode="warp",
+        ) as s_w3:
+            s_w3.step(None, n_frames=1)
+            s_w3.step(None, n_frames=3)
+            while s_w3.remaining_frames > 0:
+                s_w3.step(None, n_frames=min(2, s_w3.remaining_frames))
+            r3_ses = s_w3.finish()
+        assert np.array_equal(r3_ses.final_view, r3_wp.final_view)
+        assert np.array_equal(r3_ses.final_x, r3_wp.final_x)
+        assert np.array_equal(r3_ses.final_ring_states, r3_wp.final_ring_states)
+        assert np.array_equal(r3_ses.final_switch_dG_pJ, r3_wp.final_switch_dG_pJ)
+
+        aud_w3 = ir_w3.audit_batch(
+            ir_w3.signal0, ir_w3.start_delta, r3_wp.final_view, r3_wp.final_delta,
+            r3_wp.final_x, r3_wp.final_extents, final_cycles=r3_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r3_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r3_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=r3_wp.final_switch_heat_pJ,
+            switch_dG_pJ=r3_wp.final_switch_dG_pJ,
+            final_jump_copies=r3_wp.final_jump_copies,
+            final_ring_states=r3_wp.final_ring_states,
+        )
+        assert aud_w3.passed and aud_w3.max_world_pJ < 1e-15
+        assert aud_w3.max_switch_work_pJ is not None and aud_w3.max_switch_work_pJ < 1e-15
+        assert aud_w3.max_jump_copy_err == 0
+
+        # Reuse SAME engine for zero_cw_empty_lock + rank-2 decoupled_native_ring!
+        tspec_w3 = PhiloxTapeSpec(
+            bound_rate_s=ir_w3.switch_rings.entry_bound_rate_s,
+            exit_bound_rate_s=ir_w3.switch_rings.exit_bound_rate_s,
+            n_shafts=ns,
+        )
+        t_w3 = eng_w3.generate_tapes_gpu(keys, 0.05, tspec_w3)
+        pre_zm_w3 = PrecomputedTapes(
+            headings=t_w3.headings.copy(),
+            marks=[np.zeros((0, 7), dtype=np.float64) for _ in range(4)],
+            kicks=t_w3.kicks.copy(), noise=t_w3.noise.copy(),
+            bound_rate_s=ir_w3.switch_rings.entry_bound_rate_s,
+            exit_bound_rate_s=ir_w3.switch_rings.exit_bound_rate_s,
+            event_mode="reversible", n_shafts=ns, issue_dt_s=0.0125, n_issues=4, duration_s=0.05,
+        )
+        sx_emp = np.repeat(ir_w3.signal0[None, :], 4, axis=0)
+        for sh_e in range(ns):
+            sx_emp[:, rf_w3 + 3 * sh_e + 0] = float(cap_w3) * q_w3
+            sx_emp[:, rf_w3 + 3 * sh_e + 1] = 0.0
+            sx_emp[:, rf_w3 + 3 * sh_e + 2] = 0.0
+        cw_r_w3 = np.ones((4, ns), dtype=np.int32)
+        for km in ("thread", "warp"):
+            r_lk_w3 = eng_w3.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const, seconds=0.05, precomputed_tapes=pre_zm_w3,
+                seed_x=sx_emp, initial_ring_states=cw_r_w3, tier="study", kernel_mode=km,
+            )
+            assert np.array_equal(
+                r_lk_w3.final_x[:, rf_w3 : rf_w3 + 15], sx_emp[:, rf_w3 : rf_w3 + 15]
+            )
+            assert np.all(r_lk_w3.final_extents[:, ex0_w3 : ex0_w3 + 20] == 0.0)
+            assert np.array_equal(r_lk_w3.final_ring_states, cw_r_w3)
+            assert r_lk_w3.final_switch_stats is not None
+            assert np.all(r_lk_w3.final_switch_stats[:, 0] == 0.0)
+            assert np.all(r_lk_w3.final_switch_stats[:, 1] == 0.0)
+            assert np.all(r_lk_w3.final_switch_stats[:, 2] > 0.0)
+            assert np.all(r_lk_w3.final_switch_stats[:, 3:5] == 0.0)
+
+        sx_r2 = np.repeat(ir_w3.signal0[None, :], 4, axis=0)
+        ir_r2_st = np.array(
+            [[0, 1, 0, 1, 0], [1, 0, 1, 0, 1], [0, 0, 1, 1, 0], [1, 1, 0, 0, 1]],
+            dtype=np.int32,
+        )
+        for bi, (aa, bb, kk) in enumerate(((12, 12, 10), (8, 16, 10), (14, 10, 10), (6, 14, 14))):
+            for sh_e in range(ns):
+                sx_r2[bi, rf_w3 + 3 * sh_e + 0] = float(aa) * q_w3
+                sx_r2[bi, rf_w3 + 3 * sh_e + 1] = float(bb) * q_w3
+                sx_r2[bi, rf_w3 + 3 * sh_e + 2] = float(kk) * q_w3
+        r_nat_w3 = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.05, precomputed_tapes=t_w3,
+            seed_x=sx_r2, initial_ring_states=ir_r2_st,
+            tier="study", record_direction_tape=True, kernel_mode="warp",
+        )
+        assert r_nat_w3.direction_tape is not None
+        z_dt_w3 = DirectionTapeBundle(
+            tapes=tuple(np.zeros(len(t), dtype=np.int32) for t in r_nat_w3.direction_tape.tapes),
+            bound_rate_s=r_nat_w3.direction_tape.bound_rate_s,
+            exit_bound_rate_s=r_nat_w3.direction_tape.exit_bound_rate_s,
+            n_shafts=ns, event_mode="reversible", issue_dt_s=0.0125, n_issues=4, duration_s=0.05,
+            event_schedules=r_nat_w3.direction_tape.event_schedules,
+        )
+        r_d_th = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+            world=world_const, seconds=0.05, precomputed_tapes=t_w3, direction_tape=z_dt_w3,
+            record_direction_tape=True, decoupled_native_ring=True,
+            seed_x=sx_r2, initial_ring_states=ir_r2_st, tier="study", kernel_mode="thread",
+        )
+        r_d_wp = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+            world=world_const, seconds=0.05, precomputed_tapes=t_w3, direction_tape=z_dt_w3,
+            record_direction_tape=True, decoupled_native_ring=True,
+            seed_x=sx_r2, initial_ring_states=ir_r2_st, tier="study", kernel_mode="warp",
+        )
+        assert np.array_equal(
+            r_d_th.final_x[:, rf_w3 : rf_w3 + 15], r_d_wp.final_x[:, rf_w3 : rf_w3 + 15]
+        )
+        assert np.array_equal(r_d_th.final_ring_states, r_d_wp.final_ring_states)
+        assert np.array_equal(r_d_th.final_native_ring_states, r_d_wp.final_native_ring_states)
+        assert np.array_equal(r_d_th.final_switch_dG_pJ, r_d_wp.final_switch_dG_pJ)
+        aud_d_w3 = ir_w3.audit_batch(
+            sx_r2, ir_w3.start_delta, r_d_wp.final_view, r_d_wp.final_delta,
+            r_d_wp.final_x, r_d_wp.final_extents, final_cycles=r_d_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r_d_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r_d_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=r_d_wp.final_switch_heat_pJ,
+            switch_dG_pJ=r_d_wp.final_switch_dG_pJ,
+            final_jump_copies=r_d_wp.final_jump_copies,
+            initial_ring_states=ir_r2_st,
+            final_ring_states=r_d_wp.final_ring_states,
+            initial_motor_states=ir_r2_st,
+            final_motor_states=r_d_wp.final_native_ring_states,
+        )
+        assert aud_d_w3.passed and aud_d_w3.max_world_pJ < 1e-15
+        assert aud_d_w3.max_switch_work_pJ is not None and aud_d_w3.max_switch_work_pJ < 1e-15
+        assert aud_d_w3.max_jump_copy_err == 0
+
+    # Fail-closed ERR_SUPPORT_BOUND_VIOLATION (28) on undersized local_support_limit
+    ir_w3_bad = _make_coop_ring_jump_ir(
+        base, chemistry_integrator="rk3_simpson", local_support_limit=0.01
+    )
+    with FusedCudaEngine(
+        ir_w3_bad, default_world=world_const, fmad=False, cache_dir=cache
+    ) as e_w3b:
+        for km in ("thread", "warp"):
+            with pytest.raises(CudaExecutionError, match=f"first={ERR_SUPPORT_BOUND_VIOLATION}:"):
+                e_w3b.run_trajectories(
+                    keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                    world=world_const, seconds=0.05, tier="study", kernel_mode=km,
+                )

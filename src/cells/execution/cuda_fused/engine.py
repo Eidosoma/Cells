@@ -2658,6 +2658,30 @@ class FusedCudaEngine:
                                 f"refresh_transition_mode='boltzmann_ring_flip' (shaft {s_i}, "
                                 f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
                             )
+                if (
+                    self.ir.discrete_jumps is not None
+                    and self.ir.discrete_jumps.ring_binding_jumps is not None
+                ):
+                    q_ring = float(self.ir.discrete_jumps.molecule_quantum_uM)
+                    q_tol = 1.0e-9 * q_ring
+                    for s_i in range(self.ir.n_shafts):
+                        trip_sum = 0
+                        for off in range(3):
+                            sp_idx = r0 + 3 * s_i + off
+                            xv = float(sx_2d[row_i, sp_idx])
+                            zv = int(round(xv / q_ring))
+                            if zv < 0 or abs(xv - float(zv) * q_ring) > q_tol:
+                                raise ValueError(
+                                    f"seed_x[{row_i}, {sp_idx}]={xv:g} uM is not an exact "
+                                    f"integer multiple of quantum={q_ring:g} uM for cooperative "
+                                    f"ring-binding jumps (shaft {s_i})"
+                                )
+                            trip_sum += zv
+                        if trip_sum != max_rs:
+                            raise ValueError(
+                                f"seed_x[{row_i}] shaft {s_i} cooperative ring triplet sums to "
+                                f"{trip_sum} != max_ring_sites={max_rs}"
+                            )
         if sd.shape not in ((self.ir.n_pools,), (B, self.ir.n_pools)) or not np.all(
             np.isfinite(sd)
         ):
@@ -4053,7 +4077,7 @@ class FusedCudaEngine:
             else 0
         )
         n_jump_ch = (
-            int(self.ir.discrete_jumps.n_jump_channels)
+            int(self.ir.discrete_jumps.total_jump_channels)
             if self.ir.discrete_jumps is not None
             else 0
         )

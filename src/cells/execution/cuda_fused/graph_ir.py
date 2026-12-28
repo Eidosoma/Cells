@@ -36,6 +36,7 @@ from typing import Any, Literal
 import numpy as np
 
 from .hooks import (
+    CooperativeRingJumpSpec,
     CoupledActivityLutSpec,
     DiscreteJumpSpec,
     StokesPivotSpec,
@@ -2434,6 +2435,19 @@ def _compute_ir_sha256(
             meta["discrete_jumps"]["omitted_site_pair_rxn_ids"] = [
                 int(x) for x in dj.omitted_site_pair_rxn_ids
             ]
+        if dj.ring_binding_jumps is not None:
+            rbj = dj.ring_binding_jumps
+            rbj_meta: dict[str, Any] = {
+                "free_subunit_idx": int(rbj.free_subunit_idx),
+                "local_ligand_indices_sha256": array_sha256(rbj.local_ligand_indices),
+                "free_ligand_idx": int(rbj.free_ligand_idx),
+                "water_port_idx": int(rbj.water_port_idx),
+                "pi_port_idx": int(rbj.pi_port_idx),
+                "proton_port_idx": int(rbj.proton_port_idx),
+            }
+            if rbj.prng_channel_offset is not None:
+                rbj_meta["prng_channel_offset"] = int(rbj.prng_channel_offset)
+            meta["discrete_jumps"]["ring_binding_jumps"] = rbj_meta
     if switch_rings is not None:
         sw = switch_rings
         # Hash all scalars + tables_sha256 (never raw table float lists in JSON!)
@@ -3724,6 +3738,76 @@ class FusedGraphIR:
                     f"chemistry_integrator={dj.chemistry_integrator!r}, "
                     f"replaces_site_pairs={dj.replaces_continuous_site_pairs}."
                 )
+                if dj.ring_binding_jumps is not None:
+                    rbj = dj.ring_binding_jumps
+                    if not isinstance(rbj, CooperativeRingJumpSpec):
+                        errors.append(
+                            "discrete_jumps.ring_binding_jumps must be a CooperativeRingJumpSpec "
+                            f"or None, got {type(rbj).__name__}"
+                        )
+                    elif not isinstance(self.switch_rings, SwitchRingSpec):
+                        errors.append(
+                            "CooperativeRingJumpSpec requires Hook D switch_rings to be enabled"
+                        )
+                    else:
+                        sw_r = self.switch_rings
+                        if not sw_r.allow_zero_ring_species:
+                            errors.append(
+                                "CooperativeRingJumpSpec requires "
+                                "SwitchRingSpec.allow_zero_ring_species=True"
+                            )
+                        if not sw_r.continuous_ring_exchange_disabled:
+                            errors.append(
+                                "CooperativeRingJumpSpec requires "
+                                "SwitchRingSpec.continuous_ring_exchange_disabled=True"
+                            )
+                        if sw_r.ring_occupancy_mode != "complement_empty":
+                            errors.append(
+                                "CooperativeRingJumpSpec requires "
+                                "SwitchRingSpec.ring_occupancy_mode='complement_empty', got "
+                                f"{sw_r.ring_occupancy_mode!r}"
+                            )
+                        if sw_r.refresh_transition_mode != "boltzmann_ring_flip":
+                            errors.append(
+                                "CooperativeRingJumpSpec requires "
+                                "SwitchRingSpec.refresh_transition_mode='boltzmann_ring_flip', got "
+                                f"{sw_r.refresh_transition_mode!r}"
+                            )
+                        if (
+                            sw_r.refresh_couple_direction_log
+                            and sw_r.switch_table_mode != "conformational"
+                        ):
+                            errors.append(
+                                "CooperativeRingJumpSpec with refresh_couple_direction_log=True "
+                                "requires SwitchRingSpec.switch_table_mode='conformational' so "
+                                "switch_log_table defines a single-valued state potential, got "
+                                f"{sw_r.switch_table_mode!r}"
+                            )
+                        errors.extend(
+                            rbj.verify(
+                                n_shafts=self.n_shafts,
+                                n_internal=self.n_internal,
+                                n_species_total=self.n_species_total,
+                                n_reactions=self.n_reactions,
+                                ring_first=sr.ring_first,
+                                exchange_first=sr.exchange_first,
+                                exchange_stride=sr.exchange_stride,
+                                max_ring_sites=sw_r.max_ring_sites,
+                                molecule_quantum_uM=dj.molecule_quantum_uM,
+                                unit_to_uM=self.motor.unit_to_uM,
+                                jump_species_indices=dj.species_indices,
+                                jump_prng_channel_offset=dj.prng_channel_offset,
+                                n_jump_channels=dj.n_jump_channels,
+                                reactions=self.reactions,
+                                signal0=self.signal0,
+                                signal_mu=self.signal_mu,
+                                thinned_channel_mask=sw_r.thinned_channel_mask,
+                            )
+                        )
+                        notes.append(
+                            f"Hook C+D cooperative ring-binding jumps enabled: "
+                            f"{rbj.n_channels} channels ({self.n_shafts} shafts x 8)."
+                        )
         if self.switch_rings is not None:
             if not isinstance(self.switch_rings, SwitchRingSpec):
                 errors.append(
@@ -3741,11 +3825,28 @@ class FusedGraphIR:
                     if isinstance(self.discrete_jumps, DiscreteJumpSpec)
                     else 0
                 )
+                n_rjch = (
+                    self.discrete_jumps.n_ring_jump_channels
+                    if isinstance(self.discrete_jumps, DiscreteJumpSpec)
+                    else 0
+                )
+                rj_off = (
+                    self.discrete_jumps.ring_binding_jumps.resolved_prng_channel_offset(
+                        j_off, n_jch
+                    )
+                    if (
+                        isinstance(self.discrete_jumps, DiscreteJumpSpec)
+                        and self.discrete_jumps.ring_binding_jumps is not None
+                    )
+                    else None
+                )
                 errors.extend(
                     self.switch_rings.verify(
                         self.n_shafts,
                         n_jump_channels=n_jch,
                         jump_prng_channel_offset=j_off,
+                        n_ring_jump_channels=n_rjch,
+                        ring_jump_prng_channel_offset=rj_off,
                         ring_first=sr.ring_first,
                         n_internal=self.n_internal,
                     )
@@ -4084,6 +4185,11 @@ class FusedGraphIR:
         switch_dG_pJ: np.ndarray | None = None,
         final_jump_copies: np.ndarray | None = None,
         seed_jump_copies: np.ndarray | None = None,
+        initial_ring_states: np.ndarray | None = None,
+        final_ring_states: np.ndarray | None = None,
+        initial_motor_states: np.ndarray | None = None,
+        final_motor_states: np.ndarray | None = None,
+        use_direction_log: bool | None = None,
     ) -> AuditSummary:
         """Vectorized independent CPU ledger check across B completed trajectories.
 
@@ -4354,6 +4460,101 @@ class FusedGraphIR:
         is_evolving_jump = (
             self.discrete_jumps is not None and self.discrete_jumps.remainder_mode == "evolving"
         )
+        has_coop_ring_jumps = (
+            self.discrete_jumps is not None
+            and self.discrete_jumps.ring_binding_jumps is not None
+            and self.switch_rings is not None
+            and self.signal_roles.ring_first >= 0
+        )
+        ring_sp_idx: np.ndarray | None = None
+        z_seed_ring: np.ndarray | None = None
+        z_fin_ring: np.ndarray | None = None
+        ring_copy_err: int | None = None
+        g_ring_seed_arr: np.ndarray | None = None
+        g_ring_final_arr: np.ndarray | None = None
+        if has_coop_ring_jumps:
+            assert self.discrete_jumps is not None and self.switch_rings is not None
+            dj_ring = self.discrete_jumps
+            sw_ring = self.switch_rings
+            r0_ring = int(self.signal_roles.ring_first)
+            ns_ring = int(self.n_shafts)
+            cap_ring = int(sw_ring.max_ring_sites)
+            q_ring = float(dj_ring.molecule_quantum_uM)
+            ring_sp_idx = np.arange(r0_ring, r0_ring + 3 * ns_ring, dtype=np.intp)
+            seed_x_b_ring = np.broadcast_to(seed_x_mat, (B, self.n_internal))
+            seed_ring_x = seed_x_b_ring[:, ring_sp_idx]
+            fin_ring_x = final_x_arr[:, ring_sp_idx]
+            ring_rem_tol = min(float(stoich_tol_uM), 1.0e-9 * q_ring)
+
+            z_seed_ring = np.rint(seed_ring_x / q_ring).astype(np.int64)
+            seed_ring_rem_err = float(
+                np.max(np.abs(seed_ring_x - z_seed_ring.astype(np.float64) * q_ring))
+            )
+            seed_trip_sum = z_seed_ring.reshape(B, ns_ring, 3).sum(axis=2)
+            if (
+                bool(np.any(z_seed_ring < 0))
+                or not (math.isfinite(seed_ring_rem_err) and seed_ring_rem_err <= ring_rem_tol)
+                or bool(np.any(seed_trip_sum != cap_ring))
+            ):
+                raise ValueError(
+                    "seed_x on cooperative ring species slots must be exact non-negative integer "
+                    f"multiples of quantum={q_ring!r} uM with a+b+k=={cap_ring} per shaft "
+                    f"(max_rem_err={seed_ring_rem_err:.3e})"
+                )
+
+            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                fin_scaled_ring = fin_ring_x / q_ring
+                fin_ring_finite = bool(np.all(np.isfinite(fin_scaled_ring)))
+                if fin_ring_finite:
+                    z_fin_ring = np.rint(fin_scaled_ring).astype(np.int64)
+                    fin_ring_rem_err = float(
+                        np.max(np.abs(fin_ring_x - z_fin_ring.astype(np.float64) * q_ring))
+                    )
+                    fin_trip_sum = z_fin_ring.reshape(B, ns_ring, 3).sum(axis=2)
+                    ring_copy_err = int(
+                        max(
+                            int(np.max(np.abs(fin_trip_sum - seed_trip_sum))),
+                            int(np.max(np.abs(fin_trip_sum - cap_ring))),
+                        )
+                    )
+                    if (
+                        bool(np.any(z_fin_ring < 0))
+                        or bool(np.any(z_fin_ring > cap_ring))
+                        or not (
+                            math.isfinite(fin_ring_rem_err)
+                            and fin_ring_rem_err <= ring_rem_tol
+                        )
+                        or ring_copy_err != 0
+                    ):
+                        x_phys_ok = False
+                else:
+                    x_phys_ok = False
+                    z_fin_ring = np.zeros_like(z_seed_ring)
+                    ring_copy_err = 1
+
+            chem_scale_ring = 0.001 * cap.gibbs_scale
+            ln_q_ring = math.log(q_ring)
+            mu_ring = mu_sig[ring_sp_idx]
+            lg_ring_lut = np.array(
+                [math.lgamma(m + 1) for m in range(cap_ring + 1)], dtype=np.float64
+            )
+            g_ring_seed_arr = chem_scale_ring * q_ring * np.sum(
+                z_seed_ring.astype(np.float64) * (mu_ring[None, :] + ln_q_ring)
+                + lg_ring_lut[z_seed_ring],
+                axis=1,
+            )
+            if (
+                x_phys_ok
+                and z_fin_ring is not None
+                and bool(np.all((z_fin_ring >= 0) & (z_fin_ring <= cap_ring)))
+            ):
+                g_ring_final_arr = chem_scale_ring * q_ring * np.sum(
+                    z_fin_ring.astype(np.float64) * (mu_ring[None, :] + ln_q_ring)
+                    + lg_ring_lut[z_fin_ring],
+                    axis=1,
+                )
+            else:
+                g_ring_final_arr = np.full(B, math.nan, dtype=np.float64)
         if final_jump_copies is not None and self.discrete_jumps is None:
             raise ValueError(
                 "final_jump_copies was provided, but this FusedGraphIR has discrete_jumps=None"
@@ -4505,12 +4706,24 @@ class FusedGraphIR:
             dj = self.discrete_jumps
             if final_jump_copies is None:
                 unmeasured.extend(("separable_jump_free_energy_pJ", "jump_copy_conservation"))
-                g_sig_seed: float | np.ndarray = (
-                    _cont_gibbs_row(seed_x_arr)
-                    if seed_x_arr.ndim == 1
-                    else _cont_gibbs_batch(seed_x_arr)
-                )
-                g_sig_final = _cont_gibbs_batch(final_x_arr)
+                if (
+                    ring_sp_idx is not None
+                    and g_ring_seed_arr is not None
+                    and g_ring_final_arr is not None
+                ):
+                    sx_zero = np.broadcast_to(seed_x_mat, (B, self.n_internal)).copy()
+                    fx_zero = final_x_arr.copy()
+                    sx_zero[:, ring_sp_idx] = 0.0
+                    fx_zero[:, ring_sp_idx] = 0.0
+                    g_sig_seed: float | np.ndarray = g_ring_seed_arr + _cont_gibbs_batch(sx_zero)
+                    g_sig_final = g_ring_final_arr + _cont_gibbs_batch(fx_zero)
+                else:
+                    g_sig_seed = (
+                        _cont_gibbs_row(seed_x_arr)
+                        if seed_x_arr.ndim == 1
+                        else _cont_gibbs_batch(seed_x_arr)
+                    )
+                    g_sig_final = _cont_gibbs_batch(final_x_arr)
             else:
                 cp_arr, cp_in_range = _parse_jump_copies(
                     final_jump_copies,
@@ -4523,6 +4736,8 @@ class FusedGraphIR:
                 jump_copy_err = _check_jump_copy_conservation(
                     dj, init_cp_arr, cp_arr, cp_in_range=cp_in_range
                 )
+                if ring_copy_err is not None:
+                    jump_copy_err = max(jump_copy_err, ring_copy_err)
                 q_uM = float(dj.molecule_quantum_uM)
                 ln_q = math.log(q_uM)
                 sp_idx = dj.species_indices.astype(np.intp, copy=False)
@@ -4550,7 +4765,11 @@ class FusedGraphIR:
                             for s in range(dj.n_jump_species)
                         )
                     )
-                    g_sig_seed = g_disc_seed + _cont_gibbs_row(seed_y)
+                    if ring_sp_idx is not None and g_ring_seed_arr is not None:
+                        seed_y[ring_sp_idx] = 0.0
+                        g_sig_seed = g_disc_seed + g_ring_seed_arr + _cont_gibbs_row(seed_y)
+                    else:
+                        g_sig_seed = g_disc_seed + _cont_gibbs_row(seed_y)
                 else:
                     seed_x_b = np.broadcast_to(seed_x_mat, (B, self.n_internal))
                     init_cp_2d = (
@@ -4588,7 +4807,11 @@ class FusedGraphIR:
                     g_disc_seed_b = chem_scale * q_uM * np.sum(
                         init_cp_b.astype(np.float64) * (mu_sp[None, :] + ln_q) + lg_mat_s, axis=1
                     )
-                    g_sig_seed = g_disc_seed_b + _cont_gibbs_batch(seed_y_mat)
+                    if ring_sp_idx is not None and g_ring_seed_arr is not None:
+                        seed_y_mat[:, ring_sp_idx] = 0.0
+                        g_sig_seed = g_disc_seed_b + g_ring_seed_arr + _cont_gibbs_batch(seed_y_mat)
+                    else:
+                        g_sig_seed = g_disc_seed_b + _cont_gibbs_batch(seed_y_mat)
 
                 if cp_in_range:
                     cp_f64 = cp_arr.astype(np.float64)
@@ -4617,7 +4840,11 @@ class FusedGraphIR:
                     g_disc_final = chem_scale * q_uM * np.sum(
                         cp_arr.astype(np.float64) * (mu_sp[None, :] + ln_q) + lg_mat, axis=1
                     )
-                    g_sig_final = g_disc_final + _cont_gibbs_batch(final_y)
+                    if ring_sp_idx is not None and g_ring_final_arr is not None:
+                        final_y[:, ring_sp_idx] = 0.0
+                        g_sig_final = g_disc_final + g_ring_final_arr + _cont_gibbs_batch(final_y)
+                    else:
+                        g_sig_final = g_disc_final + _cont_gibbs_batch(final_y)
                 else:
                     g_sig_final = np.full(B, math.nan, dtype=np.float64)
         else:
@@ -4635,6 +4862,8 @@ class FusedGraphIR:
                 jump_copy_err = _check_jump_copy_conservation(
                     dj, init_cp_arr, cp_arr, cp_in_range=cp_in_range
                 )
+                if ring_copy_err is not None:
+                    jump_copy_err = max(jump_copy_err, ring_copy_err)
                 q_uM = float(dj.molecule_quantum_uM)
                 sp_idx = dj.species_indices.astype(np.intp, copy=False)
                 init_cp_2d = init_cp_arr[None, :] if init_cp_arr.ndim == 1 else init_cp_arr
@@ -4680,16 +4909,34 @@ class FusedGraphIR:
                         x_phys_ok = False
             elif self.discrete_jumps is not None:
                 unmeasured.append("jump_copy_conservation")
-            g_sig_seed = (
-                _cont_gibbs_row(seed_x_arr)
-                if seed_x_arr.ndim == 1
-                else _cont_gibbs_batch(seed_x_arr)
-            )
-            g_sig_final = _cont_gibbs_batch(final_x_arr)
+                if ring_copy_err is not None:
+                    jump_copy_err = ring_copy_err
+            if (
+                ring_sp_idx is not None
+                and g_ring_seed_arr is not None
+                and g_ring_final_arr is not None
+            ):
+                sx_zero = np.broadcast_to(seed_x_mat, (B, self.n_internal)).copy()
+                fx_zero = final_x_arr.copy()
+                sx_zero[:, ring_sp_idx] = 0.0
+                fx_zero[:, ring_sp_idx] = 0.0
+                g_sig_seed = g_ring_seed_arr + _cont_gibbs_batch(sx_zero)
+                g_sig_final = g_ring_final_arr + _cont_gibbs_batch(fx_zero)
+            else:
+                g_sig_seed = (
+                    _cont_gibbs_row(seed_x_arr)
+                    if seed_x_arr.ndim == 1
+                    else _cont_gibbs_batch(seed_x_arr)
+                )
+                g_sig_final = _cont_gibbs_batch(final_x_arr)
 
         ref = self.gibbs_ref
-        log_ref = np.log(ref)
         mu_fuel = self.gibbs_mu
+        unbuf_cols = np.array(
+            [i for i in range(self.n_pools) if i != h_idx and i != b_idx],
+            dtype=np.intp,
+        )
+        unbuf_init_minus_ref = self.model_initial[unbuf_cols] - ref[unbuf_cols]
 
         def fuel_gibbs_batch(d_mat: np.ndarray, x_mat: np.ndarray) -> tuple[np.ndarray, bool]:
             tot = self.model_initial[None, :] + d_mat
@@ -4711,13 +4958,28 @@ class FusedGraphIR:
                     and np.all(bound >= 0.0)
                 )
                 n_all = np.concatenate([free_mat, bound[:, None]], axis=1)
+                # Avoid catastrophic (ref + d) - ref and log(ref + d) - log(ref) cancellation on
+                # large-concentration pools (e.g. 55 M water solvent) when |d| << ref.
                 d = n_all - ref[None, :]
-                xlog = np.where(
-                    n_all > 0.0,
-                    n_all * (np.log(np.where(n_all > 0.0, n_all, 1.0)) - log_ref[None, :]),
-                    0.0,
+                if unbuf_cols.size > 0:
+                    d[:, unbuf_cols] = unbuf_init_minus_ref[None, :] + d_mat[:, unbuf_cols]
+                u = d / ref[None, :]
+                valid_log = (n_all > 0.0) & (ref[None, :] > 0.0) & (u > -1.0)
+                safe_u = np.where(valid_log, u, 0.0)
+                log1p_u = np.log1p(safe_u)
+                t_nl = np.where(
+                    np.abs(safe_u) < 1.0e-3,
+                    -safe_u
+                    * safe_u
+                    * (
+                        0.5
+                        - safe_u
+                        * ((1.0 / 3.0) - safe_u * (0.25 - safe_u * (0.2 - safe_u / 6.0)))
+                    ),
+                    log1p_u - safe_u,
                 )
-                g_chem = cap.gibbs_scale * np.sum(d * mu_fuel[None, :] + xlog - d, axis=1)
+                ent = np.where(valid_log, d * log1p_u + ref[None, :] * t_nl, -d)
+                g_chem = cap.gibbs_scale * np.sum(d * mu_fuel[None, :] + ent, axis=1)
                 q_s = 0.001 * ((x_mat - self.signal0[None, :]) @ self.signal_z)
                 v_now = cap.v0 + cap.voltage_scale * (d_mat @ self.pool_valence + q_s)
                 g_tot = g_chem + 0.5 * cap.capacitance * 1e12 * (v_now - cap.v0) * (v_now + cap.v0)
@@ -4767,6 +5029,139 @@ class FusedGraphIR:
                         np.abs(dG_fuel + dG_sig + sw_dG_arr + heat + sw_heat_arr + work - bath)
                     )
                 )
+            if has_coop_ring_jumps:
+                assert self.switch_rings is not None
+                sw_r_aud = self.switch_rings
+                ns_aud = int(self.n_shafts)
+                cap_aud = int(sw_r_aud.max_ring_sites)
+                eff_use_dir_log = (
+                    bool(sw_r_aud.refresh_couple_direction_log)
+                    if use_direction_log is None
+                    else bool(use_direction_log)
+                )
+
+                def _parse_state_bits(raw_st: Any, label_st: str, *, allow_1d: bool) -> np.ndarray:
+                    if not isinstance(raw_st, np.ndarray):
+                        def _chk_bit_seq(obj: Any) -> None:
+                            if isinstance(obj, np.ndarray):
+                                if obj.dtype == np.bool_ or not np.issubdtype(
+                                    obj.dtype, np.integer
+                                ):
+                                    raise ValueError(
+                                        f"{label_st} must have integer dtype (values in {{0, 1}})"
+                                    )
+                            elif isinstance(obj, (list, tuple)):
+                                for itm in obj:
+                                    _chk_bit_seq(itm)
+                            elif isinstance(obj, (bool, np.bool_)) or not isinstance(
+                                obj, (int, np.integer)
+                            ):
+                                raise ValueError(
+                                    f"{label_st} must contain strict integers in {{0, 1}}, "
+                                    f"got {obj!r}"
+                                )
+
+                        _chk_bit_seq(raw_st)
+                    arr_st = np.asarray(raw_st)
+                    if arr_st.dtype == np.bool_ or not np.issubdtype(arr_st.dtype, np.integer):
+                        raise ValueError(
+                            f"{label_st} must have an integer dtype (values in {{0, 1}}), "
+                            f"got {arr_st.dtype}"
+                        )
+                    valid_shapes = ((ns_aud,), (B, ns_aud)) if allow_1d else ((B, ns_aud),)
+                    if arr_st.shape not in valid_shapes:
+                        raise ValueError(
+                            f"{label_st} shape {arr_st.shape} != expected {valid_shapes}"
+                        )
+                    out_st = arr_st.astype(np.int64, copy=False)
+                    if bool(np.any((out_st != 0) & (out_st != 1))):
+                        raise ValueError(f"{label_st} entries must be in {{0, 1}}")
+                    if out_st.ndim == 1:
+                        return np.broadcast_to(out_st[None, :], (B, ns_aud))
+                    return out_st
+
+                if final_ring_states is None:
+                    unmeasured.append("cooperative_ring_potential_pJ")
+                else:
+                    s_fin_mat = _parse_state_bits(
+                        final_ring_states, "final_ring_states", allow_1d=False
+                    )
+                    s_seed_mat = (
+                        _parse_state_bits(initial_ring_states, "initial_ring_states", allow_1d=True)
+                        if initial_ring_states is not None
+                        else np.broadcast_to(
+                            np.asarray(sw_r_aud.initial_ring_states, dtype=np.int64)[None, :],
+                            (B, ns_aud),
+                        )
+                    )
+                    d_seed_mat = (
+                        _parse_state_bits(
+                            initial_motor_states, "initial_motor_states", allow_1d=True
+                        )
+                        if initial_motor_states is not None
+                        else s_seed_mat
+                    )
+                    d_fin_mat: np.ndarray | None = None
+                    if final_motor_states is not None:
+                        d_fin_mat = _parse_state_bits(
+                            final_motor_states, "final_motor_states", allow_1d=False
+                        )
+                    elif not eff_use_dir_log:
+                        d_fin_mat = np.zeros((B, ns_aud), dtype=np.int64)
+                    elif all(f"motor{j}" in view_row for j in range(ns_aud)):
+                        m_cols = np.stack(
+                            [_view_col(f"motor{j}") for j in range(ns_aud)], axis=1
+                        )
+                        if np.all(np.isfinite(m_cols)):
+                            d_fin_mat = (np.rint(m_cols) != 0).astype(np.int64)
+                        else:
+                            switch_phys_ok = False
+                    else:
+                        unmeasured.append("cooperative_ring_potential_pJ")
+
+                    if d_fin_mat is not None:
+                        if (
+                            x_phys_ok
+                            and z_seed_ring is not None
+                            and z_fin_ring is not None
+                            and bool(np.all((z_fin_ring >= 0) & (z_fin_ring <= cap_aud)))
+                        ):
+                            ts_aud = z_seed_ring.reshape(B, ns_aud, 3)
+                            tf_aud = z_fin_ring.reshape(B, ns_aud, 3)
+                            n0_aud = cap_aud - ts_aud[:, :, 0]
+                            k0_aud = ts_aud[:, :, 2]
+                            n1_aud = cap_aud - tf_aud[:, :, 0]
+                            k1_aud = tf_aud[:, :, 2]
+                            rw_aud = sw_r_aud.ring_weight_table
+                            sl_aud = sw_r_aud.switch_log_table
+                            sh_idx_aud = np.arange(ns_aud, dtype=np.intp)[None, :]
+                            with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+                                dw0_aud = (
+                                    rw_aud[sh_idx_aud, n1_aud, s_fin_mat, 0]
+                                    - rw_aud[sh_idx_aud, n0_aud, s_seed_mat, 0]
+                                )
+                                dw1_aud = (
+                                    rw_aud[sh_idx_aud, n1_aud, s_fin_mat, 1]
+                                    * k1_aud.astype(np.float64)
+                                    - rw_aud[sh_idx_aud, n0_aud, s_seed_mat, 1]
+                                    * k0_aud.astype(np.float64)
+                                )
+                                d_ell_aud = dw0_aud + dw1_aud
+                                if eff_use_dir_log:
+                                    d_ell_aud = d_ell_aud + (
+                                        sl_aud[sh_idx_aud, n1_aud, s_fin_mat, d_fin_mat]
+                                        - sl_aud[sh_idx_aud, n0_aud, s_seed_mat, d_seed_mat]
+                                    )
+                                delta_phi_ring = -float(cap.kb_pJ) * np.sum(d_ell_aud, axis=1)
+                                phi_ring_err = float(np.max(np.abs(sw_dG_arr - delta_phi_ring)))
+                            if not math.isfinite(phi_ring_err):
+                                switch_phys_ok = False
+                                switch_work_err = math.nan
+                            elif math.isfinite(switch_work_err):
+                                switch_work_err = max(switch_work_err, phi_ring_err)
+                        else:
+                            switch_phys_ok = False
+                            switch_work_err = math.nan
         elif (switch_heat_pJ is not None) or (switch_dG_pJ is not None):
             # Half-supplied partner pair: never fabricate np.zeros(B) for the missing partner
             if switch_heat_pJ is not None:
@@ -4788,6 +5183,8 @@ class FusedGraphIR:
         else:
             if self.switch_rings is not None:
                 unmeasured.append("switch_ring_heat_pJ")
+            if has_coop_ring_jumps and final_ring_states is None:
+                unmeasured.append("cooperative_ring_potential_pJ")
             world_err = float(np.max(np.abs(dG_fuel + dG_sig + heat + work - bath)))
 
         # 5b. Independent Hook B mechanical power-closure check (never zero-fill missing partners!)
@@ -5024,6 +5421,13 @@ class FusedGraphIR:
         eps_uM: float = 1e-6,
         eps_pJ: float = 1e-6,
         final_jump_copies: np.ndarray | None = None,
+        switch_heat_pJ: np.ndarray | None = None,
+        switch_dG_pJ: np.ndarray | None = None,
+        initial_ring_states: np.ndarray | None = None,
+        final_ring_states: np.ndarray | None = None,
+        initial_motor_states: np.ndarray | None = None,
+        final_motor_states: np.ndarray | None = None,
+        use_direction_log: bool | None = None,
     ) -> AuditSummary:
         """Verify independent accounting fails closed on species and cancelling-work faults."""
         fx = np.asarray(final_x, dtype=np.float64)
@@ -5053,9 +5457,11 @@ class FusedGraphIR:
 
         bad_x = fx[:1].copy()
         bad_x[0, int(species_index)] += float(eps_uM)
+        sx_1 = seed_x[:1] if np.ndim(seed_x) == 2 else seed_x
+        sd_1 = seed_delta[:1] if np.ndim(seed_delta) == 2 else seed_delta
         res = self.audit_batch(
-            seed_x,
-            seed_delta,
+            sx_1,
+            sd_1,
             fv[:1],
             fd[:1],
             bad_x,
@@ -5063,6 +5469,21 @@ class FusedGraphIR:
             final_cycles=final_cycles[:1] if final_cycles is not None else None,
             view_row=view_row,
             final_jump_copies=final_jump_copies[:1] if final_jump_copies is not None else None,
+            switch_heat_pJ=switch_heat_pJ[:1] if switch_heat_pJ is not None else None,
+            switch_dG_pJ=switch_dG_pJ[:1] if switch_dG_pJ is not None else None,
+            initial_ring_states=(
+                initial_ring_states[:1]
+                if (initial_ring_states is not None and np.ndim(initial_ring_states) == 2)
+                else initial_ring_states
+            ),
+            final_ring_states=final_ring_states[:1] if final_ring_states is not None else None,
+            initial_motor_states=(
+                initial_motor_states[:1]
+                if (initial_motor_states is not None and np.ndim(initial_motor_states) == 2)
+                else initial_motor_states
+            ),
+            final_motor_states=final_motor_states[:1] if final_motor_states is not None else None,
+            use_direction_log=use_direction_log,
         )
         if res.passed:
             raise AssertionError(
@@ -5073,8 +5494,8 @@ class FusedGraphIR:
             bad_view[0, view_row["body_heat_pJ"]] += float(eps_pJ)
             bad_view[0, view_row["bath_pJ"]] += float(eps_pJ)
             res_cancel = self.audit_batch(
-                seed_x,
-                seed_delta,
+                sx_1,
+                sd_1,
                 bad_view,
                 fd[:1],
                 fx[:1],
@@ -5082,6 +5503,23 @@ class FusedGraphIR:
                 final_cycles=final_cycles[:1],
                 view_row=view_row,
                 final_jump_copies=final_jump_copies[:1] if final_jump_copies is not None else None,
+                switch_heat_pJ=switch_heat_pJ[:1] if switch_heat_pJ is not None else None,
+                switch_dG_pJ=switch_dG_pJ[:1] if switch_dG_pJ is not None else None,
+                initial_ring_states=(
+                    initial_ring_states[:1]
+                    if (initial_ring_states is not None and np.ndim(initial_ring_states) == 2)
+                    else initial_ring_states
+                ),
+                final_ring_states=final_ring_states[:1] if final_ring_states is not None else None,
+                initial_motor_states=(
+                    initial_motor_states[:1]
+                    if (initial_motor_states is not None and np.ndim(initial_motor_states) == 2)
+                    else initial_motor_states
+                ),
+                final_motor_states=(
+                    final_motor_states[:1] if final_motor_states is not None else None
+                ),
+                use_direction_log=use_direction_log,
             )
             if res_cancel.passed:
                 raise AssertionError(

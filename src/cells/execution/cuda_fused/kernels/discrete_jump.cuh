@@ -109,7 +109,6 @@ constexpr int JUMP_CHEM_MIDPOINT      = 0;
 constexpr int JUMP_CHEM_RK3_SIMPSON   = 1;
 
 // Compile-time SMEM dimensions (single-element [1] sentinels when disabled).
-constexpr int JUMP_SMEM_CH  = (HAS_DISCRETE_JUMPS && N_JUMP_CHANNELS > 0) ? N_JUMP_CHANNELS : 1;
 constexpr int JUMP_SMEM_SP  = (HAS_DISCRETE_JUMPS && N_JUMP_SPECIES > 0) ? N_JUMP_SPECIES : 1;
 constexpr int JUMP_SMEM_GRP = (HAS_DISCRETE_JUMPS && N_ACTIVITY_GROUPS > 0) ? N_ACTIVITY_GROUPS : 1;
 constexpr int JUMP_SMEM_CLS = (HAS_DISCRETE_JUMPS && N_CLASSES > 0) ? N_CLASSES : 1;
@@ -259,111 +258,8 @@ __device__ __forceinline__ int warp_first_nonzero(int err) {
 }
 
 // ---------------------------------------------------------------------------
-// Compact SMEM hot state, L2-backed coalesced hazard view, RK3 storage & legacy shim
+// Jump auxiliary telemetry & jump-event log view (needed by ring_binding_jump.cuh)
 // ---------------------------------------------------------------------------
-
-// Compact hot SMEM payload for Hook C in warp mode (ZERO per-channel hazard arrays!).
-// Exact footprint for (768 ch, 80 sp, 48 grp, 3 cls):
-//   - frozen   (REM_MODE == 0): 1,416 B (<= 1,424 B budget)
-//   - evolving (REM_MODE == 1):   784 B (rem_conc collapses to [1] sentinel)
-template <int REM_MODE = jump_cfg::REMAINDER_MODE>
-struct WarpJumpHotSmemT {
-    static constexpr int REM_CONC_DIM =
-        (HAS_DISCRETE_JUMPS && REM_MODE == 0 && N_JUMP_SPECIES > 0) ? N_JUMP_SPECIES : 1;
-    double rem_conc[REM_CONC_DIM];
-    double group_act[JUMP_SMEM_GRP];
-    double work_den[JUMP_SMEM_CLS][2];
-    double erase_enz;
-    double min_h;
-    int32_t copies[JUMP_SMEM_SP];
-    int min_ch;
-    int rc;
-};
-
-using WarpJumpHotSmem = WarpJumpHotSmemT<jump_cfg::REMAINDER_MODE>;
-
-// EBO-friendly SMEM base class for WarpSwimSmem:
-//   - 0 B (via EBO) when HAS_JUMPS == 0
-//   - 1,416 B (frozen) or 784 B (evolving) when HAS_JUMPS == 1 (80 sp / 48 grp / 3 cls)
-template <int HAS_JUMPS = HAS_DISCRETE_JUMPS, int REM_MODE = jump_cfg::REMAINDER_MODE>
-struct WarpJumpHotStorage {
-    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() { return nullptr; }
-    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() const { return nullptr; }
-    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_ptr() { return nullptr; }
-    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_ptr() const { return nullptr; }
-};
-
-template <int REM_MODE>
-struct WarpJumpHotStorage<1, REM_MODE> {
-    WarpJumpHotSmemT<REM_MODE> jump_hot;
-    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() { return &jump_hot; }
-    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() const { return &jump_hot; }
-    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_ptr() { return &jump_hot; }
-    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_ptr() const { return &jump_hot; }
-};
-
-// Coalesced per-cell L2-resident device view for Hook C hazard arrays in warp mode.
-// Stores [b * N_JUMP_CHANNELS + e] contiguously per cell so 32-lane channel sweeps
-// coalesce into 1-2 contiguous 128 B cache lines with 0 B SMEM footprint.
-struct WarpJumpL2View {
-    double* __restrict__ remaining;   // [N_JUMP_CHANNELS] for cell b
-    double* __restrict__ rate;        // [N_JUMP_CHANNELS] for cell b
-    uint32_t* __restrict__ fired;     // [N_JUMP_CHANNELS] for cell b
-
-    __device__ __forceinline__ static WarpJumpL2View for_cell(
-        double* __restrict__ g_remaining,
-        double* __restrict__ g_rate,
-        uint32_t* __restrict__ g_fired,
-        int b
-    ) {
-        const size_t off = static_cast<size_t>(b) * static_cast<size_t>(N_JUMP_CHANNELS);
-        return WarpJumpL2View{
-            g_remaining ? (g_remaining + off) : nullptr,
-            g_rate ? (g_rate + off) : nullptr,
-            g_fired ? (g_fired + off) : nullptr
-        };
-    }
-};
-
-// EBO-gated RK3 stage scratch in SMEM (0 B when midpoint mode; 2,440 B for NV=150 in rk3_simpson).
-struct WarpRk3Smem {
-    double d_a[NV];
-    double d_b[NV];
-    double a_heat;
-    double a_work;
-    double b_heat;
-    double b_work;
-    double min_pred_bio;
-};
-
-template <int RK3_ENABLED = ((HAS_DISCRETE_JUMPS != 0 && jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? 1 : 0)>
-struct WarpRk3Storage {
-    __device__ __forceinline__ WarpRk3Smem* rk3_ptr() { return nullptr; }
-    __device__ __forceinline__ const WarpRk3Smem* rk3_ptr() const { return nullptr; }
-};
-
-template <>
-struct WarpRk3Storage<1> {
-    WarpRk3Smem rk3;
-    __device__ __forceinline__ WarpRk3Smem* rk3_ptr() { return &rk3; }
-    __device__ __forceinline__ const WarpRk3Smem* rk3_ptr() const { return &rk3; }
-};
-
-// Optional self-contained SMEM struct for standalone warp unit tests
-// (production swimmer_driver.cu uses WarpJumpHotStorage + WarpJumpL2View).
-struct WarpJumpSmem {
-    double remaining[JUMP_SMEM_CH];
-    double rate[JUMP_SMEM_CH];
-    double rem_conc[JUMP_SMEM_SP];
-    double group_act[JUMP_SMEM_GRP];
-    double work_den[JUMP_SMEM_CLS][2];
-    double erase_enz;
-    double min_h;
-    uint32_t fired[JUMP_SMEM_CH];
-    int32_t copies[JUMP_SMEM_SP];
-    int min_ch;
-    int rc;
-};
 
 struct JumpAuxStats {
     double jump_heat_tot;
@@ -422,6 +318,121 @@ __device__ __forceinline__ void record_jump_log(
     record_jump_log(JumpLogView{log_out, counts, overflow, max_jump_log, b}, t_now, e_win);
 }
 
+} // namespace cells_cuda_fused
+
+#include "ring_binding_jump.cuh"
+
+namespace cells_cuda_fused {
+
+constexpr int JUMP_SMEM_CH = (HAS_DISCRETE_JUMPS && TOTAL_JUMP_CHANNELS > 0) ? TOTAL_JUMP_CHANNELS : 1;
+
+// ---------------------------------------------------------------------------
+// Compact SMEM hot state, L2-backed coalesced hazard view, RK3 storage & legacy shim
+// ---------------------------------------------------------------------------
+
+// Compact hot SMEM payload for Hook C in warp mode (ZERO per-channel hazard arrays!).
+// Exact footprint for (768 ch, 80 sp, 48 grp, 3 cls):
+//   - frozen   (REM_MODE == 0): 1,416 B (<= 1,424 B budget)
+//   - evolving (REM_MODE == 1):   784 B (rem_conc collapses to [1] sentinel)
+template <int REM_MODE = jump_cfg::REMAINDER_MODE>
+struct WarpJumpHotSmemT {
+    static constexpr int REM_CONC_DIM =
+        (HAS_DISCRETE_JUMPS && REM_MODE == 0 && N_JUMP_SPECIES > 0) ? N_JUMP_SPECIES : 1;
+    double rem_conc[REM_CONC_DIM];
+    double group_act[JUMP_SMEM_GRP];
+    double work_den[JUMP_SMEM_CLS][2];
+    double erase_enz;
+    double min_h;
+    int32_t copies[JUMP_SMEM_SP];
+    int min_ch;
+    int rc;
+};
+
+using WarpJumpHotSmem = WarpJumpHotSmemT<jump_cfg::REMAINDER_MODE>;
+
+// EBO-friendly SMEM base class for WarpSwimSmem:
+//   - 0 B (via EBO) when HAS_JUMPS == 0
+//   - 1,416 B (frozen) or 784 B (evolving) when HAS_JUMPS == 1 (80 sp / 48 grp / 3 cls)
+template <int HAS_JUMPS = HAS_DISCRETE_JUMPS, int REM_MODE = jump_cfg::REMAINDER_MODE>
+struct WarpJumpHotStorage {
+    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() { return nullptr; }
+    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() const { return nullptr; }
+    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_ptr() { return nullptr; }
+    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_ptr() const { return nullptr; }
+};
+
+template <int REM_MODE>
+struct WarpJumpHotStorage<1, REM_MODE> {
+    WarpJumpHotSmemT<REM_MODE> jump_hot;
+    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() { return &jump_hot; }
+    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_hot_ptr() const { return &jump_hot; }
+    __device__ __forceinline__ WarpJumpHotSmemT<REM_MODE>* jump_ptr() { return &jump_hot; }
+    __device__ __forceinline__ const WarpJumpHotSmemT<REM_MODE>* jump_ptr() const { return &jump_hot; }
+};
+
+// Coalesced per-cell L2-resident device view for Hook C hazard arrays in warp mode.
+// Stores [b * TOTAL_JUMP_CHANNELS + e] contiguously per cell so 32-lane channel sweeps
+// coalesce into 1-2 contiguous 128 B cache lines with 0 B SMEM footprint.
+struct WarpJumpL2View {
+    double* __restrict__ remaining;   // [TOTAL_JUMP_CHANNELS] for cell b
+    double* __restrict__ rate;        // [TOTAL_JUMP_CHANNELS] for cell b
+    uint32_t* __restrict__ fired;     // [TOTAL_JUMP_CHANNELS] for cell b
+
+    __device__ __forceinline__ static WarpJumpL2View for_cell(
+        double* __restrict__ g_remaining,
+        double* __restrict__ g_rate,
+        uint32_t* __restrict__ g_fired,
+        int b
+    ) {
+        const size_t off = static_cast<size_t>(b) * static_cast<size_t>(TOTAL_JUMP_CHANNELS);
+        return WarpJumpL2View{
+            g_remaining ? (g_remaining + off) : nullptr,
+            g_rate ? (g_rate + off) : nullptr,
+            g_fired ? (g_fired + off) : nullptr
+        };
+    }
+};
+
+// EBO-gated RK3 stage scratch in SMEM (0 B when midpoint mode; 2,440 B for NV=150 in rk3_simpson).
+struct WarpRk3Smem {
+    double d_a[NV];
+    double d_b[NV];
+    double a_heat;
+    double a_work;
+    double b_heat;
+    double b_work;
+    double min_pred_bio;
+};
+
+template <int RK3_ENABLED = ((HAS_DISCRETE_JUMPS != 0 && jump_cfg::CHEMISTRY_INTEGRATOR == 1) ? 1 : 0)>
+struct WarpRk3Storage {
+    __device__ __forceinline__ WarpRk3Smem* rk3_ptr() { return nullptr; }
+    __device__ __forceinline__ const WarpRk3Smem* rk3_ptr() const { return nullptr; }
+};
+
+template <>
+struct WarpRk3Storage<1> {
+    WarpRk3Smem rk3;
+    __device__ __forceinline__ WarpRk3Smem* rk3_ptr() { return &rk3; }
+    __device__ __forceinline__ const WarpRk3Smem* rk3_ptr() const { return &rk3; }
+};
+
+// Optional self-contained SMEM struct for standalone warp unit tests
+// (production swimmer_driver.cu uses WarpJumpHotStorage + WarpJumpL2View).
+struct WarpJumpSmem {
+    double remaining[JUMP_SMEM_CH];
+    double rate[JUMP_SMEM_CH];
+    double rem_conc[JUMP_SMEM_SP];
+    double group_act[JUMP_SMEM_GRP];
+    double work_den[JUMP_SMEM_CLS][2];
+    double erase_enz;
+    double min_h;
+    uint32_t fired[JUMP_SMEM_CH];
+    int32_t copies[JUMP_SMEM_SP];
+    int min_ch;
+    int rc;
+};
+
 // ---------------------------------------------------------------------------
 // State initialization and coalesced warp SMEM load/store helpers
 // ---------------------------------------------------------------------------
@@ -465,6 +476,11 @@ __device__ __forceinline__ bool init_jump_state_thread(
                 return false;
             }
             remaining[e] = haz;
+        }
+        if constexpr (coop_ring_cfg::ENABLED != 0) {
+            if (!init_ring_jump_hazards(x_init, prng_key, remaining, fired)) {
+                return false;
+            }
         }
         return true;
     }
@@ -542,7 +558,7 @@ __device__ __forceinline__ void load_jump_smem_warp(
         (void)g_copies; (void)g_rem_conc; (void)B; (void)b;
         return;
     } else {
-        for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
+        for (int e = lane; e < TOTAL_JUMP_CHANNELS; e += 32) {
             const size_t idx = static_cast<size_t>(e) * static_cast<size_t>(B) + static_cast<size_t>(b);
             js.remaining[e] = g_remaining[idx];
             js.fired[e] = g_fired[idx];
@@ -571,7 +587,7 @@ __device__ __forceinline__ void store_jump_smem_warp(
         (void)g_copies; (void)g_rem_conc; (void)B; (void)b;
         return;
     } else {
-        for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
+        for (int e = lane; e < TOTAL_JUMP_CHANNELS; e += 32) {
             const size_t idx = static_cast<size_t>(e) * static_cast<size_t>(B) + static_cast<size_t>(b);
             g_remaining[idx] = js.remaining[e];
             g_fired[idx] = js.fired[e];
@@ -1541,7 +1557,8 @@ template <bool TRACK_EXTENTS, bool FAST_LOG,
           typename PredArr, typename DArr,
           typename RemArr, typename FiredArr, typename CopiesArr, typename RemConcArr,
           typename ContRhsFn, typename GroupModFn,
-          typename DStageArr = double*>
+          typename DStageArr = double*,
+          typename RingCtxT = RingJumpCtx<0>>
 __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
     double h_chem,
     double t_start,
@@ -1577,7 +1594,8 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
     DStageArr d_a_buf = DStageArr{},
     DStageArr d_b_buf = DStageArr{},
     double* __restrict__ rk3_net_a = nullptr,
-    double* __restrict__ rk3_net_b = nullptr
+    double* __restrict__ rk3_net_b = nullptr,
+    const RingCtxT &ring_ctx = RingCtxT{}
 ) {
     if constexpr (!HAS_DISCRETE_JUMPS) {
         (void)h_chem; (void)t_start; (void)x; (void)xc; (void)log_x; (void)inv_x;
@@ -1589,9 +1607,12 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
         (void)reactions_soa; (void)rc_soa; (void)stride; (void)b;
         (void)prng_key; (void)stats; (void)log_view;
         (void)cont_rhs_fn; (void)group_mod_fn;
-        (void)d_a_buf; (void)d_b_buf; (void)rk3_net_a; (void)rk3_net_b;
+        (void)d_a_buf; (void)d_b_buf; (void)rk3_net_a; (void)rk3_net_b; (void)ring_ctx;
         return 0;
     } else {
+        if constexpr (coop_ring_cfg::ENABLED == 0 || RingCtxT::IS_ENABLED == 0) {
+            (void)ring_ctx;
+        }
         if (!(isfinite(h_chem) && h_chem > 0.0)) {
             return JUMP_ERR_STEP_FAILED;
         }
@@ -1679,11 +1700,24 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                 double h_best = JUMP_POS_INF;
                 int e_best = -1;
                 double h_thresh = rem_t * (1.0 + 1.0e-12);
-                for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                for (int e = 0; e < TOTAL_JUMP_CHANNELS; ++e) {
                     double re_val = 0.0;
-                    if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                    bool prop_ok = false;
+                    if constexpr (coop_ring_cfg::ENABLED != 0 && RingCtxT::IS_ENABLED != 0) {
+                        if (e < N_JUMP_CHANNELS) {
+                            prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                                e, pred, p_mid, copies, group_act, work_factor, erase_enz,
+                                re_val, &cof_cache);
+                        } else {
+                            prop_ok = eval_ring_jump_propensity(
+                                e - N_JUMP_CHANNELS, pred, p_mid, ring_ctx, re_val);
+                        }
+                    } else {
+                        prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
                             e, pred, p_mid, copies, group_act, work_factor, erase_enz,
-                            re_val, &cof_cache)) {
+                            re_val, &cof_cache);
+                    }
+                    if (!prop_ok) {
                         return JUMP_ERR_STEP_FAILED;
                     }
                     if (re_val > 0.0) {
@@ -1777,11 +1811,24 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                     // Elapse hazards using converged midpoint `pred` BEFORE Stage C overwrites `pred`
                     {
                         const JumpCofactorCache cof_cache = build_jump_cofactor_cache_thread(pred, p_mid);
-                        for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                        for (int e = 0; e < TOTAL_JUMP_CHANNELS; ++e) {
                             double re_val = 0.0;
-                            if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                            bool prop_ok = false;
+                            if constexpr (coop_ring_cfg::ENABLED != 0 && RingCtxT::IS_ENABLED != 0) {
+                                if (e < N_JUMP_CHANNELS) {
+                                    prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                                        e, pred, p_mid, copies, group_act, work_factor, erase_enz,
+                                        re_val, &cof_cache);
+                                } else {
+                                    prop_ok = eval_ring_jump_propensity(
+                                        e - N_JUMP_CHANNELS, pred, p_mid, ring_ctx, re_val);
+                                }
+                            } else {
+                                prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
                                     e, pred, p_mid, copies, group_act, work_factor, erase_enz,
-                                    re_val, &cof_cache)) {
+                                    re_val, &cof_cache);
+                            }
+                            if (!prop_ok) {
                                 return JUMP_ERR_STEP_FAILED;
                             }
                             double haz = remaining[e] - h * re_val;
@@ -1997,7 +2044,7 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                     }
                 } else {
                     // h == 0.0: elapse zero hazard with overshoot guard
-                    for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                    for (int e = 0; e < TOTAL_JUMP_CHANNELS; ++e) {
                         double haz = remaining[e];
                         if (!hit || e != e_win) {
                             if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
@@ -2150,11 +2197,24 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
                 // 5. Elapse hazards across all channels (recomputing rate_e on the fly at pred)
                 {
                     const JumpCofactorCache cof_cache = build_jump_cofactor_cache_thread(pred, p_mid);
-                    for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+                    for (int e = 0; e < TOTAL_JUMP_CHANNELS; ++e) {
                         double re_val = 0.0;
-                        if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                        bool prop_ok = false;
+                        if constexpr (coop_ring_cfg::ENABLED != 0 && RingCtxT::IS_ENABLED != 0) {
+                            if (e < N_JUMP_CHANNELS) {
+                                prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                                    e, pred, p_mid, copies, group_act, work_factor, erase_enz,
+                                    re_val, &cof_cache);
+                            } else {
+                                prop_ok = eval_ring_jump_propensity(
+                                    e - N_JUMP_CHANNELS, pred, p_mid, ring_ctx, re_val);
+                            }
+                        } else {
+                            prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
                                 e, pred, p_mid, copies, group_act, work_factor, erase_enz,
-                                re_val, &cof_cache)) {
+                                re_val, &cof_cache);
+                        }
+                        if (!prop_ok) {
                             return JUMP_ERR_STEP_FAILED;
                         }
                         double haz = remaining[e] - h * re_val;
@@ -2173,6 +2233,28 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_thread(
 
             // 6. Fire winning discrete jump channel
             if (hit) {
+                if constexpr (coop_ring_cfg::ENABLED != 0 && RingCtxT::IS_ENABLED != 0) {
+                    if (e_win >= N_JUMP_CHANNELS) {
+                        const double t_prop = isfinite(ring_ctx.t_sub_end)
+                            ? fmin(t_start + elapsed, ring_ctx.t_sub_end)
+                            : (t_start + elapsed);
+                        const int ring_rc = fire_ring_jump_common<TRACK_EXTENTS, FAST_LOG>(
+                            e_win, t_prop,
+                            x, xc, log_x, inv_x,
+                            p_mid, log_p_mid,
+                            remaining, fired,
+                            correction,
+                            disc_signal, disc_exchange,
+                            additional_bath, additional_bath_err,
+                            signal_mid, signal_mid_err,
+                            min_bio,
+                            reactions_soa, rc_soa, stride, b,
+                            prng_key, stats, log_view, ring_ctx
+                        );
+                        if (ring_rc != 0) return ring_rc;
+                        continue;
+                    }
+                }
                 if (!jump_fire_common<TRACK_EXTENTS, FAST_LOG>(
                         e_win,
                         t_start + elapsed,
@@ -2218,7 +2300,8 @@ namespace jump_detail {
 
 template <bool TRACK_EXTENTS, bool FAST_LOG,
           bool APPLY_ACTIVITY_FACTOR,
-          typename JumpSmemT, typename ContRhsFn, typename GroupModFn>
+          typename JumpSmemT, typename ContRhsFn, typename GroupModFn,
+          typename RingCtxT = RingJumpCtx<0>>
 __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
     int lane,
     JumpSmemT &js,
@@ -2252,7 +2335,8 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
     GroupModFn &&group_mod_fn,
     WarpRk3Smem* __restrict__ rk3,
     double* __restrict__ rk3_net_a,
-    double* __restrict__ rk3_net_b
+    double* __restrict__ rk3_net_b,
+    const RingCtxT &ring_ctx = RingCtxT{}
 ) {
     if constexpr (!HAS_DISCRETE_JUMPS) {
         (void)lane; (void)js; (void)l2; (void)h_chem; (void)t_start;
@@ -2264,9 +2348,12 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
         (void)reactions_soa; (void)rc_soa; (void)stride; (void)b;
         (void)prng_key; (void)stats; (void)log_view;
         (void)cont_rhs_fn; (void)group_mod_fn;
-        (void)rk3; (void)rk3_net_a; (void)rk3_net_b;
+        (void)rk3; (void)rk3_net_a; (void)rk3_net_b; (void)ring_ctx;
         return 0;
     } else {
+        if constexpr (coop_ring_cfg::ENABLED == 0 || RingCtxT::IS_ENABLED == 0) {
+            (void)ring_ctx;
+        }
         if (!(isfinite(h_chem) && h_chem > 0.0) || !l2.remaining || !l2.rate || !l2.fired) {
             return JUMP_ERR_STEP_FAILED;
         }
@@ -2397,11 +2484,24 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                 int local_ch = -1;
                 double h_thresh = rem_t * (1.0 + 1.0e-12);
                 int rate_ok = 1;
-                for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
+                for (int e = lane; e < TOTAL_JUMP_CHANNELS; e += 32) {
                     double re_val = 0.0;
-                    if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                    bool prop_ok = false;
+                    if constexpr (coop_ring_cfg::ENABLED != 0 && RingCtxT::IS_ENABLED != 0) {
+                        if (e < N_JUMP_CHANNELS) {
+                            prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                                e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz,
+                                re_val, &cof_cache, r_site_cache, af_cache);
+                        } else {
+                            prop_ok = eval_ring_jump_propensity(
+                                e - N_JUMP_CHANNELS, pred, p_mid, ring_ctx, re_val);
+                        }
+                    } else {
+                        prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
                             e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz,
-                            re_val, &cof_cache, r_site_cache, af_cache)) {
+                            re_val, &cof_cache, r_site_cache, af_cache);
+                    }
+                    if (!prop_ok) {
                         rate_ok = 0;
                     } else {
                         l2.rate[e] = re_val;
@@ -2509,11 +2609,24 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
                 }
 
                 int rate_ok = 1;
-                for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
+                for (int e = lane; e < TOTAL_JUMP_CHANNELS; e += 32) {
                     double re_val = 0.0;
-                    if (!eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                    bool prop_ok = false;
+                    if constexpr (coop_ring_cfg::ENABLED != 0 && RingCtxT::IS_ENABLED != 0) {
+                        if (e < N_JUMP_CHANNELS) {
+                            prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
+                                e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz,
+                                re_val, &cof_cache, r_site_cache, af_cache);
+                        } else {
+                            prop_ok = eval_ring_jump_propensity(
+                                e - N_JUMP_CHANNELS, pred, p_mid, ring_ctx, re_val);
+                        }
+                    } else {
+                        prop_ok = eval_jump_channel_propensity<APPLY_ACTIVITY_FACTOR>(
                             e, pred, p_mid, js.copies, js.group_act, js.work_den, js.erase_enz,
-                            re_val, &cof_cache, r_site_cache, af_cache)) {
+                            re_val, &cof_cache, r_site_cache, af_cache);
+                    }
+                    if (!prop_ok) {
                         rate_ok = 0;
                     } else {
                         l2.rate[e] = re_val;
@@ -2534,7 +2647,7 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
             //      are hot in L1/L2 (before Stage B & Stage C touch chemistry/extent buffers).
             {
                 int ov_ok = 1;
-                for (int e = lane; e < N_JUMP_CHANNELS; e += 32) {
+                for (int e = lane; e < TOTAL_JUMP_CHANNELS; e += 32) {
                     double haz = l2.remaining[e] - h * l2.rate[e];
                     if (!hit || e != e_win) {
                         if (!(isfinite(haz) && haz >= -JUMP_HAZARD_OVERSHOOT_TOL)) {
@@ -2975,23 +3088,62 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
             // 6. Lane-0 jump firing + warp sync
             if (hit) {
                 if (lane == 0) {
-                    const bool ok = jump_fire_common<TRACK_EXTENTS, FAST_LOG>(
-                        e_win,
-                        t_start + elapsed,
-                        x, xc, log_x, inv_x,
-                        p_mid, log_p_mid,
-                        js.copies, js.rem_conc, l2.remaining, l2.fired,
-                        correction,
-                        disc_signal, disc_exchange,
-                        additional_bath, additional_bath_err,
-                        signal_mid, signal_mid_err,
-                        min_bio,
-                        reactions_soa, rc_soa, stride, b,
-                        prng_key,
-                        stats,
-                        log_view
-                    );
-                    js.rc = ok ? 0 : JUMP_ERR_STEP_FAILED;
+                    if constexpr (coop_ring_cfg::ENABLED != 0 && RingCtxT::IS_ENABLED != 0) {
+                        if (e_win >= N_JUMP_CHANNELS) {
+                            const double t_prop = isfinite(ring_ctx.t_sub_end)
+                                ? fmin(t_start + elapsed, ring_ctx.t_sub_end)
+                                : (t_start + elapsed);
+                            js.rc = fire_ring_jump_common<TRACK_EXTENTS, FAST_LOG>(
+                                e_win, t_prop,
+                                x, xc, log_x, inv_x,
+                                p_mid, log_p_mid,
+                                l2.remaining, l2.fired,
+                                correction,
+                                disc_signal, disc_exchange,
+                                additional_bath, additional_bath_err,
+                                signal_mid, signal_mid_err,
+                                min_bio,
+                                reactions_soa, rc_soa, stride, b,
+                                prng_key, stats, log_view, ring_ctx
+                            );
+                        } else {
+                            const bool ok = jump_fire_common<TRACK_EXTENTS, FAST_LOG>(
+                                e_win,
+                                t_start + elapsed,
+                                x, xc, log_x, inv_x,
+                                p_mid, log_p_mid,
+                                js.copies, js.rem_conc, l2.remaining, l2.fired,
+                                correction,
+                                disc_signal, disc_exchange,
+                                additional_bath, additional_bath_err,
+                                signal_mid, signal_mid_err,
+                                min_bio,
+                                reactions_soa, rc_soa, stride, b,
+                                prng_key,
+                                stats,
+                                log_view
+                            );
+                            js.rc = ok ? 0 : JUMP_ERR_STEP_FAILED;
+                        }
+                    } else {
+                        const bool ok = jump_fire_common<TRACK_EXTENTS, FAST_LOG>(
+                            e_win,
+                            t_start + elapsed,
+                            x, xc, log_x, inv_x,
+                            p_mid, log_p_mid,
+                            js.copies, js.rem_conc, l2.remaining, l2.fired,
+                            correction,
+                            disc_signal, disc_exchange,
+                            additional_bath, additional_bath_err,
+                            signal_mid, signal_mid_err,
+                            min_bio,
+                            reactions_soa, rc_soa, stride, b,
+                            prng_key,
+                            stats,
+                            log_view
+                        );
+                        js.rc = ok ? 0 : JUMP_ERR_STEP_FAILED;
+                    }
                 }
                 __syncwarp();
                 if (js.rc != 0) return js.rc;
@@ -3008,7 +3160,8 @@ __device__ __forceinline__ int step_hybrid_discrete_jump_warp_core(
 template <bool TRACK_EXTENTS, bool FAST_LOG,
           bool APPLY_ACTIVITY_FACTOR = (ACTIVITY_FACTOR_ENABLED != 0),
           int REM_MODE = jump_cfg::REMAINDER_MODE,
-          typename ContRhsFn, typename GroupModFn>
+          typename ContRhsFn, typename GroupModFn,
+          typename RingCtxT = RingJumpCtx<0>>
 __device__ __noinline__ int step_hybrid_discrete_jump_warp(
     int lane,
     WarpJumpHotSmemT<REM_MODE> &js,
@@ -3042,7 +3195,8 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
     GroupModFn &&group_mod_fn,
     WarpRk3Smem* __restrict__ rk3 = nullptr,
     double* __restrict__ rk3_net_a = nullptr,
-    double* __restrict__ rk3_net_b = nullptr
+    double* __restrict__ rk3_net_b = nullptr,
+    const RingCtxT &ring_ctx = RingCtxT{}
 ) {
     return jump_detail::step_hybrid_discrete_jump_warp_core<
         TRACK_EXTENTS, FAST_LOG, APPLY_ACTIVITY_FACTOR>(
@@ -3051,14 +3205,15 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
         disc_signal, disc_exchange, additional_bath, additional_bath_err,
         signal_mid, signal_mid_err, min_bio,
         reactions_soa, rc_soa, stride, b, prng_key, stats, log_view,
-        cont_rhs_fn, group_mod_fn, rk3, rk3_net_a, rk3_net_b
+        cont_rhs_fn, group_mod_fn, rk3, rk3_net_a, rk3_net_b, ring_ctx
     );
 }
 
 // Self-contained WarpJumpSmem overload for standalone warp unit tests.
 template <bool TRACK_EXTENTS, bool FAST_LOG,
           bool APPLY_ACTIVITY_FACTOR = (ACTIVITY_FACTOR_ENABLED != 0),
-          typename ContRhsFn, typename GroupModFn>
+          typename ContRhsFn, typename GroupModFn,
+          typename RingCtxT = RingJumpCtx<0>>
 __device__ __noinline__ int step_hybrid_discrete_jump_warp(
     int lane,
     WarpJumpSmem &js,
@@ -3091,7 +3246,8 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
     GroupModFn &&group_mod_fn,
     WarpRk3Smem* __restrict__ rk3 = nullptr,
     double* __restrict__ rk3_net_a = nullptr,
-    double* __restrict__ rk3_net_b = nullptr
+    double* __restrict__ rk3_net_b = nullptr,
+    const RingCtxT &ring_ctx = RingCtxT{}
 ) {
     const WarpJumpL2View smem_view{js.remaining, js.rate, js.fired};
     return jump_detail::step_hybrid_discrete_jump_warp_core<
@@ -3101,7 +3257,7 @@ __device__ __noinline__ int step_hybrid_discrete_jump_warp(
         disc_signal, disc_exchange, additional_bath, additional_bath_err,
         signal_mid, signal_mid_err, min_bio,
         reactions_soa, rc_soa, stride, b, prng_key, stats, log_view,
-        cont_rhs_fn, group_mod_fn, rk3, rk3_net_a, rk3_net_b
+        cont_rhs_fn, group_mod_fn, rk3, rk3_net_a, rk3_net_b, ring_ctx
     );
 }
 

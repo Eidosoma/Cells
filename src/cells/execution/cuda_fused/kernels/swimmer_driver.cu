@@ -143,6 +143,11 @@ struct CellSwitchAux {
         for (int j = 0; j < N_SHAFTS; ++j) cw_out[j] = (m.active[j] != 0) ? 1.0 : 0.0;
     }
     __device__ __forceinline__ ThinningTracker* thinning_ptr() { return nullptr; }
+    __device__ __forceinline__ const int8_t* ring_states_ptr() const { return nullptr; }
+    __device__ __forceinline__ double* switch_heat_tot_ptr() { return nullptr; }
+    __device__ __forceinline__ double* switch_heat_err_ptr() { return nullptr; }
+    __device__ __forceinline__ double* switch_dG_tot_ptr() { return nullptr; }
+    __device__ __forceinline__ double* switch_dG_err_ptr() { return nullptr; }
     __device__ __forceinline__ void add_switch_heat(double) {}
     __device__ __forceinline__ void add_switch_dG(double) {}
     __device__ __forceinline__ void apply_native_switch(int, bool, int, int, double) {}
@@ -212,6 +217,11 @@ struct CellSwitchAux<1> {
         }
     }
     __device__ __forceinline__ ThinningTracker* thinning_ptr() { return &thinning; }
+    __device__ __forceinline__ const int8_t* ring_states_ptr() const { return ring_states; }
+    __device__ __forceinline__ double* switch_heat_tot_ptr() { return &switch_heat_tot; }
+    __device__ __forceinline__ double* switch_heat_err_ptr() { return &switch_heat_err; }
+    __device__ __forceinline__ double* switch_dG_tot_ptr() { return &switch_dG_tot; }
+    __device__ __forceinline__ double* switch_dG_err_ptr() { return &switch_dG_err; }
     __device__ __forceinline__ void add_switch_heat(double dv) {
         plus(switch_heat_tot, switch_heat_err, dv);
     }
@@ -2005,6 +2015,11 @@ __device__ __forceinline__ int process_refresh_events_at_time(
                 db.thinned_log_overflow ? (db.thinned_log_overflow + b) : nullptr
             };
             ThinningLogView* flog_ptr = (db.max_thinned_log > 0) ? &flog_view : nullptr;
+            const bool zero_cw_empty_lock =
+                (coop_ring_cfg::ENABLED != 0) &&
+                (ring_cfg::COUPLE_DIR_LOG != 0) &&
+                (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH ||
+                 aux.policy == RING_POLICY_IMPOSED_DIRECTION_TAPE);
             if (!process_refresh_transition_device<
                     ring_cfg::REFRESH_MODE, ring_cfg::COUPLE_DIR_LOG, ring_cfg::ALLOW_ZERO_RING>(
                     *aux.thinning_ptr(), t_pop, s_pop, REFRESH_STREAMS_PER_SHAFT,
@@ -2013,7 +2028,8 @@ __device__ __forceinline__ int process_refresh_events_at_time(
                     db.ring_weight_table, db.switch_log_table, ring_cfg::refresh_step_deltas(),
                     x, xc, RING_FIRST, unit_to_uM, INV_UNIT_TO_UM, mu_empty, mu_occ,
                     accepted, did_transition, new_state, applied_delta_n,
-                    trans_heat_pJ, delta_G_pJ, th_err, flog_ptr, kb_pJ, gibbs_scale)) {
+                    trans_heat_pJ, delta_G_pJ, th_err, flog_ptr, kb_pJ, gibbs_scale,
+                    zero_cw_empty_lock)) {
                 return th_err;
             }
             if constexpr (ring_cfg::REFRESH_MODE == RING_REFRESH_BOLTZMANN_RING_FLIP) {
@@ -2103,6 +2119,11 @@ __device__ __forceinline__ bool init_jump_state_seeded_thread(
                 return false;
             }
             remaining[e] = haz;
+        }
+        if constexpr (coop_ring_cfg::ENABLED != 0) {
+            if (!init_ring_jump_hazards(x_init, prng_key, remaining, fired)) {
+                return false;
+            }
         }
         return true;
     }
@@ -2241,7 +2262,7 @@ __global__ void k_init_cells(
                 ? (seed_jump_copies + static_cast<size_t>(b) * N_JUMP_SPECIES) : nullptr;
             bool j_ok = false;
             if (warp_jump_layout != 0) {
-                const size_t ch_off = static_cast<size_t>(b) * static_cast<size_t>(N_JUMP_CHANNELS);
+                const size_t ch_off = static_cast<size_t>(b) * static_cast<size_t>(TOTAL_JUMP_CHANNELS);
                 if (seed_cp_b) {
                     j_ok = init_jump_state_seeded_thread(
                         ConstSoA(x_s), seed_cp_b, jkey,
@@ -2452,10 +2473,14 @@ __device__ __noinline__ int integrate_step_thread(
     const DeviceBatch &db,
     int b,
     CellAux &aux,
-    double t_step_start = 0.0
+    double t_step_start = 0.0,
+    double t_step_end = -1.0
 ) {
     if constexpr (HAS_DISCRETE_JUMPS == 0) {
         (void)t_step_start;
+        (void)t_step_end;
+    } else if constexpr (coop_ring_cfg::ENABLED == 0) {
+        (void)t_step_end;
     }
     if (!(dt > 0.0)) return 1;
     const int B = db.B;
@@ -2728,21 +2753,68 @@ __device__ __noinline__ int integrate_step_thread(
         double* rk3_nb = db.rk3_net_b ? (db.rk3_net_b + static_cast<size_t>(b) * CHANNELS) : nullptr;
 
         for (int j = 0; j < subdiv; ++j) {
-            const int j_rc_code = step_hybrid_discrete_jump_thread<TRACK_EXTENTS, FAST_LOG>(
-                h_chem, t_step_start + static_cast<double>(j) * h_chem,
-                x, xc, log_x, inv_x, pred, d_buf, p_mid,
-                FAST_LOG ? log_p_mid : nullptr,
-                j_rem, j_fir, j_cop, j_rc,
-                correction, disc_signal, disc_exchange,
-                add_bath, add_bath_e,
-                aux.signal_mid, aux.signal_mid_e,
-                min_bio,
-                TRACK_EXTENTS ? db.reactions : nullptr,
-                TRACK_EXTENTS ? db.rc : nullptr,
-                B, b, jkey, *aux.jump_stats_ptr(), log_view,
-                cont_rhs, group_mod,
-                d_a_soa, d_b_soa, rk3_na, rk3_nb
-            );
+            const double t_j_start = t_step_start + static_cast<double>(j) * h_chem;
+            int j_rc_code = 0;
+            if constexpr (coop_ring_cfg::ENABLED != 0) {
+                const double t_end_eff = (t_step_end >= 0.0) ? t_step_end : (t_step_start + dt);
+                const double t_j_end = (j + 1 < subdiv)
+                    ? (t_step_start + static_cast<double>(j + 1) * h_chem)
+                    : t_end_eff;
+                ThinningLogView flog_view{
+                    db.thinned_log_out
+                        ? (db.thinned_log_out + static_cast<size_t>(b) * db.max_thinned_log * 3u)
+                        : nullptr,
+                    db.thinned_log_counts ? (db.thinned_log_counts + b) : nullptr,
+                    static_cast<uint32_t>(db.max_thinned_log),
+                    db.thinned_log_overflow ? (db.thinned_log_overflow + b) : nullptr
+                };
+                ThinningLogView* flog_ptr = (db.max_thinned_log > 0) ? &flog_view : nullptr;
+                RingJumpCtx<1, ThinningTracker, ThinningLogView> ring_ctx{
+                    aux.ring_states_ptr(),
+                    cw,
+                    db.ring_weight_table,
+                    db.switch_log_table,
+                    aux.policy,
+                    aux.thinning_ptr(),
+                    flog_ptr,
+                    aux.switch_heat_tot_ptr(),
+                    aux.switch_heat_err_ptr(),
+                    aux.switch_dG_tot_ptr(),
+                    aux.switch_dG_err_ptr(),
+                    t_j_end
+                };
+                j_rc_code = step_hybrid_discrete_jump_thread<TRACK_EXTENTS, FAST_LOG>(
+                    h_chem, t_j_start,
+                    x, xc, log_x, inv_x, pred, d_buf, p_mid,
+                    FAST_LOG ? log_p_mid : nullptr,
+                    j_rem, j_fir, j_cop, j_rc,
+                    correction, disc_signal, disc_exchange,
+                    add_bath, add_bath_e,
+                    aux.signal_mid, aux.signal_mid_e,
+                    min_bio,
+                    TRACK_EXTENTS ? db.reactions : nullptr,
+                    TRACK_EXTENTS ? db.rc : nullptr,
+                    B, b, jkey, *aux.jump_stats_ptr(), log_view,
+                    cont_rhs, group_mod,
+                    d_a_soa, d_b_soa, rk3_na, rk3_nb, ring_ctx
+                );
+            } else {
+                j_rc_code = step_hybrid_discrete_jump_thread<TRACK_EXTENTS, FAST_LOG>(
+                    h_chem, t_j_start,
+                    x, xc, log_x, inv_x, pred, d_buf, p_mid,
+                    FAST_LOG ? log_p_mid : nullptr,
+                    j_rem, j_fir, j_cop, j_rc,
+                    correction, disc_signal, disc_exchange,
+                    add_bath, add_bath_e,
+                    aux.signal_mid, aux.signal_mid_e,
+                    min_bio,
+                    TRACK_EXTENTS ? db.reactions : nullptr,
+                    TRACK_EXTENTS ? db.rc : nullptr,
+                    B, b, jkey, *aux.jump_stats_ptr(), log_view,
+                    cont_rhs, group_mod,
+                    d_a_soa, d_b_soa, rk3_na, rk3_nb
+                );
+            }
             if (j_rc_code != 0) return j_rc_code;
         }
         v[view_additional_bath_pJ] = add_bath;
@@ -3137,7 +3209,7 @@ __global__ void k_advance_issues_thread(
                     }
                     if (next > t) {
                         const int rc = integrate_step_thread<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES>(
-                            next - t, chem_subdiv, db, b, aux, t
+                            next - t, chem_subdiv, db, b, aux, t, next
                         );
                         if (rc != 0) {
                             aux.err_code = rc;
@@ -3451,9 +3523,61 @@ struct WarpCellCold
     CellAux aux;
 };
 
+template <int HAS_COOP_RING = coop_ring_cfg::ENABLED>
+struct WarpRingJumpArgs {
+    __device__ __forceinline__ static WarpRingJumpArgs make(const DeviceBatch &, int, double) {
+        return WarpRingJumpArgs{};
+    }
+    __device__ __forceinline__ const double* ring_weight() const { return nullptr; }
+    __device__ __forceinline__ const double* switch_log() const { return nullptr; }
+    __device__ __forceinline__ double t_end() const { return -1.0; }
+    __device__ __forceinline__ ThinningLogView make_flog(int) const {
+        return ThinningLogView{nullptr, nullptr, 0u, nullptr};
+    }
+    __device__ __forceinline__ int max_flog() const { return 0; }
+};
+
+template <>
+struct WarpRingJumpArgs<1> {
+    const double* d_ring_weight;
+    const double* d_switch_log;
+    double* thinned_log_out;
+    uint32_t* thinned_log_counts;
+    int* thinned_log_overflow;
+    int max_thinned_log;
+    double t_step_end;
+    __device__ __forceinline__ static WarpRingJumpArgs make(
+        const DeviceBatch &db, int, double t_end_v
+    ) {
+        return WarpRingJumpArgs{
+            db.ring_weight_table,
+            db.switch_log_table,
+            db.thinned_log_out,
+            db.thinned_log_counts,
+            db.thinned_log_overflow,
+            db.max_thinned_log,
+            t_end_v
+        };
+    }
+    __device__ __forceinline__ const double* ring_weight() const { return d_ring_weight; }
+    __device__ __forceinline__ const double* switch_log() const { return d_switch_log; }
+    __device__ __forceinline__ double t_end() const { return t_step_end; }
+    __device__ __forceinline__ ThinningLogView make_flog(int b) const {
+        return ThinningLogView{
+            thinned_log_out
+                ? (thinned_log_out + static_cast<size_t>(b) * max_thinned_log * 3u)
+                : nullptr,
+            thinned_log_counts ? (thinned_log_counts + b) : nullptr,
+            static_cast<uint32_t>(max_thinned_log),
+            thinned_log_overflow ? (thinned_log_overflow + b) : nullptr
+        };
+    }
+    __device__ __forceinline__ int max_flog() const { return max_thinned_log; }
+};
+
 template <int HAS_HOOK_A, int HAS_HOOK_C, typename = void>
-struct WarpHookArgs {
-    __device__ __forceinline__ static WarpHookArgs make(const DeviceBatch &, int, double) {
+struct WarpHookArgs : WarpRingJumpArgs<0> {
+    __device__ __forceinline__ static WarpHookArgs make(const DeviceBatch &, int, double, double = -1.0) {
         return WarpHookArgs{};
     }
     __device__ __forceinline__ const double* lut() const { return nullptr; }
@@ -3470,10 +3594,12 @@ struct WarpHookArgs {
 };
 
 template <typename Unused>
-struct WarpHookArgs<1, 0, Unused> {
+struct WarpHookArgs<1, 0, Unused> : WarpRingJumpArgs<0> {
     const double* coupled_lut;
-    __device__ __forceinline__ static WarpHookArgs make(const DeviceBatch &db, int, double) {
-        return WarpHookArgs{db.coupled_lut};
+    __device__ __forceinline__ static WarpHookArgs make(const DeviceBatch &db, int, double, double = -1.0) {
+        WarpHookArgs out{};
+        out.coupled_lut = db.coupled_lut;
+        return out;
     }
     __device__ __forceinline__ const double* lut() const { return coupled_lut; }
     __device__ __forceinline__ double t_start() const { return 0.0; }
@@ -3489,7 +3615,7 @@ struct WarpHookArgs<1, 0, Unused> {
 };
 
 template <int HAS_HOOK_A, typename Unused>
-struct WarpHookArgs<HAS_HOOK_A, 1, Unused> {
+struct WarpHookArgs<HAS_HOOK_A, 1, Unused> : WarpRingJumpArgs<coop_ring_cfg::ENABLED> {
     const double* coupled_lut;
     double t_step_start;
     uint64_t cell_key;
@@ -3500,19 +3626,23 @@ struct WarpHookArgs<HAS_HOOK_A, 1, Unused> {
     WarpJumpL2View jump_l2;
     double* rk3_na;
     double* rk3_nb;
-    __device__ __forceinline__ static WarpHookArgs make(const DeviceBatch &db, int b, double t_start_v) {
-        return WarpHookArgs{
-            db.coupled_lut,
-            t_start_v,
-            db.cell_keys ? db.cell_keys[b] : static_cast<uint64_t>(b),
-            db.jump_log_out,
-            db.jump_log_counts,
-            db.jump_log_overflow,
-            db.max_jump_log,
-            WarpJumpL2View::for_cell(db.jump_remaining, db.jump_rate, db.jump_fired, b),
-            db.rk3_net_a ? (db.rk3_net_a + static_cast<size_t>(b) * CHANNELS) : nullptr,
-            db.rk3_net_b ? (db.rk3_net_b + static_cast<size_t>(b) * CHANNELS) : nullptr
-        };
+    __device__ __forceinline__ static WarpHookArgs make(
+        const DeviceBatch &db, int b, double t_start_v, double t_end_v = -1.0
+    ) {
+        WarpHookArgs out{};
+        static_cast<WarpRingJumpArgs<coop_ring_cfg::ENABLED>&>(out) =
+            WarpRingJumpArgs<coop_ring_cfg::ENABLED>::make(db, b, t_end_v);
+        out.coupled_lut = db.coupled_lut;
+        out.t_step_start = t_start_v;
+        out.cell_key = db.cell_keys ? db.cell_keys[b] : static_cast<uint64_t>(b);
+        out.jump_log_out = db.jump_log_out;
+        out.jump_log_counts = db.jump_log_counts;
+        out.jump_log_overflow = db.jump_log_overflow;
+        out.max_jump_log = db.max_jump_log;
+        out.jump_l2 = WarpJumpL2View::for_cell(db.jump_remaining, db.jump_rate, db.jump_fired, b);
+        out.rk3_na = db.rk3_net_a ? (db.rk3_net_a + static_cast<size_t>(b) * CHANNELS) : nullptr;
+        out.rk3_nb = db.rk3_net_b ? (db.rk3_net_b + static_cast<size_t>(b) * CHANNELS) : nullptr;
+        return out;
     }
     __device__ __forceinline__ const double* lut() const { return coupled_lut; }
     __device__ __forceinline__ double t_start() const { return t_step_start; }
@@ -3800,21 +3930,62 @@ __device__ __noinline__ int integrate_step_warp(
         };
 
         for (int j = 0; j < subdiv; ++j) {
-            const int j_rc_code = step_hybrid_discrete_jump_warp<TRACK_EXTENTS, FAST_LOG>(
-                lane, *s.jump_hot_ptr(), hook_args.l2(),
-                h_chem, t_step_start + static_cast<double>(j) * h_chem,
-                s.x, c.xc, c.log_x, c.inv_x, s.pred, s.chem.d,
-                s.p_buf, FAST_LOG ? s.log_p : nullptr,
-                s.corr, s.disc_signal, s.disc_exchange,
-                c.v[view_additional_bath_pJ], c.err[view_additional_bath_pJ],
-                c.aux.signal_mid, c.aux.signal_mid_e,
-                c.v[view_minimum_biochemical_uM],
-                TRACK_EXTENTS ? reactions_soa : nullptr,
-                TRACK_EXTENTS ? rc_soa : nullptr,
-                B, b, jkey, *c.aux.jump_stats_ptr(), log_view,
-                cont_rhs, group_mod,
-                s.rk3_ptr(), hook_args.rk3_net_a(), hook_args.rk3_net_b()
-            );
+            const double t_j_start = t_step_start + static_cast<double>(j) * h_chem;
+            int j_rc_code = 0;
+            if constexpr (coop_ring_cfg::ENABLED != 0) {
+                const double t_end_raw = hook_args.t_end();
+                const double t_end_eff = (t_end_raw >= 0.0) ? t_end_raw : (t_step_start + dt);
+                const double t_j_end = (j + 1 < subdiv)
+                    ? (t_step_start + static_cast<double>(j + 1) * h_chem)
+                    : t_end_eff;
+                ThinningLogView flog_view = hook_args.make_flog(b);
+                ThinningLogView* flog_ptr = (hook_args.max_flog() > 0) ? &flog_view : nullptr;
+                RingJumpCtx<1, ThinningTracker, ThinningLogView> ring_ctx{
+                    c.aux.ring_states_ptr(),
+                    s.cw,
+                    hook_args.ring_weight(),
+                    hook_args.switch_log(),
+                    c.aux.policy,
+                    c.aux.thinning_ptr(),
+                    flog_ptr,
+                    c.aux.switch_heat_tot_ptr(),
+                    c.aux.switch_heat_err_ptr(),
+                    c.aux.switch_dG_tot_ptr(),
+                    c.aux.switch_dG_err_ptr(),
+                    t_j_end
+                };
+                j_rc_code = step_hybrid_discrete_jump_warp<TRACK_EXTENTS, FAST_LOG>(
+                    lane, *s.jump_hot_ptr(), hook_args.l2(),
+                    h_chem, t_j_start,
+                    s.x, c.xc, c.log_x, c.inv_x, s.pred, s.chem.d,
+                    s.p_buf, FAST_LOG ? s.log_p : nullptr,
+                    s.corr, s.disc_signal, s.disc_exchange,
+                    c.v[view_additional_bath_pJ], c.err[view_additional_bath_pJ],
+                    c.aux.signal_mid, c.aux.signal_mid_e,
+                    c.v[view_minimum_biochemical_uM],
+                    TRACK_EXTENTS ? reactions_soa : nullptr,
+                    TRACK_EXTENTS ? rc_soa : nullptr,
+                    B, b, jkey, *c.aux.jump_stats_ptr(), log_view,
+                    cont_rhs, group_mod,
+                    s.rk3_ptr(), hook_args.rk3_net_a(), hook_args.rk3_net_b(), ring_ctx
+                );
+            } else {
+                j_rc_code = step_hybrid_discrete_jump_warp<TRACK_EXTENTS, FAST_LOG>(
+                    lane, *s.jump_hot_ptr(), hook_args.l2(),
+                    h_chem, t_j_start,
+                    s.x, c.xc, c.log_x, c.inv_x, s.pred, s.chem.d,
+                    s.p_buf, FAST_LOG ? s.log_p : nullptr,
+                    s.corr, s.disc_signal, s.disc_exchange,
+                    c.v[view_additional_bath_pJ], c.err[view_additional_bath_pJ],
+                    c.aux.signal_mid, c.aux.signal_mid_e,
+                    c.v[view_minimum_biochemical_uM],
+                    TRACK_EXTENTS ? reactions_soa : nullptr,
+                    TRACK_EXTENTS ? rc_soa : nullptr,
+                    B, b, jkey, *c.aux.jump_stats_ptr(), log_view,
+                    cont_rhs, group_mod,
+                    s.rk3_ptr(), hook_args.rk3_net_a(), hook_args.rk3_net_b()
+                );
+            }
             if (j_rc_code != 0) return j_rc_code;
         }
     } else {
@@ -4274,7 +4445,7 @@ __global__ void k_advance_issues_warp(
                     }
                     if (next > t) {
                         const auto hook_args =
-                            WarpHookArgs<HAS_COUPLED_LUT, HAS_DISCRETE_JUMPS>::make(db, b, t);
+                            WarpHookArgs<HAS_COUPLED_LUT, HAS_DISCRETE_JUMPS>::make(db, b, t, next);
                         const int rc = integrate_step_warp<TRACK_EXTENTS, FAST_LOG, ACCUM_PHASES>(
                             lane, s, c, next - t, chem_subdiv, db.reactions, db.rc,
                             db.rotor_phase, db.rotor_phase_e, B, b, db.decoupled_native_ring, hook_args
@@ -5917,10 +6088,10 @@ static int cells_cf_run_trajectories_batch_impl(
         (void)h_final_pivot_aux;
     }
     if constexpr (HAS_DISCRETE_JUMPS != 0) {
-        ALLOC(db.jump_remaining, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
-        ALLOC(db.jump_fired, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+        ALLOC(db.jump_remaining, size_t(TOTAL_JUMP_CHANNELS > 0 ? TOTAL_JUMP_CHANNELS : 1) * B);
+        ALLOC(db.jump_fired, size_t(TOTAL_JUMP_CHANNELS > 0 ? TOTAL_JUMP_CHANNELS : 1) * B);
         if (kernel_mode == 1) {
-            ALLOC(db.jump_rate, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+            ALLOC(db.jump_rate, size_t(TOTAL_JUMP_CHANNELS > 0 ? TOTAL_JUMP_CHANNELS : 1) * B);
         }
         ALLOC(db.jump_copies, size_t(N_JUMP_SPECIES > 0 ? N_JUMP_SPECIES : 1) * B);
         ALLOC(db.jump_rem_conc, size_t(N_JUMP_SPECIES > 0 ? N_JUMP_SPECIES : 1) * B);
@@ -6863,10 +7034,10 @@ static int cells_cf_session_open_impl(
         S_ALLOC(db.final_pivot_aux, size_t(B) * 4);
     }
     if constexpr (HAS_DISCRETE_JUMPS != 0) {
-        S_ALLOC(db.jump_remaining, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
-        S_ALLOC(db.jump_fired, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+        S_ALLOC(db.jump_remaining, size_t(TOTAL_JUMP_CHANNELS > 0 ? TOTAL_JUMP_CHANNELS : 1) * B);
+        S_ALLOC(db.jump_fired, size_t(TOTAL_JUMP_CHANNELS > 0 ? TOTAL_JUMP_CHANNELS : 1) * B);
         if (kernel_mode == 1) {
-            S_ALLOC(db.jump_rate, size_t(N_JUMP_CHANNELS > 0 ? N_JUMP_CHANNELS : 1) * B);
+            S_ALLOC(db.jump_rate, size_t(TOTAL_JUMP_CHANNELS > 0 ? TOTAL_JUMP_CHANNELS : 1) * B);
         }
         S_ALLOC(db.jump_copies, size_t(N_JUMP_SPECIES > 0 ? N_JUMP_SPECIES : 1) * B);
         S_ALLOC(db.jump_rem_conc, size_t(N_JUMP_SPECIES > 0 ? N_JUMP_SPECIES : 1) * B);
