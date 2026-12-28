@@ -168,13 +168,15 @@ function xenopus() {
     note: "An adult frog seen from above, its hind legs bent as in a kick: 12.1 cm from snout to vent, 5.1 cm wide behind the forelegs, 6.2 cm in front of the hind legs, a thigh 3.4 cm wide, as the outline has them (data/species/shapes/xenopus.json, with their source). The head, the eyes, the two folds along the back, the limbs' own shapes, the feet, the toes with their webs and claws are the picture's choice.",
     unit_um: 1000, tissue_on: { x: 206, z: -37.4, on: "foot" },
     skins: [
-      { name: "foot", kind: "skin", of: "organ", cells: 260, reach: 0.06, through: 0.05, join: 0.9, forms: [loft([[192.5, 9.8, 35.8, 3.7, 2.7, 2.5], [196, 9.5, 36, 4.3, 2.9, 2.7], [200, 9.1, 36.5, 5.3, 2.5, 2.3], [204.5, 8.8, 37.2, 6.4, 1.9, 1.8], [208, 8.6, 37.8, 5.8, 1.4, 1.3], [210.5, 8.5, 38.2, 3, 0.9, 0.8]], { square: 2.2, smooth: 6, ...both }), ...toes.map((points) => rod(points.slice(0, 3).map(([x, y, z, r], k) => [x, y - 0.32 * k, z, r * [1.05, 0.9, 0.45][k]]), { join: 2.2, ...both }))] },
+      { name: "foot", kind: "skin", of: "organ", cells: 260, reach: 0.06, through: 0.05, join: 0.9, fine: { x: [[202, 214, 0.55]], y: [[5, 12, 0.6]] }, forms: [ // it runs in steeply over the toes and the web: where two skins meet at a grazing angle the line between them is ragged
+        loft([[190.9, 10, 35.7, 1.2, 0.9, 0.8], [191.5, 9.9, 35.75, 2.7, 2, 1.8], [192.6, 9.8, 35.8, 3.6, 2.65, 2.45], [196, 9.5, 36, 4.3, 2.9, 2.7], [200, 9.1, 36.5, 5.3, 2.5, 2.3], [204.5, 8.8, 37.2, 6.4, 2, 1.8], [207.6, 8.6, 37.7, 6.2, 1.65, 1.5], [209.4, 8.1, 38, 5.2, 1.4, 1.2], [210.8, 7.2, 38.2, 3.4, 0.9, 0.8]], { square: 2.2, smooth: 6, ...both }),
+        ...toes.map((points) => rod([points[0], points[0].map((v, k) => mix(v, points[1][k], 0.5)), points[0].map((v, k) => mix(v, points[1][k], 0.95))].map(([x, y, z, r], k) => [x, y, z, r * [1.15, 1.32, 1.2][k]]), { join: 1.8, ...both }))] },
       { name: "body", kind: "skin", of: "body", cells: 260, coarse: 0.56, reach: 0.03, through: 0.03, join: 2, forms, fine: { x: [[-2, 8, 0.45], [8, 28, 0.62], [26, 50, 0.8], [182, 214, 0.6]], y: [[0, 22, 0.8]] } },
       { name: "eyes", kind: "eye", of: "body", cells: 70, forms: [ball([14.2, 16.4, 8.9], [2.5, 2.3, 2.4], both)] },
     ],
     blades: [0, 1, 2, 3].map((i) => ({ name: `web ${i + 1}`, kind: "blade", of: "organ", mirror: true, web: [toes[i], toes[i + 1]], dip: 0.24, thick: 0.35, sag: 0.35 })),
     tubes: [
-      { name: "toes", kind: "skin", of: "organ", mirror: true, paths: toes.map((points) => ({ points })) },
+      { name: "toes", kind: "skin", of: "organ", mirror: true, sides: 12, paths: toes.map((points) => ({ points })) },
       { name: "claws", kind: "horn", of: "organ", mirror: true, paths: toes.slice(0, 3).map(claw) },
       { name: "fingers", kind: "skin", of: "body", mirror: true, paths: [finger(172, 9.5), finger(150, 11.5), finger(124, 11.5), finger(98, 9)] },
     ],
