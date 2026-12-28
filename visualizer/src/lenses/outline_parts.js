@@ -33,7 +33,8 @@ export function broadLines(positions, { width, ...how }) {
 export const LINE = 1.4;
 /** What a line of it under words counts for (body_words.js), a solid figure being 1: a longer way to the ring is better than words with a line through them.
  * The pale lines of what lies round the level's own parts count for less: where words must cross a line, they cross one of those. */
-const UNDER = 4, ROUND = 1.5;
+export const UNDER = 4;
+const ROUND = 1.5;
 
 const vector = (xyz) => new THREE.Vector3(xyz[0], xyz[1], xyz[2]);
 

@@ -675,6 +675,8 @@ the plane that fits the skin round the sheet best, so that it is a ring on any s
   cards. The ring's words choose first, so that they stand near it, and nothing is written over their line. Where the ring lies on the organ itself, the line comes in over the organ's nearest edge. Where the visitor turns the figure or steps nearer, or opens a panel, they are given places again once the picture
   stands still. The outline's words are placed in the same way, off its lines, on every page and in every colour; a line of the drawing under them counts for more than a longer way to the ring.
   Words that the page has since covered (a flux says what it is over the picture, and the opening line moves down for it) are placed again too, and words for which there is no room, or on a phone none beside the drawing, are left out. Until the words stand and are fully there, a check that waits for the page to be at rest waits for them (`src/core/busy.js`).
+- **It stands whole between the page's cards** (`Bodies.between`). Where a card would cover a body, as an open panel does in a window of 1440 pixels or less, its stop looks from as much farther back, and as much to the side, as it takes to see all of it. An organ steps back by a quarter at most, and
+  never so far that it begins to give way to the body; a drawing that runs out of the window at its own stop, as a flatworm's nerve cords do, stays as it is. Where nothing is covered a stop has its own place. A panel opened or shut moves a camera that stands at the stop, not one the visitor has moved. Beside a panel the long words have two or three lines.
 - **The outline stands instead** wherever a colour means something else ("Colour: Status", a flux, a saved run), at a stage of life with no forms of its own, and where a file cannot be read. Its lines are as broad at every level.
 - Nothing in it moves by itself, is blurred or bends light. Its light, its shadows and its glass are scenery, and the page says that by the look's switch.
 
@@ -712,8 +714,8 @@ was then public. One flight each: read these as what to expect, not to the milli
 A visitor who stops between the cell and its sheet can have more in one picture than a flight has: up to 794,000 triangles at Standard and 1.97 million at High and Film (thale cress).
 
 The way from the cell to its sheet stands still for less than half as long as before at Standard in five of the six species, though more is drawn there. **From the sheet to the organ it now stands longer at Standard and High than it did**, by one to four pictures of a screen: two outlines of thin lines crossed there before, and now a sheet of cells and
-a figure do, both drawn for about a quarter of a second. Nothing is left to be made in that time, no shader and no shape; the time goes to the drawing itself and to the page's own words, set anew as the stop changes. The bounds for that crossing are therefore 360,000 triangles at Standard,
-850,000 at High and 1.7 million at Film; they had been set at 350,000, 600,000 and 1.5 million before it was measured. At rest the bounds are 240,000, 500,000 and 1.5 million.
+a figure do, both drawn for about a quarter of a second. Nothing is left to be made in that time, no shader and no shape; the time goes to the drawing itself and to the page's own words, set anew as the stop changes. This crossing takes more
+triangles than was aimed at before it was measured: 350,000 at Standard, 600,000 at High and 1.5 million at Film. No check holds these numbers; they are what was measured at `4767ff7fb`.
 
 ### What the visitor waits for
 

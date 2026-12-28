@@ -136,6 +136,9 @@ const unshown = (lens, id) => lens.absent.has(id) || Boolean(lens.leftHere?.has(
 /** A day of the form 2026-11-17, in the page's words: "17 November 2026". */
 const dayWords = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
+/** Whether two views are one: as far off, on the same side and of the same place, but for a rounding. */
+const sameView = (a, b) => Math.abs(a.distance / b.distance - 1) < 1e-4 && a.target.distanceTo(b.target) < 1e-4 * b.distance && Math.abs(Math.sin((a.azimuth - b.azimuth) / 2)) < 1e-4 && Math.abs(a.polar - b.polar) < 1e-4;
+
 export class CellLens {
   constructor(stage, model, labels) {
     this.id = "cell";
@@ -808,7 +811,22 @@ export class CellLens {
     const { camera } = this.stage;
     const half = Math.tan((camera.fov * Math.PI) / 360);
     const distance = Math.max(stop.size[1] / (2 * half), stop.size[0] / (2 * half * camera.aspect));
-    return { target: stop.target.clone(), distance, azimuth: stop.azimuth, polar: stop.polar };
+    const view = { target: stop.target.clone(), distance, azimuth: stop.azimuth, polar: stop.polar };
+    return this.bodies?.between(stop.id, view) ?? view;
+  }
+
+  /**
+   * The page's cards have come or gone (viewer.js): a camera that stands at an organ's or a body's stop, or is on its way there, and was not moved by hand since, takes the
+   * stop's place as it now is.
+   */
+  roomChanged() {
+    const { rig } = this.stage, { id, view } = this.stood ?? {}, stop = this.active && this.bodies.stops.some(({ name }) => name === id) && this.currentStops.find((one) => one.id === id);
+    if (!stop) return;
+    const next = this.stopView(stop), { flight } = rig;
+    if (sameView(view, next) || !sameView(view, flight?.to ?? rig)) return;
+    this.stood = { id, view: next };
+    if (flight) rig.flyTo(next, Math.max(300, flight.duration - flight.elapsed));
+    else rig.setView(next);
   }
 
   get currentStops() {
@@ -1319,7 +1337,8 @@ export class CellLens {
     const { stage } = this;
     stage.raycaster.params.Points.threshold = 0.06 * this.u;
     stage.rig.limits = { minDistance: 0.03 * Math.min(1, this.u), maxDistance: this.maxDistance, minPolar: 0.1, maxPolar: 2.35 };
-    stage.rig.setView(this.stopView(this.currentStops.find((stop) => stop.id === this.activeStop)));
+    this.stood = { id: this.activeStop, view: this.stopView(this.currentStops.find((stop) => stop.id === this.activeStop)) };
+    stage.rig.setView(this.stood.view);
     this.buildLabels();
     this.fades(true);
   }
@@ -1430,6 +1449,7 @@ export class CellLens {
     if (!stop) return;
     if (id === "tissue") this.sheetAhead?.first();
     const view = this.stopView(stop);
+    this.stood = { id, view };
     // Out of a machine's closer view: the camera flies there, and the cell comes back as it goes.
     if (this.machine?.open && !this.machine?.leaving) {
       this.stage.rig.limits.minDistance = 0.03 * Math.min(1, this.u);

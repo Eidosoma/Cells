@@ -2716,7 +2716,6 @@ class CellsViewer extends HTMLElement {
     for (const button of this.shadowRoot.querySelectorAll(".species-state")) button.setAttribute("aria-pressed", String(/^(species|model):[^:]+$/.test(this.state.selected || ""))); // a species' panel, or a model system's own
     const had = this.frame.classList.contains("has-panel");
     this.frame.classList.toggle("has-panel", open);
-    if (open !== had) this.labels?.measure(); // a long note has two lines beside it (styles.js)
     if (!open) this.toggleViewCard(false); // the card folds again with the next panel
     if (had !== open && this.clientWidth < 760) this.renderLegend(); // the Flux switch moves to the legend's head, or back
     if (this.graphicsPlace() !== this.graphicsAt) this.renderLook(); // beside a panel the choice of a quality level folds

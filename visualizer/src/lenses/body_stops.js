@@ -18,7 +18,7 @@ import { GRAINS, bodyPath, fetchBody, grainOf, heightRound, readBody } from "./b
 import { BodyShape, Figure } from "./body_parts.js";
 import { apart, drawnOn, placeFor, viewOf } from "./body_words.js";
 import { quiet } from "./cell_levels.js";
-import { broadLines } from "./outline_parts.js";
+import { UNDER, broadLines } from "./outline_parts.js";
 import WORDS from "../../data/species/bodies/words.mjs";
 
 /** How long what is made in one frame may take while the camera moves, and how long the figure takes to come, in milliseconds. */
@@ -33,6 +33,10 @@ const RING = { ink: 2.4, casing: 5.4, seen: 5, least: 15, points: 96 };
 const INKS = { light: { casing: 0xffffff, ink: 0x8a2f12, leader: 0x0b1f2c }, dark: { casing: 0x04090d, ink: 0xffd9a0, leader: 0xe6edf3 } };
 /** How far apart lines of words stand that belong together, in the page's pixels. */
 const LINE_GAP = 6;
+/** Of the page's width, in its pixels: how far a drawing keeps from the cards at its sides, and what the list of the scales takes at the right where no panel stands. From WIDE on the cards stand at the sides. */
+const CLEAR = 26, LIST = 160, WIDE = 760;
+/** How much farther back a stop may stand for it, at most; an organ's no farther than where it begins to give way to the body. */
+const BACK = { organ: 1.25, organism: 2 };
 const smooth = (a, b, x) => { const t = a === b ? Number(x >= b) : Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; // two stops may stand at one distance
 
 /** Whether the browser asks to save data or is a phone's: then nothing is fetched before the way there is taken. */
@@ -293,6 +297,7 @@ export class Bodies {
       const { outline, zone } = stop, words = WORDS[this.ref]?.[stop.name], add = (item) => {
         const had = zone.labels.length;
         note(stop.name, { ...item, anchor: new THREE.Vector3(), lift: 0 });
+        zone.labels[had]?.element?.classList.add("label-beside");
         return zone.labels[had] ?? null;
       };
       const setOf = (what, near = null) => ({ what: what.map(add).filter(Boolean), near, ring: outline.ring === null ? null : add(outline.notes[outline.ring]), end: new THREE.Vector3(), toward: new THREE.Vector3(), of: null, from: null, laid: 0, laying: null, plates: [], against: "", nowhere: new Set() });
@@ -301,6 +306,38 @@ export class Bodies {
       stop.said = { outline: setOf(notes, notes[0]?.anchor.toArray()), figure: stop.own && this.figure && words ? setOf([words]) : null };
     }
     this.words();
+  }
+
+  /**
+   * The place a stop looks from (`view`: its own) such that what it is of stands whole between the page's cards: as much farther back, and as much to the side, as that takes, and
+   * where it stands clear of them as it is, its own. What lies round an organ runs on under the cards, and so does a drawing that runs out of the window at its own place (a flatworm's nerve cords).
+   */
+  between(id, view) {
+    const stop = this.stops.find(({ name }) => name === id), { width, height, camera, insets, cardsLeft = 0 } = this.lens.stage;
+    if (!stop || !(width >= WIDE)) return view;
+    const { right = 0, left = 0 } = insets ?? {}, room = [Math.max(left, cardsLeft) + CLEAR, width - (right || LIST) - CLEAR], of = [width, height, insets?.bottom, right, left, cardsLeft, view.distance].join();
+    if (stop.between?.of !== of) {
+      const own = stop.outline.sketch.filter(({ lines, weight }) => lines && weight === UNDER);
+      let { distance } = view, target = view.target, ends = null;
+      const most = Math.max(distance, Math.min(BACK[id] * distance, this.lens.ranges[id].out?.[0] ?? Infinity)), wide = room[1] - room[0], look = (taken = insets ?? undefined) => {
+        const { seen } = viewOf({ ...view, target, distance }, camera.fov, width, height, taken);
+        ends = [Infinity, -Infinity];
+        for (const { lines, by } of own) for (let i = 0; i < lines.length; i += 3) {
+          const [x] = seen([lines[i] + by[0], lines[i + 1] + by[1], lines[i + 2] + by[2]]);
+          ends = [Math.min(ends[0], x), Math.max(ends[1], x)];
+        }
+        return ends[1] > ends[0];
+      }, whole = look({}) && ends[0] >= 0 && ends[1] <= width;
+      // What is nearer than the middle grows less slowly than the distance: a second look, and a third, come close enough.
+      for (let k = 0; k < 6 && whole && wide > 200 && look(); k++) {
+        const much = (ends[1] - ends[0]) / wide, aside = much > 1 ? (room[0] + room[1] - ends[0] - ends[1]) / 2 : ends[0] < room[0] ? room[0] - ends[0] : Math.min(0, room[1] - ends[1]);
+        if (much > 1 && distance < most) distance = Math.min(most, distance * 1.01 * much);
+        else if (Math.abs(aside) > 0.5) target = target.clone().add(new THREE.Vector3(Math.cos(view.azimuth), 0, -Math.sin(view.azimuth)).multiplyScalar(-aside * this.perPixel(distance)));
+        else break;
+      }
+      stop.between = { of, distance, target };
+    }
+    return { ...view, distance: stop.between.distance, target: stop.between.target.clone() };
   }
 
   viewAt({ name }) {
@@ -321,8 +358,13 @@ export class Bodies {
 
   /** What the places of words hold for: the window, what panels take of it, what they stand beside and how wide they are. */
   roomOf({ said: { figure }, pressed }, said) {
-    const { width, height } = this.lens.stage, insets = this.lens.stage.insets ?? {};
-    return [width, height, insets.right, insets.bottom, insets.left, said === figure ? pressed.shape.file.grain : "outline", ...labelsOf(said).map((label) => label.width)].join();
+    const { width, height } = this.lens.stage, insets = this.lens.stage.insets ?? {}, room = [width, height, insets.right].join();
+    // Beside an open panel the long ones have more lines (styles.js, .label-beside): measured again as it opens or shuts.
+    if (this.room !== room) {
+      this.room = room;
+      this.lens.labels?.measure?.(this.stops.flatMap(({ said }) => [said.outline, said.figure].filter(Boolean).flatMap(labelsOf)));
+    }
+    return [width, height, insets.right, insets.bottom, insets.left, this.lens.stage.cardsLeft, said === figure ? pressed.shape.file.grain : "outline", ...labelsOf(said).map((label) => label.width)].join();
   }
 
   /** What the page has over the picture now that a stop's words are to stand clear of: its cards, the lines at its head and foot, and what the picture says of a layer. */

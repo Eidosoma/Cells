@@ -132,9 +132,9 @@ export class LabelLayer {
     this.unread.clear();
   }
 
-  /** Re-measure after fonts load or text changes. */
-  measure() {
-    for (const label of this.labels) this.unread.set(label, false);
+  /** Re-measure after fonts load or text changes: every label, or those given. */
+  measure(these = this.labels) {
+    for (const label of these) this.unread.set(label, false);
     this.read();
   }
 
