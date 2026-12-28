@@ -5,6 +5,7 @@ the positive-input cases also pass through the tissue parser and stage
 read. A refused iterate is never used as an equilibrium measurement.
 """
 
+import argparse
 import json
 import math
 from decimal import Decimal as D
@@ -12,6 +13,7 @@ from decimal import localcontext
 from fractions import Fraction
 
 import binding_feasibility as bf
+import binding_vertices as bv
 import jax
 import numpy as np
 
@@ -224,9 +226,83 @@ def positive_rows():
             )
 
 
+def joint_rows():
+    """Reuse the three-ligand vertex control with one release at most per binder.
+
+    The exact feasibility boundary lies at H0+H1+H2+B=0 for negative totals.
+    Compare positivity of the minimum and the guarded solver separately.
+    No tissue run is implied by these signed direct-kernel inputs.
+    """
+    (triple,) = (x for x in bv.controls() if x[0] == "three_ligand_interior")
+    _, counts, present, _, diagonal = triple
+    ligands = ("X", "Y", "Z")
+    forms = (("base", (), 0.0),) + tuple(
+        (f"rel{i}", ((s, -1),), 0.0) for i, s in enumerate(ligands)
+    )
+    net = kernel.network(ligands, (("choice", forms, 1.0, tuple((s, 1.0) for s in ligands)),))
+    assert np.array_equal(net["counts"], counts)
+    assert np.array_equal(net["present"], present)
+    shapes = [tuple(tuple(map(int, row)) for row in counts[0])]
+    exact, vertices = kernel.margin_vertices(counts, present)
+    assert np.array_equal(vertices, net["margin_vertices"])
+    assert set(exact) == bv.reference_vertices(shapes, 3)
+    assert len(exact) == 7 and diagonal == (Fraction(1, 3),) * 3
+    # The first two points have comfortable margins on either side.
+    points = [(-0.25, -0.25, -0.25), (-0.375, -0.375, -0.375)]
+    for h in (-1 / 16, -3 / 8, -7 / 16):
+        boundary = -1.0 - 2 * h
+        points.extend(
+            (h, h, z)
+            for z in (
+                math.nextafter(boundary, -math.inf),
+                boundary,
+                math.nextafter(boundary, math.inf),
+            )
+        )
+    tb = np.ones((1, 1))
+    held, cl, cb = bf.fixture.masks(net, 1)
+    assert held.all()
+    for totals in points:
+        tl = np.array(totals)[:, None]
+        ticks = tuple(map(Fraction, totals))
+        room = 1 + sum(ticks)
+        margins = {d: bv.exact_margin(d, shapes, ticks, [1]) for d in exact}
+        expected = room > 0
+        assert margins[diagonal] == min(margins.values()) == room / 3
+        assert (min(margins.values()) > 0) == expected
+        weighted = math.fsum(x * (1 / 3) for x in (*totals, 1.0))
+        scaled = math.fsum((*totals, 1.0)) / 3
+        assert scaled == float(room / 3)
+        verdicts = bf.solver_verdicts(net, tl, tb, held, cl, cb)
+        for name, run in bf.MARGINS.items():
+            margin = float(run(tl, tb, net["counts"], net["present"], vertices, held)[0])
+            good = verdicts[name]["valid"]
+            yield dict(
+                totals_mM=totals,
+                binder_mM=1.0,
+                exact_mM=str(room / 3),
+                expected=expected,
+                rounded_products_mM=weighted,
+                scale_after_sum_mM=scaled,
+                backend=name,
+                margin_mM=margin,
+                valid=good,
+                margin_ok=(margin > 0) == expected,
+                passed=(margin > 0) == expected and good == expected,
+            )
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--joint", action="store_true", help="three competing release forms")
+    args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
+        if args.joint:
+            rows = list(joint_rows())
+            passed = all(r["passed"] for r in rows)
+            print(json.dumps(dict(rows=rows, passed=passed), indent=2, allow_nan=False))
+            raise SystemExit(0 if passed else 1)
         ctx.prec = 80
         signed, positive = list(signed_rows()), list(positive_rows())
     passed = all(r["passed"] for r in signed + positive)
