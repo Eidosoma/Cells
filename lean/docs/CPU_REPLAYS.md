@@ -38,6 +38,18 @@ For an engine in a different clean checkout or frozen snapshot, point `PYTHONPAT
 
 ## By engine revision
 
+### Coupled reactions at equilibrium
+
+Use the [D577 engine](https://github.com/Eidosoma/Cells/tree/27b06af1d3a1de72676627854c20a89ebbd14e42) and [coupled reaction driver](https://github.com/Eidosoma/Cells/blob/8249c3196e7e17ebe14a82ac614a582d8d70565c/lean/checks/ideal_reaction_limits.py). Run this separately from the older standalone checks below.
+
+```bash
+"$cells_python" -B checks/ideal_reaction_limits.py network
+```
+
+Expect exit 0 and [eight rows](../PROGRESS.md#d577-relaxation) in `network.rows`. Each `enabled` pair switches 2A ⇌ B and B + C ⇌ D on or off. `mode` names forward or reverse differentiation. The gross rates in `one_way_fmol_s` are indexed by stage, direction and reaction. Columns of `observed` are relative input changes in A, B, C and D. The 16 rows follow `network.output_order` and use fmol/s, fmol and relative stock changes.
+
+Compare `linearized_rates_per_s` with the analytic rates, including zeros. The test allows 2 × 10⁻¹³ absolute error for derivatives and spectra. It also checks the lower bound on the loss of squared norm to the same tolerance. A centered difference with relative step 2⁻¹⁷ checks the same columns to 10⁻⁹. The two differentiation modes share that reference.
+
 ### Replaying the D577 checks
 
 Use the [D577 engine](https://github.com/Eidosoma/Cells/tree/27b06af1d3a1de72676627854c20a89ebbd14e42) and the [three contact drivers](https://github.com/Eidosoma/Cells/tree/e6aea0ff06804ea716454a10d50f82fd6393fd4e/lean/checks) together. Run the commands individually with assertions enabled. On this revision the first five commands exit 0. The last three exit 1 and print the [remaining moving-contact discrepancies](../PROGRESS.md#d577-contact).

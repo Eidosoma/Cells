@@ -2,6 +2,31 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d577-relaxation"></a>
+
+## 28 December 2026 · How many relaxation rates can a reaction produce?
+
+At equilibrium, both reactions can turn over while their net rates are zero. What changes after a small perturbation? In a 1 pL cell, let **2A ⇌ B** and **B + C ⇌ D** share B. Start with 2, 4, 0.5 and 2 fmol respectively, use a 1 mM standard concentration, zero standard potentials and forward coefficients of 0.5 s⁻¹. Each enabled reaction has equal forward and reverse rates.
+
+| Enabled reactions | One-way rates (fmol/s) | Positive relaxation rates (s⁻¹) | Scaled bound at ⅛ s |
+| --- | --- | --- | ---: |
+| Both | 2, 1 | (29 ± √57)/8 ≈ 2.68127 and 4.56873 | 0.75 |
+| 2A ⇌ B | 2, 0 | 4.5 | 0.5625 |
+| B + C ⇌ D | 0, 1 | 2.75 | 0.34375 |
+| Neither | 0, 0 | None | 0 |
+
+The [D577 CPU check](docs/CPU_REPLAYS.md#coupled-reactions-at-equilibrium) passed **8/8** rows, four settings in each mode of compiled JAX differentiation. A + 2B + 2D and C + D stayed conserved within tolerance. All 512 derivative entries agreed with both the dense calculation and a rational reconstruction to within 5.56 × 10⁻¹⁷. The maximum centered difference error was below 9.71 × 10⁻¹². A preliminary reader confused the three stages with the two directions. The [corrected reader](checks/ideal_reaction_limits.py) checks both directions at every stage. The [standalone gradient failures](#d577-flux) persist.
+
+**Why the bound applies.** With fixed volume and positive equilibrium amounts n, write a small change as δn = n v componentwise. Let ν contain product minus reactant counts by reaction and j the one-way equilibrium rates. The linearized equation is dv/dt = −Lv with L = diag(n)⁻¹ νᵀ diag(j) ν. The [proof](CellsProofs/Chemistry/ReactionRelaxation.lean) differentiates the ideal three-stage step and bounds every perturbation, including mixtures of decaying and conserved directions.
+
+Write M(v) = Σ nᵢvᵢ² and P(v) = Σ jᵣ(νᵣ·v)². For h > 0 with the scaled bound at most one, M drops by at least h[P(v) + P(y) + 4P(z)]/6, where y and z are the intermediate perturbations. It drops strictly when an active reaction's log activity ratio changes to first order. Otherwise the perturbation stays fixed.
+
+The scaled bound is h times the smaller of the trace and maximum row estimates. The ideal operator checks gross consumption separately at each stage. The smallest eigenvalue of the loss matrix after subtracting the lower bound was about −4.32 × 10⁻¹⁷, within the 2 × 10⁻¹³ tolerance. All 60 principal minors across the four settings were nonnegative in exact arithmetic.
+
+**What a trace can show.** If the enabled reactions change species in fixed proportions to one another, all nonzero relaxation rates equal the trace of L. [Four equally spaced readings](docs/EXAMPLES.md#four-relaxation-readings) can rule out that case for a fixed linear measurement plus a constant baseline. Passing the test can also mean a second mode is invisible.
+
+Two teams observed fast and slow components after a temperature jump. [Ciatto et al., Fig. 4B](https://doi.org/10.1016/S0006-3495%2899%2977105-5) report 0.41 and 4.2 ms for proflavine with double-stranded poly(A). A 55° polarizer gave 0.38 and 4.6 ms. [Thomas et al., Fig. 3 and Table II](https://doi.org/10.1021/ic50204a045) report roughly 0.2 and 3 ms for nickel(II) with 3′-AMP across their series. These are [reported time scales](checks/data/reaction_relaxation.json) in different systems. Neither supplies the four readings with a uniform error bound, a verified linear observation model and independent microscopic rates needed to test all the predictions. We leave the absolute times and mechanism open.
+
 <a id="d577-contact"></a>
 
 ## 28 December 2026 · Which part of a moving contact changes the sign?
