@@ -217,6 +217,169 @@ def test_reversible_flux_entries_matches_dense_reversible_flux():
         np.testing.assert_array_equal(sparse_net, dense_net)
         np.testing.assert_array_equal(sparse_aff, dense_aff)
 
+    # JAX equilibrium & extreme AD regression (D579 IdealFluxDerivative): both reversible_flux
+    # (activities) and reversible_flux_entries (log activities) must match exact analytic jacfwd,
+    # jacrev, and 2nd-order Hessian across equilibria and off-equilibrium rows with 0-ULP primal
+    # parity and zero NaN cotangent leaks on masked invalid/overflowing lanes.
+    import jax
+    import jax.numpy as jnp
+
+    jax.config.update("jax_enable_x64", True)
+    alpha2, beta2 = jnp.eye(2, dtype=jnp.float64)
+    centers = ((1.0, 1.0, 1.0), (2.0, 2.0, 0.75), (2.0, 1.0, 3.0), (1.0, 2.0, 0.5))
+    ad_cases = [
+        (a * (1.0 + i / 32.0), b, math.log(a / b), s)
+        for a, b, s in centers
+        for i in (-1, 0, 1)
+    ]
+    act_in = np.array(ad_cases, dtype=np.float64)
+    log_in = act_in.copy()
+    log_in[:, :2] = np.log(log_in[:, :2])
+
+    def _dense_batch(x):
+        a, b, bias, scale = x.T
+        rate, _ = reversible_flux(
+            jnp.stack((a, b), axis=-1)[..., None],
+            alpha2[:, None],
+            beta2[:, None],
+            bias[:, None],
+            scale[:, None],
+        )
+        return rate[:, 0]
+
+    def _entries_batch(x):
+        return reversible_flux_entries(x[:, :2], alpha2, beta2, x[:, 2], x[:, 3])[0]
+
+    def _dense_scalar(x):
+        a, b, bias, scale = x
+        return reversible_flux(
+            jnp.array([[a], [b]]),
+            alpha2[:, None],
+            beta2[:, None],
+            jnp.array([bias]),
+            jnp.array([scale]),
+        )[0][0]
+
+    def _entries_scalar(x):
+        return reversible_flux_entries(x[:2], alpha2, beta2, x[2], x[3])[0]
+
+    mask2 = jnp.array([True, False])
+
+    def _masked_pair(f_v, r_v, s_v):
+        n_v, a_v = reversible_flux_entries(
+            jnp.stack((f_v, r_v), axis=-1), alpha2, beta2, jnp.zeros_like(f_v), s_v
+        )
+        return jnp.array([jnp.where(mask2, n_v, 0.0)[0], jnp.where(mask2, a_v, 0.0)[0]])
+
+    (
+        val_d,
+        jf_d,
+        jr_d,
+        val_e,
+        jf_e,
+        jr_e,
+        hess_d,
+        hess_e,
+        mf_bad,
+        mr_bad,
+    ) = jax.jit(
+        lambda x_d, x_e, p_d, p_e, bf, br, bs: (
+            _dense_batch(x_d),
+            jax.jacfwd(_dense_batch)(x_d),
+            jax.jacrev(_dense_batch)(x_d),
+            _entries_batch(x_e),
+            jax.jacfwd(_entries_batch)(x_e),
+            jax.jacrev(_entries_batch)(x_e),
+            jax.hessian(_dense_scalar)(p_d),
+            jax.hessian(_entries_scalar)(p_e),
+            jax.jacfwd(_masked_pair, argnums=(0, 1, 2))(bf, br, bs),
+            jax.jacrev(_masked_pair, argnums=(0, 1, 2))(bf, br, bs),
+        )
+    )(
+        jnp.asarray(act_in),
+        jnp.asarray(log_in),
+        jnp.array([2.0, 1.0, math.log(2.0), 3.0]),
+        jnp.array([math.log(2.0), 0.0, math.log(2.0), 3.0]),
+        jnp.array([math.log(2.0), 1000.0]),
+        jnp.array([math.log(2.0), math.nan]),
+        jnp.array([3.0, math.inf]),
+    )
+    val_d_np = reversible_flux(
+        np.stack((act_in[:, 0], act_in[:, 1]), axis=-1)[..., None],
+        np.eye(2)[:, 0:1],
+        np.eye(2)[:, 1:2],
+        act_in[:, 2:3],
+        act_in[:, 3:4],
+        xp=np,
+    )[0][:, 0]
+    val_e_np = reversible_flux_entries(
+        log_in[:, :2], np.eye(2)[0], np.eye(2)[1], log_in[:, 2], log_in[:, 3], xp=np
+    )[0]
+    np.testing.assert_allclose(np.asarray(val_d), val_d_np, rtol=1e-15, atol=1e-15)
+    np.testing.assert_allclose(np.asarray(val_e), val_e_np, rtol=1e-15, atol=1e-15)
+    jf_d, jr_d = np.asarray(jf_d), np.asarray(jr_d)
+    jf_e, jr_e = np.asarray(jf_e), np.asarray(jr_e)
+    for row_i, (a_v, b_v, bias_v, s_v) in enumerate(ad_cases):
+        ratio_v = math.exp(bias_v)
+        exp_d = np.array([s_v, -s_v * ratio_v, -s_v * b_v * ratio_v, a_v - b_v * ratio_v])
+        exp_e = np.array(
+            [s_v * a_v, -s_v * b_v * ratio_v, -s_v * b_v * ratio_v, a_v - b_v * ratio_v]
+        )
+        other = np.arange(len(ad_cases)) != row_i
+        np.testing.assert_allclose(jf_d[row_i, row_i], exp_d, atol=1e-13, rtol=0)
+        np.testing.assert_allclose(jr_d[row_i, row_i], exp_d, atol=1e-13, rtol=0)
+        np.testing.assert_allclose(jf_e[row_i, row_i], exp_e, atol=1e-13, rtol=0)
+        np.testing.assert_allclose(jr_e[row_i, row_i], exp_e, atol=1e-13, rtol=0)
+        assert np.all(jf_d[row_i, other] == 0.0) and np.all(jr_d[row_i, other] == 0.0)
+        assert np.all(jf_e[row_i, other] == 0.0) and np.all(jr_e[row_i, other] == 0.0)
+    np.testing.assert_allclose(
+        np.asarray(hess_d),
+        np.array(
+            [
+                [0.0, 0.0, 0.0, 1.0],
+                [0.0, 0.0, -6.0, -2.0],
+                [0.0, -6.0, -6.0, -2.0],
+                [1.0, -2.0, -2.0, 0.0],
+            ]
+        ),
+        atol=1e-13,
+        rtol=0,
+    )
+    np.testing.assert_allclose(
+        np.asarray(hess_e),
+        np.array(
+            [
+                [6.0, 0.0, 0.0, 2.0],
+                [0.0, -6.0, -6.0, -2.0],
+                [0.0, -6.0, -6.0, -2.0],
+                [2.0, -2.0, -2.0, 0.0],
+            ]
+        ),
+        atol=1e-13,
+        rtol=0,
+    )
+    for a_i, exp_col in enumerate((6.0, -6.0, 0.0)):
+        af, ar = np.asarray(mf_bad[a_i]), np.asarray(mr_bad[a_i])
+        assert np.all(af[:, 1] == 0.0) and np.all(ar[:, 1] == 0.0)
+        assert math.isclose(float(af[0, 0]), exp_col, abs_tol=1e-13, rel_tol=0.0)
+        assert math.isclose(float(ar[0, 0]), exp_col, abs_tol=1e-13, rel_tol=0.0)
+    # Also verify extreme log gaps & active overflow have zero NaNs in jacfwd/jacrev.
+    def _ext_pair(f_v, r_v, s_v):
+        n_v, a_v = reversible_flux_entries(
+            jnp.stack((f_v, r_v), axis=-1), alpha2, beta2, jnp.zeros_like(f_v), s_v
+        )
+        return jnp.array([n_v, a_v])
+
+    jf_ext, jr_ext = jax.jit(
+        lambda f_v, r_v, s_v: (
+            jax.jacfwd(_ext_pair, argnums=(0, 1, 2))(f_v, r_v, s_v),
+            jax.jacrev(_ext_pair, argnums=(0, 1, 2))(f_v, r_v, s_v),
+        )
+    )(jnp.float64(800.0), jnp.float64(0.0), jnp.float64(1.0))
+    assert float(jf_ext[0][0]) == math.inf and float(jr_ext[0][0]) == math.inf
+    assert float(jf_ext[1][0]) == -1.0 and float(jr_ext[1][0]) == -1.0
+    assert float(jf_ext[2][0]) == math.inf and float(jr_ext[2][0]) == math.inf
+
 
 def test_unbounded_product_driven_reaction_uses_dynamic_entry_width():
     """Driven mass_action and michaelis_menten do not cap product count: 8-product (M = 9,
