@@ -368,14 +368,12 @@ theorem ideal_step_tangent (α β : R → S → ℝ) (δ k : R → ℝ) (ref : S
       ring
   exact mix_path n hz (stage (mix_path n hz (stage (stage hz)) (1/4))) (2/3)
 
-/-- If all enabled reactions have proportional stoichiometric vectors,
-every nonzero relaxation rate equals the trace. A second distinct positive
-rate then requires another direction of reaction in this model. -/
-theorem collinear_rate (w : S → ℝ) (c : R → ℝ)
+/-- With proportional active stoichiometries L² = tr(L) L, even for a
+perturbation with a conserved component. No eigenbasis is needed. -/
+theorem collinear_square (w : S → ℝ) (c : R → ℝ)
     (same : ∀ r, j r ≠ 0 → ∀ s, ν r s = c r * w s)
-    {v : S → ℝ} {rate : ℝ} (hv : ∃ s, v s ≠ 0) (hr : rate ≠ 0)
-    (mode : ∀ s, relax ν j n v s = rate * v s) :
-    rate = traceBound ν j n := by
+    (v : S → ℝ) (s : S) :
+    relax ν j n (relax ν j n v) s = traceBound ν j n * relax ν j n v s := by
   let d := fun s => w s / n s
   let amp (u : S → ℝ) := ∑ r, j r * c r * affinity ν u r
   have smul (a : ℝ) (u : S → ℝ) : a * amp u = amp (fun s => a * u s) := by
@@ -388,20 +386,15 @@ theorem collinear_rate (w : S → ℝ) (c : R → ℝ)
     apply Finset.sum_congr rfl
     intro s _
     ring
-  have along (s : S) : rate * v s = amp v * d s := by
-    rw [← mode]
+  have along (u : S → ℝ) (i : S) : relax ν j n u i = amp u * d i := by
     unfold relax amp d
     rw [div_eq_mul_inv, Finset.sum_mul, Finset.sum_mul]
     apply Finset.sum_congr rfl
     intro r _
     by_cases e : j r = 0
     · simp [e]
-    · rw [same r e s]
+    · rw [same r e i]
       ring
-  have nonzero : amp v ≠ 0 := by
-    obtain ⟨s, h⟩ := hv
-    intro he
-    exact mul_ne_zero hr h ((along s).trans (by rw [he, zero_mul]))
   have trace : traceBound ν j n = amp d := by
     unfold traceBound amp
     apply Finset.sum_congr rfl
@@ -414,10 +407,31 @@ theorem collinear_rate (w : S → ℝ) (c : R → ℝ)
       intro s _
       rw [same r e s]
       ring
-  rw [trace]
-  apply mul_right_cancel₀ nonzero
-  rw [smul, show (fun s => rate * v s) = (fun s => amp v * d s) from funext along,
-    ← smul, mul_comm]
+  rw [along, funext (along v), ← smul, trace]
+  ring
+
+/-- If all enabled reactions have proportional stoichiometric vectors,
+every nonzero relaxation rate equals the trace. A second distinct positive
+rate then requires another direction of reaction in this model. -/
+theorem collinear_rate (w : S → ℝ) (c : R → ℝ)
+    (same : ∀ r, j r ≠ 0 → ∀ s, ν r s = c r * w s)
+    {v : S → ℝ} {rate : ℝ} (hv : ∃ s, v s ≠ 0) (hr : rate ≠ 0)
+    (mode : ∀ s, relax ν j n v s = rate * v s) :
+    rate = traceBound ν j n := by
+  obtain ⟨s, h⟩ := hv
+  have scale : relax ν j n (fun i => rate * v i) s = rate * relax ν j n v s := by
+    unfold relax affinity
+    rw [← mul_div_assoc, Finset.mul_sum]
+    apply congrArg (· / n s)
+    apply Finset.sum_congr rfl
+    intro r _
+    rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro i _
+    ring
+  have sq := collinear_square ν j n w c same v s
+  rw [funext mode, scale, mode s] at sq
+  exact mul_right_cancel₀ (mul_ne_zero hr h) sq
 
 end
 end CellsProofs.Chemistry.ReactionRelaxation
