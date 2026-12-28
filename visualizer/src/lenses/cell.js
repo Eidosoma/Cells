@@ -469,7 +469,12 @@ export class CellLens {
     if (this.selected && !this.has(this.selected)) this.selected = null;
     if (!hold) return this.show();
     this.pose();
-    this.held = new Hold(this.stage, this.finery.prepare(), (this.showNow ??= () => this.held && (this.show(), this.onChrome?.())));
+    this.held = new Hold(this.stage, this.finery.prepare(), (this.showNow ??= () => {
+      if (!this.held) return;
+      this.show();
+      this.refresh(); // what was chosen or pointed at meanwhile, its name too
+      this.onChrome?.();
+    }));
   }
 
   /** What was built is put into the picture, in the page's colours and the level's dress, with the camera at its stop and its names. */

@@ -644,9 +644,10 @@ test("a change of species above Standard goes from one whole picture to the othe
       zones: [], dress() {}, light() {}, sheetFinery: { dress() {} },
       finery: { row: {}, due: false, dress: say("worn"), *prepare() { for (let piece = 0; piece < 3; piece++) yield void done.push("a piece"); } },
       ...Object.fromEntries(["plan", "clear", "build", "pose", "applyPalette", "enter", "onChrome"].map((name) => [name, say(name)])),
+      refresh() { return this.held ? CellLens.prototype.refresh.call(this) : void done.push("what is chosen"); },
     });
     const change = () => ((done.length = timers.length = 0), (stage.needsRender = true), lens.rebuild({ hold: true }), done.splice(0).join()), told = () => [done.splice(0).join(), Boolean(lens.held), stage.beforeDraw.size, touched.size, waits.waiting];
-    const making = "plan,clear,build,pose,onChrome", shown = "applyPalette,pose,worn,onChrome,enter,onChrome", over = [shown, false, 1, 0, false];
+    const making = "plan,clear,build,pose,onChrome", shown = "applyPalette,pose,worn,onChrome,enter,what is chosen,onChrome", over = [shown, false, 1, 0, false];
     // Made a little at a time; until then no frame is drawn, and nothing under the pointer is the new cell's.
     assert.equal(change(), making);
     assert.deepEqual([lens.update(16, 0), stage.needsRender, lens.pickRoots, lens.fades(), lens.refresh(), ...told()], [false, false, [], false, undefined, "", true, 2, 3, true]);
@@ -670,7 +671,7 @@ test("a change of species above Standard goes from one whole picture to the othe
     // At once, as ever: at Standard, with transitions off, while the camera flies or another change is on its way, and away from the cell.
     for (const [on, off] of [[() => (lens.finery.row = null), () => (lens.finery.row = {})], [() => (stage.rig.instant = true), () => (stage.rig.instant = false)], [() => (stage.rig.flight = {}), () => (stage.rig.flight = null)], [() => (stage.asked = () => {}), () => (stage.asked = null)], [() => (lens.activeStop = "tissue"), () => (lens.activeStop = "cell")]]) {
       on();
-      assert.equal(change(), `plan,clear,build,${shown}`, String(on));
+      assert.equal(change(), `plan,clear,build,${shown.replace("what is chosen,", "")}`, String(on)); // the page tells it what is chosen after this
       off();
     }
     assert.ok(!lens.held && !waits.waiting);
