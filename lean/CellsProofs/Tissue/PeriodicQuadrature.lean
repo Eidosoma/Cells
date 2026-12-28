@@ -201,5 +201,33 @@ theorem half_fine {I Q S E : ℝ}
   exact ⟨by linarith only [hi.2], by linarith only [hq.2], by linarith only [hs.1],
     by linarith only [hs.1, (abs_le.mp he).1]⟩
 
+/-- Both adjacent decisions hold for every triple of intermediate values
+allowed by the three error bounds exactly when the computed debit E has
+enough room on each side. Equality is safe at the lower cutoff only.
+Necessity concerns the independent bounds as information. No assumption
+about the statistical independence of the errors is needed. -/
+theorem adjacent_budget {a b c : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hc : 0 ≤ c)
+    (lo hi E : ℝ) :
+    (∀ I Q S : ℝ, |Q - I| ≤ a → |S - Q| ≤ b → |E - S| ≤ c → lo ≤ I ∧ I < hi) ↔
+      a + b + c ≤ E - lo ∧ a + b + c < hi - E := by
+  constructor
+  · intro h
+    have low := (h (E - c - b - a) (E - c - b) (E - c)
+      (by rw [sub_sub_cancel, abs_of_nonneg ha])
+      (by rw [sub_sub_cancel, abs_of_nonneg hb])
+      (by rw [sub_sub_cancel, abs_of_nonneg hc])).1
+    have high := (h (E + c + b + a) (E + c + b) (E + c)
+      (by rw [abs_sub_comm, add_sub_cancel_left, abs_of_nonneg ha])
+      (by rw [abs_sub_comm, add_sub_cancel_left, abs_of_nonneg hb])
+      (by rw [abs_sub_comm, add_sub_cancel_left, abs_of_nonneg hc])).2
+    exact ⟨by linarith only [low], by linarith only [high]⟩
+  · rintro ⟨low, high⟩ I Q S ht hw he
+    have finish (x : ℝ) : |(x - E) - (x - S)| ≤ c := by
+      rw [sub_sub_sub_cancel_left, abs_sub_comm]
+      exact he
+    have l := (offer_sign ht hw (finish lo)).2 (by linarith only [low])
+    have u := (offer_sign ht hw (finish hi)).1 high
+    exact ⟨sub_nonpos.mp l, sub_pos.mp u⟩
+
 end
 end CellsProofs.Tissue.PeriodicQuadrature

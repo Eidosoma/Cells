@@ -262,20 +262,42 @@ def verdict(value, m):
     return lo == m
 
 
-def margin_budget(integral, Q, S, E, cut, scale):
-    """Apply offer_sign to exact subtraction at both adjacent cutoffs.
+def table_bound(real, stored):
+    """Sum the absolute effects of every width and weight before cancellation.
 
-    Round the component bounds up and the two margins down before comparing.
-    A failed sufficient bound leaves the two signs undecided by this test.
+    Use PeriodicQuadrature.table_bound with E|u| = 1/√π ≤ 1, the side
+    7/8 and a 1/4 zmol withdrawal in each lag term in the unit cube.
+    Width errors multiply stored weights, one per lag. Keep the integer
+    numerators on the Box grid until the final conversion to µM.
+    """
+
+    def size(x):
+        return max(abs(x.lo), abs(x.hi))
+
+    widths = weights = 0
+    for (b, p, q), (B, P, Q) in zip(real, stored, strict=True):
+        widths += size(B - b) * (size(P) + size(Q))
+        weights += size(P - p) + size(Q - q)
+    return (3 * F(8, 7) ** 4 * F(widths, U**2) + F(8, 7) ** 3 * F(weights, U)) / 4
+
+
+def margin_budget(integral, Q, S, E, cut, table_error, scale):
+    """Apply adjacent_budget to exact subtraction at both thresholds.
+
+    Round component bounds up and margins down before comparing. The
+    magnitude test may be inconclusive even if the signed check passes.
     """
 
     def upper(v):
         return ceil(F(max(abs(v.lo), abs(v.hi)) * scale, U))
 
-    budget = upper(Q - integral) + upper(S - Q) + upper(E - S)
+    storage = ceil(table_error * scale)
+    assert inside(S - Q, [(-table_error, table_error)])
+    budget = upper(Q - integral) + storage + upper(E - S)
     below = (E - point(cut - lag.TICK)).out(scale)[0]
     above = (point(cut) - E).out(scale)[0]
     return dict(
+        table_upper=storage,
         error_upper=budget,
         lower_clearance=below - budget,
         upper_clearance=above - budget,
@@ -349,7 +371,9 @@ def analyze(order, quarters, ms, dt, span, integral, boxes, m):
     if paired:
         flags["words_per_column"] = 2
         flags["panel_counts"] = schedule(dt, inner, outer, paired)[2]
-        flags["margin_budget"] = margin_budget(integral, Q, S, E, cut, scale)
+        flags["margin_budget"] = margin_budget(
+            integral, Q, S, E, cut, table_bound(real, split), scale
+        )
     elif ms == 20 and quarters == 2:
         assert cut == F(29113400949467104, 2**56)
         assert inside(
