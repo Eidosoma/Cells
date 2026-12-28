@@ -1514,18 +1514,20 @@ def range_valid(state, p, used, *, xp, density=None, site=None, volume=None):
     if has_teams:
         from cells.operators import species_reactions
 
+        vol = (p.volume if volume is None else volume)[cells]
         amount = species_reactions._add_subnormal_zero_safe(
             p.amount_reference[rows, cells], state.amount_increment[rows, cells], xp=xp
         )
-        source = species_reactions._div_subnormal_safe(
-            amount, (p.volume if volume is None else volume)[cells], xp=xp
-        )
+        source = xp.zeros(law.shape, dtype=xp.float64)
+        is_species = xp.ones(law.shape, dtype=bool)
     else:
         amount = p.amount_reference[rows, cells] + state.amount_increment[rows, cells]
         source = amount / (p.volume if volume is None else volume)[cells]
     if p.regulatory_slot_cell.shape[0] > 0:  # Static: states declared.
         s = state.regulatory_state[p.coupling_route_slot]
         source = xp.where(law >= STATE_FRACTION, s, source)
+        if has_teams:
+            is_species = is_species & (law < STATE_FRACTION)
     if has_population(p):  # Static (FR-7's part (b)).
         population = p.coupling_route_population >= 0
         if density is None:
@@ -1534,16 +1536,32 @@ def range_valid(state, p, used, *, xp, density=None, site=None, volume=None):
             source = xp.where(
                 population, density[xp.maximum(p.coupling_route_population, 0)], source
             )
+        if has_teams:
+            is_species = is_species & ~population
     if has_site(p):  # Static (FR-24).
         sited = p.coupling_route_site >= 0
         if site is None:
             used = used & ~sited
         else:
             source = xp.where(sited, site, source)
+        if has_teams:
+            is_species = is_species & ~sited
     if has_teams:
-        inside = species_reactions._f64_le_subnormal_safe(
-            p.coupling_route_low, source, xp=xp
-        ) & species_reactions._f64_le_subnormal_safe(source, p.coupling_route_high, xp=xp)
+        inside_sp = species_reactions._exact_prod_cmp_bounds(
+            p.coupling_route_low, p.coupling_route_high, vol, amount, xp=xp
+        )
+        has_other = (
+            p.regulatory_slot_cell.shape[0] > 0
+            or (has_population(p) and density is not None)
+            or (has_site(p) and site is not None)
+        )
+        if has_other:
+            inside_other = species_reactions._f64_le_subnormal_safe(
+                p.coupling_route_low, source, xp=xp
+            ) & species_reactions._f64_le_subnormal_safe(source, p.coupling_route_high, xp=xp)
+            inside = xp.where(is_species, inside_sp, inside_other)
+        else:
+            inside = inside_sp
     else:
         inside = (source >= p.coupling_route_low) & (source <= p.coupling_route_high)
     on = state.coupling_enabled[p.coupling_route_coupling] > 0
