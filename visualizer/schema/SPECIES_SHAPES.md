@@ -183,11 +183,11 @@ A level of a species file may also give:
 
 | Field | Meaning |
 | --- | --- |
-| `notes` | Sentences written beside the drawing: a list of strings, or of `{"text", "short", "at_um", "lift", "roomy"}`. `short` is the form on a narrow screen; `roomy` marks a note that is left out there |
+| `notes` | Sentences written beside the drawing: a list of strings, or of `{"text", "short", "at_um", "lift", "roomy"}`. `short` is the form on a narrow screen; `roomy` marks a note that is left out there. `at_um` is where they would stand, from the level's centre: they stand as near it as they can clear of the drawing and of the page's cards, one under the other (`lift` is no longer read) |
 | `centre_um` | The middle of the level in the shape file's frame. Left out: the middle of its own parts |
 | `view` | `{"frame_um": [width, height], "toward_um": [x, y, z], "azimuth", "polar"}`: the stretch the camera frames, where it looks from the centre, and from which side |
 | `label_um` | Where the level's name is written, from its centre |
-| `sheet_mark` | `{"note", "note_at_um", "roomy"}`: the words beside the ring that marks the sheet at this level, and where they stand beside an outline (`band` is no longer read) |
+| `sheet_mark` | `{"note", "roomy"}`: the words beside the ring that marks the sheet at this level. They find their own place, with a line to the ring (`note_at_um` and `band` are no longer read) |
 | `fade_in_um`, `fade_out_um` | The camera distances between which the level appears and gives way |
 
 Left out, each is worked out from the sizes of the shapes, so a species needs only its

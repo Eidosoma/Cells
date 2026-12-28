@@ -116,6 +116,8 @@ test("the words beside a figure stand off it, clear of the page's cards, and the
   const position = [[450, 250], [750, 250], [750, 550], [450, 550]].flatMap(at), drawn = whole(drawnOn([{ position, index: [0, 1, 2, 0, 2, 3], weight: 1 }], seen, width, height));
   assert.deepEqual([drawn.at(600, 400), drawn.at(460, 540), drawn.at(400, 400), drawn.at(600, 600)], [1, 1, 0, 0]);
   assert.ok(Math.abs(drawn.sum({ left: 0, top: 0, right: width, bottom: height }) - 25 * 25) <= 52 && drawn.sum({ left: 0, top: 0, right: 440, bottom: height }) === 0);
+  const line = whole(drawnOn([{ lines: [[-900, 400], [600, 400], [600, 400], [600, 7000]].flatMap(at), weight: 1 }], seen, width, height));
+  assert.deepEqual([[6, 400], [594, 400], [600, 790], [612, 400], [600, 380]].map((place) => line.at(...place)), [1, 1, 1, 0, 0], "a drawing's lines, as far as they are in the picture");
   const wide = (from) => whole(drawnOn([{ position: [[from, 0], [1200, 0], [1200, 800], [from, 800]].flatMap(at), index: [0, 1, 2, 0, 2, 3], weight: 0.4 }], seen, width, height)).at(1190, 400);
   assert.ok(Math.abs(wide(1080) - 0.36) < 0.01 && wide(0) < 0.01, "what lies round the drawing is kept clear of the less, the more of the picture it fills");
   const cards = [{ left: 0, top: 0, right: 300, bottom: 800 }, { left: 450, top: 740, right: 750, bottom: 800 }], free = { left: 0, top: 60, right: width, bottom: height }, away = (a, b) => a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
@@ -123,6 +125,8 @@ test("the words beside a figure stand off it, clear of the page's cards, and the
   for (const box of [what, ring]) assert.ok([...cards, { left: 450, top: 250, right: 750, bottom: 550 }].every((other) => away(box, other)), JSON.stringify(box));
   assert.ok(away(what, ring) && ring.top > 550, "under the ring, the shorter way out");
   assert.equal(whole(placeFor({ wide: 1300, tall: 24, drawn, free })), null, "where there is no room there is no place");
+  const [lower, upper] = [{ left: 0, top: 0, right: width, bottom: 107 }, { left: 0, top: 160, right: width, bottom: height }];
+  assert.equal(whole(placeFor({ wide: 320, tall: 30, drawn, free, clear: [lower, upper] }))?.top, 117, "room for just the words between two cards is found, between the steps of the search");
 });
 
 test("the way out in every species: the outline until the figure has come, then the figure from the sheet to the whole body, at every level; and the outline again wherever there is none", async () => {
@@ -141,7 +145,7 @@ test("the way out in every species: the outline until the figure has come, then 
   globalThis.fetch = async (address) => (asked.push(address), { ok: !address.includes("broken"), status: 404, arrayBuffer: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.length) });
   console.warn = () => {};
   try {
-    const { Bodies, ringOn, ringSays, roundOn } = await import("../src/lenses/body_stops.js"), { CellLens } = await import("../src/lenses/cell.js"), { hasStages, speciesAt } = await import("../src/scene/life_stages.js"), { lookNumbers } = await import("../src/core/materials.js"), THREE = await import("three");
+    const { Bodies, ringOn, ringSays, roundOn } = await import("../src/lenses/body_stops.js"), { CellLens } = await import("../src/lenses/cell.js"), { apart, drawnOn, viewOf, whole } = await import("../src/lenses/body_words.js"), { hasStages, speciesAt } = await import("../src/scene/life_stages.js"), { lookNumbers } = await import("../src/core/materials.js"), THREE = await import("three");
     assert.ok(names.length >= 6);
     // The ring is round on any skin, and lies as it does: level on a level one, aslant on a slope, and over a bump as if it were none.
     for (const [height, slope] of [[() => 4, 0], [(turn) => 4 + 50 * Math.cos(turn - 1), 0.5], [(turn) => (Math.abs(turn - 3) < 0.4 ? 60 : 0), null]]) {
@@ -158,7 +162,8 @@ test("the way out in every species: the outline until the figure has come, then 
       const stages = hasStages(lens.file), show = (at) => { lens.species = stages ? speciesAt(lens.file, at) : lens.file; lens.clear(); lens.plan(); lens.build(); };
       lens.bodies = new Bodies(lens);
       show(stages ? lens.file.stages.list.at(-1).id : null);
-      lens.bodies.label(lens.labels, (name, item) => lens.zones.find((zone) => zone.name === name).labels.push({ ...item, width: 7 * item.text.length, height: 18 }));
+      const write = (name, item) => lens.zones.find((zone) => zone.name === name).labels.push({ ...item, width: 7 * item.text.length, height: 18 });
+      lens.bodies.label(lens.labels, write);
       const { bodies } = lens, draw = () => { for (const callback of stage.beforeDraw) callback(); }, distanceOf = (stop) => lens.stopView(lens.currentStops.find((one) => one.id === stop)).distance;
       const go = (distance) => { stage.rig.distance = distance; camera.position.set(0, distance, distance); camera.updateMatrixWorld(); for (const zone of lens.zones) zone.fade = lens.reachOf(zone); bodies.fades(); draw(); };
       const ready = async () => { for (let k = 0; k < 400 && !bodies.stands; k++) await new Promise((resolve) => setTimeout(resolve, 5)); };
@@ -191,7 +196,7 @@ test("the way out in every species: the outline until the figure has come, then 
       }
       assert.equal(asked.length, 2, `${id}: High and Film are drawn from one file: ${asked}`);
       // The words are given places as the stop is come to, and others once the figure has been turned and stands still.
-      const { said } = bodies.stops.find(({ name }) => name === "organ"), placed = async (from) => { for (let k = 0; k < 400 && !(said.of && !said.laying && (said.from?.azimuth ?? null) === from); k++) await new Promise((resolve) => setTimeout(resolve, 5)); return said.of && !said.laying && [said.what, said.ring].filter(Boolean).map(({ anchor }) => anchor.toArray().map(Math.round).join()).join(" "); };
+      const { said: { figure: said } } = bodies.stops.find(({ name }) => name === "organ"), placed = async (from) => { for (let k = 0; k < 400 && !(said.of && !said.laying && (said.from?.azimuth ?? null) === from); k++) await new Promise((resolve) => setTimeout(resolve, 5)); return said.of && !said.laying && [...said.what, said.ring].filter(Boolean).map(({ anchor }) => anchor.toArray().map(Math.round).join()).join(" "); };
       const { azimuth, polar } = lens.stopView(lens.currentStops.find((one) => one.id === "organ")), first = await placed(null), turned = azimuth + 1.2;
       Object.assign(stage.rig, { azimuth: turned, polar });
       draw();
@@ -212,6 +217,34 @@ test("the way out in every species: the outline until the figure has come, then 
       draw();
       assert.deepEqual(seen(), { figure: false, outline: [true, true] }, `${id}: a status is said by the outline`);
       assert.ok(bodies.stops.every(({ pressed }) => !pressed?.group.visible), `${id}: and pressed there`);
+      // The outline's words stand off its lines and its ring, clear of the card and of each other, with a line from the ring to what is said of it; and so on a page that has no figure.
+      const outlined = async (at) => {
+        for (const stop of at.stops) {
+          const { outline: words, figure } = stop.said, all = [...words.what, words.ring];
+          go(distanceOf(stop.name));
+          for (let k = 0; k < 400 && (!words.of || words.laying); k++) await new Promise((resolve) => setTimeout(resolve, 5));
+          draw();
+          const view = viewOf(at.viewAt(stop), camera.fov, stage.width, stage.height), lines = whole(drawnOn(stop.outline.sketch.filter((one) => one.lines), view.seen, stage.width, stage.height)), radius = at.ring.radius / at.perPixel(distanceOf(stop.name)), [x, y] = view.seen([0, 0, 0]);
+          const boxes = all.map(({ anchor, width, height }) => { const [middle, bottom] = view.seen(anchor.toArray()); return { left: middle - width / 2, right: middle + width / 2, top: bottom - height, bottom }; }), taken = [{ left: 0, top: 0, right: 280, bottom: stage.height }, { left: x - radius, right: x + radius, top: y - radius, bottom: y + radius }];
+          boxes.forEach((box, i) => {
+            assert.equal(lines.sum(box), 0, `${id} ${stop.name}: "${all[i].text}" lies on the outline`);
+            assert.ok([...taken, ...boxes.slice(0, i)].every((other) => box.right <= other.left || other.right <= box.left || box.bottom <= other.top || other.bottom <= box.top), `${id} ${stop.name}: "${all[i].text}" lies on something`);
+          });
+          assert.ok(all.every(({ hidden }) => !hidden) && !figure?.what.some(({ hidden }) => !hidden) && at.leader.visible && at.saying() === words && !at.laying, `${id} ${stop.name}: they show, and their line`);
+          // What the page then puts over them, as a flux its statement, sends them elsewhere once the camera stands still.
+          const over = words.plates[0];
+          lens.labels.under = () => [over];
+          at.stilled();
+          assert.ok(at.laying, `${id} ${stop.name}: covered words are placed again`);
+          for (let k = 0; k < 400 && words.laying; k++) await new Promise((resolve) => setTimeout(resolve, 5));
+          assert.ok(words.plates.length && words.plates.every((plate) => apart(plate, over, 0)), `${id} ${stop.name}: clear of what covered them`);
+          at.stilled();
+          assert.ok(!words.laying, `${id} ${stop.name}: and there they stay`);
+          delete lens.labels.under;
+        }
+      };
+      await outlined(bodies);
+      go(distanceOf("organism"));
       lens.colourBy = "biology";
       draw();
       assert.ok(seen().figure);
@@ -223,6 +256,16 @@ test("the way out in every species: the outline until the figure has come, then 
         show(lens.file.stages.list.at(-1).id);
         go(distanceOf("organism"));
         assert.ok(bodies.stands && seen().figure, `${id}: back to the last stage, its figure is at hand`);
+      }
+      if (id === names[0]) {
+        stage.canvas = { ownerDocument: { getElementById: () => null } };
+        lens.bodies = new Bodies(lens);
+        show(stages ? lens.file.stages.list.at(-1).id : null);
+        lens.bodies.label(lens.labels, write);
+        const before = asked.length;
+        await outlined(lens.bodies);
+        assert.ok(lens.bodies.figure === null && asked.length === before, "without a figure's file none is asked for");
+        lens.bodies.dispose();
       }
       lens.active = false;
       bodies.dispose();

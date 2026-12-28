@@ -28,11 +28,23 @@ export function viewOf({ target, distance, azimuth: a, polar: p }, fov, width, h
 
 /**
  * The picture of a drawing on a coarse grid: how much of it there is in each cell (`at`) and in a box (`sum`, in cells). `parts`: [{ position, index, weight, scale, by }], a corner
- * a place of `position`, `scale` times as large and moved `by`; `seen`: as `viewOf` has it.
+ * a place of `position`, `scale` times as large and moved `by`; or, with `lines` in place of the two, pieces of line, both ends of each. `seen`: as `viewOf` has it.
  */
 export function* drawnOn(parts, seen, width, height) {
   const cols = Math.ceil(width / GRID), rows = Math.ceil(height / GRID), much = new Float32Array(cols * rows);
-  for (const { position, index, weight, scale = 1, by = [0, 0, 0] } of parts) {
+  for (const { position, index, lines, weight, scale = 1, by = [0, 0, 0] } of parts) {
+    if (lines) {
+      const end = (i) => seen([lines[i] * scale + by[0], lines[i + 1] * scale + by[1], lines[i + 2] * scale + by[2]]).map((v) => v / GRID);
+      for (let i = 0; i < lines.length; i += 6) {
+        const a = end(i), b = end(i + 3), on = within(a, b, { left: 0, top: 0, right: cols - 1e-6, bottom: rows - 1e-6 });
+        if (on) for (let k = 0, steps = Math.ceil(2 * (on[1] - on[0]) * Math.hypot(b[0] - a[0], b[1] - a[1])) || 1; k <= steps; k++) {
+          const t = on[0] + ((on[1] - on[0]) * k) / steps, cell = Math.floor(a[1] + (b[1] - a[1]) * t) * cols + Math.floor(a[0] + (b[0] - a[0]) * t);
+          if (much[cell] < weight) much[cell] = weight;
+        }
+        if (i % 3000 === 2994) yield;
+      }
+      continue;
+    }
     const n = position.length / 3, flat = new Float32Array(2 * n);
     for (let i = 0; i < n; i++) {
       const [x, y] = seen([position[3 * i] * scale + by[0], position[3 * i + 1] * scale + by[1], position[3 * i + 2] * scale + by[2]]);
@@ -71,7 +83,8 @@ export function whole(pieces) {
   for (;;) { const { done, value } = pieces.next(); if (done) return value; }
 }
 
-const apart = (a, b, room = EDGE) => a.right + room <= b.left || b.right + room <= a.left || a.bottom + room <= b.top || b.bottom + room <= a.top;
+/** Whether two boxes stand `room` or more from each other. */
+export const apart = (a, b, room = EDGE) => a.right + room <= b.left || b.right + room <= a.left || a.bottom + room <= b.top || b.bottom + room <= a.top;
 
 /**
  * The best place for a plate `wide` by `tall`: { left, top, right, bottom }, or null where there is none. `free`: the part of the page it may stand in; `clear`: boxes it keeps
@@ -80,7 +93,14 @@ const apart = (a, b, room = EDGE) => a.right + room <= b.left || b.right + room 
  */
 export function* placeFor({ wide, tall, drawn, free, clear = [], near = null, to = null }) {
   let best = null, looked = 0;
-  for (let top = free.top; top + tall <= free.bottom; top += STEP / 2) for (let left = free.left; left + wide <= free.right; left += STEP) {
+  // Places a step apart, and those against the cards, which a step may pass over: between two of them there may be just room enough.
+  const cards = clear.filter(({ left, right }) => right - left > STEP), along = (from, to, step, edges) => {
+    const all = edges.filter((at) => at >= from && at <= to);
+    for (let at = from; at <= to; at += step) all.push(at);
+    return all.sort((a, b) => a - b);
+  };
+  const tops = along(free.top, free.bottom - tall, STEP / 2, cards.flatMap((card) => [card.bottom + EDGE, card.top - EDGE - tall])), lefts = along(free.left, free.right - wide, STEP, cards.flatMap((card) => [card.right + EDGE, card.left - EDGE - wide]));
+  for (const top of tops) for (const left of lefts) {
     const box = { left, top, right: left + wide, bottom: top + tall };
     if (++looked % 250 === 0) yield;
     if (clear.some((other) => !apart(box, other))) continue;
@@ -91,22 +111,22 @@ export function* placeFor({ wide, tall, drawn, free, clear = [], near = null, to
       if (long < to.r + 26 || (to.x > left - to.r - 4 && to.x < box.right + to.r + 4 && to.y > top - to.r - 4 && to.y < box.bottom + to.r + 4)) continue;
       cost += long / 14;
       if (best && cost >= best.cost) continue;
-      for (let gone = to.r + 4; gone < long; gone += GRID / 2) cost += 3 * drawn.at(to.x + ((end[0] - to.x) * gone) / long, to.y + ((end[1] - to.y) * gone) / long);
-      if (clear.some((other) => crosses([to.x, to.y], end, other))) cost += 40;
+      for (let gone = to.r + 4; gone < long; gone += GRID / 2) cost += 3 * Math.min(1, drawn.at(to.x + ((end[0] - to.x) * gone) / long, to.y + ((end[1] - to.y) * gone) / long));
+      if (clear.some((other) => within([to.x, to.y], end, other))) cost += 40;
     }
     if (!best || cost < best.cost) best = { ...box, cost };
   }
   return best;
 }
 
-/** Whether a line from `a` to `b` goes through a box. */
-function crosses(a, b, { left, top, right, bottom }) {
+/** How much of a line from `a` to `b` lies in a box: from where to where, as shares of it, or null for none. */
+function within(a, b, { left, top, right, bottom }) {
   let [from, to] = [0, 1];
   for (const [k, low, high] of [[0, left, right], [1, top, bottom]]) {
     const way = b[k] - a[k];
-    if (Math.abs(way) < 1e-9) { if (a[k] < low || a[k] > high) return false; continue; }
+    if (Math.abs(way) < 1e-9) { if (a[k] < low || a[k] > high) return null; continue; }
     const [s, t] = [(low - a[k]) / way, (high - a[k]) / way].sort((x, y) => x - y);
     [from, to] = [Math.max(from, s), Math.min(to, t)];
   }
-  return from < to;
+  return from <= to ? [from, to] : null;
 }
