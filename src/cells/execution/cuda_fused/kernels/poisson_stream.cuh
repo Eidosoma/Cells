@@ -1206,7 +1206,8 @@ __device__ __forceinline__ bool process_refresh_transition_device(
     ThinningLogView *flog = nullptr,
     double kb_t_pJ = kb_pJ,
     double gibbs_scale_val = gibbs_scale,
-    bool zero_cw_empty_lock = false
+    bool zero_cw_empty_lock = false,
+    bool couple_dir_log = (COUPLE_DIR_LOG != 0)
 ) {
     accepted = false;
     did_transition = false;
@@ -1224,14 +1225,14 @@ __device__ __forceinline__ bool process_refresh_transition_device(
         (void)d_ring_weight; (void)d_switch_log; (void)step_deltas;
         (void)x; (void)xc; (void)ring_first; (void)unit_to_uM_val; (void)inv_unit_to_uM_val;
         (void)mu_empty; (void)mu_occ; (void)flog; (void)kb_t_pJ; (void)gibbs_scale_val;
-        (void)zero_cw_empty_lock;
+        (void)zero_cw_empty_lock; (void)couple_dir_log;
         return true;
     } else if constexpr (RING_REFRESH_TRANSITION_MODE == RING_REFRESH_AUDIT_ONLY) {
         (void)streams_per_shaft; (void)k_bound; (void)native_dir_bit;
         (void)d_switch_log; (void)step_deltas; (void)x; (void)xc;
         (void)ring_first; (void)unit_to_uM_val; (void)inv_unit_to_uM_val;
         (void)mu_empty; (void)mu_occ; (void)kb_t_pJ; (void)gibbs_scale_val;
-        (void)zero_cw_empty_lock;
+        (void)zero_cw_empty_lock; (void)couple_dir_log;
 
         double w_fwd = 0.0, w_rev = 0.0;
         if (!read_ring_table_entry(d_ring_weight, shaft, n_sites, ring_state, 0, max_ring_sites, w_fwd) ||
@@ -1292,16 +1293,19 @@ __device__ __forceinline__ bool process_refresh_transition_device(
         double delta_ell = dadd_rn(dw0, dmul_rn(dw1, kf));
 
         if constexpr (COUPLE_DIR_LOG != 0) {
-            double l0 = 0.0, l1 = 0.0;
-            if (!read_ring_table_entry(d_switch_log, shaft, n_sites, 0, native_dir_bit, max_ring_sites, l0) ||
-                !read_ring_table_entry(d_switch_log, shaft, n_sites, 1, native_dir_bit, max_ring_sites, l1)) {
-                err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
-                return false;
+            if (couple_dir_log) {
+                double l0 = 0.0, l1 = 0.0;
+                if (!read_ring_table_entry(d_switch_log, shaft, n_sites, 0, native_dir_bit, max_ring_sites, l0) ||
+                    !read_ring_table_entry(d_switch_log, shaft, n_sites, 1, native_dir_bit, max_ring_sites, l1)) {
+                    err_code = RING_ERR_SUPPORT_BOUND_VIOLATION;
+                    return false;
+                }
+                const double d_log = dsub_rn(l1, l0);
+                delta_ell = dadd_rn(delta_ell, d_log);
             }
-            const double d_log = dsub_rn(l1, l0);
-            delta_ell = dadd_rn(delta_ell, d_log);
         } else {
             (void)d_switch_log;
+            (void)couple_dir_log;
         }
 
         if (!poisson_detail::is_finite_f64(delta_ell)) {
@@ -1333,7 +1337,7 @@ __device__ __forceinline__ bool process_refresh_transition_device(
         return true;
     } else if constexpr (RING_REFRESH_TRANSITION_MODE == RING_REFRESH_OCCUPANCY_STEP) {
         (void)k_bound; (void)native_dir_bit; (void)d_switch_log; (void)kb_t_pJ;
-        (void)zero_cw_empty_lock;
+        (void)zero_cw_empty_lock; (void)couple_dir_log;
 
         // 1. Evaluate Lewis-Shedler thinning offer identically to audit_only
         double w_fwd = 0.0, w_rev = 0.0;

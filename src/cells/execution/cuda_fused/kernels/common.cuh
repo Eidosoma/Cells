@@ -1150,10 +1150,26 @@ __device__ __forceinline__ void compute_proposals(XArr x, double* __restrict__ o
     #pragma unroll
     for (int j = 0; j < N_SHAFTS; ++j) {
         const int k = RING_FIRST + 3 * j;
-        const double sites = x[k + 1] + x[k + 2];
-        const double z = prop_gain * (sites * INV_UNIT_TO_UM - prop_n0);
-        const double offset = prop_limit * tanh(z * INV_PROP_LIMIT);
-        out_cmd[j] = bound * logistic(prop_rest_logit + prop_hill * log((x[k + 2] / sites) * INV_PROP_FRACTION0) + offset);
+        const double u = x[k + 1];
+        const double b_cnt = x[k + 2];
+        const double sites = u + b_cnt;
+        if (!(isfinite(u) && isfinite(b_cnt) && u >= 0.0 && b_cnt >= 0.0)) {
+            out_cmd[j] = __builtin_nan("");
+        } else if (sites <= 0.0) {
+            out_cmd[j] = 0.0;
+        } else if (b_cnt <= 0.0) {
+            if (prop_hill == 0.0) {
+                const double z = prop_gain * (sites * INV_UNIT_TO_UM - prop_n0);
+                const double offset = prop_limit * tanh(z * INV_PROP_LIMIT);
+                out_cmd[j] = bound * logistic(prop_rest_logit + offset);
+            } else {
+                out_cmd[j] = (prop_hill < 0.0) ? bound : 0.0;
+            }
+        } else {
+            const double z = prop_gain * (sites * INV_UNIT_TO_UM - prop_n0);
+            const double offset = prop_limit * tanh(z * INV_PROP_LIMIT);
+            out_cmd[j] = bound * logistic(prop_rest_logit + prop_hill * log((b_cnt / sites) * INV_PROP_FRACTION0) + offset);
+        }
     }
 }
 

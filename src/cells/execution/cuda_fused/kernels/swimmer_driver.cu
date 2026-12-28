@@ -2015,11 +2015,11 @@ __device__ __forceinline__ int process_refresh_events_at_time(
                 db.thinned_log_overflow ? (db.thinned_log_overflow + b) : nullptr
             };
             ThinningLogView* flog_ptr = (db.max_thinned_log > 0) ? &flog_view : nullptr;
-            const bool zero_cw_empty_lock =
-                (coop_ring_cfg::ENABLED != 0) &&
-                (ring_cfg::COUPLE_DIR_LOG != 0) &&
+            const bool is_ring_pol =
                 (aux.policy == RING_POLICY_REVERSIBLE_MARK_SWITCH ||
                  aux.policy == RING_POLICY_IMPOSED_DIRECTION_TAPE);
+            const bool couple_dir_log = (ring_cfg::COUPLE_DIR_LOG != 0) && is_ring_pol;
+            const bool zero_cw_empty_lock = (coop_ring_cfg::ENABLED != 0) && couple_dir_log;
             if (!process_refresh_transition_device<
                     ring_cfg::REFRESH_MODE, ring_cfg::COUPLE_DIR_LOG, ring_cfg::ALLOW_ZERO_RING>(
                     *aux.thinning_ptr(), t_pop, s_pop, REFRESH_STREAMS_PER_SHAFT,
@@ -2029,7 +2029,7 @@ __device__ __forceinline__ int process_refresh_events_at_time(
                     x, xc, RING_FIRST, unit_to_uM, INV_UNIT_TO_UM, mu_empty, mu_occ,
                     accepted, did_transition, new_state, applied_delta_n,
                     trans_heat_pJ, delta_G_pJ, th_err, flog_ptr, kb_pJ, gibbs_scale,
-                    zero_cw_empty_lock)) {
+                    zero_cw_empty_lock, couple_dir_log)) {
                 return th_err;
             }
             if constexpr (ring_cfg::REFRESH_MODE == RING_REFRESH_BOLTZMANN_RING_FLIP) {
@@ -2390,11 +2390,16 @@ __global__ void k_init_cells(
         const int obs_rc = observe_into_v(ConstSoA(x_s), ConstSoA(delta_s), aux, v_s, db.coupled_lut);
         if (obs_rc != 0) aux.err_code = obs_rc;
     }
-    db.aux[b] = aux;
 
     double p0[N_SHAFTS];
     compute_proposals(ConstSoA(x_s), p0);
-    for (int j = 0; j < N_SHAFTS; ++j) db.prop0[static_cast<ptrdiff_t>(j) * B + b] = p0[j];
+    for (int j = 0; j < N_SHAFTS; ++j) {
+        if (!(isfinite(p0[j]) && p0[j] >= 0.0)) {
+            if (aux.err_code == 0) aux.err_code = 21;
+        }
+        db.prop0[static_cast<ptrdiff_t>(j) * B + b] = p0[j];
+    }
+    db.aux[b] = aux;
 
     if (db.rotor_phase && db.rotor_phase_e) {
         for (int j = 0; j <= N_SHAFTS; ++j) {
@@ -2440,6 +2445,12 @@ __device__ __noinline__ bool issue_command_device(
     const int B = db.B;
     double prop[N_SHAFTS];
     compute_proposals(x_loc, prop);
+    #pragma unroll
+    for (int j = 0; j < N_SHAFTS; ++j) {
+        if (!(isfinite(prop[j]) && prop[j] >= 0.0)) {
+            return false;
+        }
+    }
     const size_t p_off = (static_cast<size_t>(b) * (db.n_issues + 1) + issue_idx) * N_SHAFTS;
     if (db.proposed_out) {
         #pragma unroll
@@ -2479,6 +2490,12 @@ __device__ __noinline__ bool issue_command_device(
         }
     } else {
         return false;
+    }
+    #pragma unroll
+    for (int j = 0; j < N_SHAFTS; ++j) {
+        if (!(isfinite(cmd_out[j]) && cmd_out[j] >= 0.0)) {
+            return false;
+        }
     }
     if (db.applied_out) {
         #pragma unroll
@@ -5972,6 +5989,17 @@ static int cells_cf_run_trajectories_batch_impl(
         return -11;
     }
     for (int b = 0; b < B; ++b) {
+        if constexpr (
+            HAS_SWITCH_RINGS != 0 &&
+            ring_cfg::COUPLE_DIR_LOG != 0 &&
+            (ring_cfg::REFRESH_MODE == RING_REFRESH_BOLTZMANN_RING_FLIP ||
+             coop_ring_cfg::ENABLED != 0)
+        ) {
+            if (h_policies[b] != RING_POLICY_REVERSIBLE_MARK_SWITCH &&
+                h_policies[b] != RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+                return -1;
+            }
+        }
         if (h_policies[b] == 2 && !h_imposed) return -2;
         if (h_policies[b] == 3 && (n_tables <= 0 || h_table_ids[b] < 0 || h_table_ids[b] >= n_tables)) {
             return -3;
@@ -6920,6 +6948,17 @@ static int cells_cf_session_open_impl(
     if (max_jump_log < 0 || max_thinned_log < 0) return -1;
     if (!(isfinite(exit_bound_rate_s) && exit_bound_rate_s >= 0.0)) return -11;
     for (int b = 0; b < B; ++b) {
+        if constexpr (
+            HAS_SWITCH_RINGS != 0 &&
+            ring_cfg::COUPLE_DIR_LOG != 0 &&
+            (ring_cfg::REFRESH_MODE == RING_REFRESH_BOLTZMANN_RING_FLIP ||
+             coop_ring_cfg::ENABLED != 0)
+        ) {
+            if (h_policies[b] != RING_POLICY_REVERSIBLE_MARK_SWITCH &&
+                h_policies[b] != RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+                return -1;
+            }
+        }
         if (h_policies[b] == 2 && !h_imposed) return -2;
         if (h_policies[b] == 3 && (n_tables <= 0 || h_table_ids[b] < 0 || h_table_ids[b] >= n_tables)) {
             return -3;
