@@ -4187,6 +4187,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-reaction-relaxation-20261228/qualification`):**
   - Exact-tip `lean-ready.sh` reconfirmed against D580 `origin/main` (`8835c7d7e`): **`GO`** (`gate done = 0` on `24423b08b5ea`, `275/275` selected files with `0` changed outcomes on physical cores `8–11` under the Lane B lock in `1065 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `13` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `4` commits and messages).
 
+## D582: Lean D580 periodic-contact & ideal-flux replays, paired table reader and two-threshold proof (`e836792bf` → `73ea27d3f`) landed
+
+2026-12-28.
+
+- **Lean proofs, checks & D580 replay record (`lean-d580-replay-20261228`, `e836792bf18b` superseding `536d4ec22` → `73ea27d3facb`, `6` commits, `12` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Integrates the held paired-word periodic-contact table reader and term-by-term two-threshold proof in `lean/CellsProofs/Tissue/PeriodicQuadrature.lean` (`536d4ec22`), updates `lean/checks/periodic_quadrature.py` and `lean/checks/periodic_short_lag.py`, and records published D580 (`b06072555`) CPU replays while preserving all `361` earlier records and adding `4` D580 comparisons across `lean/claims.json`, `lean/claims/{ideal-flux-sensitivity,periodic-cube-response,reaction-equilibrium-spectral-bound}.md`, `lean/COVERAGE.md`, `lean/PROGRESS.md`, `lean/README.md`, `lean/docs/CPU_REPLAYS.md`, and `lean/docs/EXAMPLES.md`.
+  - D580 replay outcomes: default CPU periodic contact **`534/534`** (resolving all `6` false refusals), both cutoff bounds **`51/51`**, quartic panel **`4/4`** configurations, and CPU JAX reactions **`64/64`** (`36/36` four-input cases and `9/9` unit slopes); GPU and optional precision modes remained outside this replay. Formal catalogue stands at **`215` proved claims (`207` numerically checked, `4` failed, `4` open)** covering **`75/75` laws** and **`40/40` operators**.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d580-replay-20261228/qualification`):**
+  - Exact-tip `lean-ready.sh` reconfirmed against `origin/main` (`57473c111`, Viewer Head 32): **`GO`** (`gate done = 0` on `e836792bf18b`, `275/275` selected files — `268` run, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1232 s`, `jax_cache_entries: 0`, empty patch, clean trial merge, `12` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `6` commits and messages).
+
+
 
 
 
