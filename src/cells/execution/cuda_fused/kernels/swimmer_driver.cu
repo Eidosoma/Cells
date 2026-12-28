@@ -151,6 +151,7 @@ struct CellSwitchAux {
     ) {}
     __device__ __forceinline__ void write_switch_stats(double*) const {}
     __device__ __forceinline__ void write_ring_states(int*) const {}
+    __device__ __forceinline__ void write_native_ring_states(const SwimmerBody &, int, int, int*) const {}
 };
 
 template <>
@@ -248,6 +249,17 @@ struct CellSwitchAux<1> {
     __device__ __forceinline__ void write_ring_states(int* dst) const {
         #pragma unroll
         for (int j = 0; j < N_SHAFTS; ++j) dst[j] = static_cast<int>(ring_states[j]);
+    }
+    __device__ __forceinline__ void write_native_ring_states(
+        const SwimmerBody &m, int policy, int decoupled, int* dst
+    ) const {
+        if (decoupled != 0 && policy == RING_POLICY_IMPOSED_DIRECTION_TAPE) {
+            #pragma unroll
+            for (int j = 0; j < N_SHAFTS; ++j) dst[j] = (native_active[j] != 0) ? 1 : 0;
+        } else {
+            #pragma unroll
+            for (int j = 0; j < N_SHAFTS; ++j) dst[j] = (m.active[j] != 0) ? 1 : 0;
+        }
     }
 };
 
@@ -1378,6 +1390,28 @@ struct DeviceBatch {
     int launch_double_first_exchange;
     int post_switch_substep_factor;
     double post_switch_window_s;
+
+    // Stage 5 Wave 2B: exchange-Hz bath tape, exchange bath recording, decoupled native outputs,
+    // and zero-SMEM sparse sample_frames snapshots
+    const double* bath_tape;             // [B * bath_tape_len] or nullptr
+    int bath_tape_start;                 // inclusive exchange index
+    int bath_tape_end;                   // exclusive exchange index
+    int bath_tape_len;                   // bath_tape_end - bath_tape_start
+    int n_total_exch;                    // total exchange intervals across n_frames
+    double* exch_bath_out;               // [B * (n_total_exch + 1)] or nullptr
+    int32_t* native_direction_tape_out;  // [total_marks] or nullptr
+    int* final_native_ring_states;       // [B * N_SHAFTS] or nullptr
+    int n_sample_frames;                 // S >= 0
+    const int* sample_frame_to_slot;     // [n_frames + 1] -> slot in [0, S) or -1
+    double* sample_view;                 // [B * S * view_COUNT] or nullptr
+    double* sample_delta;                // [B * S * NS] or nullptr
+    double* sample_x;                    // [B * S * MOL] or nullptr
+    int* sample_rings;                   // [B * S * N_SHAFTS] or nullptr
+    int32_t* sample_copies;              // [B * S * N_JUMP_SPECIES] or nullptr
+    double* sample_cycles;               // [B * S * NR] or nullptr
+    double* sample_extents;              // [B * S * CHANNELS] or nullptr
+    double* sample_tangent;              // [B * S * 3] or nullptr
+    double* sample_pivot_shape;          // [B * S * 2] or nullptr
 };
 
 __device__ __forceinline__ WorldFieldParams load_cell_world(const DeviceBatch &db, int b) {
@@ -1397,14 +1431,27 @@ __device__ __forceinline__ WorldFieldParams load_cell_world(const DeviceBatch &d
     return w;
 }
 
-__device__ __noinline__ double eval_cell_world_g_mM(
+__device__ __noinline__ double eval_cell_exch_g_mM(
     const DeviceBatch &db,
     int b,
     const CellAux &aux,
     double speed,
     double exchange_dt,
-    double edge_s
+    double edge_s,
+    int exch_idx
 ) {
+    if (db.bath_tape && db.bath_tape_len > 0) {
+        if (exch_idx >= db.bath_tape_start && exch_idx < db.bath_tape_end) {
+            return db.bath_tape[
+                static_cast<size_t>(b) * db.bath_tape_len + (exch_idx - db.bath_tape_start)
+            ] * 0.001;
+        }
+        if (exch_idx == db.n_total_exch && db.bath_tape_end == db.n_total_exch) {
+            return db.bath_tape[
+                static_cast<size_t>(b) * db.bath_tape_len + (db.bath_tape_len - 1)
+            ] * 0.001;
+        }
+    }
     const WorldFieldParams my_world = load_cell_world(db, b);
     if (my_world.field_mode == FIELD_MODE_CONSTANT) {
         return aux.bath_g;
@@ -1448,6 +1495,77 @@ __device__ __noinline__ void write_viz_frame_device(
             dst[c] = aux.hinge_heat();
         } else {
             dst[c] = 0.0;
+        }
+    }
+}
+
+template <typename XArr, typename DeltaArr, typename ExtArr, typename VArr>
+__device__ __noinline__ void write_sample_frame_device(
+    const DeviceBatch &db,
+    int b,
+    int slot,
+    const CellAux &aux,
+    XArr x,
+    DeltaArr delta,
+    ExtArr ext,
+    VArr v,
+    const int32_t* __restrict__ warp_copies = nullptr
+) {
+    if (slot < 0 || slot >= db.n_sample_frames) return;
+    const int B = db.B;
+    const size_t sidx = static_cast<size_t>(b) * db.n_sample_frames + static_cast<size_t>(slot);
+    if (db.sample_view) {
+        double* dst = db.sample_view + sidx * view_COUNT;
+        for (int i = 0; i < view_COUNT; ++i) dst[i] = v[i];
+    }
+    if (db.sample_delta) {
+        double* dst = db.sample_delta + sidx * NS;
+        for (int i = 0; i < NS; ++i) dst[i] = delta[i];
+    }
+    if (db.sample_x) {
+        double* dst = db.sample_x + sidx * MOL;
+        for (int i = 0; i < MOL; ++i) dst[i] = x[i];
+    }
+    if constexpr (HAS_SWITCH_RINGS != 0) {
+        if (db.sample_rings) {
+            aux.write_ring_states(db.sample_rings + sidx * N_SHAFTS);
+        }
+    }
+    if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
+        if (db.sample_copies) {
+            int32_t* dst = db.sample_copies + sidx * N_JUMP_SPECIES;
+            if (warp_copies) {
+                for (int i = 0; i < N_JUMP_SPECIES; ++i) dst[i] = warp_copies[i];
+            } else if (db.jump_copies) {
+                for (int i = 0; i < N_JUMP_SPECIES; ++i) {
+                    dst[i] = db.jump_copies[static_cast<ptrdiff_t>(i) * B + b];
+                }
+            }
+        }
+    } else {
+        (void)warp_copies;
+    }
+    if (db.sample_cycles && NR > 0) {
+        double* dst = db.sample_cycles + sidx * NR;
+        for (int i = 0; i < NR; ++i) dst[i] = ext[i];
+    }
+    if (db.sample_extents && db.reactions) {
+        double* dst = db.sample_extents + sidx * CHANNELS;
+        for (int i = 0; i < CHANNELS; ++i) {
+            dst[i] = db.reactions[static_cast<ptrdiff_t>(i) * B + b];
+        }
+    }
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        if (db.sample_tangent) {
+            double* dst = db.sample_tangent + sidx * 3;
+            dst[0] = aux.m.tangent[0];
+            dst[1] = aux.m.tangent[1];
+            dst[2] = aux.m.tangent[2];
+        }
+        if (db.sample_pivot_shape) {
+            double* dst = db.sample_pivot_shape + sidx * 2;
+            dst[0] = aux.m.shape_at(0);
+            dst[1] = aux.m.shape_at(1);
         }
     }
 }
@@ -1624,6 +1742,7 @@ __device__ __noinline__ int process_switch_ring_event_device(
     const double* __restrict__ r,
     const int32_t* __restrict__ dir_in_b,
     int32_t* __restrict__ dir_out_b,
+    int32_t* __restrict__ nat_dir_out_b,
     double* __restrict__ e,
     double* __restrict__ sw_events_b,
     int* __restrict__ sw_count_b,
@@ -1631,7 +1750,7 @@ __device__ __noinline__ int process_switch_ring_event_device(
 ) {
     if constexpr (HAS_SWITCH_RINGS == 0) {
         (void)x; (void)delta; (void)aux; (void)db; (void)mark_idx;
-        (void)r; (void)dir_in_b; (void)dir_out_b; (void)e;
+        (void)r; (void)dir_in_b; (void)dir_out_b; (void)nat_dir_out_b; (void)e;
         (void)sw_events_b; (void)sw_count_b; (void)max_sw;
         return RING_ERR_RATE_BOUND_VIOLATION;
     } else {
@@ -1716,6 +1835,9 @@ __device__ __noinline__ int process_switch_ring_event_device(
             if (dir_out_b) {
                 dir_out_b[mark_idx] = mech_sw ? ((new_mech != 0) ? 1 : -1) : 0;
             }
+            if (nat_dir_out_b) {
+                nat_dir_out_b[mark_idx] = nat_rec;
+            }
             if (nat_sw) {
                 if constexpr (ring_cfg::REFRESH_MODE != RING_REFRESH_BOLTZMANN_RING_FLIP) {
                     aux.set_ring_state(j, new_nat);
@@ -1778,6 +1900,9 @@ __device__ __noinline__ int process_switch_ring_event_device(
 
         if (dir_out_b) {
             dir_out_b[mark_idx] = rec_dir_tok;
+        }
+        if (nat_dir_out_b) {
+            nat_dir_out_b[mark_idx] = rec_dir_tok;
         }
 
         if (did_switch) {
@@ -1938,10 +2063,55 @@ __device__ __forceinline__ int process_refresh_events_at_time(
     }
 }
 
+template <typename XArr, typename RemArr, typename FiredArr, typename CopiesArr, typename RemConcArr>
+__device__ __forceinline__ bool init_jump_state_seeded_thread(
+    XArr x_init,
+    const int32_t* __restrict__ seed_copies_b,
+    uint64_t prng_key,
+    RemArr remaining,
+    FiredArr fired,
+    CopiesArr copies,
+    RemConcArr rem_conc,
+    JumpAuxStats &stats
+) {
+    stats.init();
+    if constexpr (!HAS_DISCRETE_JUMPS) {
+        (void)x_init; (void)seed_copies_b; (void)prng_key; (void)remaining; (void)fired;
+        (void)copies; (void)rem_conc;
+        return true;
+    } else {
+        for (int s = 0; s < N_JUMP_SPECIES; ++s) {
+            const int sp = static_cast<int>(c_jump_sp_idx[s]);
+            const int32_t cp = seed_copies_b[s];
+            const double rem = x_init[sp] - static_cast<double>(cp) * QUANTUM_UM;
+            if (!(cp >= 0 && isfinite(rem) && rem > 0.0)) {
+                return false;
+            }
+            copies[s] = cp;
+            if (!jump_compat_detail::is_null_view(rem_conc)) {
+                rem_conc[s] = rem;
+            }
+        }
+        for (int e = 0; e < N_JUMP_CHANNELS; ++e) {
+            fired[e] = 0u;
+            const double haz = splitmix64_exp_threshold(
+                prng_key,
+                JUMP_PRNG_CH_OFFSET + static_cast<uint32_t>(e),
+                0u
+            );
+            if (!(isfinite(haz) && haz >= 0.0)) {
+                return false;
+            }
+            remaining[e] = haz;
+        }
+        return true;
+    }
+}
+
 __global__ void k_init_cells(
     DeviceBatch db,
-    const double* __restrict__ seed_x,            // [MOL]
-    const double* __restrict__ seed_delta,        // [NS]
+    const double* __restrict__ seed_x,            // [MOL] or [B, MOL]
+    const double* __restrict__ seed_delta,        // [NS] or [B, NS]
     const double* __restrict__ headings,          // [B, 3]
     const double* __restrict__ initial_tangents,  // [B, 3] or nullptr
     const double* __restrict__ bath_uM,           // [B]
@@ -1950,17 +2120,26 @@ __global__ void k_init_cells(
     const int* __restrict__ table_ids,            // [B]
     const int* __restrict__ has_levels,           // [B]
     int track_extents,
-    int warp_jump_layout
+    int warp_jump_layout,
+    int seed_x_batched = 0,
+    int seed_delta_batched = 0,
+    const int* __restrict__ initial_ring_states = nullptr,
+    const int32_t* __restrict__ seed_jump_copies = nullptr,
+    const double* __restrict__ initial_pivot_shape = nullptr
 ) {
     const int b = blockIdx.x * blockDim.x + threadIdx.x;
     if (b >= db.B) return;
     const int B = db.B;
     const WorldFieldParams my_world = load_cell_world(db, b);
+    const double* seed_x_b = seed_x_batched
+        ? (seed_x + static_cast<size_t>(b) * MOL) : seed_x;
+    const double* seed_delta_b = seed_delta_batched
+        ? (seed_delta + static_cast<size_t>(b) * NS) : seed_delta;
 
     SoA x_s{db.x + b, B}, delta_s{db.delta + b, B}, v_s{db.v + b, B};
     double min_bio = INF_D;
     for (int i = 0; i < MOL; ++i) {
-        const double xv = seed_x[i];
+        const double xv = seed_x_b[i];
         x_s[i] = xv;
         db.xc[static_cast<ptrdiff_t>(i) * B + b] = 0.0;
         if constexpr (HAS_SWITCH_RINGS != 0 && ring_cfg::ALLOW_ZERO_RING != 0) {
@@ -1974,7 +2153,7 @@ __global__ void k_init_cells(
         }
     }
     for (int i = 0; i < NS; ++i) {
-        delta_s[i] = seed_delta[i];
+        delta_s[i] = seed_delta_b[i];
         db.dc[static_cast<ptrdiff_t>(i) * B + b] = 0.0;
     }
     for (int i = 0; i < NR; ++i) {
@@ -2004,6 +2183,25 @@ __global__ void k_init_cells(
     aux.init_pivot_aux();
     aux.init_jump_aux();
     aux.init_switch_aux();
+    bool pivot_shape_ok = true;
+    if constexpr (HAS_STOKES_PIVOT != 0) {
+        if (initial_pivot_shape) {
+            const double s0 = initial_pivot_shape[static_cast<size_t>(b) * 2 + 0];
+            const double s1 = initial_pivot_shape[static_cast<size_t>(b) * 2 + 1];
+            if (!(isfinite(s0) && isfinite(s1))) {
+                pivot_shape_ok = false;
+            } else {
+                aux.m.shape_ptr()[0] = s0;
+                aux.m.shape_ptr()[1] = s1;
+                const double k_eff = detail::pivot_effective_hinge_stiffness();
+                if (k_eff > 0.0 && pivot_visco_tau_s > 0.0) {
+                    aux.set_elastic_storage(0.5 * k_eff * (s0 * s0 + s1 * s1) * kb_pJ);
+                }
+            }
+        }
+    } else {
+        (void)initial_pivot_shape;
+    }
     aux.sign = signs[b];
     aux.policy = policies[b];
     aux.table_idx = table_ids[b];
@@ -2011,6 +2209,8 @@ __global__ void k_init_cells(
     aux.bath_g = bath_uM[b] * 0.001;
     if (aux.sign == 0 && aux.has_levels && db.levels) {
         aux.g = db.levels[static_cast<size_t>(b) * db.n_frames + 0] * 0.001;
+    } else if (db.bath_tape && db.bath_tape_start == 0 && db.bath_tape_end > 0) {
+        aux.g = db.bath_tape[static_cast<size_t>(b) * db.bath_tape_len + 0] * 0.001;
     } else if (my_world.field_mode == FIELD_MODE_CONSTANT) {
         aux.g = aux.bath_g;
     } else {
@@ -2026,8 +2226,9 @@ __global__ void k_init_cells(
     aux.mark = 0;
     aux.tick = 0;
     aux.post_switch_until_s = -1.0;
-    aux.err_code = !body_ok ? ERR_PIVOT_SOLVE_FAILED
-                            : ((aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23);
+    aux.err_code = !(body_ok && pivot_shape_ok)
+        ? ERR_PIVOT_SOLVE_FAILED
+        : ((aux.g > 0.0 && isfinite(aux.g)) ? 0 : 23);
 
     if constexpr (HAS_DISCRETE_JUMPS != 0) {
         if (db.jump_log_counts) db.jump_log_counts[b] = 0;
@@ -2036,20 +2237,37 @@ __global__ void k_init_cells(
             JumpSoA<int32_t> j_cop{db.jump_copies + b, B};
             JumpSoA<double> j_rc{db.jump_rem_conc + b, B};
             const uint64_t jkey = db.cell_keys ? db.cell_keys[b] : static_cast<uint64_t>(b);
+            const int32_t* seed_cp_b = seed_jump_copies
+                ? (seed_jump_copies + static_cast<size_t>(b) * N_JUMP_SPECIES) : nullptr;
             bool j_ok = false;
             if (warp_jump_layout != 0) {
                 const size_t ch_off = static_cast<size_t>(b) * static_cast<size_t>(N_JUMP_CHANNELS);
-                j_ok = init_jump_state_thread(
-                    ConstSoA(x_s), jkey,
-                    db.jump_remaining + ch_off, db.jump_fired + ch_off,
-                    j_cop, j_rc, *aux.jump_stats_ptr()
-                );
+                if (seed_cp_b) {
+                    j_ok = init_jump_state_seeded_thread(
+                        ConstSoA(x_s), seed_cp_b, jkey,
+                        db.jump_remaining + ch_off, db.jump_fired + ch_off,
+                        j_cop, j_rc, *aux.jump_stats_ptr()
+                    );
+                } else {
+                    j_ok = init_jump_state_thread(
+                        ConstSoA(x_s), jkey,
+                        db.jump_remaining + ch_off, db.jump_fired + ch_off,
+                        j_cop, j_rc, *aux.jump_stats_ptr()
+                    );
+                }
             } else {
                 JumpSoA<double> j_rem{db.jump_remaining + b, B};
                 JumpSoA<uint32_t> j_fir{db.jump_fired + b, B};
-                j_ok = init_jump_state_thread(
-                    ConstSoA(x_s), jkey, j_rem, j_fir, j_cop, j_rc, *aux.jump_stats_ptr()
-                );
+                if (seed_cp_b) {
+                    j_ok = init_jump_state_seeded_thread(
+                        ConstSoA(x_s), seed_cp_b, jkey, j_rem, j_fir, j_cop, j_rc,
+                        *aux.jump_stats_ptr()
+                    );
+                } else {
+                    j_ok = init_jump_state_thread(
+                        ConstSoA(x_s), jkey, j_rem, j_fir, j_cop, j_rc, *aux.jump_stats_ptr()
+                    );
+                }
             }
             if (!j_ok) {
                 aux.err_code = ERR_JUMP_STEP_FAILED;
@@ -2080,6 +2298,7 @@ __global__ void k_init_cells(
         }
     } else {
         (void)warp_jump_layout;
+        (void)seed_jump_copies;
     }
 
     if constexpr (HAS_SWITCH_RINGS != 0) {
@@ -2089,11 +2308,17 @@ __global__ void k_init_cells(
         int init_cw = 0;
         #pragma unroll
         for (int j = 0; j < N_SHAFTS; ++j) {
-            const int st = static_cast<int>(c_init_ring_states[j]);
-            aux.set_ring_state(j, st);
-            if (is_ring_pol && st != 0) {
-                aux.m.active[j] = 1;
-                init_cw += 1;
+            const int st = initial_ring_states
+                ? initial_ring_states[static_cast<size_t>(b) * N_SHAFTS + j]
+                : static_cast<int>(c_init_ring_states[j]);
+            if (st != 0 && st != 1) {
+                if (aux.err_code == 0) aux.err_code = RING_ERR_INVALID_MARK;
+            } else {
+                aux.set_ring_state(j, st);
+                if (is_ring_pol && st != 0) {
+                    aux.m.active[j] = 1;
+                    init_cw += 1;
+                }
             }
         }
         if (is_ring_pol) {
@@ -2112,6 +2337,8 @@ __global__ void k_init_cells(
                 }
             }
         }
+    } else {
+        (void)initial_ring_states;
     }
 
     if (aux.err_code == 0) {
@@ -2131,9 +2358,18 @@ __global__ void k_init_cells(
         }
     }
     if (db.switch_counts_out) db.switch_counts_out[b] = 0;
+    if (db.exch_bath_out) {
+        db.exch_bath_out[static_cast<size_t>(b) * (db.n_total_exch + 1) + 0] = aux.g * 1000.0;
+    }
     if (db.frames_low) db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + 0] = 0.0;
     if (db.viz_stride > 0) {
         write_viz_frame_device(db, b, 0, aux, ConstSoA(v_s), ConstSoA{db.err + b, B});
+    }
+    if (db.sample_frame_to_slot && db.sample_frame_to_slot[0] >= 0) {
+        write_sample_frame_device(
+            db, b, db.sample_frame_to_slot[0], aux,
+            ConstSoA(x_s), ConstSoA(delta_s), ConstSoA{db.ext + b, B}, ConstSoA(v_s)
+        );
     }
     if (db.record_frames) {
         const size_t base_f = static_cast<size_t>(b) * (db.n_frames + 1);
@@ -2805,6 +3041,8 @@ __global__ void k_advance_issues_thread(
         const int issue = fr >> 1;
         const int half_idx = fr & 1;
 
+        const int frame_tick = issue * step_ticks + half_idx * half_ticks;
+        const int frame_exch = frame_tick / exchange_ticks;
         double forced_uM = 0.0;
         if (step_bath) {
             const double b_uM = step_bath[bath_stride ? (static_cast<size_t>(df) * B + b) : b];
@@ -2819,16 +3057,19 @@ __global__ void k_advance_issues_thread(
             if (forced_uM > 0.0) {
                 aux.g = forced_uM * 0.001;
             } else if (fr > 0) {
-                const int frame_tick = issue * step_ticks + half_idx * half_ticks;
                 const double edge_start = frame_tick * h_phys;
-                aux.g = eval_cell_world_g_mM(
-                    db, b, aux, v[view_speed_um_s], exch_dt, edge_start
+                aux.g = eval_cell_exch_g_mM(
+                    db, b, aux, v[view_speed_um_s], exch_dt, edge_start, frame_exch
                 );
                 if (!(isfinite(aux.g) && aux.g > 0.0)) {
                     aux.err_code = 17;
                     break;
                 }
             }
+        }
+        if (db.exch_bath_out && frame_exch <= db.n_total_exch) {
+            db.exch_bath_out[static_cast<size_t>(b) * (db.n_total_exch + 1) + frame_exch] =
+                aux.g * 1000.0;
         }
 
         if (half_idx == 0) {
@@ -2947,10 +3188,12 @@ __global__ void k_advance_issues_thread(
                                     ? (db.direction_tape_in + m_begin) : nullptr;
                                 int32_t* dir_out_b = db.direction_tape_out
                                     ? (db.direction_tape_out + m_begin) : nullptr;
+                                int32_t* nat_dir_out_b = db.native_direction_tape_out
+                                    ? (db.native_direction_tape_out + m_begin) : nullptr;
                                 rc = process_switch_ring_event_device(
                                     ConstSoA(x), ConstSoA(delta), aux, db, aux.mark,
                                     marks_b + aux.mark * EVENT_COLUMNS,
-                                    dir_in_b, dir_out_b,
+                                    dir_in_b, dir_out_b, nat_dir_out_b,
                                     events_b ? (events_b + aux.mark * event_COUNT) : nullptr,
                                     sw_ev, sw_cnt, db.max_switch_events
                                 );
@@ -2984,15 +3227,25 @@ __global__ void k_advance_issues_thread(
                         ++aux.mark;
                     }
                     if (aux.err_code == 0 && t == edge && (ti % exchange_ticks == 0)) {
+                        const int next_exch = ti / exchange_ticks;
                         const double eff_exch_dt =
                             (db.launch_double_first_exchange && ti == exchange_ticks)
                             ? (2.0 * exch_dt) : exch_dt;
                         if (forced_uM > 0.0) {
                             aux.g = forced_uM * 0.001;
                         } else {
-                            aux.g = eval_cell_world_g_mM(
-                                db, b, aux, v[view_speed_um_s], eff_exch_dt, edge
+                            aux.g = eval_cell_exch_g_mM(
+                                db, b, aux, v[view_speed_um_s], eff_exch_dt, edge, next_exch
                             );
+                            if (!(isfinite(aux.g) && aux.g > 0.0)) {
+                                aux.err_code = 17;
+                                break;
+                            }
+                        }
+                        if (db.exch_bath_out && next_exch <= db.n_total_exch) {
+                            db.exch_bath_out[
+                                static_cast<size_t>(b) * (db.n_total_exch + 1) + next_exch
+                            ] = aux.g * 1000.0;
                         }
                     }
                 }
@@ -3008,15 +3261,25 @@ __global__ void k_advance_issues_thread(
         if (db.frames_low) {
             db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + out_frame] = err[view_exposure_uM_s];
         }
+        const int sample_slot = db.sample_frame_to_slot ? db.sample_frame_to_slot[out_frame] : -1;
         const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
-        if (db.record_frames || do_viz) {
-            const int obs_rc = observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v, db.coupled_lut);
-            if (obs_rc != 0) {
-                aux.err_code = obs_rc;
-                break;
+        const bool need_obs = db.record_frames || do_viz || (sample_slot >= 0 && db.sample_view != nullptr);
+        if (need_obs || sample_slot >= 0) {
+            if (need_obs) {
+                const int obs_rc = observe_into_v(ConstSoA(x), ConstSoA(delta), aux, v, db.coupled_lut);
+                if (obs_rc != 0) {
+                    aux.err_code = obs_rc;
+                    break;
+                }
             }
             if (do_viz) {
                 write_viz_frame_device(db, b, out_frame / db.viz_stride, aux, ConstSoA(v), ConstSoA(err));
+            }
+            if (sample_slot >= 0) {
+                write_sample_frame_device(
+                    db, b, sample_slot, aux,
+                    ConstSoA(x), ConstSoA(delta), ConstSoA(ext), ConstSoA(v)
+                );
             }
             if (db.record_frames) {
                 const size_t fidx = static_cast<size_t>(b) * (db.n_frames + 1) + out_frame;
@@ -3079,6 +3342,12 @@ __global__ void k_advance_issues_thread(
             }
             if (db.final_ring_states) {
                 aux.write_ring_states(db.final_ring_states + static_cast<size_t>(b) * N_SHAFTS);
+            }
+            if (db.final_native_ring_states) {
+                aux.write_native_ring_states(
+                    aux.m, aux.policy, db.decoupled_native_ring,
+                    db.final_native_ring_states + static_cast<size_t>(b) * N_SHAFTS
+                );
             }
         }
         if (db.final_view) {
@@ -3916,12 +4185,20 @@ __global__ void k_advance_issues_warp(
             } else if (fr > 0) {
                 const int frame_tick = issue * step_ticks + half_idx * half_ticks;
                 const double edge_start = frame_tick * h_phys;
-                c.aux.g = eval_cell_world_g_mM(
-                    db, b, c.aux, c.v[view_speed_um_s], exchange_ticks * h_phys, edge_start
+                c.aux.g = eval_cell_exch_g_mM(
+                    db, b, c.aux, c.v[view_speed_um_s], exchange_ticks * h_phys, edge_start,
+                    frame_tick / exchange_ticks
                 );
                 if (!(isfinite(c.aux.g) && c.aux.g > 0.0)) {
                     c.aux.err_code = 17;
                 }
+            }
+        }
+        if (lane == 0 && c.aux.err_code == 0 && db.exch_bath_out) {
+            const int frame_exch = (issue * step_ticks + half_idx * half_ticks) / exchange_ticks;
+            if (frame_exch <= db.n_total_exch) {
+                db.exch_bath_out[static_cast<size_t>(b) * (db.n_total_exch + 1) + frame_exch] =
+                    c.aux.g * 1000.0;
             }
         }
         __syncwarp();
@@ -4055,10 +4332,12 @@ __global__ void k_advance_issues_warp(
                                         ? (db.direction_tape_in + m_begin) : nullptr;
                                     int32_t* dir_out_b = db.direction_tape_out
                                         ? (db.direction_tape_out + m_begin) : nullptr;
+                                    int32_t* nat_dir_out_b = db.native_direction_tape_out
+                                        ? (db.native_direction_tape_out + m_begin) : nullptr;
                                     rc = process_switch_ring_event_device(
                                         s.x, c.delta, c.aux, db, c.aux.mark,
                                         marks_b + c.aux.mark * EVENT_COLUMNS,
-                                        dir_in_b, dir_out_b,
+                                        dir_in_b, dir_out_b, nat_dir_out_b,
                                         ev_out,
                                         sw_ev, sw_cnt, db.max_switch_events
                                     );
@@ -4089,14 +4368,23 @@ __global__ void k_advance_issues_warp(
                             ++c.aux.mark;
                         }
                         if (c.aux.err_code == 0 && t == edge && (ti % exchange_ticks == 0)) {
+                            const int next_exch = ti / exchange_ticks;
                             if (!is_forced) {
                                 const double exch_dt_loc = exchange_ticks * h_phys;
                                 const double eff_exch_dt =
                                     (db.launch_double_first_exchange && ti == exchange_ticks)
                                     ? (2.0 * exch_dt_loc) : exch_dt_loc;
-                                c.aux.g = eval_cell_world_g_mM(
-                                    db, b, c.aux, c.v[view_speed_um_s], eff_exch_dt, edge
+                                c.aux.g = eval_cell_exch_g_mM(
+                                    db, b, c.aux, c.v[view_speed_um_s], eff_exch_dt, edge, next_exch
                                 );
+                                if (!(isfinite(c.aux.g) && c.aux.g > 0.0)) {
+                                    c.aux.err_code = 17;
+                                }
+                            }
+                            if (c.aux.err_code == 0 && db.exch_bath_out && next_exch <= db.n_total_exch) {
+                                db.exch_bath_out[
+                                    static_cast<size_t>(b) * (db.n_total_exch + 1) + next_exch
+                                ] = c.aux.g * 1000.0;
                             }
                         }
                     }
@@ -4121,14 +4409,28 @@ __global__ void k_advance_issues_warp(
         if (lane == 0 && db.frames_low) {
             db.frames_low[static_cast<size_t>(b) * (db.n_frames + 1) + out_frame] = c.err[view_exposure_uM_s];
         }
+        const int sample_slot = db.sample_frame_to_slot ? db.sample_frame_to_slot[out_frame] : -1;
         const bool do_viz = (db.viz_stride > 0) && ((out_frame % db.viz_stride) == 0);
-        if (db.record_frames || do_viz) {
+        const bool need_obs = db.record_frames || do_viz || (sample_slot >= 0 && db.sample_view != nullptr);
+        if (need_obs || sample_slot >= 0) {
             if (lane == 0) {
-                const int obs_rc = observe_into_v(s.x, c.delta, c.aux, c.v, db.coupled_lut);
-                if (obs_rc != 0) {
-                    c.aux.err_code = obs_rc;
-                } else if (do_viz) {
-                    write_viz_frame_device(db, b, out_frame / db.viz_stride, c.aux, c.v, c.err);
+                if (need_obs) {
+                    const int obs_rc = observe_into_v(s.x, c.delta, c.aux, c.v, db.coupled_lut);
+                    if (obs_rc != 0) c.aux.err_code = obs_rc;
+                }
+                if (c.aux.err_code == 0) {
+                    if (do_viz) {
+                        write_viz_frame_device(db, b, out_frame / db.viz_stride, c.aux, c.v, c.err);
+                    }
+                    if (sample_slot >= 0) {
+                        const int32_t* w_cop = nullptr;
+                        if constexpr (HAS_DISCRETE_JUMPS != 0) {
+                            w_cop = s.jump_hot_ptr()->copies;
+                        }
+                        write_sample_frame_device(
+                            db, b, sample_slot, c.aux, s.x, c.delta, c.ext, c.v, w_cop
+                        );
+                    }
                 }
             }
             __syncwarp();
@@ -4229,6 +4531,12 @@ __global__ void k_advance_issues_warp(
                 }
                 if (db.final_ring_states) {
                     c.aux.write_ring_states(db.final_ring_states + static_cast<size_t>(b) * N_SHAFTS);
+                }
+                if (db.final_native_ring_states) {
+                    c.aux.write_native_ring_states(
+                        c.aux.m, c.aux.policy, db.decoupled_native_ring,
+                        db.final_native_ring_states + static_cast<size_t>(b) * N_SHAFTS
+                    );
                 }
             }
         }
@@ -4372,6 +4680,12 @@ __global__ void k_finalize_session(
             if (db.final_ring_states) {
                 c.aux.write_ring_states(db.final_ring_states + static_cast<size_t>(b) * N_SHAFTS);
             }
+            if (db.final_native_ring_states) {
+                c.aux.write_native_ring_states(
+                    c.aux.m, c.aux.policy, db.decoupled_native_ring,
+                    db.final_native_ring_states + static_cast<size_t>(b) * N_SHAFTS
+                );
+            }
         }
         if (db.final_heat) {
             db.final_heat[static_cast<size_t>(b) * 3 + 0] = c.aux.body_mid;
@@ -4446,6 +4760,12 @@ __global__ void k_finalize_session(
             }
             if (db.final_ring_states) {
                 aux.write_ring_states(db.final_ring_states + static_cast<size_t>(b) * N_SHAFTS);
+            }
+            if (db.final_native_ring_states) {
+                aux.write_native_ring_states(
+                    aux.m, aux.policy, db.decoupled_native_ring,
+                    db.final_native_ring_states + static_cast<size_t>(b) * N_SHAFTS
+                );
             }
         }
         if (db.final_heat) {
@@ -4647,6 +4967,9 @@ struct CellsCfSession {
     int cur_frame = 0;
     int finished = 0;
     int first_err_code = 0;
+    int n_total_exch = 0;
+    int record_exch_bath = 0;
+    int record_native_direction_tape = 0;
 
     DeviceBatch db{};
     CudaResources res;
@@ -5162,7 +5485,43 @@ extern "C" int cells_cf_eval_rhs_batch(
     return 0;
 }
 
-extern "C" int cells_cf_run_trajectories_batch(
+struct CellsCfWave2bArgs {
+    int seed_x_batched;
+    int seed_delta_batched;
+    int bath_tape_start;
+    int bath_tape_end;
+    int record_exch_bath;
+    int max_native_direction_tape_out;
+    int record_native_direction_tape;
+    int n_sample_frames;
+    const int* h_initial_ring_states;
+    const int32_t* h_seed_jump_copies;
+    const double* h_initial_pivot_shape;
+    const double* h_bath_tape;
+    double* h_exch_bath_out;
+    int32_t* h_native_direction_tape_out;
+    int* h_final_native_ring_states;
+    const int* h_sample_frame_to_slot;
+    double* h_sample_view;
+    double* h_sample_delta;
+    double* h_sample_x;
+    int* h_sample_rings;
+    int32_t* h_sample_copies;
+    double* h_sample_cycles;
+    double* h_sample_extents;
+    double* h_sample_tangent;
+    double* h_sample_pivot_shape;
+};
+
+struct CellsCfWave2bFinishArgs {
+    int max_native_direction_tape_out;
+    int max_exch_bath_len;
+    int32_t* h_native_direction_tape_out;
+    int* h_final_native_ring_states;
+    double* h_exch_bath_out;
+};
+
+static int cells_cf_run_trajectories_batch_impl(
     int device_id,
     int B,
     const double* h_world_params, // [10]
@@ -5268,12 +5627,100 @@ extern "C" int cells_cf_run_trajectories_batch(
     double post_switch_window_s,         // >= 0.0 s local refinement window after shaft switch
     int post_switch_substep_factor,      // [1, 16] local substep factor inside post_switch_window_s
     const double* h_worlds_batch,        // [B, 10] heterogeneous per-cell WorldFieldParams or nullptr
-    int32_t* h_final_jump_copies         // [B, N_JUMP_SPECIES] or nullptr
+    int32_t* h_final_jump_copies,        // [B, N_JUMP_SPECIES] or nullptr
+    const CellsCfWave2bArgs* ext
 ) {
     if (B <= 0 || n_issues <= 0 || step_ticks <= 0 || exchange_ticks <= 0 || chem_subdiv <= 0 ||
+        (step_ticks & 1) != 0 || ((step_ticks / 2) % exchange_ticks) != 0 ||
         !h_world_params || !h_seed_x || !h_seed_delta || !h_bath_uM || !h_signs || !h_policies ||
         !h_table_ids || !h_has_levels || !h_err_codes) {
         return -1;
+    }
+    const int n_frames_chk = 2 * n_issues;
+    const int n_total_exch = n_frames_chk * ((step_ticks / 2) / exchange_ticks);
+    const int seed_x_batched = (ext && ext->seed_x_batched != 0) ? 1 : 0;
+    const int seed_delta_batched = (ext && ext->seed_delta_batched != 0) ? 1 : 0;
+    const int* h_initial_ring_states = ext ? ext->h_initial_ring_states : nullptr;
+    const int32_t* h_seed_jump_copies = ext ? ext->h_seed_jump_copies : nullptr;
+    const double* h_initial_pivot_shape = ext ? ext->h_initial_pivot_shape : nullptr;
+    const double* h_bath_tape = ext ? ext->h_bath_tape : nullptr;
+    const int bath_tape_start = ext ? ext->bath_tape_start : 0;
+    const int bath_tape_end = ext ? ext->bath_tape_end : 0;
+    double* h_exch_bath_out = ext ? ext->h_exch_bath_out : nullptr;
+    int32_t* h_native_direction_tape_out = ext ? ext->h_native_direction_tape_out : nullptr;
+    const int max_native_direction_tape_out = ext ? ext->max_native_direction_tape_out : 0;
+    int* h_final_native_ring_states = ext ? ext->h_final_native_ring_states : nullptr;
+    const int n_sample_frames = ext ? ext->n_sample_frames : 0;
+    const int* h_sample_frame_to_slot = ext ? ext->h_sample_frame_to_slot : nullptr;
+    double* h_sample_view = ext ? ext->h_sample_view : nullptr;
+    double* h_sample_delta = ext ? ext->h_sample_delta : nullptr;
+    double* h_sample_x = ext ? ext->h_sample_x : nullptr;
+    int* h_sample_rings = ext ? ext->h_sample_rings : nullptr;
+    int32_t* h_sample_copies = ext ? ext->h_sample_copies : nullptr;
+    double* h_sample_cycles = ext ? ext->h_sample_cycles : nullptr;
+    double* h_sample_extents = ext ? ext->h_sample_extents : nullptr;
+    double* h_sample_tangent = ext ? ext->h_sample_tangent : nullptr;
+    double* h_sample_pivot_shape = ext ? ext->h_sample_pivot_shape : nullptr;
+
+    if (h_initial_ring_states) {
+        if constexpr (HAS_SWITCH_RINGS == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        } else {
+            for (size_t i = 0; i < size_t(B) * N_SHAFTS; ++i) {
+                if (h_initial_ring_states[i] != 0 && h_initial_ring_states[i] != 1) return -1;
+            }
+        }
+    }
+    if (h_seed_jump_copies) {
+        if constexpr (HAS_DISCRETE_JUMPS == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        } else {
+            for (size_t i = 0; i < size_t(B) * N_JUMP_SPECIES; ++i) {
+                if (h_seed_jump_copies[i] < 0) return -1;
+            }
+        }
+    }
+    if (h_initial_pivot_shape) {
+        if constexpr (HAS_STOKES_PIVOT == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        } else {
+            for (size_t i = 0; i < size_t(B) * 2u; ++i) {
+                if (!isfinite(h_initial_pivot_shape[i])) return -1;
+            }
+        }
+    }
+    if (h_bath_tape) {
+        if (h_levels != nullptr) return -1;
+        if (bath_tape_start < 0 || bath_tape_start > bath_tape_end || bath_tape_end > n_total_exch) {
+            return -1;
+        }
+    }
+    if (max_native_direction_tape_out < 0 ||
+        (max_native_direction_tape_out > 0 && !h_native_direction_tape_out)) {
+        return -1;
+    }
+    if (h_native_direction_tape_out || h_final_native_ring_states) {
+        if constexpr (HAS_SWITCH_RINGS == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+    }
+    if (n_sample_frames < 0) return -1;
+    if (n_sample_frames > 0) {
+        if (!h_sample_frame_to_slot) return -1;
+        for (int f = 0; f <= n_frames_chk; ++f) {
+            const int sl = h_sample_frame_to_slot[f];
+            if (sl != -1 && (sl < 0 || sl >= n_sample_frames)) return -1;
+        }
+        if (h_sample_rings) {
+            if constexpr (HAS_SWITCH_RINGS == 0) return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+        if (h_sample_copies) {
+            if constexpr (HAS_DISCRETE_JUMPS == 0) return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+        if (h_sample_tangent || h_sample_pivot_shape) {
+            if constexpr (HAS_STOKES_PIVOT == 0) return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+        if (h_sample_extents && !track_extents) return -1;
     }
     if (post_switch_substep_factor < 1 || post_switch_substep_factor > 16 ||
         !isfinite(post_switch_window_s) || post_switch_window_s < 0.0 ||
@@ -5425,6 +5872,11 @@ extern "C" int cells_cf_run_trajectories_batch(
     db.launch_double_first_exchange = (launch_double_first_exchange != 0) ? 1 : 0;
     db.post_switch_substep_factor = post_switch_substep_factor;
     db.post_switch_window_s = post_switch_window_s;
+    db.bath_tape_start = bath_tape_start;
+    db.bath_tape_end = bath_tape_end;
+    db.bath_tape_len = (h_bath_tape && bath_tape_end > bath_tape_start) ? (bath_tape_end - bath_tape_start) : 0;
+    db.n_total_exch = n_total_exch;
+    db.n_sample_frames = n_sample_frames;
 
     #define ALLOC(ptr, cnt) CUDA_CHECK(res.malloc_dev((ptr), (cnt)))
     #define H2D(dst, src, cnt) do { if ((cnt) > 0 && (src)) { CUDA_CHECK(cudaMemcpyAsync((dst), (src), (cnt) * sizeof(*(dst)), cudaMemcpyHostToDevice, res.stream)); } } while (0)
@@ -5506,23 +5958,36 @@ extern "C" int cells_cf_run_trajectories_batch(
         }
         if (h_final_switch_stats) ALLOC(db.final_switch_stats, size_t(B) * 5);
         if (h_final_ring_states) ALLOC(db.final_ring_states, size_t(B) * N_SHAFTS);
+        if (h_final_native_ring_states) ALLOC(db.final_native_ring_states, size_t(B) * N_SHAFTS);
     } else {
         (void)h_final_switch_stats;
         (void)h_final_ring_states;
+        (void)h_final_native_ring_states;
     }
 
     // Input allocations
     double *d_seed_x = nullptr, *d_seed_delta = nullptr, *d_headings = nullptr, *d_bath = nullptr;
     double *d_initial_tangents = nullptr, *d_worlds_batch = nullptr;
+    double *d_initial_pivot_shape = nullptr, *d_bath_tape = nullptr;
+    int *d_initial_ring_states = nullptr, *d_sample_frame_to_slot = nullptr;
+    int32_t *d_seed_jump_copies = nullptr;
     int *d_signs = nullptr, *d_policies = nullptr, *d_table_ids = nullptr, *d_has_levels = nullptr;
     double *d_marks = nullptr, *d_kicks = nullptr, *d_noise = nullptr, *d_imposed = nullptr, *d_levels = nullptr;
     int *d_mark_offsets = nullptr;
     int *d_viz_col_ids = nullptr;
 
-    ALLOC(d_seed_x, MOL);
-    ALLOC(d_seed_delta, NS);
+    ALLOC(d_seed_x, size_t(MOL) * (seed_x_batched ? size_t(B) : 1u));
+    ALLOC(d_seed_delta, size_t(NS) * (seed_delta_batched ? size_t(B) : 1u));
     ALLOC(d_headings, size_t(B) * 3);
     if (h_initial_tangents) ALLOC(d_initial_tangents, size_t(B) * 3);
+    if (h_initial_pivot_shape) ALLOC(d_initial_pivot_shape, size_t(B) * 2u);
+    if (h_initial_ring_states) ALLOC(d_initial_ring_states, size_t(B) * N_SHAFTS);
+    if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
+        if (h_seed_jump_copies) ALLOC(d_seed_jump_copies, size_t(B) * N_JUMP_SPECIES);
+    }
+    if (h_bath_tape && db.bath_tape_len > 0) {
+        ALLOC(d_bath_tape, size_t(B) * static_cast<size_t>(db.bath_tape_len));
+    }
     if (h_worlds_batch) ALLOC(d_worlds_batch, size_t(B) * 10u);
     ALLOC(d_bath, size_t(B));
     ALLOC(d_signs, size_t(B));
@@ -5575,9 +6040,18 @@ extern "C" int cells_cf_run_trajectories_batch(
 
     // Phase 1: H2D (and on-GPU Philox-4x32-10 tape generation if enabled)
     CUDA_CHECK(cudaEventRecord(e_start, res.stream));
-    H2D(d_seed_x, h_seed_x, MOL);
-    H2D(d_seed_delta, h_seed_delta, NS);
+    H2D(d_seed_x, h_seed_x, size_t(MOL) * (seed_x_batched ? size_t(B) : 1u));
+    H2D(d_seed_delta, h_seed_delta, size_t(NS) * (seed_delta_batched ? size_t(B) : 1u));
     if (h_initial_tangents) H2D(d_initial_tangents, h_initial_tangents, size_t(B) * 3);
+    if (h_initial_pivot_shape) H2D(d_initial_pivot_shape, h_initial_pivot_shape, size_t(B) * 2u);
+    if (h_initial_ring_states) H2D(d_initial_ring_states, h_initial_ring_states, size_t(B) * N_SHAFTS);
+    if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
+        if (h_seed_jump_copies) H2D(d_seed_jump_copies, h_seed_jump_copies, size_t(B) * N_JUMP_SPECIES);
+    }
+    if (h_bath_tape && db.bath_tape_len > 0) {
+        H2D(d_bath_tape, h_bath_tape, size_t(B) * static_cast<size_t>(db.bath_tape_len));
+    }
+    db.bath_tape = d_bath_tape;
     if (h_worlds_batch) H2D(d_worlds_batch, h_worlds_batch, size_t(B) * 10u);
     db.worlds_arr = d_worlds_batch;
     H2D(d_bath, h_bath_uM, size_t(B));
@@ -5634,6 +6108,7 @@ extern "C" int cells_cf_run_trajectories_batch(
     // Hook D per-cell direction-tape length check (-12 on mismatch) & H2D / output allocation
     int32_t* d_direction_tape_in = nullptr;
     int32_t* d_direction_tape_out = nullptr;
+    int32_t* d_native_direction_tape_out = nullptr;
     if constexpr (HAS_SWITCH_RINGS != 0) {
         const int* chk_offs = use_gpu_philox ? actual_offsets_vec.data() : h_mark_offsets;
         if (h_direction_tape) {
@@ -5659,11 +6134,24 @@ extern "C" int cells_cf_run_trajectories_batch(
                 ));
             }
         }
+        if (h_native_direction_tape_out) {
+            if (actual_total_marks > max_native_direction_tape_out) {
+                return HOST_ERR_DIRECTION_TAPE_LENGTH;
+            }
+            if (actual_total_marks > 0) {
+                ALLOC(d_native_direction_tape_out, size_t(actual_total_marks));
+                CUDA_CHECK(cudaMemsetAsync(
+                    d_native_direction_tape_out, 0, size_t(actual_total_marks) * sizeof(int32_t), res.stream
+                ));
+            }
+        }
     } else {
         (void)h_direction_tape;
         (void)h_direction_tape_offsets;
         (void)h_direction_tape_out;
         (void)max_direction_tape_out;
+        (void)h_native_direction_tape_out;
+        (void)max_native_direction_tape_out;
     }
     if (h_imposed) H2D(d_imposed, h_imposed, size_t(B) * (n_issues + 1) * N_SHAFTS);
     if (h_levels) H2D(d_levels, h_levels, size_t(B) * n_frames);
@@ -5693,6 +6181,37 @@ extern "C" int cells_cf_run_trajectories_batch(
             ALLOC(db.frames_extents, size_t(B) * (n_frames + 1) * CHANNELS);
         }
     }
+    if (h_exch_bath_out) {
+        ALLOC(db.exch_bath_out, size_t(B) * (static_cast<size_t>(n_total_exch) + 1u));
+    }
+    if (n_sample_frames > 0) {
+        ALLOC(d_sample_frame_to_slot, size_t(n_frames) + 1u);
+        H2D(d_sample_frame_to_slot, h_sample_frame_to_slot, size_t(n_frames) + 1u);
+        db.sample_frame_to_slot = d_sample_frame_to_slot;
+        const size_t bs = size_t(B) * static_cast<size_t>(n_sample_frames);
+        if (h_sample_view) ALLOC(db.sample_view, bs * view_COUNT);
+        if (h_sample_delta) ALLOC(db.sample_delta, bs * NS);
+        if (h_sample_x) ALLOC(db.sample_x, bs * MOL);
+        if constexpr (HAS_SWITCH_RINGS != 0) {
+            if (h_sample_rings) ALLOC(db.sample_rings, bs * N_SHAFTS);
+        } else {
+            (void)h_sample_rings;
+        }
+        if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
+            if (h_sample_copies) ALLOC(db.sample_copies, bs * N_JUMP_SPECIES);
+        } else {
+            (void)h_sample_copies;
+        }
+        if (h_sample_cycles && NR > 0) ALLOC(db.sample_cycles, bs * NR);
+        if (track_extents && h_sample_extents) ALLOC(db.sample_extents, bs * CHANNELS);
+        if constexpr (HAS_STOKES_PIVOT != 0) {
+            if (h_sample_tangent) ALLOC(db.sample_tangent, bs * 3u);
+            if (h_sample_pivot_shape) ALLOC(db.sample_pivot_shape, bs * 2u);
+        } else {
+            (void)h_sample_tangent;
+            (void)h_sample_pivot_shape;
+        }
+    }
     ALLOC(db.final_view, size_t(B) * view_COUNT);
     ALLOC(db.final_delta, size_t(B) * NS);
     ALLOC(db.final_x, size_t(B) * MOL);
@@ -5717,6 +6236,7 @@ extern "C" int cells_cf_run_trajectories_batch(
     db.cell_keys = use_gpu_philox ? d_philox_keys : d_cell_keys;
     db.direction_tape_in = d_direction_tape_in;
     db.direction_tape_out = d_direction_tape_out;
+    db.native_direction_tape_out = d_native_direction_tape_out;
     CUDA_CHECK(cudaEventRecord(e_h2d, res.stream));
 
     // Phase 2 & 3: Capture outer CUDA Graph window pipeline (thread-local mode) and execute
@@ -5725,7 +6245,9 @@ extern "C" int cells_cf_run_trajectories_batch(
         const int init_blk = (B + 64 - 1) / 64;
         k_init_cells<<<init_blk, 64, 0, res.stream>>>(
             db, d_seed_x, d_seed_delta, d_headings, d_initial_tangents, d_bath,
-            d_signs, d_policies, d_table_ids, d_has_levels, track_extents, warp_jump_layout
+            d_signs, d_policies, d_table_ids, d_has_levels, track_extents, warp_jump_layout,
+            seed_x_batched, seed_delta_batched, d_initial_ring_states,
+            d_seed_jump_copies, d_initial_pivot_shape
         );
         for (int ist = 0; ist < n_issues; ist += chunk) {
             const int icnt = (ist + chunk <= n_issues) ? chunk : (n_issues - ist);
@@ -5810,6 +6332,9 @@ extern "C" int cells_cf_run_trajectories_batch(
         if (actual_total_marks > 0 && h_direction_tape_out && db.direction_tape_out) {
             D2H(h_direction_tape_out, db.direction_tape_out, size_t(actual_total_marks));
         }
+        if (actual_total_marks > 0 && h_native_direction_tape_out && db.native_direction_tape_out) {
+            D2H(h_native_direction_tape_out, db.native_direction_tape_out, size_t(actual_total_marks));
+        }
         if (max_thinned_log > 0) {
             D2H(h_thinned_log_out, db.thinned_log_out, size_t(B) * max_thinned_log * 3);
             D2H(h_thinned_log_counts, db.thinned_log_counts, size_t(B));
@@ -5820,6 +6345,30 @@ extern "C" int cells_cf_run_trajectories_batch(
         }
         if (h_final_ring_states && db.final_ring_states) {
             D2H(h_final_ring_states, db.final_ring_states, size_t(B) * N_SHAFTS);
+        }
+        if (h_final_native_ring_states && db.final_native_ring_states) {
+            D2H(h_final_native_ring_states, db.final_native_ring_states, size_t(B) * N_SHAFTS);
+        }
+    }
+    if (h_exch_bath_out && db.exch_bath_out) {
+        D2H(h_exch_bath_out, db.exch_bath_out, size_t(B) * (static_cast<size_t>(n_total_exch) + 1u));
+    }
+    if (n_sample_frames > 0) {
+        const size_t bs = size_t(B) * static_cast<size_t>(n_sample_frames);
+        D2H(h_sample_view, db.sample_view, bs * view_COUNT);
+        D2H(h_sample_delta, db.sample_delta, bs * NS);
+        D2H(h_sample_x, db.sample_x, bs * MOL);
+        if constexpr (HAS_SWITCH_RINGS != 0) {
+            D2H(h_sample_rings, db.sample_rings, bs * N_SHAFTS);
+        }
+        if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
+            D2H(h_sample_copies, db.sample_copies, bs * N_JUMP_SPECIES);
+        }
+        if (NR > 0) D2H(h_sample_cycles, db.sample_cycles, bs * NR);
+        if (track_extents) D2H(h_sample_extents, db.sample_extents, bs * CHANNELS);
+        if constexpr (HAS_STOKES_PIVOT != 0) {
+            D2H(h_sample_tangent, db.sample_tangent, bs * 3u);
+            D2H(h_sample_pivot_shape, db.sample_pivot_shape, bs * 2u);
         }
     }
     std::vector<CellAux> h_aux(B);
@@ -5848,11 +6397,132 @@ extern "C" int cells_cf_run_trajectories_batch(
     return 0;
 }
 
+extern "C" int cells_cf_run_trajectories_batch(
+    int device_id, int B, const double* h_world_params, int n_issues,
+    double h_phys, int step_ticks, int exchange_ticks, int chem_subdiv,
+    int kernel_mode, int track_extents, int fast_log, int issues_per_node,
+    int use_cuda_graph, int threads_per_block, int record_frames,
+    int viz_stride, int n_viz_channels, const int* h_viz_col_ids,
+    int max_switch_events, int accumulate_rotor_phases,
+    const double* h_seed_x, const double* h_seed_delta, const double* h_headings,
+    const double* h_bath_uM, const int* h_signs, const int* h_policies,
+    const int* h_table_ids, const int* h_has_levels, int total_marks,
+    const double* h_marks, const int* h_mark_offsets, const double* h_kicks,
+    const double* h_noise, const double* h_imposed, const double* h_levels,
+    int use_gpu_philox, const uint64_t* h_philox_keys, const double* h_philox_params,
+    int max_marks_per_shaft, double proposal_bound_rate_s,
+    int n_tables, const double* h_n_grid, const double* h_n_nodes,
+    const double* h_n_weights, const double* h_n_data, const double* h_n_values,
+    const uint8_t* h_n_same, double n_upper,
+    double* h_events_out, double* h_proposed_out, double* h_applied_out,
+    double* h_frames_view, double* h_frames_low, double* h_frames_delta,
+    double* h_frames_x, double* h_frames_cycles, double* h_frames_extents,
+    double* h_viz_frames, double* h_switch_events_out, int* h_switch_counts_out,
+    double* h_final_rotor_phases, double* h_final_view, double* h_final_delta,
+    double* h_final_x, double* h_final_cycles, double* h_final_extents,
+    double* h_final_heat, double* h_final_low, int* h_err_codes, double* h_timings_ms,
+    uint64_t d_coupled_lut_addr, const double* h_initial_tangents,
+    double* h_final_pivot_aux, int max_jump_log, double* h_jump_log_out,
+    int* h_jump_log_counts, int* h_jump_log_overflow, double* h_final_jump_stats,
+    double exit_bound_rate_s, uint64_t d_ring_weight_addr, uint64_t d_switch_rate_addr,
+    uint64_t d_switch_log_addr, const int32_t* h_direction_tape,
+    const int* h_direction_tape_offsets, int32_t* h_direction_tape_out,
+    int max_direction_tape_out, int max_thinned_log, double* h_thinned_log_out,
+    uint32_t* h_thinned_log_counts, int* h_thinned_log_overflow,
+    double* h_final_switch_stats, int* h_final_ring_states,
+    int decoupled_native_ring, int launch_double_first_exchange,
+    double post_switch_window_s, int post_switch_substep_factor,
+    const double* h_worlds_batch, int32_t* h_final_jump_copies
+) {
+    return cells_cf_run_trajectories_batch_impl(
+        device_id, B, h_world_params, n_issues, h_phys, step_ticks, exchange_ticks, chem_subdiv,
+        kernel_mode, track_extents, fast_log, issues_per_node, use_cuda_graph, threads_per_block,
+        record_frames, viz_stride, n_viz_channels, h_viz_col_ids, max_switch_events,
+        accumulate_rotor_phases, h_seed_x, h_seed_delta, h_headings, h_bath_uM, h_signs,
+        h_policies, h_table_ids, h_has_levels, total_marks, h_marks, h_mark_offsets, h_kicks,
+        h_noise, h_imposed, h_levels, use_gpu_philox, h_philox_keys, h_philox_params,
+        max_marks_per_shaft, proposal_bound_rate_s, n_tables, h_n_grid, h_n_nodes, h_n_weights,
+        h_n_data, h_n_values, h_n_same, n_upper, h_events_out, h_proposed_out, h_applied_out,
+        h_frames_view, h_frames_low, h_frames_delta, h_frames_x, h_frames_cycles, h_frames_extents,
+        h_viz_frames, h_switch_events_out, h_switch_counts_out, h_final_rotor_phases, h_final_view,
+        h_final_delta, h_final_x, h_final_cycles, h_final_extents, h_final_heat, h_final_low,
+        h_err_codes, h_timings_ms, d_coupled_lut_addr, h_initial_tangents, h_final_pivot_aux,
+        max_jump_log, h_jump_log_out, h_jump_log_counts, h_jump_log_overflow, h_final_jump_stats,
+        exit_bound_rate_s, d_ring_weight_addr, d_switch_rate_addr, d_switch_log_addr,
+        h_direction_tape, h_direction_tape_offsets, h_direction_tape_out, max_direction_tape_out,
+        max_thinned_log, h_thinned_log_out, h_thinned_log_counts, h_thinned_log_overflow,
+        h_final_switch_stats, h_final_ring_states, decoupled_native_ring,
+        launch_double_first_exchange, post_switch_window_s, post_switch_substep_factor,
+        h_worlds_batch, h_final_jump_copies, nullptr
+    );
+}
+
+extern "C" int cells_cf_run_trajectories_batch_ext(
+    int device_id, int B, const double* h_world_params, int n_issues,
+    double h_phys, int step_ticks, int exchange_ticks, int chem_subdiv,
+    int kernel_mode, int track_extents, int fast_log, int issues_per_node,
+    int use_cuda_graph, int threads_per_block, int record_frames,
+    int viz_stride, int n_viz_channels, const int* h_viz_col_ids,
+    int max_switch_events, int accumulate_rotor_phases,
+    const double* h_seed_x, const double* h_seed_delta, const double* h_headings,
+    const double* h_bath_uM, const int* h_signs, const int* h_policies,
+    const int* h_table_ids, const int* h_has_levels, int total_marks,
+    const double* h_marks, const int* h_mark_offsets, const double* h_kicks,
+    const double* h_noise, const double* h_imposed, const double* h_levels,
+    int use_gpu_philox, const uint64_t* h_philox_keys, const double* h_philox_params,
+    int max_marks_per_shaft, double proposal_bound_rate_s,
+    int n_tables, const double* h_n_grid, const double* h_n_nodes,
+    const double* h_n_weights, const double* h_n_data, const double* h_n_values,
+    const uint8_t* h_n_same, double n_upper,
+    double* h_events_out, double* h_proposed_out, double* h_applied_out,
+    double* h_frames_view, double* h_frames_low, double* h_frames_delta,
+    double* h_frames_x, double* h_frames_cycles, double* h_frames_extents,
+    double* h_viz_frames, double* h_switch_events_out, int* h_switch_counts_out,
+    double* h_final_rotor_phases, double* h_final_view, double* h_final_delta,
+    double* h_final_x, double* h_final_cycles, double* h_final_extents,
+    double* h_final_heat, double* h_final_low, int* h_err_codes, double* h_timings_ms,
+    uint64_t d_coupled_lut_addr, const double* h_initial_tangents,
+    double* h_final_pivot_aux, int max_jump_log, double* h_jump_log_out,
+    int* h_jump_log_counts, int* h_jump_log_overflow, double* h_final_jump_stats,
+    double exit_bound_rate_s, uint64_t d_ring_weight_addr, uint64_t d_switch_rate_addr,
+    uint64_t d_switch_log_addr, const int32_t* h_direction_tape,
+    const int* h_direction_tape_offsets, int32_t* h_direction_tape_out,
+    int max_direction_tape_out, int max_thinned_log, double* h_thinned_log_out,
+    uint32_t* h_thinned_log_counts, int* h_thinned_log_overflow,
+    double* h_final_switch_stats, int* h_final_ring_states,
+    int decoupled_native_ring, int launch_double_first_exchange,
+    double post_switch_window_s, int post_switch_substep_factor,
+    const double* h_worlds_batch, int32_t* h_final_jump_copies,
+    const CellsCfWave2bArgs* ext
+) {
+    return cells_cf_run_trajectories_batch_impl(
+        device_id, B, h_world_params, n_issues, h_phys, step_ticks, exchange_ticks, chem_subdiv,
+        kernel_mode, track_extents, fast_log, issues_per_node, use_cuda_graph, threads_per_block,
+        record_frames, viz_stride, n_viz_channels, h_viz_col_ids, max_switch_events,
+        accumulate_rotor_phases, h_seed_x, h_seed_delta, h_headings, h_bath_uM, h_signs,
+        h_policies, h_table_ids, h_has_levels, total_marks, h_marks, h_mark_offsets, h_kicks,
+        h_noise, h_imposed, h_levels, use_gpu_philox, h_philox_keys, h_philox_params,
+        max_marks_per_shaft, proposal_bound_rate_s, n_tables, h_n_grid, h_n_nodes, h_n_weights,
+        h_n_data, h_n_values, h_n_same, n_upper, h_events_out, h_proposed_out, h_applied_out,
+        h_frames_view, h_frames_low, h_frames_delta, h_frames_x, h_frames_cycles, h_frames_extents,
+        h_viz_frames, h_switch_events_out, h_switch_counts_out, h_final_rotor_phases, h_final_view,
+        h_final_delta, h_final_x, h_final_cycles, h_final_extents, h_final_heat, h_final_low,
+        h_err_codes, h_timings_ms, d_coupled_lut_addr, h_initial_tangents, h_final_pivot_aux,
+        max_jump_log, h_jump_log_out, h_jump_log_counts, h_jump_log_overflow, h_final_jump_stats,
+        exit_bound_rate_s, d_ring_weight_addr, d_switch_rate_addr, d_switch_log_addr,
+        h_direction_tape, h_direction_tape_offsets, h_direction_tape_out, max_direction_tape_out,
+        max_thinned_log, h_thinned_log_out, h_thinned_log_counts, h_thinned_log_overflow,
+        h_final_switch_stats, h_final_ring_states, decoupled_native_ring,
+        launch_double_first_exchange, post_switch_window_s, post_switch_substep_factor,
+        h_worlds_batch, h_final_jump_copies, ext
+    );
+}
+
 // ============================================================================
 // Track B: Persistent GPU-Resident Stateful Step Session C ABI
 // ============================================================================
 
-extern "C" int cells_cf_session_open(
+static int cells_cf_session_open_impl(
     int device_id,
     int B,
     const double* h_world_params, // [10]
@@ -5930,15 +6600,69 @@ extern "C" int cells_cf_session_open(
     double* h_init_heading_out,   // [B, 3] or nullptr
     double* h_init_uptake_out,    // [B] or nullptr
     int* h_init_err_out,          // [B]
-    void** handle_out
+    void** handle_out,
+    const CellsCfWave2bArgs* ext
 ) {
     if (!handle_out || !h_init_err_out ||
         B <= 0 || n_issues <= 0 || step_ticks <= 0 || exchange_ticks <= 0 || chem_subdiv <= 0 ||
+        (step_ticks & 1) != 0 || ((step_ticks / 2) % exchange_ticks) != 0 ||
         !h_world_params || !h_seed_x || !h_seed_delta || !h_bath_uM || !h_signs || !h_policies ||
         !h_table_ids || !h_has_levels) {
         return -1;
     }
     *handle_out = nullptr;
+    const int n_frames_chk = 2 * n_issues;
+    const int n_total_exch = n_frames_chk * ((step_ticks / 2) / exchange_ticks);
+    const int seed_x_batched = (ext && ext->seed_x_batched != 0) ? 1 : 0;
+    const int seed_delta_batched = (ext && ext->seed_delta_batched != 0) ? 1 : 0;
+    const int* h_initial_ring_states = ext ? ext->h_initial_ring_states : nullptr;
+    const int32_t* h_seed_jump_copies = ext ? ext->h_seed_jump_copies : nullptr;
+    const double* h_initial_pivot_shape = ext ? ext->h_initial_pivot_shape : nullptr;
+    const double* h_bath_tape = ext ? ext->h_bath_tape : nullptr;
+    const int bath_tape_start = ext ? ext->bath_tape_start : 0;
+    const int bath_tape_end = ext ? ext->bath_tape_end : 0;
+    const int record_exch_bath = (ext && ext->record_exch_bath != 0) ? 1 : 0;
+    const int record_native_direction_tape =
+        (ext && ext->record_native_direction_tape != 0) ? 1 : 0;
+
+    if (h_initial_ring_states) {
+        if constexpr (HAS_SWITCH_RINGS == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        } else {
+            for (size_t i = 0; i < size_t(B) * N_SHAFTS; ++i) {
+                if (h_initial_ring_states[i] != 0 && h_initial_ring_states[i] != 1) return -1;
+            }
+        }
+    }
+    if (h_seed_jump_copies) {
+        if constexpr (HAS_DISCRETE_JUMPS == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        } else {
+            for (size_t i = 0; i < size_t(B) * N_JUMP_SPECIES; ++i) {
+                if (h_seed_jump_copies[i] < 0) return -1;
+            }
+        }
+    }
+    if (h_initial_pivot_shape) {
+        if constexpr (HAS_STOKES_PIVOT == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        } else {
+            for (size_t i = 0; i < size_t(B) * 2u; ++i) {
+                if (!isfinite(h_initial_pivot_shape[i])) return -1;
+            }
+        }
+    }
+    if (h_bath_tape) {
+        if (h_levels != nullptr) return -1;
+        if (bath_tape_start < 0 || bath_tape_start > bath_tape_end || bath_tape_end > n_total_exch) {
+            return -1;
+        }
+    }
+    if (record_native_direction_tape != 0) {
+        if constexpr (HAS_SWITCH_RINGS == 0) {
+            return HOST_ERR_DEVICE_TABLE_MISSING;
+        }
+    }
     if (post_switch_substep_factor < 1 || post_switch_substep_factor > 16 ||
         !isfinite(post_switch_window_s) || post_switch_window_s < 0.0 ||
         (post_switch_substep_factor > 1 && !(post_switch_window_s > 0.0)) ||
@@ -6053,6 +6777,9 @@ extern "C" int cells_cf_session_open(
     sess->max_jump_log = (HAS_DISCRETE_JUMPS != 0) ? max_jump_log : 0;
     sess->max_thinned_log = (HAS_SWITCH_RINGS != 0) ? max_thinned_log : 0;
     sess->use_gpu_philox = use_gpu_philox;
+    sess->n_total_exch = n_total_exch;
+    sess->record_exch_bath = record_exch_bath;
+    sess->record_native_direction_tape = record_native_direction_tape;
 
     #define S_CHECK(call) do { cudaError_t _e = (call); if (_e != cudaSuccess) return fail(-1000 - int(_e)); } while (0)
     #define S_ALLOC(ptr, cnt) S_CHECK(sess->res.malloc_dev((ptr), (cnt)))
@@ -6098,6 +6825,10 @@ extern "C" int cells_cf_session_open(
     db.launch_double_first_exchange = (launch_double_first_exchange != 0) ? 1 : 0;
     db.post_switch_substep_factor = post_switch_substep_factor;
     db.post_switch_window_s = post_switch_window_s;
+    db.bath_tape_start = bath_tape_start;
+    db.bath_tape_end = bath_tape_end;
+    db.bath_tape_len = (h_bath_tape && bath_tape_end > bath_tape_start) ? (bath_tape_end - bath_tape_start) : 0;
+    db.n_total_exch = n_total_exch;
 
     // Persistent device state allocations (identical layout to monolithic run)
     S_ALLOC(db.x, size_t(MOL) * B);
@@ -6170,6 +6901,9 @@ extern "C" int cells_cf_session_open(
         }
         S_ALLOC(db.final_switch_stats, size_t(B) * 5);
         S_ALLOC(db.final_ring_states, size_t(B) * N_SHAFTS);
+        if (decoupled_native_ring != 0) {
+            S_ALLOC(db.final_native_ring_states, size_t(B) * N_SHAFTS);
+        }
     }
 
     // Persistent step readout device buffers + pinned host staging buffers
@@ -6189,14 +6923,25 @@ extern "C" int cells_cf_session_open(
     // Input allocations
     double *d_seed_x = nullptr, *d_seed_delta = nullptr, *d_headings = nullptr, *d_bath = nullptr;
     double *d_initial_tangents = nullptr, *d_worlds_batch = nullptr;
+    double *d_initial_pivot_shape = nullptr, *d_bath_tape = nullptr;
+    int *d_initial_ring_states = nullptr;
+    int32_t *d_seed_jump_copies = nullptr;
     int *d_signs = nullptr, *d_policies = nullptr, *d_table_ids = nullptr, *d_has_levels = nullptr;
     double *d_marks = nullptr, *d_kicks = nullptr, *d_noise = nullptr, *d_imposed = nullptr, *d_levels = nullptr;
     int *d_mark_offsets = nullptr, *d_viz_col_ids = nullptr;
 
-    S_ALLOC(d_seed_x, MOL);
-    S_ALLOC(d_seed_delta, NS);
+    S_ALLOC(d_seed_x, size_t(MOL) * (seed_x_batched ? size_t(B) : 1u));
+    S_ALLOC(d_seed_delta, size_t(NS) * (seed_delta_batched ? size_t(B) : 1u));
     S_ALLOC(d_headings, size_t(B) * 3);
     if (h_initial_tangents) S_ALLOC(d_initial_tangents, size_t(B) * 3);
+    if (h_initial_pivot_shape) S_ALLOC(d_initial_pivot_shape, size_t(B) * 2u);
+    if (h_initial_ring_states) S_ALLOC(d_initial_ring_states, size_t(B) * N_SHAFTS);
+    if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
+        if (h_seed_jump_copies) S_ALLOC(d_seed_jump_copies, size_t(B) * N_JUMP_SPECIES);
+    }
+    if (h_bath_tape && db.bath_tape_len > 0) {
+        S_ALLOC(d_bath_tape, size_t(B) * static_cast<size_t>(db.bath_tape_len));
+    }
     if (h_worlds_batch) S_ALLOC(d_worlds_batch, size_t(B) * 10u);
     S_ALLOC(d_bath, size_t(B));
     S_ALLOC(d_signs, size_t(B));
@@ -6249,9 +6994,18 @@ extern "C" int cells_cf_session_open(
 
     // H2D & optional on-GPU Philox mark generation
     S_CHECK(cudaEventRecord(sess->ev0, sess->res.stream));
-    S_H2D(d_seed_x, h_seed_x, MOL);
-    S_H2D(d_seed_delta, h_seed_delta, NS);
+    S_H2D(d_seed_x, h_seed_x, size_t(MOL) * (seed_x_batched ? size_t(B) : 1u));
+    S_H2D(d_seed_delta, h_seed_delta, size_t(NS) * (seed_delta_batched ? size_t(B) : 1u));
     if (h_initial_tangents) S_H2D(d_initial_tangents, h_initial_tangents, size_t(B) * 3);
+    if (h_initial_pivot_shape) S_H2D(d_initial_pivot_shape, h_initial_pivot_shape, size_t(B) * 2u);
+    if (h_initial_ring_states) S_H2D(d_initial_ring_states, h_initial_ring_states, size_t(B) * N_SHAFTS);
+    if constexpr (HAS_DISCRETE_JUMPS != 0 && N_JUMP_SPECIES > 0) {
+        if (h_seed_jump_copies) S_H2D(d_seed_jump_copies, h_seed_jump_copies, size_t(B) * N_JUMP_SPECIES);
+    }
+    if (h_bath_tape && db.bath_tape_len > 0) {
+        S_H2D(d_bath_tape, h_bath_tape, size_t(B) * static_cast<size_t>(db.bath_tape_len));
+    }
+    db.bath_tape = d_bath_tape;
     if (h_worlds_batch) S_H2D(d_worlds_batch, h_worlds_batch, size_t(B) * 10u);
     db.worlds_arr = d_worlds_batch;
     S_H2D(d_bath, h_bath_uM, size_t(B));
@@ -6309,6 +7063,7 @@ extern "C" int cells_cf_session_open(
 
     int32_t* d_direction_tape_in = nullptr;
     int32_t* d_direction_tape_out = nullptr;
+    int32_t* d_native_direction_tape_out = nullptr;
     if constexpr (HAS_SWITCH_RINGS != 0) {
         const int* chk_offs = use_gpu_philox ? actual_offsets_vec.data() : h_mark_offsets;
         if (h_direction_tape) {
@@ -6329,10 +7084,17 @@ extern "C" int cells_cf_session_open(
                 d_direction_tape_out, 0, size_t(actual_total_marks) * sizeof(int32_t), sess->res.stream
             ));
         }
+        if (record_native_direction_tape && actual_total_marks > 0) {
+            S_ALLOC(d_native_direction_tape_out, size_t(actual_total_marks));
+            S_CHECK(cudaMemsetAsync(
+                d_native_direction_tape_out, 0, size_t(actual_total_marks) * sizeof(int32_t), sess->res.stream
+            ));
+        }
     } else {
         (void)h_direction_tape;
         (void)h_direction_tape_offsets;
         (void)record_direction_tape;
+        (void)record_native_direction_tape;
     }
 
     if (h_imposed) S_H2D(d_imposed, h_imposed, size_t(B) * (n_issues + 1) * N_SHAFTS);
@@ -6367,6 +7129,9 @@ extern "C" int cells_cf_session_open(
             S_ALLOC(db.frames_extents, size_t(B) * (n_frames + 1) * CHANNELS);
         }
     }
+    if (record_exch_bath) {
+        S_ALLOC(db.exch_bath_out, size_t(B) * (static_cast<size_t>(n_total_exch) + 1u));
+    }
     S_ALLOC(db.final_view, size_t(B) * view_COUNT);
     S_ALLOC(db.final_delta, size_t(B) * NS);
     S_ALLOC(db.final_x, size_t(B) * MOL);
@@ -6391,6 +7156,7 @@ extern "C" int cells_cf_session_open(
     db.cell_keys = use_gpu_philox ? d_philox_keys : d_cell_keys;
     db.direction_tape_in = d_direction_tape_in;
     db.direction_tape_out = d_direction_tape_out;
+    db.native_direction_tape_out = d_native_direction_tape_out;
     S_CHECK(cudaEventRecord(sess->ev1, sess->res.stream));
 
     S_CHECK(prepare_kernel_attrs(kernel_mode, track_extents, fast_log, accumulate_rotor_phases));
@@ -6399,7 +7165,9 @@ extern "C" int cells_cf_session_open(
     const int warp_jump_layout = (kernel_mode == 1) ? 1 : 0;
     k_init_cells<<<init_blk, 64, 0, sess->res.stream>>>(
         db, d_seed_x, d_seed_delta, d_headings, d_initial_tangents, d_bath,
-        d_signs, d_policies, d_table_ids, d_has_levels, track_extents, warp_jump_layout
+        d_signs, d_policies, d_table_ids, d_has_levels, track_extents, warp_jump_layout,
+        seed_x_batched, seed_delta_batched, d_initial_ring_states,
+        d_seed_jump_copies, d_initial_pivot_shape
     );
     S_CHECK(cudaGetLastError());
     S_CHECK(cudaEventRecord(sess->ev2, sess->res.stream));
@@ -6443,6 +7211,99 @@ extern "C" int cells_cf_session_open(
     #undef S_H2D
     #undef S_D2H
     return 0;
+}
+
+extern "C" int cells_cf_session_open(
+    int device_id, int B, const double* h_world_params, int n_issues,
+    double h_phys, int step_ticks, int exchange_ticks, int chem_subdiv,
+    int kernel_mode, int track_extents, int fast_log, int threads_per_block,
+    int record_frames, int record_events, int record_cmd_schedules,
+    int record_frames_low, int record_frames_extents, int viz_stride,
+    int n_viz_channels, const int* h_viz_col_ids, int max_switch_events,
+    int accumulate_rotor_phases,
+    const double* h_seed_x, const double* h_seed_delta, const double* h_headings,
+    const double* h_bath_uM, const int* h_signs, const int* h_policies,
+    const int* h_table_ids, const int* h_has_levels, int total_marks,
+    const double* h_marks, const int* h_mark_offsets, const double* h_kicks,
+    const double* h_noise, const double* h_imposed, const double* h_levels,
+    int use_gpu_philox, const uint64_t* h_philox_keys, const double* h_philox_params,
+    int max_marks_per_shaft, double proposal_bound_rate_s,
+    int n_tables, const double* h_n_grid, const double* h_n_nodes,
+    const double* h_n_weights, const double* h_n_data, const double* h_n_values,
+    const uint8_t* h_n_same, double n_upper,
+    uint64_t d_coupled_lut_addr, const double* h_initial_tangents, int max_jump_log,
+    double exit_bound_rate_s, uint64_t d_ring_weight_addr, uint64_t d_switch_rate_addr,
+    uint64_t d_switch_log_addr, const int32_t* h_direction_tape,
+    const int* h_direction_tape_offsets, int record_direction_tape, int max_thinned_log,
+    int decoupled_native_ring, int launch_double_first_exchange,
+    double post_switch_window_s, int post_switch_substep_factor,
+    const double* h_worlds_batch,
+    double* h_init_pos_out, double* h_init_heading_out, double* h_init_uptake_out,
+    int* h_init_err_out, void** handle_out
+) {
+    return cells_cf_session_open_impl(
+        device_id, B, h_world_params, n_issues, h_phys, step_ticks, exchange_ticks, chem_subdiv,
+        kernel_mode, track_extents, fast_log, threads_per_block, record_frames, record_events,
+        record_cmd_schedules, record_frames_low, record_frames_extents, viz_stride, n_viz_channels,
+        h_viz_col_ids, max_switch_events, accumulate_rotor_phases, h_seed_x, h_seed_delta,
+        h_headings, h_bath_uM, h_signs, h_policies, h_table_ids, h_has_levels, total_marks,
+        h_marks, h_mark_offsets, h_kicks, h_noise, h_imposed, h_levels, use_gpu_philox,
+        h_philox_keys, h_philox_params, max_marks_per_shaft, proposal_bound_rate_s, n_tables,
+        h_n_grid, h_n_nodes, h_n_weights, h_n_data, h_n_values, h_n_same, n_upper,
+        d_coupled_lut_addr, h_initial_tangents, max_jump_log, exit_bound_rate_s,
+        d_ring_weight_addr, d_switch_rate_addr, d_switch_log_addr, h_direction_tape,
+        h_direction_tape_offsets, record_direction_tape, max_thinned_log, decoupled_native_ring,
+        launch_double_first_exchange, post_switch_window_s, post_switch_substep_factor,
+        h_worlds_batch, h_init_pos_out, h_init_heading_out, h_init_uptake_out,
+        h_init_err_out, handle_out, nullptr
+    );
+}
+
+extern "C" int cells_cf_session_open_ext(
+    int device_id, int B, const double* h_world_params, int n_issues,
+    double h_phys, int step_ticks, int exchange_ticks, int chem_subdiv,
+    int kernel_mode, int track_extents, int fast_log, int threads_per_block,
+    int record_frames, int record_events, int record_cmd_schedules,
+    int record_frames_low, int record_frames_extents, int viz_stride,
+    int n_viz_channels, const int* h_viz_col_ids, int max_switch_events,
+    int accumulate_rotor_phases,
+    const double* h_seed_x, const double* h_seed_delta, const double* h_headings,
+    const double* h_bath_uM, const int* h_signs, const int* h_policies,
+    const int* h_table_ids, const int* h_has_levels, int total_marks,
+    const double* h_marks, const int* h_mark_offsets, const double* h_kicks,
+    const double* h_noise, const double* h_imposed, const double* h_levels,
+    int use_gpu_philox, const uint64_t* h_philox_keys, const double* h_philox_params,
+    int max_marks_per_shaft, double proposal_bound_rate_s,
+    int n_tables, const double* h_n_grid, const double* h_n_nodes,
+    const double* h_n_weights, const double* h_n_data, const double* h_n_values,
+    const uint8_t* h_n_same, double n_upper,
+    uint64_t d_coupled_lut_addr, const double* h_initial_tangents, int max_jump_log,
+    double exit_bound_rate_s, uint64_t d_ring_weight_addr, uint64_t d_switch_rate_addr,
+    uint64_t d_switch_log_addr, const int32_t* h_direction_tape,
+    const int* h_direction_tape_offsets, int record_direction_tape, int max_thinned_log,
+    int decoupled_native_ring, int launch_double_first_exchange,
+    double post_switch_window_s, int post_switch_substep_factor,
+    const double* h_worlds_batch,
+    double* h_init_pos_out, double* h_init_heading_out, double* h_init_uptake_out,
+    int* h_init_err_out, void** handle_out,
+    const CellsCfWave2bArgs* ext
+) {
+    return cells_cf_session_open_impl(
+        device_id, B, h_world_params, n_issues, h_phys, step_ticks, exchange_ticks, chem_subdiv,
+        kernel_mode, track_extents, fast_log, threads_per_block, record_frames, record_events,
+        record_cmd_schedules, record_frames_low, record_frames_extents, viz_stride, n_viz_channels,
+        h_viz_col_ids, max_switch_events, accumulate_rotor_phases, h_seed_x, h_seed_delta,
+        h_headings, h_bath_uM, h_signs, h_policies, h_table_ids, h_has_levels, total_marks,
+        h_marks, h_mark_offsets, h_kicks, h_noise, h_imposed, h_levels, use_gpu_philox,
+        h_philox_keys, h_philox_params, max_marks_per_shaft, proposal_bound_rate_s, n_tables,
+        h_n_grid, h_n_nodes, h_n_weights, h_n_data, h_n_values, h_n_same, n_upper,
+        d_coupled_lut_addr, h_initial_tangents, max_jump_log, exit_bound_rate_s,
+        d_ring_weight_addr, d_switch_rate_addr, d_switch_log_addr, h_direction_tape,
+        h_direction_tape_offsets, record_direction_tape, max_thinned_log, decoupled_native_ring,
+        launch_double_first_exchange, post_switch_window_s, post_switch_substep_factor,
+        h_worlds_batch, h_init_pos_out, h_init_heading_out, h_init_uptake_out,
+        h_init_err_out, handle_out, ext
+    );
 }
 
 extern "C" int cells_cf_session_step(
@@ -6682,7 +7543,7 @@ extern "C" int cells_cf_session_step_device_ptrs(
     return 0;
 }
 
-extern "C" int cells_cf_session_finish(
+static int cells_cf_session_finish_impl(
     void* handle,
     double* h_events_out,
     double* h_proposed_out,
@@ -6720,7 +7581,8 @@ extern "C" int cells_cf_session_finish(
     double* h_final_switch_stats,
     int* h_final_ring_states,
     int32_t* h_final_jump_copies,
-    int* h_completed_marks_out
+    int* h_completed_marks_out,
+    const CellsCfWave2bFinishArgs* ext
 ) {
     if (!handle || !h_err_codes) return -1;
     auto* sess = static_cast<CellsCfSession*>(handle);
@@ -6733,11 +7595,26 @@ extern "C" int cells_cf_session_finish(
     const int actual_total_marks = sess->total_marks;
     DeviceBatch &db = sess->db;
 
+    int32_t* h_native_direction_tape_out = ext ? ext->h_native_direction_tape_out : nullptr;
+    const int max_native_direction_tape_out = ext ? ext->max_native_direction_tape_out : 0;
+    int* h_final_native_ring_states = ext ? ext->h_final_native_ring_states : nullptr;
+    double* h_exch_bath_out = ext ? ext->h_exch_bath_out : nullptr;
+    const int max_exch_bath_len = ext ? ext->max_exch_bath_len : 0;
+
     if (h_direction_tape_out && sess->cur_frame < sess->n_frames) {
         return HOST_ERR_DIRECTION_TAPE_LENGTH;
     }
     if (h_direction_tape_out && actual_total_marks > max_direction_tape_out) {
         return HOST_ERR_DIRECTION_TAPE_LENGTH;
+    }
+    if (h_native_direction_tape_out && sess->cur_frame < sess->n_frames) {
+        return HOST_ERR_DIRECTION_TAPE_LENGTH;
+    }
+    if (h_native_direction_tape_out && actual_total_marks > max_native_direction_tape_out) {
+        return HOST_ERR_DIRECTION_TAPE_LENGTH;
+    }
+    if (h_exch_bath_out && max_exch_bath_len < sess->n_total_exch + 1) {
+        return -1;
     }
 
     const int cur_issue = ((sess->cur_frame & 1) == 0) ? (sess->cur_frame / 2) : -1;
@@ -6808,6 +7685,9 @@ extern "C" int cells_cf_session_finish(
         if (actual_total_marks > 0 && h_direction_tape_out && db.direction_tape_out) {
             F_D2H(h_direction_tape_out, db.direction_tape_out, size_t(actual_total_marks));
         }
+        if (actual_total_marks > 0 && h_native_direction_tape_out && db.native_direction_tape_out) {
+            F_D2H(h_native_direction_tape_out, db.native_direction_tape_out, size_t(actual_total_marks));
+        }
         if (sess->max_thinned_log > 0) {
             F_D2H(h_thinned_log_out, db.thinned_log_out, size_t(B) * sess->max_thinned_log * 3);
             F_D2H(h_thinned_log_counts, db.thinned_log_counts, size_t(B));
@@ -6815,10 +7695,18 @@ extern "C" int cells_cf_session_finish(
         }
         F_D2H(h_final_switch_stats, db.final_switch_stats, size_t(B) * 5);
         F_D2H(h_final_ring_states, db.final_ring_states, size_t(B) * N_SHAFTS);
+        if (h_final_native_ring_states && db.final_native_ring_states) {
+            F_D2H(h_final_native_ring_states, db.final_native_ring_states, size_t(B) * N_SHAFTS);
+        }
     } else {
         (void)h_direction_tape_out; (void)max_direction_tape_out;
+        (void)h_native_direction_tape_out; (void)max_native_direction_tape_out;
         (void)h_thinned_log_out; (void)h_thinned_log_counts; (void)h_thinned_log_overflow;
         (void)h_final_switch_stats; (void)h_final_ring_states;
+        (void)h_final_native_ring_states;
+    }
+    if (h_exch_bath_out && db.exch_bath_out) {
+        F_D2H(h_exch_bath_out, db.exch_bath_out, size_t(B) * (static_cast<size_t>(sess->n_total_exch) + 1u));
     }
 
     std::vector<CellAux> h_aux(B);
@@ -6846,6 +7734,57 @@ extern "C" int cells_cf_session_finish(
     sess->finished = 1;
     #undef F_D2H
     return 0;
+}
+
+extern "C" int cells_cf_session_finish(
+    void* handle, double* h_events_out, double* h_proposed_out, double* h_applied_out,
+    double* h_frames_view, double* h_frames_low, double* h_frames_delta, double* h_frames_x,
+    double* h_frames_cycles, double* h_frames_extents, double* h_viz_frames,
+    double* h_switch_events_out, int* h_switch_counts_out, double* h_final_rotor_phases,
+    double* h_final_view, double* h_final_delta, double* h_final_x, double* h_final_cycles,
+    double* h_final_extents, double* h_final_heat, double* h_final_low, int* h_err_codes,
+    double* h_timings_ms, double* h_final_pivot_aux, double* h_jump_log_out,
+    int* h_jump_log_counts, int* h_jump_log_overflow, double* h_final_jump_stats,
+    int32_t* h_direction_tape_out, int max_direction_tape_out, double* h_thinned_log_out,
+    uint32_t* h_thinned_log_counts, int* h_thinned_log_overflow, double* h_final_switch_stats,
+    int* h_final_ring_states, int32_t* h_final_jump_copies, int* h_completed_marks_out
+) {
+    return cells_cf_session_finish_impl(
+        handle, h_events_out, h_proposed_out, h_applied_out, h_frames_view, h_frames_low,
+        h_frames_delta, h_frames_x, h_frames_cycles, h_frames_extents, h_viz_frames,
+        h_switch_events_out, h_switch_counts_out, h_final_rotor_phases, h_final_view,
+        h_final_delta, h_final_x, h_final_cycles, h_final_extents, h_final_heat, h_final_low,
+        h_err_codes, h_timings_ms, h_final_pivot_aux, h_jump_log_out, h_jump_log_counts,
+        h_jump_log_overflow, h_final_jump_stats, h_direction_tape_out, max_direction_tape_out,
+        h_thinned_log_out, h_thinned_log_counts, h_thinned_log_overflow, h_final_switch_stats,
+        h_final_ring_states, h_final_jump_copies, h_completed_marks_out, nullptr
+    );
+}
+
+extern "C" int cells_cf_session_finish_ext(
+    void* handle, double* h_events_out, double* h_proposed_out, double* h_applied_out,
+    double* h_frames_view, double* h_frames_low, double* h_frames_delta, double* h_frames_x,
+    double* h_frames_cycles, double* h_frames_extents, double* h_viz_frames,
+    double* h_switch_events_out, int* h_switch_counts_out, double* h_final_rotor_phases,
+    double* h_final_view, double* h_final_delta, double* h_final_x, double* h_final_cycles,
+    double* h_final_extents, double* h_final_heat, double* h_final_low, int* h_err_codes,
+    double* h_timings_ms, double* h_final_pivot_aux, double* h_jump_log_out,
+    int* h_jump_log_counts, int* h_jump_log_overflow, double* h_final_jump_stats,
+    int32_t* h_direction_tape_out, int max_direction_tape_out, double* h_thinned_log_out,
+    uint32_t* h_thinned_log_counts, int* h_thinned_log_overflow, double* h_final_switch_stats,
+    int* h_final_ring_states, int32_t* h_final_jump_copies, int* h_completed_marks_out,
+    const CellsCfWave2bFinishArgs* ext
+) {
+    return cells_cf_session_finish_impl(
+        handle, h_events_out, h_proposed_out, h_applied_out, h_frames_view, h_frames_low,
+        h_frames_delta, h_frames_x, h_frames_cycles, h_frames_extents, h_viz_frames,
+        h_switch_events_out, h_switch_counts_out, h_final_rotor_phases, h_final_view,
+        h_final_delta, h_final_x, h_final_cycles, h_final_extents, h_final_heat, h_final_low,
+        h_err_codes, h_timings_ms, h_final_pivot_aux, h_jump_log_out, h_jump_log_counts,
+        h_jump_log_overflow, h_final_jump_stats, h_direction_tape_out, max_direction_tape_out,
+        h_thinned_log_out, h_thinned_log_counts, h_thinned_log_overflow, h_final_switch_stats,
+        h_final_ring_states, h_final_jump_copies, h_completed_marks_out, ext
+    );
 }
 
 extern "C" int cells_cf_session_close(void* handle) {

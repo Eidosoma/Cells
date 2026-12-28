@@ -87,6 +87,121 @@ _FRAME_HZ = 160.0
 _FRAME_DT_S = 0.00625
 _INT32_MAX = 2_147_483_647
 
+_VALID_SAMPLE_FIELDS: tuple[str, ...] = (
+    "view",
+    "delta",
+    "x",
+    "rings",
+    "copies",
+    "cycles",
+    "extents",
+    "tangent",
+    "pivot_shape",
+)
+
+
+class _CellsCfWave2bArgs(ct.Structure):
+    """C ABI extension struct matching ``CellsCfWave2bArgs`` in ``swimmer_driver.cu``."""
+
+    _fields_ = [
+        ("seed_x_batched", ct.c_int),
+        ("seed_delta_batched", ct.c_int),
+        ("bath_tape_start", ct.c_int),
+        ("bath_tape_end", ct.c_int),
+        ("record_exch_bath", ct.c_int),
+        ("max_native_direction_tape_out", ct.c_int),
+        ("record_native_direction_tape", ct.c_int),
+        ("n_sample_frames", ct.c_int),
+        ("h_initial_ring_states", ct.POINTER(ct.c_int)),
+        ("h_seed_jump_copies", ct.POINTER(ct.c_int32)),
+        ("h_initial_pivot_shape", ct.POINTER(ct.c_double)),
+        ("h_bath_tape", ct.POINTER(ct.c_double)),
+        ("h_exch_bath_out", ct.POINTER(ct.c_double)),
+        ("h_native_direction_tape_out", ct.POINTER(ct.c_int32)),
+        ("h_final_native_ring_states", ct.POINTER(ct.c_int)),
+        ("h_sample_frame_to_slot", ct.POINTER(ct.c_int)),
+        ("h_sample_view", ct.POINTER(ct.c_double)),
+        ("h_sample_delta", ct.POINTER(ct.c_double)),
+        ("h_sample_x", ct.POINTER(ct.c_double)),
+        ("h_sample_rings", ct.POINTER(ct.c_int)),
+        ("h_sample_copies", ct.POINTER(ct.c_int32)),
+        ("h_sample_cycles", ct.POINTER(ct.c_double)),
+        ("h_sample_extents", ct.POINTER(ct.c_double)),
+        ("h_sample_tangent", ct.POINTER(ct.c_double)),
+        ("h_sample_pivot_shape", ct.POINTER(ct.c_double)),
+    ]
+
+
+class _CellsCfWave2bFinishArgs(ct.Structure):
+    """C ABI extension struct matching ``CellsCfWave2bFinishArgs`` in ``swimmer_driver.cu``."""
+
+    _fields_ = [
+        ("max_native_direction_tape_out", ct.c_int),
+        ("max_exch_bath_len", ct.c_int),
+        ("h_native_direction_tape_out", ct.POINTER(ct.c_int32)),
+        ("h_final_native_ring_states", ct.POINTER(ct.c_int)),
+        ("h_exch_bath_out", ct.POINTER(ct.c_double)),
+    ]
+
+
+def _resolve_initial_tangents_arg(
+    initial_tangents: np.ndarray | None,
+    initial_tangent: np.ndarray | None,
+) -> np.ndarray | None:
+    if initial_tangents is not None and initial_tangent is not None:
+        raise ValueError("Cannot supply both initial_tangent and initial_tangents")
+    return initial_tangents if initial_tangents is not None else initial_tangent
+
+
+def _parse_strict_int_array(raw: Any, label: str) -> np.ndarray:
+    """Parse an integer array strictly rejecting booleans, floats, and object entries."""
+    if not isinstance(raw, np.ndarray):
+        def _chk(obj: Any) -> None:
+            if isinstance(obj, np.ndarray):
+                if obj.dtype == np.dtype(object):
+                    for elem in obj.flat:
+                        _chk(elem)
+                elif obj.dtype == np.bool_ or not np.issubdtype(obj.dtype, np.integer):
+                    raise ValueError(f"{label} must have an integer dtype, got {obj.dtype}")
+            elif isinstance(obj, Sequence) and not isinstance(obj, (str, bytes, bytearray)):
+                for item in obj:
+                    _chk(item)
+            elif isinstance(obj, (bool, np.bool_)) or not isinstance(obj, (int, np.integer)):
+                raise ValueError(
+                    f"{label} must contain strict integers (rejecting bool/float), got {obj!r}"
+                )
+
+        _chk(raw)
+    arr = np.asarray(raw)
+    if arr.dtype == np.dtype(object):
+        vals: list[int] = []
+        for elem in arr.flat:
+            if isinstance(elem, (bool, np.bool_)) or not isinstance(elem, (int, np.integer)):
+                raise ValueError(
+                    f"{label} must contain strict integers (rejecting bool/float), got {elem!r}"
+                )
+            vals.append(int(elem))
+        try:
+            return np.array(vals, dtype=np.int64).reshape(arr.shape)
+        except OverflowError as exc:
+            raise ValueError(f"{label} entries exceed supported int64 range") from exc
+    if arr.dtype == np.bool_ or not np.issubdtype(arr.dtype, np.integer):
+        raise ValueError(f"{label} must have an integer dtype, got {arr.dtype}")
+    if np.issubdtype(arr.dtype, np.unsignedinteger) and arr.size > 0:
+        if bool(np.any(arr > np.uint64(_INT32_MAX))):
+            raise ValueError(f"{label} entries exceed supported int32 range [0, {_INT32_MAX}]")
+    return arr.astype(np.int64, copy=False)
+
+
+def _as_numeric_f64_array(raw: Any, label: str) -> np.ndarray:
+    """Convert numeric array to contiguous float64, rejecting bool and non-numeric inputs."""
+    arr = np.asarray(raw)
+    if arr.dtype == np.bool_ or not (
+        np.issubdtype(arr.dtype, np.floating) or np.issubdtype(arr.dtype, np.integer)
+    ):
+        raise ValueError(f"{label} must have a numeric dtype, got {arr.dtype!r}")
+    return np.ascontiguousarray(arr, dtype=np.float64)
+
 
 class CudaExecutionError(RuntimeError):
     """Raised when a CUDA kernel or runtime call fails or receives invalid inputs."""
@@ -524,6 +639,20 @@ class BatchResult:
     thinned_logs: list[np.ndarray] | None = None
     recording_tier: str = "study"
     metadata: dict[str, Any] = field(default_factory=dict)
+    native_direction_tape: DirectionTapeBundle | None = None
+    final_native_ring_states: np.ndarray | None = None
+    exch_bath_uM: np.ndarray | None = None
+    sample_frames: np.ndarray | None = None
+    sample_times_s: np.ndarray | None = None
+    sample_view: np.ndarray | None = None
+    sample_delta: np.ndarray | None = None
+    sample_x: np.ndarray | None = None
+    sample_rings: np.ndarray | None = None
+    sample_copies: np.ndarray | None = None
+    sample_cycles: np.ndarray | None = None
+    sample_extents: np.ndarray | None = None
+    sample_tangent: np.ndarray | None = None
+    sample_pivot_shape: np.ndarray | None = None
 
     @property
     def final_elastic_storage_pJ(self) -> np.ndarray | None:
@@ -628,7 +757,7 @@ def _extract_clock_dt_from_mapping(mapping: Mapping[str, Any], label: str) -> fl
     if "dt" in mapping and mapping["dt"] is not None:
         dt_alias = _validate_optional_bound_value(mapping["dt"], f"{label}['dt']")
         if dt_val is not None and not math.isclose(
-            dt_val, dt_alias, rel_tol=1.0e-9, abs_tol=1.0e-12
+            dt_val, dt_alias, rel_tol=1.0e-15, abs_tol=1.0e-15
         ):
             raise ValueError(
                 f"Contradictory {label}['issue_dt_s']={dt_val!r} and ['dt']={dt_alias!r}"
@@ -639,7 +768,7 @@ def _extract_clock_dt_from_mapping(mapping: Mapping[str, Any], label: str) -> fl
             hz = _validate_optional_bound_value(mapping[hz_key], f"{label}[{hz_key!r}]")
             dt_hz = 1.0 / hz
             if dt_val is not None and not math.isclose(
-                dt_val, dt_hz, rel_tol=1.0e-9, abs_tol=1.0e-12
+                dt_val, dt_hz, rel_tol=1.0e-15, abs_tol=1.0e-15
             ):
                 raise ValueError(
                     f"Contradictory {label} issue_dt_s={dt_val!r} and {hz_key}={hz!r}"
@@ -1178,21 +1307,23 @@ def _reassemble_results(
         meta["thinned_log_overflow"] = True
     meta["n_parts"] = len(parts)
 
-    reassembled_dir_tape: DirectionTapeBundle | None = None
-    if parts[0].direction_tape is not None:
-        dt0 = parts[0].direction_tape
+    def _reassemble_dir_bundle(getter) -> DirectionTapeBundle | None:
+        dt0 = getter(parts[0])
+        if dt0 is None:
+            return None
         out_tapes: list[np.ndarray] = [np.empty(0, dtype=np.int32)] * total_B
         has_sched = dt0.event_schedules is not None
         out_scheds: list[np.ndarray] | None = (
             [np.zeros((0, 3), dtype=np.float64)] * total_B if has_sched else None
         )
         for p, idx in zip(parts, index_groups, strict=True):
-            assert p.direction_tape is not None
+            dt_p = getter(p)
+            assert dt_p is not None
             for local_i, global_i in enumerate(idx.tolist()):
-                out_tapes[global_i] = p.direction_tape.tapes[local_i]
-                if out_scheds is not None and p.direction_tape.event_schedules is not None:
-                    out_scheds[global_i] = p.direction_tape.event_schedules[local_i]
-        reassembled_dir_tape = DirectionTapeBundle(
+                out_tapes[global_i] = dt_p.tapes[local_i]
+                if out_scheds is not None and dt_p.event_schedules is not None:
+                    out_scheds[global_i] = dt_p.event_schedules[local_i]
+        return DirectionTapeBundle(
             tapes=tuple(out_tapes),
             bound_rate_s=dt0.bound_rate_s,
             exit_bound_rate_s=dt0.exit_bound_rate_s,
@@ -1204,6 +1335,9 @@ def _reassemble_results(
             event_schedules=None if out_scheds is None else tuple(out_scheds),
             complete=dt0.complete,
         )
+
+    reassembled_dir_tape = _reassemble_dir_bundle(lambda p: p.direction_tape)
+    reassembled_nat_dir_tape = _reassemble_dir_bundle(lambda p: p.native_direction_tape)
 
     return BatchResult(
         final_view=place_arr(lambda p: p.final_view),
@@ -1239,6 +1373,24 @@ def _reassemble_results(
         thinned_logs=place_list(lambda p: p.thinned_logs),
         recording_tier=parts[0].recording_tier,
         metadata=meta,
+        native_direction_tape=reassembled_nat_dir_tape,
+        final_native_ring_states=place_arr(lambda p: p.final_native_ring_states),
+        exch_bath_uM=place_arr(lambda p: p.exch_bath_uM),
+        sample_frames=(
+            None if parts[0].sample_frames is None else parts[0].sample_frames.copy()
+        ),
+        sample_times_s=(
+            None if parts[0].sample_times_s is None else parts[0].sample_times_s.copy()
+        ),
+        sample_view=place_arr(lambda p: p.sample_view),
+        sample_delta=place_arr(lambda p: p.sample_delta),
+        sample_x=place_arr(lambda p: p.sample_x),
+        sample_rings=place_arr(lambda p: p.sample_rings),
+        sample_copies=place_arr(lambda p: p.sample_copies),
+        sample_cycles=place_arr(lambda p: p.sample_cycles),
+        sample_extents=place_arr(lambda p: p.sample_extents),
+        sample_tangent=place_arr(lambda p: p.sample_tangent),
+        sample_pivot_shape=place_arr(lambda p: p.sample_pivot_shape),
     )
 
 
@@ -2081,6 +2233,26 @@ class FusedCudaEngine:
         self.dll.cells_cf_session_close.argtypes = [vp]
         self.dll.cells_cf_session_close.restype = ct.c_int
 
+        # Stage 5 Wave 2B extension ABI (bound conditionally so legacy mocks stay untouched)
+        if hasattr(self.dll, "cells_cf_run_trajectories_batch_ext"):
+            self.dll.cells_cf_run_trajectories_batch_ext.argtypes = [
+                *self.dll.cells_cf_run_trajectories_batch.argtypes,
+                ct.POINTER(_CellsCfWave2bArgs),
+            ]
+            self.dll.cells_cf_run_trajectories_batch_ext.restype = ct.c_int
+        if hasattr(self.dll, "cells_cf_session_open_ext"):
+            self.dll.cells_cf_session_open_ext.argtypes = [
+                *self.dll.cells_cf_session_open.argtypes,
+                ct.POINTER(_CellsCfWave2bArgs),
+            ]
+            self.dll.cells_cf_session_open_ext.restype = ct.c_int
+        if hasattr(self.dll, "cells_cf_session_finish_ext"):
+            self.dll.cells_cf_session_finish_ext.argtypes = [
+                *self.dll.cells_cf_session_finish.argtypes,
+                ct.POINTER(_CellsCfWave2bFinishArgs),
+            ]
+            self.dll.cells_cf_session_finish_ext.restype = ct.c_int
+
     def _ensure_device_tables(self, device_id: int) -> _DeviceReadOnlyTables:
         """Ensure per-device persistent read-only global tables are resident on ``device_id``.
 
@@ -2326,7 +2498,7 @@ class FusedCudaEngine:
             raise ValueError(
                 f"tape_spec.n_shafts={tape_spec.n_shafts} != ir.n_shafts={self.ir.n_shafts}"
             )
-        if not math.isclose(tape_spec.issue_dt_s, _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-12):
+        if not math.isclose(tape_spec.issue_dt_s, _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-15):
             raise ValueError(
                 f"tape_spec.issue_dt_s={tape_spec.issue_dt_s} != engine issue step {_ISSUE_DT_S} s"
             )
@@ -2357,6 +2529,8 @@ class FusedCudaEngine:
         allow_cross_schedule_intervention: bool = False,
         world_params_batch: Sequence[WorldFieldParams] | None = None,
         decoupled_native_ring: bool = False,
+        step_ticks: int = 64,
+        h_phys: float | None = None,
     ) -> tuple[
         WorldFieldParams,
         np.ndarray,
@@ -2394,38 +2568,44 @@ class FusedCudaEngine:
         )
         worlds_batch_arr = _pack_world_params_batch(world_params_batch)
 
-        # 3. seed_x / seed_delta
+        # 3. seed_x / seed_delta (1D broadcast OR rank-2 per-cell [B, MOL] / [B, NS])
         sx = (
             self.ir.signal0.copy()
             if seed_x is None
-            else np.ascontiguousarray(seed_x, dtype=np.float64)
+            else _as_numeric_f64_array(seed_x, "seed_x")
         )
         sd = (
             self.ir.start_delta.copy()
             if seed_delta is None
-            else np.ascontiguousarray(seed_delta, dtype=np.float64)
+            else _as_numeric_f64_array(seed_delta, "seed_delta")
         )
         allow_zero_ring = bool(
             self.ir.switch_rings is not None
             and self.ir.switch_rings.allow_zero_ring_species
             and self.ir.signal_roles.ring_first >= 0
         )
+        if sx.shape not in ((self.ir.n_internal,), (B, self.ir.n_internal)):
+            raise ValueError(
+                f"seed_x must have shape ({self.ir.n_internal},) or ({B}, {self.ir.n_internal}), "
+                f"got {sx.shape}"
+            )
+        sx_2d = sx[None, :] if sx.ndim == 1 else sx
         if allow_zero_ring:
             ring_mask = np.zeros(self.ir.n_internal, dtype=bool)
             r0 = int(self.ir.signal_roles.ring_first)
             r1 = min(self.ir.n_internal, r0 + 3 * self.ir.n_shafts)
             if r0 < r1:
                 ring_mask[r0:r1] = True
-            sx_ok = sx.shape == (self.ir.n_internal,) and bool(
-                np.all(np.isfinite(sx)) and np.all(np.where(ring_mask, sx >= 0.0, sx > 0.0))
+            sx_ok = bool(
+                np.all(np.isfinite(sx_2d))
+                and np.all(np.where(ring_mask[None, :], sx_2d >= 0.0, sx_2d > 0.0))
             )
         else:
-            sx_ok = sx.shape == (self.ir.n_internal,) and bool(
-                np.all(np.isfinite(sx)) and np.all(sx > 0.0)
-            )
+            sx_ok = bool(np.all(np.isfinite(sx_2d)) and np.all(sx_2d > 0.0))
         if not sx_ok:
             raise ValueError(
-                f"seed_x must have shape ({self.ir.n_internal},) with finite positive values"
+                f"seed_x must have shape ({self.ir.n_internal},) or ({B}, {self.ir.n_internal}) "
+                f"with finite positive values"
                 + (" (>= 0.0 allowed on ring slots)" if allow_zero_ring else "")
             )
         if (
@@ -2437,48 +2617,57 @@ class FusedCudaEngine:
             inv_unit = 1.0 / float(self.ir.motor.unit_to_uM)
             max_rs = int(sw.max_ring_sites)
             r0 = int(self.ir.signal_roles.ring_first)
-            if sw.ring_occupancy_mode == "complement_empty":
-                for s_i in range(self.ir.n_shafts):
-                    sp_idx = r0 + 3 * s_i
-                    scaled = float(sx[sp_idx]) * inv_unit
-                    cnt = (
-                        int(math.floor(scaled + 0.5))
-                        if scaled >= 0.0
-                        else int(math.ceil(scaled - 0.5))
-                    )
-                    if not (
-                        math.isfinite(scaled)
-                        and -1.0 <= scaled <= float(max_rs) + 1.0
-                        and 0 <= cnt <= max_rs
-                    ):
-                        raise ValueError(
-                            f"seed_x[{sp_idx}]={float(sx[sp_idx]):g} uM gives empty-site count "
-                            f"{cnt} outside [0, max_ring_sites={max_rs}] for "
-                            f"ring_occupancy_mode='complement_empty' (shaft {s_i}, "
-                            f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
+            for row_i in range(sx_2d.shape[0]):
+                if sw.ring_occupancy_mode == "complement_empty":
+                    for s_i in range(self.ir.n_shafts):
+                        sp_idx = r0 + 3 * s_i
+                        scaled = float(sx_2d[row_i, sp_idx]) * inv_unit
+                        cnt = (
+                            int(math.floor(scaled + 0.5))
+                            if scaled >= 0.0
+                            else int(math.ceil(scaled - 0.5))
                         )
-            if sw.refresh_transition_mode == "boltzmann_ring_flip":
-                for s_i in range(self.ir.n_shafts):
-                    sp_idx = r0 + 3 * s_i + 2
-                    scaled = float(sx[sp_idx]) * inv_unit
-                    cnt = (
-                        int(math.floor(scaled + 0.5))
-                        if scaled >= 0.0
-                        else int(math.ceil(scaled - 0.5))
-                    )
-                    if not (
-                        math.isfinite(scaled)
-                        and -1.0 <= scaled <= float(max_rs) + 1.0
-                        and 0 <= cnt <= max_rs
-                    ):
-                        raise ValueError(
-                            f"seed_x[{sp_idx}]={float(sx[sp_idx]):g} uM gives bound-site count "
-                            f"{cnt} outside [0, max_ring_sites={max_rs}] for "
-                            f"refresh_transition_mode='boltzmann_ring_flip' (shaft {s_i}, "
-                            f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
+                        if not (
+                            math.isfinite(scaled)
+                            and -1.0 <= scaled <= float(max_rs) + 1.0
+                            and 0 <= cnt <= max_rs
+                        ):
+                            raise ValueError(
+                                f"seed_x[{sp_idx}]={float(sx_2d[row_i, sp_idx]):g} uM gives "
+                                f"empty-site count {cnt} outside [0, max_ring_sites={max_rs}] for "
+                                f"ring_occupancy_mode='complement_empty' (shaft {s_i}, "
+                                f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
+                            )
+                if sw.refresh_transition_mode == "boltzmann_ring_flip":
+                    for s_i in range(self.ir.n_shafts):
+                        sp_idx = r0 + 3 * s_i + 2
+                        scaled = float(sx_2d[row_i, sp_idx]) * inv_unit
+                        cnt = (
+                            int(math.floor(scaled + 0.5))
+                            if scaled >= 0.0
+                            else int(math.ceil(scaled - 0.5))
                         )
-        if sd.shape != (self.ir.n_pools,) or not np.all(np.isfinite(sd)):
-            raise ValueError(f"seed_delta must have shape ({self.ir.n_pools},) with finite values")
+                        if not (
+                            math.isfinite(scaled)
+                            and -1.0 <= scaled <= float(max_rs) + 1.0
+                            and 0 <= cnt <= max_rs
+                        ):
+                            raise ValueError(
+                                f"seed_x[{sp_idx}]={float(sx_2d[row_i, sp_idx]):g} uM gives "
+                                f"bound-site count {cnt} outside [0, max_ring_sites={max_rs}] for "
+                                f"refresh_transition_mode='boltzmann_ring_flip' (shaft {s_i}, "
+                                f"unit_to_uM={float(self.ir.motor.unit_to_uM):g})"
+                            )
+        if sd.shape not in ((self.ir.n_pools,), (B, self.ir.n_pools)) or not np.all(
+            np.isfinite(sd)
+        ):
+            raise ValueError(
+                f"seed_delta must have shape ({self.ir.n_pools},) or ({B}, {self.ir.n_pools}) "
+                f"with finite values, got {sd.shape}"
+            )
+        sd_2d = sd[None, :] if sd.ndim == 1 else sd
+        if not np.all((self.ir.model_initial[None, :] + sd_2d) > 0.0):
+            raise ValueError("model_initial + seed_delta must be strictly positive")
 
         # 4. imposed
         imposed_arr: np.ndarray | None = None
@@ -2561,6 +2750,8 @@ class FusedCudaEngine:
         if tape_spec is not None:
             self._validate_tape_spec(tape_spec)
         expected_duration_s = float(n_issues) * _ISSUE_DT_S
+        eff_h_phys = (_ISSUE_DT_S / float(int(step_ticks))) if h_phys is None else float(h_phys)
+        final_edge_s = float(int(n_issues) * int(step_ticks)) * eff_h_phys
         pre_marks_lens: list[int] | None = None
         pre_marks_list: list[np.ndarray] | None = None
         if precomputed_tapes is not None:
@@ -2571,7 +2762,7 @@ class FusedCudaEngine:
                     f"ir.n_shafts={self.ir.n_shafts}"
                 )
             if "issue_dt_s" in pt_meta and not math.isclose(
-                float(pt_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-12
+                float(pt_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-15
             ):
                 raise ValueError(
                     f"precomputed_tapes issue_dt_s={float(pt_meta['issue_dt_s'])!r} != "
@@ -2583,7 +2774,7 @@ class FusedCudaEngine:
                     f"run n_issues={int(n_issues)}"
                 )
             if "duration_s" in pt_meta and not math.isclose(
-                float(pt_meta["duration_s"]), expected_duration_s, rel_tol=1.0e-9, abs_tol=1.0e-12
+                float(pt_meta["duration_s"]), expected_duration_s, rel_tol=1.0e-15, abs_tol=1.0e-15
             ):
                 raise ValueError(
                     f"precomputed_tapes duration_s={float(pt_meta['duration_s'])!r} s != "
@@ -2614,16 +2805,43 @@ class FusedCudaEngine:
                     raise ValueError(
                         f"precomputed marks_list[{b_idx}] must have shape (N, 7) with finite values"
                     )
+                t_col = ma[:, 0]
+                if float(t_col[0]) <= 0.0:
+                    raise ValueError(
+                        f"precomputed marks_list[{b_idx}] contains non-positive timestamp "
+                        f"{float(t_col[0])!r} s (GPU requires strictly positive mark times)"
+                    )
+                if t_col.shape[0] > 1 and bool(np.any(np.diff(t_col) < 0.0)):
+                    raise ValueError(
+                        f"precomputed marks_list[{b_idx}] timestamps must be non-decreasing"
+                    )
+                if float(t_col[-1]) > final_edge_s:
+                    raise ValueError(
+                        f"precomputed marks_list[{b_idx}] timestamp {float(t_col[-1])!r} s "
+                        f"exceeds run horizon {final_edge_s!r} s"
+                    )
                 sh_col = ma[:, 1]
-                sh_int = np.rint(sh_col)
+                sh_int = np.trunc(sh_col)
                 if (
-                    not np.allclose(sh_col, sh_int, rtol=0.0, atol=1.0e-9)
+                    not np.all(sh_col == sh_int)
                     or float(np.min(sh_int)) < 0.0
                     or float(np.max(sh_int)) >= float(self.ir.n_shafts)
                 ):
                     raise ValueError(
-                        f"precomputed marks_list[{b_idx}] contains out-of-range shaft index "
-                        f"(expected integers in [0, {self.ir.n_shafts}))"
+                        f"precomputed marks_list[{b_idx}] contains non-exact-integer or "
+                        f"out-of-range shaft index (expected exact integers in "
+                        f"[0, {self.ir.n_shafts}))"
+                    )
+                tok_col = ma[:, 2]
+                tok_int = np.trunc(tok_col)
+                if (
+                    not np.all(tok_col == tok_int)
+                    or np.any(tok_int == 0.0)
+                    or np.any(np.abs(tok_int) > float(_INT32_MAX))
+                ):
+                    raise ValueError(
+                        f"precomputed marks_list[{b_idx}] contains non-exact-integer, zero, "
+                        "or out-of-range mark token"
                     )
                 tot_m += int(ma.shape[0])
                 pre_marks_lens.append(int(ma.shape[0]))
@@ -2639,7 +2857,7 @@ class FusedCudaEngine:
             dir_tape_list, _, _, _, _ = _unpack_direction_tape(direction_tape, batch_size=B)
             dir_meta = _extract_direction_tape_meta(direction_tape, dir_tape_list)
             if "issue_dt_s" in dir_meta and not math.isclose(
-                float(dir_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-12
+                float(dir_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-15
             ):
                 raise ValueError(
                     f"direction_tape issue_dt_s={float(dir_meta['issue_dt_s'])!r} != "
@@ -2651,7 +2869,7 @@ class FusedCudaEngine:
                     f"run n_issues={int(n_issues)}"
                 )
             if "duration_s" in dir_meta and not math.isclose(
-                float(dir_meta["duration_s"]), expected_duration_s, rel_tol=1.0e-9, abs_tol=1.0e-12
+                float(dir_meta["duration_s"]), expected_duration_s, rel_tol=1.0e-15, abs_tol=1.0e-15
             ):
                 raise ValueError(
                     f"direction_tape duration_s={float(dir_meta['duration_s'])!r} s != "
@@ -3130,12 +3348,18 @@ class FusedCudaEngine:
             raise ValueError(
                 "initial_tangents requires FusedGraphIR.stokes_pivot to be enabled"
             )
-        init_tan_arr = np.ascontiguousarray(initial_tangents, dtype=np.float64)
-        if init_tan_arr.shape != (B, 3) or not np.all(np.isfinite(init_tan_arr)):
+        raw_tan = _as_numeric_f64_array(initial_tangents, "initial_tangents")
+        if raw_tan.shape == (3,):
+            init_tan_arr = np.ascontiguousarray(np.broadcast_to(raw_tan, (B, 3)), dtype=np.float64)
+        elif raw_tan.shape == (B, 3):
+            init_tan_arr = raw_tan
+        else:
             raise ValueError(
-                f"initial_tangents must have shape ({B}, 3) with finite values, "
-                f"got {init_tan_arr.shape}"
+                f"initial_tangents must have shape (3,) or ({B}, 3) with finite values, "
+                f"got {raw_tan.shape}"
             )
+        if not np.all(np.isfinite(init_tan_arr)):
+            raise ValueError("initial_tangents must contain finite values")
         tan_norms = np.linalg.norm(init_tan_arr, axis=1)
         if not np.all(np.abs(tan_norms - 1.0) <= 1.0e-6):
             raise ValueError(
@@ -3161,6 +3385,316 @@ class FusedCudaEngine:
                 "(|dot(t, h)| <= 1e-6)"
             )
         return init_tan_arr
+
+    def _validate_wave2b_initial_states(
+        self,
+        *,
+        B: int,
+        sx: np.ndarray,
+        initial_ring_states: np.ndarray | Sequence[int] | None,
+        seed_jump_copies: np.ndarray | Sequence[int] | None,
+        initial_pivot_shape: np.ndarray | None,
+    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+        """Validate 2B.4 rank-1/rank-2 per-cell initial states upfront before CUDA or sharding."""
+        init_rings_arr: np.ndarray | None = None
+        if initial_ring_states is not None:
+            if self.ir.switch_rings is None:
+                raise ValueError(
+                    "initial_ring_states requires FusedGraphIR.switch_rings to be enabled"
+                )
+            r_raw = _parse_strict_int_array(initial_ring_states, "initial_ring_states")
+            if r_raw.shape == (self.ir.n_shafts,):
+                r_2d = np.broadcast_to(r_raw[None, :], (B, self.ir.n_shafts))
+            elif r_raw.shape == (B, self.ir.n_shafts):
+                r_2d = r_raw
+            else:
+                raise ValueError(
+                    f"initial_ring_states must have shape ({self.ir.n_shafts},) or "
+                    f"({B}, {self.ir.n_shafts}), got {r_raw.shape}"
+                )
+            if not bool(np.all((r_2d == 0) | (r_2d == 1))):
+                raise ValueError("initial_ring_states entries must be strictly in {0, 1}")
+            init_rings_arr = np.ascontiguousarray(r_2d, dtype=np.int32)
+
+        seed_copies_arr: np.ndarray | None = None
+        if seed_jump_copies is not None:
+            if self.ir.discrete_jumps is None:
+                raise ValueError(
+                    "seed_jump_copies requires FusedGraphIR.discrete_jumps to be enabled"
+                )
+            dj = self.ir.discrete_jumps
+            c_raw = _parse_strict_int_array(seed_jump_copies, "seed_jump_copies")
+            if c_raw.shape == (dj.n_jump_species,):
+                c_2d = np.broadcast_to(c_raw[None, :], (B, dj.n_jump_species))
+            elif c_raw.shape == (B, dj.n_jump_species):
+                c_2d = c_raw
+            else:
+                raise ValueError(
+                    f"seed_jump_copies must have shape ({dj.n_jump_species},) or "
+                    f"({B}, {dj.n_jump_species}), got {c_raw.shape}"
+                )
+            if c_2d.size > 0 and (int(np.min(c_2d)) < 0 or int(np.max(c_2d)) > _INT32_MAX):
+                raise ValueError(
+                    f"seed_jump_copies entries must lie in [0, {_INT32_MAX}]"
+                )
+            sx_2d = sx[None, :] if sx.ndim == 1 else sx
+            sp_idx = dj.species_indices.astype(np.intp, copy=False)
+            rem = sx_2d[:, sp_idx] - c_2d.astype(np.float64) * float(dj.molecule_quantum_uM)
+            if not (bool(np.all(np.isfinite(rem))) and bool(np.all(rem > 0.0))):
+                raise ValueError(
+                    "seed_x - seed_jump_copies * molecule_quantum_uM must be strictly positive "
+                    "for every cell and discrete jump species"
+                )
+            seed_copies_arr = np.ascontiguousarray(c_2d, dtype=np.int32)
+
+        init_shape_arr: np.ndarray | None = None
+        if initial_pivot_shape is not None:
+            if self.ir.stokes_pivot is None:
+                raise ValueError(
+                    "initial_pivot_shape requires FusedGraphIR.stokes_pivot to be enabled"
+                )
+            sh_raw = _as_numeric_f64_array(initial_pivot_shape, "initial_pivot_shape")
+            if sh_raw.shape == (2,):
+                sh_2d = np.ascontiguousarray(np.broadcast_to(sh_raw, (B, 2)), dtype=np.float64)
+            elif sh_raw.shape == (B, 2):
+                sh_2d = sh_raw
+            else:
+                raise ValueError(
+                    f"initial_pivot_shape must have shape (2,) or ({B}, 2), got {sh_raw.shape}"
+                )
+            if not bool(np.all(np.isfinite(sh_2d))):
+                raise ValueError("initial_pivot_shape must contain finite values")
+            if float(self.ir.stokes_pivot.viscoelastic_tau_s) <= 0.0 and bool(
+                np.any(sh_2d != 0.0)
+            ):
+                raise ValueError(
+                    "Non-zero initial_pivot_shape requires viscoelastic stokes_pivot "
+                    "(viscoelastic_tau_s > 0.0)"
+                )
+            init_shape_arr = sh_2d
+
+        return init_rings_arr, seed_copies_arr, init_shape_arr
+
+    def _validate_bath_tape_and_exch(
+        self,
+        *,
+        B: int,
+        n_frames: int,
+        step_ticks: int,
+        exchange_ticks: int,
+        bath_tape_uM: np.ndarray | None,
+        bath_tape_window: tuple[int, int] | None,
+        record_exch_bath: bool,
+        levels: np.ndarray | None,
+        world: WorldFieldParams | None,
+        world_params_batch: Sequence[WorldFieldParams] | None,
+        bath_uM: np.ndarray | float | None,
+    ) -> tuple[np.ndarray | None, int, int, int, bool]:
+        """Validate 2B.6 exchange-Hz bath_tape_uM, window, and record_exch_bath upfront."""
+        if not isinstance(record_exch_bath, (bool, np.bool_)):
+            raise ValueError(f"record_exch_bath must be a bool, got {record_exch_bath!r}")
+        eff_rec_exch = bool(record_exch_bath)
+        n_total_exch = int(n_frames) * ((int(step_ticks) // 2) // int(exchange_ticks))
+
+        if bath_tape_uM is None:
+            if bath_tape_window is not None:
+                raise ValueError("bath_tape_window requires bath_tape_uM to be provided")
+            return None, 0, 0, n_total_exch, eff_rec_exch
+
+        if levels is not None:
+            raise ValueError("Cannot supply both levels and bath_tape_uM; pass one or the other")
+
+        tape_all = _as_numeric_f64_array(bath_tape_uM, "bath_tape_uM")
+        if tape_all.ndim != 2 or tape_all.shape[0] != B:
+            raise ValueError(
+                f"bath_tape_uM must be 2D with leading dimension B={B}, got shape {tape_all.shape}"
+            )
+        if not (bool(np.all(np.isfinite(tape_all))) and bool(np.all(tape_all > 0.0))):
+            raise ValueError("bath_tape_uM must contain finite strictly positive concentrations")
+
+        if bath_tape_window is None:
+            start_exch, end_exch = 0, n_total_exch
+            if tape_all.shape != (B, n_total_exch):
+                raise ValueError(
+                    f"bath_tape_uM shape {tape_all.shape} != expected ({B}, {n_total_exch}) "
+                    f"for full-run exchange cadence ({n_total_exch} ticks)"
+                )
+            tape_win = tape_all
+            if (
+                world is not None
+                and world.field_mode == WorldFieldMode.CONSTANT
+                and not np.allclose(tape_win, float(world.base), rtol=0.0, atol=1.0e-12)
+            ):
+                raise ValueError(
+                    f"Contradictory constant world base={world.base!r} uM and full-run "
+                    f"bath_tape_uM (pass world=None or explicit bath_tape_window)"
+                )
+            if world_params_batch is not None:
+                for idx_b, wb in enumerate(world_params_batch):
+                    if (
+                        isinstance(wb, WorldFieldParams)
+                        and wb.field_mode == WorldFieldMode.CONSTANT
+                        and not np.allclose(
+                            tape_win[idx_b], float(wb.base), rtol=0.0, atol=1.0e-12
+                        )
+                    ):
+                        raise ValueError(
+                            f"world_params_batch[{idx_b}]: contradictory constant world "
+                            f"base={wb.base!r} uM and full-run bath_tape_uM[{idx_b}]"
+                        )
+            if bath_uM is not None:
+                b0 = (
+                    np.full(B, float(bath_uM), dtype=np.float64)
+                    if np.ndim(bath_uM) == 0 and not isinstance(bath_uM, (bool, np.bool_))
+                    else _as_numeric_f64_array(bath_uM, "bath_uM")
+                )
+                if b0.shape != (B,) or not np.allclose(b0, tape_win[:, 0], rtol=0.0, atol=1.0e-12):
+                    raise ValueError(
+                        "Contradictory bath_uM and bath_tape_uM[:, 0] initial concentrations"
+                    )
+        else:
+            if (
+                isinstance(bath_tape_window, (str, bytes))
+                or not isinstance(bath_tape_window, Sequence)
+                or len(bath_tape_window) != 2
+            ):
+                raise ValueError(
+                    "bath_tape_window must be a 2-tuple (start_exch, end_exch), "
+                    f"got {bath_tape_window!r}"
+                )
+            s_raw, e_raw = bath_tape_window[0], bath_tape_window[1]
+            for nm, val in (("start_exch", s_raw), ("end_exch", e_raw)):
+                if isinstance(val, (bool, np.bool_)) or not isinstance(val, (int, np.integer)):
+                    raise ValueError(
+                        f"bath_tape_window {nm} must be an integer, got {val!r}"
+                    )
+            start_exch, end_exch = int(s_raw), int(e_raw)
+            if not (0 <= start_exch <= end_exch <= n_total_exch):
+                raise ValueError(
+                    f"bath_tape_window=({start_exch}, {end_exch}) violates "
+                    f"0 <= start_exch <= end_exch <= n_total_exch ({n_total_exch})"
+                )
+            win_len = end_exch - start_exch
+            if tape_all.shape == (B, win_len):
+                tape_win = tape_all
+            elif tape_all.shape == (B, n_total_exch):
+                tape_win = np.ascontiguousarray(tape_all[:, start_exch:end_exch], dtype=np.float64)
+            else:
+                raise ValueError(
+                    f"bath_tape_uM shape {tape_all.shape} != expected ({B}, {win_len}) "
+                    f"for window ({start_exch}, {end_exch}) or full length ({B}, {n_total_exch})"
+                )
+            if win_len == 0:
+                return None, start_exch, end_exch, n_total_exch, eff_rec_exch
+
+        return tape_win, start_exch, end_exch, n_total_exch, eff_rec_exch
+
+    def _validate_sample_frames(
+        self,
+        *,
+        n_frames: int,
+        eff_track_extents: bool,
+        sample_frames: Sequence[int] | np.ndarray | None,
+        sample_fields: Sequence[str] | None,
+    ) -> tuple[np.ndarray | None, np.ndarray | None, tuple[str, ...], int]:
+        """Validate 2B.6 zero-SMEM sparse sample_frames & opt-in sample_fields upfront."""
+        if sample_frames is None:
+            if sample_fields is not None:
+                raise ValueError("sample_fields requires sample_frames to be specified")
+            return None, None, (), 0
+        if isinstance(sample_frames, (str, bytes)):
+            raise ValueError("sample_frames must be a 1D sequence/array of frame indices")
+        sf_i64 = _parse_strict_int_array(sample_frames, "sample_frames")
+        if sf_i64.ndim != 1 or sf_i64.size == 0:
+            raise ValueError(
+                f"sample_frames must be a non-empty 1D integer sequence, got shape {sf_i64.shape}"
+            )
+        if int(sf_i64[0]) < 0 or int(sf_i64[-1]) > int(n_frames) or int(np.min(sf_i64)) < 0 or int(
+            np.max(sf_i64)
+        ) > int(n_frames):
+            raise ValueError(
+                f"sample_frames indices must lie within [0, {int(n_frames)}]"
+            )
+        if sf_i64.size > 1 and not bool(np.all(sf_i64[1:] > sf_i64[:-1])):
+            raise ValueError(
+                "sample_frames must be strictly increasing with no duplicates"
+            )
+        sf_arr = np.ascontiguousarray(sf_i64, dtype=np.int32)
+        slot_map = np.full(int(n_frames) + 1, -1, dtype=np.int32)
+        slot_map[sf_arr] = np.arange(sf_arr.size, dtype=np.int32)
+
+        if sample_fields is None:
+            fields_list: list[str] = ["view", "delta", "x", "cycles"]
+            if eff_track_extents:
+                fields_list.append("extents")
+            if self.ir.switch_rings is not None:
+                fields_list.append("rings")
+            if self.ir.discrete_jumps is not None:
+                fields_list.append("copies")
+            if self.ir.stokes_pivot is not None:
+                fields_list.extend(("tangent", "pivot_shape"))
+            eff_fields = tuple(fields_list)
+        else:
+            if isinstance(sample_fields, (str, bytes)) or not isinstance(sample_fields, Sequence):
+                raise ValueError("sample_fields must be a non-empty sequence of field names")
+            if len(sample_fields) == 0:
+                raise ValueError("sample_fields must be non-empty when provided")
+            seen: set[str] = set()
+            fields_out: list[str] = []
+            for f_nm in sample_fields:
+                if not isinstance(f_nm, str) or f_nm not in _VALID_SAMPLE_FIELDS:
+                    raise ValueError(
+                        f"Unknown sample_fields entry {f_nm!r}; valid fields: "
+                        f"{_VALID_SAMPLE_FIELDS!r}"
+                    )
+                if f_nm in seen:
+                    raise ValueError(f"Duplicate sample_fields entry {f_nm!r}")
+                seen.add(f_nm)
+                if f_nm == "extents" and not eff_track_extents:
+                    raise ValueError(
+                        "sample_fields entry 'extents' requires track_extents=True"
+                    )
+                if f_nm == "rings" and self.ir.switch_rings is None:
+                    raise ValueError(
+                        "sample_fields entry 'rings' requires FusedGraphIR.switch_rings"
+                    )
+                if f_nm == "copies" and self.ir.discrete_jumps is None:
+                    raise ValueError(
+                        "sample_fields entry 'copies' requires FusedGraphIR.discrete_jumps"
+                    )
+                if f_nm in ("tangent", "pivot_shape") and self.ir.stokes_pivot is None:
+                    raise ValueError(
+                        f"sample_fields entry {f_nm!r} requires FusedGraphIR.stokes_pivot"
+                    )
+                fields_out.append(f_nm)
+            eff_fields = tuple(fields_out)
+
+        view_width = 51 + 3 * self.ir.n_shafts
+        n_jump_sp = (
+            int(self.ir.discrete_jumps.n_jump_species)
+            if self.ir.discrete_jumps is not None
+            else 0
+        )
+        bytes_per_sample = 0
+        if "view" in eff_fields:
+            bytes_per_sample += 8 * view_width
+        if "delta" in eff_fields:
+            bytes_per_sample += 8 * self.ir.n_pools
+        if "x" in eff_fields:
+            bytes_per_sample += 8 * self.ir.n_internal
+        if "rings" in eff_fields:
+            bytes_per_sample += 4 * self.ir.n_shafts
+        if "copies" in eff_fields:
+            bytes_per_sample += 4 * n_jump_sp
+        if "cycles" in eff_fields:
+            bytes_per_sample += 8 * self.ir.n_cycles
+        if "extents" in eff_fields:
+            bytes_per_sample += 8 * self.ir.n_reactions
+        if "tangent" in eff_fields:
+            bytes_per_sample += 8 * 3
+        if "pivot_shape" in eff_fields:
+            bytes_per_sample += 8 * 2
+        return sf_arr, slot_map, eff_fields, bytes_per_sample
 
     def _validate_hook_run_options(
         self,
@@ -3261,8 +3795,13 @@ class FusedCudaEngine:
         bath_uM: np.ndarray | float | None = None,
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
+        initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        seed_jump_copies: np.ndarray | Sequence[int] | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
+        bath_tape_uM: np.ndarray | None = None,
+        bath_tape_window: tuple[int, int] | None = None,
+        record_exch_bath: bool = False,
         chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
         table_ids: Sequence[int] | np.ndarray | None = None,
         precomputed_tapes: PrecomputedTapeInput | None = None,
@@ -3296,7 +3835,11 @@ class FusedCudaEngine:
         accumulate_rotor_phases: bool | None = None,
         capture_discrete_events: bool | None = None,
         max_switch_events: int | None = None,
+        sample_frames: Sequence[int] | np.ndarray | None = None,
+        sample_fields: Sequence[str] | None = None,
         initial_tangents: np.ndarray | None = None,
+        initial_tangent: np.ndarray | None = None,
+        initial_pivot_shape: np.ndarray | None = None,
         max_jump_log: int = 0,
         max_batch_chunk: int | None = None,
         device_id: int | None = None,
@@ -3369,6 +3912,27 @@ class FusedCudaEngine:
         )
 
         (
+            bath_tape_arr,
+            bt_start,
+            bt_end,
+            n_total_exch,
+            eff_record_exch_bath,
+        ) = self._validate_bath_tape_and_exch(
+            B=B,
+            n_frames=n_frames,
+            step_ticks=step_ticks,
+            exchange_ticks=exchange_ticks,
+            bath_tape_uM=bath_tape_uM,
+            bath_tape_window=bath_tape_window,
+            record_exch_bath=record_exch_bath,
+            levels=levels,
+            world=world,
+            world_params_batch=world_params_batch,
+            bath_uM=bath_uM,
+        )
+        is_full_bath_tape = bath_tape_arr is not None and bath_tape_window is None
+
+        (
             wspec,
             bath_arr,
             sx,
@@ -3385,7 +3949,7 @@ class FusedCudaEngine:
             n_issues=n_issues,
             n_frames=n_frames,
             world=world,
-            bath_uM=bath_uM,
+            bath_uM=None if is_full_bath_tape else bath_uM,
             signs_arr=signs_arr,
             seed_x=seed_x,
             seed_delta=seed_delta,
@@ -3404,6 +3968,27 @@ class FusedCudaEngine:
             allow_cross_schedule_intervention=allow_cross_schedule_intervention,
             world_params_batch=world_params_batch,
             decoupled_native_ring=eff_decoupled_native,
+            step_ticks=step_ticks,
+            h_phys=h_phys,
+        )
+        if is_full_bath_tape:
+            assert bath_tape_arr is not None
+            bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
+
+        init_rings_arr, seed_copies_arr, init_shape_arr = self._validate_wave2b_initial_states(
+            B=B,
+            sx=sx,
+            initial_ring_states=initial_ring_states,
+            seed_jump_copies=seed_jump_copies,
+            initial_pivot_shape=initial_pivot_shape,
+        )
+        sf_arr, sample_slot_map, eff_sample_fields, sample_bytes_per_frame = (
+            self._validate_sample_frames(
+                n_frames=n_frames,
+                eff_track_extents=eff_track_extents,
+                sample_frames=sample_frames,
+                sample_fields=sample_fields,
+            )
         )
 
         # Resolve decimated viz layout & switch capacity before chunking (fail closed on bad args)
@@ -3430,8 +4015,9 @@ class FusedCudaEngine:
             if eff_max_sw <= 0:
                 raise ValueError(f"max_switch_events must be positive, got {eff_max_sw!r}")
 
+        eff_init_tan_in = _resolve_initial_tangents_arg(initial_tangents, initial_tangent)
         init_tan_arr = self._validate_initial_tangents(
-            initial_tangents, B, keys_arr, precomputed_tapes
+            eff_init_tan_in, B, keys_arr, precomputed_tapes
         )
 
         world_arr = np.ascontiguousarray(wspec.to_c_array(), dtype=np.float64)
@@ -3529,6 +4115,12 @@ class FusedCudaEngine:
                 and self.ir.discrete_jumps.chemistry_integrator == "rk3_simpson"
             ),
             has_world_params_batch=worlds_batch_arr is not None,
+            n_sample_frames=0 if sf_arr is None else int(sf_arr.size),
+            sample_bytes_per_frame_per_cell=sample_bytes_per_frame,
+            bath_tape_len=0 if bath_tape_arr is None else int(bath_tape_arr.shape[1]),
+            record_exch_bath=eff_record_exch_bath,
+            n_total_exch=n_total_exch,
+            has_native_direction_tape=bool(eff_decoupled_native and eff_record_dir_tape),
         )
         if max_batch_chunk is None:
             eff_chunk = chunk_plan.chunk_size if chunk_plan.n_chunks > 1 else 0
@@ -3562,10 +4154,23 @@ class FusedCudaEngine:
                         bath=bath,
                         chemistry=chemistry,
                         bath_uM=bath_arr[idx] if bath_uM is not None else None,
-                        seed_x=sx,
-                        seed_delta=sd,
+                        seed_x=sx[idx] if sx.ndim == 2 else sx,
+                        seed_delta=sd[idx] if sd.ndim == 2 else sd,
+                        initial_ring_states=(
+                            init_rings_arr[idx] if init_rings_arr is not None else None
+                        ),
+                        seed_jump_copies=(
+                            seed_copies_arr[idx] if seed_copies_arr is not None else None
+                        ),
                         imposed=imposed_arr[idx] if imposed_arr is not None else None,
                         levels=levels_arr[idx] if levels_arr is not None else None,
+                        bath_tape_uM=bath_tape_arr[idx] if bath_tape_arr is not None else None,
+                        bath_tape_window=(
+                            (None if bath_tape_window is None else (bt_start, bt_end))
+                            if bath_tape_arr is not None
+                            else None
+                        ),
+                        record_exch_bath=eff_record_exch_bath,
                         chebyshev_tables=sub_tables,
                         table_ids=sub_tids,
                         precomputed_tapes=sub_tapes,
@@ -3590,7 +4195,12 @@ class FusedCudaEngine:
                         record_command_schedules=eff_record_cmd_schedules,
                         recording_policy=pol_obj,
                         max_switch_events=max_switch_events,
+                        sample_frames=sf_arr,
+                        sample_fields=eff_sample_fields if sf_arr is not None else None,
                         initial_tangents=init_tan_arr[idx] if init_tan_arr is not None else None,
+                        initial_pivot_shape=(
+                            init_shape_arr[idx] if init_shape_arr is not None else None
+                        ),
                         max_jump_log=eff_max_jump_log,
                         max_batch_chunk=0,
                         device_id=dev,
@@ -3812,11 +4422,79 @@ class FusedCudaEngine:
             if self.ir.switch_rings is not None
             else None
         )
+        final_native_ring_states = (
+            np.empty((B, self.ir.n_shafts), dtype=np.int32)
+            if (self.ir.switch_rings is not None and eff_decoupled_native)
+            else None
+        )
         dir_tape_out_flat: np.ndarray | None = None
         max_dir_tape_out = 0
         if eff_record_dir_tape:
             max_dir_tape_out = max(total_marks, 1)
             dir_tape_out_flat = np.zeros(max_dir_tape_out, dtype=np.int32)
+
+        native_dir_tape_out_flat: np.ndarray | None = None
+        max_native_dir_tape_out = 0
+        if eff_record_dir_tape and eff_decoupled_native:
+            max_native_dir_tape_out = max(total_marks, 1)
+            native_dir_tape_out_flat = np.zeros(max_native_dir_tape_out, dtype=np.int32)
+
+        exch_bath_out = (
+            np.empty((B, n_total_exch + 1), dtype=np.float64)
+            if eff_record_exch_bath
+            else None
+        )
+
+        n_sf = 0 if sf_arr is None else int(sf_arr.size)
+        sample_view = (
+            np.empty((B, n_sf, view_width), dtype=np.float64)
+            if (n_sf > 0 and "view" in eff_sample_fields)
+            else None
+        )
+        sample_delta = (
+            np.empty((B, n_sf, self.ir.n_pools), dtype=np.float64)
+            if (n_sf > 0 and "delta" in eff_sample_fields)
+            else None
+        )
+        sample_x = (
+            np.empty((B, n_sf, self.ir.n_internal), dtype=np.float64)
+            if (n_sf > 0 and "x" in eff_sample_fields)
+            else None
+        )
+        sample_rings = (
+            np.empty((B, n_sf, self.ir.n_shafts), dtype=np.int32)
+            if (n_sf > 0 and "rings" in eff_sample_fields)
+            else None
+        )
+        sample_copies = (
+            np.empty((B, n_sf, self.ir.discrete_jumps.n_jump_species), dtype=np.int32)
+            if (
+                n_sf > 0
+                and "copies" in eff_sample_fields
+                and self.ir.discrete_jumps is not None
+            )
+            else None
+        )
+        sample_cycles = (
+            np.empty((B, n_sf, self.ir.n_cycles), dtype=np.float64)
+            if (n_sf > 0 and "cycles" in eff_sample_fields)
+            else None
+        )
+        sample_extents = (
+            np.empty((B, n_sf, self.ir.n_reactions), dtype=np.float64)
+            if (n_sf > 0 and "extents" in eff_sample_fields)
+            else None
+        )
+        sample_tangent = (
+            np.empty((B, n_sf, 3), dtype=np.float64)
+            if (n_sf > 0 and "tangent" in eff_sample_fields)
+            else None
+        )
+        sample_pivot_shape = (
+            np.empty((B, n_sf, 2), dtype=np.float64)
+            if (n_sf > 0 and "pivot_shape" in eff_sample_fields)
+            else None
+        )
 
         thinned_log_buf: np.ndarray | None = None
         thinned_log_counts: np.ndarray | None = None
@@ -3840,7 +4518,19 @@ class FusedCudaEngine:
         eff_post_factor = (
             int(eff_adaptive.post_switch_substep_factor) if eff_adaptive is not None else 1
         )
-        rc = self.dll.cells_cf_run_trajectories_batch(
+        use_wave2b_ext = (
+            sx.ndim == 2
+            or sd.ndim == 2
+            or init_rings_arr is not None
+            or seed_copies_arr is not None
+            or init_shape_arr is not None
+            or bath_tape_arr is not None
+            or exch_bath_out is not None
+            or native_dir_tape_out_flat is not None
+            or final_native_ring_states is not None
+            or n_sf > 0
+        )
+        base_call_args = (
             dev,
             B,
             _ptr(world_arr),
@@ -3940,6 +4630,41 @@ class FusedCudaEngine:
             _ptr(worlds_batch_arr),
             _ptr(final_jump_copies, ct.c_int32),
         )
+        if use_wave2b_ext:
+            if not hasattr(self.dll, "cells_cf_run_trajectories_batch_ext"):
+                raise CudaExecutionError(
+                    "Compiled CUDA library does not export cells_cf_run_trajectories_batch_ext"
+                )
+            ext_args = _CellsCfWave2bArgs(
+                seed_x_batched=1 if sx.ndim == 2 else 0,
+                seed_delta_batched=1 if sd.ndim == 2 else 0,
+                bath_tape_start=int(bt_start),
+                bath_tape_end=int(bt_end),
+                record_exch_bath=1 if exch_bath_out is not None else 0,
+                max_native_direction_tape_out=int(max_native_dir_tape_out),
+                record_native_direction_tape=1 if native_dir_tape_out_flat is not None else 0,
+                n_sample_frames=int(n_sf),
+                h_initial_ring_states=_ptr(init_rings_arr, ct.c_int),
+                h_seed_jump_copies=_ptr(seed_copies_arr, ct.c_int32),
+                h_initial_pivot_shape=_ptr(init_shape_arr),
+                h_bath_tape=_ptr(bath_tape_arr),
+                h_exch_bath_out=_ptr(exch_bath_out),
+                h_native_direction_tape_out=_ptr(native_dir_tape_out_flat, ct.c_int32),
+                h_final_native_ring_states=_ptr(final_native_ring_states, ct.c_int),
+                h_sample_frame_to_slot=_ptr(sample_slot_map, ct.c_int),
+                h_sample_view=_ptr(sample_view),
+                h_sample_delta=_ptr(sample_delta),
+                h_sample_x=_ptr(sample_x),
+                h_sample_rings=_ptr(sample_rings, ct.c_int),
+                h_sample_copies=_ptr(sample_copies, ct.c_int32),
+                h_sample_cycles=_ptr(sample_cycles),
+                h_sample_extents=_ptr(sample_extents),
+                h_sample_tangent=_ptr(sample_tangent),
+                h_sample_pivot_shape=_ptr(sample_pivot_shape),
+            )
+            rc = self.dll.cells_cf_run_trajectories_batch_ext(*base_call_args, ct.byref(ext_args))
+        else:
+            rc = self.dll.cells_cf_run_trajectories_batch(*base_call_args)
         wall_ms = (time.perf_counter() - t_outer0) * 1000.0
         if rc == -5:
             raise ValueError(
@@ -3995,6 +4720,7 @@ class FusedCudaEngine:
             ]
 
         recorded_dir_bundle: DirectionTapeBundle | None = None
+        recorded_nat_dir_bundle: DirectionTapeBundle | None = None
         if dir_tape_out_flat is not None and offsets is not None:
             per_cell_dt = tuple(
                 dir_tape_out_flat[int(offsets[b]) : int(offsets[b + 1])].copy()
@@ -4021,6 +4747,24 @@ class FusedCudaEngine:
                 duration_s=float(n_issues * _ISSUE_DT_S),
                 event_schedules=per_cell_sched,
             )
+            if native_dir_tape_out_flat is not None:
+                per_cell_nat = tuple(
+                    native_dir_tape_out_flat[int(offsets[b]) : int(offsets[b + 1])].copy()
+                    if int(offsets[b + 1]) > int(offsets[b])
+                    else np.empty(0, dtype=np.int32)
+                    for b in range(B)
+                )
+                recorded_nat_dir_bundle = DirectionTapeBundle(
+                    tapes=per_cell_nat,
+                    bound_rate_s=float(eff_proposal_bound),
+                    exit_bound_rate_s=eff_exit_bound,
+                    n_shafts=self.ir.n_shafts,
+                    event_mode="reversible" if eff_exit_bound is not None else "baseline",
+                    issue_dt_s=_ISSUE_DT_S,
+                    n_issues=int(n_issues),
+                    duration_s=float(n_issues * _ISSUE_DT_S),
+                    event_schedules=per_cell_sched,
+                )
 
         thinned_logs: list[np.ndarray] | None = None
         thinned_overflow = False
@@ -4065,6 +4809,10 @@ class FusedCudaEngine:
                 None if eff_adaptive is None else eff_adaptive.to_dict()
             ),
             "heterogeneous_worlds": worlds_batch_arr is not None,
+            "bath_tape_window": (int(bt_start), int(bt_end)) if bath_tape_arr is not None else None,
+            "n_total_exch": int(n_total_exch),
+            "exch_hz": float(n_total_exch / (n_issues * _ISSUE_DT_S)),
+            "sample_fields": eff_sample_fields if sf_arr is not None else (),
             "device_id": dev,
             "n_parts": 1,
         }
@@ -4110,6 +4858,24 @@ class FusedCudaEngine:
             thinned_logs=thinned_logs,
             recording_tier=resolved_tier,
             metadata=meta,
+            native_direction_tape=recorded_nat_dir_bundle,
+            final_native_ring_states=final_native_ring_states,
+            exch_bath_uM=exch_bath_out,
+            sample_frames=None if sf_arr is None else sf_arr.copy(),
+            sample_times_s=(
+                None
+                if sf_arr is None
+                else np.ascontiguousarray(sf_arr.astype(np.float64) * _FRAME_DT_S)
+            ),
+            sample_view=sample_view,
+            sample_delta=sample_delta,
+            sample_x=sample_x,
+            sample_rings=sample_rings,
+            sample_copies=sample_copies,
+            sample_cycles=sample_cycles,
+            sample_extents=sample_extents,
+            sample_tangent=sample_tangent,
+            sample_pivot_shape=sample_pivot_shape,
         )
 
     def open_session(
@@ -4127,8 +4893,13 @@ class FusedCudaEngine:
         bath_uM: np.ndarray | float | None = None,
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
+        initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        seed_jump_copies: np.ndarray | Sequence[int] | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
+        bath_tape_uM: np.ndarray | None = None,
+        bath_tape_window: tuple[int, int] | None = None,
+        record_exch_bath: bool = False,
         chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
         table_ids: Sequence[int] | np.ndarray | None = None,
         precomputed_tapes: PrecomputedTapeInput | None = None,
@@ -4161,6 +4932,8 @@ class FusedCudaEngine:
         capture_discrete_events: bool | None = None,
         max_switch_events: int | None = None,
         initial_tangents: np.ndarray | None = None,
+        initial_tangent: np.ndarray | None = None,
+        initial_pivot_shape: np.ndarray | None = None,
         max_jump_log: int = 0,
         device_id: int | None = None,
     ):
@@ -4181,8 +4954,13 @@ class FusedCudaEngine:
             bath_uM=bath_uM,
             seed_x=seed_x,
             seed_delta=seed_delta,
+            initial_ring_states=initial_ring_states,
+            seed_jump_copies=seed_jump_copies,
             imposed=imposed,
             levels=levels,
+            bath_tape_uM=bath_tape_uM,
+            bath_tape_window=bath_tape_window,
+            record_exch_bath=record_exch_bath,
             chebyshev_tables=chebyshev_tables,
             table_ids=table_ids,
             precomputed_tapes=precomputed_tapes,
@@ -4215,6 +4993,8 @@ class FusedCudaEngine:
             capture_discrete_events=capture_discrete_events,
             max_switch_events=max_switch_events,
             initial_tangents=initial_tangents,
+            initial_tangent=initial_tangent,
+            initial_pivot_shape=initial_pivot_shape,
             max_jump_log=max_jump_log,
             device_id=device_id,
         )
@@ -4272,35 +5052,129 @@ class FusedCudaEngine:
         )
 
 
+def _unpack_single_key_tape_arrays(
+    key: int, h_k: Any, m_k: Any, az_k: Any, ns_k: Any
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Normalize one key's precomputed tape arrays (accepting flat 1D or batch-1 2D)."""
+    h_arr = np.asarray(h_k, dtype=np.float64)
+    az_arr = np.asarray(az_k, dtype=np.float64)
+    ns_arr = np.asarray(ns_k, dtype=np.float64)
+    if (
+        h_arr.shape == (1, 3)
+        and az_arr.ndim == 2
+        and az_arr.shape[0] == 1
+        and ns_arr.ndim == 2
+        and ns_arr.shape[0] == 1
+    ):
+        if isinstance(m_k, Sequence) and not isinstance(m_k, (str, bytes, np.ndarray)):
+            if len(m_k) != 1:
+                raise ValueError(
+                    f"precomputed_key_tapes[{key!r}] batch-1 entry must have 1 marks array, "
+                    f"got {len(m_k)}"
+                )
+            m_out = np.asarray(m_k[0], dtype=np.float64)
+        else:
+            m_out = np.asarray(m_k, dtype=np.float64)
+        return h_arr[0], m_out, az_arr[0], ns_arr[0]
+    if h_arr.shape == (3,) and az_arr.ndim == 1 and ns_arr.ndim == 1:
+        if isinstance(m_k, Sequence) and not isinstance(m_k, (str, bytes, np.ndarray)):
+            if len(m_k) == 1 and isinstance(m_k[0], np.ndarray) and m_k[0].ndim == 2:
+                m_out = np.asarray(m_k[0], dtype=np.float64)
+            else:
+                m_out = np.asarray(m_k, dtype=np.float64)
+        else:
+            m_out = np.asarray(m_k, dtype=np.float64)
+        return h_arr, m_out, az_arr, ns_arr
+    raise ValueError(
+        f"precomputed_key_tapes[{key!r}] must contain a single-cell tape with shapes "
+        f"(3,)/(n_issues,)/(n_issues+1,) or (1, 3)/(1, n_issues)/(1, n_issues+1), "
+        f"got headings={h_arr.shape}, kicks={az_arr.shape}, noise={ns_arr.shape}"
+    )
+
+
 def _assemble_key_tapes(
     flat_keys: list[int],
     precomputed_key_tapes: Mapping[int, Any] | None,
-) -> PrecomputedTapes | tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray] | None:
+    *,
+    expected_n_shafts: int | None = None,
+    expected_n_issues: int | None = None,
+    expected_issue_dt_s: float | None = None,
+    expected_duration_s: float | None = None,
+) -> (
+    PrecomputedTapes
+    | dict[str, Any]
+    | tuple[np.ndarray, list[np.ndarray], np.ndarray, np.ndarray]
+    | None
+):
     if precomputed_key_tapes is None:
         return None
+    if not flat_keys:
+        raise ValueError("flat_keys must be non-empty when precomputed_key_tapes is provided")
+
+    meta_keys = ("event_mode", "n_shafts", "issue_dt_s", "n_issues", "duration_s")
     headings = np.empty((len(flat_keys), 3), dtype=np.float64)
     marks_list: list[np.ndarray] = []
-    first_h, _, first_az, first_ns, _, _ = _unpack_precomputed_tapes(
-        next(iter(precomputed_key_tapes.values()))
-    )
-    _ = first_h
-    kicks = np.empty((len(flat_keys), np.asarray(first_az).shape[0]), dtype=np.float64)
-    noise = np.empty((len(flat_keys), np.asarray(first_ns).shape[0]), dtype=np.float64)
+    kicks: np.ndarray | None = None
+    noise: np.ndarray | None = None
+
     common_bound: float | None = None
-    common_exit_set = False
+    saw_untagged_bound = False
+    common_has_exit: bool | None = None
     common_exit: float | None = None
-    saw_untagged = False
+    common_meta_present: dict[str, bool] = {}
+    common_meta_val: dict[str, Any] = {}
+    saw_any_mapping = False
+
     for idx, k in enumerate(flat_keys):
-        h_k, m_k, az_k, ns_k, b_k, ex_k = _unpack_precomputed_tapes(precomputed_key_tapes[k])
+        raw_k = precomputed_key_tapes[k]
+        if isinstance(raw_k, Mapping):
+            saw_any_mapping = True
+        h_raw, m_raw, az_raw, ns_raw, b_k, ex_k = _unpack_precomputed_tapes(raw_k)
+        has_ex_k, ex_tag_val = _extract_tape_exit_bound_rate(raw_k)
+        assert ex_tag_val == ex_k
+        meta_k = _extract_precomputed_tape_meta(raw_k)
+        h_1d, m_2d, az_1d, ns_1d = _unpack_single_key_tape_arrays(k, h_raw, m_raw, az_raw, ns_raw)
+
+        n_iss_k = int(az_1d.shape[0])
+        if ns_1d.shape[0] != n_iss_k + 1:
+            raise ValueError(
+                f"precomputed_key_tapes[{k!r}] noise length {ns_1d.shape[0]} != "
+                f"kicks length + 1 ({n_iss_k + 1})"
+            )
+        if "n_issues" in meta_k and int(meta_k["n_issues"]) != n_iss_k:
+            raise ValueError(
+                f"precomputed_key_tapes[{k!r}] n_issues={int(meta_k['n_issues'])} disagrees "
+                f"with kicks length {n_iss_k}"
+            )
+        if "issue_dt_s" in meta_k and "duration_s" in meta_k:
+            eff_n_k = int(meta_k.get("n_issues", n_iss_k))
+            exp_dur_k = float(eff_n_k) * float(meta_k["issue_dt_s"])
+            if not math.isclose(
+                float(meta_k["duration_s"]), exp_dur_k, rel_tol=1.0e-15, abs_tol=1.0e-15
+            ):
+                raise ValueError(
+                    f"precomputed_key_tapes[{k!r}] duration_s={float(meta_k['duration_s'])!r} "
+                    f"disagrees with n_issues * issue_dt_s = {exp_dur_k!r}"
+                )
+
+        if kicks is None or noise is None:
+            kicks = np.empty((len(flat_keys), n_iss_k), dtype=np.float64)
+            noise = np.empty((len(flat_keys), n_iss_k + 1), dtype=np.float64)
+        elif n_iss_k != kicks.shape[1]:
+            raise ValueError(
+                f"Contradictory kicks length across precomputed_key_tapes: "
+                f"{kicks.shape[1]} vs key {k!r}={n_iss_k}"
+            )
+
         if b_k is None:
-            saw_untagged = True
+            saw_untagged_bound = True
             if common_bound is not None:
                 raise ValueError(
                     f"precomputed_key_tapes[{k!r}] is missing 'bound_rate_s' while another key "
                     f"declares bound_rate_s={common_bound!r}"
                 )
         else:
-            if saw_untagged:
+            if saw_untagged_bound:
                 raise ValueError(
                     f"precomputed_key_tapes[{k!r}] declares bound_rate_s={b_k!r} while another "
                     "key is untagged"
@@ -4312,18 +5186,95 @@ def _assemble_key_tapes(
                     f"Contradictory bound_rate_s across precomputed_key_tapes: "
                     f"{common_bound!r} vs key {k!r}={b_k!r}"
                 )
-            if not common_exit_set:
-                common_exit = ex_k
-                common_exit_set = True
-            elif ex_k != common_exit:
+
+        if common_has_exit is None:
+            common_has_exit = has_ex_k
+            common_exit = ex_k
+        elif has_ex_k != common_has_exit:
+            raise ValueError(
+                f"Mixed tagged/untagged 'exit_bound_rate_s' across precomputed_key_tapes at "
+                f"key {k!r}"
+            )
+        elif has_ex_k and ex_k != common_exit:
+            raise ValueError(
+                f"Contradictory exit_bound_rate_s across precomputed_key_tapes: "
+                f"{common_exit!r} vs key {k!r}={ex_k!r}"
+            )
+
+        for mkey in meta_keys:
+            present = mkey in meta_k
+            if mkey not in common_meta_present:
+                common_meta_present[mkey] = present
+                if present:
+                    common_meta_val[mkey] = meta_k[mkey]
+            elif present != common_meta_present[mkey]:
                 raise ValueError(
-                    f"Contradictory exit_bound_rate_s across precomputed_key_tapes: "
-                    f"{common_exit!r} vs key {k!r}={ex_k!r}"
+                    f"Mixed tagged/untagged {mkey!r} across precomputed_key_tapes at key {k!r}"
                 )
-        headings[idx] = h_k
-        marks_list.append(m_k)
-        kicks[idx] = az_k
-        noise[idx] = ns_k
+            elif present:
+                prev_v = common_meta_val[mkey]
+                cur_v = meta_k[mkey]
+                if mkey in ("issue_dt_s", "duration_s"):
+                    if not math.isclose(
+                        float(cur_v), float(prev_v), rel_tol=1.0e-15, abs_tol=1.0e-15
+                    ):
+                        raise ValueError(
+                            f"Contradictory {mkey} across precomputed_key_tapes: "
+                            f"{prev_v!r} vs key {k!r}={cur_v!r}"
+                        )
+                elif cur_v != prev_v:
+                    raise ValueError(
+                        f"Contradictory {mkey} across precomputed_key_tapes: "
+                        f"{prev_v!r} vs key {k!r}={cur_v!r}"
+                    )
+
+        if (
+            expected_n_shafts is not None
+            and "n_shafts" in meta_k
+            and int(meta_k["n_shafts"]) != int(expected_n_shafts)
+        ):
+            raise ValueError(
+                f"precomputed_key_tapes[{k!r}] n_shafts={int(meta_k['n_shafts'])} != "
+                f"target n_shafts={int(expected_n_shafts)}"
+            )
+        if expected_issue_dt_s is not None and "issue_dt_s" in meta_k and not math.isclose(
+            float(meta_k["issue_dt_s"]),
+            float(expected_issue_dt_s),
+            rel_tol=0.0,
+            abs_tol=1.0e-15,
+        ):
+            raise ValueError(
+                f"precomputed_key_tapes[{k!r}] issue_dt_s={float(meta_k['issue_dt_s'])!r} != "
+                f"target issue step {float(expected_issue_dt_s)!r} s"
+            )
+        if expected_n_issues is not None:
+            if "n_issues" in meta_k and int(meta_k["n_issues"]) != int(expected_n_issues):
+                raise ValueError(
+                    f"precomputed_key_tapes[{k!r}] n_issues={int(meta_k['n_issues'])} != "
+                    f"target n_issues={int(expected_n_issues)}"
+                )
+            if n_iss_k != int(expected_n_issues):
+                raise ValueError(
+                    f"precomputed_key_tapes[{k!r}] kicks length {n_iss_k} != "
+                    f"target n_issues={int(expected_n_issues)}"
+                )
+        if expected_duration_s is not None and "duration_s" in meta_k and not math.isclose(
+            float(meta_k["duration_s"]),
+            float(expected_duration_s),
+            rel_tol=1.0e-15,
+            abs_tol=1.0e-15,
+        ):
+            raise ValueError(
+                f"precomputed_key_tapes[{k!r}] duration_s={float(meta_k['duration_s'])!r} s != "
+                f"target duration {float(expected_duration_s)!r} s"
+            )
+
+        headings[idx] = h_1d
+        marks_list.append(m_2d)
+        kicks[idx] = az_1d
+        noise[idx] = ns_1d
+
+    assert kicks is not None and noise is not None
     if common_bound is not None:
         return PrecomputedTapes(
             headings,
@@ -4332,7 +5283,24 @@ def _assemble_key_tapes(
             noise,
             bound_rate_s=common_bound,
             exit_bound_rate_s=common_exit,
+            event_mode=common_meta_val.get("event_mode"),
+            n_shafts=common_meta_val.get("n_shafts"),
+            issue_dt_s=common_meta_val.get("issue_dt_s"),
+            n_issues=common_meta_val.get("n_issues"),
+            duration_s=common_meta_val.get("duration_s"),
         )
+    if saw_any_mapping or bool(common_has_exit) or bool(common_meta_val):
+        out_dict: dict[str, Any] = {
+            "headings": headings,
+            "marks": marks_list,
+            "kicks": kicks,
+            "noise": noise,
+        }
+        if common_has_exit:
+            out_dict["exit_bound_rate_s"] = common_exit
+        for mkey, mval in common_meta_val.items():
+            out_dict[mkey] = mval
+        return out_dict
     return headings, marks_list, kicks, noise
 
 
@@ -4390,6 +5358,17 @@ def _calibrate_chebyshev_fixed_donor(
             missing_keys.append(k)
             seen_missing.add(k)
 
+    expected_duration_s = float(n_issues) * _ISSUE_DT_S
+    if precomputed_key_tapes is not None:
+        _assemble_key_tapes(
+            list(dict.fromkeys(keys_list)),
+            precomputed_key_tapes,
+            expected_n_shafts=ir.n_shafts,
+            expected_n_issues=n_issues,
+            expected_issue_dt_s=_ISSUE_DT_S,
+            expected_duration_s=expected_duration_s,
+        )
+
     res_donors: BatchResult | None = None
     if missing_keys:
         res_donors = runner.run_trajectories(
@@ -4400,7 +5379,14 @@ def _calibrate_chebyshev_fixed_donor(
             seconds=seconds,
             seed_x=seed_x,
             seed_delta=seed_delta,
-            precomputed_tapes=_assemble_key_tapes(missing_keys, precomputed_key_tapes),
+            precomputed_tapes=_assemble_key_tapes(
+                missing_keys,
+                precomputed_key_tapes,
+                expected_n_shafts=ir.n_shafts,
+                expected_n_issues=n_issues,
+                expected_issue_dt_s=_ISSUE_DT_S,
+                expected_duration_s=expected_duration_s,
+            ),
             tape_spec=tape_spec,
             proposal_bound_rate_s=proposal_bound_rate_s,
             record_events=False,
@@ -4446,7 +5432,14 @@ def _calibrate_chebyshev_fixed_donor(
         seed_x=seed_x,
         seed_delta=seed_delta,
         imposed=branch_imposed,
-        precomputed_tapes=_assemble_key_tapes(branch_keys, precomputed_key_tapes),
+        precomputed_tapes=_assemble_key_tapes(
+            branch_keys,
+            precomputed_key_tapes,
+            expected_n_shafts=ir.n_shafts,
+            expected_n_issues=n_issues,
+            expected_issue_dt_s=_ISSUE_DT_S,
+            expected_duration_s=expected_duration_s,
+        ),
         tape_spec=tape_spec,
         proposal_bound_rate_s=proposal_bound_rate_s,
         record_events=False,
@@ -4565,8 +5558,15 @@ class MultiGpuFusedEngine:
         world: WorldFieldParams | None = None,
         world_params_batch: Sequence[WorldFieldParams] | None = None,
         bath_uM: np.ndarray | float | None = None,
+        seed_x: np.ndarray | None = None,
+        seed_delta: np.ndarray | None = None,
+        initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        seed_jump_copies: np.ndarray | Sequence[int] | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
+        bath_tape_uM: np.ndarray | None = None,
+        bath_tape_window: tuple[int, int] | None = None,
+        record_exch_bath: bool = False,
         chebyshev_tables: Sequence[ChebyshevPolicyTable] | None = None,
         table_ids: Sequence[int] | np.ndarray | None = None,
         precomputed_tapes: PrecomputedTapeInput | None = None,
@@ -4580,15 +5580,20 @@ class MultiGpuFusedEngine:
         max_thinned_log: int = 0,
         max_jump_log: int = 0,
         record_command_schedules: bool | None = None,
+        sample_frames: Sequence[int] | np.ndarray | None = None,
+        sample_fields: Sequence[str] | None = None,
         initial_tangents: np.ndarray | None = None,
+        initial_tangent: np.ndarray | None = None,
+        initial_pivot_shape: np.ndarray | None = None,
         **kwargs,
     ) -> BatchResult:
         """Shard a batch deterministically across ``self.devices`` via ``cudaSetDevice``.
 
         Preserves key/table locality across shards, slices & remaps ``chebyshev_tables``
-        locally per shard, slices ``precomputed_tapes``, ``direction_tape``, and
-        ``world_params_batch`` cleanly, reassembles outputs in exact original row order,
-        and reports true outer whole-call ``wall_ms``.
+        locally per shard, slices ``precomputed_tapes``, ``direction_tape``,
+        ``world_params_batch``, rank-2 initial states, and ``bath_tape_uM`` cleanly,
+        reassembles outputs in exact original row order, and reports true outer
+        whole-call ``wall_ms``.
         """
         t_outer0 = time.perf_counter()
         keys_arr = np.ascontiguousarray(keys, dtype=np.uint64)
@@ -4610,8 +5615,15 @@ class MultiGpuFusedEngine:
                 world=world,
                 world_params_batch=world_params_batch,
                 bath_uM=bath_uM,
+                seed_x=seed_x,
+                seed_delta=seed_delta,
+                initial_ring_states=initial_ring_states,
+                seed_jump_copies=seed_jump_copies,
                 imposed=imposed,
                 levels=levels,
+                bath_tape_uM=bath_tape_uM,
+                bath_tape_window=bath_tape_window,
+                record_exch_bath=record_exch_bath,
                 chebyshev_tables=chebyshev_tables,
                 table_ids=table_ids,
                 precomputed_tapes=precomputed_tapes,
@@ -4625,7 +5637,11 @@ class MultiGpuFusedEngine:
                 max_thinned_log=max_thinned_log,
                 max_jump_log=max_jump_log,
                 record_command_schedules=record_command_schedules,
+                sample_frames=sample_frames,
+                sample_fields=sample_fields,
                 initial_tangents=initial_tangents,
+                initial_tangent=initial_tangent,
+                initial_pivot_shape=initial_pivot_shape,
                 device_id=self.devices[0],
                 **kwargs,
             )
@@ -4641,8 +5657,9 @@ class MultiGpuFusedEngine:
             raise ValueError(f"policies shape {pol_arr.shape} != ({B},)")
         if tids_arr is not None and tids_arr.shape != (B,):
             raise ValueError(f"table_ids shape {tids_arr.shape} != ({B},)")
+        eff_init_tan_in = _resolve_initial_tangents_arg(initial_tangents, initial_tangent)
         init_tan_arr = self.primary._validate_initial_tangents(
-            initial_tangents, B, keys_arr, precomputed_tapes
+            eff_init_tan_in, B, keys_arr, precomputed_tapes
         )
         (
             eff_max_jump_log,
@@ -4660,36 +5677,97 @@ class MultiGpuFusedEngine:
         )
 
         # Validate global shapes, clocks, world/bath, & proposal/exit bounds once up front
-        n_issues, n_frames, _, _, _ = validate_clocks(
+        n_issues, n_frames, step_ticks, exchange_ticks, h_phys = validate_clocks(
             kwargs.get("seconds", 25.0),
             kwargs.get("physics", 1),
             kwargs.get("bath", 1),
             kwargs.get("chemistry", 2),
         )
-        _, bath_arr, _, _, imposed_arr, levels_arr, _, _, _, _, _ = self.primary._validate_inputs(
+        _, _, eff_track_extents, *_ = _resolve_run_recording(
+            recording_policy=kwargs.get("recording_policy"),
+            tier=kwargs.get("tier"),
+            recording=kwargs.get("recording"),
+            base_tier=kwargs.get("base_tier"),
+            viz_stride=kwargs.get("viz_stride"),
+            viz_hz=kwargs.get("viz_hz"),
+            viz_channels=kwargs.get("viz_channels"),
+            channel_mask=kwargs.get("channel_mask"),
+            accumulate_rotor_phases=kwargs.get("accumulate_rotor_phases"),
+            capture_discrete_events=kwargs.get("capture_discrete_events"),
+            track_extents=kwargs.get("track_extents"),
+            record_frames=kwargs.get("record_frames"),
+            record_events=kwargs.get("record_events"),
+            record_exposure_frames=kwargs.get("record_exposure_frames"),
+            record_command_schedules=record_command_schedules,
+        )
+        (
+            bath_tape_arr,
+            bt_start,
+            bt_end,
+            _,
+            eff_record_exch_bath,
+        ) = self.primary._validate_bath_tape_and_exch(
             B=B,
-            n_issues=n_issues,
             n_frames=n_frames,
-            world=world,
-            bath_uM=bath_uM,
-            signs_arr=signs_arr,
-            seed_x=kwargs.get("seed_x"),
-            seed_delta=kwargs.get("seed_delta"),
-            pol_arr=pol_arr,
-            imposed=imposed,
+            step_ticks=step_ticks,
+            exchange_ticks=exchange_ticks,
+            bath_tape_uM=bath_tape_uM,
+            bath_tape_window=bath_tape_window,
+            record_exch_bath=record_exch_bath,
             levels=levels,
-            chebyshev_tables=chebyshev_tables,
-            table_ids=tids_arr,
-            precomputed_tapes=precomputed_tapes,
-            tape_spec=kwargs.get("tape_spec"),
-            proposal_bound_rate_s=proposal_bound_rate_s,
-            exit_bound_rate_s=exit_bound_rate_s,
-            direction_tape=direction_tape,
-            allow_per_cell_bath_override=bool(kwargs.get("_allow_per_cell_bath_override", False)),
-            keys_arr=keys_arr,
-            allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+            world=world,
             world_params_batch=world_params_batch,
-            decoupled_native_ring=eff_decoupled_native,
+            bath_uM=bath_uM,
+        )
+        is_full_bath_tape = bath_tape_arr is not None and bath_tape_window is None
+        _, bath_arr, sx, sd, imposed_arr, levels_arr, _, _, _, _, _ = (
+            self.primary._validate_inputs(
+                B=B,
+                n_issues=n_issues,
+                n_frames=n_frames,
+                world=world,
+                bath_uM=None if is_full_bath_tape else bath_uM,
+                signs_arr=signs_arr,
+                seed_x=seed_x,
+                seed_delta=seed_delta,
+                pol_arr=pol_arr,
+                imposed=imposed,
+                levels=levels,
+                chebyshev_tables=chebyshev_tables,
+                table_ids=tids_arr,
+                precomputed_tapes=precomputed_tapes,
+                tape_spec=kwargs.get("tape_spec"),
+                proposal_bound_rate_s=proposal_bound_rate_s,
+                exit_bound_rate_s=exit_bound_rate_s,
+                direction_tape=direction_tape,
+                allow_per_cell_bath_override=bool(
+                    kwargs.get("_allow_per_cell_bath_override", False)
+                ),
+                keys_arr=keys_arr,
+                allow_cross_schedule_intervention=allow_cross_schedule_intervention,
+                world_params_batch=world_params_batch,
+                decoupled_native_ring=eff_decoupled_native,
+                step_ticks=step_ticks,
+                h_phys=h_phys,
+            )
+        )
+        if is_full_bath_tape:
+            assert bath_tape_arr is not None
+            bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
+        init_rings_arr, seed_copies_arr, init_shape_arr = (
+            self.primary._validate_wave2b_initial_states(
+                B=B,
+                sx=sx,
+                initial_ring_states=initial_ring_states,
+                seed_jump_copies=seed_jump_copies,
+                initial_pivot_shape=initial_pivot_shape,
+            )
+        )
+        sf_arr, _, eff_sample_fields, _ = self.primary._validate_sample_frames(
+            n_frames=n_frames,
+            eff_track_extents=eff_track_extents,
+            sample_frames=sample_frames,
+            sample_fields=sample_fields,
         )
 
         # Pre-warm per-device read-only tables on every target shard GPU before concurrent capture
@@ -4711,8 +5789,23 @@ class MultiGpuFusedEngine:
                 world=world,
                 world_params_batch=sub_worlds,
                 bath_uM=bath_arr[idx] if bath_uM is not None else None,
+                seed_x=sx[idx] if sx.ndim == 2 else sx,
+                seed_delta=sd[idx] if sd.ndim == 2 else sd,
+                initial_ring_states=(
+                    init_rings_arr[idx] if init_rings_arr is not None else None
+                ),
+                seed_jump_copies=(
+                    seed_copies_arr[idx] if seed_copies_arr is not None else None
+                ),
                 imposed=imposed_arr[idx] if imposed_arr is not None else None,
                 levels=levels_arr[idx] if levels_arr is not None else None,
+                bath_tape_uM=bath_tape_arr[idx] if bath_tape_arr is not None else None,
+                bath_tape_window=(
+                    (None if bath_tape_window is None else (bt_start, bt_end))
+                    if bath_tape_arr is not None
+                    else None
+                ),
+                record_exch_bath=eff_record_exch_bath,
                 chebyshev_tables=sub_tables,
                 table_ids=sub_tids,
                 precomputed_tapes=sub_tapes,
@@ -4726,7 +5819,12 @@ class MultiGpuFusedEngine:
                 max_thinned_log=eff_max_thinned_log,
                 max_jump_log=eff_max_jump_log,
                 record_command_schedules=record_command_schedules,
+                sample_frames=sf_arr,
+                sample_fields=eff_sample_fields if sf_arr is not None else None,
                 initial_tangents=init_tan_arr[idx] if init_tan_arr is not None else None,
+                initial_pivot_shape=(
+                    init_shape_arr[idx] if init_shape_arr is not None else None
+                ),
                 device_id=dev_id,
                 **kwargs,
             )

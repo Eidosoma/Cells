@@ -244,6 +244,133 @@ def _is_real_number(val: Any) -> bool:
     )
 
 
+def _require_strict_int(
+    val: Any,
+    label: str,
+    *,
+    min_val: int | None = None,
+    max_val: int | None = None,
+) -> int:
+    """Validate a scalar strict integer (rejecting bool and float) and optional inclusive bounds."""
+    if not _is_strict_int(val):
+        raise ValueError(f"{label} must be a non-bool integer, got {val!r}")
+    iv = int(val)
+    if min_val is not None and iv < min_val:
+        raise ValueError(f"{label} value {iv} is below minimum {min_val}")
+    if max_val is not None and iv > max_val:
+        raise ValueError(f"{label} value {iv} exceeds maximum {max_val}")
+    return iv
+
+
+def _require_real_float(val: Any, label: str) -> float:
+    """Validate a scalar real number (rejecting bool) and return ``float``."""
+    if not _is_real_number(val):
+        raise ValueError(f"{label} must be a non-bool real number, got {val!r}")
+    return float(val)
+
+
+def _as_strict_int_array(raw: Any, target_dtype: Any, label: str) -> np.ndarray:
+    """Strictly normalize an integer array/sequence to ``target_dtype`` without silent coercion.
+
+    Rejects booleans (including mixed Python lists like ``[True, 1]`` and object arrays),
+    floating-point values, non-integers, and any value outside ``np.iinfo(target_dtype)``
+    before narrowing casts so silent truncation and modulo wraparound are impossible.
+    """
+    dt = np.dtype(target_dtype)
+    info = np.iinfo(dt)
+    lo, hi = int(info.min), int(info.max)
+
+    if isinstance(raw, np.ndarray):
+        if raw.dtype == np.dtype(object):
+            for elem in raw.flat:
+                if not _is_strict_int(elem):
+                    raise ValueError(
+                        f"{label} must contain strict integers (rejecting bool/float), "
+                        f"got {elem!r}"
+                    )
+                iv = int(elem)
+                if iv < lo or iv > hi:
+                    raise ValueError(f"{label} value {iv} out of {dt.name} range [{lo}, {hi}]")
+            return np.ascontiguousarray(raw, dtype=dt)
+        if raw.dtype == np.bool_ or not np.issubdtype(raw.dtype, np.integer):
+            raise ValueError(
+                f"{label} must have an integer dtype (rejecting bool/float), got {raw.dtype!r}"
+            )
+        if raw.size > 0:
+            if np.issubdtype(raw.dtype, np.unsignedinteger):
+                max_u = int(np.max(raw))
+                if max_u > hi:
+                    raise ValueError(f"{label} value {max_u} out of {dt.name} range [{lo}, {hi}]")
+            else:
+                min_i = int(np.min(raw))
+                max_i = int(np.max(raw))
+                if min_i < lo or max_i > hi:
+                    bad_v = min_i if min_i < lo else max_i
+                    raise ValueError(f"{label} value {bad_v} out of {dt.name} range [{lo}, {hi}]")
+        if raw.dtype == dt and raw.flags["C_CONTIGUOUS"]:
+            return raw
+        return np.ascontiguousarray(raw, dtype=dt)
+
+    if isinstance(raw, (str, bytes)) or not isinstance(raw, Sequence):
+        raise ValueError(
+            f"{label} must be an integer array or sequence (rejecting bool/float), got {raw!r}"
+        )
+
+    def _validate_nested(obj: Any) -> None:
+        if isinstance(obj, np.ndarray):
+            _as_strict_int_array(obj, dt, label)
+        elif isinstance(obj, Sequence) and not isinstance(obj, (str, bytes)):
+            for item in obj:
+                _validate_nested(item)
+        else:
+            if not _is_strict_int(obj):
+                raise ValueError(
+                    f"{label} must contain strict integers (rejecting bool/float), got {obj!r}"
+                )
+            iv = int(obj)
+            if iv < lo or iv > hi:
+                raise ValueError(f"{label} value {iv} out of {dt.name} range [{lo}, {hi}]")
+
+    _validate_nested(raw)
+    return np.ascontiguousarray(raw, dtype=dt)
+
+
+def _as_strict_float_array(raw: Any, label: str) -> np.ndarray:
+    """Strictly normalize a numeric array/sequence to contiguous ``float64`` (rejecting bool)."""
+    if isinstance(raw, np.ndarray):
+        if raw.dtype == np.dtype(object):
+            for elem in raw.flat:
+                if not _is_real_number(elem):
+                    raise ValueError(
+                        f"{label} must contain non-bool real numbers, got {elem!r}"
+                    )
+            return np.ascontiguousarray(raw, dtype=np.float64)
+        if raw.dtype == np.bool_ or not (
+            np.issubdtype(raw.dtype, np.floating) or np.issubdtype(raw.dtype, np.integer)
+        ):
+            raise ValueError(
+                f"{label} must have a numeric dtype (rejecting bool), got {raw.dtype!r}"
+            )
+        if raw.dtype == np.float64 and raw.flags["C_CONTIGUOUS"]:
+            return raw
+        return np.ascontiguousarray(raw, dtype=np.float64)
+
+    if isinstance(raw, (str, bytes)) or not isinstance(raw, Sequence):
+        raise ValueError(f"{label} must be a numeric array or sequence, got {raw!r}")
+
+    def _validate_nested_real(obj: Any) -> None:
+        if isinstance(obj, np.ndarray):
+            _as_strict_float_array(obj, label)
+        elif isinstance(obj, Sequence) and not isinstance(obj, (str, bytes)):
+            for item in obj:
+                _validate_nested_real(item)
+        elif not _is_real_number(obj):
+            raise ValueError(f"{label} must contain non-bool real numbers, got {obj!r}")
+
+    _validate_nested_real(raw)
+    return np.ascontiguousarray(raw, dtype=np.float64)
+
+
 def _canonical_le_dtype(dtype: Any) -> tuple[np.dtype[Any], str]:
     """Normalize a numeric NumPy dtype to little-endian dtype and canonical tag.
 
@@ -2696,10 +2823,61 @@ class DiscreteJumpSpec:
     omitted_site_pair_rxn_ids: tuple[int, ...] = ()
 
     def __post_init__(self) -> None:
-        if isinstance(self.omitted_site_pair_rxn_ids, list):
-            object.__setattr__(
-                self, "omitted_site_pair_rxn_ids", tuple(self.omitted_site_pair_rxn_ids)
+        if not isinstance(self.replaces_continuous_site_pairs, bool):
+            raise ValueError(
+                "DiscreteJumpSpec.replaces_continuous_site_pairs must be a bool, "
+                f"got {self.replaces_continuous_site_pairs!r}"
             )
+        if isinstance(self.omitted_site_pair_rxn_ids, (str, bytes)) or not isinstance(
+            self.omitted_site_pair_rxn_ids, Sequence
+        ):
+            raise ValueError(
+                "DiscreteJumpSpec.omitted_site_pair_rxn_ids must be a sequence of integers, "
+                f"got {self.omitted_site_pair_rxn_ids!r}"
+            )
+        omitted_vals = tuple(
+            _require_strict_int(
+                oid,
+                f"DiscreteJumpSpec.omitted_site_pair_rxn_ids[{idx_o}]",
+                min_val=-2_147_483_648,
+                max_val=2_147_483_647,
+            )
+            for idx_o, oid in enumerate(self.omitted_site_pair_rxn_ids)
+        )
+        if not isinstance(self.omitted_site_pair_rxn_ids, tuple) or any(
+            type(raw_o) is not int for raw_o in self.omitted_site_pair_rxn_ids
+        ):
+            object.__setattr__(self, "omitted_site_pair_rxn_ids", omitted_vals)
+
+        object.__setattr__(
+            self,
+            "molecule_quantum_uM",
+            _require_real_float(self.molecule_quantum_uM, "DiscreteJumpSpec.molecule_quantum_uM"),
+        )
+        object.__setattr__(
+            self,
+            "midpoint_tol_s",
+            _require_real_float(self.midpoint_tol_s, "DiscreteJumpSpec.midpoint_tol_s"),
+        )
+        object.__setattr__(
+            self,
+            "hazard_overshoot_tol",
+            _require_real_float(
+                self.hazard_overshoot_tol, "DiscreteJumpSpec.hazard_overshoot_tol"
+            ),
+        )
+        for s_fname in (
+            "n_activity_groups",
+            "prng_channel_offset",
+            "prng_seed_salt",
+            "max_midpoint_iters",
+        ):
+            object.__setattr__(
+                self,
+                s_fname,
+                _require_strict_int(getattr(self, s_fname), f"DiscreteJumpSpec.{s_fname}"),
+            )
+
         i32_fields = (
             "species_indices",
             "initial_copies",
@@ -2716,22 +2894,19 @@ class DiscreteJumpSpec:
         f64_fields = ("rate_const", "group_shift_delta")
         for fname in i32_fields:
             val = getattr(self, fname)
-            if not isinstance(val, np.ndarray):
-                object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.int32))
-            elif val.dtype == np.int32 and not val.flags["C_CONTIGUOUS"]:
-                object.__setattr__(self, fname, np.ascontiguousarray(val))
+            norm = _as_strict_int_array(val, np.int32, f"DiscreteJumpSpec.{fname}")
+            if norm is not val:
+                object.__setattr__(self, fname, norm)
         for fname in i8_fields:
             val = getattr(self, fname)
-            if not isinstance(val, np.ndarray):
-                object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.int8))
-            elif val.dtype == np.int8 and not val.flags["C_CONTIGUOUS"]:
-                object.__setattr__(self, fname, np.ascontiguousarray(val))
+            norm = _as_strict_int_array(val, np.int8, f"DiscreteJumpSpec.{fname}")
+            if norm is not val:
+                object.__setattr__(self, fname, norm)
         for fname in f64_fields:
             val = getattr(self, fname)
-            if not isinstance(val, np.ndarray):
-                object.__setattr__(self, fname, np.ascontiguousarray(val, dtype=np.float64))
-            elif val.dtype == np.float64 and not val.flags["C_CONTIGUOUS"]:
-                object.__setattr__(self, fname, np.ascontiguousarray(val))
+            norm = _as_strict_float_array(val, f"DiscreteJumpSpec.{fname}")
+            if norm is not val:
+                object.__setattr__(self, fname, norm)
 
     @classmethod
     def create(
@@ -2764,7 +2939,7 @@ class DiscreteJumpSpec:
         chemistry_integrator: str | ChemistryIntegratorMode = "midpoint",
         omitted_site_pair_rxn_ids: Sequence[int] = (),
     ) -> DiscreteJumpSpec:
-        """Factory normalizing all arrays to contiguous canonical dtypes."""
+        """Factory normalizing all arrays to contiguous canonical dtypes without silent coercion."""
         if isinstance(remainder_mode, JumpRemainderMode):
             rem_mode_val: Any = (
                 "evolving" if remainder_mode == JumpRemainderMode.EVOLVING else "frozen"
@@ -2782,37 +2957,90 @@ class DiscreteJumpSpec:
         if replaces_continuous_site_pairs is None:
             replaces_flag = rem_mode_val != "evolving"
         else:
+            if not isinstance(replaces_continuous_site_pairs, (bool, np.bool_)):
+                raise ValueError(
+                    "DiscreteJumpSpec.replaces_continuous_site_pairs must be a bool or None, "
+                    f"got {replaces_continuous_site_pairs!r}"
+                )
             replaces_flag = bool(replaces_continuous_site_pairs)
+        if isinstance(omitted_site_pair_rxn_ids, (str, bytes)) or not isinstance(
+            omitted_site_pair_rxn_ids, Sequence
+        ):
+            raise ValueError(
+                "omitted_site_pair_rxn_ids must be a sequence of integers, "
+                f"got {omitted_site_pair_rxn_ids!r}"
+            )
         omitted_norm: list[int] = []
         for idx_o, oid in enumerate(omitted_site_pair_rxn_ids):
-            if not _is_strict_int(oid):
-                raise ValueError(
-                    f"omitted_site_pair_rxn_ids[{idx_o}] must be a non-bool integer, got {oid!r}"
+            omitted_norm.append(
+                _require_strict_int(
+                    oid,
+                    f"omitted_site_pair_rxn_ids[{idx_o}]",
+                    min_val=-2_147_483_648,
+                    max_val=2_147_483_647,
                 )
-            omitted_norm.append(int(oid))
+            )
         return cls(
-            molecule_quantum_uM=float(molecule_quantum_uM),
-            species_indices=np.ascontiguousarray(species_indices, dtype=np.int32),
-            initial_copies=np.ascontiguousarray(initial_copies, dtype=np.int32),
-            src_species=np.ascontiguousarray(src_species, dtype=np.int32),
-            dst_species=np.ascontiguousarray(dst_species, dtype=np.int32),
-            cofactor_in=np.ascontiguousarray(cofactor_in, dtype=np.int32),
-            cofactor_out=np.ascontiguousarray(cofactor_out, dtype=np.int32),
-            parent_rxn_id=np.ascontiguousarray(parent_rxn_id, dtype=np.int32),
-            parent_rxn_sign=np.ascontiguousarray(parent_rxn_sign, dtype=np.int8),
-            team_class=np.ascontiguousarray(team_class, dtype=np.int32),
-            direction=np.ascontiguousarray(direction, dtype=np.int8),
-            is_reverse=np.ascontiguousarray(is_reverse, dtype=np.int8),
-            rate_const=np.ascontiguousarray(rate_const, dtype=np.float64),
-            n_activity_groups=int(n_activity_groups),
-            channel_group=np.ascontiguousarray(channel_group, dtype=np.int32),
-            group_team_class=np.ascontiguousarray(group_team_class, dtype=np.int32),
-            group_shift_delta=np.ascontiguousarray(group_shift_delta, dtype=np.float64),
-            prng_channel_offset=int(prng_channel_offset),
-            prng_seed_salt=int(prng_seed_salt),
-            max_midpoint_iters=int(max_midpoint_iters),
-            midpoint_tol_s=float(midpoint_tol_s),
-            hazard_overshoot_tol=float(hazard_overshoot_tol),
+            molecule_quantum_uM=_require_real_float(
+                molecule_quantum_uM, "DiscreteJumpSpec.molecule_quantum_uM"
+            ),
+            species_indices=_as_strict_int_array(
+                species_indices, np.int32, "DiscreteJumpSpec.species_indices"
+            ),
+            initial_copies=_as_strict_int_array(
+                initial_copies, np.int32, "DiscreteJumpSpec.initial_copies"
+            ),
+            src_species=_as_strict_int_array(
+                src_species, np.int32, "DiscreteJumpSpec.src_species"
+            ),
+            dst_species=_as_strict_int_array(
+                dst_species, np.int32, "DiscreteJumpSpec.dst_species"
+            ),
+            cofactor_in=_as_strict_int_array(
+                cofactor_in, np.int32, "DiscreteJumpSpec.cofactor_in"
+            ),
+            cofactor_out=_as_strict_int_array(
+                cofactor_out, np.int32, "DiscreteJumpSpec.cofactor_out"
+            ),
+            parent_rxn_id=_as_strict_int_array(
+                parent_rxn_id, np.int32, "DiscreteJumpSpec.parent_rxn_id"
+            ),
+            parent_rxn_sign=_as_strict_int_array(
+                parent_rxn_sign, np.int8, "DiscreteJumpSpec.parent_rxn_sign"
+            ),
+            team_class=_as_strict_int_array(
+                team_class, np.int32, "DiscreteJumpSpec.team_class"
+            ),
+            direction=_as_strict_int_array(direction, np.int8, "DiscreteJumpSpec.direction"),
+            is_reverse=_as_strict_int_array(is_reverse, np.int8, "DiscreteJumpSpec.is_reverse"),
+            rate_const=_as_strict_float_array(rate_const, "DiscreteJumpSpec.rate_const"),
+            n_activity_groups=_require_strict_int(
+                n_activity_groups, "DiscreteJumpSpec.n_activity_groups"
+            ),
+            channel_group=_as_strict_int_array(
+                channel_group, np.int32, "DiscreteJumpSpec.channel_group"
+            ),
+            group_team_class=_as_strict_int_array(
+                group_team_class, np.int32, "DiscreteJumpSpec.group_team_class"
+            ),
+            group_shift_delta=_as_strict_float_array(
+                group_shift_delta, "DiscreteJumpSpec.group_shift_delta"
+            ),
+            prng_channel_offset=_require_strict_int(
+                prng_channel_offset, "DiscreteJumpSpec.prng_channel_offset"
+            ),
+            prng_seed_salt=_require_strict_int(
+                prng_seed_salt, "DiscreteJumpSpec.prng_seed_salt"
+            ),
+            max_midpoint_iters=_require_strict_int(
+                max_midpoint_iters, "DiscreteJumpSpec.max_midpoint_iters"
+            ),
+            midpoint_tol_s=_require_real_float(
+                midpoint_tol_s, "DiscreteJumpSpec.midpoint_tol_s"
+            ),
+            hazard_overshoot_tol=_require_real_float(
+                hazard_overshoot_tol, "DiscreteJumpSpec.hazard_overshoot_tol"
+            ),
             replaces_continuous_site_pairs=replaces_flag,
             remainder_mode=rem_mode_val,
             chemistry_integrator=chem_int_val,
@@ -3459,14 +3687,22 @@ class DiscreteJumpSpec:
             raise ValueError("DiscreteJumpSpec payload must be a mapping")
         raw_rem_mode = payload.get("remainder_mode", "frozen")
         raw_chem_int = payload.get("chemistry_integrator", "midpoint")
-        raw_replaces = (
-            bool(payload["replaces_continuous_site_pairs"])
-            if "replaces_continuous_site_pairs" in payload
-            else None
-        )
+        raw_replaces: bool | None
+        if "replaces_continuous_site_pairs" in payload:
+            raw_rep_val = payload["replaces_continuous_site_pairs"]
+            if not isinstance(raw_rep_val, bool):
+                raise ValueError(
+                    "DiscreteJumpSpec.replaces_continuous_site_pairs must be a bool, "
+                    f"got {raw_rep_val!r}"
+                )
+            raw_replaces = raw_rep_val
+        else:
+            raw_replaces = None
         raw_omitted = payload.get("omitted_site_pair_rxn_ids", ())
         return cls.create(
-            molecule_quantum_uM=float(payload["molecule_quantum_uM"]),
+            molecule_quantum_uM=_require_real_float(
+                payload["molecule_quantum_uM"], "DiscreteJumpSpec.molecule_quantum_uM"
+            ),
             species_indices=payload["species_indices"],
             initial_copies=payload["initial_copies"],
             src_species=payload["src_species"],
@@ -3479,15 +3715,28 @@ class DiscreteJumpSpec:
             direction=payload["direction"],
             is_reverse=payload["is_reverse"],
             rate_const=payload["rate_const"],
-            n_activity_groups=int(payload["n_activity_groups"]),
+            n_activity_groups=_require_strict_int(
+                payload["n_activity_groups"], "DiscreteJumpSpec.n_activity_groups"
+            ),
             channel_group=payload["channel_group"],
             group_team_class=payload["group_team_class"],
             group_shift_delta=payload["group_shift_delta"],
-            prng_channel_offset=int(payload.get("prng_channel_offset", 0)),
-            prng_seed_salt=int(payload.get("prng_seed_salt", 0)),
-            max_midpoint_iters=int(payload.get("max_midpoint_iters", 8)),
-            midpoint_tol_s=float(payload.get("midpoint_tol_s", 1.0e-14)),
-            hazard_overshoot_tol=float(payload.get("hazard_overshoot_tol", 1.0e-12)),
+            prng_channel_offset=_require_strict_int(
+                payload.get("prng_channel_offset", 0), "DiscreteJumpSpec.prng_channel_offset"
+            ),
+            prng_seed_salt=_require_strict_int(
+                payload.get("prng_seed_salt", 0), "DiscreteJumpSpec.prng_seed_salt"
+            ),
+            max_midpoint_iters=_require_strict_int(
+                payload.get("max_midpoint_iters", 8), "DiscreteJumpSpec.max_midpoint_iters"
+            ),
+            midpoint_tol_s=_require_real_float(
+                payload.get("midpoint_tol_s", 1.0e-14), "DiscreteJumpSpec.midpoint_tol_s"
+            ),
+            hazard_overshoot_tol=_require_real_float(
+                payload.get("hazard_overshoot_tol", 1.0e-12),
+                "DiscreteJumpSpec.hazard_overshoot_tol",
+            ),
             replaces_continuous_site_pairs=raw_replaces,
             remainder_mode=raw_rem_mode,
             chemistry_integrator=raw_chem_int,
@@ -6147,15 +6396,28 @@ def extract_mark_schedule(marks_or_schedule: Any, label: str = "mark_schedule") 
         )
     out = np.empty((arr.shape[0], 3), dtype=np.float64)
     out[:, 0] = arr[:, 0]
-    shafts = np.rint(arr[:, 1])
-    if not np.allclose(arr[:, 1], shafts, rtol=0.0, atol=1.0e-9) or np.any(shafts < 0.0):
-        raise ValueError(f"{label} contains invalid non-integer or negative shaft indices")
+    sh_col = arr[:, 1]
+    shafts = np.trunc(sh_col)
+    if (
+        not np.all(sh_col == shafts)
+        or np.any(shafts < 0.0)
+        or np.any(shafts > float(2_147_483_647))
+    ):
+        raise ValueError(
+            f"{label} contains non-exact-integer, negative, or out-of-range shaft indices"
+        )
     out[:, 1] = shafts
     toks = arr[:, 2]
-    signs = np.where(toks > 0.0, 1.0, np.where(toks < 0.0, -1.0, 0.0))
-    if np.any(signs == 0.0):
-        raise ValueError(f"{label} contains zero mark token/sign")
-    out[:, 2] = signs
+    tok_int = np.trunc(toks)
+    if (
+        not np.all(toks == tok_int)
+        or np.any(tok_int == 0.0)
+        or np.any(np.abs(tok_int) > float(2_147_483_647))
+    ):
+        raise ValueError(
+            f"{label} contains non-exact-integer, zero, or out-of-range mark token/sign"
+        )
+    out[:, 2] = np.where(tok_int > 0.0, 1.0, -1.0)
     return np.ascontiguousarray(out, dtype=np.float64)
 
 
@@ -6332,7 +6594,7 @@ class DirectionTapeBundle:
             dur_f = float(self.duration_s)
             if self.n_issues is not None and self.issue_dt_s is not None:
                 exp_dur = float(self.n_issues) * float(self.issue_dt_s)
-                if not math.isclose(dur_f, exp_dur, rel_tol=1.0e-9, abs_tol=1.0e-12):
+                if not math.isclose(dur_f, exp_dur, rel_tol=1.0e-15, abs_tol=1.0e-15):
                     raise ValueError(
                         f"DirectionTapeBundle.duration_s={dur_f!r} disagrees with "
                         f"n_issues * issue_dt_s = {exp_dur!r}"
