@@ -86,6 +86,10 @@ FULL_STEP = 0.25  # max |d| (ln units) at or below which the full Newton step is
 ARMIJO = 1e-4
 TINY_mM = 1e-300  # The start's floor for a free ligand, mM.
 SMALL_FORM_TAIL = 1e-8  # Below this, log1p and shifted Cov avoid 1 + s cancellation.
+RAY_CANCEL_RATIO = 0.05  # Below this M/G on a multi-ligand ray, adapt Newton to the ray.
+_EPS64 = float(np.finfo(np.float64).eps)
+_VELTKAMP_SPLIT = float((1 << 27) + 1)
+_VERTEX_DENOM_CAP = 256  # Largest denominator cleared on rational margin vertices.
 LAG_BUDGET_PX = b4.LAG_BUDGET_PH  # 1e-3 in log10 units of every free ligand, B4's budget.
 LN10 = math.log(10.0)
 
@@ -119,6 +123,35 @@ def _two_sum(a, b, *, xp):
     v = _barrier(s - a, xp)
     e = _barrier(_barrier(a - _barrier(s - v, xp), xp) + _barrier(b - v, xp), xp)
     return s, e
+
+
+def _two_prod(a, b, *, xp):
+    """Dekker's error-free product: (p, e) with p + e == a * b exactly in R."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            p = a * b
+            ca = _VELTKAMP_SPLIT * a
+            ah = ca - (ca - a)
+            al = a - ah
+            cb = _VELTKAMP_SPLIT * b
+            bh = cb - (cb - b)
+            bl = b - bh
+            e = ((ah * bh - p) + ah * bl + al * bh) + al * bl
+            ok = np.isfinite(p) & np.isfinite(e)
+            return p, np.where(ok, e, 0.0)
+    p = _barrier(a * b, xp)
+    ca = _barrier(_VELTKAMP_SPLIT * a, xp)
+    ah = _barrier(ca - _barrier(ca - a, xp), xp)
+    al = _barrier(a - ah, xp)
+    cb = _barrier(_VELTKAMP_SPLIT * b, xp)
+    bh = _barrier(cb - _barrier(cb - b, xp), xp)
+    bl = _barrier(b - bh, xp)
+    t1 = _barrier(_barrier(ah * bh, xp) - p, xp)
+    t2 = _barrier(t1 + _barrier(ah * bl, xp), xp)
+    t3 = _barrier(t2 + _barrier(al * bh, xp), xp)
+    e = _barrier(t3 + _barrier(al * bl, xp), xp)
+    ok = xp.isfinite(p) & xp.isfinite(e)
+    return p, xp.where(ok, e, 0.0)
 
 
 def _exact_sum_axis0(terms, *, xp):
@@ -175,9 +208,61 @@ def _ligand_room(total_ligand, total_binder, lowest, *, xp):
     low_b = lowest.reshape(lowest.shape + shape)  # [B, L, 1, ...]
     nonzero = low_b != 0.0
     bind_vals = xp.where(nonzero, total_binder[:, None], 0.0)
-    bind_terms = xp.where(nonzero, (-low_b) * bind_vals, 0.0)  # [B, L, ...]
-    terms = xp.concatenate((total_ligand[None], bind_terms), axis=0)  # [1 + B, L, ...]
+    bind_hi, bind_lo = _two_prod(xp.where(nonzero, -low_b, 0.0), bind_vals, xp=xp)
+    terms = xp.concatenate((total_ligand[None], bind_hi, bind_lo), axis=0)  # [1 + 2*B, L, ...]
     return _exact_sum_axis0(terms, xp=xp)
+
+
+def _clear_vertex_denominators(vertices, *, xp):
+    """(cleared [V, L], scale [V]): clear small integer denominators on rational vertex rows so
+    exact-sum margins never pick up binary64 rounding from normalized simplex weights like 1/3."""
+    ds = xp.arange(1, _VERTEX_DENOM_CAP + 1, dtype=vertices.dtype)
+    finite = xp.isfinite(vertices)
+    safe_v = xp.where(finite, vertices, 0.0)
+    scaled = safe_v[:, None, :] * ds[None, :, None]
+    rounded = xp.rint(scaled)
+    tol = 4.0 * _EPS64 * xp.maximum(1.0, xp.abs(rounded))
+    same_zero = (rounded == 0.0) == (safe_v[:, None, :] == 0.0)
+    hits = xp.all(finite[:, None, :] & same_zero & (xp.abs(scaled - rounded) <= tol), axis=2)
+    found = xp.any(hits, axis=1)
+    idx = xp.argmax(hits, axis=1)
+    scale = xp.where(found, ds[idx], 1.0)
+    cleared = xp.where(found[:, None], xp.rint(safe_v * scale[:, None]), vertices)
+    return cleared, scale
+
+
+def _vertex_margins(total_ligand, total_binder, counts, present, vertices, held, *, xp):
+    """Per-vertex cleared-ray margin data, computed once per solve and shared across joint_margin,
+    ray-adapted Newton precomputation and the projected shared-balance check."""
+    shape = (1,) * (total_ligand.ndim - 1)
+    cleared, scale = _clear_vertex_denominators(vertices, xp=xp)
+    v_shape = cleared.shape + shape
+    support = (vertices > 0.0).reshape(v_shape)  # [V, L, 1, ...]
+    allowed = xp.all(~support | held[None], axis=1)  # [V, ...]
+    w = cleared.reshape(v_shape)
+    lig_vals = xp.where(support, total_ligand[None], 0.0)
+    lig_hi, lig_lo = _two_prod(xp.where(support, w, 0.0), lig_vals, xp=xp)
+    projected = xp.einsum("vl,bfl->vbf", cleared, counts)
+    lowest_v = xp.min(xp.where(present[None], projected, xp.inf), axis=2)  # [V, B]
+    low_b = lowest_v.reshape(lowest_v.shape + shape)
+    nonzero = low_b != 0.0
+    bind_vals = xp.where(nonzero, total_binder[None], 0.0)
+    bind_hi, bind_lo = _two_prod(xp.where(nonzero, -low_b, 0.0), bind_vals, xp=xp)
+    terms = xp.concatenate((lig_hi, bind_hi, lig_lo, bind_lo), axis=1)  # [V, 2*(L + B), ...]
+    ray_margins = _exact_sum_axis0(xp.moveaxis(terms, 1, 0), xp=xp)  # [V, ...]
+    norm_margins = ray_margins / scale.reshape((scale.shape[0],) + shape)
+    ray_gross = xp.sum(xp.abs(lig_hi), axis=1) + xp.sum(xp.abs(bind_hi), axis=1)
+    return dict(
+        cleared=cleared,
+        scale=scale,
+        support=support,
+        allowed=allowed,
+        projected=projected,
+        lowest_v=lowest_v,
+        ray_margins=ray_margins,
+        norm_margins=norm_margins,
+        ray_gross=ray_gross,
+    )
 
 
 def _log_partition(a, mask, *, xp):
@@ -242,24 +327,78 @@ def _moments(p, counts, *, xp):
     return mean, absolute, cov
 
 
+def _moments_general(p, n_tilde, *, xp):
+    """(<n_tilde> [B, L, ...], Cov [B, L, L, ...], anchor [B, F, ...]) for node-dependent
+    transformed counts n_tilde [B, F, L, ...]."""
+    mean = xp.einsum("bf...,bfl...->bl...", p, n_tilde)
+    second = xp.einsum("bf...,bfl...,bfm...->blm...", p, n_tilde, n_tilde)
+    cov_std = second - mean[:, :, None] * mean[:, None, :]
+    shape = (1,) * (p.ndim - 2)
+    idx = xp.argmax(p, axis=1)
+    anchor = xp.arange(p.shape[1]).reshape((1, p.shape[1]) + shape) == idx[:, None]
+    rest_p = xp.sum(xp.where(~anchor, p, 0.0), axis=1)
+    extreme = rest_p < SMALL_FORM_TAIL
+    center = xp.einsum("bf...,bfl...->bl...", anchor.astype(p.dtype), n_tilde)
+    dc = n_tilde - center[:, None]
+    dmean = xp.einsum("bf...,bfl...->bl...", p, dc)
+    dsecond = xp.einsum("bf...,bfl...,bfm...->blm...", p, dc, dc)
+    cov_ext = dsecond - dmean[:, :, None] * dmean[:, None, :]
+    cov = xp.where(extreme[:, None, None], cov_ext, cov_std)
+    return mean, cov, anchor
+
+
+def _floor_precomp(total_ligand, total_binder, log_beta, counts, present, held, *, xp):
+    """Loop-invariant per-ligand floor and shifted-dual arrays, hoisted out of fori_loop."""
+    shape = (1,) * (total_ligand.ndim - 1)
+    mask = present.reshape(present.shape + shape)
+    lowest = _lowest_counts(counts, present, xp=xp)
+    room = _ligand_room(total_ligand, total_binder, lowest, xp=xp)
+    use_floor = held & (total_ligand < 0.0) & (room < -total_ligand)
+    res_shifted = xp.where(present[:, :, None], counts - lowest[:, None, :], 0.0)
+    eff_low = xp.where(use_floor[None], lowest.reshape(lowest.shape + shape), 0.0)
+    phi_shifted = xp.where(
+        mask[:, :, None],
+        counts.reshape(counts.shape + shape) - eff_low[:, None],
+        0.0,
+    )
+    at_floor = mask & xp.all(phi_shifted == 0.0, axis=2)
+    has_floor = xp.any(at_floor, axis=1)
+    lb = log_beta.reshape(log_beta.shape + shape)
+    floor_beta = xp.where(has_floor, xp.max(xp.where(at_floor, lb, -xp.inf), axis=1), 0.0)
+    phi_lb = lb - floor_beta[:, None]
+    phi_eff_t = xp.where(use_floor, room, total_ligand)
+    return dict(
+        mask=mask,
+        lowest=lowest,
+        room=room,
+        use_floor=use_floor,
+        res_shifted=res_shifted,
+        phi_shifted=phi_shifted,
+        phi_lb=phi_lb,
+        phi_eff_t=phi_eff_t,
+    )
+
+
+def _residual_from_state(x, p, total_ligand, total_binder, counts, held, floor_pre, *, xp):
+    """(g [L, ...], A [L, ...]) from already evaluated (x, p) and hoisted floor_pre."""
+    mean, absolute, _ = _moments(p, counts, xp=xp)
+    bound = xp.einsum("b...,bl...->l...", total_binder, mean)
+    g_std = x + bound - total_ligand
+    shifted_mean = xp.einsum("bf...,bfl->bl...", p, floor_pre["res_shifted"])
+    shifted_bound = xp.einsum("b...,bl...->l...", total_binder, shifted_mean)
+    g_floor = x + shifted_bound - floor_pre["room"]
+    g = xp.where(floor_pre["use_floor"], g_floor, g_std)
+    scale = x + xp.einsum("b...,bl...->l...", total_binder, absolute)
+    return xp.where(held, g, 0.0), xp.where(held, scale, 0.0)
+
+
 def residual(u, total_ligand, total_binder, log_beta, counts, present, held, *, xp):
     """(g [L, ...], A [L, ...]): the conservation residual and its scale at u, in mM, held
     ligands only (0 elsewhere). total_binder [B, ...] is 0 where a binder is not held."""
     x = xp.exp(u)
     _, _, p = _forms(u, log_beta, counts, present, xp=xp)
-    mean, absolute, _ = _moments(p, counts, xp=xp)
-    bound = xp.einsum("b...,bl...->l...", total_binder, mean)
-    g_std = x + bound - total_ligand
-    lowest = _lowest_counts(counts, present, xp=xp)
-    room = _ligand_room(total_ligand, total_binder, lowest, xp=xp)
-    use_floor = held & (total_ligand < 0.0) & (room < -total_ligand)
-    shifted = xp.where(present[:, :, None], counts - lowest[:, None, :], 0.0)
-    shifted_mean = xp.einsum("bf...,bfl->bl...", p, shifted)
-    shifted_bound = xp.einsum("b...,bl...->l...", total_binder, shifted_mean)
-    g_floor = x + shifted_bound - room
-    g = xp.where(use_floor, g_floor, g_std)
-    scale = x + xp.einsum("b...,bl...->l...", total_binder, absolute)
-    return xp.where(held, g, 0.0), xp.where(held, scale, 0.0)
+    floor_pre = _floor_precomp(total_ligand, total_binder, log_beta, counts, present, held, xp=xp)
+    return _residual_from_state(x, p, total_ligand, total_binder, counts, held, floor_pre, xp=xp)
 
 
 def _hessian(u, total_binder, log_beta, counts, present, held, *, xp):
@@ -300,34 +439,24 @@ def _spd_solve(hess, rhs, *, xp):
     return xp.stack(out)
 
 
+def _phi_from_precomp(u, total_binder, held, comp_l, comp_b, floor_pre, *, xp):
+    """Phi per connected ligand set [C, ...] using hoisted floor-shift precomputations."""
+    a = floor_pre["phi_lb"] + xp.einsum("bfl...,l...->bf...", floor_pre["phi_shifted"], u)
+    log_p, _ = _log_partition(a, floor_pre["mask"], xp=xp)
+    ligand = xp.where(held, xp.exp(u) - floor_pre["phi_eff_t"] * u, 0.0)
+    binder = total_binder * log_p
+    return xp.einsum("cl...,l...->c...", comp_l, ligand) + xp.einsum(
+        "cb...,b...->c...", comp_b, binder
+    )
+
+
 def _phi(u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, comp_b, *, xp):
     """Phi per connected ligand set [C, ...]: sum over its held ligands of e^u - T u, plus
     sum over its binders of T_B ln P_B. Where a held ligand sits closer to its negative floor
     than to zero (T_L < 0 and room < -T_L), shifts that ligand's counts to the floor so
     cancellation between -T_L u and sum_B T_B ln P_B never swamps Armijo backtracking."""
-    shape = (1,) * (u.ndim - 1)
-    mask = present.reshape(present.shape + shape)
-    lowest = _lowest_counts(counts, present, xp=xp)
-    room = _ligand_room(total_ligand, total_binder, lowest, xp=xp)
-    use_floor = held & (total_ligand < 0.0) & (room < -total_ligand)
-    eff_low = xp.where(use_floor[None], lowest.reshape(lowest.shape + shape), 0.0)
-    shifted = xp.where(
-        mask[:, :, None],
-        counts.reshape(counts.shape + shape) - eff_low[:, None],
-        0.0,
-    )
-    at_floor = mask & xp.all(shifted == 0.0, axis=2)
-    has_floor = xp.any(at_floor, axis=1)
-    lb = log_beta.reshape(log_beta.shape + shape)
-    floor_beta = xp.where(has_floor, xp.max(xp.where(at_floor, lb, -xp.inf), axis=1), 0.0)
-    a = (lb - floor_beta[:, None]) + xp.einsum("bfl...,l...->bf...", shifted, u)
-    log_p, _ = _log_partition(a, mask, xp=xp)
-    eff_t = xp.where(use_floor, room, total_ligand)
-    ligand = xp.where(held, xp.exp(u) - eff_t * u, 0.0)
-    binder = total_binder * log_p
-    return xp.einsum("cl...,l...->c...", comp_l, ligand) + xp.einsum(
-        "cb...,b...->c...", comp_b, binder
-    )
+    floor_pre = _floor_precomp(total_ligand, total_binder, log_beta, counts, present, held, xp=xp)
+    return _phi_from_precomp(u, total_binder, held, comp_l, comp_b, floor_pre, xp=xp)
 
 
 def admissible_floor(total_binder, counts, present, *, xp):
@@ -338,44 +467,237 @@ def admissible_floor(total_binder, counts, present, *, xp):
     return xp.einsum("b...,bl->l...", total_binder, lowest)
 
 
-def newton_ligands(total_ligand, total_binder, log_beta, counts, present, held, comp_l, comp_b,
-                   *, steps=NEWTON_STEPS, xp):
-    """ln x [L, ...] after `steps` iterations of the dual Newton (module docstring), from the
-    start ln(max(T_L - floor_L, TINY)) at held ligands and ln T_L elsewhere. Every argument is
-    already masked: total_binder is 0 where a binder is not held, held [L, ...] marks the held
-    ligands, comp_l [C, L, ...] and comp_b [C, B, ...] are the connected sets' one-hots."""
-    lowest = _lowest_counts(counts, present, xp=xp)
-    room = xp.where(held, _ligand_room(total_ligand, total_binder, lowest, xp=xp), total_ligand)
-    u0 = xp.log(xp.maximum(room, TINY_mM))
-    ladder = [0.5**k for k in range(LINE_STEPS)]
-    args = (log_beta, counts, present, held)
+def _ray_precomp(total_ligand, total_binder, counts, present, held, comp_l, floor_pre, vm, *, xp):
+    """Hoisted ray-adapted Newton basis A (u = A z) for components near a multi-ligand feasibility
+    facet (0 < M_v < RAY_CANCEL_RATIO * G_v). Aligning one coordinate axis with the tightest ray
+    eliminates O(1) cancellation in the gradient, Hessian Cholesky factor and Armijo energy step."""
+    nl = total_ligand.shape[0]
+    nb = total_binder.shape[0]
+    tail = total_ligand.shape[1:]
+    shape = (1,) * len(tail)
+    cleared = vm["cleared"]
+    nv = cleared.shape[0]
+    allowed = vm["allowed"]
+    lowest_v = vm["lowest_v"]
+    ray_margins = vm["ray_margins"]
+    ray_gross = vm["ray_gross"]
 
-    def step(_, u):
-        g, _ = residual(u, total_ligand, total_binder, *args, xp=xp)
-        d = -_spd_solve(_hessian(u, total_binder, *args, xp=xp), g, xp=xp)
+    multi = (xp.sum(cleared > 0.0, axis=1) >= 2).reshape((nv,) + shape)
+    cl_bool = comp_l > 0.0
+    supp_v = (cleared > 0.0).reshape((1, nv, nl) + shape)
+    in_comp = xp.all(~supp_v | cl_bool[:, None], axis=2) & xp.any(supp_v & cl_bool[:, None], axis=2)
+    tight = allowed & multi & (ray_margins > 0.0) & (ray_margins < RAY_CANCEL_RATIO * ray_gross)
+    cand = in_comp & tight[None]
+    comp_use_ray = xp.any(cand, axis=1)  # [C, ...]
+
+    safe_gross = xp.maximum(ray_gross, TINY_mM)
+    ratio = xp.where(tight, ray_margins / safe_gross, xp.inf)
+    score = xp.where(cand, ratio[None], xp.inf)
+    best_v = xp.argmin(score, axis=1)  # [C, ...]
+    pick = (xp.arange(nv).reshape((1, nv) + shape) == best_v[:, None]).astype(total_ligand.dtype)
+    safe_rm = xp.where(xp.isfinite(ray_margins), ray_margins, 0.0)
+    w_c = xp.einsum("cv...,vl->cl...", pick, cleared)  # [C, L, ...]
+    m_c = xp.einsum("cv...,v...->c...", pick, safe_rm)  # [C, ...]
+    low_c = xp.einsum("cv...,vb->cb...", pick, lowest_v)  # [C, B, ...]
+
+    k_c = xp.argmax(xp.where(cl_bool, w_c, -1.0), axis=1)  # [C, ...]
+    is_pivot_c = comp_use_ray[:, None] & (xp.arange(nl).reshape((1, nl) + shape) == k_c[:, None])
+    is_pivot = xp.any(is_pivot_c, axis=0)  # [L, ...]
+    piv_f = is_pivot_c.astype(total_ligand.dtype)
+
+    eye = xp.eye(nl, dtype=total_ligand.dtype).reshape((nl, nl) + shape)
+    ray_col = xp.einsum("cj...,cl...->lj...", piv_f, w_c)
+    basis = xp.where(is_pivot[None, :], ray_col, eye)  # [L, L, ...]
+    piv_m = xp.einsum("cj...,c...->j...", piv_f, m_c)
+    piv_low = xp.einsum("cj...,cb...->bj...", piv_f, low_c)
+    base_low = xp.where(
+        floor_pre["use_floor"][None], floor_pre["lowest"].reshape((nb, nl) + shape), 0.0
+    )
+    eff_t = xp.where(is_pivot, piv_m, floor_pre["phi_eff_t"])
+    eff_low = xp.where(is_pivot[None], piv_low, base_low)
+    a_counts = xp.einsum("bfl,lj...->bfj...", counts, basis)
+    raw_tilde = a_counts - eff_low[:, None]
+    shifted = xp.where(is_pivot[None, None], xp.maximum(raw_tilde, 0.0), raw_tilde)
+    n_tilde = xp.where(floor_pre["mask"][:, :, None], shifted, 0.0)
+
+    # Projected balance implies w_c[l] x_l <= m_c for every ligand weighed by the active ray.
+    use_f = comp_use_ray.astype(total_ligand.dtype)
+    ray_w = xp.einsum("c...,cl...->l...", use_f, w_c)
+    ray_m = xp.einsum("c...,cl...,c...->l...", use_f, cl_bool.astype(total_ligand.dtype), m_c)
+    has_cap = held & (ray_w > 0.0) & (ray_m > 0.0)
+    u_cap = xp.where(has_cap, ray_m / xp.where(has_cap, ray_w, 1.0), xp.inf)
+    room_held = xp.where(held, floor_pre["room"], total_ligand)
+    start = xp.where(has_cap, xp.minimum(room_held, u_cap), room_held)
+    u0 = xp.log(xp.maximum(start, TINY_mM))
+    return dict(comp_use_ray=comp_use_ray, basis=basis, eff_t=eff_t, n_tilde=n_tilde, u0=u0)
+
+
+def _delta_phi_ray(x, p, anchor, mask, n_tilde, eff_t, total_binder, held, comp_l, comp_b,
+                   dz_t, du_t, *, xp):
+    """Cancellation-free Phi(u + du_t) - Phi(u) per connected set [C, ...] in z-coordinates."""
+    lig = xp.where(held, x * xp.expm1(du_t) - eff_t * dz_t, 0.0)
+    s = xp.where(mask, xp.einsum("bfl...,l...->bf...", n_tilde, dz_t), 0.0)
+    s_anchor = xp.einsum("bf...,bf...->b...", anchor.astype(p.dtype), s)
+    other = mask & ~anchor
+    r = xp.where(other, s - s_anchor[:, None], 0.0)
+    r_max = xp.max(xp.where(mask, r, -xp.inf), axis=1)
+    use_log1p = r_max <= 50.0
+    safe_r = xp.where(other & use_log1p[:, None], r, 0.0)
+    delta_small = s_anchor + xp.log1p(xp.sum(xp.where(other, p * xp.expm1(safe_r), 0.0), axis=1))
+    s_max = xp.max(xp.where(mask, s, -xp.inf), axis=1)
+    safe_s = xp.where(mask & ~use_log1p[:, None], s - s_max[:, None], -xp.inf)
+    sum_big = xp.sum(xp.where(mask, p * xp.exp(safe_s), 0.0), axis=1)
+    delta_big = s_max + xp.log(xp.where(use_log1p, 1.0, sum_big))
+    delta_log_p = xp.where(use_log1p, delta_small, delta_big)
+    binder = xp.where(total_binder > 0.0, total_binder * delta_log_p, 0.0)
+    return xp.einsum("cl...,l...->c...", comp_l, lig) + xp.einsum(
+        "cb...,b...->c...", comp_b, binder
+    )
+
+
+def _newton_solve(total_ligand, total_binder, log_beta, counts, present, held, comp_l, comp_b,
+                  *, floor_pre, vm, steps, xp):
+    """Fixed-iteration dual Newton with hoisted floor/ray precomputations (0 exact sums in loop)."""
+    nl = total_ligand.shape[0]
+    shape = (1,) * (total_ligand.ndim - 1)
+    eye = xp.eye(nl, dtype=total_ligand.dtype).reshape((nl, nl) + shape)
+    both = held[:, None] & held[None, :]
+    ladder = [0.5**k for k in range(LINE_STEPS)]
+    loop = _jax_loop(xp)
+    room_held = xp.where(held, floor_pre["room"], total_ligand)
+    u0_std = xp.log(xp.maximum(room_held, TINY_mM))
+
+    def step_std(_, u):
+        x = xp.exp(u)
+        _, _, p = _forms(u, log_beta, counts, present, xp=xp)
+        mean, _, cov = _moments(p, counts, xp=xp)
+        bound = xp.einsum("b...,bl...->l...", total_binder, mean)
+        g_std = x + bound - total_ligand
+        shifted_mean = xp.einsum("bf...,bfl->bl...", p, floor_pre["res_shifted"])
+        shifted_bound = xp.einsum("b...,bl...->l...", total_binder, shifted_mean)
+        g_floor = x + shifted_bound - floor_pre["room"]
+        g = xp.where(held, xp.where(floor_pre["use_floor"], g_floor, g_std), 0.0)
+        hess = xp.where(both, xp.einsum("b...,blm...->lm...", total_binder, cov) + eye * x[:, None],
+                        eye)
+        d = -_spd_solve(hess, g, xp=xp)
         size = xp.einsum("cl...,l...->cl...", comp_l, xp.abs(d)).max(axis=1)  # [C, ...]
         cap = xp.minimum(1.0, STEP_CAP / xp.maximum(size, TINY_mM))
-        phi0 = _phi(u, total_ligand, total_binder, *args, comp_l, comp_b, xp=xp)
+        phi0 = _phi_from_precomp(u, total_binder, held, comp_l, comp_b, floor_pre, xp=xp)
         slope = xp.einsum("cl...,l...->c...", comp_l, g * d)
         chosen = xp.zeros_like(cap)
         found = xp.zeros(cap.shape, dtype=bool)
         for t in ladder:
             trial = cap * t
             u_t = u + xp.einsum("cl...,c...->l...", comp_l, trial) * d
-            phi = _phi(u_t, total_ligand, total_binder, *args, comp_l, comp_b, xp=xp)
+            phi = _phi_from_precomp(u_t, total_binder, held, comp_l, comp_b, floor_pre, xp=xp)
             ok = (phi <= phi0 + ARMIJO * trial * slope) & ~found
             chosen = xp.where(ok, trial, chosen)
             found = found | ok
         chosen = xp.where(size <= FULL_STEP, 1.0, chosen)
         return u + xp.einsum("cl...,c...->l...", comp_l, chosen) * d
 
-    loop = _jax_loop(xp)
+    def run_std(u_init):
+        if loop is None:
+            u = u_init
+            for i in range(steps):
+                u = step_std(i, u)
+            return u
+        return loop(0, steps, step_std, u_init)
+
+    if vm is None or nl < 2:
+        return run_std(u0_std)
+
+    ray_pre = _ray_precomp(
+        total_ligand, total_binder, counts, present, held, comp_l, floor_pre, vm, xp=xp
+    )
+    if xp is np and not bool(np.any(ray_pre["comp_use_ray"])):
+        return run_std(u0_std)
+
+    basis = ray_pre["basis"]
+    eff_t = ray_pre["eff_t"]
+    n_tilde = ray_pre["n_tilde"]
+    mask = floor_pre["mask"]
+
+    def step_ray(_, u):
+        x = xp.exp(u)
+        x_held = xp.where(held, x, 0.0)
+        _, _, p = _forms(u, log_beta, counts, present, xp=xp)
+        mean_z, cov_z, anchor = _moments_general(p, n_tilde, xp=xp)
+        ax = xp.einsum("lj...,l...->j...", basis, x_held)
+        bound_z = xp.einsum("b...,bl...->l...", total_binder, mean_z)
+        g_z = xp.where(held, ax + bound_z - eff_t, 0.0)
+        x_hess = xp.einsum("li...,l...,lj...->ij...", basis, x_held, basis)
+        b_hess = xp.einsum("b...,blm...->lm...", total_binder, cov_z)
+        hess_z = xp.where(both, x_hess + b_hess, eye)
+        dz = -_spd_solve(hess_z, g_z, xp=xp)
+        du = xp.einsum("lj...,j...->l...", basis, dz)
+        size = xp.einsum("cl...,l...->cl...", comp_l, xp.abs(du)).max(axis=1)  # [C, ...]
+        cap = xp.minimum(1.0, STEP_CAP / xp.maximum(size, TINY_mM))
+        slope = xp.einsum("cl...,l...->c...", comp_l, g_z * dz)
+        chosen = xp.zeros_like(cap)
+        found = xp.zeros(cap.shape, dtype=bool)
+        for t in ladder:
+            trial = cap * t
+            scale_l = xp.einsum("cl...,c...->l...", comp_l, trial)
+            dphi = _delta_phi_ray(
+                x_held, p, anchor, mask, n_tilde, eff_t, total_binder, held, comp_l, comp_b,
+                scale_l * dz, scale_l * du, xp=xp,
+            )
+            ok = (dphi <= ARMIJO * trial * slope) & ~found
+            chosen = xp.where(ok, trial, chosen)
+            found = found | ok
+        chosen = xp.where(size <= FULL_STEP, 1.0, chosen)
+        return u + xp.einsum("cl...,c...->l...", comp_l, chosen) * du
+
+    def run_ray(u_init):
+        if loop is None:
+            u = u_init
+            for i in range(steps):
+                u = step_ray(i, u)
+            return u
+        return loop(0, steps, step_ray, u_init)
+
     if loop is None:
-        u = u0
-        for i in range(steps):
-            u = step(i, u)
-        return u
-    return loop(0, steps, step, u0)
+        return run_ray(ray_pre["u0"])
+    import jax
+
+    return jax.lax.cond(xp.any(ray_pre["comp_use_ray"]), run_ray, run_std, ray_pre["u0"])
+
+
+def newton_ligands(total_ligand, total_binder, log_beta, counts, present, held, comp_l, comp_b,
+                   *, steps=NEWTON_STEPS, vertices=None, xp):
+    """ln x [L, ...] after `steps` iterations of the dual Newton (module docstring), from the
+    start ln(max(T_L - floor_L, TINY)) at held ligands and ln T_L elsewhere. Every argument is
+    already masked: total_binder is 0 where a binder is not held, held [L, ...] marks the held
+    ligands, comp_l [C, L, ...] and comp_b [C, B, ...] are the connected sets' one-hots."""
+    floor_pre = _floor_precomp(total_ligand, total_binder, log_beta, counts, present, held, xp=xp)
+    vm = (
+        None
+        if vertices is None
+        else _vertex_margins(total_ligand, total_binder, counts, present, vertices, held, xp=xp)
+    )
+    return _newton_solve(
+        total_ligand, total_binder, log_beta, counts, present, held, comp_l, comp_b,
+        floor_pre=floor_pre, vm=vm, steps=steps, xp=xp,
+    )
+
+
+def _projected_converged(x, p, total_binder, present, held, vm, *, xp):
+    """Lean BindingReleaseBounds.projected_balance check across every allowed vertex ray v:
+    |sum_l w_vl x_l + sum_b T_b slack_b(u, w_v) - M_v| <= RESIDUAL_RTOL * max(M_v, 0)."""
+    cleared = vm["cleared"]
+    allowed = vm["allowed"]
+    projected = vm["projected"]
+    lowest_v = vm["lowest_v"]
+    ray_margins = vm["ray_margins"]
+    slack_n = xp.where(present[None], xp.maximum(projected - lowest_v[:, :, None], 0.0), 0.0)
+    slack = xp.einsum("bf...,vbf->vb...", p, slack_n)  # [V, B, ...]
+    free_proj = xp.einsum("vl,l...->v...", cleared, xp.where(held, x, 0.0))  # [V, ...]
+    bound_proj = xp.einsum("b...,vb...->v...", total_binder, slack)  # [V, ...]
+    lhs = free_proj + bound_proj
+    tol = RESIDUAL_RTOL * xp.maximum(ray_margins, 0.0)
+    ok = xp.isfinite(lhs) & (xp.abs(lhs - ray_margins) <= tol)
+    return xp.all(xp.where(allowed, ok, True), axis=0)
 
 
 def free_ligands(total_ligand, total_binder, log_beta, counts, present, held, comp_l, comp_b,
@@ -385,7 +707,8 @@ def free_ligands(total_ligand, total_binder, log_beta, counts, present, held, co
     path "b4" (one ligand; every binder one one-step form, k_mM [B] its K): B4's free_proton, bit
     for bit; path "newton": newton_ligands. valid where every input is finite, every binder total
     is nonnegative, and |g_L| <= RESIDUAL_RTOL A_L at every held ligand; with the network's margin
-    `vertices` (path "newton"), also where the joint margin t* > 0 (amendment C4)."""
+    `vertices` (path "newton"), also where the joint margin t* > 0 (amendment C4) and every
+    allowed vertex ray meets its cancellation-free projected balance within RESIDUAL_RTOL."""
     finite = (
         xp.all(xp.isfinite(total_ligand), axis=0)
         & xp.all(xp.isfinite(total_binder) & (total_binder >= 0), axis=0)
@@ -397,37 +720,35 @@ def free_ligands(total_ligand, total_binder, log_beta, counts, present, held, co
         h, ok = b4.free_proton(safe_l[0], safe_b, k, xp=xp)
         u = xp.where(held, xp.log(h)[None], xp.log(xp.maximum(safe_l, TINY_mM)))
         return u, finite & xp.where(held[0], ok, True)
-    u = newton_ligands(safe_l, safe_b, log_beta, counts, present, held, comp_l, comp_b,
-                       steps=steps, xp=xp)
-    g, scale = residual(u, safe_l, safe_b, log_beta, counts, present, held, xp=xp)
+    floor_pre = _floor_precomp(safe_l, safe_b, log_beta, counts, present, held, xp=xp)
+    vm = (
+        None
+        if vertices is None
+        else _vertex_margins(safe_l, safe_b, counts, present, vertices, held, xp=xp)
+    )
+    u = _newton_solve(
+        safe_l, safe_b, log_beta, counts, present, held, comp_l, comp_b,
+        floor_pre=floor_pre, vm=vm, steps=steps, xp=xp,
+    )
+    x = xp.exp(u)
+    _, _, p = _forms(u, log_beta, counts, present, xp=xp)
+    g, scale = _residual_from_state(x, p, safe_l, safe_b, counts, held, floor_pre, xp=xp)
     good = xp.isfinite(u) & (xp.abs(g) <= RESIDUAL_RTOL * scale)
     converged = xp.all(xp.where(held, good, True), axis=0)
-    if vertices is None:
+    if vm is None:
         return u, finite & converged
-    margin = joint_margin(safe_l, safe_b, counts, present, vertices, held, xp=xp)
+    margin = xp.min(xp.where(vm["allowed"], vm["norm_margins"], xp.inf), axis=0)
     jointly = xp.where(xp.any(held, axis=0), margin > 0, True)
-    return u, finite & converged & jointly
+    proj_ok = _projected_converged(x, p, safe_b, present, held, vm, xp=xp)
+    return u, finite & converged & jointly & proj_ok
 
 
 def joint_margin(total_ligand, total_binder, counts, present, vertices, held, *, xp):
     """t* [...] (mM): min over the margin vertices [V, L] of lambda.T - sum_B T_B min_f lambda.n_f
     (module docstring, amendment C4), leaving out each vertex that weighs a ligand not held at the
     node; +inf at a node that holds none."""
-    shape = (1,) * (total_ligand.ndim - 1)
-    v_shape = vertices.shape + shape
-    support = (vertices > 0).reshape(v_shape)  # [V, L, ...]
-    allowed = xp.all(~support | held[None], axis=1)  # [V, ...]
-    lig_vals = xp.where(support, total_ligand[None], 0.0)
-    lig_terms = xp.where(support, vertices.reshape(v_shape) * lig_vals, 0.0)
-    projected = xp.einsum("vl,bfl->vbf", vertices, counts)
-    lowest = xp.min(xp.where(present[None], projected, xp.inf), axis=2)  # [V, B]; the base's 0.
-    low_b = lowest.reshape(lowest.shape + shape)
-    nonzero = low_b != 0.0
-    bind_vals = xp.where(nonzero, total_binder[None], 0.0)
-    bind_terms = xp.where(nonzero, (-low_b) * bind_vals, 0.0)
-    terms = xp.concatenate((lig_terms, bind_terms), axis=1)  # [V, L + B, ...]
-    margins = _exact_sum_axis0(xp.moveaxis(terms, 1, 0), xp=xp)  # [V, ...]
-    return xp.min(xp.where(allowed, margins, xp.inf), axis=0)
+    vm = _vertex_margins(total_ligand, total_binder, counts, present, vertices, held, xp=xp)
+    return xp.min(xp.where(vm["allowed"], vm["norm_margins"], xp.inf), axis=0)
 
 
 MARGIN_VERTEX_CAP = 4096  # The most margin vertices a closure may have (the parse refuses more).
