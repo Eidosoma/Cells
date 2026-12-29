@@ -26,7 +26,6 @@ export default {
       chemistry.material({ hue: "bioCyto", opacity: real ? 0.42 : 0.3, side: THREE.DoubleSide, roughness: 0.12, depthWrite: false, rim: 0 })
     );
     gel.renderOrder = 3;
-    gel.material.userData.over = true; // the floor of an opened mitochondrion lies at the same height: which of the two is seen must not change as they sway (cell_living.js)
     // Filled with the cell's own proteins, the slab stands on the cut face, so that the gel's tint does not lie over their colours.
     if (byKind) gel.position.y -= slab;
     // Over the nucleus the cut face is the nucleus's own: a click there goes on to what is in it.

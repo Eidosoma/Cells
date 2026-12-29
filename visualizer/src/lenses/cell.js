@@ -1888,6 +1888,7 @@ export class CellLens {
    * (core/materials.js) and have no direction.
    */
   animate(time, resting = time, cell = this.cells[this.sizeMode]) {
+    if (this.living?.roaming && cell === this.cells[this.sizeMode]) return; // in a living cell they go about by chance, with the rest that is loose (cell_living.js)
     const rest = resting, water = !this.flux.takes("water"), leaving = !this.flux.takes("secretion"), crossing = !this.flux.takes("channels");
     for (const stream of cell.streams) {
       stream.drops.forEach((drop, index) => {

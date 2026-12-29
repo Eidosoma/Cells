@@ -40,6 +40,7 @@ export default {
     const outside = ctx.part("extracellular", gapAt(pack.sides === 6 ? GAP_CORNER : pack.cornerNear(GAP_CORNER)).setY(CUT - 0.5));
     // Kept clear: what stands in the cut edge, the charges, and the stretch that the close-up of the membrane shows.
     const shown = [...taken, ...SPOT.charges.map((angle) => [angle, 0.6]), [SPOT.channels[1], 3.4]].map(([angle, stretch]) => [outline.reach(angle), stretch]);
+    let corners = 0; // how many of them stand in the gaps where three cells meet: the first ones
     const between = (count, clear) => {
       const found = [];
       let guard = 0;
@@ -51,6 +52,7 @@ export default {
         if (clearOf(point, clear)) found.push(point);
       }
       guard = 0;
+      corners = found.length;
       const nearest = real ? clear : 0.5; // the lipid heads along the cut edge are kept clear
       while (found.length < count && guard++ < count * 400) {
         const s = random() * outline.length;
@@ -62,8 +64,9 @@ export default {
     };
     const ions = real ? outside.points({ hue: "bioIon", shade: -0.3, size: 1.7, opacity: 0.9 }) : outside.material({ hue: "bioIon", opacity: 0.9 });
     ions.userData.moves = "ion"; // loose in a living cell (cell_living.js)
-    if (real) outside.add(dots(between(3200, 0.004), ions));
-    else outside.add(instanced(new THREE.SphereGeometry(0.14, 8, 6), ions, between(200, 0.2).map((position) => ({ position, scale: 0.6 + random() * 0.7 }))));
+    const drawn = real ? dots(between(3200, 0.004), ions) : instanced(new THREE.SphereGeometry(0.14, 8, 6), ions, between(200, 0.2).map((position) => ({ position, scale: 0.6 + random() * 0.7 })));
+    drawn.geometry.userData.corners = corners; // for a living cell (cell_living.js)
+    outside.add(drawn);
     }
   },
 };

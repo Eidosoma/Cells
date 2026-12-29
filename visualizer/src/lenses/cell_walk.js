@@ -1,0 +1,179 @@
+// Brownian motion, as its law has it: what is loose in a fluid goes, in a time dt, a way that chance alone gives, on each axis with a mean of nothing and a
+// variance of 2 D dt, where D (its diffusion coefficient) is what was measured for a thing like it. Steps follow one another and remember nothing, so its mean square way
+// grows as 2 D t on each axis, and there is no place it is drawn back to. What turns, turns by the same law, a small turn at a time.
+//
+// It is that and no more: no forces between the walkers, no crowding, no flow. A way that would lead through a wall (`room`) is not taken, and the walker waits for
+// its next step. Since a way there is as likely as the way back, a crowd that fills a room evenly goes on filling it evenly.
+//
+// Nothing here knows of the page, of three.js or of cells: lengths are in what the caller counts in, times in seconds of the thing shown. A living cell's
+// motion is made with it (cell_living.js), in the rooms of cell_rooms.js.
+
+/** Chance in steps of a normal law: its middles of equal parts, so that their mean is nothing and their mean square is one, to the last figure. None is larger than about 4, so no step is a great leap. */
+const PARTS = 1 << 12;
+const NORMAL = (() => {
+  // The normal law's own scale turned about (by fractions of polynomials, 1.15e-9 of itself off at most), then set to a mean square of one.
+  const lower = (p) => { const q = Math.sqrt(-2 * Math.log(p)); return (((((-7.784894002430293e-3 * q - 3.223964580411365e-1) * q - 2.400758277161838) * q - 2.549732539343734) * q + 4.374664141464968) * q + 2.938163982698783) / ((((7.784695709041462e-3 * q + 3.224671290700398e-1) * q + 2.445134137142996) * q + 3.754408661907416) * q + 1); };
+  const middle = (p) => { const q = p - 0.5, r = q * q; return ((((((-3.969683028665376e1 * r + 2.209460984245205e2) * r - 2.759285104469687e2) * r + 1.38357751867269e2) * r - 3.066479806614716e1) * r + 2.506628277459239) * q) / (((((-5.447609879822406e1 * r + 1.615858368580409e2) * r - 1.556989798598866e2) * r + 6.680131188771972e1) * r - 1.328068155288572e1) * r + 1); };
+  const at = (p) => (p < 0.02425 ? lower(p) : p > 0.97575 ? -lower(1 - p) : middle(p)), all = Float64Array.from({ length: PARTS }, (_, k) => at((k + 0.5) / PARTS));
+  for (let k = 0; k < PARTS / 2; k++) all[PARTS - 1 - k] = -all[k];
+  const one = Math.sqrt(all.reduce((sum, x) => sum + x * x, 0) / PARTS);
+  return all.map((x) => x / one);
+})();
+
+/** A stream of chance of its own: `next()` a step of the normal law, `even()` a number from 0 to 1. The same from the same seed. */
+export function chanceOf(seed) {
+  let a = seed | 0, b = 0x9e3779b9 | 0, c = 0x243f6a88 | 0, d = 1;
+  // sfc32: 128 bits of state, and passes the usual tests of chance.
+  const draw = () => { const t = (((a + b) | 0) + d) | 0; d = (d + 1) | 0; a = b ^ (b >>> 9); b = (c + (c << 3)) | 0; c = (c << 21) | (c >>> 11); c = (c + t) | 0; return t; };
+  for (let k = 0; k < 15; k++) draw();
+  return { next: () => NORMAL[draw() >>> 20], even: () => (draw() >>> 0) / 4294967296 };
+}
+
+/** How many walkers' first steps are taken in one piece (core/making.js), where walls are looked for the first time. */
+const AT_ONCE = 400;
+/** The most steps one call takes for one walker: with fewer, longer steps the law still holds, only walls are met more coarsely. */
+const MOST_STEPS = 24;
+
+/**
+ * Some walkers of one kind.
+ *   places   their places at the start, as x, y, z after one another
+ *   pace     D, in the caller's lengths squared a second
+ *   turns    how fast they turn: the same for turning, in radians squared a second (0: they do not)
+ *   reach    how long a step may be on an axis at most (its standard deviation): a part of the narrowest wall it could otherwise step over
+ *   room     what they walk in: `at(x, y, z, k)` names the room of a place for walker k, 0 where it cannot be; `crosses(x, y, z, x2, y2, z2)`, where there is one, whether
+ *            something thin lies between two places. A walker stays in the room it began in. None: they walk free
+ */
+export class Walkers {
+  constructor(places, { pace, turns = 0, reach = Infinity, room = null, seed = 1 }) {
+    Object.assign(this, { pace, turns, reach, room, count: places.length / 3, chance: chanceOf(seed) });
+    this.home = Float64Array.from(places);
+    this.at = Float64Array.from(places);
+    this.own = null; // which room each is in, once it has been looked for (`settle`)
+    this.only = null; // which of them go on now, where the rest are out of sight; null: all
+    this.turn = turns ? Float64Array.from({ length: 4 * this.count }, (_, k) => (k % 4 === 3 ? 1 : 0)) : null; // quaternions
+  }
+
+  /** Looks for the room each begins in, in pieces. Gives how many begin where nothing can be: there should be none, and such a one stands. */
+  *settle() {
+    const { room, at, count } = this, own = new Int32Array(count);
+    let lost = 0;
+    if (!room) own.fill(1);
+    else for (let k = 0; k < count; k++) {
+      if (!(own[k] = room.at(at[3 * k], at[3 * k + 1], at[3 * k + 2], k))) lost++;
+      if (k % AT_ONCE === AT_ONCE - 1) yield;
+    }
+    this.own = own;
+    return (this.lost = lost);
+  }
+
+  /** `dt` seconds of their time go by. */
+  step(dt) {
+    const { at, own, room, pace, chance, only } = this, count = only ? only.length : this.count;
+    if (!own || !(dt > 0)) return;
+    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
+    for (let m = 0; m < count; m++) {
+      const k = only ? only[m] : m, i = 3 * k;
+      if (!own[k]) continue;
+      for (let n = 0; n < steps; n++) {
+        const x = at[i] + far * chance.next(), y = at[i + 1] + far * chance.next(), z = at[i + 2] + far * chance.next();
+        if (room && (room.at(x, y, z, k) !== own[k] || room.crosses?.(at[i], at[i + 1], at[i + 2], x, y, z))) continue;
+        at[i] = x;
+        at[i + 1] = y;
+        at[i + 2] = z;
+      }
+    }
+    if (this.turn) this.spin(dt);
+  }
+
+  /** Their turning: each a small turn about an axis that chance gives, after the turns before it. */
+  spin(dt) {
+    const { turn, turns, chance, own, count } = this, steps = Math.min(4, Math.max(1, Math.ceil((2 * turns * dt) / 0.16))), half = 0.5 * Math.sqrt((2 * turns * dt) / steps);
+    for (let k = 0, i = 0; k < count; k++, i += 4) {
+      if (!own[k]) continue;
+      for (let n = 0; n < steps; n++) {
+        const a = half * chance.next(), b = half * chance.next(), c = half * chance.next(), x = turn[i], y = turn[i + 1], z = turn[i + 2], w = turn[i + 3];
+        const X = x + a * w + b * z - c * y, Y = y + b * w + c * x - a * z, Z = z + c * w + a * y - b * x, W = w - a * x - b * y - c * z, one = 1 / Math.sqrt(X * X + Y * Y + Z * Z + W * W);
+        turn[i] = X * one;
+        turn[i + 1] = Y * one;
+        turn[i + 2] = Z * one;
+        turn[i + 3] = W * one;
+      }
+    }
+  }
+
+  /** Back to where they began: the places themselves, not a way back to them. */
+  reset() {
+    this.at.set(this.home);
+    if (this.turn) for (let k = 0; k < this.turn.length; k++) this.turn[k] = k % 4 === 3 ? 1 : 0;
+  }
+}
+
+/**
+ * Walkers in a room so narrow that every step of theirs meets its walls: the cleft between two cells, which a step crosses many times over. Their places are told along
+ * the cleft (`s`, closed on itself or not), and in its height and its width, and what a step takes beyond a wall comes back from it as from a mirror. For walls that far apart and that
+ * flat this is the law itself at any length of step.
+ *   places   s, height and width after one another
+ *   spans    from where to where the height and the width go; and along it, `at(s)` names the stretch of the cleft a place is in, 0 where it cannot be
+ */
+export class LaneWalkers extends Walkers {
+  constructor(places, { spans, stretch, ...more }) {
+    super(places, { ...more, room: { at: (s) => stretch(s) } });
+    this.spans = spans;
+  }
+
+  step(dt) {
+    const { at, own, room, pace, chance, count, spans: [low, side] } = this;
+    if (!own || !(dt > 0)) return;
+    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
+    for (let k = 0, i = 0; k < count; k++, i += 3) {
+      if (!own[k]) continue;
+      for (let n = 0; n < steps; n++) {
+        const s = at[i] + far * chance.next();
+        if (room.at(s) === own[k]) at[i] = s;
+        at[i + 1] = mirrored(at[i + 1] + far * chance.next(), low[0], low[1]);
+        at[i + 2] = mirrored(at[i + 2] + far * chance.next(), side[0], side[1]);
+      }
+    }
+  }
+}
+
+/** A place between two mirrors. */
+export function mirrored(x, from, to) {
+  const wide = to - from;
+  if (!(wide > 0)) return from;
+  const off = (((x - from) % (2 * wide)) + 2 * wide) % (2 * wide);
+  return from + (off > wide ? 2 * wide - off : off);
+}
+
+/**
+ * The places as a slow eye sees them, or a camera whose shutter stands open for `opens` seconds of the page's: the mean of where each was, the last moments counting most. Over
+ * longer times it goes the way the walker itself goes, only a moment behind; within that moment what trembles too fast to be followed is smoothed.
+ */
+export function seen(shown, at, real, opens) {
+  const much = opens > 0 ? 1 - Math.exp(-real / opens) : 1;
+  for (let k = 0; k < shown.length; k++) shown[k] += (at[k] - shown[k]) * much;
+}
+
+/**
+ * Walkers that pass a gate: water and ions at a pore through the membrane. Along the way through it their law is the plain one; to its sides they have what room there is at each
+ * place (`width(way)`), and in the pore next to none, so that they pass in single file. As many are drawn in the pore as on as long a way outside: a pore draws in what passes it.
+ *   places   how far along the way, and where to its sides, each from -1 to 1 of the room there
+ *   ends     from where to where the way goes; its ends are open (one leaves, one comes in)
+ */
+export class GateWalkers extends Walkers {
+  constructor(places, { ends, width, ...more }) {
+    super(places, { ...more, room: { at: () => 1 } });
+    Object.assign(this, { ends, width });
+  }
+
+  step(dt) {
+    const { at, own, pace, chance, count, ends: [from, to], width } = this;
+    if (!own || !(dt > 0)) return;
+    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
+    for (let i = 0; i < 3 * count; i += 3) for (let n = 0; n < steps; n++) {
+      const wide = width((at[i] = mirrored(at[i] + far * chance.next(), from, to)));
+      at[i + 1] = mirrored(at[i + 1] + (far / wide) * chance.next(), -1, 1);
+      at[i + 2] = mirrored(at[i + 2] + (far / wide) * chance.next(), -1, 1);
+    }
+  }
+}

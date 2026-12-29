@@ -1,156 +1,65 @@
-// A living cell (`living=1` in the address; the human cell is the first): above Standard, what is small and loose in the cell trembles
-// about its own place, and at the best level what is held sways a little, all together. It is the picture's choice, as the words beside
-// the look's switch say: nothing here is a run, and nothing goes anywhere. It is worn with the look (cell_levels.js), only while colour
-// says the kind of part and no flux and no saved run shows, and it is moved by the graphics card: the page gives it a clock and two amounts.
+// A living cell (`living=1` in the address; the human cell is the first): above Standard, what is loose in the cell goes about as heat drives it, by the law of Brownian motion and
+// nothing else (cell_walk.js), at the pace measured for a thing like it, in the rooms that the membrane, the organelles and the cut leave it (cell_rooms.js). It is an illustration at measured
+// paces, not a run of Cells: the walkers do not push one another, bind nothing, and nothing is made or used up. It is worn with the look (cell_levels.js), only while colour says the kind of part
+// and no flux and no saved run shows.
 //
-// How fast. Each loose thing walks at random within a small room round its place: how wide that room is (`spread`) is the picture's choice,
-// and how soon it has crossed it follows from how fast things of its size were measured to diffuse, slowed by one factor for them all.
-// A thing twice as near is seen to go twice as far, so on the way in the factor grows with the square of how much nearer the eye is, as a bar of
-// scale changes with the zoom, and the words say what it is now. The figures, each from one study or a few, and so an indication:
-//   27 µm²/s     a protein (green fluorescent protein) in the cytoplasm: 87 in water, 3.2 times slower there (1997, 10.1016/S0006-3495(97)78835-0)
-//   0.1 to 0.4   ribosomes (2016, 10.7554/eLife.10415)
-//   0.071        an organelle half a micrometre across, 0.030 one of 1.3 µm: the larger, the slower (2014, 10.1371/journal.pone.0086847)
-// What is held: chromatin stays about its place, with jumps of some 0.15 µm (2005, 10.1529/biophysj.105.066670), and what is drawn as
-// lying still in the cytoplasm is shaken at random by the cell's motors, more than by heat (2014, 10.1016/j.cell.2014.06.051).
-// What is smaller than a protein (an ion) would go faster still: it is given a protein's pace, or it would only flicker.
+// One clock for all of it. At the cell's own stop a second of the page is a thousandth of a second in the cell. A thing that is seen twice as near is seen to go twice as far, so on the way in the clock
+// slows with the square of how much nearer the eye is, as a bar of scale changes with the zoom, and the page says how much time goes by. So a thing goes equally far on the page at every
+// scale: a protein some seven of the page's pixels in a second, a lipid three, a ribosome less than one, an organelle a third of one.
+//
+// The paces (PACES), each from one study or a few, and so an indication. Everything not named here stands, for at this clock it would move less than a pixel in a second: the organelles (0.03 to
+// 0.07 µm²/s for grains of 1.3 to 0.5 µm: 2014, 10.1371/journal.pone.0086847), the chromatin, the ER, the Golgi, channels and pumps, machines, and the ribosomes on a thread or on the ER.
 
 import * as THREE from "../three.js";
 import { quiet } from "./cell_levels.js";
 import { Road } from "./cell_road.js";
+import { Cytoplasm, cleft, gapsRoom } from "./cell_rooms.js";
+import { GateWalkers, LaneWalkers, Walkers, seen } from "./cell_walk.js";
+import { CUT } from "./cell_layout.js";
 
-/** Whether the address asks for it, for which species (the one the same address names, and no other), and by how much it is to be slowed at the cell's own stop: `living=1` leaves that to this file, a larger number is the factor (to try others). */
+/** Whether the address asks for it, for which species (the one the same address names, and no other), and by how much its time is slowed at the cell's own stop: `living=1` leaves that to this file, a larger number is the factor (to try others). `shutter`: for how many seconds what is shown is smoothed. */
 export function livingAsked(search = globalThis.location?.search) {
-  const words = new URLSearchParams(search || ""), word = Number(words.get("living")), species = words.get("species");
-  return word > 0 && species ? { species, slower: word > 1 ? word : SLOWER } : null;
+  const words = new URLSearchParams(search || ""), word = Number(words.get("living")), species = words.get("species"), shutter = words.get("shutter");
+  return word > 0 && species ? { species, slower: word > 1 ? word : SLOWER, shutter: shutter === null ? SHUTTER : Math.max(0, Number(shutter) || 0) } : null;
 }
 /** The road's own mark between the cell and its molecules. */
 export const ORGANELLE = "organelle";
-/** How many times slower than measured the loose things go, seen from the cell's stop. */
-const SLOWER = 500;
-/** The loose kinds (`userData.moves` of what a builder drew, or what `kindOf` tells it by): micrometres squared a second, and how far from their place they are at most times, in micrometres. */
-export const LOOSE = {
-  protein: { pace: 27, spread: 0.34 },
-  ion: { pace: 27, spread: 0.3 },
-  ribosome: { pace: 0.25, spread: 0.05 },
-  vesicle: { pace: 0.071, spread: 0.045 },
-};
-/** The common sway of what is held: as far as an organelle strays, with its pace, and at the cell's outline this share of it. About one of the page's pixels: so little that its shadows, drawn where it is held, stay with it. */
-const HELD = { pace: 0.071, spread: 0.038, edge: 0.3 };
-/** The page's pixels to a micrometre at the cell's own stop, in the window the spreads were chosen in. */
+/** How many times slower than in the cell time goes, seen from the cell's stop. */
+const SLOWER = 1000;
+/** What is shown is where a thing was over about so long, in seconds, as a camera's open shutter sees it: what trembles too fast to be followed is smoothed, and no way is made shorter. */
+const SHUTTER = 0.25;
+/** The page's pixels to a micrometre at the cell's own stop. */
 const STOP = 29;
-/** How long it takes to begin and to come to rest, in milliseconds. */
-const COMES = 700;
-/** Where a sine's turn begins, for each of the four waves of the sway: over the place, and over the time. */
-const BEGINS = [0, 1, 2, 3].map((k) => [1.7 * k + 0.4, 2.1 * k]);
+/** The longest time that goes by in one picture, in milliseconds: a page that was hidden goes on where it was. */
+const MOST = 500;
 
-// ------------------------------------------------------------ the walk, on the card and here
+/**
+ * How fast the loose kinds go: D, in square micrometres a second, at 37 °C where the study gives it.
+ *   protein   green fluorescent protein in the cytoplasm of a mammal's cell, 87 in water and 3.2 times less there (1997, 10.1016/S0006-3495(97)78835-0)
+ *   atp       464 in water at 40 °C (1996, 10.1016/0304-4165(96)00053-0), and half its pace in water in a muscle cell (1969, 10.1126/science.166.3910.1297)
+ *   ion       sodium between the cells of a living rat's brain (2005, 10.1002/mrm.20444)
+ *   inside    a small ion in a cell: half of sodium's 1,900 in water (the two studies above)
+ *   water     28 % of its 3,000: water in a living rat's brain, most of which is in cells (2005, the same)
+ *   signal    a small protein outside the cells: as in water, 87 (1997, the same)
+ *   ribosome  0.1 to 0.4 (2016, 10.7554/eLife.10415)
+ *   vesicle   one of 50 nm in a nerve's ending, over short ways (2016, 10.7554/eLife.15133): no figure was found for a cell like this one
+ */
+export const PACES = { protein: 27, atp: 230, ion: 1150, inside: 950, water: 840, signal: 87, ribosome: 0.25, vesicle: 0.06 };
+/** How fast a round thing turns that goes at `pace`, in radians squared a second: heat turns it as it moves it, by a law in its radius alone (3 D / 4 r², for a ball in a thin liquid). Worked out, not measured. */
+export const turnsOf = (pace, radius) => (3 * pace) / (4 * radius * radius);
+/** A ribosome's own radius, whatever it is enlarged to, in micrometres. */
+const RIBOSOME = 0.0125;
 
-// Four slow turns on each axis, as much of each as a walk held to its place has of it (a share x of its pace: x / (1 + x²)), so that the way looks like chance and has no
-// direction: the mean of every one is nothing. Where in each turn a thing begins, and a little of how fast it goes, comes from its own place. The numbers are plain
-// products and their fractions, which the card and this file work out alike, so that a press asks for a thing where it is drawn.
-const SHARES = [0.4, 1.05, 2.6, 6.1], MUCH = (() => { const own = SHARES.map((x) => Math.sqrt(x / (1 + x * x))), all = Math.sqrt(own.reduce((sum, a) => sum + a * a, 0) / 2); return own.map((a) => a / all); })();
-const SEEDS = [[[12.9898, 78.233, 37.719], [39.346, 11.135, 83.155], [73.156, 52.235, 9.151]], [[26.651, 47.411, 91.337], [61.217, 34.119, 17.773], [8.317, 95.121, 44.973]], [[53.117, 19.571, 67.133], [15.731, 88.273, 29.417], [97.531, 6.379, 58.219]], [[31.873, 64.727, 21.449], [82.193, 41.957, 71.611], [45.227, 23.683, 86.369]]];
-const PACES = [[7.31, 3.17, 5.53], [4.79, 8.23, 2.91], [6.13, 2.37, 9.41], [3.67, 9.77, 6.89]];
-const n = (value) => Number(value).toFixed(4), v3 = (list) => `vec3(${list.map(n).join(", ")})`;
-
-// The common sway: standing waves, long ones and a few short ones by which a long thread bends. Each stands where it is and swells and sinks, so nothing runs through the cell; and each moves things level, as the cut is, so that nothing held comes through the cut's clear face. (What lies at the very height of that face, the floor of an opened mitochondrion, stays under it by a hair of depth: `over`.)
-const WAVES = [
-  { way: [0.42, 0.11, 0.24], move: [0.45, 0, -0.89], much: 0.85, share: 0.9 },
-  { way: [-0.23, 0.17, 0.47], move: [0.85, 0, 0.53], much: 0.8, share: 1.7 },
-  { way: [0.95, -0.4, -0.55], move: [-0.48, 0, 0.88], much: 0.55, share: 3.1 },
-  { way: [-0.8, 0.9, 1.35], move: [0.82, 0, 0.57], much: 0.45, share: 5.3 },
-];
-
-const WALK = /* glsl */ `
-uniform float uLivClock, uLivLoose, uLivHeld, uLivPace;
-uniform vec4 uLivRoom; // half the cell's width across, how far down its floor lies, how many pairs of sides it has (0: round), how much its outline sways
-uniform vec2 uLivSides[3];
-vec3 livSway(vec3 p) {
-  float far = length(p.xz);
-  if (uLivRoom.z > 0.5) { far = 0.0; for (int k = 0; k < 3; k++) if (float(k) < uLivRoom.z) far = max(far, abs(dot(p.xz, uLivSides[k]))); }
-  float within = 1.0 - smoothstep(0.78, 0.98, max(far / uLivRoom.x, -p.y / uLivRoom.y)), t = uLivClock * uLivPace;
-  vec3 sum = vec3(0.0);
-${WAVES.map(({ way, move, much, share }, k) => `  sum += ${v3(move.map((x) => x * much))} * sin(dot(p, ${v3(way)}) + ${n(BEGINS[k][0])}) * sin(t * ${n(share)} + ${n(BEGINS[k][1])});`).join("\n")}
-  return sum * mix(uLivRoom.w, 1.0, within);
-}
-#ifdef LIVING_LOOSE
-uniform vec3 uLivOwn; // how far, how fast, and how many of the copies are loose
-vec3 livWalk(vec3 seed) {
-  vec3 sum = vec3(0.0);
-  float t = uLivClock * uLivOwn.y;
-${SEEDS.map((rows, k) => `  sum += ${n(MUCH[k])} * sin(t * ${n(SHARES[k])} * (0.85 + 0.3 * fract(seed * ${v3(PACES[k])})) + 6.28319 * fract(vec3(${rows.map((row) => `dot(seed, ${v3(row)})`).join(", ")})));`).join("\n")}
-  return sum;
-}
-#endif
-`;
-const MOVED = /* glsl */ `
-if (uLivLoose + uLivHeld > 0.0) {
-  vec4 livAt = vec4(transformed, 1.0);
-  #ifdef USE_INSTANCING
-  livAt = instanceMatrix * livAt;
-  #endif
-  vec3 livMove = vec3(0.0);
-  #ifdef LIVING_LOOSE
-    #ifdef USE_INSTANCING
-    vec3 livHome = instanceMatrix[3].xyz;
-    float livFree = float(gl_InstanceID) < uLivOwn.z ? 1.0 : 0.0;
-    livAt = mix(livAt, vec4(livHome, 1.0), livFree); // a loose thing sways whole
-    #elif defined(LIVING_DOTS)
-    vec3 livHome = position;
-    float livFree = 1.0;
-    #else
-    vec3 livHome = vec3(0.0);
-    float livFree = 0.0;
-    #endif
-    if (livFree > 0.5) livMove = livWalk(livHome) * uLivOwn.x * uLivLoose;
-  #endif
-  if (uLivHeld > 0.0) livMove += livSway((modelMatrix * livAt).xyz) * uLivHeld;
-  mvPosition.xyz += (viewMatrix * vec4(livMove, 0.0)).xyz;
-  gl_Position = projectionMatrix * mvPosition;
-  #ifdef LIVING_OVER
-  if (uLivHeld > 0.0) gl_Position.z -= 3.0e-6 * gl_Position.w; // a few of the least steps of depth there are
-  #endif
-}
-`;
-
-/** Every text of three.js's own vertex shaders that this file writes behind, and what it writes there: all of them, in one place (tests/quality.test.mjs asks that each is still found). */
-export const HOOKS = [["#include <common>", WALK], ["#include <project_vertex>", MOVED]];
-/** A vertex shader with the motion in it. Where a text is not found it stays as it is, and so does what it draws, and the console says so. */
-export function moving(shader, defines = "") {
-  const lost = HOOKS.filter(([text]) => !shader.includes(text)).map(([text]) => text);
-  if (lost.length) return console.error(`A living cell: nothing to write behind in this shader: ${lost.join(", ")}`), shader;
-  return HOOKS.reduce((all, [text, more]) => all.replace(text, () => `${text}\n${more}`), defines + shader);
-}
-
-const fract = (x) => x - Math.floor(x), dot = (a, [x, y, z]) => a.x * x + a.y * y + a.z * z;
-/** Where a loose thing whose place is `seed` is off it after `clock` seconds, in units of its spread: what the card works out (`livWalk`). */
-export function walkOf(seed, clock, pace, out = new THREE.Vector3()) {
-  const t = clock * pace, at = [seed.x, seed.y, seed.z];
-  const axis = (i) => SEEDS.reduce((sum, rows, k) => sum + MUCH[k] * Math.sin(t * SHARES[k] * (0.85 + 0.3 * fract(at[i] * PACES[k][i])) + 6.28319 * fract(dot(seed, rows[i]))), 0);
-  return out.set(axis(0), axis(1), axis(2));
-}
-
-/** How far what is held at `p` sways then, before the amount there is of it: what the card works out (`livSway`). */
-export function swayOf(p, { uLivClock, uLivPace, uLivRoom: { value: room }, uLivSides: { value: sides } }, out = new THREE.Vector3()) {
-  const far = room.z > 0.5 ? Math.max(...sides.slice(0, room.z).map((side) => Math.abs(p.x * side.x + p.z * side.y))) : Math.hypot(p.x, p.z);
-  const within = 1 - THREE.MathUtils.smoothstep(Math.max(far / room.x, -p.y / room.y), 0.78, 0.98), t = uLivClock.value * uLivPace.value;
-  out.set(0, 0, 0);
-  WAVES.forEach(({ way, move, much, share }, k) => {
-    const by = much * Math.sin(dot(p, way) + BEGINS[k][0]) * Math.sin(t * share + BEGINS[k][1]);
-    out.set(out.x + move[0] * by, out.y + move[1] * by, out.z + move[2] * by);
-  });
-  return out.multiplyScalar(room.w + (1 - room.w) * within);
-}
-
-/** To one figure, for the words: 300, 4,000, 80 million. */
-export function roughly(times) {
-  const ten = 10 ** Math.floor(Math.log10(Math.max(1, times))), round = Math.round(times / ten) * ten;
-  return round >= 1e9 ? `${round / 1e9} billion` : round >= 1e6 ? `${round / 1e6} million` : round.toLocaleString("en-US");
+/** A time in words, to one figure: "2 milliseconds", "300 microseconds", "1 nanosecond". */
+export function timeWords(seconds) {
+  let units = [["second", 1], ["millisecond", 1e-3], ["microsecond", 1e-6], ["nanosecond", 1e-9], ["picosecond", 1e-12]], [name, size] = units.find(([, one]) => seconds >= 0.95 * one) ?? units.at(-1), count = seconds / size;
+  const ten = 10 ** Math.floor(Math.log10(Math.max(count, 1e-9))), round = Number((Math.round(count / ten) * ten).toPrecision(1));
+  return `${round.toLocaleString("en-US")} ${name}${round === 1 ? "" : "s"}`;
 }
 
 /** How many copies of a mesh stand alone, before the first string of ribosomes on one thread: those that follow it, and those on the ER, are held by what they sit on. */
 export function standAlone(mesh) {
-  const at = (i) => new THREE.Vector3().setFromMatrixPosition((mesh.getMatrixAt(i, AT), AT)), RUN = 5;
+  const at = (i) => new THREE.Vector3().setFromMatrixPosition((mesh.getMatrixAt(i, M), M)), RUN = 5;
   if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
   const near = 5 * mesh.geometry.boundingSphere.radius;
   for (let i = 0, run = 0, last = null; i < mesh.count; i++) {
@@ -161,38 +70,178 @@ export function standAlone(mesh) {
   }
   return mesh.count;
 }
-const AT = new THREE.Matrix4();
+const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3();
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+// ------------------------------------------------------------ a crowd, as it is drawn
+
+/** Walkers and the drawn things they carry: dots, copies of a shape (or of two that go together), or shapes of their own. */
+class Crowd {
+  constructor(walkers) {
+    this.walkers = walkers;
+    this.waits = 0; // time of the cell that has gone by and is still to be walked
+    this.shown = Float64Array.from(walkers.home);
+  }
+
+  /** `dt` seconds go by in the cell, `real` on the page. What would go less than `least` (a part of the page's pixel) in that time waits until it has more to go: its time is kept. */
+  step(dt, real, shutter, least) {
+    const { walkers } = this, all = (this.waits += dt);
+    if (2 * walkers.pace * all < least * least && 2 * walkers.turns * all < 1e-3) return;
+    walkers.step(all);
+    this.waits = 0;
+    if (all > 1.5 * dt) this.shown.set(walkers.at); // slower than any shutter
+    else seen(this.shown, walkers.at, real, shutter);
+    this.write();
+  }
+
+  home() {
+    this.walkers.reset();
+    this.waits = 0;
+    this.shown.set(this.walkers.home);
+  }
+}
+
+/** Every place of a mesh's copies or of some dots stays within this sphere: a press and the camera's own look at what it sees go by it, without its being worked out anew. */
+const within = (object, radius) => { const ball = new THREE.Sphere(new THREE.Vector3(), radius); if (object.isPoints) object.geometry.boundingSphere = ball; else object.boundingSphere = ball; };
+
+class Dots extends Crowd {
+  constructor(walkers, object, reach, place = null) {
+    super(walkers);
+    Object.assign(this, { object, place, had: object.geometry.attributes.position.array.slice(), from: 0 });
+    within(object, reach);
+  }
+
+  /** Dots that begin at the `from`th of the object's. */
+  starting(from) {
+    this.from = from;
+    return this;
+  }
+
+  write() {
+    const { shown, place, from, object } = this, spots = object.geometry.attributes.position, { array } = spots;
+    if (!place) array.set(shown, 3 * from);
+    else for (let i = 0; i < shown.length; i += 3) place(shown[i], shown[i + 1], shown[i + 2], array, 3 * from + i);
+    spots.needsUpdate = true;
+  }
+
+  home() {
+    super.home();
+    const spots = this.object.geometry.attributes.position;
+    spots.array.set(this.had);
+    spots.needsUpdate = true;
+  }
+}
+
+class Copies extends Crowd {
+  constructor(walkers, objects, reach) {
+    super(walkers);
+    Object.assign(this, { objects, had: objects.map(({ instanceMatrix }) => instanceMatrix.array.slice()) });
+    for (const object of objects) within(object, reach);
+  }
+
+  write() {
+    const { shown, walkers: { turn, count }, had } = this;
+    for (const [n, { instanceMatrix }] of this.objects.entries()) {
+      const { array } = instanceMatrix, base = had[n];
+      for (let k = 0; k < count; k++) {
+        const a = 16 * k, i = 3 * k;
+        if (turn) {
+          M.fromArray(base, a).setPosition(0, 0, 0).premultiply(R.makeRotationFromQuaternion(Q.fromArray(turn, 4 * k))).toArray(array, a);
+        }
+        array[a + 12] = shown[i];
+        array[a + 13] = shown[i + 1];
+        array[a + 14] = shown[i + 2];
+      }
+      instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  home() {
+    super.home();
+    for (const [n, { instanceMatrix }] of this.objects.entries()) instanceMatrix.array.set(this.had[n]), (instanceMatrix.needsUpdate = true);
+  }
+}
+const R = new THREE.Matrix4();
+
+/** What passes a gate: water at its corner, ions at the close-up's channel. `at(way)` is a place on the way, `side` the way to its side; `size(way)` how large it is drawn there. */
+class Passing extends Crowd {
+  constructor(walkers, { objects, at, side, rise, size = null }) {
+    super(walkers);
+    Object.assign(this, { objects, at, side, rise, size });
+  }
+
+  write() {
+    const { shown, objects, at, side, rise, size, walkers } = this;
+    objects.forEach((object, k) => {
+      const way = shown[3 * k], wide = walkers.width(way);
+      object.position.copy(at(way)).addScaledVector(side, wide * shown[3 * k + 1]).y += rise * wide * shown[3 * k + 2];
+      object.visible = true;
+      if (size) object.scale.setScalar(size(way));
+    });
+  }
+}
+
+/** Signals set free at one place, and taken up where the picture of them ends: then each begins anew. */
+class Signals extends Crowd {
+  constructor(walkers, objects, source, end) {
+    super(walkers);
+    Object.assign(this, { objects, source, end, age: new Float64Array(objects.length).fill(10) });
+  }
+
+  step(dt, real, shutter) {
+    this.walkers.step(dt);
+    const { walkers: { at }, shown, source, end, age } = this;
+    for (let k = 0; k < age.length; k++) {
+      age[k] += real;
+      if (Math.hypot(at[3 * k] - source.x, at[3 * k + 1] - source.y, at[3 * k + 2] - source.z) < end) continue;
+      source.toArray(at, 3 * k);
+      source.toArray(shown, 3 * k);
+      age[k] = 0;
+    }
+    seen(shown, at, real, shutter);
+    this.write();
+  }
+
+  write() {
+    const { shown, objects, source, end, age } = this;
+    objects.forEach((object, k) => {
+      object.position.fromArray(shown, 3 * k);
+      object.visible = true;
+      object.scale.setScalar(Math.max(0.01, 1.1 * smooth(0, 0.35 * end, end - object.position.distanceTo(source)) * smooth(0, 0.5, age[k])));
+    });
+  }
+}
 
 // ------------------------------------------------------------ the living cell
 
 export class Living {
-  constructor(lens, { species, slower }) {
-    this.lens = lens;
-    this.species = species; // the one it was asked for
-    this.slower = slower;
+  constructor(lens, { species, slower, shutter = SHUTTER }) {
+    Object.assign(this, { lens, species, slower, shutter }); // `species`: the one it was asked for
     this.wanted = true; // the switch on the page (the Scale card)
-    this.much = 0; // how much of it there is, 0 to 1
-    this.clock = 0;
-    this.says = null; // the words beside the look's switch, whose factor changes on the way in
-    this.uniforms = { uLivClock: { value: 0 }, uLivLoose: { value: 0 }, uLivHeld: { value: 0 }, uLivPace: { value: HELD.pace / (slower * HELD.spread ** 2) }, uLivRoom: { value: new THREE.Vector4(1, 1, 0, 1) }, uLivSides: { value: [0, 1, 2].map(() => new THREE.Vector2(1, 0)) } };
-    this.drift = { value: 0 }; // the crowd's own drift (core/materials.js), which gives way to this
-    this.free = new WeakMap(); // a plain surface, and how many of its copies are loose
+    this.roaming = null; // what is loose and has left the places it has in a still picture, or null
+    this.sets = new WeakMap(); // for a size of the cell drawn, what is loose in it (`making`)
+    this.says = null; // the words beside the look's switch, whose time changes on the way in
     this.knob = null; // where one stands on the road, in the Scale card
     this.laid = null; // the road as it was laid last, and for what window
   }
 
-  /** Whether the page is to stand: by the visitor's own choice, by this device's, or for a still picture. */
-  get held() {
+  /** Whether the picture is one that stands: a still one, or this device asks for no motion. */
+  get still() {
     const { stage } = this.lens;
-    return !this.wanted || stage.reducedMotion || stage.rig.instant;
+    return Boolean(stage.reducedMotion || stage.rig.instant);
+  }
+
+  /** Whether what is loose may be anywhere but at its first place now. */
+  get free() {
+    return !this.still && Boolean(this.lens.finery?.row) && quiet(this.lens);
   }
 
   /** Whether it moves now, or is about to. */
   get on() {
-    return !this.held && Boolean(this.lens.finery?.row) && quiet(this.lens);
+    return this.wanted && this.free;
   }
 
-  /** The switch on the page. Off, all that the picture moves by itself stands, and the page comes to rest. */
+  /** The switch on the page. Off, all that the picture moves by itself stands where it is, and the page comes to rest. */
   set(wanted) {
     this.wanted = wanted;
     this.enter();
@@ -200,7 +249,7 @@ export class Living {
     this.lens.stage.invalidate();
   }
 
-  /** The view is come to, or left: the look's own drift and shimmer stand with the rest, and no other view is held by it. */
+  /** The view is come to, or left: the look's own shimmer stands with the rest, and no other view is held by it. */
   enter() {
     const { decoration } = this.lens.stage;
     if (this.wanted) decoration.resume("motion");
@@ -208,16 +257,48 @@ export class Living {
   }
   leave() {
     this.lens.stage.decoration.resume("motion");
-    this.much = 0;
+    this.go(null);
   }
 
   /** A step of `real` milliseconds. Returns whether the picture may stand still from here on. */
   step(real) {
-    const to = this.on ? 1 : 0, { stage } = this.lens;
-    if (stage.reducedMotion || stage.rig.instant) this.much = 0;
-    else this.much = to > this.much ? Math.min(1, this.much + real / COMES) : Math.max(0, this.much - real / COMES);
-    if (this.much > 0) this.clock += Math.min(real, 100) / 1000;
-    return !this.wanted && this.much === 0;
+    const { lens } = this, cell = lens.cells[lens.sizeMode];
+    let set = this.sets.get(cell);
+    if (!set) this.sets.set(cell, (set = { crowds: [], ready: false }));
+    if (this.free && !set.ready && !set.off) (set.off = lens.stage.meanwhile(this.making(cell, set))).first?.(); // made while nobody waits: until then all of it stands
+    else if (set.off?.gone && !set.ready) set.off = null; // the card was lost under it: begun anew
+    this.go(this.free && set.ready ? set : null);
+    if (this.roaming && this.wanted) {
+      const page = Math.min(real, MOST) / 1000, dt = page * this.clock, least = (0.25 * this.near) / STOP / cell.frame.u;
+      if (page > 0 && this.wanted) this.sight(set, cell.frame.u);
+      for (const crowd of set.crowds) if (crowd.zone.fade > 0.01) crowd.step(dt, page, this.shutter, least);
+    }
+    return !this.wanted;
+  }
+
+  /** Seen from near, only what is in the window or not far out of it goes on: what is out of sight stands meanwhile, and nobody can tell. Looked at anew as the eye moves. */
+  sight(set, u) {
+    const { camera, rig } = this.lens.stage, { near } = this, eye = camera.position, all = near > 0.5, turned = this.eyed ? Math.max(eye.distanceTo(this.eyed.eye), rig.target.distanceTo(this.eyed.target)) : Infinity;
+    if (this.eyed?.set === set && this.eyed.all === all && (all || turned < 0.1 * rig.distance)) return;
+    this.eyed = { set, all, eye: eye.clone(), target: rig.target.clone() };
+    const way = rig.target.clone().sub(eye).normalize(), wide = 1.35 * Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect);
+    for (const { walkers } of set.crowds) {
+      if (walkers.constructor !== Walkers || walkers.count < 1000) continue;
+      const { at } = walkers;
+      walkers.only = all ? null : Array.from({ length: walkers.count }, (_, k) => k).filter((k) => {
+        const x = at[3 * k] * u - eye.x, y = at[3 * k + 1] * u - eye.y, z = at[3 * k + 2] * u - eye.z, far = x * way.x + y * way.y + z * way.z;
+        return far > 0 && x * x + y * y + z * z - far * far < (wide * far + 0.1 * rig.distance) ** 2;
+      });
+    }
+  }
+
+  /** What is loose leaves its first place, or is back there at once, before a colour, a flux or a still picture goes by it. */
+  go(set) {
+    if (set === this.roaming) return;
+    const { stage } = this.lens;
+    this.roaming?.crowds.forEach((crowd) => crowd.home());
+    this.roaming = set;
+    if (stage.numbers) stage.numbers.drift.value = !set && stage.look?.on("drift") ? 1 : 0; // the crowd's own drift (core/materials.js) gives way to this
   }
 
   /** How much nearer than at the cell's own stop, in a window as high as that, the eye is: 1 there, and less the nearer it is; farther off no more than a little. */
@@ -226,31 +307,26 @@ export class Living {
     return Math.min(1.25, ((2 * stage.rig.distance * Math.tan((stage.camera.fov * Math.PI) / 360)) / Math.max(1, stage.height)) * STOP);
   }
 
-  /** How many times slower than measured it is shown now. */
-  get times() {
-    return this.slower / this.near ** 2;
+  /** How many seconds go by in the cell in one of the page's. */
+  get clock() {
+    return this.near ** 2 / this.slower;
   }
 
   /** Before each picture. */
   follow() {
-    const { uniforms, near, lens } = this, much = this.much * this.much * (3 - 2 * this.much);
-    uniforms.uLivClock.value = this.clock;
-    uniforms.uLivLoose.value = much * near;
-    uniforms.uLivHeld.value = lens.finery?.gel ? much * near * HELD.spread : 0; // the best level's alone
-    this.drift.value = lens.stage.numbers.drift.value * (1 - much);
-    if (this.says && this.much > 0 && this.told !== (this.told = this.words())) this.says.textContent = this.told;
+    if (this.says && this.on && this.told !== (this.told = this.words())) this.says.textContent = this.told;
   }
 
-  /** The sentence on the page. */
+  /** The sentences on the page. */
   words() {
-    return `The trembling is the picture's choice: measured paces, slowed about ${roughly(this.times)} times.`;
+    return `1 second here is ${timeWords(this.clock)} in the cell. What is loose goes about by chance, at measured paces: an illustration, not a run.`;
   }
 
-  /** The same as a piece of the page that keeps up with the zoom; null while nothing trembles. */
+  /** The same as a piece of the page that keeps up with the zoom; null while nothing moves. */
   note() {
     if (!this.on) return null;
     this.says ??= document.createElement("span");
-    this.says.title = "Measured: a protein in the cytoplasm 27 µm²/s (doi 10.1016/S0006-3495(97)78835-0), ribosomes 0.1 to 0.4 (10.7554/eLife.10415), organelles 0.03 to 0.07 (10.1371/journal.pone.0086847). Each is one study: an indication. How far each part strays is the picture's choice, and so is the sway of what is held.";
+    this.says.title = SOURCES;
     this.says.textContent = this.told = this.words();
     return this.says;
   }
@@ -279,7 +355,7 @@ export class Living {
       const entity = lens.capabilityByPart.get("mitochondria"), close = stops.find(({ id }) => id === "molecule").target, places = [];
       for (const part of lens.byEntity.get(entity?.id) ?? []) if (part.zone.name === "cell" && part.zone.mode === lens.sizeMode) for (const object of part.group.children) {
         if (object.isGroup) places.push({ at: object.position.clone(), size: 1.95 });
-        else if (object.isInstancedMesh && !object.material.userData.look) for (let k = 0; k < object.count; k++) places.push({ at: new THREE.Vector3().setFromMatrixPosition((object.getMatrixAt(k, AT), AT)), size: 1.5 });
+        else if (object.isInstancedMesh && !object.material.userData.look) for (let k = 0; k < object.count; k++) places.push({ at: new THREE.Vector3().setFromMatrixPosition((object.getMatrixAt(k, M), M)), size: 1.5 });
       }
       // The nearest, and of those the higher, for the cut opens it.
       const far = ({ at }) => at.distanceTo(close) + 2 * Math.abs(at.y * u - close.y), best = places.length ? places.reduce((one, other) => (far(other) < far(one) ? other : one)) : null;
@@ -291,61 +367,101 @@ export class Living {
 
   // ------------------------------------------------------------ what moves
 
-  /** Fitted to the cell of the size mode shown: how wide it is, and which way its sides face. */
-  fit() {
-    const { lens } = this, { frame } = lens.cells[lens.sizeMode], { outline } = frame, { u } = lens, { uLivRoom, uLivSides } = this.uniforms, reach = (angle) => outline.point(angle).setY(0).length();
-    const angles = Array.from({ length: 360 }, (_, k) => (k * Math.PI) / 180), across = Math.min(...angles.map(reach)), sides = lens.levels.cell.shape.kind === "prism" ? lens.levels.cell.shape.sides : 0;
-    const first = outline.point(angles.reduce((best, angle) => (reach(angle) < reach(best) ? angle : best))), turn = Math.atan2(first.z, first.x), pairs = sides % 2 === 0 && sides <= 6 ? sides / 2 : 0;
-    uLivRoom.value.set(across * u, Math.abs(frame.base) * u, pairs, HELD.edge);
-    uLivSides.value.forEach((way, k) => way.set(Math.cos(turn + (k * Math.PI) / Math.max(1, pairs)), Math.sin(turn + (k * Math.PI) / Math.max(1, pairs))));
-  }
-
-  /** Which loose kind a surface is of: what its builder says, else the crowd that drifts by its hue; null for what is held. */
+  /** Which loose kind a surface is of: what its builder says, else the crowd that drifts by its hue; null for what stands. */
   kindOf(plain) {
-    const { moves, jostle, hue } = plain.userData;
+    const { moves, jostle, hue } = plain?.userData ?? {};
     return moves ?? (jostle ? (hue === "bioRibosome" ? "ribosome" : "protein") : null);
   }
 
-  /** The word a surface's shader is told by, beside its own. */
-  key(plain) {
-    return `living-${this.kindOf(plain) ? (plain.isPointsMaterial ? "dots" : "loose") : plain.userData.over ? "over" : "held"}`;
+  /** Whether a surface's things leave their places, so that the light's shadows are drawn without them. */
+  walks(plain) {
+    return !this.still && Boolean(this.kindOf(plain));
   }
 
-  /** What a surface's shader is given (`CellFinery.shaded`). */
-  into(shader, plain) {
-    const kind = LOOSE[this.kindOf(plain)];
-    Object.assign(shader.uniforms, this.uniforms);
-    if (shader.uniforms.uLookDrift) shader.uniforms.uLookDrift = this.drift;
-    if (kind) shader.uniforms.uLivOwn = { value: new THREE.Vector3(kind.spread, kind.pace / (this.slower * kind.spread ** 2), this.free.get(plain) ?? 1e6) };
-    shader.vertexShader = moving(shader.vertexShader, kind ? `#define LIVING_LOOSE\n${plain.isPointsMaterial ? "#define LIVING_DOTS\n" : ""}` : plain.userData.over ? "#define LIVING_OVER\n" : "");
-  }
-
-  /** One of the things that wear the look: of a crowd with threads in it only those that stand alone are loose, and a press finds each copy where it is drawn, the common sway with it. */
-  take({ object, plain }) {
-    const name = this.kindOf(plain), kind = LOOSE[name];
-    if (!kind || !object.isInstancedMesh || object.userData.trembles) return;
-    if (name === "ribosome") this.free.set(plain, standAlone(object));
-    const free = this.free.get(plain) ?? Infinity, meet = object.raycast, off = new THREE.Vector3(), home = new THREE.Vector3(), sway = new THREE.Vector3(), { u } = this.lens, { uniforms } = this;
-    Object.defineProperty(object.userData, "trembles", { value: true, enumerable: false });
-    object.raycast = (raycaster, hits) => {
-      const much = this.lens.finery?.row ? uniforms.uLivLoose.value * kind.spread : 0;
-      if (!much) return meet.call(object, raycaster, hits);
-      const { getMatrixAt } = object, had = object.boundingSphere;
-      object.getMatrixAt = (index, matrix) => {
-        getMatrixAt.call(object, index, matrix);
-        home.setFromMatrixPosition(matrix);
-        if (index < free) walkOf(home, uniforms.uLivClock.value, kind.pace / (this.slower * kind.spread ** 2), off).multiplyScalar(much / u);
-        else off.set(0, 0, 0);
-        if (uniforms.uLivHeld.value) off.addScaledVector(swayOf(home.applyMatrix4(object.matrixWorld), uniforms, sway), uniforms.uLivHeld.value / u);
-        matrix.elements[12] += off.x, (matrix.elements[13] += off.y), (matrix.elements[14] += off.z);
-      };
-      object.boundingSphere = null; // worked out anew round the copies as they are now
-      try {
-        meet.call(object, raycaster, hits);
-      } finally {
-        delete object.getMatrixAt;
-        object.boundingSphere = had;
-      }
+  /** What is loose in one size of the cell: its rooms and its walkers, in pieces (core/making.js). */
+  *making(cell, set) {
+    const { lens } = this, { walls, frame } = cell, { layout } = walls, { u } = frame, reach = 1.6 * frame.equator.widest + 4, crowds = [], paces = Object.fromEntries(Object.entries(PACES).map(([kind, pace]) => [kind, pace / u ** 2]));
+    const rooms = new Cytoplasm(walls);
+    yield* rooms.making();
+    const zone = lens.zones.find(({ name, mode }) => name === "cell" && mode === layout.mode), close = lens.zones.find(({ name, mode }) => name === "molecules" && mode === layout.mode);
+    const placesOf = (object, from = 0, to = Infinity) => {
+      if (object.isPoints) return object.geometry.attributes.position.array.slice(3 * from, 3 * Math.min(to, object.geometry.attributes.position.count));
+      return Array.from({ length: Math.min(to, object.count) - from }, (_, k) => (object.getMatrixAt(from + k, M), [M.elements[12], M.elements[13], M.elements[14]])).flat();
     };
+    const add = function* (walkers, crowd, of = zone) {
+      yield* walkers.settle();
+      crowds.push(Object.assign(crowd, { zone: of }));
+      yield;
+    };
+    const found = [];
+    zone.root.traverse((object) => {
+      const plain = lens.finery?.plainOf(object) ?? object.material, kind = (object.isPoints || object.isInstancedMesh) && !Array.isArray(plain) ? this.kindOf(plain) : null;
+      if (kind) found.push({ object, kind });
+    });
+    let seed = 1;
+    const { real } = layout, ribosomes = found.filter(({ object, kind }) => kind === "ribosome" && object.isInstancedMesh).map(({ object }) => object);
+    for (const { object, kind } of found) {
+      seed += 1;
+      if (kind === "protein") {
+        const walkers = new Walkers(placesOf(object), { pace: paces.protein, reach: 0.12, seed, room: rooms.room({ clear: real ? 0.02 : 0.1 }) });
+        yield* add(walkers, object.isPoints ? new Dots(walkers, object, reach) : new Copies(walkers, [object], reach));
+      } else if (kind === "atp") {
+        // Some keep to the picture's own part of the cytoplasm that bears their name.
+        const places = placesOf(object), name = new THREE.Vector3(-0.9, CUT + 0.2, 7.3), marked = real ? [] : Array.from({ length: places.length / 3 }, (_, k) => P.fromArray(places, 3 * k).distanceTo(name) < 2.6);
+        const room = rooms.room(real ? { clear: 0.01, high: CUT + 0.2 } : { clear: 0.15, low: CUT - 1.6, high: CUT + 0.45, stay: { at: name, within: 2.6, one: (k) => marked[k] } });
+        const walkers = new Walkers(places, { pace: paces.atp, reach: 0.125, seed, room });
+        yield* add(walkers, object.isPoints ? new Dots(walkers, object, reach) : new Copies(walkers, [object], reach));
+      } else if (kind === "ribosome" && object.isPoints) {
+        const walkers = new Walkers(placesOf(object), { pace: paces.ribosome, reach: 0.12, seed, room: rooms.room({ clear: 0.012 }) });
+        yield* add(walkers, new Dots(walkers, object, reach));
+      } else if (kind === "ribosome" && object === ribosomes[0]) {
+        // Its two subunits go together. Of a crowd with threads in it only those that stand alone are loose.
+        const walkers = new Walkers(placesOf(object, 0, standAlone(object)), { pace: paces.ribosome, turns: turnsOf(PACES.ribosome, RIBOSOME), reach: 0.12, seed, room: rooms.room({ clear: 0.1, low: CUT - 2.5, high: CUT }) });
+        yield* add(walkers, new Copies(walkers, ribosomes, reach));
+      } else if (kind === "vesicle") {
+        const walkers = new Walkers(placesOf(object), { pace: paces.vesicle, reach: 0.12, seed, room: rooms.room({ clear: 0, high: CUT + 1.4 }) });
+        yield* add(walkers, new Copies(walkers, [object], reach));
+      } else if (kind === "ion") yield* this.ions({ object, layout, pace: paces.ion, seed, reach, add, placesOf });
+    }
+    yield* this.tokens({ cell, layout, paces, add, zone, close, rooms, seed: seed + 1 });
+    Object.assign(set, { crowds, rooms, ready: true });
+  }
+
+  /** The ions between the cells: in the gaps where three cells meet, and to scale, in clefts too narrow for a step, along those. */
+  *ions({ object, layout, pace, seed, reach, add, placesOf }) {
+    const { real } = layout, corners = object.geometry.userData.corners ?? 0, clear = real ? 0.0035 : 0.175, gaps = gapsRoom({ layout, clear });
+    if (!real) {
+      const walkers = new Walkers(placesOf(object), { pace, reach: 0.2, seed, room: gaps });
+      return yield* add(walkers, new Copies(walkers, [object], reach));
+    }
+    const wide = new Walkers(placesOf(object, 0, corners), { pace, reach: 0.25, seed, room: gaps }), lane = cleft({ layout, clear });
+    yield* add(wide, new Dots(wide, object, reach));
+    const flat = placesOf(object, corners), narrow = new LaneWalkers(Array.from({ length: flat.length / 3 }, (_, k) => lane.of(P.fromArray(flat, 3 * k))).flat(), { pace, reach: 0.6, seed: seed + 100, spans: lane.spans, stretch: () => 1 });
+    yield* add(narrow, new Dots(narrow, object, reach, lane.place).starting(corners));
+  }
+
+  /** What the picture moves by a script of its own while nothing here does (cell.js, `animate`): the water at its corners, the signals, and the ions at the close-up's channel. */
+  *tokens({ cell, layout, paces, add, zone, close, seed }) {
+    const { outline, cells } = layout, rest = this.lens.resting ?? 0.35;
+    for (const [n, stream] of cell.streams.entries()) {
+      const { reach, drops, side, inward } = stream, from = -0.9 * reach, wide = 0.28 * reach, width = (way) => 0.05 * reach + (wide - 0.05 * reach) * smooth(0.18 * reach, 0.5 * reach, Math.abs(way));
+      const places = drops.flatMap((_, k) => { const t = (rest * 0.2 + k / drops.length) % 1; return [inward ? reach - t * reach * 1.9 : from + t * reach * 1.9, 0, 0]; });
+      const walkers = new GateWalkers(places, { pace: paces.water, reach: 0.1 * reach, seed: seed + n, ends: [from, reach], width });
+      yield* add(walkers, new Passing(walkers, { objects: drops, at: stream.at, side, rise: 0.4, size: (way) => 0.55 + 0.45 * Math.sin(Math.PI * clamp((way - from) / (reach - from), 0, 1)) }), zone);
+    }
+    if (cell.signals.length) {
+      const source = cell.signalPath(0.03), end = cell.signalPath(1).distanceTo(source), places = cell.signals.flatMap((_, k) => cell.signalPath((rest * 0.08 + k / cell.signals.length) % 1).toArray());
+      // Outside the cells, and above the cut where the picture has taken their tops away.
+      const at = (x, y, z) => (y > CUT + 3.4 || y < CUT - 1.2 || outline.depth(x, z) > -0.05 || (y < CUT && cells.some((one) => outline.depth(x - one.x, z - one.z) > -0.1)) ? 0 : 1);
+      const walkers = new Walkers(places, { pace: paces.signal, reach: 0.15, seed: seed + 7, room: { at } });
+      yield* add(walkers, new Signals(walkers, cell.signals, source, end), zone);
+    }
+    const { ions, pore, ionPath } = cell.molecule;
+    if (!pore || !ions.length) return;
+    const { side, from, to, unit, half, wide, band } = pore, width = (way) => half + (wide - half) * Math.max(smooth(band[1], band[1] + 0.35 * (to - band[1]), way), smooth(-band[0], -band[0] + 0.35 * (band[0] - from), -way));
+    const places = ions.flatMap((_, k) => [to - ((rest * 0.3 + k / ions.length) % 1) * (to - from), 0, 0]), walkers = new GateWalkers(places, { pace: paces.inside / unit ** 2, reach: 0.02 * (to - from), seed: seed + 9, ends: [from, to], width });
+    yield* add(walkers, new Passing(walkers, { objects: ions, at: (way) => ionPath((to - way) / (to - from)), side: side.clone().multiplyScalar(unit), rise: 0.6 * unit }), close);
   }
 }
+
+const SOURCES = "Brownian motion: each loose thing takes steps by chance alone, with the diffusion coefficient measured for its kind, in µm²/s. A protein in the cytoplasm 27, and 87 in water (doi 10.1016/S0006-3495(97)78835-0). ATP 230: half of 464 in water (10.1016/0304-4165(96)00053-0, 10.1126/science.166.3910.1297). Sodium between cells 1,150 and water in them 840 (10.1002/mrm.20444). A lipid 5.4 (10.1083/jcb.200202050). Ribosomes 0.1 to 0.4 (10.7554/eLife.10415); how they turn follows from their size. Vesicles 0.06, in a nerve's ending (10.7554/eLife.15133). Each is one study: an indication. Organelles (0.03 to 0.07, 10.1371/journal.pone.0086847), chromatin, the ER, the Golgi, channels and pumps would move less than a pixel in a second, and stand. Walls turn the walkers back; they do not push one another. Where only a part of a crowd is drawn, one that leaves is replaced by one that comes in.";

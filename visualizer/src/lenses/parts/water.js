@@ -21,7 +21,7 @@ export default {
       handles.streams = SPOT.water.map((angle, which) => {
         const drops = Array.from({ length: real ? 9 : 5 }, () => new THREE.Mesh(dropShape, dropMaterial));
         drops.forEach((drop) => water.add(drop));
-        return { inward: which === 0, drops, reach: real ? 0.7 : 1.6, at: (offset) => outline.point(angle, offset, CUT + 0.28) };
+        return { inward: which === 0, side: outline.tangent(angle), drops, reach: real ? 0.7 : 1.6, at: (offset) => outline.point(angle, offset, CUT + 0.28) };
       });
     }
   },
