@@ -2,6 +2,78 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d583-divided-potential"></a>
+
+## 29 December 2026 · A correct chemical potential and slope can hide the wrong curvature
+
+On [D583](https://github.com/Eidosoma/Cells/commit/97eba0c05b73d5310ef1cc21900c5250c90bead6), the [compiled CPU check](https://github.com/Eidosoma/Cells/blob/9817865dc032c979aa77c5d31b605292b85bee56/lean/checks/divided_potential.py) matched all 13 ideal chemical potentials and all 13 starting-amount derivatives in both modes. The [curvature](CellsProofs/Chemistry/DividedPotential.lean#L108) matched in **5 of 10** scored cases across all four mode combinations.
+
+At n = 2⁻¹⁰⁰⁰ fmol and d = 1.5 × 2¹⁰²³ fmol, the second derivative is −RT/[n(n+d)] ≈ −2.0484 × 10⁻⁷ pJ/fmol³. All four modes gave zero. At n = 1 fmol and d = 5 × 10³⁰⁷ fmol, two forward differentiations gave NaN and the other three combinations gave zero. The reference is −5.1550 × 10⁻³⁰⁸ pJ/fmol³. Three further curvatures round below the normal binary64 range and were left unscored.
+
+These are direct calls to the operator’s `divided_potential` with `subnormal_safe=True`. No trajectory was run. [Worked example](docs/EXAMPLES.md#potential-scaling) · [Replay and tolerances](docs/CPU_REPLAYS.md#d583-potential-replay)
+
+<a id="binding-root-interval"></a>
+
+## 28 December 2026 · An exact interval for the shared binding example
+
+For [the positive neighbor tested on D583](#d583-joint), take one 1 mM binder, all log weights zero and targets (−1/16, −1/16, −7/8 + 2⁻⁵³) mM. Lean proves [existence and uniqueness](CellsProofs/Chemistry/BindingReleaseBounds.lean#L156) and places the first free concentration strictly between **16883787724368049 / 2¹⁰⁸** and **16883787724368051 / 2¹⁰⁸** mM. The proof uses [two interval refinements](docs/EXAMPLES.md#binding-release-bounds) without numerical root finding.
+
+At this scale binary64 spacing is 2⁻¹⁰⁷ mM. The nearest value is 8441893862184025 / 2¹⁰⁷ mM, or 5.2027187764860886 × 10⁻¹⁷ mM. That agrees with the [scalar bisection](checks/binding_reference.py#L229). The existing [CPU result](claims/binding-shared-release.md#numerical-comparison) remains failed. The proof concerns the exact solution. The accepted NumPy free concentrations sum to about 28.29 times the remaining inventory. The [projected balance](docs/EXAMPLES.md#projected-binding-balance) rules that result out without bisection.
+
+<a id="d583-binding"></a>
+
+## 28 December 2026 · The choice of binding reference changes the computed answer
+
+Five [CPU replays](docs/CPU_REPLAYS.md#replaying-the-d583-checks) ran on [D583](https://github.com/Eidosoma/Cells/commit/97eba0c05b73d5310ef1cc21900c5250c90bead6) with [these readers](https://github.com/Eidosoma/Cells/tree/9006d5dff7b603703e0309f628012cfec15bcb52/lean/checks). All five returned discrepancies. Repeating the runs gave byte-identical JSON. These are binary64 diagnostics. The [proofs](CellsProofs/Chemistry/BindingReference.lean) concern real arithmetic.
+
+Reversing two forms and changing their relative weights from `[1, K/x]` to `[1, x/K]` adds the total binder concentration to the held H target. The fractions describe the same physical forms in reverse order. The residual, covariance and positive free root are unchanged. The potential shifts by a constant, so exact descent decisions agree. This identity does not require the implementation's stopping scale to be invariant.
+
+[Eleven signed balances](checks/binding_reference.py) used a fixed binder order and the direct Newton path in both representations. All translated totals were exactly representable. A row needs the correct existence verdict and, when positive, the correct root.
+
+| Representation | NumPy | Compiled CPU JAX |
+| --- | ---: | ---: |
+| Signed target | 5/11 | 6/11 |
+| Shifted target | 7/11 | 7/11 |
+
+Only **5/11** passed both ways on both backends. These signed cases bypass tissue initialization.
+
+The positive S1 and S5 controls kept the original target or used 10⁻¹² mM, one or ten molecule equivalents, with fixed charge adjusted when the target changed. All eight passed the tissue read. All eight smaller targets in the range 2⁻⁵⁴ to 3 × 2⁻⁵³ mM failed at parsing. These trace targets represent less than 2 × 10⁻⁷ of a molecule each. Direct Newton passed 16/32 backend cases and the separate one-buffer solver passed 16/16. Starting at twice the independent free root in the trace cases, NumPy accepted only 2/80 downhill trials and rejected only 2/8 uphill controls. The [D582 last-iterate test](#d582-release) starts at a different point.
+
+<a id="d583-joint"></a>
+
+## 28 December 2026 · Three ligands share one release budget
+
+With one 1 mM binder, a molecule can release at most one ligand. In the [three-ligand test](checks/binding_reference.py) all held totals Hᵢ are negative. The [exact criterion](CellsProofs/Chemistry/BindingDirections.lean) reduces to positive room M = 1 + Σ Hᵢ in mM. With all log weights zero, free concentrations xᵢ and base-form concentration C satisfy C + Σ xᵢ = M. We checked strict positivity against seven rational directions, then checked the solver's verdict and any valid positive root independently.
+
+| CPU backend | Correct positive-margin test | Correct solver verdict | All checks |
+| --- | ---: | ---: | ---: |
+| NumPy | 8/11 | 9/11 | 6/11 |
+| Compiled JAX | 9/11 | 8/11 | 8/11 |
+
+For H₁ = H₂ = −3/8 mM and H₃ one binary64 step above −1/4 mM, the minimum margin is 2⁻⁵⁵/3 mM. Both backends returned zero and refused. Positive rescaling of each direction preserves the strict test in reals. Supplying integer directions gave 18/22 correct positivity decisions on D583. Rescaling need not preserve the reported minimum.
+
+A correct sign can still accompany an inaccurate root. For H₁ = H₂ = −1/16 mM and H₃ one step above −7/8 mM, NumPy accepted x₁ ≈ 1.5164 × 10⁻¹⁵ mM. The independent solution gives 5.2027 × 10⁻¹⁷ mM. The returned x₁ alone exceeds the available 2⁻⁵³ mM. These are synthetic direct-kernel tests.
+
+<a id="d583-curvature"></a>
+
+## 28 December 2026 · Differentiating a squared flux at reversal
+
+For J = s(exp F − exp R), the [directional second derivative of J²](CellsProofs/Chemistry/FluxCurvature.lean) at F = R is 2(s exp F)²(dF − dR)². It can be nonzero even though J and the first derivative of J² vanish.
+
+The [compiled CPU JAX check](checks/flux_curvature.py) compared Hessians of J and J² across two input conventions and four compositions of forward and reverse differentiation. **16/24** cases passed. All eight balanced cases missed on J². At unit balance the substrate diagonal gave 0 instead of 2. The largest absolute error was 72 for J² and about 2.22 × 10⁻¹⁶ for J. The [first-order equilibrium test](claims/ideal-flux-sensitivity.md) remains a separate comparison.
+
+Adding t to both logs multiplies J by exp(t). Only **3/9** cases recovered J as both forward derivatives at t = 0. With F = 0, R = 2⁻⁵⁵ and s = 3, both gave zero instead of about −8.33 × 10⁻¹⁷. Reverse contractions are recorded separately because their component derivatives may already have rounded before cancellation.
+
+<a id="d583-gap"></a>
+
+## 28 December 2026 · A small gap can change a periodic contact offer
+
+The [CPU reader](checks/periodic_gap.py) tested 11 separations at two lags for each of three cube and quadrature settings. **32/66** coefficients and **1/4** near-zero offers passed. Two time integration rules using a shared spatial reference differed by at most 1.39 × 10⁻¹⁴ relatively. Their agreement is a diagnostic, with no certified quadrature error bound.
+
+Two 0.5 µm cubes with centers 0.525 µm apart give a reference background threshold of 0.03730536745679149 µM. The order 40/12 calculation returned +7.309 × 10⁻⁹ µM when the reference offer was −7.31 × 10⁻⁹ µM and required refusal. At +7.31 × 10⁻⁹ µM it returned +2.193 × 10⁻⁸ µM. The lag-zero peer coefficient differed by about 1.34 × 10⁻⁶ relatively.
+
+Only **5/21** checkpoint compatibility tests passed. D583 lacks the precision field and nine tests require a precision-change option unavailable there. For overrides, the stored identity could still reflect the original specification. Continuing the default precision case reproduced the next step and state byte for byte. The failures include unsupported operations and metadata checks. They give no count of damaged trajectories. The [previous cube comparison](claims/periodic-cube-response.md) covers other separations. No GPU was tested.
+
 <a id="d582-ring"></a>
 
 ## 28 December 2026 · A closed ring can still consume fuel

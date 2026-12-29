@@ -80,7 +80,7 @@ theorem equilibrium_has_margin (T : B → ℝ) (hT : ∀ b, 0 ≤ T b)
   linarith
 
 /-- The convex dual whose coordinate derivative is the inventory residual. -/
-private def potential (T : B → ℝ) (a : (b : B) → F b → ℝ) (n : (b : B) → F b → L → ℤ)
+def potential (T : B → ℝ) (a : (b : B) → F b → ℝ) (n : (b : B) → F b → L → ℤ)
     (target u : L → ℝ) : ℝ :=
   (∑ j, (Real.exp (u j) - target j * u j)) +
     ∑ b, T b * Real.log (∑ i, Real.exp (logWeight (a b i) (n b i) u))

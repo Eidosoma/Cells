@@ -16,6 +16,8 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 ## Fluid flow and periodic fields
 
+**What if two cubes nearly touch?** Two 0.5 µm cubes sit 0.525 µm apart, center to center. With a background just below the independently calculated threshold, the [D583 CPU offer](../PROGRESS.md#d583-gap) came back positive. Matching the decision after a translation would still allow this error. [Replay both sides of the threshold](CPU_REPLAYS.md#replaying-the-d583-checks)
+
 **Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on three revisions. Both positions gave the wrong decision in 12 pairs on [D576](../PROGRESS.md#d576-moving-offers), three on [D577](../PROGRESS.md#d577-contact) and none on [D580](../PROGRESS.md#d580-contact). On D580 each of 51 error bounds also leaves enough room for the two neighboring decisions. [Repeat the calculation](CPU_REPLAYS.md#replaying-the-d580-checks)
 
 **How much remains after a legal withdrawal?** From one unit, two exact packets of 1/2 and 1/2 − 2⁻⁵⁴ leave 2⁻⁵⁴. Rounding the sum first loses the entire remainder. The [tube check](../PROGRESS.md#tube-remainders) tests admission before credits and stock after credits separately.
@@ -166,6 +168,39 @@ In a matched Cells control, a donor loses the same amount of labelled protein un
 
 ## Reactions and assembly
 
+<a id="potential-scaling"></a>
+
+**Why change the volume and both amounts together?** Start with 1 fmol, add 48 fmol and keep the volume at 16 pL. Multiply all three inputs by a positive factor s. Both endpoint concentrations stay at 1/16 and 49/16 mM. The [mean chemical potential](../CellsProofs/Chemistry/DividedPotential.lean#L117) stays fixed too.
+
+At each scale, vary the initial n alone, holding the increment d and volume fixed. The [slope](../CellsProofs/Chemistry/DividedPotential.lean#L130) scales as 1/s and the curvature as 1/s². At 310 K, n times the slope is about 0.2089813 pJ/fmol. [D583](../PROGRESS.md#d583-divided-potential) reproduced this for s = 2⁻⁵⁰⁰, 1 and 2¹⁰¹⁸. At the smallest scale all four second derivatives were zero instead of about −5.6363 × 10²⁹⁹ pJ/fmol³. At s = 1 all four passed. At the largest scale the curvature rounds to zero and was left unscored.
+
+**Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
+
+<a id="binding-release-bounds"></a>
+
+**Can we check the answer without another root solver?** For one binder with mutually exclusive releases, let C denote its base concentration. Work in mM and put M = B + Σ min(Hᵢ, 0). Write xᵢ for the excess of free ligand over max(Hᵢ, 0). For nonzero targets and positive release coefficients Kᵢ the [balance equations](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L112) give
+
+- C + Σ xᵢ = M, so every xᵢ lies between 0 and M.
+- xᵢ/C = Kᵢ/(|Hᵢ| + xᵢ). The ratio decreases as xᵢ increases.
+
+Given lower and upper bounds on xᵢ, substitute the upper endpoint into the ratio to get a lower bound rᵢ and the lower endpoint to get an upper bound Rᵢ. Then
+
+```text
+M rᵢ / (1 + Σ Rⱼ)  ≤  xᵢ  ≤  M Rᵢ / (1 + Σ rⱼ).
+```
+
+[Two refinements](../PROGRESS.md#binding-root-interval) from [0, M] place the first free concentration in the example above strictly between the two rounding midpoints around 5.2027187764860886 × 10⁻¹⁷ mM. This precision is specific to the example.
+
+<a id="projected-binding-balance"></a>
+
+**Why check the sum if each ligand already passed?** An error small compared with each total can exceed the amount left when the totals nearly cancel. For any nonnegative weights v on the held ligands, let m be the target inventory in that direction after subtracting the minimum contribution of each binder. For each form, subtract its binder’s minimum from its weighted count. The result is nonnegative.
+
+[Lean proves](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L211) that the weighted free inventory plus the sum of these nonnegative contributions, each multiplied by its form concentration, equals m plus the weighted residual. With m > 0 and residual magnitude at most εm, the weighted free inventory cannot exceed (1 + ε)m. This bound can rule out a trial. It cannot certify the individual concentrations.
+
+In the [D583 example](../PROGRESS.md#d583-joint), set all three weights to one. Only the base form contributes above the minimum. The returned free concentrations alone total 28.29 times the remaining inventory, so no base concentration can close the balance.
+
+**Can a change of reference matter?** Writing the same two forms relative to the other form changes the numerical target. [Lean proves](../claims/binding-reference-shift.md) that a consistent translation preserves the residual, free equilibrium and descent decisions in exact arithmetic. Only [five of eleven examples](../PROGRESS.md#d583-binding) passed in both representations on both CPU backends.
+
 **Can reordering identical binders change a verdict?** In the [signed H example](../PROGRESS.md#d582-release), a total of −1.7 mM and three binder totals of 0.5, 0.6 and 0.6 mM leave exactly zero. Changing their order flips the verdict on both CPU paths. The exact criterion is a strict sign test. Even an accepted solution with a positive margin can have a large relative concentration error near this floor.
 
 <a id="four-relaxation-readings"></a>
@@ -182,6 +217,8 @@ If each reading can be off by at most ε, one rate requires |xz − y²| ≤ 2ε
 An unresolved mode or an insensitive detector can also give zero. The [two binding experiments](../PROGRESS.md#d577-relaxation) report two time scales each. Neither was scored with this synthetic example's error allowance.
 
 **Can the flux be zero and the slope nonzero?** For A ⇌ B with unit scale and no bias the flux is A − B. At A = B = 1, increasing A still has slope one. Both standalone helpers gave zero on [D577](../PROGRESS.md#d577-flux). On [D580](../PROGRESS.md#d580-flux) they give one in compiled CPU JAX, agreeing with the passive operator and centered differences to within 10⁻⁹. [Proof in both input conventions](../claims/ideal-flux-sensitivity.md) · [Check all four inputs](CPU_REPLAYS.md#replaying-the-d580-checks)
+
+**What survives when a zero rate is squared?** Set B = 1 and A = 1 + t. Then J = t and J² = t². At t = 0 the squared rate and its first derivative both vanish, while its second derivative is 2. [D583](../PROGRESS.md#d583-curvature) returned 0 in the unit example. [General curvature identity](../claims/ideal-flux-curvature.md) · [Replay the Hessians](CPU_REPLAYS.md#replaying-the-d583-checks)
 
 [D569 collective sensors](../PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](../PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](../PROGRESS.md#d569-sensor-input) exposed loss during addition. [D575](../PROGRESS.md#d575-sensor) preserved all three supplies and matched all 34 amount probes. [Lean transfer bounds](../claims/collective-team-score.md) · [Sensor studies](../PROGRESS.md#d564-receptors) · [Replay commands](CPU_REPLAYS.md#replaying-the-d569-checks)
 
@@ -215,7 +252,7 @@ Two independent groups recovered human serum albumin from uncoated expanded PTFE
 
 ## Earlier reviews and repairs
 
-The four [failed numerical checks](../COVERAGE.md#failing-numerical-checks) concern the single-port and shared-voxel cases under extreme depletion on D552, binding feasibility and GARD v1.
+The [failed numerical checks](../COVERAGE.md#failing-numerical-checks) cover periodic offers across a small gap, squared-rate curvature, three binding claims, two field-exchange claims under extreme depletion and GARD v1. Each link in that list identifies the tested revision. The [wet-lab comparisons](../WET_LAB_EVIDENCE.md#cells-replay-results) use a separate count.
 
 All [nine checks that failed on D508](../PROGRESS.md#d512-replay) pass on D512. The [D513 replay](../PROGRESS.md#d513-replay) confirms the field results.
 
