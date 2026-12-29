@@ -88,6 +88,8 @@ const GRAPHICS_ROOM = { width: 1600, height: 900, low: 960, bar: 1240 };
 const TIGHT = "(min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px)";
 // A window no taller than this is a phone held sideways (styles.js: the bar in one row, the Scale's strip under it).
 const SHORT = 540;
+// A phone's window no taller than this has no room for a view's open card, its notes and its picture (a phone of 640 to 670 pixels, its browser's bars in sight).
+const LOW_PHONE = 700;
 
 // Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
 // exported without that view keeps its runs, hidden, for the cell view's flux.
@@ -390,6 +392,7 @@ class CellsViewer extends HTMLElement {
           this.stage.invalidate();
         } else {
           this.fitCard();
+          if (this.lowPhone() !== this.lowSeen) this.renderChrome(); // a low phone's card folds
           if (this.graphicsPlace() !== this.graphicsAt) this.renderLook(); // a window made lower or higher
         }
       });
@@ -1590,7 +1593,9 @@ class CellsViewer extends HTMLElement {
     const switches = chrome.view ? [chrome.view.species && !this.speciesInBar ? "species" : null, "colour", (chrome.view.sizes || ["schematic", "real"]).length > 1 && !chrome.view.machine ? "sizes" : null, chrome.view.machine ? "detail" : null].filter(Boolean) : [];
     // On a phone a view's card folds to one line saying what is shown (styles.js .card-folds): the protein atlas's, the Laws
     // library's, a model system's in the Cell view's place. The Cell view's card and a replay's keep their own phone layouts.
-    this.frame.classList.toggle("card-folds", this.clientWidth < 760 && Boolean(chrome.card) && !chrome.run && !chrome.view);
+    // On a low phone the Cell view's folds too, its line naming the species: open, it lay over half of the cell.
+    const low = (this.lowSeen = this.lowPhone());
+    this.frame.classList.toggle("card-folds", this.offsetWidth < 760 && !chrome.run && (chrome.view ? low : Boolean(chrome.card)));
     // A model system's card in the first tab's place (its own view's, or the card that stands in for it): on a phone it shows its choices.
     const example = this.state.lens === "experiments" && Boolean(this.state.example || this.state.part || this.state.package) && Boolean(chrome.card);
     const modelCard = (this.state.lens === "cell" && Boolean(chrome.card?.species?.model)) || example;
@@ -1608,8 +1613,10 @@ class CellsViewer extends HTMLElement {
     const mode = this.clientWidth < 760 && chrome.card?.modes && !chrome.nav && !modelCard && chrome.card.modes.active !== "all" ? chrome.card.modes.options.find(([value]) => value === chrome.card.modes.active)?.[1] : null;
     const entry = this.state.lens === "cell" && chrome.card?.species?.model ? modelSystemOf(this.model?.raw, this.state.model) : example && this.state.example ? modelSystemOf(this.model?.raw, this.state.example) : null;
     const folded = chrome.run ? "Experiment and run" : chrome.view ? switches.join(", ").replace(/, (?=[^,]*$)/, " and ").replace(/^./, (letter) => letter.toUpperCase()) : [entry?.label || chrome.card?.heading, mode].filter(Boolean).join(" · ");
-    this.viewToggle.replaceChildren(h("span", {}, folded), h("span", { class: "chevron", "aria-hidden": "true" }));
+    const choice = low && !chrome.run ? chrome.view?.species : null, named = choice ? switchRows(this.model.raw, choice.options).find((row) => row.id === (choice.row || choice.active))?.label : null;
+    this.viewToggle.replaceChildren(h("span", {}, named || folded), h("span", { class: "chevron", "aria-hidden": "true" }));
     this.viewToggle.removeAttribute("aria-label"); // set again by fitFolded where the line had to be shortened
+    if (named) this.viewToggle.setAttribute("aria-label", `${named}: ${folded}`);
     this.viewCard.classList.toggle("view-card", Boolean(chrome.card || chrome.run));
     this.viewCard.classList.toggle("run-card", Boolean(chrome.run));
     // A view that plays an example says so in its legend (`legend.example`) and on its picture. Opened on a phone its card
@@ -1768,9 +1775,14 @@ class CellsViewer extends HTMLElement {
     if (line.textContent !== full) this.viewToggle.setAttribute("aria-label", full);
   }
 
-  /** On a phone the protein atlas's caveat, and held sideways every view's (not what a view is doing: loading, or why it could not), stands in the legend's sheet. */
+  /** Whether this is a phone's window too low for an open card beside the picture (LOW_PHONE). */
+  lowPhone() {
+    return this.offsetWidth < 760 && this.offsetHeight <= LOW_PHONE;
+  }
+
+  /** On a phone the protein atlas's caveat, and on a low one or one held sideways every view's (not what a view is doing: loading, or why it could not), stands in the legend's sheet. */
   caveatInLegend(chrome) {
-    return (this.offsetWidth < 760 ? this.state.lens === "proteins" : this.offsetWidth < 1280 && this.offsetHeight <= SHORT) && Boolean(chrome.caveat) && !chrome.status && !this.legend.hidden;
+    return (this.offsetWidth < 760 ? this.state.lens === "proteins" || this.lowPhone() : this.offsetWidth < 1280 && this.offsetHeight <= SHORT) && Boolean(chrome.caveat) && !chrome.status && !this.legend.hidden;
   }
 
   /** Open or close the view's card, folded on a phone while a panel is open. */
@@ -2801,6 +2813,7 @@ class CellsViewer extends HTMLElement {
     this.placeFoot();
     if (this.state.lens === "proteins" && this.current?.mounted) renderAtlasNav(this, this.current.chrome().nav || null); // the trail names what is chosen
     if (this.stage) {
+      const edges = this.readEdges();
       const narrow = this.clientWidth < 760;
       // On a phone the picture is centred in the band left free: from what stands under the bar (the folded card's button)
       // down to the first of what stands on the sheet's top edge (a replay's timeline, the legend's title, the look's
@@ -2813,7 +2826,6 @@ class CellsViewer extends HTMLElement {
         const floors = [this.panel, this.timeline, look].filter(shown).map((element) => element.getBoundingClientRect().top - origin);
         if (shown(this.legend)) floors.push(this.legend.getBoundingClientRect().bottom - origin - Math.min(this.legend.offsetHeight, 56)); // its title, open or not
         bottom = Math.max(0, this.clientHeight - top - Math.min(...floors));
-      const edges = this.readEdges();
       }
       // A replay's sweeps' card at the right of a wide window: the picture has the room between it and the cards on the left (the replay frames its sheet there).
       const sweep = !narrow && !open && !this.sweepCard.hidden && this.sweepCard.getClientRects().length ? this.getBoundingClientRect().right - this.sweepCard.getBoundingClientRect().left + 12 : 0;
@@ -2829,6 +2841,13 @@ class CellsViewer extends HTMLElement {
     }
   }
 
+  /** What the phone itself covers of the window's edges, in pixels (styles.js, --edges): nothing on most windows. The views' sums read it from the stage. */
+  readEdges() {
+    const [left = 0, right = 0, bottom = 0] = getComputedStyle(this.frame).getPropertyValue("--edges").trim().split(/\s+/).map((length) => Number.parseFloat(length) || 0);
+    this.frame.classList.toggle("is-edged", left + right > 32);
+    return (this.stage.edges = { left, right, bottom });
+  }
+
   // ------------------------------------------------------------ pointer and keys
 
   listen() {
@@ -2841,13 +2860,6 @@ class CellsViewer extends HTMLElement {
       requestAnimationFrame(() => {
         if (!pending || canvas !== this.canvas || !this.stage || !this.current) return;
         const hit = this.stage.pick(pending.x, pending.y, this.current.pickRoots);
-  /** What the phone itself covers of the window's edges, in pixels (styles.js, --edges): nothing on most windows. The views' sums read it from the stage. */
-  readEdges() {
-    const [left = 0, right = 0, bottom = 0] = getComputedStyle(this.frame).getPropertyValue("--edges").trim().split(/\s+/).map((length) => Number.parseFloat(length) || 0);
-    this.frame.classList.toggle("is-edged", left + right > 32);
-    return (this.stage.edges = { left, right, bottom });
-  }
-
         nameProtein(this, hit, pending.at); // a protein of the cell's own, where the picture is filled with them
         pending = null;
         this.current.setHover(hit?.id || null);

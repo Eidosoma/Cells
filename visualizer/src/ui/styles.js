@@ -898,6 +898,12 @@ cells-trace { display: grid; gap: 4px; }
   /* The read-out wraps to a second line rather than being cut where the row is narrow. */
   .tl-read { white-space: normal; line-height: 1.3; }
 }
+/* A low phone, or one whose browser keeps its bars in sight: a panel over a replay leaves the picture and its words their room, and the
+   look's few words are left to a taller one. */
+@media (max-width: 760px) and (max-height: 700px) {
+  .has-timeline cells-panel { max-height: 45%; }
+  .frame .look-note { display: none; }
+}
 @media (max-width: 440px) {
   .bar { gap: 8px; }
   /* The folded rail's button keeps clear of the view's card: the level's name alone, its button says "Scale" to a reader. */
@@ -1103,18 +1109,23 @@ cells-trace { display: grid; gap: 4px; }
   /* The choice of a quality level, where the view has no look's switch for it to stand beside: at the foot, not over the strip. */
   .frame:not(.has-panel) .picks { top: auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); right: calc(max(16px, env(safe-area-inset-right, 0px)) + 156px); }
   .picks .graphics-list { top: auto; bottom: calc(100% + 6px); }
+  /* Where a camera at the side takes its share, the choice shows its level alone; its name is still read out. */
+  .frame.is-edged .graphics-toggle .seg-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* And the words on how to turn it start where the cards at the left end, clear of that choice. */
   .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 280px); transform: none; }
 }
 /* Between those and a wide window: a replay's bar keeps to one row too, its mark shortened (on two, List and About stood on the picture,
    and under an open panel), and the scale bar stands over the timeline, whose end its words reached. */
 @media (min-width: 1024px) and (max-width: 1279px) and (min-height: 541px) {
-  /* Where a camera at the side takes its share, the choice shows its level alone; its name is still read out. */
-  .frame.is-edged .graphics-toggle .seg-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tab-example { flex-wrap: nowrap; }
   .tab-example .bar-end { flex: 0 1 auto; min-width: 0; max-width: none; }
   .tab-example :is(.switch, .brand, .pill-button) { flex: none; }
   .frame.has-timeline:not(.has-panel) .scalebar { bottom: calc(26px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
+}
+/* The list, opened, ends where the timeline starts, whose play button it covered; and over the timeline, where that has the whole width. */
+@media (min-width: 761px) and (max-width: 1279px) { .frame.has-timeline cells-index { width: 276px; } }
+@media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
+  .frame.has-panel.has-timeline cells-index { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
 }
 /* The way back to all experiments is taller for a finger: the cards start under it. */
 @media (min-width: 761px) and (pointer: coarse) { .frame.has-back .cards-left { top: 116px; } }
