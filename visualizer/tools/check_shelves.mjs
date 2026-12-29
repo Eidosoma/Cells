@@ -953,7 +953,8 @@ try {
     const marked = () => evaluate(`(() => { const view = ${L}.mounted, m = view.caps?.instanceMatrix.array ?? [], full = view.forms.map((form, at) => Math.hypot(m[16 * at], m[16 * at + 1], m[16 * at + 2]) > 0.1); return { forms: view.forms.length, drawn: view.forms.filter((form) => form.group.visible).length, filled: full.filter(Boolean).length, one: view.forms.every((form, at) => form.group.visible !== full[at]) }; })()`);
     const marks = await marked();
     check("over the whole stack every unit's place is told by its filled ring", marks.forms > 0 && marks.drawn === 0 && marks.filled === marks.forms && marks.one, JSON.stringify(marks));
-    const files = await evaluate(`performance.getEntriesByType("resource").filter((entry) => /proteins\\/(?:${id}|units)\\//.test(entry.name)).map((entry) => [entry.name.split("/").pop(), entry.decodedBodySize])`);
+    // The files that arrived: a Chrome that has just started may drop what is on its way, and the page asks for it again.
+    const files = await evaluate(`performance.getEntriesByType("resource").filter((entry) => /proteins\\/(?:${id}|units)\\//.test(entry.name) && entry.decodedBodySize > 0).map((entry) => [entry.name.split("/").pop(), entry.decodedBodySize])`);
     const several = await evaluate(`${L}.mounted.shelves.several`);
     if (several) {
       await evaluate(`${L}.mounted.focusOn(${L}.mounted.frames[0].id)`);
