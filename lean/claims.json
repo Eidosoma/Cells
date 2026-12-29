@@ -42,6 +42,77 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d587-derivative-splice": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "ce90af69134c9de80bc114d75465702b1187961b",
+      "record_revision": "27114ec26f63737aa625fd270522d819b55b19cf",
+      "sources": {
+        "Operator helper": "src/cells/operators/species_reactions.py#L4821",
+        "Potential for extreme amounts": "src/cells/operators/species_reactions.py#L4215",
+        "Custom JAX differential": "src/cells/operators/species_reactions.py#L4285-L4399",
+        "Use in the reaction step": "src/cells/operators/species_reactions.py#L8908",
+        "Gas constant": "src/cells/laws/electrochemistry.py#L12"
+      },
+      "record_inputs": {
+        "Potential, slope and curvature": "lean/CellsProofs/Chemistry/DividedPotential.lean",
+        "Ideal row energy and secant": "lean/CellsProofs/Chemistry/ReleaseEnergy.lean",
+        "Signed change at fixed initial amount": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
+        "Four series and their local error bounds": "lean/CellsProofs/Chemistry/IncrementSeries.lean"
+      },
+      "driver": "lean/checks/divided_potential.py",
+      "record": "lean/PROGRESS.md#d587-splice"
+    },
+    "d587-port-returns": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "ce90af69134c9de80bc114d75465702b1187961b",
+      "record_revision": "27114ec26f63737aa625fd270522d819b55b19cf",
+      "sources": {
+        "NumPy residual and compensated addition": "src/cells/numerics/compensated_sum.py#L56-L70",
+        "TwoSum and pair_add": "src/cells/numerics/compensated_sum.py#L113-L138"
+      },
+      "record_inputs": {
+        "Two-word arithmetic": "lean/CellsProofs/Chemistry/GardCache.lean",
+        "Single-debit spacing": "lean/CellsProofs/Tissue/FieldDepletion.lean",
+        "Prefixes and the one-tick example": "lean/CellsProofs/Tissue/PortReturns.lean"
+      },
+      "driver": "lean/checks/field_depletion.py",
+      "record": "lean/PROGRESS.md#d587-recovery"
+    },
+    "d587-neutral-bath": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.route.passive_neutral_permeation@1"
+      ],
+      "operators": [],
+      "engine_revision": "ce90af69134c9de80bc114d75465702b1187961b",
+      "record_revision": "27114ec26f63737aa625fd270522d819b55b19cf",
+      "sources": {
+        "Neutral route": "src/cells/laws/routes/passive_permeation.py#L43",
+        "Constant-field kernel": "src/cells/laws/electrochemistry.py#L40",
+        "Inward booking": "src/cells/kinds/passive_routes.py#L759",
+        "Full-opening rate bound": "src/cells/kinds/passive_routes.py#L1157",
+        "Independent closed-form solution": "validation/passive/passive_reference.py#L66",
+        "Tissue fixture and tolerance": "tests/unit/test_passive_routes_kind.py#L57-L92"
+      },
+      "record_inputs": {
+        "Neutral flux and relaxation": "lean/CellsProofs/Transport/NeutralPermeation.lean",
+        "Two-bath consistency proof": "lean/CellsProofs/Transport/FiniteBathReadout.lean",
+        "Caffeine records and assumptions": "lean/checks/data/caffeine_transfer.json"
+      },
+      "driver": "lean/checks/neutral_permeation.py",
+      "record": "lean/PROGRESS.md#d587-caffeine"
+    },
     "d586-field-return": {
       "kind": "engine",
       "models": [
@@ -11729,12 +11800,13 @@
     {
       "id": "divided-potential",
       "category": "reactions-and-binding",
-      "title": "How a finite-step chemical potential changes with the starting amount",
-      "statement": "For fixed increment d, the mean chemical potential is the row’s free energy change divided by d. At d = 0 use the ordinary chemical potential. Its derivative in the starting amount n is RT ln(1 + d/n)/d, or RT/n at zero increment. This derivative is positive. The second derivative is −RT/[n(n+d)] in both cases. Scaling n, d and the volume by the same positive factor preserves the mean potential and divides the slope by that factor.\n\nAt fixed initial n the derivatives in d are the segment means of RT t/(n+td) and −RT t²/(n+td)² for 0 ≤ t ≤ 1. The slope is positive and strictly decreasing in d. The curvature is negative and strictly increasing. At d = 0 their values are RT/(2n) and −RT/(3n²).",
+      "title": "How the mean chemical potential depends on the initial amount and the signed change",
+      "statement": "For fixed increment d, the mean chemical potential is the row’s free energy change divided by d. At d = 0 use the ordinary chemical potential. Its derivative in the starting amount n is RT ln(1 + d/n)/d, or RT/n at zero increment. This derivative is positive. The second derivative is −RT/[n(n+d)] in both cases. Scaling n, d and the volume by the same positive factor preserves the mean potential and divides the slope by that factor.\n\nAt fixed initial n the derivatives in d are the segment means of RT t/(n+td) and −RT t²/(n+td)² for 0 ≤ t ≤ 1. The slope is positive and strictly decreasing in d. The curvature is negative and strictly increasing. At d = 0 their values are RT/(2n) and −RT/(3n²).\n\nBoth orders of mixed differentiation give the mean of −RT t/(n+td)², equal to −RT/(2n²) at zero change. For |d/n| < 1, both slopes, the mixed derivative and the curvature in d have convergent power series. On the smaller interval below, truncation after degree 18 costs less than 8 × 10⁻¹⁸ and the total Horner error is below 10⁻¹⁵ in normalized units. Exact normalized values separated by at least 2 × 10⁻¹⁵ retain their strict order.",
       "assumptions": [
         "The row is an ideal solution with a constant standard potential. RT and the standard potential are in pJ/fmol. RT and volume are positive.",
         "The starting amount n and ending amount n+d are positive, in fmol. A withdrawal has d < 0. The capacity at 1 mM in fmol equals the numerical volume in pL.",
-        "Each derivative varies one coordinate, either the starting amount n or the signed change d, holding the other, the volume, the standard potential and the temperature fixed. This excludes differentiation of the rule that selected the increment."
+        "Each derivative varies one coordinate, either the starting amount n or the signed change d, holding the other, the volume, the standard potential and the temperature fixed. This excludes differentiation of the rule that selected the increment.",
+        "For the local error bound, the computed ratio z has |z| ≤ ⅛ and |z − d/n| ≤ 2⁻⁵⁵. Coefficient storage, products and sums each have absolute error at most 2⁻⁵² for arguments of magnitude at most two. Slopes are multiplied by n/RT and second derivatives by n²/RT. The bound ends before rescaling to physical units."
       ],
       "formal": {
         "status": "proved",
@@ -11760,7 +11832,18 @@
           "CellsProofs.Chemistry.IncrementSensitivity.curvature_endpoint": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
           "CellsProofs.Chemistry.IncrementSensitivity.slope_order": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
           "CellsProofs.Chemistry.IncrementSensitivity.curvature_order": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
-          "CellsProofs.Chemistry.IncrementSensitivity.increment_signs": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean"
+          "CellsProofs.Chemistry.IncrementSensitivity.increment_signs": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
+          "CellsProofs.Chemistry.IncrementSensitivity.initial_mean": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
+          "CellsProofs.Chemistry.IncrementSensitivity.initial_then_change": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
+          "CellsProofs.Chemistry.IncrementSensitivity.change_then_initial": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
+          "CellsProofs.Chemistry.IncrementSeries.initial_series": "lean/CellsProofs/Chemistry/IncrementSeries.lean",
+          "CellsProofs.Chemistry.IncrementSeries.slope_series": "lean/CellsProofs/Chemistry/IncrementSeries.lean",
+          "CellsProofs.Chemistry.IncrementSeries.mixed_series": "lean/CellsProofs/Chemistry/IncrementSeries.lean",
+          "CellsProofs.Chemistry.IncrementSeries.curvature_series": "lean/CellsProofs/Chemistry/IncrementSeries.lean",
+          "CellsProofs.Chemistry.IncrementSeries.truncation": "lean/CellsProofs/Chemistry/IncrementSeries.lean",
+          "CellsProofs.Chemistry.IncrementSeries.horner_error": "lean/CellsProofs/Chemistry/IncrementSeries.lean",
+          "CellsProofs.Chemistry.IncrementSeries.degree18": "lean/CellsProofs/Chemistry/IncrementSeries.lean",
+          "CellsProofs.Chemistry.IncrementSeries.separated_order": "lean/CellsProofs/Chemistry/IncrementSeries.lean"
         },
         "sources": {
           "Mathlib derivative of x ln x, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/NegMulLog.lean#L56",
@@ -11774,16 +11857,20 @@
           "Mathlib fundamental theorem of calculus, specialized to the amount segment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134",
           "Mathlib differentiation under a dominated integral, specialized to the two segment moments": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/ParametricIntegral.lean#L285",
           "Mathlib strict integral comparison, specialized to signed increments": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1100",
-          "Mathlib power integral, imported for the unchanged endpoint": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Integrals.lean#L401"
+          "Mathlib power integral, imported for the unchanged endpoint": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Integrals.lean#L401",
+          "Mathlib geometric series with binomial coefficients, specialized locally": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecificLimits/Normed.lean#L424",
+          "Mathlib dominated convergence on an interval, imported to integrate each series": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/DominatedConvergence.lean#L226",
+          "Mathlib norm bound for a sum, specialized in the local truncation proof": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Normed/Group/InfiniteSum.lean#L107"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d587-derivative-splice",
           "d586-divided-potential",
           "d583-divided-potential"
         ],
-        "result": "On [D586](../PROGRESS.md#d586-increment), varying d at fixed n = 1 fmol matched 15/23 slopes in both modes and 2/23 curvatures in all four modes. Eleven of 22 consecutive pairs preserved both strict orders. With no change, all modes returned zero curvature instead of −RT/(3n²). The separate fixed-d commands repeated the D583 scores.\n\n[D583 compiled CPU JAX](../PROGRESS.md#d583-divided-potential) matched 13/13 potentials and 13/13 first derivatives in each mode. All four second-derivative paths agreed with the reference in 5/10 scored cases. At n = 2⁻¹⁰⁰⁰ fmol and d = 1.5 × 2¹⁰²³ fmol, each returned 0 instead of about −2.0484 × 10⁻⁷ pJ/fmol³. Three curvatures below the normal range were left unscored. This calls the helper directly with subnormal handling enabled."
+        "result": "On [D587](../PROGRESS.md#d587-splice), 48/52 joint inputs passed all modes and 28/32 separated intervals preserved order. At zero change the derivative in d of the initial-amount slope and the second derivative in d were both zero at four scales. The other mixed entry was correct. A separate host polynomial passed all 144 normalized checks.\n\nOn [D586](../PROGRESS.md#d586-increment), varying d at fixed n = 1 fmol matched 15/23 slopes in both modes and 2/23 curvatures in all four modes. Eleven of 22 consecutive pairs preserved both strict orders. With no change, all modes returned zero curvature instead of −RT/(3n²). The separate fixed-d commands repeated the D583 scores.\n\n[D583 compiled CPU JAX](../PROGRESS.md#d583-divided-potential) matched 13/13 potentials and 13/13 first derivatives in each mode. All four second-derivative paths agreed with the reference in 5/10 scored cases. At n = 2⁻¹⁰⁰⁰ fmol and d = 1.5 × 2¹⁰²³ fmol, each returned 0 instead of about −2.0484 × 10⁻⁷ pJ/fmol³. Three curvatures below the normal range were left unscored. This calls the helper directly with subnormal handling enabled."
       },
       "biology": {
         "status": "open",
@@ -14730,14 +14817,14 @@
       "id": "overlapping-field-exchange",
       "category": "tissue-and-conservation",
       "title": "Overlapping ports preserve positive stocks and share at most one voxel volume",
-      "statement": "Each neutral port draws the same fraction of its sampled stock and contact volume. The allocation preserves its sampled concentration and cannot overdraw a voxel. With a uniform concentration and enough volume at each touched voxel, every mesh gives the same amount for the same physical box. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.\n\nAt one fmol no single rounded debit recovers a remainder of three ticks of 2⁻⁵⁵ fmol. Accumulating separate staged and final words in a two-word sum recovers it under the tick budget. In other examples, summing debit words first and posting them one at a time to the stock give different amounts or different admission decisions.",
+      "statement": "Each neutral port draws the same fraction of its sampled stock and contact volume. The allocation preserves its sampled concentration and cannot overdraw a voxel. With a uniform concentration and enough volume at each touched voxel, every mesh gives the same amount for the same physical box. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.\n\nAt one fmol no single rounded debit recovers a remainder of three ticks of 2⁻⁵⁵ fmol. Accumulating separate staged and final words in a two-word sum recovers it under the tick budget. In other examples, summing debit words first and posting them one at a time to the stock give different amounts or different admission decisions.\n\nFor any finite list of ports with untouched reserve r, staged shares sᵢ and endpoints fᵢ, all orders that immediately credit each debited share stay in budget exactly when r + ∑ max(sᵢ, fᵢ) < 2¹⁰⁶ ticks. In budget the two-word result is exact. Removing all shares before crediting any needs only the endpoint budgets. A paired order can lose a tick even when both endpoints fit.",
       "assumptions": [
         "A finite nonempty grid has equal positive voxel volumes. Each port’s nonnegative geometric weights sum to one over distinct voxels. The weights stay fixed over the exchange.",
         "For a physical box each weight is the intersection volume divided by contact volume, including periodic images. The proof takes these weights as inputs. The positive ratio ρ is contact volume divided by voxel volume. The original one-voxel case has ρ = 1.",
         "Total demand at a voxel is the sum of ρ times geometric weight over ports. Each port divides its requested amounts and volume by the largest demand where its weight is positive, with a minimum divisor of one. Initial voxel stocks and stage endpoints are positive.",
         "A port taking up solute scales its drawn stock in proportion to its endpoint. A secreting port adds a uniform concentration increment to its allocated volume. The identities use exact real arithmetic.",
         "The separate arithmetic examples use a common binary tick and 53-bit words. The two summation examples prescribe nearest-even ties. The three-tick impossibility allows any single-word debit and a nearest-word final subtraction.",
-        "The two-word alternative takes two nonnegative endpoint amounts no larger than their complete shares. Signed share and endpoint inputs must each be representable, the total must be below 2¹⁰⁶ ticks, and the error-free TwoSum and nearest-rounding assumptions must hold. The proof does not assume that Cells stores this alternative."
+        "The two-word calculation starts from a normalized stock with nonnegative reserve and nonnegative shares. Each signed posting is a representable word on a common tick grid. TwoSum recovers the exact rounding error and words round to nearest with sufficient exponent range. The sufficient stock budget is [0, 2¹⁰⁶) ticks. The crossing example uses two ties-to-even. Retaining separate endpoints is an assumption of this alternative."
       ],
       "uses": [
         "continuum-field-exchange"
@@ -14781,7 +14868,16 @@
           "CellsProofs.Tissue.FieldDepletion.two_scatter_orders": "lean/CellsProofs/Tissue/FieldDepletion.lean",
           "CellsProofs.Tissue.FieldDepletion.four_scatter_orders": "lean/CellsProofs/Tissue/FieldDepletion.lean",
           "CellsProofs.Tissue.FieldDepletion.pair_recovery": "lean/CellsProofs/Tissue/FieldDepletion.lean",
-          "CellsProofs.Tissue.FieldDepletion.three_ticks_recovered": "lean/CellsProofs/Tissue/FieldDepletion.lean"
+          "CellsProofs.Tissue.FieldDepletion.three_ticks_recovered": "lean/CellsProofs/Tissue/FieldDepletion.lean",
+          "CellsProofs.Tissue.PortReturns.paired_admissible": "lean/CellsProofs/Tissue/PortReturns.lean",
+          "CellsProofs.Tissue.PortReturns.paired_recovery": "lean/CellsProofs/Tissue/PortReturns.lean",
+          "CellsProofs.Tissue.PortReturns.all_orders_iff": "lean/CellsProofs/Tissue/PortReturns.lean",
+          "CellsProofs.Tissue.PortReturns.depletion_recovery": "lean/CellsProofs/Tissue/PortReturns.lean",
+          "CellsProofs.Tissue.PortReturns.independent_orders": "lean/CellsProofs/Tissue/PortReturns.lean",
+          "CellsProofs.Tissue.PortReturns.separated_recovery": "lean/CellsProofs/Tissue/PortReturns.lean",
+          "CellsProofs.Tissue.PortReturns.recovered_stock": "lean/CellsProofs/Tissue/PortReturns.lean",
+          "CellsProofs.Tissue.PortReturns.crossing_budget": "lean/CellsProofs/Tissue/PortReturns.lean",
+          "CellsProofs.Tissue.PortReturns.paired_tick_loss": "lean/CellsProofs/Tissue/PortReturns.lean"
         },
         "sources": {
           "Mathlib finite supremum bounds imported to bound every port allocation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721",
@@ -14791,12 +14887,15 @@
           "Mathlib Finset.mul_sum specialized to the volume-scaled sample": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51",
           "Mathlib Int.floor_eq_iff specialized to the lower face of a box": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Floor/Ring.lean#L69",
           "Cells exact fold on an integer grid, imported for separate staged and final words": "https://github.com/Eidosoma/Cells/blob/8a1c1eb217c6f027c6742c6245bf76dde93b32bd/lean/CellsProofs/Chemistry/GardCache.lean#L142",
-          "Ogita, Rump and Oishi, Theorem 3.4. The two-word alternative assumes the TwoSum interface": "https://doi.org/10.1137/030601818"
+          "Ogita, Rump and Oishi, Theorem 3.4. The two-word alternative assumes the TwoSum interface": "https://doi.org/10.1137/030601818",
+          "Lean filter_append_perm, imported for the order attaining the maximum": "https://github.com/leanprover/lean4/blob/6caaee842e9495688c1567e78c0e68dbb96942aa/src/Init/Data/List/Perm.lean#L207",
+          "Mathlib permutation invariance of a list sum, imported in the local budget proof": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d587-port-returns",
           "d586-field-return",
           "d586-shared-depletion",
           "d586-buffered-return",
@@ -14808,7 +14907,7 @@
           "buffered-field-speciation-heat",
           "shared-voxel-rational-return"
         ],
-        "result": "[D586](../PROGRESS.md#d586-field-returns) matched the sorted debit sum starting at zero in 64/80 kernel cases. All 16 differences occurred on compiled CPU JAX. With four positive slots totaling 1.05818 × 10⁻¹⁶ fmol after passive transport, NumPy stored 2⁻⁵³ fmol while compiled CPU refused and rolled back on the same input. The public runner refused the final interval. The paired histories matched the reference on both backends in 1/3 cases and the four-port histories in 0/3. The earlier three-tick and buffered controls repeated unchanged.\n\nThe exact endpoint of 3 × 2⁻⁵⁵ fmol remains unreachable in the D552 shared-voxel control. Both port orders refused and restored the initial stock on both CPU backends. The buffered control also refused. Order and rollback checks passed. Separately, D552 cleared the six sampling errors below. All 16 box events and 80 allocation and return checks passed.\n\nOn D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
+        "result": "In isolation the [D587 two-word primitive](../PROGRESS.md#d587-recovery) matched 15,782/15,782 posting orders on each CPU backend, including the predicted one-tick loss. All 15,601 independent two-pass orders recovered the exact stock. This control bypasses the live one-word return.\n\n[D586](../PROGRESS.md#d586-field-returns) matched the sorted debit sum starting at zero in 64/80 kernel cases. All 16 differences occurred on compiled CPU JAX. With four positive slots totaling 1.05818 × 10⁻¹⁶ fmol after passive transport, NumPy stored 2⁻⁵³ fmol while compiled CPU refused and rolled back on the same input. The public runner refused the final interval. The paired histories matched the reference on both backends in 1/3 cases and the four-port histories in 0/3. The earlier three-tick and buffered controls repeated unchanged.\n\nThe exact endpoint of 3 × 2⁻⁵⁵ fmol remains unreachable in the D552 shared-voxel control. Both port orders refused and restored the initial stock on both CPU backends. The buffered control also refused. Order and rollback checks passed. Separately, D552 cleared the six sampling errors below. All 16 box events and 80 allocation and return checks passed.\n\nOn D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
       },
       "biology": {
         "status": "not_assessable",
@@ -22297,16 +22396,92 @@
       "id": "neutral-permeation",
       "category": "membrane-transport",
       "title": "Passive neutral solute follows its concentration gradient",
-      "statement": "For a neutral solute the inward constant-field flux is the route scale times outside minus inside concentration at any voltage. With a positive scale it is inward exactly when concentration is higher outside. In a closed pair the gradient changes at rate −k times the gradient, where k is the scale times the sum of the reciprocal compartment volumes.",
-      "assumptions": ["Valence is zero. The route scale is area × permeability × opening divided by mol/fmol. Concentrations are in mM and flux is in fmol/s.", "The relaxation identity applies to two well-mixed compartments at fixed positive volumes in pL, with this route as the sole transfer of the solute."],
-      "uses": ["junction-concentration-gradient"],
-      "formal": {"status": "proved", "about": ["cells.route.passive_neutral_permeation@1"], "theorems": {
-        "CellsProofs.Transport.Neutral.flux_eq_fick": "lean/CellsProofs/Transport/NeutralPermeation.lean",
-        "CellsProofs.Transport.Neutral.inward_iff": "lean/CellsProofs/Transport/NeutralPermeation.lean",
-        "CellsProofs.Transport.Neutral.closed_pair_gradient_rate": "lean/CellsProofs/Transport/NeutralPermeation.lean"
-      }},
-      "numerical": {"status": "checked", "comparisons": ["neutral-permeation"], "result": "Five compiled cases agreed with the independent flux within 7.11 × 10⁻¹⁵ fmol/s. In the closed tissue pair at 20 ms, the largest relative error in final compartment amount was 1.70 × 10⁻⁴ against a 5 × 10⁻⁴ tolerance."},
-      "biology": {"status": "open", "observable": "Signed passive transfer rate of an identified neutral solute at measured free concentrations on both sides, with compartment volumes or measured flux per area and the corresponding area.", "finding": "Urea flux was measured over time in liposomes of three lipid compositions. Comparing a Cells rate requires the gradient, area and permeability for the same preparation. [Lande et al., Fig. 3](https://doi.org/10.1085/jgp.106.1.67)", "unit": "fmol/s", "evidence": []}
+      "statement": "For a neutral solute the inward constant-field flux is the route scale times outside minus inside concentration at any voltage. With a positive scale it is inward exactly when concentration is higher outside. In a closed pair the gradient changes at rate −k times the gradient, where k is the scale times the sum of the reciprocal compartment volumes.\n\nFor donor volume fraction w, donor drop d and receiver rise a, balanced changes within ε of both readings exist exactly when |(d + a)w − a| ≤ ε. For a finite series of positive changes, one fixed volume fraction works throughout exactly when |dᵢaⱼ − dⱼaᵢ| ≤ ε(dᵢ + aᵢ + dⱼ + aⱼ) for every pair of rows.",
+      "assumptions": [
+        "Valence is zero. The route scale is area × permeability × opening divided by mol/fmol. Concentrations are in mM and flux is in fmol/s.",
+        "The relaxation identity applies to two well-mixed compartments at fixed positive volumes in pL, with this route as the sole transfer of the solute.",
+        "The volume test concerns balance alone. Starting concentrations are fixed. Each change in mM can be corrected independently by at most ε and must remain nonnegative. A series is nonempty. Treating measurements as synchronous bulk readings is conditional, and a shared calibration or baseline error requires its own model."
+      ],
+      "uses": [
+        "junction-concentration-gradient"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.route.passive_neutral_permeation@1"
+        ],
+        "theorems": {
+          "CellsProofs.Transport.Neutral.flux_eq_fick": "lean/CellsProofs/Transport/NeutralPermeation.lean",
+          "CellsProofs.Transport.Neutral.inward_iff": "lean/CellsProofs/Transport/NeutralPermeation.lean",
+          "CellsProofs.Transport.Neutral.closed_pair_gradient_rate": "lean/CellsProofs/Transport/NeutralPermeation.lean",
+          "CellsProofs.Transport.FiniteBathReadout.volume_weight": "lean/CellsProofs/Transport/FiniteBathReadout.lean",
+          "CellsProofs.Transport.FiniteBathReadout.fits_iff": "lean/CellsProofs/Transport/FiniteBathReadout.lean",
+          "CellsProofs.Transport.FiniteBathReadout.known_volumes": "lean/CellsProofs/Transport/FiniteBathReadout.lean",
+          "CellsProofs.Transport.FiniteBathReadout.pair_bound": "lean/CellsProofs/Transport/FiniteBathReadout.lean",
+          "CellsProofs.Transport.FiniteBathReadout.common_fraction_iff": "lean/CellsProofs/Transport/FiniteBathReadout.lean"
+        },
+        "sources": {
+          "Mathlib division by a positive quantity, used in the local balance proof": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072",
+          "Mathlib finite extrema, imported to prove a common volume fraction exists": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Max.lean#L507-L516"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d587-neutral-bath",
+          "neutral-permeation"
+        ],
+        "result": "[D587](../PROGRESS.md#d587-caffeine) matched the direction in both caffeine records and passed reversed-gradient and equal-concentration controls. Exact fractions reproduce the conditional 0.10 mM minimum allowance for the insert. A change to one receiver value in an exactly balanced synthetic record breaks closure without flipping the signs.\n\nFive compiled cases agreed with the independent flux within 7.11 × 10⁻¹⁵ fmol/s. In the closed tissue pair at 20 ms, the largest relative error in final compartment amount was 1.70 × 10⁻⁴ against a 5 × 10⁻⁴ tolerance."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Direction from donor and receiver concentrations, and the signed passive rate at known gradient, area and permeability.",
+        "finding": "Two independent preparations show caffeine moving down the starting concentration gradient. Both sampled locally and alternately. Quantitative permeability and full recovery remain open. Urea flux was measured over time in liposomes of three lipid compositions. Comparing a Cells rate requires the gradient, area and permeability for the same preparation. [Lande et al., Fig. 3](https://doi.org/10.1085/jgp.106.1.67)",
+        "unit": "mM and fmol/s",
+        "evidence": [
+          {
+            "dataset_id": "nisisako2012_caffeine_droplets@1",
+            "manifest": "lean/checks/data/caffeine_transfer.json",
+            "citation": "Nisisako, Portonovo & Schmidt (2012)",
+            "url": "https://escholarship.org/content/qt8sr1v0w3/qt8sr1v0w3.pdf#page=98",
+            "locator": "Microfluidic passive permeability assay using arrayed droplet interface membranes, p. 90, Fig. 5 and text. Portonovo’s UCLA dissertation, Fig. 6-9, reproduces the same record.",
+            "context": "Two aqueous droplets at pH 7.4 separated by a lipid bilayer. UV absorbance measured alternately inside each droplet.",
+            "role": "descriptive",
+            "uncertainty": "One illustrated record, no pointwise uncertainty or end volumes. Neither interpolation nor bulk uniformity is measured. Initial volumes are approximate. The later article and its supplement are not independent repeats.",
+            "assessment": "At 394 s the donor was near 4.1 mM from 10. Receiver readings near 379 and 417 s were about 4.25 mM from zero. Assuming fixed 5.9 and 4.8 nL volumes and a 4.5 mM ceiling on both bulk values gives an apparent deficit of at least 10.85 pmol. The ceiling is hypothetical.",
+            "report": "lean/PROGRESS.md#d587-caffeine"
+          },
+          {
+            "dataset_id": "frison2026_caffeine_insert@1",
+            "manifest": "lean/checks/data/caffeine_transfer.json",
+            "citation": "Frison et al. (2026)",
+            "doi": "10.1021/acs.analchem.6c01297",
+            "locator": "Methods p. 16400 and Fig. 5a–c p. 16404. Donor circles in the top part of b and filled receiver circles in c.",
+            "context": "An artificial membrane insert separates two aqueous compartments. Interleaved proton NMR of 1 mm slices centred 9 mm above and below the membrane, calibrated against TMSP. Spectra at 20 min intervals.",
+            "role": "descriptive",
+            "uncertainty": "Graph readings of one illustrated series. No pointwise errors. Timing differences, calibration, mixing, initial concentration errors and changes of volume are not bounded. The initial receiver volume was measured by subtraction but its value is not stated in the cited method. The 600 µL fill precedes removal of excess liquid.",
+            "assessment": "From 10.7 and 0 mM, local readings near 24 h were about 8.4 and 1.3 mM. Fig. 5c places the receiver near 0.4 mM at 6 h despite 1 mM in the prose. The four rounded rows require at least 0.10 mM allowance for fixed-volume balance under the stated assumptions.",
+            "report": "lean/PROGRESS.md#d587-caffeine"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "caffeine-two-sided-direction",
+            "assumption": "Starting with caffeine on the donor side and none in the receiver, passive transfer lowers the donor concentration and raises the receiver concentration.",
+            "datasets": [
+              "nisisako2012_caffeine_droplets@1",
+              "frison2026_caffeine_insert@1"
+            ],
+            "outcome": "both_support",
+            "independence": "Independent authors and preparations used droplet UV absorbance and slice-selective NMR. The droplet conference paper and thesis show the same series.",
+            "comparison": "The donor fell from 10 to about 4.1 mM in droplets and from 10.7 to about 8.4 mM in the insert. Both initially blank receivers gained caffeine. Local, alternating measurements leave total recovery open.",
+            "replay": {
+              "status": "partial",
+              "assessment": "With the receiver inside, the compiled neutral route gave positive starting flux in both cases. Reversal and equality were numerical controls. The laboratory comparisons score direction alone. No rate was fitted."
+            }
+          }
+        ]
+      }
     },
     {
       "id": "charged-permeation",

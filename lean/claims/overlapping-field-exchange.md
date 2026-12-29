@@ -6,6 +6,8 @@ Each neutral port draws the same fraction of its sampled stock and contact volum
 
 At one fmol no single rounded debit recovers a remainder of three ticks of 2⁻⁵⁵ fmol. Accumulating separate staged and final words in a two-word sum recovers it under the tick budget. In other examples, summing debit words first and posting them one at a time to the stock give different amounts or different admission decisions.
 
+For any finite list of ports with untouched reserve r, staged shares sᵢ and endpoints fᵢ, all orders that immediately credit each debited share stay in budget exactly when r + ∑ max(sᵢ, fᵢ) < 2¹⁰⁶ ticks. In budget the two-word result is exact. Removing all shares before crediting any needs only the endpoint budgets. A paired order can lose a tick even when both endpoints fit.
+
 ## Assumptions
 
 - A finite nonempty grid has equal positive voxel volumes. Each port’s nonnegative geometric weights sum to one over distinct voxels. The weights stay fixed over the exchange.
@@ -13,7 +15,7 @@ At one fmol no single rounded debit recovers a remainder of three ticks of 2⁻�
 - Total demand at a voxel is the sum of ρ times geometric weight over ports. Each port divides its requested amounts and volume by the largest demand where its weight is positive, with a minimum divisor of one. Initial voxel stocks and stage endpoints are positive.
 - A port taking up solute scales its drawn stock in proportion to its endpoint. A secreting port adds a uniform concentration increment to its allocated volume. The identities use exact real arithmetic.
 - The separate arithmetic examples use a common binary tick and 53-bit words. The two summation examples prescribe nearest-even ties. The three-tick impossibility allows any single-word debit and a nearest-word final subtraction.
-- The two-word alternative takes two nonnegative endpoint amounts no larger than their complete shares. Signed share and endpoint inputs must each be representable, the total must be below 2¹⁰⁶ ticks, and the error-free TwoSum and nearest-rounding assumptions must hold. The proof does not assume that Cells stores this alternative.
+- The two-word calculation starts from a normalized stock with nonnegative reserve and nonnegative shares. Each signed posting is a representable word on a common tick grid. TwoSum recovers the exact rounding error and words round to nearest with sufficient exponent range. The sufficient stock budget is [0, 2¹⁰⁶) ticks. The crossing example uses two ties-to-even. Retaining separate endpoints is an assumption of this alternative.
 
 ## Lean proof
 
@@ -53,22 +55,39 @@ At one fmol no single rounded debit recovers a remainder of three ticks of 2⁻�
 - [CellsProofs.Tissue.FieldDepletion.four_scatter_orders](../CellsProofs/Tissue/FieldDepletion.lean#L127)
 - [CellsProofs.Tissue.FieldDepletion.pair_recovery](../CellsProofs/Tissue/FieldDepletion.lean#L147)
 - [CellsProofs.Tissue.FieldDepletion.three_ticks_recovered](../CellsProofs/Tissue/FieldDepletion.lean#L162)
+- [CellsProofs.Tissue.PortReturns.paired_admissible](../CellsProofs/Tissue/PortReturns.lean#L59)
+- [CellsProofs.Tissue.PortReturns.paired_recovery](../CellsProofs/Tissue/PortReturns.lean#L76)
+- [CellsProofs.Tissue.PortReturns.all_orders_iff](../CellsProofs/Tissue/PortReturns.lean#L117)
+- [CellsProofs.Tissue.PortReturns.depletion_recovery](../CellsProofs/Tissue/PortReturns.lean#L142)
+- [CellsProofs.Tissue.PortReturns.independent_orders](../CellsProofs/Tissue/PortReturns.lean#L181)
+- [CellsProofs.Tissue.PortReturns.separated_recovery](../CellsProofs/Tissue/PortReturns.lean#L192)
+- [CellsProofs.Tissue.PortReturns.recovered_stock](../CellsProofs/Tissue/PortReturns.lean#L199)
+- [CellsProofs.Tissue.PortReturns.crossing_budget](../CellsProofs/Tissue/PortReturns.lean#L233)
+- [CellsProofs.Tissue.PortReturns.paired_tick_loss](../CellsProofs/Tissue/PortReturns.lean#L253)
 
 Direct proof subject `cells.operator.continuum_field_exchange@1`
 
-Proof sources [Mathlib finite supremum bounds imported to bound every port allocation](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721) · [Mathlib Equiv.sum_comp imported to reindex finite port sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658) · [Local port balance and proportional-uptake specialization](../CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Mathlib Finset.sum_div specialized to the total intersection volume](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Field.lean#L22) · [Mathlib Finset.mul_sum specialized to the volume-scaled sample](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51) · [Mathlib Int.floor_eq_iff specialized to the lower face of a box](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Floor/Ring.lean#L69) · [Cells exact fold on an integer grid, imported for separate staged and final words](https://github.com/Eidosoma/Cells/blob/8a1c1eb217c6f027c6742c6245bf76dde93b32bd/lean/CellsProofs/Chemistry/GardCache.lean#L142) · [Ogita, Rump and Oishi, Theorem 3.4. The two-word alternative assumes the TwoSum interface](https://doi.org/10.1137/030601818)
+Proof sources [Mathlib finite supremum bounds imported to bound every port allocation](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721) · [Mathlib Equiv.sum_comp imported to reindex finite port sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658) · [Local port balance and proportional-uptake specialization](../CellsProofs/Tissue/ContinuumFieldExchange.lean) · [Mathlib Finset.sum_div specialized to the total intersection volume](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Field.lean#L22) · [Mathlib Finset.mul_sum specialized to the volume-scaled sample](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51) · [Mathlib Int.floor_eq_iff specialized to the lower face of a box](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Floor/Ring.lean#L69) · [Cells exact fold on an integer grid, imported for separate staged and final words](https://github.com/Eidosoma/Cells/blob/8a1c1eb217c6f027c6742c6245bf76dde93b32bd/lean/CellsProofs/Chemistry/GardCache.lean#L142) · [Ogita, Rump and Oishi, Theorem 3.4. The two-word alternative assumes the TwoSum interface](https://doi.org/10.1137/030601818) · [Lean filter_append_perm, imported for the order attaining the maximum](https://github.com/leanprover/lean4/blob/6caaee842e9495688c1567e78c0e68dbb96942aa/src/Init/Data/List/Perm.lean#L207) · [Mathlib permutation invariance of a list sum, imported in the local budget proof](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242)
 
 Uses [Finite field exchange conserves stock and releases the ideal mixing heat](continuum-field-exchange.md)
 
 ## Numerical comparison
 
-**Failed.** [D586](../PROGRESS.md#d586-field-returns) matched the sorted debit sum starting at zero in 64/80 kernel cases. All 16 differences occurred on compiled CPU JAX. With four positive slots totaling 1.05818 × 10⁻¹⁶ fmol after passive transport, NumPy stored 2⁻⁵³ fmol while compiled CPU refused and rolled back on the same input. The public runner refused the final interval. The paired histories matched the reference on both backends in 1/3 cases and the four-port histories in 0/3. The earlier three-tick and buffered controls repeated unchanged.
+**Failed.** In isolation the [D587 two-word primitive](../PROGRESS.md#d587-recovery) matched 15,782/15,782 posting orders on each CPU backend, including the predicted one-tick loss. All 15,601 independent two-pass orders recovered the exact stock. This control bypasses the live one-word return.
+
+[D586](../PROGRESS.md#d586-field-returns) matched the sorted debit sum starting at zero in 64/80 kernel cases. All 16 differences occurred on compiled CPU JAX. With four positive slots totaling 1.05818 × 10⁻¹⁶ fmol after passive transport, NumPy stored 2⁻⁵³ fmol while compiled CPU refused and rolled back on the same input. The public runner refused the final interval. The paired histories matched the reference on both backends in 1/3 cases and the four-port histories in 0/3. The earlier three-tick and buffered controls repeated unchanged.
 
 The exact endpoint of 3 × 2⁻⁵⁵ fmol remains unreachable in the D552 shared-voxel control. Both port orders refused and restored the initial stock on both CPU backends. The buffered control also refused. Order and rollback checks passed. Separately, D552 cleared the six sampling errors below. All 16 box events and 80 allocation and return checks passed.
 
 On D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.
 
 Within each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded.
+
+**Engine**
+
+[NumPy residual and compensated addition](https://github.com/Eidosoma/Cells/blob/ce90af69134c9de80bc114d75465702b1187961b/src/cells/numerics/compensated_sum.py#L56-L70) · [TwoSum and pair_add](https://github.com/Eidosoma/Cells/blob/ce90af69134c9de80bc114d75465702b1187961b/src/cells/numerics/compensated_sum.py#L113-L138) · [Two-word arithmetic](https://github.com/Eidosoma/Cells/blob/27114ec26f63737aa625fd270522d819b55b19cf/lean/CellsProofs/Chemistry/GardCache.lean) · [Single-debit spacing](https://github.com/Eidosoma/Cells/blob/27114ec26f63737aa625fd270522d819b55b19cf/lean/CellsProofs/Tissue/FieldDepletion.lean) · [Prefixes and the one-tick example](https://github.com/Eidosoma/Cells/blob/27114ec26f63737aa625fd270522d819b55b19cf/lean/CellsProofs/Tissue/PortReturns.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/27114ec26f63737aa625fd270522d819b55b19cf/lean/checks/field_depletion.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/27114ec26f63737aa625fd270522d819b55b19cf/lean/PROGRESS.md#d587-recovery)
+
+[Tested engine ce90af69134c](https://github.com/Eidosoma/Cells/commit/ce90af69134c9de80bc114d75465702b1187961b) · [Evidence checkpoint 27114ec26f63](https://github.com/Eidosoma/Cells/commit/27114ec26f63737aa625fd270522d819b55b19cf)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.route.passive_neutral_permeation@1`
 
