@@ -61,10 +61,7 @@ void main() {
   vec4 clip = projectionMatrix * vec4(met, 1.0);
   gl_FragDepth = 0.5 * clip.z / clip.w + 0.5;
   float day = 0.5 + 0.5 * dot(facing, uSun);
-  gl_FragColor = vec4(vTone * mix(SHADE, SUNNY, day * day), cover * opacity);
-  #ifdef FIRM
-    gl_FragColor.a = 1.0;
-  #endif
+  gl_FragColor = vec4(vTone * mix(SHADE, SUNNY, day * day), mix(cover * opacity, 1.0, uFirm));
   #include <colorspace_fragment>
 }`;
 /** How bright a ball is on the side turned from the light and on the one turned to it, and how much the deepest in the slab keeps of that: chosen so that a job's proteins are, all in all, the key's colour (tests/cell_small_scale.test.mjs). */
@@ -80,12 +77,13 @@ function ballsOf(slab) {
   const said = (value) => value.toFixed(3);
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { SHADE: said(LIGHT.shade), SUNNY: said(LIGHT.sunny), DEEP: said(LIGHT.deep) },
-    uniforms: { uTones: { value: Array.from({ length: MOST }, () => new THREE.Color(1, 1, 1)) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uPixel: { value: 0.001 }, uSlab: { value: new THREE.Vector2(...slab) }, opacity: { value: 1 } },
+    uniforms: { uTones: { value: Array.from({ length: MOST }, () => new THREE.Color(1, 1, 1)) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uPixel: { value: 0.001 }, uSlab: { value: new THREE.Vector2(...slab) }, opacity: { value: 1 }, uFirm: { value: 0 } },
     blending: THREE.CustomBlending, blendEquationAlpha: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, alphaToCoverage: true,
   });
   material.userData.noContact = true;
   const firm = new THREE.ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { ...material.defines, FIRM: 1 }, uniforms: material.uniforms, depthFunc: THREE.EqualDepth, depthWrite: false,
+    vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: material.defines, uniforms: { ...material.uniforms, uFirm: { value: 1 } }, alphaToCoverage: true, // one program for both, which the first picture waits for: as solid as can be it takes every sample
+    depthFunc: THREE.EqualDepth, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
   });
   firm.userData.noContact = true;
