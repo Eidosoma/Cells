@@ -4267,6 +4267,21 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-d587-remainders-20261229/qualification`):**
   - Exact-tip `lean-ready.sh` verified against D587 `origin/main` (`ce90af691`): **`GO`** (`gate done = 0` on `f268885b1ccf`, `113/113` selected files — `106` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1046 s` (`prelock` `127 s` + `tiers` `919 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `19` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `5` commits and messages).
 
+## D589: Higher-order JAX AD & common log-shift stability in `mass_action.py` and `species_reactions.py`, `divided_potential` DAZ/FTZ slopes, 4-mode curvature, near-empty withdrawal & degree-18 Horner `--increment` accuracy (`abebf5f23` → `18f63144f`) landed
+
+2026-12-29.
+
+- **Scope (`ad-d584-second-order-shift-20261228`, `abebf5f2307a` → `18f63144fc16`, `4` files: `src/cells/laws/reactions/mass_action.py`, `src/cells/operators/species_reactions.py`, `tests/unit/test_species_reactions_refusals.py`, `tests/unit/test_species_reactions_against_references.py`, `+0` pytest IDs: `12583 == 12583`):**
+  - Restores exact 2nd-order JAX AD (`jacfwd`/`jacrev`/`hessian`) on `mass_action._flux_from_logs` (dense & sparse equilibrium curvature `= 2`) and fixes common log-activity shift cancellation at extreme scales (`10^20`, slope `= 1`), plus recursive `@jax.custom_jvp` across subnormal-safe helpers in `species_reactions.py` restoring squared recorded consumption curvature (`D582 #4a/#4b/#4c`).
+  - Fixes `divided_potential(..., subnormal_safe=True)` across all 4 AD modes (`ff/fr/rf/rr`) via bit-level DAZ/FTZ-immune normalization (`_norm_mant_exp_jax`), 5-step `±512` power-of-two scaling (`_scale_mul_pow2_5step_jax`, `mant` at step 5), `rt`-free `_dp_slopes_norm_jax(n, dn)` + primal-only `_norm_rt_linear_jax`/`_trilinear_pow2_jax`/`_inv_vol_norm_jax`/`_log_vol_scaled_jax` (zero `NaN` leaks on subnormal `vol = 2^-1050` valid & masked lanes), Sterbenz near-empty withdrawal branch (`dn < -0.5 * n`), and degree-18 Horner evaluation on `|x| <= 0.125` for `--increment` slopes, curvatures, and strict monotonicity orders while preserving normal-range `0-ULP` forward primal parity.
+  - Relocates standalone regressions into Tier-1 `test_species_reactions_refusals.py` and `test_species_reactions_against_references.py` (restoring `test_species_reactions_halfstep.py` and `test_species_reactions.py` to `0` diff vs `97eba0c05`), keeping `~100 s` cold single-core headroom below the `300 s` cap.
+- **Independent audits & Lean verification:**
+  - Independent Audit Round 3 **`APPROVE`** (`0` blockers; all **8/8** Lean CPU checks PASS: `divided_potential.py` `13/13`, `--curvature` `10/10`, `--increment` `23/23` rows & `22/22` adjacent orders, `flux_curvature.py` `24/24` Hessians & `9/9` forward shifts, `ideal_reaction_limits.py` `6/6`, `collective_activity.py`, `quad_fold.py --formation` `34/34` & `--trajectory` `20/20`; `±0.125 ± 1 ULP` max rel err `1.97e-14`; `36/36` `species_reactions_crossrev` byte-identical). Lean independently confirmed `9/9` commands PASS on trial `18f63144f` (`208/208` Hessian directions, splice `-1` within rounding).
+- **Full `src/` Gate (`/mnt/workspaces/Cells/stack-d589-clean-sweep-20261229/out/restack/restack`):**
+  - Passed **`done = 0`** in `34m 40s` on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `281 s` (`ruff` `0` issues, `12583 == 12583` IDs, `9/9` prelock files), `crossrev` **`11/11` identical** (`110 s`), Tiers 1+2 **`537/537` (`528` ran, `9` reused, `0` changed, `1411 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `278 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
+  - Audited Heads `ab11631e5` (`rapid_binding.py`) and `3093030e8` (`continuum_grid.py`) — dropped only by transient VM-load `300 s` timeouts during the earlier stack pass (`0` test failures) — are queued next as a clean 2-head D590 stack.
+
+
 
 
 
