@@ -998,7 +998,7 @@ class CellsViewer extends HTMLElement {
     // file that is not there (src/lenses/spatial_fetch.js); the lens says each wait on its card.
     const fetches = new FetchWaits({ base: at });
     const resolver = httpResolver(at, { fetch: fetches.fetch, keep });
-    return { id, name: title || id, resolver: this.localPage() ? resolver : this.stagedOnly(id, resolver), fetches, keep };
+    return { id, name: title || id, resolver: this.localPage() ? resolver : this.stagedOnly(id, resolver, fetches), fetches, keep };
   }
 
   /**
@@ -1024,16 +1024,21 @@ class CellsViewer extends HTMLElement {
   }
 
   /**
-   * A site's resolver of one package that reads nothing of a package the release's list does not name. It hands on the
-   * resolver's keep (`keeps` and `kept`, which the reader's array store calls once it has held a data file to its digest).
+   * A site's resolver of one package that reads nothing of a package the release's list does not name. The list is asked
+   * for through the package's own waits (`fetches`): one that did not arrive is tried again and waited for, said on the
+   * card, as any file of the package is (src/lenses/spatial_fetch.js), and never taken for a list that is not there. It
+   * hands on the resolver's keep (`keeps` and `kept`, which the reader's array store calls once it has held a data file to
+   * its digest).
    */
-  stagedOnly(id, resolver) {
+  stagedOnly(id, resolver, fetches = null) {
+    let asking = null; // the list on its way, for the reads that come meanwhile
+    const list = () => (asking ??= this.pagePackagesRead(fetches).finally(() => (asking = null)));
     return {
       kind: resolver.kind,
       keeps: resolver.keeps,
       kept: (digest, buffer) => resolver.kept(digest, buffer),
       read: async (file, options) => {
-        const listed = await this.pagePackagesRead();
+        const listed = await list();
         if (!listed.read) throw new ReplayProblem("path.missing", `This page's list of its packages (${this.packagesBase()}index.json) could not be read, so “${id}” is not opened: load the page again.`, file);
         if (!listed.packages.some((item) => item.id === id)) throw new ReplayProblem("path.missing", `This page carries no package “${id}”: it plays only the packages published with it${listed.packages.length ? ` (${listed.packages.map((item) => `“${item.id}”`).join(", ")})` : ""}.`, file);
         return resolver.read(file, options);
@@ -1042,29 +1047,34 @@ class CellsViewer extends HTMLElement {
   }
 
   /** The packages this page has, for the landing's list: [{ id, title, level, example }]; none where it cannot say. */
-  async pagePackages() {
-    return (await this.pagePackagesRead()).packages;
+  async pagePackages(waits = null) {
+    return (await this.pagePackagesRead(waits)).packages;
   }
 
   /**
    * The list of this page's packages as read: { read, packages }, `read` false where it could not be read. A release's
    * list never changes, so once read it is kept for the page's life; one that could not be read is asked for again next
-   * time. A local server's is asked for each time (its folder changes as a package is made).
+   * time. A local server's is asked for each time (its folder changes as a package is made). `waits` (a FetchWaits,
+   * src/lenses/spatial_fetch.js) tries a list that did not arrive again and waits for it; it is the asker's own, so a list
+   * on its way is never shared between askers: letting go of one ends its asking alone, in an abort.
    */
-  async pagePackagesRead() {
+  async pagePackagesRead(waits = null) {
     const base = this.packagesBase();
     if (!base) return { read: true, packages: [] };
     if (this.packagesListed?.base === base) return this.packagesListed.list;
-    const list = (async () => {
-      // The release's list stays beside its page (the files block gives it no entry): its address is the block's all the same.
-      const response = await fetch(addressOf(`${base}index.json`, this.files), { cache: "no-store" }).catch(() => null);
-      const listed = response?.ok ? await response.json().catch(() => null) : null;
-      return Array.isArray(listed?.packages) ? { read: true, packages: listed.packages } : { read: false, packages: [] };
-    })();
-    if (!this.localPage()) this.packagesListed = { base, list };
-    const answer = await list;
-    if (!answer.read && this.packagesListed?.list === list) this.packagesListed = null;
-    return answer;
+    // The release's list stays beside its page (the files block gives it no entry): its address is the block's all the same.
+    const address = addressOf(`${base}index.json`, this.files), init = { cache: "no-store" };
+    let listed = null;
+    try {
+      const response = await (waits ? waits.fetch(address, init, "The page's list of replays") : fetch(address, init));
+      // Read as bytes: so an abort reaches here as the abort it is (`Arriving`, src/lenses/spatial_fetch.js).
+      if (response.ok) listed = JSON.parse(new TextDecoder().decode(await response.arrayBuffer()));
+    } catch (error) {
+      if (error?.name === "AbortError") throw error;
+    }
+    const list = Array.isArray(listed?.packages) ? { read: true, packages: listed.packages } : { read: false, packages: [] };
+    if (list.read && !this.localPage()) this.packagesListed = { base, list };
+    return list;
   }
 
   /** A package from a folder the visitor chose (the files a folder input lists), as `showPackage` takes it; null where the folder holds no manifest. */
@@ -1125,7 +1135,7 @@ class CellsViewer extends HTMLElement {
       // On a page its own server serves (never a published one), the play packages that server keeps, and a folder of this machine.
       local: this.localPage() && this.stage ? { list: () => this.pagePackages(), open: (item) => this.showPackage(this.pagePackage(item.id, item.title)), folder: (list) => this.folderPackage(list), show: (pack) => this.showPackage(pack) } : null,
       // On a site's release, the packages published with it, and nothing to open besides (no folder, no address of a package).
-      staged: this.pageKind() === "public" && this.packagesBase() && this.stage ? { list: () => this.pagePackages(), open: (item) => this.showPackage(this.pagePackage(item.id, item.title)) } : null,
+      staged: this.pageKind() === "public" && this.packagesBase() && this.stage ? { list: (waits) => this.pagePackages(waits), open: (item) => this.showPackage(this.pagePackage(item.id, item.title)) } : null,
       // On an unlisted experiment's page, what it is, and its one experiment to open again; nothing listed.
       unlisted: this.pageKind() === "unlisted" ? { open: this.unlistedPackage() && this.stage ? () => this.showPackage(this.unlistedPackage()) : null } : null,
     });

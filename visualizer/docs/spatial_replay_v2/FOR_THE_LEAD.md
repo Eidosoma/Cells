@@ -1766,3 +1766,24 @@ Two things are longer than before: the press at the very moment of the first pic
 
 **Seen, and not of this head**: the page asks for its list of packages once, so a visitor whose one request is lost reads that the package cannot be read and has to load the page again. A Chrome that has just started drops what is under way about 4.3 s after its start, also on a blank page, which is
 how it was seen. It is so on main too, and is for a later head.
+
+### The thirty-fourth head: a replay's link opens though the list was lost, 29 December 2026
+
+One small push over the thirty-third head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. No engine file, no law, no status, no count and no made data changes.
+
+**The fault.** A site's page reads a package only once its release's list (`packages/index.json`) names it, and asked for that list once. Where that one request was lost, a replay's link ended in "The package cannot be read", and the visitor had to load the page again; the Experiments landing said that the list could not be read, for the page's life.
+
+**What it holds.** The list is asked for through the waits a package's own files have had since 10 December (`src/lenses/spatial_fetch.js`; `VIEWER_AND_PACKAGER.md`, section 18.10): again after 1, 2 and 4 s, then at “Try again” or once the browser is online again. The card says so meanwhile, and so does the landing, which has waits of its own. A list that is not there, or is no list, still refuses at once; a package the list does not name is still refused unread. Unlisted pages read no list and are as they were.
+
+**Files**: `src/ui/viewer.js` (`stagedOnly`, `pagePackagesRead`), `src/ui/landing.js` (`stagedSection`), `src/lenses/spatial_fetch.js` (a wait may name what it waits for); rows in `tests/spatial_keep.test.mjs`, `tests/spatial_fetch.test.mjs` and `tools/check_site.mjs`. No file on the gate's watched list.
+
+**How it was checked.** The code head is `b8bda6995`; the commits after it change one row of the site's check, one row of the shelves' check and this note.
+
+- **In a browser that drops the list's request on purpose**, staged releases side by side: with the request lost once, head 33 ends in "The package cannot be read" and this head asks again and opens; lost at every try, the card and the landing each offer “Try again”, which brings it. An ordinary opening asks for the list once, as before.
+- **The Node release set**: 1,296 rows in 93 files (four new, with their planted faults), 1,290 passed, none failed, 6 not run, the same six as at head 33.
+- **The site's check on the release staged from the code head**: 276 of 276, four rows more than at head 33: the list lost once, lost at every try on the card and on the landing, and the planted fault.
+- **The files of rows that read the engine, against main's own engine at `8a1c1eb21`**, merged on trial with this head: 455 rows, 448 passed, none failed, 7 not run.
+- **The whole browser release set at the code head**, on the script as visitors get it, drawn on the graphics card on a loaded machine: 132 of 135 scenarios at the first run, 4,023 of 4,026 checks. The other three:
+  - The crowded protein shelves of two species: a Chrome that has just started drops what it is loading, the page asks again and gets it, and the shelves' check took the lost request's 0 bytes for the file's size. Head 33 failed the same row once in the runs beside this one. The row now takes the size of the request that arrived, and still counts every request by its name. Both passed after it.
+  - The gathering of a family's machine: the page had not started within 20 seconds, with no error reported. It passed all four times it was run again. The cause is not established. What fits is the same drop by Chrome, of three.js or the page's script: with that one request lost on purpose the page stays empty and says nothing, in the check's own page and on the site. That is older than this head, and not mended here.
+  - Found on the way, also older and not mended here: on the site the page's data file (`scene.json`) is asked for once, and when that request is lost the page says "The map's data could not be read" and stays so. Both are listed for the next head.

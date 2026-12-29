@@ -79,6 +79,8 @@
 //     picture by its hint alone: the level seen through, the marks of what moved, every body's trail, a body's card;
 //   - the Experiments landing at both lists exactly the carried packages, and offers neither open action (no folder of
 //     this machine, nothing of "this machine"), and the page says it is not a local page;
+//   - the page's list of its packages dropped by the browser: once, a package's link opens all the same; at every try, the
+//     package's card and the landing each say so, and “Try again” brings it (planted, caught: the ask handed on at once);
 //   - planted faults, each caught: by the staging (sitePackages, on copies of the release's own packages): a package
 //     marked private, one that states no licence, one over the cap (the cap given smaller than the package), one not on
 //     the list, a stray file in a package's folder and one beside the folders; and on a copy of the release (its files
@@ -693,6 +695,10 @@ try {
   // The network's own id of each request it said it sent, by the request's address: for a held request the interception
   // gave no network id, so that the network's word that it ended can end it on the record.
   const sentBy = new Map(); // network id -> path
+  // The page's list of its packages, and how a row drops it: { times, hold }, `times` requests of it failed as they come, each
+  // at once or, where `hold` is given, when it says; null on every other visit.
+  const LIST_AT = `${PACKAGES_FOLDER}/index.json`;
+  let dropping = null;
   const hear = (message) => {
     if (message.method === "Page.frameNavigated" && !message.params.frame?.parentId) addresses.push({ url: message.params.frame.url, at: Date.now() });
     if (message.method === "Page.navigatedWithinDocument") addresses.push({ url: message.params.url, at: Date.now() });
@@ -728,6 +734,14 @@ try {
         // Where the interception gives no network id, the network's own id of a request it said it sent to that address.
         const sentId = message.params.networkId ? null : [...sentBy].reverse().find(([id, sent]) => sent === path && ![...holding.values()].some((held) => held.sentId === id))?.[0] ?? null;
         holding.set(requestId, { path, network: message.params.networkId ?? null, sentId, letOn: false });
+        // A row drops the page's list of its packages (`dropping`), as a connection lost before the server had the request.
+        if (dropping?.times > 0 && path.endsWith(`/${LIST_AT}`)) {
+          dropping.times -= 1;
+          const drop = () => letOn.set(browser.tell("Fetch.failRequest", { requestId, errorReason: "ConnectionReset" }, message.sessionId), requestId);
+          if (dropping.hold) dropping.hold(drop);
+          else drop();
+          return;
+        }
       }
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
@@ -1211,6 +1225,63 @@ try {
       check(`${which}, the Experiments landing: a press on “${target}” opens it in the tab's place`, pressed && opened?.lens === "spatial" && opened.chosen === target && opened.built && !opened.failed, JSON.stringify(opened));
       note(`  ${which}: after a press on “${target}” on the landing, the address is ${address?.pathname}${address?.search}`);
       packagesRecord.pressed = [...(packagesRecord.pressed ?? []), { page: which, package: target, address }];
+    }
+
+    // The page's list of its packages that did not arrive (the browser drops it, as a connection lost): a package's link
+    // opens all the same, asked for again by itself; dropped at every try, the card and the landing each say so and offer
+    // “Try again”, which brings it. Planted: the ask handed on at once, as it was before, refuses the package.
+    {
+      const smallest = [...carried].sort((a, b) => a.bytes - b.bytes)[0], address = `/?lens=experiments&package=${encodeURIComponent(smallest.id)}`;
+      const asksFrom = (from) => paused.slice(from).filter((row) => row.path.endsWith(`/${LIST_AT}`)).length;
+      const sound = (state) => state?.lens === "spatial" && state.chosen === smallest.id && state.built && !state.failed && state.checks.length > 0 && state.checks.every((item) => item === "sound");
+      const lineOf = () => evaluate(`(() => { const line = ${V}?.shadowRoot?.querySelector(".sp-fetch"); return line ? { state: line.dataset.state, words: line.querySelector(".sp-fetch-words").textContent } : null; })()`).catch(() => null);
+      const seen = async (read, wanted, tries = 80) => {
+        let found = null;
+        for (let k = 0; k < tries; k++) {
+          found = await read();
+          if (wanted(found)) break;
+          await sleep(250);
+        }
+        return found;
+      };
+      try {
+        let from = paused.length;
+        dropping = { times: 1 };
+        const once = await openPackage(address);
+        check("the page's list of packages dropped once by the browser: a package's link opens all the same, the list asked for again by itself, and every run's whole check ends sound", sound(once.state) && asksFrom(from) === 2, JSON.stringify({ asks: asksFrom(from), ...once.state }));
+
+        from = paused.length;
+        dropping = { times: 4 };
+        const visit = openPackage(address);
+        const waiting = await seen(lineOf, (line) => line?.state === "held"), tries = asksFrom(from);
+        await picture("packages-list-dropped-link");
+        const pressed = await press(".sp-fetch-again");
+        const after = await visit;
+        check("the list dropped at every try: the package's card says it waits, with the browser's reason, and “Try again” opens the package", waiting?.state === "held" && /^The page's list of replays could not be fetched \(.+\): tried 4 times; it waits to be tried again/.test(waiting.words) && tries === 4 && pressed && sound(after.state) && asksFrom(from) === 5, JSON.stringify({ waiting, tries, pressed, asks: asksFrom(from), ...after.state }));
+
+        from = paused.length;
+        dropping = { times: 4 };
+        await open("/?lens=experiments");
+        const landingNow = () => evaluate(`(() => { const box = ${V}?.shadowRoot?.querySelector(".landing-staged"), note = box?.querySelector(".landing-note"), again = box?.querySelector(".landing-staged-again"); return box ? { note: note.hidden ? "" : note.textContent, again: Boolean(again && !again.hidden), staged: [...box.querySelectorAll(".landing-staged-open")].map((item) => item.dataset.package).sort() } : null; })()`).catch(() => null);
+        const lost = await seen(landingNow, (now) => now?.again);
+        await picture("packages-list-dropped-landing");
+        const again = await press(".landing-staged-again");
+        const back = await seen(landingNow, (now) => now?.staged.length);
+        check("the list dropped at every try: the Experiments landing says that it did not arrive, and “Try again” lists the packages", lost?.again && lost.note === "The list of replays did not arrive." && !lost.staged.length && again && JSON.stringify(back?.staged) === JSON.stringify(listed) && !back.note && !back.again && asksFrom(from) === 5, JSON.stringify({ lost, again, back, asks: asksFrom(from) }));
+
+        // Planted once the package's view is made, before its first ask is dropped.
+        from = paused.length;
+        let drop = null;
+        dropping = { times: 1, hold: (go) => (drop = go) };
+        const planted = openPackage(address, { until: 30000 });
+        await seen(async () => Boolean(drop) && (await evaluate(`Boolean(${V}?.current?.fetches)`).catch(() => false)), Boolean);
+        const set = await evaluate(`(${V}.current.fetches.constructor.plant = "hand on")`).catch(() => null);
+        drop?.();
+        const refused = await planted;
+        check("planted, the list's ask that did not arrive handed on at once, as before: the package is refused, which the rows above find", set === "hand on" && Boolean(refused.state?.failed) && /could not be read, so “/.test(refused.state.problems.join(" ")) && !refused.state.built && asksFrom(from) === 1, JSON.stringify({ set, asks: asksFrom(from), ...refused.state }));
+      } finally {
+        dropping = null;
+      }
     }
 
     // Each package, cold, at both pages. The one whose document of hints opens on the four additions (bodies-in-medium as

@@ -16,6 +16,7 @@ import assert from "node:assert/strict";
 import { httpResolver } from "../src/spatial/resolver.js";
 import { ReplayProblem } from "../src/spatial/contract.js";
 import { FetchLine, FetchWaits, PAUSES, fetchWords } from "../src/lenses/spatial_fetch.js";
+import { LandingLens } from "../src/ui/landing.js";
 
 const BASE = "http://pages.test/packages/one", PATH = "runs/solved/data/field-0002.bin";
 const BYTES = Uint8Array.from({ length: 64 }, (_, n) => (n * 37) % 251);
@@ -318,6 +319,58 @@ test("the card's line: made with the card, written in place as the wait changes,
   }
 });
 
+test("the landing's list of replays: one that did not arrive is said and asked for again; past its pauses “Try again” brings it, the button standing while its press is tried; let go of, nothing is left waiting", async () => {
+  const before = globalThis.document;
+  globalThis.document = fakeDocument();
+  try {
+    /** The landing's section over a list that fails until `until` says otherwise. */
+    const landing = (answers) => {
+      const lens = Object.assign(Object.create(LandingLens.prototype), { box: { remove() {} } });
+      lens.staged = { open() {}, list: async (waits) => (await waits.fetch("packages/index.json")).json() };
+      const inner = globalThis.fetch;
+      globalThis.fetch = async () => {
+        if (answers.shift() === "drop") throw new TypeError("Failed to fetch");
+        return new Response(JSON.stringify([{ id: "demo", title: "A demo", level: "play" }]), { status: 200 });
+      };
+      const section = lens.stagedSection(), find = (name) => section.children.find((child) => child.className.split(" ").includes(name));
+      return { lens, waits: lens.listWaits, note: find("landing-note"), again: find("landing-staged-again"), list: find("landing-staged-list"), back: () => (globalThis.fetch = inner) };
+    };
+    {
+      const page = landing([]);
+      assert.deepEqual([page.note.textContent, page.again.hidden], ["Reading the list of replays…", true]);
+      await flush();
+      assert.deepEqual([page.list.children.length, page.note.hidden, page.again.hidden, page.waits.made], [1, true, true, 0], "arrived at once: as before, no wait");
+      page.back();
+    }
+    {
+      const page = landing(["drop", "drop", "drop", "drop"]);
+      await flush();
+      assert.deepEqual([page.note.textContent, page.again.hidden], ["The list of replays did not arrive. Asking for it again…", true]);
+      for (let k = 0; k < 3; k += 1) {
+        page.waits.retry(); // each pause cut short
+        await flush();
+      }
+      assert.deepEqual([page.note.textContent, page.again.hidden, page.waits.held], ["The list of replays did not arrive.", false, true]);
+      page.again.click();
+      assert.deepEqual([page.note.textContent, page.again.hidden], ["The list of replays did not arrive. Asking for it again…", false]);
+      await flush();
+      assert.deepEqual([page.list.children.length, page.list.textContent, page.note.hidden, page.again.hidden], [1, "A demo", true, true]);
+      page.back();
+    }
+    {
+      const page = landing(["drop"]);
+      await flush();
+      assert.equal(page.waits.size, 1);
+      page.lens.dispose();
+      await flush();
+      assert.deepEqual([page.waits.size, page.waits.listening, page.waits.ended.at(-1).how], [0, null, "aborted"]);
+      page.back();
+    }
+  } finally {
+    globalThis.document = before;
+  }
+});
+
 /** As much of a document as the line's elements need (src/ui/dom.js, `h`). */
 function fakeDocument() {
   const element = (tag) => {
@@ -332,6 +385,10 @@ function fakeDocument() {
       isConnected: true,
       type: "",
       own: "",
+      hidden: false,
+      replaceChildren(...nodes) {
+        this.children = nodes;
+      },
       addEventListener: (name, fn) => listeners.set(name, fn),
       click: () => listeners.get("click")?.(),
       setAttribute(name, value) {

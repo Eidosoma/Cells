@@ -3536,6 +3536,16 @@ the browser is online again. …", with the press “Try again” beside the wor
 could not be fetched (the first, …: …): …". The run's whole check is unchanged in what it judges: it reads every data
 file, so it stays "being checked" while one of them waits, and is never said sound before it ends.
 
+**The page's list of its packages** (29 December 2026). A site's page reads a package's files only once its release's list
+(`packages/index.json`) names the package, and until this day it asked for that list once: a list that did not arrive
+refused the package ("… could not be read, so “…” is not opened: load the page again"). It is now asked for through the
+package's own waits (`stagedOnly` and `pagePackagesRead` in `src/ui/viewer.js`), as its files are, and the card's line
+names it: "The page's list of replays could not be fetched (…): tried 1 time; …". The Experiments landing asks through
+waits of its own, says "The list of replays did not arrive.", and offers “Try again”. A list that is not there, or is no
+list, refuses the package at once, as before. A list that was read is kept for the page's life; one on its way is never
+shared between askers, so that letting go of one package ends its asking alone. Held by `tests/spatial_keep.test.mjs`,
+`tests/spatial_fetch.test.mjs` and the site's check, on a staged release (docs/HOSTING_AND_API.md, section 11).
+
 **At rest: the view's choice, open to the lead.** A wait adds nothing to the lens's `pending`: what asked for the file
 (the opening, a seek's state, a field's row, a run's check) is pending while it is on its way, as it was, and so while
 it is tried again by itself. Past its pauses, a fetch waits for the visitor, and the page is then at rest, the card
