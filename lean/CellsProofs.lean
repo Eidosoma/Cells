@@ -14,6 +14,7 @@ import CellsProofs.Chemistry.BindingResponse
 import CellsProofs.Chemistry.BindingCurvature
 import CellsProofs.Chemistry.BindingResolution
 import CellsProofs.Chemistry.BindingPivot
+import CellsProofs.Chemistry.BindingScale
 import CellsProofs.Chemistry.BindingVertices
 import CellsProofs.Chemistry.Enzyme
 import CellsProofs.Chemistry.GardCache
