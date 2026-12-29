@@ -42,6 +42,33 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d585-binding-budget": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8",
+      "record_revision": "444b781a0600889f3b9f83ecc2c9ba246cbf6df6",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L53-L77"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py",
+        "Independent check of the saved concentrations": "lean/checks/binding_budget.py#L19",
+        "Proofs of the certification and exclusion criteria": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L255-L381"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d585-binding-budget"
+    },
     "d585-periodic-gap": {
       "kind": "engine",
       "models": [],
@@ -23568,7 +23595,7 @@
       "id": "binding-shared-release",
       "category": "reactions-and-binding",
       "title": "Several ligands compete for one release budget",
-      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.",
+      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.\n\nGiven a trial vector, the exact base concentration lies between the smallest and largest estimates obtained from the remaining stock and the individual release equations. A narrow positive interval certifies each excess. For negative targets, a relative tolerance on all free concentrations also constrains the reconstructed inventory and the spread of the individual base estimates.",
       "uses": [
         "binding-reference-shift",
         "binding-margin-vertices"
@@ -23578,7 +23605,8 @@
         "With a single binder, base concentration C and equal log weights, xⱼ(xⱼ − Hⱼ) = C for numerical concentrations in mM. The standard concentration is 1 mM. The proof also covers unequal weights.",
         "Rescaling each direction can change the value and location of the minimum. Only positivity is compared for the integer directions.",
         "The [interval calculation](../docs/EXAMPLES.md#binding-release-bounds) starts at zero excess over max(Hⱼ, 0). It requires nonzero targets and positive release coefficients. The existence test itself allows zero targets.",
-        "The [projected balance](../docs/EXAMPLES.md#projected-binding-balance) also holds for arbitrary finite form sets. Where the directional margin is positive, a relative error allowance on that balance implies a necessary upper bound on projected free concentration."
+        "The [projected balance](../docs/EXAMPLES.md#projected-binding-balance) also holds for arbitrary finite form sets. Where the directional margin is positive, a relative error allowance on that balance implies a necessary upper bound on projected free concentration.",
+        "The [saved-output test](../docs/EXAMPLES.md#binding-trial-check) uses one binder, positive release coefficients, strictly negative targets and positive concentrations. Free concentration then equals excess. The numerical example uses 1 mM of binder, three unit coefficients and relative tolerance 10⁻¹¹. A wide interval alone leaves the result unresolved."
       ],
       "formal": {
         "status": "proved",
@@ -23601,7 +23629,11 @@
           "CellsProofs.Chemistry.BindingReleaseBounds.fixture_interval": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
           "CellsProofs.Chemistry.BindingReleaseBounds.slack_nonneg": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
           "CellsProofs.Chemistry.BindingReleaseBounds.projected_balance": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
-          "CellsProofs.Chemistry.BindingReleaseBounds.projected_limit": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean"
+          "CellsProofs.Chemistry.BindingReleaseBounds.projected_limit": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
+          "CellsProofs.Chemistry.BindingReleaseBounds.trial_base_interval": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
+          "CellsProofs.Chemistry.BindingReleaseBounds.trial_relative_error": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
+          "CellsProofs.Chemistry.BindingReleaseBounds.trial_form_bounds": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
+          "CellsProofs.Chemistry.BindingReleaseBounds.trial_inventory": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean"
         },
         "sources": {
           "Mathlib mapping a finite infimum, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L893-L895",
@@ -23615,15 +23647,21 @@
           "Mathlib expansion of a finite sum, imported as Fin.sum_univ_succ": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Fin.lean#L70-L74",
           "Cells interval refinement and exact three-ligand example, proved locally": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L46-L177",
           "Mathlib finite infimum below each term, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L867",
-          "Cells projected balance and necessary limit, proved locally": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L186-L233"
+          "Cells projected balance and necessary limit, proved locally": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L186-L233",
+          "Local base interval and sufficient relative error bound": "https://github.com/Eidosoma/Cells/blob/02b68b7915b70c7a444fd9aede0cdfa576cbbd22/lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L255",
+          "Local necessary bounds on release forms and total inventory": "https://github.com/Eidosoma/Cells/blob/02b68b7915b70c7a444fd9aede0cdfa576cbbd22/lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L310",
+          "Mathlib strict multiplication by a positive factor, imported as mul_lt_mul_of_pos_right": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L208",
+          "Mathlib cancellation of positive factors, imported as le_of_mul_le_mul_left and le_of_mul_le_mul_right": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L217-L220",
+          "Mathlib comparison of positive-denominator ratios, imported as div_le_div_iff₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1333"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
-          "d583-shared-release"
+          "d583-shared-release",
+          "d585-binding-budget"
         ],
-        "result": "[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations."
+        "result": "[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
       },
       "biology": {
         "status": "open",
