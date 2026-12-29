@@ -1718,3 +1718,44 @@ In the browser's check, `tools/check_look.mjs` reads the ground anew (deep under
 - **Looked at**: all six species at the three stops and three levels, light and some dark; an organ and a body with a panel open at 1100, 1280 and 1440 pixels at Standard, at 1280 at Film, and with "Colour: Status".
 
 **Not mended**: at 1100 pixels with a panel open some words lie over an organ; on a phone a few of these words are left out where there is no room; two fields of the species' files (`note_at_um`, and `lift` at these stops) are no longer read.
+
+### The thirty-third head: the same pictures with less work, 29 December 2026
+
+One push over the thirty-second head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. No engine file, no law, no status, no count and no made data changes: the scene is the same file, byte for byte. The user asked for shorter
+waits "with no drop in quality", so nothing here makes a picture simpler, and every picture was held against the one before it.
+
+**What it holds** (`docs/FLUX_AND_LOOK.md`, section 13; `docs/HOSTING_AND_API.md`):
+
+- **A surface is set up once, not in every picture.** The extra pictures behind the contact shade and the glow were drawn in a way that made three.js set every lit surface up anew each time (`src/core/passes.js`).
+- **The Cell view builds the species asked for, and at first only the size shown.** The other of its two Sizes follows in the first second, a little in each frame. A press on Sizes before that no longer has to wait for a build that stops the page: the size shown stands and moves
+  until the other is whole (`src/lenses/cell_sizes.js`, `cell.js`).
+- **A change of species keeps the old picture until the new one is whole**, with its richer surfaces on, made a few milliseconds at a time (`src/lenses/cell_hold.js`). A touch ends the wait.
+- **The site's page names its three large files at its start**, and its script is shortened. Licence words stay in it. The site's check and the browser's checks below read the script as visitors get it (`CELLS_PAGE_SCRIPT=served` gives a local page the same).
+- **Two faults**: a page whose graphics card was lost as it opened stayed at Standard for that visit; the buffers of copied shapes were not let go when a view was left.
+- **Tidy**: the check tools start their browser in one place (`tools/lib/browser_page.mjs`), some 670 lines fewer; the notes of heads 2 to 31 are moved word for word to `history/`; about 150 lines of code that nothing used are out.
+
+**Shared files it changes**: `src/core/stage.js`, `passes.js`, `making.js`, `host.js`, `src/ui/viewer.js`; in the tools `lib/build_page.mjs`, `stage_site.mjs`, `lib/browser_page.mjs` and eighteen tools that use it. No file on the gate's watched list.
+
+**How it was checked.** The head is `5eed5d103`; this note comes after it.
+
+- **Pictures, against main at each of the three levels**: 112 views, 336 pictures, taken with the page held still. The 3D picture is the same in every pixel of all 336. The page's words around it differ in four, in ways in which main differs from itself. Presses on Sizes in the
+  first moments, with what may follow them, 23 views at each level: the same. The nine public replays at two moments each, staged release against staged release: the same.
+- **The Node release set**: 1,292 rows in 93 files, 1,286 passed, none failed, 6 not run; five of those ran on an unpacked copy of the packed November runs and passed, and one needs a folder of a real run's output.
+- **The files of rows that read the engine, against main's own engine at `97eba0c05`** (D583), merged on trial with this head: 455 rows, 448 passed, none failed, 7 not run.
+- **The whole browser release set at `5eed5d103`**, on the script as visitors get it: all 135 scenarios pass at their first run, 4,027 of 4,027 checks, drawn on the graphics card.
+- **The site's check on the release staged from `5eed5d103`**: 272 of 272.
+- **Times**, the live version (v72) and the staged release in turn, on one graphics card with nothing else on it, middles, at a window of 1440 by 900. The slowest of the new was below the fastest of the old in every row.
+
+| | Before | After |
+| --- | --- | --- |
+| First picture, the front page (7 openings each) | 2.36 s | 1.98 s |
+| First picture, the human's cell (7) | 2.72 s | 1.96 s |
+| The same on a line of 10 Mbit/s (5) | 4.83 s | 3.10 s |
+| Sent for a first visit to the human's cell | 1,946 kB | 1,666 kB |
+| Longest standstill at a change of species, High (four changes, 3 each) | 0.41 to 0.65 s | 0.11 to 0.22 s |
+| The same at Film | 0.47 to 0.66 s | 0.13 to 0.23 s |
+
+The first words of the page stand 0.07 s later than before.
+
+**Not gained**: a page opened at a tissue, an organ or a whole body, or on *E. coli* to scale, still builds both Sizes at once; two-sided glass is still set up twice in a picture, by three.js itself. A press on Sizes in the very moment of the first picture takes longer than before from the
+press (about 0.8 s, where it was 0.3 s), without stopping the page; counted from the page's opening it is there sooner in most openings, since the first picture is.
