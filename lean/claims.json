@@ -42,6 +42,31 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d589-binding-curvature": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "985a42992c81d54c4aa8db26e90fbb9be1152508",
+      "sources": {
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Existing response controls": "tests/unit/test_rapid_binding_kernel.py#L53-L98",
+        "Standard potentials and form counts": "validation/core_seams/references/reference_inputs.json",
+        "Existing reference states": "validation/core_seams/references/designs/core_seams_reference_values.json"
+      },
+      "record_inputs": {
+        "Directional response and probability sum": "lean/CellsProofs/Chemistry/BindingCurvature.lean#L19-L84",
+        "Exact positive definite response": "lean/CellsProofs/Chemistry/BindingResponse.lean#L147-L158",
+        "Existing magnesium titration": "lean/checks/data/ward1998_mgatp_titration.json"
+      },
+      "driver": "lean/checks/binding_response.py",
+      "record": "lean/PROGRESS.md#d589-binding-curvature"
+    },
     "d589-binding-projection": {
       "kind": "engine",
       "models": [],
@@ -24065,13 +24090,14 @@
       "id": "binding-ligand-response",
       "category": "reactions-and-binding",
       "title": "Total ligand increases with its own free concentration",
-      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.",
+      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.\n\nEvery nonzero direction v must give vᵀHv > 0. For a 1 mM binder with a base form and two alternatives that each release one ligand, the response along (1, 1) in mM is x + y + s(1 − s), where x and y are free concentrations in mM and s is the sum of the two release probabilities.",
       "uses": [
         "binding-form-ensemble"
       ],
       "assumptions": [
         "Each binder has finitely many present equilibrium forms with normalized weights. Temperature and standard potentials are fixed. Ligand counts relative to the base form may be signed.",
-        "Free concentrations are positive and binder totals are nonnegative. The derivative varies one free log concentration while holding the other free concentrations fixed. The formula uses exact real arithmetic."
+        "Free concentrations are positive and binder totals are nonnegative. The derivative varies one free log concentration while holding the other free concentrations fixed. The formula uses exact real arithmetic.",
+        "The [normalization identity](../docs/EXAMPLES.md#binding-curvature) also allows weights whose sum differs from one. If m = Σ pᵢgᵢ for projected counts g, then Σ pᵢgᵢ² − m² = Σ pᵢ(gᵢ − m)² + (1 − Σ pᵢ)m². The stored matrix example treats the four binary64 entries as exact fractions. The proof makes no assumption about intermediate rounding."
       ],
       "formal": {
         "status": "proved",
@@ -24087,23 +24113,35 @@
           "CellsProofs.Chemistry.BindingResponse.total_strictMonoOn_free": "lean/CellsProofs/Chemistry/BindingResponse.lean",
           "CellsProofs.Chemistry.BindingResponse.response_posDef": "lean/CellsProofs/Chemistry/BindingResponse.lean",
           "CellsProofs.Chemistry.BindingResponse.masked_response_posDef": "lean/CellsProofs/Chemistry/BindingResponse.lean",
-          "CellsProofs.Chemistry.BindingResponse.free_increment_le_total_increment": "lean/CellsProofs/Chemistry/BindingResponse.lean"
+          "CellsProofs.Chemistry.BindingResponse.free_increment_le_total_increment": "lean/CellsProofs/Chemistry/BindingResponse.lean",
+          "CellsProofs.Chemistry.BindingCurvature.defect": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.raw_nonneg": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.positive": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.common_entries": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.two_releases": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.excess": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.stored": "lean/CellsProofs/Chemistry/BindingCurvature.lean"
         },
         "sources": {
           "Mathlib positive definite diagonal, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L362-L370",
           "Mathlib weighted positive semidefinite matrix product, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L69-L76",
           "Mathlib sum of a positive definite and a positive semidefinite matrix, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L420-L426",
           "Mathlib strict monotonicity from a positive derivative, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L382-L385",
-          "Mathlib monotonicity from a nonnegative derivative, imported for the finite concentration increment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L413-L416"
+          "Mathlib monotonicity from a nonnegative derivative, imported for the finite concentration increment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L413-L416",
+          "Mathlib Matrix.PosDef, imported and specialized to a nonzero direction": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L330-L334",
+          "Mathlib Finset.sum_mul, imported to prove the normalization identity locally": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L48-L49",
+          "Mathlib Finset.sum_nonneg, imported for centered squares of projected counts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L115-L117",
+          "Mathlib sq_nonneg, imported to bound the effect of excess probability": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685-L693"
         }
       },
       "numerical": {
-        "status": "checked",
+        "status": "failed",
         "comparisons": [
+          "d589-binding-curvature",
           "binding-ligand-response",
           "binding-finite-increment"
         ],
-        "result": "NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
+        "result": "[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. A positive result in one direction leaves other directions untested.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
       },
       "biology": {
         "status": "open",
