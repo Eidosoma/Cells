@@ -667,13 +667,18 @@ test("a change of species above Standard goes from one whole picture to the othe
     const making = "plan,clear,build,coloured,pose,onChrome", shown = "applyPalette,pose,worn,onChrome,enter,what is chosen,onChrome", over = [shown, false, 1, 0, false];
     // Made a little at a time; until then no frame is drawn, and nothing under the pointer is the new cell's.
     assert.equal(change(), making);
-    assert.deepEqual([lens.update(16, 0), stage.needsRender, lens.pickRoots, lens.fades(), lens.refresh(), ...told()], [false, false, [], false, undefined, "", true, 2, 3, true]);
+    assert.deepEqual([lens.update(16, 0), stage.needsRender, lens.pickRoots, lens.fades(), lens.refresh(), ...told()], [false, false, [], false, undefined, "", true, 2, 3, false]);
     timers.shift()();
     assert.deepEqual(told(), [`a piece,a piece,a piece,${shown}`, ...over.slice(1)], "all at once, when the last piece is made");
-    // Another choice while it waits: the first is never seen.
+    // Another choice while it waits: the first is never seen. And the page's bar is told only of a wait that is a long one.
     change();
     assert.equal(change(), making);
-    assert.deepEqual(told(), ["", true, 2, 3, true]);
+    assert.deepEqual(told(), ["", true, 2, 3, false]);
+    const { wait } = lens.held, bar = [], off = waits.onChange(() => bar.push(waits.waiting));
+    wait.since -= 1e3;
+    timers.pop()();
+    off();
+    assert.deepEqual(bar, [true, false]);
     // A press, a key, a turn of the wheel; a call from the page; a canvas of another size, which is empty.
     const press = (name) => () => touched.get(name)();
     for (const end of [press("pointerdown"), press("keydown"), press("wheel"), () => lens.redress(), () => CellLens.prototype.applyPalette.call(lens, {}), () => { domElement.width += 1; assert.equal(lens.held.stands(), false); lens.showNow(); }]) {

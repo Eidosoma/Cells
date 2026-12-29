@@ -7,12 +7,14 @@ import { PIECES_MS } from "../core/making.js";
 import { waits } from "../core/waits.js";
 
 const TOUCHES = ["pointerdown", "wheel", "keydown"];
+/** How long a picture is held, in milliseconds, before the page's bar is told of a wait (core/waits.js): most are over sooner, and the bar has nothing to say of them. */
+const LONG = 750;
 
 export class Hold {
   /** `pieces` (core/making.js) make what the next picture needs; `over` puts it there, and ends the hold first (`end`): once all is made, or before that where somebody cannot wait. */
   constructor(stage, pieces, over) {
     const { width, height } = stage.renderer.domElement;
-    Object.assign(this, { stage, over, width, height, wait: waits.begin("the picture") });
+    Object.assign(this, { stage, over, width, height, wait: waits.begin("the picture", { ahead: true }) });
     // Somebody draws all the same (a check's own picture, a change of level): the new one is put there first, and then what every picture has done before it is done for this one too.
     this.guard = () => {
       over();
@@ -21,6 +23,7 @@ export class Hold {
     stage.beforeDraw.add(this.guard);
     for (const name of TOUCHES) globalThis.addEventListener?.(name, over, { capture: true, passive: true });
     const step = () => {
+      if (performance.now() - this.wait.since > LONG) this.wait.wanted();
       for (const until = performance.now() + PIECES_MS; performance.now() < until; ) if (pieces.next().done) return over();
       this.timer = setTimeout(step);
     };
