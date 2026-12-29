@@ -528,6 +528,18 @@ looked at and frames timed ("What a frame takes", below).
   (`navigator.webdriver`), and such a page is at Standard unless its address says otherwise, whoever holds the graphics card.
   `tests/quality.test.mjs` holds each tool to that way of starting.
 
+### Whose light it is
+
+**The page runs on three.js 0.188 and is drawn in the light of its 0.170** (29 December 2026; `src/core/settled`). The pictures were made and
+liked with 0.170. Later versions changed how a rough or coated surface shines, how the sky lights it, how a shadow's edge is drawn, how the
+surroundings are stored and how the glow is spread, and dropped the pass the contact shade is made with. None of that is wrong, but it would have changed
+every picture at once, and a look here is changed on purpose. So the texts and passes that decide the picture are kept as they were, with three.js's own
+licence beside them, and `src/three.js` puts them in place before anything is drawn; the rest is the new library's. A picture that is to follow three.js's
+own light again is a matter of not putting them in place, and then of looking at every view.
+
+They stand for one version: another one is refused when the page is built and when it opens, until its shader texts have been read against ours.
+`tests/look.test.mjs` holds that whatever a surface of ours changes in a text of three.js's is still there to be changed.
+
 ### What a frame takes
 
 **A surface is set up once, not in every picture** (28 December 2026; `bare` and `tellChanged`, `src/core/passes.js`). The contact shade and the glow draw the
