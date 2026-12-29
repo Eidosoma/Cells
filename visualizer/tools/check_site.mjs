@@ -1278,7 +1278,7 @@ try {
         const set = await evaluate(`(${V}.current.fetches.constructor.plant = "hand on")`).catch(() => null);
         drop?.();
         const refused = await planted;
-        check("planted, the list's ask that did not arrive handed on at once, as before: the package is refused, which the rows above find", set === "hand on" && /could not be read, so “/.test(refused.state?.failed ?? "") && !refused.state.built && asksFrom(from) === 1, JSON.stringify({ set, asks: asksFrom(from), ...refused.state }));
+        check("planted, the list's ask that did not arrive handed on at once, as before: the package is refused, which the rows above find", set === "hand on" && Boolean(refused.state?.failed) && /could not be read, so “/.test(refused.state.problems.join(" ")) && !refused.state.built && asksFrom(from) === 1, JSON.stringify({ set, asks: asksFrom(from), ...refused.state }));
       } finally {
         dropping = null;
       }
