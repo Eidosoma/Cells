@@ -10,6 +10,8 @@ import { readLife } from "./life_file.js";
 import { Morph, weightsAt } from "./life_morph.js";
 import { cutsTexture, embryoSurface, plainColours, plainSurface, skinUniforms } from "./life_skin.js";
 
+const mix = (a, b, t) => a + (b - a) * t;
+
 /** The nets as shapes on the card. */
 export class LifeShape {
   constructor(renderer, told) {
@@ -89,8 +91,8 @@ export class LifeFigure {
       dress.group.add(dress.skin.mesh);
       dress.layers.push(dress.skin);
       dress.times = new Map([body, ...shape.pieces].map(({ geometry, from, to }) => [geometry, [from, to]]));
-      dress.plain = { material: plainSurface("net", {}), group: new THREE.Group() };
-      for (const { geometry, of } of [body, ...shape.pieces]) if (of !== "larva") dress.plain.group.add(Object.assign(new THREE.Mesh(geometry, dress.plain.material), { raycast: () => {} }));
+      dress.plain = { net: plainSurface("net", {}), line: plainSurface("net", {}, { line: true }), blade: plainSurface("blade", {}), group: new THREE.Group() };
+      for (const { geometry, of, name } of [body, ...shape.pieces]) if (of !== "larva") for (const which of /fin$/.test(name) ? ["blade"] : ["line", "net"]) dress.plain.group.add(Object.assign(new THREE.Mesh(geometry, dress.plain[which]), { raycast: () => {}, first: geometry === body.geometry }));
       dress.plain.group.visible = false;
       dress.group.add(dress.plain.group);
       dress.tint(dark);
@@ -100,7 +102,7 @@ export class LifeFigure {
     }
     const dress = this.dresses.get(key);
     if (dress.made) return dress;
-    yield* shadersOf(renderer, [...dress.layers.map(({ mesh }) => mesh), dress.plain.group.children[0]], { scene, camera, toneMapping });
+    yield* shadersOf(renderer, [...dress.layers.map(({ mesh }) => mesh), ...dress.plain.group.children], { scene, camera, toneMapping });
     if (FINISH[level].shadow) { this.casting(dress); yield* this.shade.making(); }
     if (dress.span) yield* dress.span.making(camera);
     dress.made = true;
@@ -130,19 +132,23 @@ export class LifeFigure {
   }
 
   /** What of it there is to see at a second of the life: `clear`, how far its skin has cleared; `larva`, how much of what lies within a tadpole;
-   *  `plain`: the page's palette, where only the form is to be seen. */
-  moment(s, { clear, larva, plain = null }) {
+   *  `plain`: the page's palette, where only the form is to be seen, and the picture's `size`. */
+  moment(s, { clear, larva, plain = null, size = null }) {
     const { worn } = this;
     worn.plain.group.visible = this.plain = Boolean(plain);
     this.skin.uAge.value = s; this.skin.uClearing.value = clear; this.skin.uLong.value = this.whole ?? 121; this.skin.uLift.value = 0.45 * Math.min(1, Math.max(0, (s - 24) / 4));
-    if (plain) { plainColours(worn.plain.material, plain); for (const mesh of worn.plain.group.children) { const [from, to] = worn.times.get(mesh.geometry); mesh.visible = mesh === worn.plain.group.children[0] ? clear < 1 : clear >= 1 && s > from && s < to; } }
+    if (plain) { for (const which of ["net", "line", "blade"]) plainColours(worn.plain[which], plain, size); for (const mesh of worn.plain.group.children) { const [from, to] = worn.times.get(mesh.geometry); mesh.visible = mesh.first ? clear < 1 : (clear >= 1 || mesh.material === worn.plain.blade) && s > from && s < to; } }
     for (const layer of worn.layers) {
       const { mesh, material, kind, of } = layer, [from, to] = worn.times.get(layer.geometry);
       if (plain) { mesh.visible = false; continue; }
       if (kind === "embryo") { mesh.visible = clear < 1; continue; }
       const much = of === "larva" ? larva : 1;
       mesh.visible = (clear > 0 || (kind === "blade" && of === "body")) && s > from && s < to && much > 0.004; // its fins are clear from the first, round a skin still dark
-      material.opacity = material.userData.base * much;
+      material.opacity = of === "larva" && kind === "inside" && worn.finish.takes ? mix(material.userData.base, 0.9, larva) : material.userData.base;
+      material.opacity *= much;
+      // At Film the glass takes some of what is behind it, by how far the eye looks through it: hardly any while there is an inside to be seen.
+      const { uTakes } = material.userData.own ?? {};
+      if (uTakes) { this.takes ??= new Map(); if (!this.takes.has(uTakes)) this.takes.set(uTakes, uTakes.value.x); uTakes.value.x = this.takes.get(uTakes) * mix(1, 0.1, larva); }
     }
   }
 
@@ -168,5 +174,5 @@ export class LifeFigure {
 
   tint(dark) { for (const dress of this.dresses.values()) dress.tint(dark); }
 
-  dispose() { for (const dress of this.dresses.values()) { dress.plain.material.dispose(); dress.dispose(); } this.dresses.clear(); this.shade?.dispose(); this.group.removeFromParent(); }
+  dispose() { for (const dress of this.dresses.values()) { for (const which of ["net", "line", "blade"]) dress.plain[which].dispose(); dress.dispose(); } this.dresses.clear(); this.shade?.dispose(); this.group.removeFromParent(); }
 }

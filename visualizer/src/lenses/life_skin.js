@@ -54,27 +54,33 @@ vec3 shadeOf(vec3 p, vec2 cell, float inside, out float lip) {
   float over = smoothstep(20.0, 23.0, uAge), up = -p.x + edged(p) * (1.0 - 0.7 * over) + 0.30 * over * p.y * (1.0 - over), edge = mix(0.04, -1.16, over), dark = smoothstep(edge - mix(0.2, 0.05, over), edge + mix(0.2, 0.05, over), up);
   lip = smoothstep(20.2, 21.0, uAge) * (1.0 - smoothstep(22.6, 23.4, uAge)) * smoothstep(-0.8 + 1.8 * (1.0 - smoothstep(20.2, 21.6, uAge)), 0.2 + 1.8 * (1.0 - smoothstep(20.2, 21.6, uAge)), p.y) * exp(-pow((up - edge) / 0.05, 2.0));
   vec3 skin = mix(uPale, uDark, dark); float own = hashed(cell.y) - 0.5;
-  skin *= 1.0 + 0.16 * own * smoothstep(2.0, 40.0, cell.y);
+  skin *= 1.0 + mix(0.16, 0.52 * dark, smoothstep(60.0, 900.0, cell.y)) * own * smoothstep(2.0, 40.0, cell.y) * uSunk;
   skin = mix(skin, uYolk * (1.0 + 0.12 * own), inside);
   // Pigment lies in grains, and the closed embryo is paler beneath than above: the picture's shades, by descriptions.
   float grain = hashed(dot(floor(p * 90.0), vec3(1.0, 57.0, 113.0))) - 0.5; skin *= 1.0 + 0.10 * grain * dark;
   skin = mix(skin, mix(uDark, uPale, 0.42), smoothstep(22.5, 26.0, uAge) * (1.0 - smoothstep(-0.8, 0.35, normalize(vFacing).y)) * 0.85);
   // A furrow is new skin, paler than the old while it is cut, and shut from the light.
-  skin = mix(skin, mix(skin, uPale, 0.22) * 0.55, clamp(cell.x, 0.0, 1.0) * uSunk);
+  skin = mix(skin, mix(skin, uPale, 0.22 * (1.0 - dark * smoothstep(60.0, 900.0, cell.y))) * mix(0.55, 0.30, dark * smoothstep(60.0, 900.0, cell.y)), clamp(cell.x, 0.0, 1.0) * uSunk);
+  // The closed skin is thinner and greyer than the egg's.
+  skin = mix(skin, mix(vec3(dot(skin, vec3(0.33))), uPale, 0.16), 0.34 * smoothstep(21.5, 25.0, uAge));
   return skin * (1.0 - 0.6 * lip);
 }
 `;
 
-/** The blocks that form along its sides, from the head end back, as low swellings of the still dark skin: how the skin leans over them (x) and how near a seam it is
- *  (y). They lie where the tadpole's muscle blocks are drawn once it is clear (tools/lib/life_files.mjs), about; how many there are is the picture's choice. */
+/** The blocks that form along its sides, from the head end back, as low swellings of the still dark skin: how the skin leans over them (x, y) and how near a seam it is
+ *  (z), and how much lighter it is there while the block is still coming up (w): its height is seen first, the dark between it and the next after. They stand straight at first and bend into chevrons as the body draws out. They lie where the tadpole's muscle blocks are drawn once it is clear (tools/lib/life_files.mjs), about; how many there are is the picture's choice. */
 const BLOCKS = /* glsl */ `
 varying vec3 vPlace; uniform float uLong;
-vec2 blocksAt(vec3 p) {
-  float much = smoothstep(24.2, 26.0, uAge); if (much <= 0.0) return vec2(0.0);
-  float tail = max(uLong / 1.035 - 90.0, 20.0), g = clamp((p.x - 90.0) / tail, 0.0, 1.0), high = 15.0 * pow(1.0 - g, 0.62) + 1.0, v = (p.y - mix(18.4, 16.0, smoothstep(98.0, 122.0, p.x))) / high;
-  float along = (p.x - 0.62 * high * abs(v) + 0.2 * high - 37.0) / (max(118.0, 90.0 + 0.975 * tail) - 37.0), at = 24.0 * along, formed = smoothstep(24.2, 29.0, uAge);
-  much *= (1.0 - smoothstep(0.72, 1.05, abs(v))) * smoothstep(0.0, 0.8, at) * (1.0 - smoothstep(formed - 0.08, formed + 0.02, along)) * (1.0 - uClearing);
-  float lean = cos(3.14159 * fract(at)); return much * vec2(0.20 * lean, 0.6 * pow(abs(lean), 9.0));
+vec4 blocksAt(vec3 p) {
+  float much = smoothstep(24.2, 26.0, uAge); if (much <= 0.0) return vec4(0.0);
+  // Early ones are few, short and stand high beside the folds; more come behind them as the tail grows, until they lie as the muscle blocks do.
+  float grown = smoothstep(25.6, 30.0, uAge), tail = max(uLong / 1.035 - 90.0, 20.0), g = clamp((p.x - 90.0) / tail, 0.0, 1.0), high = mix(12.0, 15.0, grown) * pow(1.0 - g, 0.62) + 1.0, v = (p.y - mix(mix(29.0, 18.4, smoothstep(25.0, 28.0, uAge)), 16.0, smoothstep(98.0, 122.0, p.x))) / high;
+  float bend = mix(0.10, 0.62, smoothstep(25.4, 30.0, uAge)), one = mix(6.4, (max(118.0, 90.0 + 0.975 * tail) - 37.0) / 24.0, grown), at = (p.x - bend * high * abs(v) + 0.32 * bend * high - 37.0) / one, formed = 24.0 * smoothstep(24.2, 29.5, uAge);
+  // Each forms as a whole, one after another; round at its four sides, so that it swells from the skin and is not cut into it.
+  float own = floor(at), t = 2.0 * fract(at) - 1.0, side = clamp(abs(v) / 0.98, 0.0, 1.0);
+  much *= smoothstep(0.0, 0.8, at) * smoothstep(own - 0.6, own + 3.0, formed) * step(at, 24.0) * (1.0 - uClearing);
+  float domed = (1.0 - side * side) * (1.0 - side * side), lean = -t * (1.0 - t * t) * (1.0 - t * t) * 3.2, risen = smoothstep(0.5, 6.5, formed - own + 8.0 * grown);
+  return much * vec4(-0.30 * mix(0.35, 1.0, risen) * lean * domed, 0.85 * mix(0.6, 1.0, risen) * sign(v) * side * (1.0 - side * side) * (1.0 - t * t * t * t), 0.55 * risen * risen * domed * pow(abs(t), 6.0), 0.16 * (1.0 - risen) * domed * (1.0 - t * t));
 }
 `;
 
@@ -121,11 +127,13 @@ ${on === "net" ? "" : `{ float a = atan(vBirth.z, vBirth.y) - uTurn; a = abs(ata
   ${on === "ball" ? "if (a < uWedge) discard;" : "if (uWedge < 0.002 || (vWithin < 2.5 && dot(h, h) < 1.0) || (vWithin > 2.5 && (a < uWedge || dot(vBirth, vBirth) > 0.999))) discard;"} }`}
 vec4 sunk = furrows(vBirth, cell); float rind = within * (1.0 - smoothstep(0.955, 0.985, length(vBirth)));
 diffuseColor.rgb = shadeOf(normalize(vBirth), cell, rind, lip);
-${on === "within" ? "if (vWithin > 2.5) diffuseColor.rgb *= 0.80;" : on === "net" ? "vec2 block = blocksAt(vPlace); diffuseColor.rgb *= 1.0 - 0.30 * block.y;" : ""}`)
+${on === "within" ? "if (vWithin > 2.5) diffuseColor.rgb *= 0.80;" : on === "net" ? "vec4 block = blocksAt(vPlace); diffuseColor.rgb *= 1.0 - 0.34 * block.z + block.w;" : ""}`)
       // The two faces of the opening light each other, warm, as pale walls do: least at the bottom of the fold and in the hollow.
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>${on === "within" ? "\ntotalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (vWithin > 2.5 ? 0.10 : 0.34 * smoothstep(-0.1, 0.8, length(vBirth.yz)));" : ""}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-{ vec3 face = normalize(vFacing), slope = sunk.yzw * ${on === "within" ? "1.35" : "1.0"}; ${on === "net" ? "slope.x += block.x;" : ""} slope -= dot(slope, face) * face; vec3 turned = normalize(face - slope); normal = normalize(normalMatrix * turned) * ${on === "within" ? "(gl_FrontFacing ? 1.0 : 1.0)" : "1.0"}; nonPerturbedNormal = normal; }`);
+{ vec3 face = normalize(vFacing), slope = sunk.yzw * ${on === "within" ? "1.35" : "1.0"}; ${on === "net" ? "slope.xy += block.xy;" : ""} slope -= dot(slope, face) * face; vec3 turned = normalize(face - slope); normal = normalize(normalMatrix * turned) * ${on === "within" ? "(gl_FrontFacing ? 1.0 : 1.0)" : "1.0"}; nonPerturbedNormal = normal; }`);
+    // A great cell is wet and smooth; small ones, and the skin that closes over, are satin: their gleams would outshout their shapes.
+    if (on !== "within") shader.fragmentShader = shader.fragmentShader.replace("#include <lights_physical_fragment>", "#include <lights_physical_fragment>\n{ float satin = smoothstep(11.0, 14.5, uAge); material.roughness = mix(material.roughness, max(material.roughness, 0.56), satin);\n#ifdef USE_CLEARCOAT\nmaterial.clearcoat *= 1.0 - 0.55 * satin; material.clearcoatRoughness = mix(material.clearcoatRoughness, max(material.clearcoatRoughness, 0.30), satin);\n#endif\n}");
     if (on === "net") shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `{ float nv = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); float clear = clamp(uClearing * 1.9 - 0.9 * (1.0 - clamp(vPlace.x / uLong, 0.0, 1.0)), 0.0, 1.0); // from the tail forward
   diffuseColor.a = opacity * (1.0 - smoothstep(0.0, 1.0, clear * 1.6 - 0.6 * (1.0 - nv))); }\n#include <opaque_fragment>`);
   };
@@ -134,20 +142,26 @@ ${on === "within" ? "if (vWithin > 2.5) diffuseColor.rgb *= 0.80;" : on === "net
 }
 
 /**
- * The form alone, matt and grey with its rim drawn: how it stands where the page's colours say a status, a flux shows or a saved run plays. No lamp, no glass, nothing
- * within, and nothing that would look finished. `on`: "ball" (with its furrows) or "net".
+ * The form alone, matt and grey in a grey outline, as the page's other placeholders stand: how it looks where the page's colours say a status, a flux shows or a saved
+ * run plays. No lamp, no glass, nothing within, and nothing that would look finished. `on`: "ball" (with its furrows), "net" or "blade" (a fin or a web, whose
+ * outline is its free edge). `line`: the outline alone, the form's back faces drawn that much larger behind it.
  */
-export function plainSurface(on, uniforms, spacing = 0.02) {
-  const ball = on === "ball", material = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, uFill: { value: new THREE.Color() }, uLine: { value: new THREE.Color() } }, toneMapped: false,
-    vertexShader: `varying vec3 vN, vV, vBirth;\n${ball ? `uniform float uStand;\n${CREASE.blunt(spacing)}${CELLS}` : ""}\nvoid main() { vec3 p = position; vBirth = position; ${ball ? "vec2 told; p *= 1.0 + uStand * furrows(position, told).x;" : ""} vec4 at = modelViewMatrix * vec4(p, 1.0); vN = normalMatrix * normal; vV = -at.xyz; gl_Position = projectionMatrix * at; }`,
-    fragmentShader: `uniform vec3 uFill, uLine; varying vec3 vN, vV, vBirth;\n${ball ? `${CREASE.sharp}${CELLS}` : ""}\nvoid main() { float nv = abs(dot(normalize(vN), normalize(vV))), line = 0.8 * (1.0 - smoothstep(0.08, 0.5, nv)); ${ball ? "vec2 told; furrows(vBirth, told); line = max(line, 0.7 * smoothstep(0.25, 0.8, told.x));" : ""} gl_FragColor = vec4(mix(uFill, uLine, line), 1.0);\n#include <colorspace_fragment>\n}`,
+export function plainSurface(on, uniforms, { spacing = 0.02, line = false } = {}) {
+  const ball = on === "ball", blade = on === "blade", material = new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uFill: { value: new THREE.Color() }, uLine: { value: new THREE.Color() }, uBroad: { value: new THREE.Vector2() } }, toneMapped: false, side: line ? THREE.BackSide : blade ? THREE.DoubleSide : THREE.FrontSide,
+    vertexShader: `${blade ? "attribute vec4 marks; varying float vEdge;\n" : ""}uniform vec2 uBroad; varying vec3 vN, vV, vBirth;\n${ball ? `uniform float uStand;\n${CREASE.blunt(spacing)}${CELLS}` : ""}
+void main() { vec3 p = position; vBirth = position; ${blade ? "vEdge = 4.0 * (1.0 - marks.x);" : ""} ${ball ? "vec2 told; p *= 1.0 + uStand * furrows(position, told).x;" : ""} vec4 at = modelViewMatrix * vec4(p, 1.0); vN = normalMatrix * normal; vV = -at.xyz; gl_Position = projectionMatrix * at;
+${line ? "vec2 out2 = (projectionMatrix * vec4(vN, 0.0)).xy; gl_Position.xy += out2 / max(length(out2), 1e-6) * uBroad * gl_Position.w;" : ""} }`,
+    fragmentShader: line ? "uniform vec3 uLine; void main() { gl_FragColor = vec4(uLine, 1.0);\n#include <colorspace_fragment>\n}" : `uniform vec3 uFill, uLine; varying vec3 vN, vV, vBirth; ${blade ? "varying float vEdge;" : ""}\n${ball ? `${CREASE.sharp}${CELLS}` : ""}
+void main() { float nv = abs(dot(normalize(vN), normalize(vV))), line = ${blade ? "1.0 - smoothstep(1.2, 2.0, vEdge / max(fwidth(vEdge), 1e-5))" : "0.55 * (1.0 - smoothstep(0.08, 0.5, nv))"}; ${ball ? "vec2 told; furrows(vBirth, told); line = max(line, 0.62 * smoothstep(0.45, 0.9, told.x));" : ""} gl_FragColor = vec4(mix(uFill, uLine, line), 1.0);\n#include <colorspace_fragment>\n}`,
   });
   material.userData = { sketch: true, noContact: true };
   return material;
 }
-/** Its two colours, from the page's own. */
-export function plainColours(material, palette) { const { uFill, uLine } = material.uniforms; uLine.value.set(palette.ghost); uFill.value.set(palette.bgRaised).lerp(uLine.value, 0.16); }
+/** How broad the outline is, in the page's pixels: as the page's other outlines (outline_parts.js, LINE). */
+const BROAD = 1.4;
+/** Its two colours, from the page's own, and its outline for a picture `size` of so many of the page's pixels. */
+export function plainColours(material, palette, { width, height }) { const { uFill, uLine, uBroad } = material.uniforms; uLine.value.set(palette.ghost); uFill.value.set(palette.bgRaised).lerp(uLine.value, 0.16); uBroad.value.set((2 * BROAD) / width, (2 * BROAD) / height); }
 
 /** The egg's ball, its triangles all about as large: six faces of a cube drawn out to a ball, `n` steps along each. */
 export function ballGeometry(n) {

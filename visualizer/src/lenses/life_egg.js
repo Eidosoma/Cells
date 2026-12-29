@@ -26,14 +26,15 @@ export class LifeEgg {
         group.add(mesh); made.push({ mesh, material, on });
         yield;
       }
-      const plain = Object.assign(new THREE.Mesh(made[0].mesh.geometry, plainSurface("ball", this.skin, 1.4 / n)), { raycast: () => {}, visible: false });
+      const plain = new THREE.Group(); plain.visible = false;
+      for (const line of [true, false]) plain.add(Object.assign(new THREE.Mesh(made[0].mesh.geometry, plainSurface("ball", this.skin, { spacing: 1.4 / n, line })), { raycast: () => {} }));
       group.add(plain);
       group.visible = false;
       this.group.add(group);
       const dress = { level, group, lamps, made, plain, finish: FINISH[level], ready: false };
       this.dresses.set(level, dress);
       this.tint(dark, dress);
-      yield* shadersOf(this.renderer, [...made.map(({ mesh }) => mesh), plain], { scene, camera, toneMapping });
+      yield* shadersOf(this.renderer, [...made.map(({ mesh }) => mesh), ...plain.children], { scene, camera, toneMapping });
       dress.ready = true;
     }
     return this.dresses.get(level);
@@ -50,12 +51,12 @@ export class LifeEgg {
 
   wear(dress) { if (this.worn) this.worn.group.visible = false; this.worn = dress; if (dress) dress.group.visible = true; }
 
-  /** `much`: how much of it there is, where it gives way to the egg's own cell; `plain`: the page's palette, where only the form is to be seen. */
-  before(camera, { sky, view, open, much = 1, plain = null }) {
+  /** `much`: how much of it there is, where it gives way to the egg's own cell; `plain`: the page's palette, where only the form is to be seen, and the picture's `size`. */
+  before(camera, { sky, view, open, much = 1, plain = null, size = null }) {
     const { worn } = this;
     if (!worn || !this.group.visible) return;
     worn.plain.visible = Boolean(plain); worn.made[0].mesh.visible = !plain;
-    if (plain) { worn.made[1].mesh.visible = false; plainColours(worn.plain.material, plain); return; }
+    if (plain) { worn.made[1].mesh.visible = false; for (const { material } of worn.plain.children) plainColours(material, plain, size); return; }
     for (const { uKey, uFill, uSky } of Object.values(worn.lamps)) {
       uKey.value.copy(inView(LAMPS.key, view)).transformDirection(camera.matrixWorldInverse);
       uFill.value.copy(inView(LAMPS.behind, view)).transformDirection(camera.matrixWorldInverse);
@@ -65,5 +66,5 @@ export class LifeEgg {
     worn.made[1].mesh.visible = open > 0.002;
   }
 
-  dispose() { for (const { made } of this.dresses.values()) for (const { mesh, material } of made) (mesh.geometry.dispose(), material.dispose()); for (const { plain } of this.dresses.values()) plain.material.dispose(); this.dresses.clear(); this.group.removeFromParent(); }
+  dispose() { for (const { made } of this.dresses.values()) for (const { mesh, material } of made) (mesh.geometry.dispose(), material.dispose()); for (const { plain } of this.dresses.values()) for (const { material } of plain.children) material.dispose(); this.dresses.clear(); this.group.removeFromParent(); }
 }

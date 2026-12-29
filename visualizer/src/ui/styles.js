@@ -569,10 +569,6 @@ cells-timeline.is-stages.has-names .tl-track { margin-bottom: 12px; container-ty
 .tl-range::-moz-range-thumb { width: 10px; height: 10px; border-radius: 50%; background: var(--fg); border: 2px solid var(--bg-raised); box-shadow: 0 0 0 1px var(--fg); }
 .tl-read { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .tl-read b { color: var(--fg); font-weight: 600; }
-.tl-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.tl-line .tl-read { min-width: 0; }
-.tl-about { flex: none; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent-text, var(--accent)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.tl-about[hidden] { display: none; }
 .tl-speed { min-width: 48px; padding: 6px 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tl-speed:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .tl-speeds { position: absolute; right: 0; bottom: calc(100% + 6px); display: grid; gap: 1px; width: min(330px, calc(100vw - 24px)); max-height: min(60vh, 420px); overflow: auto; padding: 5px; border-radius: 12px; background-color: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), 0 10px 30px -18px rgb(0 0 0 / .45); }
@@ -585,6 +581,31 @@ cells-timeline.is-choosing { z-index: 4; }
 .tl-speed-step:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .tl-speed-step[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .tl-speed-step[aria-pressed="true"] span { color: var(--fg); }
+/* The strip's read-out with a button after it, where a view gives one (timeline.js, onRead): the card of where the playhead stands. */
+.tl-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.tl-line .tl-read { min-width: 0; }
+.tl-about { flex: none; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent-text, var(--accent)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.tl-about[hidden] { display: none; }
+/* A life that plays (is-stages without no-play) has more stops than the strips that only stand: where their names would meet, the one shown keeps its own. */
+@container (max-width: 440px) { cells-timeline.is-stages:not(.no-play) .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
+@media (min-width: 761px) { .has-stages.has-panel cells-timeline { right: 392px; } } /* an open card is wider than the look's note */
+/* In a narrow window, or beside an open card, the words need the room of the previous and the next: the stops are pressed themselves. */
+@media (max-width: 1120px) { cells-timeline.is-stages:not(.no-play) .tl-step { display: none; } cells-timeline.is-stages:not(.no-play) { grid-template-columns: auto minmax(0, 1fr) auto; } }
+@media (max-width: 1500px) { .has-panel cells-timeline.is-stages:not(.no-play) .tl-step { display: none; } .has-panel cells-timeline.is-stages:not(.no-play) { grid-template-columns: auto minmax(0, 1fr) auto; } }
+/* On a phone it takes the strip's whole width for the track, so that each stop has its 44 px, and the buttons and the words stand below it. The picture's words and the scale bar stand that much higher. */
+@media (max-width: 760px) {
+  .tl-about { padding: 14px 6px; margin: -14px -6px; }
+  cells-timeline.is-stages:not(.no-play) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; }
+  cells-timeline.is-stages:not(.no-play) .tl-body { display: contents; }
+  cells-timeline.is-stages:not(.no-play) .tl-track { grid-column: 1 / -1; grid-row: 1; margin: 0 14px; }
+  cells-timeline.is-stages:not(.no-play) .tl-line { display: block; min-height: 47px; align-content: center; font-size: 12px; line-height: 1.3; }
+  cells-timeline.is-stages:not(.no-play) .tl-read { display: inline; }
+  cells-timeline.is-stages:not(.no-play) .tl-read::after { content: "\\00a0  "; }
+  cells-timeline.is-stages:not(.no-play) .tl-about { display: inline-block; margin: -14px 0; padding: 14px 0; }
+  cells-timeline.is-stages:not(.no-play) .tl-about[hidden] { display: none; }
+  .has-stages:has(cells-timeline:not(.no-play)):not(.has-panel) .caveat { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
+  .has-stages:has(cells-timeline:not(.no-play)):not(.has-panel) .scalebar { bottom: calc(246px + env(safe-area-inset-bottom, 0px)); }
+}
 .has-timeline.has-panel .scalebar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .label-read { font-variant-numeric: tabular-nums; pointer-events: none; }
 .label-region { font-style: normal; font-weight: 600; color: var(--fg); padding: var(--label-px) calc(7 * var(--label-px)); border-radius: 5px; background: color-mix(in srgb, var(--bg) 66%, transparent); }
@@ -846,7 +867,6 @@ cells-trace { display: grid; gap: 4px; }
   .tl-speed { min-width: 52px; }
   /* The read-out wraps to a second line rather than being cut where the row is narrow. */
   .tl-read { white-space: normal; line-height: 1.3; }
-  .tl-about { padding: 12px 6px; margin: -12px -6px; }
   /* The playhead is pressed and dragged over the full 44 px of its row. */
   .tl-track { height: 44px; }
   .tl-rail { top: 20px; }

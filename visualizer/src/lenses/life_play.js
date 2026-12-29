@@ -11,7 +11,7 @@ import { readFiles } from "../core/files.js";
 import { CURVES } from "../core/stage.js";
 import { waits } from "../core/waits.js";
 import { Player, SPEEDS } from "../replay/player.js";
-import { drawnLife, lifeClock } from "../scene/life_stages.js";
+import { drawnLife, lifeAsked, lifeClock } from "../scene/life_stages.js";
 import { grainOf } from "./body_file.js";
 import { sparing } from "./body_stops.js";
 import { quiet } from "./cell_levels.js";
@@ -60,7 +60,10 @@ class LifePlayer extends Player {
 
 const Z = new THREE.Vector3(0, 0, 1);
 
-export class Life {
+/** The life of a lens's species, where the address asks for one (`life=1`); null without the word, and then the page is as it is without this file. */
+export const lifetimeOf = (lens) => (lifeAsked() ? new Lifetime(lens) : null);
+
+export class Lifetime {
   constructor(lens) {
     Object.assign(this, { lens, species: null, clock: null, shapes: new Map(), figure: null, egg: null, work: null, state: null, way: null, hand: null, last: null, come: 0, weight: 1, said: "" });
     this.home = new THREE.Vector3(); this.aim = new THREE.Vector3(); this.side = new THREE.Vector3();
@@ -70,6 +73,20 @@ export class Life {
     this.player.addEventListener("state", () => { if (this.player.playing) this.start(); this.stage.invalidate(); });
     this.drawing = () => this.before();
     lens.stage.beforeDraw?.add(this.drawing);
+    this.speaks();
+  }
+
+  /** What the lens is asked that the life may know better: its answer comes first, and where it has none (undefined, null, false) the lens answers as ever.
+   *  Four things more the lens asks of itself (cell.js): `update` each frame, `chrome` for the page's words, `dispose`, and this object at all. */
+  speaks() {
+    const { lens } = this, first = (on, name, answer) => { const own = on[name]; on[name] = (...asked) => answer(...asked) || own.apply(on, asked); };
+    first(lens, "setStage", (id) => this.put(id)); // its own stops
+    first(lens, "stagePanel", (id) => this.panel(id));
+    first(lens, "scaleInfo", () => this.scale());
+    first(lens, "goToScale", (id) => this.frame(id));
+    first(lens.finery, "ground", () => this.ground());
+    const { get } = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(lens), "stageShown");
+    Object.defineProperty(lens, "stageShown", { configurable: true, get: () => this.stop ?? get.call(lens) });
   }
 
   get stage() { return this.lens.stage; }
@@ -87,7 +104,7 @@ export class Life {
       this.state = null;
       this.way = null;
       this.chosen = performance.now();
-      this.placed = false;
+      this.placed = false; this.stood = null;
       this.come = 0;
       this.hidden();
       // The speeds offered are one list for every Player (src/replay/player.js): loading this one leaves another view's as it was.
@@ -147,7 +164,8 @@ export class Life {
   /** Whether the eye stands where the page put it. A view nobody has turned goes over to the life's own; a turned one stays turned. */
   get untouched() {
     const { rig } = this.stage, at = (view) => Boolean(view && Math.abs(view.distance / rig.distance - 1) < 0.01 && Math.abs(view.azimuth - rig.azimuth) + Math.abs(view.polar - rig.polar) < 0.02);
-    return at(this.lens.stood?.view) || (this.state === "egg" && at(this.base(0))) || Boolean(this.own && this.own === rig.flight);
+    return at(this.lens.stood?.view) || (this.state === "egg" && (at(this.stood) || at(this.base(0)))) // the page's cards may have changed their width since it was put there
+      || Boolean(this.own && this.own === rig.flight);
   }
 
   /** The lens's own picture gives way to the life's figure, which stands where it stood. */
@@ -159,8 +177,10 @@ export class Life {
     this.own = null;
     if (this.lens.flux.on) this.lens.flux.setOn(false); // a flux is the cell's, and the cell is left
     if (this.state === "adult") this.home.copy(this.adultAt() ?? this.home); else this.home.set(0, 0, 0);
+    // What the hand had done is measured where it was done: beside the end's own view, before the strip has gone on.
+    const end = this.state === "adult" ? LASTS : 0;
+    this.hand = this.ready(end) ? this.held(this.base(end)) : null;
     this.state = "between";
-    this.hand = null;
     this.tell();
   }
 
@@ -197,7 +217,8 @@ export class Life {
     this.home.copy(to ?? this.home);
     lens.enter();
     // The world is another, the picture the same: the eye is moved as the animal is, and goes to the stop's own place from there.
-    if (to) { view.target.add(to).sub(this.was ?? to); rig.setView(view); if (this.still) rig.setView(at); else if (this.neutral) { rig.flyTo(at, 700); this.own = rig.flight; } }
+    if (end === "egg") this.stood = at;
+    if (to) { view.target.add(to).sub(this.was ?? to); rig.setView(view); if (this.still) rig.setView(at); else if (!this.free || this.neutral) { rig.flyTo(at, 700); this.own = rig.flight; } }
     this.hidden();
     this.tell();
   }
@@ -260,7 +281,7 @@ export class Life {
     const { lens, stage } = this, { rig } = stage;
     if (!this.on || !lens.active) return false;
     // The egg is first seen from where its two halves show, unless the address or a hand has the eye elsewhere.
-    if (!this.placed && this.state === "egg" && this.egg?.worn) { this.placed = true; if (!rig.flight && this.untouched) rig.setView(this.base(0)); }
+    if (!this.placed && this.state === "egg" && this.egg?.worn) { this.placed = true; if (!rig.flight && this.untouched) rig.setView((this.stood = this.base(0))); }
     if (!this.idle && !this.asked) { this.asked = true; const later = globalThis.requestIdleCallback ?? ((done) => setTimeout(done, 400)); later(() => { this.idle = true; this.make(); }, { timeout: 2500 }); }
     if (!this.work) this.make();
     if (this.moves) {
@@ -326,7 +347,7 @@ export class Life {
 
   /** The part of the window that the page's cards leave the picture, in pixels: how wide and tall, and how far its middle lies to the right of the window's and above it. */
   room() {
-    const { width, height, insets, cardsLeft = 0 } = this.stage, wide = width >= 760, left = wide ? Math.max(cardsLeft, insets?.left ?? 0) + 16 : 10, right = wide ? Math.max(insets?.right ?? 0, 178) + 12 : 10, top = wide ? 70 : 120, low = Math.max(insets?.bottom ?? 0, wide ? 150 : 250);
+    const { width, height, insets, cardsLeft = 0 } = this.stage, wide = width >= 760, left = wide ? Math.max(cardsLeft, insets?.left ?? 0) + 16 : 10, right = wide ? Math.max(insets?.right ?? 0, 178) + 12 : 10, low = Math.max(insets?.bottom ?? 0, wide ? 150 : 320), top = wide ? 70 : low > 320 ? 120 : 225; // on a phone below the species' card and above the foot
     // The stage has moved its picture for an open card already (core/stage.js, `applyInsets`): that much is not moved again.
     return { wide: Math.max(120, width - left - right), tall: Math.max(120, height - top - low), x: (left - right - (insets?.left ?? 0) + (insets?.right ?? 0)) / 2, y: (low - top - (insets?.bottom ?? 0)) / 2 };
   }
@@ -350,7 +371,7 @@ export class Life {
     if (rig.flight) return void (this.last = null);
     if (had && Math.abs(rig.azimuth - had.azimuth) + Math.abs(rig.polar - had.polar) + Math.abs(rig.distance / had.distance - 1) + rig.target.distanceTo(had.target) / had.distance > 1e-4) this.free = true; // a hand was at it
     if (had) { hand.azimuth += rig.azimuth - had.azimuth; hand.polar += rig.polar - had.polar; hand.near *= rig.distance / had.distance; hand.off.add(this.side.copy(rig.target).sub(had.target).divideScalar(had.distance)); }
-    const back = 0.5 ** (seconds / HALF);
+    const back = this.still ? 0 : 0.5 ** (seconds / HALF);
     if (!this.free) { hand.azimuth *= back; hand.polar *= back; hand.near **= back; hand.off.multiplyScalar(back); }
     else if (this.moves) { const near = clamp(hand.near, ...KEEPS); hand.near = near * (hand.near / near) ** back; hand.off.multiplyScalar(back); }
     rig.limits = { minDistance: 0.12 * base.distance, maxDistance: 6 * base.distance, minPolar: 0.1, maxPolar: 2.6 };
@@ -377,6 +398,7 @@ export class Life {
     const drawn = this.weight < 0.999 && lens.active && Boolean(this.clock), ball = s <= BALL_ENDS;
     figure.group.visible = drawn && !ball && Boolean(figure.worn); egg.group.visible = drawn && Boolean(egg.worn) && (ball || !figure.worn);
     if (!drawn) return;
+    stage.camera.updateMatrixWorld(); // the eye may have been moved since the last picture, and the lamps stand by it
     if (this.dark !== stage.palette.dark) this.tint((this.dark = stage.palette.dark));
     const skin = figure.skin, view = stage.rig.view(), sky = stage.sky.intensity, plain = quiet(lens) ? null : stage.palette; // a status, a flux or a run: the form alone
     if (egg.group.visible) {
@@ -387,7 +409,7 @@ export class Life {
       // Laid aslant, its pale half toward the eye; it turns upright before it divides, as a fertilised egg does within minutes.
       const { azimuth } = seenAt(0); egg.group.quaternion.setFromAxisAngle(this.side.set(Math.cos(azimuth), 0, -Math.sin(azimuth)), -LAID * (1 - smooth(0.2, 2.1, at))).multiply(UPRIGHT);
       skin.uWedge.value = 0.86 * open; skin.uTurn.value = Math.PI / 2 - (seenAt(17.6).azimuth + 0.12); // toward the eye
-      egg.before(stage.camera, { sky, view, open, much: (1 - this.weight) * this.come, plain });
+      egg.before(stage.camera, { sky, view, open, much: (1 - this.weight) * this.come, plain, size: stage });
       return;
     }
     if (!figure.worn) return; // neither is made yet: the hand came before the first of them
@@ -397,7 +419,7 @@ export class Life {
     shape.lay(s, swims > 0 ? [swims * 3.2e-4, 0.030, this.beat, 84] : null);
     skin.uAge.value = s; skin.uSunk.value = 1 - 0.86 * smooth(BALL_ENDS, 22.6, s) - 0.14 * smooth(22.6, 25.2, s); // its cells grow too small to be seen
     figure.whole = shape.sizeAt(s).whole;
-    figure.moment(s, { clear: smooth(...CLEARS, s), larva: 1 - smooth(...EMPTIES, s), plain });
+    figure.moment(s, { clear: smooth(...CLEARS, s), larva: 1 - smooth(...EMPTIES, s), plain, size: stage });
     figure.group.scale.setScalar(u); figure.group.rotation.z = spun;
     figure.group.position.set(...middle).multiplyScalar(-u).applyAxisAngle(Z, spun).add(this.home);
     figure.size = long; figure.middle.copy(this.home);
@@ -409,7 +431,6 @@ export class Life {
 
   /** Whether the picture is the life's and not the page's own: then these words stand on it. */
   get here() { return this.on && (this.state === "between" || this.weight < 0.5); }
-  words() { return this.clock.told.says; }
 
   strip() {
     const { clock, player } = this;
@@ -427,15 +448,17 @@ export class Life {
       chips: [...(stop.index ? [{ label: `NF ${stop.index}`, title: system?.label ?? "" }] : []), { label: "Illustration" }],
       plain: stop.known[0], note: told.says,
       sections: [
-        { title: "What is known of it", items: [...(stop.age ? [{ label: "Age", detail: stop.age }] : []), { label: "From the papers", lines: stop.known, links: links(stop.sources) }, ...(stop.index ? [{ label: system.label, detail: stop.index, links: links(system.sources) }] : [])] },
+        { title: "What is known of it", items: [...(stop.age ? [{ label: "Age", detail: stop.age }] : []), { label: "From the papers", lines: stop.known.slice(1), links: links(stop.sources) }, ...(stop.index ? [{ label: system.label, detail: stop.index, links: links(system.sources) }] : [])] },
         { title: "What is the picture's", items: [{ label: "Drawn, not measured", lines: [stop.drawn ?? "Its outline, its colours and how it comes to look like this are drawn after published descriptions."] }] },
       ],
     };
   }
 
-  /** What the page says while it stands between its ends, in place of what the lens says of its own picture (`said`). Null at the ends: there the lens speaks. */
+  /** What the page says: the lens's own words (`said`) with the life's strip, and between its ends the life's in place of what the lens says of its own picture. Null without a life. */
   chrome(said) {
-    if (!this.on || this.state !== "between") return null;
+    if (!this.on) return null;
+    said = { ...said, timeline: this.strip(), caveat: this.here ? this.clock.told.says : said.caveat };
+    if (this.state !== "between") return said;
     const { view } = said, scenery = [this.at > CLEARS[0] ? "the glass" : null, "the light", this.swims() > 0 ? "the beat of its tail" : null].filter(Boolean), list = scenery.length > 1 ? `${scenery.slice(0, -1).join(", ")} and ${scenery.at(-1)} are` : `${scenery[0]} is`;
     return {
       ...said, rail: [{ id: "life", label: "The animal", title: "Bring the whole animal into the picture" }], railActive: "life", railNote: this.clock.told.ends, flux: null,
