@@ -13,6 +13,7 @@ import { ROOT } from "../tools/lib/build_page.mjs";
 import { LEAST, declaredSizes } from "../tools/lib/seen_text.mjs";
 import { LEVELS, GRADES, GROUNDS, RULES, CHOICES, Quality, ruledOut, pixelsFor, contactFor } from "../src/core/quality.js";
 import { GpuTimer } from "../src/core/gpu_timer.js";
+import { OrbitRig } from "../src/core/controls.js";
 import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
@@ -678,6 +679,21 @@ test("a living cell (`living=1`): its motion finds its place in every shader of 
   for (let place = 0; place <= 4; place += 0.01) {
     const distance = road.distanceAt(place);
     assert.ok(Math.abs(road.placeOf(distance) - place) < 1e-9 && road.at(distance).distanceTo(road.marks[Math.min(3, Math.floor(place))].target) < Math.tan((17.5 * Math.PI) / 180) * distance, `at ${place.toFixed(2)}`);
+  }
+  // The camera on it: after a drag has moved the aim aside at the organ, the wheel still leads into the cell and stops at the road's end; and the first frame after a rest, which has no time in it, does not end the way.
+  const had = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false });
+  try {
+    const rig = new OrbitRig(new THREE.PerspectiveCamera(35, 1.6), { addEventListener() {}, removeEventListener() {}, style: {} }, () => {});
+    rig.limits = { ...rig.limits, minDistance: 0.03, maxDistance: 1e7 };
+    rig.road = () => road;
+    rig.setView({ distance: 402000, target: road.at(402000).add(new THREE.Vector3(60000, 20000, 0)), azimuth: 0.5, polar: 0.8 });
+    rig.travel = 40; // what a drag leaves behind
+    for (let k = 0; k < 90; k++) rig.zoom(0.82), rig.update(0), rig.update(16), rig.update(200);
+    assert.ok(Math.abs(rig.distance / road.end - 1) < 0.01 && rig.goal === null && rig.target.distanceTo(road.at(rig.distance)) < 0.05 * rig.distance, `${rig.distance}, ${rig.target.toArray()}`);
+  } finally {
+    if (had) globalThis.matchMedia = had;
+    else delete globalThis.matchMedia;
   }
 });
 

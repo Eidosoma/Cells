@@ -140,14 +140,14 @@ export class OrbitRig {
     this.flight = null;
     if (direct || this.instant || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       this.goal = null;
-      this.travel(goal);
+      this.moveAlong(goal);
       this.apply();
     } else this.goal = goal;
     this.onChange();
   }
 
   /** To a distance on the road. An aim moved by hand off the road is kept near the cell's inside; farther out it comes back to the road on the way in, so that every way in ends in the cells. */
-  travel(distance) {
+  moveAlong(distance) {
     const road = this.road(), from = this.distance, aside = this.target.clone().sub(road.at(from)), nearer = distance / from;
     this.distance = distance;
     if (aside.length() > ON * from && Math.max(from, distance) <= road.within) return;
@@ -184,7 +184,7 @@ export class OrbitRig {
     }
     if (this.goal !== null && !this.flight) {
       const left = this.road?.() ? Math.log(this.goal / this.distance) : 0, was = this.distance;
-      if (left) this.travel(Math.abs(left) < 0.001 ? this.goal : was * Math.exp(left * (1 - Math.exp(-dt / FOLLOWS))));
+      if (left) this.moveAlong(Math.abs(left) < 0.001 ? this.goal : was * Math.exp(left * (1 - Math.exp(-dt / FOLLOWS))));
       this.apply();
       if (Math.abs(left) < 0.001 || (dt > 1 && Math.abs(Math.log(this.distance / was)) < 1e-6)) this.goal = null; // there, or as near as the camera may come; the first frame after a rest has no time in it
       return true;
