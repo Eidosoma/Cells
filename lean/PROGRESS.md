@@ -60,6 +60,28 @@ Using the stored D589 matrices instead, wᵀHw was −1.0434 × 10⁻⁸ mM for 
 
 [Replay commands](docs/CPU_REPLAYS.md#binding-curvature) · [Response claim](claims/binding-ligand-response.md)
 
+<a id="d589-binding-demand"></a>
+
+## Choosing the binding coordinates from the totals
+
+Can we choose a common direction before solving? For the five [positive neighbors](#d589-weighted-release), each ligand requires at least a fraction −tᵢ/(T kᵢ) of the binder. The third requires almost half, the others one quarter each. We replaced column 3 of the identity with the smallest positive integer vector proportional to (1/kᵢ). This [maximizes a lower bound](docs/EXAMPLES.md#binding-demand) on the response relative to its diagonal scale.
+
+[Lean proves](CellsProofs/Chemistry/BindingDemand.lean#L402) that at each exact equilibrium, entry errors up to 2⁻⁵¹ times the larger of 10⁻¹³ mM and the absolute entry preserve positivity. The relative error in the quadratic response is then **at most 1.09 × 10⁻¹⁴** in every nonzero direction. We formed the reference in the new coordinates before rounding.
+
+| Release counts | Column inserted | Approximate minimum of the scale bounds (mM) | Maximum share of entry allowance used, rounded up |
+|---|---|---:|---:|
+| 7, 9, 11 | 99, 77, 63 | 3.53 × 10⁻¹² | 43.54% |
+| 7, 8, 13 | 104, 91, 56 | 2.79 × 10⁻¹² | 43.54% |
+| 1, 18, 26 | 234, 13, 9 | 1.44 × 10⁻¹³ | 44.45% |
+| 7, 10, 11 | 110, 77, 70 | 4.35 × 10⁻¹² | 56.47% |
+| 7, 9, 13 | 117, 91, 63 | 3.53 × 10⁻¹² | 43.54% |
+
+[Rational intervals](docs/CPU_REPLAYS.md#binding-demand) place the nearest binary64 value and both neighbors inside the allowance for all 45 entries. The bound covers independent variation between the neighbors, even without symmetry. Separately, all 3,645 symmetric combinations of the three choices passed the exact principal minor test.
+
+D589 refused all ten positive inputs across the two CPU backends. This calculation uses their inputs alone. It leaves the [solver results](#d589-weighted-release) unchanged. For counts (1, 18, 26), the [first free concentration rounds to zero](CellsProofs/Chemistry/BindingMultiplicity.lean#L247) even though the transformed response retains its sign. The proof gives no convergence guarantee.
+
+[Replay commands](docs/CPU_REPLAYS.md#binding-demand) · [Response claim](claims/binding-ligand-response.md)
+
 <a id="d589-binding-margin"></a>
 
 ## D589 gives the right margin on eight controls per binder

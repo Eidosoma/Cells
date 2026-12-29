@@ -161,6 +161,21 @@ python3 -B checks/binding_scale.py "$curvature"
 
 `before_rounding` checks the [release and free shares](EXAMPLES.md#binding-scale), then bounds the squared entry errors in diagonal units with ε = 2⁻⁵¹. The three values of γ are sufficient choices for this input. The field `relative_error_upper` gives 3ε/γ. A bound ≥ 1 leaves the sign unresolved. Exit 0 confirms the [reference bounds](../PROGRESS.md#d589-binding-scale) and leaves the engine verdict unchanged.
 
+<a id="binding-demand"></a>
+
+#### Bound the response at five positive equilibria
+
+Reuse the saved `--rays` output from [the projected balance check](#binding-products) or set `rays` to an unused file and run both commands. Use the [reader and sibling checks](https://github.com/Eidosoma/Cells/blob/a79752a37f44eb2d47f91e32b84916289651fb1c/lean/checks/binding_demand.py) from `lean/`. On D589 the first command exits 1 and the second exits 0.
+
+```bash
+(set -C && "$cells_python" -B checks/binding_reference.py --rays > "${rays:?set an unused output path}")
+python3 -B checks/binding_demand.py "$rays"
+```
+
+For each count triple the reader checks the totals, directions and exact margins on NumPy and compiled CPU JAX at the first binary64 value above the boundary. With unit weights and T = 1 mM, write concentrations as numbers in mM. The base concentration b satisfies `b = x_i^(k_i) * (x_i − t_i) / k_i` for each ligand and b + Σᵢ xᵢ/kᵢ = r. Decimal arithmetic proposes endpoints. Exact fractions check both polynomial inequalities per coordinate and bracket the spare inventory r. Each polynomial increases for xᵢ > 0, so the brackets enclose the equilibrium.
+
+Read `free_mM` as rational endpoint pairs. The reader bounds the response directly in [the chosen basis](EXAMPLES.md#binding-demand) and checks that both ends of each entry interval round to the same value. `fraction_of_allowance_upper` bounds the share of the error allowance used anywhere between the two neighbors of that value. It must be at most one. `positive_definite_of_729` counts the symmetric grid separately. [These checks](../PROGRESS.md#d589-binding-demand) do not read any returned solver concentrations.
+
 <a id="binding-margin"></a>
 
 #### Value of the normalized binding margin

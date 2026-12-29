@@ -329,6 +329,35 @@ Then [γ D(z) ≤ Q ≤ (2 − γ) D(z)](../CellsProofs/Chemistry/BindingScale.l
 
 If every entry error satisfies Eᵢₗ² ≤ ε² DᵢDₗ, the [relative error in Q](../CellsProofs/Chemistry/BindingScale.lean#L331) is at most nε/γ for n ligands and every nonzero z. At the [fixed three-ligand input](../PROGRESS.md#d589-binding-scale), column 3 allows γ = 0.94. These shares depend on the current concentrations, so other states need their own checks.
 
+<a id="binding-demand"></a>
+
+#### Choose the column from signed totals at equilibrium
+
+The [two-share test](#binding-scale) needs the free concentrations. A different bound uses only the inputs to choose a column. Let T > 0 be the concentration of one binder with a base form and n mutually exclusive releases. Form i releases kᵢ ≥ 1 copies of ligand i. Suppose every signed total tᵢ ≤ 0 and a positive equilibrium exists. At that equilibrium,
+
+```text
+xᵢ − tᵢ = T kᵢ pᵢ
+dᵢ = −tᵢ / (T kᵢ) ≤ pᵢ
+```
+
+Here dᵢ is the fraction of binder required just to cover the deficit. Choose j with the largest dⱼ. Replace column j of the identity by w, where kᵢwᵢ = M > 0 for every i. Write R = BᵀHB for the response in this basis B. With the diagonal scale D above, Lean gives
+
+```text
+(dⱼ / 4) D(z) ≤ zᵀRz ≤ 2 D(z).
+```
+
+The [proof](../CellsProofs/Chemistry/BindingDemand.lean#L121) uses the balance. Each xᵢ ≤ T kᵢ²pᵢ, so the release second moment covers the free contribution from the retained columns. Subtracting those columns from the full change bounds the free contribution along w. The variance bound then uses pⱼ ≥ dⱼ. Choosing the largest dⱼ [guarantees a lower factor of at least Σᵢdᵢ/(4n)](../CellsProofs/Chemistry/BindingDemand.lean#L164). This factor is useful when some total is strictly negative.
+
+To allow absolute errors in tiny entries, take K = maxᵢ kᵢ and compute the spare binder r. The [balance](../CellsProofs/Chemistry/BindingDemand.lean#L215) gives [lower bounds on the scales](../CellsProofs/Chemistry/BindingDemand.lean#L232) in mM.
+
+```text
+r = T + Σᵢ tᵢ/kᵢ = T p₀ + Σᵢ xᵢ/kᵢ
+Cⱼ = M² r/K ≤ Dⱼ
+Cᵢ = −tᵢ kᵢ ≤ Dᵢ      for i ≠ j
+```
+
+Choose 0 ≤ ρ ≤ minᵢ Cᵢ and 0 < q ≤ dⱼ. Each [squared entry](../CellsProofs/Chemistry/BindingDemand.lean#L310) of R is bounded by the product of its two scales. Hence for ε ≥ 0, if a stored matrix A satisfies |Aᵢₗ − Rᵢₗ| ≤ ε max(ρ, |Rᵢₗ|) in every entry, [the relative error](../CellsProofs/Chemistry/BindingDemand.lean#L327) in every nonzero quadratic response is at most 4nε/q. The [five examples](../PROGRESS.md#d589-binding-demand) use q = 0.49, ρ = 10⁻¹³ mM and ε = 2⁻⁵¹. The bound uses equilibrium balance. At a trial iterate one would have to [check the concentration and probability inequalities](../CellsProofs/Chemistry/BindingDemand.lean#L56) separately.
+
 <a id="binding-margin"></a>
 
 **Can a sign check miss the wrong margin?** Yes. Consider a binder at concentration B > 0 with a base form and one alternative for each ligand. Alternative i releases kᵢ > 0 copies. Starting at a signed total tᵢ below a proposed level h, the amount of binder needed to reach that level is (h − tᵢ)/kᵢ. A ligand already at or above h needs none. In mM the [unique level](../CellsProofs/Chemistry/BindingMargin.lean#L156) that uses the whole inventory solves
