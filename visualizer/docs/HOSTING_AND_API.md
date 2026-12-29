@@ -104,8 +104,10 @@ Minifying the code (esbuild's own option, measured on the head's code) takes it 
 1.12 MB, and from 501 KB to 371 KB gzipped: about 130 KB less on every first visit, on either
 host. That is independent of where the page is hosted.
 
-**Loaded from elsewhere on every visit:** three.js 0.170.0 from cdnjs (691,648 bytes; 172,158
-gzipped, 139,117 brotli, measured on the same file in `node_modules`), and the Inter and Space
+**Loaded from elsewhere on every visit:** three.js from cdnjs (0.170.0: 691,648 bytes; 172,158
+gzipped, 139,117 brotli, measured on the same file in `node_modules`; since 29 December 2026
+0.188.0, whose two files cdnjs sends in 291,362 with brotli, for it holds the larger one as its
+makers wrote it; the site sends its own in 166,220), and the Inter and Space
 Grotesk fonts from Google Fonts (a style sheet and its font files, not measured). These are the
 only requests to other parties; they matter for privacy (section 6).
 
@@ -335,7 +337,7 @@ npm test → npm run export → npm run stage -- --new out/publish-vN   (as toda
 
 **Absolute paths.** None in the page but three: the cdnjs address of three.js, the Google Fonts
 style sheet, and links out to public databases, which are the same on both hosts. `THREE_LOCAL`
-(`/vendor/three.module.min.js`) is the local server's alone. Every file beside the page is fetched
+(`/vendor/three.module.min.js`, and the file it imports beside it) is the local server's alone. Every file beside the page is fetched
 by a path relative to it.
 
 **Keep the packing.** The site could cut files more finely (no 511 limit), but every byte that
@@ -708,7 +710,7 @@ limits on the API.
   and location.
 - **Other parties.** Every visit today asks cdnjs for three.js and Google for the fonts, which
   tells both of the visit. The site can serve both itself: three.js from `node_modules` (MIT
-  licence, pinned at 0.170.0); the fonts from their own releases, after confirming their licences
+  licence, pinned); the fonts from their own releases, after confirming their licences
   allow it (both are, as far as is known, under the SIL Open Font License). Then a visit asks
   nobody else.
 - **Counting visits without tracking.** No cookies, no scripts of others, no identifiers. Count
@@ -1458,7 +1460,7 @@ so two releases that hold the same bytes hold the same object. What goes where:
 
 | Where | What |
 | --- | --- |
-| A file object each | every file the staged folder holds beside the page: the runs, the shapes, the proteins, the machines, the models, the catalogue, the cards and their details, the claims (`laws/claims.json`), the stills; three.js (`three.module.min.js`) and its licence; the page's own module script (`viewer.js`) and its scene (`scene.json`) |
+| A file object each | every file the staged folder holds beside the page: the runs, the shapes, the proteins, the machines, the models, the catalogue, the cards and their details, the claims (`laws/claims.json`), the stills; three.js (`three.module.min.js` and the `three.core.js` it imports, each written short from the package's own) and its licence; the page's own module script (`viewer.js`) and its scene (`scene.json`) |
 | A folder object each | each play package the release carries (`packages/<id>/` before); the fonts (the tracked `vendor/fonts/`: the families' files, their licences and `fonts.css`, which names them relatively) |
 | The release's own folder, `r/<id>/` | `index.html`, `root.html`, `unlisted.html`, `share.jpg`, `robots.txt`, `sitemap.xml`, `llms.txt`, `packages/index.json` (the list the page reads), `release.json`, and their compressed copies |
 | Never in the store | an unlisted experiment's package, which stays in its own folder outside the site's (section 11) |
@@ -1508,7 +1510,7 @@ segment of: a block with any other key is no block to it). The staging refuses a
 
 `index.html` and `root.html` name every file the page fetches beside it and every package the release carries;
 `unlisted.html` the same files and no package. three.js and the fonts are not in the block: the page's script imports
-three.js at its address in the store, and the page links the fonts' sheet at its address, each written there by the
+three.js at its addresses in the store (as the one of its files imports the other), and the page links the fonts' sheet at its address, each written there by the
 staging's two counted rewrites (the module import and the style sheet's link are not fetched through the block).
 
 ### The page as a shell
@@ -1537,7 +1539,7 @@ Which check runs on which: `npm test`, the local server and so the browser check
 `tools/check_site.mjs` on a staged site's own. Any browser check runs on the short one with `CELLS_PAGE_SCRIPT=served`
 before it, as the whole set does: `CELLS_PAGE_SCRIPT=served node tools/check_all.mjs --release`, before a release is staged.
 
-**The three files the first picture waits for are asked for by the head** (`firstFiles`): the script and three.js by
+**The four files the first picture waits for are asked for by the head** (`firstFiles`): the script and three.js's two by
 `modulepreload`, the scene by `preload`. Before, each was found by the one before it: three.js once the script had been
 read, and the scene once both ran. Each is asked for in the way the page then asks for it, so that the browser gives the page
 the copy it has; a `preload` that differs in that (its `crossorigin`) is fetched twice. The unlisted page asks for them after its

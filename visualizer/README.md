@@ -1031,7 +1031,7 @@ picture for now". The animal and plant cells keep theirs.
 
 ```bash
 cd visualizer
-npm install                 # three.js 0.170.0 and esbuild, both pinned
+npm install                 # three.js 0.188.0 and esbuild, both pinned
 npm run extract             # read the main checkout (or --repo PATH, or the one CELLS_ENGINE_REPO names), write data/architecture/architecture.scene.json
 npm run import:proteins -- --inventory PATH/law_inventory_v2.json   # only when the inventory changes
 python3 -I tools/extract_law_port.py --inventory PATH/inventory.json  # only when the law-port inventory (D211) changes

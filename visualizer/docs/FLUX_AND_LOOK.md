@@ -320,7 +320,7 @@ The user: computers and phones with good graphics cards.
   Intel Macs in Firefox, were in progress. I could not confirm what has shipped since.
 - **What three.js offers.** Its documentation says the WebGPU renderer "tries to use a
   WebGPU backend if the browser supports WebGPU. If not, WebGPURenderer falls backs to a
-  WebGL 2 backend." At the viewer's version, 0.170.0, the source has that fallback, and
+  WebGL 2 backend." At the viewer's version of then, 0.170.0, the source has that fallback, and
   the renderer is a file of its own (`three.webgpu.min.js`) on cdnjs, the script host the
   page already uses (checked through the host's own list of files). Later versions are
   described by several blogs as ready for production; I did not verify that claim.
@@ -489,7 +489,7 @@ looked at and frames timed ("What a frame takes", below).
 - Once the page is idle, it looks at the machine. It stays at Standard by itself where the browser draws without a
   graphics card, lacks what a level needs, asks to save data or is a phone's, and where a program drives the browser.
   Everything else goes to **High**.
-- **Film** draws the most that three.js 0.170 gives without a pass of our own: more pixels, a sun made of eight lamps with a
+- **Film** draws the most that three.js gives without a pass of our own: more pixels, a sun made of eight lamps with a
   shadow map each, 24 samples of contact shade, the smoothest shapes. The page goes there by itself once at most, and only where the
   graphics card's own timer shows room to spare: the time between frames cannot show it. Where the browser has no such
   timer the page stays at High, and Film is chosen by hand.
