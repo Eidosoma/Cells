@@ -65,6 +65,8 @@ SNAPSHOT = ROOT / "data" / "proteins" / "inventory.snapshot.json"
 SPECIES_FILE = ROOT / "data" / "species" / "ecoli.json"
 ATLAS_FILE = ROOT / "data" / "proteins" / "atlases" / "ecoli.json"
 OUT_DIR = ROOT / "data" / "proteins" / "ecoli"
+MEASURES = ROOT / "data" / "catalogue" / "measures"  # the machines' measures, and the sources they are cited by (schema/MACHINE_CATALOGUE.md)
+MACHINE_SOURCES = ROOT / "data" / "catalogue" / "overlay.json"
 PATHS = re.compile(r"/(?:home|mnt|Users|tmp)/")
 MINE = "the visualizer's E. coli agent"
 TOOL = "tools/build_ecoli_atlas.py"  # named in the MANIFEST of what it downloads
@@ -171,6 +173,20 @@ PAPERS = {
 # time, and the copies of EF-Tu in the text.
 SOUFI = {"file": "soufi2015_supplement.zip", "book": ("DataSheet1.ZIP", "Supplementary_Tables S1-S9.xlsx"), "sheet": "S2", "ids": 0, "copies": 19, "header": "CN (Avg) Rep2AvgLog", "sums": ("S5", "TP3"), "pinned": ("P0CE47", 327934)}
 # The cell that the copies stand for, as another paper measured the same strain in the same medium at the same density (Volkmer and Heinemann 2011, Table 1, "glucose").
+# The machines whose chains stand together in the slice of the cell drawn to scale, each at the places that the viewer's own measure of a Protein
+# Data Bank entry gives them (data/catalogue/measures): those with a count for every chain of the piece. The entry's entities, as genes. Left out:
+# the ATP synthase and the efflux pump, for which the table has no count of a part that the whole does not stand without (the ring, AcrB).
+TOGETHER = [
+    {"id": "rna-polymerase", "label": "RNA polymerase", "plural": "RNA polymerases", "piece": "its two alpha chains, beta and beta'", "measure": "ecoli.rna-polymerase.json", "entry": "6P1K", "genes": {"1": "rpoA", "2": "rpoB", "3": "rpoC"}},
+    {"id": "chaperonin", "label": "GroEL with GroES", "plural": "chaperonins (GroEL with GroES)", "piece": "capped at both ends", "measure": "ecoli.chaperonin.json", "entry": "8BKZ", "genes": {"1": "groEL", "2": "groES"}},
+    {"id": "clpxp", "label": "ClpXP protease", "plural": "ClpXP proteases", "piece": "one ring of ClpX", "measure": "ecoli.clpxp.json", "entry": "8E91", "genes": {"1": "clpX", "2": "clpP"}},
+    {"id": "dna-gyrase", "label": "DNA gyrase", "plural": "DNA gyrases", "piece": "without its DNA", "measure": "ecoli.dna-gyrase.json", "entry": "9GBV", "genes": {"1": "gyrA", "2": "gyrB"}},
+    {"id": "lon", "label": "Lon protease", "plural": "Lon proteases", "piece": "its ring of six", "measure": "ecoli.lon.json", "entry": "6U5Z", "genes": {"1": "lon"}},
+    {"id": "porin-f", "label": "OmpF porin", "plural": "OmpF porins", "piece": "its three barrels", "measure": "ecoli.porin.json", "entry": "2OMF-assembly1", "genes": {"1": "ompF"}, "up": [0, 0, 1]},
+    {"id": "porin-c", "label": "OmpC porin", "plural": "OmpC porins", "piece": "its three barrels", "measure": "ecoli.porin.json", "entry": "2J1N-assembly1", "genes": {"1": "ompC"}, "up": [0, 0, 1]},
+]
+# Which side of the chromosome's region they keep to, as one paper saw it in growing cells.
+NUCLEOID = {"outside": ["ribosomes"], "inside": ["rna-polymerase"], "sources": ["zhu2020"]}
 COUNTED_CELL = {"strain": "K-12 BW25113", "medium": "a minimal medium (M9) with 0.5% glucose", "when": "while they grew, at an optical density (OD600) of 0.5", "volume_um3": 3.2, "length_um": 3.0, "across_um": 1.4, "growth_per_hour": 0.6, "sources": ["soufi2015", "volkmer2011"]}
 # Two other studies, of cells grown otherwise, whose shares alone PaxDb gives: set beside the table, and nothing of them kept but how far they lie from it.
 BESIDE = {
@@ -215,7 +231,7 @@ SHELF_FACTS = [
     {"label": "Nucleoid's size", "value": "in cells of strain SM6 growing very slowly at 30 °C (a doubling time of 147 minutes), from where single molecules of the DNA's packing protein HU were seen: a rod with round ends, 1.7 µm long from tip to tip and of 0.18 µm radius, and so 0.36 µm across, fitted to the average of cells 2.3 to 2.5 µm long; after two days without growth, 1.2 µm long and of 0.21 µm radius. The paper names the strain and not which E. coli it was made from", "sources": ["zhu2020"]},
 ]
 SHELF_SOURCES = {
-    "zhu2020": {"text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.", "doi": "10.1128/mBio.00143-20", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "zhu2020": {"text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group; and its Fig. 2 and the text on it, where the DNA, the RNA polymerases and the ribosomes stand in growing cells. Read as Europe PMC full text PMC7298701.", "doi": "10.1128/mBio.00143-20", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
 }
 
 SOURCES = {
@@ -442,7 +458,8 @@ def protein_counts(d, entries, placed, filing, locus, gene):
         lines = [line.split("\t") for line in d.text(COPIES_AT, study["file"]).splitlines() if line.strip() and not line.startswith("#")]
         shares = {by_locus[row[1].split(".")[-1]]: float(row[2]) for row in lines if row[1].split(".")[-1] in by_locus}
         beside.append({"source": key, "who": study["who"], "cells": study["cells"], **COPIES.compared(copies, shares)})
-    kinds.update({"compared": beside, "sources": ["soufi2015"]})
+    of_gene = {entries[a]["gene"]: a for a in entries if entries[a]["gene"]}
+    kinds.update({"together": COPIES.together(TOGETHER, kinds["rows"], lambda name: named(of_gene[name]), MEASURES), "nucleoid": NUCLEOID, "compared": beside, "sources": ["soufi2015"]})
     at = lambda *sides: round(sum(row[1] for row in kinds["rows"] if row[4] in sides))
     volume = COUNTED_CELL["volume_um3"]
     return {
@@ -863,6 +880,9 @@ def build(datasets_folder, snapshot):
     }
     # The proteins by kind that the cell drawn to scale is filled with (schema/SPECIES_SHAPES.md, "The cell's proteins by kind").
     proteins, counted = protein_counts(d, entries, placed, filing, locus, gene)
+    machine_sources = json.loads(MACHINE_SOURCES.read_text(encoding="utf-8"))["sources"]
+    for item in proteins["kinds"]["together"]:
+        species_sources.update({key_: {name: value for name, value in machine_sources[key_].items() if name != "saved"} for key_ in item["sources"]})
     for key_, study in BESIDE.items():
         species_sources[key_] = {"text": study["text"], "doi": study["doi"], "url": "https://pax-db.org/", "licence": "CC BY 4.0, as PaxDb's home page declares for its data", "class": "permissive", "accessed": d.day(COPIES_AT, study["file"])}
     # The envelope's widths (schema/SPECIES_SHAPES.md, `envelope`): numbers alone, each with where it stands in the paper.

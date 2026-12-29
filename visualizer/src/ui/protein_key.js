@@ -130,6 +130,7 @@ export function nameProtein(viewer, hit, at, tapped = false) {
       h("p", {}, found.copies),
       h("p", {}, found.size),
       found.where ? h("p", {}, found.where) : null,
+      found.stands ? h("p", {}, found.stands) : null,
       found.source ? h("p", { class: "protein-source" }, found.source) : null,
       tapped && found.within ? h("button", { class: "protein-within", type: "button", onclick: () => (hide(viewer), viewer.select(found.within.id)) }, `Open ${found.within.label}`) : null,
     ].filter(Boolean));

@@ -128,7 +128,7 @@ export function* crowdOn(part, made, kinds, { cut, slab }) {
     if (distance < raycaster.near || distance > raycaster.far) return;
     if (mesh.userData.marks[0]?.index !== met) {
       const row = kinds.rows[kind[met]];
-      mesh.userData.marks[0] = { index: met, kind: row, token: names[tones[met]], held: !INSIDE.has(row[side]), position: new THREE.Vector3().fromArray(at, 4 * met), radius: at[4 * met + 3] };
+      mesh.userData.marks[0] = { index: met, kind: row, token: names[tones[met]], held: !INSIDE.has(row[side]), machine: made.machines[made.machine[met] - 1] ?? null, position: new THREE.Vector3().fromArray(at, 4 * met), radius: at[4 * met + 3] };
     }
     mesh.userData.met = 0;
     hits.push({ distance, point, object: mesh, instanceId: met });

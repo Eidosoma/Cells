@@ -19,8 +19,8 @@ import { buildCell, buildMolecules, CUT } from "../src/lenses/cell_parts.js";
 import { makeLayout, stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
 import { cellFrame } from "../src/lenses/shapes.js";
 import { CellLens } from "../src/lenses/cell.js";
-import { acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
-import { proteinsInMany } from "../src/lenses/parts/proteins_many.js";
+import { PROUD, acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
+import { nucleoidOf, proteinsInMany } from "../src/lenses/parts/proteins_many.js";
 import { LIGHT } from "../src/lenses/parts/proteins_crowd.js";
 import { proteinKey, proteinNamed } from "../src/lenses/protein_words.js";
 
@@ -346,15 +346,15 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
   // Neither does a cell of two membranes, whose slab holds tens of thousands (parts/proteins_many.js): one mesh, a ball for each protein.
   // Its two shells and what lies between them are places of their own, and its copies stand for a larger cell than the one drawn.
   {
-    const { species: { cell: { parts } }, handles: { crowd, frame }, kept, nm } = built("ecoli", "real"), { proteins: { kinds, counted_in: grown }, envelope } = parts, { at, kind, count, wanted, placed, steps } = crowd.many;
+    const { species: { cell: { parts } }, handles: { crowd, frame }, kept, nm } = built("ecoli", "real"), { proteins: { kinds, counted_in: grown }, envelope } = parts, { at, kind, count, wanted, placed, steps, machine, machines } = crowd.many;
     const outerAt = envelope.membrane_nm / 2 + envelope.between_nm + envelope.outer_nm / 2, sides = ["in", "outer", "on outer", "between", "outside", "inside", "not known"], sideOf = kinds.rows.map((row) => row[4]);
     assert.ok(count > 60000 && at.length === 4 * count && kind.length === count, `${count} stand`);
     assert.ok(steps < 10 * count, `${steps} places tried`); // and it ends: a page that looked for room without end would stand still
+    const layout = makeLayout("real", { shape: scene.species.find((item) => item.id === "ecoli").levels[1].shape, parts, has: () => true, neighbours: false, notes: [] }), core = { at: layout.coreAt, radius: layout.coreRadius, reach: layout.coreReach };
     // In pieces, however long one looks for room: no more than some 2,000 places in one, each asked of the cell at most three times.
     {
-      const species = scene.species.find((item) => item.id === "ecoli"), layout = makeLayout("real", { shape: species.levels[1].shape, parts, has: () => true, neighbours: false, notes: [] });
       let asked = 0, most = 0;
-      const env = { ...layout, cut: CUT, inside: (spot) => (asked++, layout.inside(spot)) }, list = proteinsInMany(env, kinds, crowd.ribosomes);
+      const env = { ...layout, cut: CUT, core, inside: (spot) => (asked++, layout.inside(spot)) }, list = proteinsInMany(env, kinds, crowd.ribosomes);
       for (let step = list.next(); ; step = list.next()) {
         most = Math.max(most, asked);
         asked = 0;
@@ -367,17 +367,36 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     const dense = (wanted.inside + wanted["not known"]) / (area * 10 * 1e-9), counted = inner(["inside", "not known"]) / grown.volume_um3;
     assert.ok(dense / counted > 1.08 && dense / counted < 1.16, `${dense} in a cubic micrometre, where ${counted} were counted`);
     for (const side of sides) assert.ok(placed[side] === wanted[side] || (side === "outer" && placed[side] > 0.75 * wanted[side]), `${side}: ${placed[side]} of ${wanted[side]}`);
-    // Every ball: its size, in the slab, in its own place, and no two meet (sorted along x, each is asked of those within its reach).
+    // The machines whose chains stand together: each chain as far from the others as the published entry has them; as many as their scarcest chain makes up; the
+    // polymerases' middles within the region that the chromosome fills and the ribosomes' outside it.
+    const unit = new Uint32Array(count), region = nucleoidOf({ ...layout, core }), found = {};
+    let units = 0, off = 0;
+    for (let index = 0; index < count && machine[index]; ) {
+      const { id, chains, reach } = machines[machine[index] - 1], place = (one) => new THREE.Vector3().fromArray(at, 4 * (index + one)), middle = chains.reduce((sum, _, one) => sum.add(place(one)), new THREE.Vector3()).divideScalar(chains.length);
+      units++;
+      chains.forEach((chain, one) => {
+        unit[index + one] = units;
+        if (Math.abs(place(one).distanceTo(place(0)) - chain.at.distanceTo(chains[0].at)) > 1e-3 * nm || kind[index + one] !== chain.kind || place(one).y + chain.radius > CUT + PROUD * reach) off++;
+      });
+      if (id === "rna-polymerase" && !region.holds(middle.multiplyScalar(0.98))) off++;
+      found[id] = (found[id] ?? 0) + 1;
+      index += chains.length;
+    }
+    assert.deepEqual([off, found], [0, Object.fromEntries(machines.map((item) => [item.id, item.wanted]))]);
+    assert.deepEqual(kinds.together.map((item) => [item.id, item.copies]), [["rna-polymerase", 8190], ["chaperonin", 3750], ["clpxp", 695], ["dna-gyrase", 1235], ["lon", 640], ["porin-f", 14533], ["porin-c", 20866]]);
+    assert.ok(crowd.ribosomes.placed.length > 600 && crowd.ribosomes.placed.every((item) => !region.holds(item.position)), "the ribosomes round the chromosome");
+    // Every ball: its size, in the slab, in its own place, and no two meet but those of one machine (sorted along x, each is asked of those within its reach).
     const order = Uint32Array.from({ length: count }, (_, index) => index).sort((a, b) => at[4 * a] - at[4 * b]), point = new THREE.Vector3(), widest = at.reduce((most, value, o) => (o % 4 === 3 ? Math.max(most, value) : most), 0);
     let wrong = 0, meet = 0, astray = 0;
     order.forEach((index, turn) => {
       const o = 4 * index, radius = at[o + 3], out = -frame.inside(point.fromArray(at, o)) / nm, r = radius / nm, side = sideOf[kind[index]];
-      if (Math.abs(r - acrossOf(kinds.rows[kind[index]][2]) / 2) > 1e-3 || point.y + radius > CUT + 1e-6 || point.y - radius < CUT - 10.001 * nm) wrong++;
-      const there = { in: Math.abs(out) < 0.1, outer: Math.abs(out - outerAt) < 0.1, "on outer": out > envelope.membrane_nm / 2 + r && out < outerAt, between: out - r > envelope.membrane_nm / 2 - 0.1 && out + r < outerAt - envelope.outer_nm / 2 + 0.1, outside: out > outerAt }[side] ?? out + r < -envelope.membrane_nm / 2 + 0.1;
+      if (Math.abs(r - acrossOf(kinds.rows[kind[index]][2]) / 2) > 1e-3 || (!unit[index] && (point.y + radius > CUT + 1e-6 || point.y - radius < CUT - 10.001 * nm))) wrong++;
+      const there = { in: Math.abs(out) < 0.1, outer: Math.abs(out - outerAt) < (unit[index] ? 0.3 : 0.1), "on outer": out > envelope.membrane_nm / 2 + r && out < outerAt, between: out - r > envelope.membrane_nm / 2 - 0.1 && out + r < outerAt - envelope.outer_nm / 2 + 0.1, outside: out > outerAt }[side] ?? out + r < -envelope.membrane_nm / 2 + 0.1;
       if (!there) astray++;
       for (let next = turn + 1; next < count; next++) {
         const other = 4 * order[next];
         if (at[other] - at[o] > radius + widest) break;
+        if (unit[index] && unit[index] === unit[order[next]]) continue;
         if (Math.hypot(at[other] - at[o], at[other + 1] - at[o + 1], at[other + 2] - at[o + 2]) < (radius + at[other + 3]) * 0.9999) meet++;
       }
     });
@@ -471,7 +490,9 @@ test("the card says in a short line what each mode draws of a bacterium, its pan
   assert.match(said("ecoli")["In a slab under the cut, to scale"], /[\d,]+ proteins of 1,\d{3} kinds stand there, one ball for each: none stands for others\./);
   assert.match(said("ecoli")["Whose copies"], /one K-12 BW25113 cell of 3\.2 µm³, 3 by 1\.4 µm, grown in a minimal medium \(M9\) with 0\.5% glucose/);
   assert.match(said("ecoli")["Sources that differ"], /^Of the 7 studies .* this one counts the most: they give from about 95,000 to 11 million proteins in a cell.*So the slice may be drawn too full\. .*Arike and others \(2012\).*Wiśniewski and Rakus \(2014\)/);
-  assert.match(said("ecoli")["Left out"], /^2,621 of the 4,403 kinds.* of the 2,289 that belong in the outer membrane found no room, standing singly\./);
+  assert.match(said("ecoli")["Left out"], /^2,621 of the 4,403 kinds.* of the 2,291 that belong in the outer membrane found no room, standing singly\./);
+  assert.match(said("ecoli")["Machines that stand whole"], /\d+ RNA polymerases \(its two alpha chains, beta and beta'; entry 6P1K\).*As many as the scarcest of its chains makes up/);
+  assert.match(said("ecoli")["Round the chromosome"], /^The ribosomes stand outside the region that the chromosome fills, and the RNA polymerases inside it, as seen in growing cells \(Zhu, Mustafi and Weisshaar \(2020\)\)\./);
   assert.match(said("ecoli")["Ribosomes in the slice"], /about 28,500 copies in that cell, at the median of 52 of them\. The 6,800 of the species' file, from another source/);
   assert.match(said("syn3a")["To scale"], /its membrane a textbook 4\.5 nm thick, its pumps 8\.4 nm across/);
   assert.match(said("syn3a")["In a slab under the cut, to scale"], /2,106 proteins of 302 kinds stand there: the slice's share of the 60,400 that the estimates of 380 kinds come to/);

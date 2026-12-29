@@ -134,6 +134,22 @@ def kinds(entries, copies, side_of, terms_of, ribosomal, named):
     }
 
 
+def together(table, rows, name_of, measures):
+    """The machines whose chains stand together, as `cell.parts.proteins.kinds.together` has them: each chain a kind of `rows` at the middle
+    that the viewer's own measure of a Protein Data Bank entry gives it, and as many machines as the scarcest of its kinds makes up."""
+    copies = {row[0]: row[1] for row in rows}
+    out = []
+    for item in table:
+        measured = json.loads((measures / item["measure"]).read_text(encoding="utf-8"))["measured"][item["entry"]]
+        chains = [[name_of(item["genes"][chain["entity"]]), *chain["centre_nm"]] for chain in measured["chains"] if chain["entity"] in item["genes"]]
+        missing = {name for name, *_ in chains} - set(copies)
+        if missing or {chain["entity"] for chain in measured["chains"]} < set(item["genes"]):
+            raise SystemExit(f"{item['id']}: {', '.join(sorted(missing)) or 'an entity of its entry'} has no copies in the table")
+        made = min(copies[name] // sum(1 for other in chains if other[0] == name) for name, *_ in chains)
+        out.append({**{key: item[key] for key in ("id", "label", "plural", "piece", "up") if key in item}, "entry": item["entry"].split("-")[0], "copies": int(made), "chains": chains, "sources": [f"pdb{item['entry'].split('-')[0].lower()}"]})
+    return out
+
+
 def compared(own, other):
     """Two studies of unlike cells set beside each other by shares alone: of the proteins both give, each one's part of their sum. How many
     they are, how far apart the two are at the middle and for nine in ten, as times, and how they go together (r of the logarithms)."""

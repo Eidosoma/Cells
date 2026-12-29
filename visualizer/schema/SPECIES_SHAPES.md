@@ -84,6 +84,8 @@ names one. A species' build tool makes them from its tables; they are never type
 | `no_estimate` | How many of them have no estimate: they are not drawn, and the page says how many |
 | `ribosomal` | Optional, for a cell with a count of `ribosomes`: the ribosome's own proteins, which the ribosomes drawn hold and which are therefore not among the rows. `kinds`, how many; `estimated`, how many of them have an estimate; `copies`, those estimates together, and `median`; `counted`, the ribosomes that were counted, one number for each way of counting, and `counted_in`, in what; `sources`. The page sets the two beside each other, since they need not agree. Or, in place of `counted` and `counted_in`, `drawn`, which is `median`: the slab then holds as many ribosomes as the median says, for a cell whose count of `ribosomes` was made in another culture than its proteins' |
 | `compared` | Optional: other studies' numbers beside these. A list of `source`, `who`, `cells` (how those were grown), `proteins` (how many both give), `median_fold` and `nine_in_ten_fold` (how many times the two shares differ, at the middle and for nine in ten), `r` (of their logarithms). The panel says them |
+| `together` | Optional: the machines whose chains stand together as a published structure has them, where the slab holds more than 6,000 proteins. A list of `id`, `label`, `plural`, `piece` (what of the machine it is), `entry` (the Protein Data Bank's), `copies` (as many machines in one cell as the scarcest of its chains makes up), `chains` (each `[name, x, y, z]`: a name of `rows`, and the middle that the viewer's own measure of the entry gives that chain, in nanometres), `sources`; for one in the outer membrane also `up`, the direction out of the membrane in the same frame. The copies its chains take are not placed singly as well |
+| `nucleoid` | Optional, for a cell with a free chromosome: which side of the chromosome's region they keep to, as its `sources` saw it. `outside` may name `ribosomes`, `inside` the ids of `together` |
 | `sources` | Keys of the species' sources that the copies are from |
 
 The reader refuses a file in which a row is short, has no name, has copies or a length that
@@ -93,15 +95,19 @@ or in which the copies differ from `count`, those in or on the membrane from `me
 those in, on or outside an outer membrane from `outer`, by more than one in a hundred (a table's copies are rounded).
 
 A protein is drawn as a plain globule of the volume its length gives: 110 Da a residue and
-1.21 Å³ a dalton, textbook figures. It stands alone, turned and placed by chance; neither
-its own shape nor what it binds to is drawn. An estimate is of an average cell, and which
+1.21 Å³ a dalton, textbook figures. It stands alone, turned and placed by chance, but for the
+machines of `together`; neither its own shape nor what it binds to is drawn. An estimate is of an average cell, and which
 proteins stand in this slab is one draw in proportion to the copies. Every kind keeps to its own
 side: those in the membrane or on its outer face stand in the slab's ring of membrane. None
 meets another or a ribosome, and every graphics level draws the same proteins in the same
 places (`src/lenses/parts/proteins.js`). Where the slab holds more than 6,000 of them
 (E. coli's holds some 64,000), each is a plain ball, all of them drawn as one thing
 (`proteins_many.js`, `proteins_crowd.js`): one ball is one protein, and none stands for
-others. Those that find no room, standing singly, are left out and counted in the panel.
+others. The chains of a machine that `together` names stand at the middles a published structure
+gives them, first of all and as whole machines, whose middles lie in the slab; the balls of one
+machine may overlap, for its chains are long. Where `nucleoid` says so, the ribosomes keep outside
+the region that the chromosome fills, and are the denser beyond it, and the machines it names
+inside. Those that find no room, standing singly, are left out and counted in the panel.
 
 Colour says one thing at a time. The jobs are coloured while the cell wears its biology colours
 at rest; under "Colour: Status", and while a flux, a run or a machine's closer view shows, the

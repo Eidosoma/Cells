@@ -5,7 +5,8 @@
 //   MANY             from how many the slab's proteins are drawn this way
 //   wantedIn         how many the slab holds
 //   slabOf           what part of the cell the slab holds, of each place a protein may stand in
-//   proteinsInMany   which proteins stand in the slab, and where
+//   nucleoidOf       the region that a free chromosome fills, in the picture
+//   proteinsInMany   which proteins stand in the slab, and where: first those whose chains a published structure holds together
 //
 // A cell of two membranes has three more places than one of one: between them, on the outer one's inner face, and in the outer one. And the
 // copies may stand for another cell than the one drawn, a longer or a wider one of the same kind (`counted_in`): the slab then holds what a
@@ -13,7 +14,7 @@
 
 import * as THREE from "../../three.js";
 import { seeded } from "./geometry.js";
-import { acrossOf } from "./proteins.js";
+import { acrossOf, PROUD, turned } from "./proteins.js";
 
 export const MANY = 6000;
 
@@ -40,6 +41,20 @@ export function slabOf({ nm, slab, body, outline, membraneNm, parts, frame }) {
   const whole = rod(length, across), within = rod(length, across, reach + half), volume = grown.volume_um3 * 1e9 * (within.volume / whole.volume);
   const ringAt = (out) => (round(out) * deep) / rod(length, across, reach - out).area, middle = outer ? (half + outer.at - outer.thick / 2) / 2 : 0;
   return { inside: (section * deep) / volume, membrane: ringAt(0), between: ringAt(middle), outer: ringAt(outer?.at ?? 0), volume, half, outerAt: outer?.at ?? 0, outerHalf: (outer?.thick ?? 0) / 2 };
+}
+
+/**
+ * The region that a free chromosome fills, about the cell's middle: as long as the schematic thread reaches and 0.7 of the cell's
+ * half-width across, the picture's choice. `holds` a point; `section` at a height, and `volume`, in the cell's units.
+ */
+export function nucleoidOf({ core, frame }) {
+  const across = frame.outline.apothem * 0.7, length = Math.max(core.reach, across), middle = core.at.x;
+  return {
+    across, length, middle,
+    holds: (point) => ((point.x - middle) / length) ** 2 + (point.y / across) ** 2 + (point.z / across) ** 2 < 1,
+    section: (y) => Math.PI * length * across * Math.max(0, 1 - (y / across) ** 2),
+    volume: (4 / 3) * Math.PI * length * across ** 2,
+  };
 }
 
 /** Which share of the slab a kind's copies are drawn from, by its side. */
@@ -86,22 +101,37 @@ function among({ placed }, shape, nm, most, room) {
   };
 }
 
+/** The machines whose chains stand together (`kinds.together`): each chain's kind and radius and its place in the machine, how many of them the slab holds, and how far one reaches. */
+function machinesIn(env, { rows, columns, together = [], nucleoid }, radii, share) {
+  const { nm, slab, cut, body } = env, side = columns.indexOf("side"), of = new Map(rows.map((row, index) => [row[0], index]));
+  return together.map((item) => {
+    const chains = item.chains.map(([name, ...at]) => ({ kind: of.get(name), at: new THREE.Vector3(...at).multiplyScalar(nm), radius: radii[of.get(name)] })), where = rows[chains[0].kind][side];
+    const core = nucleoid?.inside.includes(item.id) ? nucleoidOf(env) : null, inCell = (item.copies * body.volume) / nm ** 3 / share.volume; // in the cell drawn, as dense as in the one counted
+    const wanted = Math.round(core ? (inCell * core.section(cut - slab / 2) * slab) / core.volume : item.copies * share[PLACE[where]]);
+    return { ...item, chains, where, core, wanted, placed: 0, up: item.up && new THREE.Vector3(...item.up), reach: Math.max(...chains.map(({ at, radius }) => at.length() + radius)) };
+  }).sort((a, b) => b.reach - a.reach);
+}
+
 /**
  * The proteins of the slab, as arrays: `at` (x, y, z and radius of each, in the cell's frame), `kind` (the row of `kinds.rows`), and of each side
  * how many the slab holds (`wanted`) and how many found room (`placed`). By lot within each place, in proportion to the copies, as
- * proteinsByKind draws them. None meets another or a ribosome.
+ * proteinsByKind draws them. None meets another or a ribosome, but for the chains of one machine: those that a published structure holds
+ * together stand first, each chain at its middle there (`machines`; `machine`, for each protein, which of them it is of, from 1), the
+ * machine's middle in the slab. The copies left over stand singly.
  */
 export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
   const { nm, slab, outline, inside, cut } = env, random = seeded(5101), share = slabOf(env);
   const [copies, length, side] = ["copies", "length", "side"].map((name) => kinds.columns.indexOf(name)), { rows } = kinds;
   const radii = Float64Array.from(rows, (row) => (acrossOf(row[length]) / 2) * nm), most = Math.max(...radii, ...taken.map((ball) => ball.radius));
+  const machines = machinesIn(env, kinds, radii, share), left = Float64Array.from(rows, (row) => row[copies]);
+  for (const { chains, copies: many } of machines) for (const chain of chains) left[chain.kind] = Math.max(0, left[chain.kind] - many);
   // How many stand in each place, and which kinds: a lot for each, the kinds then the largest first.
   const wanted = {}, lots = [];
-  let all = 0;
+  let all = machines.reduce((sum, item) => sum + item.wanted * item.chains.length, 0);
   for (const where of ORDER) {
     const own = rows.flatMap((row, index) => (row[side] === where ? [index] : [])), upTo = new Float64Array(own.length), drawn = new Uint32Array(own.length);
     let sum = 0;
-    own.forEach((index, at) => (upTo[at] = sum += rows[index][copies]));
+    own.forEach((index, at) => (upTo[at] = sum += left[index]));
     wanted[where] = Math.round(sum * share[PLACE[where]]);
     for (let count = 0; count < wanted[where]; count++) {
       const ticket = random() * sum;
@@ -118,7 +148,7 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
     yield;
   }
   // A flat grid of squares as wide as the largest is across: the slab is hardly deeper than that. Each square's first ball, and each ball's next.
-  const room = all + taken.length, at = new Float32Array(4 * room), kind = new Uint16Array(all), next = new Int32Array(room).fill(-1);
+  const room = all + taken.length, at = new Float32Array(4 * room), kind = new Uint16Array(all), machine = new Uint8Array(all), next = new Int32Array(room).fill(-1);
   const reach = outline.widest + (share.outerAt + share.outerHalf) * nm + 3 * most, side_ = 2 * most * 1.0001, across = Math.ceil((2 * reach) / side_) + 1, first = new Int32Array(across * across).fill(-1);
   const square = (value) => Math.floor((value + reach) / side_);
   let count = 0;
@@ -149,8 +179,48 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
     outer: () => outerAt * nm,
     outside: (radius) => (outerAt + outerHalf) * nm + radius * 0.6,
   };
-  const placed = {};
+  const placed = Object.fromEntries(ORDER.map((where) => [where, 0]));
   let steps = 0; // how many places were tried
+  const balls = [], normal = new THREE.Vector3(), edge = new THREE.Vector3(), spin = new THREE.Quaternion();
+  for (const [which, item] of machines.entries()) {
+    for (let one = 0; one < item.wanted; one++) {
+      for (let guard = 0; guard < TRIES.outer; guard++) {
+        if (++steps % PIECE === 0) yield;
+        const y = cut - random() * slab, turn = turned(random);
+        if (item.up) {
+          const s = random() * outline.length, offset = out[item.where](0);
+          let shift = offset + inside(outline.spot(s, 0, y));
+          shift += offset + inside(outline.spot(s, shift, y));
+          point.copy(outline.spot(s, shift, y));
+          // The way out of the membrane here: along the outline's, leaning as the membrane does deeper in the slab.
+          normal.copy(outline.spot(s, shift + nm, y)).sub(point).normalize();
+          const deep = inside(point), over = inside(edge.copy(normal).multiplyScalar(nm).add(point)) - deep, up = inside(edge.copy(point).setY(point.y + nm)) - deep;
+          normal.multiplyScalar(-over).setY(-up).normalize();
+          turn.setFromUnitVectors(item.up, normal).multiply(spin.setFromAxisAngle(item.up, random() * 2 * Math.PI));
+        } else {
+          point.set((random() * 2 - 1) * outline.widest, y, (random() * 2 - 1) * outline.apothem);
+          if ((item.core && !item.core.holds(point)) || inside(point) < item.reach + half * nm) continue;
+        }
+        item.chains.forEach((chain, index) => (balls[index] ??= new THREE.Vector3()).copy(chain.at).applyQuaternion(turn).add(point));
+        // In a membrane it stands wholly in the slab, as the others there; inside, no farther above the cut than a ribosome may.
+        const fits = item.chains.every(({ radius }, index) => {
+          const { x, y: high, z } = balls[index];
+          return (item.up ? high + radius <= cut && high - radius >= cut - slab : high + radius <= cut + PROUD * item.reach) && free(x, high, z, radius) && (item.up || !meets(balls[index], radius));
+        });
+        if (!fits) continue;
+        item.chains.forEach((chain, index) => {
+          put(balls[index].x, balls[index].y, balls[index].z, chain.radius, count);
+          machine[count] = which + 1;
+          kind[count++] = chain.kind;
+          placed[rows[chain.kind][side]] += 1;
+        });
+        item.placed += 1;
+        break;
+      }
+    }
+    for (const chain of item.chains) wanted[rows[chain.kind][side]] += item.wanted;
+    yield;
+  }
   for (const { where, list } of lots) {
     const before = count, tries = TRIES[where] ?? ELSE, away = out[where];
     for (const [index, many] of list) {
@@ -177,7 +247,7 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
       }
       yield;
     }
-    placed[where] = count - before;
+    placed[where] += count - before;
   }
-  return { at: at.slice(0, 4 * count), kind: kind.slice(0, count), count, wanted, placed, share, steps };
+  return { at: at.slice(0, 4 * count), kind: kind.slice(0, count), machine: machine.slice(0, count), machines, count, wanted, placed, share, steps };
 }

@@ -24,6 +24,7 @@ import STRUCTURES from "../../data/parts/structures.json" with { type: "json" };
 import { AT_ONCE, closeUpAngle, whole } from "./cell_layout.js";
 import { tube, tubes } from "./parts/geometry.js";
 import { ribosomesAt, ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
+import { nucleoidOf } from "./parts/proteins_many.js";
 
 /** From how many ribosomes among its proteins a cell draws them with few faces, and how near the close-up's place they keep all of theirs, in nanometres. */
 const HUNDREDS = 300, CLOSE_BY = 150;
@@ -828,10 +829,8 @@ function carriers(env, random, golgi) {
 function chromosomeInSlab(env, random, thread) {
   const { frame, parts, nm, slab, cut } = env;
   const { at: coreAt, radius: coreRadius, reach: coreReach } = env.core;
-  const slim = frame.outline.apothem;
-  // The region it fills: a body round the cell's middle, as long as the schematic thread reaches and 0.7 of the cell's half-width across.
-  const across = slim * 0.7, length = Math.max(coreReach, across), centre = new THREE.Vector3(coreAt.x, 0, 0);
-  const inRegion = (point) => ((point.x - centre.x) / length) ** 2 + (point.y / across) ** 2 + (point.z / across) ** 2 < 1 && env.inside(point) > 4 * nm;
+  const region = nucleoidOf(env), { across, length, middle } = region; // the region it fills (parts/proteins_many.js)
+  const inRegion = (point) => region.holds(point) && env.inside(point) > 4 * nm;
   const low = cut - slab, mid = cut - slab / 2;
   const share = mid < across ? 0.75 * (1 - (mid / across) ** 2) * (slab / across) : 0; // the slab's share of the region
   const whole = parts.chromosome_kbp * 1000 * 0.34 * nm, wanted = whole * share; // in the cell's units
@@ -839,7 +838,7 @@ function chromosomeInSlab(env, random, thread) {
   let drawn = 0;
   for (let guard = 0; drawn < wanted && guard < 20000; guard++) {
     // A piece: where the chain crosses the slab, a short way, before it leaves it.
-    const at = new THREE.Vector3(centre.x + (random() * 2 - 1) * length, low + random() * slab, (random() * 2 - 1) * across);
+    const at = new THREE.Vector3(middle + (random() * 2 - 1) * length, low + random() * slab, (random() * 2 - 1) * across);
     if (!inRegion(at)) continue;
     const heading = new THREE.Vector3(random() - 0.5, (random() - 0.5) * 0.3, random() - 0.5).normalize();
     const steps = 5 + Math.floor(random() * 25);
@@ -991,7 +990,7 @@ function* ribosomes(env, random, built, bound) {
     const whose = `${shape.note ? `the ribosome of ${shape.of}` : "its ribosome"}, as the viewer measured it from the Protein Data Bank's entry ${shape.entry}`;
     const measured = `Each as its two subunits, each the ellipsoid of the same spread as its atoms: ${whose}, the large subunit ${size(shape.large.across_nm)} nm across and the small one ${size(shape.small.across_nm)} nm, the whole ${size(shape.across_nm)} nm.${shape.note ? ` ${shape.note}` : ""}`;
     if (env.byKind && parts.proteins.kinds.ribosomal?.drawn) {
-      return [["Drawn", `${count.toLocaleString("en-US")}: those that the slice of the cell's proteins, ${Math.round(env.slab / env.nm)} nm deep under the cut, touches, as dense as the copies of the ribosome's own proteins say (the cell's panel tells whose). Where each stands is chance; one that would stand far above the cut is set lower, among the rest, so that no two meet. Each is drawn a little uneven, at its measured size: the lumps are the picture's own, not its proteins. ${measured}`]];
+      return [["Drawn", `${count.toLocaleString("en-US")}: those that the slice of the cell's proteins, ${Math.round(env.slab / env.nm)} nm deep under the cut, touches, as dense as the copies of the ribosome's own proteins say (the cell's panel tells whose). Where each stands is chance${parts.proteins.kinds.nucleoid?.outside.includes("ribosomes") ? ", but outside the region that the chromosome fills" : ""}; one that would stand far above the cut is set lower, among the rest, so that no two meet. Each is drawn a little uneven, at its measured size: the lumps are the picture's own, not its proteins. ${measured}`]];
     }
     if (env.byKind) {
       return [["Drawn", `${count.toLocaleString("en-US")} of the ${given.toLocaleString("en-US")} the species' file gives: those that the slice of its proteins, ${Math.round(env.slab / env.nm)} nm deep under the cut, touches, at the density the count gives. Where each stands is chance; one that would stand far above the cut is set lower, among the rest, so that no two meet. Each is drawn a little uneven, at its measured size: the lumps are the picture's own, not its proteins. ${measured}`]];

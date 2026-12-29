@@ -2158,6 +2158,528 @@
        "soufi2015"
       ]
      },
+     "together": [
+      {
+       "id": "rna-polymerase",
+       "label": "RNA polymerase",
+       "plural": "RNA polymerases",
+       "piece": "its two alpha chains, beta and beta'",
+       "entry": "6P1K",
+       "copies": 8190,
+       "chains": [
+        [
+         "DNA-directed RNA polymerase subunit alpha (rpoA)",
+         -4.52,
+         -3.0,
+         -0.5
+        ],
+        [
+         "DNA-directed RNA polymerase subunit alpha (rpoA)",
+         -6.19,
+         0.18,
+         2.25
+        ],
+        [
+         "DNA-directed RNA polymerase subunit beta (rpoB)",
+         0.0,
+         -0.67,
+         -2.25
+        ],
+        [
+         "DNA-directed RNA polymerase subunit beta' (rpoC)",
+         -0.04,
+         1.96,
+         1.22
+        ]
+       ],
+       "sources": [
+        "pdb6p1k"
+       ]
+      },
+      {
+       "id": "chaperonin",
+       "label": "GroEL with GroES",
+       "plural": "chaperonins (GroEL with GroES)",
+       "piece": "capped at both ends",
+       "entry": "8BKZ",
+       "copies": 3750,
+       "chains": [
+        [
+         "Chaperonin GroEL (groEL)",
+         4.2,
+         -3.64,
+         -1.57
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         2.33,
+         -10.12,
+         1.15
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         1.39,
+         -3.64,
+         -4.26
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         2.36,
+         -10.12,
+         -1.1
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         -2.47,
+         -3.64,
+         -3.74
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         0.61,
+         -10.12,
+         -2.53
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         -4.47,
+         -3.64,
+         -0.4
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         -1.6,
+         -10.12,
+         -2.05
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         -3.1,
+         -3.64,
+         3.24
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         -2.6,
+         -10.12,
+         -0.03
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         0.6,
+         -3.64,
+         4.44
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         -1.64,
+         -10.12,
+         2.01
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         3.85,
+         -3.64,
+         2.3
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         0.55,
+         -10.12,
+         2.54
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         1.17,
+         3.64,
+         4.33
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         2.3,
+         10.12,
+         1.22
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         -2.65,
+         3.64,
+         3.62
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         0.48,
+         10.12,
+         2.55
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         -4.48,
+         3.64,
+         0.18
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         -1.7,
+         10.12,
+         1.97
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         -2.94,
+         3.64,
+         -3.39
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         -2.6,
+         10.12,
+         -0.1
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         0.82,
+         3.64,
+         -4.41
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         -1.54,
+         10.12,
+         -2.09
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         3.96,
+         3.64,
+         -2.11
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         0.68,
+         10.12,
+         -2.51
+        ],
+        [
+         "Chaperonin GroEL (groEL)",
+         4.12,
+         3.64,
+         1.78
+        ],
+        [
+         "Co-chaperonin GroES (groES)",
+         2.39,
+         10.12,
+         -1.04
+        ]
+       ],
+       "sources": [
+        "pdb8bkz"
+       ]
+      },
+      {
+       "id": "clpxp",
+       "label": "ClpXP protease",
+       "plural": "ClpXP proteases",
+       "piece": "one ring of ClpX",
+       "entry": "8E91",
+       "copies": 695,
+       "chains": [
+        [
+         "ATP-dependent Clp protease ATP-binding subunit ClpX (clpX)",
+         -2.75,
+         4.91,
+         -1.74
+        ],
+        [
+         "ATP-dependent Clp protease ATP-binding subunit ClpX (clpX)",
+         0.19,
+         4.81,
+         -3.26
+        ],
+        [
+         "ATP-dependent Clp protease ATP-binding subunit ClpX (clpX)",
+         2.91,
+         4.74,
+         -1.45
+        ],
+        [
+         "ATP-dependent Clp protease ATP-binding subunit ClpX (clpX)",
+         2.74,
+         4.52,
+         1.77
+        ],
+        [
+         "ATP-dependent Clp protease ATP-binding subunit ClpX (clpX)",
+         -0.12,
+         3.98,
+         3.24
+        ],
+        [
+         "ATP-dependent Clp protease ATP-binding subunit ClpX (clpX)",
+         -3.09,
+         3.97,
+         1.48
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         -2.92,
+         -0.85,
+         -0.15
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         -1.42,
+         -0.62,
+         -2.31
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         1.21,
+         -0.67,
+         -2.48
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         2.98,
+         -0.97,
+         -0.55
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         2.55,
+         -1.3,
+         2.04
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         0.26,
+         -1.4,
+         3.31
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         -2.17,
+         -1.21,
+         2.34
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         -3.03,
+         -5.73,
+         -0.95
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         -1.41,
+         -5.51,
+         -3.01
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         1.22,
+         -5.58,
+         -3.04
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         2.88,
+         -5.88,
+         -1.02
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         2.32,
+         -6.21,
+         1.53
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         -0.04,
+         -6.29,
+         2.69
+        ],
+        [
+         "ATP-dependent Clp protease proteolytic subunit (clpP)",
+         -2.42,
+         -6.08,
+         1.59
+        ]
+       ],
+       "sources": [
+        "pdb8e91"
+       ]
+      },
+      {
+       "id": "dna-gyrase",
+       "label": "DNA gyrase",
+       "plural": "DNA gyrases",
+       "piece": "without its DNA",
+       "entry": "9GBV",
+       "copies": 1235,
+       "chains": [
+        [
+         "DNA gyrase subunit A (gyrA)",
+         -3.53,
+         -0.07,
+         1.34
+        ],
+        [
+         "DNA gyrase subunit A (gyrA)",
+         3.64,
+         -0.07,
+         -1.32
+        ],
+        [
+         "DNA gyrase subunit B (gyrB)",
+         2.13,
+         2.19,
+         3.73
+        ],
+        [
+         "DNA gyrase subunit B (gyrB)",
+         -2.04,
+         2.28,
+         -3.68
+        ]
+       ],
+       "sources": [
+        "pdb9gbv"
+       ]
+      },
+      {
+       "id": "lon",
+       "label": "Lon protease",
+       "plural": "Lon proteases",
+       "piece": "its ring of six",
+       "entry": "6U5Z",
+       "copies": 640,
+       "chains": [
+        [
+         "Lon protease (lon)",
+         -3.6,
+         -2.94,
+         0.08
+        ],
+        [
+         "Lon protease (lon)",
+         -3.63,
+         0.19,
+         1.31
+        ],
+        [
+         "Lon protease (lon)",
+         -1.47,
+         2.75,
+         0.72
+        ],
+        [
+         "Lon protease (lon)",
+         1.59,
+         2.75,
+         -0.68
+        ],
+        [
+         "Lon protease (lon)",
+         3.63,
+         0.18,
+         -1.34
+        ],
+        [
+         "Lon protease (lon)",
+         3.48,
+         -2.93,
+         -0.09
+        ]
+       ],
+       "sources": [
+        "pdb6u5z"
+       ]
+      },
+      {
+       "id": "porin-f",
+       "label": "OmpF porin",
+       "plural": "OmpF porins",
+       "piece": "its three barrels",
+       "up": [
+        0,
+        0,
+        1
+       ],
+       "entry": "2OMF",
+       "copies": 14533,
+       "chains": [
+        [
+         "Outer membrane porin F (ompF)",
+         0.54,
+         -2.17,
+         0.0
+        ],
+        [
+         "Outer membrane porin F (ompF)",
+         1.6,
+         1.55,
+         0.0
+        ],
+        [
+         "Outer membrane porin F (ompF)",
+         -2.15,
+         0.61,
+         0.0
+        ]
+       ],
+       "sources": [
+        "pdb2omf"
+       ]
+      },
+      {
+       "id": "porin-c",
+       "label": "OmpC porin",
+       "plural": "OmpC porins",
+       "piece": "its three barrels",
+       "up": [
+        0,
+        0,
+        1
+       ],
+       "entry": "2J1N",
+       "copies": 20866,
+       "chains": [
+        [
+         "Outer membrane porin C (ompC)",
+         2.18,
+         -0.28,
+         0.0
+        ],
+        [
+         "Outer membrane porin C (ompC)",
+         -0.85,
+         2.02,
+         0.0
+        ],
+        [
+         "Outer membrane porin C (ompC)",
+         -1.33,
+         -1.75,
+         0.0
+        ]
+       ],
+       "sources": [
+        "pdb2j1n"
+       ]
+      }
+     ],
+     "nucleoid": {
+      "outside": [
+       "ribosomes"
+      ],
+      "inside": [
+       "rna-polymerase"
+      ],
+      "sources": [
+       "zhu2020"
+      ]
+     },
      "compared": [
       {
        "source": "arike2012",
@@ -2560,11 +3082,60 @@
    "accessed": "2026-11-17"
   },
   "zhu2020": {
-   "text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.",
+   "text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group; and its Fig. 2 and the text on it, where the DNA, the RNA polymerases and the ribosomes stand in growing cells. Read as Europe PMC full text PMC7298701.",
    "doi": "10.1128/mBio.00143-20",
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
    "accessed": "2026-12-23"
+  },
+  "pdb6p1k": {
+   "text": "Protein Data Bank entry 6P1K: Cryo-EM structure of Escherichia coli sigma70 bound RNAP polymerase holoenzyme. Electron microscopy, 4.05 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6P1K",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17"
+  },
+  "pdb8bkz": {
+   "text": "Protein Data Bank entry 8BKZ: GroEL:GroES-ATP complex under continuous turnover conditions. Electron microscopy, 2.3 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8BKZ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17"
+  },
+  "pdb8e91": {
+   "text": "Protein Data Bank entry 8E91: Cryo-EM structure of substrate-free ClpX.ClpP. Electron microscopy, 2.57 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8E91",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17"
+  },
+  "pdb9gbv": {
+   "text": "Protein Data Bank entry 9GBV: E.coli gyrase holocomplex with chirally wrapped 217 bp DNA fragment. Electron microscopy, 2.32 Å; Escherichia coli (the two proteins) and Escherichia phage Mu (the DNA), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9GBV",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29"
+  },
+  "pdb6u5z": {
+   "text": "Protein Data Bank entry 6U5Z: Cryo-EM structure of E. coli LonA S679A. Electron microscopy, 3.5 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6U5Z",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-11-17"
+  },
+  "pdb2omf": {
+   "text": "Protein Data Bank entry 2OMF: OmpF porin. X-ray diffraction, 2.4 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2OMF",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13"
+  },
+  "pdb2j1n": {
+   "text": "Protein Data Bank entry 2J1N: osmoporin OmpC. X-ray diffraction, 2.0 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2J1N",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-13"
   },
   "arike2012": {
    "text": "Arike and others (2012) Comparison and applications of label-free absolute proteome quantification methods on Escherichia coli. J Proteomics 75:5437–5448. Read as PaxDb's dataset of it (release 6.1)",

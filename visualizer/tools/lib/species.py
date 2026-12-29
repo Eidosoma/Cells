@@ -40,7 +40,8 @@ PARTS = {"membranes", "wall", "nucleus", "organelles", "chromosome_kbp", "riboso
 ENVELOPE_KEYS = {"membrane_nm", "wall_nm", "outer_nm", "between_nm", "wall_to_outer_nm", "sources", "read"}  # the envelope's widths (schema/SPECIES_SHAPES.md)
 PROTEIN_KEYS = {"count", "membrane", "outer", "sources", "membrane_from", "counted_in", "totals", "kinds"}  # how many protein molecules the cell holds
 # Those molecules by kind, for a cell drawn to scale that is filled with them (schema/SPECIES_SHAPES.md, "The cell's proteins by kind").
-KINDS_KEYS = {"jobs", "columns", "rows", "of", "no_estimate", "ribosomal", "compared", "sources"}
+TOGETHER_KEYS = {"id", "label", "plural", "piece", "entry", "copies", "chains", "sources"}  # and `up`, in a membrane
+KINDS_KEYS = {"jobs", "columns", "rows", "of", "no_estimate", "ribosomal", "compared", "together", "nucleoid", "sources"}
 KIND_COLUMNS = ["name", "copies", "length", "job", "side"]
 KIND_SIDES = ("outside", "in", "inside", "not known")
 # A cell of two membranes: between them, on the outer one's inner face, in it, and outside it.
@@ -129,12 +130,30 @@ def ribosome_problems(block, sources):
     return problems
 
 
+def together_problems(block, at, text, cites):
+    """The machines whose chains stand together: each chain a kind of the rows at a place in nanometres, all of them on one side, and no kind used up more than it has copies."""
+    rows, problems, used, inner = {row[0]: row for row in block["rows"]}, [], {}, {"inside", "not known"}
+    for item in block.get("together", []):
+        given = item if isinstance(item, dict) else {}
+        chains, name = given.get("chains"), given.get("id")
+        if not (TOGETHER_KEYS <= set(given) <= TOGETHER_KEYS | {"up"} and all(text(given[key]) for key in ("id", "label", "plural", "piece", "entry")) and cites(given) and isinstance(given["copies"], int) and given["copies"] > 0
+                and isinstance(chains, list) and len(chains) > 1 and all(isinstance(chain, list) and len(chain) == 4 and chain[0] in rows and all(number(value) for value in chain[1:]) for chain in chains)):
+            problems.append(f"{at}: {name or 'an item'} takes {', '.join(sorted(TOGETHER_KEYS))}; its chains are two or more, each a name of the rows and a place in nanometres")
+            continue
+        sides = {rows[chain[0]][4] for chain in chains}
+        if not (sides <= inner and "up" not in given or sides == {"outer"} and isinstance(given.get("up"), list) and len(given["up"]) == 3 and all(number(value) for value in given["up"])):
+            problems.append(f"{at}: {name} stands inside the cell, or in its outer membrane and then says which way is out (`up`)")
+        for chain in chains:
+            used[chain[0]] = used.get(chain[0], 0) + given["copies"]
+    return problems + [f"{at}: {name} is used {count} times, and has {rows[name][1]} copies" for name, count in used.items() if count > rows[name][1]]
+
+
 def kinds_problems(block, proteins, parts, sources):
     """What is wrong with a species' `cell.parts.proteins.kinds` (schema/SPECIES_SHAPES.md): its jobs, each row (a name, copies, a
     length, a job and a side), what the rows leave out, that kinds and copies add up to what the file states, and its sources."""
     at = "cell.parts.proteins.kinds"
     if not isinstance(block, dict) or set(block) - KINDS_KEYS or not {"jobs", "columns", "rows", "of", "no_estimate", "sources"} <= set(block):
-        return [f"{at} takes {', '.join(sorted(KINDS_KEYS))}, and only ribosomal and compared may be left out"]
+        return [f"{at} takes {', '.join(sorted(KINDS_KEYS))}, and only ribosomal, compared, together and nucleoid may be left out"]
     problems = []
     text = lambda value: isinstance(value, str) and bool(value.strip())  # noqa: E731
     whole = lambda value, least: isinstance(value, int) and not isinstance(value, bool) and value >= least  # noqa: E731
@@ -196,6 +215,11 @@ def kinds_problems(block, proteins, parts, sources):
     outer = on("outer", "on outer", "outside") if two else 0
     if abs(outer - proteins.get("outer", 0)) > KINDS_WITHIN * max(outer, proteins.get("outer", 0)):
         problems.append(f"{at}: its copies in, on or outside the outer membrane come to {round(outer)}, and the cell's are {proteins.get('outer', 0)}")
+    problems += together_problems(block, f"{at}.together", text, cites)
+    core = block.get("nucleoid")
+    if core is not None and not (isinstance(core, dict) and set(core) == {"outside", "inside", "sources"} and cites(core) and parts.get("chromosome_kbp") and not parts.get("nucleus") and "ribosomal" in block and set(core["outside"]) <= {"ribosomes"}
+                                 and set(core["inside"]) <= {item["id"] for item in block.get("together", [])}):
+        problems.append(f"{at}.nucleoid says what keeps outside a free chromosome's region (ribosomes) and inside it (ids of together), with its sources")
     for item in block.get("compared", []):
         if not (isinstance(item, dict) and set(item) == COMPARED_KEYS and item["source"] in sources and text(item["who"]) and text(item["cells"]) and whole(item["proteins"], 1) and positive(item["median_fold"]) and positive(item["nine_in_ten_fold"]) and number(item["r"])):
             problems.append(f"{at}.compared is a list of other studies, each {', '.join(sorted(COMPARED_KEYS))}")

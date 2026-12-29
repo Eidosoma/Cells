@@ -222,6 +222,16 @@ study is now taken, named, and set beside the others on the page:
   outer one's inner face, in it or outside it. One stated at the outer membrane with no side
   is set on its inner face; 1,730 kinds have a row, and those whose side is not known are
   drawn inside.
+- **Seven machines stand whole**, their chains where the viewer's own measure of a Protein Data
+  Bank entry has their middles (`data/catalogue/measures/`): RNA polymerase (6P1K), GroEL with
+  GroES (8BKZ), ClpXP (8E91), DNA gyrase (9GBV), Lon (6U5Z) and the porins OmpF and OmpC (2OMF,
+  2J1N). As many as the scarcest chain makes up; what is left over stands singly. Each chain is
+  still a plain ball, one for each protein counted. The ATP synthase and the AcrAB-TolC pump are not
+  among them: the table has no number for the ring of the one and for AcrB of the other.
+- **Round the chromosome.** In growing cells the ribosomes were seen mostly outside the DNA's
+  region and the RNA polymerases mostly inside it (Zhu and others 2020, mBio 11:e00143-20, CC BY,
+  Fig. 2): so they stand here, the ribosomes the denser for it. That paper saw smaller parts of
+  ribosomes inside too, which are not drawn; how large the region is, is the picture's choice.
 - **Its job**, the colour, is the first of five that its Gene Ontology terms fit
   (`tools/lib/protein_copies.py`).
 

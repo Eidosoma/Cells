@@ -19,7 +19,7 @@
 import * as THREE from "../../three.js";
 import { seeded } from "./geometry.js";
 import { SPOT, PUMP, CHANNEL } from "../cell_layout.js";
-import { MANY, proteinsInMany, slabOf, wantedIn } from "./proteins_many.js";
+import { MANY, nucleoidOf, proteinsInMany, slabOf, wantedIn } from "./proteins_many.js";
 import { crowdOn } from "./proteins_crowd.js";
 
 /** How wide a protein of so many residues is drawn, in nanometres: a ball of its volume, at 110 Da a residue and 1.21 Å³ a dalton (textbook figures). */
@@ -27,10 +27,10 @@ export const acrossOf = (residues) => 2 * Math.cbrt((3 * residues * 110 * 1.21e-
 /** Which kinds stand in the membrane's ring: those the species' shelves place in it or on its outer face. One whose side is not known is placed inside. */
 export const inMembrane = (side) => side === "in" || side === "outside";
 /** How far a ribosome's middle may stand above the cut, as a share of its reach: higher, it would hide the slice it stands in. */
-const PROUD = 0.35;
+export const PROUD = 0.35;
 const PROUD_LUMP = 0.8; // how far a ribosome's lumps stand out from its measured ellipsoids, in nanometres: its neighbours leave them that room
 
-const turned = (random) => new THREE.Quaternion().setFromEuler(new THREE.Euler(random() * Math.PI * 2, random() * Math.PI * 2, random() * Math.PI * 2));
+export const turned = (random) => new THREE.Quaternion().setFromEuler(new THREE.Euler(random() * Math.PI * 2, random() * Math.PI * 2, random() * Math.PI * 2));
 
 // ------------------------------------------------------------------ the two surfaces
 
@@ -128,14 +128,16 @@ function measured(shape, nm, { position, turn }) {
 
 /**
  * The ribosomes the slab touches: of the cell's count, as many as have their middle within the slab or no farther from it than a
- * ribosome reaches. No two meet. One that would stand more than PROUD of its reach above the cut is set lower, among the rest.
+ * ribosome reaches. No two meet. One that would stand more than PROUD of its reach above the cut is set lower, among the rest. Where the file
+ * says that they keep outside the chromosome's region (`kinds.nucleoid`), they do, the cell's count then all beyond it.
  */
 export function* ribosomesTouched(env, count, reach) {
   const { nm, slab, body, outline, inside, cut } = env, random = seeded(77), placed = [];
-  const wanted = Math.round((count * body.section * (slab + 2 * reach)) / body.volume);
+  const core = env.parts.proteins.kinds.nucleoid?.outside.includes("ribosomes") ? nucleoidOf(env) : null, section = body.section - (core?.section(cut - slab / 2) ?? 0), volume = body.volume - (core?.volume ?? 0);
+  const wanted = Math.round((count * section * (slab + 2 * reach)) / volume);
   for (let guard = 0; placed.length < wanted && guard < wanted * 4000; guard++) {
     const position = new THREE.Vector3((random() * 2 - 1) * outline.widest, cut + PROUD * reach - random() * (slab + (1 + PROUD) * reach), (random() * 2 - 1) * outline.apothem);
-    if (inside(position) > reach + (env.membraneNm / 2) * nm && placed.every((other) => other.position.distanceTo(position) > 2 * reach)) placed.push({ position, turn: turned(random) });
+    if (!core?.holds(position) && inside(position) > reach + (env.membraneNm / 2) * nm && placed.every((other) => other.position.distanceTo(position) > 2 * reach)) placed.push({ position, turn: turned(random) });
     if (guard % 100 === 0) yield;
   }
   return { placed, wanted };
