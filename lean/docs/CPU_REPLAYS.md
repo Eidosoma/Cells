@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,43 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D587 checks
+
+Use the [D587 engine](https://github.com/Eidosoma/Cells/tree/ce90af69134c9de80bc114d75465702b1187961b) and its test fixtures with the later readers linked below. Run each command separately. The first reproduces a failure and exits 1. The other three exit 0.
+
+<a id="d587-joint"></a>
+
+#### Joint derivatives at zero and near one eighth
+
+```bash
+"$cells_python" -B checks/divided_potential.py --splice
+```
+
+The [joint reader](https://github.com/Eidosoma/Cells/blob/7f1be4337f5706e8fcf4c9c38a6b305d1bd56e7a/lean/checks/divided_potential.py) uses n = 2⁻²⁰⁰, 0.7, 1 and 2²⁰⁰ fmol. For each n test zero, both signs of n/16 and n/8, the two immediate neighbors of each signed n/8 and shifts of ±n 2⁻³⁶ about each boundary. Volume is 1 pL, standard potential zero and temperature 310 K. Forward and reverse mode give the two slopes. All four nested transform combinations give the four Hessian entries. Compare with a 120-digit endpoint calculation and the analytic limits at zero, using relative tolerances 10⁻¹³ and 10⁻¹² respectively for first and second derivatives and zero absolute tolerance.
+
+Read the [D587 results](../PROGRESS.md#d587-splice) alongside `intervals`. For separated inputs all slopes must fall and all Hessian entries rise as d increases. Adjacent inputs only report signed spacings. The polynomial control uses independent direct powers and host Horner evaluation on |d/n| ≤ ⅛.
+
+<a id="d587-returns"></a>
+
+#### Many shares in one two-word stock
+
+```bash
+"$cells_python" -B checks/field_depletion.py --recovery
+```
+
+The [return reader](https://github.com/Eidosoma/Cells/blob/7f1be4337f5706e8fcf4c9c38a6b305d1bd56e7a/lean/checks/field_depletion.py) runs `compensated_sum.pair_add` on CPU with NumPy and compiled JAX. It checks high and low words after every posting, ignoring the sign of zero. Look for `predicted_one_tick_losses` in the paired crossing case. The [expected loss](../PROGRESS.md#d587-recovery) is part of the test. Use the [D586 commands](#d586-field-replay) to exercise the production field return.
+
+<a id="d587-bath"></a>
+
+#### Neutral transport and two-sided measurements
+
+```bash
+"$cells_python" -B checks/neutral_permeation.py --caffeine
+"$cells_python" -B checks/neutral_permeation.py
+```
+
+Keep the [driver](https://github.com/Eidosoma/Cells/blob/96e9ef881d001d062072ef7b492176d54548f07a/lean/checks/neutral_permeation.py) beside its [data directory](https://github.com/Eidosoma/Cells/blob/96e9ef881d001d062072ef7b492176d54548f07a/lean/checks/data/caffeine_transfer.json). The first command checks the initial gradient with the receiver inside. It also reverses the gradient and sets it to zero. The separate volume calculation uses exact fractions of the recorded decimals and checks both a consistent synthetic record and a one-point perturbation. The second command runs the component and resolved pump tissue controls. [Results and limitations](../PROGRESS.md#d587-caffeine)
 
 ### Replaying the D586 checks
 

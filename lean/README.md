@@ -38,9 +38,9 @@ The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates
 
 Four examples show what an independent reference can catch.
 
-- [Returning material to a shared voxel](PROGRESS.md#d586-field-returns) can pass a port-order check while CPU backends disagree on whether to accept the step. A [two-debit example](docs/EXAMPLES.md#field-debit-spacing) separates this discrepancy from the precision limit of storing only one debit.
+- [Returning material to a shared voxel](PROGRESS.md#d586-field-returns) can pass a port-order check while CPU backends disagree on whether to accept the step. The [many-port proof](docs/EXAMPLES.md#many-port-returns) shows when two words suffice and why the order of debits and credits matters.
 - [Moving contacts](PROGRESS.md#d580-contact) agreed across a periodic boundary on three revisions. Against the independent integral, correct decisions rose from 72/96 to 90/96 to 96/96. [D583](PROGRESS.md#d583-gap) exposed a different problem. At a 0.025 µm gap the CPU admitted a negative reference offer. [D585](PROGRESS.md#d585-gap) refused it and accepted the positive neighbor at both quadrature orders.
-- [At equilibrium](PROGRESS.md#d580-flux), a reaction can have zero net flux and a nonzero slope. D580 recovered that slope in both standalone functions while preserving the [coupled operator’s two relaxation rates](PROGRESS.md#d577-relaxation). [D583](PROGRESS.md#d583-curvature) missed the curvature of the squared flux at equilibrium. For [mean chemical potential](docs/EXAMPLES.md#potential-scaling), all 13 slopes in the initial amount passed while five of ten curvatures failed. [Varying the change instead](PROGRESS.md#d586-increment) tests a different derivative.
+- [At equilibrium](PROGRESS.md#d580-flux), a reaction can have zero net flux and a nonzero slope. D580 recovered that slope in both standalone functions while preserving the [coupled operator’s two relaxation rates](PROGRESS.md#d577-relaxation). [D583](PROGRESS.md#d583-curvature) missed the curvature of the squared flux at equilibrium. For [mean chemical potential](docs/EXAMPLES.md#potential-scaling), all 13 slopes in the initial amount passed while five of ten curvatures failed. On D587, [differentiating in both orders](PROGRESS.md#d587-splice) exposed a discrepancy at zero change.
 - [Three ligands sharing one binder](PROGRESS.md#d583-joint) illustrate why the feasibility test and the computed concentrations need separate checks. On D585 one accepted result [required 29.15 times the available inventory](PROGRESS.md#d585-binding-budget). [Two interval refinements](docs/EXAMPLES.md#binding-release-bounds) identify the rounded reference. [A separate test](docs/EXAMPLES.md#binding-trial-check) can certify the returned values without solving again.
 
 For a worked example, [four readings](docs/EXAMPLES.md#four-relaxation-readings) show when a single relaxation rate can be ruled out. For a comparison with experiments, see [which features of a tube cycle have independent measurements](PROGRESS.md#fr67-cycle-evidence). The [withdrawal check](PROGRESS.md#tube-remainders) tests the arithmetic of the remaining stock separately.
@@ -49,7 +49,7 @@ A claim page links to its assumptions, theorem names, tested engine and evidence
 
 ## Biological evidence
 
-Each row in the paired wet-lab register names the assumption, what each study measured and whether the groups collected independent data. The Cells replay column records what the law predicts for the shared observable, including fitted or missing inputs. For example, [two dialysis studies](PROGRESS.md#d586-dialysis) measured the residual concentration, while a full inventory comparison still needs the final volumes. The work lists show which claims have measurements ready to pair and which still need a second dataset. [Paired evidence](WET_LAB_EVIDENCE.md) · [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) · [Claims awaiting paired review](WET_LAB_EVIDENCE.md#awaiting-paired-review)
+Each row in the paired wet-lab register names the assumption, what each study measured and whether the groups collected independent data. The Cells replay column records what the law predicts for the shared observable, including fitted or missing inputs. For example, [two caffeine studies](PROGRESS.md#d587-caffeine) measured transfer in the predicted direction. A [volume calculation](docs/EXAMPLES.md#bath-fraction) shows what it would take for the readings to balance. The work lists show which claims have measurements ready to pair and which still need a second dataset. [Paired evidence](WET_LAB_EVIDENCE.md) · [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) · [Claims awaiting paired review](WET_LAB_EVIDENCE.md#awaiting-paired-review)
 
 [Claims seeking a second dataset](WET_LAB_EVIDENCE.md#seeking-a-second-dataset) · [Experimental examples](docs/EXAMPLES.md) · [Voltage pilot closeout](../reports/BIO003_PILOT_CLOSEOUT.md)
 
@@ -155,6 +155,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D587 joint derivatives, two-word returns and caffeine transfer](docs/CPU_REPLAYS.md#replaying-the-d587-checks)
 - [D586 passive field returns and signed-increment derivatives](docs/CPU_REPLAYS.md#replaying-the-d586-checks)
 - [D585 periodic gaps, offer signs and checkpoint precision](docs/CPU_REPLAYS.md#replaying-the-d585-checks)
 - [D583 binding coordinates, joint margins, flux curvature and periodic gaps](docs/CPU_REPLAYS.md#replaying-the-d583-checks)
