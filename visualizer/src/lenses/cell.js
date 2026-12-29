@@ -83,8 +83,9 @@ export const LOOK = { reach: 0.7, reachToScale: 0.3, reachOnScreen: 0.016, shade
 // The camera's half view on a wide screen, for working out where one level gives way to the next.
 const HALF_VIEW = Math.tan((34 * Math.PI) / 360);
 /**
- * How long in each frame a size is made that the visitor waits for, in milliseconds: six times what is taken while nobody waits. It then stands about as soon as if the page had
- * stopped for it, and no frame takes as long as the change of size itself. Measured 29 December 2026: with three times it came 0.1 s later, with eight no sooner, and frames grew longer.
+ * How long in each frame a size is made that the visitor waits for, in milliseconds: six times what is taken while nobody waits. Counted from the page's opening it then stands no
+ * later than when both sizes were made before the first picture, and the page is never longer without a frame than it was for the change itself. Measured 29 December 2026: with
+ * three times it came 0.1 s later; with eight hardly sooner, and frames grew longer.
  */
 const ASKED_MS = 6 * PIECES_MS;
 const nominal = (size) => Math.max(size[1] / (2 * HALF_VIEW), size[0] / (2 * HALF_VIEW * 1.5));
