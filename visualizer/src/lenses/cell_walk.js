@@ -84,13 +84,14 @@ export class Walkers {
         if (told) room.taken(k, x, y, z);
       }
     }
-    if (this.turn) this.spin(dt);
+    if (this.turn) this.spin(dt, first, each);
   }
 
   /** Their turning: each a small turn about an axis that chance gives, after the turns before it. */
-  spin(dt) {
-    const { turn, turns, chance, own, count } = this, steps = Math.min(4, Math.max(1, Math.ceil((2 * turns * dt) / 0.16))), half = 0.5 * Math.sqrt((2 * turns * dt) / steps);
-    for (let k = 0, i = 0; k < count; k++, i += 4) {
+  spin(dt, first = 0, each = 1) {
+    const { turn, turns, chance, own, only } = this, count = only ? only.length : this.count, steps = Math.min(4, Math.max(1, Math.ceil((2 * turns * dt) / 0.16))), half = 0.5 * Math.sqrt((2 * turns * dt) / steps);
+    for (let m = first; m < count; m += each) {
+      const k = only ? only[m] : m, i = 4 * k;
       if (!own[k]) continue;
       for (let n = 0; n < steps; n++) {
         const a = half * chance.next(), b = half * chance.next(), c = half * chance.next(), x = turn[i], y = turn[i + 1], z = turn[i + 2], w = turn[i + 3];
@@ -200,8 +201,8 @@ export class Crowd {
   step(dt, real, shutter, least) {
     const { walkers } = this, all = (this.waits += dt);
     if (2 * walkers.pace * all < least * least && 2 * walkers.turns * all < 1e-3) return;
-    if (walkers.count > HALVED && shutter > 4 * real && !walkers.turns) {
-      // A large crowd goes on by halves, in turn, each by the time that has gone by since it went last: what is shown is smoothed over more pictures than that.
+    if (walkers.count > HALVED && shutter > 2 * real) {
+      // A large crowd goes on by halves, in turn, each by the time that has gone by since it went last: what is shown is smoothed over longer than that.
       this.turn ^= 1;
       walkers.step(all + this.owed[this.turn], this.turn, 2);
       this.owed[this.turn] = 0;

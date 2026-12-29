@@ -268,7 +268,7 @@ export class Living {
     if (this.roaming && this.wanted) {
       const page = Math.min(real, MOST) / 1000, dt = page * this.clock, least = (0.25 * this.near) / STOP / cell.frame.u;
       if (page > 0 && this.wanted) this.sight(set, cell.frame.u);
-      for (const crowd of set.crowds) if (crowd.zone.fade > 0.01) crowd.step(dt, page, this.shutter, least);
+      for (const crowd of set.crowds) if (crowd.zone.fade > 0.01 && crowd.object?.geometry.drawRange.count !== 0) crowd.step(dt, page, this.shutter, least); // what is not drawn stands meanwhile
     }
     return !this.wanted;
   }
