@@ -42,6 +42,29 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d588-reverse-resolution": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [],
+      "engine_revision": "2eeba261f99186a700566d57694b5276d7f62651",
+      "record_revision": "fc00ed8b9b27b4324859d4d57120ce6a7a0d30ca",
+      "sources": {
+        "Signed rate": "src/cells/laws/reactions/mass_action.py#L21",
+        "JAX differential": "src/cells/laws/reactions/mass_action.py#L38",
+        "Dense activities": "src/cells/laws/reactions/mass_action.py#L110",
+        "Entry logs": "src/cells/laws/reactions/mass_action.py#L124"
+      },
+      "record_inputs": {
+        "Rate and squared-rate curvature": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+        "First derivative": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+        "Resolution of separately stored partials": "lean/CellsProofs/Chemistry/ShiftResolution.lean"
+      },
+      "driver": "lean/checks/flux_curvature.py",
+      "record": "lean/PROGRESS.md#d588-resolution"
+    },
     "d588-curvature": {
       "kind": "engine",
       "models": [],
@@ -11974,14 +11997,15 @@
       "id": "ideal-flux-curvature",
       "category": "reactions-and-binding",
       "title": "Curvature of a squared reversible rate at equilibrium",
-      "statement": "Let J = s(exp F − exp R). At F = R, the second derivative of J² along an affine perturbation is 2(s exp F)²(dF − dR)². It vanishes exactly for zero scale or equal log perturbations. A common shift of both logs multiplies J by the exponential of the shift. Its first and second derivatives at zero both equal J.",
+      "statement": "Let J = s(exp F − exp R). At F = R, the second derivative of J² along an affine perturbation is 2(s exp F)²(dF − dR)². It vanishes exactly for zero scale or equal log perturbations. A common shift of both logs multiplies J by the exponential of the shift. Its first and second derivatives at zero both equal J. In six near-cancellation examples even exact addition of the two separately stored log partials misses the common-shift derivative by more than 1%.",
       "uses": [
         "ideal-flux-sensitivity"
       ],
       "assumptions": [
         "F and R are finite dimensionless log activities including fixed offsets. The common scale s is in fmol/s. The path coordinate is dimensionless.",
         "The directional formula uses affine changes of F, R and s. The product rule for the square at zero also applies to smooth nonlinear coordinates.",
-        "J² has units (fmol/s)². This is a derivative check, with no heat or dissipation interpretation."
+        "J² has units (fmol/s)². This is a derivative check, with no heat or dissipation interpretation.",
+        "For the resolution bound only, s = 3 fmol/s. The [three log pairs](../docs/EXAMPLES.md#common-shift-resolution) are used in both orders. Each stored magnitude is binary with at most 53 significant bits and within one local spacing of the real magnitude."
       ],
       "formal": {
         "status": "proved",
@@ -11996,21 +12020,35 @@
           "CellsProofs.Chemistry.FluxCurvature.square_at_zero": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
           "CellsProofs.Chemistry.FluxCurvature.equilibrium_square": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
           "CellsProofs.Chemistry.FluxCurvature.square_null_iff": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
-          "CellsProofs.Chemistry.FluxCurvature.square_mixed": "lean/CellsProofs/Chemistry/FluxCurvature.lean"
+          "CellsProofs.Chemistry.FluxCurvature.square_mixed": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "CellsProofs.Chemistry.ShiftResolution.separate": "lean/CellsProofs/Chemistry/ShiftResolution.lean",
+          "CellsProofs.Chemistry.ShiftResolution.on_grid": "lean/CellsProofs/Chemistry/ShiftResolution.lean",
+          "CellsProofs.Chemistry.ShiftResolution.stored_difference": "lean/CellsProofs/Chemistry/ShiftResolution.lean",
+          "CellsProofs.Chemistry.ShiftResolution.swap": "lean/CellsProofs/Chemistry/ShiftResolution.lean",
+          "CellsProofs.Chemistry.ShiftResolution.near_zero": "lean/CellsProofs/Chemistry/ShiftResolution.lean",
+          "CellsProofs.Chemistry.ShiftResolution.near_twenty": "lean/CellsProofs/Chemistry/ShiftResolution.lean",
+          "CellsProofs.Chemistry.ShiftResolution.near_neg_twenty": "lean/CellsProofs/Chemistry/ShiftResolution.lean",
+          "CellsProofs.Chemistry.ShiftResolution.separate_rounding": "lean/CellsProofs/Chemistry/ShiftResolution.lean"
         },
         "sources": {
           "Mathlib derivative of a product, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L200",
           "Mathlib constant times a differentiable function, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L282",
           "Mathlib exponential derivative, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/ExpDeriv.lean#L284",
-          "Cells squared-rate and common-shift identities, proved locally": "lean/CellsProofs/Chemistry/FluxCurvature.lean"
+          "Cells squared-rate and common-shift identities, proved locally": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+          "Mathlib nearest integer inequality, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Round.lean#L138",
+          "Mathlib integer power monotonicity, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L942",
+          "Mathlib exponential remainder bound, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L549",
+          "Mathlib bounds on exp(1), imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L25-L36",
+          "Cells spacing and separate rounding bounds, proved locally": "lean/CellsProofs/Chemistry/ShiftResolution.lean"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d588-reverse-resolution",
           "d583-ideal-flux-curvature"
         ],
-        "result": "[D583 compiled CPU JAX](../PROGRESS.md#d583-curvature) passed 16/24 Hessian cases and 3/9 forward common shifts. Both APIs missed J² in all four balanced cases each. At unit equilibrium the first diagonal was 0 instead of 2. The largest absolute error on the Hessian of J alone was about 2.22 × 10⁻¹⁶. Reverse common-shift contractions were recorded separately."
+        "result": "[D588 compiled CPU JAX](../PROGRESS.md#d588-resolution) repeated the [D583](../PROGRESS.md#d583-curvature) scores of 16/24 Hessian cases and 3/9 forward common shifts. Both interfaces missed the curvature of J² in all four balanced cases each. At unit equilibrium the first diagonal was 0 instead of 2. In six small shifts the separately computed log partials each rounded to nearest, but their exact sums all missed the target by more than 1%. Reverse sums are diagnostic."
       },
       "biology": {
         "status": "open",
