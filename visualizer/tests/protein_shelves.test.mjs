@@ -2018,6 +2018,22 @@ test("a shelf that leans on the curve is seen in the middle of what the page lea
   }
   assert.ok(Math.abs(seen(80, 0).slope) > 0.05, "faced as if it did not lean, it is seen tilted");
   assert.ok(seen(0, 0).aside === 0 && Math.abs(seen(80, 0.2).aside) > 0.05, "how far round the camera went for it is told");
+  // A phone, on the first of seven shelves one above another, then the middle one, then the last: the stack is scrolled to its head, or its end,
+  // so that no room is left empty there while shelves lie past the other edge, and none is cut at its ends. Planted: each shelf in the middle.
+  const phone = { camera: new THREE.PerspectiveCamera(36, 390 / 844, 1, 5000), width: 390, height: 844 }, room = freeOf(phone, { map: true });
+  const shelf = (row) => [-60, 60].flatMap((x) => [-3, 12].flatMap((y) => [-20, 20].map((z) => new THREE.Vector3(x * (row === 5 ? 1.08 : 1), y - 40 * row, z + 16 * row)))), rows = [0, 1, 2, 3, 4, 5, 6].flatMap(shelf);
+  const reach = (row, all) => {
+    const view = fitView(phone, shelf(row), { polar: 0.75, free: room, rows: all ? rows : null }), eye = phone.camera;
+    eye.position.setFromSphericalCoords(view.distance, view.polar, view.azimuth).add(view.target);
+    eye.lookAt(view.target);
+    eye.updateMatrixWorld(true);
+    const all_ = rows.map((p) => p.clone().project(eye)), x = all_.map((p) => ((p.x + 1) / 2) * 390), y = all_.map((p) => ((1 - p.y) / 2) * 844);
+    return { left: Math.min(...x), right: Math.max(...x), head: Math.min(...y) - room.top * 844, foot: 844 * (1 - room.bottom) - Math.max(...y) };
+  };
+  const [first, last, was] = [reach(0, true), reach(6, true), reach(0, false)];
+  assert.ok(Math.abs(first.head) < 2 && Math.abs(last.foot) < 2, `at its head, and at its end: ${JSON.stringify([first, last])}`);
+  assert.ok(first.left >= 4 && first.right <= 332, `none cut at its ends, none under the map: ${JSON.stringify(first)}`);
+  assert.ok(was.head > 100, `planted, found: ${JSON.stringify(was)}`);
 });
 
 test("a membrane is cut open round what stands in it: closed all round, and no opening on another or over the edge", () => {
