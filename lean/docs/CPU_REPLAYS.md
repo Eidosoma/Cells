@@ -75,6 +75,23 @@ On [D589](../PROGRESS.md#d589-pairing) expect exits 1, 1, 0 and 1. The first two
 
 `--pairing` runs three eight-port inputs in one declaration order on two backends, two storage modes and two chemistries. It also gives integer controls for these and the [five earlier inputs](#d588-debits). In `references`, `remaining_prefix_ticks` tracks the sequential calculation. `balanced_ticks` pairs neighboring debits in sorted order and repeats on adjacent subtotals. `exact_pairs_ticks` lists a different set of binary additions with exact subtotals, or null if the net debit cannot fit. Each pair uses decimal strings to preserve all tick counts. The two `signed_controls` exercise the same grouping rule on the mixed case from `--compensated` and on one tick alongside two opposite large terms. Only `stored_ticks` in the 24 rows comes from reading back the voxel.
 
+<a id="d589-weighted-release"></a>
+
+#### One binder with competing release forms
+
+Use the [binding reader](https://github.com/Eidosoma/Cells/blob/5cf09cec69df43a3e78a5e9c40d771565c95162a/lean/checks/binding_reference.py) and its sibling checks. Set `joint` to a fresh file path. The third command writes the unit-release rows for the fourth. All four commands should exit 1 on D589.
+
+```bash
+"$cells_python" -B checks/binding_reference.py --rays
+"$cells_python" -B checks/binding_reference.py
+(set -C && "$cells_python" -B checks/binding_reference.py --joint > "${joint:?set an unused output path}")
+"$cells_python" -B checks/binding_budget.py "$joint"
+```
+
+The [unequal-count test](../PROGRESS.md#d589-weighted-release) compares seven exact vertices per binder with the host enumeration. The limiting direction is proportional to the three reciprocal counts. Reduce it to primitive integers and divide by their sum to obtain the normalized direction. Only `native` scores production. `integer_control` rescales the directions and tests signs and balances separately.
+
+Read `margin_ok` for the strict sign and `native.valid` for the solver decision. This check evaluates the returned log concentrations as binary64 concentrations in mM. On a positive return, the [fractional bounds](EXAMPLES.md#weighted-release) must certify every component at relative tolerance 10⁻¹¹. The `real_valued_pass` field requires a return for every positive mathematical root. The `passed` field requires refusal when `below_binary64` proves a component rounds to zero. Both fields require the correct strict margin.
+
 ### Replaying the D588 checks
 
 Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.

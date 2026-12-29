@@ -303,6 +303,27 @@ In the [D583 example](../PROGRESS.md#d583-joint), set all three weights to one. 
 
 The [saved-output check](CPU_REPLAYS.md#d585-binding-replay) treats refusal, accuracy and unresolved bounds separately. The original reader still tests the margin.
 
+<a id="weighted-release"></a>
+
+**What changes if one form releases several copies?** Measure concentrations numerically in mM. One 1 mM binder has a base form of concentration b and one alternative per ligand. Alternative i releases kᵢ copies, with kᵢ a positive integer. Set all log weights to zero at the standard concentration of 1 mM. Each target Tᵢ is negative in this reference. The free concentrations xᵢ are positive.
+
+The concentration of form i is (xᵢ − Tᵢ)/kᵢ. Summing these concentrations and the base gives
+
+```text
+b + Σ xᵢ/kᵢ = R,       R = 1 + Σ Tᵢ/kᵢ.
+b = gᵢ(xᵢ),            gᵢ(z) = (z − Tᵢ) z^kᵢ / kᵢ.
+```
+
+[Lean proves](../CellsProofs/Chemistry/BindingMultiplicity.lean#L89) that a unique positive root exists exactly when R > 0. Each form concentration is at most one and xᵢ ≤ kᵢ R. Hence [b ≤ B](../CellsProofs/Chemistry/BindingMultiplicity.lean#L121), where B is the smallest of the values (kᵢ R)^kᵢ.
+
+For example, take counts (1, 18, 26) and targets (−1/4, −18/4, −13 + 2⁻⁴⁹). Now R = 2⁻⁴⁹/26, so the third form gives b ≤ 2⁻¹²⁷⁴. The first gives b = x₁(x₁ + 1/4) > x₁/4. Even though this mixture has a positive root, [x₁ rounds to zero](../CellsProofs/Chemistry/BindingMultiplicity.lean#L247) in binary64 at round-to-nearest.
+
+**How can we check a returned vector?** Take a positive trial y, set Y = Σ yᵢ/kᵢ and suppose B < R. For a relative tolerance 0 ≤ ε < 1, the [necessary test](../CellsProofs/Chemistry/BindingMultiplicity.lean#L144) is (1 − ε)(R − B) ≤ Y ≤ (1 + ε)R. A trial outside that interval fails.
+
+To certify a trial, [bracket the true base](../CellsProofs/Chemistry/BindingMultiplicity.lean#L183). Scale all yᵢ by (R − B)/Y. At least one scaled component is at most its true value, by the weighted sum. At scale R/Y at least one is at least its true value. Since each gᵢ increases, the smallest estimate at the first scale and the largest at the second enclose b. If that entire bracket lies inside every interval [gᵢ(yᵢ/(1 + ε)), gᵢ(yᵢ/(1 − ε))], [all components meet the tolerance](../CellsProofs/Chemistry/BindingMultiplicity.lean#L208). Otherwise the necessary test may still rule the trial out. A trial that passes neither decisive test stays unresolved.
+
+[Five examples near the feasibility boundary](../PROGRESS.md#d589-weighted-release)
+
 **Can a change of reference matter?** Writing the same two forms relative to the other form changes the numerical target. [Lean proves](../claims/binding-reference-shift.md) that a consistent translation preserves the residual, free equilibrium and descent decisions in exact arithmetic. Only [five of eleven examples](../PROGRESS.md#d583-binding) passed in both representations on both CPU backends.
 
 **Can reordering identical binders change a verdict?** In the [signed H example](../PROGRESS.md#d582-release), a total of −1.7 mM and three binder totals of 0.5, 0.6 and 0.6 mM leave exactly zero. Changing their order flips the verdict on both CPU paths. The exact criterion is a strict sign test. Even an accepted solution with a positive margin can have a large relative concentration error near this floor.

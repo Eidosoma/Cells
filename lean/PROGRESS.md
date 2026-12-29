@@ -2,6 +2,28 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d589-weighted-release"></a>
+
+## D589 and the smallest possible free concentration
+
+If a form releases seven copies of a ligand, seven units of free ligand account for one unit of binder in the [weighted balance](docs/EXAMPLES.md#weighted-release). This gives three separate questions. Does a positive root exist? Can binary64 store positive concentrations to the requested accuracy? If the solver accepts a trial, does it satisfy the balance?
+
+We tested five synthetic binders on [D589](https://github.com/Eidosoma/Cells/tree/5be84c2a9b3f6055d79599f62f6f25fb72609867). Each has a base form and three competing releases. For counts (a, c, d), hold the first two totals at −a/4 and −c/4 mM. Test −d/2 mM and the two adjacent binary64 values as the last total. The [exact remaining inventory](CellsProofs/Chemistry/BindingMultiplicity.lean#L236) is the last perturbation divided by d. Only the higher neighbor has a positive root.
+
+| Release counts | Denominator of the limiting direction | Correct strict decisions out of six | Higher neighbor on NumPy and compiled CPU JAX |
+|---|---:|---:|---|
+| 7, 9, 11 | 239 | 4 | Both refused |
+| 7, 8, 13 | 251 | 5 | Both refused |
+| 1, 18, 26 | 256 | 5 | Both refused, below binary64 range |
+| 7, 10, 11 | 257 | 6 | Both refused |
+| 7, 9, 13 | 271 | 5 | Both refused |
+
+The strict margin agreed with the exact test in **25/30** cases. The kernel reported zero for four positive margins. On the 271 boundary JAX reported a positive margin. The solver refused all 30, including all eight representable positive cases. For 256 the [first free concentration](CellsProofs/Chemistry/BindingMultiplicity.lean#L247) lies below half the smallest positive binary64 number. Refusal is appropriate there, and the margin must still be positive. Counting both conditions gives **20/30**, compared with 19/30 if all positive mathematical roots require a return. The diagnostic integer directions gave 22/30 correct strict decisions. Rescaling each direction separately need only preserve the exact sign test.
+
+The [reference change](claims/binding-reference-shift.md#numerical-comparison) still passed 5/11 signed cases and 8/16 tissue controls. The [unit releases](claims/binding-shared-release.md#numerical-comparison) passed 14/22 complete cases. Their separate inventory check certified two returned vectors, ruled out one, and counted five refusals with a positive root and 14 correct refusals. The unequal counts exercise the signed kernel directly. No tissue with negative ligand amounts was run.
+
+[Commands and scoring](docs/CPU_REPLAYS.md#d589-weighted-release) · [Existence criterion](claims/binding-equilibrium-feasibility.md) · [Concentration bounds](docs/EXAMPLES.md#weighted-release)
+
 <a id="d589-derivatives"></a>
 
 ## D589 restores the missing derivatives
