@@ -28,7 +28,7 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 | **All topics** | 75 of 75 | 221 of 221 | 209 checked · 8 failed · 4 open | 148 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 79 of 221 claims. Across 116 comparisons, two independent studies support the stated assumption in 63 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 79 of 221 claims. Across 117 comparisons, two independent studies support the stated assumption in 64 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
