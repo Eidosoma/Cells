@@ -4,7 +4,9 @@ n and dn are in fmol, V in pL and standard in pJ/fmol. The independent
 reference differences endpoint energies and endpoint chemical potentials.
 By default and with --curvature the starting amount varies at fixed increment.
 Use --increment to vary only the signed increment and check both derivative
-orders and their ordering at the two small-ratio switches.
+orders and their ordering at the two historical small-ratio switches.
+Use --splice to vary both amounts and check every entry of the Hessian at
+the degree-18 series boundaries. The host control uses normalized quantities.
 """
 
 import argparse
@@ -13,6 +15,7 @@ import math
 import sys
 from decimal import Decimal as D
 from decimal import localcontext
+from itertools import pairwise
 from types import SimpleNamespace
 
 import jax
@@ -284,16 +287,181 @@ def increment_report():
     )
 
 
+def joint(amounts):
+    return potential(amounts[0], amounts[1], jnp.asarray(1.0), jnp.asarray(0.0))
+
+
+@jax.jit
+def joint_derivatives(amounts):
+    # The two mixed entries are separate observations even in the same transform.
+    return (
+        jnp.stack([diff(joint)(amounts) for diff in MODES.values()]),
+        jnp.stack([MODES[a](MODES[b](joint))(amounts) for a, b in PAIRS]),
+    )
+
+
+def joint_reference(n, dn):
+    """Differentiate the endpoint energy difference. No production series or fits."""
+    a, d, rt = map(D.from_float, (n, dn, RT))
+    b = a + d
+    assert a > 0 and b > 0
+    if d:
+        left, right = rt * a.ln(), rt * b.ln()
+        mean = (b * (right - rt) - a * (left - rt)) / d
+        start = (right - left) / d
+        change = (right - mean) / d
+        mixed = (rt / b - start) / d
+        bend = (rt / b - 2 * change) / d
+    else:
+        start, change = rt / a, rt / (2 * a)
+        mixed, bend = -rt / (2 * a * a), -rt / (3 * a * a)
+    return dict(n=start, d=change, nn=-rt / (a * b), nd=mixed, dn=mixed, dd=bend)
+
+
+def polynomial_control(n, dn, derivatives):
+    """Direct power sums at the exact argument and a host Horner check at its rounded ratio."""
+    z = dn / n
+    if abs(z) > 0.125:
+        return None
+    a, rt = D.from_float(n), D.from_float(RT)
+    x = D.from_float(dn) / a
+    assert abs(D.from_float(z) - x) <= D(2) ** -55
+    controls = {}
+    for name, moment, power in (("n", 0, 1), ("d", 1, 1), ("nd", 1, 2), ("dd", 2, 2)):
+        terms = [D(1 if power == 1 else -(j + 1)) / (j + moment + 1) for j in range(19)]
+        target = derivatives[name] * a**power / rt
+        direct = terms[0] + sum(c * (-x) ** j for j, c in enumerate(terms[1:], 1))
+        horner = float(terms[-1])
+        for coeff in reversed(terms[:-1]):
+            horner = float(coeff) - z * horner
+        truncation = abs(target - direct)
+        error = abs(target - D.from_float(horner))
+        controls[name] = dict(
+            truncation=float(truncation),
+            rounded_error=float(error),
+            passed=truncation < D("8e-18") and error < D("1e-15"),
+        )
+    return controls
+
+
+def splice_row(n, dn):
+    ref = joint_reference(n, dn)
+    control = polynomial_control(n, dn, ref)
+    exact = {name: float(x) for name, x in ref.items()}
+    assert all(sys.float_info.min <= abs(x) < math.inf for x in exact.values())
+    gradients, hessians = joint_derivatives(jnp.asarray([n, dn]))
+    actual = {}
+    for names, modes, vals in (
+        (("n", "d"), MODES, gradients),
+        (("nn", "nd", "dn", "dd"), PAIRS, hessians),
+    ):
+        columns = zip(*vals.reshape(len(modes), -1).tolist(), strict=True)
+        for name, col in zip(names, columns, strict=True):
+            actual[name] = dict(zip(modes, map(finite, col), strict=True))
+    errors = {
+        name: {m: None if v is None else finite(abs(v / exact[name] - 1)) for m, v in modes.items()}
+        for name, modes in actual.items()
+    }
+    ok = {
+        k: all(
+            e is not None and e <= (SLOPE_RTOL if len(k) == 1 else CURVATURE_RTOL)
+            for e in modes.values()
+        )
+        for k, modes in errors.items()
+    }
+    return dict(
+        n_fmol=n,
+        dn_fmol=dn,
+        dn_hex=dn.hex(),
+        ratio_hex=(dn / n).hex(),
+        reference=exact,
+        observed=actual,
+        errors=errors,
+        within=ok,
+        host_control=control,
+        passed=all(ok.values()) and (control is None or all(c["passed"] for c in control.values())),
+    )
+
+
+def splice_intervals(group):
+    # Test order only across resolved gaps. At adjacent binary64 inputs even the
+    # rounded reference can be flat. Keep changes and ties visible as diagnostics.
+    for lo, hi in pairwise(group):
+        adjacent = math.nextafter(lo["dn_fmol"], math.inf) == hi["dn_fmol"]
+        changes, reference_ulps = {}, {}
+        for k, modes in lo["observed"].items():
+            sign = -1 if len(k) == 1 else 1
+            a, b = lo["reference"][k], hi["reference"][k]
+            gap = sign * (b - a)
+            reference_ulps[k] = gap / math.ulp(a)
+            if not adjacent:
+                tol = SLOPE_RTOL if len(k) == 1 else CURVATURE_RTOL
+                assert gap > tol * (abs(a) + abs(b))
+            changes[k] = {}
+            for m, left in modes.items():
+                right = hi["observed"][k][m]
+                changes[k][m] = (
+                    None
+                    if left is None or right is None
+                    else finite(sign * (right - left) / math.ulp(a))
+                )
+        yield dict(
+            n_fmol=lo["n_fmol"],
+            start_hex=lo["dn_hex"],
+            end_hex=hi["dn_hex"],
+            diagnostic_only=adjacent,
+            reference_ulps=reference_ulps,
+            directed_ulps=changes,
+            passed=adjacent
+            or all(x is not None and x > 0 for v in changes.values() for x in v.values()),
+        )
+
+
+def splice_report():
+    rows, intervals = [], []
+    for n in (2.0**-200, 0.7, 1.0, 2.0**200):
+        edge, step = n / 8, n * 2.0**-36
+        points = [
+            n / 16,
+            edge - step,
+            math.nextafter(edge, 0.0),
+            edge,
+            math.nextafter(edge, math.inf),
+            edge + step,
+        ]
+        group = [splice_row(n, d) for d in [-x for x in reversed(points)] + [0.0, *points]]
+        rows.extend(group)
+        intervals.extend(splice_intervals(group))
+    assert len(rows) == 52 and sum(i["diagnostic_only"] for i in intervals) == 16
+    return dict(
+        rt_pJ_per_fmol=RT,
+        volume_pL=1.0,
+        standard_pJ_per_fmol=0.0,
+        variables="n initial amount, d signed change, both in fmol",
+        derivatives="pJ/fmol^2 for gradients and pJ/fmol^3 for Hessians, outer transform first",
+        slope_rtol=SLOPE_RTOL,
+        curvature_rtol=CURVATURE_RTOL,
+        atol=0.0,
+        rows=rows,
+        intervals=intervals,
+        passed=all(r["passed"] for r in rows + intervals),
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--increment", action="store_true", help="vary the signed change at n = 1")
     modes.add_argument("--curvature", action="store_true", help="compare four second derivatives")
+    modes.add_argument("--splice", action="store_true", help="check ±1/8 and both mixed entries")
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
         ctx.prec = 800
-        if args.increment:
+        if args.splice:
+            ctx.prec = 120
+            result = splice_report()
+        elif args.increment:
             result = increment_report()
         else:
             result = curvature() if args.curvature else first_derivatives()

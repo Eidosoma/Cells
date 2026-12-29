@@ -3,7 +3,8 @@
 The default compares the material actually posted with a correctly rounded, sorted
 zero-buffer reduction. --trajectory N uses the public window runner with N moving
 nearest ports. No checkpoint edits are made. A deep residual is a numerical probe,
-not a molecular concentration claim.
+not a molecular concentration claim. --recovery tests the existing compensated
+addition primitive with synthetic shares, independently of either runner.
 """
 
 import argparse
@@ -11,6 +12,7 @@ import copy
 import json
 from decimal import Decimal, localcontext
 from fractions import Fraction
+from itertools import accumulate, permutations
 
 import jax
 import jax.numpy as jnp
@@ -368,16 +370,147 @@ def histories(n):
         yield trajectory(rates, 2**-64, compiled)
 
 
+# Integers count ticks. Staged and returned shares are single binary64 words.
+# The reserve and aggregate stocks may need both words. One row deliberately
+# reaches a midpoint above the prefix budget (PortReturns.paired_tick_loss).
+RECOVERY = {
+    "zero": (-56, 0, [(1, 0)]),
+    "three_ticks": (-56, 0, [(2**55, 1), (2**55, 2)]),
+    "unchanged": (-56, 7, [(0, 0), (2**55, 2**55), (1, 1)]),
+    "mixed": (-56, 9, [(2**54, 1), (8, 2**54), (11, 7), (0, 1)]),
+    "four_ties": (-56, 0, [(2**54, 1)] * 4),
+    "last_in_budget": (
+        -105,
+        2**53 - 1,
+        [(2**105, 1), (2**104, 2), (2**103, 3), (2**102, 4), (2**102 - 2**53, 5)],
+    ),
+    "at_boundary": (-105, 0, [(1, 2**105), (2**105, 1)]),
+    "crossing": (-105, 1, [(1, 2**105 + 2**53), (2**105, 1)]),
+}
+
+
+def recovery_orders(ports):
+    """All paired permutations and the full Cartesian product of the two passes."""
+    orders = list(permutations(range(len(ports))))
+    for order in orders:
+        yield "paired", order, order, [x for i in order for x in (-ports[i][0], ports[i][1])]
+    for a in orders:
+        for b in orders:
+            yield "separated", a, b, [-ports[i][0] for i in a] + [ports[i][1] for i in b]
+
+
+def words(ticks):
+    high = float(ticks)
+    low = ticks - int(high)
+    assert int(float(low)) == low
+    return high, float(low)
+
+
+def recovery_inputs():
+    for name, (exponent, reserve, ports) in RECOVERY.items():
+        start = reserve + sum(a for a, _ in ports)
+        target = reserve + sum(b for _, b in ports)
+        peak = reserve + sum(max(pair) for pair in ports)
+        assert 0 <= max(start, target) < 2**106
+        assert all(v >= 0 and int(float(v)) == v for p in ports for v in p)
+        seen = 0
+        for kind, a, b, updates in recovery_orders(ports):
+            exact = list(accumulate(updates, initial=start))
+            assert min(exact) >= 0 and exact[-1] == target
+            seen = max(seen, *exact)
+            limit = peak if kind == "paired" else max(start, target)
+            assert max(exact) <= limit
+            # The first credit in the increasing-first order rounds the low
+            # word 2^53+1 down to 2^53. Propagate that lost tick to the end.
+            loss = name == "crossing" and kind == "paired" and a[0] == 0
+            expected = [words(t - int(loss and i >= 2)) for i, t in enumerate(exact)]
+            yield name, kind, a, b, exponent, updates, expected, max(exact), loss
+        assert seen == peak
+
+
+def recovery():
+    """Exercise the existing compensated primitive separately from the field scatter."""
+    from cells.numerics.compensated_sum import pair_add
+
+    plans = list(recovery_inputs())
+    width = max(len(p[5]) for p in plans)
+    updates = np.zeros((width, len(plans)))
+    reference = np.zeros((width + 1, 2, len(plans)))
+    for i, (_, _, _, _, exponent, moves, pairs, _, _) in enumerate(plans):
+        updates[: len(moves), i] = np.ldexp(np.asarray(moves, dtype=float), exponent)
+        reference[: len(pairs), :, i] = np.ldexp(np.asarray(pairs), exponent)
+        reference[len(pairs) :, :, i] = reference[len(pairs) - 1, :, i]
+
+    def fold(start, moves, xp):
+        current = (start[0], start[1])
+        history = []
+        for word in moves:
+            current = pair_add(current, (word, xp.zeros_like(word)), xp=xp)
+            history.append(xp.stack(current))
+        return xp.stack(history)
+
+    native = jax.jit(lambda start, moves: fold(start, moves, jnp))
+    outputs = {
+        "numpy": fold(reference[0], updates, np),
+        "jax_cpu": np.asarray(native(reference[0], updates)),
+    }
+    rows = []
+    for backend, output in outputs.items():
+        # Exact high and low words at every posting, ignoring the sign of zero.
+        agree = (output == reference[1:]).all(axis=(0, 1))
+        for name, (exponent, reserve, ports) in RECOVERY.items():
+            for kind in ("paired", "separated"):
+                indices = [i for i, p in enumerate(plans) if p[:2] == (name, kind)]
+                bad = [i for i in indices if not agree[i]]
+                rows.append(
+                    dict(
+                        backend=backend,
+                        case=name,
+                        order=kind,
+                        exponent=exponent,
+                        reserve_ticks=str(reserve),
+                        ports_ticks=[[str(x), str(y)] for x, y in ports],
+                        count=len(indices),
+                        matched=len(indices) - len(bad),
+                        in_budget=sum(plans[i][7] < 2**106 for i in indices),
+                        peak_ticks=str(max(plans[i][7] for i in indices)),
+                        predicted_one_tick_losses=sum(plans[i][8] for i in indices),
+                        examples=[
+                            dict(
+                                debits=plans[i][2],
+                                credits=plans[i][3],
+                                actual=[[float(v).hex() for v in pair] for pair in output[:, :, i]],
+                                expected=[[v.hex() for v in pair] for pair in reference[1:, :, i]],
+                            )
+                            for i in bad[:2]
+                        ],
+                    )
+                )
+    return dict(
+        test="compensated_sum.pair_add on staged shares, isolated from the FR-84 scatter",
+        tick_unit="2^exponent fmol",
+        rows=rows,
+        passed=all(r["matched"] == r["count"] for r in rows),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--recovery", action="store_true", help="check both posting orders")
+    modes.add_argument(
         "--trajectory",
         type=int,
         choices=(1, 2, 4),
         help="Run the passive history for this number of ports.",
     )
-    n = parser.parse_args().trajectory
+    args = parser.parse_args()
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
+    if args.recovery:
+        report = recovery()
+        print(json.dumps(report, indent=2, allow_nan=False))
+        return int(not report["passed"])
+    n = args.trajectory
     rows = list(histories(n) if n else kernel_cases())
     matched = sum(row["matches_zero_buffer"] for row in rows)
     print(
