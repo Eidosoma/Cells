@@ -42,7 +42,7 @@ export function among(bare) {
   for (let k = 0; k < 8; k++) far = own / Math.sqrt(left(far));
   return far;
 }
-/** How far a lipid is held to its place, in nanometres, and how far one place is from the next. */
+/** How far a lipid is held to its place, in nanometres (the picture's choice: small beside the way to the next), and how far one place is from the next (as the close-up draws them). */
 const HELD = 0.12, APART = 0.85;
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

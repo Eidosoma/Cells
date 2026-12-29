@@ -54,6 +54,11 @@ test("they turn by the same law: after a time t a direction still points its way
   for (let i = 0; i < walkers.turn.length; i += 4) mean += 1 - 2 * (walkers.turn[i] ** 2 + walkers.turn[i + 2] ** 2); // how much of its upright way is upright still
   assert.ok(Math.abs(mean / 6000 - Math.exp(-2 * D * t)) < 0.03, `${mean / 6000} against ${Math.exp(-2 * D * t)}`);
   assert.ok(D > 1150 && D < 1250, `${D} radians squared a second`);
+  // By halves as well, as a large crowd is drawn: each half by its own time, and no more.
+  const crowd = new Crowd(ready(new Walkers(nowhere(6000), { pace: 1e-9, turns: D, seed: 12 }))), upright = (half) => { let sum = 0; for (let k = half; k < 6000; k += 2) sum += 1 - 2 * (crowd.walkers.turn[4 * k] ** 2 + crowd.walkers.turn[4 * k + 2] ** 2); return sum / 3000; };
+  crowd.write = () => {};
+  for (let n = 0; n < 40; n++) crowd.step(t / 40, 1 / 60, 0.25, 0);
+  for (const half of [0, 1]) assert.ok(Math.abs(upright(half) - Math.exp(-2 * D * t)) < 0.05, `half ${half}: ${upright(half)}`);
 });
 
 test("what is walled stays in, leaps no wall on a long picture, and a crowd spread evenly stays so", () => {
@@ -89,6 +94,13 @@ test("in a cleft narrower than a step the law holds along it, and at a gate alon
     assert.deepEqual(judged(gate, 1, 0.4, 1), []);
     for (let i = 0; i < 12000; i += 3) assert.ok(Math.abs(gate.at[i + 1]) <= 1 && Math.abs(gate.at[i + 2]) <= 1);
   }
+  // In a slice a few steps deep its floor and its lid turn back like mirrors, and cost nothing of the way along them; planted, one that refuses the whole step.
+  const along = (mirrors) => {
+    const deep = [0, 5.6], slice = { at: (x, y) => (y >= deep[0] && y <= deep[1] ? 1 : 0), flat: mirrors ? deep : null }, many = ready(new Walkers(Array.from({ length: 60000 }, (_, i) => (i % 3 === 1 ? (5.6 * ((i - 1) / 3 + 0.5)) / 20000 : 0)), { pace: 0.32, reach: 0.8, seed: 19, room: slice }));
+    run(many, 1, 12);
+    return many.at.reduce((sum, x, i) => (i % 3 === 1 ? sum : sum + x * x), 0) / 40000 / (2 * 0.32 * 12);
+  };
+  assert.ok(Math.abs(along(true) - 1) < 0.035 && along(false) < 0.94, `${along(true)} and ${along(false)}`);
 });
 
 test("a large crowd of any kind of walker that goes on by halves, as a crowd is drawn, keeps the law, and its dots their place in the order of drawing", () => {
