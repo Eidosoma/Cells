@@ -18,16 +18,13 @@ import * as THREE from "../three.js";
 import { quiet } from "./cell_levels.js";
 import { Road } from "./cell_road.js";
 
-/** Whether the address asks for it, and by how much it is to be slowed at the cell's own stop: `living=1` leaves that to this file, a larger number is the factor (to try others). */
+/** Whether the address asks for it, for which species (the one the same address names, and no other), and by how much it is to be slowed at the cell's own stop: `living=1` leaves that to this file, a larger number is the factor (to try others). */
 export function livingAsked(search = globalThis.location?.search) {
-  const word = Number(new URLSearchParams(search || "").get("living"));
-  return word > 0 ? { slower: word > 1 ? word : SLOWER } : null;
+  const words = new URLSearchParams(search || ""), word = Number(words.get("living")), species = words.get("species");
+  return word > 0 && species ? { species, slower: word > 1 ? word : SLOWER } : null;
 }
 /** The road's own mark between the cell and its molecules. */
 export const ORGANELLE = "organelle";
-/** Whether it is shown for a species: so far for the one the page opens with (`first`, by the scene), where it is tried. */
-export const isLiving = (species, first) => Boolean(species?.id) && species.id === first;
-
 /** How many times slower than measured the loose things go, seen from the cell's stop. */
 const SLOWER = 500;
 /** The loose kinds (`userData.moves` of what a builder drew, or what `kindOf` tells it by): micrometres squared a second, and how far from their place they are at most times, in micrometres. */
@@ -169,8 +166,9 @@ const AT = new THREE.Matrix4();
 // ------------------------------------------------------------ the living cell
 
 export class Living {
-  constructor(lens, { slower }) {
+  constructor(lens, { species, slower }) {
     this.lens = lens;
+    this.species = species; // the one it was asked for
     this.slower = slower;
     this.wanted = true; // the switch on the page (the Scale card)
     this.much = 0; // how much of it there is, 0 to 1

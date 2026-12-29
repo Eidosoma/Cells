@@ -22,7 +22,7 @@ import { waits } from "../core/waits.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
 import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
-import { isLiving, Living, livingAsked, ORGANELLE } from "./cell_living.js";
+import { Living, livingAsked, ORGANELLE } from "./cell_living.js";
 import { RoadKnob, takes } from "./cell_road.js";
 import { R, CUT } from "./cell_parts.js";
 import { Hold, patience } from "./cell_hold.js";
@@ -230,9 +230,9 @@ export class CellLens {
     this.setSpecies(defaultSpecies(model.raw));
   }
 
-  /** What makes the cell shown a living one, or null: not asked for, or not made for its species yet. */
+  /** What makes the cell shown a living one, or null: not asked for, or asked for another species. */
   get living() {
-    return this.life && isLiving(this.species, defaultSpecies(this.model.raw)) ? this.life : null;
+    return this.life && this.life.species === this.species?.id ? this.life : null;
   }
 
   // ------------------------------------------------------------ the species shown

@@ -24,7 +24,7 @@ import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
 import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
-import { HOOKS, livingAsked, moving, walkOf } from "../src/lenses/cell_living.js";
+import { HOOKS, Living, livingAsked, moving, walkOf } from "../src/lenses/cell_living.js";
 import { Road } from "../src/lenses/cell_road.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
@@ -658,7 +658,10 @@ function sheetDressed(id, lens, finery, drawn) {
 }
 
 test("a living cell (`living=1`): its motion finds its place in every shader of three.js it is written into and says so where it does not, strays a bounded way, and its road leads through every mark", (t) => {
-  assert.deepEqual([livingAsked(""), livingAsked("?living=0"), livingAsked("?living=1").slower > 1, livingAsked("?living=90").slower], [null, null, true, 90]);
+  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?species=human&living=0"), livingAsked("?living=1"), livingAsked("?species=human&living=1").slower > 1, livingAsked("?living=90&species=human")], [null, null, null, null, true, { species: "human", slower: 90 }]);
+  // The lens has one for the species the address names, though the page opens on another, and for no other.
+  const asked = Object.assign(Object.create(CellLens.prototype), { life: new Living({}, livingAsked("?species=human&living=1")) });
+  for (const [species, there] of [["human", true], ["mouse", false], [undefined, false]]) assert.equal(Boolean(Object.assign(asked, { species: { id: species } }).living), there, `${species}`);
   // Its texts are three.js's own: a newer one that words them otherwise is met here, not on the page.
   const said = t.mock.method(console, "error", () => {});
   for (const name of ["physical", "standard", "basic", "points", "dashed"]) {
