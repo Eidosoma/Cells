@@ -107,7 +107,7 @@ host. That is independent of where the page is hosted.
 **Loaded from elsewhere on every visit:** three.js from cdnjs (0.170.0: 691,648 bytes; 172,158
 gzipped, 139,117 brotli, measured on the same file in `node_modules`; since 29 December 2026
 0.188.0, whose two files cdnjs sends in 291,362 with brotli, for it holds the larger one as its
-makers wrote it; the site sends its own in 166,220), and the Inter and Space
+makers wrote it; the site sends its own in 166,214), and the Inter and Space
 Grotesk fonts from Google Fonts (a style sheet and its font files, not measured). These are the
 only requests to other parties; they matter for privacy (section 6).
 
