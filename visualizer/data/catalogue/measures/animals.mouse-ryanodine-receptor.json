@@ -1,0 +1,261 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:4578-4638,4855-4877,4898-4917; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "9NMO": {
+   "entry": "9NMO",
+   "title": "Structure of mouse RyR1 (Ca2+/CFF/ATP dataset; closed pore)",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "2.4",
+   "left_out": [
+    {
+     "entity": "2",
+     "description": "Peptidyl-prolyl cis-trans isomerase FKBP1A"
+    }
+   ],
+   "whole": {
+    "atoms": 139188,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0001,
+      1.0
+     ],
+     [
+      0.0,
+      -1.0,
+      0.0001
+     ]
+    ],
+    "across_nm": [
+     30.8,
+     30.8,
+     15.4
+    ],
+    "farthest_nm": [
+     32.6,
+     32.6,
+     19.7
+    ],
+    "middle_98_percent_nm": [
+     27.2,
+     27.2,
+     16.2
+    ],
+    "radius_of_gyration_nm": 10.34
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "B",
+      "C",
+      "D"
+     ],
+     "turns_deg": [
+      90.0,
+      180.0,
+      90.0
+     ],
+     "axes_apart_deg": 0.01,
+     "fit_rms_nm": 0.0
+    },
+    "up": {
+     "entity": "1",
+     "residues": [
+      [
+       4578,
+       4638
+      ],
+      [
+       4855,
+       4877
+      ],
+      [
+       4898,
+       4917
+      ]
+     ],
+     "from_the_middle_nm": 10.2
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Ryanodine receptor 1",
+     "atoms": 34797,
+     "centre_nm": [
+      -1.68,
+      0.0,
+      7.34
+     ],
+     "axes": [
+      [
+       0.9488,
+       -0.1915,
+       0.2514
+      ],
+      [
+       0.3106,
+       0.7113,
+       -0.6305
+      ],
+      [
+       -0.0581,
+       0.6763,
+       0.7343
+      ]
+     ],
+     "across_nm": [
+      23.8,
+      18.0,
+      10.8
+     ],
+     "farthest_nm": [
+      24.4,
+      22.7,
+      12.2
+     ],
+     "radius_of_gyration_nm": 7.09
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Ryanodine receptor 1",
+     "atoms": 34797,
+     "centre_nm": [
+      -7.34,
+      0.0,
+      -1.68
+     ],
+     "axes": [
+      [
+       -0.2511,
+       -0.1912,
+       0.9489
+      ],
+      [
+       0.6308,
+       0.7112,
+       0.3103
+      ],
+      [
+       -0.7342,
+       0.6765,
+       -0.058
+      ]
+     ],
+     "across_nm": [
+      23.8,
+      18.0,
+      10.8
+     ],
+     "farthest_nm": [
+      24.4,
+      22.7,
+      12.2
+     ],
+     "radius_of_gyration_nm": 7.09
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Ryanodine receptor 1",
+     "atoms": 34797,
+     "centre_nm": [
+      1.68,
+      0.0,
+      -7.34
+     ],
+     "axes": [
+      [
+       0.9488,
+       0.1914,
+       0.2511
+      ],
+      [
+       -0.3104,
+       0.7113,
+       0.6306
+      ],
+      [
+       -0.0579,
+       -0.6763,
+       0.7343
+      ]
+     ],
+     "across_nm": [
+      23.8,
+      18.0,
+      10.8
+     ],
+     "farthest_nm": [
+      24.4,
+      22.7,
+      12.2
+     ],
+     "radius_of_gyration_nm": 7.09
+    },
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "Ryanodine receptor 1",
+     "atoms": 34797,
+     "centre_nm": [
+      7.35,
+      0.0,
+      1.68
+     ],
+     "axes": [
+      [
+       -0.2511,
+       0.1916,
+       0.9488
+      ],
+      [
+       -0.6308,
+       0.7111,
+       -0.3106
+      ],
+      [
+       -0.7342,
+       -0.6765,
+       -0.0577
+      ]
+     ],
+     "across_nm": [
+      23.8,
+      18.0,
+      10.8
+     ],
+     "farthest_nm": [
+      24.4,
+      22.7,
+      12.2
+     ],
+     "radius_of_gyration_nm": 7.09
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Ryanodine receptor 1",
+     "copies": 4,
+     "sequence_length": 5035,
+     "residues_modelled_per_copy": 4373.0,
+     "modelled_share": 0.869,
+     "atoms_per_modelled_residue": 7.96
+    }
+   ]
+  }
+ }
+}

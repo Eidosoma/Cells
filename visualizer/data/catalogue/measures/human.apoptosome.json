@@ -1,0 +1,934 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 3; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "5JUY": {
+   "entry": "5JUY",
+   "title": "Active human apoptosome with procaspase-9",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4.1",
+   "left_out": [],
+   "whole": {
+    "atoms": 75547,
+    "axes": [
+     [
+      1.0,
+      0.0068,
+      0.0
+     ],
+     [
+      -0.0001,
+      0.0073,
+      1.0
+     ],
+     [
+      0.0068,
+      -0.9999,
+      0.0073
+     ]
+    ],
+    "across_nm": [
+     29.5,
+     29.5,
+     10.6
+    ],
+    "farthest_nm": [
+     30.0,
+     29.8,
+     13.4
+    ],
+    "middle_98_percent_nm": [
+     26.2,
+     26.2,
+     11.1
+    ],
+    "radius_of_gyration_nm": 9.64
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+     ],
+     "turns_deg": [
+      51.4,
+      102.9,
+      154.3,
+      154.4,
+      102.9,
+      51.4
+     ],
+     "axes_apart_deg": 0.05,
+     "fit_rms_nm": 0.0
+    },
+    "up": {
+     "entity": "3",
+     "residues": [],
+     "from_the_middle_nm": 7.0
+    }
+   },
+   "parts": {
+    "apaf1": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 66741,
+     "centre_nm": [
+      -0.02,
+      -0.39,
+      -0.01
+     ],
+     "axes": [
+      [
+       -0.3462,
+       0.0031,
+       0.9382
+      ],
+      [
+       0.9382,
+       0.0049,
+       0.3462
+      ],
+      [
+       -0.0035,
+       1.0,
+       -0.0046
+      ]
+     ],
+     "across_nm": [
+      29.4,
+      29.4,
+      8.9
+     ],
+     "farthest_nm": [
+      30.0,
+      29.7,
+      11.6
+     ],
+     "radius_of_gyration_nm": 9.51
+    },
+    "cytochrome-c": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 5698,
+     "centre_nm": [
+      -0.04,
+      0.98,
+      -0.04
+     ],
+     "axes": [
+      [
+       -0.0339,
+       0.0,
+       0.9994
+      ],
+      [
+       0.9994,
+       0.0,
+       0.0339
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "across_nm": [
+      37.5,
+      37.5,
+      3.7
+     ],
+     "farthest_nm": [
+      26.1,
+      26.2,
+      3.8
+     ],
+     "radius_of_gyration_nm": 11.87
+    },
+    "caspase-9": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 3108,
+     "centre_nm": [
+      0.49,
+      6.68,
+      0.31
+     ],
+     "axes": [
+      [
+       0.9958,
+       0.0182,
+       0.0897
+      ],
+      [
+       -0.0901,
+       0.3661,
+       0.9262
+      ],
+      [
+       -0.016,
+       -0.9304,
+       0.3662
+      ]
+     ],
+     "across_nm": [
+      8.4,
+      7.9,
+      3.3
+     ],
+     "farthest_nm": [
+      6.8,
+      6.6,
+      3.9
+     ],
+     "radius_of_gyration_nm": 2.68
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Apoptotic protease-activating factor 1",
+     "atoms": 9099,
+     "centre_nm": [
+      1.09,
+      -0.64,
+      -8.71
+     ],
+     "axes": [
+      [
+       -0.0637,
+       0.2747,
+       0.9594
+      ],
+      [
+       0.7961,
+       0.5937,
+       -0.1172
+      ],
+      [
+       -0.6018,
+       0.7563,
+       -0.2565
+      ]
+     ],
+     "across_nm": [
+      15.6,
+      7.7,
+      5.4
+     ],
+     "farthest_nm": [
+      15.1,
+      8.2,
+      6.5
+     ],
+     "radius_of_gyration_nm": 4.07
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "Apoptotic protease-activating factor 1",
+     "atoms": 9861,
+     "centre_nm": [
+      7.1,
+      -0.21,
+      -4.17
+     ],
+     "axes": [
+      [
+       0.6984,
+       -0.4177,
+       -0.5812
+      ],
+      [
+       0.6795,
+       0.6421,
+       0.3551
+      ],
+      [
+       0.2249,
+       -0.6429,
+       0.7322
+      ]
+     ],
+     "across_nm": [
+      17.9,
+      8.2,
+      5.4
+     ],
+     "farthest_nm": [
+      16.9,
+      8.3,
+      6.6
+     ],
+     "radius_of_gyration_nm": 4.56
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Apoptotic protease-activating factor 1",
+     "atoms": 9099,
+     "centre_nm": [
+      8.16,
+      -0.64,
+      3.0
+     ],
+     "axes": [
+      [
+       0.9212,
+       -0.2747,
+       0.2755
+      ],
+      [
+       -0.0628,
+       0.5938,
+       0.8022
+      ],
+      [
+       -0.3839,
+       -0.7563,
+       0.5297
+      ]
+     ],
+     "across_nm": [
+      15.6,
+      7.7,
+      5.4
+     ],
+     "farthest_nm": [
+      15.1,
+      8.2,
+      6.5
+     ],
+     "radius_of_gyration_nm": 4.07
+    },
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "Apoptotic protease-activating factor 1",
+     "atoms": 9861,
+     "centre_nm": [
+      2.5,
+      -0.15,
+      7.84
+     ],
+     "axes": [
+      [
+       0.3534,
+       -0.4493,
+       0.8205
+      ],
+      [
+       -0.3774,
+       0.7341,
+       0.5645
+      ],
+      [
+       -0.856,
+       -0.5092,
+       0.0898
+      ]
+     ],
+     "across_nm": [
+      17.8,
+      8.1,
+      5.9
+     ],
+     "farthest_nm": [
+      16.7,
+      8.3,
+      6.8
+     ],
+     "radius_of_gyration_nm": 4.57
+    },
+    {
+     "chain": "E",
+     "entity": "1",
+     "description": "Apoptotic protease-activating factor 1",
+     "atoms": 9861,
+     "centre_nm": [
+      -4.58,
+      -0.28,
+      6.81
+     ],
+     "axes": [
+      [
+       -0.4397,
+       -0.3774,
+       0.815
+      ],
+      [
+       0.7566,
+       -0.6446,
+       0.1097
+      ],
+      [
+       0.4839,
+       0.6649,
+       0.569
+      ]
+     ],
+     "across_nm": [
+      17.8,
+      7.7,
+      5.5
+     ],
+     "farthest_nm": [
+      16.6,
+      8.2,
+      6.7
+     ],
+     "radius_of_gyration_nm": 4.51
+    },
+    {
+     "chain": "F",
+     "entity": "1",
+     "description": "Apoptotic protease-activating factor 1",
+     "atoms": 9099,
+     "centre_nm": [
+      -8.75,
+      -0.64,
+      0.78
+     ],
+     "axes": [
+      [
+       0.9496,
+       0.2745,
+       -0.1517
+      ],
+      [
+       0.2915,
+       -0.5938,
+       0.7499
+      ],
+      [
+       0.1158,
+       -0.7563,
+       -0.6439
+      ]
+     ],
+     "across_nm": [
+      15.6,
+      7.7,
+      5.4
+     ],
+     "farthest_nm": [
+      15.1,
+      8.2,
+      6.5
+     ],
+     "radius_of_gyration_nm": 4.07
+    },
+    {
+     "chain": "G",
+     "entity": "1",
+     "description": "Apoptotic protease-activating factor 1",
+     "atoms": 9861,
+     "centre_nm": [
+      -5.61,
+      -0.26,
+      -6.0
+     ],
+     "axes": [
+      [
+       0.721,
+       0.3823,
+       0.578
+      ],
+      [
+       -0.2679,
+       -0.6154,
+       0.7413
+      ],
+      [
+       0.6391,
+       -0.6893,
+       -0.3412
+      ]
+     ],
+     "across_nm": [
+      18.4,
+      7.8,
+      5.4
+     ],
+     "farthest_nm": [
+      17.6,
+      8.2,
+      6.6
+     ],
+     "radius_of_gyration_nm": 4.63
+    },
+    {
+     "chain": "H",
+     "entity": "2",
+     "description": "Cytochrome c",
+     "atoms": 814,
+     "centre_nm": [
+      1.08,
+      0.98,
+      -11.79
+     ],
+     "axes": [
+      [
+       -0.2439,
+       0.913,
+       0.327
+      ],
+      [
+       -0.6359,
+       -0.4052,
+       0.6568
+      ],
+      [
+       0.7322,
+       -0.0477,
+       0.6794
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      4.0,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.26
+    },
+    {
+     "chain": "I",
+     "entity": "2",
+     "description": "Cytochrome c",
+     "atoms": 814,
+     "centre_nm": [
+      9.85,
+      0.98,
+      -6.49
+     ],
+     "axes": [
+      [
+       -0.4077,
+       0.913,
+       0.0131
+      ],
+      [
+       0.9101,
+       0.4051,
+       0.0873
+      ],
+      [
+       0.0744,
+       0.0475,
+       -0.9961
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      4.0,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.26
+    },
+    {
+     "chain": "J",
+     "entity": "2",
+     "description": "Cytochrome c",
+     "atoms": 814,
+     "centre_nm": [
+      11.16,
+      0.98,
+      3.67
+     ],
+     "axes": [
+      [
+       -0.2646,
+       0.913,
+       -0.3106
+      ],
+      [
+       0.4989,
+       0.4052,
+       0.7661
+      ],
+      [
+       0.8253,
+       0.0477,
+       -0.5627
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      4.0,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.26
+    },
+    {
+     "chain": "K",
+     "entity": "2",
+     "description": "Cytochrome c",
+     "atoms": 814,
+     "centre_nm": [
+      4.04,
+      0.98,
+      11.04
+     ],
+     "axes": [
+      [
+       0.0782,
+       0.9129,
+       -0.4007
+      ],
+      [
+       -0.2878,
+       0.4054,
+       0.8676
+      ],
+      [
+       0.9545,
+       0.0475,
+       0.2944
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      4.0,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.26
+    },
+    {
+     "chain": "L",
+     "entity": "2",
+     "description": "Cytochrome c",
+     "atoms": 814,
+     "centre_nm": [
+      -6.15,
+      0.98,
+      10.07
+     ],
+     "axes": [
+      [
+       0.3617,
+       0.9129,
+       -0.1889
+      ],
+      [
+       0.8573,
+       -0.4054,
+       -0.3173
+      ],
+      [
+       -0.3662,
+       -0.0472,
+       -0.9293
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      4.0,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.26
+    },
+    {
+     "chain": "M",
+     "entity": "2",
+     "description": "Cytochrome c",
+     "atoms": 814,
+     "centre_nm": [
+      -11.75,
+      0.98,
+      1.48
+     ],
+     "axes": [
+      [
+       0.3734,
+       0.9129,
+       0.165
+      ],
+      [
+       0.7819,
+       -0.4054,
+       0.4736
+      ],
+      [
+       0.4992,
+       -0.0478,
+       -0.8652
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      4.0,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.26
+    },
+    {
+     "chain": "N",
+     "entity": "2",
+     "description": "Cytochrome c",
+     "atoms": 814,
+     "centre_nm": [
+      -8.53,
+      0.98,
+      -8.24
+     ],
+     "axes": [
+      [
+       0.1034,
+       0.9133,
+       0.394
+      ],
+      [
+       0.1175,
+       -0.4046,
+       0.9069
+      ],
+      [
+       0.9877,
+       -0.0474,
+       -0.1492
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.3,
+      2.6
+     ],
+     "farthest_nm": [
+      4.0,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.26
+    },
+    {
+     "chain": "O",
+     "entity": "3",
+     "description": "Caspase-9",
+     "atoms": 777,
+     "centre_nm": [
+      -1.33,
+      5.83,
+      -0.75
+     ],
+     "axes": [
+      [
+       0.6034,
+       0.2172,
+       0.7673
+      ],
+      [
+       0.7343,
+       0.2238,
+       -0.6408
+      ],
+      [
+       -0.3109,
+       0.9501,
+       -0.0244
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.0,
+      2.7
+     ],
+     "farthest_nm": [
+      3.8,
+      3.1,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.23
+    },
+    {
+     "chain": "P",
+     "entity": "3",
+     "description": "Caspase-9",
+     "atoms": 777,
+     "centre_nm": [
+      2.08,
+      6.23,
+      -1.54
+     ],
+     "axes": [
+      [
+       0.8955,
+       -0.2516,
+       -0.367
+      ],
+      [
+       0.4394,
+       0.3691,
+       0.819
+      ],
+      [
+       -0.0706,
+       -0.8947,
+       0.4411
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.0,
+      2.7
+     ],
+     "farthest_nm": [
+      3.9,
+      3.1,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.23
+    },
+    {
+     "chain": "Q",
+     "entity": "3",
+     "description": "Caspase-9",
+     "atoms": 777,
+     "centre_nm": [
+      2.33,
+      7.0,
+      2.0
+     ],
+     "axes": [
+      [
+       0.1819,
+       -0.1941,
+       0.964
+      ],
+      [
+       0.8462,
+       -0.4684,
+       -0.2541
+      ],
+      [
+       0.5009,
+       0.8619,
+       0.0791
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.0,
+      2.7
+     ],
+     "farthest_nm": [
+      3.9,
+      3.1,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.23
+    },
+    {
+     "chain": "R",
+     "entity": "3",
+     "description": "Caspase-9",
+     "atoms": 777,
+     "centre_nm": [
+      -1.11,
+      7.65,
+      1.52
+     ],
+     "axes": [
+      [
+       0.9787,
+       0.2044,
+       -0.0204
+      ],
+      [
+       0.0913,
+       -0.3438,
+       0.9346
+      ],
+      [
+       0.1841,
+       -0.9165,
+       -0.3551
+      ]
+     ],
+     "across_nm": [
+      3.8,
+      3.0,
+      2.7
+     ],
+     "farthest_nm": [
+      4.0,
+      3.1,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.23
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Apoptotic protease-activating factor 1",
+     "copies": 7,
+     "sequence_length": 1248,
+     "residues_modelled_per_copy": 1193.3,
+     "modelled_share": 0.956,
+     "atoms_per_modelled_residue": 7.99
+    },
+    {
+     "entity": "2",
+     "description": "Cytochrome c",
+     "copies": 7,
+     "sequence_length": 104,
+     "residues_modelled_per_copy": 104.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.83
+    },
+    {
+     "entity": "3",
+     "description": "Caspase-9",
+     "copies": 4,
+     "sequence_length": 95,
+     "residues_modelled_per_copy": 95.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 8.18
+    }
+   ]
+  }
+ }
+}

@@ -397,6 +397,34 @@ python3 -I tools/shape_particle.py DATASETS/ENTRY --measure MEASURE [OPTIONS] --
 | `plants.spinach-cytochrome-b6f.json` | `thalecress/wwpdb-relatives-h/9ES7.cif.gz` | `data/catalogue/measures/plants.spinach-cytochrome-b6f.json` | `--width 1.2` | 3,296 | 56,377 |
 | `plants.thalecress-mitochondrial-ribosome.json` | `thalecress/wwpdb-mitochondrial-ribosome-g/6XYW.cif.gz` | `data/catalogue/measures/plants.thalecress-mitochondrial-ribosome.json` | `--width 2.3 --by parts` | 2,704 / 5,104 in tones | 143,605 |
 | `plants.mustard-plastid-ribosome.json` | `thalecress/wwpdb-relatives-h/31VK.cif.gz` | `data/catalogue/measures/plants.mustard-plastid-ribosome.json` | `--width 2.0 --by parts` | 3,168 / 4,948 in tones | 149,424 |
+| `human.nucleosome.json` | `human/wwpdb-nucleosome-g/5Y0C.cif.gz` | `data/catalogue/measures/human.nucleosome.json` | | 4,804 | 83,924 |
+| `animals.mouse-nucleosome.json` | `mouse/wwpdb-nucleosome-g/5B1M.cif.gz` | `data/catalogue/measures/animals.mouse-nucleosome.json` | | 4,860 | 84,741 |
+| `animals.fruitfly-nucleosome.json` | `fruitfly/wwpdb-nucleosome-g/2NQB.cif.gz` | `data/catalogue/measures/animals.fruitfly-nucleosome.json` | | 5,056 | 88,346 |
+| `plants.thalecress-nucleosome.json` | `thalecress/wwpdb-nucleosome-g/9K40.cif.gz` | `data/catalogue/measures/plants.thalecress-nucleosome.json` | | 4,992 | 87,462 |
+| `ecoli.drug-efflux-pump.json` | `ecoli/wwpdb-drug-efflux-pump-g/9TG4.cif.gz` | `data/catalogue/measures/ecoli.drug-efflux-pump.json` | `--width 0.65 --grid 1.1` | 10,824 | 196,553 |
+| `ecoli.dna-gyrase.json` | `ecoli/wwpdb-dna-gyrase-g/9GBV.cif.gz` | `data/catalogue/measures/ecoli.dna-gyrase.json` | | 9,484 | 174,362 |
+| `ecoli.cascade.json` | `ecoli/wwpdb-cascade-g/5H9F.cif.gz` | `data/catalogue/measures/ecoli.cascade.json` | | 7,724 | 136,513 |
+| `human.dicer.json` | `human/wwpdb-dicer-g/21CB.cif.gz` | `data/catalogue/measures/human.dicer.json` | | 2,416 | 44,449 |
+| `animals.mouse-dicer.json` | `mouse/wwpdb-dicer-g/7ZPK.cif.gz` | `data/catalogue/measures/animals.mouse-dicer.json` | | 2,788 | 50,701 |
+| `animals.fruitfly-dicer.json` | `fruitfly/wwpdb-dicer-g/8DFV.cif.gz` | `data/catalogue/measures/animals.fruitfly-dicer.json` | | 3,228 | 59,727 |
+| `human.p97.json` | `human/wwpdb-p97-g/31ON.cif.gz` | `data/catalogue/measures/human.p97.json` | | 8,792 | 159,095 |
+| `animals.mouse-p97.json` | `mouse/wwpdb-p97-g/3CF2-assembly1.cif.gz` | `data/catalogue/measures/animals.mouse-p97.json` | | 6,104 | 110,530 |
+| `plants.thalecress-p97.json` | `thalecress/wwpdb-p97-g/9M3Z.cif.gz` | `data/catalogue/measures/plants.thalecress-p97.json` | | 8,028 | 145,799 |
+| `human.apoptosome.json` | `human/wwpdb-apoptosome-g/5JUY.cif.gz` | `data/catalogue/measures/human.apoptosome.json` | `--width 1.2` | 10,380 | 186,074 |
+| `animals.fruitfly-apoptosome.json` | `fruitfly/wwpdb-apoptosome-g/3J9K.cif.gz` | `data/catalogue/measures/animals.fruitfly-apoptosome.json` | `--width 1.6` | 11,168 | 199,092 |
+| `human.gamma-tubulin-ring.json` | `human/wwpdb-gamma-tubulin-ring-g/8RX1.cif.gz` | `data/catalogue/measures/human.gamma-tubulin-ring.json` | `--width 1.5` | 11,828 | 209,117 |
+| `human.nicotinic-receptor.json` | `human/wwpdb-nicotinic-receptor-g/9DMG.cif.gz` | `data/catalogue/measures/human.nicotinic-receptor.json` | | 4,148 | 74,567 |
+| `human.ryanodine-receptor.json` | `human/wwpdb-ryanodine-receptor-g/7UA5.cif.gz` | `data/catalogue/measures/human.ryanodine-receptor.json` | `--width 1.5` | 7,716 | 144,436 |
+| `animals.mouse-ryanodine-receptor.json` | `mouse/wwpdb-ryanodine-receptor-g/9NMO.cif.gz` | `data/catalogue/measures/animals.mouse-ryanodine-receptor.json` | `--width 1.5` | 8,032 | 150,530 |
+| `human.piezo.json` | `human/wwpdb-piezo-g/8YEZ.cif.gz` | `data/catalogue/measures/human.piezo.json` | | 6,540 | 122,065 |
+| `animals.mouse-piezo.json` | `mouse/wwpdb-piezo-g/7WLT.cif.gz` | `data/catalogue/measures/animals.mouse-piezo.json` | | 6,504 | 121,831 |
+| `human.g-protein-receptor.json` | `human/wwpdb-g-protein-receptor-g/8GGF.cif.gz` | `data/catalogue/measures/human.g-protein-receptor.json` | | 1,816 | 32,506 |
+| `animals.mouse-g-protein-receptor.json` | `mouse/wwpdb-g-protein-receptor-g/9PWS.cif.gz` | `data/catalogue/measures/animals.mouse-g-protein-receptor.json` | `--width 0.8` | 6,332 | 116,699 |
+| `animals.fruitfly-kinesin.json` | `fruitfly/wwpdb-kinesin-g/2Y5W.cif.gz` | `data/catalogue/measures/animals.fruitfly-kinesin.json` | | 1,128 | 20,851 |
+| `animals.rat-kinesin.json` | `human/wwpdb-kinesin-m/3KIN.cif.gz` | `data/catalogue/measures/animals.rat-kinesin.json` | | 1,540 | 27,277 |
+| `plants.thalecress-resistosome.json` | `thalecress/wwpdb-resistosome-g/6J5T.cif.gz` | `data/catalogue/measures/plants.thalecress-resistosome.json` | | 10,604 | 190,393 |
+| `plants.poplar-cellulose-synthase.json` | `thalecress/wwpdb-cellulose-synthase-m/8G27.cif.gz` | `data/catalogue/measures/plants.poplar-cellulose-synthase.json` | | 3,124 | 57,310 |
+| `plants.thalecress-ribosome.json` | `thalecress/wwpdb-ribosome-g/9H3G.cif.gz` | `data/catalogue/measures/plants.thalecress-ribosome.json` | `--width 1.9 --by parts` | 3,772 / 7,748 in tones | 215,680 |
 
 The same call made twice gives the same bytes. `tests/machine_shapes.test.mjs` makes every file
 again, two at a time, and compares them byte for byte, wherever the downloads are on the

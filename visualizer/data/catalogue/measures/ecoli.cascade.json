@@ -1,0 +1,956 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "5H9F": {
+   "entry": "5H9F",
+   "title": "Crystal structure of E. coli Cascade bound to a PAM-containing dsDNA target at 2.45 angstrom resolution.",
+   "method": "X-RAY DIFFRACTION",
+   "resolution_A": "2.45",
+   "left_out": [],
+   "whole": {
+    "atoms": 27853,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     20.4,
+     10.5,
+     8.9
+    ],
+    "farthest_nm": [
+     18.4,
+     12.8,
+     10.4
+    ],
+    "middle_98_percent_nm": [
+     16.1,
+     10.4,
+     8.2
+    ],
+    "radius_of_gyration_nm": 5.5
+   },
+   "parts": {
+    "cas8e": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 3746,
+     "centre_nm": [
+      -5.98,
+      0.07,
+      -1.95
+     ],
+     "axes": [
+      [
+       0.9628,
+       -0.2702,
+       -0.0004
+      ],
+      [
+       -0.1053,
+       -0.3768,
+       0.9203
+      ],
+      [
+       -0.2489,
+       -0.886,
+       -0.3913
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      5.5,
+      4.5
+     ],
+     "farthest_nm": [
+      7.6,
+      6.3,
+      5.5
+     ],
+     "radius_of_gyration_nm": 2.43
+    },
+    "cse2": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 2469,
+     "centre_nm": [
+      1.15,
+      0.22,
+      -1.28
+     ],
+     "axes": [
+      [
+       0.6661,
+       0.6951,
+       0.2704
+      ],
+      [
+       -0.4783,
+       0.1198,
+       0.87
+      ],
+      [
+       0.5724,
+       -0.7088,
+       0.4123
+      ]
+     ],
+     "across_nm": [
+      9.9,
+      3.8,
+      3.2
+     ],
+     "farthest_nm": [
+      8.3,
+      4.1,
+      3.8
+     ],
+     "radius_of_gyration_nm": 2.47
+    },
+    "cas7": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 15938,
+     "centre_nm": [
+      1.52,
+      -0.61,
+      0.49
+     ],
+     "axes": [
+      [
+       0.9567,
+       -0.0038,
+       -0.2911
+      ],
+      [
+       -0.0271,
+       0.9944,
+       -0.102
+      ],
+      [
+       0.2898,
+       0.1054,
+       0.9513
+      ]
+     ],
+     "across_nm": [
+      18.4,
+      10.8,
+      6.7
+     ],
+     "farthest_nm": [
+      17.5,
+      10.9,
+      8.9
+     ],
+     "radius_of_gyration_nm": 5.0
+    },
+    "cas5e": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 1731,
+     "centre_nm": [
+      -4.28,
+      2.39,
+      -1.23
+     ],
+     "axes": [
+      [
+       -0.3305,
+       -0.6053,
+       0.7241
+      ],
+      [
+       0.7427,
+       -0.6402,
+       -0.1961
+      ],
+      [
+       0.5823,
+       0.473,
+       0.6612
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      4.4,
+      3.4
+     ],
+     "farthest_nm": [
+      6.3,
+      5.2,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    "guide-rna": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 1274,
+     "centre_nm": [
+      1.98,
+      1.6,
+      0.66
+     ],
+     "axes": [
+      [
+       0.8231,
+       0.5548,
+       0.1215
+      ],
+      [
+       -0.5575,
+       0.7486,
+       0.3589
+      ],
+      [
+       0.1082,
+       -0.3631,
+       0.9254
+      ]
+     ],
+     "across_nm": [
+      19.4,
+      11.4,
+      4.6
+     ],
+     "farthest_nm": [
+      12.7,
+      9.1,
+      4.5
+     ],
+     "radius_of_gyration_nm": 5.13
+    },
+    "target-dna": {
+     "by": "entities",
+     "ids": [
+      "6",
+      "7"
+     ],
+     "atoms": 1597,
+     "centre_nm": [
+      -3.38,
+      -0.56,
+      0.6
+     ],
+     "axes": [
+      [
+       0.9185,
+       -0.0232,
+       -0.3947
+      ],
+      [
+       0.2527,
+       0.8023,
+       0.5408
+      ],
+      [
+       0.3041,
+       -0.5965,
+       0.7428
+      ]
+     ],
+     "across_nm": [
+      20.6,
+      8.3,
+      4.1
+     ],
+     "farthest_nm": [
+      14.9,
+      8.6,
+      3.8
+     ],
+     "radius_of_gyration_nm": 5.05
+    },
+    "cas6e": {
+     "by": "entities",
+     "ids": [
+      "8"
+     ],
+     "atoms": 1098,
+     "centre_nm": [
+      5.06,
+      3.32,
+      2.79
+     ],
+     "axes": [
+      [
+       0.955,
+       0.1395,
+       -0.2617
+      ],
+      [
+       0.2941,
+       -0.5577,
+       0.7762
+      ],
+      [
+       -0.0377,
+       -0.8182,
+       -0.5737
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      4.4,
+      2.5
+     ],
+     "farthest_nm": [
+      4.6,
+      4.7,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.58
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "CRISPR system Cascade subunit CasA",
+     "atoms": 3746,
+     "centre_nm": [
+      -5.98,
+      0.07,
+      -1.95
+     ],
+     "axes": [
+      [
+       0.9628,
+       -0.2702,
+       -0.0004
+      ],
+      [
+       -0.1053,
+       -0.3768,
+       0.9203
+      ],
+      [
+       -0.2489,
+       -0.886,
+       -0.3913
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      5.5,
+      4.5
+     ],
+     "farthest_nm": [
+      7.6,
+      6.3,
+      5.5
+     ],
+     "radius_of_gyration_nm": 2.43
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "CRISPR system Cascade subunit CasB",
+     "atoms": 1246,
+     "centre_nm": [
+      2.46,
+      1.56,
+      -0.76
+     ],
+     "axes": [
+      [
+       0.2806,
+       0.6802,
+       0.6772
+      ],
+      [
+       -0.2183,
+       0.7323,
+       -0.6451
+      ],
+      [
+       -0.9347,
+       0.0332,
+       0.354
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      3.3,
+      3.1
+     ],
+     "farthest_nm": [
+      4.8,
+      4.0,
+      3.4
+     ],
+     "radius_of_gyration_nm": 1.51
+    },
+    {
+     "chain": "C",
+     "entity": "2",
+     "description": "CRISPR system Cascade subunit CasB",
+     "atoms": 1223,
+     "centre_nm": [
+      -0.18,
+      -1.16,
+      -1.8
+     ],
+     "axes": [
+      [
+       0.8319,
+       0.504,
+       -0.2322
+      ],
+      [
+       0.0076,
+       0.4081,
+       0.9129
+      ],
+      [
+       0.5549,
+       -0.7612,
+       0.3356
+      ]
+     ],
+     "across_nm": [
+      4.8,
+      3.3,
+      3.2
+     ],
+     "farthest_nm": [
+      4.5,
+      3.7,
+      3.6
+     ],
+     "radius_of_gyration_nm": 1.49
+    },
+    {
+     "chain": "D",
+     "entity": "3",
+     "description": "CRISPR system Cascade subunit CasC",
+     "atoms": 2399,
+     "centre_nm": [
+      6.64,
+      1.99,
+      -0.89
+     ],
+     "axes": [
+      [
+       0.3228,
+       -0.4039,
+       0.8559
+      ],
+      [
+       0.679,
+       -0.5312,
+       -0.5067
+      ],
+      [
+       0.6593,
+       0.7448,
+       0.1028
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      4.5,
+      3.1
+     ],
+     "farthest_nm": [
+      7.6,
+      4.9,
+      3.8
+     ],
+     "radius_of_gyration_nm": 2.26
+    },
+    {
+     "chain": "E",
+     "entity": "3",
+     "description": "CRISPR system Cascade subunit CasC",
+     "atoms": 2694,
+     "centre_nm": [
+      5.39,
+      -0.81,
+      -1.16
+     ],
+     "axes": [
+      [
+       0.1463,
+       0.3082,
+       0.94
+      ],
+      [
+       -0.225,
+       0.9357,
+       -0.2718
+      ],
+      [
+       -0.9633,
+       -0.1718,
+       0.2062
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      6.0,
+      3.2
+     ],
+     "farthest_nm": [
+      7.9,
+      7.3,
+      3.5
+     ],
+     "radius_of_gyration_nm": 2.39
+    },
+    {
+     "chain": "F",
+     "entity": "3",
+     "description": "CRISPR system Cascade subunit CasC",
+     "atoms": 2755,
+     "centre_nm": [
+      3.17,
+      -2.8,
+      0.06
+     ],
+     "axes": [
+      [
+       0.2942,
+       0.741,
+       0.6036
+      ],
+      [
+       -0.1444,
+       -0.5898,
+       0.7945
+      ],
+      [
+       0.9448,
+       -0.3209,
+       -0.0665
+      ]
+     ],
+     "across_nm": [
+      8.3,
+      6.1,
+      3.2
+     ],
+     "farthest_nm": [
+      7.9,
+      7.4,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.4
+    },
+    {
+     "chain": "G",
+     "entity": "3",
+     "description": "CRISPR system Cascade subunit CasC",
+     "atoms": 2713,
+     "centre_nm": [
+      0.3,
+      -2.78,
+      1.56
+     ],
+     "axes": [
+      [
+       0.6136,
+       0.7855,
+       0.0799
+      ],
+      [
+       -0.3203,
+       0.1551,
+       0.9345
+      ],
+      [
+       0.7217,
+       -0.599,
+       0.3468
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      6.0,
+      3.2
+     ],
+     "farthest_nm": [
+      7.9,
+      7.3,
+      3.5
+     ],
+     "radius_of_gyration_nm": 2.4
+    },
+    {
+     "chain": "H",
+     "entity": "3",
+     "description": "CRISPR system Cascade subunit CasC",
+     "atoms": 2691,
+     "centre_nm": [
+      -2.19,
+      -0.87,
+      2.18
+     ],
+     "axes": [
+      [
+       0.8638,
+       0.4047,
+       -0.3
+      ],
+      [
+       -0.1844,
+       0.8082,
+       0.5594
+      ],
+      [
+       0.4689,
+       -0.4279,
+       0.7727
+      ]
+     ],
+     "across_nm": [
+      8.2,
+      6.0,
+      3.2
+     ],
+     "farthest_nm": [
+      8.0,
+      7.2,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.39
+    },
+    {
+     "chain": "I",
+     "entity": "3",
+     "description": "CRISPR system Cascade subunit CasC",
+     "atoms": 2686,
+     "centre_nm": [
+      -3.65,
+      1.98,
+      1.03
+     ],
+     "axes": [
+      [
+       0.8813,
+       -0.3866,
+       -0.2718
+      ],
+      [
+       0.3701,
+       0.9222,
+       -0.1119
+      ],
+      [
+       0.294,
+       -0.002,
+       0.9558
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      5.8,
+      3.2
+     ],
+     "farthest_nm": [
+      8.0,
+      6.9,
+      3.7
+     ],
+     "radius_of_gyration_nm": 2.48
+    },
+    {
+     "chain": "J",
+     "entity": "4",
+     "description": "CRISPR system Cascade subunit CasD",
+     "atoms": 1731,
+     "centre_nm": [
+      -4.28,
+      2.39,
+      -1.23
+     ],
+     "axes": [
+      [
+       -0.3305,
+       -0.6053,
+       0.7241
+      ],
+      [
+       0.7427,
+       -0.6402,
+       -0.1961
+      ],
+      [
+       0.5823,
+       0.473,
+       0.6612
+      ]
+     ],
+     "across_nm": [
+      6.1,
+      4.4,
+      3.4
+     ],
+     "farthest_nm": [
+      6.3,
+      5.2,
+      4.1
+     ],
+     "radius_of_gyration_nm": 1.84
+    },
+    {
+     "chain": "L",
+     "entity": "5",
+     "description": "crRNA (61-MER)",
+     "atoms": 1274,
+     "centre_nm": [
+      1.98,
+      1.6,
+      0.66
+     ],
+     "axes": [
+      [
+       0.8231,
+       0.5548,
+       0.1215
+      ],
+      [
+       -0.5575,
+       0.7486,
+       0.3589
+      ],
+      [
+       0.1082,
+       -0.3631,
+       0.9254
+      ]
+     ],
+     "across_nm": [
+      19.4,
+      11.4,
+      4.6
+     ],
+     "farthest_nm": [
+      12.7,
+      9.1,
+      4.5
+     ],
+     "radius_of_gyration_nm": 5.13
+    },
+    {
+     "chain": "M",
+     "entity": "6",
+     "description": "DNA (28-MER) Non-target",
+     "atoms": 572,
+     "centre_nm": [
+      -5.93,
+      -0.68,
+      0.99
+     ],
+     "axes": [
+      [
+       -0.5195,
+       0.339,
+       0.7843
+      ],
+      [
+       0.851,
+       0.2871,
+       0.4396
+      ],
+      [
+       -0.0762,
+       0.8959,
+       -0.4377
+      ]
+     ],
+     "across_nm": [
+      13.5,
+      3.4,
+      1.9
+     ],
+     "farthest_nm": [
+      10.5,
+      3.2,
+      2.2
+     ],
+     "radius_of_gyration_nm": 3.13
+    },
+    {
+     "chain": "N",
+     "entity": "7",
+     "description": "DNA (50-MER) Target",
+     "atoms": 1025,
+     "centre_nm": [
+      -1.96,
+      -0.5,
+      0.37
+     ],
+     "axes": [
+      [
+       0.9282,
+       0.018,
+       -0.3717
+      ],
+      [
+       0.1073,
+       0.9435,
+       0.3135
+      ],
+      [
+       0.3563,
+       -0.3309,
+       0.8738
+      ]
+     ],
+     "across_nm": [
+      22.1,
+      8.4,
+      3.2
+     ],
+     "farthest_nm": [
+      14.9,
+      8.2,
+      3.8
+     ],
+     "radius_of_gyration_nm": 5.34
+    },
+    {
+     "chain": "K",
+     "entity": "8",
+     "description": "CRISPR system Cascade subunit CasE",
+     "atoms": 1098,
+     "centre_nm": [
+      5.06,
+      3.32,
+      2.79
+     ],
+     "axes": [
+      [
+       0.955,
+       0.1395,
+       -0.2617
+      ],
+      [
+       0.2941,
+       -0.5577,
+       0.7762
+      ],
+      [
+       -0.0377,
+       -0.8182,
+       -0.5737
+      ]
+     ],
+     "across_nm": [
+      5.0,
+      4.4,
+      2.5
+     ],
+     "farthest_nm": [
+      4.6,
+      4.7,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.58
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "CRISPR system Cascade subunit CasA",
+     "copies": 1,
+     "sequence_length": 502,
+     "residues_modelled_per_copy": 481.0,
+     "modelled_share": 0.958,
+     "atoms_per_modelled_residue": 7.79
+    },
+    {
+     "entity": "2",
+     "description": "CRISPR system Cascade subunit CasB",
+     "copies": 2,
+     "sequence_length": 165,
+     "residues_modelled_per_copy": 151.5,
+     "modelled_share": 0.918,
+     "atoms_per_modelled_residue": 8.15
+    },
+    {
+     "entity": "3",
+     "description": "CRISPR system Cascade subunit CasC",
+     "copies": 6,
+     "sequence_length": 363,
+     "residues_modelled_per_copy": 348.3,
+     "modelled_share": 0.96,
+     "atoms_per_modelled_residue": 7.63
+    },
+    {
+     "entity": "4",
+     "description": "CRISPR system Cascade subunit CasD",
+     "copies": 1,
+     "sequence_length": 224,
+     "residues_modelled_per_copy": 219.0,
+     "modelled_share": 0.978,
+     "atoms_per_modelled_residue": 7.9
+    },
+    {
+     "entity": "5",
+     "description": "crRNA (61-MER)",
+     "copies": 1,
+     "sequence_length": 61,
+     "residues_modelled_per_copy": 60.0,
+     "modelled_share": 0.984,
+     "atoms_per_modelled_residue": 21.23
+    },
+    {
+     "entity": "6",
+     "description": "DNA (28-MER) Non-target",
+     "copies": 1,
+     "sequence_length": 28,
+     "residues_modelled_per_copy": 28.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 20.43
+    },
+    {
+     "entity": "7",
+     "description": "DNA (50-MER) Target",
+     "copies": 1,
+     "sequence_length": 50,
+     "residues_modelled_per_copy": 50.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 20.5
+    },
+    {
+     "entity": "8",
+     "description": "CRISPR system Cascade subunit CasE",
+     "copies": 1,
+     "sequence_length": 199,
+     "residues_modelled_per_copy": 159.0,
+     "modelled_share": 0.799,
+     "atoms_per_modelled_residue": 6.91
+    }
+   ]
+  }
+ }
+}
