@@ -538,6 +538,9 @@ licence beside them, and `src/three.js` puts them in place before anything is dr
 own light again, leave `light.js` and `surroundings.js` out, give the shadows a soft kind of its own and read the surroundings' light in `body_finish.js`
 by its present name; then look at every view.
 
+Kept beside the light, though no picture shows it: how near a press must come to a line or a point (`reach.js`). Later versions measure that in the
+world, 0.170 in the thing's own units; a cell drawn to scale stands in a group of another size, and in *E. coli* nearly every press found the membrane.
+
 They stand for one version: another one is refused when the page is built and when it opens, until its shader texts have been read against ours.
 `tests/look.test.mjs` holds that whatever a surface of ours changes in a text of three.js's is still there to be changed.
 

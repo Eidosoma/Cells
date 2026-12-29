@@ -833,6 +833,19 @@ test("every text of three.js's that a surface's hook looks for stands in the ver
   assert.deepEqual(missing([...all, ...lookedFor(["planted.js", 'shader.fragmentShader.replace("#include <lightprobes_fragment>", more)'])]), ["planted.js: #include <lightprobes_fragment>"]);
 });
 
+test("a press reaches a line and a point as far as it always did, however small or large the group they stand in is drawn", () => {
+  const caster = new THREE.Raycaster(), hits = (Kind, scale, threshold, up) => {
+    const group = new THREE.Group().add(new Kind(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0)])));
+    group.scale.setScalar(scale); group.updateMatrixWorld(true);
+    caster.params.Line.threshold = caster.params.Points.threshold = threshold;
+    caster.set(new THREE.Vector3(Kind === THREE.Points ? scale : 0, up, 5), new THREE.Vector3(0, 0, -1));
+    return caster.intersectObject(group, true).length > 0;
+  };
+  // [what, the group's scale, the threshold, how far beside it the press is, whether it is found]; at a scale of 1 every version agrees.
+  for (const [Kind, scale, threshold, up, found] of [[THREE.Line, 1, 1, 0.9, true], [THREE.Line, 1, 1, 1.1, false], [THREE.Line, 0.05, 1, 0.04, true], [THREE.LineSegments, 0.05, 1, 0.5, false], [THREE.LineLoop, 0.05, 1, 0.5, false], [THREE.Points, 2.5, 0.15, 0.3, true], [THREE.Points, 0.05, 0.15, 0.1, false]])
+    assert.equal(hits(Kind, scale, threshold, up), found, `${Kind.name} at ${scale}, ${up} beside it`);
+});
+
 test("a slab's edges begin at the corner they always began at: the dashes along them are counted from there", () => {
   const edges = new THREE.EdgesGeometry(roundedSlab(6, 4, 0.6), 30).attributes.position.array;
   assert.deepEqual([...edges.slice(0, 6)].map((value) => Number(value.toFixed(3))), [2.402, 0.021, 2.049, 2.594, 0.021, 2.032]);
