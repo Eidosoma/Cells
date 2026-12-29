@@ -503,6 +503,9 @@ looked at and frames timed ("What a frame takes", below).
   between frames decides alone, and there a busy processor can still bring the note up.
 - A level chosen by hand holds whatever the frames take, with a note where they are slow, also on a browser without a
   graphics card; it is kept for the next visit where the browser keeps anything.
+- **A card lost as the page opens** is asked once it is back (`facts`, `src/core/stage.js`). Until 28 December 2026 it was asked while it was away,
+  answered nothing, and the page stayed at Standard for that visit, saying that this browser cannot draw the higher levels. A card lost above Standard still
+  brings the page to Standard, as before.
 - A better picture comes while the camera is still: the old picture is laid over the new one and fades in 0.3 s. A touch ends the fade; a
   flight the page itself flies goes on under it. With less motion asked for, the
   new one simply stands. What a level adds goes and comes by the same fade where a colour's meaning takes it off (`fadeOver`, `src/core/stage.js`).
@@ -512,6 +515,9 @@ looked at and frames timed ("What a frame takes", below).
   Until 24 December 2026 all of it was made in the change itself, and the page stood still for up to 2 s. If the cell, the Sizes, the colours or the level
   change meanwhile the list is begun anew, and what is made already is not made again; called off, it is let go. What was made for High and Film is kept
   while the view stands above Standard.
+- **The Cell view builds only the species asked for, and at first only the size shown** (28 December 2026; `src/lenses/cell_sizes.js`). The other of its two Sizes is
+  made in the first second after the first picture, a little in each frame and between frames, before a level that is on its way. A press on Sizes
+  that comes sooner has the rest made at once.
 - **Three thresholds rest on measurements**, those of the card's own time; the others are arithmetic and judgement, and no ordinary
   laptop has been measured. `RULES.measured` says so, and is to be changed with the numbers, their date and place.
 - **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing
@@ -521,6 +527,14 @@ looked at and frames timed ("What a frame takes", below).
   `tests/quality.test.mjs` holds each tool to that way of starting.
 
 ### What a frame takes
+
+**A surface is set up once, not in every picture** (28 December 2026; `bare` and `tellChanged`, `src/core/passes.js`). The contact shade and the glow draw the
+scene once more without its lamps. three.js keeps a scene's lamps by the scene it is handed, so it took this for lamps put out and lit again, and set up every lit
+surface anew in every picture. The extra pictures are now drawn under another name of the same scene. A view may go on changing a surface without
+telling three.js: the stage looks for it once a picture, and `tests/look.test.mjs` holds its list against three.js's own text. The human's cell sets up 30
+surfaces in a picture where it was 77, the sheet 8 for 43, *E. coli* 8 for 34, and with flux on 34 for 81; what is left is the two-sided glass, which
+three.js sets up twice itself. No picture changed: 112 views at each of the three levels, held still, are the same as before in every pixel but for the
+last step of one fade, which ends in one of two ways before and after. The tables below are from before it.
 
 Measured on 24 December 2026, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
 frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 40 on 32), and the card
@@ -626,6 +640,8 @@ are built and taken off whole.
   at the cell's stop, as near as the camera comes within the cell and in the close-up at its edge, every two jobs stand as far apart as the palette asks, by any sight; one seen through the clear membrane takes its tint. A change of these lights asks for those numbers anew; `tools/check_look.mjs` "quality" reads the colours from the picture.
 - **A deeper ground** (`--ground-deep`, `page.css`), blue-green by day and nearly black by night, behind the cell, its sheet and the figures of its organ and body. It gives way to the
   liquid's pale one only where an outline stands, whose thin lines are read on that. Every word that stands on it without a card has a plate.
+- **From one species to the next** the old picture stands, names and all, until all that the new cell wears is made (`src/lenses/cell_hold.js`); then the new one comes whole. A press, a
+  key or a turn of the wheel brings it at once.
 
 **At Film, besides:**
 
@@ -737,7 +753,7 @@ all within the table. From the cell to its sheet, whose flight is as it was, 67 
 
 Added on 27 December 2026 (`src/core/waits.js`). A file on its way, a run, or a picture the visitor asked for that is still being made shows as one thin bar at the page's
 top right, once the wait has lasted a quarter of a second. It only grows, and is full when all is there; where nothing says how far a thing is, it creeps, and does not
-claim to know. A level the page goes to by itself is no wait, nor is a file fetched ahead (`job.wanted()` makes it one, where the visitor gets there first). A machine drawn
+claim to know. A change of species above Standard tells the bar only once its old picture has been held for three quarters of a second: most are over sooner. A level the page goes to by itself is no wait, nor is a file fetched ahead (`job.wanted()` makes it one, where the visitor gets there first). A machine drawn
 above Standard, in a browser that does not ask to save data, fetches and makes things ahead (`Quality.ahead`); any other fetches a thing when it is needed.
 
 ### Words in the address
