@@ -674,7 +674,7 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
     const distance = road.distanceAt(place);
     assert.ok(Math.abs(road.placeOf(distance) - place) < 1e-9 && road.at(distance).distanceTo(road.marks[Math.min(3, Math.floor(place))].target) < Math.tan((17.5 * Math.PI) / 180) * distance, `at ${place.toFixed(2)}`);
   }
-  // The field of cells: on the way between the sheet and an organ there is always some of it where nothing else is, and at the stops none. The human cell's own distances.
+  // The field of cells: on the way between the sheet and an organ there is always some of it where nothing else is, and at the stops none. Distances like those of the human cell and heart.
   const stops = [["cell", 50.7], ["tissue", 390], ["organ", 402000], ["organism", 3.03e6]].map(([id, distance]) => ({ id, distance })), field = new Field({ sheet: {}, bodies: { stops: [{}] }, currentStops: stops, stopView: (stop) => stop, ranges: { tissue: { out: [1200, 3600] }, organ: { in: [72000, 144000] } } });
   for (const { distance } of stops) assert.equal(field.shareAt(distance), 0, `${distance}`);
   for (let distance = 1300; distance < 72000; distance *= 1.2) assert.ok(field.shareAt(distance) > 0.95, `${distance}`);

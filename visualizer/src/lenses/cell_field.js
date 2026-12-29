@@ -99,6 +99,7 @@ export class Field {
   constructor(lens) {
     this.lens = lens;
     this.much = 0; // how much of it is there now: 0 at every stop
+    this.own = false; // whether the species shown is the one that has it
     this.mesh = null;
     this.said = false;
     this.ahead = null; // how to call off its making, once begun
@@ -125,10 +126,17 @@ export class Field {
     return smooth(Math.log(from), Math.log(to), Math.log(distance)) * (1 - smooth(Math.log(stretch.in[0]), Math.log(stretch.in[1]), Math.log(distance)));
   }
 
+  /** How much of it is in the picture now. The body's glass stands back for it (body_stops.js): from so near it was a large shape with a hard edge, the far side of the body's own skin. */
+  get weight() {
+    const { lens } = this;
+    return this.own && !lens.held && quiet(lens) ? this.shareAt(lens.stage.rig.distance) * (lens.pictureWeight ?? 1) * (1 - (lens.machine?.fade ?? 0)) : 0;
+  }
+
   /** Before each picture (cell_living.js, `follow`); `there`: whether this is the species that has it, and in view. */
   follow(own) {
-    const { lens } = this, { stage, sheet } = lens, { rig } = stage, shows = own && !lens.held && quiet(lens);
-    this.much = shows ? this.shareAt(rig.distance) * (lens.pictureWeight ?? 1) * (1 - (lens.machine?.fade ?? 0)) : 0;
+    const { lens } = this, { stage, sheet } = lens, { rig } = stage;
+    this.own = own;
+    this.much = this.weight;
     const there = this.much > 0.004;
     if (there !== this.said) {
       this.said = there; // the page says that it is scenery, for as long as it is seen

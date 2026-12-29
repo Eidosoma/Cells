@@ -155,11 +155,15 @@ class Dress {
     }
   }
 
-  /** How much of it there is, 0 to 1. */
-  fade(much) {
-    if (much === this.faded) return;
-    this.faded = much;
-    for (const { material } of this.layers) material.opacity = material.userData.base * much;
+  /** How much of it there is, 0 to 1; `clear`: and of the body's glass, where the eye is so near that nothing of the body can be told. */
+  fade(much, clear = 1) {
+    if (much === this.faded && clear === this.clear) return;
+    Object.assign(this, { faded: much, clear });
+    for (const { material, mesh, kind, of } of this.layers) {
+      const glass = of === "body" && (kind === "skin" || kind === "blade");
+      material.opacity = material.userData.base * much * (glass ? clear : 1);
+      if (glass) mesh.visible = clear > 0.004;
+    }
   }
 
   dispose() {
@@ -257,12 +261,12 @@ export class Figure {
   }
 
   /** Before each picture: `much` of it there is, `near` the organ (1) or the whole body (0), and the lamps as the eye has them. */
-  before(camera, { much, near, sky, hot = [0, 0] }) {
+  before(camera, { much, near, sky, hot = [0, 0], clear = 1 }) {
     const { worn, shade } = this;
     this.group.visible = Boolean(worn) && much > 0.004;
     if (!this.group.visible) return;
     const { uKey, uFill, uSky, uNear, uHot, uOrgan } = worn.lamps;
-    worn.fade(much);
+    worn.fade(much, clear);
     this.key.lerpVectors(this.lamps[0].key, this.lamps[1].key, near).normalize();
     this.back.lerpVectors(this.lamps[0].behind, this.lamps[1].behind, near).normalize();
     uKey.value.copy(this.key).transformDirection(camera.matrixWorldInverse);
