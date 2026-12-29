@@ -90,6 +90,8 @@ const TIGHT = "(min-width: 761px) and (max-width: 1023px), (min-width: 761px) an
 const SHORT = 540;
 // A phone's window no taller than this has no room for a view's open card, its notes and its picture (a phone of 640 to 670 pixels, its browser's bars in sight).
 const LOW_PHONE = 700;
+// A small phone held sideways: it folds its cards as an upright one does, and a panel stands at its side, not over its foot (styles.js has the same words).
+const SIDE = "(min-width: 640px) and (max-width: 759px) and (max-height: 540px)";
 
 // Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
 // exported without that view keeps its runs, hidden, for the cell view's flux.
@@ -384,8 +386,10 @@ class CellsViewer extends HTMLElement {
           // The picture's room at the sides is a wide window's (renderPanel sets it): crossing into or out of a narrow
           // window, it is set again, so a narrow window keeps no room the wide one left for the cards.
           const narrow = this.clientWidth < 760;
-          if (this.narrowSeen !== undefined && this.narrowSeen !== narrow) this.renderPanel();
+          const side = this.sidePanel();
+          if (this.narrowSeen !== undefined && (this.narrowSeen !== narrow || this.sideSeen !== side)) this.renderPanel();
           this.narrowSeen = narrow;
+          this.sideSeen = side;
           // The scene's names may take their size from the window's width (styles.js, `.labels.is-large`): measured again,
           // and placed again at the next frame, so that none is placed by the width it had.
           this.labels.measure();
@@ -393,6 +397,7 @@ class CellsViewer extends HTMLElement {
         } else {
           this.fitCard();
           if (this.lowPhone() !== this.lowSeen) this.renderChrome(); // a low phone's card folds
+          if (this.sidePanel() !== this.sideSeen) (this.sideSeen = this.sidePanel()), this.renderPanel(); // its panel goes to the side, or back to the foot
           if (this.graphicsPlace() !== this.graphicsAt) this.renderLook(); // a window made lower or higher
         }
       });
@@ -1780,6 +1785,11 @@ class CellsViewer extends HTMLElement {
     return this.offsetWidth < 760 && this.offsetHeight <= LOW_PHONE;
   }
 
+  /** Whether this is a small phone held sideways, whose panel stands at its side (SIDE). */
+  sidePanel() {
+    return this.offsetWidth < 760 && Boolean(globalThis.matchMedia?.(SIDE).matches);
+  }
+
   /** On a phone the protein atlas's caveat, and on a low one or one held sideways every view's (not what a view is doing: loading, or why it could not), stands in the legend's sheet. */
   caveatInLegend(chrome) {
     return (this.offsetWidth < 760 ? this.state.lens === "proteins" || this.lowPhone() : this.offsetWidth < 1280 && this.offsetHeight <= SHORT) && Boolean(chrome.caveat) && !chrome.status && !this.legend.hidden;
@@ -2525,7 +2535,8 @@ class CellsViewer extends HTMLElement {
    */
   placeSheet() {
     const narrow = this.clientWidth < 760, open = narrow && !this.panel.hidden;
-    if (open) this.frame.style.setProperty("--sheet", `${this.panel.offsetHeight}px`);
+    const side = this.sidePanel();
+    if (open) this.frame.style.setProperty("--sheet", side ? "0px" : `${this.panel.offsetHeight}px`);
     else this.frame.style.removeProperty("--sheet");
     if (!narrow) return;
     if (this.legend.hidden) {
@@ -2533,8 +2544,8 @@ class CellsViewer extends HTMLElement {
       return;
     }
     const origin = this.getBoundingClientRect().top;
-    // As far as the bar, or with a panel open as far as the folded card's button under it, which stands in front.
-    const over = [this.bar, open && !this.viewToggle.hidden ? this.viewToggle : null, this.backButton.hidden ? null : this.backButton].filter(Boolean).map((element) => element.getBoundingClientRect()).filter((rect) => rect.height > 0);
+    // As far as the bar, or with a panel open (or on a phone held sideways, where it reaches so far) as far as the folded card's button under it, which stands in front.
+    const over = [this.bar, (open || side) && !this.viewToggle.hidden ? this.viewToggle : null, side && !this.railToggle.hidden ? this.railToggle : null, this.backButton.hidden ? null : this.backButton].filter(Boolean).map((element) => element.getBoundingClientRect()).filter((rect) => rect.height > 0);
     const bottom = this.legend.getBoundingClientRect().bottom - origin;
     let top = Math.max(...over.map((rect) => rect.bottom)) - origin + 8;
     // What the picture says of itself at its head (that a run is no judged one, that a body's form is an illustration) stays in sight over the opened legend.
@@ -2815,6 +2826,7 @@ class CellsViewer extends HTMLElement {
     if (this.stage) {
       const edges = this.readEdges();
       const narrow = this.clientWidth < 760;
+      const side = this.sidePanel();
       // On a phone the picture is centred in the band left free: from what stands under the bar (the folded card's button)
       // down to the first of what stands on the sheet's top edge (a replay's timeline, the legend's title, the look's
       // switch) or the sheet itself, so that the chosen part and its name are under none of them.
@@ -2823,15 +2835,16 @@ class CellsViewer extends HTMLElement {
         const origin = this.getBoundingClientRect().top, shown = (element) => element && !element.hidden && element.getClientRects().length > 0;
         const top = Math.max(0, ...[this.bar, this.viewToggle].filter(shown).map((element) => element.getBoundingClientRect().bottom - origin));
         const look = this.lookBox.hidden ? null : this.lookBox.querySelector(".look-switch");
-        const floors = [this.panel, this.timeline, look].filter(shown).map((element) => element.getBoundingClientRect().top - origin);
+        const floors = [side ? null : this.panel, this.timeline, look].filter(shown).map((element) => element.getBoundingClientRect().top - origin);
         if (shown(this.legend)) floors.push(this.legend.getBoundingClientRect().bottom - origin - Math.min(this.legend.offsetHeight, 56)); // its title, open or not
-        bottom = Math.max(0, this.clientHeight - top - Math.min(...floors));
+        const foot = this.offsetHeight;
+        bottom = Math.max(0, foot - top - Math.min(foot, ...floors));
       }
       // A replay's sweeps' card at the right of a wide window: the picture has the room between it and the cards on the left (the replay frames its sheet there).
       const sweep = !narrow && !open && !this.sweepCard.hidden && this.sweepCard.getClientRects().length ? this.getBoundingClientRect().right - this.sweepCard.getBoundingClientRect().left + 12 : 0;
       // A view that asks for its room clear of the cards on the left (the Laws library) has it on a wide window.
       const left = !narrow && (this.current?.wantsLeftRoom || sweep) ? Math.max(0, ...[this.viewCard, this.legend].filter((element) => element && !element.hidden && element.getClientRects().length).map((element) => element.getBoundingClientRect().right - this.getBoundingClientRect().left + 12)) : 0;
-      this.stage.setInsets({ ...(open ? (narrow ? { bottom } : { right: this.panel.offsetWidth + Math.max(16, edges.right) }) : sweep ? { right: sweep } : {}), ...(left ? { left } : {}) });
+      this.stage.setInsets({ ...(open ? (side ? { bottom, right: this.panel.offsetWidth + Math.max(12, edges.right) } : narrow ? { bottom } : { right: this.panel.offsetWidth + Math.max(16, edges.right) }) : sweep ? { right: sweep } : {}), ...(left ? { left } : {}) });
       // Where the cards on the left end, on a wide window, whether or not the view takes its room clear of them: what a
       // view's words over the picture keep clear of (spatial.js, fitNotes; the picture itself is not moved for them).
       this.stage.cardsLeft = narrow ? 0 : Math.max(edges.left, ...[this.viewCard, this.legend].filter((element) => element && !element.hidden && element.getClientRects().length).map((element) => element.getBoundingClientRect().right - this.getBoundingClientRect().left + 12));

@@ -137,7 +137,7 @@ export function freeOf(stage, { panel = false, trail = true, map = false } = {})
   // The trail of the species' own proteins stands under the bar (src/ui/atlas_nav.js): on a phone the card stands under it.
   // (`trail: false` gives the room as it was before the trail: the stack's shape is chosen from it, so that its layout stays.)
   const band = trail ? 52 : 0;
-  if (width < 760) return below ? { left: 22 / width, right: 22 / width, top: (64 + band + below) / height, bottom: (12 + below) / height } : { left: 22 / width, right: (map ? 66 : 22) / width, top: Math.min(0.42 + band / 1000, ((trail ? 140 : 292) + band) / height), bottom: Math.min(0.24, 124 / height) };
+  if (width < 760) return below || beside ? { left: (22 + beside) / width, right: (22 + beside) / width, top: (64 + band + below) / height, bottom: (12 + below) / height } : { left: 22 / width, right: (map ? 66 : 22) / width, top: Math.min(0.42 + band / 1000, ((trail ? 140 : 292) + band) / height), bottom: Math.min(0.24, 124 / height) };
   // Of several shelves, the map of the stack stands at the right edge, a column of bars.
   return { left: Math.min(0.34, 304 / width) + beside / width, right: (20 + beside + (map ? 64 : 0)) / width, top: (78 + (trail ? 40 : 0)) / height, bottom: 100 / height };
 }

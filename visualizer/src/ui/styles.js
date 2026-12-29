@@ -1130,6 +1130,40 @@ cells-trace { display: grid; gap: 4px; }
 @media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
   .frame.has-panel.has-timeline cells-index { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
 }
+/* ---------------------------------------------------------------- a small phone held sideways
+   Under 761 px a window folds its cards behind lines, as a phone does; held sideways it is too low for a panel over its foot. The panel
+   is a column at its right, --side what it takes, and what stood on the sheet's top edge stands at the left of it, at the foot. With no
+   panel the legend's title stands in a replay's own row, beside its timeline. (viewer.js, sidePanel, has the same widths.) */
+@media (min-width: 640px) and (max-width: 759px) and (max-height: 540px) {
+  .frame.has-panel { --low: calc(12px + env(safe-area-inset-bottom, 0px)); --column: clamp(272px, 44%, 340px); --side: calc(var(--column) + max(12px, env(safe-area-inset-right, 0px)) + 8px); }
+  .frame cells-panel { top: calc(var(--bar-height, 56px) + 8px); left: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: var(--column); max-height: none; border-radius: 12px; padding-bottom: 0; }
+  .frame.has-panel :is(cells-timeline, .scalebar, .atlas-trail, .landing) { right: var(--side); }
+  .frame:not(.has-stages) cells-timeline .tl-body > p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frame.has-panel .view-toggle { max-width: calc(100% - max(16px, env(safe-area-inset-left, 0px)) - var(--side)); }
+  .frame.has-panel.has-back .view-toggle { max-width: calc(100% - max(16px, env(safe-area-inset-left, 0px)) - 8px - var(--back-width, 0px) - var(--side)); }
+  .frame.has-panel .view-toggle > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frame cells-legend.is-open { width: 340px; }
+  /* Opened over a replay it is a column too, down to the foot, the timeline beside it. */
+  .frame.has-timeline:not(.has-panel, .has-stages) cells-legend.is-open { width: 300px; bottom: var(--low); }
+  .frame.has-panel cells-legend { max-width: calc(100% - max(16px, env(safe-area-inset-left, 0px)) - var(--side)); }
+  .frame.has-timeline:not(.has-panel, .has-stages) { --over: var(--foot); }
+  .frame.has-timeline:not(.has-panel, .has-stages) cells-timeline { right: calc(max(12px, env(safe-area-inset-right, 0px)) + 172px); }
+  .frame.has-timeline:not(.has-panel, .has-stages):has(cells-legend.is-open) cells-timeline { right: calc(max(12px, env(safe-area-inset-right, 0px)) + 308px); }
+  .frame.has-timeline:not(.has-panel, .has-stages) cells-legend { left: auto; right: max(12px, env(safe-area-inset-right, 0px)); }
+  .frame.has-timeline:not(.has-panel, .has-stages) cells-legend:not(.is-open) { width: 164px; bottom: var(--low); }
+  .frame.has-timeline:not(.has-panel, .has-stages) .scalebar { bottom: calc(var(--foot) + 4px); }
+  .frame:not(.has-panel, .has-timeline) .scalebar { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  /* The words on how to turn it, at the foot between the legend's title and the scale bar, off the picture's names. */
+  .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 216px); right: calc(max(16px, env(safe-area-inset-right, 0px)) + 180px); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: none; white-space: normal; text-align: center; }
+  .frame .rail { max-height: calc(100% - 130px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
+  /* A replay's charts, from the bar down to the timeline: over the folded card's line, which closing them brings back. */
+  .frame.has-timeline .sp-bench { top: calc(var(--bar-height, 56px) + 4px); bottom: calc(var(--foot) + 2px); z-index: 5; overflow: hidden auto; overscroll-behavior: contain; }
+  .frame.has-timeline .sp-bench-scroll { flex: none; overflow: visible; }
+  .frame.has-timeline .sp-bench-axis { position: static; }
+  .frame.has-panel.has-timeline .sp-bench { right: var(--side); }
+}
+/* Lower still, where the browser's own bar takes of the window: beside an open panel a replay's words need the room of the legend's title. */
+@media (min-width: 640px) and (max-width: 759px) and (max-height: 350px) { .frame.has-panel.has-timeline:not(.has-stages) cells-legend { display: none; } }
 /* The way back to all experiments is taller for a finger: the cards start under it. */
 @media (min-width: 761px) and (pointer: coarse) { .frame.has-back .cards-left { top: 116px; } }
 /* And so is the strip of life stages, whose top edge the picture's words stood under. */

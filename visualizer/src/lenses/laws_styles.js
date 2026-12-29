@@ -124,6 +124,7 @@ export const LAWS_CSS = `
 .star-matrix-enter { animation:star-drawer-in .23s ease-out; }
 @keyframes star-drawer-in { from { transform:translateY(14px); opacity:0; } to { transform:translateY(0); opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .star-matrix-enter { animation:none; } }
+@media(min-width:640px) and (max-width:759px) and (max-height:540px) { .frame .star-overlay { left:max(154px,var(--star-left)); bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--star-bottom)); } } /* on a small phone held sideways, beside that title */
 @media(max-width:759px) {
   .star-overlay { bottom:calc(82px + env(safe-area-inset-bottom,0px) + var(--star-bottom)); } /* over the legend's title, which stands 16 px over the foot and is 57 px tall */
   .frame:has(.star-overlay) .hint { display:none; } /* it stood wholly behind these buttons */

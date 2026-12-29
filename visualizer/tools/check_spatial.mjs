@@ -1827,11 +1827,12 @@ try {
     // The words on the picture that say what is invented or the viewer's model, and whether each stands under the bar and over what is at the foot.
     const saidOver = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot, box = (selector) => root.querySelector(selector).getBoundingClientRect(), shown = (selector) => Boolean(root.querySelector(selector)?.getClientRects().length); return { panel: shown("cells-panel"), bar: box(".bar").bottom, foot: Math.min(...[".legend-toggle", "cells-timeline"].filter(shown).map((selector) => box(selector).top)), notes: [...root.querySelectorAll(".labels .label-region")].filter((label) => !label.classList.contains("is-off")).map((label) => { const at = label.getBoundingClientRect(); return [label.textContent, Math.round(at.top), Math.round(at.bottom)]; }) }; })()`);
     const clear = (said, count) => said.panel && said.notes.length === count && said.notes.every(([, top, bottom]) => top >= said.bar && bottom <= said.foot);
-    for (const [width, height, what] of [[768, 1024, "an upright tablet"], [844, 390, "a phone held sideways"]]) {
+    for (const [width, height, what] of [[768, 1024, "an upright tablet"], [844, 390, "a phone held sideways"], [667, 375, "a small phone held sideways"], [640, 360, "the smallest phone held sideways"]]) {
+      const small = width < 760, slider = small ? 100 : 120; // a small one folds its cards as an upright phone does
       await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await openAt("lives", 1);
       const alone = await reach();
-      if (height <= 540) {
+      if (height <= 540 && !small) {
         // The room a phone keeps for its camera at each side (59 pixels): the cards step in by it, and the timeline with them.
         const apart = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot, cards = root.querySelector(".cards-left").getBoundingClientRect(), line = root.querySelector("cells-timeline").getBoundingClientRect(); return { cards: [cards.left, cards.right], line: [line.left, line.right], clear: cards.left >= 56 && cards.right <= line.left && line.right <= innerWidth - 59 }; })()`);
         await page("Emulation.setSafeAreaInsetsOverride", { insets: { left: 59, right: 59, bottom: 21 } });
@@ -1850,24 +1851,45 @@ try {
         await page("Emulation.setSafeAreaInsetsOverride", { insets: {} });
         await openAt("lives", 1);
       }
-      const listed = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot, play = root.querySelector(".tl-play"), box = play.getBoundingClientRect(), at = root.elementFromPoint(box.left + 2, box.top + box.height / 2), list = root.querySelector("cells-index").getBoundingClientRect(); return list.width > 0 && list.right <= box.left && (play === at || play.contains(at) || at?.tagName === "CELLS-TIMELINE"); })()`);
+      const listed = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot, play = root.querySelector(".tl-play"), box = play.getBoundingClientRect(), at = root.elementFromPoint(box.left + 2, box.top + box.height / 2), list = root.querySelector("cells-index").getBoundingClientRect(); return list.width > 0 && (list.right <= box.left || list.bottom <= box.top) && (play === at || play.contains(at) || at?.tagName === "CELLS-TIMELINE"); })()`);
       await pressIf(".bar-end .pill-button:not(.about-button)");
       await sleep(300);
       check(`on ${what} the open List leaves the timeline's play button uncovered, to its edge`, await listed());
-      await caught(`the play button uncovered on ${what}, read with the List as wide as it was`, listed, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "cells-index { width: 300px !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+      await caught(`the play button uncovered on ${what}, read with the List as wide as it was`, listed, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "cells-index { ${small ? "bottom: 12px" : "width: 300px"} !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
       await pressIf(".bar-end .pill-button:not(.about-button)");
       await evaluate(`${VIEWER}.select("spatial:lives-a:entity-0")`);
       await atRest();
       const waits = await evaluate(`Boolean(${VIEWER}.shadowRoot.querySelector(".intro.is-waiting, .intro[hidden]"))`);
       const said = await saidOver();
       check(`on ${what} with a panel open the picture still says that its numbers are invented, under the bar`, clear(said, 1), JSON.stringify(said));
-      const fine = async () => inReach(await reach(), ["play", "slider", "speed", "list", "about", "card"], 120), beside = await reach(), ok = await fine();
+      const fine = async () => inReach(await reach(), ["play", "slider", "speed", "list", "about", "card"], slider), beside = await reach(), ok = await fine();
       await picture(`spatial-timeline-panel-${width}`);
       await pressIf(".view-toggle");
-      const back = await evaluate(`${VIEWER}.shadowRoot.querySelector(".cards-left").getBoundingClientRect().width > 0`);
+      const back = await evaluate(`${VIEWER}.shadowRoot.querySelector("${small ? ".view" : ".cards-left"}").getBoundingClientRect().width > 0`);
       await pressIf(".view-toggle");
-      check(`on ${what} the timeline has its slider, and with a part's panel open too, beside List and About uncovered; the cards at the left fold behind their line, and a press on it opens them`, inReach(alone, ["play", "slider", "speed", "list", "about"], 120) && ok && back && (height > 540 || waits), JSON.stringify({ alone, beside, back, waits }));
+      check(`on ${what} the timeline has its slider, and with a part's panel open too, beside List and About uncovered; the cards at the left fold behind their line, and a press on it opens them`, inReach(alone, ["play", "slider", "speed", "list", "about"], slider) && ok && back && (height > 540 || waits), JSON.stringify({ alone, beside, back, waits }));
       await caught(`the timeline whole on ${what} with a panel open, read with the timeline where a wide window has it`, fine, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = ".frame.has-panel cells-timeline { left: 300px !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+      if (!small) continue;
+      // There the panel stands at the side: nothing at its left meets it or another, the picture has the room beside it; turned upright it is a sheet again, and back.
+      const laid = () => evaluate(`(() => { const v = ${VIEWER}, root = v.shadowRoot, boxes = [".bar", ".exp-back", ".view-toggle", ".legend-toggle", "cells-timeline", "cells-panel"].map((name) => [name, root.querySelector(name).getBoundingClientRect()]).filter(([, box]) => box.width > 0), panel = root.querySelector("cells-panel").getBoundingClientRect(); return { shown: boxes.length, meet: boxes.flatMap(([a, p], i) => boxes.slice(i + 1).filter(([, q]) => p.left < q.right && p.right > q.left && p.top < q.bottom && p.bottom > q.top).map(([b]) => a + " " + b)), right: v.stage.insets.right || 0, sheet: Math.round(panel.width) === innerWidth }; })()`);
+      const besideIt = (now) => now.shown === 6 && !now.meet.length && now.right > 270 && !now.sheet, stand = await laid();
+      await page("Emulation.setDeviceMetricsOverride", { width: height, height: width, deviceScaleFactor: 1, mobile: false });
+      await atRest();
+      const upright = await laid();
+      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await atRest();
+      const again = await laid();
+      check(`on ${what} an open panel stands at the side, and meets neither the legend's title, the timeline nor the lines under the bar; turned upright it is a sheet, and turned back a column again`, besideIt(stand) && upright.sheet && upright.right === 0 && besideIt(again), JSON.stringify([stand, upright, again]));
+      await caught(`the parts of the page apart on ${what}, read with the panel a sheet over its foot`, async () => besideIt(await laid()), `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "cells-panel { top: auto !important; left: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 45% !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+      // With none open the legend opens as a column too, down to the foot, the timeline beside it.
+      await evaluate(`${VIEWER}.select(null)`);
+      await pressIf(".legend-toggle");
+      await atRest();
+      const read = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot; ${VIEWER}.placeSheet(); const a = root.querySelector("cells-legend").getBoundingClientRect(), b = root.querySelector("cells-timeline").getBoundingClientRect(); return { tall: Math.round(a.height), apart: b.width > 0 && b.right <= a.left && a.bottom <= innerHeight }; })()`);
+      const column = await read();
+      check(`on ${what} the opened legend stands down to the foot, the timeline beside it`, column.tall >= 140 && column.apart, JSON.stringify(column));
+      await caught(`the opened legend's height on ${what}, read with it over the timeline`, async () => (await read()).tall >= 140, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "cells-legend { bottom: var(--foot) !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+      await pressIf(".legend-toggle");
     }
     // A low phone, 360 by 640: over a replay's panel the words on what is invented and what is the viewer's model stand on the picture, clear
     // of the legend's title; and in Scope the card folds behind a line that names the species, so that the cell is seen, a press away from its choices.
@@ -1878,6 +1900,13 @@ try {
     const both = await saidOver(), clearOver = async () => clear(await saidOver(), 2);
     await picture("spatial-panel-low-phone");
     check("on a low phone with a part's panel open, the picture's words on what is invented and what is the viewer's model stand clear over the legend's title", clear(both, 2), JSON.stringify(both));
+    await page("Emulation.setDeviceMetricsOverride", { width: 640, height: 360, deviceScaleFactor: 1, mobile: false });
+    await atRest();
+    const sideways = await saidOver();
+    await picture("spatial-panel-low-sideways");
+    check("and on it held sideways, between the lines under the bar and the legend's title", clear(sideways, 2), JSON.stringify(sideways));
+    await page("Emulation.setDeviceMetricsOverride", { width: 360, height: 640, deviceScaleFactor: 1, mobile: false });
+    await atRest();
     await caught("those words clear of the legend's title, read with the panel as tall as it was", clearOver, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "cells-panel { max-height: 56% !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
     await open(`${base}?lens=cell&species=human&still=1`);
     await until(`${VIEWER}.current?.id === "cell"`, 60000);
