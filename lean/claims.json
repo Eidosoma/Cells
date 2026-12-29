@@ -42,6 +42,137 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d589-divided-potential": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "d95b0226168aee78f73514e8b53a79ceb3c238ed",
+      "sources": {
+        "Operator helper": "src/cells/operators/species_reactions.py#L5238",
+        "Potential for extreme amounts": "src/cells/operators/species_reactions.py#L4637",
+        "Normalized slopes and their JAX differential": "src/cells/operators/species_reactions.py#L4441-L4634",
+        "Potential and mean differential": "src/cells/operators/species_reactions.py#L4721-L4817",
+        "Use in the reaction step": "src/cells/operators/species_reactions.py#L9325",
+        "Gas constant": "src/cells/laws/electrochemistry.py#L12"
+      },
+      "record_inputs": {
+        "Potential, slope and curvature": "lean/CellsProofs/Chemistry/DividedPotential.lean",
+        "Ideal row energy and secant": "lean/CellsProofs/Chemistry/ReleaseEnergy.lean",
+        "Signed change at fixed initial amount": "lean/CellsProofs/Chemistry/IncrementSensitivity.lean",
+        "Four series and their local error bounds": "lean/CellsProofs/Chemistry/IncrementSeries.lean",
+        "Line derivatives, moment bounds and determinant test": "lean/CellsProofs/Chemistry/JointPotential.lean"
+      },
+      "driver": "lean/checks/divided_potential.py",
+      "record": "lean/PROGRESS.md#d589-derivatives"
+    },
+    "d589-ideal-flux-curvature": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "d95b0226168aee78f73514e8b53a79ceb3c238ed",
+      "sources": {
+        "Signed rate": "src/cells/laws/reactions/mass_action.py#L21",
+        "JAX differential": "src/cells/laws/reactions/mass_action.py#L38-L102",
+        "Dense activities": "src/cells/laws/reactions/mass_action.py#L118",
+        "Entry logs": "src/cells/laws/reactions/mass_action.py#L132"
+      },
+      "record_inputs": {
+        "Rate and squared-rate curvature": "lean/CellsProofs/Chemistry/FluxCurvature.lean",
+        "First derivative": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+        "Resolution of separately stored partials": "lean/CellsProofs/Chemistry/ShiftResolution.lean"
+      },
+      "driver": "lean/checks/flux_curvature.py",
+      "record": "lean/PROGRESS.md#d589-derivatives"
+    },
+    "d589-ideal-flux-sensitivity": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "laws": [
+        "cells.species_reaction.ideal_detailed_balance_mass_action@1"
+      ],
+      "operators": [
+        "cells.operator.local_species_reactions@1"
+      ],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "d95b0226168aee78f73514e8b53a79ceb3c238ed",
+      "sources": {
+        "Signed rate": "src/cells/laws/reactions/mass_action.py#L21",
+        "JAX differential": "src/cells/laws/reactions/mass_action.py#L38-L102",
+        "Dense activities": "src/cells/laws/reactions/mass_action.py#L118",
+        "Entry logs": "src/cells/laws/reactions/mass_action.py#L132",
+        "Passive operator": "src/cells/operators/species_reactions.py#L4855",
+        "Three-stage half-step": "src/cells/operators/species_reactions.py#L5291",
+        "Species fixture": "validation/tissue/species_reactions_fixtures.py#L50"
+      },
+      "record_inputs": {
+        "Exact comparison": "lean/CellsProofs/Chemistry/IdealReactionLimits.lean",
+        "Derivative at reversal": "lean/CellsProofs/Chemistry/IdealFluxDerivative.lean",
+        "Half-step heat control": "lean/checks/data/saturable_reaction.json"
+      },
+      "driver": "lean/checks/ideal_reaction_limits.py",
+      "record": "lean/PROGRESS.md#d589-derivatives"
+    },
+    "d589-debit-pairing": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "d95b0226168aee78f73514e8b53a79ceb3c238ed",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Canonical scatter": "src/cells/numerics/continuum_grid.py#L2513-L2551",
+        "Neutral total": "src/cells/numerics/continuum_grid.py#L2868-L2877",
+        "Buffered total": "src/cells/numerics/continuum_grid.py#L4021-L4030",
+        "Neutral increment": "src/cells/numerics/continuum_grid.py#L7345-L7356",
+        "Buffered increment": "src/cells/numerics/continuum_grid.py#L8102-L8111",
+        "Buffer fixture": "tests/unit/test_species_exchange.py#L2726"
+      },
+      "record_inputs": {
+        "Common tick and rounding assumptions": "lean/CellsProofs/Chemistry/GardCache.lean#L17-L36",
+        "Single-debit reachability, signed sum and eight-share proof": "lean/CellsProofs/Tissue/RoundedReturns.lean#L23-L206",
+        "Spacing between adjacent words": "lean/CellsProofs/Tissue/FieldDepletion.lean#L20",
+        "Buffered inputs": "lean/checks/buffered_field_mixing.py#L98",
+        "Endpoint and zero-buffer reference": "lean/checks/field_depletion.py#L49",
+        "Prefix calculation in integer ticks": "lean/checks/field_depletion.py#L528",
+        "Pairing and balanced-tree controls": "lean/checks/field_depletion.py#L578",
+        "Representability of an exact grouping": "lean/CellsProofs/Tissue/DebitPairing.lean"
+      },
+      "driver": "lean/checks/field_depletion.py",
+      "record": "lean/PROGRESS.md#d589-pairing"
+    },
+    "d589-compensated-stock": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "d95b0226168aee78f73514e8b53a79ceb3c238ed",
+      "sources": {
+        "NumPy residual and compensated addition": "src/cells/numerics/compensated_sum.py#L56-L70",
+        "TwoSum and pair_add": "src/cells/numerics/compensated_sum.py#L113-L138"
+      },
+      "record_inputs": {
+        "Signed budget and two-word control": "lean/CellsProofs/Tissue/RoundedReturns.lean#L207-L240",
+        "Exact two-word fold": "lean/CellsProofs/Chemistry/GardCache.lean#L142",
+        "Control inputs and orders": "lean/checks/field_depletion.py#L684"
+      },
+      "driver": "lean/checks/field_depletion.py",
+      "record": "lean/PROGRESS.md#d589-pairing"
+    },
     "d588-reverse-resolution": {
       "kind": "engine",
       "models": [],
@@ -11881,12 +12012,13 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d589-ideal-flux-sensitivity",
           "d580-ideal-flux-sensitivity",
           "d577-ideal-flux-sensitivity",
           "d513-ideal-flux-sensitivity",
           "d512-ideal-flux-sensitivity"
         ],
-        "result": "[D580, compiled CPU JAX](../PROGRESS.md#d580-flux) matched all nine unit-scale slopes and all 36 four-input cases. Both standalone functions and the passive operator reproduced the equilibrium derivative. Forward and reverse differentiation agreed with the analytic gradients within 7 × 10⁻¹⁷, and all 144 centered differences agreed within 5.83 × 10⁻¹¹.\n\n[D577 CPU](../PROGRESS.md#d577-flux) matched 7/9 unit-scale slopes and 28/36 four-input rows. Forward and reverse differentiation of both standalone functions gave zero gradients at all four equilibria. The passive operator, all off-equilibrium rows and all 144 centered differences passed. On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases."
+        "result": "[D589](../PROGRESS.md#d589-derivatives) repeated all 9 unit-scale and 36 four-input checks. The largest absolute gradient error was 6.94 × 10⁻¹⁷ in either differentiation mode. The 144 centered differences agreed within 5.83 × 10⁻¹¹.\n\n[D580, compiled CPU JAX](../PROGRESS.md#d580-flux) matched all nine unit-scale slopes and all 36 four-input cases. Both standalone functions and the passive operator reproduced the equilibrium derivative. Forward and reverse differentiation agreed with the analytic gradients within 7 × 10⁻¹⁷, and all 144 centered differences agreed within 5.83 × 10⁻¹¹.\n\n[D577 CPU](../PROGRESS.md#d577-flux) matched 7/9 unit-scale slopes and 28/36 four-input rows. Forward and reverse differentiation of both standalone functions gave zero gradients at all four equilibria. The passive operator, all off-equilibrium rows and all 144 centered differences passed. On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases."
       },
       "biology": {
         "status": "open",
@@ -11977,14 +12109,15 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d589-divided-potential",
           "d588-curvature",
           "d587-derivative-splice",
           "d586-divided-potential",
           "d583-divided-potential"
         ],
-        "result": "[D588](../PROGRESS.md#d588-curvature) passed both directional bounds for 192/208 CPU Hessians. At d = 0 all 16 matrices failed. The direction (1,−3) gave n²Q/RT ≈ +0.5 against −1.\n\nOn [D587](../PROGRESS.md#d587-splice), 48/52 joint inputs passed all modes and 28/32 separated intervals preserved order. At zero change the derivative in d of the initial-amount slope and the second derivative in d were both zero at four scales. The other mixed entry was correct. A separate host polynomial passed all 144 normalized checks.\n\nOn [D586](../PROGRESS.md#d586-increment), varying d at fixed n = 1 fmol matched 15/23 slopes in both modes and 2/23 curvatures in all four modes. Eleven of 22 consecutive pairs preserved both strict orders. With no change, all modes returned zero curvature instead of −RT/(3n²). The separate fixed-d commands repeated the D583 scores.\n\n[D583 compiled CPU JAX](../PROGRESS.md#d583-divided-potential) matched 13/13 potentials and 13/13 first derivatives in each mode. All four second-derivative paths agreed with the reference in 5/10 scored cases. At n = 2⁻¹⁰⁰⁰ fmol and d = 1.5 × 2¹⁰²³ fmol, each returned 0 instead of about −2.0484 × 10⁻⁷ pJ/fmol³. Three curvatures below the normal range were left unscored. This calls the helper directly with subnormal handling enabled."
+        "result": "[D589](../PROGRESS.md#d589-derivatives) passed 13/13 potential and slope cases, 10/10 scored initial curvatures, 23/23 signed changes and 22/22 adjacent order checks. Joint derivatives passed 52/52 cases and 32/32 scored intervals. All 208 Hessians met both directional bounds. At zero change the normalized curvature along (1,−3) was −0.9999999999999998 against −1.\n\n[D588](../PROGRESS.md#d588-curvature) passed both directional bounds for 192/208 CPU Hessians. At d = 0 all 16 matrices failed. The direction (1,−3) gave n²Q/RT ≈ +0.5 against −1.\n\nOn [D587](../PROGRESS.md#d587-splice), 48/52 joint inputs passed all modes and 28/32 separated intervals preserved order. At zero change the derivative in d of the initial-amount slope and the second derivative in d were both zero at four scales. The other mixed entry was correct. A separate host polynomial passed all 144 normalized checks.\n\nOn [D586](../PROGRESS.md#d586-increment), varying d at fixed n = 1 fmol matched 15/23 slopes in both modes and 2/23 curvatures in all four modes. Eleven of 22 consecutive pairs preserved both strict orders. With no change, all modes returned zero curvature instead of −RT/(3n²). The separate fixed-d commands repeated the D583 scores.\n\n[D583 compiled CPU JAX](../PROGRESS.md#d583-divided-potential) matched 13/13 potentials and 13/13 first derivatives in each mode. All four second-derivative paths agreed with the reference in 5/10 scored cases. At n = 2⁻¹⁰⁰⁰ fmol and d = 1.5 × 2¹⁰²³ fmol, each returned 0 instead of about −2.0484 × 10⁻⁷ pJ/fmol³. Three curvatures below the normal range were left unscored. This calls the helper directly with subnormal handling enabled."
       },
       "biology": {
         "status": "open",
@@ -12043,12 +12176,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d589-ideal-flux-curvature",
           "d588-reverse-resolution",
           "d583-ideal-flux-curvature"
         ],
-        "result": "[D588 compiled CPU JAX](../PROGRESS.md#d588-resolution) repeated the [D583](../PROGRESS.md#d583-curvature) scores of 16/24 Hessian cases and 3/9 forward common shifts. Both interfaces missed the curvature of J² in all four balanced cases each. At unit equilibrium the first diagonal was 0 instead of 2. In six small shifts the separately computed log partials each rounded to nearest, but their exact sums all missed the target by more than 1%. Reverse sums are diagnostic."
+        "result": "[D589](../PROGRESS.md#d589-derivatives) passed 24/24 Hessian cases and 9/9 forward common shifts. At unit equilibrium the first diagonal of J² was 2. The separately reported reverse sums met the same tolerance in 3/9. In all six small shifts the sum was the closest multiple of the partials’ spacing, with over 1% relative error.\n\n[D588 compiled CPU JAX](../PROGRESS.md#d588-resolution) repeated the [D583](../PROGRESS.md#d583-curvature) scores of 16/24 Hessian cases and 3/9 forward common shifts. Both interfaces missed the curvature of J² in all four balanced cases each. At unit equilibrium the first diagonal was 0 instead of 2. In six small shifts the separately computed log partials each rounded to nearest, but their exact sums all missed the target by more than 1%. Reverse sums are diagnostic."
       },
       "biology": {
         "status": "open",
@@ -14946,7 +15080,7 @@
       "id": "overlapping-field-exchange",
       "category": "tissue-and-conservation",
       "title": "Overlapping ports preserve positive stocks and share at most one voxel volume",
-      "statement": "Each neutral port draws the same fraction of its sampled stock and contact volume. The allocation preserves its sampled concentration and cannot overdraw a voxel. With a uniform concentration and enough volume at each touched voxel, every mesh gives the same amount for the same physical box. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.\n\nAt one fmol no single rounded debit recovers a remainder of three ticks of 2⁻⁵⁵ fmol. Accumulating separate staged and final words in a two-word sum recovers it under the tick budget. In other examples, summing debit words first and posting them one at a time to the stock give different amounts or different admission decisions.\n\nFor any finite list of ports with untouched reserve r, staged shares sᵢ and endpoints fᵢ, all orders that immediately credit each debited share stay in budget exactly when r + ∑ max(sᵢ, fᵢ) < 2¹⁰⁶ ticks. In budget the two-word result is exact. Removing all shares before crediting any needs only the endpoint budgets. A paired order can lose a tick even when both endpoints fit.\n\nFor one word starting at zero, separate bounds of 2⁵³ ticks on the total positive and total negative magnitudes suffice for exact accumulation in any sequential order. The final stock must also fit. Beyond that budget even eight exact changes with an exact representable total can lose a quarter of the remainder, without ties. For two words starting at the stock S, all posting orders give the exact sum if withdrawals total at most S and S plus deposits is below 2¹⁰⁶ ticks.",
+      "statement": "Each neutral port draws the same fraction of its sampled stock and contact volume. The allocation preserves its sampled concentration and cannot overdraw a voxel. With a uniform concentration and enough volume at each touched voxel, every mesh gives the same amount for the same physical box. After simultaneous uptake and secretion the voxel stocks stay positive, their summed change equals the total stage change, and renaming ports leaves the exact result unchanged.\n\nAt one fmol no single rounded debit recovers a remainder of three ticks of 2⁻⁵⁵ fmol. Accumulating separate staged and final words in a two-word sum recovers it under the tick budget. In other examples, summing debit words first and posting them one at a time to the stock give different amounts or different admission decisions.\n\nFor any finite list of ports with untouched reserve r, staged shares sᵢ and endpoints fᵢ, all orders that immediately credit each debited share stay in budget exactly when r + ∑ max(sᵢ, fᵢ) < 2¹⁰⁶ ticks. In budget the two-word result is exact. Removing all shares before crediting any needs only the endpoint budgets. A paired order can lose a tick even when both endpoints fit.\n\nFor one word starting at zero, separate bounds of 2⁵³ ticks on the total positive and total negative magnitudes suffice for exact accumulation in any sequential order. The final stock must also fit. Beyond that budget even eight exact changes with an exact representable total can lose a quarter of the remainder, without ties. For two words starting at the stock S, all posting orders give the exact sum if withdrawals total at most S and S plus deposits is below 2¹⁰⁶ ticks.\n\nFor exact signed debits, if their total fits in one word, some grouping into pairs makes every addition exact. For a positive target below half stock, a one-word grouping can recover the target exactly if and only if the total debit fits.",
       "assumptions": [
         "A finite nonempty grid has equal positive voxel volumes. Each port’s nonnegative geometric weights sum to one over distinct voxels. The weights stay fixed over the exchange.",
         "For a physical box each weight is the intersection volume divided by contact volume, including periodic images. The proof takes these weights as inputs. The positive ratio ρ is contact volume divided by voxel volume. The original one-voxel case has ρ = 1.",
@@ -14954,7 +15088,8 @@
         "A port taking up solute scales its drawn stock in proportion to its endpoint. A secreting port adds a uniform concentration increment to its allocated volume. The identities use exact real arithmetic.",
         "The separate arithmetic examples use a common binary tick and 53-bit words. The two summation examples prescribe nearest-even ties. The three-tick impossibility allows any single-word debit and a nearest-word final subtraction.",
         "The two-word calculation starts from a normalized stock with nonnegative reserve and nonnegative shares. Each signed posting is a representable word on a common tick grid. TwoSum recovers the exact rounding error and words round to nearest with sufficient exponent range. The sufficient stock budget is [0, 2¹⁰⁶) ticks. The crossing example uses two ties-to-even. The staged-share alternative retains separate endpoints.",
-        "The signed posting control assumes each change fits a word on the common grid and keeps both stock words until the end. Its eight-port example splits 1 fmol equally, with 2⁻⁵⁶ fmol per tick. The one-word counterexample uses the sorted sequential reduction from zero."
+        "The signed posting control assumes each change fits a word on the common grid and keeps both stock words until the end. Its eight-port example splits 1 fmol equally, with 2⁻⁵⁶ fmol per tick. The one-word counterexample uses the sorted sequential reduction from zero.",
+        "For regrouping, the stock and its half are representable. Each signed debit is a representable word on a common tick grid. At each step any two current terms may be combined. Nearest rounding and sufficient exponent range are assumed. A fixed sequential or balanced order has no such guarantee."
       ],
       "uses": [
         "continuum-field-exchange"
@@ -15012,7 +15147,11 @@
           "CellsProofs.Tissue.RoundedReturns.reduction_iff": "lean/CellsProofs/Tissue/RoundedReturns.lean",
           "CellsProofs.Tissue.RoundedReturns.eight_shares": "lean/CellsProofs/Tissue/RoundedReturns.lean",
           "CellsProofs.Tissue.RoundedReturns.compensated": "lean/CellsProofs/Tissue/RoundedReturns.lean",
-          "CellsProofs.Tissue.RoundedReturns.eight_recovered": "lean/CellsProofs/Tissue/RoundedReturns.lean"
+          "CellsProofs.Tissue.RoundedReturns.eight_recovered": "lean/CellsProofs/Tissue/RoundedReturns.lean",
+          "CellsProofs.Tissue.DebitPairing.pair_exists": "lean/CellsProofs/Tissue/DebitPairing.lean",
+          "CellsProofs.Tissue.DebitPairing.plan": "lean/CellsProofs/Tissue/DebitPairing.lean",
+          "CellsProofs.Tissue.DebitPairing.post": "lean/CellsProofs/Tissue/DebitPairing.lean",
+          "CellsProofs.Tissue.DebitPairing.return_iff": "lean/CellsProofs/Tissue/DebitPairing.lean"
         },
         "sources": {
           "Mathlib finite supremum bounds imported to bound every port allocation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L721",
@@ -15026,12 +15165,18 @@
           "Lean filter_append_perm, imported for the order attaining the maximum": "https://github.com/leanprover/lean4/blob/6caaee842e9495688c1567e78c0e68dbb96942aa/src/Init/Data/List/Perm.lean#L207",
           "Mathlib permutation invariance of a list sum, imported in the local budget proof": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242",
           "Cells consecutive-word spacing, imported to exclude ties": "lean/CellsProofs/Tissue/FieldDepletion.lean#L20",
-          "One-word signed budget, counterexample and two-word stock control, proved locally": "lean/CellsProofs/Tissue/RoundedReturns.lean#L87-L240"
+          "One-word signed budget, counterexample and two-word stock control, proved locally": "lean/CellsProofs/Tissue/RoundedReturns.lean#L87-L240",
+          "Mathlib multiset decomposition, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Multiset/ZeroCons.lean#L182",
+          "Mathlib divisibility and scaling of multiset sums, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Multiset.lean#L43-L56",
+          "Cells uniqueness of the final debit, imported": "lean/CellsProofs/Tissue/RoundedReturns.lean#L45",
+          "Exact binary pairing for signed debits, proved locally": "lean/CellsProofs/Tissue/DebitPairing.lean"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d589-debit-pairing",
+          "d589-compensated-stock",
           "d588-eight-debits",
           "d588-compensated-stock",
           "d587-port-returns",
@@ -15046,7 +15191,7 @@
           "buffered-field-speciation-heat",
           "shared-voxel-rational-return"
         ],
-        "result": "The [D588 eight-port check](../PROGRESS.md#d588-returns) matched 56/80 sorted zero-buffer predictions and 26/80 exact endpoints. Even when each debit and its exact sum fit, sequential addition can leave 24 ticks instead of 32. In a separate control, the two-word primitive applied directly to the stock recovered all 4,888 exact-input orders on each CPU backend. The four quarter-share debits lost their one-tick endpoints before accumulation.\n\nIn isolation the [D587 two-word primitive](../PROGRESS.md#d587-recovery) matched 15,782/15,782 posting orders on each CPU backend, including the predicted one-tick loss. All 15,601 independent two-pass orders recovered the exact stock. This control bypasses the live one-word return.\n\n[D586](../PROGRESS.md#d586-field-returns) matched the sorted debit sum starting at zero in 64/80 kernel cases. All 16 differences occurred on compiled CPU JAX. With four positive slots totaling 1.05818 × 10⁻¹⁶ fmol after passive transport, NumPy stored 2⁻⁵³ fmol while compiled CPU refused and rolled back on the same input. The public runner refused the final interval. The paired histories matched the reference on both backends in 1/3 cases and the four-port histories in 0/3. The earlier three-tick and buffered controls repeated unchanged.\n\nThe exact endpoint of 3 × 2⁻⁵⁵ fmol remains unreachable in the D552 shared-voxel control. Both port orders refused and restored the initial stock on both CPU backends. The buffered control also refused. Order and rollback checks passed. Separately, D552 cleared the six sampling errors below. All 16 box events and 80 allocation and return checks passed.\n\nOn D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
+        "result": "[D589](../PROGRESS.md#d589-pairing) matched 15/24 sequential predictions and 5/24 exact stocks. Eight identical three-tick endpoints gave 15 or 16 ticks against 24. A [different grouping](../docs/EXAMPLES.md#debit-pairing) recovers all 24 ticks. The two-word control repeated all 4,889 predictions per CPU backend.\n\nThe [D588 eight-port check](../PROGRESS.md#d588-returns) matched 56/80 sorted zero-buffer predictions and 26/80 exact endpoints. Even when each debit and its exact sum fit, sequential addition can leave 24 ticks instead of 32. In a separate control, the two-word primitive applied directly to the stock recovered all 4,888 exact-input orders on each CPU backend. The four quarter-share debits lost their one-tick endpoints before accumulation.\n\nIn isolation the [D587 two-word primitive](../PROGRESS.md#d587-recovery) matched 15,782/15,782 posting orders on each CPU backend, including the predicted one-tick loss. All 15,601 independent two-pass orders recovered the exact stock. This control bypasses the live one-word return.\n\n[D586](../PROGRESS.md#d586-field-returns) matched the sorted debit sum starting at zero in 64/80 kernel cases. All 16 differences occurred on compiled CPU JAX. With four positive slots totaling 1.05818 × 10⁻¹⁶ fmol after passive transport, NumPy stored 2⁻⁵³ fmol while compiled CPU refused and rolled back on the same input. The public runner refused the final interval. The paired histories matched the reference on both backends in 1/3 cases and the four-port histories in 0/3. The earlier three-tick and buffered controls repeated unchanged.\n\nThe exact endpoint of 3 × 2⁻⁵⁵ fmol remains unreachable in the D552 shared-voxel control. Both port orders refused and restored the initial stock on both CPU backends. The buffered control also refused. Order and rollback checks passed. Separately, D552 cleared the six sampling errors below. All 16 box events and 80 allocation and return checks passed.\n\nOn D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
       },
       "biology": {
         "status": "not_assessable",
@@ -15157,6 +15302,7 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d589-debit-pairing",
           "d588-eight-debits",
           "d586-field-return",
           "d586-single-depletion",
@@ -15164,7 +15310,7 @@
           "finite-continuum-port-exchange",
           "finite-continuum-depletion-rounding"
         ],
-        "result": "In the [D588 eight-port comparison](../PROGRESS.md#d588-returns), each debit is exact. A nine-tick endpoint cannot be recovered by a single net debit from 2⁵⁶ ticks. The zero-buffer calculation left eight ticks. The 32-tick cases expose a separate accumulation error.\n\n[D586](../PROGRESS.md#d586-field-returns) reproduced three of nine exact targets and all nine rounded results. All three single-port passive histories followed the rounded rule on both CPU backends. A positive final amount of 1.475 × 10⁻¹⁷ fmol led to refusal and full rollback in the isolated return. Both the refusal and an accepted excess are reachable without editing a checkpoint.\n\nOnly three of nine prescribed depletion targets were reached exactly on D552. All nine matched the independent float64 calculation, reproducing the earlier result below.\n\nSeven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Those prescribed inputs alone did not establish reachability."
+        "result": "In the [D589 return](../PROGRESS.md#d589-pairing) only 5/24 stored amounts matched the sum of the eight endpoints. Seven of eight reference sets admit an exact grouping of debits. The nine-tick target remains unreachable with a single net debit. [Grouping proof](overlapping-field-exchange.md#lean-proof)\n\nIn the [D588 eight-port comparison](../PROGRESS.md#d588-returns), each debit is exact. A nine-tick endpoint cannot be recovered by a single net debit from 2⁵⁶ ticks. The zero-buffer calculation left eight ticks. The 32-tick cases expose a separate accumulation error.\n\n[D586](../PROGRESS.md#d586-field-returns) reproduced three of nine exact targets and all nine rounded results. All three single-port passive histories followed the rounded rule on both CPU backends. A positive final amount of 1.475 × 10⁻¹⁷ fmol led to refusal and full rollback in the isolated return. Both the refusal and an accepted excess are reachable without editing a checkpoint.\n\nOnly three of nine prescribed depletion targets were reached exactly on D552. All nine matched the independent float64 calculation, reproducing the earlier result below.\n\nSeven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Those prescribed inputs alone did not establish reachability."
       },
       "biology": {
         "status": "not_assessable",

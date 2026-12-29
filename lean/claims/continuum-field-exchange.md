@@ -53,13 +53,23 @@ Proof sources [Mathlib klFun and its convexity, imported for the secretion contr
 
 ## Numerical comparison
 
-**Failed.** In the [D588 eight-port comparison](../PROGRESS.md#d588-returns), each debit is exact. A nine-tick endpoint cannot be recovered by a single net debit from 2⁵⁶ ticks. The zero-buffer calculation left eight ticks. The 32-tick cases expose a separate accumulation error.
+**Failed.** In the [D589 return](../PROGRESS.md#d589-pairing) only 5/24 stored amounts matched the sum of the eight endpoints. Seven of eight reference sets admit an exact grouping of debits. The nine-tick target remains unreachable with a single net debit. [Grouping proof](overlapping-field-exchange.md#lean-proof)
+
+In the [D588 eight-port comparison](../PROGRESS.md#d588-returns), each debit is exact. A nine-tick endpoint cannot be recovered by a single net debit from 2⁵⁶ ticks. The zero-buffer calculation left eight ticks. The 32-tick cases expose a separate accumulation error.
 
 [D586](../PROGRESS.md#d586-field-returns) reproduced three of nine exact targets and all nine rounded results. All three single-port passive histories followed the rounded rule on both CPU backends. A positive final amount of 1.475 × 10⁻¹⁷ fmol led to refusal and full rollback in the isolated return. Both the refusal and an accepted excess are reachable without editing a checkpoint.
 
 Only three of nine prescribed depletion targets were reached exactly on D552. All nine matched the independent float64 calculation, reproducing the earlier result below.
 
 Seven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Those prescribed inputs alone did not establish reachability.
+
+**Engine** `cells.model.resolved_pump_composite@1`
+
+**Operators** `cells.operator.continuum_field_exchange@1`
+
+[Canonical scatter](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/numerics/continuum_grid.py#L2513-L2551) · [Neutral total](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/numerics/continuum_grid.py#L2868-L2877) · [Buffered total](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/numerics/continuum_grid.py#L4021-L4030) · [Neutral increment](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/numerics/continuum_grid.py#L7345-L7356) · [Buffered increment](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/numerics/continuum_grid.py#L8102-L8111) · [Buffer fixture](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/tests/unit/test_species_exchange.py#L2726) · [Common tick and rounding assumptions](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Chemistry/GardCache.lean#L17-L36) · [Single-debit reachability, signed sum and eight-share proof](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Tissue/RoundedReturns.lean#L23-L206) · [Spacing between adjacent words](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Tissue/FieldDepletion.lean#L20) · [Buffered inputs](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/checks/buffered_field_mixing.py#L98) · [Endpoint and zero-buffer reference](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/checks/field_depletion.py#L49) · [Prefix calculation in integer ticks](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/checks/field_depletion.py#L528) · [Pairing and balanced-tree controls](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/checks/field_depletion.py#L578) · [Representability of an exact grouping](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Tissue/DebitPairing.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/checks/field_depletion.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/PROGRESS.md#d589-pairing)
+
+[Tested engine 5be84c2a9b3f](https://github.com/Eidosoma/Cells/commit/5be84c2a9b3f6055d79599f62f6f25fb72609867) · [Evidence checkpoint d95b0226168a](https://github.com/Eidosoma/Cells/commit/d95b0226168aee78f73514e8b53a79ceb3c238ed)
 
 **Engine** `cells.model.resolved_pump_composite@1`
 

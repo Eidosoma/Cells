@@ -40,7 +40,15 @@ Uses [Instantaneous ideal flux slope at equilibrium](ideal-flux-sensitivity.md)
 
 ## Numerical comparison
 
-**Failed.** [D588 compiled CPU JAX](../PROGRESS.md#d588-resolution) repeated the [D583](../PROGRESS.md#d583-curvature) scores of 16/24 Hessian cases and 3/9 forward common shifts. Both interfaces missed the curvature of J² in all four balanced cases each. At unit equilibrium the first diagonal was 0 instead of 2. In six small shifts the separately computed log partials each rounded to nearest, but their exact sums all missed the target by more than 1%. Reverse sums are diagnostic.
+**Checked.** [D589](../PROGRESS.md#d589-derivatives) passed 24/24 Hessian cases and 9/9 forward common shifts. At unit equilibrium the first diagonal of J² was 2. The separately reported reverse sums met the same tolerance in 3/9. In all six small shifts the sum was the closest multiple of the partials’ spacing, with over 1% relative error.
+
+[D588 compiled CPU JAX](../PROGRESS.md#d588-resolution) repeated the [D583](../PROGRESS.md#d583-curvature) scores of 16/24 Hessian cases and 3/9 forward common shifts. Both interfaces missed the curvature of J² in all four balanced cases each. At unit equilibrium the first diagonal was 0 instead of 2. In six small shifts the separately computed log partials each rounded to nearest, but their exact sums all missed the target by more than 1%. Reverse sums are diagnostic.
+
+**Engine** `cells.species_reaction.ideal_detailed_balance_mass_action@1`
+
+[Signed rate](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/laws/reactions/mass_action.py#L21) · [JAX differential](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/laws/reactions/mass_action.py#L38-L102) · [Dense activities](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/laws/reactions/mass_action.py#L118) · [Entry logs](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/laws/reactions/mass_action.py#L132) · [Rate and squared-rate curvature](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Chemistry/FluxCurvature.lean) · [First derivative](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Chemistry/IdealFluxDerivative.lean) · [Resolution of separately stored partials](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Chemistry/ShiftResolution.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/checks/flux_curvature.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/PROGRESS.md#d589-derivatives)
+
+[Tested engine 5be84c2a9b3f](https://github.com/Eidosoma/Cells/commit/5be84c2a9b3f6055d79599f62f6f25fb72609867) · [Evidence checkpoint d95b0226168a](https://github.com/Eidosoma/Cells/commit/d95b0226168aee78f73514e8b53a79ceb3c238ed)
 
 **Engine** `cells.species_reaction.ideal_detailed_balance_mass_action@1`
 
