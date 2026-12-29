@@ -15,7 +15,7 @@
 //
 // Copyright 2010-2024 three.js authors, MIT licence (settled/LICENSE).
 
-import { ShaderChunk, ShaderLib } from "three";
+import { REVISION, ShaderChunk, ShaderLib } from "three";
 
 /** What surroundings are read from: r170's flat picture of six faces at falling sizes, 768 by 1024 texels, its largest face 256. */
 export const FLAT_SURROUNDINGS = /* glsl */ `
@@ -568,6 +568,10 @@ IncidentLight directLight;
 #endif
 `,
 };
+
+/** The version these texts are written into: another has other texts round them. */
+const FOR = "188";
+if ( REVISION !== FOR ) throw new Error( `the viewer is made for three.js r${ FOR } and found r${ REVISION }: run npm ci in its folder (or, for a new version, see src/core/settled/light.js)` );
 
 for ( const name in SETTLED ) {
 	if ( ! ( name in ShaderChunk ) ) throw new Error( `three.js has no ${ name } any more: see src/core/settled/light.js` );
