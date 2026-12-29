@@ -24,9 +24,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * `webgl: false`: a browser that offers a page no 3D. `emulate`: the page's conditions, set before its first address: a page
  * of the window's size at `scale` pixels to one, a phone's page (`mobile`), a finger instead of a mouse (`touch`), the
  * theme (`theme`, light or dark) and less motion (`lessMotion`) a visitor's machine asks for. Left out, the page has what
- * room the window leaves it, and none of the others.
+ * room the window leaves it, and none of the others. `patience`: how long Chrome, asked to go, may take before it is made to
+ * go, in ms; with `force: false` it is waited for that long and never made to. A start that fails ends in the same way.
  */
-export async function launchPage({ profile, width, height, chrome = process.env.CHROME || "google-chrome", within = 20000, hideScrollbars = false, webgl = true, emulate = null, onMessage = () => {} }) {
+export async function launchPage({ profile, width, height, chrome = process.env.CHROME || "google-chrome", within = 20000, hideScrollbars = false, webgl = true, emulate = null, patience = 4000, force = true, onMessage = () => {} }) {
   const child = spawn(chrome, [
     "--headless=new", "--no-sandbox", "--mute-audio", ...(hideScrollbars ? ["--hide-scrollbars"] : []),
     "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", ...(webgl ? [] : ["--disable-webgl", "--disable-3d-apis"]),
@@ -39,8 +40,8 @@ export async function launchPage({ profile, width, height, chrome = process.env.
     socket?.close();
     child.kill();
   };
-  /** Stop Chrome and wait until it is gone: asked to go, and made to go after `patience` ms, unless `force` is false. */
-  const end = async ({ patience = 4000, force = true } = {}) => {
+  /** Stop Chrome and wait until it is gone. */
+  const end = async () => {
     close();
     await Promise.race([gone, sleep(patience)]);
     if (!force) return;

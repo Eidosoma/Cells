@@ -110,6 +110,8 @@ try {
     height: HEIGHT,
     within: 120000,
     hideScrollbars: true,
+    patience: 8000,
+    force: false,
     emulate: { mobile: PHONE, touch: PHONE },
     onMessage: (message) => {
       if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
@@ -830,7 +832,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  await browser?.end({ patience: 8000, force: false });
+  await browser?.end();
   release();
   server.close();
 }

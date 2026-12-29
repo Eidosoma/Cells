@@ -136,6 +136,8 @@ try {
     height: HEIGHT,
     within: 60000,
     hideScrollbars: true,
+    patience: 8000,
+    force: false,
     emulate: {},
     onMessage: (message) => {
       // Every request is held as it starts: one to this server goes on, any other is refused here and said, never fetched.
@@ -199,7 +201,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  await browser?.end({ patience: 8000, force: false });
+  await browser?.end();
   release();
   server.close();
 }

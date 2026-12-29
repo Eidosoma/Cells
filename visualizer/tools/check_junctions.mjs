@@ -124,7 +124,7 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
 let failed = null, browser = null;
 try {
-  browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 120000, hideScrollbars: true, emulate: { mobile: WIDTH < 760, theme: THEME, lessMotion: process.env.REDUCED === "1" } });
+  browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 120000, hideScrollbars: true, patience: 8000, force: false, emulate: { mobile: WIDTH < 760, theme: THEME, lessMotion: process.env.REDUCED === "1" } });
   const { page, evaluate } = browser;
   await page("Runtime.enable");
   await page("Page.enable");
@@ -405,7 +405,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  await browser?.end({ patience: 8000, force: false });
+  await browser?.end();
   await release();
   server.close();
 }

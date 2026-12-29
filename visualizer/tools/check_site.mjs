@@ -743,7 +743,7 @@ try {
     if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(`console: ${message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ").slice(0, 300)}`);
     if (message.method === "Log.entryAdded" && message.params.entry.level === "error") errors.push(`${message.params.entry.source}: ${String(message.params.entry.text).slice(0, 300)}${message.params.entry.url ? ` (${message.params.entry.url})` : ""}`);
   };
-  browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 60000, hideScrollbars: true, emulate: {}, onMessage: hear });
+  browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 60000, hideScrollbars: true, patience: 8000, force: false, emulate: {}, onMessage: hear });
   const { page: tab, evaluate } = browser;
   for (const domain of ["Page", "Runtime", "Network", "Log"]) await tab(`${domain}.enable`);
   await tab("Network.setCacheDisabled", { cacheDisabled: true });
@@ -1715,7 +1715,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  await browser?.end({ patience: 8000, force: false });
+  await browser?.end();
   release();
   server.close();
   // The planted copies (links to the release's files, and the few files planted): the check's own, removed.

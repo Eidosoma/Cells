@@ -48,6 +48,8 @@ try {
     height: SHARE.height,
     within: 120000,
     hideScrollbars: true,
+    patience: 8000,
+    force: false,
     emulate: { scale: 2 },
     onMessage: (message) => {
       if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
@@ -119,7 +121,7 @@ try {
     console.log(`${file}: ${shotBytes.length} bytes, quality ${quality}, ${put.sprites} sprites put away, camera ${JSON.stringify(state.camera)}, ${shot.address} (${theme})`);
   }
 } finally {
-  await browser?.end({ patience: 8000, force: false });
+  await browser?.end();
   release();
   server.close();
 }

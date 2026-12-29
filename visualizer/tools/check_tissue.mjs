@@ -148,6 +148,8 @@ try {
     height: HEIGHT,
     within: 120000,
     hideScrollbars: true,
+    patience: 8000,
+    force: false,
     emulate: { mobile: WIDTH < 760, theme: THEME, lessMotion: REDUCED },
     onMessage: (m) => {
       if (m.method === "Network.responseReceived") urls.set(m.params.requestId, m.params.response.url);
@@ -788,7 +790,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  await browser?.end({ patience: 8000, force: false });
+  await browser?.end();
   await release();
   server.close();
 }
