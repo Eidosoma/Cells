@@ -4257,6 +4257,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-d586-field-depletion-20261229/qualification-v2`):**
   - Exact-tip `lean-ready.sh` verified against D586 `origin/main` (`8a1c1eb21`): **`GO`** (`gate done = 0` on `96f5354182dd`, `113/113` selected files — `106` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1197 s` (`prelock` `225 s` + `tiers` `972 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `21` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `6` commits and messages).
 
+## D588: Lean increment-series, port-returns & finite-bath-readout proofs and D587 replays (`f268885b1` → `e68ca252e`) landed
+
+2026-12-29.
+
+- **Lean proofs, checks & D587 replay record (`lean-d587-remainders-20261229`, `f268885b1ccf` → `e68ca252e`, `5` commits, `19` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `25` verified & axiom-checked theorems across `lean/CellsProofs/Chemistry/{IncrementSensitivity,IncrementSeries}.lean`, `lean/CellsProofs/Tissue/PortReturns.lean`, and `lean/CellsProofs/Transport/FiniteBathReadout.lean`, plus `lean/checks/data/caffeine_transfer.json`, `lean/checks/neutral_permeation.py`, updated `lean/checks/{divided_potential,field_depletion}.py`, and claim/coverage/doc updates (`3` existing claims retain their D587 numerical status; caffeine pair checks transfer direction only).
+  - Lean also independently verified our queued D589 engine heads prior to landing: `19a765119` (`src/` identical to `3093030e8`) passed `80/80` `field_depletion.py` kernel cases and `9/9` passive histories; `abebf5f23` passed all `5/5` CPU checks (`1,040/1,040` derivatives, `32/32` separated intervals, `--increment` `23/23` rows and `22/22` orders, and the zero-change splice Hessian check returning `-1` within rounding vs `+0.5` on D587).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d587-remainders-20261229/qualification`):**
+  - Exact-tip `lean-ready.sh` verified against D587 `origin/main` (`ce90af691`): **`GO`** (`gate done = 0` on `f268885b1ccf`, `113/113` selected files — `106` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1046 s` (`prelock` `127 s` + `tiers` `919 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `19` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `5` commits and messages).
+
+
 
 
 
