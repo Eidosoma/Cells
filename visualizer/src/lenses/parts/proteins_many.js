@@ -68,6 +68,7 @@ export function wantedIn(env, kinds) {
 /** The order they are placed in: what has the least room first. */
 const ORDER = ["in", "outer", "on outer", "between", "outside", "inside", "not known"];
 const TRIES = { in: 400, outer: 400 }, ELSE = 120; // a protein is given up after so many places were taken: said, not hidden
+const FARTHER = 1.1; // two places in the outer membrane are at most so many times as far apart as their steps along the outline and in depth say (a rod's round ends: 1.07)
 const PIECE = 2000; // places tried between two pieces of work (core/making.js): by what is tried, since a kind that finds no more room tries the longest
 
 /** How far, about, a point is from an ellipsoid (0 or less within it), the point in its own axes: the first step of the way there, close enough for a neighbour's room. */
@@ -76,26 +77,29 @@ function off(x, y, z, a, b, c) {
   return k < 1e-6 ? -Math.min(a, b, c) : (k * (k - 1)) / Math.hypot(x / (a * a), y / (b * b), z / (c * c));
 }
 
-/** The ribosomes in the slab, as what is placed after them asks: whether a ball meets one. Each is its two ellipsoids, in a grid of squares as wide as one reaches. */
+/** The ribosomes in the slab, as what is placed after them asks: whether a ball meets one. Each is its two ellipsoids, in a grid
+ * of squares as wide as one reaches, as plain numbers, since it is asked a hundred thousand times: 16 for each ellipsoid (the ribosome's middle, its own, its three axes, which of the two it is). */
 function among({ placed }, shape, nm, most, room) {
   const parts = ["large", "small"].map((name) => ({ half: shape[name].across_nm.map((across) => (across / 2) * nm), centre: new THREE.Vector3(...shape[name].centre_nm).multiplyScalar(nm), axes: shape[name].axes.map((axis) => new THREE.Vector3(...axis)) }));
   const far = Math.max(...parts.map(({ half, centre }) => centre.length() + Math.max(...half))) + most + room, side = far, grid = new Map(), key = (i, k) => i * 65536 + k;
   for (const { position, turn } of placed) {
-    const own = parts.map(({ half, centre, axes }) => ({ half, at: centre.clone().applyQuaternion(turn).add(position), axes: axes.map((axis) => axis.clone().applyQuaternion(turn)) }));
+    const own = parts.flatMap(({ half, centre, axes }, part) => [...position, ...centre.clone().applyQuaternion(turn).add(position), ...axes.flatMap((axis) => axis.clone().applyQuaternion(turn).toArray()), part]);
     const i = Math.floor(position.x / side) + 32768, k = Math.floor(position.z / side) + 32768;
     for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
       const at = key(i + di, k + dk);
       if (!grid.has(at)) grid.set(at, []);
-      grid.get(at).push({ position, own });
+      grid.get(at).push(...own);
     }
   }
+  const halves = parts.map(({ half }) => half);
   return (point, radius) => {
-    for (const { position, own } of grid.get(key(Math.floor(point.x / side) + 32768, Math.floor(point.z / side) + 32768)) ?? []) {
-      if (position.distanceToSquared(point) > (far - most + radius) ** 2) continue;
-      for (const { half, at, axes } of own) {
-        const x = point.x - at.x, y = point.y - at.y, z = point.z - at.z, along = (axis) => x * axis.x + y * axis.y + z * axis.z;
-        if (off(along(axes[0]), along(axes[1]), along(axes[2]), half[0], half[1], half[2]) < radius + room) return true;
-      }
+    const near = grid.get(key(Math.floor(point.x / side) + 32768, Math.floor(point.z / side) + 32768));
+    if (!near) return false;
+    const reach = (far - most + radius) ** 2;
+    for (let o = 0; o < near.length; o += 16) {
+      if ((near[o] - point.x) ** 2 + (near[o + 1] - point.y) ** 2 + (near[o + 2] - point.z) ** 2 > reach) continue;
+      const x = point.x - near[o + 3], y = point.y - near[o + 4], z = point.z - near[o + 5], half = halves[near[o + 15]];
+      if (off(x * near[o + 6] + y * near[o + 7] + z * near[o + 8], x * near[o + 9] + y * near[o + 10] + z * near[o + 11], x * near[o + 12] + y * near[o + 13] + z * near[o + 14], half[0], half[1], half[2]) < radius + room) return true;
     }
     return false;
   };
@@ -147,21 +151,22 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
     lots.push({ where, list: own.map((index, at) => [index, drawn[at]]).filter(([, count]) => count).sort((a, b) => radii[b[0]] - radii[a[0]] || a[0] - b[0]) });
     yield;
   }
-  // A flat grid of squares as wide as the largest is across: the slab is hardly deeper than that. Each square's first ball, and each ball's next.
+  // A flat grid of squares half as wide as the largest is across: the slab is hardly deeper than that. Each square's first ball, and each ball's next.
   const room = all + taken.length, at = new Float32Array(4 * room), kind = new Uint16Array(all), machine = new Uint8Array(all), next = new Int32Array(room).fill(-1);
-  const reach = outline.widest + (share.outerAt + share.outerHalf) * nm + 3 * most, side_ = 2 * most * 1.0001, across = Math.ceil((2 * reach) / side_) + 1, first = new Int32Array(across * across).fill(-1);
+  const reach = outline.widest + (share.outerAt + share.outerHalf) * nm + 3 * most, side_ = most * 1.0001, across = Math.ceil((2 * reach) / side_) + 1, first = new Int32Array(across * across).fill(-1);
   const square = (value) => Math.floor((value + reach) / side_);
   let count = 0;
   const put = (x, y, z, radius, index) => {
-    at.set([x, y, z, radius], 4 * index);
+    const o = 4 * index;
+    (at[o] = x), (at[o + 1] = y), (at[o + 2] = z), (at[o + 3] = radius);
     const own = square(x) * across + square(z);
     next[index] = first[own];
     first[own] = index;
   };
   taken.forEach((ball, index) => put(ball.position.x, ball.position.y, ball.position.z, ball.radius, all + index));
   const free = (x, y, z, radius) => {
-    const i = square(x), k = square(z);
-    for (let a = i - 1; a <= i + 1; a++) for (let b = k - 1; b <= k + 1; b++) {
+    const near = radius + most, right = square(x + near), front = square(z + near); // where one that meets it can have its middle
+    for (let a = square(x - near); a <= right; a++) for (let b = square(z - near); b <= front; b++) {
       for (let other = first[a * across + b]; other >= 0; other = next[other]) {
         const o = 4 * other, dx = at[o] - x, dy = at[o + 1] - y, dz = at[o + 2] - z, apart = at[o + 3] + radius;
         if (dx * dx + dy * dy + dz * dz < apart * apart) return false;
@@ -179,8 +184,21 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
     outer: () => outerAt * nm,
     outside: (radius) => (outerAt + outerHalf) * nm + radius * 0.6,
   };
+  // The outer membrane is nearly full, and most places tried there are taken: told by how far along the outline and how deep a ball stands, before
+  // its place is worked out. Two balls are no farther apart than those two steps say, each a little stretched (FARTHER): so none is refused that had room.
+  const strip = 2 * most * FARTHER, strips = Array.from({ length: Math.ceil(outline.length / strip) + 1 }, () => []);
+  const stands = (s, y, radius) => strips[Math.min(strips.length - 1, Math.max(0, Math.floor(s / strip)))].push(s, y, radius);
+  const under = (s, y, radius) => {
+    const own = Math.floor(s / strip);
+    for (let a = Math.max(0, own - 1); a <= own + 1 && a < strips.length; a++) {
+      const list = strips[a];
+      for (let k = 0; k < list.length; k += 3) if (((list[k] - s) ** 2 + (list[k + 1] - y) ** 2) * FARTHER ** 2 < (list[k + 2] + radius) ** 2) return true;
+    }
+    return false;
+  };
   const placed = Object.fromEntries(ORDER.map((where) => [where, 0]));
   let steps = 0; // how many places were tried
+  let along = 0; // how far along the outline the last place in a membrane was tried
   const balls = [], normal = new THREE.Vector3(), edge = new THREE.Vector3(), spin = new THREE.Quaternion();
   for (const [which, item] of machines.entries()) {
     for (let one = 0; one < item.wanted; one++) {
@@ -188,7 +206,7 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
         if (++steps % PIECE === 0) yield;
         const y = cut - random() * slab, turn = turned(random);
         if (item.up) {
-          const s = random() * outline.length, offset = out[item.where](0);
+          const s = (along = random() * outline.length), offset = out[item.where](0);
           let shift = offset + inside(outline.spot(s, 0, y));
           shift += offset + inside(outline.spot(s, shift, y));
           point.copy(outline.spot(s, shift, y));
@@ -208,7 +226,9 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
           return (item.up ? high + radius <= cut && high - radius >= cut - slab : high + radius <= cut + PROUD * item.reach) && free(x, high, z, radius) && (item.up || !meets(balls[index], radius));
         });
         if (!fits) continue;
+        if (item.where === "outer") edge.copy(outline.spot(along + nm, 0, point.y)).sub(outline.spot(along, 0, point.y)).normalize();
         item.chains.forEach((chain, index) => {
+          if (item.where === "outer") stands(along + normal.copy(balls[index]).sub(point).dot(edge), balls[index].y, chain.radius);
           put(balls[index].x, balls[index].y, balls[index].z, chain.radius, count);
           machine[count] = which + 1;
           kind[count++] = chain.kind;
@@ -221,29 +241,33 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
     for (const chain of item.chains) wanted[rows[chain.kind][side]] += item.wanted;
     yield;
   }
+  // One protein by itself: a place is tried until one is free, or it is given up. A plain function, for what runs in a generator's own body is not made fast.
+  let due = false; // whether so much was tried that the page is to have its turn
+  const seat = (where, away, index, radius, tries) => {
+    for (let guard = 0; guard < tries; guard++) {
+      if (++steps % PIECE === 0) due = true;
+      const y = cut - radius - random() * Math.max(0, slab - 2 * radius);
+      if (away) {
+        // The outline is the cut's; the membrane runs a little outside it deeper in the slab, and leans: `inside` says how far off it a point is, and the second step meets it.
+        const s = (along = random() * outline.length), offset = away(radius);
+        if (where === "outer" && under(s, y, radius)) continue;
+        let shift = offset + inside(outline.spot(s, 0, y));
+        shift += offset + inside(outline.spot(s, shift, y));
+        point.copy(outline.spot(s, shift, y));
+      } else point.set((random() * 2 - 1) * outline.widest, y, (random() * 2 - 1) * outline.apothem);
+      if (!free(point.x, point.y, point.z, radius) || (!away && (inside(point) < radius + half * nm || meets(point, radius)))) continue; // the cheapest question first
+      if (where === "outer") stands(along, y, radius);
+      put(point.x, point.y, point.z, radius, count);
+      kind[count++] = index;
+      return;
+    }
+  };
   for (const { where, list } of lots) {
-    const before = count, tries = TRIES[where] ?? ELSE, away = out[where];
+    const before = count;
     for (const [index, many] of list) {
-      const radius = radii[index];
       for (let one = 0; one < many; one++) {
-        for (let guard = 0; guard < tries; guard++) {
-          if (++steps % PIECE === 0) yield;
-          const y = cut - radius - random() * Math.max(0, slab - 2 * radius);
-          if (away) {
-            // The outline is the cut's; the membrane runs a little outside it deeper in the slab, and leans: `inside` says how far off it a point is, and the second step meets it.
-            const s = random() * outline.length, offset = away(radius);
-            let shift = offset + inside(outline.spot(s, 0, y));
-            shift += offset + inside(outline.spot(s, shift, y));
-            point.copy(outline.spot(s, shift, y));
-          } else {
-            point.set((random() * 2 - 1) * outline.widest, y, (random() * 2 - 1) * outline.apothem);
-            if (inside(point) < radius + half * nm) continue;
-          }
-          if (!free(point.x, point.y, point.z, radius) || (!away && meets(point, radius))) continue;
-          put(point.x, point.y, point.z, radius, count);
-          kind[count++] = index;
-          break;
-        }
+        seat(where, out[where], index, radii[index], TRIES[where] ?? ELSE);
+        if (due) due = yield;
       }
       yield;
     }
