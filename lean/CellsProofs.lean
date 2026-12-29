@@ -56,6 +56,7 @@ import CellsProofs.Chemistry.ProducerReplacement
 import CellsProofs.Chemistry.TerminalRelease
 import CellsProofs.Chemistry.ReleaseEnergy
 import CellsProofs.Chemistry.DividedPotential
+import CellsProofs.Chemistry.IncrementSensitivity
 import CellsProofs.Chemistry.PopulationUnits
 import CellsProofs.Chemistry.PrescribedShell
 import CellsProofs.Chemistry.ShellEquilibrium
