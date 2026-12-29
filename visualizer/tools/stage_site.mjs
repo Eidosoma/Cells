@@ -40,7 +40,8 @@
 //                 packages. A package the list marks `"listed": false` is carried as every other and plays by its address;
 //                 packages/index.json gives it with `"listed": false` (the landing leaves it out), release.json says it
 //                 carried and not listed, and llms.txt and the sitemap name it nowhere.
-//   three.js      three.module.min.js and its licence, file objects, from node_modules/three at the version the page names.
+//   three.js      its two files (build_page.mjs, THREE_FILES), written short, and its licence, file objects, from node_modules/three at
+//                 the version the page names; the one names the other by its address in the store.
 //   the fonts     the tracked vendor/fonts/ (the families' own released files, their licences and fonts.css), a folder object.
 //   the page's script and scene   the staged page's one module script (viewer.js) and its scene (scene.json), file objects. The
 //                 script is written short (build_page.mjs, minified), three.js's licence before it, for it holds add-on modules
@@ -61,7 +62,7 @@
 //                 page's background and one turning ring; the About words let through after 20 seconds if the page has not
 //                 drawn), both put away by the page once it has drawn (src/ui/about.js). Its module script is named by
 //                 <script type="module" src> and its scene by the viewer's element's src, each at its address in the store, and
-//                 both, with three.js, by the head too (firstFiles), so that the browser asks for all three as soon as it reads it;
+//                 both, with three.js's two, by the head too (firstFiles), so that the browser asks for all four as soon as it reads it;
 //                 and two rewrites, each counted: every occurrence of three.js's cdnjs address becomes three's address in
 //                 the store, and the one Google Fonts link becomes the fonts' sheet in the store. Nothing else of the page
 //                 changes. The words are the page's own: the About words its scene carries (data/site/about.json, which they
@@ -116,7 +117,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import zlib from "node:zlib";
-import { ROOT, SHAPE_PACK, FINE_SHAPES, BUNDLER, fineShapeFiles, minified, wrap } from "./lib/build_page.mjs";
+import { ROOT, SHAPE_PACK, FINE_SHAPES, BUNDLER, THREE_FILES, fineShapeFiles, minified, threeBeside, threeFiles, wrap } from "./lib/build_page.mjs";
 import { bodyFiles } from "./lib/body_files.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { PACKAGES_FOLDER, PACKAGE_CAP_BYTES, PACKAGE_LIST, RELEASE_PACKAGES_CAP_BYTES, readPackageList, sitePackages } from "./lib/site_packages.mjs";
@@ -155,8 +156,8 @@ export const SHARE_SIZE = { width: 1200, height: 630, most: 200_000 };
 /** The site's root files, written into each release and put at the site's root with the pointer (--release). */
 export const ROOT_FILES = ["robots.txt", "sitemap.xml", "llms.txt"];
 export const FONTS_SHEET = "vendor/fonts/fonts.css";
-export const threeLocal = (version) => `./vendor/three/${version}/three.module.min.js`;
-const THREE_ADDRESS = /https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/three\.js\/([0-9][0-9a-z.-]*)\/three\.module\.min\.js/g;
+export const threeLocal = (version) => `./vendor/three/${version}/${THREE_FILES[0]}`;
+const THREE_ADDRESS = /https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/three\.js\/([0-9][0-9a-z.-]*)\//g;
 const FONTS_LINK = /<link rel="stylesheet" href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]*)">/g;
 const OUTSIDE_FONTS = /https:\/\/fonts\.(?:googleapis|gstatic)\.com/g;
 const STAGING_OWN = /^upload-\d+\.json$/;
@@ -278,23 +279,25 @@ export function fontFaces(css) {
  * in its link. `three` and `fonts` are the addresses written: since the store (section 12), three.js's file object and
  * the sheet in the fonts' folder object, each an absolute path on the site (a module's import and a sheet's link are
  * the page's own, and the files block does not reach them); a release's own folder (threeLocal, FONTS_SHEET) unless given.
- * Returns { text, three: { version, from, to, count }, fonts: { from, to, count, asked } }.
+ * three.js comes in several files (THREE_FILES): `three` is then the list of their addresses, in that order, and each is counted alone.
+ * Returns { text, three: { version, files: [{ from, to, count }] }, fonts: { from, to, count, asked } }.
  */
 export function rewritePage(content, { faces = null, three = null, fonts = null } = {}) {
   const versions = new Set([...content.matchAll(THREE_ADDRESS)].map((match) => match[1]));
   if (versions.size !== 1) fail(versions.size ? `the page names three.js at more than one version (${[...versions].join(", ")})` : "the page names no three.js on cdnjs");
   const version = [...versions][0];
-  const from = `https://cdnjs.cloudflare.com/ajax/libs/three.js/${version}/three.module.min.js`;
-  const to = three ?? threeLocal(version);
+  const to = three ?? threeBeside(threeLocal(version));
+  const files = threeBeside(`https://cdnjs.cloudflare.com/ajax/libs/three.js/${version}/${THREE_FILES[0]}`).map((from, k) => ({ from, to: to[k], count: count(content, new RegExp(escapeRegExp(from), "g")) }));
   const sheetAt = fonts ?? FONTS_SHEET;
-  const found = count(content, new RegExp(escapeRegExp(from), "g"));
   const modules = [...content.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)].map((match) => match[1]);
-  const imports = modules.reduce((sum, code) => sum + count(code, new RegExp(`(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)(["'])${escapeRegExp(from)}\\1`, "g")), 0);
-  if (!imports) fail("the page's module script does not import three.js from its cdnjs address");
-  if (found !== imports) fail(`the page names three.js's address ${found} times, and its module script imports it ${imports} times: every occurrence must be an import, or the page could load two copies of three.js`);
-  const elsewhere = count(content, /cdnjs\.cloudflare\.com/g) - found;
+  for (const { from, to: at, count: found } of files) {
+    const imports = modules.reduce((sum, code) => sum + count(code, new RegExp(`(?:\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)(["'])${escapeRegExp(from)}\\1`, "g")), 0);
+    if (!imports) fail(`the page's module script does not import three.js from its cdnjs address (${path.posix.basename(from)})`);
+    if (found !== imports) fail(`the page names three.js's address ${found} times, and its module script imports it ${imports} times: every occurrence must be an import, or the page could load two copies of three.js`);
+    if (content.includes(at)) fail(`the page already names ${at}`);
+  }
+  const elsewhere = count(content, /cdnjs\.cloudflare\.com/g) - files.reduce((sum, file) => sum + file.count, 0);
   if (elsewhere) fail(`the page names cdnjs ${elsewhere} more times, for something other than three.js ${version}`);
-  if (content.includes(to)) fail(`the page already names ${to}`);
 
   const links = [...content.matchAll(FONTS_LINK)];
   const outside = count(content, OUTSIDE_FONTS);
@@ -308,13 +311,13 @@ export function rewritePage(content, { faces = null, three = null, fonts = null 
       }
     }
   }
-  let text = content.replaceAll(from, to);
+  let text = files.reduce((so, file) => so.replaceAll(file.from, file.to), content);
   text = text.replace(links[0][0], `<link rel="stylesheet" href="${sheetAt}">`);
   // What was rewritten is all that changed, and nothing of the two other parties is left.
   if (count(text, /cdnjs\.cloudflare\.com/g) || count(text, OUTSIDE_FONTS)) fail("an address of cdnjs or Google Fonts is left after the rewrites");
-  if (count(text, new RegExp(escapeRegExp(to), "g")) !== found) fail("the release's address of three.js does not stand where cdnjs's stood");
-  if (text.replaceAll(to, from).replace(`<link rel="stylesheet" href="${sheetAt}">`, links[0][0]) !== content) fail("undoing the two rewrites does not give back the staged page");
-  return { text, three: { version, from, to, count: found }, fonts: { from: fontsFrom, to: sheetAt, count: 1, asked } };
+  if (files.some((file) => count(text, new RegExp(escapeRegExp(file.to), "g")) !== file.count)) fail("the release's address of three.js does not stand where cdnjs's stood");
+  if (files.reduce((so, file) => so.replaceAll(file.to, file.from), text).replace(`<link rel="stylesheet" href="${sheetAt}">`, links[0][0]) !== content) fail("undoing the two rewrites does not give back the staged page");
+  return { text, three: { version, files }, fonts: { from: fontsFrom, to: sheetAt, count: 1, asked } };
 }
 
 /** The names of the page's own script and scene as file objects of the store (section 12). */
@@ -489,13 +492,13 @@ export function siteStyle({ light, dark }) {
 export const NOSCRIPT_STYLE = `#${TEXT_ELEMENT}{visibility:visible;animation:none}#${COVER_ELEMENT}{display:none}`;
 
 /**
- * The three files no picture is drawn without, named in the head for the browser to ask for at once: the page's script, three.js and
+ * The files no picture is drawn without, named in the head for the browser to ask for at once: the page's script, three.js's own and
  * the scene. Else each is found by the one before it: three.js once the script is read, the scene once both run. Each is
  * asked for as the page then asks for it, so that the browser hands the page the copy it has and fetches none twice: a module by
  * `modulepreload`, and the scene as the viewer fetches it (src/ui/viewer.js, loadScene: the `fetch` of a page to its own site, which a browser
  * takes for the same only with `crossorigin`).
  */
-export const firstFiles = ({ script, three, scene }) => `<link rel="modulepreload" href="${script}"><link rel="modulepreload" href="${three}"><link rel="preload" as="fetch" crossorigin="anonymous" href="${scene}">`;
+export const firstFiles = ({ script, three, scene }) => `${[script, ...three].map((at) => `<link rel="modulepreload" href="${at}">`).join("")}<link rel="preload" as="fetch" crossorigin="anonymous" href="${scene}">`;
 
 /**
  * What the site's staging puts in a page's head, in this order; the root page has its base address first. `files`: the
@@ -1191,9 +1194,15 @@ export async function stageRelease({ staged, site, id, fineShapes = null, bodies
   // its files by path). Every object is made of the files' bytes alone: nothing of the release (its id, its date, its
   // base) is in any of them, so a file that does not change keeps its address from one release to the next.
   const threeAt = `vendor/three/${version}`;
-  const threeObject = await fileObject(`${threeAt}/three.module.min.js`, path.join(three, "build", "three.module.min.js"));
+  // three.js's files, each written short; a file that imports another names it by its address in the store, so the last is made first.
+  const threeText = await threeFiles(three), threeObjects = [];
+  for (const name of [...THREE_FILES].reverse()) {
+    const text = threeObjects.reduce((so, other) => so.replaceAll(`"./${other.name}"`, JSON.stringify(other.address)), threeText[name]);
+    if (/(?:\bfrom|\bimport)\s*["']\.{1,2}\//.test(text)) fail(`three.js's ${name} imports a file beside it that the release does not serve`);
+    threeObjects.unshift(await fileObject(`${threeAt}/${name}`, Buffer.from(text)));
+  }
   const fontsObject = await folderObject("vendor/fonts/", fonts, fontFiles);
-  const objects = [threeObject, await fileObject(`${threeAt}/LICENSE`, path.join(three, "LICENSE")), fontsObject];
+  const objects = [...threeObjects, await fileObject(`${threeAt}/LICENSE`, path.join(three, "LICENSE")), fontsObject];
   const beside_ = [], packed = [];
   for (const name of beside) beside_.push(await fileObject(name, path.join(staged, name)));
   // The finer shapes, which no export publishes: the site's alone, and named to the page by the files block below.
@@ -1216,7 +1225,7 @@ export async function stageRelease({ staged, site, id, fineShapes = null, bodies
   const blockOf = (items) => Object.fromEntries(items.map((object) => [object.key, object.hash]));
   const filesHere = blockOf([...beside_, ...packed]), filesUnlisted = blockOf(beside_);
 
-  const rewritten = rewritePage(content, { faces, three: threeObject.address, fonts: `${fontsObject.address}fonts.css` });
+  const rewritten = rewritePage(content, { faces, three: threeObjects.map((object) => object.address), fonts: `${fontsObject.address}fonts.css` });
   if (version !== rewritten.three.version) fail(`the page names three.js ${rewritten.three.version} and node_modules holds ${version}: the release serves the version the page was built for`);
   // The page's own script and its scene, each a file object (section 12), named by the page at its address; the page that
   // is left is a shell. Its script imports three.js at the store's address, so it resolves the same from a file as inline.
@@ -1224,8 +1233,12 @@ export async function stageRelease({ staged, site, id, fineShapes = null, bodies
   const parts = shellParts(rewritten.text);
   const licence = await readFile(path.join(three, "LICENSE"), "utf8");
   const script = await minified(parts.script, { notice: `This script holds add-on modules of three.js ${version}, under its licence:\n\n${licence}` });
-  const importsOf = (code) => count(code, new RegExp(`(?:\\bfrom\\s*|\\bimport\\s*)(["'])${escapeRegExp(threeObject.address)}\\1`, "g"));
-  if (importsOf(script) !== rewritten.three.count || count(script, new RegExp(escapeRegExp(threeObject.address), "g")) !== rewritten.three.count || !script.includes(licence.trim())) fail(`the page's script written short names three.js ${count(script, new RegExp(escapeRegExp(threeObject.address), "g"))} times, ${importsOf(script)} of them imports, where the page's own has ${rewritten.three.count}, or lost its licence`);
+  const importsOf = (code, at) => count(code, new RegExp(`(?:\\bfrom\\s*|\\bimport\\s*)(["'])${escapeRegExp(at)}\\1`, "g"));
+  if (!script.includes(licence.trim())) fail("the page's script written short lost three.js's licence");
+  for (const file of rewritten.three.files) {
+    const named = count(script, new RegExp(escapeRegExp(file.to), "g")), imported = importsOf(script, file.to);
+    if (named !== file.count || imported !== file.count) fail(`the page's script written short names three.js ${named} times, ${imported} of them imports, where the page's own has ${file.count} (${path.posix.basename(file.from)})`);
+  }
   const scriptObject = { ...(await fileObject(SCRIPT_NAME, Buffer.from(script))), key: null, role: "the page's module script" };
   const sceneObject = { ...(await fileObject(SCENE_NAME, Buffer.from(parts.scene))), key: null, role: "the page's scene" };
   objects.push(scriptObject, sceneObject);
@@ -1234,7 +1247,7 @@ export async function stageRelease({ staged, site, id, fineShapes = null, bodies
   // The site's words are the page's own (pageWords), and its picture the tracked one (sharePicture).
   const words = pageWords(content);
   const share = await sharePicture(sharePaths);
-  const first = { script: scriptObject.address, three: threeObject.address, scene: sceneObject.address };
+  const first = { script: scriptObject.address, three: threeObjects.map((object) => object.address), scene: sceneObject.address };
   const index = sitePage(shellText, id, words, { share, packages: packagesAt, files: filesHere, first });
   const root = sitePage(shellText, id, words, { root: true, share, packages: packagesAt, files: filesHere, first });
   const unlisted = unlistedPage(shellText, id, words, { files: filesUnlisted, first });
@@ -1384,11 +1397,11 @@ export async function stageRelease({ staged, site, id, fineShapes = null, bodies
         root_files: ROOT_FILES,
       },
       rewrites: [
-        { what: "three.js", from: rewritten.three.from, to: rewritten.three.to, count: rewritten.three.count },
+        ...rewritten.three.files.map((file) => ({ what: "three.js", ...file })),
         { what: "fonts", from: rewritten.fonts.from, to: rewritten.fonts.to, count: rewritten.fonts.count },
       ],
       // The page is a shell: its script and its scene stand in the store (below, by their roles), named by it at their addresses.
-      shell: { script: scriptObject.address, scene: sceneObject.address, plain_script: { bytes: Buffer.byteLength(parts.script), sha256: sha256(Buffer.from(parts.script)), by: BUNDLER, note: "the script as the staged page has it, its imports of three.js rewritten: what is served is this, written short, three.js's licence before it" }, first_files: Object.values(first), pages: Object.fromEntries(["index.html", "root.html", UNLISTED_PAGE].map((name) => [name, own.get(name).length])), note: "the page's module script (<script type=\"module\" src>) and its scene (the viewer's element's src) are file objects of the store; the pages hold the head, the host profile, the files block, the text for a reader without script and the cover" },
+      shell: { script: scriptObject.address, scene: sceneObject.address, plain_script: { bytes: Buffer.byteLength(parts.script), sha256: sha256(Buffer.from(parts.script)), by: BUNDLER, note: "the script as the staged page has it, its imports of three.js rewritten: what is served is this, written short, three.js's licence before it" }, first_files: Object.values(first).flat(), pages: Object.fromEntries(["index.html", "root.html", UNLISTED_PAGE].map((name) => [name, own.get(name).length])), note: "the page's module script (<script type=\"module\" src>) and its scene (the viewer's element's src) are file objects of the store; the pages hold the head, the host profile, the files block, the text for a reader without script and the cover" },
       inline_scripts: inlineScripts(root),
       totals: {
         files: entries.length,
@@ -1414,7 +1427,7 @@ export async function stageRelease({ staged, site, id, fineShapes = null, bodies
     await rename(writing, target);
     log(`wrote ${path.relative(site, target)}/: ${entries.length} files of its own, ${megabytes(record.totals.bytes)} (the page a shell of ${Buffer.byteLength(index).toLocaleString("en-US")} bytes${record.files.find((entry) => entry.path === "index.html")?.br ? `, ${record.files.find((entry) => entry.path === "index.html").br.bytes.toLocaleString("en-US")} as its brotli copy` : ""}); ${beside.length} files of the staged folder, as they are, each a file object of the store`);
     log(`  the page's script ${scriptObject.address} (${scriptObject.bytes.toLocaleString("en-US")} bytes, written short from ${Buffer.byteLength(parts.script).toLocaleString("en-US")}) and its scene ${sceneObject.address} (${sceneObject.bytes.toLocaleString("en-US")} bytes), file objects of the store`);
-    log(`  three.js: ${rewritten.three.count} occurrences of ${rewritten.three.from} -> ${rewritten.three.to}`);
+    for (const file of rewritten.three.files) log(`  three.js: ${file.count} occurrences of ${file.from} -> ${file.to}`);
     log(`  fonts: ${rewritten.fonts.count} link to Google Fonts -> ${rewritten.fonts.to} (${rewritten.fonts.asked.map((item) => `${item.family} ${item.weights.join("/")}`).join("; ")})`);
     log(`  the files block: ${Object.keys(filesHere).length} keys in index.html and root.html, ${Object.keys(filesUnlisted).length} in ${UNLISTED_PAGE}`);
     log(`  the site's words: the About words and ${words.views.length} views' names, read from the staged page; the share picture ${SHARE} (${share.width} by ${share.height}, ${share.bytes.length} bytes); root files ${ROOT_FILES.join(", ")} (for --release)`);

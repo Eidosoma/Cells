@@ -16,7 +16,7 @@ import http from "node:http";
 import { lstat, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import { MANIFEST_FILE, safePath } from "../src/spatial/contract.js";
-import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, claimsFiles, landingFiles, wrap, contentSecurityPolicy, ROOT, THREE_CDN, THREE_LOCAL, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_PROTEINS, DEFAULT_MEMBERS, DEFAULT_MACHINES, DEFAULT_CARDS } from "./lib/build_page.mjs";
+import { buildPage, splitUnitEvidence, proteinFiles, machineFiles, modelFiles, shapePacks, benchFiles, claimsFiles, landingFiles, wrap, contentSecurityPolicy, ROOT, THREE_CDN, THREE_LOCAL, threeBeside, threeFiles, DEFAULT_SCENE, DEFAULT_RUNS, DEFAULT_PROTEINS, DEFAULT_MEMBERS, DEFAULT_MACHINES, DEFAULT_CARDS } from "./lib/build_page.mjs";
 import { bodyFile, bodyKeys } from "./lib/body_files.mjs";
 import { FILES_ELEMENT, FILES_FORMAT } from "../src/core/files.js";
 
@@ -112,8 +112,8 @@ export function createServer({ scene = DEFAULT_SCENE, runs = DEFAULT_RUNS, offli
         });
         return;
       }
-      if (url.pathname === THREE_LOCAL) {
-        const file = await readFile(path.join(ROOT, "node_modules", "three", "build", "three.module.min.js"));
+      if (threeBeside(THREE_LOCAL).includes(url.pathname)) {
+        const file = (await threeFiles())[path.posix.basename(url.pathname)];
         response.writeHead(200, { "content-type": "text/javascript", "cache-control": "max-age=3600" }).end(file);
         return;
       }

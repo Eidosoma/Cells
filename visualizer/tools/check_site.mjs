@@ -127,7 +127,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
-import { ROOT } from "./lib/build_page.mjs";
+import { ROOT, THREE_FILES } from "./lib/build_page.mjs";
 import { COMPRESSIBLE, TEXTUAL, COVER_WAIT, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, UNLISTED_PAGE, UNLISTED_ROBOTS, contentType, jpegSize, packageAddress, pageColours, sitePolicy, verifyRelease } from "./stage_site.mjs";
 import { UUID_V4 } from "../src/core/host.js";
 import { checkUnlisted, newUnlisted } from "./unlisted_experiment.mjs";
@@ -1607,9 +1607,9 @@ try {
         .filter(Boolean);
     {
       const strays = whereAsked(browserRows), storeAsked = browserRows.filter((row) => row.path.startsWith("/r/store/"));
-      const threeAt = OBJECTS.find((object) => object.key?.endsWith("/three.module.min.js"))?.address;
+      const threeAt = THREE_FILES.map((name) => OBJECTS.find((object) => object.key?.endsWith(`/${name}`))?.address);
       const atAddress = (address) => storeAsked.some((row) => (address.endsWith("/") ? row.path.startsWith(address) : row.path === address));
-      const seen = { "the script": atAddress(SHELL.script), "the scene": atAddress(SHELL.scene), "three.js": Boolean(threeAt) && atAddress(threeAt), "the fonts": Boolean(FONTS_AT) && atAddress(FONTS_AT), "the cards": Boolean(cardsObject) && atAddress(cardsObject.address), "a package's files": PACKAGE_ADDRESSES.some(atAddress) };
+      const seen = { "the script": atAddress(SHELL.script), "the scene": atAddress(SHELL.scene), "three.js": threeAt.every((address) => address && atAddress(address)), "the fonts": Boolean(FONTS_AT) && atAddress(FONTS_AT), "the cards": Boolean(cardsObject) && atAddress(cardsObject.address), "a package's files": PACKAGE_ADDRESSES.some(atAddress) };
       check(`every file the files block names is asked at its address in the store and none at the release's: over the ${browserRows.length} requests of this run's visits, each under /r/${ID}/ is a file of the release's own, each under /r/store/ at an address release.json lists, none elsewhere; the script, the scene, three.js, the fonts, the cards and a package's files each asked there`, browserRows.length > 0 && !strays.length && Object.values(seen).every(Boolean) && storeAsked.every((row) => row.status === 200), JSON.stringify({ requests: browserRows.length, store: storeAsked.length, strays: strays.slice(0, 4), seen, failed: storeAsked.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
       // Planted: the root page with its files block taken out: it then asks for every file at the release's folder.
       const stripped = path.join(plants, "root-no-block.html");

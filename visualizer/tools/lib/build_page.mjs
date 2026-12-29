@@ -13,10 +13,31 @@ import { BODIES_FORMAT, codeOf } from "../../src/lenses/protein_bodies.js";
 import { canonicalAddress } from "../../src/lenses/laws_data.js";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const THREE_VERSION = "0.170.0";
+export const THREE_VERSION = "0.188.0";
+/** The files three.js comes in: the one the page imports, and the one that one imports beside it, by the name it imports it by (cdnjs's too). */
+export const THREE_FILES = ["three.module.min.js", "three.core.js"];
+/** The addresses of all of three.js's files, from the address of the first. */
+export const threeBeside = (address) => THREE_FILES.map((name) => address.slice(0, -THREE_FILES[0].length) + name);
 // Published pages may load scripts only from a short list of CDNs; cdnjs is the preferred one.
-export const THREE_CDN = `https://cdnjs.cloudflare.com/ajax/libs/three.js/${THREE_VERSION}/three.module.min.js`;
-export const THREE_LOCAL = "/vendor/three.module.min.js";
+export const THREE_CDN = `https://cdnjs.cloudflare.com/ajax/libs/three.js/${THREE_VERSION}/${THREE_FILES[0]}`;
+export const THREE_LOCAL = `/vendor/${THREE_FILES[0]}`;
+
+const shortened = new Map();
+/**
+ * three.js's files out of its package in `folder`, each written short, under the names cdnjs has them by: { name: text }. The package
+ * itself has held none written short since 0.186.1. three.js's licence stays at the head of each.
+ */
+export function threeFiles(folder = path.join(ROOT, "node_modules", "three")) {
+  if (!shortened.has(folder)) {
+    const short = async (name) => {
+      const plain = await readFile(path.join(folder, "build", name.replace(".min.js", ".js")), "utf8");
+      const { code } = await transform(plain, { format: "esm", target: "es2022", minify: true, legalComments: "inline" });
+      return [name, code];
+    };
+    shortened.set(folder, Promise.all(THREE_FILES.map(short)).then(Object.fromEntries));
+  }
+  return shortened.get(folder);
+}
 export const DEFAULT_SCENE = path.join(ROOT, "data", "architecture", "architecture.scene.json");
 // Generated replays (schema/RUN_VIEW.md, "Packaged for the viewer"). Never committed.
 export const DEFAULT_RUNS = path.join(ROOT, "out", "runs");
@@ -413,7 +434,8 @@ const SKELETON_HEAD =
 /**
  * One script for a page, bundled from `entry` with everything it imports, as the page carries
  * it inline; "three" is `three` (the pinned file on cdnjs, or the local copy). The map's page
- * and a view standing alone (tools/build_view_page.mjs) are both made by it.
+ * and a view standing alone (tools/build_view_page.mjs) are both made by it. It imports the file that three.js's own
+ * asks for as well, and takes nothing from it: the browser then asks for both at once and not for one after the other.
  */
 export async function bundle(entry, { three = THREE_CDN } = {}) {
   const made = await build({
@@ -425,6 +447,7 @@ export async function bundle(entry, { three = THREE_CDN } = {}) {
     target: "es2022",
     write: false,
     minify: false,
+    banner: { js: threeBeside(three).slice(1).map((address) => `import ${JSON.stringify(address)};`).join("\n") },
     legalComments: "inline", // what a module says of its licence (`/*!`, `@license`) stays where it says it; none did on 28 December 2026
     // A checkout whose node_modules is a link to another folder's: a module is named by the path it is reached by, inside
     // this folder, never by the folder the link leads to. The bundler writes each module's path above it as a comment, and

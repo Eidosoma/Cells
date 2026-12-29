@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { ROOT, THREE_CDN, wrap } from "../tools/lib/build_page.mjs";
+import { ROOT, THREE_CDN, threeBeside, wrap } from "../tools/lib/build_page.mjs";
 import { buildViewPage, views, fill, longDate, NOTICE } from "../tools/build_view_page.mjs";
 import { validate, SceneModel } from "../src/scene/model.js";
 
@@ -27,7 +27,7 @@ test("the Laws preview builds as an artifact page and loads scripts only from al
   assert.ok(content.includes(THREE_CDN), "three.js from cdnjs at the page's pinned version");
   const allowed = [/^https:\/\/cdnjs\.cloudflare\.com\//, /^https:\/\/fonts\.googleapis\.com\//];
   for (const [, url] of content.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)) assert.ok(allowed.some((pattern) => pattern.test(url)), `not an allowed host: ${url}`);
-  for (const [, url] of content.matchAll(/(?:from|import)\s*\(?\s*"(https?:\/\/[^"]+)"/g)) assert.equal(url, THREE_CDN, `a script from elsewhere: ${url}`);
+  for (const [, url] of content.matchAll(/(?:from|import)\s*\(?\s*"(https?:\/\/[^"]+)"/g)) assert.ok(threeBeside(THREE_CDN).includes(url), `a script from elsewhere: ${url}`);
   assert.ok(!/<script[^>]+src=/.test(content), "every script is inline but three.js");
   assert.ok(Buffer.byteLength(content) < 16 * 1024 * 1024, "over the 16 MB page limit");
   // The page's tokens: light on :root, dark under the media query (unless the page is set light) and under data-theme="dark", and a body background.

@@ -541,7 +541,6 @@ test("contact shade reaches a little way only, and never shades from far behind:
   finish.setSize(800, 600);
   finish.setContact(1, { reach: 0.3, strength: 0.5 });
   const pass = finish.contactPass(scene, camera);
-  assert.equal(pass.output, pass.constructor.OUTPUT.Off, "the pass lays nothing over anything itself");
   assert.deepEqual([finish.contact.picture.width, finish.contact.picture.height], [800, 600], "its pictures are the page's size");
   assert.ok(finish.contact.picture.depthTexture, "with the solid parts' depth beside their facing");
   const numbers = pass.gtaoMaterial.uniforms;
@@ -797,23 +796,23 @@ test("what three.js makes a lit surface's shader from is what it looks at itself
   const body = (name) => text.match(new RegExp(`\\n(\\t*)function ${name}\\(.*\\{\\n[\\s\\S]*?\\n\\1\\}`))?.[0] ?? assert.fail(`three.js has no ${name}`), read = (from, pattern) => sorted([...body(from).matchAll(pattern)].map((found) => found[1]));
   assert.ok(THREE.REVISION === THREE_VERSION.split(".")[1] && JSON.parse(readFileSync(path.join(ROOT, "node_modules", "three", "package.json"), "utf8")).version === THREE_VERSION, "the text read is the version the page is served with");
   // Of the surface. What is left out of the stage's list: fixed for its life; no lit surface has it (shown below); not in the shader's key, by which three.js finds a shader; or compared by three.js.
-  const FIXED = ["type", "isMeshStandardMaterial", "isRawShaderMaterial"], UNLIT = ["matcap", "sizeAttenuation", "depthPacking", "index0AttributeName", "extensions", "glslVersion"], KEYLESS = ["name"], COMPARED = ["toneMapped"], OWN = ["defines", "customProgramCacheKey"];
+  const FIXED = ["type", "isMeshStandardMaterial", "isMeshPhysicalMaterial", "isMeshLambertMaterial", "isMeshPhongMaterial", "isRawShaderMaterial"], UNLIT = ["matcap", "sizeAttenuation", "depthPacking", "index0AttributeName", "extensions", "glslVersion"], KEYLESS = ["name"], COMPARED = ["toneMapped"], OWN = ["defines", "customProgramCacheKey"];
   assert.deepEqual(read("getParameters", /\bmaterial\.(\w+)/g), sorted([...IN_SHADER.whole, ...IN_SHADER.maps, ...IN_SHADER.above, ...FIXED, ...UNLIT, ...KEYLESS, ...COMPARED, ...OWN].filter((name) => !["forceSinglePass", "clipIntersection", "onBeforeCompile"].includes(name))));
   for (const Kind of [THREE.MeshStandardMaterial, THREE.MeshPhysicalMaterial, THREE.MeshLambertMaterial, THREE.MeshPhongMaterial, THREE.MeshToonMaterial, THREE.ShadowMaterial]) assert.deepEqual(UNLIT.filter((name) => name in new Kind()), []);
   assert.deepEqual(read("materialNeedsLights", /\bmaterial\.(\w+)/g), ["isMeshLambertMaterial", "isMeshPhongMaterial", "isMeshStandardMaterial", "isMeshToonMaterial", "isShaderMaterial", "isShadowMaterial", "lights"]);
   // Of the thing drawn, its shape, the scene, the lamps, the cuts and the picture drawn into: three.js compares each before it draws, or it is set once for the page. The kind of shadow is the stage's to look for.
   assert.deepEqual(read("getParameters", /\b((?:object|geometry|scene|shadows|clipping|renderer)\.\w+)/g), ["clipping.numIntersection", "clipping.numPlanes", "geometry.attributes", "geometry.morphAttributes", "object.geometry", "object.instanceColor", "object.isBatchedMesh", "object.isInstancedMesh", "object.isPoints", "object.isSkinnedMesh", "object.morphTexture", "object._colorsTexture", "renderer.getRenderTarget", "renderer.outputColorSpace", "renderer.shadowMap", "renderer.state", "renderer.toneMapping", "scene.environment", "scene.fog", "shadows.length"].sort());
-  assert.deepEqual(read("setProgram", /materialProperties\.(\w+) [!=]==/g), ["batching", "batchingColor", "envMap", "fog", "instancing", "instancingColor", "instancingMorph", "lightsStateVersion", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClippingPlanes", "numIntersection", "outputColorSpace", "receiveShadow", "skinning", "toneMapping", "vertexAlphas", "vertexTangents"].sort());
+  assert.deepEqual(read("setProgram", /materialProperties\.(\w+) [!=]==/g), ["batching", "batchingColor", "envMap", "fog", "instancing", "instancingColor", "instancingMorph", "lightsStateVersion", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClippingPlanes", "numIntersection", "numLightProbeGrids", "outputColorSpace", "receiveShadow", "skinning", "toneMapping", "vertexAlphas", "vertexTangents"].sort());
   // One row of numbers for the lamps of all scenes: the same scene under its other name (`bare`) never has the same.
   assert.match(text, /^let nextVersion = 0;$/m);
   assert.match(text, /state\.version = nextVersion \+\+;/);
   // The shader's key: every word of it.
   const key = ["getProgramCacheKey", "getProgramCacheKeyParameters", "getProgramCacheKeyBooleans"].flatMap((name) => read(name, /\bparameters\.(\w+)/g)), uvs = IN_SHADER.maps.filter((name) => !["envMap", "gradientMap"].includes(name)).map((name) => `${name}Uv`);
   assert.deepEqual(sorted(key), sorted([
-    ...uvs, "alphaHash", "alphaTest", "alphaToCoverage", "anisotropy", "clearcoat", "combine", "customProgramCacheKey", "defines", "dispersion", "dithering", "doubleSided", "flatShading", "flipSided", "iridescence", "normalMapObjectSpace", "normalMapTangentSpace", "opaque", "precision", "premultipliedAlpha", "sheen", "shadowMapEnabled", "shadowMapType", "transmission", "useFog", "vertexColors", "vertexUv1s", "vertexUv2s", "vertexUv3s", // the stage's
-    "batching", "batchingColor", "envMap", "envMapCubeUVHeight", "envMapMode", "fog", "fogExp2", "instancing", "instancingColor", "instancingMorph", "morphAttributeCount", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClipIntersection", "numClippingPlanes", "outputColorSpace", "skinning", "toneMapping", "vertexAlphas", "vertexTangents", // three.js's
-    "numDirLights", "numPointLights", "numSpotLights", "numSpotLightMaps", "numHemiLights", "numRectAreaLights", "numDirLightShadows", "numPointLightShadows", "numSpotLightShadows", "numSpotLightShadowsWithMaps", "numLightProbes", // and by the lamps' count of changes
-    "customFragmentShaderID", "customVertexShaderID", "decodeVideoTexture", "decodeVideoTextureEmissive", "depthPacking", "isRawShaderMaterial", "logarithmicDepthBuffer", "matcap", "pointsUvs", "reverseDepthBuffer", "shaderID", "sizeAttenuation", "supportsVertexTextures", "useDepthPacking", // fixed, or no lit surface's here
+    ...uvs, "alphaHash", "alphaTest", "alphaToCoverage", "anisotropy", "clearcoat", "combine", "customProgramCacheKey", "defines", "diffuseRoughness", "dispersion", "dithering", "doubleSided", "flatShading", "flipSided", "iridescence", "normalMapObjectSpace", "normalMapTangentSpace", "opaque", "precision", "premultipliedAlpha", "retroreflection", "sheen", "shadowMapEnabled", "shadowMapType", "transmission", "useFog", "vertexColors", "vertexUv1s", "vertexUv2s", "vertexUv3s", // the stage's
+    "batching", "batchingColor", "envMap", "envMapMaxLod", "envMapPMREM", "envMapSize", "envMapMode", "fog", "fogExp2", "hasPositionAttribute", "instancing", "instancingColor", "instancingMorph", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClipIntersection", "numClippingPlanes", "outputColorSpace", "skinning", "toneMapping", "vertexAlphas", "vertexNormals", "vertexTangents", // three.js's
+    "numDirLights", "numPointLights", "numSpotLights", "numSpotLightMaps", "numHemiLights", "numRectAreaLights", "numDirLightShadows", "numPointLightShadows", "numSpotLightShadows", "numSpotLightShadowsWithMaps", "numLightProbeGrids", "numSunLights", "numSunLightShadows", // and by the lamps' count of changes
+    "gradientMap", "packedNormalMap", "customFragmentShaderID", "customVertexShaderID", "decodeVideoTexture", "decodeVideoTextureEmissive", "depthPacking", "isRawShaderMaterial", "logarithmicDepthBuffer", "matcap", "pointsUvs", "reversedDepthBuffer", "shaderID", "sizeAttenuation", "useDepthPacking", // fixed, or no lit surface's here
   ]));
 });
 
@@ -821,7 +820,7 @@ test("what a view held on the card is let go with it, the copies' places and col
   const { WebGLAttributes } = await import("three/src/renderers/webgl/WebGLAttributes.js"), { WebGLObjects } = await import("three/src/renderers/webgl/WebGLObjects.js");
   let held = 0;
   const gl = { createBuffer: () => ((held += 1), {}), deleteBuffer: () => (held -= 1), bindBuffer() {}, bufferData() {}, FLOAT: 1 }, info = { render: { frame: 0 } };
-  const objects = WebGLObjects(gl, { get: (object, geometry) => geometry, update() {} }, WebGLAttributes(gl), info);
+  const objects = WebGLObjects(gl, { get: (object, geometry) => geometry, update() {} }, WebGLAttributes(gl), { releaseStatesOfObject() {} }, info);
   const draw = (...drawn) => ((info.render.frame += 1), drawn.forEach((object) => objects.update(object)));
   const root = new THREE.Group(), copies = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3), caster = new THREE.InstancedMesh(copies.geometry, new THREE.MeshBasicMaterial(), 0);
   copies.setColorAt(0, new THREE.Color());

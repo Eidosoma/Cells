@@ -45,6 +45,12 @@ export function frameTimes(gap) {
   return { dt, real: passed > PAUSE_MS ? dt : passed };
 }
 
+/**
+ * The order solid things are drawn in: by surface, and the things of one surface from near to far. three.js's own puts copies (instances) after
+ * single things of the same surface before it looks at how near they are; where two lie equally deep, that changes which of them is seen.
+ */
+const inOrder = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+
 export class Stage {
   constructor({ canvas, host }) {
     this.canvas = canvas;
@@ -55,7 +61,8 @@ export class Stage {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap; // the edge is drawn by core/settled/light.js
+    this.renderer.setOpaqueSort(inOrder);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 5000);

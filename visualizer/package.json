@@ -32,7 +32,7 @@
     "select": "node tools/check_select.mjs"
   },
   "dependencies": {
-    "three": "0.170.0"
+    "three": "0.188.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2"

@@ -39,14 +39,14 @@ const SUN = new THREE.Vector3(-70, 150, 110);
 export const PROTEINS_LEVELS = {
   high: {
     light: { light: { sky: 0.42, side: 2.0, back: 0.5 }, dark: { sky: 0.3, side: 2.0, back: 0.8 } },
-    shadow: { kind: THREE.PCFShadowMap, strength: 0.5, soft: 0.0028, lamps: 1, apart: 0 },
+    shadow: { kind: THREE.BasicShadowMap, strength: 0.5, soft: 0.0028, lamps: 1, apart: 0 },
     reflect: 0.9,
     ground: "slate",
     ceiling: { draws: 96, triangles: 500_000 },
   },
   film: {
     light: { light: { sky: 0.36, side: 2.2, back: 1.0 }, dark: { sky: 0.24, side: 2.2, back: 1.4 } },
-    shadow: { kind: THREE.PCFShadowMap, strength: 0.5, soft: 0.004, lamps: 5, apart: 0.07 },
+    shadow: { kind: THREE.BasicShadowMap, strength: 0.5, soft: 0.004, lamps: 5, apart: 0.07 },
     reflect: 1.15,
     ground: "slate",
     ceiling: { draws: 200, triangles: 1_500_000 },

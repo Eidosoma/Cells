@@ -122,7 +122,7 @@ export function lipidMaterials(water) {
       void main() { float f = pow(clamp(dot(normalize(vNormal), normalize(vView)), 0.0, 1.0), 2.2); gl_FragColor = vec4(color, f * opacity);
       #include <colorspace_fragment>
       }`,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
+    transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendDst: THREE.OneFactor, toneMapped: false, fog: false,
   });
   glow.color = glow.uniforms.color.value;
   glow.userData.noContact = true;

@@ -3,8 +3,8 @@
 // as before, so glass blends as it always did and the screen's own smoothing of edges
 // stays. A view that asks for neither pays nothing: nothing here runs.
 //
-// Both use three.js's own add-on modules (MIT, three.js r170, examples/jsm), bundled into
-// the page by the build:
+// Both are three.js r170's own passes, kept here (MIT; core/settled), for later versions have
+// dropped the one and changed the other:
 //   GTAOPass         ground-truth ambient occlusion, with its Poisson denoise
 //   UnrealBloomPass  a chain of blurs at falling sizes
 //
@@ -29,10 +29,9 @@
 // up every lit surface again in every picture (`bare`, and `tellChanged` for what that hid).
 
 import * as THREE from "../three.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { GTAOPass, generatePdSamplePointInitializer } from "./settled/contact.js";
+import { UnrealBloomPass } from "./settled/glow.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { generatePdSamplePointInitializer } from "three/addons/shaders/PoissonDenoiseShader.js";
 import { asIf, shadersOf } from "./making.js";
 
 // Layers used only while the extra pictures are drawn; no camera looks at them otherwise.
@@ -45,14 +44,14 @@ const NO_CUT = {}; // the key for materials that are not cut
 // three.js's own text and fails where another version reads another thing.
 export const IN_SHADER = {
   /** Compared as they are. */
-  whole: ["transparent", "side", "forceSinglePass", "blending", "alphaToCoverage", "alphaHash", "premultipliedAlpha", "dithering", "vertexColors", "flatShading", "fog", "clipIntersection", "combine", "normalMapType", "precision", "vertexShader", "fragmentShader", "onBeforeCompile"],
+  whole: ["transparent", "side", "forceSinglePass", "blending", "alphaToCoverage", "alphaHash", "premultipliedAlpha", "dithering", "vertexColors", "flatShading", "wireframe", "fog", "clipIntersection", "combine", "normalMapType", "precision", "vertexShader", "fragmentShader", "onBeforeCompile"],
   /** Pictures laid on it: which one, and by which of the shape's places. */
   maps: [
     "envMap", "map", "alphaMap", "lightMap", "aoMap", "bumpMap", "normalMap", "displacementMap", "emissiveMap", "metalnessMap", "roughnessMap", "specularMap", "specularColorMap", "specularIntensityMap", "gradientMap",
-    "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "iridescenceMap", "iridescenceThicknessMap", "sheenColorMap", "sheenRoughnessMap", "transmissionMap", "thicknessMap", "anisotropyMap",
+    "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "iridescenceMap", "iridescenceThicknessMap", "sheenColorMap", "sheenRoughnessMap", "transmissionMap", "thicknessMap", "anisotropyMap", "diffuseRoughnessMap",
   ],
   /** Numbers of which only counts whether they are above nothing. */
-  above: ["alphaTest", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion"],
+  above: ["alphaTest", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion", "diffuseRoughness", "retroreflectivity"],
 };
 /** The word three.js tells a surface's own shader by where the surface gives none: the text of `onBeforeCompile`, which is compared as it is. */
 const NO_WORD = THREE.Material.prototype.customProgramCacheKey;
@@ -267,9 +266,7 @@ export class Finish {
       depth.format = THREE.DepthStencilFormat;
       depth.type = THREE.UnsignedInt248Type;
       contact.picture = new THREE.WebGLRenderTarget(width, height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType, depthTexture: depth });
-      contact.pass = new GTAOPass(scene, camera, width, height);
-      contact.pass.setGBuffer(depth, contact.picture.texture); // facing and depth come from the picture drawn here
-      contact.pass.output = GTAOPass.OUTPUT.Off; // it lays nothing over anything itself
+      contact.pass = new GTAOPass(camera, width, height, depth, contact.picture.texture); // facing and depth come from the picture drawn here
       contact.pass.blendMaterial.toneMapped = false; // a shade, no light: one shader, whatever curve the picture has
       contact.pass.updateGtaoMaterial({ distanceExponent: 1.4, distanceFallOff: 1, samples: 12, screenSpaceRadius: false });
       contact.pass.updatePdMaterial({ lumaPhi: 10, normalPhi: 3, radius: 6, radiusExponent: 2, rings: 2, samples: 12 });
@@ -281,7 +278,6 @@ export class Finish {
       contact.pass.setSize(width, height);
       contact.sized = sized;
     }
-    contact.pass.scene = scene;
     contact.pass.camera = camera;
     // What follows the scene's scale is set for each frame: these are plain numbers to the pass, no new shader.
     // (The number of samples is part of the shader: it is made again only where a quality level asks for another.)
