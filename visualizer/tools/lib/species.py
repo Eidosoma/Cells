@@ -424,8 +424,8 @@ class Reader:
             if key in entry and not (point(entry[key], 2) and 0 < entry[key][0] < entry[key][1]):
                 problems.append(f"the {name} level's {key} is two rising distances")
         kept = entry.get("kept")
-        if kept is not None and not (level == "cell" and isinstance(kept, dict) and not set(kept) - {"celsius", "protein_um2_s", "sources"} and number(kept.get("celsius")) and 0 <= kept["celsius"] <= 100 and positive(kept.get("protein_um2_s", 1)) and ("protein_um2_s" in kept) == bool(kept.get("sources"))):
-            problems.append(f"kept is of the cell level: celsius, from 0 to 100, and may give protein_um2_s with its sources")
+        if kept is not None and not (level == "cell" and isinstance(kept, dict) and set(kept) == {"celsius"} and number(kept["celsius"]) and 0 <= kept["celsius"] <= 100):
+            problems.append("kept is of the cell level, and gives celsius, from 0 to 100")
         mark = entry.get("sheet_mark")
         if mark is not None and not (isinstance(mark, dict) and not set(mark) - {"band", "note", "note_at_um", "roomy"} and positive(mark.get("band", 0.02)) and ("note_at_um" not in mark or point(mark["note_at_um"]))):
             problems.append(f"the {name} level's sheet_mark takes band, note, note_at_um and roomy")

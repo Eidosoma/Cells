@@ -34,9 +34,9 @@ test("every loose kind goes 2 D t on each axis with no drift, at any number of p
   // Planted: a protein that goes at a third more than its pace, and one that is carried along by a tenth of its spread.
   const quick = run(ready(new Walkers(nowhere(4000), { pace: 1.33 * PACES.protein, seed: 3 })), 1e-4, 0.004), carried = run(ready(new Walkers(nowhere(4000), { pace: PACES.protein, seed: 3 })), 1e-4, 0.004);
   assert.equal(judged(quick, PACES.protein, 0.004).length, 3);
-  // In a cooler cell slower, by water's thickness from the tables (0.692 mPa s at 37 °C, 1.002 at 20); a figure of its own stands.
+  // In a cooler cell slower, by water's thickness from the tables (0.692 mPa s at 37 °C, 1.002 at 20).
   assert.ok(Math.abs(pacesOf({ celsius: 20 }).atp / (PACES.atp * (293.15 / 310.15) * (0.692 / 1.002)) - 1) < 0.01);
-  assert.deepEqual([pacesOf(undefined), pacesOf({ celsius: 22, protein_um2_s: 43 }).protein], [PACES, 43]);
+  assert.deepEqual(pacesOf(undefined), PACES);
   for (let i = 0; i < 12000; i += 3) carried.at[i] += 0.1 * Math.sqrt(2 * PACES.protein * 0.004);
   assert.equal(judged(carried, PACES.protein, 0.004).length, 1);
   // Steps remember nothing: the way of one half of the time says nothing of the other's.

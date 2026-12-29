@@ -38,26 +38,27 @@ const STOP = 29;
 const MOST = 500;
 
 /**
- * How fast the loose kinds go: D, in square micrometres a second, at 37 °C where the study gives it.
- *   protein   green fluorescent protein in the cytoplasm of a mammal's cell, 87 in water and 3.2 times less there (1997, 10.1016/S0006-3495(97)78835-0)
- *   atp       464 in water at 40 °C (1996, 10.1016/0304-4165(96)00053-0), and half its pace in water in a muscle cell (1969, 10.1126/science.166.3910.1297)
- *   ion       sodium between the cells of a living rat's brain (2005, 10.1002/mrm.20444)
- *   inside    a small ion in a cell: half of sodium's 1,900 in water (the two studies above)
- *   water     28 % of its 3,000: water in a living rat's brain, most of which is in cells (2005, the same)
- *   signal    a small protein outside the cells: as in water, 87 (1997, the same)
- *   ribosome  0.1 to 0.4 (2016, 10.7554/eLife.10415)
- *   lipid     within the small fields of a rat cell's membrane, some 230 nm wide (2002, 10.1083/jcb.200202050)
- *   vesicle   one of 50 nm in a nerve's ending, over short ways (2016, 10.7554/eLife.15133): no figure was found for a cell like this one
+ * How fast the loose kinds go: D, in square micrometres a second, at 37 °C where the study gives it. Each paper's class (schema/SPECIES.md) as its record in PubMed Central gave it on 29 December 2026;
+ * a value whose paper is not openly licensed sets how a thing moves and is not shown on the page, which names the paper alone (SOURCES).
+ *   protein   green fluorescent protein in the cytoplasm of a mammal's cell, 87 in water and 3.2 times less there (1997, 10.1016/S0006-3495(97)78835-0; no licence stated)
+ *   atp       464 in water at 40 °C (1996, 10.1016/0304-4165(96)00053-0; closed), and half its pace in water in a muscle cell (1969, 10.1126/science.166.3910.1297; closed)
+ *   ion       sodium between the cells of a living rat's brain (2005, 10.1002/mrm.20444; closed)
+ *   inside    a small ion in a cell: half of sodium's 1,900 in water (the muscle cell's study and the one before; closed)
+ *   water     28 % of its 3,000: water in a living rat's brain, most of which is in cells (2005, the same; closed)
+ *   signal    a small protein outside the cells: as in water, 87 (1997, as the protein; no licence stated)
+ *   ribosome  0.1 to 0.4 (2016, 10.7554/eLife.10415; CC BY 4.0, permissive)
+ *   lipid     within the small fields of a rat cell's membrane, some 230 nm wide (2002, 10.1083/jcb.200202050; CC BY-NC-SA 4.0, non-commercial)
+ *   vesicle   one of 50 nm in a nerve's ending, over short ways (2016, 10.7554/eLife.15133; CC BY 4.0, permissive): no figure was found for a cell like this one
  */
 export const PACES = { protein: 27, atp: 230, ion: 1150, inside: 950, water: 840, signal: 87, ribosome: 0.25, vesicle: 0.06, lipid: 5.4 };
 /**
  * The same in a cell `kept` as its species' file says (schema/SPECIES_SHAPES.md). Those figures are of warm cells; in one kept cooler all goes slower, for water is thicker there and heat drives
- * less: worked out from how thick water is at each warmth, not measured. A figure of such a cell's own goes before.
+ * less: worked out from how thick water is at each warmth, not measured.
  */
 const thickness = (kelvin) => 10 ** (247.8 / (kelvin - 140)); // of water, but for a factor: within 1 % of its measured one from 0 to 100 °C
-export function pacesOf({ celsius = 37, protein_um2_s: protein } = {}) {
-  const kelvin = celsius + 273.15, slower = (kelvin / 310.15) * (thickness(310.15) / thickness(kelvin)), all = Object.fromEntries(Object.entries(PACES).map(([kind, pace]) => [kind, pace * slower]));
-  return protein ? { ...all, protein } : all;
+export function pacesOf({ celsius = 37 } = {}) {
+  const kelvin = celsius + 273.15, slower = (kelvin / 310.15) * (thickness(310.15) / thickness(kelvin));
+  return Object.fromEntries(Object.entries(PACES).map(([kind, pace]) => [kind, pace * slower]));
 }
 /** How fast a round thing turns that goes at `pace`, in radians squared a second: heat turns it as it moves it, by a law in its radius alone (3 D / 4 r², for a ball in a thin liquid). Worked out, not measured. */
 export const turnsOf = (pace, radius) => (3 * pace) / (4 * radius * radius);
@@ -334,10 +335,10 @@ export class Living {
     return this.lens.species?.levels?.find(({ id }) => id === "cell")?.kept;
   }
 
-  /** Where the paces are from, and what of the picture is its own choice. */
+  /** Where the paces are from. */
   get sources() {
-    const { celsius, protein_um2_s: protein } = this.kept ?? {}, paces = pacesOf(this.kept);
-    return celsius === undefined ? SOURCES : `${SOURCES} Those are of warm cells. This one is taken to be kept at ${celsius} °C, which is the picture's choice, and there all goes slower: ${Number((PACES.atp / paces.atp).toPrecision(2))} times, worked out from how thick water is.${protein ? ` Its proteins go at ${protein}, half as fast as in water, as in tobacco cells (10.1242/jcs.113.22.3921).` : ""}`;
+    const { celsius } = this.kept ?? {}, slower = PACES.atp / pacesOf(this.kept).atp;
+    return `${SOURCES}${this.nearest ? DENSE : ""}${celsius === undefined ? "" : ` Those are of warm cells; this one is taken to be at ${celsius} °C, the picture's choice, where all goes ${slower.toFixed(1)} times slower, worked out from how thick water is.`}`;
   }
 
   /** The sentences on the page. */
@@ -519,5 +520,6 @@ export class Living {
   }
 }
 
-const SOURCES = "Brownian motion: each loose thing takes steps by chance alone, with the diffusion coefficient measured for its kind, in µm²/s. A protein in the cytoplasm 27, and 87 in water (doi 10.1016/S0006-3495(97)78835-0). ATP 230: half of 464 in water (10.1016/0304-4165(96)00053-0, 10.1126/science.166.3910.1297). Sodium between cells 1,150 and water in them 840 (10.1002/mrm.20444). A lipid 5.4 (10.1083/jcb.200202050). Ribosomes 0.1 to 0.4 (10.7554/eLife.10415); how they turn follows from their size. Vesicles 0.06, in a nerve's ending (10.7554/eLife.15133). Each is one study: an indication. Organelles (0.03 to 0.07, 10.1371/journal.pone.0086847), chromatin, the ER, the Golgi, channels and pumps would move less than a pixel in a second, and stand. Walls turn the walkers back. They do not push one another, but for the proteins at true size near the membrane, which turn one another back and still get on at the measured pace. Where only a part of a crowd is drawn, one that leaves is replaced by one that comes in. At true size: 900 ribosomes to a cubic micrometre, as in a HeLa cell with 3 million (10.1016/j.cell.2018.05.042) if it holds 3,300; 3 million proteins (10.1002/bies.201300066); ATP 3.2 mM (10.1007/BF00928361); of ions at 150 mM one in twenty.";
-const NEARBY = " Near by all is at true size and as dense as in a cell, but of ions one in 20; the shapes are the picture's choice.";
+// What a visitor reads who points at the sentence: a value only where its paper is openly licensed.
+const SOURCES = "Brownian motion: each loose thing takes steps by chance alone, at the pace measured for its kind, and walls turn it back. Ribosomes: 0.1 to 0.4 µm²/s (doi 10.7554/eLife.10415). Vesicles: 0.06, in a nerve's ending (10.7554/eLife.15133). How fast the others go is set from 10.1016/S0006-3495(97)78835-0 (proteins), 10.1016/0304-4165(96)00053-0 and 10.1126/science.166.3910.1297 (ATP), 10.1002/mrm.20444 (ions, water) and 10.1083/jcb.200202050 (lipids). Each is one study: an indication. Organelles, at 0.03 to 0.07 (10.1371/journal.pone.0086847), would go less than a pixel in a second, and stand; so do chromatin, channels and pumps.";
+const NEARBY = " Near by all is at true size and as dense as in a cell, but of ions one in 20; the shapes are the picture's choice.", DENSE = " How dense: set from 10.1016/j.cell.2018.05.042 (ribosomes), 10.1002/bies.201300066 (proteins) and 10.1007/BF00928361 (ATP).";

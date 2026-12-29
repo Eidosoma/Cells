@@ -415,7 +415,7 @@ def build(datasets_folder, snapshot):
         "modelled": {"state": "generic", "text": "Cells models a generic cell and a sheet of such cells, with laws that name the channels and pumps of animal cells. No plant cell is modelled, and the project's record names no model of this plant. The leaf and the rosette are placeholder shapes: nothing at those scales is simulated."},
         "levels": [
             {"id": "molecules"},
-            {"id": "cell", "shape": {"kind": "prism", "sides": 4, "across_um": box_um, "height_um": high_um, "corner_um": 4},
+            {"id": "cell", "kept": {"celsius": 22}, "shape": {"kind": "prism", "sides": 4, "across_um": box_um, "height_um": high_um, "corner_um": 4},
              "note": f"The cell drawn is a box with a wall, for a cell of the leaf's upper layer (a palisade cell). It is {box_um} µm across, the width of the cylinder that one paper uses for such a cell, and {high_um} µm high: the picture's choice of the height at which a box of that width holds the 100 picolitres the paper gives. Its square outline is the picture's choice too. No plant cell is modelled.",
              "notes": [{"text": "A leaf cell, as a box with a wall"}, {"text": "Its square outline is the picture's choice", "roomy": True}], "sources": ["tolleter2024"], "fade_out_um": [280, 440]},
             {"id": "tissue", "shape": {"kind": "cell sheet", "rings": 6, "beyond": [[8, 0.34], [10, 0.2], [11, 0.1]]},
