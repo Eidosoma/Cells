@@ -125,11 +125,11 @@ export class LaneWalkers extends Walkers {
     this.spans = spans;
   }
 
-  step(dt) {
+  step(dt, first = 0, each = 1) {
     const { at, own, room, pace, chance, count, spans: [low, side] } = this;
     if (!own || !(dt > 0)) return;
     const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
-    for (let k = 0, i = 0; k < count; k++, i += 3) {
+    for (let k = first, i = 3 * first; k < count; k += each, i += 3 * each) {
       if (!own[k]) continue;
       for (let n = 0; n < steps; n++) {
         const s = at[i] + far * chance.next();
@@ -170,11 +170,11 @@ export class GateWalkers extends Walkers {
     Object.assign(this, { ends, width });
   }
 
-  step(dt) {
+  step(dt, first = 0, each = 1) {
     const { at, own, pace, chance, count, ends: [from, to], width } = this;
     if (!own || !(dt > 0)) return;
     const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
-    for (let i = 0; i < 3 * count; i += 3) for (let n = 0; n < steps; n++) {
+    for (let i = 3 * first; i < 3 * count; i += 3 * each) for (let n = 0; n < steps; n++) {
       const wide = width((at[i] = mirrored(at[i] + far * chance.next(), from, to)));
       at[i + 1] = mirrored(at[i + 1] + (far / wide) * chance.next(), -1, 1);
       at[i + 2] = mirrored(at[i + 2] + (far / wide) * chance.next(), -1, 1);

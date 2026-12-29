@@ -91,12 +91,15 @@ test("in a cleft narrower than a step the law holds along it, and at a gate alon
   }
 });
 
-test("a large crowd that goes on by halves, as a crowd is drawn, keeps the law, and its dots their place in the order of drawing", () => {
-  const crowd = new Crowd(ready(new Walkers(nowhere(4000), { pace: PACES.protein, seed: 23 }))), [real, dt] = PICTURES[0];
-  crowd.write = () => {};
-  for (let n = 0; n < 121; n++) crowd.step(dt, real, 0.25, 0);
-  const [one, other] = [0, 1].map((half) => { const at = crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 2 === half); return judged({ at, home: nowhere(2000), count: 2000 }, PACES.protein, (half ? 121 : 120) * dt); });
-  assert.deepEqual([one, other], [[], []]);
+test("a large crowd of any kind of walker that goes on by halves, as a crowd is drawn, keeps the law, and its dots their place in the order of drawing", () => {
+  const [real, dt] = PICTURES[0], pace = PACES.protein, open = { ends: [-50, 50], width: () => 1 }, lane = { spans: [[-0.2, 0.2], [-0.02, 0.02]], stretch: () => 1 };
+  for (const [walkers, axes] of [[new Walkers(nowhere(4000), { pace, seed: 23 })], [new LaneWalkers(nowhere(4000), { pace, seed: 29, ...lane }), 1], [new GateWalkers(nowhere(4000), { pace, seed: 31, ...open }), 1]]) {
+    const crowd = new Crowd(ready(walkers));
+    crowd.write = () => {};
+    for (let n = 0; n < 121; n++) crowd.step(dt, real, 0.25, 0);
+    const [one, other] = [0, 1].map((half) => { const at = crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 2 === half); return judged({ at, home: nowhere(2000), count: 2000 }, pace, (half ? 121 : 120) * dt, axes); });
+    assert.deepEqual([one, other], [[], []], walkers.constructor.name);
+  }
   // The dots it carries are drawn in the order of their spheres' centres: a sphere grows about its own centre, and never moves to the middle of the cell.
   const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([4, 0, 0, 6, 0, 0]), 3)));
   within(dots, 10);
