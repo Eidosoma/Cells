@@ -25,8 +25,8 @@ export function livingAsked(search = globalThis.location?.search) {
 }
 /** The road's own mark between the cell and its molecules. */
 export const ORGANELLE = "organelle";
-/** The species it is shown for so far. */
-export const LIVING = ["human"];
+/** Whether it is shown for a species: so far for the one the page opens with (`first`, by the scene), where it is tried. */
+export const isLiving = (species, first) => Boolean(species?.id) && species.id === first;
 
 /** How many times slower than measured the loose things go, seen from the cell's stop. */
 const SLOWER = 500;
