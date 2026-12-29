@@ -298,6 +298,19 @@ Because 4xy ≤ (x + y)², Q lies between x + y and 1.25(x + y). When both log c
 
 For [equal logs of −40](../CellsProofs/Chemistry/BindingResolution.lean#L222) the four nearest entries are ±1/4. For [−40 and −41](../CellsProofs/Chemistry/BindingResolution.lean#L230) their magnitudes are 7083691434263444/2⁵⁵. Both matrices have two positive diagonal entries and two negative cross entries, so both give zero. Evaluating the grouped expression for Q avoids this particular subtraction. [D589 results](../PROGRESS.md#d589-binding-resolution)
 
+<a id="binding-pivot"></a>
+
+**Which coordinate should we replace?** With release counts (7, 9, 11), moving the log concentrations along w = (99, 77, 63) changes each release log weight by the same amount per unit step, −693. To retain that shared response, choose a column j of the identity and replace it with w. Call the result B. For a positive definite response H, define D(H) as the determinant divided by the product of the diagonal entries.
+
+```text
+det(BᵀHB) = wⱼ² det(H)
+D(BᵀHB) = D(H) wⱼ²Hⱼⱼ / (wᵀHw)
+```
+
+The [first identity](../CellsProofs/Chemistry/BindingPivot.lean#L31) explains why changing coordinates on an already indefinite matrix with negative determinant cannot repair it. The [second](../CellsProofs/Chemistry/BindingPivot.lean#L58) gives a way to choose coordinates before forming the matrix. For fixed nonzero w, [maximize wⱼ²Hⱼⱼ](../CellsProofs/Chemistry/BindingPivot.lean#L75) over valid columns. The [binding specialization](../CellsProofs/Chemistry/BindingPivot.lean#L84) uses positive free concentrations and nonnegative binder amounts. The score ranks normalized determinants only. It gives no general bound on a solver's condition number.
+
+For the [three-ligand example](../PROGRESS.md#d589-binding-pivot), bound the diagonal entries below by dᵢ > 0 and the magnitudes of the off-diagonal entries above by eᵢⱼ. If 4eᵢⱼ² < dᵢdⱼ for every distinct pair, [every symmetric matrix in these bounds is positive definite](../CellsProofs/Chemistry/BindingPivot.lean#L115). The proof splits twice the quadratic form into three terms, one for each pair. This test is sufficient. Where it fails, an explicit negative determinant can still settle the question.
+
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
 <a id="binding-release-bounds"></a>

@@ -30,6 +30,20 @@ At (−36, −37) the [four entries sum to −15/2⁵³ mM](CellsProofs/Chemistr
 
 At (−40, −40) and (−40, −41) the nearest values sum to **zero**. All six stored matrices at those inputs have entry magnitudes above 1/8 mM. Even with exact addition their sums differ from the true responses by at least 100%. This includes the two positive Hessian sums at (−40, −40). [Lean proves the storage limit](docs/EXAMPLES.md#binding-resolution) for any entries in that range. The original sign decisions above stand.
 
+<a id="d589-binding-pivot"></a>
+
+**Which coordinate should carry the common change?** At the [three-ligand input](https://github.com/Eidosoma/Cells/blob/fba08bd82c600d98e76e3a263b0b1d370fe30e0e/lean/checks/binding_response.py#L171-L186), the two stored Hessians have negative determinants, approximately −1.2143 × 10⁻³⁰ mM³ for NumPy and −1.2167 × 10⁻³⁰ mM³ for compiled CPU JAX. An exact change of basis preserves their signs. The residual derivative has positive determinant but lacks symmetry.
+
+In a separate calculation we replaced one column of the identity by w = (99, 77, 63) **before rounding** the reference response. Each independent entry of the resulting symmetric matrix could take its nearest binary64 value or either adjacent value. We tested all 3⁶ possibilities with exact principal minors.
+
+| Column replaced | Score wⱼ²Hⱼⱼ (mM) | Normalized determinant at nearest entries | Positive definite | [Whole interval certified](docs/EXAMPLES.md#binding-pivot) |
+|---|---:|---:|---:|---|
+| 1 | 1.39 × 10⁻¹⁴ | 2.11 × 10⁻¹⁷ | 405/729 | No |
+| 2 | 1930.031653577920 | 0.99993046660639 | 729/729 | Yes |
+| 3 | 1930.031653578114 | 0.99993046660649 | 729/729 | Yes |
+
+With column 1, lowering diagonal 2 or 3 alone by one step reversed the determinant sign. Columns 2 and 3 stayed positive definite even between the tested values. A separate 190-digit centered calculation reproduced the nearest entries. These counts describe the [sensitivity of one reference matrix](docs/CPU_REPLAYS.md#binding-pivot). They give neither a failure probability nor a convergence result for the engine.
+
 [Replay commands](docs/CPU_REPLAYS.md#binding-curvature) · [Response claim](claims/binding-ligand-response.md)
 
 <a id="d589-weighted-release"></a>

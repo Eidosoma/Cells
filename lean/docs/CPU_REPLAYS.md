@@ -133,6 +133,20 @@ python3 -IB checks/binding_resolution.py "$curvature"
 
 The [reader](https://github.com/Eidosoma/Cells/blob/67c58ddeffbc39f01d8d32da3ffc7ae882f991ff/lean/checks/binding_resolution.py) uses the [Mathlib bound on exp(1)](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L25-L30) to enclose each entry between adjacent rounding midpoints. It checks the five two-ligand pairs with 1 mM binder on all three paths. Compare `nearest_sum_mM` with each stored `exact_sum_mM`. When `resolution_limited` is true, the [spacing bound](EXAMPLES.md#binding-resolution) excludes relative errors below 100% for the exact sum. Exit 0 means the diagnostic completed. The original sign test retains its own verdict.
 
+<a id="binding-pivot"></a>
+
+#### Compare the three coordinate choices
+
+Reuse the saved `--curvature` JSON above, including when its sign check exits 1. Run from `lean/` with the [reader](https://github.com/Eidosoma/Cells/blob/8f742ff59a807ead359c0e3733928a37f1cc69eb/lean/checks/binding_pivot.py) beside `binding_resolution.py`.
+
+```bash
+python3 -B checks/binding_pivot.py "$curvature"
+```
+
+`stored` reports symmetry and determinants calculated from the three original matrices. `reference_before_rounding` uses the same fixed input with 1 mM binder, unit base weight and mutually exclusive releases of 7, 9 or 11 copies. To bound exp(u), the reader uses the degree 39 and 40 alternating sums at u/64, rounds outward and raises the bounds to the 64th power. It changes the reference coordinates using integer entries, then checks that both bounds select the same nearest binary64 value.
+
+Compare `positive_definite_of_729` with `symmetric_interval_certified`. The first counts discrete combinations. The second checks the [sufficient inequalities](EXAMPLES.md#binding-pivot) on the whole interval between neighbors, preserving symmetry. Column and diagonal numbers start at 1. Exit 0 means the diagnostic completed. It leaves the [original sign verdict](../PROGRESS.md#d589-binding-pivot) unchanged.
+
 ### Replaying the D588 checks
 
 Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.
