@@ -535,8 +535,8 @@ scene once more without its lamps. three.js keeps a scene's lamps by the scene i
 surface anew in every picture. The extra pictures are now drawn under another name of the same scene. A view may go on changing a surface without
 telling three.js: the stage looks for it once a picture, and `tests/look.test.mjs` holds its list against three.js's own text. The human's cell sets up 30
 surfaces in a picture where it was 77, the sheet 8 for 43, *E. coli* 8 for 34, and with flux on 34 for 81; what is left is the two-sided glass, which
-three.js sets up twice itself. No picture changed: 112 views at each of the three levels, held still, are the same as before in every pixel but for the
-last step of one fade, which ends in one of two ways before and after. The tables below are from before it.
+three.js sets up twice itself. No change of the 3D picture was found (29 December 2026): 112 views at each of the three levels, held still, have every
+pixel of it as before, but for the last step of one fade, which ends in one of two ways before and after. The tables below are from before it.
 
 Measured on 24 December 2026, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
 frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 40 on 32), and the card
