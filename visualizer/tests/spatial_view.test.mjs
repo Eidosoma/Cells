@@ -102,6 +102,7 @@ function instances(scene) {
     form.parts.forEach((item, k) => {
       form.mesh.getMatrixAt(k, matrix);
       matrix.decompose(position, turn, size);
+      if (matrix.determinant() === 0) size.setFromMatrixScale(matrix); // of a form drawn at no size three.js says that it stands at its own
       out[`${item.shape.representation_id}:${item.part}${item.end ?? item.k ?? item.axis ?? ""}`] = { at: position.toArray(), size: size.toArray(), up: new T.Vector3(0, 1, 0).applyQuaternion(turn).toArray(), form: form.key };
     });
   }
