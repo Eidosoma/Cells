@@ -60,6 +60,12 @@ The two-reservoir solve now has a proof of invertibility from positive volumes a
 
 **Could the compiler change the answer when both debits are exact?** Let each share end at 2⁻⁵⁴ fmol instead. Each debit is ½ − 2⁻⁵⁴. Adding the debits to zero and subtracting once leaves 2⁻⁵³. Posting the first directly to the voxel puts the remainder halfway between ½ and the next number above it. Rounding to even leaves ½. Subtracting the second leaves 2⁻⁵⁴. Both port orders give the same answer within either method. [The D586 comparison](../PROGRESS.md#d586-field-returns) checks the value as well as the permutation.
 
+<a id="many-port-returns"></a>
+
+**Can a growing share spoil a sum whose endpoints both fit?** Count amounts in common binary ticks. Let r be the untouched stock, and sᵢ and fᵢ the staged and final shares. Remove sᵢ and credit fᵢ before moving on. Putting every growing share first gives the largest possible intermediate stock, **r + ∑ max(sᵢ, fᵢ)**. All paired orders stay below 2¹⁰⁶ ticks exactly when this maximum does. If every share shrinks, the initial stock suffices. Removing *all* shares before crediting any requires only the two endpoint bounds, even if the two passes visit ports in different orders.
+
+The [two-word proof](../CellsProofs/Tissue/PortReturns.lean#L117) assumes nonnegative stocks, individually representable signed postings, nearest rounding and exact addition residuals. The budget suffices for exact recovery. Exceeding it alone does not imply loss. For a [concrete loss](../CellsProofs/Tissue/PortReturns.lean#L253), take r = 1, tick = 2⁻¹⁰⁵ fmol and two ports 1 → 2¹⁰⁵ + 2⁵³ and 2¹⁰⁵ → 1. Crediting the first before removing the second reaches 2¹⁰⁶ + 2⁵³ + 1. Two ties round down, first the high word and then its residual. The sum loses one tick. [Both CPU backends](../PROGRESS.md#d587-recovery) reproduce it.
+
 **Can a positive endpoint arise during passive transport?** For N equal shares, let x be a staged concentration, y the corresponding receiver concentration, b the fixed bath concentration and a the dimensionless permeability step for both membranes. A forward Euler update U sends (x, y) to (x + Na(y − x), y + a(x + b − 2y)). With 0 ≤ Na ≤ 1 and 0 ≤ 2a ≤ 1 each result is a convex combination. For this affine system with fixed coefficients within a step, the [explicit ARS update](../CellsProofs/Tissue/FieldDepletion.lean#L189) averages the input and U applied twice. It preserves x,y ≥ b > 0 in exact arithmetic. A separate operation returns the slots to the voxel.
 
 The finite-field exchange proof accounts for heat when a changed staging volume mixes back into a uniform field. At extreme single-voxel depletion, all nine cases follow float64 rounding and rollback. Only three reach the requested endpoint exactly. Two experiments resolve local release. Two [dialysis controls](../PROGRESS.md#d586-dialysis) report a positive residual concentration. Complete donor-to-field recovery remains open. [Field proof and numerical finding](../claims/continuum-field-exchange.md) · [Paired measurements](../WET_LAB_EVIDENCE.md#pair-finite-donor-field-recovery)
@@ -200,6 +206,21 @@ At each scale, vary the initial n alone, holding the increment d and volume fixe
 
 For nonzero d the [CPU reader](CPU_REPLAYS.md#d586-increment-replay) instead starts from the endpoint energy difference. If μ₁ is the final chemical potential, then d Φ′ = μ₁ − Φ and d Φ″ = RT/(n+d) − 2Φ′. It evaluates these identities in decimal arithmetic before rounding to binary64. This isolates the derivative with respect to the signed change from the rule that chose the change.
 
+<a id="increment-series"></a>
+
+**How small is the error near zero change?** Write x = d/n. Differentiate the ideal potential averaged along n + td for 0 ≤ t ≤ 1. Either order of the [mixed derivative](../CellsProofs/Chemistry/IncrementSensitivity.lean#L249) gives the integral of −RT t/(n + td)². At d = 0 the answer is −RT/(2n²). The curvature in d instead integrates a numerator with t², giving −RT/(3n²).
+
+For |x| < 1 the [normalized series](../CellsProofs/Chemistry/IncrementSeries.lean#L79) use powers (−x)ʲ. Multiply the first derivatives by n/RT and the second by n²/RT.
+
+| Derivative | Coefficient of (−x)ʲ |
+|---|---:|
+| Initial amount | 1/(j + 1) |
+| Signed change | 1/(j + 2) |
+| Mixed | −(j + 1)/(j + 2) |
+| Twice in the change | −(j + 1)/(j + 3) |
+
+All four coefficient magnitudes are at most one. Suppose the computed ratio z satisfies |z| ≤ ⅛ and |z − x| ≤ 2⁻⁵⁵. With a = ⅛ + 2⁻⁵⁵ the discarded tail is at most a¹⁹/(1 − a) < 8 × 10⁻¹⁸. If storage of coefficients, products and sums incurs at most 2⁻⁵² absolute error on inputs of magnitude at most two, the [degree-18 calculation](../CellsProofs/Chemistry/IncrementSeries.lean#L288) has total normalized error below 10⁻¹⁵. A gap of at least 2 × 10⁻¹⁵ between exact normalized answers therefore preserves strict order. Final rescaling, the outer branch and ordering arbitrary adjacent inputs require separate checks. [D587 comparison](../PROGRESS.md#d587-splice)
+
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
 <a id="binding-release-bounds"></a>
@@ -275,6 +296,12 @@ Deterministic assembly reactions reverse direction across equilibrium and dissip
 The reaction integrator preserves closed material inventories through its stages and dense output in exact arithmetic. A partially purified enzyme assay recovered 100.2% of the initial G6P + F6P at 30 minutes. In one cell-extract course the measured pair fell by 22.29%, limiting which experiments can test the closed-pool assumption. [Conservation proof, native replay and both assays](../claims/rosenbrock-inventory.md)
 
 ## Uptake and washing
+
+<a id="bath-fraction"></a>
+
+**Can one pair of volumes explain a whole transfer record?** Suppose starting concentrations are fixed. Write d for the donor drop, a for the receiver rise and w for the donor fraction of total volume. With no other reservoir, fixed volumes require wd = (1 − w)a. If each change may move independently by ε in either direction while staying nonnegative, the [single-row condition](../CellsProofs/Transport/FiniteBathReadout.lean#L32) is |(d + a)w − a| ≤ ε.
+
+For a finite nonempty record of positive changes, each row gives an interval for w. A common w exists exactly when every two intervals intersect. Thus the [least uniform allowance](../CellsProofs/Transport/FiniteBathReadout.lean#L85) is the largest value of |dᵢaⱼ − dⱼaᵢ|/(dᵢ + aᵢ + dⱼ + aⱼ). In the [insert example](../PROGRESS.md#d587-caffeine), the changes (1.1, 0.4) and (2.3, 1.3) mM require 0.51/5.1 = 0.10 mM. At w = ⅓ all four rows fit. This asks whether the concentration record could balance. It assumes synchronous, representative bulk values and does not test a rate law or bound a shared baseline error.
 
 The site-uptake proof gives both the steady import rate and its error while occupancy changes. Two independent EGF studies measured bound and internalised ligand, but fitted rates still leave a held-out uptake comparison open. The rotor replay checks work and heat through reversal, and the division replay counts both daughters through growth and extinction. [Steady uptake](../claims/steady-site-uptake.md) · [Paired EGF measurements](../WET_LAB_EVIDENCE.md#pair-site-uptake-steady-occupancy) · [Rotor work and heat](../claims/rotor-trapezoid-work.md) · [Both-daughter inventory](../claims/both-daughter-inventory.md)
 

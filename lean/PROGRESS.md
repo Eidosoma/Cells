@@ -2,6 +2,40 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d587-splice"></a>
+
+## Where the two mixed derivatives disagree
+
+On [D587](https://github.com/Eidosoma/Cells/tree/ce90af69134c9de80bc114d75465702b1187961b), the ideal mean chemical potential depends on the initial amount n and the signed change d. At **d = 0** the two orders of differentiation must give −RT/(2n²). At n = 1 fmol the compiled CPU calculation returned zero when the slope in n was differentiated in d. The opposite order gave the expected −1.2887417058 pJ/fmol³. The second derivative in d was also zero, against −0.8591611372 pJ/fmol³. The initial-amount curvature passed.
+
+All four second-order transform combinations showed these two errors at each of four starting amounts. The [joint check](docs/CPU_REPLAYS.md#d587-joint) passed 48/52 rows, 1,008/1,040 scalar comparisons and 28/32 separated ordering intervals. All 48 nonzero changes passed. The 16 adjacent binary64 intervals are diagnostic because even the rounded references can tie. The [earlier fixed-amount comparison](#d586-increment) used different probes.
+
+The [degree-18 bound](docs/EXAMPLES.md#increment-series) covers four normalized derivatives on the inner interval. On the 36 eligible inputs a **separate host calculation** passed 144/144 checks. The largest truncation was about 7.56 × 10⁻¹⁸ and the largest rounded error about 1.04 × 10⁻¹⁶. The host polynomial is a control for the [reader](https://github.com/Eidosoma/Cells/blob/7f1be4337f5706e8fcf4c9c38a6b305d1bd56e7a/lean/checks/divided_potential.py). Those numbers do not describe the engine’s derivative at zero.
+
+<a id="d587-recovery"></a>
+
+## Returning many shares without losing a tick
+
+The [D586 failure](#d586-field-returns) raised two questions. What if we retain both words of the stock and return each endpoint separately? Does it matter when a port takes its share back? On D587 we tested the existing two-word addition primitive in isolation, with integer totals as the reference. The [budget proof](docs/EXAMPLES.md#many-port-returns) guarantees exact recovery below a strict limit. At and above that limit we tested both a success and a predicted loss.
+
+| Schedule | Orders per CPU backend | Exact final sums | Predicted losses reproduced |
+|---|---:|---:|---:|
+| Remove one share and credit its endpoint immediately | 181 | 180 | 1 |
+| Remove all shares, then credit all endpoints in an independent order | 15,601 | 15,601 | 0 |
+
+Across eight cases with one to five ports, **15,782/15,782 predictions matched on each of NumPy and compiled CPU JAX**. The [reader](https://github.com/Eidosoma/Cells/blob/7f1be4337f5706e8fcf4c9c38a6b305d1bd56e7a/lean/checks/field_depletion.py) checked both words at every posting. Of the paired orders, 179 stayed in budget, one reached 2¹⁰⁶ ticks exactly, and one lost a tick despite representable starting and final stocks. In the last case the rising share went first. Reversing the ports restored exact recovery. The [control](docs/CPU_REPLAYS.md#d587-returns) uses retained endpoints. It cannot recover a difference already rounded to a single debit by a live exchange.
+
+<a id="d587-caffeine"></a>
+
+## Caffeine on both sides of a membrane
+
+Two laboratories measured caffeine on both sides. The donor signal fell and the initially blank receiver signal rose. The [D587 neutral route](docs/CPU_REPLAYS.md#d587-bath) predicted inward transfer for both starting gradients, outward transfer on reversal and zero at equality. Only the first direction was observed in these records. A positive fixture permeability suffices for that comparison. The [earlier dialysis controls](#d586-dialysis) measured a different observable.
+
+- **Droplets.** [Nisisako, Portonovo & Schmidt, Fig. 5](https://cbmsociety.org/conference/proceedings_archive.html) started at 10 and 0 mM in about 5.9 and 4.8 nL. At 394 s the donor read about 4.1 mM. Receiver readings bracketing it at about 379 and 417 s were both near 4.25 mM. [Thesis Fig. 6-9](https://escholarship.org/content/qt8sr1v0w3/qt8sr1v0w3.pdf#page=98) shows the same record. Fixed nominal volumes would give 5.51 mM at complete mixing. If both bulk concentrations were at most 4.5 mM at 394 s, at most 48.15 of the initial 59 pmol would be in those two volumes. The 10.85 pmol difference depends on an assumed ceiling and fixed volumes. The alternating local readings do not establish a loss.
+- **Membrane insert.** [Frison et al., Fig. 5b–c](https://pmc.ncbi.nlm.nih.gov/articles/PMC13261619/) started at 10.7 and 0 mM. At roughly 6, 12, 18 and 24 h the donor markers read 9.6, 9.3, 8.9 and 8.4 mM, the receiver 0.4, 0.7, 1.0 and 1.3 mM. We use the graph despite the text placing 1 mM at 6 h. The receiver volume after filling is unspecified. Treating the rounded readings as simultaneous bulk values with fixed starts, **0.10 mM** is the [smallest common correction allowance](docs/EXAMPLES.md#bath-fraction) consistent with any fixed volume ratio. The 6 and 24 h rows force it. A donor fraction of ⅓ attains it. The allowance measures consistency of those numbers. The assay precision remains unknown. The NMR slices were interleaved and local.
+
+The [figure readings and assumptions](checks/data/caffeine_transfer.json) leave mass closure and permeability open in both preparations. Separately, the five component checks had a maximum flux error of 7.11 × 10⁻¹⁵ fmol/s. The resolved pump tissue at 20 ms gave −0.0002160444 fmol inward against −0.0002161662 from the passive reference, with maximum final relative amount error 1.71 × 10⁻⁴.
+
 <a id="d586-field-returns"></a>
 
 ## 29 December 2026 · A moving contact can change the CPU acceptance decision

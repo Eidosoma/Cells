@@ -224,5 +224,83 @@ theorem increment_signs {rt n d : ℝ} (ht : 0 < rt) (hn : 0 < n) (hd : 0 < n + 
       (second_cont rt hn hd) continuousOn_const (fun t h => (b t h).le)
       ⟨1, right_mem_Icc.mpr zero_le_one, b 1 ⟨zero_lt_one, le_rfl⟩⟩
 
+/-- Vary the initial amount at fixed change. The segment weight is one. -/
+theorem initial_mean (rt : ℝ) {n d : ℝ} (hn : 0 < n) (he : 0 < n+d) :
+    sensitivity rt d n = ∫ t in (0:ℝ)..1, rt / (n+t*d) := by
+  by_cases hd : d = 0
+  · simp [hd, sensitivity]
+  have h : ∀ t ∈ uIcc (0:ℝ) 1, HasDerivAt (fun x => rt * log (n+x*d) / d)
+      (rt / (n+t*d)) t := by
+    rw [uIcc_of_le zero_le_one]
+    intro t ht
+    have pos := along hn he ht
+    have g := (((hasDerivAt_id' t).mul_const d).const_add n).log pos.ne'
+    convert (g.const_mul rt).div_const d using 1
+    field_simp
+    ring
+  have c : ContinuousOn (fun t => rt / (n+t*d)) (Icc (0:ℝ) 1) :=
+    ContinuousOn.div (by fun_prop) (by fun_prop) fun _ ht => (along hn he ht).ne'
+  rw [sensitivity, if_neg hd, intervalIntegral.integral_eq_sub_of_hasDerivAt h
+    (c.intervalIntegrable_of_Icc zero_le_one)]
+  simp only [one_mul, zero_mul, add_zero]
+  ring
+
+/-- The mixed derivative has one factor t in the numerator. -/
+def mixed (rt n d : ℝ) := ∫ t in (0:ℝ)..1, -rt*t / (n+t*d)^2
+
+/-- Differentiate the starting-amount sensitivity in the signed change. -/
+theorem initial_then_change (rt : ℝ) {n d : ℝ} (hn : 0 < n) (he : 0 < n+d) :
+    HasDerivAt (fun z => sensitivity rt z n) (mixed rt n d) d := by
+  have h : HasDerivAt (fun z => ∫ t in (0:ℝ)..1, rt / (n+t*z)) (mixed rt n d) d := by
+    apply segment_deriv he (fun z t => rt / (n+t*z)) (fun z t => -rt*t / (n+t*z)^2)
+    · intro z hz
+      exact ContinuousOn.div (by fun_prop) (by fun_prop) fun _ ht => (along hn hz ht).ne'
+    · intro s hs
+      exact ContinuousOn.div (by fun_prop) (by fun_prop) fun p hp =>
+        pow_ne_zero _ (along hn (hs p hp).1 (hs p hp).2).ne'
+    · intro z hz t ht
+      have shift := ((hasDerivAt_id' z).const_mul t).const_add n
+      convert (hasDerivAt_const z rt).div shift (along hn hz ht).ne' using 1
+      ring
+  apply h.congr_of_eventuallyEq
+  filter_upwards [lt_mem_nhds (show -n < d by linarith)] with z hz
+  exact initial_mean rt hn (by linarith)
+
+/-- The opposite differentiation order gives the same value through d = 0. -/
+theorem change_then_initial (rt : ℝ) {n d : ℝ} (hn : 0 < n) (he : 0 < n+d) :
+    HasDerivAt (fun z => incrementSlope rt z d) (mixed rt n d) n := by
+  by_cases hd : d = 0
+  · subst d
+    have eq : (fun z => incrementSlope rt z 0) = fun z => rt / (2*z) :=
+      funext fun z => (unchanged rt z).1
+    rw [eq]
+    have pos : 2*n ≠ 0 := by positivity
+    convert (hasDerivAt_const n rt).div ((hasDerivAt_id' n).const_mul 2) pos using 1
+    simp only [mixed, mul_zero, add_zero, intervalIntegral.integral_div]
+    rw [intervalIntegral.integral_const_mul (-rt) (fun t => t), integral_id]
+    ring
+  have link : mixed rt n d * d + sensitivity rt d n = rt / (n+d) := by
+    have slope := (initial_then_change rt hn he).mul (hasDerivAt_id' d)
+    have rhs := (((hasDerivAt_id' d).const_add n).log he.ne').sub_const (log n)
+    have eq : (fun z => sensitivity rt z n * z) =ᶠ[𝓝 d]
+        (fun z => rt * (log (n+z) - log n)) := by
+      filter_upwards [eventually_ne_nhds hd] with z hz
+      rw [sensitivity, if_neg hz, div_mul_cancel₀ _ hz]
+    have v := slope.unique ((rhs.const_mul rt).congr_of_eventuallyEq eq)
+    simpa [div_eq_mul_inv] using v
+  have e := ((((hasDerivAt_id' n).add_const d).log he.ne').const_mul rt).sub
+    (potential_derivative rt 0 zero_lt_one hn he)
+  have h : (rt * (1 / (n+d)) - sensitivity rt d n) / d = mixed rt n d := by
+    rw [div_eq_iff hd]
+    rw [mul_one_div]
+    linarith
+  rw [← h]
+  apply (e.div_const d).congr_of_eventuallyEq
+  filter_upwards [lt_mem_nhds hn, lt_mem_nhds (show -d < n by linarith)] with z hz hz'
+  rw [eq_div_iff hd]
+  have aux := slope_endpoint rt 0 zero_lt_one hz (show 0 < z+d by linarith)
+  simp only [div_one, zero_add] at aux
+  linarith
+
 end
 end CellsProofs.Chemistry.IncrementSensitivity
