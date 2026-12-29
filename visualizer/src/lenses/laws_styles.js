@@ -77,7 +77,7 @@ export const LAWS_CSS = `
 .label-star-verb { color:#c6f3ef; background:#102730ee; border:0; font-size:max(var(--label-least),calc(11 * var(--label-px))); pointer-events:none; }
 .star-overlay {
   position:absolute; z-index:3; left:max(10px,var(--star-left)); right:max(10px,var(--star-right));
-  bottom:calc(max(28px,env(safe-area-inset-bottom,0px)) + var(--star-bottom)); display:grid; justify-items:center; pointer-events:none;
+  bottom:calc(44px + env(safe-area-inset-bottom,0px) + var(--star-bottom)); display:grid; justify-items:center; pointer-events:none; /* over the words on how to turn it, whose end it hid */
 }
 .star-console { pointer-events:auto; min-width:0; max-width:100%; color:#e5f4fa; background:#0c1c2bf7;
   border:1px solid #365467; border-radius:12px; box-shadow:0 6px 24px #02071166; padding:7px 10px; }
@@ -125,7 +125,8 @@ export const LAWS_CSS = `
 @keyframes star-drawer-in { from { transform:translateY(14px); opacity:0; } to { transform:translateY(0); opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .star-matrix-enter { animation:none; } }
 @media(max-width:759px) {
-  .star-overlay { bottom:calc(max(62px,env(safe-area-inset-bottom,0px)) + var(--star-bottom)); }
+  .star-overlay { bottom:calc(82px + env(safe-area-inset-bottom,0px) + var(--star-bottom)); } /* over the legend's title, which stands 16 px over the foot and is 57 px tall */
+  .frame:has(.star-overlay) .hint { display:none; } /* it stood wholly behind these buttons */
   .star-scope { display:none; }.star-console { padding:5px 7px; }.star-breadcrumbs { flex-basis:100%; }
   .star-flight-console { gap:2px; }.star-flight-console .laws-control { margin-inline:auto; }
   .star-matrix { padding:8px;gap:6px; }.star-table-scroll { max-height:23vh; }
