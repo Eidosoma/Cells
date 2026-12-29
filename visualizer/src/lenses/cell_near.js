@@ -164,6 +164,7 @@ export class Slice {
       this.at_ = new Float64Array(3 * radii.length);
     }
     this.at = (x, y, z, k) => (this.open(x, y, z) && (!radii || this.free(x, y, z, k)) ? 1 : 0);
+    this.flat = radii ? null : heights; // a floor and a lid turn back what comes to them as a mirror does, so that nothing is lost of its way along them
     if (radii) this.among = (far) => among(far / nm) * nm;
     if (radii) this.taken = (k, x, y, z) => this.put(k, x, y, z);
   }
