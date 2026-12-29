@@ -75,6 +75,121 @@ On [D589](../PROGRESS.md#d589-pairing) expect exits 1, 1, 0 and 1. The first two
 
 `--pairing` runs three eight-port inputs in one declaration order on two backends, two storage modes and two chemistries. It also gives integer controls for these and the [five earlier inputs](#d588-debits). In `references`, `remaining_prefix_ticks` tracks the sequential calculation. `balanced_ticks` pairs neighboring debits in sorted order and repeats on adjacent subtotals. `exact_pairs_ticks` lists a different set of binary additions with exact subtotals, or null if the net debit cannot fit. Each pair uses decimal strings to preserve all tick counts. The two `signed_controls` exercise the same grouping rule on the mixed case from `--compensated` and on one tick alongside two opposite large terms. Only `stored_ticks` in the 24 rows comes from reading back the voxel.
 
+<a id="d589-weighted-release"></a>
+
+#### One binder with competing release forms
+
+Use the [binding reader](https://github.com/Eidosoma/Cells/blob/5cf09cec69df43a3e78a5e9c40d771565c95162a/lean/checks/binding_reference.py) and its sibling checks. Set `joint` to a fresh file path. The third command writes the unit-release rows for the fourth. All four commands should exit 1 on D589.
+
+```bash
+"$cells_python" -B checks/binding_reference.py --rays
+"$cells_python" -B checks/binding_reference.py
+(set -C && "$cells_python" -B checks/binding_reference.py --joint > "${joint:?set an unused output path}")
+"$cells_python" -B checks/binding_budget.py "$joint"
+```
+
+The [unequal-count test](../PROGRESS.md#d589-weighted-release) compares seven exact vertices per binder with the host enumeration. The limiting direction is proportional to the three reciprocal counts. Reduce it to primitive integers and divide by their sum to obtain the normalized direction. Only `native` scores production. `integer_control` rescales the directions and tests signs and balances separately.
+
+Read `margin_ok` for the strict sign and `native.valid` for the solver decision. This check evaluates the returned log concentrations as binary64 concentrations in mM. On a positive return, the [fractional bounds](EXAMPLES.md#weighted-release) must certify every component at relative tolerance 10⁻¹¹. The `real_valued_pass` field requires a return for every positive mathematical root. The `passed` field requires refusal when `below_binary64` proves a component rounds to zero. Both fields require the correct strict margin.
+
+<a id="binding-products"></a>
+
+#### Check the projected balance on saved trials
+
+Set `rays` to a fresh path. The second command uses only the standard library and reads the first command’s JSON, even when the first command exits 1.
+
+```bash
+(set -C && "$cells_python" -B checks/binding_reference.py --rays > "${rays:?set an unused output path}")
+python3 -IB checks/binding_projection.py "$rays"
+```
+
+The [diagnostic](https://github.com/Eidosoma/Cells/blob/b73412ada16c8de2a90bb0a997ad7575c2a68bde/lean/checks/binding_projection.py) selects the 257 and 271 higher neighbors on both backends. It reconstructs the base and form concentrations as exact rational numbers from the saved free concentrations. It then evaluates the [two inequalities](EXAMPLES.md#binding-projection) using independently rounded directions and products. Exit 1 means at least one trial meets both hypotheses and therefore misses the accuracy bound. Exit 0 means no contradiction was established. On D589 all four trials were refused. Neither a refusal nor a return outside these hypotheses certifies an accurate solution.
+
+<a id="binding-curvature"></a>
+
+#### Positive response along a joint change
+
+With the [D589 response reader](https://github.com/Eidosoma/Cells/blob/fba08bd82c600d98e76e3a263b0b1d370fe30e0e/lean/checks/binding_response.py), run the standard cases and the fixed directions separately.
+
+```bash
+"$cells_python" -B checks/binding_response.py
+"$cells_python" -B checks/binding_response.py --curvature
+```
+
+[D589](../PROGRESS.md#d589-binding-curvature) gives exits 0 and 1. The second command requires every `quadratic_mM` to be strictly positive. This field is the exact rational value of vᵀHv from the stored entries. The reference uses 80-digit arithmetic and computes the probability outside the two selected forms directly. The derivative column comes from JAX forward differentiation of the conservation residual.
+
+`entries_within_tolerance` uses the original 128 machine epsilons times the uncentered term scale per entry. `separate_form_excess` reports the last two probabilities’ sum minus one from a separate form call on each Hessian backend. Neither diagnostic enters the strict sign decision.
+
+<a id="binding-resolution"></a>
+
+#### Compare with individually nearest entries
+
+Set `curvature` to an unused path. Run the commands separately. The first writes JSON even on the expected D589 exit 1.
+
+```bash
+(set -C && "$cells_python" -B checks/binding_response.py --curvature > "${curvature:?set an unused output path}")
+python3 -IB checks/binding_resolution.py "$curvature"
+```
+
+The [reader](https://github.com/Eidosoma/Cells/blob/67c58ddeffbc39f01d8d32da3ffc7ae882f991ff/lean/checks/binding_resolution.py) uses the [Mathlib bound on exp(1)](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L25-L30) to enclose each entry between adjacent rounding midpoints. It checks the five two-ligand pairs with 1 mM binder on all three paths. Compare `nearest_sum_mM` with each stored `exact_sum_mM`. When `resolution_limited` is true, the [spacing bound](EXAMPLES.md#binding-resolution) excludes relative errors below 100% for the exact sum. Exit 0 means the diagnostic completed. The original sign test retains its own verdict.
+
+<a id="binding-pivot"></a>
+
+#### Compare the three coordinate choices
+
+Reuse the saved `--curvature` JSON above, including when its sign check exits 1. Run from `lean/` with the [reader](https://github.com/Eidosoma/Cells/blob/8f742ff59a807ead359c0e3733928a37f1cc69eb/lean/checks/binding_pivot.py) beside `binding_resolution.py`.
+
+```bash
+python3 -B checks/binding_pivot.py "$curvature"
+```
+
+`stored` reports symmetry and determinants calculated from the three original matrices. `reference_before_rounding` uses the same fixed input with 1 mM binder, unit base weight and mutually exclusive releases of 7, 9 or 11 copies. To bound exp(u), the reader uses the degree 39 and 40 alternating sums at u/64, rounds outward and raises the bounds to the 64th power. It changes the reference coordinates using integer entries, then checks that both bounds select the same nearest binary64 value.
+
+Compare `positive_definite_of_729` with `symmetric_interval_certified`. The first counts discrete combinations. The second checks the [sufficient inequalities](EXAMPLES.md#binding-pivot) on the whole interval between neighbors, preserving symmetry. Column and diagonal numbers start at 1. Exit 0 means the diagnostic completed. It leaves the [original sign verdict](../PROGRESS.md#d589-binding-pivot) unchanged.
+
+<a id="binding-scale"></a>
+
+#### Bound the error in every direction
+
+Use the same `curvature` file as above. The [reader](https://github.com/Eidosoma/Cells/blob/b6b6d4cd49c99b3bd6873b3cb43cd4b360684195/lean/checks/binding_scale.py) imports both earlier readers from the same directory.
+
+```bash
+python3 -B checks/binding_scale.py "$curvature"
+```
+
+`stored` gives the exact response along (99, 77, 63) for each stored matrix and a lower bound on its relative error. `reference_mM` encloses that direction using the base fraction. To tighten the bounds the reader evaluates exp(u/2) and squares the interval. It checks that the result for the common direction lies inside the enclosure from individual entries.
+
+`before_rounding` checks the [release and free shares](EXAMPLES.md#binding-scale), then bounds the squared entry errors in diagonal units with ε = 2⁻⁵¹. The three values of γ are sufficient choices for this input. The field `relative_error_upper` gives 3ε/γ. A bound ≥ 1 leaves the sign unresolved. Exit 0 confirms the [reference bounds](../PROGRESS.md#d589-binding-scale) and leaves the engine verdict unchanged.
+
+<a id="binding-demand"></a>
+
+#### Bound the response at five positive equilibria
+
+Reuse the saved `--rays` output from [the projected balance check](#binding-products) or set `rays` to an unused file and run both commands. Use the [reader and sibling checks](https://github.com/Eidosoma/Cells/blob/a79752a37f44eb2d47f91e32b84916289651fb1c/lean/checks/binding_demand.py) from `lean/`. On D589 the first command exits 1 and the second exits 0.
+
+```bash
+(set -C && "$cells_python" -B checks/binding_reference.py --rays > "${rays:?set an unused output path}")
+python3 -B checks/binding_demand.py "$rays"
+```
+
+For each count triple the reader checks the totals, directions and exact margins on NumPy and compiled CPU JAX at the first binary64 value above the boundary. With unit weights and T = 1 mM, write concentrations as numbers in mM. The base concentration b satisfies `b = x_i^(k_i) * (x_i − t_i) / k_i` for each ligand and b + Σᵢ xᵢ/kᵢ = r. Decimal arithmetic proposes endpoints. Exact fractions check both polynomial inequalities per coordinate and bracket the spare inventory r. Each polynomial increases for xᵢ > 0, so the brackets enclose the equilibrium.
+
+Read `free_mM` as rational endpoint pairs. The reader bounds the response directly in [the chosen basis](EXAMPLES.md#binding-demand) and checks that both ends of each entry interval round to the same value. `fraction_of_allowance_upper` bounds the share of the error allowance used anywhere between the two neighbors of that value. It must be at most one. `positive_definite_of_729` counts the symmetric grid separately. [These checks](../PROGRESS.md#d589-binding-demand) do not read any returned solver concentrations.
+
+<a id="binding-margin"></a>
+
+#### Value of the normalized binding margin
+
+Run the [margin reader](https://github.com/Eidosoma/Cells/blob/dc3bd8ecb6ed8d066c12a6ecd6daed8697bfe7bc/lean/checks/binding_margin.py) with its sibling checks against [D589](https://github.com/Eidosoma/Cells/tree/5be84c2a9b3f6055d79599f62f6f25fb72609867).
+
+```bash
+"$cells_python" -B checks/binding_margin.py
+```
+
+The reader uses the five count triples from `binding_reference.py --rays`. Its eight inputs per triple cover one, two or three active ligands, an exact tie, negative and zero margins and binder totals of 0.5 and 2 mM alongside 1 mM. It solves the [inventory equation](EXAMPLES.md#binding-margin) by sorting the targets and cross-checks the minimum and a minimizing direction against rational plane intersections. NumPy and compiled CPU JAX each receive the network’s own directions.
+
+The [C4 bound](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/tests/unit/test_rapid_binding_kernel.py#L175-L179) applies in mM. The positive decision must also agree when the exact magnitude exceeds that bound. `positive_matches` reports every decision, including zero. `nearest` records rounding separately. `late_scaling_control_mM` lists every possible result of the deliberately reversed order, including ties. Only `observed_mM` comes from the engine. Expect [exit 0 on D589](../PROGRESS.md#d589-binding-margin).
+
 ### Replaying the D588 checks
 
 Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.

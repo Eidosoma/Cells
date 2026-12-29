@@ -268,6 +268,108 @@ For |x| < 1 the [normalized series](../CellsProofs/Chemistry/IncrementSeries.lea
 
 All four coefficient magnitudes are at most one. Suppose the computed ratio z satisfies |z| ≤ ⅛ and |z − x| ≤ 2⁻⁵⁵. With a = ⅛ + 2⁻⁵⁵ the discarded tail is at most a¹⁹/(1 − a) < 8 × 10⁻¹⁸. If storage of coefficients, products and sums incurs at most 2⁻⁵² absolute error on inputs of magnitude at most two, the [degree-18 calculation](../CellsProofs/Chemistry/IncrementSeries.lean#L288) has total normalized error below 10⁻¹⁵. A gap of at least 2 × 10⁻¹⁵ between exact normalized answers therefore preserves strict order. Final rescaling, the outer branch and ordering arbitrary adjacent inputs require separate checks. [D587 comparison](../PROGRESS.md#d587-splice)
 
+<a id="binding-curvature"></a>
+
+**How can four accurate entries give a negative response?** Suppose one binder can release either of two ligands. Its concentration is 1 mM. Raise both free log concentrations by the same amount. The base form has projected count zero, and the two releases both have projected count −1. If their probabilities sum to s and the free concentrations are x and y in mM, the [response along (1, 1)](../CellsProofs/Chemistry/BindingCurvature.lean#L64) is
+
+```text
+x + y + s(1 − s).
+```
+
+The normalized probabilities give 0 ≤ s ≤ 1, so this is strictly positive. When s is close to one, the positive terms can be much smaller than individual matrix entries. [On D589](../PROGRESS.md#d589-binding-curvature) the four entries were approximately ±0.197 mM. Each met the entry tolerance, yet their exact sum was negative.
+
+One way the sign can change is through the probability sum. For any projected counts g and weights p, put m = Σ pᵢgᵢ. [Lean gives the exact correction](../CellsProofs/Chemistry/BindingCurvature.lean#L19)
+
+```text
+Σ pᵢgᵢ² − m² = Σ pᵢ(gᵢ − m)² + (1 − Σ pᵢ)m².
+```
+
+Even with exact arithmetic after storing the weights, [s > 1 + x + y](../CellsProofs/Chemistry/BindingCurvature.lean#L72) forces a negative result for these two releases. Rounding the matrix entries can cause further loss. A positive result on one direction checks a necessary condition. It leaves all other directions untested.
+
+<a id="binding-resolution"></a>
+
+**Would correctly rounding each entry fix the sign?** For two unit releases with weights 1, 1/x and 1/y, set D = x + y + xy. Here x and y are the free concentrations divided by 1 mM. The base probability is xy/D. Using this probability directly gives the [common response in mM](../CellsProofs/Chemistry/BindingResolution.lean#L22)
+
+```text
+Q = (x + y)(1 + xy/D²).
+```
+
+Because 4xy ≤ (x + y)², Q lies between x + y and 1.25(x + y). When both log concentrations are at most −40, [Q is less than 2⁻⁵⁶](../CellsProofs/Chemistry/BindingResolution.lean#L49). Every finite binary64 entry of magnitude above 1/8 is a multiple of 2⁻⁵⁵. So is the exact sum of four such entries. Zero loses the whole response, and [a positive sum exceeds 2Q](../CellsProofs/Chemistry/BindingResolution.lean#L95).
+
+For [equal logs of −40](../CellsProofs/Chemistry/BindingResolution.lean#L222) the four nearest entries are ±1/4. For [−40 and −41](../CellsProofs/Chemistry/BindingResolution.lean#L230) their magnitudes are 7083691434263444/2⁵⁵. Both matrices have two positive diagonal entries and two negative cross entries, so both give zero. Evaluating the grouped expression for Q avoids this particular subtraction. [D589 results](../PROGRESS.md#d589-binding-resolution)
+
+<a id="binding-pivot"></a>
+
+**Which coordinate should we replace?** With release counts (7, 9, 11), moving the log concentrations along w = (99, 77, 63) changes each release log weight by the same amount per unit step, −693. To retain that shared response, choose a column j of the identity and replace it with w. Call the result B. For a positive definite response H, define D(H) as the determinant divided by the product of the diagonal entries.
+
+```text
+det(BᵀHB) = wⱼ² det(H)
+D(BᵀHB) = D(H) wⱼ²Hⱼⱼ / (wᵀHw)
+```
+
+The [first identity](../CellsProofs/Chemistry/BindingPivot.lean#L31) explains why changing coordinates on an already indefinite matrix with negative determinant cannot repair it. The [second](../CellsProofs/Chemistry/BindingPivot.lean#L58) gives a way to choose coordinates before forming the matrix. For fixed nonzero w, [maximize wⱼ²Hⱼⱼ](../CellsProofs/Chemistry/BindingPivot.lean#L75) over valid columns. The [binding specialization](../CellsProofs/Chemistry/BindingPivot.lean#L84) uses positive free concentrations and nonnegative binder amounts. The score ranks normalized determinants only. It gives no general bound on a solver's condition number.
+
+For the [three-ligand example](../PROGRESS.md#d589-binding-pivot), bound the diagonal entries below by dᵢ > 0 and the magnitudes of the off-diagonal entries above by eᵢⱼ. If 4eᵢⱼ² < dᵢdⱼ for every distinct pair, [every symmetric matrix in these bounds is positive definite](../CellsProofs/Chemistry/BindingPivot.lean#L115). The proof splits twice the quadratic form into three terms, one for each pair. This test is sufficient. Where it fails, an explicit negative determinant can still settle the question.
+
+<a id="binding-scale"></a>
+
+**Can we bound the error in every direction?** Yes, for one binder with a base and one release per ligand. Let xᵢ > 0 be free concentrations, T ≥ 0 the binder concentration, p₀ the base fraction and pᵢ the release fractions. Choose w so that every release count kᵢ satisfies kᵢwᵢ = M > 0. The common change shifts all the releases equally. Only the base differs, so [its contribution to the variance](../CellsProofs/Chemistry/BindingScale.lean#L362) uses just p₀.
+
+```text
+S = Σᵢ xᵢwᵢ²
+wᵀHw = S + T M²p₀(1 − p₀)
+```
+
+When w replaces column j of the identity, call the resulting matrix B. For a coefficient vector z in this basis, put Q = zᵀBᵀHBz. Use a diagonal scale D with Dⱼ = S + T M²p₀ and Dᵢ = xᵢ + T kᵢ²pᵢ for i ≠ j. Write D(z) = Σᵢ Dᵢzᵢ². Two scalar tests suffice for any 0 < γ < 1.
+
+1. The [release fraction](../CellsProofs/Chemistry/BindingScale.lean#L63) pⱼ must be at least γ.
+2. The [free share](../CellsProofs/Chemistry/BindingScale.lean#L33) xⱼwⱼ²/S must be at least γ(2 − γ).
+
+Then [γ D(z) ≤ Q ≤ (2 − γ) D(z)](../CellsProofs/Chemistry/BindingScale.lean#L258). The proof subtracts the common shift from each form, leaving the chosen release at zero. Its probability bounds how much smaller the variance can be than the second moment. Completing the square gives the free part of the bound.
+
+If every entry error satisfies Eᵢₗ² ≤ ε² DᵢDₗ, the [relative error in Q](../CellsProofs/Chemistry/BindingScale.lean#L331) is at most nε/γ for n ligands and every nonzero z. At the [fixed three-ligand input](../PROGRESS.md#d589-binding-scale), column 3 allows γ = 0.94. These shares depend on the current concentrations, so other states need their own checks.
+
+<a id="binding-demand"></a>
+
+#### Choose the column from signed totals at equilibrium
+
+The [two-share test](#binding-scale) needs the free concentrations. A different bound uses only the inputs to choose a column. Let T > 0 be the concentration of one binder with a base form and n mutually exclusive releases. Form i releases kᵢ ≥ 1 copies of ligand i. Suppose every signed total tᵢ ≤ 0 and a positive equilibrium exists. At that equilibrium,
+
+```text
+xᵢ − tᵢ = T kᵢ pᵢ
+dᵢ = −tᵢ / (T kᵢ) ≤ pᵢ
+```
+
+Here dᵢ is the fraction of binder required just to cover the deficit. Choose j with the largest dⱼ. Replace column j of the identity by w, where kᵢwᵢ = M > 0 for every i. Write R = BᵀHB for the response in this basis B. With the diagonal scale D above, Lean gives
+
+```text
+(dⱼ / 4) D(z) ≤ zᵀRz ≤ 2 D(z).
+```
+
+The [proof](../CellsProofs/Chemistry/BindingDemand.lean#L121) uses the balance. Each xᵢ ≤ T kᵢ²pᵢ, so the release second moment covers the free contribution from the retained columns. Subtracting those columns from the full change bounds the free contribution along w. The variance bound then uses pⱼ ≥ dⱼ. Choosing the largest dⱼ [guarantees a lower factor of at least Σᵢdᵢ/(4n)](../CellsProofs/Chemistry/BindingDemand.lean#L164). This factor is useful when some total is strictly negative.
+
+To allow absolute errors in tiny entries, take K = maxᵢ kᵢ and compute the spare binder r. The [balance](../CellsProofs/Chemistry/BindingDemand.lean#L215) gives [lower bounds on the scales](../CellsProofs/Chemistry/BindingDemand.lean#L232) in mM.
+
+```text
+r = T + Σᵢ tᵢ/kᵢ = T p₀ + Σᵢ xᵢ/kᵢ
+Cⱼ = M² r/K ≤ Dⱼ
+Cᵢ = −tᵢ kᵢ ≤ Dᵢ      for i ≠ j
+```
+
+Choose 0 ≤ ρ ≤ minᵢ Cᵢ and 0 < q ≤ dⱼ. Each [squared entry](../CellsProofs/Chemistry/BindingDemand.lean#L310) of R is bounded by the product of its two scales. Hence for ε ≥ 0, if a stored matrix A satisfies |Aᵢₗ − Rᵢₗ| ≤ ε max(ρ, |Rᵢₗ|) in every entry, [the relative error](../CellsProofs/Chemistry/BindingDemand.lean#L327) in every nonzero quadratic response is at most 4nε/q. The [five examples](../PROGRESS.md#d589-binding-demand) use q = 0.49, ρ = 10⁻¹³ mM and ε = 2⁻⁵¹. The bound uses equilibrium balance. At a trial iterate one would have to [check the concentration and probability inequalities](../CellsProofs/Chemistry/BindingDemand.lean#L56) separately.
+
+<a id="binding-margin"></a>
+
+**Can a sign check miss the wrong margin?** Yes. Consider a binder at concentration B > 0 with a base form and one alternative for each ligand. Alternative i releases kᵢ > 0 copies. Starting at a signed total tᵢ below a proposed level h, the amount of binder needed to reach that level is (h − tᵢ)/kᵢ. A ligand already at or above h needs none. In mM the [unique level](../CellsProofs/Chemistry/BindingMargin.lean#L156) that uses the whole inventory solves
+
+```text
+Σᵢ max(h − tᵢ, 0) / kᵢ = B.
+```
+
+Lean proves that h is the [minimum over all normalized directions](../CellsProofs/Chemistry/BindingMargin.lean#L149). Give weight 1/kᵢ to each ligand below h and zero to the rest, then divide by the sum of those weights. This [direction attains h](../CellsProofs/Chemistry/BindingMargin.lean#L119). A positive equilibrium exists [exactly when h > 0](../CellsProofs/Chemistry/BindingMargin.lean#L163). The level measures the room left by the constraints. Actual free concentrations also depend on the binding weights.
+
+Take B = 1, all tᵢ = 1 and counts (7, 9, 11). For the integer direction (99, 77, 63), the projection is 239 + 693 = 932. Dividing by 239 gives [the minimum 932/239 mM](../CellsProofs/Chemistry/BindingMargin.lean#L183). Choosing the smallest **unnormalized** projection instead selects a unit vector with [value 8 mM](../CellsProofs/Chemistry/BindingMargin.lean#L229). Both values are positive. Each direction needs its own divisor before taking the minimum. [D589 control results](../PROGRESS.md#d589-binding-margin)
+
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
 <a id="binding-release-bounds"></a>
@@ -302,6 +404,47 @@ In the [D583 example](../PROGRESS.md#d583-joint), set all three weights to one. 
 3. **Leave open.** When both necessary checks hold but the sufficient bound exceeds ε, use a tighter reference. For example, increasing each rounded reference concentration in the [positive neighbor](../PROGRESS.md#d585-binding-budget) by a factor of 1 + 10⁻¹² leaves the 10⁻¹¹ test unresolved.
 
 The [saved-output check](CPU_REPLAYS.md#d585-binding-replay) treats refusal, accuracy and unresolved bounds separately. The original reader still tests the margin.
+
+<a id="weighted-release"></a>
+
+**What changes if one form releases several copies?** Measure concentrations numerically in mM. One 1 mM binder has a base form of concentration b and one alternative per ligand. Alternative i releases kᵢ copies, with kᵢ a positive integer. Set all log weights to zero at the standard concentration of 1 mM. Each target Tᵢ is negative in this reference. The free concentrations xᵢ are positive.
+
+The concentration of form i is (xᵢ − Tᵢ)/kᵢ. Summing these concentrations and the base gives
+
+```text
+b + Σ xᵢ/kᵢ = R,       R = 1 + Σ Tᵢ/kᵢ.
+b = gᵢ(xᵢ),            gᵢ(z) = (z − Tᵢ) z^kᵢ / kᵢ.
+```
+
+[Lean proves](../CellsProofs/Chemistry/BindingMultiplicity.lean#L89) that a unique positive root exists exactly when R > 0. Each form concentration is at most one and xᵢ ≤ kᵢ R. Hence [b ≤ B](../CellsProofs/Chemistry/BindingMultiplicity.lean#L121), where B is the smallest of the values (kᵢ R)^kᵢ.
+
+For example, take counts (1, 18, 26) and targets (−1/4, −18/4, −13 + 2⁻⁴⁹). Now R = 2⁻⁴⁹/26, so the third form gives b ≤ 2⁻¹²⁷⁴. The first gives b = x₁(x₁ + 1/4) > x₁/4. Even though this mixture has a positive root, [x₁ rounds to zero](../CellsProofs/Chemistry/BindingMultiplicity.lean#L247) in binary64 at round-to-nearest.
+
+**How can we check a returned vector?** Take a positive trial y, set Y = Σ yᵢ/kᵢ and suppose B < R. For a relative tolerance 0 ≤ ε < 1, the [necessary test](../CellsProofs/Chemistry/BindingMultiplicity.lean#L144) is (1 − ε)(R − B) ≤ Y ≤ (1 + ε)R. A trial outside that interval fails.
+
+To certify a trial, [bracket the true base](../CellsProofs/Chemistry/BindingMultiplicity.lean#L183). Scale all yᵢ by (R − B)/Y. At least one scaled component is at most its true value, by the weighted sum. At scale R/Y at least one is at least its true value. Since each gᵢ increases, the smallest estimate at the first scale and the largest at the second enclose b. If that entire bracket lies inside every interval [gᵢ(yᵢ/(1 + ε)), gᵢ(yᵢ/(1 − ε))], [all components meet the tolerance](../CellsProofs/Chemistry/BindingMultiplicity.lean#L208). Otherwise the necessary test may still rule the trial out. A trial that passes neither decisive test stays unresolved.
+
+[Five examples near the feasibility boundary](../PROGRESS.md#d589-weighted-release)
+
+<a id="binding-projection"></a>
+
+**Does a more accurate sum recover the boundary?** Consider [the same mixture](#weighted-release) with Tᵢ = −kᵢrᵢ, rᵢ > 0 and Σ rᵢ = 1. For a direction v, put H = maxᵢ kᵢvᵢ. The margin at the boundary is
+
+```text
+H + Σ vᵢ Tᵢ = Σ (H − kᵢvᵢ) rᵢ.
+```
+
+Every term on the right is nonnegative. [The margin is positive](../CellsProofs/Chemistry/BindingProjection.lean#L31) if even one product falls below H. The exact limiting direction makes all products equal. Rounding its normalized weights can break that tie before any summation. For counts (7, 9, 13), the integer weights (117, 91, 63) give three products of 819. Normalizing by 271 before storing the weights changes their ratios slightly.
+
+**What if the form products are also rounded?** Let hᵢ be the supplied product and take H = maxᵢ hᵢ. For positive trial y, base c and form concentrations pᵢ, the projected stock becomes
+
+```text
+Σ vᵢyᵢ + Hc + Σ (H − hᵢ)pᵢ.
+```
+
+Keeping H fixed, the [change in stock](../CellsProofs/Chemistry/BindingProjection.lean#L65) is Σ (kᵢvᵢ − hᵢ)pᵢ. A small absolute change can matter when the margin is tiny. Require |yᵢ − kᵢpᵢ − Tᵢ| ≤ τ kᵢ and projected stock at most (1 + τ)(H + Σ vᵢTᵢ). The first inequality gives pᵢ ≥ −Tᵢ/kᵢ − τ. Inserting those floors in the second leaves [an upper bound](../CellsProofs/Chemistry/BindingProjection.lean#L74) on the weighted free sum. If it falls below the [necessary lower bound](../CellsProofs/Chemistry/BindingProjection.lean#L95) at the desired accuracy, at least one component must miss.
+
+Take τ = 10⁻⁹ and the higher neighbors from [D589](../PROGRESS.md#d589-weighted-release). Use normalized binary64 directions and products rounded once to binary64. Lean uses the exact stored coefficients multiplied by common powers of two so the constants are integers. Under the two inequalities, a component error must exceed [5.7% for denominator 257](../CellsProofs/Chemistry/BindingProjection.lean#L113) and [40% for 271](../CellsProofs/Chemistry/BindingProjection.lean#L137). These are conditional bounds. Whether the solver returns a trial and whether it meets the hypotheses are [separate checks](CPU_REPLAYS.md#binding-products).
 
 **Can a change of reference matter?** Writing the same two forms relative to the other form changes the numerical target. [Lean proves](../claims/binding-reference-shift.md) that a consistent translation preserves the residual, free equilibrium and descent decisions in exact arithmetic. Only [five of eleven examples](../PROGRESS.md#d583-binding) passed in both representations on both CPU backends.
 

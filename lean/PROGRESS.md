@@ -2,6 +2,120 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d589-binding-curvature"></a>
+
+## D589 loses a positive direction in the binding response
+
+[Increasing two free log concentrations together](docs/EXAMPLES.md#binding-curvature) exposed a failure that the standard entry checks missed. The [D589 engine](https://github.com/Eidosoma/Cells/tree/5be84c2a9b3f6055d79599f62f6f25fb72609867) and the derivative of its conservation residual still matched all 303 reference entries in the 80 existing S1–S7 states. The standard output, including the Mg comparison, was byte-identical before and after adding the new command.
+
+The new command evaluates seven fixed inputs. Each nonzero test direction v must give vᵀHv > 0. We used exact fractions of the stored matrix entries to determine the sign. The table gives the common-direction response in mM. The first five rows use 1 mM of binder and two alternatives that each release one copy. The sixth removes the binder. The last row uses counts (7, 9, 11) and direction (0, 1/9, 1/11).
+
+| Log concentrations relative to 1 mM | 80-digit reference | NumPy Hessian | CPU JAX Hessian | CPU JAX residual derivative |
+|---|---:|---:|---:|---:|
+| −2, −3 | 0.219 | 0.219 | 0.219 | 0.219 |
+| −34, −35 | 2.81 × 10⁻¹⁵ | 3.89 × 10⁻¹⁶ | 3.89 × 10⁻¹⁶ | 2.80 × 10⁻¹⁵ |
+| −36, −37 | 3.80 × 10⁻¹⁶ | −1.67 × 10⁻¹⁵ | −1.67 × 10⁻¹⁵ | 4.16 × 10⁻¹⁶ |
+| −40, −41 | 6.95 × 10⁻¹⁸ | −1.97 × 10⁻¹⁵ | −1.97 × 10⁻¹⁵ | 0 |
+| −40, −40 | 1.06 × 10⁻¹⁷ | 1.89 × 10⁻¹⁵ | 1.89 × 10⁻¹⁵ | 0 |
+| −40, −41 without binder | 5.81 × 10⁻¹⁸ | 5.81 × 10⁻¹⁸ | 5.81 × 10⁻¹⁸ | 5.81 × 10⁻¹⁸ |
+| [Three held ligands](https://github.com/Eidosoma/Cells/blob/fba08bd82c600d98e76e3a263b0b1d370fe30e0e/lean/checks/binding_response.py#L171-L186) | 4.06 × 10⁻¹⁶ | −2.17 × 10⁻¹⁴ | −2.18 × 10⁻¹⁴ | 4.43 × 10⁻¹⁶ |
+
+**13 of 21** directional tests were positive. The two Hessians each gave three negative values. The differentiated residual gave two exact zeros. All 18 two-ligand matrices passed the existing entry tolerance, including six that failed the strict sign test. Each three-ligand matrix also missed the entry tolerance. A second calculation using 140-digit centered covariance confirmed all reference signs.
+
+At (−36, −37) the [four entries sum to −15/2⁵³ mM](CellsProofs/Chemistry/BindingCurvature.lean#L79) on both Hessian paths. In separate form evaluations the two dominant probabilities alone exceeded one by 9/2⁵². This is large enough to reverse the sign in the [raw moment calculation](docs/EXAMPLES.md#binding-curvature). The sign test needs only the exported matrix. These are direct kernel inputs with fixed positive free concentrations. There is no Newton solve or tissue trajectory in this comparison.
+
+<a id="d589-binding-resolution"></a>
+
+**How much can rounding each entry explain?** For the five unit-binder pairs above, [rational bounds on the exact entries](docs/CPU_REPLAYS.md#binding-resolution) establish which binary64 value lies closest to each. At (−36, −37) those four nearest values sum to **+14/2⁵⁵ mM**, so storing each entry separately still permits a positive result.
+
+At (−40, −40) and (−40, −41) the nearest values sum to **zero**. All six stored matrices at those inputs have entry magnitudes above 1/8 mM. Even with exact addition their sums differ from the true responses by at least 100%. This includes the two positive Hessian sums at (−40, −40). [Lean proves the storage limit](docs/EXAMPLES.md#binding-resolution) for any entries in that range. The original sign decisions above stand.
+
+<a id="d589-binding-pivot"></a>
+
+**Which coordinate should carry the common change?** At the [three-ligand input](https://github.com/Eidosoma/Cells/blob/fba08bd82c600d98e76e3a263b0b1d370fe30e0e/lean/checks/binding_response.py#L171-L186), the two stored Hessians have negative determinants, approximately −1.2143 × 10⁻³⁰ mM³ for NumPy and −1.2167 × 10⁻³⁰ mM³ for compiled CPU JAX. An exact change of basis preserves their signs. The residual derivative has positive determinant but lacks symmetry.
+
+In a separate calculation we replaced one column of the identity by w = (99, 77, 63) **before rounding** the reference response. Each independent entry of the resulting symmetric matrix could take its nearest binary64 value or either adjacent value. We tested all 3⁶ possibilities with exact principal minors.
+
+| Column replaced | Score wⱼ²Hⱼⱼ (mM) | Normalized determinant at nearest entries | Positive definite | [Whole interval certified](docs/EXAMPLES.md#binding-pivot) |
+|---|---:|---:|---:|---|
+| 1 | 1.39 × 10⁻¹⁴ | 2.11 × 10⁻¹⁷ | 405/729 | No |
+| 2 | 1930.031653577920 | 0.99993046660639 | 729/729 | Yes |
+| 3 | 1930.031653578114 | 0.99993046660649 | 729/729 | Yes |
+
+With column 1, lowering diagonal 2 or 3 alone by one step reversed the determinant sign. Columns 2 and 3 stayed positive definite even between the tested values. A separate 190-digit centered calculation reproduced the nearest entries. These counts describe the [sensitivity of one reference matrix](docs/CPU_REPLAYS.md#binding-pivot). They give neither a failure probability nor a convergence result for the engine.
+
+<a id="d589-binding-scale"></a>
+
+**How accurate is the response in other directions?** For a binder with mutually exclusive releases, [two shares](docs/EXAMPLES.md#binding-scale) determine a sufficient bound. We checked the hypotheses at the same three-ligand input using rational intervals. The table covers the complete range from each nearest entry’s lower neighbor to its upper neighbor. Entries may vary independently.
+
+| Replaced column | Release fraction | Share of free response along w | Chosen γ | Relative error bound in every direction |
+|---|---:|---:|---:|---:|
+| 1 | 3.65 × 10⁻²² | 0.0000704 | 3 × 10⁻²² | 4.45 × 10⁶, sign unresolved |
+| 2 | 0.00404 | 0.00303 | 0.0015 | 8.89 × 10⁻¹³ |
+| 3 | 0.996 | 0.99690 | 0.94 | 1.42 × 10⁻¹⁵ |
+
+These are upper bounds on the error of a quadratic form when we change the exact reference coordinates **before** rounding. In column 3 the exact response divided by its [diagonal scale](CellsProofs/Chemistry/BindingScale.lean#L258) lies between 0.94 and 1.06. A separate 190-digit calculation checked the bounds at all 64 symmetric corners per column. The [reader](docs/CPU_REPLAYS.md#binding-scale) also rejects a bound that requires more than the available release or free share.
+
+Using the stored D589 matrices instead, wᵀHw was −1.0434 × 10⁻⁸ mM for NumPy and −1.0455 × 10⁻⁸ mM for CPU JAX. The [reference along w](CellsProofs/Chemistry/BindingScale.lean#L362) is +1.94984 × 10⁻¹⁰ mM. The residual derivative gave +2.12588 × 10⁻¹⁰ mM, about 9% high. The earlier table uses a different direction, (0, 1/9, 1/11).
+
+[Replay commands](docs/CPU_REPLAYS.md#binding-curvature) · [Response claim](claims/binding-ligand-response.md)
+
+<a id="d589-binding-demand"></a>
+
+## Choosing the binding coordinates from the totals
+
+Can we choose a common direction before solving? For the five [positive neighbors](#d589-weighted-release), each ligand requires at least a fraction −tᵢ/(T kᵢ) of the binder. The third requires almost half, the others one quarter each. We replaced column 3 of the identity with the smallest positive integer vector proportional to (1/kᵢ). This [maximizes a lower bound](docs/EXAMPLES.md#binding-demand) on the response relative to its diagonal scale.
+
+[Lean proves](CellsProofs/Chemistry/BindingDemand.lean#L402) that at each exact equilibrium, entry errors up to 2⁻⁵¹ times the larger of 10⁻¹³ mM and the absolute entry preserve positivity. The relative error in the quadratic response is then **at most 1.09 × 10⁻¹⁴** in every nonzero direction. We formed the reference in the new coordinates before rounding.
+
+| Release counts | Column inserted | Approximate minimum of the scale bounds (mM) | Maximum share of entry allowance used, rounded up |
+|---|---|---:|---:|
+| 7, 9, 11 | 99, 77, 63 | 3.53 × 10⁻¹² | 43.54% |
+| 7, 8, 13 | 104, 91, 56 | 2.79 × 10⁻¹² | 43.54% |
+| 1, 18, 26 | 234, 13, 9 | 1.44 × 10⁻¹³ | 44.45% |
+| 7, 10, 11 | 110, 77, 70 | 4.35 × 10⁻¹² | 56.47% |
+| 7, 9, 13 | 117, 91, 63 | 3.53 × 10⁻¹² | 43.54% |
+
+[Rational intervals](docs/CPU_REPLAYS.md#binding-demand) place the nearest binary64 value and both neighbors inside the allowance for all 45 entries. The bound covers independent variation between the neighbors, even without symmetry. Separately, all 3,645 symmetric combinations of the three choices passed the exact principal minor test.
+
+D589 refused all ten positive inputs across the two CPU backends. This calculation uses their inputs alone. It leaves the [solver results](#d589-weighted-release) unchanged. For counts (1, 18, 26), the [first free concentration rounds to zero](CellsProofs/Chemistry/BindingMultiplicity.lean#L247) even though the transformed response retains its sign. The proof gives no convergence guarantee.
+
+[Replay commands](docs/CPU_REPLAYS.md#binding-demand) · [Response claim](claims/binding-ligand-response.md)
+
+<a id="d589-binding-margin"></a>
+
+## D589 gives the right margin on eight controls per binder
+
+For each of five binders we compared [the value of the margin](docs/EXAMPLES.md#binding-margin) with the exact inventory calculation. All **80/80** readings met the C4 bound across NumPy and compiled CPU JAX. The maximum absolute error was approximately 4.70 × 10⁻¹⁶ mM. All strict decisions agreed, including ten cases with exactly zero margin. Of the 80 values, 68 were nearest binary64.
+
+A deliberately incorrect calculation chose the smallest integer projection before dividing by its scale. It preserved the strict decision in all 80 comparisons but missed the value in 50. With counts (7, 9, 11) and all four totals at 1 mM, that calculation gave 8 mM. Both D589 readings gave the nearest value to 932/239 mM. The [near-boundary discrepancies](#d589-weighted-release) below remain open. This check calls the margin function alone.
+
+[Replay and controls](docs/CPU_REPLAYS.md#binding-margin) · [Feasibility claim](claims/binding-equilibrium-feasibility.md)
+
+<a id="d589-weighted-release"></a>
+
+## D589 and the smallest possible free concentration
+
+If a form releases seven copies of a ligand, seven units of free ligand account for one unit of binder in the [weighted balance](docs/EXAMPLES.md#weighted-release). This gives three separate questions. Does a positive root exist? Can binary64 store positive concentrations to the requested accuracy? If the solver accepts a trial, does it satisfy the balance?
+
+We tested five synthetic binders on [D589](https://github.com/Eidosoma/Cells/tree/5be84c2a9b3f6055d79599f62f6f25fb72609867). Each has a base form and three competing releases. For counts (a, c, d), hold the first two totals at −a/4 and −c/4 mM. Test −d/2 mM and the two adjacent binary64 values as the last total. The [exact remaining inventory](CellsProofs/Chemistry/BindingMultiplicity.lean#L236) is the last perturbation divided by d. Only the higher neighbor has a positive root.
+
+| Release counts | Denominator of the limiting direction | Correct strict decisions out of six | Higher neighbor on NumPy and compiled CPU JAX |
+|---|---:|---:|---|
+| 7, 9, 11 | 239 | 4 | Both refused |
+| 7, 8, 13 | 251 | 5 | Both refused |
+| 1, 18, 26 | 256 | 5 | Both refused, below binary64 range |
+| 7, 10, 11 | 257 | 6 | Both refused |
+| 7, 9, 13 | 271 | 5 | Both refused |
+
+The strict margin agreed with the exact test in **25/30** cases. The kernel reported zero for four positive margins. On the 271 boundary JAX reported a positive margin. The solver refused all 30, including all eight representable positive cases. For 256 the [first free concentration](CellsProofs/Chemistry/BindingMultiplicity.lean#L247) lies below half the smallest positive binary64 number. Refusal is appropriate there, and the margin must still be positive. Counting both conditions gives **20/30**, compared with 19/30 if all positive mathematical roots require a return. The diagnostic integer directions gave 22/30 correct strict decisions. Rescaling each direction separately need only preserve the exact sign test.
+
+The [reference change](claims/binding-reference-shift.md#numerical-comparison) still passed 5/11 signed cases and 8/16 tissue controls. The [unit releases](claims/binding-shared-release.md#numerical-comparison) passed 14/22 complete cases. Their separate inventory check certified two returned vectors, ruled out one, and counted five refusals with a positive root and 14 correct refusals. The unequal counts exercise the signed kernel directly. No tissue with negative ligand amounts was run.
+
+The [rounded direction diagnostic](docs/CPU_REPLAYS.md#binding-products) found that both the 257 and 271 normalized direction vectors would give a strictly positive margin at the boundary even with exact dot products. The [bounds on concentration error](docs/EXAMPLES.md#binding-projection) require an accepted trial. D589 refused both higher neighbors on each backend, so its four rows supply no such test.
+
+[Commands and scoring](docs/CPU_REPLAYS.md#d589-weighted-release) · [Existence criterion](claims/binding-equilibrium-feasibility.md) · [Concentration bounds](docs/EXAMPLES.md#weighted-release)
+
 <a id="d589-derivatives"></a>
 
 ## D589 restores the missing derivatives

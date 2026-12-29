@@ -42,6 +42,283 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d589-binding-demand": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "0b464264a238cb1cec1e95aefe0bc2d2e49ea6c8",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py",
+        "Reciprocal weights and trial certificates": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L47-L232",
+        "Two neighboring binary64 inputs and the range limit": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L236-L254",
+        "Five signed input triples on each backend": "lean/checks/binding_reference.py",
+        "Rounding intervals": "lean/checks/binding_resolution.py",
+        "Neighboring entries and principal minors": "lean/checks/binding_pivot.py",
+        "Common direction and change of basis": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+        "Diagonal scales": "lean/CellsProofs/Chemistry/BindingScale.lean",
+        "Column choice and error bounds at equilibrium": "lean/CellsProofs/Chemistry/BindingDemand.lean"
+      },
+      "driver": "lean/checks/binding_demand.py",
+      "record": "lean/PROGRESS.md#d589-binding-demand"
+    },
+    "d589-binding-margin": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "2363e9cedcfdbe7c7e4692c790c173a12b6af1c1",
+      "sources": {
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "C4 tolerance in the units of the input": "tests/unit/test_rapid_binding_kernel.py#L175-L179"
+      },
+      "record_inputs": {
+        "Exact level, normalized minimizer and counterexample": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+        "Scale of a direction": "lean/CellsProofs/Chemistry/BindingDirections.lean#L29-L32",
+        "Exclusive form counts": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L36-L37",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU margin harness": "lean/checks/binding_feasibility.py",
+        "Five unequal release triples": "lean/checks/binding_reference.py#L376-L378"
+      },
+      "driver": "lean/checks/binding_margin.py",
+      "record": "lean/PROGRESS.md#d589-binding-margin"
+    },
+    "d589-binding-scale": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "b4104e390f940fc8b9e89d26a912b25ccc07f7a6",
+      "sources": {
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546"
+      },
+      "record_inputs": {
+        "Stored three-ligand matrices": "lean/checks/binding_response.py",
+        "Nearest entry test": "lean/checks/binding_resolution.py",
+        "Positive definite response": "lean/CellsProofs/Chemistry/BindingResponse.lean#L147-L158",
+        "Coordinate choice and interval test": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+        "Reference intervals and bases": "lean/checks/binding_pivot.py",
+        "Exclusive form counts": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L36-L40",
+        "Covariance under a common shift": "lean/CellsProofs/Chemistry/BindingReference.lean#L54-L59",
+        "Diagonal scaling and error bound": "lean/CellsProofs/Chemistry/BindingScale.lean"
+      },
+      "driver": "lean/checks/binding_scale.py",
+      "record": "lean/PROGRESS.md#d589-binding-scale"
+    },
+    "d589-binding-pivot": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "9a715238cf75566c8682c52f9672c2bce716651a",
+      "sources": {
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546"
+      },
+      "record_inputs": {
+        "Stored three-ligand matrices": "lean/checks/binding_response.py",
+        "Nearest entry test": "lean/checks/binding_resolution.py",
+        "Positive definite response": "lean/CellsProofs/Chemistry/BindingResponse.lean#L147-L158",
+        "Coordinate choice and interval test": "lean/CellsProofs/Chemistry/BindingPivot.lean"
+      },
+      "driver": "lean/checks/binding_pivot.py",
+      "record": "lean/PROGRESS.md#d589-binding-pivot"
+    },
+    "d589-binding-resolution": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "edd2b53d3aaecf0b96ce6efc38930362cbd3cbfd",
+      "sources": {
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546"
+      },
+      "record_inputs": {
+        "Stored matrices and directions": "lean/checks/binding_response.py",
+        "Two competing releases": "lean/CellsProofs/Chemistry/BindingCurvature.lean#L49-L68",
+        "Integer word model": "lean/CellsProofs/Chemistry/GardCache.lean#L17",
+        "Response spacing and nearest entries": "lean/CellsProofs/Chemistry/BindingResolution.lean"
+      },
+      "driver": "lean/checks/binding_resolution.py",
+      "record": "lean/PROGRESS.md#d589-binding-resolution"
+    },
+    "d589-binding-curvature": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "985a42992c81d54c4aa8db26e90fbb9be1152508",
+      "sources": {
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Existing response controls": "tests/unit/test_rapid_binding_kernel.py#L53-L98",
+        "Standard potentials and form counts": "validation/core_seams/references/reference_inputs.json",
+        "Existing reference states": "validation/core_seams/references/designs/core_seams_reference_values.json"
+      },
+      "record_inputs": {
+        "Directional response and probability sum": "lean/CellsProofs/Chemistry/BindingCurvature.lean#L19-L84",
+        "Exact positive definite response": "lean/CellsProofs/Chemistry/BindingResponse.lean#L147-L158",
+        "Existing magnesium titration": "lean/checks/data/ward1998_mgatp_titration.json"
+      },
+      "driver": "lean/checks/binding_response.py",
+      "record": "lean/PROGRESS.md#d589-binding-curvature"
+    },
+    "d589-binding-projection": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "13dd408d35384f6b507a182dccc4dbd6cbf73e95",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py",
+        "Reciprocal weights and trial certificates": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L47-L232",
+        "Two neighboring binary64 inputs and the range limit": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L236-L254",
+        "Independent check of returned concentrations": "lean/checks/binding_projection.py",
+        "Projection and two error certificates": "lean/CellsProofs/Chemistry/BindingProjection.lean#L31-L156"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d589-weighted-release"
+    },
+    "d589-weighted-release": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "4ecebd562517092ef377561e433989c8c86ab321",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py",
+        "Reciprocal weights and trial certificates": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L47-L232",
+        "Two neighboring binary64 inputs and the range limit": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L236-L254"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d589-weighted-release"
+    },
+    "d589-binding-budget": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "4ecebd562517092ef377561e433989c8c86ab321",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py",
+        "Independent check of the saved concentrations": "lean/checks/binding_budget.py#L19",
+        "Proofs of the certification and exclusion criteria": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L255-L381"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d589-weighted-release"
+    },
+    "d589-binding-reference": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "4ecebd562517092ef377561e433989c8c86ab321",
+      "sources": {
+        "Form fractions and moments": "src/cells/laws/reactions/rapid_binding.py#L100-L121",
+        "Held residual and response": "src/cells/laws/reactions/rapid_binding.py#L122-L144",
+        "Potential and Newton search": "src/cells/laws/reactions/rapid_binding.py#L171-L229",
+        "Free root and joint margin": "src/cells/laws/reactions/rapid_binding.py#L230-L274",
+        "One-buffer comparison": "src/cells/laws/reactions/rapid_proton_buffer.py#L80",
+        "Tissue stage read": "src/cells/kinds/proton_buffer.py#L383",
+        "Bound tissue state": "tests/unit/test_proton_buffer_kind.py#L92",
+        "Tissue domain": "src/cells/kinds/proton_buffer.py#L91-L104",
+        "Release forms": "validation/core_seams/references/reference_inputs.json#L14584-L14600",
+        "Binding reference fixtures": "tests/unit/test_rapid_binding_kernel.py#L53-L77",
+        "Tissue fixture": "tests/unit/test_rapid_binding_world.py#L232-L279"
+      },
+      "record_inputs": {
+        "Change of reference": "lean/CellsProofs/Chemistry/BindingReference.lean",
+        "Signed balance and scalar bracket": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Signed test cases and scalar roots": "lean/checks/binding_feasibility.py#L138-L195",
+        "Three-ligand control module": "lean/checks/binding_vertices.py"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d589-weighted-release"
+    },
     "d589-divided-potential": {
       "kind": "engine",
       "models": [],
@@ -23949,13 +24226,18 @@
       "id": "binding-ligand-response",
       "category": "reactions-and-binding",
       "title": "Total ligand increases with its own free concentration",
-      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.",
+      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.\n\nEvery nonzero direction v must give vᵀHv > 0. For a 1 mM binder with a base form and two alternatives that each release one ligand, the response along (1, 1) in mM is x + y + s(1 − s), where x and y are free concentrations in mM and s is the sum of the two release probabilities. When both logs are at most −40 in this unit-weight example, any four binary64 entries with magnitudes above 1/8 mM give at least 100% relative error in their exact sum. At (−40, −40) and (−40, −41) individually nearest entries sum to zero. Replacing column j of the identity by a fixed nonzero direction w maximizes the transformed determinant divided by the product of its diagonal entries precisely when wⱼ²Hⱼⱼ is maximal. For exclusive releases, two share bounds give an interval for the quadratic response in every direction and a relative error bound from scaled entry errors. At a positive equilibrium with nonpositive signed totals, the largest required binder fraction gives a sufficient lower bound using only the inputs to select the column.",
       "uses": [
         "binding-form-ensemble"
       ],
       "assumptions": [
         "Each binder has finitely many present equilibrium forms with normalized weights. Temperature and standard potentials are fixed. Ligand counts relative to the base form may be signed.",
-        "Free concentrations are positive and binder totals are nonnegative. The derivative varies one free log concentration while holding the other free concentrations fixed. The formula uses exact real arithmetic."
+        "Free concentrations are positive and binder totals are nonnegative. The derivative varies one free log concentration while holding the other free concentrations fixed. The formula uses exact real arithmetic.",
+        "The [normalization identity](../docs/EXAMPLES.md#binding-curvature) also allows weights whose sum differs from one. If m = Σ pᵢgᵢ for projected counts g, then Σ pᵢgᵢ² − m² = Σ pᵢ(gᵢ − m)² + (1 − Σ pᵢ)m². The stored matrix example treats the four binary64 entries as exact fractions. The proof makes no assumption about intermediate rounding.",
+        "The [storage limit](../docs/EXAMPLES.md#binding-resolution) uses weights 1, 1/x and 1/y for free concentrations relative to 1 mM. The signed 53-bit word model allows any integer exponent. The result concerns the exact sum after storing four entries. A direct calculation along the chosen direction can retain more information.",
+        "The [coordinate comparison](../docs/EXAMPLES.md#binding-pivot) uses BᵀHB for a positive definite response H and an invertible basis B. It orders normalized determinants in exact arithmetic. The separate interval test requires symmetry, three coordinates and strict pairwise inequalities.",
+        "For the [all-direction error bound](../docs/EXAMPLES.md#binding-scale), one binder has a base and one release per ligand. The products kᵢwᵢ equal M > 0. For 0 < γ < 1 the replaced ligand needs release probability at least γ and free share at least γ(2 − γ). Entry errors squared must be at most ε² times the product of their two scale coefficients. Then nε/γ bounds the relative error for every nonzero direction in n dimensions at this state.",
+        "For the [choice by signed totals](../docs/EXAMPLES.md#binding-demand), one binder of concentration T > 0 has a base and n exclusive releases with positive integer counts kᵢ. Each total tᵢ ≤ 0. Choose j with dⱼ = −tⱼ/(T kⱼ) ≥ q > 0 and a common direction kᵢwᵢ = M > 0. If every input scale bound reaches ρ ≥ 0 and entry errors are at most ε max(ρ, |Rᵢₗ|) in this basis, the relative error in any nonzero quadratic response is at most 4nε/q. This uses equilibrium balance."
       ],
       "formal": {
         "status": "proved",
@@ -23971,23 +24253,111 @@
           "CellsProofs.Chemistry.BindingResponse.total_strictMonoOn_free": "lean/CellsProofs/Chemistry/BindingResponse.lean",
           "CellsProofs.Chemistry.BindingResponse.response_posDef": "lean/CellsProofs/Chemistry/BindingResponse.lean",
           "CellsProofs.Chemistry.BindingResponse.masked_response_posDef": "lean/CellsProofs/Chemistry/BindingResponse.lean",
-          "CellsProofs.Chemistry.BindingResponse.free_increment_le_total_increment": "lean/CellsProofs/Chemistry/BindingResponse.lean"
+          "CellsProofs.Chemistry.BindingResponse.free_increment_le_total_increment": "lean/CellsProofs/Chemistry/BindingResponse.lean",
+          "CellsProofs.Chemistry.BindingCurvature.defect": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.raw_nonneg": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.positive": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.common_entries": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.two_releases": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.excess": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingCurvature.stored": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+          "CellsProofs.Chemistry.BindingResolution.grouped": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingResolution.bounds": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingResolution.sub_tick": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingResolution.grid": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingResolution.matrix_grid": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingResolution.resolution": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingResolution.pattern_zero": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingResolution.equal_nearest": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingResolution.unequal_nearest": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+          "CellsProofs.Chemistry.BindingPivot.det_basis": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingPivot.det_inBasis": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingPivot.negative": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingPivot.replaced": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingPivot.retained": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingPivot.ratio_inBasis": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingPivot.compare": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingPivot.binding": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingPivot.interval_posDef": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingScale.free_lower": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.free_upper": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.variance_lower": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.project": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.diagonal": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.exclusive": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.bounds": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.move": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.scale_pos": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.inBasis": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.scale_eq": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.entry_error": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.relative_error": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.common_response": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingDemand.covered": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.lower": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.of_equilibrium": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.release_share": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.cap": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.from_totals": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.choose": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.largest": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.relative": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.spare": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.budget_le": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.input_error": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.entry": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.with_floor": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingDemand.controls": "lean/CellsProofs/Chemistry/BindingDemand.lean"
         },
         "sources": {
           "Mathlib positive definite diagonal, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L362-L370",
           "Mathlib weighted positive semidefinite matrix product, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L69-L76",
           "Mathlib sum of a positive definite and a positive semidefinite matrix, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L420-L426",
           "Mathlib strict monotonicity from a positive derivative, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L382-L385",
-          "Mathlib monotonicity from a nonnegative derivative, imported for the finite concentration increment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L413-L416"
+          "Mathlib monotonicity from a nonnegative derivative, imported for the finite concentration increment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L413-L416",
+          "Mathlib Matrix.PosDef, imported and specialized to a nonzero direction": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L330-L334",
+          "Mathlib Finset.sum_mul, imported to prove the normalization identity locally": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L48-L49",
+          "Mathlib Finset.sum_nonneg, imported for centered squares of projected counts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L115-L117",
+          "Mathlib sq_nonneg, imported to bound the effect of excess probability": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685-L693",
+          "Mathlib Real.exp_one_near_20, imported to isolate nearest entries at unequal concentrations": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L25-L30",
+          "Mathlib Real.exp_neg_one_lt_d9, imported for the small concentration bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L44-L46",
+          "Mathlib Real.exp_nat_mul, imported for integer log concentrations": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L221-L222",
+          "Mathlib Real.exp_monotone, imported for both concentration bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L297-L301",
+          "Mathlib div_le_div₀, imported for the bounds on each cross entry. The matrix spacing result is local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1212-L1215",
+          "Mathlib Matrix.cramer_apply, imported for a single column replacement": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/Adjugate.lean#L93",
+          "Mathlib Matrix.cramer_one, imported for the identity basis": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/Adjugate.lean#L117-L123",
+          "Mathlib Matrix.det_mul, imported for the change of basis": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/Determinant/Basic.lean#L134-L137",
+          "Mathlib Matrix.det_transpose, imported for the transposed basis": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/Determinant/Basic.lean#L200",
+          "Mathlib Matrix.PosDef.det_pos, imported to compare the normalized determinants": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L478-L481",
+          "Mathlib Finset.mul_prod_erase, imported to separate the replaced diagonal": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L724-L726",
+          "Mathlib Fin.sum_univ_three, imported to expand the quadratic form. The interval test is local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Fin.lean#L126-L128",
+          "Mathlib Finset.single_le_sum, imported to retain the chosen free and released contributions": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L165",
+          "Mathlib Fintype.sum_option, imported to separate the base form": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L97-L99",
+          "Mathlib Matrix.updateCol_apply, imported to relate the new coordinate to its column": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Matrix/RowCol.lean#L267-L271",
+          "Mathlib Matrix.dotProduct_mulVec, imported to project onto the new basis": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Matrix/Mul.lean#L662-L665",
+          "Mathlib sq_le_sq₀, imported for the scaled error of an entry": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L669",
+          "Mathlib Finset.abs_sum_le_sum_abs, imported to combine entry bounds. The two share tests and their response bound are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234-L237",
+          "Mathlib add_sq_le, imported to bound the common contribution after subtracting the retained coordinates": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Basic.lean#L193-L199",
+          "Mathlib le_self_pow₀, imported for positive release counts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L436-L438",
+          "Mathlib Finset.exists_max_image, imported to choose a ligand by required binder fraction": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Max.lean#L507-L511",
+          "Mathlib Finset.sum_le_card_nsmul, imported to bound the sum by the largest demand": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L177-L181",
+          "Mathlib Matrix.PosSemidef.conjTranspose_mul_mul_same, imported for the common change of coordinates": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L69-L76",
+          "Mathlib Matrix.posSemidef_iff_eq_transpose_mul_self, imported to factor the transformed response": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L295-L300",
+          "Mathlib Finset.sum_mul_sq_le_sq_mul_sq, imported for the entry bound. The equilibrium scale and error estimates are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L208-L212"
         }
       },
       "numerical": {
-        "status": "checked",
+        "status": "failed",
         "comparisons": [
+          "d589-binding-curvature",
+          "d589-binding-resolution",
+          "d589-binding-pivot",
+          "d589-binding-scale",
+          "d589-binding-demand",
           "binding-ligand-response",
           "binding-finite-increment"
         ],
-        "result": "NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
+        "result": "[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
       },
       "biology": {
         "status": "open",
@@ -24144,7 +24514,7 @@
       "id": "binding-equilibrium-feasibility",
       "category": "reactions-and-binding",
       "title": "Which ligand totals admit a positive binding equilibrium?",
-      "statement": "A finite binding ensemble has exactly one positive equilibrium if and only if every normalized nonnegative weighting of the held ligands leaves strictly positive room above the lowest projected binder inventories. Fixing the unheld activities gives the same criterion on the held rows. Positive held totals guarantee feasibility whenever each binder has a zero-count base form.",
+      "statement": "A finite binding ensemble has exactly one positive equilibrium if and only if every normalized nonnegative weighting of the held ligands leaves strictly positive room above the lowest projected binder inventories. Fixing the unheld activities gives the same criterion on the held rows. Positive held totals guarantee feasibility whenever each binder has a zero-count base form. For a single binder with mutually exclusive releases, filling each ligand deficit to a common level gives the exact normalized margin.",
       "uses": [
         "binding-equilibrium-unique"
       ],
@@ -24152,7 +24522,8 @@
         "The model uses ideal activities, finite standard log weights, nonnegative binder totals and a finite nonempty set of chemically present forms per binder. Relative ligand counts are signed integers.",
         "Free concentrations are exponentials of finite real log concentrations in a common mM frame. Each unheld free concentration is fixed and positive.",
         "The existence proof uses every nonnegative direction in the unit simplex. The finite vertex claim proves the reduction for one and two ligands and for common lowest forms in any dimension. Engine enumeration and the finite Newton budget receive separate implementation checks.",
-        "For the signed release example each binder has a zero-count form and a −1 form. The strict test uses exact integer ticks of one common unit. The concentration bracket also assumes a common release weight K and a nonpositive total H."
+        "For the signed release example each binder has a zero-count form and a −1 form. The strict test uses exact integer ticks of one common unit. The concentration bracket also assumes a common release weight K and a nonpositive total H.",
+        "The [level formula](../docs/EXAMPLES.md#binding-margin) uses a nonempty finite set of held ligands, one positive binder inventory, a base form and one form per ligand that releases a positive integer number of copies of that ligand alone. Totals may be signed and form log weights may be any finite reals."
       ],
       "formal": {
         "status": "proved",
@@ -24168,7 +24539,19 @@
           "CellsProofs.Chemistry.BindingFeasibility.release_iff": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
           "CellsProofs.Chemistry.BindingFeasibility.release_ticks_iff": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
           "CellsProofs.Chemistry.BindingFeasibility.release_total": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
-          "CellsProofs.Chemistry.BindingFeasibility.release_bracket": "lean/CellsProofs/Chemistry/BindingFeasibility.lean"
+          "CellsProofs.Chemistry.BindingFeasibility.release_bracket": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+          "CellsProofs.Chemistry.BindingMargin.level_exists": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.weight_sum_pos": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.lower": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.normalized": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.attained": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.minimum": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.unique_level": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.equilibrium_iff": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.three_normalized": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.raw_lower": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.raw_axis": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.raw_minimizer": "lean/CellsProofs/Chemistry/BindingMargin.lean"
         },
         "sources": {
           "Mathlib compactness of the ligand simplex, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Convex/Topology.lean#L74-L79",
@@ -24177,18 +24560,27 @@
           "Cells equilibrium total and uniqueness": "lean/CellsProofs/Chemistry/BindingEquilibrium.lean",
           "Imported Mathlib Equiv.sum_comp for reordered binder totals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658-L660",
           "Imported Mathlib two-term sum, the additive form of Fintype.prod_bool": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L38-L40",
-          "Local specialization of the strict simplex criterion to one signed release step": "https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Chemistry/BindingFeasibility.lean#L264-L268"
+          "Local specialization of the strict simplex criterion to one signed release step": "https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Chemistry/BindingFeasibility.lean#L264-L268",
+          "Mathlib Finset.exists_min_image, imported to choose a smallest signed total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Max.lean#L513-L515",
+          "Mathlib intermediate_value_Icc, imported to find a level using the full inventory": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/IntermediateValue.lean#L472-L474",
+          "Mathlib Finset.single_le_sum, imported to bound the required inventory from below by one term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L165",
+          "Mathlib Finset.le_inf' and Finset.inf'_le, imported for the projected form bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L864-L868",
+          "Mathlib IsLeast.unique, imported for level uniqueness. The normalized minimizer and scaling counterexample are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Order/Bounds/Basic.lean#L861-L862"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d589-weighted-release",
+          "d589-binding-margin",
+          "d589-binding-budget",
+          "d589-binding-reference",
           "d583-binding-reference",
           "d583-shared-release",
           "d582-binding-feasibility",
           "binding-equilibrium-feasibility"
         ],
-        "result": "[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
+        "result": "On [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
       },
       "biology": {
         "status": "open",
@@ -24309,9 +24701,10 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d589-binding-reference",
           "d583-binding-reference"
         ],
-        "result": "[D583 CPU](../PROGRESS.md#d583-binding) passed 5/11 signed cases in both coordinates on both backends. The translated totals were exactly representable. Eight ordinary positive tissue controls passed and eight trace cases failed at initialization. At twice the trace root, the NumPy line search accepted 2/80 downhill trials and rejected 2/8 uphill controls."
+        "result": "The [D589 replay](../PROGRESS.md#d589-weighted-release) reproduced the 5/11 signed and 8/16 tissue results. The unequal-count cases in the same report test feasibility in a single reference.\n\n[D583 CPU](../PROGRESS.md#d583-binding) passed 5/11 signed cases in both coordinates on both backends. The translated totals were exactly representable. Eight ordinary positive tissue controls passed and eight trace cases failed at initialization. At twice the trace root, the NumPy line search accepted 2/80 downhill trials and rejected 2/8 uphill controls."
       },
       "biology": {
         "status": "open",
@@ -24324,7 +24717,7 @@
       "id": "binding-shared-release",
       "category": "reactions-and-binding",
       "title": "Several ligands compete for one release budget",
-      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.\n\nGiven a trial vector, the exact base concentration lies between the smallest and largest estimates obtained from the remaining stock and the individual release equations. A narrow positive interval certifies each excess. For negative targets, a relative tolerance on all free concentrations also constrains the reconstructed inventory and the spread of the individual base estimates.",
+      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.\n\nGiven a trial vector, the exact base concentration lies between the smallest and largest estimates obtained from the remaining stock and the individual release equations. A narrow positive interval certifies each excess. For negative targets, a relative tolerance on all free concentrations also constrains the reconstructed inventory and the spread of the individual base estimates.\n\nWhen form i releases kᵢ copies, one binder with unit concentration and zero log weights has a unique positive equilibrium for negative targets exactly when R = 1 + Σ Hᵢ/kᵢ > 0. The base concentration plus Σ xᵢ/kᵢ equals R, where xᵢ is free ligand i. The weighted sum can disprove an accuracy claim. A common bracket for the base concentration can certify all components.\n\nAt a boundary with strictly negative targets, a direction detects zero exactly when all products of its weights and release counts are equal. With separately rounded products there are cases where even relaxed projected and component balances force a large error in at least one free concentration.",
       "uses": [
         "binding-reference-shift",
         "binding-margin-vertices"
@@ -24335,7 +24728,9 @@
         "Rescaling each direction can change the value and location of the minimum. Only positivity is compared for the integer directions.",
         "The [interval calculation](../docs/EXAMPLES.md#binding-release-bounds) starts at zero excess over max(Hⱼ, 0). It requires nonzero targets and positive release coefficients. The existence test itself allows zero targets.",
         "The [projected balance](../docs/EXAMPLES.md#projected-binding-balance) also holds for arbitrary finite form sets. Where the directional margin is positive, a relative error allowance on that balance implies a necessary upper bound on projected free concentration.",
-        "The [saved-output test](../docs/EXAMPLES.md#binding-trial-check) uses one binder, positive release coefficients, strictly negative targets and positive concentrations. Free concentration then equals excess. The numerical example uses 1 mM of binder, three unit coefficients and relative tolerance 10⁻¹¹. A wide interval alone leaves the result unresolved."
+        "The [saved-output test](../docs/EXAMPLES.md#binding-trial-check) uses one binder, positive release coefficients, strictly negative targets and positive concentrations. Free concentration then equals excess. The numerical example uses 1 mM of binder, three unit coefficients and relative tolerance 10⁻¹¹. A wide interval alone leaves the result unresolved.",
+        "The [unequal release counts](../docs/EXAMPLES.md#weighted-release) are positive integers. Each alternative releases just one ligand species. Concentrations are numerical values in mM, the standard concentration is 1 mM and the signed totals are strictly negative. The component certificate uses a positive trial and a base upper bound smaller than R. The binary64 range example assumes rounding to nearest.",
+        "The [projection bounds](../docs/EXAMPLES.md#binding-projection) take the direction and its products as separate inputs. The examples use the two specified triples of dyadic coefficients, nonnegative free and base concentrations, component residuals at most 10⁻⁹ mM after division by the release counts, and the corresponding one-sided relative allowance on projected stock. These are real inequalities on a trial. Floating-point execution is checked separately."
       ],
       "formal": {
         "status": "proved",
@@ -24362,7 +24757,22 @@
           "CellsProofs.Chemistry.BindingReleaseBounds.trial_base_interval": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
           "CellsProofs.Chemistry.BindingReleaseBounds.trial_relative_error": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
           "CellsProofs.Chemistry.BindingReleaseBounds.trial_form_bounds": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
-          "CellsProofs.Chemistry.BindingReleaseBounds.trial_inventory": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean"
+          "CellsProofs.Chemistry.BindingReleaseBounds.trial_inventory": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean",
+          "CellsProofs.Chemistry.BindingMultiplicity.of_equilibrium": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingMultiplicity.exists_iff": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingMultiplicity.base_cap": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingMultiplicity.necessary": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingMultiplicity.bracket": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingMultiplicity.certify": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingMultiplicity.room_three": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingMultiplicity.underflow": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingProjection.boundary": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.form_floor": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.product_error": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.projected_cap": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.incompatible": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.forces_error_257": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.forces_error_271": "lean/CellsProofs/Chemistry/BindingProjection.lean"
         },
         "sources": {
           "Mathlib mapping a finite infimum, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L893-L895",
@@ -24381,16 +24791,27 @@
           "Local necessary bounds on release forms and total inventory": "https://github.com/Eidosoma/Cells/blob/02b68b7915b70c7a444fd9aede0cdfa576cbbd22/lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L310",
           "Mathlib strict multiplication by a positive factor, imported as mul_lt_mul_of_pos_right": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L208",
           "Mathlib cancellation of positive factors, imported as le_of_mul_le_mul_left and le_of_mul_le_mul_right": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L217-L220",
-          "Mathlib comparison of positive-denominator ratios, imported as div_le_div_iff₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1333"
+          "Mathlib comparison of positive-denominator ratios, imported as div_le_div_iff₀": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1333",
+          "Cells specializes the signed existence theorem for unequal release counts and proves the bounds locally": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L89-L115",
+          "Mathlib Real.exp_nat_mul, imported for the form powers": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L221",
+          "Mathlib Finset.sum_lt_sum_of_nonempty, imported for the weighted comparisons": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L404-L407",
+          "Mathlib pow_le_pow_left₀, imported for the base upper bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L445",
+          "Cells derives the tie test and component error bounds locally": "lean/CellsProofs/Chemistry/BindingProjection.lean#L31-L107",
+          "Mathlib Finset.sum_eq_zero_iff_of_nonneg, imported to characterize a zero margin": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145-L152",
+          "Mathlib Finset.sum_le_sum, imported to bound both parts of the projected inventory": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104-L107",
+          "Mathlib Finset.mul_sum, imported to expand a weighted total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51-L52"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d589-binding-projection",
+          "d589-weighted-release",
+          "d589-binding-budget",
           "d583-shared-release",
           "d585-binding-budget"
         ],
-        "result": "[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
+        "result": "[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. The [projection diagnostic](../docs/CPU_REPLAYS.md#binding-products) used exact rational arithmetic on normalized binary64 weights. At the 257 and 271 boundaries both directions missed zero. D589 refused all four corresponding higher-neighbor cases, so the conditional bounds have no returned concentrations to score there. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
       },
       "biology": {
         "status": "open",
