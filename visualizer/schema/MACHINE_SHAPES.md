@@ -27,23 +27,29 @@ numbers the viewer worked out itself.
   machine; with the bench's 104 shapes the page's files came to 552, past the 511 one version of an
   artifact holds (`tools/stage_publish.py`; 497 before them).
 - **Published in packs** since then (`tools/lib/build_page.mjs`, `shapePacks`). The files stay one a
-  measure in the tree, each its tool's, byte for byte; the export gathers them into packs,
-  `shapes/pack-<source>-<group>[-<n>].json` (format `cells.visualizer.machine-shapes@1`:
-  `{"format": …, "shapes": {"shapes/<name>.json": <that file as it is>, …}}`). A pack holds the shapes
-  of one source (the name's first word: `human`, `animals`, `ecoli`…) drawn in one group of the
-  bench, in name order, cut where a pack would reach 400,000 bytes (`cutInOrder`: as few packs as hold
-  them, the largest of them the smallest). The page carries the map from a shape's path to its pack
-  (`catalogue.shape_packs`), and a view asks for the pack, once for all its machines, the first time
-  one of them is drawn at Shape (`loadShape`, `pack`); a pack that does not hold the machine gives it
-  no shape, and one that cannot be read is said so. The export writes the packs beside the page
-  (`<page's name>.shapes/`), the local server answers them and no shape file one a machine, and a
-  page for the disk carries the packs. On 13 December 2026, 104 shapes in 46 packs: the page's
-  files 494 of 511. To see one machine at Shape a visitor fetches its pack: a median of 264 KB (90 KB
-  as gzip serves it) and at most 373 KB (130 KB), where its own file was a median of 81 KB (29 KB) and
-  at most 246 KB (87 KB); every other machine of the pack then costs nothing. On 16 December 2026
-  the axonemal dynein's arm (7KZM, an alga's) made 105 shapes in 47 packs, its own a pack alone
-  (213,028 bytes; 50,405 as brotli serves it, 66,364 as gzip): the page's files 495 of 511. The
-  shapes' packs are held to 60 files (`tests/entries_page.test.mjs`).
+  measure in the tree, each its tool's, byte for byte; the export gathers them into packs (format
+  `cells.visualizer.machine-shapes@1`:
+  `{"format": …, "shapes": {"shapes/<name>.json": <that file as it is>, …}}`). The page carries the map
+  from a shape's path to its pack (`catalogue.shape_packs`), and a view asks for the pack, once for all
+  its machines, the first time one of them is drawn at Shape (`loadShape`, `pack`); a pack that does not
+  hold the machine gives it no shape, and one that cannot be read is said so. The export writes the packs
+  beside the page (`<page's name>.shapes/`), the local server answers them and no shape file one a
+  machine, and a page for the disk carries the packs.
+  - **Which shape stands in which pack is written down**, in `data/catalogue/shape_packs.json`
+    (`cells.visualizer.shape_packing@1`): each pack's `path`, its `bytes` as published and its `shapes` in
+    order. Until 29 December 2026 the export worked it out (one source and one group of the bench to a pack,
+    cut under 400,000 bytes), and a new shape changed packs that had been published. A published pack is
+    kept for a year by whoever fetched it, so its name, shapes and order stay as they are.
+  - **A new shape** has no pack until it is given a place there: the export refuses it by name. A pack of
+    its own costs a file, and there is room for none: with all runs the page and its files are 511 of the
+    511 one version of an artifact holds (`tests/parts_together.test.mjs` counts them). In a standing pack
+    it costs whoever holds that pack one more fetch.
+  - **What they weigh.** 159 shapes in 61 packs. The 58 of the first 131 shapes hold one source and one
+    group of the bench each, under 400,000 bytes. The 28 of 29 December 2026 are in three, cut by the
+    benches that show them: `pack-bacteria` (3 shapes, 507,582 bytes; 133 KB as brotli serves it),
+    `pack-human-planarian-fruitfly` (14; 1,452,072; 362 KB) and `pack-mouse-thalecress` (11 that only the
+    mouse's or only the thale cress's bench shows; 1,332,178; 331 KB). Of all ways to cut them in three, this
+    one brings the least of what other benches show. No pack may reach 1,500,000 bytes.
 - A machine with no shape file is left as it is: the view offers its three ellipsoid levels and
   no Shape level.
 - A repeat along an axis (`size.shape: "repeat"`, `schema/MACHINE_CATALOGUE.md`: the microtubule and the actin filament, 16
