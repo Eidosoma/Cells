@@ -17,7 +17,7 @@
 
 import * as THREE from "../three.js";
 import { disposeTree, CURVES } from "../core/stage.js";
-import { heldByCard, shadersOf } from "../core/making.js";
+import { heldByCard, PIECES_MS, shadersOf } from "../core/making.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
 import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
@@ -642,16 +642,19 @@ export class CellLens {
     stage.remake?.();
   }
 
-  /** It is drawn once the page's picture stands, a little in each frame (`meanwhile`, core/stage.js) and in the time the frames leave over, so that a press on Sizes soon after finds it there. */
+  /** It is drawn once the page's picture stands, before anything else that is made ahead, a little in each frame (`meanwhile`, core/stage.js) and between two of them, so that a press on Sizes soon after finds it there. */
   aheadOfSize() {
     if (this.sizeAhead?.gone) this.sizeAhead = null; // the card was lost under it: gone on with
     if (this.sizeAhead) return;
     const { pieces } = this.unmade, ahead = (this.sizeAhead = this.stage.meanwhile(pieces)), wanted = () => this.sizeAhead === ahead && this.unmade?.pieces === pieces;
     const between = (idle) => {
-      while (wanted() && idle.timeRemaining() > 1) pieces.next();
-      if (wanted()) requestIdleCallback(between);
+      const until = idle.didTimeout ? performance.now() + PIECES_MS : 0; // the frames leave no time over
+      while (wanted() && (idle.timeRemaining() > 1 || performance.now() < until)) pieces.next();
+      later();
     };
-    globalThis.requestIdleCallback?.(between);
+    const later = () => wanted() && globalThis.requestIdleCallback?.(between, { timeout: PIECES_MS });
+    ahead.first?.();
+    later();
   }
 
   leaveSize() {
