@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,43 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D586 checks
+
+Use [D586](https://github.com/Eidosoma/Cells/tree/8a1c1eb217c6f027c6742c6245bf76dde93b32bd) for `src`, the repository root and the species-exchange fixture. The signed-increment and trajectory readers were added later. Run the commands separately. A comparison that reproduces an unresolved discrepancy exits 1 after printing JSON.
+
+<a id="d586-field-replay"></a>
+
+#### Positive slots and the grid return
+
+Use the [field reader](https://github.com/Eidosoma/Cells/blob/c7ffebf257c617a26d3bef786fc75acf0eae1c3c/lean/checks/field_depletion.py). The default runs the four kernels in two orders and on two CPU backends. The other commands use actual moving contacts. Run all three sizes to compare a single port with partitioned overlap.
+
+```bash
+"$cells_python" -B checks/field_depletion.py
+"$cells_python" -B checks/field_depletion.py --trajectory 1
+"$cells_python" -B checks/field_depletion.py --trajectory 2
+"$cells_python" -B checks/field_depletion.py --trajectory 4
+```
+
+[D586 results](../PROGRESS.md#d586-field-returns) in command order are 64/80, 3/3, 1/3 and 0/3, with exit codes 1, 0, 1 and 1. A match compares the decision and returned stock to a sorted sum of debit words starting at zero. Refusals must restore the kernel input. Inspect `exact_sum_fmol` separately. An accepted amount can match the rounded reference while missing the physical endpoint. The earlier [prescribed controls](#finite-fields-and-moving-contacts) remain available.
+
+There are two 4 s intervals with step size 2⁻⁸ s, nearest-voxel sampling, zero diffusion and initial 1 pL cell volumes. Gates stay closed while the contacts move. At 4 s all sample the same 1 pL, 1 mM voxel. Each receiver also communicates with a fixed bath. Both availabilities rise from 1/128 to 1 over 128 steps. Each cell starts at 2⁻⁸ mM. The maximum dimensionless step size is `rate_dt` = permeability × area × step / cell volume.
+
+The ordinary control uses 1/64 and a 2⁻¹⁰ mM bath. Single and paired stress runs use 0.105 and 0.068 respectively at 2⁻⁵⁴ and 2⁻⁶⁴ mM. Both four-port stress runs use 2⁻⁶⁴ mM, first with (0.05, 0.05, 0.048, 0.0475) and then four equal 0.048 rates. These are selected numerical probes. The independent [affine reference](EXAMPLES.md#field-debit-spacing) supplies `reference_port_fmol`. The scored debit uses the actual endpoint from the final transport step.
+
+<a id="d586-increment-replay"></a>
+
+#### Varying the change of amount
+
+Use the [signed-increment reader](https://github.com/Eidosoma/Cells/blob/94f84a5101b85fef0694a5358982a66945627544/lean/checks/divided_potential.py) for the three commands below.
+
+```bash
+"$cells_python" -B checks/divided_potential.py
+"$cells_python" -B checks/divided_potential.py --curvature
+"$cells_python" -B checks/divided_potential.py --increment
+```
+
+The first two repeat the [fixed-increment test](#d583-potential-replay) and exit 0 and 1. The third holds n fixed and exits 1. It samples d = 0, ±0.5 and both signs near |d/n| = 10⁻⁶ and 0.01. The first derivative tolerance is 10⁻¹³ relative, the second 10⁻¹² relative, with no absolute floor. The separate ordering test requires a strictly decreasing slope and strictly increasing curvature in every mode. Even the rounded references are distinct at these spacings. [Results and counts](../PROGRESS.md#d586-increment) · [Equations](EXAMPLES.md#increment-sensitivity)
 
 ### Replaying the D585 checks
 
@@ -424,7 +461,7 @@ For both `--trajectory` and `--formation`, omit `--binary64` to recover the hist
 
 ### Checking tube flow and storage
 
-Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](../PROGRESS.md#fr67-rigid) from the [published values](../checks/data/tube_observations.json). It uses only the Python standard library.
+Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](../PROGRESS.md#fr67-rigid) from the [published values](../checks/data/tube_observations.json). It uses only the Python standard library. For [the pulsatile profile](../PROGRESS.md#d586-tube-profile), inspect `pulsatile_bands`. The input is the recorded marker coordinates, so no plot, network access or image library is needed. The signed pixel bounds are conditional on the [range assumptions](EXAMPLES.md#tube-area-bounds).
 
 For the [standpipe results](../PROGRESS.md#fr67-readouts), check `length_cm_timing` and `diameter_mm_timing`. Each reports an exact extra half-width in minutes, the rows setting it and a line that meets every widened interval. The reader squares the two endpoints of each diameter interval separately. `column_equivalent_tau_s` uses the two mean conductivities in the packed column.
 
