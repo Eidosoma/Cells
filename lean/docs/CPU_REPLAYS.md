@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,36 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D585 checks
+
+The [published D585 checkout](https://github.com/Eidosoma/Cells/tree/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8) contains the D584 engine and the same [contact readers](https://github.com/Eidosoma/Cells/tree/c10d14f3c073d74d645d4a816aa35d7515e09803/lean/checks) used for this replay. Use the [environment above](#environment) with assertions enabled. Both contact commands should exit 0.
+
+```bash
+"$cells_python" -B checks/periodic_gap.py
+"$cells_python" -B checks/periodic_gap.py --restart
+```
+
+The [gap check](../PROGRESS.md#d585-gap) keeps the [D583 tolerances](#replaying-the-d583-checks). Look for 66 coefficients followed by four offer rows. At each order the negative offset should give a refusal (`offers_uM` is null) and the positive offset should return two values within 10⁻¹² µM of the offset.
+
+The checkpoint check covers seven cases for each of `double_double`, `auto` and `fp64`. Check exact continuation at fixed precision, preservation on import across an explicit policy change, and an unchanged destination after refusal. To repeat the 538 earlier cases and the 51 two-word bounds, run the [D580 contact commands](#replaying-the-d580-checks) against D585, including the separate assertions for `--series`.
+
+For the [cooperative ring](../PROGRESS.md#d585-ring), run `"$cells_python" -B checks/cooperative_ring.py` on the same checkout. Apply the [D582 checks](#replaying-the-d582-checks) to this JSON. The 17,540 disabled proposals plus twice the 41,630 reversible pairs account for all 100,800 proposals.
+
+<a id="d585-binding-replay"></a>
+
+#### Checking saved free concentrations
+
+Use the D585 engine with [these two readers](https://github.com/Eidosoma/Cells/tree/02b68b7915b70c7a444fd9aede0cdfa576cbbd22/lean/checks). From the reader’s `lean/` directory, set `joint` to a new JSON path in the run directory. Run the lines separately. Each prints JSON and exits 1 on D585. The second command needs only the Python standard library.
+
+```bash
+(set -C && "$cells_python" -B checks/binding_reference.py --joint > "${joint:?set an unused output path}")
+python3 -I -B checks/binding_budget.py "$joint"
+```
+
+The first reader checks the margin, solver verdict and root against bisection. The second requires all 11 inputs on each backend and evaluates [independent inequalities](EXAMPLES.md#binding-trial-check) with exact fractions of the saved binary64 values. It exits 0 only when every feasible row is certified and every infeasible row refused. A wide certificate alone gives `unresolved`. Incomplete or inconsistent input gives exit 2.
+
+On [D585](../PROGRESS.md#d585-binding-budget), expect 14 correct refusals, two certified roots, one contradicted root and five positive-inventory refusals. For the control, use `reference_free_mM` in place of `returned_free_mM` in a separate copy and set `valid` according to whether that field is non-null. This should yield eight certified roots and 14 correct refusals. Keep the original output unchanged.
 
 ### Replaying the D583 checks
 
@@ -395,6 +425,10 @@ For both `--trajectory` and `--formation`, omit `--binary64` to recover the hist
 ### Checking tube flow and storage
 
 Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](../PROGRESS.md#fr67-rigid) from the [published values](../checks/data/tube_observations.json). It uses only the Python standard library.
+
+For the [standpipe results](../PROGRESS.md#fr67-readouts), check `length_cm_timing` and `diameter_mm_timing`. Each reports an exact extra half-width in minutes, the rows setting it and a line that meets every widened interval. The reader squares the two endpoints of each diameter interval separately. `column_equivalent_tau_s` uses the two mean conductivities in the packed column.
+
+With the FR-67 host, run `"$cells_python" -B checks/tube_network.py counterflow` using the [reader with both directions](https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/checks/tube_network.py#L1047). The [48 cases](../PROGRESS.md#fr67-counterflow) supply net discharge and symmetric exchange for one second. For the 36 accepted rows compare the signed packet, both stocks, both volumes and the largest debit fraction against separate outward withdrawals. The other 12 require the reserve refusal. Check that the initial amounts are unchanged in every row. On D585 the host is absent and this command exits 2.
 
 For [the donor remainder check](../PROGRESS.md#tube-remainders), use the [updated driver](https://github.com/Eidosoma/Cells/blob/7fb7c816ac90d1bf247296652f9052584880fe36/lean/checks/tube_network.py) with an FR-67 host. Run `"$cells_python" -B checks/tube_network.py remainders`. First check `guard_ok` against gross withdrawals. For an admitted case also check `all_pools_exact` after the credit. The hexadecimal fields preserve the smallest remainder. D576 lacks the host modules, so this command exits 2 there.
 

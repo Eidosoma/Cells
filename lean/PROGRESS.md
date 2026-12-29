@@ -2,6 +2,80 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d585-binding-budget"></a>
+
+## 29 December 2026 · Checking a binding result without solving for the root again
+
+The [D585 engine](https://github.com/Eidosoma/Cells/commit/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8) returned the same 22 [three-ligand records](#d583-joint) as D583, byte for byte. The [additional reader](https://github.com/Eidosoma/Cells/blob/02b68b7915b70c7a444fd9aede0cdfa576cbbd22/lean/checks/binding_budget.py) uses the signed targets and the solver’s returned concentrations or refusal. It ignores the reported margin, the reference roots and the original scores.
+
+Here M is the remaining inventory. The original reader requires a correct margin as well, so its 14/22 complete passes and the six problems below refer to different tests of the same rows.
+
+| Direct CPU solver | Correct refusal, M ≤ 0 | Certified root | Contradicted root | Refusal with M > 0 |
+| --- | ---: | ---: | ---: | ---: |
+| NumPy | 7 | 1 | 1 | 2 |
+| Compiled JAX | 7 | 1 | 0 | 3 |
+
+For H = (−1/16, −1/16, −7/8 + 2⁻⁵³) mM the remaining inventory M is 2⁻⁵³ mM. NumPy’s three concentrations imply compatible estimates of the base form when examined individually. **Together with the base form they require 29.146 times M.** This rules out the requested 10⁻¹¹ relative accuracy. The two certified returns at H = (−¼, −¼, −¼) mM have relative error at most 1.09 × 10⁻¹⁴ per concentration.
+
+As a control, substituting the rounded bisection roots certified all eight feasible rows across the two backends. Swapping the first and third free concentrations of the positive neighbor preserved the inventory exactly but failed the per-form test. The [bounds](docs/EXAMPLES.md#binding-trial-check) also allow an unresolved result. These signed targets go directly to the kernel. They bypass tissue initialization. [Replay both checks](docs/CPU_REPLAYS.md#d585-binding-replay)
+
+<a id="d585-ring"></a>
+
+## 29 December 2026 · The cooperative ring replay is unchanged
+
+The [D585 CPU run](https://github.com/Eidosoma/Cells/commit/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8) matched the [D582 result](#d582-ring) byte for byte. The two cited engine files changed elsewhere. The ring functions and the five-shaft fixture used by [this reader](https://github.com/Eidosoma/Cells/blob/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8/lean/checks/cooperative_ring.py) retained their definitions.
+
+All 41,630 reversible pairs met the log-ratio tolerance. All 40 channels fired, and 15 exercised a rejected offer with no inventory change. Across 195 offers the largest heat error was 6.66 × 10⁻¹⁵ kBT. Both cycles returned the ring counts and left the chemical contribution to heat. The [same checks](docs/CPU_REPLAYS.md#replaying-the-d585-checks) cover the CPU reference. GPU execution and experimental heat remain separate questions.
+
+<a id="fr67-readouts"></a>
+
+## 29 December 2026 · How precisely does a tube predict a pressure drop?
+
+Longer capillaries took longer to drain in [Beyer’s pressure records](#fr67-cycle-evidence) and [Francesio’s standpipe experiment](https://www.aifmantova.it/biblioteca/pubblicazioni/1993-4-Francesio-M-Svuotamento-serbatoio-acqua.pdf#page=7). Beyer marked a 63% drop. Francesio timed a 50% drop. Compare lengths **within** each apparatus.
+
+For positive excess pressure satisfying p′ = −p/τ, [the mean value theorem applied to log pressure](CellsProofs/Tissue/TubeReadout.lean#L26) gives t = −log(f) τ(ξ) at some intermediate time ξ when pressure falls to fraction f. Extra nonnegative drag cannot shorten t below −log(f) RC at fixed R and C. If R equals a fixed resistance plus a term proportional to outlet length and C is constant, t is affine in length. At fixed R, standpipe storage proportional to cross-sectional area plus fixed storage instead gives an affine law in diameter squared.
+
+Can one such line meet **all** the printed intervals in each of Francesio’s tables? Vary each dimension and time within its own interval, then widen each time interval by ε on both sides. Require a nonnegative slope and intercept. The [exact calculation](checks/tube_network.py#L1110) gives these minima.
+
+| Variable | Rows setting the bound | Extra ε | Line meeting every widened interval, t in minutes |
+| --- | --- | ---: | --- |
+| Outlet length L, cm (Table 2) | 20, 80, 100 cm | 10.45125 s | t = (1233/8000)L + 67/160 |
+| Standpipe diameter D, mm (Table 3) | 6.02, 13.50 mm | 5.81000 s | t = (70520/218941)D² |
+
+The [length bound](CellsProofs/Tissue/TubeReadout.lean#L120) uses the largest permitted time at either end and the smallest permitted time in the middle. It holds for either sign of the intercept. The [diameter bound](CellsProofs/Tissue/TubeReadout.lean#L133) uses the fact that t/D² cannot increase when the intercept is nonnegative. For example, t = 0.3235D² − 0.15 meets all five printed diameter and time intervals, but requires a negative intercept. These are sensitivity estimates. The paper gives no joint uncertainty model. Both tables list 18.83 min at the common geometry.
+
+In [Wietsma et al., Results table](https://api.mountainscholar.org/server/api/core/bitstreams/1693a7a8-18df-476f-8055-9bddbac133c6/content#page=7), the standpipe and sand column have equal area. For a fixed outlet reference, [RC then equals L/K](CellsProofs/Tissue/TubeReadout.lean#L85). The two mean conductivities, 16.1 and 12.9 cm/min, imply **74.5 s** by steady flow and **93.0 s** by falling head. These are reciprocals scaled from group means for a 20 cm packed column. The table gives no spread or pairing of individual runs. Whether a second smooth capillary with independent R and C predicts its own decay [remains open](WET_LAB_EVIDENCE.md#pair-tube-pressure-decay).
+
+<a id="fr67-counterflow"></a>
+
+## 29 December 2026 · Equal liquid flows can still transfer tracer
+
+[Burgmann et al., Figs. 11–12](https://doi.org/10.1007/s00348-009-0681-y) observed a near-wall phase lead in oscillatory flow. [Poelma et al., Fig. 6](https://doi.org/10.1007/s00348-009-0781-8) measured opposite axial directions near the walls and center at phase 0.76. A single [instantaneous parabola](CellsProofs/Tissue/TubeTransport.lean#L287) cannot produce those signs. Neither observation measures the integrated flow in each layer or its tracer load.
+
+For separate, prescribed liquid volumes u and v moving in opposite directions, old concentrations a and b give a signed tracer transfer ua − vb. With one concentration at each end this equals upwind transport of u − v plus symmetric exchange of min(u,v). [The proof](CellsProofs/Tissue/TubeTransport.lean#L295) also shows why net flow alone cannot decide whether a donor has enough stock.
+
+The [development check](checks/tube_network.py#L1047) starts with two mixed 8 pL chambers and a half-volume withdrawal limit. At a = 1 and b = 4 amol/pL, sending 4 pL forward and 2 pL back moves **+2 pL and −4 amol**. Sending 4 pL each way moves **0 pL and −12 amol**. Increasing both 4 pL packets by one binary64 step leaves the net volume at zero but requires refusal even with no tracer present.
+
+All 36 accepted and 12 refused cases agreed with the gross withdrawals. The earlier 804 cases were unchanged. This tests the transport arithmetic on prescribed flows. The four FR-67 engine comparisons remain open until a published host is available. [Inputs and commands](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage)
+
+<a id="d585-gap"></a>
+
+## 29 December 2026 · The CPU now distinguishes both sides of the contact threshold
+
+[On D585](https://github.com/Eidosoma/Cells/commit/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8), orders 40/12 and 80/24 both refused the negative offer that [D583](#d583-gap) admitted at order 40/12. The cubes are 0.5 µm wide, with a 0.025 µm gap. The [same reader](https://github.com/Eidosoma/Cells/blob/c10d14f3c073d74d645d4a816aa35d7515e09803/lean/checks/periodic_gap.py) perturbs the reference background of 0.03730536745679149 µM by ±7.31 × 10⁻⁹ µM.
+
+| CPU check | D583 | D585 |
+| --- | ---: | ---: |
+| Short-lag coefficients | 32/66 | 66/66 |
+| Offer decisions and positive values | 1/4 | 4/4 |
+| Checkpoint compatibility | 5/21 | 21/21 |
+
+On the positive side, the two orders returned 7.310111 and 7.310000 × 10⁻⁹ µM respectively. The largest relative coefficient error was 6.14 × 10⁻¹¹ at order 40/12 and lag zero, below the 10⁻¹⁰ limit. For the other settings the largest error was 1.36 × 10⁻¹³ against a 10⁻¹² limit. Two time integration rules shared the spatial reference. Their agreement to 1.39 × 10⁻¹⁴ relatively is a cross-check, with no certified integration error bound.
+
+With unchanged precision, all three policies reproduced the next step and exported state byte for byte. Explicit changes preserved imported numerical state. Subsequent arithmetic can differ. Rejected packets left the destination unchanged. Nine of the D583 cases required an option that version lacked.
+
+All [538 earlier contact cases](#d580-contact) also passed. The two-word calculation covered both neighboring decisions in 51/51 settings. Keeping only the leading words preserved both signs in 48/51. These results apply to the CPU path. [Replay commands and limits](docs/CPU_REPLAYS.md#replaying-the-d585-checks)
+
 <a id="d583-divided-potential"></a>
 
 ## 29 December 2026 · A correct chemical potential and slope can hide the wrong curvature

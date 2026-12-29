@@ -16,7 +16,7 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 ## Fluid flow and periodic fields
 
-**What if two cubes nearly touch?** Two 0.5 µm cubes sit 0.525 µm apart, center to center. With a background just below the independently calculated threshold, the [D583 CPU offer](../PROGRESS.md#d583-gap) came back positive. Matching the decision after a translation would still allow this error. [Replay both sides of the threshold](CPU_REPLAYS.md#replaying-the-d583-checks)
+**What if two cubes nearly touch?** Two 0.5 µm cubes sit 0.525 µm apart, center to center. With a background just below the independently calculated threshold, the [D583 CPU offer](../PROGRESS.md#d583-gap) came back positive. A translation check alone could miss that error. [D585](../PROGRESS.md#d585-gap) correctly refused this case and accepted the neighboring positive offer. [Replay both sides of the threshold](CPU_REPLAYS.md#replaying-the-d585-checks)
 
 **Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on three revisions. Both positions gave the wrong decision in 12 pairs on [D576](../PROGRESS.md#d576-moving-offers), three on [D577](../PROGRESS.md#d577-contact) and none on [D580](../PROGRESS.md#d580-contact). On D580 each of 51 error bounds also leaves enough room for the two neighboring decisions. [Repeat the calculation](CPU_REPLAYS.md#replaying-the-d580-checks)
 
@@ -27,6 +27,10 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 **Does returning the liquid put the tracer back?** In the [tube cycle](../PROGRESS.md#fr67-cycle), the wall returns to 8 pL while 31/36 amol of tracer reaches the ports. [Fixed conductance ratios](../claims/tube-pressure-flow.md) prevent net pumping under the stated boundary conditions. Changing those ratios can transfer liquid between ports. The [measured profiles](../claims/tube-layer-carriage.md) show when the assumed velocity shape is plausible.
 
 **Can two pressure records predict a third?** At a shared nominal bore the 50 and 100 mm outlets predict a 7.6 s decay at 200 mm. The [graph reads about 7.7 s](../PROGRESS.md#fr67-cycle-evidence). The [wall calculation](../claims/tube-wall-work.md) explains which properties must stay fixed and how a midpoint step changes the observed volume ratio.
+
+**How much timing uncertainty would cover a whole series?** In a [standpipe experiment](../PROGRESS.md#fr67-readouts) all six half-times increase with outlet length. Even after varying the lengths within their printed intervals, one straight line needs an extra 10.45 s on each side of the time intervals. Changing standpipe diameter tests a different assumption about storage.
+
+**Does zero net flow guarantee a safe withdrawal?** Two mixed 8 pL chambers can each send 4 pL and stay within a half-volume cap. [One floating-point step more in both directions](../PROGRESS.md#fr67-counterflow) breaks that cap. In both cases the net liquid transfer is exactly zero.
 
 For tube networks, also check [pressure solvability](../PROGRESS.md#fr67-pressure-existence), [the original wall load](../PROGRESS.md#fr67-wall-trial), [the outward tracer profile](../PROGRESS.md#fr67-pulse) and [gross withdrawal limits](../claims/tube-donor-reserve.md). The [bench arithmetic](CPU_REPLAYS.md#checking-tube-flow-and-storage) runs without Cells. Host comparisons await a published engine.
 
@@ -199,6 +203,16 @@ M rᵢ / (1 + Σ Rⱼ)  ≤  xᵢ  ≤  M Rᵢ / (1 + Σ rⱼ).
 
 In the [D583 example](../PROGRESS.md#d583-joint), set all three weights to one. Only the base form contributes above the minimum. The returned free concentrations alone total 28.29 times the remaining inventory, so no base concentration can close the balance.
 
+<a id="binding-trial-check"></a>
+
+**Can the reported concentrations certify themselves?** For one 1 mM binder, unit release coefficients and negative targets Hᵢ, put M = 1 + Σ Hᵢ. Use numerical concentrations in mM. A positive trial y gives one estimate of the base concentration from the remaining stock, M − Σ yᵢ, and another from each ligand, qᵢ = yᵢ(yᵢ − Hᵢ).
+
+1. **Certify.** Let l and h be the smallest and largest of these estimates. The [exact base lies between them](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L255). If l > 0, the relative error of every yᵢ is [at most h/l − 1](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L287).
+2. **Rule out.** For relative errors at most ε < 1, the [reconstructed inventory](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L355), Σ yᵢ + 1/(1 + Σ 1/yᵢ), must agree with M to the same relative tolerance. Also [each qᵢ](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L310) must lie between (1 − ε)² C and (1 + ε)² C for one common base C. Swapping two components preserves the inventory and can still break this second condition.
+3. **Leave open.** When both necessary checks hold but the sufficient bound exceeds ε, use a tighter reference. For example, increasing each rounded reference concentration in the [positive neighbor](../PROGRESS.md#d585-binding-budget) by a factor of 1 + 10⁻¹² leaves the 10⁻¹¹ test unresolved.
+
+The [saved-output check](CPU_REPLAYS.md#d585-binding-replay) treats refusal, accuracy and unresolved bounds separately. The original reader still tests the margin.
+
 **Can a change of reference matter?** Writing the same two forms relative to the other form changes the numerical target. [Lean proves](../claims/binding-reference-shift.md) that a consistent translation preserves the residual, free equilibrium and descent decisions in exact arithmetic. Only [five of eleven examples](../PROGRESS.md#d583-binding) passed in both representations on both CPU backends.
 
 **Can reordering identical binders change a verdict?** In the [signed H example](../PROGRESS.md#d582-release), a total of −1.7 mM and three binder totals of 0.5, 0.6 and 0.6 mM leave exactly zero. Changing their order flips the verdict on both CPU paths. The exact criterion is a strict sign test. Even an accepted solution with a positive margin can have a large relative concentration error near this floor.
@@ -252,7 +266,7 @@ Two independent groups recovered human serum albumin from uncoated expanded PTFE
 
 ## Earlier reviews and repairs
 
-The [failed numerical checks](../COVERAGE.md#failing-numerical-checks) cover periodic offers across a small gap, squared-rate curvature, three binding claims, two field-exchange claims under extreme depletion and GARD v1. Each link in that list identifies the tested revision. The [wet-lab comparisons](../WET_LAB_EVIDENCE.md#cells-replay-results) use a separate count.
+The [failed numerical checks](../COVERAGE.md#failing-numerical-checks) cover the curvature of squared flux and divided chemical potential, three binding claims, two field-exchange claims under extreme depletion and GARD v1. Each link in that list identifies the tested revision. The [wet-lab comparisons](../WET_LAB_EVIDENCE.md#cells-replay-results) use a separate count.
 
 All [nine checks that failed on D508](../PROGRESS.md#d512-replay) pass on D512. The [D513 replay](../PROGRESS.md#d513-replay) confirms the field results.
 

@@ -8,7 +8,7 @@ import argparse
 import json
 import math
 from fractions import Fraction
-from itertools import permutations, product
+from itertools import combinations, permutations, product
 from pathlib import Path
 
 
@@ -1044,6 +1044,120 @@ def remainder_checks():
                 )
 
 
+def counterflow():
+    """Two well-mixed ends, one second, 8 pL each. Compare gross packets.
+
+    Supply net flow and equivalent symmetric exchange to the transport
+    stage. The reference uses the two separate withdrawals directly.
+    This does not simulate a velocity profile or solve for the rates.
+    """
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
+    x, y = Pool(0, "mixed", "X"), Pool(1, "mixed", "X")
+    net = Network(2, (Edge(0, 1, 1.0),))
+    over = math.nextafter(4.0, math.inf)
+    forward = ((2, 0), (3, 1), (4, 2), (over, over - 2))
+    both = ((0, 0), (2, 2), (4, 4), (over, over))
+    flows = (*both, *forward, *((v, u) for u, v in forward))
+    for (u, v), (a, b) in product(flows, ((0, 0), (1, 1), (2, 0), (1, 4))):
+        initial = {x: 8.0 * a, y: 8.0 * b}
+        permit = u <= 4 and v <= 4
+        transfer = u * a - v * b
+        actual = None
+        expected = None
+        if permit:
+            expected = dict(
+                amounts=[8 * a - transfer, 8 * b + transfer],
+                volumes=[8 - u + v, 8 - v + u],
+                signed=transfer,
+                peak=max(u, v) / 8,
+            )
+        try:
+            out = carry(
+                net,
+                1.0,
+                volume=(8, 8),
+                layered=(False, False),
+                species=("X",),
+                amount=initial,
+                discharge=(u - v,),
+                axial=(min(u, v),),
+                source=(0, 0),
+                cap=0.5,
+            )
+        except ValueError as err:
+            if str(err) != "outgoing liquid and exchange exceed reserve":
+                raise
+        else:
+            actual = dict(
+                amounts=[out.amount[x], out.amount[y]],
+                volumes=list(out.volume),
+                signed=out.faces[0, "core", "X"] + out.faces[0, "rim", "X"],
+                peak=out.max_debit,
+            )
+        # All accepted packets and balances in this fixture are exact dyadics.
+        yield dict(
+            outward_pL=[u, v],
+            old_amol_per_pL=[a, b],
+            expect_accept=permit,
+            expected=expected,
+            actual=actual,
+            passed=actual == expected and initial == {x: 8 * a, y: 8 * b},
+        )
+
+
+def timing_allowance(data, power):
+    """Certify a minimum common widening of the printed time intervals.
+
+    Use exact decimal endpoints. Each lower bound uses two or three
+    readings. It is sharp here only because the line attaining it also
+    meets every other rectangle, which is checked below.
+    """
+    if power not in (1, 2):
+        raise ValueError("expected length or squared diameter")
+    boxes = []
+    for row in data:
+        x, dx, t, dt = (Fraction(str(v)) for v in row)
+        assert 0 <= dx < x and 0 <= dt < t
+        boxes.append((x, (x - dx) ** power, (x + dx) ** power, t - dt, t + dt))
+
+    def candidate(selected):
+        _, a, _, _, u = selected[0]
+        if power == 1:
+            # The upper chord of the flanking readings lies below the middle.
+            _, _, m, low, _ = selected[1]
+            _, z, _, _, v = selected[2]
+            assert a < m < z
+            slope = (v - u) / (z - a)
+            extra = (low - u - slope * (m - a)) / 2
+            offset = u + extra - slope * a
+        else:
+            # A nonnegative offset cannot make time / diameter² increase.
+            _, _, z, low, _ = selected[1]
+            assert a < z
+            extra = (a * low - z * u) / (a + z)
+            slope = (u + extra) / a
+            offset = Fraction(0)
+        return extra, slope, offset, [float(box[0]) for box in selected]
+
+    extra, slope, offset, active = max(
+        candidate(group) for group in combinations(boxes, 3 if power == 1 else 2)
+    )
+    assert extra > 0 and slope > 0 and offset >= 0
+    for _, lo, hi, low_time, high_time in boxes:
+        assert low_time - extra <= slope * hi + offset
+        assert slope * lo + offset <= high_time + extra
+    return dict(
+        rows=len(boxes),
+        active_dimensions=active,
+        extra_minutes_exact=str(extra),
+        extra_s=float(60 * extra),
+        slope=str(slope),
+        intercept_minutes=str(offset),
+    )
+
+
 def bench():
     """Rescale published observations. No engine call or acceptance threshold."""
     path = Path(__file__).with_name("data") / "tube_observations.json"
@@ -1058,6 +1172,8 @@ def bench():
     series = rows["kim2006_waveform@1"]
     vinyl = rows["sherwood2019_vinyl@1"]
     oscillation = rows["burgmann2009_oscillating@1"]
+    standpipe = rows["francesio1993_standpipe@1"]
+    column = rows["wietsma2008_packed_column@1"]
     # If the measured outlet volume also crossed R, Cauchy-Schwarz gives
     # an energy floor of R * time * mean(Q)^2. One kPa mL is one mJ.
     measured = series["collection_mL_per_min"]
@@ -1147,6 +1263,14 @@ def bench():
         "long_capillary_predicted_t63_s": t3_predicted,
         "long_capillary_observed_minus_predicted_s": t3 - t3_predicted,
         "long_capillary_difference_reading_allowance_s": radius,
+        "length_cm_timing": timing_allowance(standpipe["length_cm_and_half_time_min"], 1),
+        "diameter_mm_timing": timing_allowance(standpipe["diameter_mm_and_half_time_min"], 2),
+        # Equal standpipe and column areas. Convert the two reported mean
+        # conductivities to equivalent times, not means of individual times.
+        "column_equivalent_tau_s": {
+            method: 60 * column["length_cm"] / k
+            for method, k in column["conductivity_cm_per_min"].items()
+        },
         "parallel_scaled_tau_s": scaled,
         "parallel_observed_minus_scaled_s": [
             t - t_ref for t, t_ref in zip(times[1:], scaled, strict=True)
@@ -1171,6 +1295,7 @@ def main():
         "loads": load_decays,
         "products": product_checks,
         "remainders": remainder_checks,
+        "counterflow": counterflow,
     }
     parser.add_argument("section", choices=(*cases, "bench"))
     section = parser.parse_args().section

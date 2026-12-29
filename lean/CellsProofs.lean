@@ -117,6 +117,7 @@ import CellsProofs.Tissue.TriangulatedMembrane
 import CellsProofs.Tissue.TubeCycle
 import CellsProofs.Tissue.TubeNetwork
 import CellsProofs.Tissue.TubePressure
+import CellsProofs.Tissue.TubeReadout
 import CellsProofs.Tissue.TubeTransport
 import CellsProofs.Tissue.CoupledMembrane
 import CellsProofs.Tissue.MembranePressure

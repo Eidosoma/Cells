@@ -24,11 +24,11 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 27 of 27 | 27 checked | 24 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 41 of 41 | 36 checked · 5 failed | 24 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 60 checked · 3 failed · 4 open | 38 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 61 checked · 2 failed · 4 open | 38 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
-| **All topics** | 75 of 75 | 221 of 221 | 208 checked · 9 failed · 4 open | 148 |
+| **All topics** | 75 of 75 | 221 of 221 | 209 checked · 8 failed · 4 open | 148 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 79 of 221 claims. Across 114 comparisons, two independent studies support the stated assumption in 62 and challenge it in 11. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 79 of 221 claims. Across 116 comparisons, two independent studies support the stated assumption in 63 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -38,9 +38,9 @@ The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates
 
 Three examples show what an independent reference can catch.
 
-- [Moving contacts](PROGRESS.md#d580-contact) agreed across a periodic boundary on three revisions. Against the independent integral, correct decisions rose from 72/96 to 90/96 to 96/96. [D583](PROGRESS.md#d583-gap) exposed a different problem. Two cubes separated by a 0.025 µm gap received a positive offer when the reference required refusal.
+- [Moving contacts](PROGRESS.md#d580-contact) agreed across a periodic boundary on three revisions. Against the independent integral, correct decisions rose from 72/96 to 90/96 to 96/96. [D583](PROGRESS.md#d583-gap) exposed a different problem. At a 0.025 µm gap the CPU admitted a negative reference offer. [D585](PROGRESS.md#d585-gap) refused it and accepted the positive neighbor at both quadrature orders.
 - [At equilibrium](PROGRESS.md#d580-flux), a reaction can have zero net flux and a nonzero slope. D580 recovered that slope in both standalone functions while preserving the [coupled operator’s two relaxation rates](PROGRESS.md#d577-relaxation). [D583](PROGRESS.md#d583-curvature) missed the curvature of the squared flux at equilibrium. A [separate chemical potential check](docs/EXAMPLES.md#potential-scaling) reproduced all 13 slopes, yet five of ten scored curvatures failed.
-- [Three ligands sharing one binder](PROGRESS.md#d583-joint) illustrate why the feasibility test and the computed concentrations need separate checks. One accepted free concentration already exceeded the entire available inventory. [Two interval refinements](docs/EXAMPLES.md#binding-release-bounds) identify the correct rounded reference value.
+- [Three ligands sharing one binder](PROGRESS.md#d583-joint) illustrate why the feasibility test and the computed concentrations need separate checks. On D585 one accepted result [required 29.15 times the available inventory](PROGRESS.md#d585-binding-budget). [Two interval refinements](docs/EXAMPLES.md#binding-release-bounds) identify the rounded reference. [A separate test](docs/EXAMPLES.md#binding-trial-check) can certify the returned values without solving again.
 
 For a worked example, [four readings](docs/EXAMPLES.md#four-relaxation-readings) show when a single relaxation rate can be ruled out. For a comparison with experiments, see [which features of a tube cycle have independent measurements](PROGRESS.md#fr67-cycle-evidence). The [withdrawal check](PROGRESS.md#tube-remainders) tests the arithmetic of the remaining stock separately.
 
@@ -145,7 +145,7 @@ bash checks/physlib/binding.sh
 
 The [CPU replay guide](docs/CPU_REPLAYS.md) groups commands by engine revision and physical question. Start with the [CPU environment](docs/CPU_REPLAYS.md#environment) in the [Cells checkout](../README.md#get-started). The driver records are separate from `lake build`.
 
-For a short example that needs only Python's standard library, recompute the [tube measurements](PROGRESS.md#fr67-rigid). This checks the arithmetic on the published observations. Running the network itself requires the FR-67 host modules.
+For a short example that needs only Python's standard library, recompute the [tube measurements](PROGRESS.md#fr67-rigid) and [timing bounds](PROGRESS.md#fr67-readouts). Running the network itself, including the [counterflow check](PROGRESS.md#fr67-counterflow), requires the FR-67 host modules.
 
 ```bash
 python3 -I -B checks/tube_network.py bench
@@ -154,6 +154,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D585 periodic gaps, offer signs and checkpoint precision](docs/CPU_REPLAYS.md#replaying-the-d585-checks)
 - [D583 binding coordinates, joint margins, flux curvature and periodic gaps](docs/CPU_REPLAYS.md#replaying-the-d583-checks)
 - [D582 cooperative ring jumps and signed binding margins](docs/CPU_REPLAYS.md#replaying-the-d582-checks)
 - [D580 moving contacts, cutoff bounds and equilibrium derivatives](docs/CPU_REPLAYS.md#replaying-the-d580-checks)
