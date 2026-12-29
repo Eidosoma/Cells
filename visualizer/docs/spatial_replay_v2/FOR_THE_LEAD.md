@@ -1739,23 +1739,30 @@ waits "with no drop in quality", so nothing here makes a picture simpler, and ev
 **How it was checked.** The head is `5eed5d103`; this note comes after it.
 
 - **Pictures, against main at each of the three levels**: 112 views, 336 pictures, taken with the page held still. The 3D picture is the same in every pixel of all 336. The page's words around it differ in four, in ways in which main differs from itself. Presses on Sizes in the
-  first moments, with what may follow them, 23 views at each level: the same. The nine public replays at two moments each, staged release against staged release: the same.
+  first moments, with what may follow them, 23 views at Film on this head (at Standard and High on the part's own branch): the 3D picture is the same; after a press and a turn at once one name stands over the cell, where main puts it beside the cell unless the turn comes first. The nine public replays at two moments each, staged release against staged release: the same.
 - **The Node release set**: 1,292 rows in 93 files, 1,286 passed, none failed, 6 not run; five of those ran on an unpacked copy of the packed November runs and passed, and one needs a folder of a real run's output.
 - **The files of rows that read the engine, against main's own engine at `97eba0c05`** (D583), merged on trial with this head: 455 rows, 448 passed, none failed, 7 not run.
 - **The whole browser release set at `5eed5d103`**, on the script as visitors get it: all 135 scenarios pass at their first run, 4,027 of 4,027 checks, drawn on the graphics card.
 - **The site's check on the release staged from `5eed5d103`**: 272 of 272.
-- **Times**, the live version (v72) and the staged release in turn, on one graphics card with nothing else on it, middles, at a window of 1440 by 900. The slowest of the new was below the fastest of the old in every row.
+- **Times**, the live version (v72) and the staged release in turn, on one graphics card with nothing else on it, middles, at a window of 1440 by 900. The first three rows are at Standard, where a page driven by a program stays. The slowest of the new was below the fastest of the old in every row but those marked =.
 
 | | Before | After |
 | --- | --- | --- |
 | First picture, the front page (7 openings each) | 2.36 s | 1.98 s |
 | First picture, the human's cell (7) | 2.72 s | 1.96 s |
 | The same on a line of 10 Mbit/s (5) | 4.83 s | 3.10 s |
+| High stands whole on Auto, in a browser that does not say it is driven (7) | 8.78 s | 8.57 s |
 | Sent for a first visit to the human's cell | 1,946 kB | 1,666 kB |
 | Longest standstill at a change of species, High (four changes, 3 each) | 0.41 to 0.65 s | 0.11 to 0.22 s |
 | The same at Film | 0.47 to 0.66 s | 0.13 to 0.23 s |
+| A press on Sizes at rest, Standard and Film (4 each) = | 0.12 and 0.18 s | 0.12 and 0.18 s |
+| A press on Sizes 1 s after the first picture, Standard and Film (8 each) = | 0.13 and 0.14 s | 0.13 and 0.13 s |
+| A press on Sizes at the first picture, from the press (8 each) | 0.21 and 0.22 s | 0.67 and 0.67 s |
+| The same, from the page's opening | 3.03 and 3.05 s | 2.74 and 2.73 s |
 
-The first words of the page stand 0.07 s later than before.
+Two things are longer than before: the press at the very moment of the first picture, from the press (the page goes on moving meanwhile, and the new size is still there sooner from the page's opening, in every round); and the page's first words, by 0.07 s.
 
-**Not gained**: a page opened at a tissue, an organ or a whole body, or on *E. coli* to scale, still builds both Sizes at once; two-sided glass is still set up twice in a picture, by three.js itself. A press on Sizes in the very moment of the first picture takes longer than before from the
-press (about 0.8 s, where it was 0.3 s), without stopping the page; counted from the page's opening it is there sooner in most openings, since the first picture is.
+**Not gained**: a page opened at a tissue, an organ or a whole body, or on *E. coli* to scale, still builds both Sizes at once; two-sided glass is still set up twice in a picture, by three.js itself; one standstill of about 0.8 s on the way to High on Auto is as it was.
+
+**Seen, and not of this head**: the page asks for its list of packages once, so a visitor whose one request is lost reads that the package cannot be read and has to load the page again. A Chrome that has just started drops what is under way about 4.3 s after its start, also on a blank page, which is
+how it was seen. It is so on main too, and is for a later head.
