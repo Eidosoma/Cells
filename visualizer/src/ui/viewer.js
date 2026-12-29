@@ -166,11 +166,28 @@ class CellsViewer extends HTMLElement {
     if (inline) return JSON.parse(inline.textContent);
     const src = this.getAttribute("src");
     if (src) {
-      const response = await fetch(src, { signal });
+      // Asked for once; where that one request is lost (a phone's network), again by itself after growing pauses, and past them at a
+      // press (src/lenses/spatial_fetch.js, FetchWaits). A file that is not there, and an abort, are handed on at once.
+      const waits = (this.sceneWaits = new FetchWaits());
+      this.sayScene(waits);
+      const response = await waits.fetch(src, { signal });
       if (!response.ok) throw new Error(`${src}: ${response.status}`);
-      return response.json();
+      return JSON.parse(new TextDecoder().decode(await response.arrayBuffer()));
     }
     throw new Error("no scene given");
+  }
+
+  /** What the page says while its data has not arrived: that it asks again, then "Try again"; nothing once it is here, and nothing at an ordinary opening. */
+  sayScene(waits) {
+    const words = h("span", { role: "status" }), again = h("button", { class: "pill-button fallback-again", type: "button", hidden: true, onclick: () => waits.retry() }, "Try again");
+    waits.listen(() => {
+      const waiting = waits.size > 0;
+      again.hidden = !waiting || (again.hidden && !waits.held); // it stays while its press is tried: the keyboard keeps its place
+      if (waiting && this.fallback.hidden) this.fallback.replaceChildren(words, again);
+      words.textContent = !waiting ? "" : waits.held ? "The map's data did not arrive." : "The map's data did not arrive. Asking for it again…";
+      this.fallback.hidden = !waiting;
+      this.hint.hidden = waiting;
+    });
   }
 
   buildChrome() {

@@ -81,6 +81,8 @@
 //     this machine, nothing of "this machine"), and the page says it is not a local page;
 //   - the page's list of its packages dropped by the browser: once, a package's link opens all the same; at every try, the
 //     package's card and the landing each say so, and “Try again” brings it (planted, caught: the ask handed on at once);
+//   - the page's data file (its scene) dropped by the browser: once, the page opens all the same; at every try, it says so,
+//     and “Try again” opens it;
 //   - planted faults, each caught: by the staging (sitePackages, on copies of the release's own packages): a package
 //     marked private, one that states no licence, one over the cap (the cap given smaller than the package), one not on
 //     the list, a stray file in a package's folder and one beside the folders; and on a copy of the release (its files
@@ -695,8 +697,8 @@ try {
   // The network's own id of each request it said it sent, by the request's address: for a held request the interception
   // gave no network id, so that the network's word that it ended can end it on the record.
   const sentBy = new Map(); // network id -> path
-  // The page's list of its packages, and how a row drops it: { times, hold }, `times` requests of it failed as they come, each
-  // at once or, where `hold` is given, when it says; null on every other visit.
+  // The page's list of its packages, and how a row drops it: { times, hold, at }, `times` requests of it (or of the file `at`)
+  // failed as they come, each at once or, where `hold` is given, when it says; null on every other visit.
   const LIST_AT = `${PACKAGES_FOLDER}/index.json`;
   let dropping = null;
   const hear = (message) => {
@@ -735,7 +737,7 @@ try {
         const sentId = message.params.networkId ? null : [...sentBy].reverse().find(([id, sent]) => sent === path && ![...holding.values()].some((held) => held.sentId === id))?.[0] ?? null;
         holding.set(requestId, { path, network: message.params.networkId ?? null, sentId, letOn: false });
         // A row drops the page's list of its packages (`dropping`), as a connection lost before the server had the request.
-        if (dropping?.times > 0 && path.endsWith(`/${LIST_AT}`)) {
+        if (dropping?.times > 0 && path.endsWith(`/${dropping.at ?? LIST_AT}`)) {
           dropping.times -= 1;
           const drop = () => letOn.set(browser.tell("Fetch.failRequest", { requestId, errorReason: "ConnectionReset" }, message.sessionId), requestId);
           if (dropping.hold) dropping.hold(drop);
@@ -1279,6 +1281,36 @@ try {
         drop?.();
         const refused = await planted;
         check("planted, the list's ask that did not arrive handed on at once, as before: the package is refused, which the rows above find", set === "hand on" && Boolean(refused.state?.failed) && /could not be read, so “/.test(refused.state.problems.join(" ")) && !refused.state.built && asksFrom(from) === 1, JSON.stringify({ set, asks: asksFrom(from), ...refused.state }));
+      } finally {
+        dropping = null;
+      }
+    }
+
+    // The page's data file, its scene, that did not arrive: the page asks again by itself; dropped at every try, it says so
+    // and offers “Try again”, which opens it. An ordinary opening asks for it once.
+    {
+      const asksFrom = (from) => paused.slice(from).filter((row) => row.path.endsWith("/scene.json")).length;
+      const said = () => evaluate(`(() => { const box = ${V}?.fallback, again = box?.querySelector(".fallback-again"); return { open: Boolean(${V}?.model && ${V}.current), words: box && !box.hidden ? box.firstElementChild?.textContent ?? box.textContent : "", again: Boolean(again && !again.hidden) }; })()`).catch(() => null);
+      try {
+        let from = paused.length;
+        await open("/");
+        const plain = asksFrom(from);
+        from = paused.length;
+        dropping = { times: 1, at: "scene.json" };
+        const ready = await open("/"), once = await said();
+        check("the page's data file dropped once by the browser: the page opens all the same, the file asked for again by itself, and says nothing of it once it is open; an ordinary opening asks for it once", plain === 1 && ready && once?.open && once.words === "" && !once.again && asksFrom(from) === 2, JSON.stringify({ plain, asks: asksFrom(from), ...once }));
+        from = paused.length;
+        dropping = { times: 5, at: "scene.json" };
+        const visit = open("/");
+        let held = null;
+        for (let k = 0; k < 100 && !held?.again; k++) {
+          await sleep(250);
+          held = await said();
+        }
+        await picture("scene-dropped");
+        dropping = null;
+        const tries = asksFrom(from), pressed = await press(".fallback-again"), opened = await visit, after = await said();
+        check("the page's data file dropped at every try: the page says that it did not arrive, and “Try again” opens it", held?.again && !held.open && held.words === "The map's data did not arrive." && pressed && opened && after?.open && after.words === "" && asksFrom(from) === tries + 1, JSON.stringify({ held, tries, pressed, after, asks: asksFrom(from) }));
       } finally {
         dropping = null;
       }
