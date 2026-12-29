@@ -422,6 +422,7 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     const key = proteinKey(lens);
     assert.equal(key.ribosomes.count, "about 28,500");
     assert.match(key.lead, /one K-12 BW25113 cell$/);
+    assert.ok(key.words.length <= 251, "in a window of 1440 by 900 the key has seven lines for its words over the Scale card, and shows none of them where they take more");
     assert.match(key.words, /2,621 of the 4,403 kinds have no estimate and are left out\..*Other studies count fewer\.$/);
     assert.ok(!of(kept, "scenery").some((item) => item.isInstancedMesh && item.geometry.type === "IcosahedronGeometry"), "no grey marks beside them");
   }
