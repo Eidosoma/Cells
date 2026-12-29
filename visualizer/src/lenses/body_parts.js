@@ -166,6 +166,11 @@ class Dress {
     }
   }
 
+  /** What stands solid gives way by that much of the depth's own range: it is drawn where it is, and hides nothing that lies on it aslant. */
+  yieldBy(depth) {
+    for (const { material, kind, of } of this.layers) if (of !== "body" || (kind !== "skin" && kind !== "blade")) Object.assign(material, { polygonOffset: depth > 0, polygonOffsetUnits: Math.round(depth * 2 ** 24) });
+  }
+
   dispose() {
     this.group.removeFromParent();
     for (const { material } of this.layers) material.dispose();
@@ -181,6 +186,9 @@ class Dress {
 const LAMPS = { key: [-0.72, 0.52, 0.46], behind: [0.72, 0.1, -0.68] };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const inView = ([x, y, z], { azimuth: a, polar: p }) => new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(x).addScaledVector(new THREE.Vector3(-Math.cos(p) * Math.sin(a), Math.sin(p), -Math.cos(p) * Math.cos(a)), y).addScaledVector(new THREE.Vector3(Math.sin(p) * Math.sin(a), Math.cos(p), Math.sin(p) * Math.cos(a)), z).normalize();
+
+/** How far back an organ stands for the cells that lie on it, as a share of the eye's way there. */
+const GIVES = 0.4;
 
 /** One species' figure: its group stands in the world where the sheet of cells rests on it. */
 export class Figure {
@@ -267,6 +275,9 @@ export class Figure {
     if (!this.group.visible) return;
     const { uKey, uFill, uSky, uNear, uHot, uOrgan } = worn.lamps;
     worn.fade(much, clear);
+    // The sheet of cells lies level where an ear or a leaf may lean: for as long as cells are seen on it, it stands back behind them.
+    const eye = this.at.setFromMatrixPosition(camera.matrixWorld).length(), { near: from, far: to } = camera;
+    worn.yieldBy(clear < 1 ? (((from * to) / (to - from)) * GIVES * (1 - clear)) / (eye * (1 + GIVES)) : 0);
     this.key.lerpVectors(this.lamps[0].key, this.lamps[1].key, near).normalize();
     this.back.lerpVectors(this.lamps[0].behind, this.lamps[1].behind, near).normalize();
     uKey.value.copy(this.key).transformDirection(camera.matrixWorldInverse);

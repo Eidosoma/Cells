@@ -186,7 +186,7 @@ export class Field {
       uniforms: Object.fromEntries([...["uPitch", "uMuch", "uNear", "uOuter", "uGone", "uGlow"].map((name) => [name, { value: 0 }]), ["uFar", { value: FAR }], ...["uColour", "uCore", "uSeam"].map((name) => [name, { value: new THREE.Color() }]), ...["uSun", "uRight", "uUp", "uFace"].map((name) => [name, { value: new THREE.Vector3() }])]),
     });
     material.userData.noContact = true;
-    this.mesh = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), { visible: false, renderOrder: -5, frustumCulled: false, matrixAutoUpdate: false, raycast() {} });
+    this.mesh = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), { visible: false, renderOrder: 5.5, frustumCulled: false, matrixAutoUpdate: false, raycast() {} });
     this.mesh.userData.unpickable = true;
     lens.root.add(this.mesh);
   }
