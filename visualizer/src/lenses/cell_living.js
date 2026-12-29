@@ -501,7 +501,7 @@ export class Living {
   *ions({ object, layout, pace, seed, reach, add, placesOf }) {
     const { real } = layout, corners = object.geometry.userData.corners ?? 0, clear = real ? 0.0035 : 0.175, gaps = gapsRoom({ layout, clear });
     if (!real) {
-      const walkers = new Walkers(placesOf(object), { pace, reach: 0.2, seed, room: gaps });
+      const walkers = new Walkers(placesOf(object), { pace, reach: 0.07, seed, room: gaps }); // a third of the gap at most, or its walls would cost them a fifth of their pace
       return yield* add(walkers, new Copies(walkers, [object], reach));
     }
     const wide = new Walkers(placesOf(object, 0, corners), { pace, reach: 0.25, seed, room: gaps }), lane = cleft({ layout, clear });
