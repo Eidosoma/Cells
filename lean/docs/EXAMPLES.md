@@ -286,6 +286,18 @@ One way the sign can change is through the probability sum. For any projected co
 
 Even with exact arithmetic after storing the weights, [s > 1 + x + y](../CellsProofs/Chemistry/BindingCurvature.lean#L72) forces a negative result for these two releases. Rounding the matrix entries can cause further loss. A positive result on one direction checks a necessary condition. It leaves all other directions untested.
 
+<a id="binding-resolution"></a>
+
+**Would correctly rounding each entry fix the sign?** For two unit releases with weights 1, 1/x and 1/y, set D = x + y + xy. Here x and y are the free concentrations divided by 1 mM. The base probability is xy/D. Using this probability directly gives the [common response in mM](../CellsProofs/Chemistry/BindingResolution.lean#L22)
+
+```text
+Q = (x + y)(1 + xy/D²).
+```
+
+Because 4xy ≤ (x + y)², Q lies between x + y and 1.25(x + y). When both log concentrations are at most −40, [Q is less than 2⁻⁵⁶](../CellsProofs/Chemistry/BindingResolution.lean#L49). Every finite binary64 entry of magnitude above 1/8 is a multiple of 2⁻⁵⁵. So is the exact sum of four such entries. Zero loses the whole response, and [a positive sum exceeds 2Q](../CellsProofs/Chemistry/BindingResolution.lean#L95).
+
+For [equal logs of −40](../CellsProofs/Chemistry/BindingResolution.lean#L222) the four nearest entries are ±1/4. For [−40 and −41](../CellsProofs/Chemistry/BindingResolution.lean#L230) their magnitudes are 7083691434263444/2⁵⁵. Both matrices have two positive diagonal entries and two negative cross entries, so both give zero. Evaluating the grouped expression for Q avoids this particular subtraction. [D589 results](../PROGRESS.md#d589-binding-resolution)
+
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
 <a id="binding-release-bounds"></a>

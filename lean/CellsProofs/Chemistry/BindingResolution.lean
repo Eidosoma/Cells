@@ -181,7 +181,7 @@ private theorem nearest_case {x y r l h : ℝ} {k : ℤ}
   have base : 1-p-q = x/d := by unfold p q; field_simp; unfold d; ring
   have lb : 0 ≤ 1-p-q := by rw [base]; positivity
   have ub : 1-p-q ≤ x := by rw [base]; exact div_le_self hx.le hd
-  have prod : p*q = r/d^2 := by unfold p q; ring
+  have prod : p*q = r/d^2 := by unfold p q; rw [div_mul_div_comm, one_mul, pow_two]
   have pl : (k:ℝ)/2^55 - 1/2^56 < p*q := by
     rw [prod]
     refine lt_of_lt_of_le lo (div_le_div₀ (by linarith) lower (by positivity) ?_)

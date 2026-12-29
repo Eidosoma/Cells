@@ -24,6 +24,12 @@ The new command evaluates seven fixed inputs. Each nonzero test direction v must
 
 At (−36, −37) the [four entries sum to −15/2⁵³ mM](CellsProofs/Chemistry/BindingCurvature.lean#L79) on both Hessian paths. In separate form evaluations the two dominant probabilities alone exceeded one by 9/2⁵². This is large enough to reverse the sign in the [raw moment calculation](docs/EXAMPLES.md#binding-curvature). The sign test needs only the exported matrix. These are direct kernel inputs with fixed positive free concentrations. There is no Newton solve or tissue trajectory in this comparison.
 
+<a id="d589-binding-resolution"></a>
+
+**How much can rounding each entry explain?** For the five unit-binder pairs above, [rational bounds on the exact entries](docs/CPU_REPLAYS.md#binding-resolution) establish which binary64 value lies closest to each. At (−36, −37) those four nearest values sum to **+14/2⁵⁵ mM**, so storing each entry separately still permits a positive result.
+
+At (−40, −40) and (−40, −41) the nearest values sum to **zero**. All six stored matrices at those inputs have entry magnitudes above 1/8 mM. Even with exact addition their sums differ from the true responses by at least 100%. This includes the two positive Hessian sums at (−40, −40). [Lean proves the storage limit](docs/EXAMPLES.md#binding-resolution) for any entries in that range. The original sign decisions above stand.
+
 [Replay commands](docs/CPU_REPLAYS.md#binding-curvature) · [Response claim](claims/binding-ligand-response.md)
 
 <a id="d589-weighted-release"></a>
