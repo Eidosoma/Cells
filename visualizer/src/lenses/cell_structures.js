@@ -23,7 +23,7 @@ import * as THREE from "../three.js";
 import STRUCTURES from "../../data/parts/structures.json" with { type: "json" };
 import { AT_ONCE, whole } from "./cell_layout.js";
 import { tube, tubes } from "./parts/geometry.js";
-import { ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
+import { ribosomesAt, ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
 const radial = (angle) => new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
@@ -916,7 +916,7 @@ function* ribosomes(env, random, built, bound) {
   const shape = given && !parts.nucleus ? env.ribosome : null, factor = shape ? env.ribosomeFactor ?? 1 : 1;
   if (env.byKind) {
     // The slab is filled with the cell's own proteins (parts/proteins.js): of the ribosomes, those that it touches.
-    const made = measuredSubunits(shape, env.nm), touched = yield* ribosomesTouched(env, given, made.reach);
+    const made = measuredSubunits(shape, env.nm), touched = yield* ribosomesTouched(env, ribosomesAt(env, given), made.reach);
     built.touched = touched;
     free = touched.placed;
     drawShapes(free, 0, 0, false, unevenSubunits(shape, env.nm));
@@ -980,6 +980,9 @@ function* ribosomes(env, random, built, bound) {
     const size = (values) => values.map((value) => Number(value.toPrecision(3))).join(" by ");
     const whose = `${shape.note ? `the ribosome of ${shape.of}` : "its ribosome"}, as the viewer measured it from the Protein Data Bank's entry ${shape.entry}`;
     const measured = `Each as its two subunits, each the ellipsoid of the same spread as its atoms: ${whose}, the large subunit ${size(shape.large.across_nm)} nm across and the small one ${size(shape.small.across_nm)} nm, the whole ${size(shape.across_nm)} nm.${shape.note ? ` ${shape.note}` : ""}`;
+    if (env.byKind && parts.proteins.kinds.ribosomal?.drawn) {
+      return [["Drawn", `${count.toLocaleString("en-US")}: those that the slice of the cell's proteins, ${Math.round(env.slab / env.nm)} nm deep under the cut, touches, as dense as the copies of the ribosome's own proteins say (the cell's panel tells whose). Where each stands is chance; one that would stand far above the cut is set lower, among the rest, so that no two meet. Each is drawn a little uneven, at its measured size: the lumps are the picture's own, not its proteins. ${measured}`]];
+    }
     if (env.byKind) {
       return [["Drawn", `${count.toLocaleString("en-US")} of the ${given.toLocaleString("en-US")} the species' file gives: those that the slice of its proteins, ${Math.round(env.slab / env.nm)} nm deep under the cut, touches, at the density the count gives. Where each stands is chance; one that would stand far above the cut is set lower, among the rest, so that no two meet. Each is drawn a little uneven, at its measured size: the lumps are the picture's own, not its proteins. ${measured}`]];
     }

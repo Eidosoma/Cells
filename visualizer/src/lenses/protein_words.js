@@ -20,18 +20,27 @@ function jobsOf(kinds) {
   });
 }
 
+/** Where a protein stands in a cell of two membranes, by its side: a cell of one says no more than the shelves do. */
+const STANDS = {
+  outside: "on the outer membrane's outer face", outer: "in the outer membrane", "on outer": "on the outer membrane's inner face", between: "between the two membranes",
+  in: "in the inner membrane", inside: "inside the cell", "not known": "its side is not known: drawn inside the cell",
+};
+const capital = (text) => text[0].toUpperCase() + text.slice(1);
+/** The cell that the copies stand for, where the file tells it: another than the one drawn. */
+const cellOf = (parts) => parts?.proteins?.counted_in ?? null;
+
 /** The key to the colours, while the picture wears them: null where the cell has no proteins by kind or they are out of sight, and while colour says something else. */
 export function proteinKey(lens) {
   const crowd = lens.cells?.[lens.sizeMode]?.crowd, part = crowd?.part;
   if (!part?.jobs || part.dim || part.seen === false || lens.selected) return null;
-  const { kinds } = crowd, given = (lens.cellType?.parts || lens.species.cell.parts).ribosomes, jobs = jobsOf(kinds);
+  const { kinds } = crowd, parts = lens.cellType?.parts || lens.species.cell.parts, jobs = jobsOf(kinds), grown = cellOf(parts), own = kinds.ribosomal?.drawn;
   const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.max(...jobs.map(({ copies }) => copies)))) - 2); // estimates, all rounded alike: the largest to three digits
   return {
     title: "Proteins by job",
-    lead: "Estimated copies in one cell",
+    lead: grown ? `Estimated copies in one ${grown.strain} cell` : "Estimated copies in one cell",
     rows: jobs.map(({ label, token, copies }) => ({ label, token, count: said(Math.round(copies / step) * step) })),
-    ribosomes: { label: "Ribosomes", token: "bio-ribosome", count: `about ${said(given)}, counted` },
-    words: `A slice ${Math.round(crowd.depth)} nm deep. Each protein is a plain globule sized from its length, alone and placed by chance. ${kinds.no_estimate} of the ${kinds.of} kinds have no estimate and are left out.${kinds.ribosomal ? " The ribosomes hold their own proteins." : ""}`,
+    ribosomes: { label: "Ribosomes", token: "bio-ribosome", count: own ? `about ${about(kinds.ribosomal.median, 3)}` : `about ${said(parts.ribosomes)}, counted` },
+    words: `A slice ${Math.round(crowd.depth)} nm deep. Each protein is a plain ${crowd.many ? "ball" : "globule"} sized from its length, alone and placed by chance. ${said(kinds.no_estimate)} of the ${said(kinds.of)} kinds have no estimate and are left out.${own ? " As many ribosomes as the middle of their own proteins' copies." : kinds.ribosomal ? " The ribosomes hold their own proteins." : ""}${parts.proteins.totals?.this === "the most" ? " Other studies count fewer." : kinds.compared?.length ? " Other studies give other numbers." : ""}`,
     more: "How they are drawn",
     open: "scale.cell",
   };
@@ -41,20 +50,37 @@ export function proteinKey(lens) {
 export function proteinNamed(lens, hit) {
   const marks = hit?.object?.userData.marks, mark = marks?.[hit.object.userData.met], crowd = lens.cells?.[lens.sizeMode]?.crowd, part = crowd?.part;
   if (!mark || !part || part.dim || !part.meshes.includes(hit.object)) return null;
-  const { kinds } = crowd, [name, copies, length, job] = kinds.columns.slice(0, 4).map((column) => mark.kind[kinds.columns.indexOf(column)]);
+  const { kinds } = crowd, [name, copies, length, job, side] = kinds.columns.slice(0, 5).map((column) => mark.kind[kinds.columns.indexOf(column)]);
   const within = lens.model.get(hit.id);
   return {
     mark, name,
     job: kinds.jobs.find((item) => item.id === job)?.label, token: part.jobs ? mark.token : null,
     copies: `${copies < 10 ? "Fewer than 10" : `About ${about(copies)}`} in one cell, estimated`,
     size: `${said(length)} amino acids, ${acrossOf(length).toPrecision(2)} nm across`,
+    ...((lens.cellType?.parts || lens.species.cell.parts).membranes === 2 ? { where: capital(STANDS[side]) } : {}),
     source: whose(lens.species.sources, kinds.sources),
     within: within ? { id: within.id, label: within.label } : null,
   };
 }
 
+/** The same where the slab holds tens of thousands (parts/proteins_many.js), from copies that stand for another cell than the one drawn. */
+function panelOfMany(crowd, parts, sources) {
+  const { kinds, many } = crowd, [copies, side] = ["copies", "side"].map((name) => kinds.columns.indexOf(name)), own = kinds.ribosomal, grown = cellOf(parts), { totals } = parts.proteins;
+  const unknown = kinds.rows.filter((row) => row[side] === "not known"), short = Object.keys(many.wanted).filter((where) => many.placed[where] < many.wanted[where]);
+  const what = grown ? `The copies are the average of one ${grown.strain} cell of ${grown.volume_um3} µm³, ${grown.length_um} by ${grown.across_um} µm, grown in ${grown.medium} at ${grown.growth_per_hour} an hour. The rod drawn is smaller, so the slice holds what a slice of its size holds of that cell: the crowd is as dense as it was counted.` : "The slice holds its own share of them.";
+  return [
+    ["In a slab under the cut, to scale", `The cell's own proteins and its chromosome are drawn only in a slice ${Math.round(crowd.depth)} nm deep under the cut, as an electron tomogram shows a cell. ${said(many.count)} proteins of ${said(crowd.kindsDrawn)} kinds stand there, one ball for each: none stands for others. Which kinds stand in it is one draw by lot, in proportion to their estimated copies.`],
+    ["Whose copies", `${what} The estimates of ${said(kinds.rows.length)} kinds come to ${about(sum(kinds.rows, copies) / 1e6)} million, and the ribosome's own proteins to ${about((own?.copies ?? 0) / 1e6)} million more (${whose(sources, kinds.sources)}).`],
+    ...(kinds.compared?.length ? [["Sources that differ", `${totals ? `Of the ${totals.studies} studies that a review sets side by side (${whose(sources, [totals.source])}) this one counts ${totals.this}: they give from about ${about(totals.least)} to ${about(totals.most / 1e6)} million proteins in a cell, in other strains and media and by other ways of counting. ${totals.this === "the most" ? "So the slice may be drawn too full. " : ""}For single proteins: ` : ""}${kinds.compared.map((item) => `${item.who}, from cells ${item.cells}: of ${said(item.proteins)} proteins that both give, half have shares within ${item.median_fold} times of each other, and nine in ten within ${item.nine_in_ten_fold} times`).join(". ")}. So a protein's number is an estimate for one culture, and its order of size says more than its digits.`]] : []),
+    ["Each protein", "A plain ball as large as its length makes it, alone and placed by chance, so that none meets another or a ribosome. Neither its own shape nor what it binds to is drawn. Its colour is its job, by the Gene Ontology terms of its UniProt entry, and says nothing of what Cells models."],
+    ["Left out", `${said(kinds.no_estimate)} of the ${said(kinds.of)} kinds, which have no estimate here: many are rare, or not made in this culture.${own ? ` The ribosome's own ${own.kinds} kinds too: the ribosomes hold them.` : ""}${unknown.length ? ` ${said(unknown.length)} kinds whose side of the membranes is not known are drawn inside.` : ""}${short.length ? ` ${short.map((where) => `${said(many.wanted[where] - many.placed[where])} of the ${said(many.wanted[where])} that belong ${STANDS[where]}`).join(" and ")} found no room, standing singly.` : ""}`],
+    ...(own?.drawn ? [["Ribosomes in the slice", `As many as the estimates of the ribosome's own proteins say: about ${about(own.median, 3)} copies in that cell, at the median of ${own.estimated} of them. The ${said(parts.ribosomes)} of the species' file, from another source, are what the Schematic picture draws.`]] : []),
+  ];
+}
+
 /** What the cell's panel says of the slice, in full: pairs of a name and its words, for "As drawn". */
-export function proteinPanel(crowd, parts) {
+export function proteinPanel(crowd, parts, sources = {}) {
+  if (crowd.many) return panelOfMany(crowd, parts, sources);
   const { kinds } = crowd, side = kinds.columns.indexOf("side"), copies = kinds.columns.indexOf("copies"), own = kinds.ribosomal;
   const unknown = kinds.rows.filter((row) => row[side] === "not known").length, rim = kinds.rows.filter((row) => inMembrane(row[side]));
   return [

@@ -1295,7 +1295,7 @@ export class CellLens {
       const enlarged = thin
         ? `Parts are enlarged and few, so each can be seen. In a cell this thin its membrane, its membrane proteins and its ribosomes are drawn near their own size${theirs}; only ions and small molecules are enlarged. The two pictures differ mainly in the crowd of proteins and the small molecules.`
         : `Parts are enlarged and few, so each can be seen: here the membrane is drawn ${times(band)} as thick as it is and its proteins ${times(protein)} their size, and ions and small molecules more; ${drawnRibosomes}${theirs}.`;
-      return [["Schematic", enlarged], ["To scale", scale], ...(crowd?.kinds ? proteinPanel(crowd, this.cellType?.parts || this.species.cell.parts) : [["In a slab under the cut, to scale", slab]])];
+      return [["Schematic", enlarged], ["To scale", scale], ...(crowd?.kinds ? proteinPanel(crowd, this.cellType?.parts || this.species.cell.parts, this.species.sources) : [["In a slab under the cut, to scale", slab]])];
     };
     return {
       card: {

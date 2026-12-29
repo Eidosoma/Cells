@@ -19,6 +19,8 @@
 import * as THREE from "../../three.js";
 import { seeded } from "./geometry.js";
 import { SPOT, PUMP, CHANNEL } from "../cell_layout.js";
+import { MANY, proteinsInMany, slabOf, wantedIn } from "./proteins_many.js";
+import { crowdOn } from "./proteins_crowd.js";
 
 /** How wide a protein of so many residues is drawn, in nanometres: a ball of its volume, at 110 Da a residue and 1.21 Å³ a dalton (textbook figures). */
 export const acrossOf = (residues) => 2 * Math.cbrt((3 * residues * 110 * 1.21e-3) / (4 * Math.PI));
@@ -136,6 +138,12 @@ export function* ribosomesTouched(env, count, reach) {
   return { placed, wanted };
 }
 
+/** As many ribosomes as the slab is filled at the density of: the file's count in the cell drawn, or as its proteins' own count says (`ribosomal.drawn`), in the cell that was counted. */
+export function ribosomesAt(env, given) {
+  const own = env.parts.proteins.kinds.ribosomal;
+  return own?.drawn === "median" ? (own.median * env.body.volume) / env.nm ** 3 / slabOf(env).volume : given;
+}
+
 /** What stands in the membrane's edge where the slab's ring runs, as balls: the pumps' lobes and the channels' walls (surface.js). */
 function inTheEdge({ has, outline, nm, cut }) {
   const at = (angle, along, inward, radius) => ({ position: outline.walk(angle, along * nm, -inward * nm, cut - 0.5 * nm), radius: radius * nm });
@@ -227,6 +235,10 @@ export const jobsShow = (lens) => lens.colourBy === "biology" && !lens.flux?.flo
  */
 export function* drawProteins(env, ribosomes) {
   const { ctx, parts, nm, slab } = env, { count, membrane = 0, kinds } = parts.proteins;
+  if (wantedIn(env, kinds) >= MANY) {
+    const made = yield* proteinsInMany(env, kinds, ribosomes, inTheEdge(env)), part = yield* crowdOn(ctx.proteins([], []), made, kinds), sum = (sides) => Object.values(sides).reduce((total, value) => total + value, 0);
+    return { part, ribosomes, count, inMembrane: membrane, kinds, depth: slab / nm, wanted: sum(made.wanted), loose: made.count, held: 0, kindsDrawn: new Set(made.kind).size, many: made };
+  }
   const shapes = globules(), reach = Math.max(...shapes.map(reachOf));
   yield;
   const crowd = yield* proteinsByKind(env, kinds, ribosomes.placed.map((item) => measured(env.ribosome, nm, item)), reach);
