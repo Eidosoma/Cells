@@ -348,6 +348,63 @@
       "context": "The measured axial velocities near the center and near both walls have opposite signs at the same phase. Reversing the probe orientation preserves this sign contrast. The dashed theoretical profiles do not enter the comparison.",
       "uncertainty": "The authors combine eight frames and advance by four frames per estimate. The figure supplies no pointwise errors. The comparison uses only the direction of the plotted velocities.",
       "assessment": "An instantaneous parabola cannot give those signs. Local velocities alone do not establish the sign of either integrated annular flow. No paired solute inventories or transfer rates were reported for that profile."
+    },
+    {
+      "id": "avrahami2016_pulsatile@1",
+      "citation": "Avrahami, Kersh and Liberzon (2016)",
+      "doi": "10.1371/journal.pone.0166426",
+      "locator": "Fig. 2, run 10, t/T = 0.75, purple round symbols. Fig. 4a uses the same velocity field.",
+      "system": "Pulsatile 40% glycerol solution in a slightly distensible circular tube, nominal internal diameter 19 mm.",
+      "figure": "https://journals.plos.org/plosone/article/figure/image?download=&id=10.1371%2Fjournal.pone.0166426.g002&size=large",
+      "readings": "Approximate (column, row) of visible markers, in pixels from the upper left of the 2000 × 1897 PNG. Positive velocity points upward. Omit ambiguous overlaps and dashed inverse Womersley profiles. The two radii share the central marker.",
+      "center_px": 798,
+      "zero_row_px": 1233.5,
+      "nominal_radius_px": 213,
+      "trial_radius_range_px": [
+        200,
+        215
+      ],
+      "trial_height_allowance_px": 2,
+      "markers": {
+        "left": [
+          [798, 1205],
+          [786, 1206],
+          [774, 1206],
+          [762, 1208],
+          [750, 1211],
+          [739, 1214],
+          [727, 1219],
+          [715, 1222],
+          [703, 1227],
+          [680, 1238],
+          [668, 1242],
+          [656, 1247],
+          [644, 1250],
+          [632, 1252],
+          [620, 1252],
+          [609, 1245]
+        ],
+        "right": [
+          [798, 1205],
+          [809, 1204],
+          [821, 1206],
+          [833, 1207],
+          [845, 1209],
+          [857, 1212],
+          [868, 1214],
+          [880, 1219],
+          [892, 1224],
+          [927, 1241],
+          [939, 1246],
+          [951, 1250],
+          [963, 1254],
+          [975, 1253],
+          [986, 1249]
+        ]
+      },
+      "context": "At three quarters of the cycle in run 10 the center travels forward while markers near both walls travel backward. The observations average 50 flow realizations at one phase and then average along the tube.",
+      "uncertainty": "Wall reflections reduce resolution. Point errors and the inter-marker profile are unknown. The nominal half-frame radius, 200–215 pixel range and two-pixel vertical allowance are sensitivity choices on the image, without statistical calibration.",
+      "assessment": "Point signs conflict with an instantaneous parabola in this pulsatile regime. Estimating half-area means also assumes axisymmetry, a stationary no-slip wall and a profile confined to neighboring readings within an allowance. The plotted total flow is derived from the profile. There is no separate layer collection."
     }
   ]
 }
