@@ -517,7 +517,9 @@ looked at and frames timed ("What a frame takes", below).
   while the view stands above Standard.
 - **The Cell view builds only the species asked for, and at first only the size shown** (28 December 2026; `src/lenses/cell_sizes.js`). The other of its two Sizes is
   made in the first second after the first picture, a little in each frame and between frames, before a level that is on its way. A press on Sizes
-  that comes sooner has the rest made at once.
+  that comes sooner does not stop the page: the switch says at once what was chosen, the size shown stands and moves on, the rest is made first and with
+  more of each frame (`ASKED_MS`, `src/lenses/cell.js`), and then the picture changes. Pressed back before that, nothing changes. Another cell chosen
+  meanwhile is drawn in the size chosen; a flight to a level or a part of the cell has the rest made at once, since it goes by where things stand in it.
 - **Three thresholds rest on measurements**, those of the card's own time; the others are arithmetic and judgement, and no ordinary
   laptop has been measured. `RULES.measured` says so, and is to be changed with the numbers, their date and place.
 - **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing
