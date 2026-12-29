@@ -42,6 +42,34 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d589-binding-margin": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "2363e9cedcfdbe7c7e4692c790c173a12b6af1c1",
+      "sources": {
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "C4 tolerance in the units of the input": "tests/unit/test_rapid_binding_kernel.py#L175-L179"
+      },
+      "record_inputs": {
+        "Exact level, normalized minimizer and counterexample": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+        "Scale of a direction": "lean/CellsProofs/Chemistry/BindingDirections.lean#L29-L32",
+        "Exclusive form counts": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L36-L37",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU margin harness": "lean/checks/binding_feasibility.py",
+        "Five unequal release triples": "lean/checks/binding_reference.py#L376-L378"
+      },
+      "driver": "lean/checks/binding_margin.py",
+      "record": "lean/PROGRESS.md#d589-binding-margin"
+    },
     "d589-binding-scale": {
       "kind": "engine",
       "models": [],
@@ -24427,7 +24455,7 @@
       "id": "binding-equilibrium-feasibility",
       "category": "reactions-and-binding",
       "title": "Which ligand totals admit a positive binding equilibrium?",
-      "statement": "A finite binding ensemble has exactly one positive equilibrium if and only if every normalized nonnegative weighting of the held ligands leaves strictly positive room above the lowest projected binder inventories. Fixing the unheld activities gives the same criterion on the held rows. Positive held totals guarantee feasibility whenever each binder has a zero-count base form.",
+      "statement": "A finite binding ensemble has exactly one positive equilibrium if and only if every normalized nonnegative weighting of the held ligands leaves strictly positive room above the lowest projected binder inventories. Fixing the unheld activities gives the same criterion on the held rows. Positive held totals guarantee feasibility whenever each binder has a zero-count base form. For a single binder with mutually exclusive releases, filling each ligand deficit to a common level gives the exact normalized margin.",
       "uses": [
         "binding-equilibrium-unique"
       ],
@@ -24435,7 +24463,8 @@
         "The model uses ideal activities, finite standard log weights, nonnegative binder totals and a finite nonempty set of chemically present forms per binder. Relative ligand counts are signed integers.",
         "Free concentrations are exponentials of finite real log concentrations in a common mM frame. Each unheld free concentration is fixed and positive.",
         "The existence proof uses every nonnegative direction in the unit simplex. The finite vertex claim proves the reduction for one and two ligands and for common lowest forms in any dimension. Engine enumeration and the finite Newton budget receive separate implementation checks.",
-        "For the signed release example each binder has a zero-count form and a −1 form. The strict test uses exact integer ticks of one common unit. The concentration bracket also assumes a common release weight K and a nonpositive total H."
+        "For the signed release example each binder has a zero-count form and a −1 form. The strict test uses exact integer ticks of one common unit. The concentration bracket also assumes a common release weight K and a nonpositive total H.",
+        "The [level formula](../docs/EXAMPLES.md#binding-margin) uses a nonempty finite set of held ligands, one positive binder inventory, a base form and one form per ligand that releases a positive integer number of copies of that ligand alone. Totals may be signed and form log weights may be any finite reals."
       ],
       "formal": {
         "status": "proved",
@@ -24451,7 +24480,19 @@
           "CellsProofs.Chemistry.BindingFeasibility.release_iff": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
           "CellsProofs.Chemistry.BindingFeasibility.release_ticks_iff": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
           "CellsProofs.Chemistry.BindingFeasibility.release_total": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
-          "CellsProofs.Chemistry.BindingFeasibility.release_bracket": "lean/CellsProofs/Chemistry/BindingFeasibility.lean"
+          "CellsProofs.Chemistry.BindingFeasibility.release_bracket": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+          "CellsProofs.Chemistry.BindingMargin.level_exists": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.weight_sum_pos": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.lower": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.normalized": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.attained": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.minimum": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.unique_level": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.equilibrium_iff": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.three_normalized": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.raw_lower": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.raw_axis": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingMargin.raw_minimizer": "lean/CellsProofs/Chemistry/BindingMargin.lean"
         },
         "sources": {
           "Mathlib compactness of the ligand simplex, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Convex/Topology.lean#L74-L79",
@@ -24460,13 +24501,19 @@
           "Cells equilibrium total and uniqueness": "lean/CellsProofs/Chemistry/BindingEquilibrium.lean",
           "Imported Mathlib Equiv.sum_comp for reordered binder totals": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L658-L660",
           "Imported Mathlib two-term sum, the additive form of Fintype.prod_bool": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L38-L40",
-          "Local specialization of the strict simplex criterion to one signed release step": "https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Chemistry/BindingFeasibility.lean#L264-L268"
+          "Local specialization of the strict simplex criterion to one signed release step": "https://github.com/Eidosoma/Cells/blob/0815fdf1be98d3fd8181507137f39f4a3a282dde/lean/CellsProofs/Chemistry/BindingFeasibility.lean#L264-L268",
+          "Mathlib Finset.exists_min_image, imported to choose a smallest signed total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Max.lean#L513-L515",
+          "Mathlib intermediate_value_Icc, imported to find a level using the full inventory": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/IntermediateValue.lean#L472-L474",
+          "Mathlib Finset.single_le_sum, imported to bound the required inventory from below by one term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L165",
+          "Mathlib Finset.le_inf' and Finset.inf'_le, imported for the projected form bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L864-L868",
+          "Mathlib IsLeast.unique, imported for level uniqueness. The normalized minimizer and scaling counterexample are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Order/Bounds/Basic.lean#L861-L862"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
           "d589-weighted-release",
+          "d589-binding-margin",
           "d589-binding-budget",
           "d589-binding-reference",
           "d583-binding-reference",
@@ -24474,7 +24521,7 @@
           "d582-binding-feasibility",
           "binding-equilibrium-feasibility"
         ],
-        "result": "On [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
+        "result": "On [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
       },
       "biology": {
         "status": "open",
