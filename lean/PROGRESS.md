@@ -2,6 +2,16 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d583-divided-potential"></a>
+
+## 29 December 2026 · A correct chemical potential and slope can hide the wrong curvature
+
+On [D583](https://github.com/Eidosoma/Cells/commit/97eba0c05b73d5310ef1cc21900c5250c90bead6), the [compiled CPU check](https://github.com/Eidosoma/Cells/blob/9817865dc032c979aa77c5d31b605292b85bee56/lean/checks/divided_potential.py) matched all 13 ideal chemical potentials and all 13 starting-amount derivatives in both modes. The [curvature](CellsProofs/Chemistry/DividedPotential.lean#L108) matched in **5 of 10** scored cases across all four mode combinations.
+
+At n = 2⁻¹⁰⁰⁰ fmol and d = 1.5 × 2¹⁰²³ fmol, the second derivative is −RT/[n(n+d)] ≈ −2.0484 × 10⁻⁷ pJ/fmol³. All four modes gave zero. At n = 1 fmol and d = 5 × 10³⁰⁷ fmol, two forward differentiations gave NaN and the other three combinations gave zero. The reference is −5.1550 × 10⁻³⁰⁸ pJ/fmol³. Three further curvatures round below the normal binary64 range and were left unscored.
+
+These are direct calls to the operator’s `divided_potential` with `subnormal_safe=True`. No trajectory was run. [Worked example](docs/EXAMPLES.md#potential-scaling) · [Replay and tolerances](docs/CPU_REPLAYS.md#d583-potential-replay)
+
 <a id="binding-root-interval"></a>
 
 ## 28 December 2026 · An exact interval for the shared binding example

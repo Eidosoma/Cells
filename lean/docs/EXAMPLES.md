@@ -168,6 +168,12 @@ In a matched Cells control, a donor loses the same amount of labelled protein un
 
 ## Reactions and assembly
 
+<a id="potential-scaling"></a>
+
+**Why change the volume and both amounts together?** Start with 1 fmol, add 48 fmol and keep the volume at 16 pL. Multiply all three inputs by a positive factor s. Both endpoint concentrations stay at 1/16 and 49/16 mM. The [mean chemical potential](../CellsProofs/Chemistry/DividedPotential.lean#L117) stays fixed too.
+
+At each scale, vary the initial n alone, holding the increment d and volume fixed. The [slope](../CellsProofs/Chemistry/DividedPotential.lean#L130) scales as 1/s and the curvature as 1/s². At 310 K, n times the slope is about 0.2089813 pJ/fmol. [D583](../PROGRESS.md#d583-divided-potential) reproduced this for s = 2⁻⁵⁰⁰, 1 and 2¹⁰¹⁸. At the smallest scale all four second derivatives were zero instead of about −5.6363 × 10²⁹⁹ pJ/fmol³. At s = 1 all four passed. At the largest scale the curvature rounds to zero and was left unscored.
+
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
 <a id="binding-release-bounds"></a>

@@ -56,6 +56,21 @@ Use the [D583 engine and fixtures](https://github.com/Eidosoma/Cells/tree/97eba0
 - [Periodic gaps](../PROGRESS.md#d583-gap) use a 40 × 40 × 25 µm box, D = 915 µm²/s and dt = 1/80 s. The two 0.5 µm runs use 40/12 and 80/24 nodes, the 0.01 µm run uses 80/24. The relative limit is 10⁻¹⁰ for lag zero at 40/12 and 10⁻¹² elsewhere. At the second offer the predictor repeats both unit withdrawals. Negative offers must be refused and positive ones must agree within 10⁻¹² µM.
 - [Contact restarts](../PROGRESS.md#d583-gap) compare effective precision, exact continuation, legacy packets, explicit policy changes and refusal before mutation. The restart fixture uses harmonic cutoff 1 on each axis. The gap fixture uses only the zero mode for the long history.
 
+<a id="d583-potential-replay"></a>
+
+#### Potential and derivatives at a fixed change of amount
+
+Use the same D583 engine with [the later derivative reader](https://github.com/Eidosoma/Cells/blob/9817865dc032c979aa77c5d31b605292b85bee56/lean/checks/divided_potential.py). Run the two commands separately.
+
+```bash
+"$cells_python" -B checks/divided_potential.py
+"$cells_python" -B checks/divided_potential.py --curvature
+```
+
+The first command exits 0 on D583. It computes differences between endpoint free energies and between endpoint chemical potentials using 800-digit arithmetic on the binary64 inputs. At zero increment it uses the limiting expressions. The potential tolerance is 2 × 10⁻¹² pJ/fmol. Both first derivatives must agree to 10⁻¹³ relative error, with no absolute floor.
+
+The second command exits 1 on D583. For each [scored curvature](../PROGRESS.md#d583-divided-potential), compare all four derivatives to −RT/[n(n+d)] with a relative tolerance of 10⁻¹² and no absolute floor. The outer transform comes first in `ff`, `fr`, `rf` and `rr`. The `nonfinite` field names any NaN or infinity. The three cases in `unscored_non_normal_reference` have a subnormal or zero rounded reference. Their first derivatives still count.
+
 ### Replaying the D582 checks
 
 Use the [D582 engine and test fixtures](https://github.com/Eidosoma/Cells/tree/0815fdf1be98d3fd8181507137f39f4a3a282dde) with [these drivers and data](https://github.com/Eidosoma/Cells/tree/90fc6069b0bc66cb7d4f97cccb73d726467201c9/lean/checks). Include the checkout root on `PYTHONPATH` so the scripts can read the original test fixtures. Keep the registry data under `validation/core_seams/references/`.
