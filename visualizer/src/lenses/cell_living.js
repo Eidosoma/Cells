@@ -90,8 +90,16 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { 
 
 // ------------------------------------------------------------ a crowd, as it is drawn
 
-/** Every place of a mesh's copies or of some dots stays within this sphere: a press and the camera's own look at what it sees go by it, without its being worked out anew. */
-const within = (object, radius) => { const ball = new THREE.Sphere(new THREE.Vector3(), radius); if (object.isPoints) object.geometry.boundingSphere = ball; else object.boundingSphere = ball; };
+/**
+ * Every place of a mesh's copies or of some dots stays within `reach` of the middle: a press and the camera's own look at what it sees go by its sphere, without its being worked out anew.
+ * The sphere keeps its own centre and only grows: see-through things are drawn in the order of these centres, and that order is not to change.
+ */
+export function within(object, reach) {
+  const has = object.isPoints ? object.geometry : object;
+  if (!has.boundingSphere) has.computeBoundingSphere();
+  const { boundingSphere: ball } = has;
+  ball.radius = Math.max(ball.radius, reach + ball.center.length());
+}
 
 class Dots extends Crowd {
   constructor(walkers, object, reach, place = null) {
@@ -291,13 +299,19 @@ export class Living {
     const way = rig.target.clone().sub(eye).normalize(), wide = 1.35 * Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect);
     for (const { walkers, place, balls } of set.crowds) {
       if (walkers.constructor !== Walkers || walkers.count < 1000) continue;
-      const { at } = walkers;
-      walkers.only = all ? null : Array.from({ length: walkers.count }, (_, k) => k).filter((k) => {
-        if (balls && place) place(at[3 * k], at[3 * k + 1], at[3 * k + 2], spot, 0);
-        else spot[0] = at[3 * k], spot[1] = at[3 * k + 1], spot[2] = at[3 * k + 2];
+      if (all) {
+        walkers.only = null;
+        continue;
+      }
+      const { at, count } = walkers, sees = (walkers.sight ??= new Int32Array(count)), own = balls && place;
+      let n = 0;
+      for (let k = 0, i = 0; k < count; k++, i += 3) {
+        if (own) place(at[i], at[i + 1], at[i + 2], spot, 0);
+        else spot[0] = at[i], spot[1] = at[i + 1], spot[2] = at[i + 2];
         const x = spot[0] * u - eye.x, y = spot[1] * u - eye.y, z = spot[2] * u - eye.z, far = x * way.x + y * way.y + z * way.z;
-        return far > 0 && x * x + y * y + z * z - far * far < (wide * far + 0.1 * rig.distance) ** 2;
-      });
+        if (far > 0 && x * x + y * y + z * z - far * far < (wide * far + 0.1 * rig.distance) ** 2) sees[n++] = k;
+      }
+      walkers.only = sees.subarray(0, n);
     }
   }
 
