@@ -229,7 +229,7 @@ export class Living {
   /** Whether the picture is one that stands: a still one, or this device asks for no motion. */
   get still() {
     const { stage } = this.lens;
-    return Boolean(stage.reducedMotion || stage.rig.instant);
+    return Boolean(stage.reducedMotion || stage.rig?.instant);
   }
 
   /** Whether the look is on and nothing stands against it: no colour by status, no flux, no saved run. */
@@ -403,7 +403,7 @@ export class Living {
       const entity = lens.capabilityByPart.get("mitochondria"), close = stops.find(({ id }) => id === "molecule").target, places = [];
       for (const part of lens.byEntity.get(entity?.id) ?? []) if (part.zone.name === "cell" && part.zone.mode === lens.sizeMode) for (const object of part.group.children) {
         if (object.isGroup) places.push({ at: object.position.clone(), size: 1.95 });
-        else if (object.isInstancedMesh && !object.material.userData.look) for (let k = 0; k < object.count; k++) places.push({ at: new THREE.Vector3().setFromMatrixPosition((object.getMatrixAt(k, M), M)), size: 1.5 });
+        else if (object.isInstancedMesh && !object.material.userData.look) for (let k = 0; k < object.count; k++) places.push({ at: new THREE.Vector3().setFromMatrixPosition((object.getMatrixAt(k, M), M)), size: 0.9 }); // to scale: so near that a ribosome beside it is seen to have two parts, and to go about
       }
       // The nearest, and of those the higher, for the cut opens it.
       const far = ({ at }) => at.distanceTo(close) + 2 * Math.abs(at.y * u - close.y), best = places.length ? places.reduce((one, other) => (far(other) < far(one) ? other : one)) : null;
@@ -474,6 +474,11 @@ export class Living {
     yield* this.tokens({ cell, layout, paces, add, zone, close, rooms, seed: seed + 1 });
     if (real && cell.molecule.lipids) yield* this.nearby({ cell, set, found, rooms, paces, add, zone, close, reach, seed: seed + 20 });
     if (set.near && lens.stage.renderer) yield* shadersOf(lens.stage.renderer, [...set.near.dots, ...set.near.group.children], lens.drawnHow);
+    // Walked a little and put back before anybody sees it go: the first steps cost a browser many times what later ones do.
+    if (!this.still) {
+      for (let n = 0; n < 12; n++) for (const crowd of crowds) yield crowd.step(1 / 60 / this.slower, 1 / 60, 0.25, 0);
+      for (const crowd of crowds) yield crowd.home();
+    }
     Object.assign(set, { crowds, rooms, ready: true });
     lens.stage.invalidate?.();
   }
