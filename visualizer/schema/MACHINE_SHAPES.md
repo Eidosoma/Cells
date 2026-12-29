@@ -47,7 +47,7 @@ numbers the viewer worked out itself.
   - **What they weigh.** 159 shapes in 61 packs. The 58 of the first 131 shapes hold one source and one
     group of the bench each, under 400,000 bytes. The 28 of 29 December 2026 are in three, cut by the
     benches that show them: `pack-bacteria` (3 shapes, 507,582 bytes; 133 KB as brotli serves it),
-    `pack-human-planarian-fruitfly` (14; 1,452,072; 362 KB) and `pack-mouse-thalecress` (11 that only the
+    `pack-human-planarian-fruitfly` (14; 1,452,072; 363 KB) and `pack-mouse-thalecress` (11 that only the
     mouse's or only the thale cress's bench shows; 1,332,178; 331 KB). Of all ways to cut them in three, this
     one brings the least of what other benches show. No pack may reach 1,500,000 bytes.
 - A machine with no shape file is left as it is: the view offers its three ellipsoid levels and
