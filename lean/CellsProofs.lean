@@ -18,6 +18,7 @@ import CellsProofs.Chemistry.BindingPivot
 import CellsProofs.Chemistry.BindingScale
 import CellsProofs.Chemistry.BindingDemand
 import CellsProofs.Chemistry.BindingTrial
+import CellsProofs.Chemistry.BindingStart
 import CellsProofs.Chemistry.BindingArmijo
 import CellsProofs.Chemistry.BindingVertices
 import CellsProofs.Chemistry.Enzyme
