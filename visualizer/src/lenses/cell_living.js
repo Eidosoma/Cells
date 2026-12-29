@@ -345,7 +345,7 @@ export class Living {
   words() {
     const { lens } = this, close = lens.sizeMode === "schematic" && lens.zones?.find(({ name, mode }) => name === "molecules" && mode === "schematic")?.fade > 0.5, larger = close ? enlargementOf("schematic", lens.u) : 1;
     // A thing drawn larger than it is goes as much farther on the page, so in the same picture its time is slower by the square of that.
-    return `1 second here is ${timeWords(this.clock / larger ** 2)} ${close ? `at the membrane, drawn some ${Number(larger.toPrecision(1))} times too large` : "in the cell"}. Chance moves what is loose, at measured paces: an illustration, not a run.${this.nearest?.much > 0.5 ? NEARBY : ""}`;
+    return `1 second here is ${timeWords(this.clock / larger ** 2)} ${close ? `at the membrane, drawn some ${Number(larger.toPrecision(1))} times too large` : "in the cell"}. An illustration: chance moves what is loose, at measured paces.${this.nearest?.much > 0.5 ? NEARBY : ""}`;
   }
 
   /** The same as a piece of the page that keeps up with the zoom; null while nothing moves. */
@@ -522,4 +522,4 @@ export class Living {
 
 // What a visitor reads who points at the sentence: a value only where its paper is openly licensed.
 const SOURCES = "Brownian motion: each loose thing takes steps by chance alone, at the pace measured for its kind, and walls turn it back. Ribosomes: 0.1 to 0.4 µm²/s (doi 10.7554/eLife.10415). Vesicles: 0.06, in a nerve's ending (10.7554/eLife.15133). How fast the others go is set from 10.1016/S0006-3495(97)78835-0 (proteins), 10.1016/0304-4165(96)00053-0 and 10.1126/science.166.3910.1297 (ATP), 10.1002/mrm.20444 (ions, water) and 10.1083/jcb.200202050 (lipids). Each is one study: an indication. Organelles, at 0.03 to 0.07 (10.1371/journal.pone.0086847), would go less than a pixel in a second, and stand; so do chromatin, channels and pumps.";
-const NEARBY = " Sizes and numbers as in a cell, but one ion in 20; the shapes are the picture's choice.", DENSE = " How dense: set from 10.1016/j.cell.2018.05.042 (ribosomes), 10.1002/bies.201300066 (proteins) and 10.1007/BF00928361 (ATP).";
+const NEARBY = " Sizes and numbers as in a cell, but 1 ion in 20; shapes are the picture's choice.", DENSE = " How dense: set from 10.1016/j.cell.2018.05.042 (ribosomes), 10.1002/bies.201300066 (proteins) and 10.1007/BF00928361 (ATP).";
