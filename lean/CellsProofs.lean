@@ -11,6 +11,7 @@ import CellsProofs.Chemistry.BindingReleaseBounds
 import CellsProofs.Chemistry.BindingMultiplicity
 import CellsProofs.Chemistry.BindingProjection
 import CellsProofs.Chemistry.BindingResponse
+import CellsProofs.Chemistry.BindingCurvature
 import CellsProofs.Chemistry.BindingVertices
 import CellsProofs.Chemistry.Enzyme
 import CellsProofs.Chemistry.GardCache
