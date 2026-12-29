@@ -5,11 +5,13 @@ zero-buffer reduction. --trajectory N uses the public window runner with N movin
 nearest ports. No checkpoint edits are made. A deep residual is a numerical probe,
 not a molecular concentration claim. --recovery tests the existing compensated
 addition primitive with synthetic shares, independently of either runner.
+--debits requires exact final stock as well as rounded agreement for eight ports.
 """
 
 import argparse
 import copy
 import json
+import math
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from itertools import accumulate, permutations
@@ -68,7 +70,7 @@ def matches(record, expected):
     return record["accepted"] and record["stored_fmol"] == expected
 
 
-def kernel_cases():
+def kernel_cases(cases=CASES):
     """One active voxel. Buffered cases transfer H with no change to total binder."""
     bp = buffered_host()
     jbp = bp._replace(**{k: jnp.asarray(getattr(bp, k)) for k in bp._fields if k != "is_general"})
@@ -87,7 +89,7 @@ def kernel_cases():
             return kernel(*args, 1.0, 310.0, *closure, xp=xp)
 
         compiled = jax.jit(lambda *args, fn=evaluate: fn(*args, xp=jnp))
-        for name, ticks in CASES.items():
+        for name, ticks in cases.items():
             n = len(ticks)
             for order in (list(range(n)), list(reversed(range(n)))):
                 ends = np.array(ticks)[order] * TICK
@@ -494,9 +496,87 @@ def recovery():
     )
 
 
+# In this grid each share is 2^53 ticks. Even the smallest endpoint
+# survives subtraction in both storage modes. Every debit is exact.
+EIGHTHS = {
+    "aligned": (32, 24, 16, 8, 8, 8, 8, 8),
+    "outside_budget_exact": (25, 1, 1, 1, 1, 1, 1, 1),
+    "gap_unreachable": (2, 1, 1, 1, 1, 1, 1, 1),
+    "loss_without_tie": (11, 5, 5, 5, 3, 1, 1, 1),
+    "excess_without_tie": (9, 5, 5, 5, 5, 5, 5, 1),
+}
+
+
+def round_ticks(x):
+    """Nearest-even rounding of a nonnegative integer using integer operations."""
+    assert x >= 0
+    step = 1 << max(x.bit_length() - 53, 0)
+    base, rest = divmod(x, step)
+    tie = 2 * rest == step
+    return (base + int(2 * rest > step or (tie and base % 2))) * step, tie
+
+
+def prefix_record(ticks):
+    stock = 2**56
+    assert len(ticks) == 8 and all(0 < x < 2**53 for x in ticks)
+    debits = sorted(2**53 - x for x in ticks)
+    target = sum(ticks)
+    assert target < stock // 2 and all(round_ticks(x)[0] == x for x in debits)
+    assert round_ticks(target)[0] == target
+    quantum = math.gcd(stock, *debits)
+    budget = sum(debits) // quantum <= 2**53
+    reachable = round_ticks(stock - target)[0] == stock - target
+    running, ties, prefixes = 0, 0, []
+    for i, debit in enumerate(debits, 1):
+        running, tie = round_ticks(running + debit)
+        ties += tie
+        prefixes.append(i * 2**53 - running)
+    assert running >= stock // 2 and round_ticks(stock - running)[0] == stock - running
+    assert not budget or prefixes[-1] == target
+    assert reachable or prefixes[-1] != target
+    return dict(
+        target_ticks=target,
+        debit_quantum_ticks=quantum,
+        within_budget=budget,
+        reachable=reachable,
+        ties=ties,
+        remaining_prefix_ticks=prefixes,
+    )
+
+
+def debit_report():
+    """Judge physical closure separately from agreement with the summation rule."""
+    refs = {key: prefix_record(ticks) for key, ticks in EIGHTHS.items()}
+    for key, target, recorded in (("loss_without_tie", 32, 24), ("excess_without_tie", 40, 48)):
+        ref = refs[key]
+        assert ref["reachable"] and ref["ties"] == 0
+        assert (ref["target_ticks"], ref["remaining_prefix_ticks"][-1]) == (target, recorded)
+    rows = []
+    for row in kernel_cases(EIGHTHS):
+        ref = refs[row["case"]]
+        assert row["individual_stages_positive"]
+        assert row["zero_buffer_fmol"] == ref["remaining_prefix_ticks"][-1] * TICK
+        stored = row["stored_fmol"] / TICK if row["accepted"] else None
+        rows.append(
+            dict(**row, **ref, stored_ticks=stored, recovered=stored == ref["target_ticks"])
+        )
+    assert len(rows) == 16 * len(EIGHTHS)
+    return dict(
+        operator=field.LAW_ID,
+        test="eight_exact_debits",
+        tick_fmol=TICK,
+        count=len(rows),
+        rounded_matches=sum(row["matches_zero_buffer"] for row in rows),
+        exact_matches=sum(row["recovered"] for row in rows),
+        rows=rows,
+        passed=all(row["matches_zero_buffer"] and row["recovered"] for row in rows),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--debits", action="store_true", help="test eight exact debits")
     modes.add_argument("--recovery", action="store_true", help="check both posting orders")
     modes.add_argument(
         "--trajectory",
@@ -506,8 +586,8 @@ def main():
     )
     args = parser.parse_args()
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
-    if args.recovery:
-        report = recovery()
+    if args.recovery or args.debits:
+        report = recovery() if args.recovery else debit_report()
         print(json.dumps(report, indent=2, allow_nan=False))
         return int(not report["passed"])
     n = args.trajectory

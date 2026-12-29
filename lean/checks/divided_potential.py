@@ -7,6 +7,7 @@ Use --increment to vary only the signed increment and check both derivative
 orders and their ordering at the two historical small-ratio switches.
 Use --splice to vary both amounts and check every entry of the Hessian at
 the degree-18 series boundaries. The host control uses normalized quantities.
+Use --directions for the all-direction curvature bounds on the same inputs.
 """
 
 import argparse
@@ -15,6 +16,7 @@ import math
 import sys
 from decimal import Decimal as D
 from decimal import localcontext
+from fractions import Fraction
 from itertools import pairwise
 from types import SimpleNamespace
 
@@ -448,19 +450,97 @@ def splice_report():
     )
 
 
+# A dimensionless allowance on each endpoint coefficient of the moment.
+# All signs, matrix differences and determinants below use exact rationals.
+MOMENT_ALLOWANCE = Fraction(1, 10**12)
+
+
+def nonnegative(a, b, c):
+    """Test the symmetric matrix [[a, b], [b, c]], including singular cases."""
+    return a >= 0 and c >= 0 and a * c >= b * b
+
+
+def direction_check(n, dn, hessian):
+    """Bound −n² H / RT in every direction, taking H's symmetric part.
+
+    This cannot detect a purely antisymmetric error. --splice still checks
+    each mixed derivative separately against the endpoint reference.
+    """
+    if any(x is None for x in hessian):
+        return dict(passed=False, reason="nonfinite Hessian entry")
+    start, change, rt = map(Fraction, (n, dn, RT))
+    end = start + change
+    assert min(start, end, rt) > 0
+    scale = -(start**2) / rt
+    nn, nd, dn_entry, dd = (scale * Fraction(x) for x in hessian)
+    a, b, c = nn, (nd + dn_entry) / 2, dd
+    lo = (start / max(start, end)) ** 2 - MOMENT_ALLOWANCE
+    hi = (start / min(start, end)) ** 2 + MOMENT_ALLOWANCE
+    # The moment matrix is [[1, 1/2], [1/2, 1/3]].
+    lower = nonnegative(a - lo, b - lo / 2, c - lo / 3)
+    upper = nonnegative(hi - a, hi / 2 - b, hi / 3 - c)
+    negative = a > 0 and a * c > b * b
+    witness = -(a - 6 * b + 9 * c)
+    return dict(
+        hessian_hex=[float(x).hex() for x in hessian],
+        negative_definite=negative,
+        lower=lower,
+        upper=upper,
+        normalized_curvature_1_minus3=float(witness),
+        passed=lo > 0 and negative and lower and upper,
+    )
+
+
+def direction_report():
+    rows = []
+    for row in splice_report()["rows"]:
+        n, dn = row["n_fmol"], row["dn_fmol"]
+        for pair in PAIRS:
+            entries = [row["observed"][key][pair] for key in ("nn", "nd", "dn", "dd")]
+            rows.append(
+                dict(n_fmol=n, dn_fmol=dn, transforms=pair, **direction_check(n, dn, entries))
+            )
+    assert len(rows) == 208 and sum(r["dn_fmol"] == 0 for r in rows) == 16
+
+    # Plants at n = 1. Both diagonals can be negative even with positive
+    # curvature in some direction. Dropping the cross term also defeats
+    # a check of the moment bounds while preserving strict concavity.
+    def probe(x):
+        return direction_check(1.0, 0.0, [-RT, x, x, -RT / 3])
+
+    assert probe(-RT / 2)["passed"]
+    assert not probe(-RT)["negative_definite"]
+    assert probe(0.0)["negative_definite"] and not probe(0.0)["passed"]
+    return dict(
+        rt_pJ_per_fmol=RT,
+        volume_pL=1.0,
+        standard_pJ_per_fmol=0.0,
+        variables="n initial amount, d signed change, both in fmol",
+        hessian_order="nn nd dn dd, pJ/fmol^3, outer transform first",
+        curvature_scale="n^2 / RT",
+        moment="(u + w/2)^2 + w^2/12",
+        coefficient_allowance=str(MOMENT_ALLOWANCE),
+        count=len(rows),
+        matched=sum(r["passed"] for r in rows),
+        rows=rows,
+        passed=all(r["passed"] for r in rows),
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--increment", action="store_true", help="vary the signed change at n = 1")
     modes.add_argument("--curvature", action="store_true", help="compare four second derivatives")
     modes.add_argument("--splice", action="store_true", help="check ±1/8 and both mixed entries")
+    modes.add_argument("--directions", action="store_true", help="bound all Hessian directions")
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
         ctx.prec = 800
-        if args.splice:
+        if args.splice or args.directions:
             ctx.prec = 120
-            result = splice_report()
+            result = direction_report() if args.directions else splice_report()
         elif args.increment:
             result = increment_report()
         else:
