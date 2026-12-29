@@ -4237,6 +4237,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-divided-potential-20261229/qualification-retry2`):**
   - Exact-tip `lean-ready.sh` reconfirmed against D584 `origin/main` (`d72844acb`): **`GO`** (`gate done = 0` on `c10d14f3c073`, `61/61` automatically selected files after the `20261229` D583 nightly refreshed the scope map — `54` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `998 s` (`prelock` `173 s` + `tiers` `825 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `23` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `13` commits and messages).
 
+## D586: Lean D585 periodic-gap closure, binding-budget & tube-readout proofs and replays (`fec56a247` → `5d598dd91`) landed
+
+2026-12-29.
+
+- **Lean proofs, checks & D585 replay record (`lean-d585-contact-tubes-20261229`, `fec56a24765a` → `5d598dd91`, `9` commits, `22` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `15` verified theorems within `221` proved claims across `lean/CellsProofs/Chemistry/BindingReleaseBounds.lean`, `lean/CellsProofs/Tissue/TubeReadout.lean`, and `lean/CellsProofs/Tissue/TubeTransport.lean`, plus `lean/checks/binding_budget.py`, `lean/checks/data/tube_observations.json`, updated `lean/checks/tube_network.py`, and claim/coverage/doc updates (`239` audited doc files; all `372` earlier comparisons retain their original revisions).
+  - **Published D585 CPU replay closes the periodic gap comparison** (`66/66` coefficients, `4/4` offers including `0.025 µm` gap, `21/21` restart/precision, `538/538` earlier contact rows, `51/51` two-word error bounds, `13/13` cooperative-ring commands), reducing numerical failures from `9` to `8`; registers independent shared-release concentration bounds alongside the D585 shared-release failure and notes the four tube host comparisons remain open until FR-67 lands (`852/852` on development host `a21306798`).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d585-contact-tubes-20261229/qualification`):**
+  - Exact-tip `lean-ready.sh` verified against `origin/main` (`ecc4c687d`, Viewer Head 33): **`GO`** (`gate done = 0` on `fec56a24765a` against D585 `3c8e93528`, `113/113` selected files — `106` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `825 s` (`prelock` `151 s` + `tiers` `674 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `22` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `9` commits and messages).
+
+
 
 
 
