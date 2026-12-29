@@ -1744,7 +1744,7 @@ waits "with no drop in quality", so nothing here makes a picture simpler, and ev
 - **The files of rows that read the engine, against main's own engine at `97eba0c05`** (D583), merged on trial with this head: 455 rows, 448 passed, none failed, 7 not run.
 - **The whole browser release set at `5eed5d103`**, on the script as visitors get it: all 135 scenarios pass at their first run, 4,027 of 4,027 checks, drawn on the graphics card.
 - **The site's check on the release staged from `5eed5d103`**: 272 of 272.
-- **Times**, the live version (v72) and the staged release in turn, on one graphics card with nothing else on it, middles, at a window of 1440 by 900. The first three rows are at Standard, where a page driven by a program stays. The slowest of the new was below the fastest of the old in every row but those marked =.
+- **Times**, the live version (v72) and the staged release in turn, on one graphics card with nothing else on it, middles, at a window of 1440 by 900. The first three rows are at Standard, where a page driven by a program stays. The slowest of the new was below the fastest of the old in every row but those marked = and the press counted from the press, which is longer.
 
 | | Before | After |
 | --- | --- | --- |
