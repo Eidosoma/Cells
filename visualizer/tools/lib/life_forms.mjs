@@ -35,9 +35,17 @@ function carried(points, from, to, much, out, up) {
   return points.map(([x, y, z, ...wide]) => { const u = (x - from[0]) * much, v = (y - from[1]) * much, w = (z - from[2]) * much, s = u * cos(b) - v * sin(b), h = u * sin(b) + v * cos(b); return [to[0] + s * cos(a) - w * sin(a), to[1] + h, to[2] + s * sin(a) + w * cos(a), ...wide.map((r) => r * much)]; });
 }
 
-const TAIL = [0, 0.05, 0.12, 0.21, 0.32, 0.45, 0.59, 0.73, 0.87, 1];
-/** Where the tail's own flesh runs: { x, y: its root; long, w, h: half width and half height at the root; bend }. */
-const tailOf = ({ x, y, long, w, h, tip }) => TAIL.map((f) => [x + long * f, y + 0.02 * long * f, 0, w * pow(1 - f, 0.8) + tip * w * f * 0.5 + 1e-3, h * pow(1 - f, 0.62) + tip * h * f * 0.5 + 1e-3, h * pow(1 - f, 0.62) + tip * h * f * 0.5 + 1e-3]);
+const smoother = (t) => t * t * (3 - 2 * t);
+const TAIL = [0, 0.05, 0.12, 0.21, 0.32, 0.45, 0.59, 0.73, 0.85, 0.93, 0.975, 0.994, 1];
+/** How much of a bud a tail still is. */
+export const bluntOf = (tip) => smoother(min(1, max(0, (tip - 0.12) / 0.38)));
+/** How wide and how high the tail's flesh is at a share of its length: a point drawn out, or, where its `tip` is still full, a round bud. */
+export function fleshOf({ w, h, tip }, f) {
+  const blunt = bluntOf(tip), round = Math.sqrt(max(4e-4, 1 - pow(f, 2.4)));
+  return [w * mix(pow(1 - f, 0.8) + tip * f * 0.5, round, blunt), h * mix(pow(1 - f, 0.62) + tip * f * 0.5, round, blunt)];
+}
+/** Where the tail's own flesh runs: { x, y: its root; long, w, h: half width and half height at the root; tip }. */
+const tailOf = (tail) => TAIL.map((f) => { const [w, h] = fleshOf(tail, f); return [tail.x + tail.long * f, tail.y + 0.02 * tail.long * f, 0, w + 1e-3, h + 1e-3, h + 1e-3]; });
 
 const TAD = { // the trunk of a swimming tadpole with legs coming: a broad head, a round belly, a narrow root to its tail
   54: [[0, 9, 0, 5, 2.4, 2.4], [4, 9.3, 0, 13.5, 6, 6], [11, 10, 0, 20, 10, 10], [20, 11, 0, 24.5, 13.5, 13.5], [31, 12, 0, 27.5, 16.5, 17.5], [43, 12.4, 0, 29, 18.4, 21], [58, 12.6, 0, 29.6, 19.2, 24], [76, 13, 0, 27.6, 18.8, 23.6], [92, 14, 0, 21.5, 17.5, 19], [104, 15, 0, 15, 15.6, 13.6], [113, 15.6, 0, 10.5, 13.4, 10.6], [120, 16, 0, 7.4, 10.6, 8.2], [126, 16, 0, 4.4, 6.6, 5]],
@@ -60,7 +68,7 @@ function backOf(trunk, x, z) {
   return y + h * Math.sqrt(max(0, 1 - pow(min(1, Math.abs(z) / w), 2)));
 }
 /** The two folds that rise along the back of the embryo and meet: `apart` at the middle, `more` at the head, so thick, so much above the skin. */
-const foldsOn = (trunk, { apart, more, r, up, from = 12, to = 108 }) => Array.from({ length: 7 }, (_, i) => { const f = i / 6, x = mix(from, to, f), z = apart * (1 + more * pow(1 - f, 2)) * (f < 0.12 ? 0.55 : 1) * (f > 0.9 ? 0.6 : 1); return [x, backOf(trunk, x, z) + up - r * 0.6, z, r * (i === 0 || i === 6 ? 0.6 : 1)]; });
+const foldsOn = (trunk, { apart, more, r, up, from = 12, to = 108 }) => Array.from({ length: 7 }, (_, i) => { const f = i / 6, x = mix(from, to, f), z = apart * (1 + more * pow(1 - f, 2)) * (f < 0.12 ? 0.55 : 1) * (f > 0.9 ? 0.6 : 1); return [x, backOf(trunk, x, z) + up - r * [1.3, 0.75, 0.6, 0.6, 0.6, 0.9, 1.9][i], z, r * [0.7, 0.95, 1, 1, 1, 0.9, 0.5][i]]; }); // each end sinks into the back
 
 /** What an egg's worth of living stuff measures: until the tadpole feeds it does not grow (docs/XENOPUS.md), and its size at a moment follows from its shape. */
 const EGG = (4 / 3) * Math.PI * pow(BALL.r, 3) * pow(BALL.mm / 121, 3);
@@ -85,14 +93,17 @@ function momentsOf(adult) {
     32: [[0, 11, 0, 4.6, 5.6, 5.6], [4, 11.4, 0, 12.6, 13.4, 12.6], [12, 12.4, 0, 18.6, 19.6, 18.6], [22, 13, 0, 21, 21.6, 21.4], [33, 13, 0, 20.4, 21, 24], [45, 12.8, 0, 21, 20.8, 29], [58, 12.8, 0, 22.6, 20.8, 31.4], [73, 13, 0, 22, 20.6, 29.6], [87, 13.6, 0, 18.4, 20, 24.6], [99, 14.4, 0, 14.2, 18.8, 18.6], [109, 15, 0, 11, 16.4, 13.6], [117, 15.4, 0, 8, 13, 10.6], [124, 15.6, 0, 5, 7.6, 6.4]],
     34: [[0, 10, 0, 4.6, 4, 4], [4, 10.4, 0, 13, 10.6, 10], [12, 11.4, 0, 20.4, 16.4, 16], [22, 12.2, 0, 23.4, 18.8, 19], [33, 12.6, 0, 23.4, 19, 22], [45, 12.6, 0, 24, 19.2, 26.6], [58, 12.8, 0, 24.6, 19.4, 28.4], [73, 13, 0, 23, 19, 26.4], [87, 13.8, 0, 18.4, 18.2, 21], [99, 14.8, 0, 13.6, 17, 15.6], [109, 15.4, 0, 10.2, 14.8, 11.8], [117, 15.8, 0, 7.4, 11.6, 9.2], [124, 16, 0, 4.6, 6.8, 5.6]],
   };
+  // The hind end narrows first, and the bud of the tail is a broad blunt swelling of it, not a thing set on it.
+  T[26.3] = T[25.6].map((row, i) => row.map((v, k) => mix(v, T[27][i][k], 0.4 + 0.45 * smoother(i / 12))));
   T[36] = TAD[54].map((row) => row.map((v, k) => (k === 5 ? v * 1.02 : v)));
   return [
     { s: AT.ball, nf: 10, mm: BALL.mm, ...early, trunk: T[20], tail: { x: 78, y: 12.5, long: 22, w: 9, h: 9, tip: 0.1 }, fin: nofin, ...inside(24, 22, 14), fold: foldsOn(T[20], { apart: 27, more: 0.5, r: 3, up: -7 }) },
     steady({ s: 22, nf: 12, ...early, trunk: T[22], tail: { x: 78, y: 12.5, long: 24, w: 10, h: 10, tip: 0.1 }, fin: nofin, ...inside(23, 22, 14), fold: foldsOn(T[22], { apart: 28, more: 0.5, r: 3.4, up: -4 }) }),
     steady({ s: AT.folds, nf: 15, ...early, trunk: T[23.2], tail: { x: 80, y: 13, long: 26, w: 12, h: 12, tip: 0.1 }, fin: nofin, ...inside(21, 22, 15), fold: foldsOn(T[23.2], { apart: 23, more: 0.6, r: 6.2, up: 3.0 }) }),
-    steady({ s: AT.closed, nf: 20, ...early, trunk: T[25.6], tail: { x: 88, y: 14, long: 28, w: 14, h: 15, tip: 0.2 }, fin: nofin, ...inside(19, 22, 17, 2), gill: [[32, 11, 22], [8, 9, 8]], fold: foldsOn(T[25.6], { apart: 3.6, more: 1.5, r: 5.2, up: 2.0 }) }),
-    steady({ s: AT.bean, nf: 23, ...early, trunk: T[27], tail: { x: 90, y: 19.4, long: 54, w: 16, h: 20.5, tip: 0.2 }, fin: nofin, eyes: [[16, 22, 24.4], [2.8, 2.8, 1.6]], bump: [[16, 22, 21.8], [8.4, 8.4, 8]], gill: [[34, 10, 25.4], [9.5, 11.5, 8.6]], fold: foldsOn(T[27], { apart: 1.6, more: 1, r: 4, up: -2 }) }),
-    steady({ s: AT.bud, nf: 28, ...early, trunk: T[29], tail: { x: 92, y: 16.6, long: 96, w: 13, h: 16.5, tip: 0.12 }, fin: { top: 6, low: 4, from: 66, rise: 1 }, eyes: [[15.6, 18.6, 21.2], [3.4, 3.4, 1.9]], bump: [[16, 18.4, 18.8], [6.8, 6.8, 5.6]], gill: [[33, 10.4, 19.4], [8.4, 10, 7]], fold: foldsOn(T[29], { apart: 2, more: 1, r: 3, up: -6 }) }),
+    steady({ s: AT.closed, nf: 20, ...early, trunk: T[25.6], tail: { x: 82, y: 15, long: 30, w: 18, h: 21, tip: 0.5 }, fin: nofin, ...inside(19, 22, 17, 2), gill: [[32, 11, 22], [8, 9, 8]], fold: foldsOn(T[25.6], { apart: 3.6, more: 1.5, r: 5.2, up: 2.0 }) }),
+    steady({ s: 26.3, nf: 21, ...early, trunk: T[26.3], tail: { x: 84, y: 17.4, long: 45, w: 20, h: 23, tip: 0.5 }, fin: nofin, eyes: [[17, 22, 22], [2.4, 2.4, 1.4]], bump: [[17, 22, 20], [6.6, 6.6, 6.2]], gill: [[33, 10.4, 23.6], [8.8, 10.4, 8.4]], fold: foldsOn(T[26.3], { apart: 2.2, more: 1.2, r: 4.6, up: 0 }) }),
+    steady({ s: AT.bean, nf: 23, ...early, trunk: T[27], tail: { x: 88, y: 19.0, long: 58, w: 17.5, h: 21.5, tip: 0.4 }, fin: nofin, eyes: [[16, 22, 24.4], [2.8, 2.8, 1.6]], bump: [[16, 22, 21.8], [8.4, 8.4, 8]], gill: [[34, 10, 25.4], [9.5, 11.5, 8.6]], fold: foldsOn(T[27], { apart: 1.6, more: 1, r: 4, up: -2 }) }),
+    steady({ s: AT.bud, nf: 28, ...early, trunk: T[29], tail: { x: 92, y: 16.6, long: 96, w: 13, h: 16.5, tip: 0.18 }, fin: { top: 6, low: 4, from: 66, rise: 1 }, eyes: [[15.6, 18.6, 21.2], [3.4, 3.4, 1.9]], bump: [[16, 18.4, 18.8], [6.8, 6.8, 5.6]], gill: [[33, 10.4, 19.4], [8.4, 10, 7]], fold: foldsOn(T[29], { apart: 2, more: 1, r: 3, up: -6 }) }),
     steady({ s: AT.tadpole, nf: 35.5, ...early, back: 0, lips: 0.05, nose: -8, trunk: T[32], tail: { x: 92, y: 15.4, long: 172, w: 11.4, h: 13.6, tip: 0.05 }, fin: { top: 14, low: 11, from: 56, rise: 1 }, eyes: [[17, 17, 18.8], [4, 4, 2.2]], bump: [[17.2, 16.8, 16.8], [5.4, 5.2, 4]], gill: [[31, 11, 15.4], [7.6, 8.4, 6.2]], fold: down(-10) }),
     steady({ s: 34, nf: 41, ...early, lips: 0.1, nose: -4, trunk: T[34], tail: { x: 92, y: 15.5, long: 188, w: 11.6, h: 13.2, tip: 0.04 }, fin: { top: 16, low: 13, from: 60, rise: 1 }, eyes: [[18.6, 17, 20], [4, 4, 2.2]], bump: [[18.8, 16.8, 18], [5.2, 4.8, 3.6]], fold: down(-10) }),
     { s: AT.feeding, nf: 46, ...early, mm: 3.4, lips: 0.15, nose: 0, barbel: 6, trunk: T[36], tail: { x: 92, y: 15.6, long: 208, w: 12, h: 13, tip: 0.04 }, fin: { top: 16.5, low: 14, from: 72, rise: 1 }, eyes: [[20.4, 17.2, 20.8], [3.8, 3.8, 2.2]], bump: [[20.4, 16.9, 18.8], [5, 4.5, 3.4]], fold: down(-9.5) },
@@ -148,7 +159,7 @@ export function lifeOf(adult) {
     const toes = P.tubes.toes.paths.map(({ points }) => ofFoot(toed(points, m.leg.toe))), claws = P.tubes.claws.paths.map(({ points }, i) => ofFoot(toed(points, m.leg.toe, P.tubes.toes.paths[i].points[0])));
     const body = [
       lofted(P.trunk, m.trunk),
-      { loft: { stations: tailOf(m.tail), square: 2, smooth: 4 }, join: 6 * min(1, max(0, (m.tail.long - 22) / 12)), name: "tail" },
+      { loft: { stations: tailOf(m.tail), square: 2, smooth: 4 }, join: min(1, max(0, (m.tail.long - 22) / 12)) * mix(6, 16, max(0, 1 - Math.abs(m.tail.long - 46) / 44)), name: "tail" },
       lofted(P.fold, m.fold),
       { ball: { at: m.gill[0], size: m.gill[1] }, mirror: true, join: 5 * min(1, max(0, (m.gill[0][2] - 6) / 6)), name: "gills" },
       on(P.bump, { ball: { at: m.bump[0], size: m.bump[1] } }),

@@ -10,14 +10,14 @@ import { fileURLToPath } from "node:url";
 import { meshTubes, meshWeb, skinOf } from "../../src/lenses/body_mesh.js";
 import { COLUMNS, FACE, LIFE_FORMAT, MAGIC, MARK, beforeOf, readLife } from "../../src/lenses/life_file.js";
 import { packedCuts, cutsOf } from "./life_cells.mjs";
-import { AT, BALL, lifeOf } from "./life_forms.mjs";
+import { AT, BALL, bluntOf, fleshOf, lifeOf } from "./life_forms.mjs";
 import { followed } from "./life_track.mjs";
 
 const HERE = fileURLToPath(import.meta.url), { max, min, sin, cos, PI, hypot, round, pow } = Math;
 /** How fine a net is at a grain: a skin's grid, the sides and steps of a thread, a web, a fin, a ball. */
 const GRAIN = {
-  standard: { embryo: 150, body: 170, foot: 100, sides: 8, run: 2, along: 24, across: 8, fin: [44, 7], ball: 10 },
-  fine: { embryo: 230, body: 250, foot: 170, sides: 12, run: 3, along: 40, across: 14, fin: [88, 12], ball: 16 },
+  standard: { embryo: 150, flows: 240, body: 170, foot: 100, sides: 8, run: 2, along: 24, across: 8, fin: [44, 7], ball: 10 },
+  fine: { embryo: 230, flows: 600, body: 250, foot: 170, sides: 12, run: 3, along: 40, across: 14, fin: [88, 12], ball: 16 },
 };
 const STEP = 0.025; // of a place, in the forms' units
 const smooth = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -45,10 +45,11 @@ function ballNet({ at, size }, many) {
 }
 
 /** One edge of the tail's fin, its half on this side: from inside the tail's flesh to its rim, which lies on the middle. `up`: 1 the upper, -1 the lower. */
-function finNet({ fin, tail }, [along, across], up) {
-  const high = up > 0 ? fin.top : fin.low, start = fin.from + (up > 0 ? 0 : 0.1 * tail.long), end = tail.x + 1.035 * tail.long, position = [], index = [], marks = [], cols = across + 1;
+function finNet({ s, fin, tail }, [along, across], up) {
+  const high = 0.01 + (up > 0 ? fin.top : fin.low) * smooth(27.8, 29.6, s), // from nothing: what has it is first drawn at 28 seconds
+     start = fin.from + (up > 0 ? 0 : 0.1 * tail.long), end = tail.x + (1.035 - 0.07 * min(1, 3 * bluntOf(tail.tip))) * tail.long, position = [], index = [], marks = [], cols = across + 1;
   for (let i = 0; i <= along; i++) {
-    const f = i / along, x = start + (end - start) * (1 - pow(1 - f, 1.25)), g = min(1, max(0, (x - tail.x) / tail.long)), flesh = tail.h * pow(1 - g, 0.62) + tail.tip * tail.h * g * 0.5, mid = tail.y + 0.02 * tail.long * g;
+    const f = i / along, x = start + (end - start) * (1 - pow(1 - f, 1.25)), past = (x - tail.x) / tail.long, g = min(1, max(0, past)), flesh = fleshOf(tail, g)[1] * (1 - smooth(0.985, 1.03, past)), mid = tail.y + 0.02 * tail.long * g;
     const rise = high * smooth(0, 0.42, f) * pow(max(0, 1 - pow(f, 3.2)), 0.75), deep = min(0.4 * flesh, 0.6 * high + 0.01);
     for (let j = 0; j <= across; j++) { const v = j / across, y = mid + up * (flesh - deep + (rise + deep) * v), thick = min(1.5, 0.12 * high + 0.02) * pow(1 - v, 0.7) * (1 - 0.6 * f); position.push(x + 0.10 * rise * v, y, thick); marks.push(0.75 + 0.25 * v, 0.95); }
   }
@@ -61,7 +62,7 @@ const barbelNet = ({ barbel }, grain) => { const l = max(0.02, barbel), r = min(
 const rowAt = (rows, x) => { const i = max(0, min(rows.length - 2, rows.findLastIndex((row) => row[0] <= x))), a = rows[i], b = rows[i + 1], t = min(1, max(0, (x - a[0]) / (b[0] - a[0] || 1))); return a.map((v, k) => v + (b[k] - v) * t); };
 /** The flesh round a place along the animal, in its trunk or its tail: { y: its middle, w, h: half width and half height }. */
 function fleshAt({ trunk, tail }, x) {
-  const row = rowAt(trunk, min(x, 124)), g = min(1, max(0, (x - tail.x) / tail.long)), into = smooth(98, 122, x), h = tail.h * pow(1 - g, 0.62) + tail.tip * tail.h * g * 0.5, w = tail.w * pow(1 - g, 0.8) + tail.tip * tail.w * g * 0.5, mid = tail.y + 0.02 * tail.long * g;
+  const row = rowAt(trunk, min(x, 124)), g = min(1, max(0, (x - tail.x) / tail.long)), into = smooth(98, 122, x), [w, h] = fleshOf(tail, g), mid = tail.y + 0.02 * tail.long * g;
   return { y: (row[1] + 0.22 * row[4]) * (1 - into) + mid * into, w: row[3] * (1 - into) + w * into, h: 0.62 * row[4] * (1 - into) + h * into };
 }
 const endOf = ({ tail }) => max(118, tail.x + 0.975 * tail.long);
@@ -72,13 +73,34 @@ const BRAIN = [[0, 2.2], [4, 4.0], [9, 3.1], [15, 4.7], [22, 3.7], [31, 2.6]];
 function cord(m) { const end = endOf(m), much = gone(m), points = BRAIN.map(([x, r]) => [9 + x, fleshAt(m, max(20, 9 + x)).y + 3.6 - (x < 5 ? 2.4 - 0.4 * x : 0), 0, max(0.03, r * much)]); for (let i = 1; i <= 10; i++) { const f = i / 10, x = 40 + (end - 40) * f, { y, h } = fleshAt(m, x); points.push([x, y + min(0.3 * h, 3.4) + min(0.24 * h, 2.2), 0, max(0.03, much * min(0.2 * h, 1.9))]); } return rod(points); }
 /** The gut: first the yolk's own thick rod, then longer and thinner, laid in a double coil (NF 41 to 46). */
 function gut(m) {
-  const coil = smooth(AT.tadpole + 0.4, AT.feeding + 0.6, m.s) * (1 - 0.5 * smooth(AT.arms, AT.tail, m.s)), much = gone(m), N = 46;
+  const coil = smooth(34.4, AT.feeding + 0.6, m.s) * (1 - 0.5 * smooth(AT.arms, AT.tail, m.s)), much = gone(m), lean = 1 - 0.45 * smooth(AT.tadpole, 34, m.s), N = 46, tilt = 0.6 * smooth(34, 35.4, m.s) * (1 - smooth(AT.feeding, 37.4, m.s)); // it grows leaner first, and then winds, its loops laid over while they form
   return rod(Array.from({ length: N }, (_, i) => {
-    const f = i / (N - 1), x = 42 + 74 * f, row = rowAt(m.trunk, x), fat = 0.56 * min(row[3], row[5]) * smooth(-0.05, 0.16, f) * (1 - 0.72 * smooth(0.62, 1, f)), low = row[1] - 0.36 * row[5] + 3 * f;
+    const f = i / (N - 1), x = 42 + 74 * f, row = rowAt(m.trunk, x), fat = 0.56 * min(row[3], row[5]) * smooth(-0.08, 0.34, f) * (1 - 0.72 * smooth(0.55, 1, f)), low = row[1] - 0.36 * row[5] + 3 * f;
     const inward = min(1, max(0, (f - 0.1) / 0.42)), outward = min(1, max(0, (f - 0.52) / 0.38)), turn = 2.4 * 2 * PI * (f < 0.52 ? inward : 1 - outward) + (f < 0.52 ? 0 : PI) * smooth(0.49, 0.56, f) + PI, wide = f < 0.52 ? 1 - 0.8 * inward : 0.2 + 0.8 * outward, belly = rowAt(m.trunk, 66), R = 0.66 * belly[3], away = smooth(0, 0.1, f) * (1 - smooth(0.9, 1, f));
     const cx = 67 + 1.25 * R * wide * cos(turn), cz = R * wide * sin(turn), cy = belly[1] - 0.42 * belly[5] - (f > 0.5 ? 6.4 * smooth(0.49, 0.56, f) : 0), at = [cx * away + x * (1 - away), cy * away + low * (1 - away), cz * away];
-    return [x + (at[0] - x) * coil, low + (at[1] - low) * coil, at[2] * coil, max(0.03, much * (fat + (2.7 - fat) * coil))];
+    return [x + (at[0] - x) * coil, low + (at[1] - low) * coil + tilt * R * wide * away * cos(turn), at[2] * coil, max(0.03, much * max(1.5, lean * fat + (2.7 - lean * fat) * min(1, 3 * coil)))];
   }), 0.6);
+}
+/** The rings of a thread that winds, moment after moment: each is the last one's, turned only as far as its way has turned, so that no ring closes up between two moments. */
+function rolled(nets, sides) {
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (v) => { const l = hypot(...v) || 1; return v.map((c) => c / l); }, rows = Math.floor(nets[0].position.length / 3 / sides);
+  let last = null;
+  for (const net of nets) {
+    const { position: P, index } = net, now = [];
+    for (let r = 0; r < rows; r++) {
+      const at = (j, k) => P[3 * (r * sides + (j % sides)) + k], c = [0, 1, 2].map((k) => { let sum = 0; for (let j = 0; j < sides; j++) sum += at(j, k); return sum / sides; });
+      let out = Array.from({ length: sides }, (_, j) => [0, 1, 2].map((k) => at(j, k) - c[k])); const radius = hypot(...out[0]), way = unit(cross(out[0], out[Math.max(1, Math.floor(sides / 4))]));
+      if (last) {
+        const { way: a, out: had } = last[r], v = cross(a, way), turn = a[0] * way[0] + a[1] * way[1] + a[2] * way[2];
+        out = had.map((d) => { const x = cross(v, d), y = cross(v, x); return unit(d.map((q, k) => q + x[k] + y[k] / max(1e-3, 1 + turn))).map((q) => q * radius); });
+        out.forEach((d, j) => d.forEach((q, k) => { P[3 * (r * sides + j) + k] = c[k] + q; }));
+      }
+      now.push({ way, out: out.map(unit) });
+    }
+    last = now;
+    net.normal = facing(P, index);
+  }
+  return nets;
 }
 function heartNets(m, grain) {
   const row = rowAt(m.trunk, 33), s = 0.24 * min(row[3], row[5]) * (0.35 + 0.65 * smooth(AT.bean, AT.tadpole, m.s)) * gone(m) + 0.02, x = 34, y = row[1] - 0.6 * row[5], loop = smooth(AT.bud, AT.tadpole, m.s);
@@ -105,12 +127,12 @@ const PARTS = [
   { name: "fingers", kind: "skin", of: "body", from: AT.buds, net: (m, grain) => plain(meshTubes(threads(m.fingers, 0.35), grain)) },
   { name: "eyes", kind: "eye", of: "body", from: AT.closed, net: (m, grain) => ballNet({ at: m.eyes[0], size: m.eyes[1] }, grain.ball) },
   ...[0, 1, 2, 3].map((i) => ({ name: `web ${i + 1}`, kind: "blade", of: "organ", from: AT.feeding, net: (m, grain) => outward(plain(meshWeb(m.webs[i], grain))) })),
-  { name: "fin", kind: "blade", of: "body", from: AT.bean, to: AT.froglet, net: (m, grain) => finNet(m, grain.fin, 1) },
-  { name: "lower fin", kind: "blade", of: "body", from: AT.bean, to: AT.froglet, net: (m, grain) => finNet(m, grain.fin, -1) },
+  { name: "fin", kind: "blade", of: "body", from: 28, to: AT.froglet, net: (m, grain) => finNet(m, grain.fin, 1) },
+  { name: "lower fin", kind: "blade", of: "body", from: 28, to: AT.froglet, net: (m, grain) => finNet(m, grain.fin, -1) },
   { name: "barbels", kind: "skin", of: "body", from: 34, to: AT.froglet, net: barbelNet },
   { name: "notochord", kind: "inside", of: "larva", from: AT.closed, to: AT.stump, whole: true, net: (m, grain) => plain(meshTubes(notochord(m), { ...grain, sides: grain.sides + 4 })) },
   { name: "brain and cord", kind: "organ", of: "larva", from: AT.closed, to: AT.stump, whole: true, net: (m, grain) => plain(meshTubes(cord(m), { ...grain, sides: grain.sides + 4 })) },
-  { name: "gut", kind: "inside", of: "larva", from: AT.closed, to: AT.stump, whole: true, net: (m, grain) => plain(meshTubes(gut(m), { ...grain, sides: grain.sides + 2 })) },
+  { name: "gut", kind: "inside", of: "larva", from: AT.closed, to: AT.stump, whole: true, winds: 2, net: (m, grain) => plain(meshTubes(gut(m), { ...grain, sides: grain.sides + 2 })) },
   { name: "heart", kind: "organ", of: "larva", from: AT.bean, to: AT.stump, whole: true, net: (m, grain) => together(heartNets(m, grain)) },
   { name: "muscle blocks", kind: "inside", of: "larva", from: AT.closed, to: AT.stump, net: (m, grain) => plain(meshTubes(blocks(m), { ...grain, run: max(1, grain.run - 1) })) },
   { name: "gills", kind: "inside", of: "larva", from: AT.bud, to: AT.stump, net: (m, grain) => plain(meshTubes(gills(m), grain)) },
@@ -125,7 +147,7 @@ function outward(mesh) {
 }
 
 /** The seconds each net is kept at. The dark embryo and the clear animal are two nets on one skin: the first is made when its tail has begun, the other when most is out, legs and long tail; the first gives way as the skin clears. */
-const KEYS = { embryo: [20, 21, 22, 23.2, 24.4, 25.6, 26.3, 27, 28, 29, 30.5, 32], animal: [28, 29, 30.5, 32, 34, 36, 37.5, 39, 40.8, 42.5, 43.8, 45.2, 46.4, 47.6, 48.8, 50, 51, 52, 53, 54, 57, 60] };
+const KEYS = { embryo: [20, 21, 22, 23.2, 24.4, 25.6, 26.3, 27, 28, 29, 30.5, 32], animal: [28, 29, 30.5, 32, 34, 35, 36, 37.5, 39, 40.8, 42.5, 43.8, 45.2, 46.4, 47.6, 48.8, 50, 51, 52, 53, 54, 57, 60] };
 const MADE = { embryo: 29, animal: 48 };
 
 /** The first moment is the egg's own ball, to the last figure: there one net takes the other's place. */
@@ -148,8 +170,9 @@ function within(net, skin) {
   return net;
 }
 
-/** The way a skin's points face, as its own triangles lie: a skin with limbs' first beginnings under it is smooth, where its field is not. `much`: how far it goes by them. */
-function smoothed({ index, keys }, much) {
+/** The way a skin's points face, as its own triangles lie: a skin with limbs' first beginnings under it is smooth, where its field is not. `much`: how far it goes by them;
+ *  `more(s, x)`: where its triangles lie gathered and the light would show each row of them, how much of a wider evening it takes there. */
+function smoothed({ index, keys }, much, more = null) {
   const beside = Array.from({ length: keys[0].position.length / 3 }, () => new Set());
   for (let f = 0; f < index.length; f += 3) for (let k = 0; k < 3; k++) { beside[index[f + k]].add(index[f + ((k + 1) % 3)]); beside[index[f + ((k + 1) % 3)]].add(index[f + k]); }
   for (const key of keys) {
@@ -158,7 +181,27 @@ function smoothed({ index, keys }, much) {
     middle(own); // the other half is this one's mirror
     const round = middle(Float32Array.from(own));
     beside.forEach((others, i) => { for (const j of others) for (let k = 0; k < 3; k++) round[3 * i + k] += own[3 * j + k] * (P[3 * i + 2] === 0 && k === 2 ? 0 : 1); });
+    if (more) for (let turn = 0; turn < 8; turn++) {
+      const was = Float32Array.from(round);
+      beside.forEach((others, i) => { const w = more(key.s, P[3 * i]); if (w <= 0) return; const l = hypot(was[3 * i], was[3 * i + 1], was[3 * i + 2]) || 1, sum = [0, 1, 2].map((k) => was[3 * i + k] / l); for (const j of others) { const m = hypot(was[3 * j], was[3 * j + 1], was[3 * j + 2]) || 1; for (let k = 0; k < 3; k++) sum[k] += (was[3 * j + k] / m) * (P[3 * i + 2] === 0 && k === 2 ? 0 : 1); } const a = hypot(...sum) || 1; for (let k = 0; k < 3; k++) round[3 * i + k] = (was[3 * i + k] / l) * (1 - w) + (sum[k] / a) * w; });
+      middle(round);
+    }
     for (let i = 0; i < N.length; i += 3) { const a = hypot(round[i], round[i + 1], round[i + 2]) || 1, v = [0, 1, 2].map((k) => (round[i + k] / a) * part + N[i + k] * (1 - part)), l = hypot(...v) || 1; for (let k = 0; k < 3; k++) N[i + k] = v[k] / l; }
+  }
+}
+
+/** The end of a tail that is still a bud, laid on its own form: a round end so blunt is more than the field's steps follow, and they leave a thorn on it. Each place goes along the line from the bud's middle. */
+function domed({ keys }, at) {
+  for (const { s, position: P } of keys) {
+    const { tail } = at.get(s), end = tail.x + tail.long, f0 = 0.6, x0 = tail.x + f0 * tail.long;
+    if (bluntOf(tail.tip) < 0.2 || end < 123) continue;
+    const out = (x, y, z) => { const f = (x - tail.x) / tail.long; if (f >= 1) return 1; const [w, h] = fleshOf(tail, f); return hypot((y - tail.y - 0.02 * tail.long * f) / h, z / w) - 1; };
+    for (let i = 0; i < P.length; i += 3) {
+      const much = smooth(end - 8, end - 4, P[i]); if (!much) continue;
+      const from = [x0, tail.y + 0.02 * tail.long * f0, 0], to = [0, 1, 2].map((k) => P[i + k] - from[k]); let a = 0, b = 2;
+      for (let turn = 0; turn < 24; turn++) { const m = (a + b) / 2; if (out(...from.map((v, k) => v + m * to[k])) > 0) b = m; else a = m; }
+      for (let k = 0; k < 3; k++) P[i + k] += much * (from[k] + a * to[k] - P[i + k]);
+    }
   }
 }
 
@@ -166,13 +209,14 @@ function smoothed({ index, keys }, much) {
 export function lifeNets(adult, grainName, { log = null } = {}) {
   const life = lifeOf(adult), grain = GRAIN[grainName], every = [...new Set(Object.values(KEYS).flat())].sort((a, b) => a - b), at = new Map(every.map((s) => [s, life.at(s)]));
   const skin = (set, name, cells, spread = () => 0) => { const entry = life.at(life.first)[name], { index, keys } = followed((s) => life.at(s)[name], { made: MADE[set], keys: KEYS[set], cells, reach: entry.reach, through: entry.through, spread, log: (s, told) => log?.(`${set} ${name}`, s, told) }); return { index, keys }; };
-  const embryo = { name: "embryo", kind: "embryo", of: "embryo", to: 32, ...skin("embryo", "body", grain.embryo, () => 60) };
-  smoothed(embryo, () => 1);
+  const embryo = { name: "embryo", kind: "embryo", of: "embryo", to: 32, ...skin("embryo", "body", grain.embryo, (s) => (s > 25 && s < 27.5 ? grain.flows : 60)) }; // while the tail's bud comes out of the body the net lies gathered there: evened longer, or it would fold
+  domed(embryo, at);
+  smoothed(embryo, () => 1, (s, x) => smooth(23.4, 25, s) * (1 - smooth(28, 30.5, s)) * smooth(78, 96, x));
   rounded(embryo.keys[0]);
   const pieces = [{ name: "body", kind: "skin", of: "body", ...skin("animal", "body", grain.body, (s) => Math.round(24 * (1 - smooth(30, 36, s)))) }, { name: "foot", kind: "skin", of: "organ", from: AT.feeding, ...skin("animal", "foot", grain.foot) }];
   smoothed(pieces[0], (s) => 1 - smooth(34, 40, s));
   const skins = KEYS.animal.map((s) => skinOf({ forms: at.get(s).body.forms, join: at.get(s).body.join }));
-  for (const part of PARTS) { const nets = KEYS.animal.map((s, k) => { const net = part.net(at.get(s), grain); return part.of === "larva" && s <= part.to ? within(net, skins[k]) : net; }); pieces.push({ ...part, net: undefined, index: nets[0].index, keys: nets }); }
+  for (const part of PARTS) { const nets = KEYS.animal.map((s) => part.net(at.get(s), grain)); if (part.winds) rolled(nets, grain.sides + part.winds); if (part.of === "larva") nets.forEach((net, k) => { if (KEYS.animal[k] <= part.to) within(net, skins[k]); }); pieces.push({ ...part, net: undefined, index: nets[0].index, keys: nets }); }
   return { life, at, sets: [{ name: "embryo", keys: KEYS.embryo, pieces: [embryo] }, { name: "animal", keys: KEYS.animal, pieces }], sizes: every.map((s) => { const m = at.get(s); return { s, mm: m.mm, whole: m.whole }; }) };
 }
 

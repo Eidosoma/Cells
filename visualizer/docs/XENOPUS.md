@@ -102,9 +102,10 @@ the articles' own text) and one public data set:
 | The adult | Böswald 2022, as before |
 
 **The picture's own:** every outline between; the pace; the colours; how large the hollow is and where
-each cell lies; the places and shapes of the heart, gut, notochord, brain, gills and muscle blocks
+each cell lies; how far the egg lies over before its dark half turns up; the number and size of the
+blocks along the embryo's side, and of the swellings of its eyes and gills; the places and shapes of the heart, gut, notochord, brain, gills and muscle blocks
 in the tadpole, none of which Cells models; its clear skin, which in the animal comes some stages
-later; its beating tail. **Not used:** the standard table's drawings (CC BY-NC) and every
+later, and which here comes from the tail forward; its beating tail. **Not used:** the standard table's drawings (CC BY-NC) and every
 photograph; nothing was traced or measured from a picture. The six papers beside the species' own
 are not read by the species' build, which checks only its own.
 
