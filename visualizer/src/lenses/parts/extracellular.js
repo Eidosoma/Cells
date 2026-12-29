@@ -60,8 +60,10 @@ export default {
       }
       return found;
     };
-    if (real) outside.add(dots(between(3200, 0.004), outside.points({ hue: "bioIon", shade: -0.3, size: 1.7, opacity: 0.9 })));
-    else outside.add(instanced(new THREE.SphereGeometry(0.14, 8, 6), outside.material({ hue: "bioIon", opacity: 0.9 }), between(200, 0.2).map((position) => ({ position, scale: 0.6 + random() * 0.7 }))));
+    const ions = real ? outside.points({ hue: "bioIon", shade: -0.3, size: 1.7, opacity: 0.9 }) : outside.material({ hue: "bioIon", opacity: 0.9 });
+    ions.userData.moves = "ion"; // loose in a living cell (cell_living.js)
+    if (real) outside.add(dots(between(3200, 0.004), ions));
+    else outside.add(instanced(new THREE.SphereGeometry(0.14, 8, 6), ions, between(200, 0.2).map((position) => ({ position, scale: 0.6 + random() * 0.7 }))));
     }
   },
 };

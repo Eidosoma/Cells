@@ -274,7 +274,8 @@ export class CellFinery {
         const plain = this.plainOf(object);
         if (!plain || Array.isArray(plain) || object.isSprite || bodies.has(object.parent) || plain.isShaderMaterial || plain.visible === false || plain.wireframe) return;
         const lit = object.isMesh && plain.isMeshStandardMaterial;
-        if (lit || gel) found.push({ object, plain, geometry: this.had.get(object)?.geometry ?? object.geometry, zone, near, lit, own: own.has(plain) });
+        // Dots that drift are moved by the look of a living cell at every level it has one (cell_living.js).
+        if (lit || gel || (lens.living && plain.userData.jostle)) found.push({ object, plain, geometry: this.had.get(object)?.geometry ?? object.geometry, zone, near, lit, own: own.has(plain) });
       });
       yield* found;
     }
@@ -282,6 +283,7 @@ export class CellFinery {
 
   /** The richer surface of one of the things, made where it is not there yet. */
   surfaceOf(kit, { object, plain, lit, own }) {
+    this.lens.living?.take({ object, plain });
     if (!kit.worn.has(plain)) kit.worn.set(plain, lit ? this.surface(kit, plain, own ? wearOf(object, plain) : "protein") : this.seen(kit, plain));
     return kit.worn.get(plain);
   }
@@ -401,18 +403,20 @@ export class CellFinery {
     const made = readThrough(new plain.constructor().copy(Object.assign(Object.create(plain), { userData: {} })), plain, [...FADING, "size"]);
     made.color = plain.color;
     made.userData = plain.userData;
-    return this.shaded(made, plain, "gel", (shader) => gel.through(shader));
+    return this.shaded(made, plain, gel ? "gel" : "clear", (shader) => gel?.through(shader));
   }
 
   /** `made` with the plain surface's own additions to its shader, and `more` after them. */
   shaded(made, plain, key, more) {
+    const { living } = this.lens;
     made.onBeforeCompile = (shader, renderer) => {
       plain.onBeforeCompile.call(plain, shader, renderer);
       evenNoise(shader);
       more(shader);
+      living?.into(shader, plain);
     };
     const own = plain.customProgramCacheKey.call(plain);
-    made.customProgramCacheKey = () => `${own}|${key}`;
+    made.customProgramCacheKey = () => `${own}|${key}${living ? `|${living.key(plain)}` : ""}`;
     return made;
   }
 
@@ -420,6 +424,7 @@ export class CellFinery {
   stand() {
     this.fit(this.kit);
     this.gel?.show();
+    this.lens.living?.fit();
   }
 
   /** Fits what was made for a look to the cell of the size mode shown: the gel to its wall, the room of the light's pictures to the whole. */
@@ -503,6 +508,7 @@ export class CellFinery {
   /** Before each picture. */
   follow() {
     const { camera } = this.lens.stage;
+    this.lens.living?.follow();
     if (!this.wall) return;
     this.shade.follow(camera);
     this.gel?.follow();

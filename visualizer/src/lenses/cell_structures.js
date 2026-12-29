@@ -804,6 +804,7 @@ function carriers(env, random, golgi) {
   const from = erNearest(env, golgi.cis) || golgi.cis.clone().addScaledVector(radial(golgi.facing + Math.PI), 1);
   const into = [0.25, 0.5, 0.75].map((t) => ({ position: from.clone().lerp(golgi.cis, t).add(new THREE.Vector3(0, Math.sin(Math.PI * t) * 0.15, 0)), scale: 0.65 + random() * 0.2 }));
   const glass = part.material({ hue: "bioGolgi", shade: 0.4, roughness: 0.25, opacity: 0.9, thin: 0.6 });
+  glass.userData.moves = "vesicle"; // loose in a living cell (cell_living.js), but for the one that meets the membrane
   part.add(env.instanced(new THREE.SphereGeometry(size, 16, 12), glass, [...out, ...into]));
   // One meets the membrane, half merged with it.
   const fusing = new THREE.Mesh(new THREE.SphereGeometry(size * 1.1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), glass);

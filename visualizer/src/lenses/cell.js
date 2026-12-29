@@ -22,6 +22,8 @@ import { waits } from "../core/waits.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
 import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
+import { LIVING, Living, livingAsked, ORGANELLE } from "./cell_living.js";
+import { RoadKnob, takes } from "./cell_road.js";
 import { R, CUT } from "./cell_parts.js";
 import { Hold, patience } from "./cell_hold.js";
 import { CellSize } from "./cell_sizes.js";
@@ -194,6 +196,9 @@ export class CellLens {
     });
     // The quality level may change while the lens is shown (core/quality.js): what it adds to this view is the cell's dress (cell_levels.js).
     this.finery = new CellFinery(this);
+    // A living cell, where the address asks for one (cell_living.js).
+    const living = livingAsked();
+    this.life = living && new Living(this, living);
     this.stopLevel = stage.onLevel?.(() => this.active && (this.redress(), this.bodies.settle()));
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
@@ -223,6 +228,11 @@ export class CellLens {
     // A closer view of a machine at the foot of an appendage (machine_view.js, schema/MACHINES.md).
     this.machine = new MachineView(this);
     this.setSpecies(defaultSpecies(model.raw));
+  }
+
+  /** What makes the cell shown a living one, or null: not asked for, or not made for its species yet. */
+  get living() {
+    return this.life && LIVING.includes(this.species?.id) ? this.life : null;
   }
 
   // ------------------------------------------------------------ the species shown
@@ -1096,9 +1106,11 @@ export class CellLens {
       timeline: this.journey ? this.stripChrome() : null,
       caveat: this.stageWords() || this.partsWords() || (notInEngine(this.cellType && !this.cellType.own ? this.cellType.modelled : species.modelled) ? `${this.cellType && !this.cellType.own ? `${species.label}, ${this.cellType.label}` : species.label}: nothing of it is in the engine. The picture shows where the capabilities of Cells would have a place in it.` : this.model.raw.caveat),
       // A machine's closer view stands among the levels, below one cell (machine_view.js).
-      rail: this.currentStops.flatMap((stop) => [{ id: stop.id, label: stop.label, title: stop.entity?.plain }, ...(stop.id === "molecule" ? (this.machine?.railStops() ?? []) : [])]),
-      railActive: this.machine?.open && !this.machine?.leaving ? MACHINE_STOP : this.activeStop,
+      road: this.living && (this.living.knob ??= new RoadKnob(this)), // where one stands between them, in a living cell
+      rail: (this.living?.marks ?? this.currentStops).flatMap((stop) => [{ id: stop.id, label: stop.label, title: stop.entity?.plain }, ...(stop.id === "molecule" ? (this.machine?.railStops() ?? []) : [])]),
+      railActive: this.machine?.open && !this.machine?.leaving ? MACHINE_STOP : (this.mark ?? this.activeStop),
       // Where the species has no tissue, organ or body, the rail says so in the species' words.
+      motion: this.living && { on: this.living.wanted, set: (on) => this.living?.set(on) }, // the switch of a living cell's motion, in the Scale card
       railNote: LEVELS.every(({ id }) => this.levels[id]) ? null : species.no_further_levels || null,
       together: (this.model.raw.model_groups || []).map((group) => ({ id: group.id, label: group.label, title: group.description })),
       togetherActive: this.together,
@@ -1346,6 +1358,7 @@ export class CellLens {
     const { stage } = this;
     if (!this.built) this.draw();
     this.active = true;
+    this.living?.enter();
     stage.scene.add(this.root);
     stage.sun.castShadow = false;
     stage.sun.position.set(55, 100, 80);
@@ -1460,15 +1473,17 @@ export class CellLens {
    * is held still for a visitor who asks for less of it.
    */
   lookChrome() {
-    const look = this.stage.look, still = this.stage.decoration.still;
+    const look = this.stage.look, still = this.stage.decoration.still, near = ["cell", "molecule"].includes(this.activeStop) ? this.living : null, trembling = near?.note() ?? null;
+    const drifts = !still && !trembling && near?.wanted !== false, shimmers = !still && near?.wanted !== false;
     const notes = [];
     if (look.rich) {
       const { row, gel } = this.finery ?? {};
-      const scenery = this.bodies?.seen ? ["the glass", "the light", row ? "its shadows" : null].filter(Boolean) : [look.on("texture") ? "surface texture" : null, ...(row ? ["the light", "its shadows", gel ? "the gel" : null] : []), look.on("drift") && !still ? "the crowd's slow jostling" : null, look.on("shimmer") && !still ? "the membrane's shimmer" : null].filter(Boolean);
+      const scenery = this.bodies?.seen ? ["the glass", "the light", row ? "its shadows" : null].filter(Boolean) : [look.on("texture") ? "surface texture" : null, ...(row ? ["the light", "its shadows", gel ? "the gel" : null] : []), look.on("drift") && drifts ? "the crowd's slow jostling" : null, look.on("shimmer") && shimmers ? "the membrane's shimmer" : null].filter(Boolean);
       if (scenery.length) {
         const list = scenery.length > 1 ? `${scenery.slice(0, -1).join(", ")} and ${scenery.at(-1)}` : scenery[0];
         notes.push(`${list[0].toUpperCase()}${list.slice(1)} ${scenery.length > 1 ? "are" : "is"} scenery.`);
       }
+      if (trembling) notes.push(trembling);
       if (look.says()) notes.push(look.says());
       if (still && (look.on("drift") || look.on("shimmer"))) notes.push("The crowd and the membrane are held still: this device asks for less motion.");
     }
@@ -1482,6 +1497,7 @@ export class CellLens {
     stage.rig.limits = { minDistance: 0.03 * Math.min(1, this.u), maxDistance: this.maxDistance, minPolar: 0.1, maxPolar: 2.35 };
     this.stood = { id: this.activeStop, view: this.stopView(this.currentStops.find((stop) => stop.id === this.activeStop)) };
     stage.rig.scales = () => this.wayIn();
+    stage.rig.road = () => (this.active && this.built && !this.machine?.open ? (this.living?.road() ?? null) : null);
     stage.rig.setView(this.stood.view);
     this.buildLabels();
     this.fades(true);
@@ -1497,7 +1513,8 @@ export class CellLens {
   deactivate() {
     this.showNow?.();
     this.active = false;
-    this.stage.rig.scales = null;
+    this.stage.rig.scales = this.stage.rig.road = this.stage.rig.goal = null;
+    this.life?.leave();
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
@@ -1602,7 +1619,7 @@ export class CellLens {
       if (!this.machine?.open || this.machine?.leaving) this.machine?.lookCloser(null)?.then((shown) => shown && this.onShown?.(this.machine?.entry && `machine:${this.machine?.entry.id}`));
       return;
     }
-    const stop = this.currentStops.find((item) => item.id === id);
+    const stop = id === ORGANELLE ? this.living?.organelle() : this.currentStops.find((item) => item.id === id);
     if (!stop) return;
     if (id === "tissue") this.sheetAhead?.first();
     const view = this.stopView(stop);
@@ -1617,7 +1634,7 @@ export class CellLens {
     }
     this.stage.rig.limits.minDistance = 0.03 * Math.min(1, this.u);
     if (immediate) this.stage.rig.setView(view);
-    else this.stage.rig.flyTo(view, 1700);
+    else this.stage.rig.flyTo(view, this.living ? takes(this.stage.rig.distance, view.distance) : 1700);
     this.fades(true);
   }
 
@@ -1798,10 +1815,13 @@ export class CellLens {
         nearest = stop.id;
       }
     }
-    if (nearest !== this.activeStop) {
+    const road = this.living && rig.road?.(), mark = road ? road.nearest(distance) : null; // a living cell's road has a mark of its own among them
+    if (nearest !== this.activeStop || mark !== (this.mark ?? null)) {
       this.activeStop = nearest;
+      this.mark = mark;
       this.onChrome?.();
     }
+    if (road) this.living.knob?.follow();
     // Contact shade is worked out only while something solid is near enough to show it, and its
     // reach follows the camera when it comes close.
     if (this.active) {
@@ -1818,7 +1838,7 @@ export class CellLens {
     // There it comes as close as 0.03 units, but never kept farther than the membrane's close-up drawn to scale stands: that
     // stop is in nanometres whatever the cell's size, so a cell many times the reference's (an egg a millimetre across) can
     // still be seen close (closestApproach).
-    rig.limits.minDistance = this.machine?.open ? LEAST_DISTANCE : (R + 6) * u * (1 - atEdge) + this.closestApproach() * atEdge;
+    rig.limits.minDistance = this.machine?.open ? LEAST_DISTANCE : road?.holds(rig.target, distance) ? this.closestApproach() : (R + 6) * u * (1 - atEdge) + this.closestApproach() * atEdge;
     return changed;
   }
 
@@ -1846,6 +1866,7 @@ export class CellLens {
       this.animate(0.35);
       return changed;
     }
+    if (this.living?.step(real)) return changed || flowing; // its motion is switched off: all of it stands, and the page rests
     this.clock += dt / 1000;
     // The cell's own tokens keep a clock of their own: it runs at rest, and holds while any flux shows or the picture
     // is a still one, so that nothing jumps when a part is chosen and they move on from where they stood.
