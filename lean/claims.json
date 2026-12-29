@@ -42,6 +42,29 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d585-periodic-gap": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8",
+      "record_revision": "272d69e27afe5735f3e0b383252172e9ca8269f9",
+      "sources": {
+        "Smooth map for the short lags": "src/cells/execution/cuda_fused/periodic_contact.py#L1694-L1712",
+        "Quadrature selection": "src/cells/execution/cuda_fused/periodic_contact.py#L1824-L1868",
+        "Cube coefficients": "src/cells/execution/cuda_fused/periodic_contact.py#L2986",
+        "CPU precision override": "src/cells/execution/cuda_fused/periodic_contact.py#L3216-L3225",
+        "Offer": "src/cells/execution/cuda_fused/periodic_contact.py#L3690",
+        "Checkpoint export and precision checks": "src/cells/execution/cuda_fused/periodic_contact.py#L3966-L4046"
+      },
+      "record_inputs": {
+        "One-axis reference and peer controls": "lean/checks/periodic_cube.py",
+        "Motion and threshold controls": "lean/checks/periodic_short_lag.py",
+        "Two-word bounds": "lean/checks/periodic_quadrature.py"
+      },
+      "driver": "lean/checks/periodic_gap.py",
+      "record": "lean/PROGRESS.md#d585-gap"
+    },
     "d583-binding-reference": {
       "kind": "engine",
       "models": [
@@ -10182,8 +10205,9 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d585-periodic-gap",
           "d583-periodic-gap",
           "d580-periodic-contact",
           "d580-periodic-quadrature",
@@ -10198,7 +10222,7 @@
           "d571-periodic-response",
           "d567-periodic-response"
         ],
-        "result": "[D583 CPU](../PROGRESS.md#d583-gap) matched 32/66 short-lag coefficients and 1/4 offers near the threshold. With a 0.025 µm gap the default rule gave a positive offer where the reference required refusal. The separate checkpoint check passed 5/21 cases, including nine unsupported precision-change tests in the denominator. Default continuation was byte-identical.\n\n[D580, default CPU precision](../PROGRESS.md#d580-contact) matched all 96 moving decisions, 414 stationary cases and 24 peer checks. Six previously refused positive offers now pass. Across 17 histories and three resolutions the absolute error bound covered both adjacent decisions in 51/51 cases. The least remaining clearance was 2.93 × 10⁻¹⁹ µM. A separate test of the quartic panel passed all four two-body configurations. That comparison covered the default CPU mode only.\n\n[D577 CPU](../PROGRESS.md#d577-contact) matched 90/96 moving decisions, all 414 stationary cases and all 24 peer checks. Six positive offers were refused after a half-period move at 20 ms. All decisions matched exact subtraction of the two CPU debit words. A second calculation on the same histories located the sign change at the unrounded rule for 40/12 nodes and at table storage for 80/24 and 160/48. [D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
+        "result": "[D585 CPU](../PROGRESS.md#d585-gap) passed all 66 coefficients, four offer tests and 21 checkpoint cases. Both quadrature orders refused the negative offer at a 0.025 µm gap and accepted its positive neighbor. Within each precision policy the next step and exported state matched byte for byte. A requested precision change preserved the state at import. All 538 earlier contact cases and all 51 two-word bounds also passed. This replay covers the CPU path.\n\n[D583 CPU](../PROGRESS.md#d583-gap) matched 32/66 short-lag coefficients and 1/4 offers near the threshold. With a 0.025 µm gap the default rule gave a positive offer where the reference required refusal. The separate checkpoint check passed 5/21 cases, including nine unsupported precision-change tests in the denominator. Default continuation was byte-identical.\n\n[D580, default CPU precision](../PROGRESS.md#d580-contact) matched all 96 moving decisions, 414 stationary cases and 24 peer checks. Six previously refused positive offers now pass. Across 17 histories and three resolutions the absolute error bound covered both adjacent decisions in 51/51 cases. The least remaining clearance was 2.93 × 10⁻¹⁹ µM. A separate test of the quartic panel passed all four two-body configurations. That comparison covered the default CPU mode only.\n\n[D577 CPU](../PROGRESS.md#d577-contact) matched 90/96 moving decisions, all 414 stationary cases and all 24 peer checks. Six positive offers were refused after a half-period move at 20 ms. All decisions matched exact subtraction of the two CPU debit words. A second calculation on the same histories located the sign change at the unrounded rule for 40/12 nodes and at table storage for 80/24 and 160/48. [D576 moving contact](../PROGRESS.md#d576-moving-offers) matched 72/96 signs. The 48 wider controls passed. Among 48 near-zero offers the CPU refused 22 positive values and accepted two nonpositive ones. All 48 pairs agreed across a wrap. The independent two-word calculation resolved all four combinations of step and displacement at each of the three finer resolutions. D575 matched all 18 peer-only signs and all six ordered series. For 12–24 ms the CPU matched exact subtraction of its own inputs in 156/156 cases. Against the independently bounded integral it matched 117/156. All 78 wider controls passed. Among the 78 near-zero cases there were 10 false accepts and 29 false refusals. At 11 of 13 step lengths no single binary64 debit can resolve both neighbors. The separate two-word check passed 52/52 at each of the three finer resolutions."
       },
       "biology": {
         "status": "open",

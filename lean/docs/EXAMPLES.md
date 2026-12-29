@@ -16,7 +16,7 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 ## Fluid flow and periodic fields
 
-**What if two cubes nearly touch?** Two 0.5 µm cubes sit 0.525 µm apart, center to center. With a background just below the independently calculated threshold, the [D583 CPU offer](../PROGRESS.md#d583-gap) came back positive. Matching the decision after a translation would still allow this error. [Replay both sides of the threshold](CPU_REPLAYS.md#replaying-the-d583-checks)
+**What if two cubes nearly touch?** Two 0.5 µm cubes sit 0.525 µm apart, center to center. With a background just below the independently calculated threshold, the [D583 CPU offer](../PROGRESS.md#d583-gap) came back positive. A translation check alone could miss that error. [D585](../PROGRESS.md#d585-gap) correctly refused this case and accepted the neighboring positive offer. [Replay both sides of the threshold](CPU_REPLAYS.md#replaying-the-d585-checks)
 
 **Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on three revisions. Both positions gave the wrong decision in 12 pairs on [D576](../PROGRESS.md#d576-moving-offers), three on [D577](../PROGRESS.md#d577-contact) and none on [D580](../PROGRESS.md#d580-contact). On D580 each of 51 error bounds also leaves enough room for the two neighboring decisions. [Repeat the calculation](CPU_REPLAYS.md#replaying-the-d580-checks)
 
@@ -252,7 +252,7 @@ Two independent groups recovered human serum albumin from uncoated expanded PTFE
 
 ## Earlier reviews and repairs
 
-The [failed numerical checks](../COVERAGE.md#failing-numerical-checks) cover periodic offers across a small gap, squared-rate curvature, three binding claims, two field-exchange claims under extreme depletion and GARD v1. Each link in that list identifies the tested revision. The [wet-lab comparisons](../WET_LAB_EVIDENCE.md#cells-replay-results) use a separate count.
+The [failed numerical checks](../COVERAGE.md#failing-numerical-checks) cover the curvature of squared flux and divided chemical potential, three binding claims, two field-exchange claims under extreme depletion and GARD v1. Each link in that list identifies the tested revision. The [wet-lab comparisons](../WET_LAB_EVIDENCE.md#cells-replay-results) use a separate count.
 
 All [nine checks that failed on D508](../PROGRESS.md#d512-replay) pass on D512. The [D513 replay](../PROGRESS.md#d513-replay) confirms the field results.
 
