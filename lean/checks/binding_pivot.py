@@ -7,6 +7,7 @@ by up to one binary64 neighbor each way. No Newton iteration is run.
 """
 
 import argparse
+import itertools
 import json
 import math
 from fractions import Fraction as Q
@@ -85,6 +86,24 @@ def robust(h):
     )
 
 
+def positive_count(h):
+    """Count positive definite matrices on the three-point symmetric grid."""
+    pairs = list(itertools.combinations_with_replacement(INDEX, 2))
+    choices = []
+    for i, j in pairs:
+        x = h[i][j]
+        choices.append((neighbor(x, -math.inf), x, neighbor(x, math.inf)))
+    count = 0
+    t = matrix(lambda i, j: 0)
+    for values in itertools.product(*choices):
+        for (i, j), v in zip(pairs, values, strict=True):
+            t[i][j] = t[j][i] = v
+        # Sylvester's criterion, using exact rational principal minors.
+        if t[0][0] > 0 and t[0][0] * t[1][1] > t[0][1] ** 2 and det(t) > 0:
+            count += 1
+    return count
+
+
 def before(low, high, pivot):
     lo, hi = change(low, pivot), change(high, pivot)
     h = matrix(lambda i, j: nearest(lo[i][j], hi[i][j]))
@@ -94,6 +113,10 @@ def before(low, high, pivot):
         trial[i][i] = neighbor(h[i][i], -math.inf)
         if det(trial) < 0:
             negative.append(i + 1)
+    positive = positive_count(h)
+    certified = robust(h)
+    if certified and positive != 3**6:
+        raise ArithmeticError("interval proof conflicts with a grid point")
     return dict(
         replaced_column=pivot + 1,
         score_mM=float(
@@ -102,7 +125,8 @@ def before(low, high, pivot):
         nearest_mM=[[float(v) for v in row] for row in h],
         nearest_ratio=float(det(h) / math.prod(h[i][i] for i in INDEX)),
         negative_after_one_step_down=negative,
-        symmetric_interval_certified=robust(h),
+        positive_definite_of_729=positive,
+        symmetric_interval_certified=certified,
     )
 
 
