@@ -62,6 +62,7 @@
   {"path": "shapes/pack-plants-proteins.json", "bytes": 293188, "shapes": ["plants.mustard-plastid-ribosome", "plants.thalecress-mitochondrial-ribosome"]},
   {"path": "shapes/pack-bacteria.json", "bytes": 507582, "shapes": ["ecoli.cascade", "ecoli.dna-gyrase", "ecoli.drug-efflux-pump"]},
   {"path": "shapes/pack-human-planarian-fruitfly.json", "bytes": 1452072, "shapes": ["animals.fruitfly-apoptosome", "animals.fruitfly-dicer", "animals.fruitfly-kinesin", "animals.fruitfly-nucleosome", "animals.rat-kinesin", "human.apoptosome", "human.dicer", "human.g-protein-receptor", "human.gamma-tubulin-ring", "human.nicotinic-receptor", "human.nucleosome", "human.p97", "human.piezo", "human.ryanodine-receptor"]},
-  {"path": "shapes/pack-mouse-thalecress.json", "bytes": 1332178, "shapes": ["animals.mouse-dicer", "animals.mouse-g-protein-receptor", "animals.mouse-nucleosome", "animals.mouse-p97", "animals.mouse-piezo", "animals.mouse-ryanodine-receptor", "plants.poplar-cellulose-synthase", "plants.thalecress-nucleosome", "plants.thalecress-p97", "plants.thalecress-resistosome", "plants.thalecress-ribosome"]}
+  {"path": "shapes/pack-mouse.json", "bytes": 635323, "shapes": ["animals.mouse-dicer", "animals.mouse-g-protein-receptor", "animals.mouse-nucleosome", "animals.mouse-p97", "animals.mouse-piezo", "animals.mouse-ryanodine-receptor"]},
+  {"path": "shapes/pack-thalecress.json", "bytes": 696913, "shapes": ["plants.poplar-cellulose-synthase", "plants.thalecress-nucleosome", "plants.thalecress-p97", "plants.thalecress-resistosome", "plants.thalecress-ribosome"]}
  ]
 }

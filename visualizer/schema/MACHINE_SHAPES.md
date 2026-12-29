@@ -41,15 +41,15 @@ numbers the viewer worked out itself.
     cut under 400,000 bytes), and a new shape changed packs that had been published. A published pack is
     kept for a year by whoever fetched it, so its name, shapes and order stay as they are.
   - **A new shape** has no pack until it is given a place there: the export refuses it by name. A pack of
-    its own costs a file, and there is room for none: with all runs the page and its files are 511 of the
+    its own costs a file, and there is room for one: with all runs the page and its files are 510 of the
     511 one version of an artifact holds (`tests/parts_together.test.mjs` counts them). In a standing pack
     it costs whoever holds that pack one more fetch.
-  - **What they weigh.** 159 shapes in 61 packs. The 58 of the first 131 shapes hold one source and one
-    group of the bench each, under 400,000 bytes. The 28 of 29 December 2026 are in three, cut by the
+  - **What they weigh.** 159 shapes in 62 packs. The 58 of the first 131 shapes hold one source and one
+    group of the bench each, under 400,000 bytes. The 28 of 29 December 2026 are in four, cut by the
     benches that show them: `pack-bacteria` (3 shapes, 507,582 bytes; 133 KB as brotli serves it),
-    `pack-human-planarian-fruitfly` (14; 1,452,072; 363 KB) and `pack-mouse-thalecress` (11 that only the
-    mouse's or only the thale cress's bench shows; 1,332,178; 331 KB). Of all ways to cut them in three, this
-    one brings the least of what other benches show. No pack may reach 1,500,000 bytes.
+    `pack-human-planarian-fruitfly` (14; 1,452,072; 363 KB), `pack-mouse` (6 that only the mouse's bench
+    shows; 635,323; 164 KB) and `pack-thalecress` (5 that only the thale cress's shows; 696,913; 174 KB).
+    No pack may reach 1,500,000 bytes.
 - A machine with no shape file is left as it is: the view offers its three ellipsoid levels and
   no Shape level.
 - A repeat along an axis (`size.shape: "repeat"`, `schema/MACHINE_CATALOGUE.md`: the microtubule and the actin filament, 16
