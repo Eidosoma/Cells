@@ -7,6 +7,7 @@ not a molecular concentration claim. --recovery tests the existing compensated
 addition primitive with synthetic shares, independently of either runner.
 --debits requires exact final stock as well as rounded agreement for eight ports.
 --compensated applies the existing two-word primitive directly to those postings.
+--pairing distinguishes regrouping from changing the order of equal postings.
 """
 
 import argparse
@@ -71,7 +72,7 @@ def matches(record, expected):
     return record["accepted"] and record["stored_fmol"] == expected
 
 
-def kernel_cases(cases=CASES):
+def kernel_cases(cases=CASES, *, reverse=True):
     """One active voxel. Buffered cases transfer H with no change to total binder."""
     bp = buffered_host()
     jbp = bp._replace(**{k: jnp.asarray(getattr(bp, k)) for k in bp._fields if k != "is_general"})
@@ -92,7 +93,10 @@ def kernel_cases(cases=CASES):
         compiled = jax.jit(lambda *args, fn=evaluate: fn(*args, xp=jnp))
         for name, ticks in cases.items():
             n = len(ticks)
-            for order in (list(range(n)), list(reversed(range(n)))):
+            orderings = [list(range(n))]
+            if reverse:
+                orderings.append(list(reversed(range(n))))
+            for order in orderings:
                 ends = np.array(ticks)[order] * TICK
                 ref = ledger(ends)
                 final = ends[None, :]
@@ -556,19 +560,85 @@ def debit_report():
         ref = refs[key]
         assert ref["reachable"] and ref["ties"] == 0
         assert (ref["target_ticks"], ref["remaining_prefix_ticks"][-1]) == (target, recorded)
+    return measured_debits(EIGHTHS, refs, pairing=False)
+
+
+# Equal rows remove ordering as an explanation. The last row tests whether
+# a fixed balanced tree always suffices when the exact net debit fits.
+PAIRING = {
+    "equal_three": (3,) * 8,
+    "equal_five": (5,) * 8,
+    "fixed_tree": (8, 4, 4, 3, 2, 1, 1, 1),
+}
+
+
+def pairing_record(ticks):
+    """Compare binary addition plans on integer ticks, outside the engine."""
+    ref = prefix_record(ticks)
+    terms = sorted(2**53 - t for t in ticks)
+    level = terms
+    ties = 0
+    while len(level) > 1:
+        pairs = zip(level[::2], level[1::2], strict=True)
+        rounded = [round_ticks(a + b) for a, b in pairs]
+        level = [x for x, _ in rounded]
+        ties += sum(tie for _, tie in rounded)
+
+    # Pair the two debits with the smallest least-significant set bits.
+    # A lone odd term after removing a common power of two means the exact
+    # scaled total is small. Each recorded addition must be exact.
+    plan = []
+    if ref["reachable"]:
+        while len(terms) > 1:
+            terms.sort(key=lambda x: x & -x)
+            a, b = terms[:2]
+            assert round_ticks(a + b)[0] == a + b
+            plan.append([str(a), str(b)])
+            terms = terms[2:] + [a + b]
+        assert 2**56 - terms[0] == ref["target_ticks"]
+    return dict(
+        **ref,
+        balanced_ticks=2**56 - level[0],
+        balanced_ties=ties,
+        exact_pairs_ticks=plan if ref["reachable"] else None,
+    )
+
+
+def pairing_report():
+    """Keep the fixed-tree control separate from the stored voxel amount."""
+    plans = {key: pairing_record(ticks) for key, ticks in {**EIGHTHS, **PAIRING}.items()}
+    for name, target, observed in (("equal_three", 24, 16), ("equal_five", 40, 48)):
+        plan = plans[name]
+        assert plan["target_ticks"] == plan["balanced_ticks"] == target
+        assert plan["ties"] == plan["balanced_ties"] == 0
+        assert plan["remaining_prefix_ticks"][-1] == observed
+    fixed = plans["fixed_tree"]
+    assert fixed["remaining_prefix_ticks"][-1] == fixed["target_ticks"] == 24
+    assert fixed["balanced_ticks"] == 32 and fixed["balanced_ties"] > 0
+    assert plans["gap_unreachable"]["exact_pairs_ticks"] is None
+    return measured_debits(PAIRING, plans, pairing=True)
+
+
+def measured_debits(cases, refs, *, pairing):
     rows = []
-    for row in kernel_cases(EIGHTHS):
+    for row in kernel_cases(cases, reverse=not pairing):
         ref = refs[row["case"]]
         assert row["individual_stages_positive"]
         assert row["zero_buffer_fmol"] == ref["remaining_prefix_ticks"][-1] * TICK
         stored = row["stored_fmol"] / TICK if row["accepted"] else None
         rows.append(
-            dict(**row, **ref, stored_ticks=stored, recovered=stored == ref["target_ticks"])
+            dict(
+                **row,
+                **({} if pairing else ref),
+                stored_ticks=stored,
+                recovered=stored == ref["target_ticks"],
+            )
         )
-    assert len(rows) == 16 * len(EIGHTHS)
+    assert len(rows) == (8 if pairing else 16) * len(cases)
     return dict(
         operator=field.LAW_ID,
-        test="eight_exact_debits",
+        test="one_word_pairing" if pairing else "eight_exact_debits",
+        **({"references": refs} if pairing else {}),
         tick_fmol=TICK,
         count=len(rows),
         rounded_matches=sum(row["matches_zero_buffer"] for row in rows),
@@ -644,6 +714,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--compensated", action="store_true", help="retain both stock words")
+    modes.add_argument("--pairing", action="store_true", help="compare sequential and paired sums")
     modes.add_argument("--debits", action="store_true", help="test eight exact debits")
     modes.add_argument("--recovery", action="store_true", help="check both posting orders")
     modes.add_argument(
@@ -654,8 +725,10 @@ def main():
     )
     args = parser.parse_args()
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
-    if args.recovery or args.debits or args.compensated:
-        if args.compensated:
+    if args.recovery or args.debits or args.compensated or args.pairing:
+        if args.pairing:
+            report = pairing_report()
+        elif args.compensated:
             report = compensated_report()
         else:
             report = recovery() if args.recovery else debit_report()

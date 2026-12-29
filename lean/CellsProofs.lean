@@ -104,6 +104,7 @@ import CellsProofs.Tissue.FieldClock
 import CellsProofs.Tissue.FieldDepletion
 import CellsProofs.Tissue.PortReturns
 import CellsProofs.Tissue.RoundedReturns
+import CellsProofs.Tissue.DebitPairing
 import CellsProofs.Tissue.FieldIncrement
 import CellsProofs.Tissue.CellGrowth
 import CellsProofs.Tissue.GroundedCapacitor
