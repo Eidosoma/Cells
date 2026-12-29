@@ -55,7 +55,7 @@ export class OrbitRig {
     // middle, far, bare }), from the middle of the largest picture, seen from `far`, to `home`, reached at `near`. Between the two distances
     // of `bare` no picture is drawn, and a step goes farther. Null: only the distance changes.
     this.scales = null;
-    // A lens with one road through all its pictures (lenses/cell_road.js) lays it here: () => ({ at(distance), within }), where the camera looks from each
+    // A lens with one road through all its pictures (lenses/cell_road.js) lays it here: () => ({ at(distance), holds(target, distance), within, end }), where the camera looks from each
     // distance, or null. It goes before `scales`. `goal`: how far out what was asked for on it is, until the camera is there.
     this.road = null;
     this.goal = null;
@@ -136,7 +136,7 @@ export class OrbitRig {
 
   /** Along the road to a distance: the camera follows softly, or stands there at once (`direct`: under a hand's own pinch, for less motion, for a still picture). */
   goTo(distance, direct = false) {
-    const goal = clamp(distance, 1e-6, this.limits.maxDistance);
+    const road = this.road(), goal = clamp(distance, road.holds(this.target, this.distance) ? Math.min(road.end, this.distance) : 1e-6, this.limits.maxDistance);
     this.flight = null;
     if (direct || this.instant || matchMedia("(prefers-reduced-motion: reduce)").matches) {
       this.goal = null;
@@ -186,7 +186,7 @@ export class OrbitRig {
       const left = this.road?.() ? Math.log(this.goal / this.distance) : 0, was = this.distance;
       if (left) this.travel(Math.abs(left) < 0.001 ? this.goal : was * Math.exp(left * (1 - Math.exp(-dt / FOLLOWS))));
       this.apply();
-      if (Math.abs(left) < 0.001 || Math.abs(Math.log(this.distance / was)) < 1e-6) this.goal = null; // there, or as near as the camera may come
+      if (Math.abs(left) < 0.001 || (dt > 1 && Math.abs(Math.log(this.distance / was)) < 1e-6)) this.goal = null; // there, or as near as the camera may come; the first frame after a rest has no time in it
       return true;
     }
     this.apply();

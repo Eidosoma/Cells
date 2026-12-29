@@ -18,6 +18,11 @@ export class Road {
     this.within = within;
   }
 
+  /** The end of the road: a little nearer than its last mark. Farther in there is only the inside of one bead. Off the road, by hand, one comes as close as the lens lets. */
+  get end() {
+    return 0.4 * this.marks[0].distance;
+  }
+
   /** Between which two marks a distance is, and how far from the nearer to the farther one, 0 to 1, in even steps of its powers. */
   leg(distance) {
     const { marks } = this, last = marks.length - 1;

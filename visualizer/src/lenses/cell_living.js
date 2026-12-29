@@ -228,7 +228,7 @@ export class Living {
 
   /** The sentence on the page. */
   words() {
-    return `The trembling is the picture's choice, not a run: paces measured in living cells, slowed about ${roughly(this.times)} times.`;
+    return `The trembling is the picture's choice: measured paces, slowed about ${roughly(this.times)} times.`;
   }
 
   /** The same as a piece of the page that keeps up with the zoom; null while nothing trembles. */

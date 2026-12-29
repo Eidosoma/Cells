@@ -1110,7 +1110,7 @@ export class CellLens {
       rail: (this.living?.marks ?? this.currentStops).flatMap((stop) => [{ id: stop.id, label: stop.label, title: stop.entity?.plain }, ...(stop.id === "molecule" ? (this.machine?.railStops() ?? []) : [])]),
       railActive: this.machine?.open && !this.machine?.leaving ? MACHINE_STOP : (this.mark ?? this.activeStop),
       // Where the species has no tissue, organ or body, the rail says so in the species' words.
-      motion: this.living && { on: this.living.wanted, set: (on) => this.living?.set(on) }, // the switch of a living cell's motion, in the Scale card
+      motion: this.living && !this.stage.reducedMotion && { on: this.living.wanted, set: (on) => this.living?.set(on) }, // the switch of a living cell's motion, in the Scale card
       railNote: LEVELS.every(({ id }) => this.levels[id]) ? null : species.no_further_levels || null,
       together: (this.model.raw.model_groups || []).map((group) => ({ id: group.id, label: group.label, title: group.description })),
       togetherActive: this.together,

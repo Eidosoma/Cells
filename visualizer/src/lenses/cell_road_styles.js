@@ -16,4 +16,14 @@ export const ROAD_STYLES = `
   .rail.has-road { --road: 44px; }
   .rail.has-road .rail-motion button { min-height: 44px; }
 }
+/* A wide window too low for the card (a phone on its side): folded behind its button, as on a phone upright, which stands in the page's own row beside the Graphics'. */
+@media (min-width: 761px) and (max-height: 500px) {
+  .frame:has(.rail.has-road) .rail-toggle { display: flex; flex: none; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; white-space: nowrap; pointer-events: auto; }
+  .frame:has(.rail.has-road) .rail-toggle .seg-label { display: none; }
+  .frame:has(.rail.has-road) .rail-toggle .chevron { transform: rotate(45deg); margin-top: -4px; }
+  .frame:has(.rail.has-road) .rail-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; }
+  .frame:not(.rail-open) .rail.has-road, .frame.has-panel .rail-toggle { display: none; }
+  .frame.rail-open .rail.has-road { top: 62px; right: 272px; transform: none; z-index: 2; }
+  .rail.has-road .rail-title { display: none; }
+}
 `;
