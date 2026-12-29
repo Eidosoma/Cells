@@ -829,11 +829,6 @@ export class LineageLens {
     return this.shape === "micelle" ? "Lipids in a micelle, heads to the water and tails in: the shape is the picture's choice" : "Lipids in a loose cluster: the shape is the picture's choice";
   }
 
-  compareWords() {
-    const item = COMPARE.find((entry) => entry.id === this.compare);
-    return `Similarity at each fission: ${item.says}`;
-  }
-
   refreshLabels() {
     if (!this.active || !this.tags) return;
     this.buildLabels();

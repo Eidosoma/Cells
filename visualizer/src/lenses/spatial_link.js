@@ -21,7 +21,7 @@
 //                             before it open as they did. It names the picture, not the camera: the camera's words alone
 //                             say where the camera stands.
 //
-// Each keeps the hint's own from being applied, as the other words do (spatial_hints.js, ADDRESS_WORDS). A number is
+// Each keeps the hint's own from being applied, as the other words do (spatial_hints.js, HintChoice). A number is
 // written as JavaScript writes it (String), so that it reads back as the same 64 bits.
 //
 // The copied link (`linkWords`) is the page's address with every choice of the view stated outright, and

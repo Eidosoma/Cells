@@ -30,8 +30,6 @@ export const TRAIL_MODES = Object.freeze([Object.freeze({ id: "last", label: "Th
 const OTHERS = 0.42;
 const INK = { light: "#27313b", dark: "#dfe6ec" };
 const noRaycast = () => {};
-/** Bytes a place holds on the card: its point, its colour, its row, and the pair that joins it to the next. */
-export const PLACE_BYTES = 12 + 3 + 4 + 8;
 
 /** A line material whose stretches are drawn only where both their rows lie in the trail (uFrom to uTo), each in its later end's colour. */
 function trailMaterial(opacity) {

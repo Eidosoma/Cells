@@ -26,7 +26,6 @@ export const NOT_STATED = "not stated: the engine's declarations give no level f
 export const NO_MEANING = "the file gives no meaning for this word";
 
 const REVISION = /^[0-9a-f]{40}$/;
-const TOP_KEYS = new Set(["format", "revision", "dirty", "origin", "status_vocabulary", "pieces", "models"]);
 const ENTRY_KEYS = new Set(["status", "status_source", "scope", "records"]);
 const text = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
 const short = (revision) => (REVISION.test(String(revision)) ? revision.slice(0, 8) : null);
@@ -70,13 +69,6 @@ function declaredOf(library) {
     declaredIds.set(library, map);
   }
   return declaredIds.get(library);
-}
-
-/** The IDs the declarations write its pieces and its models with: what the standing file's two maps may name. */
-export function declaredNames(library) {
-  const pieces = new Set(), models = new Set();
-  for (const [id, item] of declaredOf(library)) (item.kind === "piece" ? pieces : models).add(id);
-  return { pieces, models };
 }
 
 /** A link into the repository at a revision, by the page's own source address (scene meta's source_base_url): a path and its heading's anchor. */

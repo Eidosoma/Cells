@@ -418,9 +418,6 @@ void main() {
 }
 `;
 
-/** A quaternion as four numbers, from a turn [x, y, z, w]. */
-const quaternionOf = (q) => new T.Vector4(q[0], q[1], q[2], q[3]);
-
 /**
  * One shape of a population in one arm's scene. `recipe` is what its kind gives (spatial_kinds.js, CrowdKind.recipe):
  * { parts: [{ unit, matrix }] (the form's pieces in its frame, in the run's length unit), axis (the form's own axis in its
