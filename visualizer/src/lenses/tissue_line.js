@@ -276,7 +276,7 @@ export class TissueLineLens {
     // The page leaves room at the left and the right only on a wide window (src/ui/viewer.js, renderPanel).
     // On a narrow window the panel's sheet lies over the picture's foot: the layout keeps the room it had without it.
     const { right = 0 } = stage.insets || {}, bottom = narrow ? 0 : stage.insets?.bottom || 0, left = narrow ? 0 : stage.insets?.left || 0;
-    const top = narrow ? 116 : 70, foot = narrow ? 180 : 104, margin = narrow ? 10 : 16;
+    const top = narrow ? 116 : 70, foot = (narrow ? 180 : 104) + (stage.edges?.bottom || 0), margin = narrow ? 10 : 16;
     return { width: Math.max(120, stage.width - left - (narrow ? 0 : right) - 2 * margin), height: Math.max(120, stage.height - top - foot - bottom), top, foot, left, right, bottom, margin, narrow };
   }
 

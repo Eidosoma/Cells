@@ -2813,15 +2813,16 @@ class CellsViewer extends HTMLElement {
         const floors = [this.panel, this.timeline, look].filter(shown).map((element) => element.getBoundingClientRect().top - origin);
         if (shown(this.legend)) floors.push(this.legend.getBoundingClientRect().bottom - origin - Math.min(this.legend.offsetHeight, 56)); // its title, open or not
         bottom = Math.max(0, this.clientHeight - top - Math.min(...floors));
+      const edges = this.readEdges();
       }
       // A replay's sweeps' card at the right of a wide window: the picture has the room between it and the cards on the left (the replay frames its sheet there).
       const sweep = !narrow && !open && !this.sweepCard.hidden && this.sweepCard.getClientRects().length ? this.getBoundingClientRect().right - this.sweepCard.getBoundingClientRect().left + 12 : 0;
       // A view that asks for its room clear of the cards on the left (the Laws library) has it on a wide window.
       const left = !narrow && (this.current?.wantsLeftRoom || sweep) ? Math.max(0, ...[this.viewCard, this.legend].filter((element) => element && !element.hidden && element.getClientRects().length).map((element) => element.getBoundingClientRect().right - this.getBoundingClientRect().left + 12)) : 0;
-      this.stage.setInsets({ ...(open ? (narrow ? { bottom } : { right: this.panel.offsetWidth + 16 }) : sweep ? { right: sweep } : {}), ...(left ? { left } : {}) });
+      this.stage.setInsets({ ...(open ? (narrow ? { bottom } : { right: this.panel.offsetWidth + Math.max(16, edges.right) }) : sweep ? { right: sweep } : {}), ...(left ? { left } : {}) });
       // Where the cards on the left end, on a wide window, whether or not the view takes its room clear of them: what a
       // view's words over the picture keep clear of (spatial.js, fitNotes; the picture itself is not moved for them).
-      this.stage.cardsLeft = narrow ? 0 : Math.max(0, ...[this.viewCard, this.legend].filter((element) => element && !element.hidden && element.getClientRects().length).map((element) => element.getBoundingClientRect().right - this.getBoundingClientRect().left + 12));
+      this.stage.cardsLeft = narrow ? 0 : Math.max(edges.left, ...[this.viewCard, this.legend].filter((element) => element && !element.hidden && element.getClientRects().length).map((element) => element.getBoundingClientRect().right - this.getBoundingClientRect().left + 12));
       // The names keep out from under the bar, and from under the row of buttons below it where a panel folds the cards on the left.
       this.labels.keepClear.top = open && globalThis.matchMedia?.(TIGHT).matches ? 112 : 56;
       this.current?.roomChanged?.();
@@ -2840,6 +2841,13 @@ class CellsViewer extends HTMLElement {
       requestAnimationFrame(() => {
         if (!pending || canvas !== this.canvas || !this.stage || !this.current) return;
         const hit = this.stage.pick(pending.x, pending.y, this.current.pickRoots);
+  /** What the phone itself covers of the window's edges, in pixels (styles.js, --edges): nothing on most windows. The views' sums read it from the stage. */
+  readEdges() {
+    const [left = 0, right = 0, bottom = 0] = getComputedStyle(this.frame).getPropertyValue("--edges").trim().split(/\s+/).map((length) => Number.parseFloat(length) || 0);
+    this.frame.classList.toggle("is-edged", left + right > 32);
+    return (this.stage.edges = { left, right, bottom });
+  }
+
         nameProtein(this, hit, pending.at); // a protein of the cell's own, where the picture is filled with them
         pending = null;
         this.current.setHover(hit?.id || null);

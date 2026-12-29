@@ -13,6 +13,8 @@ ul { padding: 0; list-style: none; }
 .stage { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--bg-glow), var(--bg) 78%); }
 /* A darker ground behind the picture, above the Standard quality level (core/quality.js, GROUNDS; the colours in page.css): the
    words that stand on it without a card of their own take the full ink, so that they read as they did. */
+/* What the phone itself covers of the window's edges (its camera at a side, the line at the foot), for the page's own sums: left, right, foot (viewer.js, readEdges). */
+.frame { --edges: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px); }
 .frame[data-ground="mist"] { --ground: var(--ground-mist); --ground-glow: var(--ground-mist-glow); }
 .frame[data-ground="slate"] { --ground: var(--ground-slate); --ground-glow: var(--ground-slate-glow); }
 .frame[data-ground="dusk"] { --ground: var(--ground-dusk); --ground-glow: var(--ground-dusk-glow); }
@@ -160,7 +162,7 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
   .frame .cards-left .legend-note.is-marked.is-held { margin-bottom: 0; padding-bottom: 6px; }
   .frame .cards-left > [hidden] { display: none; }
   /* A replay's timeline starts past the column, whose card (268 pixels and its scroll bar) may now reach the foot. */
-  .frame cells-timeline { left: 300px; }
+  .frame cells-timeline { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 284px); }
 }
 .legend-toggle { display: none; width: 100%; justify-content: space-between; align-items: center; padding: 6px 8px; font-family: var(--font-display); font-weight: 600; }
 .legend-toggle-status { display: block; margin-top: 2px; font-family: var(--font-body, inherit); font-size: 12px; font-weight: 500; line-height: 1.3; text-align: left; }
@@ -1080,18 +1082,19 @@ cells-trace { display: grid; gap: 4px; }
   .frame.has-timeline:not(.has-panel) .scalebar { bottom: calc(26px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
   .frame.has-panel cells-timeline { left: max(16px, env(safe-area-inset-left, 0px)); right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); }
   .frame.has-panel:not(.view-open) .cards-left { display: none; }
-  .frame.has-panel .view-toggle:not([hidden]) { display: flex; position: absolute; top: 64px; left: max(16px, env(safe-area-inset-left, 0px)); max-width: calc(100% - 408px); align-items: center; gap: 12px; padding: 0 14px; font-weight: 500; z-index: 4; }
+  .frame.has-panel .view-toggle:not([hidden]) { display: flex; position: absolute; top: 64px; left: max(16px, env(safe-area-inset-left, 0px)); max-width: calc(100% - 376px - max(16px, env(safe-area-inset-left, 0px)) - max(16px, env(safe-area-inset-right, 0px))); align-items: center; gap: 12px; padding: 0 14px; font-weight: 500; z-index: 4; }
   .frame .view-toggle .chevron { transform: rotate(45deg); margin-top: -4px; flex: none; }
   .frame .view-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; }
   .frame.has-panel .view-toggle > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .frame.has-panel.has-back .view-toggle { left: calc(max(16px, env(safe-area-inset-left, 0px)) + var(--back-width, 0px) + 8px); max-width: calc(100% - 416px - var(--back-width, 0px)); }
+  .frame.has-panel.has-back .view-toggle { left: calc(max(16px, env(safe-area-inset-left, 0px)) + var(--back-width, 0px) + 8px); max-width: calc(100% - 384px - max(16px, env(safe-area-inset-left, 0px)) - max(16px, env(safe-area-inset-right, 0px)) - var(--back-width, 0px)); }
   .frame.has-panel.view-open .cards-left { top: 116px; z-index: 3; }
   .frame.has-panel.has-timeline.view-open .cards-left { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
 }
 /* A phone held sideways: the Scale's strip starts under the bar and scrolls where it is the longer, and the look's switch stands
    beside the scale bar, not between it and the strip; its few words are left to a taller window. */
 @media (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
-  .frame .rail { top: 64px; transform: none; gap: 0; padding: 4px 6px; max-height: calc(100% - 64px - 56px); overflow-y: auto; overscroll-behavior: contain; }
+  .frame .rail { top: 64px; transform: none; gap: 0; padding: 4px 6px; max-height: calc(100% - 64px - 56px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
+  .frame.has-timeline .rail { max-height: calc(100% - 64px - 24px - env(safe-area-inset-bottom, 0px) - var(--strip, 74px)); }
   .frame .scalebar { grid-template-columns: auto auto; column-gap: 14px; align-items: end; }
   .frame .look-box { grid-area: 1 / 1 / 3 / 2; margin-bottom: 0; }
   .frame .scalebar-line { grid-area: 1 / 2; }
@@ -1101,11 +1104,13 @@ cells-trace { display: grid; gap: 4px; }
   .frame:not(.has-panel) .picks { top: auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); right: calc(max(16px, env(safe-area-inset-right, 0px)) + 156px); }
   .picks .graphics-list { top: auto; bottom: calc(100% + 6px); }
   /* And the words on how to turn it start where the cards at the left end, clear of that choice. */
-  .frame .hint { left: 296px; transform: none; }
+  .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 280px); transform: none; }
 }
 /* Between those and a wide window: a replay's bar keeps to one row too, its mark shortened (on two, List and About stood on the picture,
    and under an open panel), and the scale bar stands over the timeline, whose end its words reached. */
 @media (min-width: 1024px) and (max-width: 1279px) and (min-height: 541px) {
+  /* Where a camera at the side takes its share, the choice shows its level alone; its name is still read out. */
+  .frame.is-edged .graphics-toggle .seg-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tab-example { flex-wrap: nowrap; }
   .tab-example .bar-end { flex: 0 1 auto; min-width: 0; max-width: none; }
   .tab-example :is(.switch, .brand, .pill-button) { flex: none; }

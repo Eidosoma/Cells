@@ -1824,6 +1824,9 @@ try {
     check("on a phone, with the keyboard up over its search, the List ends above the keyboard, and comes back when it goes", without > 844 - 320 && covered <= 844 - 320 && after === without, JSON.stringify({ without, covered, after }));
     await pressIf(".view-toggle");
     await caught("the timeline in reach on a phone with the card open, read with the card as tall as it was", async () => inReach(await reach(), ["play", "slider", "speed"]), `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = ".card-folds.view-open .view { max-height: calc(100% - 122px) !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+    // The words on the picture that say what is invented or the viewer's model, and whether each stands under the bar and over what is at the foot.
+    const saidOver = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot, box = (selector) => root.querySelector(selector).getBoundingClientRect(), shown = (selector) => Boolean(root.querySelector(selector)?.getClientRects().length); return { panel: shown("cells-panel"), bar: box(".bar").bottom, foot: Math.min(...[".legend-toggle", "cells-timeline"].filter(shown).map((selector) => box(selector).top)), notes: [...root.querySelectorAll(".labels .label-region")].filter((label) => !label.classList.contains("is-off")).map((label) => { const at = label.getBoundingClientRect(); return [label.textContent, Math.round(at.top), Math.round(at.bottom)]; }) }; })()`);
+    const clear = (said, count) => said.panel && said.notes.length === count && said.notes.every(([, top, bottom]) => top >= said.bar && bottom <= said.foot);
     for (const [width, height, what] of [[768, 1024, "an upright tablet"], [844, 390, "a phone held sideways"]]) {
       await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await openAt("lives", 1);
@@ -1856,6 +1859,8 @@ try {
       return words?.text === modelWords && words.left >= 0 && words.right <= words.window && words.uncovered;
     };
     const wordsNarrow = await wordsRead(), wordsNarrowClear = await wordsClear();
+      const said = await saidOver();
+      check(`on ${what} with a panel open the picture still says that its numbers are invented, under the bar`, clear(said, 1), JSON.stringify(said));
     await caught("the picture's words of the model on the phone, read with them drawn 40 pixels higher, where the page's controls are", wordsClear, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = "-40px"`, `${VIEWER}.shadowRoot.querySelector(".label-model").style.marginTop = ""`);
     await picture("spatial-body-legend-narrow-dark");
     await page("Emulation.setEmulatedMedia", { features: [] });
