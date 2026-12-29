@@ -51,6 +51,8 @@ The [gap check](../PROGRESS.md#d585-gap) keeps the [D583 tolerances](#replaying-
 
 The checkpoint check covers seven cases for each of `double_double`, `auto` and `fp64`. Check exact continuation at fixed precision, preservation on import across an explicit policy change, and an unchanged destination after refusal. To repeat the 538 earlier cases and the 51 two-word bounds, run the [D580 contact commands](#replaying-the-d580-checks) against D585, including the separate assertions for `--series`.
 
+For the [cooperative ring](../PROGRESS.md#d585-ring), run `"$cells_python" -B checks/cooperative_ring.py` on the same checkout. Apply the [D582 checks](#replaying-the-d582-checks) to this JSON. The 17,540 disabled proposals plus twice the 41,630 reversible pairs account for all 100,800 proposals.
+
 <a id="d585-binding-replay"></a>
 
 #### Checking saved free concentrations

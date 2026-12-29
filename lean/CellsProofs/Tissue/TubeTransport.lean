@@ -317,9 +317,9 @@ theorem counterflow_packet {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (a b : ℝ)
 cannot check the outgoing reserve for arbitrary counterflows. Both
 witnesses return the same volume and differ in the outward withdrawal. -/
 theorem reserve_not_from_net {stock cap : ℝ} (hs : 0 < stock) (hc : 0 ≤ cap) :
-    ¬ ∃ admit : ℝ → Prop, ∀ u v : ℝ, 0 ≤ u → 0 ≤ v →
-      (admit (u-v) ↔ u ≤ cap * stock) := by
-  rintro ⟨admit, rule⟩
+    ¬ ∃ accepts : ℝ → Prop, ∀ u v : ℝ, 0 ≤ u → 0 ≤ v →
+      (accepts (u-v) ↔ u ≤ cap * stock) := by
+  rintro ⟨accepts, rule⟩
   have ha : 0 ≤ cap * stock := mul_nonneg hc hs.le
   have yes := (rule 0 0 le_rfl le_rfl).mpr ha
   have h := (add_pos_of_nonneg_of_pos ha hs).le

@@ -19,6 +19,14 @@ For H = (−1/16, −1/16, −7/8 + 2⁻⁵³) mM the remaining inventory M is 2
 
 As a control, substituting the rounded bisection roots certified all eight feasible rows across the two backends. Swapping the first and third free concentrations of the positive neighbor preserved the inventory exactly but failed the per-form test. The [bounds](docs/EXAMPLES.md#binding-trial-check) also allow an unresolved result. These signed targets go directly to the kernel. They bypass tissue initialization. [Replay both checks](docs/CPU_REPLAYS.md#d585-binding-replay)
 
+<a id="d585-ring"></a>
+
+## 29 December 2026 · The cooperative ring replay is unchanged
+
+The [D585 CPU run](https://github.com/Eidosoma/Cells/commit/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8) matched the [D582 result](#d582-ring) byte for byte. The two cited engine files changed elsewhere. The ring functions and the five-shaft fixture used by [this reader](https://github.com/Eidosoma/Cells/blob/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8/lean/checks/cooperative_ring.py) retained their definitions.
+
+All 41,630 reversible pairs met the log-ratio tolerance. All 40 channels fired, and 15 exercised a rejected offer with no inventory change. Across 195 offers the largest heat error was 6.66 × 10⁻¹⁵ kBT. Both cycles returned the ring counts and left the chemical contribution to heat. The [same checks](docs/CPU_REPLAYS.md#replaying-the-d585-checks) cover the CPU reference. GPU execution and experimental heat remain separate questions.
+
 <a id="fr67-readouts"></a>
 
 ## 29 December 2026 · How precisely does a tube predict a pressure drop?
