@@ -974,7 +974,8 @@ def structure(d, datasets, machine, chosen, ranked, total, day, proteome, named,
         elif entity["id"] in rna:
             if rna[entity["id"]]["description"] != entity["description"]:
                 raise Breach(f"{chosen['entry']} entity {entity['id']} is {entity['description']!r}, not {rna[entity['id']]['description']!r} as gather.json says")
-            role = "part (RNA)" if entity["same_organism"] else "part (RNA, of another organism by the entry's record)"
+            what = "DNA" if entity["type"].startswith("polydeoxyribo") else "RNA"
+            role = f"part ({what})" if entity["same_organism"] else f"part ({what}, of another organism by the entry's record)"
             group = rna[entity["id"]]["part"]
         else:
             role = "left out: " + ("a nucleic acid" if "polypeptide" not in entity["type"] else ("another organism's protein" if not entity["same_organism"] else "a protein of the species not named with the machine"))
