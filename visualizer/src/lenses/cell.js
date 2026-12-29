@@ -1484,6 +1484,7 @@ export class CellLens {
         notes.push(`${list[0].toUpperCase()}${list.slice(1)} ${scenery.length > 1 ? "are" : "is"} scenery.`);
       }
       if (trembling) notes.push(trembling);
+      if (this.living?.field.much > 0.01) notes.push("The field of cells is scenery.");
       if (look.says()) notes.push(look.says());
       if (still && (look.on("drift") || look.on("shimmer"))) notes.push("The crowd and the membrane are held still: this device asks for less motion.");
     }
@@ -1936,6 +1937,7 @@ export class CellLens {
     this.sheetFinery.strip();
     this.finery.strip();
     this.bodies.dispose();
+    this.life?.field.dispose();
     this.trial?.dispose();
     disposeTree(this.root);
   }

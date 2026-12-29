@@ -41,16 +41,17 @@ const MOST_STEPS = 24;
  *   turns    how fast they turn: the same for turning, in radians squared a second (0: they do not)
  *   reach    how long a step may be on an axis at most (its standard deviation): a part of the narrowest wall it could otherwise step over
  *   room     what they walk in: `at(x, y, z, k)` names the room of a place for walker k, 0 where it cannot be; `crosses(x, y, z, x2, y2, z2)`, where there is one, whether
- *            something thin lies between two places. A walker stays in the room it began in. None: they walk free
+ *            something thin lies between two places; `taken(k, x, y, z)`, where there is one, is told of each step taken. A walker stays in the room it began in. None: they walk free
+ *   faces    which way each is turned at the start, as quaternions
  */
 export class Walkers {
-  constructor(places, { pace, turns = 0, reach = Infinity, room = null, seed = 1 }) {
-    Object.assign(this, { pace, turns, reach, room, count: places.length / 3, chance: chanceOf(seed) });
+  constructor(places, { pace, turns = 0, reach = Infinity, room = null, seed = 1, faces = null }) {
+    Object.assign(this, { pace, turns, reach, room, faces, count: places.length / 3, chance: chanceOf(seed) });
     this.home = Float64Array.from(places);
     this.at = Float64Array.from(places);
     this.own = null; // which room each is in, once it has been looked for (`settle`)
     this.only = null; // which of them go on now, where the rest are out of sight; null: all
-    this.turn = turns ? Float64Array.from({ length: 4 * this.count }, (_, k) => (k % 4 === 3 ? 1 : 0)) : null; // quaternions
+    this.turn = turns ? Float64Array.from(faces ?? { length: 4 * this.count }, (own, k) => (faces ? own : k % 4 === 3 ? 1 : 0)) : null; // quaternions
   }
 
   /** Looks for the room each begins in, in pieces. Gives how many begin where nothing can be: there should be none, and such a one stands. */
@@ -66,12 +67,12 @@ export class Walkers {
     return (this.lost = lost);
   }
 
-  /** `dt` seconds of their time go by. */
-  step(dt) {
+  /** `dt` seconds of their time go by: for all of them, or for every `each`th from the `first` on. */
+  step(dt, first = 0, each = 1) {
     const { at, own, room, pace, chance, only } = this, count = only ? only.length : this.count;
     if (!own || !(dt > 0)) return;
-    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
-    for (let m = 0; m < count; m++) {
+    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps), told = Boolean(room?.taken);
+    for (let m = first; m < count; m += each) {
       const k = only ? only[m] : m, i = 3 * k;
       if (!own[k]) continue;
       for (let n = 0; n < steps; n++) {
@@ -80,6 +81,7 @@ export class Walkers {
         at[i] = x;
         at[i + 1] = y;
         at[i + 2] = z;
+        if (told) room.taken(k, x, y, z);
       }
     }
     if (this.turn) this.spin(dt);
@@ -104,7 +106,8 @@ export class Walkers {
   /** Back to where they began: the places themselves, not a way back to them. */
   reset() {
     this.at.set(this.home);
-    if (this.turn) for (let k = 0; k < this.turn.length; k++) this.turn[k] = k % 4 === 3 ? 1 : 0;
+    if (this.turn) for (let k = 0; k < this.turn.length; k++) this.turn[k] = this.faces ? this.faces[k] : k % 4 === 3 ? 1 : 0;
+    if (this.room?.taken) for (let k = 0; k < this.count; k++) this.room.taken(k, this.at[3 * k], this.at[3 * k + 1], this.at[3 * k + 2]);
   }
 }
 
@@ -175,5 +178,45 @@ export class GateWalkers extends Walkers {
       at[i + 1] = mirrored(at[i + 1] + (far / wide) * chance.next(), -1, 1);
       at[i + 2] = mirrored(at[i + 2] + (far / wide) * chance.next(), -1, 1);
     }
+  }
+}
+
+// ------------------------------------------------------------ a crowd, as it is drawn
+
+/** From how many walkers on a crowd goes on by halves. */
+const HALVED = 1000;
+
+/** Walkers and the drawn things they carry: dots, copies of a shape (or of two that go together), or shapes of their own. */
+export class Crowd {
+  constructor(walkers) {
+    this.walkers = walkers;
+    this.waits = 0; // time of the cell that has gone by and is still to be walked
+    this.turn = 0; // which half goes next, of a large crowd, and what each is owed
+    this.owed = [0, 0];
+    this.shown = Float64Array.from(walkers.home);
+  }
+
+  /** `dt` seconds go by in the cell, `real` on the page. What would go less than `least` (a part of the page's pixel) in that time waits until it has more to go: its time is kept. */
+  step(dt, real, shutter, least) {
+    const { walkers } = this, all = (this.waits += dt);
+    if (2 * walkers.pace * all < least * least && 2 * walkers.turns * all < 1e-3) return;
+    if (walkers.count > HALVED && shutter > 4 * real && !walkers.turns) {
+      // A large crowd goes on by halves, in turn, each by the time that has gone by since it went last: what is shown is smoothed over more pictures than that.
+      this.turn ^= 1;
+      walkers.step(all + this.owed[this.turn], this.turn, 2);
+      this.owed[this.turn] = 0;
+      this.owed[this.turn ^ 1] += all;
+    } else walkers.step(all);
+    this.waits = 0;
+    if (all > 1.5 * dt) this.shown.set(walkers.at); // slower than any shutter
+    else seen(this.shown, walkers.at, real, shutter);
+    this.write();
+  }
+
+  home() {
+    this.walkers.reset();
+    this.waits = 0;
+    this.owed.fill(0);
+    this.shown.set(this.walkers.home);
   }
 }

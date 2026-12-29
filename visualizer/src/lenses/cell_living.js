@@ -12,10 +12,13 @@
 
 import * as THREE from "../three.js";
 import { quiet } from "./cell_levels.js";
+import { Field } from "./cell_field.js";
 import { Road } from "./cell_road.js";
 import { Cytoplasm, cleft, gapsRoom } from "./cell_rooms.js";
-import { GateWalkers, LaneWalkers, Walkers, seen } from "./cell_walk.js";
-import { CUT } from "./cell_layout.js";
+import { Near } from "./cell_near.js";
+import { Crowd, GateWalkers, LaneWalkers, Walkers, chanceOf, seen } from "./cell_walk.js";
+import { CUT, enlargementOf } from "./cell_layout.js";
+import { seeded } from "./parts/geometry.js";
 
 /** Whether the address asks for it, for which species (the one the same address names, and no other), and by how much its time is slowed at the cell's own stop: `living=1` leaves that to this file, a larger number is the factor (to try others). `shutter`: for how many seconds what is shown is smoothed. */
 export function livingAsked(search = globalThis.location?.search) {
@@ -42,9 +45,19 @@ const MOST = 500;
  *   water     28 % of its 3,000: water in a living rat's brain, most of which is in cells (2005, the same)
  *   signal    a small protein outside the cells: as in water, 87 (1997, the same)
  *   ribosome  0.1 to 0.4 (2016, 10.7554/eLife.10415)
+ *   lipid     within the small fields of a rat cell's membrane, some 230 nm wide (2002, 10.1083/jcb.200202050)
  *   vesicle   one of 50 nm in a nerve's ending, over short ways (2016, 10.7554/eLife.15133): no figure was found for a cell like this one
  */
-export const PACES = { protein: 27, atp: 230, ion: 1150, inside: 950, water: 840, signal: 87, ribosome: 0.25, vesicle: 0.06 };
+export const PACES = { protein: 27, atp: 230, ion: 1150, inside: 950, water: 840, signal: 87, ribosome: 0.25, vesicle: 0.06, lipid: 5.4 };
+/**
+ * The same for a species. Those figures are of warm cells; in one kept cooler all goes slower, for water is thicker there and heat drives less: worked out from water's own thickness (0.69 mPa s at
+ * 37 °C), not measured. A plant's proteins have a figure of their own: in tobacco cells green fluorescent protein went about half as fast as in water (2000, 10.1242/jcs.113.22.3921).
+ */
+const KEPT = { planarian: [20, 1.0], fruitfly: [25, 0.89], thalecress: [22, 0.955] };
+export function pacesOf(species) {
+  const [degrees, thick] = KEPT[species] ?? [37, 0.69], slower = ((degrees + 273) / 310) * (0.69 / thick), all = Object.fromEntries(Object.entries(PACES).map(([kind, pace]) => [kind, pace * slower]));
+  return species === "thalecress" ? { ...all, protein: 43 } : all;
+}
 /** How fast a round thing turns that goes at `pace`, in radians squared a second: heat turns it as it moves it, by a law in its radius alone (3 D / 4 r², for a ball in a thin liquid). Worked out, not measured. */
 export const turnsOf = (pace, radius) => (3 * pace) / (4 * radius * radius);
 /** A ribosome's own radius, whatever it is enlarged to, in micrometres. */
@@ -74,32 +87,6 @@ const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 // ------------------------------------------------------------ a crowd, as it is drawn
-
-/** Walkers and the drawn things they carry: dots, copies of a shape (or of two that go together), or shapes of their own. */
-class Crowd {
-  constructor(walkers) {
-    this.walkers = walkers;
-    this.waits = 0; // time of the cell that has gone by and is still to be walked
-    this.shown = Float64Array.from(walkers.home);
-  }
-
-  /** `dt` seconds go by in the cell, `real` on the page. What would go less than `least` (a part of the page's pixel) in that time waits until it has more to go: its time is kept. */
-  step(dt, real, shutter, least) {
-    const { walkers } = this, all = (this.waits += dt);
-    if (2 * walkers.pace * all < least * least && 2 * walkers.turns * all < 1e-3) return;
-    walkers.step(all);
-    this.waits = 0;
-    if (all > 1.5 * dt) this.shown.set(walkers.at); // slower than any shutter
-    else seen(this.shown, walkers.at, real, shutter);
-    this.write();
-  }
-
-  home() {
-    this.walkers.reset();
-    this.waits = 0;
-    this.shown.set(this.walkers.home);
-  }
-}
 
 /** Every place of a mesh's copies or of some dots stays within this sphere: a press and the camera's own look at what it sees go by it, without its being worked out anew. */
 const within = (object, radius) => { const ball = new THREE.Sphere(new THREE.Vector3(), radius); if (object.isPoints) object.geometry.boundingSphere = ball; else object.boundingSphere = ball; };
@@ -190,10 +177,11 @@ class Signals extends Crowd {
 
   step(dt, real, shutter) {
     this.walkers.step(dt);
-    const { walkers: { at }, shown, source, end, age } = this;
+    const { walkers: { at, own, room }, shown, source, end, age } = this;
     for (let k = 0; k < age.length; k++) {
       age[k] += real;
-      if (Math.hypot(at[3 * k] - source.x, at[3 * k + 1] - source.y, at[3 * k + 2] - source.z) < end) continue;
+      if (own[k] === 0) own[k] = room.at(source.x, source.y, source.z); // drawn in a neighbour's wall in the still picture: it begins anew
+      else if (Math.hypot(at[3 * k] - source.x, at[3 * k + 1] - source.y, at[3 * k + 2] - source.z) < end) continue;
       source.toArray(at, 3 * k);
       source.toArray(shown, 3 * k);
       age[k] = 0;
@@ -223,6 +211,9 @@ export class Living {
     this.says = null; // the words beside the look's switch, whose time changes on the way in
     this.knob = null; // where one stands on the road, in the Scale card
     this.laid = null; // the road as it was laid last, and for what window
+    this.field = new Field(lens); // the cells between the sheet and an organ
+    this.nearest = null; // what is drawn near the eye now, to scale
+    this.drawing = () => this.follow();
   }
 
   /** Whether the picture is one that stands: a still one, or this device asks for no motion. */
@@ -231,9 +222,14 @@ export class Living {
     return Boolean(stage.reducedMotion || stage.rig.instant);
   }
 
+  /** Whether the look is on and nothing stands against it: no colour by status, no flux, no saved run. */
+  get dressed() {
+    return Boolean(this.lens.finery?.row) && quiet(this.lens);
+  }
+
   /** Whether what is loose may be anywhere but at its first place now. */
   get free() {
-    return !this.still && Boolean(this.lens.finery?.row) && quiet(this.lens);
+    return !this.still && this.dressed;
   }
 
   /** Whether it moves now, or is about to. */
@@ -251,22 +247,21 @@ export class Living {
 
   /** The view is come to, or left: the look's own shimmer stands with the rest, and no other view is held by it. */
   enter() {
-    const { decoration } = this.lens.stage;
+    const { decoration, beforeDraw } = this.lens.stage;
+    beforeDraw?.add(this.drawing);
     if (this.wanted) decoration.resume("motion");
     else decoration.pause("motion");
   }
   leave() {
-    this.lens.stage.decoration.resume("motion");
+    const { decoration, beforeDraw } = this.lens.stage;
+    beforeDraw?.delete(this.drawing);
+    decoration.resume("motion");
     this.go(null);
   }
 
   /** A step of `real` milliseconds. Returns whether the picture may stand still from here on. */
   step(real) {
-    const { lens } = this, cell = lens.cells[lens.sizeMode];
-    let set = this.sets.get(cell);
-    if (!set) this.sets.set(cell, (set = { crowds: [], ready: false }));
-    if (this.free && !set.ready && !set.off) (set.off = lens.stage.meanwhile(this.making(cell, set))).first?.(); // made while nobody waits: until then all of it stands
-    else if (set.off?.gone && !set.ready) set.off = null; // the card was lost under it: begun anew
+    const { lens } = this, cell = lens.cells[lens.sizeMode], set = this.loose();
     this.go(this.free && set.ready ? set : null);
     if (this.roaming && this.wanted) {
       const page = Math.min(real, MOST) / 1000, dt = page * this.clock, least = (0.25 * this.near) / STOP / cell.frame.u;
@@ -276,17 +271,29 @@ export class Living {
     return !this.wanted;
   }
 
+  /** What is loose in the size shown: made while nobody waits, and until then all of it stands. A picture that stands has it too, for what is seen near the eye. */
+  loose() {
+    const { lens } = this, cell = lens.cells[lens.sizeMode];
+    let set = this.sets.get(cell);
+    if (!set) this.sets.set(cell, (set = { crowds: [], ready: false }));
+    if (this.dressed && !set.ready && !set.off) (set.off = lens.stage.meanwhile(this.making(cell, set))).first?.();
+    else if (set.off?.gone && !set.ready) set.off = null; // the card was lost under it: begun anew
+    return set;
+  }
+
   /** Seen from near, only what is in the window or not far out of it goes on: what is out of sight stands meanwhile, and nobody can tell. Looked at anew as the eye moves. */
   sight(set, u) {
-    const { camera, rig } = this.lens.stage, { near } = this, eye = camera.position, all = near > 0.5, turned = this.eyed ? Math.max(eye.distanceTo(this.eyed.eye), rig.target.distanceTo(this.eyed.target)) : Infinity;
+    const { camera, rig } = this.lens.stage, { near } = this, spot = [0, 0, 0], eye = camera.position, all = near > 0.5, turned = this.eyed ? Math.max(eye.distanceTo(this.eyed.eye), rig.target.distanceTo(this.eyed.target)) : Infinity;
     if (this.eyed?.set === set && this.eyed.all === all && (all || turned < 0.1 * rig.distance)) return;
     this.eyed = { set, all, eye: eye.clone(), target: rig.target.clone() };
     const way = rig.target.clone().sub(eye).normalize(), wide = 1.35 * Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect);
-    for (const { walkers } of set.crowds) {
+    for (const { walkers, place, balls } of set.crowds) {
       if (walkers.constructor !== Walkers || walkers.count < 1000) continue;
       const { at } = walkers;
       walkers.only = all ? null : Array.from({ length: walkers.count }, (_, k) => k).filter((k) => {
-        const x = at[3 * k] * u - eye.x, y = at[3 * k + 1] * u - eye.y, z = at[3 * k + 2] * u - eye.z, far = x * way.x + y * way.y + z * way.z;
+        if (balls && place) place(at[3 * k], at[3 * k + 1], at[3 * k + 2], spot, 0);
+        else spot[0] = at[3 * k], spot[1] = at[3 * k + 1], spot[2] = at[3 * k + 2];
+        const x = spot[0] * u - eye.x, y = spot[1] * u - eye.y, z = spot[2] * u - eye.z, far = x * way.x + y * way.y + z * way.z;
         return far > 0 && x * x + y * y + z * z - far * far < (wide * far + 0.1 * rig.distance) ** 2;
       });
     }
@@ -314,12 +321,18 @@ export class Living {
 
   /** Before each picture. */
   follow() {
+    const { lens } = this, own = lens.active && lens.living === this, set = own && lens.cells[lens.sizeMode] ? this.loose() : null, near = set?.ready ? set.near : null;
+    this.field.follow(own);
+    if (this.nearest !== near) this.nearest?.follow(false);
+    (this.nearest = near)?.follow(this.dressed);
     if (this.says && this.on && this.told !== (this.told = this.words())) this.says.textContent = this.told;
   }
 
   /** The sentences on the page. */
   words() {
-    return `1 second here is ${timeWords(this.clock)} in the cell. What is loose goes about by chance, at measured paces: an illustration, not a run.`;
+    const { lens } = this, close = lens.sizeMode === "schematic" && lens.zones?.find(({ name, mode }) => name === "molecules" && mode === "schematic")?.fade > 0.5, larger = close ? enlargementOf("schematic", lens.u) : 1;
+    // A thing drawn larger than it is goes as much farther on the page, so in the same picture its time is slower by the square of that.
+    return `1 second here is ${timeWords(this.clock / larger ** 2)} ${close ? `at the membrane, drawn some ${Number(larger.toPrecision(1))} times too large` : "in the cell"}. What is loose goes about by chance, at measured paces: an illustration, not a run.`;
   }
 
   /** The same as a piece of the page that keeps up with the zoom; null while nothing moves. */
@@ -380,7 +393,7 @@ export class Living {
 
   /** What is loose in one size of the cell: its rooms and its walkers, in pieces (core/making.js). */
   *making(cell, set) {
-    const { lens } = this, { walls, frame } = cell, { layout } = walls, { u } = frame, reach = 1.6 * frame.equator.widest + 4, crowds = [], paces = Object.fromEntries(Object.entries(PACES).map(([kind, pace]) => [kind, pace / u ** 2]));
+    const { lens } = this, { walls, frame } = cell, { layout } = walls, { u } = frame, reach = 1.6 * frame.equator.widest + 4, crowds = [], paces = Object.fromEntries(Object.entries(pacesOf(this.species)).map(([kind, pace]) => [kind, pace / u ** 2]));
     const rooms = new Cytoplasm(walls);
     yield* rooms.making();
     const zone = lens.zones.find(({ name, mode }) => name === "cell" && mode === layout.mode), close = lens.zones.find(({ name, mode }) => name === "molecules" && mode === layout.mode);
@@ -389,7 +402,7 @@ export class Living {
       return Array.from({ length: Math.min(to, object.count) - from }, (_, k) => (object.getMatrixAt(from + k, M), [M.elements[12], M.elements[13], M.elements[14]])).flat();
     };
     const add = function* (walkers, crowd, of = zone) {
-      yield* walkers.settle();
+      yield* walkers.settle?.() ?? [];
       crowds.push(Object.assign(crowd, { zone: of }));
       yield;
     };
@@ -424,7 +437,33 @@ export class Living {
       } else if (kind === "ion") yield* this.ions({ object, layout, pace: paces.ion, seed, reach, add, placesOf });
     }
     yield* this.tokens({ cell, layout, paces, add, zone, close, rooms, seed: seed + 1 });
+    if (real && cell.molecule.lipids) yield* this.nearby({ cell, set, found, rooms, paces, add, zone, close, reach, seed: seed + 20 });
     Object.assign(set, { crowds, rooms, ready: true });
+    lens.stage.invalidate?.();
+  }
+
+  /** To scale, what is seen near the eye (cell_near.js), and for the way there some more of the picture's dots, just above the cut face. */
+  *nearby({ cell, set, found, rooms, paces, add, zone, close, reach, seed }) {
+    const { lens } = this, { u } = cell.frame, partOf = (material) => zone.parts.concat(close.parts).find((part) => part.materials.includes(material)), plain = (object) => lens.finery?.plainOf(object) ?? object.material;
+    const of = (kind) => { const material = plain(found.find((one) => one.kind === kind && (one.object.isPoints || kind === "ion")).object); return { material, part: partOf(material) }; };
+    const [ion] = cell.molecule.ions, heads = cell.molecule.lipids.heads, sources = { protein: of("protein"), ribosome: of("ribosome"), atp: of("atp"), ...Object.fromEntries([["ion", ion], ["lipid", heads]].map(([name, object]) => [name, { material: plain(object), part: partOf(plain(object)) }])) };
+    const toward = (this.organelle()?.target ?? cell.molecule.centre.clone().multiplyScalar(u)).clone().multiplyScalar(1 / u), near = new Near(lens, cell, zone), random = seeded(seed), thick = 0.25 / u, wide = 4.6 / u, middle = cell.molecule.centre.clone().lerp(toward, 0.55);
+    for (const [kind, count] of [["protein", 3600], ["atp", 1400]]) {
+      const room = rooms.room({ clear: 0.01 / u, low: CUT, high: CUT + thick }), places = [];
+      for (let k = 0; k < 40 * count && places.length < 3 * count; k++) {
+        const far = wide * Math.sqrt(random()), turn = 2 * Math.PI * random(), x = middle.x + far * Math.cos(turn), y = CUT + random() * thick, z = middle.z + far * Math.sin(turn);
+        if (random() < smooth(wide, 0.6 * wide, far) && room.at(x, y, z) === 1) places.push(x, y, z);
+        if (k % 1500 === 1499) yield;
+      }
+      const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(places, 3)), sources[kind].material);
+      Object.assign(dots.userData, { unpickable: true });
+      near.dots.push(dots);
+      zone.root.add(dots);
+      const walkers = new Walkers(places, { pace: paces[kind], reach: 0.1, seed: (seed += 1), room });
+      yield* add(walkers, new Dots(walkers, dots, reach));
+    }
+    set.near = near;
+    yield* near.making({ rooms, paces, turnsOf, sources, toward, seed, add: (crowd) => add(crowd.walkers, crowd, crowd.zone) });
   }
 
   /** The ions between the cells: in the gaps where three cells meet, and to scale, in clefts too narrow for a step, along those. */
@@ -452,7 +491,7 @@ export class Living {
     if (cell.signals.length) {
       const source = cell.signalPath(0.03), end = cell.signalPath(1).distanceTo(source), places = cell.signals.flatMap((_, k) => cell.signalPath((rest * 0.08 + k / cell.signals.length) % 1).toArray());
       // Outside the cells, and above the cut where the picture has taken their tops away.
-      const at = (x, y, z) => (y > CUT + 3.4 || y < CUT - 1.2 || outline.depth(x, z) > -0.05 || (y < CUT && cells.some((one) => outline.depth(x - one.x, z - one.z) > -0.1)) ? 0 : 1);
+      const at = (x, y, z) => (y > CUT + 3.4 || y < CUT - 1.2 || outline.depth(x, z) > -0.05 || (y < CUT && cells.some((one) => outline.depth(x - one.x, z - one.z) > -0.02)) ? 0 : 1);
       const walkers = new Walkers(places, { pace: paces.signal, reach: 0.15, seed: seed + 7, room: { at } });
       yield* add(walkers, new Signals(walkers, cell.signals, source, end), zone);
     }

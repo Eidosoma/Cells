@@ -179,7 +179,8 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
         tails.push(head.x, head.y, head.z, end.x, end.y, end.z);
       }
     }
-    membrane.add(instanced(new THREE.SphereGeometry(0.4 * NM, 10, 8), membrane.material({ hue: "bioMembrane", shade: 0.22, roughness: 0.3 }), heads));
+    handles.lipids = { heads: instanced(new THREE.SphereGeometry(0.4 * NM, 10, 8), membrane.material({ hue: "bioMembrane", shade: 0.22, roughness: 0.3 }), heads) }; // each with its tail, for a living cell (cell_near.js)
+    membrane.add(handles.lipids.heads);
     // A channel: two walls with a pore between (CHANNEL).
     const wall = new THREE.CapsuleGeometry(CHANNEL.wall * NM, (CHANNEL.length - 2 * CHANNEL.wall) * NM, 6, 12).rotateZ(Math.PI / 2);
     channel.add(
@@ -200,6 +201,7 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
   handles.ions.forEach((ion) => channel.add(ion));
   const strands = new THREE.BufferGeometry();
   strands.setAttribute("position", new THREE.Float32BufferAttribute(tails, 3));
+  if (handles.lipids) handles.lipids.tails = strands.attributes.position;
   ctx.illustrate(new THREE.LineSegments(strands, ctx.neutralLine({ opacity: 0.8, colour: "ghost" })));
   return handles;
 }

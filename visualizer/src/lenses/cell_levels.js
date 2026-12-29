@@ -503,7 +503,6 @@ export class CellFinery {
   /** Before each picture. */
   follow() {
     const { camera } = this.lens.stage;
-    this.lens.living?.follow();
     if (!this.wall) return;
     this.shade.follow(camera);
     this.gel?.follow();

@@ -26,7 +26,8 @@ function charted(of, wide) {
     return (point(i, k) * (1 - s) + point(i + 1, k) * s) * (1 - t) + (point(i, k + 1) * (1 - s) + point(i + 1, k + 1) * s) * t;
   };
 }
-const CYTOPLASM = 1, WITHIN = 2; // the rooms' numbers: the cytoplasm, and from WITHIN on what is in each organelle
+// The rooms' numbers: the cytoplasm; the room above a plant's cut vacuole, where the picture draws some of what lies beside it; and from WITHIN on what is in each organelle.
+const CYTOPLASM = 1, OVER = 2, WITHIN = 3;
 
 /** A capsule, or one bent aside toward its ends, as the mitochondria are: its middle, its long way (y of its own frame), half its straight length, its radius, all as drawn. */
 class Capsule {
@@ -113,7 +114,8 @@ export class Cytoplasm {
       if (!(says & LOOKED)) says = this.look(box);
       this.asked = says;
       if (says === LOOKED) return CYTOPLASM;
-      if (says & WALL && (this.deep(x, y, z) < off || (vacuole && vacuole.holds(probe.set(x, y, z))))) return 0;
+      if (says & WALL && this.deep(x, y, z) < off) return 0;
+      if (vacuole && vacuole.holds(probe.set(x, y, z))) return y > CUT ? OVER : 0;
       if (says & NUCLEUS && (x - nucleus.x) ** 2 + (y - nucleus.y) ** 2 + (z - nucleus.z) ** 2 < kept) return 0;
       if (says & BODY) for (const n of held.get(box)) if (bodies[n].off(x, y, z) < 0) return WITHIN + n;
       return CYTOPLASM;

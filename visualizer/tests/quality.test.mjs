@@ -25,6 +25,7 @@ import { waits } from "../src/core/waits.js";
 import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { Living, livingAsked, timeWords } from "../src/lenses/cell_living.js";
+import { Field } from "../src/lenses/cell_field.js";
 import { Road } from "../src/lenses/cell_road.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
@@ -673,6 +674,10 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
     const distance = road.distanceAt(place);
     assert.ok(Math.abs(road.placeOf(distance) - place) < 1e-9 && road.at(distance).distanceTo(road.marks[Math.min(3, Math.floor(place))].target) < Math.tan((17.5 * Math.PI) / 180) * distance, `at ${place.toFixed(2)}`);
   }
+  // The field of cells: on the way between the sheet and an organ there is always some of it where nothing else is, and at the stops none. The human cell's own distances.
+  const stops = [["cell", 50.7], ["tissue", 390], ["organ", 402000], ["organism", 3.03e6]].map(([id, distance]) => ({ id, distance })), field = new Field({ sheet: {}, bodies: { stops: [{}] }, currentStops: stops, stopView: (stop) => stop, ranges: { tissue: { out: [1200, 3600] }, organ: { in: [72000, 144000] } } });
+  for (const { distance } of stops) assert.equal(field.shareAt(distance), 0, `${distance}`);
+  for (let distance = 1300; distance < 72000; distance *= 1.2) assert.ok(field.shareAt(distance) > 0.95, `${distance}`);
   // The camera on it: after a drag has moved the aim aside at the organ, the wheel still leads into the cell and stops at the road's end; and the first frame after a rest, which has no time in it, does not end the way.
   const had = globalThis.matchMedia;
   globalThis.matchMedia = () => ({ matches: false });

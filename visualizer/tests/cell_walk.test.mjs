@@ -4,8 +4,10 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { GateWalkers, LaneWalkers, Walkers, mirrored, seen } from "../src/lenses/cell_walk.js";
+import { Crowd, GateWalkers, LaneWalkers, Walkers, chanceOf, mirrored, seen } from "../src/lenses/cell_walk.js";
 import { PACES, turnsOf } from "../src/lenses/cell_living.js";
+import { AMONG, Lipids, Slice } from "../src/lenses/cell_near.js";
+import { seeded } from "../src/lenses/parts/geometry.js";
 
 /** The time of the cell that a picture of the page takes: at the cell's stop, at 60 pictures a second and at 10. */
 const PICTURES = [[1 / 60, 1 / 30000], [1 / 10, 1 / 5000]];
@@ -85,6 +87,14 @@ test("in a cleft narrower than a step the law holds along it, and at a gate alon
   }
 });
 
+test("a large crowd that goes on by halves, as a crowd is drawn, keeps the law", () => {
+  const crowd = new Crowd(ready(new Walkers(nowhere(4000), { pace: PACES.protein, seed: 23 }))), [real, dt] = PICTURES[0];
+  crowd.write = () => {};
+  for (let n = 0; n < 121; n++) crowd.step(dt, real, 0.25, 0);
+  const [one, other] = [0, 1].map((half) => { const at = crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 2 === half); return judged({ at, home: nowhere(2000), count: 2000 }, PACES.protein, (half ? 121 : 120) * dt); });
+  assert.deepEqual([one, other], [[], []]);
+});
+
 test("smoothed as a slow eye sees it, what is shown goes the same way a moment later: its mean square way grows as fast, and it gets no drift", () => {
   const D = PACES.protein, walkers = ready(new Walkers(nowhere(4000), { pace: D, seed: 19 })), shown = nowhere(4000), [real, dt] = PICTURES[0];
   const square = () => shown.reduce((sum, x) => sum + x * x, 0) / shown.length;
@@ -93,4 +103,36 @@ test("smoothed as a slow eye sees it, what is shown goes the same way a moment l
   for (let n = 0; n < 120; n++) walkers.step(dt), seen(shown, walkers.at, real, 0.15);
   assert.ok(Math.abs((square() - first) / (2 * D * 120 * dt) - 1) < 0.1, `${(square() - first) / (2 * D * 120 * dt)}`);
   assert.ok(Math.abs(shown.reduce((sum, x) => sum + x, 0) / shown.length) < 4.5 * Math.sqrt((2 * D * 180 * dt) / 12000));
+});
+
+test("drawn to scale near the membrane, proteins turn one another back and still get on at their measured pace over ways longer than themselves; a lipid stays by its place, and changes places as often as makes its pace", () => {
+  const nm = 1e-3, random = seeded(3), along = 90 * nm, out = [-120 * nm, -5 * nm], heights = [2.7 * nm, 10.5 * nm], count = Math.round(3e6 * 2 * along * (out[1] - out[0]) * 10 * nm), radii = Float32Array.from({ length: count }, () => 2.5 * nm * (0.72 + 0.62 * random() ** 1.7));
+  const room = new Slice({ along, heights, out, radii, touch: 0.92 }), making = room.places(count, random);
+  let made;
+  do made = making.next(); while (!made.done);
+  const walkers = ready(new Walkers(made.value, { pace: AMONG * PACES.protein, reach: 0.5 * nm, seed: 5, room }));
+  assert.deepEqual([walkers.count, walkers.lost], [count, 0]);
+  run(walkers, 5e-9, 1e-6);
+  // Over so short a way few have come to the open edges.
+  let square = 0, near = 0;
+  for (let k = 0; k < count; k++) {
+    square += (walkers.at[3 * k] - walkers.home[3 * k]) ** 2 + (walkers.at[3 * k + 2] - walkers.home[3 * k + 2]) ** 2;
+    for (let n = 0; n < k; n++) if (Math.hypot(...[0, 1, 2].map((d) => walkers.at[3 * k + d] - walkers.at[3 * n + d])) < 0.919 * (radii[k] + radii[n])) near++;
+  }
+  const pace = square / count / 4 / 1e-6;
+  assert.ok(near === 0 && Math.abs(pace / PACES.protein - 1) < 0.25, `${near} too near, ${pace} square micrometres a second`);
+  // Lipids: 60 places in a row, 0.85 nm apart, each with its tail.
+  const heads = { count: 60, instanceMatrix: { array: new Float32Array(16 * 60) } }, tails = { array: new Float32Array(6 * 60) };
+  for (let k = 0; k < 60; k++) heads.instanceMatrix.array[16 * k + 12] = 0.85 * nm * k;
+  const lipids = new Lipids({ heads, tails, pace: 5.4, unit: 1, side: { x: 1, z: 0 }, out: { x: 0, z: 1 }, chance: chanceOf(5) }), dt = 1e-10, steps = 40000;
+  let held = 0;
+  for (let n = 0; n < steps; n++) {
+    lipids.step(dt);
+    held += lipids.off.reduce((sum, x, i) => sum + (i % 3 === 2 ? x * x : 0), 0) / 60;
+  }
+  assert.ok(Math.abs(Math.sqrt(held / steps) / (0.12 * nm) - 1) < 0.03, `held within ${Math.sqrt(held / steps)}`);
+  const due = (59 * steps * dt * 5.4) / (0.85 * nm) ** 2; // from place to place, a² times as often either way is its pace
+  assert.ok(Math.abs(lipids.swaps - due) < 4.5 * Math.sqrt(due), `${lipids.swaps} changes of place, ${due} due`);
+  lipids.home();
+  assert.ok(heads.instanceMatrix.array[16 + 12] === Math.fround(0.85 * nm) && heads.instanceMatrix.array[13] === 0);
 });
