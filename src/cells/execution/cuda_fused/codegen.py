@@ -42,6 +42,7 @@ from .hooks import (
     DiscreteJumpSpec,
     StokesPivotSpec,
     SwitchRingSpec,
+    extract_uncoupled_coop_direction_dL,
     verify_ion_readout_params,
 )
 
@@ -283,6 +284,13 @@ def render_graph_header(ir: FusedGraphIR) -> str:
             raise ValueError(
                 "Codegen refused CooperativeRingJumpSpec with incompatible SwitchRingSpec modes"
             )
+        if not sw.refresh_couple_direction_log:
+            _, dl_cg_errs = extract_uncoupled_coop_direction_dL(sw)
+            if dl_cg_errs:
+                raise ValueError(
+                    "Codegen refused CooperativeRingJumpSpec with non-conservative uncoupled "
+                    f"switch_log_table: {dl_cg_errs}"
+                )
         assert dj is not None
         rbj_errs = rbj.verify(
             n_shafts=ir.n_shafts,

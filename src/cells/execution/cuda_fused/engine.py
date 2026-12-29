@@ -129,6 +129,7 @@ class _CellsCfWave2bArgs(ct.Structure):
         ("h_sample_extents", ct.POINTER(ct.c_double)),
         ("h_sample_tangent", ct.POINTER(ct.c_double)),
         ("h_sample_pivot_shape", ct.POINTER(ct.c_double)),
+        ("h_initial_motor_states", ct.POINTER(ct.c_int)),
     ]
 
 
@@ -1818,6 +1819,22 @@ def resolve_proposal_bounds(
 
     if ir.switch_rings is not None:
         sr = ir.switch_rings
+        has_coop_rj = (
+            ir.discrete_jumps is not None
+            and ir.discrete_jumps.ring_binding_jumps is not None
+        )
+        if (
+            bool(sr.refresh_couple_direction_log)
+            and (sr.refresh_transition_mode == "boltzmann_ring_flip" or has_coop_rj)
+            and uses_baseline_pol
+        ):
+            raise ValueError(
+                "SwitchRingSpec with refresh_couple_direction_log=True under "
+                "boltzmann_ring_flip or CooperativeRingJumpSpec requires reversible "
+                "ring policies (PolicyMode.REVERSIBLE_MARK_SWITCH or "
+                "PolicyMode.IMPOSED_DIRECTION_TAPE); non-ring baseline policies do not "
+                "book direction-switch heat"
+            )
         max_entry_rate = float(np.max(sr.switch_rate_table[:, :, :, 0]))
         max_exit_rate = float(np.max(sr.switch_rate_table[:, :, :, 1]))
         needs_native_reversible = uses_rev_switch or (uses_dir_tape and bool(decoupled_native_ring))
@@ -3415,10 +3432,14 @@ class FusedCudaEngine:
         *,
         B: int,
         sx: np.ndarray,
+        pol_arr: np.ndarray,
         initial_ring_states: np.ndarray | Sequence[int] | None,
         seed_jump_copies: np.ndarray | Sequence[int] | None,
         initial_pivot_shape: np.ndarray | None,
-    ) -> tuple[np.ndarray | None, np.ndarray | None, np.ndarray | None]:
+        initial_motor_states: np.ndarray | Sequence[int] | None = None,
+    ) -> tuple[
+        np.ndarray | None, np.ndarray | None, np.ndarray | None, np.ndarray | None
+    ]:
         """Validate 2B.4 rank-1/rank-2 per-cell initial states upfront before CUDA or sharding."""
         init_rings_arr: np.ndarray | None = None
         if initial_ring_states is not None:
@@ -3439,6 +3460,57 @@ class FusedCudaEngine:
             if not bool(np.all((r_2d == 0) | (r_2d == 1))):
                 raise ValueError("initial_ring_states entries must be strictly in {0, 1}")
             init_rings_arr = np.ascontiguousarray(r_2d, dtype=np.int32)
+
+        init_motors_arr: np.ndarray | None = None
+        if initial_motor_states is not None:
+            m_raw = _parse_strict_int_array(initial_motor_states, "initial_motor_states")
+            if m_raw.shape == (self.ir.n_shafts,):
+                m_2d = np.broadcast_to(m_raw[None, :], (B, self.ir.n_shafts))
+            elif m_raw.shape == (B, self.ir.n_shafts):
+                m_2d = m_raw
+            else:
+                raise ValueError(
+                    f"initial_motor_states must have shape ({self.ir.n_shafts},) or "
+                    f"({B}, {self.ir.n_shafts}), got {m_raw.shape}"
+                )
+            if not bool(np.all((m_2d == 0) | (m_2d == 1))):
+                raise ValueError("initial_motor_states entries must be strictly in {0, 1}")
+            init_motors_arr = np.ascontiguousarray(m_2d, dtype=np.int32)
+
+            ring_pol_mask = (pol_arr == int(PolicyMode.REVERSIBLE_MARK_SWITCH)) | (
+                pol_arr == int(PolicyMode.IMPOSED_DIRECTION_TAPE)
+            )
+            non_ring_mask = ~ring_pol_mask
+            if bool(np.any(non_ring_mask)) and bool(np.any(init_motors_arr[non_ring_mask] != 0)):
+                raise ValueError(
+                    "Non-zero initial_motor_states requires a reversible ring policy "
+                    "(REVERSIBLE_MARK_SWITCH or IMPOSED_DIRECTION_TAPE); paired-token "
+                    "baseline policies must start all shafts CCW (0)"
+                )
+            if (
+                self.ir.switch_rings is not None
+                and self.ir.switch_rings.switch_table_mode != "conformational"
+                and bool(np.any(ring_pol_mask))
+            ):
+                eff_rings_2d = (
+                    init_rings_arr
+                    if init_rings_arr is not None
+                    else np.broadcast_to(
+                        np.asarray(self.ir.switch_rings.initial_ring_states, dtype=np.int32)[
+                            None, :
+                        ],
+                        (B, self.ir.n_shafts),
+                    )
+                )
+                if not bool(
+                    np.array_equal(init_motors_arr[ring_pol_mask], eff_rings_2d[ring_pol_mask])
+                ):
+                    raise ValueError(
+                        "initial_motor_states must match effective initial_ring_states for cells "
+                        "using REVERSIBLE_MARK_SWITCH or IMPOSED_DIRECTION_TAPE under "
+                        "SwitchTableMode.DIRECTION (use SwitchTableMode.CONFORMATIONAL to "
+                        "decouple initial motor direction from ring conformation)"
+                    )
 
         seed_copies_arr: np.ndarray | None = None
         if seed_jump_copies is not None:
@@ -3497,7 +3569,7 @@ class FusedCudaEngine:
                 )
             init_shape_arr = sh_2d
 
-        return init_rings_arr, seed_copies_arr, init_shape_arr
+        return init_rings_arr, seed_copies_arr, init_shape_arr, init_motors_arr
 
     def _validate_bath_tape_and_exch(
         self,
@@ -3820,6 +3892,7 @@ class FusedCudaEngine:
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        initial_motor_states: np.ndarray | Sequence[int] | None = None,
         seed_jump_copies: np.ndarray | Sequence[int] | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
@@ -3999,12 +4072,16 @@ class FusedCudaEngine:
             assert bath_tape_arr is not None
             bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
 
-        init_rings_arr, seed_copies_arr, init_shape_arr = self._validate_wave2b_initial_states(
-            B=B,
-            sx=sx,
-            initial_ring_states=initial_ring_states,
-            seed_jump_copies=seed_jump_copies,
-            initial_pivot_shape=initial_pivot_shape,
+        init_rings_arr, seed_copies_arr, init_shape_arr, init_motors_arr = (
+            self._validate_wave2b_initial_states(
+                B=B,
+                sx=sx,
+                pol_arr=pol_arr,
+                initial_ring_states=initial_ring_states,
+                seed_jump_copies=seed_jump_copies,
+                initial_pivot_shape=initial_pivot_shape,
+                initial_motor_states=initial_motor_states,
+            )
         )
         sf_arr, sample_slot_map, eff_sample_fields, sample_bytes_per_frame = (
             self._validate_sample_frames(
@@ -4182,6 +4259,9 @@ class FusedCudaEngine:
                         seed_delta=sd[idx] if sd.ndim == 2 else sd,
                         initial_ring_states=(
                             init_rings_arr[idx] if init_rings_arr is not None else None
+                        ),
+                        initial_motor_states=(
+                            init_motors_arr[idx] if init_motors_arr is not None else None
                         ),
                         seed_jump_copies=(
                             seed_copies_arr[idx] if seed_copies_arr is not None else None
@@ -4546,6 +4626,7 @@ class FusedCudaEngine:
             sx.ndim == 2
             or sd.ndim == 2
             or init_rings_arr is not None
+            or init_motors_arr is not None
             or seed_copies_arr is not None
             or init_shape_arr is not None
             or bath_tape_arr is not None
@@ -4685,6 +4766,7 @@ class FusedCudaEngine:
                 h_sample_extents=_ptr(sample_extents),
                 h_sample_tangent=_ptr(sample_tangent),
                 h_sample_pivot_shape=_ptr(sample_pivot_shape),
+                h_initial_motor_states=_ptr(init_motors_arr, ct.c_int),
             )
             rc = self.dll.cells_cf_run_trajectories_batch_ext(*base_call_args, ct.byref(ext_args))
         else:
@@ -4918,6 +5000,7 @@ class FusedCudaEngine:
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        initial_motor_states: np.ndarray | Sequence[int] | None = None,
         seed_jump_copies: np.ndarray | Sequence[int] | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
@@ -4979,6 +5062,7 @@ class FusedCudaEngine:
             seed_x=seed_x,
             seed_delta=seed_delta,
             initial_ring_states=initial_ring_states,
+            initial_motor_states=initial_motor_states,
             seed_jump_copies=seed_jump_copies,
             imposed=imposed,
             levels=levels,
@@ -5033,6 +5117,12 @@ class FusedCudaEngine:
         upper: float | None = None,
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
+        initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        initial_motor_states: np.ndarray | Sequence[int] | None = None,
+        seed_jump_copies: np.ndarray | Sequence[int] | None = None,
+        initial_tangents: np.ndarray | None = None,
+        initial_tangent: np.ndarray | None = None,
+        initial_pivot_shape: np.ndarray | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
         proposal_bound_rate_s: float | None = None,
         precomputed_key_tapes: Mapping[int, Any] | None = None,
@@ -5063,6 +5153,12 @@ class FusedCudaEngine:
             upper=upper,
             seed_x=seed_x,
             seed_delta=seed_delta,
+            initial_ring_states=initial_ring_states,
+            initial_motor_states=initial_motor_states,
+            seed_jump_copies=seed_jump_copies,
+            initial_tangents=initial_tangents,
+            initial_tangent=initial_tangent,
+            initial_pivot_shape=initial_pivot_shape,
             tape_spec=tape_spec,
             proposal_bound_rate_s=proposal_bound_rate_s,
             precomputed_key_tapes=precomputed_key_tapes,
@@ -5328,6 +5424,42 @@ def _assemble_key_tapes(
     return headings, marks_list, kicks, noise
 
 
+def _project_calibration_init_array(
+    raw: Any,
+    *,
+    label: str,
+    tail: int,
+    is_int: bool,
+    keys_list: list[int],
+    first_pos_by_key: dict[int, int],
+    missing_indices: list[int],
+    n_branches_per_key: int,
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """Validate and project a rank-1 or rank-2 (K, tail) initial-state array for calibration."""
+    if raw is None:
+        return None, None
+    arr = _parse_strict_int_array(raw, label) if is_int else _as_numeric_f64_array(raw, label)
+    K = len(keys_list)
+    if arr.shape == (tail,):
+        if not is_int and not bool(np.all(np.isfinite(arr))):
+            raise ValueError(f"{label} must contain finite values")
+        return arr, arr
+    if arr.shape != (K, tail):
+        raise ValueError(f"{label} must have shape ({tail},) or ({K}, {tail}), got {arr.shape}")
+    if not is_int and not bool(np.all(np.isfinite(arr))):
+        raise ValueError(f"{label} must contain finite values")
+    for pos, k in enumerate(keys_list):
+        pos0 = first_pos_by_key[k]
+        if pos != pos0 and not bool(np.array_equal(arr[pos], arr[pos0])):
+            raise ValueError(
+                f"Duplicate key {k} in calibrate_chebyshev_tables carries conflicting {label} "
+                f"rows (indices {pos0} and {pos})"
+            )
+    donor_arr = np.ascontiguousarray(arr[missing_indices]) if missing_indices else None
+    branch_arr = np.ascontiguousarray(np.repeat(arr, n_branches_per_key, axis=0))
+    return donor_arr, branch_arr
+
+
 def _calibrate_chebyshev_fixed_donor(
     *,
     runner: FusedCudaEngine | MultiGpuFusedEngine,
@@ -5339,6 +5471,12 @@ def _calibrate_chebyshev_fixed_donor(
     upper: float | None,
     seed_x: np.ndarray | None,
     seed_delta: np.ndarray | None,
+    initial_ring_states: np.ndarray | Sequence[int] | None = None,
+    initial_motor_states: np.ndarray | Sequence[int] | None = None,
+    seed_jump_copies: np.ndarray | Sequence[int] | None = None,
+    initial_tangents: np.ndarray | None = None,
+    initial_tangent: np.ndarray | None = None,
+    initial_pivot_shape: np.ndarray | None = None,
     tape_spec: PhiloxTapeSpec | None,
     proposal_bound_rate_s: float | None,
     precomputed_key_tapes: Mapping[int, Any] | None,
@@ -5366,11 +5504,24 @@ def _calibrate_chebyshev_fixed_donor(
         if center_uM not in g_tuple:
             raise ValueError(f"center_bath_uM={center_uM!r} is not present in Chebyshev grid")
 
+    eff_init_tan = _resolve_initial_tangents_arg(initial_tangents, initial_tangent)
+    if initial_ring_states is not None and ir.switch_rings is None:
+        raise ValueError("initial_ring_states requires FusedGraphIR.switch_rings to be enabled")
+    if seed_jump_copies is not None and ir.discrete_jumps is None:
+        raise ValueError("seed_jump_copies requires FusedGraphIR.discrete_jumps to be enabled")
+    if eff_init_tan is not None and ir.stokes_pivot is None:
+        raise ValueError("initial_tangents requires FusedGraphIR.stokes_pivot to be enabled")
+    if initial_pivot_shape is not None and ir.stokes_pivot is None:
+        raise ValueError("initial_pivot_shape requires FusedGraphIR.stokes_pivot to be enabled")
+
     # Step 1: Collect or run uniform donors at center_uM under PolicyMode.CLOSED_LOOP
     donor_proposed: dict[int, np.ndarray] = {}
+    first_pos_by_key: dict[int, int] = {}
     missing_keys: list[int] = []
+    missing_indices: list[int] = []
     seen_missing: set[int] = set()
-    for k in keys_list:
+    for pos, k in enumerate(keys_list):
+        first_pos_by_key.setdefault(k, pos)
         if flat_donors is not None and k in flat_donors:
             sched = np.ascontiguousarray(flat_donors[k], dtype=np.float64)
             if sched.shape != (n_issues + 1, ir.n_shafts):
@@ -5380,7 +5531,88 @@ def _calibrate_chebyshev_fixed_donor(
             donor_proposed[k] = sched
         elif k not in seen_missing:
             missing_keys.append(k)
+            missing_indices.append(pos)
             seen_missing.add(k)
+
+    off_knots = [g for g in g_tuple if g != center_uM]
+    extra_lvls = [float(x) for x in extra_levels_per_key]
+    branch_levels = off_knots + extra_lvls
+    n_branches_per_key = len(branch_levels)
+
+    proj_kw = dict(
+        keys_list=keys_list,
+        first_pos_by_key=first_pos_by_key,
+        missing_indices=missing_indices,
+        n_branches_per_key=n_branches_per_key,
+    )
+    donor_sx, branch_sx = _project_calibration_init_array(
+        seed_x, label="seed_x", tail=ir.n_internal, is_int=False, **proj_kw
+    )
+    donor_sd, branch_sd = _project_calibration_init_array(
+        seed_delta, label="seed_delta", tail=ir.n_pools, is_int=False, **proj_kw
+    )
+    donor_rings, branch_rings = _project_calibration_init_array(
+        initial_ring_states,
+        label="initial_ring_states",
+        tail=ir.n_shafts,
+        is_int=True,
+        **proj_kw,
+    )
+    if branch_rings is not None and not bool(np.all((branch_rings == 0) | (branch_rings == 1))):
+        raise ValueError("initial_ring_states entries must be strictly in {0, 1}")
+    donor_motors, branch_motors = _project_calibration_init_array(
+        initial_motor_states,
+        label="initial_motor_states",
+        tail=ir.n_shafts,
+        is_int=True,
+        **proj_kw,
+    )
+    if branch_motors is not None:
+        if not bool(np.all((branch_motors == 0) | (branch_motors == 1))):
+            raise ValueError("initial_motor_states entries must be strictly in {0, 1}")
+        if bool(np.any(branch_motors != 0)):
+            raise ValueError(
+                "Non-zero initial_motor_states requires a reversible ring policy; "
+                "calibrate_chebyshev_tables runs baseline CLOSED_LOOP/IMPOSED_SCHEDULE policies"
+            )
+    donor_copies, branch_copies = _project_calibration_init_array(
+        seed_jump_copies,
+        label="seed_jump_copies",
+        tail=(ir.discrete_jumps.n_jump_species if ir.discrete_jumps is not None else 0),
+        is_int=True,
+        **proj_kw,
+    )
+    if branch_copies is not None and branch_copies.size > 0:
+        if int(np.min(branch_copies)) < 0 or int(np.max(branch_copies)) > _INT32_MAX:
+            raise ValueError(f"seed_jump_copies entries must lie in [0, {_INT32_MAX}]")
+    donor_tan, branch_tan = _project_calibration_init_array(
+        eff_init_tan,
+        label="initial_tangents",
+        tail=3,
+        is_int=False,
+        **proj_kw,
+    )
+    donor_shape, branch_shape = _project_calibration_init_array(
+        initial_pivot_shape,
+        label="initial_pivot_shape",
+        tail=2,
+        is_int=False,
+        **proj_kw,
+    )
+
+    donor_extra_init: dict[str, Any] = {}
+    branch_extra_init: dict[str, Any] = {}
+    for kw_name, d_val, b_val in (
+        ("initial_ring_states", donor_rings, branch_rings),
+        ("initial_motor_states", donor_motors, branch_motors),
+        ("seed_jump_copies", donor_copies, branch_copies),
+        ("initial_tangents", donor_tan, branch_tan),
+        ("initial_pivot_shape", donor_shape, branch_shape),
+    ):
+        if d_val is not None:
+            donor_extra_init[kw_name] = d_val
+        if b_val is not None:
+            branch_extra_init[kw_name] = b_val
 
     expected_duration_s = float(n_issues) * _ISSUE_DT_S
     if precomputed_key_tapes is not None:
@@ -5401,8 +5633,8 @@ def _calibrate_chebyshev_fixed_donor(
             policies=[PolicyMode.CLOSED_LOOP] * len(missing_keys),
             world=WorldFieldParams.constant_bath(center_uM),
             seconds=seconds,
-            seed_x=seed_x,
-            seed_delta=seed_delta,
+            seed_x=donor_sx,
+            seed_delta=donor_sd,
             precomputed_tapes=_assemble_key_tapes(
                 missing_keys,
                 precomputed_key_tapes,
@@ -5420,6 +5652,7 @@ def _calibrate_chebyshev_fixed_donor(
             exact_log=exact_log,
             use_cuda_graph=use_cuda_graph,
             issues_per_node=issues_per_node,
+            **donor_extra_init,
             **extra_run_kwargs,
         )
         assert res_donors.proposed is not None
@@ -5427,11 +5660,6 @@ def _calibrate_chebyshev_fixed_donor(
             donor_proposed[k] = res_donors.proposed[idx].copy()
 
     # Step 2: Run the 15 off-center knots (+ any extra validation levels) under IMPOSED_SCHEDULE
-    off_knots = [g for g in g_tuple if g != center_uM]
-    extra_lvls = [float(x) for x in extra_levels_per_key]
-    branch_levels = off_knots + extra_lvls
-    n_branches_per_key = len(branch_levels)
-
     branch_keys: list[int] = []
     branch_bath: list[float] = []
     branch_imposed = np.empty(
@@ -5453,8 +5681,8 @@ def _calibrate_chebyshev_fixed_donor(
         policies=[PolicyMode.IMPOSED_SCHEDULE] * len(branch_keys),
         seconds=seconds,
         bath_uM=np.array(branch_bath, dtype=np.float64),
-        seed_x=seed_x,
-        seed_delta=seed_delta,
+        seed_x=branch_sx,
+        seed_delta=branch_sd,
         imposed=branch_imposed,
         precomputed_tapes=_assemble_key_tapes(
             branch_keys,
@@ -5474,6 +5702,7 @@ def _calibrate_chebyshev_fixed_donor(
         use_cuda_graph=use_cuda_graph,
         issues_per_node=issues_per_node,
         _allow_per_cell_bath_override=True,
+        **branch_extra_init,
         **extra_run_kwargs,
     )
     assert res_branches.proposed is not None
@@ -5585,6 +5814,7 @@ class MultiGpuFusedEngine:
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        initial_motor_states: np.ndarray | Sequence[int] | None = None,
         seed_jump_copies: np.ndarray | Sequence[int] | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
@@ -5642,6 +5872,7 @@ class MultiGpuFusedEngine:
                 seed_x=seed_x,
                 seed_delta=seed_delta,
                 initial_ring_states=initial_ring_states,
+                initial_motor_states=initial_motor_states,
                 seed_jump_copies=seed_jump_copies,
                 imposed=imposed,
                 levels=levels,
@@ -5778,13 +6009,15 @@ class MultiGpuFusedEngine:
         if is_full_bath_tape:
             assert bath_tape_arr is not None
             bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
-        init_rings_arr, seed_copies_arr, init_shape_arr = (
+        init_rings_arr, seed_copies_arr, init_shape_arr, init_motors_arr = (
             self.primary._validate_wave2b_initial_states(
                 B=B,
                 sx=sx,
+                pol_arr=pol_arr,
                 initial_ring_states=initial_ring_states,
                 seed_jump_copies=seed_jump_copies,
                 initial_pivot_shape=initial_pivot_shape,
+                initial_motor_states=initial_motor_states,
             )
         )
         sf_arr, _, eff_sample_fields, _ = self.primary._validate_sample_frames(
@@ -5817,6 +6050,9 @@ class MultiGpuFusedEngine:
                 seed_delta=sd[idx] if sd.ndim == 2 else sd,
                 initial_ring_states=(
                     init_rings_arr[idx] if init_rings_arr is not None else None
+                ),
+                initial_motor_states=(
+                    init_motors_arr[idx] if init_motors_arr is not None else None
                 ),
                 seed_jump_copies=(
                     seed_copies_arr[idx] if seed_copies_arr is not None else None
@@ -5874,6 +6110,12 @@ class MultiGpuFusedEngine:
         upper: float | None = None,
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
+        initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        initial_motor_states: np.ndarray | Sequence[int] | None = None,
+        seed_jump_copies: np.ndarray | Sequence[int] | None = None,
+        initial_tangents: np.ndarray | None = None,
+        initial_tangent: np.ndarray | None = None,
+        initial_pivot_shape: np.ndarray | None = None,
         tape_spec: PhiloxTapeSpec | None = None,
         proposal_bound_rate_s: float | None = None,
         precomputed_key_tapes: Mapping[int, Any] | None = None,
@@ -5895,6 +6137,12 @@ class MultiGpuFusedEngine:
             upper=upper,
             seed_x=seed_x,
             seed_delta=seed_delta,
+            initial_ring_states=initial_ring_states,
+            initial_motor_states=initial_motor_states,
+            seed_jump_copies=seed_jump_copies,
+            initial_tangents=initial_tangents,
+            initial_tangent=initial_tangent,
+            initial_pivot_shape=initial_pivot_shape,
             tape_spec=tape_spec,
             proposal_bound_rate_s=proposal_bound_rate_s,
             precomputed_key_tapes=precomputed_key_tapes,

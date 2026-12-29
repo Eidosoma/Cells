@@ -79,6 +79,7 @@ class FusedCudaSession:
         seed_x: np.ndarray | None = None,
         seed_delta: np.ndarray | None = None,
         initial_ring_states: np.ndarray | Sequence[int] | None = None,
+        initial_motor_states: np.ndarray | Sequence[int] | None = None,
         seed_jump_copies: np.ndarray | Sequence[int] | None = None,
         imposed: np.ndarray | None = None,
         levels: np.ndarray | None = None,
@@ -286,13 +287,15 @@ class FusedCudaSession:
             assert bath_tape_arr is not None
             bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
 
-        init_rings_arr, seed_copies_arr, init_shape_arr = (
+        init_rings_arr, seed_copies_arr, init_shape_arr, init_motors_arr = (
             engine._validate_wave2b_initial_states(
                 B=B,
                 sx=sx,
+                pol_arr=pol_arr,
                 initial_ring_states=initial_ring_states,
                 seed_jump_copies=seed_jump_copies,
                 initial_pivot_shape=initial_pivot_shape,
+                initial_motor_states=initial_motor_states,
             )
         )
 
@@ -534,6 +537,7 @@ class FusedCudaSession:
             sx.ndim == 2
             or sd.ndim == 2
             or init_rings_arr is not None
+            or init_motors_arr is not None
             or seed_copies_arr is not None
             or init_shape_arr is not None
             or bath_tape_arr is not None
@@ -633,6 +637,7 @@ class FusedCudaSession:
                 h_seed_jump_copies=_ptr(seed_copies_arr, ct.c_int32),
                 h_initial_pivot_shape=_ptr(init_shape_arr),
                 h_bath_tape=_ptr(bath_tape_arr),
+                h_initial_motor_states=_ptr(init_motors_arr, ct.c_int),
             )
             rc = engine.dll.cells_cf_session_open_ext(*open_args, ct.byref(open_ext))
         else:

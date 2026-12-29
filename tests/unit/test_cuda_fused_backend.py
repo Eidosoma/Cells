@@ -3787,6 +3787,164 @@ def test_d560_external_review_fixes_p0_p1() -> None:
             )
             assert len(tabs_fd) == 2 and len(cal_seen) == 1 and cal_seen[0].n_shafts == 5
 
+    # Finding 2b: calibrate_chebyshev_tables rank-2 per-cell initial states & extra kwargs
+    ir_cal_full = _make_hook_d_ir(
+        _make_hook_c_ir(_make_hook_b_ir(_make_hook_a_ir(base), viscoelastic=True)),
+        max_ring_sites=56,
+        refresh_streams_per_shaft=0,
+        prng_base=64,
+    )
+    assert ir_cal_full.discrete_jumps is not None
+    eng_cal_f = object.__new__(FusedCudaEngine)
+    eng_cal_f.ir = ir_cal_full
+    eng_cal_f.default_world = WorldFieldParams.constant_bath(18.5)
+    eng_cal_f._has_explicit_default_world = True
+    mg_cal_f = object.__new__(MultiGpuFusedEngine)
+    mg_cal_f.primary = eng_cal_f
+    mg_cal_f.devices = (0, 1)
+    cal_kw_calls: list[dict[str, object]] = []
+
+    def _stub_run_for_cal_r2(self, **kw):
+        n_b = len(kw["keys"])
+        n_iss = int(round(float(kw["seconds"]) / 0.0125))
+        cal_kw_calls.append(dict(kw))
+        return BatchResult(
+            final_view=np.zeros((n_b, 66)),
+            final_delta=np.zeros((n_b, ir_cal_full.n_pools)),
+            final_x=np.zeros((n_b, ir_cal_full.n_internal)),
+            final_cycles=np.zeros((n_b, ir_cal_full.n_cycles)),
+            final_extents=None,
+            final_heat=np.zeros((n_b, 3)),
+            final_low=np.zeros(n_b),
+            events=None,
+            proposed=np.full((n_b, n_iss + 1, ir_cal_full.n_shafts), 2.0),
+            applied=None,
+            frames_low=None,
+            frames_view=None,
+            frames_delta=None,
+            frames_x=None,
+            frames_cycles=None,
+            frames_extents=None,
+            err_codes=np.zeros(n_b, dtype=np.int32),
+            timings_ms={"wall_ms": 0.1},
+        )
+
+    sx_c2 = np.repeat(ir_cal_full.signal0[None, :], 2, axis=0)
+    sx_c2[0, 0] *= 1.07
+    sx_c2[1, 0] *= 0.91
+    sd_c2 = np.repeat(ir_cal_full.start_delta[None, :], 2, axis=0)
+    sd_c2[0, 0] += 0.015
+    sd_c2[1, 0] -= 0.02
+    rs_c2 = np.array([[1, 0, 1, 0, 0], [0, 1, 0, 1, 1]], dtype=np.int32)
+    ms_c2 = np.zeros((2, 5), dtype=np.int32)
+    cp_c2 = np.repeat(ir_cal_full.discrete_jumps.initial_copies[None, :], 2, axis=0)
+    cp_c2[1, 0] = max(0, int(cp_c2[1, 0]) - 1)
+    tan_c2 = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+    shp_c2 = np.array([[0.01, -0.02], [-0.03, 0.04]], dtype=np.float64)
+    flat_c1 = {11: np.full((3, 5), 2.0)}
+    flat_c2 = {11: np.full((3, 5), 2.0), 22: np.full((3, 5), 2.0)}
+    with pytest.MonkeyPatch.context() as mp_c2:
+        mp_c2.setattr(FusedCudaEngine, "run_trajectories", _stub_run_for_cal_r2)
+        mp_c2.setattr(MultiGpuFusedEngine, "run_trajectories", _stub_run_for_cal_r2)
+        for runner_obj in (eng_cal_f, mg_cal_f):
+            # 1) Fresh donors: Step 1 gets (2, ...), Step 2 gets repeat(..., 15, axis=0)
+            cal_kw_calls.clear()
+            tabs_r2, _ = runner_obj.calibrate_chebyshev_tables(
+                [11, 22],
+                seconds=0.025,
+                seed_x=sx_c2,
+                seed_delta=sd_c2,
+                initial_ring_states=rs_c2,
+                initial_motor_states=ms_c2,
+                seed_jump_copies=cp_c2,
+                initial_tangents=tan_c2,
+                initial_pivot_shape=shp_c2,
+            )
+            assert len(tabs_r2) == 2 and len(cal_kw_calls) == 2
+            c_don, c_br = cal_kw_calls
+            assert c_don["keys"] == [11, 22] and len(c_br["keys"]) == 30
+            assert np.array_equal(c_don["seed_x"], sx_c2)
+            assert np.array_equal(c_br["seed_x"], np.repeat(sx_c2, 15, axis=0))
+            assert np.array_equal(c_don["seed_delta"], sd_c2)
+            assert np.array_equal(c_br["seed_delta"], np.repeat(sd_c2, 15, axis=0))
+            assert np.array_equal(c_don["initial_ring_states"], rs_c2)
+            assert np.array_equal(c_br["initial_ring_states"], np.repeat(rs_c2, 15, axis=0))
+            assert np.array_equal(c_don["initial_motor_states"], ms_c2)
+            assert np.array_equal(c_br["initial_motor_states"], np.repeat(ms_c2, 15, axis=0))
+            assert np.array_equal(c_don["seed_jump_copies"], cp_c2)
+            assert np.array_equal(c_br["seed_jump_copies"], np.repeat(cp_c2, 15, axis=0))
+            assert np.array_equal(c_don["initial_tangents"], tan_c2)
+            assert np.array_equal(c_br["initial_tangents"], np.repeat(tan_c2, 15, axis=0))
+            assert np.array_equal(c_don["initial_pivot_shape"], shp_c2)
+            assert np.array_equal(c_br["initial_pivot_shape"], np.repeat(shp_c2, 15, axis=0))
+
+            # 2) Partial flat_donors: Step 1 gets ONLY row 1 (key 22), Step 2 gets all 30
+            cal_kw_calls.clear()
+            runner_obj.calibrate_chebyshev_tables(
+                [11, 22],
+                seconds=0.025,
+                flat_donors=flat_c1,
+                seed_x=sx_c2,
+                seed_delta=sd_c2,
+                initial_ring_states=rs_c2,
+                seed_jump_copies=cp_c2,
+                initial_tangent=tan_c2,
+                initial_pivot_shape=shp_c2,
+            )
+            assert len(cal_kw_calls) == 2
+            assert cal_kw_calls[0]["keys"] == [22]
+            assert np.array_equal(cal_kw_calls[0]["seed_x"], sx_c2[[1]])
+            assert np.array_equal(cal_kw_calls[0]["seed_delta"], sd_c2[[1]])
+            assert np.array_equal(cal_kw_calls[0]["initial_ring_states"], rs_c2[[1]])
+            assert np.array_equal(cal_kw_calls[0]["seed_jump_copies"], cp_c2[[1]])
+            assert np.array_equal(cal_kw_calls[0]["initial_tangents"], tan_c2[[1]])
+            assert np.array_equal(cal_kw_calls[0]["initial_pivot_shape"], shp_c2[[1]])
+            assert np.array_equal(cal_kw_calls[1]["seed_x"], np.repeat(sx_c2, 15, axis=0))
+
+            # 3) All cached flat_donors: Step 1 skipped, Step 2 gets all 30 expanded rows
+            cal_kw_calls.clear()
+            runner_obj.calibrate_chebyshev_tables(
+                [11, 22], seconds=0.025, flat_donors=flat_c2, seed_x=sx_c2, seed_delta=sd_c2,
+            )
+            assert len(cal_kw_calls) == 1
+            assert np.array_equal(cal_kw_calls[0]["seed_x"], np.repeat(sx_c2, 15, axis=0))
+            assert np.array_equal(cal_kw_calls[0]["seed_delta"], np.repeat(sd_c2, 15, axis=0))
+
+            # 4) Duplicate keys: identical rank-2 rows pass; differing rows fail closed (0 calls)
+            cal_kw_calls.clear()
+            sx_same = np.repeat(sx_c2[:1], 2, axis=0)
+            runner_obj.calibrate_chebyshev_tables([11, 11], seconds=0.025, seed_x=sx_same)
+            assert len(cal_kw_calls) == 2
+            assert cal_kw_calls[0]["keys"] == [11]
+            assert np.array_equal(cal_kw_calls[0]["seed_x"], sx_same[[0]])
+            assert np.array_equal(cal_kw_calls[1]["seed_x"], np.repeat(sx_same, 15, axis=0))
+
+            cal_kw_calls.clear()
+            with pytest.raises(ValueError, match="Duplicate key 11.*conflicting seed_x"):
+                runner_obj.calibrate_chebyshev_tables([11, 11], seconds=0.025, seed_x=sx_c2)
+            with pytest.raises(ValueError, match="seed_x"):
+                runner_obj.calibrate_chebyshev_tables(
+                    [11, 22], seconds=0.025, seed_x=np.repeat(ir_cal_full.signal0[None, :], 3, 0)
+                )
+            with pytest.raises(ValueError, match="both initial_tangent and initial_tangents"):
+                runner_obj.calibrate_chebyshev_tables(
+                    [11, 22], seconds=0.025, initial_tangent=tan_c2, initial_tangents=tan_c2
+                )
+            with pytest.raises(ValueError, match="Non-zero initial_motor_states"):
+                runner_obj.calibrate_chebyshev_tables(
+                    [11, 22], seconds=0.025, initial_motor_states=[1, 0, 0, 0, 0]
+                )
+            assert cal_kw_calls == []
+        # Missing Hook C/D/B feature refused upfront with 0 launches
+        cal_kw_calls.clear()
+        with pytest.raises(ValueError, match="discrete_jumps"):
+            eng_cal.calibrate_chebyshev_tables([11, 22], seconds=0.025, seed_jump_copies=cp_c2)
+        with pytest.raises(ValueError, match="switch_rings"):
+            eng_cal.calibrate_chebyshev_tables([11, 22], seconds=0.025, initial_ring_states=rs_c2)
+        with pytest.raises(ValueError, match="stokes_pivot"):
+            eng_cal.calibrate_chebyshev_tables([11, 22], seconds=0.025, initial_pivot_shape=shp_c2)
+        assert cal_kw_calls == []
+
     # #1b: Host horizon, monotonicity, 0.5 ps clock diff, exact shaft/token checks
     eng_b1 = object.__new__(FusedCudaEngine)
     eng_b1.ir = base
@@ -6095,6 +6253,262 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
     assert "__device__ const int16_t c_ring_local_lig_idx[5]" in hdr_wi_r
     assert "__device__ const int16_t c_ring_rxn_id[20]" in hdr_wi_r
 
+    # 7g. D582 Findings 1a & 1b: audit_batch default use_direction_log, constant-dL guard,
+    #     direction-mode pure flip, and unified policy-coupled 4-step cooperative ring cycle
+    ln2_f = math.log(2.0)
+    ms_u = sw_rbj.max_ring_sites
+    ns_u = ir_rbj.n_shafts
+    # Build conformational uncoupled IR with constant 2:1 rate ratio (+ln2) + (n,s)-gauge offset
+    sr_u_c = np.zeros((ns_u, ms_u + 1, 2, 2), dtype=np.float64)
+    sl_u_c = np.zeros((ns_u, ms_u + 1, 2, 2), dtype=np.float64)
+    for sh_i in range(ns_u):
+        for n_i in range(ms_u + 1):
+            for s_i in range(2):
+                sr_u_c[sh_i, n_i, s_i, 0] = 2.0 + 0.5 * s_i  # 2:1 ratio => dL == +ln(2)
+                sr_u_c[sh_i, n_i, s_i, 1] = 1.0 + 0.25 * s_i
+                gauge_ns = 0.07 * n_i - 0.13 * s_i + 0.2 * sh_i
+                sl_u_c[sh_i, n_i, s_i, 0] = gauge_ns
+                sl_u_c[sh_i, n_i, s_i, 1] = gauge_ns + ln2_f
+    sw_u_conf = SwitchRingSpec.create(
+        n_shafts=ns_u, max_ring_sites=ms_u, refresh_streams_per_shaft=2,
+        refresh_rates_s=sw_rbj.refresh_rates_s, ring_weight_table=sw_rbj.ring_weight_table,
+        switch_rate_table=sr_u_c, switch_log_table=sl_u_c,
+        entry_bound_rate_s=4.0, exit_bound_rate_s=4.0,
+        thinned_channel_mask=sw_rbj.thinned_channel_mask,
+        local_support_limit=sw_rbj.local_support_limit,
+        reverse_support_limit=sw_rbj.reverse_support_limit,
+        refresh_prng_channel_base=sw_rbj.refresh_prng_channel_base,
+        initial_ring_states=sw_rbj.initial_ring_states,
+        ring_occupancy_mode="complement_empty",
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=False,
+        switch_table_mode=SwitchTableMode.CONFORMATIONAL,
+        allow_zero_ring_species=True,
+        continuous_ring_exchange_disabled=True,
+    )
+    ir_u_conf = replace(ir_rbj, switch_rings=sw_u_conf)._rehash()
+    assert ir_u_conf.verify().ok, ir_u_conf.verify().errors
+    assert "constexpr int REFRESH_COUPLE_DIR_LOG = 0;" in render_graph_header(ir_u_conf)
+
+    # Single shaft-0 direction flip (d: 0->1) with no ring/chemical change => Q = +kBT * ln(2)
+    kb_u = float(ir_u_conf.capacitor.kb_pJ)
+    fv_u = np.zeros((1, len(VIEW_ROW)), dtype=np.float64)
+    fv_u[0, VIEW_ROW["voltage_mV"]] = ir_u_conf.capacitor.v0 * 1000.0
+    fv_u[0, VIEW_ROW["minimum_energy_ratio"]] = 5.0
+    fv_u[0, VIEW_ROW["minimum_biochemical_uM"]] = float(np.min(ir_u_conf.signal0))
+    fv_u[0, VIEW_ROW["motor0"]] = 1.0
+    z_ext_u = np.zeros((1, ir_u_conf.n_reactions), dtype=np.float64)
+    z_cyc_u = np.zeros((1, ir_u_conf.n_cycles), dtype=np.float64)
+    q_ln2 = kb_u * ln2_f
+    # Default audit_batch (policies=None, use_direction_log=None) PASSES valid +ln(2) heat
+    aud_u_ok = ir_u_conf.audit_batch(
+        ir_u_conf.signal0, ir_u_conf.start_delta, fv_u, ir_u_conf.start_delta[None, :],
+        ir_u_conf.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, mode="study",
+        view_row=VIEW_ROW, hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.array([q_ln2]), switch_dG_pJ=np.array([-q_ln2]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, ns_u), dtype=np.int32),
+    )
+    assert aud_u_ok.passed and aud_u_ok.unmeasured_checks == ()
+    assert aud_u_ok.max_switch_work_pJ is not None and aud_u_ok.max_switch_work_pJ < 1.0e-15
+    # Default audit_batch FAILS deliberately zeroed 0/0 heat!
+    aud_u_zero = ir_u_conf.audit_batch(
+        ir_u_conf.signal0, ir_u_conf.start_delta, fv_u, ir_u_conf.start_delta[None, :],
+        ir_u_conf.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, mode="study",
+        view_row=VIEW_ROW, hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.zeros(1), switch_dG_pJ=np.zeros(1),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, ns_u), dtype=np.int32),
+    )
+    assert not aud_u_zero.passed
+    assert aud_u_zero.max_switch_work_pJ is not None
+    assert abs(aud_u_zero.max_switch_work_pJ - q_ln2) < 1.0e-15
+    # Under explicit non-ring policy (CLOSED_LOOP), motor books 0 switch heat => 0/0 PASSES
+    aud_u_cl = ir_u_conf.audit_batch(
+        ir_u_conf.signal0, ir_u_conf.start_delta, fv_u, ir_u_conf.start_delta[None, :],
+        ir_u_conf.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, mode="study",
+        view_row=VIEW_ROW, hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.zeros(1), switch_dG_pJ=np.zeros(1),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, ns_u), dtype=np.int32),
+        policies=[PolicyMode.CLOSED_LOOP],
+    )
+    assert aud_u_cl.passed and aud_u_cl.unmeasured_checks == ()
+    ir_u_conf.verify_planted_fault(
+        ir_u_conf.signal0, ir_u_conf.start_delta, fv_u, ir_u_conf.start_delta[None, :],
+        ir_u_conf.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, view_row=VIEW_ROW,
+        switch_heat_pJ=np.array([q_ln2]), switch_dG_pJ=np.array([-q_ln2]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.zeros((1, ns_u), dtype=np.int32),
+        policies=[PolicyMode.REVERSIBLE_MARK_SWITCH],
+    )
+    # Contradictory use_direction_log vs policies refused
+    with pytest.raises(ValueError, match="contradicts"):
+        ir_u_conf.audit_batch(
+            ir_u_conf.signal0, ir_u_conf.start_delta, fv_u, ir_u_conf.start_delta[None, :],
+            ir_u_conf.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, mode="study",
+            view_row=VIEW_ROW, hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+            switch_heat_pJ=np.array([q_ln2]), switch_dG_pJ=np.array([-q_ln2]),
+            final_jump_copies=dj_rbj.initial_copies[None, :],
+            final_ring_states=np.zeros((1, ns_u), dtype=np.int32),
+            policies=[PolicyMode.REVERSIBLE_MARK_SWITCH],
+            use_direction_log=False,
+        )
+    with pytest.raises(ValueError, match="contradicts"):
+        ir_u_conf.audit_batch(
+            ir_u_conf.signal0, ir_u_conf.start_delta, fv_u, ir_u_conf.start_delta[None, :],
+            ir_u_conf.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, mode="study",
+            view_row=VIEW_ROW, hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+            switch_heat_pJ=np.zeros(1), switch_dG_pJ=np.zeros(1),
+            final_jump_copies=dj_rbj.initial_copies[None, :],
+            final_ring_states=np.zeros((1, ns_u), dtype=np.int32),
+            policies=[PolicyMode.CLOSED_LOOP],
+            use_direction_log=True,
+        )
+
+    # Direction mode + refresh_couple_direction_log=False: pure conformational flip passes cleanly
+    sr_u_d = np.zeros((ns_u, ms_u + 1, 2, 2), dtype=np.float64)
+    sl_u_d = np.zeros((ns_u, ms_u + 1, 2, 2), dtype=np.float64)
+    sr_u_d[:, :, 0, 0] = 2.0
+    sr_u_d[:, :, 1, 1] = 1.0
+    sl_u_d[:, :, 0, 0] = -ln2_f
+    sl_u_d[:, :, 1, 1] = ln2_f
+    sw_u_dir = SwitchRingSpec.create(
+        n_shafts=ns_u, max_ring_sites=ms_u, refresh_streams_per_shaft=2,
+        refresh_rates_s=sw_rbj.refresh_rates_s, ring_weight_table=sw_rbj.ring_weight_table,
+        switch_rate_table=sr_u_d, switch_log_table=sl_u_d,
+        entry_bound_rate_s=4.0, exit_bound_rate_s=4.0,
+        thinned_channel_mask=sw_rbj.thinned_channel_mask,
+        local_support_limit=sw_rbj.local_support_limit,
+        reverse_support_limit=sw_rbj.reverse_support_limit,
+        refresh_prng_channel_base=sw_rbj.refresh_prng_channel_base,
+        initial_ring_states=sw_rbj.initial_ring_states,
+        ring_occupancy_mode="complement_empty",
+        refresh_transition_mode="boltzmann_ring_flip",
+        refresh_couple_direction_log=False,
+        switch_table_mode=SwitchTableMode.DIRECTION,
+        allow_zero_ring_species=True,
+        continuous_ring_exchange_disabled=True,
+    )
+    ir_u_dir = replace(ir_rbj, switch_rings=sw_u_dir)._rehash()
+    assert ir_u_dir.verify().ok, ir_u_dir.verify().errors
+    n0_sh0 = ms_u - 10
+    k0_sh0 = 10
+    rw_ud = sw_u_dir.ring_weight_table
+    dw_flip = (rw_ud[0, n0_sh0, 1, 0] - rw_ud[0, n0_sh0, 0, 0]) + (
+        rw_ud[0, n0_sh0, 1, 1] - rw_ud[0, n0_sh0, 0, 1]
+    ) * float(k0_sh0)
+    fv_flip = fv_u.copy()
+    fv_flip[0, VIEW_ROW["motor0"]] = 0.0
+    aud_dir_flip = ir_u_dir.audit_batch(
+        ir_u_dir.signal0, ir_u_dir.start_delta, fv_flip, ir_u_dir.start_delta[None, :],
+        ir_u_dir.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, mode="study",
+        view_row=VIEW_ROW, hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+        switch_heat_pJ=np.array([kb_u * dw_flip]), switch_dG_pJ=np.array([-kb_u * dw_flip]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=np.array([[1, 0, 0, 0, 0]], dtype=np.int32),
+    )
+    assert aud_dir_flip.passed and aud_dir_flip.unmeasured_checks == ()
+    assert aud_dir_flip.max_switch_work_pJ is not None and aud_dir_flip.max_switch_work_pJ < 1.0e-15
+
+    # Non-conservative (n, s)-varying dL with refresh_couple_direction_log=False refused everywhere
+    ir_bad_dl = replace(ir_rbj, switch_rings=replace(sw_rbj, refresh_couple_direction_log=False))
+    rep_bad_dl = ir_bad_dl.verify()
+    assert not rep_bad_dl.ok and any("constant per-shaft" in e for e in rep_bad_dl.errors)
+    with pytest.raises(ValueError, match="constant per-shaft"):
+        render_graph_header(ir_bad_dl)
+    with pytest.raises(ValueError, match="non-conservative uncoupled"):
+        ir_bad_dl.audit_batch(
+            ir_bad_dl.signal0, ir_bad_dl.start_delta, fv_u, ir_bad_dl.start_delta[None, :],
+            ir_bad_dl.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, mode="study",
+            view_row=VIEW_ROW, hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+            switch_heat_pJ=np.zeros(1), switch_dG_pJ=np.zeros(1),
+            final_jump_copies=dj_rbj.initial_copies[None, :],
+            final_ring_states=np.zeros((1, ns_u), dtype=np.int32),
+        )
+    # direction mode + refresh_couple_direction_log=True refused by audit_batch
+    ir_bad_dir_cpl = replace(
+        ir_rbj, switch_rings=replace(sw_u_dir, refresh_couple_direction_log=True)
+    )
+    with pytest.raises(ValueError, match="does not define a state potential"):
+        ir_bad_dir_cpl.audit_batch(
+            ir_bad_dir_cpl.signal0, ir_bad_dir_cpl.start_delta, fv_u,
+            ir_bad_dir_cpl.start_delta[None, :], ir_bad_dir_cpl.signal0[None, :],
+            z_ext_u, final_cycles=z_cyc_u, mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=np.zeros(1), elastic_storage_pJ=np.zeros(1),
+            switch_heat_pJ=np.zeros(1), switch_dG_pJ=np.zeros(1),
+            final_jump_copies=dj_rbj.initial_copies[None, :],
+            final_ring_states=np.zeros((1, ns_u), dtype=np.int32),
+            use_direction_log=True,
+        )
+
+    # Finding 1b: 4-step closed cycle (n=4,s=0)->(5,0)->(5,1)->(4,1)->(4,0) gives 0.000000 kBT
+    # under BOTH REVERSIBLE_MARK_SWITCH and CLOSED_LOOP on CPU ref!
+    for pol_1b in (PolicyMode.REVERSIBLE_MARK_SWITCH, PolicyMode.CLOSED_LOOP):
+        x_cyc = ir_rbj.signal0.copy()
+        x_cyc[rf_r + 0] = float(ms_u - 4) * q_r
+        x_cyc[rf_r + 1] = 4.0 * q_r
+        x_cyc[rf_r + 2] = 0.0
+        ctx_1b = CooperativeRingJumpCpuContext(
+            switch_rings=sw_rbj,
+            ring_states=np.zeros(ns_u, dtype=np.int32),
+            cw=np.array([1.0, 0.0, 0.0, 0.0, 0.0], dtype=np.float64),
+            policy=int(pol_1b),
+            ring_first=rf_r,
+            ring_kfwd=kf_r,
+            ring_krev=kr_r,
+            ring_rxn_id=rid_r,
+            cw_exchange_gate_enabled=ir_rbj.motor.cw_exchange_gate_enabled,
+            cw_access=ir_rbj.motor.cw_access,
+            release_fraction=ir_rbj.motor.release_fraction,
+            kb_t_pJ=kb_u,
+            thinning_tracker=ThinningTrackerCpu(),
+        )
+        hz_1b = np.ones(dj_rbj.total_jump_channels, dtype=np.float64)
+        or_1b = np.zeros(dj_rbj.total_jump_channels, dtype=np.uint32)
+        dp_1b = np.zeros_like(p_r)
+        ext_1b = np.zeros(ir_rbj.n_reactions, dtype=np.float64)
+        # Step 1: (n=4, s=0) -> (n=5, s=0) via m=0
+        ok1, _, _, _, q1, _, _ = fire_ring_jump_cpu(
+            dj_rbj, dj_rbj.n_jump_channels + 0, 0.001, x_cyc, p_r, hz_1b, or_1b, dp_1b,
+            ir_rbj.signal_mu, ir_rbj.port_external, 0.001 * ir_rbj.capacitor.gibbs_scale, 1,
+            ctx_1b, ext_1b,
+        )
+        assert ok1
+        # Step 2: (n=5, s=0) -> (n=5, s=1) via boltzmann_ring_flip
+        trk_1b = ThinningTrackerCpu()
+        rf1 = apply_refresh_transition_cpu(
+            sw_rbj, trk_1b, 0.002, 0, 0.0, x_cyc, 0,
+            ring_first=rf_r, unit_to_uM=q_r, native_dir_bit=1, kb_t_pJ=kb_u, policy=int(pol_1b),
+        )
+        assert rf1.ok and rf1.did_transition and rf1.new_ring_state == 1
+        ctx_1b.ring_states[0] = 1
+        # Step 3: (n=5, s=1) -> (n=4, s=1) via m=1
+        ok3, _, _, _, q3, _, _ = fire_ring_jump_cpu(
+            dj_rbj, dj_rbj.n_jump_channels + 1, 0.003, x_cyc, p_r, hz_1b, or_1b, dp_1b,
+            ir_rbj.signal_mu, ir_rbj.port_external, 0.001 * ir_rbj.capacitor.gibbs_scale, 1,
+            ctx_1b, ext_1b,
+        )
+        assert ok3
+        # Step 4: (n=4, s=1) -> (n=4, s=0) via boltzmann_ring_flip
+        rf2 = apply_refresh_transition_cpu(
+            sw_rbj, trk_1b, 0.004, 0, 1.0, x_cyc, 1,
+            ring_first=rf_r, unit_to_uM=q_r, native_dir_bit=1, kb_t_pJ=kb_u, policy=int(pol_1b),
+        )
+        assert rf2.ok and rf2.did_transition and rf2.new_ring_state == 0
+        cyc_kbt = (q1 + rf1.transition_heat_pJ + q3 + rf2.transition_heat_pJ) / kb_u
+        assert abs(cyc_kbt) < 1.0e-12, (pol_1b, cyc_kbt)
+
+    # Non-ring policies refused fail-closed when refresh_couple_direction_log=True on coop/boltzmann
+    for non_ring_p in (
+        PolicyMode.CLOSED_LOOP,
+        PolicyMode.FIXED_BASELINE,
+        PolicyMode.IMPOSED_SCHEDULE,
+        PolicyMode.CHEBYSHEV_LOOKUP,
+    ):
+        with pytest.raises(ValueError, match="refresh_couple_direction_log=True"):
+            resolve_proposal_bounds(ir_rbj, np.array([int(non_ring_p)], dtype=np.int32))
+
 
 def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
     """Verify FusedCudaSession ABI bindings, host pre-launch refusals, and step/finish lifecycle."""
@@ -6711,6 +7125,11 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
                 if ext_s.h_initial_ring_states
                 else None
             )
+            motors_in = (
+                np.ctypeslib.as_array(ext_s.h_initial_motor_states, shape=(B_loc, n_sh_l)).copy()
+                if ext_s.h_initial_motor_states
+                else None
+            )
             copies_in = (
                 np.ctypeslib.as_array(ext_s.h_seed_jump_copies, shape=(B_loc, n_jcp_l)).copy()
                 if ext_s.h_seed_jump_copies
@@ -6736,6 +7155,7 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
                     "sx_col0": (sx_loc[:, 0] if sx_loc.ndim == 2 else sx_loc[:1]).tolist(),
                     "sd_col0": (sd_loc[:, 0] if sd_loc.ndim == 2 else sd_loc[:1]).tolist(),
                     "rings_in": None if rings_in is None else rings_in.tolist(),
+                    "motors_in": None if motors_in is None else motors_in.tolist(),
                     "copies_in": None if copies_in is None else copies_in.tolist(),
                     "shape_in": None if shape_in is None else shape_in.tolist(),
                     "bt_win": (int(ext_s.bath_tape_start), int(ext_s.bath_tape_end)),
@@ -6761,13 +7181,13 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
                     ext_s.h_final_native_ring_states, shape=(B_loc, n_sh_l)
                 )
                 nr[:] = (keys_loc[:, None] % 2).astype(np.int32)
-            m_offs = np.ctypeslib.as_array(args[30], shape=(B_loc + 1,))
-            tot_m = int(m_offs[-1])
-            if args[83] and tot_m > 0:
+            m_offs = np.ctypeslib.as_array(args[30], shape=(B_loc + 1,)) if args[30] else None
+            tot_m = int(m_offs[-1]) if m_offs is not None else 0
+            if m_offs is not None and args[83] and tot_m > 0:
                 dt_o = np.ctypeslib.as_array(args[83], shape=(tot_m,))
                 for bi in range(B_loc):
                     dt_o[int(m_offs[bi]) : int(m_offs[bi + 1])] = 1
-            if ext_s.h_native_direction_tape_out and tot_m > 0:
+            if m_offs is not None and ext_s.h_native_direction_tape_out and tot_m > 0:
                 ndt_o = np.ctypeslib.as_array(ext_s.h_native_direction_tape_out, shape=(tot_m,))
                 for bi in range(B_loc):
                     ndt_o[int(m_offs[bi]) : int(m_offs[bi + 1])] = (
@@ -6894,6 +7314,52 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
                     keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
                     seconds=0.025, initial_ring_states=bad_rs,
                 )
+
+        # D583: CooperativeRingJumpSpec package re-export + initial_motor_states strict validation
+        import cells.execution.cuda_fused as _cf_pkg
+
+        assert _cf_pkg.CooperativeRingJumpSpec is CooperativeRingJumpSpec
+        assert "CooperativeRingJumpSpec" in _cf_pkg.__all__
+        assert _cf_pkg.__all__ == sorted(_cf_pkg.__all__)
+
+        for bad_ms in (
+            np.full((4, 5), 2, dtype=np.int32),
+            np.full((4, 5), -1, dtype=np.int32),
+            np.zeros((3, 5), dtype=np.int32),
+            np.zeros((4, 5), dtype=bool),
+            np.zeros((4, 5), dtype=np.float64),
+            np.array([True, False, False, False, False], dtype=object),
+        ):
+            with pytest.raises(ValueError, match="initial_motor_states"):
+                eng_w2b_full.run_trajectories(
+                    keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                    seconds=0.025, initial_motor_states=bad_ms,  # type: ignore[arg-type]
+                )
+        # Non-zero initial_motor_states refused on baseline (no switch_rings) & non-ring policies
+        with pytest.raises(ValueError, match="Non-zero initial_motor_states"):
+            eng_w2b_base.run_trajectories(
+                keys=k4, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                seconds=0.025, initial_motor_states=[1, 0, 0, 0, 0],
+            )
+        with pytest.raises(ValueError, match="Non-zero initial_motor_states"):
+            eng_w2b_full.run_trajectories(
+                keys=k4, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                seconds=0.025, initial_motor_states=[1, 0, 0, 0, 0],
+            )
+        # Under SwitchTableMode.DIRECTION (ir_full), initial_motor_states must match effective rings
+        with pytest.raises(ValueError, match="SwitchTableMode.DIRECTION"):
+            eng_w2b_full.run_trajectories(
+                keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                seconds=0.025,
+                initial_ring_states=[1, 0, 1, 0, 1],
+                initial_motor_states=[0, 0, 0, 0, 0],
+            )
+        with pytest.raises(ValueError, match="SwitchTableMode.DIRECTION"):
+            eng_w2b_full.run_trajectories(
+                keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                seconds=0.025,
+                initial_motor_states=[1, 0, 0, 0, 0],
+            )
         with pytest.raises(ValueError, match="discrete_jumps"):
             eng_w2b_base.run_trajectories(
                 keys=k4, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
@@ -7141,6 +7607,7 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
             seed_x=sx_var4,
             seed_delta=sd_var4,
             initial_ring_states=rings_var4,
+            initial_motor_states=rings_var4,
             seed_jump_copies=copies_var4,
             initial_tangent=t4_w2b,
             initial_pivot_shape=shape_var4,
@@ -7157,6 +7624,8 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
         ext_calls.clear()
         r_chk = eng_w2b_full.run_trajectories(**w2b_run_kw, max_batch_chunk=2)
         assert len(ext_calls) == 2 and r_chk.metadata["n_parts"] == 2
+        assert ext_calls[0]["motors_in"] == rings_var4[:2].tolist()
+        assert ext_calls[1]["motors_in"] == rings_var4[2:].tolist()
         assert ext_calls[0]["bt_win"] == (8, 24) and ext_calls[1]["bt_win"] == (8, 24)
         assert r_chk.exch_bath_uM is not None and r_chk.exch_bath_uM.shape == (4, 33)
         assert np.allclose(r_chk.exch_bath_uM[:, 0], np.asarray(k4, dtype=float))
@@ -7191,6 +7660,88 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
             ext_calls.clear()
             r_mg = mg_w2b.run_trajectories(**w2b_run_kw)
             assert len(ext_calls) == 2 and r_mg.metadata["n_parts"] == 2
+            # Verify MultiGpuFusedEngine slices initial_motor_states identically per shard
+            by_key_m = {int(k4[i]): rings_var4[i].tolist() for i in range(4)}
+            for ec_m in ext_calls:
+                ks_m = ec_m["keys"]
+                ms_m = ec_m["motors_in"]
+                assert isinstance(ks_m, list) and isinstance(ms_m, list)
+                assert ms_m == [by_key_m[int(kv)] for kv in ks_m]
+            # B1 regression: len(index_groups) == 1 fast path (1-device & B == 1) MUST forward
+            # initial_motor_states and fail closed on invalid entries!
+            mg_w2b_1dev = MultiGpuFusedEngine(ir_full, devices=[0], toolchain=fake_tc)
+            try:
+                ext_calls.clear()
+                mg_w2b_1dev.run_trajectories(**w2b_run_kw)
+                assert len(ext_calls) == 1
+                assert ext_calls[0]["motors_in"] == rings_var4.tolist()
+                ext_calls.clear()
+                with pytest.raises(ValueError, match="initial_motor_states"):
+                    mg_w2b_1dev.run_trajectories(
+                        keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                        seconds=0.025, initial_motor_states=[2, 0, 0, 0, 0],
+                        tier="endpoint", record_events=False,
+                    )
+                assert ext_calls == []
+            finally:
+                mg_w2b_1dev.close()
+            ext_calls.clear()
+            mg_w2b.run_trajectories(
+                keys=k4[:1], signs=[0], policies=[PolicyMode.REVERSIBLE_MARK_SWITCH],
+                seconds=0.025,
+                initial_ring_states=rings_var4[:1],
+                initial_motor_states=rings_var4[:1],
+                tier="endpoint", record_events=False,
+            )
+            assert len(ext_calls) == 1 and ext_calls[0]["motors_in"] == rings_var4[:1].tolist()
+            ext_calls.clear()
+            with pytest.raises(ValueError, match="initial_motor_states"):
+                mg_w2b.run_trajectories(
+                    keys=k4[:1], signs=[0], policies=[PolicyMode.REVERSIBLE_MARK_SWITCH],
+                    seconds=0.025, initial_motor_states=[2, 0, 0, 0, 0],
+                    tier="endpoint", record_events=False,
+                )
+            assert ext_calls == []
+            # Verify all-zero initial_motor_states accepted on baseline (no switch_rings)
+            ext_calls.clear()
+            eng_w2b_base.run_trajectories(
+                keys=k4, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                seconds=0.025, initial_motor_states=np.zeros(5, dtype=np.int32),
+                tier="endpoint", record_events=False,
+            )
+            assert len(ext_calls) == 1 and ext_calls[0]["motors_in"] == [[0] * 5] * 4
+            # Verify decoupled (s0 != d0) accepted under SwitchTableMode.CONFORMATIONAL + session
+            ir_conf_w2b = _make_coop_ring_jump_ir(base)
+            eng_w2b_conf = FusedCudaEngine(ir_conf_w2b, toolchain=fake_tc)
+            try:
+                sess_m_ext: list[list[list[int]] | None] = []
+                orig_open_ext = dll_w2b.cells_cf_session_open_ext._fn
+
+                def _cap_open_ext(*a):
+                    ext_o = a[-1]._obj
+                    sess_m_ext.append(
+                        np.ctypeslib.as_array(ext_o.h_initial_motor_states, shape=(4, 5))
+                        .copy()
+                        .tolist()
+                        if ext_o.h_initial_motor_states
+                        else None
+                    )
+                    return orig_open_ext(*a)
+
+                dll_w2b.cells_cf_session_open_ext._fn = _cap_open_ext
+                try:
+                    with eng_w2b_conf.open_session(
+                        keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                        seconds=0.025,
+                        initial_ring_states=rings_var4,
+                        initial_motor_states=(1 - rings_var4),
+                        tier="endpoint", record_events=False,
+                    ) as _s_dec_m:
+                        assert sess_m_ext == [(1 - rings_var4).tolist()]
+                finally:
+                    dll_w2b.cells_cf_session_open_ext._fn = orig_open_ext
+            finally:
+                eng_w2b_conf.close()
             assert np.array_equal(r_mg.final_view, r_chk.final_view)
             assert np.array_equal(r_mg.final_x, r_chk.final_x)
             assert np.array_equal(r_mg.final_delta, r_chk.final_delta)
@@ -7355,6 +7906,35 @@ def test_cuda_fused_compile_rhs_trajectories_tiers_and_multishard(tmp_path: Path
     assert np.array_equal(
         tables[0].data[10], cal_res.metadata["donor_proposed"][keys[0]]
     )
+    # Finding 2b live L4: calibrate_chebyshev_tables with distinct rank-2 seed_x/seed_delta
+    # matches calibrating each cell individually to 0-ULP (both fresh and partial flat_donors)
+    sx_c_gpu = np.repeat(ir.signal0[None, :], 2, axis=0)
+    sx_c_gpu[0, 0] *= 1.08
+    sx_c_gpu[1, 0] *= 0.92
+    sd_c_gpu = np.repeat(ir.start_delta[None, :], 2, axis=0)
+    sd_c_gpu[0, 0] += 0.02
+    sd_c_gpu[1, 0] -= 0.015
+    t_r2_all, _ = eng_fma.calibrate_chebyshev_tables(
+        keys[:2], seconds=0.05, seed_x=sx_c_gpu, seed_delta=sd_c_gpu,
+        tape_spec=tape_spec, kernel_mode="warp",
+    )
+    t_s0, c_s0 = eng_fma.calibrate_chebyshev_tables(
+        [keys[0]], seconds=0.05, seed_x=sx_c_gpu[0], seed_delta=sd_c_gpu[0],
+        tape_spec=tape_spec, kernel_mode="warp",
+    )
+    t_s1, _ = eng_fma.calibrate_chebyshev_tables(
+        [keys[1]], seconds=0.05, seed_x=sx_c_gpu[1], seed_delta=sd_c_gpu[1],
+        tape_spec=tape_spec, kernel_mode="warp",
+    )
+    assert np.array_equal(t_r2_all[0].data, t_s0[0].data)
+    assert np.array_equal(t_r2_all[1].data, t_s1[0].data)
+    t_r2_part, _ = eng_fma.calibrate_chebyshev_tables(
+        keys[:2], seconds=0.05, seed_x=sx_c_gpu, seed_delta=sd_c_gpu,
+        flat_donors={keys[0]: c_s0.metadata["donor_proposed"][keys[0]]},
+        tape_spec=tape_spec, kernel_mode="warp",
+    )
+    assert np.array_equal(t_r2_part[0].data, t_s0[0].data)
+    assert np.array_equal(t_r2_part[1].data, t_s1[0].data)
 
     # 4. Full trajectory verification: all 4 policies, thread vs warp, exact_log vs fast_log,
     #    fmad=True vs fmad=False, CUDA Graph multi-node vs direct stream
@@ -9991,6 +10571,426 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
         assert aud_d_w3.passed and aud_d_w3.max_world_pJ < 1e-15
         assert aud_d_w3.max_switch_work_pJ is not None and aud_d_w3.max_switch_work_pJ < 1e-15
         assert aud_d_w3.max_jump_copy_err == 0
+
+        # =====================================================================
+        # 10. D583: initial_motor_states decoupling d0 from s0 on live L4
+        #     (0-ULP None invariance, CCW launch w/ equilibrium rings, mixed
+        #     rank-2 (s0, d0), thread==warp & session 0-ULP, mid-run restart,
+        #     decoupled_native_ring, & audit_batch < 1e-14 pJ)
+        # =====================================================================
+        m0_c = VIEW_ROW["motor0"]
+        cw_c = VIEW_ROW["cw"]
+        # 10a. initial_motor_states=None gives 0-ULP bitwise identity with explicit d0 == s0
+        r_eq_m = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.05, precomputed_tapes=t_w3,
+            seed_x=sx_r2, initial_ring_states=ir_r2_st, initial_motor_states=ir_r2_st,
+            tier="study", record_direction_tape=True, kernel_mode="warp",
+        )
+        assert np.array_equal(r_eq_m.final_view, r_nat_w3.final_view)
+        assert np.array_equal(r_eq_m.final_x, r_nat_w3.final_x)
+        assert np.array_equal(r_eq_m.final_ring_states, r_nat_w3.final_ring_states)
+        assert np.array_equal(r_eq_m.final_jump_copies, r_nat_w3.final_jump_copies)
+        assert np.array_equal(r_eq_m.final_switch_dG_pJ, r_nat_w3.final_switch_dG_pJ)
+
+        # 10b. CCW launch (d0=0) with equilibrium rings (s0=ir_r2_st) AND mixed rank-2 (s0, d0)
+        dm_ccw = np.zeros((4, ns), dtype=np.int32)
+        dm_mix = np.array(
+            [[0, 0, 0, 0, 0], [0, 1, 0, 1, 0], [1, 1, 0, 0, 1], [0, 0, 1, 1, 0]],
+            dtype=np.int32,
+        )
+        assert not np.array_equal(dm_mix, ir_r2_st)
+        for dm_case in (dm_ccw, dm_mix):
+            r_dm_th = eng_w3.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const, seconds=0.05, precomputed_tapes=t_w3,
+                seed_x=sx_r2, initial_ring_states=ir_r2_st, initial_motor_states=dm_case,
+                tier="forensic", sample_frames=[0, 4, 8], kernel_mode="thread",
+            )
+            r_dm_wp = eng_w3.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const, seconds=0.05, precomputed_tapes=t_w3,
+                seed_x=sx_r2, initial_ring_states=ir_r2_st, initial_motor_states=dm_case,
+                tier="forensic", sample_frames=[0, 4, 8], kernel_mode="warp",
+            )
+            assert r_dm_wp.frames_view is not None and r_dm_wp.sample_view is not None
+            assert r_dm_wp.sample_rings is not None
+            assert np.array_equal(
+                r_dm_wp.frames_view[:, 0, m0_c : m0_c + ns], dm_case.astype(np.float64)
+            )
+            assert np.array_equal(
+                r_dm_wp.sample_view[:, 0, m0_c : m0_c + ns], dm_case.astype(np.float64)
+            )
+            assert np.array_equal(
+                r_dm_wp.frames_view[:, 0, cw_c], np.sum(dm_case, axis=1, dtype=np.float64)
+            )
+            assert np.array_equal(r_dm_wp.sample_rings[:, 0, :], ir_r2_st)
+            assert np.array_equal(r_dm_th.final_ring_states, r_dm_wp.final_ring_states)
+            assert np.array_equal(r_dm_th.final_jump_copies, r_dm_wp.final_jump_copies)
+            assert np.array_equal(r_dm_th.final_switch_dG_pJ, r_dm_wp.final_switch_dG_pJ)
+            assert np.allclose(r_dm_th.final_view, r_dm_wp.final_view, rtol=1e-14, atol=1e-14)
+            assert np.allclose(r_dm_th.final_x, r_dm_wp.final_x, rtol=1e-14, atol=1e-14)
+
+            with eng_w3.open_session(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const, seconds=0.05, precomputed_tapes=t_w3,
+                seed_x=sx_r2, initial_ring_states=ir_r2_st, initial_motor_states=dm_case,
+                tier="study", kernel_mode="warp",
+            ) as sess_dm:
+                sess_dm.step(None, n_frames=3)
+                sess_dm.step(None, n_frames=5)
+                r_dm_ses = sess_dm.finish()
+            assert np.array_equal(r_dm_ses.final_view, r_dm_wp.final_view)
+            assert np.array_equal(r_dm_ses.final_x, r_dm_wp.final_x)
+            assert np.array_equal(r_dm_ses.final_ring_states, r_dm_wp.final_ring_states)
+            assert np.array_equal(r_dm_ses.final_jump_copies, r_dm_wp.final_jump_copies)
+            assert np.array_equal(r_dm_ses.final_switch_dG_pJ, r_dm_wp.final_switch_dG_pJ)
+
+            aud_dm = ir_w3.audit_batch(
+                sx_r2, ir_w3.start_delta, r_dm_wp.final_view, r_dm_wp.final_delta,
+                r_dm_wp.final_x, r_dm_wp.final_extents, final_cycles=r_dm_wp.final_cycles,
+                mode="study", view_row=VIEW_ROW,
+                hinge_heat_pJ=r_dm_wp.final_hinge_heat_pJ,
+                elastic_storage_pJ=r_dm_wp.final_elastic_storage_pJ,
+                switch_heat_pJ=r_dm_wp.final_switch_heat_pJ,
+                switch_dG_pJ=r_dm_wp.final_switch_dG_pJ,
+                final_jump_copies=r_dm_wp.final_jump_copies,
+                initial_ring_states=ir_r2_st,
+                final_ring_states=r_dm_wp.final_ring_states,
+                initial_motor_states=dm_case,
+            )
+            assert aud_dm.passed and aud_dm.unmeasured_checks == ()
+            assert aud_dm.max_world_pJ < 1e-15 and aud_dm.max_jump_copy_err == 0
+            assert aud_dm.max_switch_work_pJ is not None and aud_dm.max_switch_work_pJ < 1e-15
+
+        # 10c. Mid-run restart from snapshot (s_mid != d_mid):
+        #   (i) Deterministic exact continuation (empty rings + zero site copies + all CW
+        #       zero_cw_empty_lock, s0 != d0)
+        assert ir_w3.stokes_pivot is not None
+        k_eff_w3 = _effective_hinge_stiffness(ir_w3.stokes_pivot)
+        z_cp_w3 = np.zeros((4, ir_w3.discrete_jumps.n_jump_species), dtype=np.int32)
+        pre_zm_25 = PrecomputedTapes(
+            headings=t_w3.headings.copy(),
+            marks=[np.zeros((0, 7), dtype=np.float64) for _ in range(4)],
+            kicks=t_w3.kicks[:, :2].copy(), noise=t_w3.noise[:, :3].copy(),
+            bound_rate_s=ir_w3.switch_rings.entry_bound_rate_s,
+            exit_bound_rate_s=ir_w3.switch_rings.exit_bound_rate_s,
+            event_mode="reversible", n_shafts=ns, issue_dt_s=0.0125, n_issues=2, duration_s=0.025,
+        )
+        r_det_mono = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.025, precomputed_tapes=pre_zm_25,
+            seed_x=sx_emp, seed_jump_copies=z_cp_w3,
+            initial_ring_states=ir_r2_st, initial_motor_states=cw_r_w3,
+            tier="study", sample_frames=[0, 2, 4], kernel_mode="warp",
+        )
+        assert r_det_mono.sample_x is not None and r_det_mono.sample_delta is not None
+        assert r_det_mono.sample_view is not None and r_det_mono.sample_rings is not None
+        assert r_det_mono.sample_copies is not None
+        assert r_det_mono.sample_tangent is not None and r_det_mono.sample_pivot_shape is not None
+        s_det_mid = r_det_mono.sample_rings[:, 1, :].copy()
+        d_det_mid = np.rint(r_det_mono.sample_view[:, 1, m0_c : m0_c + ns]).astype(np.int32)
+        assert np.array_equal(s_det_mid, ir_r2_st) and np.array_equal(d_det_mid, cw_r_w3)
+        hx_c_w3 = VIEW_ROW["hx"]
+        pre_zm_h2 = PrecomputedTapes(
+            headings=r_det_mono.sample_view[:, 1, hx_c_w3 : hx_c_w3 + 3].copy(),
+            marks=[np.zeros((0, 7), dtype=np.float64) for _ in range(4)],
+            kicks=t_w3.kicks[:, 1:2].copy(), noise=t_w3.noise[:, 1:3].copy(),
+            bound_rate_s=ir_w3.switch_rings.entry_bound_rate_s,
+            exit_bound_rate_s=ir_w3.switch_rings.exit_bound_rate_s,
+            event_mode="reversible", n_shafts=ns, issue_dt_s=0.0125, n_issues=1, duration_s=0.0125,
+        )
+        r_det_cont = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.0125, precomputed_tapes=pre_zm_h2,
+            seed_x=r_det_mono.sample_x[:, 1, :], seed_delta=r_det_mono.sample_delta[:, 1, :],
+            seed_jump_copies=r_det_mono.sample_copies[:, 1, :],
+            initial_tangent=r_det_mono.sample_tangent[:, 1, :],
+            initial_pivot_shape=r_det_mono.sample_pivot_shape[:, 1, :],
+            initial_ring_states=s_det_mid, initial_motor_states=d_det_mid,
+            tier="study", kernel_mode="warp",
+        )
+        # Thinned refresh timestamps split the RK3 exchange step at distinct sub-points
+        # (O(h_chem^3) ~ 7e-11), while discrete copies, rings, and motors match 0-ULP.
+        assert np.allclose(r_det_cont.final_x, r_det_mono.final_x, rtol=0.0, atol=1e-9)
+        assert np.allclose(r_det_cont.final_delta, r_det_mono.final_delta, rtol=0.0, atol=1e-9)
+        assert np.array_equal(r_det_cont.final_ring_states, r_det_mono.final_ring_states)
+        assert np.array_equal(r_det_cont.final_jump_copies, r_det_mono.final_jump_copies)
+        assert np.array_equal(
+            r_det_cont.final_view[:, m0_c : m0_c + ns], r_det_mono.final_view[:, m0_c : m0_c + ns]
+        )
+        mid_el_det = (
+            0.5 * k_eff_w3 * np.sum(r_det_mono.sample_pivot_shape[:, 1, :] ** 2, axis=1)
+            * float(ir_w3.capacitor.kb_pJ)
+        )
+        aud_det_c = ir_w3.audit_batch(
+            r_det_mono.sample_x[:, 1, :], r_det_mono.sample_delta[:, 1, :],
+            r_det_cont.final_view, r_det_cont.final_delta, r_det_cont.final_x,
+            r_det_cont.final_extents, final_cycles=r_det_cont.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r_det_cont.final_hinge_heat_pJ,
+            elastic_storage_pJ=r_det_cont.final_elastic_storage_pJ,
+            seed_elastic_storage_pJ=mid_el_det,
+            switch_heat_pJ=r_det_cont.final_switch_heat_pJ,
+            switch_dG_pJ=r_det_cont.final_switch_dG_pJ,
+            seed_jump_copies=r_det_mono.sample_copies[:, 1, :],
+            final_jump_copies=r_det_cont.final_jump_copies,
+            initial_ring_states=s_det_mid,
+            final_ring_states=r_det_cont.final_ring_states,
+            initial_motor_states=d_det_mid,
+        )
+        assert aud_det_c.passed and aud_det_c.unmeasured_checks == ()
+        assert aud_det_c.max_world_pJ < 1e-15 and aud_det_c.max_jump_copy_err == 0
+        # Omitting initial_motor_states couples d0=s_det_mid!=d_det_mid, proving d0 is live
+        r_det_coupled = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.0125, precomputed_tapes=pre_zm_h2,
+            seed_x=r_det_mono.sample_x[:, 1, :], seed_delta=r_det_mono.sample_delta[:, 1, :],
+            seed_jump_copies=r_det_mono.sample_copies[:, 1, :],
+            initial_tangent=r_det_mono.sample_tangent[:, 1, :],
+            initial_pivot_shape=r_det_mono.sample_pivot_shape[:, 1, :],
+            initial_ring_states=s_det_mid,
+            tier="study", kernel_mode="warp",
+        )
+        assert not np.array_equal(
+            r_det_coupled.final_view[:, m0_c : m0_c + ns],
+            r_det_mono.final_view[:, m0_c : m0_c + ns],
+        )
+
+        #   (ii) Active jumps+flips mid-run branch restart from r_dm_wp frame 4 (s_mid != d_mid)
+        assert r_dm_wp.sample_x is not None and r_dm_wp.sample_delta is not None
+        assert r_dm_wp.sample_copies is not None
+        assert r_dm_wp.sample_tangent is not None and r_dm_wp.sample_pivot_shape is not None
+        s_act_mid = r_dm_wp.sample_rings[:, 1, :].copy()
+        d_act_mid = np.rint(r_dm_wp.sample_view[:, 1, m0_c : m0_c + ns]).astype(np.int32)
+        assert not np.array_equal(s_act_mid, d_act_mid)
+        pre_act_h2 = PrecomputedTapes(
+            headings=r_dm_wp.sample_view[:, 1, hx_c_w3 : hx_c_w3 + 3].copy(),
+            marks=[np.zeros((0, 7), dtype=np.float64) for _ in range(4)],
+            kicks=t_w3.kicks[:, 2:4].copy(), noise=t_w3.noise[:, 2:5].copy(),
+            bound_rate_s=ir_w3.switch_rings.entry_bound_rate_s,
+            exit_bound_rate_s=ir_w3.switch_rings.exit_bound_rate_s,
+            event_mode="reversible", n_shafts=ns, issue_dt_s=0.0125, n_issues=2, duration_s=0.025,
+        )
+        r_act_br = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.025, precomputed_tapes=pre_act_h2,
+            seed_x=r_dm_wp.sample_x[:, 1, :], seed_delta=r_dm_wp.sample_delta[:, 1, :],
+            seed_jump_copies=r_dm_wp.sample_copies[:, 1, :],
+            initial_tangent=r_dm_wp.sample_tangent[:, 1, :],
+            initial_pivot_shape=r_dm_wp.sample_pivot_shape[:, 1, :],
+            initial_ring_states=s_act_mid, initial_motor_states=d_act_mid,
+            tier="study", sample_frames=[0, 4], kernel_mode="warp",
+        )
+        assert r_act_br.sample_view is not None and r_act_br.sample_rings is not None
+        assert np.array_equal(
+            r_act_br.sample_view[:, 0, m0_c : m0_c + ns], d_act_mid.astype(np.float64)
+        )
+        assert np.array_equal(r_act_br.sample_rings[:, 0, :], s_act_mid)
+        mid_el_act = (
+            0.5 * k_eff_w3 * np.sum(r_dm_wp.sample_pivot_shape[:, 1, :] ** 2, axis=1)
+            * float(ir_w3.capacitor.kb_pJ)
+        )
+        aud_act_br = ir_w3.audit_batch(
+            r_dm_wp.sample_x[:, 1, :], r_dm_wp.sample_delta[:, 1, :],
+            r_act_br.final_view, r_act_br.final_delta, r_act_br.final_x,
+            r_act_br.final_extents, final_cycles=r_act_br.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r_act_br.final_hinge_heat_pJ,
+            elastic_storage_pJ=r_act_br.final_elastic_storage_pJ,
+            seed_elastic_storage_pJ=mid_el_act,
+            switch_heat_pJ=r_act_br.final_switch_heat_pJ,
+            switch_dG_pJ=r_act_br.final_switch_dG_pJ,
+            seed_jump_copies=r_dm_wp.sample_copies[:, 1, :],
+            final_jump_copies=r_act_br.final_jump_copies,
+            initial_ring_states=s_act_mid,
+            final_ring_states=r_act_br.final_ring_states,
+            initial_motor_states=d_act_mid,
+        )
+        assert aud_act_br.passed and aud_act_br.unmeasured_checks == ()
+        assert aud_act_br.max_world_pJ < 1e-14 and aud_act_br.max_jump_copy_err == 0
+        assert aud_act_br.max_switch_work_pJ is not None and aud_act_br.max_switch_work_pJ < 1e-14
+
+        # 10d. decoupled_native_ring=True with decoupled (s0, d0) (s0 != d0)
+        dm_dec = 1 - ir_r2_st
+        r_dd_th = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+            world=world_const, seconds=0.05, precomputed_tapes=t_w3, direction_tape=z_dt_w3,
+            record_direction_tape=True, decoupled_native_ring=True,
+            seed_x=sx_r2, initial_ring_states=ir_r2_st, initial_motor_states=dm_dec,
+            tier="study", sample_frames=[0, 8], kernel_mode="thread",
+        )
+        r_dd_wp = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+            world=world_const, seconds=0.05, precomputed_tapes=t_w3, direction_tape=z_dt_w3,
+            record_direction_tape=True, decoupled_native_ring=True,
+            seed_x=sx_r2, initial_ring_states=ir_r2_st, initial_motor_states=dm_dec,
+            tier="study", sample_frames=[0, 8], kernel_mode="warp",
+        )
+        assert r_dd_wp.sample_view is not None and r_dd_wp.sample_rings is not None
+        assert np.array_equal(
+            r_dd_wp.sample_view[:, 0, m0_c : m0_c + ns], dm_dec.astype(np.float64)
+        )
+        assert np.array_equal(r_dd_wp.sample_rings[:, 0, :], ir_r2_st)
+        # Mechanical motor stays at dm_dec (all-zero imposed tape) while native motor evolves!
+        assert np.array_equal(
+            r_dd_wp.final_view[:, m0_c : m0_c + ns], dm_dec.astype(np.float64)
+        )
+        assert np.array_equal(r_dd_th.final_ring_states, r_dd_wp.final_ring_states)
+        assert np.array_equal(r_dd_th.final_native_ring_states, r_dd_wp.final_native_ring_states)
+        assert np.array_equal(r_dd_th.final_switch_dG_pJ, r_dd_wp.final_switch_dG_pJ)
+        aud_dd = ir_w3.audit_batch(
+            sx_r2, ir_w3.start_delta, r_dd_wp.final_view, r_dd_wp.final_delta,
+            r_dd_wp.final_x, r_dd_wp.final_extents, final_cycles=r_dd_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r_dd_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r_dd_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=r_dd_wp.final_switch_heat_pJ,
+            switch_dG_pJ=r_dd_wp.final_switch_dG_pJ,
+            final_jump_copies=r_dd_wp.final_jump_copies,
+            initial_ring_states=ir_r2_st,
+            final_ring_states=r_dd_wp.final_ring_states,
+            initial_motor_states=dm_dec,
+            final_motor_states=r_dd_wp.final_native_ring_states,
+        )
+        assert aud_dd.passed and aud_dd.unmeasured_checks == ()
+        assert aud_dd.max_world_pJ < 1e-15 and aud_dd.max_jump_copy_err == 0
+        assert aud_dd.max_switch_work_pJ is not None and aud_dd.max_switch_work_pJ < 1e-15
+
+        # Finding 2a live L4: empty ring (a=CAP, b=0, k=0) & unbound-only (b>0, k=0)
+        # produce strictly finite 0.0 proposals (zero NaN, err_code == 0) on thread & warp
+        sx_empty = ir_w3.signal0.copy()
+        sx_empty[rf_w3 + 0] = float(cap_w3) * q_w3
+        sx_empty[rf_w3 + 1] = 0.0
+        sx_empty[rf_w3 + 2] = 0.0
+        sx_empty[rf_w3 + 3] = float(cap_w3 - 10) * q_w3
+        sx_empty[rf_w3 + 4] = 10.0 * q_w3
+        sx_empty[rf_w3 + 5] = 0.0
+        for km in ("thread", "warp"):
+            r_emp = eng_w3.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                world=world_const, seconds=0.05, seed_x=sx_empty,
+                initial_ring_states=np.zeros(ns, dtype=np.int32),
+                initial_motor_states=np.zeros(ns, dtype=np.int32),
+                record_command_schedules=True, tier="endpoint", kernel_mode=km,
+            )
+            assert np.all(r_emp.err_codes == 0)
+            assert r_emp.proposed is not None and r_emp.applied is not None
+            assert np.all(np.isfinite(r_emp.proposed)) and np.all(r_emp.proposed >= 0.0)
+            assert np.all(np.isfinite(r_emp.applied)) and np.all(r_emp.applied >= 0.0)
+            assert np.all(r_emp.proposed[:, 0, 0] == 0.0)
+            assert np.all(r_emp.proposed[:, 0, 1] == 0.0)
+
+        # Finding 1b live L4: non-ring baseline policy refused fail-closed on coupled Hook D IR
+        with pytest.raises(ValueError, match="refresh_couple_direction_log=True"):
+            eng_w3.run_trajectories(
+                keys=keys, signs=[0] * 4, policies=[PolicyMode.CLOSED_LOOP] * 4,
+                world=world_const, seconds=0.05, tier="endpoint",
+            )
+
+    # Finding 1a + 2a (prop_hill == 0.0, b == 0.0) live L4 GPU verification on uncoupled coop IR
+    ln2_g = math.log(2.0)
+    assert ir_w3.switch_rings is not None
+    sw_w3_0 = ir_w3.switch_rings
+    sr_ug = np.zeros_like(sw_w3_0.switch_rate_table)
+    sl_ug = np.zeros_like(sw_w3_0.switch_log_table)
+    for sh_i in range(ir_w3.n_shafts):
+        for n_i in range(sw_w3_0.max_ring_sites + 1):
+            for s_i in range(2):
+                sr_ug[sh_i, n_i, s_i, 0] = 6.0  # 2:1 => dL = +ln(2), guarantees switches in 0.1s
+                sr_ug[sh_i, n_i, s_i, 1] = 3.0
+                g_off = 0.05 * n_i - 0.1 * s_i
+                sl_ug[sh_i, n_i, s_i, 0] = g_off
+                sl_ug[sh_i, n_i, s_i, 1] = g_off + ln2_g
+    sw_unc_g = SwitchRingSpec.create(
+        n_shafts=ir_w3.n_shafts,
+        max_ring_sites=sw_w3_0.max_ring_sites,
+        refresh_streams_per_shaft=sw_w3_0.refresh_streams_per_shaft,
+        refresh_rates_s=sw_w3_0.refresh_rates_s,
+        ring_weight_table=sw_w3_0.ring_weight_table,
+        switch_rate_table=sr_ug,
+        switch_log_table=sl_ug,
+        entry_bound_rate_s=8.0,
+        exit_bound_rate_s=8.0,
+        thinned_channel_mask=sw_w3_0.thinned_channel_mask,
+        local_support_limit=sw_w3_0.local_support_limit,
+        reverse_support_limit=sw_w3_0.reverse_support_limit,
+        refresh_prng_channel_base=sw_w3_0.refresh_prng_channel_base,
+        initial_ring_states=sw_w3_0.initial_ring_states,
+        ring_occupancy_mode=sw_w3_0.ring_occupancy_mode,
+        refresh_transition_mode=sw_w3_0.refresh_transition_mode,
+        refresh_couple_direction_log=False,
+        switch_table_mode=SwitchTableMode.CONFORMATIONAL,
+        allow_zero_ring_species=True,
+        continuous_ring_exchange_disabled=True,
+    )
+    ir_unc_g = replace(
+        ir_w3,
+        motor=replace(ir_w3.motor, prop_hill=0.0),
+        switch_rings=sw_unc_g,
+    )._rehash()
+    assert ir_unc_g.verify().ok, ir_unc_g.verify().errors
+    with FusedCudaEngine(ir_unc_g, default_world=world_const, fmad=False, cache_dir=cache) as e_ug:
+        r_ug_th = e_ug.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.1, seed_x=sx_empty,
+            initial_ring_states=np.zeros(ns, dtype=np.int32),
+            initial_motor_states=np.zeros(ns, dtype=np.int32),
+            record_command_schedules=True, tier="study", kernel_mode="thread",
+        )
+        r_ug_wp = e_ug.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+            world=world_const, seconds=0.1, seed_x=sx_empty,
+            initial_ring_states=np.zeros(ns, dtype=np.int32),
+            initial_motor_states=np.zeros(ns, dtype=np.int32),
+            record_command_schedules=True, tier="study", kernel_mode="warp",
+        )
+        assert np.all(r_ug_th.err_codes == 0) and np.all(r_ug_wp.err_codes == 0)
+        assert np.all(r_ug_wp.final_view[:, VIEW_ROW["entries"]] > 0.0)
+        assert np.allclose(r_ug_th.final_view, r_ug_wp.final_view, rtol=1e-13, atol=1e-13)
+        assert np.array_equal(r_ug_th.final_ring_states, r_ug_wp.final_ring_states)
+        assert np.array_equal(r_ug_th.final_jump_copies, r_ug_wp.final_jump_copies)
+        # prop_hill == 0.0: shaft 0 (sites=0) == 0.0; shaft 1 (sites=10, b=0) == analytic logistic
+        assert r_ug_wp.proposed is not None and np.all(np.isfinite(r_ug_wp.proposed))
+        assert np.all(r_ug_wp.proposed[:, 0, 0] == 0.0)
+        m_ug = ir_unc_g.motor
+        z_sh1 = m_ug.prop_gain * (10.0 - m_ug.prop_n0)
+        off_sh1 = m_ug.prop_limit * math.tanh(z_sh1 / m_ug.prop_limit)
+        exp_sh1 = (m_ug.base_entry / m_ug.bias) / (
+            1.0 + math.exp(-(m_ug.prop_rest_logit + off_sh1))
+        )
+        assert np.allclose(r_ug_wp.proposed[:, 0, 1], exp_sh1, rtol=0.0, atol=1e-14)
+        # Default audit_batch PASSES valid heat & FAILS erased 0/0 heat!
+        aud_ug = ir_unc_g.audit_batch(
+            sx_empty, ir_unc_g.start_delta, r_ug_wp.final_view, r_ug_wp.final_delta,
+            r_ug_wp.final_x, r_ug_wp.final_extents, final_cycles=r_ug_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r_ug_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r_ug_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=r_ug_wp.final_switch_heat_pJ,
+            switch_dG_pJ=r_ug_wp.final_switch_dG_pJ,
+            final_jump_copies=r_ug_wp.final_jump_copies,
+            initial_ring_states=np.zeros(ns, dtype=np.int32),
+            final_ring_states=r_ug_wp.final_ring_states,
+            initial_motor_states=np.zeros(ns, dtype=np.int32),
+        )
+        assert aud_ug.passed and aud_ug.unmeasured_checks == ()
+        assert aud_ug.max_world_pJ < 1e-14 and aud_ug.max_jump_copy_err == 0
+        assert aud_ug.max_switch_work_pJ is not None and aud_ug.max_switch_work_pJ < 1e-14
+        aud_ug_erased = ir_unc_g.audit_batch(
+            sx_empty, ir_unc_g.start_delta, r_ug_wp.final_view, r_ug_wp.final_delta,
+            r_ug_wp.final_x, r_ug_wp.final_extents, final_cycles=r_ug_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r_ug_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r_ug_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=np.zeros(4),
+            switch_dG_pJ=np.zeros(4),
+            final_jump_copies=r_ug_wp.final_jump_copies,
+            initial_ring_states=np.zeros(ns, dtype=np.int32),
+            final_ring_states=r_ug_wp.final_ring_states,
+            initial_motor_states=np.zeros(ns, dtype=np.int32),
+        )
+        assert not aud_ug_erased.passed
 
     # Fail-closed ERR_SUPPORT_BOUND_VIOLATION (28) on undersized local_support_limit
     ir_w3_bad = _make_coop_ring_jump_ir(

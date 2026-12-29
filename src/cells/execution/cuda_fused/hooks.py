@@ -8632,6 +8632,95 @@ class RefreshTransitionResult:
     overflowed: bool = False
 
 
+def extract_uncoupled_coop_direction_dL(
+    spec: SwitchRingSpec,
+    *,
+    tol: float = 1.0e-12,
+) -> tuple[np.ndarray | None, list[str]]:
+    """Validate and return per-shaft constant direction-switch log-ratios ``dL_j``.
+
+    When ``CooperativeRingJumpSpec`` is enabled with ``refresh_couple_direction_log=False``,
+    binding jumps and conformational refreshes omit ``switch_log_table`` while reversible
+    direction switches book ``dL(j, n, s)``.  Thermodynamic conservation across mixed
+    ``(n, s, d)`` cycles therefore requires ``dL(j, n, s)`` to be constant across all
+    ``(n, s)`` for each shaft ``j``:
+      - ``conformational`` mode: ``dL(j, n, s) = L[j, n, s, 1] - L[j, n, s, 0]``
+      - ``direction`` mode: ``dL(j, n) = -L[j, n, 0, 0]`` (and consistent ``+L[j, n, 1, 1]``)
+    """
+    errors: list[str] = []
+    ns = int(spec.n_shafts)
+    ms = int(spec.max_ring_sites)
+    exp_shape = (ns, ms + 1, 2, 2)
+    sl = np.asarray(spec.switch_log_table, dtype=np.float64)
+    if sl.shape != exp_shape or not bool(np.all(np.isfinite(sl))):
+        errors.append(
+            f"SwitchRingSpec.switch_log_table must have finite shape {exp_shape}, "
+            f"got {sl.shape}"
+        )
+        return None, errors
+
+    dL_out = np.empty(ns, dtype=np.float64)
+    if spec.switch_table_mode == "conformational":
+        dL_mat = sl[:, :, :, 1] - sl[:, :, :, 0]
+        for sh in range(ns):
+            row = dL_mat[sh]
+            ref = float(row[0, 0])
+            if not (math.isfinite(ref) and bool(np.all(np.isfinite(row)))):
+                errors.append(
+                    f"CooperativeRingJumpSpec with refresh_couple_direction_log=False has "
+                    f"non-finite direction-switch log-ratio dL on shaft {sh}"
+                )
+                continue
+            max_dev = float(np.max(np.abs(row - ref)))
+            if max_dev > tol:
+                errors.append(
+                    f"CooperativeRingJumpSpec with refresh_couple_direction_log=False requires "
+                    f"constant per-shaft direction-switch log-ratio dL(j, n, s) across (n, s) "
+                    f"within {tol:g} (shaft {sh} deviates by {max_dev:.3e} k_B T; enable "
+                    "refresh_couple_direction_log=True for (n, s)-dependent direction switching)"
+                )
+                continue
+            dL_out[sh] = ref
+    elif spec.switch_table_mode == "direction":
+        dL_en = -sl[:, :, 0, 0]
+        dL_ex = sl[:, :, 1, 1]
+        for sh in range(ns):
+            row_en = dL_en[sh]
+            row_ex = dL_ex[sh]
+            ref = float(row_en[0])
+            if not (
+                math.isfinite(ref)
+                and bool(np.all(np.isfinite(row_en)))
+                and bool(np.all(np.isfinite(row_ex)))
+            ):
+                errors.append(
+                    f"CooperativeRingJumpSpec with refresh_couple_direction_log=False has "
+                    f"non-finite direction-switch log-ratio dL on shaft {sh}"
+                )
+                continue
+            max_dev = max(
+                float(np.max(np.abs(row_en - ref))),
+                float(np.max(np.abs(row_ex - ref))),
+            )
+            if max_dev > tol:
+                errors.append(
+                    f"CooperativeRingJumpSpec with refresh_couple_direction_log=False requires "
+                    f"constant per-shaft direction-switch log-ratio dL(j, n) across n within "
+                    f"{tol:g} in direction mode (shaft {sh} deviates by {max_dev:.3e} k_B T)"
+                )
+                continue
+            dL_out[sh] = ref
+    else:
+        errors.append(
+            f"Unsupported SwitchRingSpec.switch_table_mode={spec.switch_table_mode!r}"
+        )
+        return None, errors
+
+    if errors:
+        return None, errors
+    return dL_out, errors
+
+
 def apply_refresh_transition_cpu(
     spec: SwitchRingSpec,
     trk: ThinningTrackerCpu,
@@ -8650,6 +8739,8 @@ def apply_refresh_transition_cpu(
     log_out: list[tuple[float, int, float]] | None = None,
     max_log: int = 0,
     zero_cw_empty_lock: bool = False,
+    couple_dir_log: bool | None = None,
+    policy: int | None = None,
 ) -> RefreshTransitionResult:
     """CPU reference matching ``poisson_stream.cuh::process_refresh_transition_device``.
 
@@ -8797,6 +8888,8 @@ def apply_refresh_transition_cpu(
             or int(native_dir_bit) not in (0, 1)
             or not (math.isfinite(u) and 0.0 <= u <= 1.0)
             or not (math.isfinite(kbt) and kbt > 0.0)
+            or (couple_dir_log is not None and not isinstance(couple_dir_log, (bool, np.bool_)))
+            or (policy is not None and not _is_strict_int(policy))
         ):
             return RefreshTransitionResult(
                 ok=False,
@@ -8808,6 +8901,12 @@ def apply_refresh_transition_cpu(
                 delta_G_pJ=0.0,
                 err_code=ERR_SUPPORT_BOUND_VIOLATION,
             )
+        if couple_dir_log is not None:
+            eff_couple_dir = bool(spec.refresh_couple_direction_log) and bool(couple_dir_log)
+        elif policy is not None:
+            eff_couple_dir = bool(spec.refresh_couple_direction_log) and (int(policy) in (4, 5))
+        else:
+            eff_couple_dir = bool(spec.refresh_couple_direction_log)
         d_bit = int(native_dir_bit)
         if zero_cw_empty_lock and d_bit != 0 and n_sites == 0:
             trk.last_thinned_time = tp
@@ -8848,7 +8947,7 @@ def apply_refresh_transition_cpu(
         dw0 = w10 - w00
         dw1 = w11 - w01
         delta_ell = dw0 + (dw1 * kf)
-        if spec.refresh_couple_direction_log:
+        if eff_couple_dir:
             l0 = float(spec.switch_log_table[shaft, n_sites, 0, d_bit])
             l1 = float(spec.switch_log_table[shaft, n_sites, 1, d_bit])
             if not (math.isfinite(l0) and math.isfinite(l1)):

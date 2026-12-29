@@ -42,6 +42,7 @@ from .hooks import (
     StokesPivotSpec,
     SwitchRingSpec,
     array_sha256,
+    extract_uncoupled_coop_direction_dL,
     verify_ion_readout_params,
 )
 
@@ -3773,16 +3774,18 @@ class FusedGraphIR:
                                 "SwitchRingSpec.refresh_transition_mode='boltzmann_ring_flip', got "
                                 f"{sw_r.refresh_transition_mode!r}"
                             )
-                        if (
-                            sw_r.refresh_couple_direction_log
-                            and sw_r.switch_table_mode != "conformational"
-                        ):
-                            errors.append(
-                                "CooperativeRingJumpSpec with refresh_couple_direction_log=True "
-                                "requires SwitchRingSpec.switch_table_mode='conformational' so "
-                                "switch_log_table defines a single-valued state potential, got "
-                                f"{sw_r.switch_table_mode!r}"
-                            )
+                        if sw_r.refresh_couple_direction_log:
+                            if sw_r.switch_table_mode != "conformational":
+                                errors.append(
+                                    "CooperativeRingJumpSpec with "
+                                    "refresh_couple_direction_log=True requires "
+                                    "SwitchRingSpec.switch_table_mode='conformational' so "
+                                    "switch_log_table defines a single-valued state potential, "
+                                    f"got {sw_r.switch_table_mode!r}"
+                                )
+                        else:
+                            _, dl_errs = extract_uncoupled_coop_direction_dL(sw_r)
+                            errors.extend(dl_errs)
                         errors.extend(
                             rbj.verify(
                                 n_shafts=self.n_shafts,
@@ -4190,6 +4193,7 @@ class FusedGraphIR:
         initial_motor_states: np.ndarray | None = None,
         final_motor_states: np.ndarray | None = None,
         use_direction_log: bool | None = None,
+        policies: Sequence[int | str | PolicyMode] | np.ndarray | None = None,
     ) -> AuditSummary:
         """Vectorized independent CPU ledger check across B completed trajectories.
 
@@ -4231,6 +4235,29 @@ class FusedGraphIR:
                 f"got {final_x_arr.shape}"
             )
         B = int(final_x_arr.shape[0])
+
+        if use_direction_log is not None and not isinstance(use_direction_log, (bool, np.bool_)):
+            raise ValueError(
+                f"use_direction_log must be a bool or None, got {use_direction_log!r}"
+            )
+        pol_arr_aud: np.ndarray | None = None
+        if policies is not None:
+            if isinstance(policies, (str, bytes, bytearray)):
+                raise ValueError("policies must be a 1D sequence or ndarray of length B")
+            if isinstance(policies, np.ndarray):
+                if policies.ndim != 1 or policies.shape != (B,) or policies.dtype == np.bool_:
+                    raise ValueError(
+                        f"policies must be a 1D non-bool array of length {B}, got "
+                        f"shape={policies.shape}, dtype={policies.dtype}"
+                    )
+                pol_items_aud = policies.tolist()
+            else:
+                pol_items_aud = list(policies)
+                if len(pol_items_aud) != B:
+                    raise ValueError(f"policies length {len(pol_items_aud)} != expected {B}")
+            pol_arr_aud = np.array(
+                [int(parse_policy_mode(p)) for p in pol_items_aud], dtype=np.int32
+            )
 
         seed_x_raw = np.asarray(seed_x)
         if seed_x_raw.dtype == np.bool_:
@@ -5034,11 +5061,47 @@ class FusedGraphIR:
                 sw_r_aud = self.switch_rings
                 ns_aud = int(self.n_shafts)
                 cap_aud = int(sw_r_aud.max_ring_sites)
-                eff_use_dir_log = (
-                    bool(sw_r_aud.refresh_couple_direction_log)
-                    if use_direction_log is None
-                    else bool(use_direction_log)
-                )
+                couple_dir_cfg = bool(sw_r_aud.refresh_couple_direction_log)
+                is_conf_mode = sw_r_aud.switch_table_mode == "conformational"
+                if pol_arr_aud is not None:
+                    is_ring_pol_mask = (
+                        (pol_arr_aud == int(PolicyMode.REVERSIBLE_MARK_SWITCH))
+                        | (pol_arr_aud == int(PolicyMode.IMPOSED_DIRECTION_TAPE))
+                    )
+                    if use_direction_log is not None:
+                        if bool(use_direction_log) and not bool(np.all(is_ring_pol_mask)):
+                            raise ValueError(
+                                "use_direction_log=True contradicts non-ring policies in "
+                                "audit_batch"
+                            )
+                        if (not bool(use_direction_log)) and bool(np.any(is_ring_pol_mask)):
+                            raise ValueError(
+                                "use_direction_log=False contradicts reversible ring policies in "
+                                "audit_batch (reversible direction switches always book "
+                                "switch_log_table heat)"
+                            )
+                elif use_direction_log is not None:
+                    is_ring_pol_mask = np.full(B, bool(use_direction_log), dtype=bool)
+                else:
+                    is_ring_pol_mask = np.ones(B, dtype=bool)
+
+                any_ring_pol = bool(np.any(is_ring_pol_mask))
+                if couple_dir_cfg and not is_conf_mode:
+                    if use_direction_log is True or any_ring_pol:
+                        raise ValueError(
+                            "CooperativeRingJumpSpec with refresh_couple_direction_log=True "
+                            "and switch_table_mode='direction' does not define a state potential"
+                        )
+                uncoupled_dL_per_shaft: np.ndarray | None = None
+                if not couple_dir_cfg:
+                    uncoupled_dL_per_shaft, dl_aud_errs = extract_uncoupled_coop_direction_dL(
+                        sw_r_aud
+                    )
+                    if dl_aud_errs:
+                        raise ValueError(
+                            "audit_batch refused CooperativeRingJumpSpec with non-conservative "
+                            f"uncoupled switch_log_table: {dl_aud_errs[0]}"
+                        )
 
                 def _parse_state_bits(raw_st: Any, label_st: str, *, allow_1d: bool) -> np.ndarray:
                     if not isinstance(raw_st, np.ndarray):
@@ -5106,14 +5169,15 @@ class FusedGraphIR:
                         d_fin_mat = _parse_state_bits(
                             final_motor_states, "final_motor_states", allow_1d=False
                         )
-                    elif not eff_use_dir_log:
+                    elif not any_ring_pol:
                         d_fin_mat = np.zeros((B, ns_aud), dtype=np.int64)
                     elif all(f"motor{j}" in view_row for j in range(ns_aud)):
                         m_cols = np.stack(
                             [_view_col(f"motor{j}") for j in range(ns_aud)], axis=1
                         )
-                        if np.all(np.isfinite(m_cols)):
-                            d_fin_mat = (np.rint(m_cols) != 0).astype(np.int64)
+                        if np.all(np.isfinite(m_cols[is_ring_pol_mask])):
+                            m_clean = np.where(np.isfinite(m_cols), m_cols, 0.0)
+                            d_fin_mat = (np.rint(m_clean) != 0).astype(np.int64)
                         else:
                             switch_phys_ok = False
                     else:
@@ -5147,10 +5211,22 @@ class FusedGraphIR:
                                     * k0_aud.astype(np.float64)
                                 )
                                 d_ell_aud = dw0_aud + dw1_aud
-                                if eff_use_dir_log:
-                                    d_ell_aud = d_ell_aud + (
-                                        sl_aud[sh_idx_aud, n1_aud, s_fin_mat, d_fin_mat]
-                                        - sl_aud[sh_idx_aud, n0_aud, s_seed_mat, d_seed_mat]
+                                if any_ring_pol:
+                                    if couple_dir_cfg:
+                                        d_dir_aud = (
+                                            sl_aud[sh_idx_aud, n1_aud, s_fin_mat, d_fin_mat]
+                                            - sl_aud[sh_idx_aud, n0_aud, s_seed_mat, d_seed_mat]
+                                        )
+                                    else:
+                                        assert uncoupled_dL_per_shaft is not None
+                                        d_dir_aud = (
+                                            (d_fin_mat - d_seed_mat).astype(np.float64)
+                                            * uncoupled_dL_per_shaft[None, :]
+                                        )
+                                    d_ell_aud = np.where(
+                                        is_ring_pol_mask[:, None],
+                                        d_ell_aud + d_dir_aud,
+                                        d_ell_aud,
                                     )
                                 delta_phi_ring = -float(cap.kb_pJ) * np.sum(d_ell_aud, axis=1)
                                 phi_ring_err = float(np.max(np.abs(sw_dG_arr - delta_phi_ring)))
@@ -5428,6 +5504,7 @@ class FusedGraphIR:
         initial_motor_states: np.ndarray | None = None,
         final_motor_states: np.ndarray | None = None,
         use_direction_log: bool | None = None,
+        policies: Sequence[int | str | PolicyMode] | np.ndarray | None = None,
     ) -> AuditSummary:
         """Verify independent accounting fails closed on species and cancelling-work faults."""
         fx = np.asarray(final_x, dtype=np.float64)
@@ -5459,6 +5536,22 @@ class FusedGraphIR:
         bad_x[0, int(species_index)] += float(eps_uM)
         sx_1 = seed_x[:1] if np.ndim(seed_x) == 2 else seed_x
         sd_1 = seed_delta[:1] if np.ndim(seed_delta) == 2 else seed_delta
+        pol_1: list[int | str | PolicyMode] | None = None
+        if policies is not None:
+            if isinstance(policies, (str, bytes, bytearray)):
+                raise ValueError("policies must be a 1D sequence or ndarray of length B")
+            if isinstance(policies, np.ndarray):
+                if policies.ndim != 1 or policies.shape != (B,) or policies.dtype == np.bool_:
+                    raise ValueError(
+                        f"policies must be a 1D non-bool array of length {B}, got "
+                        f"shape={policies.shape}, dtype={policies.dtype}"
+                    )
+                pol_1 = [policies.tolist()[0]]
+            else:
+                pol_l = list(policies)
+                if len(pol_l) != B:
+                    raise ValueError(f"policies length {len(pol_l)} != expected {B}")
+                pol_1 = [pol_l[0]]
         res = self.audit_batch(
             sx_1,
             sd_1,
@@ -5484,6 +5577,7 @@ class FusedGraphIR:
             ),
             final_motor_states=final_motor_states[:1] if final_motor_states is not None else None,
             use_direction_log=use_direction_log,
+            policies=pol_1,
         )
         if res.passed:
             raise AssertionError(
@@ -5520,6 +5614,7 @@ class FusedGraphIR:
                     final_motor_states[:1] if final_motor_states is not None else None
                 ),
                 use_direction_log=use_direction_log,
+                policies=pol_1,
             )
             if res_cancel.passed:
                 raise AssertionError(
