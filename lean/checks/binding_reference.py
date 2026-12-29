@@ -1,4 +1,8 @@
-"""A change of binding coordinates and a small positive H inventory.
+"""Binding coordinates, a small H inventory and a shared release limit.
+
+--rays tests exclusive release forms with different integer counts. Only
+the normalized network directions determine the score. Primitive integer
+directions are a separate diagnostic.
 
 NumPy and compiled CPU JAX solve the same direct Newton equations. Only
 the positive-input cases also pass through the tissue parser and stage
@@ -336,15 +340,139 @@ def joint_rows():
             )
 
 
+def ray_budget(counts, totals, room, returned):
+    """Bound the free concentrations from one 1 mM binder and unit form weights."""
+    y = tuple(map(Fraction, returned))
+    assert room > 0 and min(y) > 0 and max(totals) < 0 and min(counts) > 0
+    weighted = sum(v / k for v, k in zip(y, counts, strict=True))
+    # At the root, x_j <= k_j R. The base b equals p_j x_j^k_j,
+    # where 0 < p_j <= 1 is the concentration of release form j.
+    cap = min((k * room) ** k for k in counts)
+    assert cap < room
+    lower_error = max(Fraction(), weighted / room - 1, 1 - weighted / (room - cap))
+
+    def bases(scale):
+        for v, k, t in zip(y, counts, totals, strict=True):
+            x = scale * v
+            yield (x - t) * x**k / k
+
+    # Some true x_j is >= y_j (R-cap)/weighted and some x_i <= y_i R/weighted.
+    # Each form's base estimate increases with x, so compare intervals for b.
+    lo = min(bases((room - cap) / weighted))
+    hi = max(bases(room / weighted))
+    tol = Fraction(1, 10**11)
+    certified = max(bases(1 / (1 + tol))) <= lo and hi <= min(bases(1 / (1 - tol)))
+    assert not certified or lower_error <= tol
+    return dict(
+        free_share=float(weighted / room),
+        base_share_upper=str(cap / room),
+        relative_error_lower=str(lower_error),
+        relative_tolerance=str(tol),
+        contradicted=lower_error > tol,
+        certified=certified,
+    )
+
+
+# Five synthetic binders straddle the denominator clearing limit of 256.
+# Each has seven vertices, with one strictly inside the simplex.
+RAY_COUNTS = ((7, 9, 11), (7, 8, 13), (1, 18, 26), (7, 10, 11), (7, 9, 13))
+
+
+def ray_rows(release):
+    """Change only the last total by one float on each side of zero room."""
+    ligands = ("X", "Y", "Z")
+    forms = (("base", (), 0.0),) + tuple(
+        (f"rel{s}", ((s, -k),), 0.0) for s, k in zip(ligands, release, strict=True)
+    )
+    net = kernel.network(ligands, (("choice", forms, 1.0, tuple((s, 1.0) for s in ligands)),))
+    counts, present = net["counts"], net["present"]
+    a, b, c = release
+    shapes = [[(0, 0, 0), (-a, 0, 0), (0, -b, 0), (0, 0, -c)]]
+    assert np.array_equal(counts, shapes) and present.all() and not net["log_beta"].any()
+    exact, vertices = kernel.margin_vertices(counts, present)
+    assert np.array_equal(vertices, net["margin_vertices"])
+    assert len(exact) == 7 and set(exact) == bv.reference_vertices(shapes, 3)
+    integer = [[int(x * math.lcm(*(v.denominator for v in ray))) for x in ray] for ray in exact]
+    rays = np.array(integer, dtype=float)
+    common = math.lcm(*release)
+    weights = [common // k for k in release]
+    assert weights in integer
+    den = sum(weights)
+    edge = -c / 2
+    totals = np.array(
+        [[-a / 4, -b / 4, math.nextafter(edge, z)] for z in (-math.inf, edge, math.inf)]
+    ).T.copy()
+    tb = np.ones((1, 3))
+    held, cl, cb = bf.fixture.masks(net, 3)
+    assert held.all()
+
+    def solve(name, directions):
+        margin = bf.MARGINS[name](totals, tb, counts, present, directions, held)
+        with np.errstate(all="ignore"):
+            u, ok = bf.SOLVERS[name](
+                totals, tb, net["log_beta"], counts, present, held, cl, cb, vertices=directions
+            )
+        return np.asarray(margin), np.asarray(u), np.asarray(ok)
+
+    for name in bf.MARGINS:
+        # Only the normalized rows are production inputs. Integer rays
+        # preserve the strict sign but rescale the different margins.
+        native, control = solve(name, vertices), solve(name, rays)
+        for col, values in enumerate(totals.T):
+            t = tuple(map(Fraction, values))
+            room = 1 + sum(x / k for x, k in zip(t, release, strict=True))
+            expected = room > 0
+            target = min(bv.exact_margin(d, shapes, t, [1]) for d in exact)
+            assert target == common * room / den
+            assert expected == (col == 2)
+            results = []
+            for margins, u, ok in (native, control):
+                valid = bool(ok[col])
+                free = [math.exp(float(v)) for v in u[:, col]] if valid else None
+                budget = ray_budget(release, t, room, free) if valid and expected else None
+                results.append(
+                    dict(
+                        margin_positive=bool(margins[col] > 0),
+                        valid=valid,
+                        free_mM=free,
+                        budget=budget,
+                    )
+                )
+            prod, alt = results
+            passed = prod["margin_positive"] == expected and prod["valid"] == expected
+            if expected and prod["valid"]:
+                passed = passed and prod["budget"]["certified"]
+            yield dict(
+                counts=release,
+                weights=weights,
+                denominator=den,
+                totals_mM=values.tolist(),
+                room_mM=str(room),
+                exact_margin_mM=str(target),
+                expected=expected,
+                backend=name,
+                margin_mM=float(native[0][col]),
+                native=prod,
+                integer_control=alt,
+                passed=passed,
+            )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--joint", action="store_true", help="three competing release forms")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--joint", action="store_true", help="three competing release forms")
+    modes.add_argument(
+        "--rays", action="store_true", help="unequal release counts near a shared limit"
+    )
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
         ctx.prec = 80
-        if args.joint:
-            rows = list(joint_rows())
+        if args.joint or args.rays:
+            rows = (
+                list(joint_rows()) if args.joint else [r for ks in RAY_COUNTS for r in ray_rows(ks)]
+            )
             passed = all(r["passed"] for r in rows)
             print(json.dumps(dict(rows=rows, passed=passed), indent=2, allow_nan=False))
             raise SystemExit(0 if passed else 1)
