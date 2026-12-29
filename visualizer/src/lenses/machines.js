@@ -32,8 +32,9 @@ import { organelleModels, simpleModel, placeModel, scaleFor, drawnSize, paintMod
 export const MACHINES_LOOK = { rich: true, filmic: true, exposure: 1.04, contact: true, reach: 0.5, shade: 0.55 };
 /** Each group's colour: a token of the page's palette (page.css), one for each thing the machines do. */
 // Each group's own colour, told apart in both themes: the three groups the dossiers brought take colours no other tray has.
-// Dividing the cell (E. coli's FtsZ, 13 December 2026) shares traffic's colour: the two stand on no bench together.
-export const GROUP_HUE = { proteins: "bioRibosome", genes: "bioNucleus", dna: "bioGolgi", light: "bioChloroplast", atp: "bioFuel", ions: "bioIon", membranes: "bioEr", folding: "bioProtein", breaking: "bioSignal", moving: "bioMito", dividing: "bioWound", surface: "bioCell", tagging: "bioSignal", metabolism: "bioFuel", binding: "bioMembrane", redox: "bioWater", cleavage: "bioPump", traffic: "bioWound", skeleton: "bioCyto", unknown: "bioCyto" };
+// Dividing the cell (E. coli's FtsZ, 13 December 2026) shares traffic's colour, the gates and receptors (29 December 2026) redox's, and
+// the defence machines (the same day) that of the law inventory's units: no such two stand on a bench together.
+export const GROUP_HUE = { proteins: "bioRibosome", genes: "bioNucleus", dna: "bioGolgi", light: "bioChloroplast", atp: "bioFuel", ions: "bioIon", membranes: "bioEr", folding: "bioProtein", breaking: "bioSignal", moving: "bioMito", dividing: "bioWound", surface: "bioCell", tagging: "bioSignal", metabolism: "bioFuel", binding: "bioMembrane", redox: "bioWater", cleavage: "bioPump", traffic: "bioWound", skeleton: "bioCyto", gates: "bioWater", defence: "bioIon", unknown: "bioCyto" };
 /** What each role of a machine file's part wears (as its closer view, machine_view.js, dresses it). */
 const ROLE_HUE = { membrane: ["bioMembrane", 0.32, true], wall: ["ghost", 0.36, true], rotor: ["bioProtein", 1], stator: ["bioMito", 1], bearing: ["edge", 1], export: ["bioIon", 1], mark: ["fg", 1], swept: ["fg", 0.3, true], arrow: ["fg", 1] };
 const VIEW = { azimuth: 0.12, polar: 0.98 };
@@ -1901,7 +1902,9 @@ export class MachinesLens {
     if (before === this.selected && kindAt(before) === "measured") this.shadeParts(before);
     if (before !== this.selected && !owner) {
       const levels = this.selected ? levelsOf(this.item(this.selected)) : null;
-      this.level = this.item(this.selected)?.entry?.structures ? SHAPE_LEVEL : levels?.find((value) => value.id > 1)?.id ?? 2;
+      // A measure may ask to open at its shape: where one part lies wound round the others (the DNA of a nucleosome), its ellipsoid would hide them.
+      const item = this.item(this.selected);
+      this.level = item?.entry?.structures || (item?.size?.opens === "shape" && item.size.surface) ? SHAPE_LEVEL : levels?.find((value) => value.id > 1)?.id ?? 2;
     }
     for (const value of rebuild) this.rebuildMachine(value);
     if (this.layout?.items.some((item) => item.id === this.selected && item.type === "shape")) this.lastMachine = this.selected;

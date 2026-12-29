@@ -199,7 +199,9 @@ the archive has them. The Protein atlas cross-links only species-matched accessi
   longest axis is the frame's x and the frame's y runs from the one part to the other made square to it, so that the
   machine lies along the tray on that part with the rest standing on it, and the card says which part lies along the
   tray (`laid_along`; the axonemal dynein's arm on its strip of doublet). The shape tool reads the same option from the
-  measure's frame, so that a shape sits in it. With `--frame-turn ENTITY` (22 December 2026) y is the axis that an entity's
+  measure's frame, so that a shape sits in it. A measure with `"opens": "shape"` (29 December 2026: the nucleosomes and DNA
+  gyrase) is drawn at its Shape when it is chosen, not at its parts: its DNA is wound round its proteins, and an ellipsoid of
+  the DNA's spread would hide them; the tool refuses any other value. With `--frame-turn ENTITY` (22 December 2026) y is the axis that an entity's
   like chains turn about, a channel's pore: the first chain is laid on each of the others by least squares, and there is an axis
   only where every such turn's lies within 2° of their mean and leaves one line in place; `--frame-up` (or `--frame-down`) names
   the residues, or the entity, that lie towards its upper (or lower) end, by UniProt's topology or what the protein is, and is

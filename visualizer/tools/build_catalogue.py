@@ -112,6 +112,8 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
     inputs.add(rel(path))
     if record.get("tool") != "tools/measure_particle.py" or spec["entry"] not in record.get("measured", {}):
         raise Breach(f"{where}: {spec['file']} is not the tool's measure of {spec['entry']}")
+    if spec.get("opens") not in (None, "shape"):
+        raise Breach(f"{where}: {spec['file']} opens at {spec['opens']!r}; a measure may ask for its shape, and for nothing else")
     if record.get("format") == RING_FORMAT:
         return ring_from_record(spec, record, where, own_source)
     if record.get("format") == REPEAT_FORMAT:
@@ -163,6 +165,8 @@ def measured_from_file(spec, where, inputs, own_source, gathered=None):
         "whole": {"across_nm": first["whole"]["across_nm"], "farthest_nm": first["whole"]["farthest_nm"], **({"axes": first["whole"]["axes"]} if "axes" in first["whole"] else {})},
         "outline": spec.get("outline", "parts" if parts else "whole"),
         "parts": parts, "chains": chains,
+        # `opens`: "shape", the one value there is. Opened at its shape when it is chosen: where one part is wound round the others, whose ellipsoid would hide them.
+        **({"opens": spec["opens"]} if spec.get("opens") else {}),
         "between_nm": frame.get("between_centres_nm", first.get("between_centres_nm")),
         # A measure laid along one of its parts (the tool's --frame-along): that part lies along the tray, the rest stands on it.
         **({"laid_along": frame["along"]} if frame.get("along") else {}),

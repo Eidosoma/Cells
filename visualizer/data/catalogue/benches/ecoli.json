@@ -15588,6 +15588,2173 @@
      "triangles": 1980
     }
    }
+  },
+  {
+   "id": "dna-gyrase",
+   "species": "ecoli",
+   "label": "DNA gyrase",
+   "named": {
+    "text": "4 of the species' reviewed UniProt entries carry the Gene Ontology's term DNA topoisomerase type II (double strand cut, ATP-hydrolyzing) complex (GO:0009330) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:ecoli:uniprot",
+     "gathered:ecoli:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9GBV",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.dna-gyrase.json",
+    "whole": {
+     "across_nm": [
+      19.0,
+      17.1,
+      13.0
+     ],
+     "farthest_nm": [
+      21.2,
+      16.5,
+      14.0
+     ],
+     "axes": [
+      [
+       0.9974,
+       0.0726,
+       0.0
+      ],
+      [
+       -0.0726,
+       0.9973,
+       0.01
+      ],
+      [
+       0.0007,
+       -0.0099,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [
+     {
+      "id": "gyra",
+      "label": "GyrA",
+      "across_nm": [
+       20.1,
+       17.7,
+       6.1
+      ],
+      "centre_nm": [
+       0.05,
+       -0.07,
+       0.01
+      ],
+      "axes": [
+       [
+        0.967,
+        0.0116,
+        -0.2544
+       ],
+       [
+        -0.0091,
+        0.9999,
+        0.0109
+       ],
+       [
+        0.2545,
+        -0.0083,
+        0.967
+       ]
+      ],
+      "farthest_nm": [
+       17.7,
+       15.1,
+       9.2
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi",
+      "proteins": [
+       "P0AES4"
+      ]
+     },
+     {
+      "id": "gyrb",
+      "label": "GyrB",
+      "across_nm": [
+       20.3,
+       10.3,
+       8.7
+      ],
+      "centre_nm": [
+       0.05,
+       2.23,
+       0.02
+      ],
+      "axes": [
+       [
+        0.5441,
+        -0.0108,
+        0.8389
+       ],
+       [
+        0.013,
+        0.9999,
+        0.0045
+       ],
+       [
+        -0.8389,
+        0.0084,
+        0.5442
+       ]
+      ],
+      "farthest_nm": [
+       16.7,
+       9.7,
+       11.6
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P0AES6"
+      ]
+     },
+     {
+      "id": "dna",
+      "label": "DNA (a phage's)",
+      "across_nm": [
+       26.4,
+       9.8,
+       9.4
+      ],
+      "centre_nm": [
+       -0.19,
+       -4.08,
+       -0.07
+      ],
+      "axes": [
+       [
+        0.9823,
+        0.008,
+        -0.1872
+       ],
+       [
+        0.1857,
+        0.0915,
+        0.9783
+       ],
+       [
+        0.025,
+        -0.9958,
+        0.0884
+       ]
+      ],
+      "farthest_nm": [
+       21.1,
+       8.4,
+       9.6
+      ],
+      "entities": [
+       "3",
+       "4"
+      ],
+      "hue": "edge"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "DNA gyrase subunit A, chain A",
+      "entity": "1",
+      "across_nm": [
+       20.3,
+       5.5,
+       5.0
+      ],
+      "centre_nm": [
+       -3.53,
+       -0.07,
+       1.34
+      ],
+      "axes": [
+       [
+        0.502,
+        0.8646,
+        0.023
+       ],
+       [
+        0.773,
+        -0.4605,
+        0.4364
+       ],
+       [
+        0.3879,
+        -0.2013,
+        -0.8995
+       ]
+      ],
+      "protein": "P0AES4"
+     },
+     {
+      "id": "chain-C",
+      "label": "DNA gyrase subunit A, chain C",
+      "entity": "1",
+      "across_nm": [
+       20.1,
+       5.5,
+       5.0
+      ],
+      "centre_nm": [
+       3.64,
+       -0.07,
+       -1.32
+      ],
+      "axes": [
+       [
+        -0.5025,
+        0.8645,
+        -0.0116
+       ],
+       [
+        0.8131,
+        0.4772,
+        0.3333
+       ],
+       [
+        0.2937,
+        0.158,
+        -0.9427
+       ]
+      ],
+      "protein": "P0AES4"
+     },
+     {
+      "id": "chain-B",
+      "label": "DNA gyrase subunit B, chain B",
+      "entity": "2",
+      "across_nm": [
+       11.2,
+       9.4,
+       4.4
+      ],
+      "centre_nm": [
+       2.13,
+       2.19,
+       3.73
+      ],
+      "axes": [
+       [
+        0.0744,
+        0.9063,
+        0.416
+       ],
+       [
+        0.9971,
+        -0.0601,
+        -0.0472
+       ],
+       [
+        -0.0178,
+        0.4183,
+        -0.9081
+       ]
+      ],
+      "protein": "P0AES6"
+     },
+     {
+      "id": "chain-D",
+      "label": "DNA gyrase subunit B, chain D",
+      "entity": "2",
+      "across_nm": [
+       11.2,
+       9.4,
+       4.4
+      ],
+      "centre_nm": [
+       -2.04,
+       2.28,
+       -3.68
+      ],
+      "axes": [
+       [
+        -0.0535,
+        0.91,
+        -0.4112
+       ],
+       [
+        0.9982,
+        0.0372,
+        -0.0474
+       ],
+       [
+        -0.0278,
+        -0.413,
+        -0.9103
+       ]
+      ],
+      "protein": "P0AES6"
+     },
+     {
+      "id": "chain-E",
+      "label": "Mu217 DNA (159-MER), chain E",
+      "entity": "3",
+      "across_nm": [
+       26.5,
+       9.8,
+       9.4
+      ],
+      "centre_nm": [
+       -0.21,
+       -4.09,
+       -0.1
+      ],
+      "axes": [
+       [
+        0.9819,
+        0.0083,
+        -0.1892
+       ],
+       [
+        0.1872,
+        0.1101,
+        0.9761
+       ],
+       [
+        0.0289,
+        -0.9939,
+        0.1065
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Mu217 DNA (159-MER), chain F",
+      "entity": "4",
+      "across_nm": [
+       26.3,
+       9.9,
+       9.4
+      ],
+      "centre_nm": [
+       -0.17,
+       -4.08,
+       -0.04
+      ],
+      "axes": [
+       [
+        0.9827,
+        0.0077,
+        -0.1852
+       ],
+       [
+        0.184,
+        0.0777,
+        0.9799
+       ],
+       [
+        0.022,
+        -0.9969,
+        0.0749
+       ]
+      ]
+     }
+    ],
+    "opens": "shape",
+    "between_nm": null,
+    "kinds": 4,
+    "modelled": [
+     0.743,
+     0.964
+    ],
+    "beside": null,
+    "note": "two GyrA and two GyrB at work on a piece of a phage's DNA, of which three quarters of the residues have coordinates; it stands on the axis its two GyrA turn about",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 2; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9gbv"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.dna-gyrase.json",
+     "of": "ecoli",
+     "entry": "9GBV",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 9484
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "P0AES4",
+      "gyrA",
+      "DNA gyrase subunit A",
+      "part"
+     ],
+     [
+      "P0AES6",
+      "gyrB",
+      "DNA gyrase subunit B",
+      "part"
+     ],
+     [
+      "P0AFI2",
+      "parC",
+      "DNA topoisomerase 4 subunit A",
+      "named"
+     ],
+     [
+      "P20083",
+      "parE",
+      "DNA topoisomerase 4 subunit B",
+      "named"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "E.coli str. K-12 substr. MG1655 - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "P0AES4",
+       "gyrA",
+       450.0
+      ],
+      [
+       "P0AES6",
+       "gyrB",
+       331.0
+      ]
+     ],
+     "source": "gathered:ecoli:paxdb"
+    },
+    "forms": {
+     "evidence": {
+      "ECO:0000353": "Seen in this species' own proteins (a physical interaction)."
+     },
+     "items": [
+      [
+       "CPX-2177",
+       "GyrA-GyrB DNA Gyrase complex",
+       2,
+       2,
+       2,
+       {
+        "most": 2,
+        "n_most": 2,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0000353",
+       []
+      ]
+     ],
+     "source": "gathered:ecoli:complex_portal"
+    }
+   }
+  },
+  {
+   "id": "cascade",
+   "species": "ecoli",
+   "label": "CRISPR surveillance complex (Cascade)",
+   "named": {
+    "text": "5 of the species' proteins are the entities of Protein Data Bank entry 5H9F from the species; no term of the Gene Ontology names this machine's proteins in the saved entries.",
+    "by": "Protein Data Bank entry",
+    "sources": [
+     "gathered:ecoli:uniprot",
+     "gathered:ecoli:pdb5h9f"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "5H9F",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.cascade.json",
+    "whole": {
+     "across_nm": [
+      20.4,
+      10.5,
+      8.9
+     ],
+     "farthest_nm": [
+      18.4,
+      12.8,
+      10.4
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "cas8e",
+      "label": "Cas8e (CasA)",
+      "across_nm": [
+       8.2,
+       5.5,
+       4.5
+      ],
+      "centre_nm": [
+       -5.98,
+       0.07,
+       -1.95
+      ],
+      "axes": [
+       [
+        0.9628,
+        -0.2702,
+        -0.0004
+       ],
+       [
+        -0.1053,
+        -0.3768,
+        0.9203
+       ],
+       [
+        -0.2489,
+        -0.886,
+        -0.3913
+       ]
+      ],
+      "farthest_nm": [
+       7.6,
+       6.3,
+       5.5
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "cse2",
+      "label": "Cse2 (CasB), two",
+      "across_nm": [
+       9.9,
+       3.8,
+       3.2
+      ],
+      "centre_nm": [
+       1.15,
+       0.22,
+       -1.28
+      ],
+      "axes": [
+       [
+        0.6661,
+        0.6951,
+        0.2704
+       ],
+       [
+        -0.4783,
+        0.1198,
+        0.87
+       ],
+       [
+        0.5724,
+        -0.7088,
+        0.4123
+       ]
+      ],
+      "farthest_nm": [
+       8.3,
+       4.1,
+       3.8
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioMito"
+     },
+     {
+      "id": "cas7",
+      "label": "Cas7 (CasC), six",
+      "across_nm": [
+       18.4,
+       10.8,
+       6.7
+      ],
+      "centre_nm": [
+       1.52,
+       -0.61,
+       0.49
+      ],
+      "axes": [
+       [
+        0.9567,
+        -0.0038,
+        -0.2911
+       ],
+       [
+        -0.0271,
+        0.9944,
+        -0.102
+       ],
+       [
+        0.2898,
+        0.1054,
+        0.9513
+       ]
+      ],
+      "farthest_nm": [
+       17.5,
+       10.9,
+       8.9
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "cas5e",
+      "label": "Cas5e (CasD)",
+      "across_nm": [
+       6.1,
+       4.4,
+       3.4
+      ],
+      "centre_nm": [
+       -4.28,
+       2.39,
+       -1.23
+      ],
+      "axes": [
+       [
+        -0.3305,
+        -0.6053,
+        0.7241
+       ],
+       [
+        0.7427,
+        -0.6402,
+        -0.1961
+       ],
+       [
+        0.5823,
+        0.473,
+        0.6612
+       ]
+      ],
+      "farthest_nm": [
+       6.3,
+       5.2,
+       4.1
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioRibosome"
+     },
+     {
+      "id": "cas6e",
+      "label": "Cas6e (CasE)",
+      "across_nm": [
+       5.0,
+       4.4,
+       2.5
+      ],
+      "centre_nm": [
+       5.06,
+       3.32,
+       2.79
+      ],
+      "axes": [
+       [
+        0.955,
+        0.1395,
+        -0.2617
+       ],
+       [
+        0.2941,
+        -0.5577,
+        0.7762
+       ],
+       [
+        -0.0377,
+        -0.8182,
+        -0.5737
+       ]
+      ],
+      "farthest_nm": [
+       4.6,
+       4.7,
+       2.7
+      ],
+      "entities": [
+       "8"
+      ],
+      "hue": "bioPump"
+     },
+     {
+      "id": "guide-rna",
+      "label": "The guide RNA",
+      "across_nm": [
+       19.4,
+       11.4,
+       4.6
+      ],
+      "centre_nm": [
+       1.98,
+       1.6,
+       0.66
+      ],
+      "axes": [
+       [
+        0.8231,
+        0.5548,
+        0.1215
+       ],
+       [
+        -0.5575,
+        0.7486,
+        0.3589
+       ],
+       [
+        0.1082,
+        -0.3631,
+        0.9254
+       ]
+      ],
+      "farthest_nm": [
+       12.7,
+       9.1,
+       4.5
+      ],
+      "entities": [
+       "5"
+      ],
+      "hue": "bioProtein"
+     },
+     {
+      "id": "target-dna",
+      "label": "The DNA it has found",
+      "across_nm": [
+       20.6,
+       8.3,
+       4.1
+      ],
+      "centre_nm": [
+       -3.38,
+       -0.56,
+       0.6
+      ],
+      "axes": [
+       [
+        0.9185,
+        -0.0232,
+        -0.3947
+       ],
+       [
+        0.2527,
+        0.8023,
+        0.5408
+       ],
+       [
+        0.3041,
+        -0.5965,
+        0.7428
+       ]
+      ],
+      "farthest_nm": [
+       14.9,
+       8.6,
+       3.8
+      ],
+      "entities": [
+       "6",
+       "7"
+      ],
+      "hue": "edge"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "CRISPR system Cascade subunit CasA, chain A",
+      "entity": "1",
+      "across_nm": [
+       8.2,
+       5.5,
+       4.5
+      ],
+      "centre_nm": [
+       -5.98,
+       0.07,
+       -1.95
+      ],
+      "axes": [
+       [
+        0.9628,
+        -0.2702,
+        -0.0004
+       ],
+       [
+        -0.1053,
+        -0.3768,
+        0.9203
+       ],
+       [
+        -0.2489,
+        -0.886,
+        -0.3913
+       ]
+      ],
+      "protein": "Q46901"
+     },
+     {
+      "id": "chain-B",
+      "label": "CRISPR system Cascade subunit CasB, chain B",
+      "entity": "2",
+      "across_nm": [
+       5.0,
+       3.3,
+       3.1
+      ],
+      "centre_nm": [
+       2.46,
+       1.56,
+       -0.76
+      ],
+      "axes": [
+       [
+        0.2806,
+        0.6802,
+        0.6772
+       ],
+       [
+        -0.2183,
+        0.7323,
+        -0.6451
+       ],
+       [
+        -0.9347,
+        0.0332,
+        0.354
+       ]
+      ],
+      "protein": "P76632"
+     },
+     {
+      "id": "chain-C",
+      "label": "CRISPR system Cascade subunit CasB, chain C",
+      "entity": "2",
+      "across_nm": [
+       4.8,
+       3.3,
+       3.2
+      ],
+      "centre_nm": [
+       -0.18,
+       -1.16,
+       -1.8
+      ],
+      "axes": [
+       [
+        0.8319,
+        0.504,
+        -0.2322
+       ],
+       [
+        0.0076,
+        0.4081,
+        0.9129
+       ],
+       [
+        0.5549,
+        -0.7612,
+        0.3356
+       ]
+      ],
+      "protein": "P76632"
+     },
+     {
+      "id": "chain-D",
+      "label": "CRISPR system Cascade subunit CasC, chain D",
+      "entity": "3",
+      "across_nm": [
+       8.5,
+       4.5,
+       3.1
+      ],
+      "centre_nm": [
+       6.64,
+       1.99,
+       -0.89
+      ],
+      "axes": [
+       [
+        0.3228,
+        -0.4039,
+        0.8559
+       ],
+       [
+        0.679,
+        -0.5312,
+        -0.5067
+       ],
+       [
+        0.6593,
+        0.7448,
+        0.1028
+       ]
+      ],
+      "protein": "Q46899"
+     },
+     {
+      "id": "chain-E",
+      "label": "CRISPR system Cascade subunit CasC, chain E",
+      "entity": "3",
+      "across_nm": [
+       8.2,
+       6.0,
+       3.2
+      ],
+      "centre_nm": [
+       5.39,
+       -0.81,
+       -1.16
+      ],
+      "axes": [
+       [
+        0.1463,
+        0.3082,
+        0.94
+       ],
+       [
+        -0.225,
+        0.9357,
+        -0.2718
+       ],
+       [
+        -0.9633,
+        -0.1718,
+        0.2062
+       ]
+      ],
+      "protein": "Q46899"
+     },
+     {
+      "id": "chain-F",
+      "label": "CRISPR system Cascade subunit CasC, chain F",
+      "entity": "3",
+      "across_nm": [
+       8.3,
+       6.1,
+       3.2
+      ],
+      "centre_nm": [
+       3.17,
+       -2.8,
+       0.06
+      ],
+      "axes": [
+       [
+        0.2942,
+        0.741,
+        0.6036
+       ],
+       [
+        -0.1444,
+        -0.5898,
+        0.7945
+       ],
+       [
+        0.9448,
+        -0.3209,
+        -0.0665
+       ]
+      ],
+      "protein": "Q46899"
+     },
+     {
+      "id": "chain-G",
+      "label": "CRISPR system Cascade subunit CasC, chain G",
+      "entity": "3",
+      "across_nm": [
+       8.2,
+       6.0,
+       3.2
+      ],
+      "centre_nm": [
+       0.3,
+       -2.78,
+       1.56
+      ],
+      "axes": [
+       [
+        0.6136,
+        0.7855,
+        0.0799
+       ],
+       [
+        -0.3203,
+        0.1551,
+        0.9345
+       ],
+       [
+        0.7217,
+        -0.599,
+        0.3468
+       ]
+      ],
+      "protein": "Q46899"
+     },
+     {
+      "id": "chain-H",
+      "label": "CRISPR system Cascade subunit CasC, chain H",
+      "entity": "3",
+      "across_nm": [
+       8.2,
+       6.0,
+       3.2
+      ],
+      "centre_nm": [
+       -2.19,
+       -0.87,
+       2.18
+      ],
+      "axes": [
+       [
+        0.8638,
+        0.4047,
+        -0.3
+       ],
+       [
+        -0.1844,
+        0.8082,
+        0.5594
+       ],
+       [
+        0.4689,
+        -0.4279,
+        0.7727
+       ]
+      ],
+      "protein": "Q46899"
+     },
+     {
+      "id": "chain-I",
+      "label": "CRISPR system Cascade subunit CasC, chain I",
+      "entity": "3",
+      "across_nm": [
+       8.9,
+       5.8,
+       3.2
+      ],
+      "centre_nm": [
+       -3.65,
+       1.98,
+       1.03
+      ],
+      "axes": [
+       [
+        0.8813,
+        -0.3866,
+        -0.2718
+       ],
+       [
+        0.3701,
+        0.9222,
+        -0.1119
+       ],
+       [
+        0.294,
+        -0.002,
+        0.9558
+       ]
+      ],
+      "protein": "Q46899"
+     },
+     {
+      "id": "chain-J",
+      "label": "CRISPR system Cascade subunit CasD, chain J",
+      "entity": "4",
+      "across_nm": [
+       6.1,
+       4.4,
+       3.4
+      ],
+      "centre_nm": [
+       -4.28,
+       2.39,
+       -1.23
+      ],
+      "axes": [
+       [
+        -0.3305,
+        -0.6053,
+        0.7241
+       ],
+       [
+        0.7427,
+        -0.6402,
+        -0.1961
+       ],
+       [
+        0.5823,
+        0.473,
+        0.6612
+       ]
+      ],
+      "protein": "Q46898"
+     },
+     {
+      "id": "chain-L",
+      "label": "crRNA (61-MER), chain L",
+      "entity": "5",
+      "across_nm": [
+       19.4,
+       11.4,
+       4.6
+      ],
+      "centre_nm": [
+       1.98,
+       1.6,
+       0.66
+      ],
+      "axes": [
+       [
+        0.8231,
+        0.5548,
+        0.1215
+       ],
+       [
+        -0.5575,
+        0.7486,
+        0.3589
+       ],
+       [
+        0.1082,
+        -0.3631,
+        0.9254
+       ]
+      ]
+     },
+     {
+      "id": "chain-M",
+      "label": "DNA (28-MER) Non-target, chain M",
+      "entity": "6",
+      "across_nm": [
+       13.5,
+       3.4,
+       1.9
+      ],
+      "centre_nm": [
+       -5.93,
+       -0.68,
+       0.99
+      ],
+      "axes": [
+       [
+        -0.5195,
+        0.339,
+        0.7843
+       ],
+       [
+        0.851,
+        0.2871,
+        0.4396
+       ],
+       [
+        -0.0762,
+        0.8959,
+        -0.4377
+       ]
+      ]
+     },
+     {
+      "id": "chain-N",
+      "label": "DNA (50-MER) Target, chain N",
+      "entity": "7",
+      "across_nm": [
+       22.1,
+       8.4,
+       3.2
+      ],
+      "centre_nm": [
+       -1.96,
+       -0.5,
+       0.37
+      ],
+      "axes": [
+       [
+        0.9282,
+        0.018,
+        -0.3717
+       ],
+       [
+        0.1073,
+        0.9435,
+        0.3135
+       ],
+       [
+        0.3563,
+        -0.3309,
+        0.8738
+       ]
+      ]
+     },
+     {
+      "id": "chain-K",
+      "label": "CRISPR system Cascade subunit CasE, chain K",
+      "entity": "8",
+      "across_nm": [
+       5.0,
+       4.4,
+       2.5
+      ],
+      "centre_nm": [
+       5.06,
+       3.32,
+       2.79
+      ],
+      "axes": [
+       [
+        0.955,
+        0.1395,
+        -0.2617
+       ],
+       [
+        0.2941,
+        -0.5577,
+        0.7762
+       ],
+       [
+        -0.0377,
+        -0.8182,
+        -0.5737
+       ]
+      ],
+      "protein": "Q46897"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 8,
+    "modelled": [
+     0.799,
+     1.0
+    ],
+    "beside": null,
+    "note": "eleven proteins of five kinds on their guide RNA, holding a short piece of the DNA it matches; the enzyme that then cuts the DNA, Cas3, is not in it",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb5h9f"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.cascade.json",
+     "of": "ecoli",
+     "entry": "5H9F",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 7724
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "Q46901",
+      "casA",
+      "CRISPR system Cascade subunit CasA",
+      "part"
+     ],
+     [
+      "P76632",
+      "casB",
+      "CRISPR system Cascade subunit CasB",
+      "part"
+     ],
+     [
+      "Q46899",
+      "casC",
+      "CRISPR system Cascade subunit CasC",
+      "part"
+     ],
+     [
+      "Q46898",
+      "casD",
+      "CRISPR system Cascade subunit CasD",
+      "part"
+     ],
+     [
+      "Q46897",
+      "casE",
+      "CRISPR system Cascade subunit CasE",
+      "part"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "E.coli str. K-12 substr. MG1655 - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "Q46901",
+       "casA",
+       0.554
+      ],
+      [
+       "P76632",
+       "casB",
+       0.389
+      ],
+      [
+       "Q46899",
+       "casC",
+       1.6
+      ],
+      [
+       "Q46898",
+       "casD",
+       0.197
+      ],
+      [
+       "Q46897",
+       "casE",
+       2.84
+      ]
+     ],
+     "source": "gathered:ecoli:paxdb"
+    },
+    "subunit": [
+     [
+      "casB",
+      "P76632",
+      [
+       "Homodimer.",
+       "The CasB homodimer forms a cleft that cradles the 3' end of the crRNA."
+      ]
+     ],
+     [
+      "casC",
+      "Q46899",
+      [
+       "The 6 CasC subunits make a helical stack forming a groove in which the crRNA lies."
+      ]
+     ]
+    ],
+    "forms": {
+     "evidence": {
+      "ECO:0000353": "Seen in this species' own proteins (a physical interaction)."
+     },
+     "items": [
+      [
+       "CPX-1005",
+       "Cascade complex",
+       5,
+       5,
+       5,
+       {
+        "most": 1,
+        "n_most": 3,
+        "except": [
+         [
+          "P76632",
+          2
+         ],
+         [
+          "Q46899",
+          6
+         ]
+        ],
+        "not_given": 0
+       },
+       "ECO:0000353",
+       []
+      ]
+     ],
+     "source": "gathered:ecoli:complex_portal"
+    }
+   }
+  },
+  {
+   "id": "drug-efflux-pump",
+   "species": "ecoli",
+   "label": "Multidrug efflux pump (AcrAB-TolC)",
+   "named": {
+    "text": "14 of the species' reviewed UniProt entries carry the Gene Ontology's term efflux pump complex (GO:1990281) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:ecoli:uniprot",
+     "gathered:ecoli:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9TG4",
+    "of": "Escherichia coli",
+    "from": "data/catalogue/measures/ecoli.drug-efflux-pump.json",
+    "whole": {
+     "across_nm": [
+      37.6,
+      10.1,
+      10.1
+     ],
+     "farthest_nm": [
+      34.5,
+      12.6,
+      13.3
+     ],
+     "axes": [
+      [
+       0.0006,
+       1.0,
+       0.0
+      ],
+      [
+       1.0,
+       -0.0006,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       -1.0
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "tolc",
+      "label": "TolC, the way out through the outer membrane",
+      "across_nm": [
+       15.5,
+       6.9,
+       6.9
+      ],
+      "centre_nm": [
+       0.01,
+       13.84,
+       0.0
+      ],
+      "axes": [
+       [
+        0.001,
+        1.0,
+        0.0003
+       ],
+       [
+        0.9868,
+        -0.0011,
+        0.1618
+       ],
+       [
+        0.1618,
+        0.0002,
+        -0.9868
+       ]
+      ],
+      "farthest_nm": [
+       14.0,
+       6.9,
+       7.3
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioFuel",
+      "proteins": [
+       "P02930"
+      ]
+     },
+     {
+      "id": "acra",
+      "label": "AcrA, six that join the two",
+      "across_nm": [
+       14.6,
+       11.8,
+       11.7
+      ],
+      "centre_nm": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.0006,
+        1.0,
+        -0.0081
+       ],
+       [
+        0.9546,
+        -0.0019,
+        -0.298
+       ],
+       [
+        -0.298,
+        -0.0079,
+        -0.9545
+       ]
+      ],
+      "farthest_nm": [
+       14.3,
+       12.5,
+       13.3
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "edge",
+      "proteins": [
+       "P0AE06"
+      ]
+     },
+     {
+      "id": "acrb",
+      "label": "AcrB, the pump in the inner membrane",
+      "across_nm": [
+       14.1,
+       10.2,
+       10.1
+      ],
+      "centre_nm": [
+       -0.01,
+       -6.54,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.0069,
+        1.0,
+        0.0002
+       ],
+       [
+        0.9574,
+        0.0065,
+        0.2888
+       ],
+       [
+        0.2888,
+        0.0022,
+        -0.9574
+       ]
+      ],
+      "farthest_nm": [
+       13.0,
+       10.2,
+       10.8
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioGolgi",
+      "proteins": [
+       "P31224"
+      ]
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Outer membrane protein TolC, chain A",
+      "entity": "1",
+      "across_nm": [
+       15.7,
+       5.9,
+       3.8
+      ],
+      "centre_nm": [
+       -0.85,
+       13.85,
+       -1.12
+      ],
+      "axes": [
+       [
+        0.1448,
+        0.9885,
+        0.0428
+       ],
+       [
+        -0.665,
+        0.0652,
+        0.744
+       ],
+       [
+        0.7326,
+        -0.1362,
+        0.6669
+       ]
+      ],
+      "protein": "P02930"
+     },
+     {
+      "id": "chain-B",
+      "label": "Outer membrane protein TolC, chain B",
+      "entity": "1",
+      "across_nm": [
+       15.7,
+       5.9,
+       3.8
+      ],
+      "centre_nm": [
+       -0.52,
+       13.84,
+       1.31
+      ],
+      "axes": [
+       [
+        -0.0341,
+        0.9887,
+        -0.1458
+       ],
+       [
+        0.9764,
+        0.0642,
+        0.2064
+       ],
+       [
+        0.2134,
+        -0.1353,
+        -0.9675
+       ]
+      ],
+      "protein": "P02930"
+     },
+     {
+      "id": "chain-C",
+      "label": "Outer membrane protein TolC, chain C",
+      "entity": "1",
+      "across_nm": [
+       15.7,
+       5.9,
+       3.8
+      ],
+      "centre_nm": [
+       1.42,
+       13.84,
+       -0.19
+      ],
+      "axes": [
+       [
+        -0.1074,
+        0.9888,
+        0.1037
+       ],
+       [
+        0.3122,
+        -0.0655,
+        0.9478
+       ],
+       [
+        0.9439,
+        0.1341,
+        -0.3017
+       ]
+      ],
+      "protein": "P02930"
+     },
+     {
+      "id": "chain-D",
+      "label": "Multidrug efflux pump subunit AcrA, chain D",
+      "entity": "2",
+      "across_nm": [
+       16.0,
+       5.3,
+       3.1
+      ],
+      "centre_nm": [
+       3.12,
+       1.0,
+       0.02
+      ],
+      "axes": [
+       [
+        -0.348,
+        0.9025,
+        -0.2537
+       ],
+       [
+        0.4621,
+        0.4006,
+        0.7912
+       ],
+       [
+        0.8157,
+        0.1581,
+        -0.5564
+       ]
+      ],
+      "protein": "P0AE06"
+     },
+     {
+      "id": "chain-E",
+      "label": "Multidrug efflux pump subunit AcrA, chain E",
+      "entity": "2",
+      "across_nm": [
+       16.1,
+       5.4,
+       3.1
+      ],
+      "centre_nm": [
+       1.68,
+       0.99,
+       -2.6
+      ],
+      "axes": [
+       [
+        -0.4263,
+        0.8946,
+        0.134
+       ],
+       [
+        0.9046,
+        0.4215,
+        0.0639
+       ],
+       [
+        0.0007,
+        0.1484,
+        -0.9889
+       ]
+      ],
+      "protein": "P0AE06"
+     },
+     {
+      "id": "chain-F",
+      "label": "Multidrug efflux pump subunit AcrA, chain F",
+      "entity": "2",
+      "across_nm": [
+       15.9,
+       5.3,
+       3.0
+      ],
+      "centre_nm": [
+       -1.54,
+       1.04,
+       -2.69
+      ],
+      "axes": [
+       [
+        -0.0482,
+        0.903,
+        0.427
+       ],
+       [
+        -0.4559,
+        -0.4003,
+        0.7949
+       ],
+       [
+        0.8887,
+        -0.1563,
+        0.431
+       ]
+      ],
+      "protein": "P0AE06"
+     },
+     {
+      "id": "chain-G",
+      "label": "Multidrug efflux pump subunit AcrA, chain G",
+      "entity": "2",
+      "across_nm": [
+       16.2,
+       5.4,
+       3.0
+      ],
+      "centre_nm": [
+       -3.1,
+       0.98,
+       -0.17
+      ],
+      "axes": [
+       [
+        0.3303,
+        0.8934,
+        0.3045
+       ],
+       [
+        0.3978,
+        -0.4243,
+        0.8135
+       ],
+       [
+        0.856,
+        -0.1476,
+        -0.4955
+       ]
+      ],
+      "protein": "P0AE06"
+     },
+     {
+      "id": "chain-H",
+      "label": "Multidrug efflux pump subunit AcrA, chain H",
+      "entity": "2",
+      "across_nm": [
+       16.0,
+       5.3,
+       3.0
+      ],
+      "centre_nm": [
+       -1.58,
+       1.01,
+       2.69
+      ],
+      "axes": [
+       [
+        0.3968,
+        0.9013,
+        -0.1736
+       ],
+       [
+        0.915,
+        -0.4035,
+        -0.0035
+       ],
+       [
+        -0.0732,
+        -0.1575,
+        -0.9848
+       ]
+      ],
+      "protein": "P0AE06"
+     },
+     {
+      "id": "chain-I",
+      "label": "Multidrug efflux pump subunit AcrA, chain I",
+      "entity": "2",
+      "across_nm": [
+       16.2,
+       5.4,
+       3.0
+      ],
+      "centre_nm": [
+       1.4,
+       0.98,
+       2.76
+      ],
+      "axes": [
+       [
+        0.1002,
+        0.8938,
+        -0.4371
+       ],
+       [
+        -0.5033,
+        0.4245,
+        0.7526
+       ],
+       [
+        0.8583,
+        0.1445,
+        0.4924
+       ]
+      ],
+      "protein": "P0AE06"
+     },
+     {
+      "id": "chain-J",
+      "label": "Multidrug efflux pump subunit AcrB, chain J",
+      "entity": "3",
+      "across_nm": [
+       14.3,
+       6.4,
+       5.0
+      ],
+      "centre_nm": [
+       1.58,
+       -6.55,
+       -2.06
+      ],
+      "axes": [
+       [
+        -0.1581,
+        0.9862,
+        0.0485
+       ],
+       [
+        0.9735,
+        0.1475,
+        0.1749
+       ],
+       [
+        0.1653,
+        0.0749,
+        -0.9834
+       ]
+      ],
+      "protein": "P31224"
+     },
+     {
+      "id": "chain-K",
+      "label": "Multidrug efflux pump subunit AcrB, chain K",
+      "entity": "3",
+      "across_nm": [
+       14.3,
+       6.4,
+       5.0
+      ],
+      "centre_nm": [
+       -2.59,
+       -6.53,
+       -0.35
+      ],
+      "axes": [
+       [
+        0.1248,
+        0.9861,
+        0.1098
+       ],
+       [
+        0.3531,
+        -0.1475,
+        0.9239
+       ],
+       [
+        0.9272,
+        -0.0765,
+        -0.3666
+       ]
+      ],
+      "protein": "P31224"
+     },
+     {
+      "id": "chain-L",
+      "label": "Multidrug efflux pump subunit AcrB, chain L",
+      "entity": "3",
+      "across_nm": [
+       14.3,
+       6.4,
+       5.0
+      ],
+      "centre_nm": [
+       0.99,
+       -6.54,
+       2.4
+      ],
+      "axes": [
+       [
+        0.0293,
+        0.9865,
+        -0.1612
+       ],
+       [
+        -0.6352,
+        0.1429,
+        0.759
+       ],
+       [
+        0.7718,
+        0.0801,
+        0.6308
+       ]
+      ],
+      "protein": "P31224"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 3,
+    "modelled": [
+     0.868,
+     0.987
+    ],
+    "beside": null,
+    "note": "the whole pump, from the inner membrane to the outer: three TolC, six AcrA and three AcrB; two small proteins bound to it in the entry, AcrZ and YbjP, are left out of the measure; it stands on the axis its three AcrB turn about, the cell's outside up; the thin wall of its barrel through the outer membrane shows gaps in this surface, which the barrel itself does not have",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 3 turn about, towards 1; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9tg4"
+    ],
+    "surface": {
+     "file": "shapes/ecoli.drug-efflux-pump.json",
+     "of": "ecoli",
+     "entry": "9TG4",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 0.65 nm wide, on a grid 1.1 nm apart (finer than the standard 1 nm setting); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 0.65,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 10824
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "P0AE06",
+      "acrA",
+      "Multidrug efflux pump subunit AcrA",
+      "part"
+     ],
+     [
+      "P31224",
+      "acrB",
+      "Multidrug efflux pump subunit AcrB",
+      "part"
+     ],
+     [
+      "P24177",
+      "acrD",
+      "Probable aminoglycoside efflux pump",
+      "named"
+     ],
+     [
+      "P24180",
+      "acrE",
+      "Multidrug export protein AcrE",
+      "named"
+     ],
+     [
+      "P24181",
+      "acrF",
+      "Multidrug export protein AcrF",
+      "named"
+     ],
+     [
+      "P27303",
+      "emrA",
+      "Multidrug export protein EmrA",
+      "named"
+     ],
+     [
+      "P0AEJ0",
+      "emrB",
+      "Multidrug export protein EmrB",
+      "named"
+     ],
+     [
+      "P52599",
+      "emrK",
+      "Probable multidrug resistance protein EmrK",
+      "named"
+     ],
+     [
+      "P52600",
+      "emrY",
+      "Probable multidrug resistance protein EmrY",
+      "named"
+     ],
+     [
+      "P75830",
+      "macA",
+      "Macrolide export protein MacA",
+      "named"
+     ],
+     [
+      "P76397",
+      "mdtA",
+      "Multidrug resistance protein MdtA",
+      "named"
+     ],
+     [
+      "P76398",
+      "mdtB",
+      "Multidrug resistance protein MdtB",
+      "named"
+     ],
+     [
+      "P76399",
+      "mdtC",
+      "Multidrug resistance protein MdtC",
+      "named"
+     ],
+     [
+      "P02930",
+      "tolC",
+      "Outer membrane protein TolC",
+      "part"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "E.coli str. K-12 substr. MG1655 - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "P0AE06",
+       "acrA",
+       480.0
+      ],
+      [
+       "P31224",
+       "acrB",
+       77.1
+      ],
+      [
+       "P02930",
+       "tolC",
+       351.0
+      ]
+     ],
+     "source": "gathered:ecoli:paxdb"
+    },
+    "subunit": [
+     [
+      "acrA",
+      "P0AE06",
+      [
+       "Homotrimeric (PubMed:16079137).",
+       "Component of the AcrAB-TolC multidrug efflux complex, composed of six AcrA subunits forming a hexameric tube, binding to a AcrB trimer, which interact with the trimeric TolC outer membrane channel protein (PubMed:10920254, PubMed:15228545, PubMed:28355133, PubMed:31201302).",
+       "AcrA may initially form a hexameric ring complex with AcrB, in a bipartite complex, which may be stabilized by binding of AcrA with the peptidoglycan layer, prior to forming the full AcrAB-TolC efflux pump complex (PubMed:22308040, PubMed:28355133, PubMed:31201302).",
+       "Component of the AcrABZ-TolC efflux pump complex, composed of six AcrA subunits forming a hexameric tube binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein; AcrZ interacts directly with AcrB, probably in 1:1 stoichiometry (PubMed:23010927, PubMed:28355133)."
+      ]
+     ],
+     [
+      "acrB",
+      "P31224",
+      [
+       "Homotrimer, with large porter and funnel domains (PubMed:10920254, PubMed:12374972, PubMed:12738864, PubMed:15228545, PubMed:16079137, PubMed:16915237, PubMed:16946072, PubMed:17194213, PubMed:19023693, PubMed:28355133, PubMed:31201302).",
+       "Component of the AcrAB-TolC multidrug efflux complex, composed of six AcrA subunits forming a hexameric tube, binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein (PubMed:10920254, PubMed:12374972, PubMed:12738864, PubMed:15228545, PubMed:16079137, PubMed:16915237, PubMed:16946072, PubMed:17194213, PubMed:24747401, PubMed:28355133, PubMed:31201302).",
+       "AcrA may initially form a hexameric ring complex with AcrB, in a bipartite complex, which may be stabilized by binding of AcrA with the peptidoglycan layer, prior to forming the full AcrAB-TolC efflux pump complex (PubMed:22308040, PubMed:28355133, PubMed:31201302).",
+       "Component of the AcrABZ-TolC efflux pump complex, composed of six AcrA subunits forming a hexameric tube binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein; AcrZ interacts directly with AcrB, probably in 1:1 stoichiometry (PubMed:23010927, PubMed:24747401, PubMed:28355133, PubMed:32348749)."
+      ]
+     ],
+     [
+      "tolC",
+      "P02930",
+      [
+       "Homotrimer (PubMed:15342230, PubMed:16079137, PubMed:9044294).",
+       "Component of the AcrAB-TolC multidrug efflux complex, composed of six AcrA subunits forming a hexameric tube, binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein (PubMed:15228545, PubMed:16079137, PubMed:28355133, PubMed:31201302).",
+       "Component of the AcrABZ-TolC efflux pump complex, composed of six AcrA subunits forming a hexameric tube binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein; AcrZ interacts directly with AcrB, probably in 1:1 stoichiometry (PubMed:28355133)."
+      ]
+     ]
+    ],
+    "forms": {
+     "evidence": {
+      "ECO:0000353": "Seen in this species' own proteins (a physical interaction)."
+     },
+     "items": [
+      [
+       "CPX-4263",
+       "AcrAB-TolC multidrug efflux transport complex",
+       3,
+       3,
+       3,
+       {
+        "most": 3,
+        "n_most": 2,
+        "except": [
+         [
+          "P0AE06",
+          6
+         ]
+        ],
+        "not_given": 0
+       },
+       "ECO:0000353",
+       []
+      ]
+     ],
+     "source": "gathered:ecoli:complex_portal"
+    }
+   }
   }
  ],
  "by_protein": {
@@ -15606,6 +17773,12 @@
   "P02413": [
    [
     "ribosome",
+    "part"
+   ]
+  ],
+  "P02930": [
+   [
+    "drug-efflux-pump",
     "part"
    ]
   ],
@@ -16071,6 +18244,24 @@
     "part"
    ]
   ],
+  "P0AE06": [
+   [
+    "drug-efflux-pump",
+    "part"
+   ]
+  ],
+  "P0AES4": [
+   [
+    "dna-gyrase",
+    "part"
+   ]
+  ],
+  "P0AES6": [
+   [
+    "dna-gyrase",
+    "part"
+   ]
+  ],
   "P0AFC3": [
    [
     "complex-i",
@@ -16233,6 +18424,12 @@
     "part"
    ]
   ],
+  "P31224": [
+   [
+    "drug-efflux-pump",
+    "part"
+   ]
+  ],
   "P31979": [
    [
     "complex-i",
@@ -16329,9 +18526,39 @@
     "part"
    ]
   ],
+  "P76632": [
+   [
+    "cascade",
+    "part"
+   ]
+  ],
   "P77774": [
    [
     "bam-complex",
+    "part"
+   ]
+  ],
+  "Q46897": [
+   [
+    "cascade",
+    "part"
+   ]
+  ],
+  "Q46898": [
+   [
+    "cascade",
+    "part"
+   ]
+  ],
+  "Q46899": [
+   [
+    "cascade",
+    "part"
+   ]
+  ],
+  "Q46901": [
+   [
+    "cascade",
     "part"
    ]
   ]
