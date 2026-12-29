@@ -28,6 +28,10 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 **Can two pressure records predict a third?** At a shared nominal bore the 50 and 100 mm outlets predict a 7.6 s decay at 200 mm. The [graph reads about 7.7 s](../PROGRESS.md#fr67-cycle-evidence). The [wall calculation](../claims/tube-wall-work.md) explains which properties must stay fixed and how a midpoint step changes the observed volume ratio.
 
+**How much timing uncertainty would cover a whole series?** In a [standpipe experiment](../PROGRESS.md#fr67-readouts) all six half-times increase with outlet length. Even after varying the lengths within their printed intervals, one straight line needs an extra 10.45 s on each side of the time intervals. Changing standpipe diameter tests a different assumption about storage.
+
+**Does zero net flow guarantee a safe withdrawal?** Two mixed 8 pL chambers can each send 4 pL and stay within a half-volume cap. [One floating-point step more in both directions](../PROGRESS.md#fr67-counterflow) breaks that cap. In both cases the net liquid transfer is exactly zero.
+
 For tube networks, also check [pressure solvability](../PROGRESS.md#fr67-pressure-existence), [the original wall load](../PROGRESS.md#fr67-wall-trial), [the outward tracer profile](../PROGRESS.md#fr67-pulse) and [gross withdrawal limits](../claims/tube-donor-reserve.md). The [bench arithmetic](CPU_REPLAYS.md#checking-tube-flow-and-storage) runs without Cells. Host comparisons await a published engine.
 
 **Can a correctly rounded concentration give the wrong decision?** At 16 ms no single binary64 debit gives both required signs when subtracted exactly from two adjacent thresholds. Keeping the small remainder separately resolves both in the [independent calculation](../PROGRESS.md#d574-adjacent-offers). [Check the integral and the rounding separately](CPU_REPLAYS.md#replaying-the-d574-checks).

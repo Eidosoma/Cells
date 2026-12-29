@@ -409,6 +409,10 @@ For both `--trajectory` and `--formation`, omit `--binary64` to recover the hist
 
 Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](../PROGRESS.md#fr67-rigid) from the [published values](../checks/data/tube_observations.json). It uses only the Python standard library.
 
+For the [standpipe results](../PROGRESS.md#fr67-readouts), check `length_cm_timing` and `diameter_mm_timing`. Each reports an exact extra half-width in minutes, the rows setting it and a line that meets every widened interval. The reader squares the two endpoints of each diameter interval separately. `column_equivalent_tau_s` uses the two mean conductivities in the packed column.
+
+With the FR-67 host, run `"$cells_python" -B checks/tube_network.py counterflow` using the [reader with both directions](https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/checks/tube_network.py#L1047). The [48 cases](../PROGRESS.md#fr67-counterflow) supply net discharge and symmetric exchange for one second. For the 36 accepted rows compare the signed packet, both stocks, both volumes and the largest debit fraction against separate outward withdrawals. The other 12 require the reserve refusal. Check that the initial amounts are unchanged in every row. On D585 the host is absent and this command exits 2.
+
 For [the donor remainder check](../PROGRESS.md#tube-remainders), use the [updated driver](https://github.com/Eidosoma/Cells/blob/7fb7c816ac90d1bf247296652f9052584880fe36/lean/checks/tube_network.py) with an FR-67 host. Run `"$cells_python" -B checks/tube_network.py remainders`. First check `guard_ok` against gross withdrawals. For an admitted case also check `all_pools_exact` after the credit. The hexadecimal fields preserve the smallest remainder. D576 lacks the host modules, so this command exits 2 there.
 
 For an engine with the FR-67 host modules, use `"$cells_python" -B checks/tube_network.py solvability` to check the five disconnected regions. The [30 cases](../PROGRESS.md#fr67-pressure-existence) include 12 that must be refused even though injection sums to zero over the whole graph.

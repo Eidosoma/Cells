@@ -2,6 +2,37 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="fr67-readouts"></a>
+
+## 29 December 2026 · How precisely does a tube predict a pressure drop?
+
+Longer capillaries took longer to drain in [Beyer’s pressure records](#fr67-cycle-evidence) and [Francesio’s standpipe experiment](https://www.aifmantova.it/biblioteca/pubblicazioni/1993-4-Francesio-M-Svuotamento-serbatoio-acqua.pdf#page=7). Beyer marked a 63% drop. Francesio timed a 50% drop. Compare lengths **within** each apparatus.
+
+For positive excess pressure satisfying p′ = −p/τ, [the mean value theorem applied to log pressure](CellsProofs/Tissue/TubeReadout.lean#L26) gives t = −log(f) τ(ξ) at some intermediate time ξ when pressure falls to fraction f. Extra nonnegative drag cannot shorten t below −log(f) RC at fixed R and C. If R equals a fixed resistance plus a term proportional to outlet length and C is constant, t is affine in length. At fixed R, standpipe storage proportional to cross-sectional area plus fixed storage instead gives an affine law in diameter squared.
+
+Can one such line meet **all** the printed intervals in each of Francesio’s tables? Vary each dimension and time within its own interval, then widen each time interval by ε on both sides. Require a nonnegative slope and intercept. The [exact calculation](checks/tube_network.py#L1110) gives these minima.
+
+| Variable | Rows setting the bound | Extra ε | Line meeting every widened interval, t in minutes |
+| --- | --- | ---: | --- |
+| Outlet length L, cm (Table 2) | 20, 80, 100 cm | 10.45125 s | t = (1233/8000)L + 67/160 |
+| Standpipe diameter D, mm (Table 3) | 6.02, 13.50 mm | 5.81000 s | t = (70520/218941)D² |
+
+The [length bound](CellsProofs/Tissue/TubeReadout.lean#L120) uses the largest permitted time at either end and the smallest permitted time in the middle. It holds for either sign of the intercept. The [diameter bound](CellsProofs/Tissue/TubeReadout.lean#L133) uses the fact that t/D² cannot increase when the intercept is nonnegative. For example, t = 0.3235D² − 0.15 meets all five printed diameter and time intervals, but requires a negative intercept. These are sensitivity estimates. The paper gives no joint uncertainty model. Both tables list 18.83 min at the common geometry.
+
+In [Wietsma et al., Results table](https://api.mountainscholar.org/server/api/core/bitstreams/1693a7a8-18df-476f-8055-9bddbac133c6/content#page=7), the standpipe and sand column have equal area. For a fixed outlet reference, [RC then equals L/K](CellsProofs/Tissue/TubeReadout.lean#L85). The two mean conductivities, 16.1 and 12.9 cm/min, imply **74.5 s** by steady flow and **93.0 s** by falling head. These are reciprocals scaled from group means for a 20 cm packed column. The table gives no spread or pairing of individual runs. Whether a second smooth capillary with independent R and C predicts its own decay [remains open](WET_LAB_EVIDENCE.md#pair-tube-pressure-decay).
+
+<a id="fr67-counterflow"></a>
+
+## 29 December 2026 · Equal liquid flows can still transfer tracer
+
+[Burgmann et al., Figs. 11–12](https://doi.org/10.1007/s00348-009-0681-y) observed a near-wall phase lead in oscillatory flow. [Poelma et al., Fig. 6](https://doi.org/10.1007/s00348-009-0781-8) measured opposite axial directions near the walls and center at phase 0.76. A single [instantaneous parabola](CellsProofs/Tissue/TubeTransport.lean#L287) cannot produce those signs. Neither observation measures the integrated flow in each layer or its tracer load.
+
+For separate, prescribed liquid volumes u and v moving in opposite directions, old concentrations a and b give a signed tracer transfer ua − vb. With one concentration at each end this equals upwind transport of u − v plus symmetric exchange of min(u,v). [The proof](CellsProofs/Tissue/TubeTransport.lean#L295) also shows why net flow alone cannot decide whether a donor has enough stock.
+
+The [development check](checks/tube_network.py#L1047) starts with two mixed 8 pL chambers and a half-volume withdrawal limit. At a = 1 and b = 4 amol/pL, sending 4 pL forward and 2 pL back moves **+2 pL and −4 amol**. Sending 4 pL each way moves **0 pL and −12 amol**. Increasing both 4 pL packets by one binary64 step leaves the net volume at zero but requires refusal even with no tracer present.
+
+All 36 accepted and 12 refused cases agreed with the gross withdrawals. The earlier 804 cases were unchanged. This tests the transport arithmetic on prescribed flows. The four FR-67 engine comparisons remain open until a published host is available. [Inputs and commands](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage)
+
 <a id="d585-gap"></a>
 
 ## 29 December 2026 · The CPU now distinguishes both sides of the contact threshold

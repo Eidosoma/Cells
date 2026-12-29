@@ -2,7 +2,13 @@
 
 # Pressure solvability, unique edge flows and liquid power
 
-For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique. Total storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate. With fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.
+For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.
+
+Total storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.
+
+With fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.
+
+For a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K).
 
 ## Assumptions
 
@@ -12,6 +18,7 @@ For linear midpoint walls a pressure solution exists exactly when each component
 - Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64.
 - The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection.
 - All edges share one time-dependent factor multiplying fixed positive conductances. At each node the integrated injection vanishes or the factor-weighted pressure integral equals a common reference. Each node returns to its initial storage.
+- For the standpipe only, use a fixed outlet reference, positive water head H and weight per volume w. Excess pressure is wH, storage per unit pressure is S/w, and steady discharge is KAH/L. All dimensions and K are positive.
 
 ## Lean proof
 
@@ -46,8 +53,9 @@ For linear midpoint walls a pressure solution exists exactly when each component
 - [CellsProofs.Tissue.TubeCycle.liquid_floor](../CellsProofs/Tissue/TubeCycle.lean#L77)
 - [CellsProofs.Tissue.TubeCycle.port_split](../CellsProofs/Tissue/TubeCycle.lean#L98)
 - [CellsProofs.Tissue.TubeCycle.switched_volume](../CellsProofs/Tissue/TubeCycle.lean#L109)
+- [CellsProofs.Tissue.TubeReadout.standpipe](../CellsProofs/Tissue/TubeReadout.lean#L85)
 
-Proof sources [Cells face power specialized to hydraulic ports](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91) · [Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145) · [Imported Mathlib fundamental theorem for the radial profile](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local hydraulic balance and uniqueness proof](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28) · [Local two-loop reduction and heat split](https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L160) · [Imported Mathlib LinearMap.surjective_of_injective for the anchored finite-dimensional system](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/FiniteDimensional/Basic.lean#L276) · [Imported Mathlib Finset.strongInductionOn for successively fixing references](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Card.lean#L746) · [Imported Mathlib Finset.erase_ssubset to decrease the number of free nodes](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Basic.lean#L173) · [Local component compatibility proof using the signed face-power identity](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L229) · [Local proof of gauge-independent flows and storage](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L285) · [Local proof of integrated node balances, flow and switched ports](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L30) · [Imported Mathlib Finset.sum_comm for time and node sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L117) · [Imported Mathlib Finset.mul_sum for integrated conductance](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51) · [Imported Mathlib Finset.sq_sum_div_le_sum_sq_div for dissipation](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L218)
+Proof sources [Cells face power specialized to hydraulic ports](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/ReservoirFaceBalance.lean#L91) · [Imported Mathlib sum_eq_zero_iff_of_nonneg via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145) · [Imported Mathlib fundamental theorem for the radial profile](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local hydraulic balance and uniqueness proof](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeNetwork.lean#L28) · [Local two-loop reduction and heat split](https://github.com/Eidosoma/Cells/blob/8230853dd7ce37ddb0844e523bc04caae826e90f/lean/CellsProofs/Tissue/TubeNetwork.lean#L160) · [Imported Mathlib LinearMap.surjective_of_injective for the anchored finite-dimensional system](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/FiniteDimensional/Basic.lean#L276) · [Imported Mathlib Finset.strongInductionOn for successively fixing references](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Card.lean#L746) · [Imported Mathlib Finset.erase_ssubset to decrease the number of free nodes](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Basic.lean#L173) · [Local component compatibility proof using the signed face-power identity](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L229) · [Local proof of gauge-independent flows and storage](https://github.com/Eidosoma/Cells/blob/b98c7a26b686da99a5a6c6472ab0aa8ecb80c40a/lean/CellsProofs/Tissue/TubePressure.lean#L285) · [Local proof of integrated node balances, flow and switched ports](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L30) · [Imported Mathlib Finset.sum_comm for time and node sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L117) · [Imported Mathlib Finset.mul_sum for integrated conductance](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51) · [Imported Mathlib Finset.sq_sum_div_le_sum_sq_div for dissipation](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L218) · [Local cancellation of initial head and water weight in the standpipe time constant](https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/CellsProofs/Tissue/TubeReadout.lean#L85)
 
 Uses [Signed face transfers close each voxel and finite reservoirs dissipate energy](reservoir-face-balance.md)
 
@@ -57,14 +65,14 @@ Uses [Signed face transfers close each voxel and finite reservoirs dissipate ene
 
 ## Biological evidence
 
-**Mixed.** Pressure drop and volumetric flow in rigid circular tubes with measured diameter and fluid properties.
+**Mixed.** Pressure drop and volumetric flow in rigid circular tubes with measured diameter and fluid properties. The packed column has separate constant-head and falling-head conductivity estimates.
 
 - [Laminar water flow in smooth round glass tubes approximately follows Poiseuille resistance.](../WET_LAB_EVIDENCE.md#pair-tube-glass-resistance) · Supported by both studies
 - [Poiseuille resistance approximates both water series in bores near 50 µm.](../WET_LAB_EVIDENCE.md#pair-tube-small-bore-resistance) · Different experimental results
 
-Two glass-tube experiments support the ideal resistance approximation under their conditions. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. None measured power dissipation independently. In three pump configurations, collection corroborates pressure-based estimates of mean flow to within 1%. It gives no instantaneous waveform.
+Two glass-tube studies support the ideal resistance approximation. Tap water in a 52.81 µm silica bore gave 27.3% higher resistance. In three pump configurations collection agreed with pressure-based mean flow to within 1%. No direct power measurement was available. The separate packed-column conductivities imply equivalent times of 74.5 and 93.0 s.
 
-**Unit** Resistance relative to Poiseuille prediction, or dimensionless Darcy f × Re
+**Unit** Resistance relative to Poiseuille prediction, dimensionless Darcy f × Re, or cm/min for conductivity and s for equivalent time
 
 ### neuhaus2023_soda_glass@1
 
@@ -105,5 +113,15 @@ The authors calibrated the series resistance under steady flow. For a changing p
 Table 2 gives no replicate counts or uncertainties. The three configurations share one calibration.
 
 The three differences are under 1% of collected flow. These are time averages. Neither the instantaneous flow nor the heat was measured by the collection. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-cycle-evidence)
+
+### wietsma2008_packed_column@1
+
+A 20 cm constant head and collected outflow gave 16.1 cm/min hydraulic conductivity. Falling head in the same apparatus gave 12.9 cm/min. The standpipe and column both have diameter 5.08 cm. The two methods use separate transducers. Hydrology Days 2008, Eqs. 1–2, Figs. 1, 4–5 and the Results table labeled Table 1 on p. 7, 20/30 mesh. [Wietsma et al. (2008)](https://api.mountainscholar.org/server/api/core/bitstreams/1693a7a8-18df-476f-8055-9bddbac133c6/content#page=7)
+
+- **Evidence role** descriptive
+
+The table averages three packings and three repeats and gives no spread. The equivalent times use the two group means. Fig. 4 is an example, with no pairing to an individual constant-head run.
+
+With a fixed outlet reference and equal areas the two conductivities imply 74.5 and 93.0 s respectively. The authors mention possible extra apparatus resistance in the falling-head measurement. This porous outlet is a hydraulic comparison outside the smooth capillary series. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-readouts)
 
 [Claim index](../README.md#proof-index) · [Editable register](../claims.json)
