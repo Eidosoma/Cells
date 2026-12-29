@@ -2095,18 +2095,21 @@ test("names are measured all at once when the first size is asked for: a new one
     assert.equal(two.width, 5, "a view that sets a size keeps it");
     // The chosen part's name on a phone steps down below the cards at the picture's head, its tick then pointing up; a card at its
     // foot, and a wide window, leave it where it was. Planted: a phone taken for a wide window, where it lies under the card.
-    const at = ({ width, y, cards = [{ left: 16, top: 68, right: 260, bottom: 112 }] }) => {
-      Object.assign(layer, { stage: { width, height: 844 }, blocked: () => cards });
-      const style = {}, name = { ...one, element: Object.assign(element(), { style }), text: "Kv1.2", width: 40, height: 16, lift: 10, boost: 1000, depth: 1, x: 200, y };
+    const at = ({ width, y, cards = [{ left: 16, top: 68, right: 260, bottom: 112 }], insets, along }) => {
+      Object.assign(layer, { stage: { width, height: 844, insets }, blocked: () => cards });
+      const style = { setProperty() {} }, name = { ...one, element: Object.assign(element(), { style }), text: "Kv1.2", width: 40, height: 16, lift: 10, boost: 1000, depth: 1, x: 200, y };
       name.element.classList.add("is-focus");
       name.element.classList.toggle = (word, on) => name.element.classList[on ? "add" : "remove"](word);
       layer.placeInPlace([name], []);
+      if (along) return Number(/\((-?\d+)px/.exec(style.transform)[1]);
       return [Number(/, (-?\d+)px/.exec(style.transform)?.[1] ?? NaN), name.element.classList.contains("is-below"), name.shown];
     };
     assert.deepEqual([at({ width: 390, y: 130 }), at({ width: 390, y: 40 })], [[114, true, true], [114, true, true]], "below the folded line, and from under the bar");
     assert.deepEqual(at({ width: 390, y: 300 }), [274, false, true], "clear of them, over its part as ever");
     assert.deepEqual(at({ width: 390, y: 700, cards: [{ left: 16, top: 640, right: 260, bottom: 760 }] }), [674, false, true], "a card at the foot is not stepped under");
     assert.deepEqual(at({ width: 1280, y: 130 }), [104, false, true], "a wide window as it was: the planted one");
+    // And it ends before a panel at the right, which would cover it; planted: the window with no word of the panel.
+    assert.deepEqual([{ right: 460 }, undefined].map((insets) => at({ width: 667, y: 300, insets, along: true })), [667 - 460 - 4 - 40, 180], "before the panel, and over its point where none is open");
   } finally {
     globalThis.document = before;
   }

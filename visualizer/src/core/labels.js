@@ -315,10 +315,12 @@ export class LabelLayer {
       }
       const forced = label.boost >= 1000;
       const middle = Math.round(label.x - label.width / 2);
-      const left = width > EDGE * 2 + label.width ? Math.max(EDGE, Math.min(middle, width - EDGE - label.width)) : middle;
+      const chosen = forced && label.element.classList.contains("is-focus");
+      // The chosen part's name ends before the panel at the right, which would cover its end.
+      const end = width - EDGE - (chosen ? this.stage.insets?.right || 0 : 0);
+      const left = end > EDGE + label.width ? Math.max(EDGE, Math.min(middle, end - label.width)) : middle;
       let top = Math.round(label.y - label.height - (typeof label.lift === "function" ? label.lift(label) : label.lift));
       const tick = forced ? Math.min(Math.max(label.x - left, 6), label.width - 6) : label.x - left;
-      const chosen = forced && label.element.classList.contains("is-focus");
       if ((top < this.keepClear.top && !(chosen && heads.length)) || (!forced && (tick < 6 || tick > label.width - 6))) {
         this.show(label, false);
         continue;
