@@ -53,6 +53,8 @@ export const originCss = `
    example's mark can stand clear of it (placeExample in lineage.js finds that place for the mark with its margins, up to three
    lines and a step of the search); what is more of the card scrolls inside it. The timeline stands 80 px over the window's foot (styles.js). */
 .card-folds.view-open.has-timeline:not(.has-panel):not(.has-trail) .view:has(.seg[aria-label^="Packing"]):has(.view-notice) { max-height: calc(100% - max(118px, calc(var(--bar-height, 0px) + 58px)) - 236px); }
+/* Held sideways there is no such band under the card: the mark stands beside it. */
+@media (min-width: 640px) and (max-width: 759px) and (max-height: 540px) { .card-folds.view-open.has-timeline:not(.has-panel):not(.has-trail) .view:has(.seg[aria-label^="Packing"]):has(.view-notice) { max-height: calc(100% - var(--under) - var(--over)); } }
 /* As wide as its longest word at the least: a law's name is one word of 230 px, and ran out past the note's own ground. */
 .label-wrap { white-space: normal; min-width: min-content; max-width: 178px; text-align: center; line-height: 1.17; }
 .label-own { white-space: normal; max-width: min(440px, 80vw); text-align: center; font-size: 12px; line-height: 1.3; padding: 3px 8px; border-radius: 6px; color: var(--fg); background: color-mix(in srgb, var(--bg) 82%, transparent); }
