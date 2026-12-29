@@ -23,6 +23,8 @@ import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
 import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
+import { HOOKS, livingAsked, moving, walkOf } from "../src/lenses/cell_living.js";
+import { Road } from "../src/lenses/cell_road.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
 import { CellLens } from "../src/lenses/cell.js";
@@ -653,6 +655,31 @@ function sheetDressed(id, lens, finery, drawn) {
   finery.strip();
   assert.ok(same() && !sheetFinery.kits.size, `${id}: taken off`);
 }
+
+test("a living cell (`living=1`): its motion finds its place in every shader of three.js it is written into and says so where it does not, strays a bounded way, and its road leads through every mark", (t) => {
+  assert.deepEqual([livingAsked(""), livingAsked("?living=0"), livingAsked("?living=1").slower > 1, livingAsked("?living=90").slower], [null, null, true, 90]);
+  // Its texts are three.js's own: a newer one that words them otherwise is met here, not on the page.
+  const said = t.mock.method(console, "error", () => {});
+  for (const name of ["physical", "standard", "basic", "points", "dashed"]) {
+    const { vertexShader } = THREE.ShaderLib[name], moved = moving(vertexShader);
+    for (const [text, more] of HOOKS) assert.ok(vertexShader.split(text).length === 2 && moved.includes(`${text}\n${more}`), `${name}: ${text}`);
+  }
+  assert.ok(/vec4 mvPosition = vec4\( transformed, 1\.0 \);/.test(THREE.ShaderChunk.project_vertex) && /gl_Position = projectionMatrix \* mvPosition;/.test(THREE.ShaderChunk.project_vertex), "what it adds to is what three.js works out there");
+  assert.equal(said.mock.callCount(), 0);
+  const other = THREE.ShaderLib.physical.vertexShader.replace(HOOKS[1][0], "#include <projected>");
+  assert.ok(moving(other) === other && said.mock.callCount() === 1 && said.mock.calls[0].arguments[0].includes(HOOKS[1][0]), "a text that is not there leaves the shader whole, and is said");
+  // No more than four times its spread from its place on any axis, whenever it is asked.
+  for (let k = 0; k < 400; k++) assert.ok(walkOf(new THREE.Vector3(k * 0.37 - 60, k * 0.11, 9 - k * 0.23), k * 7.7, 0.8).length() < 4 * Math.sqrt(3));
+  // The road, on the human cell's own stops: at each mark it looks where the stop does, a distance and its place are one, and the nearer mark is never out of the window.
+  const at = (id, distance, ...target) => ({ id, distance, target: new THREE.Vector3(...target) });
+  const road = new Road([at("cell", 50.7, 0.8, -1, 0.2), at("molecule", 5.89, 2.41, 1.6, 8.69), at("organism", 3.03e6, 144000, -111000, 76500), at("tissue", 390, 0, -6, 0), at("organ", 402000, -70000, -68800, 11000)]);
+  assert.deepEqual(road.marks.map(({ id }) => id), ["molecule", "cell", "tissue", "organ", "organism"]);
+  for (const { id, distance, target } of road.marks) assert.ok(road.at(distance).distanceTo(target) < 1e-6 * distance && road.nearest(distance) === id && road.holds(target, distance), id);
+  for (let place = 0; place <= 4; place += 0.01) {
+    const distance = road.distanceAt(place);
+    assert.ok(Math.abs(road.placeOf(distance) - place) < 1e-9 && road.at(distance).distanceTo(road.marks[Math.min(3, Math.floor(place))].target) < Math.tan((17.5 * Math.PI) / 180) * distance, `at ${place.toFixed(2)}`);
+  }
+});
 
 test("a change of species above Standard goes from one whole picture to the other: the old one stands until all the new one wears is made, and anybody who cannot wait meets the new one", () => {
   const done = [], timers = [], touched = new Map(), had = { set: globalThis.setTimeout, clear: globalThis.clearTimeout, add: globalThis.addEventListener, remove: globalThis.removeEventListener };

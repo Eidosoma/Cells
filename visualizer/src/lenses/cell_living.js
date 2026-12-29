@@ -54,12 +54,12 @@ const SEEDS = [[[12.9898, 78.233, 37.719], [39.346, 11.135, 83.155], [73.156, 52
 const PACES = [[7.31, 3.17, 5.53], [4.79, 8.23, 2.91], [6.13, 2.37, 9.41], [3.67, 9.77, 6.89]];
 const n = (value) => Number(value).toFixed(4), v3 = (list) => `vec3(${list.map(n).join(", ")})`;
 
-// The common sway: standing waves, long ones and a few short ones by which a long thread bends. Each stands where it is and swells and sinks, so nothing runs through the cell.
+// The common sway: standing waves, long ones and a few short ones by which a long thread bends. Each stands where it is and swells and sinks, so nothing runs through the cell; and each moves things level, as the cut is: what is held a hair under the cut's clear face (the floor of an opened mitochondrion) never comes through it.
 const WAVES = [
-  { way: [0.42, 0.11, 0.24], move: [0.35, 0.62, -0.7], much: 0.85, share: 0.9 },
-  { way: [-0.23, 0.17, 0.47], move: [0.83, -0.2, 0.52], much: 0.8, share: 1.7 },
-  { way: [0.95, -0.4, -0.55], move: [-0.44, 0.38, 0.81], much: 0.55, share: 3.1 },
-  { way: [-0.8, 0.9, 1.35], move: [0.71, 0.5, 0.49], much: 0.45, share: 5.3 },
+  { way: [0.42, 0.11, 0.24], move: [0.45, 0, -0.89], much: 0.85, share: 0.9 },
+  { way: [-0.23, 0.17, 0.47], move: [0.85, 0, 0.53], much: 0.8, share: 1.7 },
+  { way: [0.95, -0.4, -0.55], move: [-0.48, 0, 0.88], much: 0.55, share: 3.1 },
+  { way: [-0.8, 0.9, 1.35], move: [0.82, 0, 0.57], much: 0.45, share: 5.3 },
 ];
 
 const WALK = /* glsl */ `
@@ -110,6 +110,15 @@ if (uLivLoose + uLivHeld > 0.0) {
   gl_Position = projectionMatrix * mvPosition;
 }
 `;
+
+/** Every text of three.js's own vertex shaders that this file writes behind, and what it writes there: all of them, in one place (tests/quality.test.mjs asks that each is still found). */
+export const HOOKS = [["#include <common>", WALK], ["#include <project_vertex>", MOVED]];
+/** A vertex shader with the motion in it. Where a text is not found it stays as it is, and so does what it draws, and the console says so. */
+export function moving(shader, defines = "") {
+  const lost = HOOKS.filter(([text]) => !shader.includes(text)).map(([text]) => text);
+  if (lost.length) return console.error(`A living cell: nothing to write behind in this shader: ${lost.join(", ")}`), shader;
+  return HOOKS.reduce((all, [text, more]) => all.replace(text, () => `${text}\n${more}`), defines + shader);
+}
 
 const fract = (x) => x - Math.floor(x), dot = (a, [x, y, z]) => a.x * x + a.y * y + a.z * z;
 /** Where a loose thing whose place is `seed` is off it after `clock` seconds, in units of its spread: what the card works out (`livWalk`). */
@@ -293,7 +302,7 @@ export class Living {
     Object.assign(shader.uniforms, this.uniforms);
     if (shader.uniforms.uLookDrift) shader.uniforms.uLookDrift = this.drift;
     if (kind) shader.uniforms.uLivOwn = { value: new THREE.Vector3(kind.spread, kind.pace / (this.slower * kind.spread ** 2), this.free.get(plain) ?? 1e6) };
-    shader.vertexShader = `${kind ? `#define LIVING_LOOSE\n${plain.isPointsMaterial ? "#define LIVING_DOTS\n" : ""}` : ""}${shader.vertexShader}`.replace("#include <common>", `#include <common>\n${WALK}`).replace("#include <project_vertex>", `#include <project_vertex>\n${MOVED}`);
+    shader.vertexShader = moving(shader.vertexShader, kind ? `#define LIVING_LOOSE\n${plain.isPointsMaterial ? "#define LIVING_DOTS\n" : ""}` : "");
   }
 
   /** One of the things that wear the look: of a crowd with threads in it only those that stand alone are loose, and a press finds each copy where it is drawn. */

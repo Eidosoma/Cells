@@ -1659,7 +1659,7 @@ class CellsViewer extends HTMLElement {
         // A species of single cells has no further levels: the rail says so in the species' words.
         ...(chrome.railNote ? [h("p", { class: "rail-note" }, chrome.railNote)] : []),
         // A living cell's motion can be switched off (lenses/cell_living.js).
-        ...(chrome.motion ? [h("div", { style: "border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px" }, h("button", { type: "button", "aria-pressed": String(chrome.motion.on), "aria-label": "Motion", title: chrome.motion.on ? "Let the picture stand still" : "Let the cell move", onclick: () => chrome.motion.set(!chrome.motion.on) }, `Motion: ${chrome.motion.on ? "on" : "off"}`))] : [])
+        ...(chrome.motion ? [h("div", { class: "rail-motion" }, h("button", { type: "button", "aria-pressed": String(chrome.motion.on), "aria-label": "Motion", title: chrome.motion.on ? "Let the picture stand still" : "Let the cell move", onclick: () => chrome.motion.set(!chrome.motion.on) }, `Motion: ${chrome.motion.on ? "on" : "off"}`))] : [])
       );
       chrome.road?.lay(this.rail); // one road through all the levels, with a knob (lenses/cell_road.js)
       const active = chrome.rail.find((stop) => stop.id === chrome.railActive) || chrome.rail[0];

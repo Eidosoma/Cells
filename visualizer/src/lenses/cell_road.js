@@ -5,6 +5,7 @@
 // goes on the screen from where it stands in the farther one's to the middle, so that what one goes to never leaves the window.
 
 import * as THREE from "../three.js";
+import { ROAD_STYLES } from "./cell_road_styles.js";
 
 const clamp = (value, least, most) => Math.min(most, Math.max(least, value));
 const AT = new THREE.Vector3();
@@ -55,15 +56,6 @@ export class Road {
 /** How long a flight along the road takes, in milliseconds: the longer the road, the longer, so that one goes evenly in powers of ten. */
 export const takes = (from, to) => 850 + 450 * Math.abs(Math.log10(to / from));
 
-const STYLE = `
-.scale-road { position: absolute; width: 22px; margin: 0; padding: 0; background: none; -webkit-appearance: none; appearance: none; writing-mode: vertical-lr; direction: ltr; cursor: grab; touch-action: none; }
-.scale-road:active { cursor: grabbing; }
-.scale-road::-webkit-slider-runnable-track { width: 2px; height: 100%; margin: 0 auto; background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 1px; }
-.scale-road::-moz-range-track { width: 2px; background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 1px; }
-.scale-road::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 16px; height: 16px; margin-left: -7px; border: 3px solid var(--bg-raised, #fff); border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
-.scale-road::-moz-range-thumb { width: 10px; height: 10px; border: 3px solid var(--bg-raised, #fff); border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
-.rail.has-road button[data-stop]::before { background: var(--bg-raised, #fff); }
-`;
 const THUMB = 16;
 
 /** The knob beside the names of the Scale card: where one stands on the road. Made once; the card puts it back each time it is written anew, but for while it is held. */
@@ -74,7 +66,7 @@ export class RoadKnob {
     this.input = Object.assign(document.createElement("input"), { type: "range", className: "scale-road", min: 0, step: 0.001 });
     this.input.setAttribute("aria-label", "Zoom");
     this.input.setAttribute("aria-orientation", "vertical");
-    const style = Object.assign(document.createElement("style"), { textContent: STYLE });
+    const style = Object.assign(document.createElement("style"), { textContent: ROAD_STYLES });
     this.element = document.createElement("span");
     this.element.append(style, this.input);
     this.input.addEventListener("pointerdown", () => (this.held = true));
@@ -105,8 +97,8 @@ export class RoadKnob {
     card.classList.add("has-road");
     card.append(this.element);
     if (!first?.offsetHeight) return; // folded away: laid when it is opened
-    const top = middle(first), dot = 20; // where the names' dots stand (styles.js, .rail button)
-    Object.assign(this.input.style, { left: `${dot - 11}px`, top: `${top - THUMB / 2}px`, height: `${middle(last) - top + THUMB}px` });
+    const top = middle(first);
+    Object.assign(this.input.style, { top: `${top - THUMB / 2}px`, height: `${middle(last) - top + THUMB}px` });
     this.input.max = names.length - 1;
     this.follow();
   }
