@@ -126,6 +126,14 @@ def curvature_rows(copies, inputs):
     tb = np.array([[total for _, total in inputs]], dtype=float)
     held = np.ones_like(u, dtype=bool)
     matrices = response_matrices((u, tb, beta, counts, present, held))
+    # Separate form calls diagnose loss of normalization. They do not
+    # observe the Hessian compiler's intermediate values.
+    forms_args = (u, beta, counts, present)
+    jax_forms = jax.jit(lambda *a: kernel._forms(*a, xp=jnp)[2])
+    weights = {
+        "numpy": kernel._forms(*forms_args, xp=np)[2],
+        "jax_jit_cpu": np.asarray(jax_forms(*forms_args)),
+    }
     # Preserve exact directions even when 1/k is not a binary64 number.
     v = [Fraction(0)] * (len(copies) - 2) + [Fraction(1, k) for k in copies[-2:]]
     for col, (logs, total) in enumerate(inputs):
@@ -141,6 +149,10 @@ def curvature_rows(copies, inputs):
             )
             error = np.abs(values - mat)
             entry_ok = np.all(error <= TERM_TOLERANCE * scale)
+            excess = None
+            if name in weights:
+                last_two = weights[name][0, -2:, col]
+                excess = str(sum(Fraction(float(w)) for w in last_two) - 1)
             yield dict(
                 release_counts=copies,
                 log_free_over_1mM=logs,
@@ -151,6 +163,7 @@ def curvature_rows(copies, inputs):
                 matrix_mM=mat.tolist(),
                 quadratic_mM=str(q),
                 entries_within_tolerance=bool(entry_ok),
+                separate_form_excess=excess,
                 positive=q > 0,
             )
 
