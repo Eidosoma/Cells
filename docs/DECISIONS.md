@@ -4291,6 +4291,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-d589-signed-20261229/qualification`):**
   - Exact-tip `lean-ready.sh` verified against D589 `origin/main` (`5be84c2a9`): **`GO`** (`gate done = 0` on `dedfde46cb3e`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `2492 s` (`prelock` `479 s` + `tiers` `2013 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `21` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `13` commits and messages).
 
+## D591: Lean signed-binding curvature, projection, pivot, scale, margin & demand proofs and D589 replays (`16ee0e6eb` → `91db66290`) landed
+
+2026-12-29.
+
+- **Lean proofs, checks & D589 replay record (`lean-binding-demand-20261229`, `16ee0e6ebaa2` including `e11f30809` and `313cad173` → `91db66290`, `29` commits, `27` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `81` new verified theorems across `lean/CellsProofs/Chemistry/{BindingCurvature,BindingDemand,BindingMargin,BindingMultiplicity,BindingPivot,BindingProjection,BindingResolution,BindingScale}.lean`, `6` new CPU verification drivers (`lean/checks/binding_{demand,margin,pivot,projection,resolution,scale}.py`), updated `lean/checks/{binding_reference,binding_response}.py`, and `10` new comparisons across claims, coverage, and replay docs (all four previous commands retain byte-identical outputs; live registry and link audit pass).
+  - Formally characterizes signed direct-kernel binding curvature, primitive integer ray projections, normalized margin ordering (`binding_margin.py` `80/80` on D589), and demand-selected basis pivoting (`argmax(-t_i / (T k_i))`, bounding relative quadratic response error `<= 1.09e-14`), keeping the D589 response failure open pending D592 landing and published replay.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-binding-demand-20261229/qualification`):**
+  - Exact-tip `lean-ready.sh` verified against D590 `origin/main` (`b36ac02a1`): **`GO`** (`gate done = 0` on `16ee0e6ebaa2`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes, all `222` cycle tests passed — on physical cores `8–11` under the Lane B lock in `1863 s` (`prelock` `139 s` + `tiers` `1724 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `27` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `29` commits and messages).
+
+
 
 
 
