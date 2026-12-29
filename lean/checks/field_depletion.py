@@ -572,6 +572,37 @@ PAIRING = {
 }
 
 
+MIXED = (2**53 + 16, 2**53 + 8, 11, 5, 5, 5, 3, 3)
+
+
+def exact_pairs(debits):
+    """Record one exact grouping of signed integer words, when it exists."""
+    terms = sorted(debits)
+    assert terms and all(round_ticks(abs(x))[0] == abs(x) for x in terms)
+    total = sum(terms)
+    if round_ticks(abs(total))[0] != abs(total):
+        return None
+
+    plan = []
+
+    def join(xs):
+        if len(xs) == 1:
+            return xs[0]
+        # Divide out a common power of two conceptually. Two odd words
+        # sum exactly. With only one odd word, finish the rest first.
+        a, b, *rest = sorted(xs, key=lambda x: x & -x)
+        if a and (a & -a) != (b & -b):
+            b = join([b, *rest])
+            rest = []
+        assert round_ticks(abs(a + b))[0] == abs(a + b)
+        plan.append([str(a), str(b)])
+        return join([a + b, *rest])
+
+    result = join(terms)
+    assert result == total and len(plan) == len(terms) - 1
+    return plan
+
+
 def pairing_record(ticks):
     """Compare binary addition plans on integer ticks, outside the engine."""
     ref = prefix_record(ticks)
@@ -584,23 +615,13 @@ def pairing_record(ticks):
         level = [x for x, _ in rounded]
         ties += sum(tie for _, tie in rounded)
 
-    # Pair the two debits with the smallest least-significant set bits.
-    # A lone odd term after removing a common power of two means the exact
-    # scaled total is small. Each recorded addition must be exact.
-    plan = []
-    if ref["reachable"]:
-        while len(terms) > 1:
-            terms.sort(key=lambda x: x & -x)
-            a, b = terms[:2]
-            assert round_ticks(a + b)[0] == a + b
-            plan.append([str(a), str(b)])
-            terms = terms[2:] + [a + b]
-        assert 2**56 - terms[0] == ref["target_ticks"]
+    plan = exact_pairs(terms)
+    assert (plan is not None) == ref["reachable"]
     return dict(
         **ref,
         balanced_ticks=2**56 - level[0],
         balanced_ties=ties,
-        exact_pairs_ticks=plan if ref["reachable"] else None,
+        exact_pairs_ticks=plan,
     )
 
 
@@ -616,7 +637,19 @@ def pairing_report():
     assert fixed["remaining_prefix_ticks"][-1] == fixed["target_ticks"] == 24
     assert fixed["balanced_ticks"] == 32 and fixed["balanced_ties"] > 0
     assert plans["gap_unreachable"]["exact_pairs_ticks"] is None
-    return measured_debits(PAIRING, plans, pairing=True)
+    # Pure integer controls, separate from the 24 kernel comparisons.
+    # A lone tick added to either large term first would disappear.
+    cancel = (1, 2**54, -(2**54))
+    assert all(round_ticks(abs(1 + x))[0] != abs(1 + x) for x in cancel[1:])
+    mixed = tuple(2**53 - t for t in MIXED)
+    assert 0 < 2**56 - sum(mixed) < 2**55 and min(mixed) < 0 < max(mixed)
+    report = measured_debits(PAIRING, plans, pairing=True)
+    report["signed_controls"] = {
+        key: dict(debits_ticks=list(map(str, terms)), exact_pairs_ticks=exact_pairs(terms))
+        for key, terms in (("cancellation", cancel), ("mixed", mixed))
+    }
+    assert all(row["exact_pairs_ticks"] for row in report["signed_controls"].values())
+    return report
 
 
 def measured_debits(cases, refs, *, pairing):
@@ -655,7 +688,7 @@ def compensated_report():
     # one-tick endpoints disappear on forming quarter-share debits.
     cases = {
         **EIGHTHS,
-        "mixed": (2**53 + 16, 2**53 + 8, 11, 5, 5, 5, 3, 3),
+        "mixed": MIXED,
         "input_loss": (1, 1, 1, 1),
     }
     orders, groups = [], {}

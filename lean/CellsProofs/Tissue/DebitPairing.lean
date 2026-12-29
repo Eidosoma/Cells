@@ -2,8 +2,8 @@ import CellsProofs.Tissue.RoundedReturns
 
 /-! # When can regrouping the debits recover a voxel exactly?
 
-Use integer ticks on a common binary grid. Each input is a nonnegative
-representable debit, and the scatter adds its negative. A pairing may choose
+Use integer ticks on a common binary grid. Each debit is a signed word, positive
+for uptake. The scatter adds its negative. A pairing may choose
 any two current terms at a time. We construct one whose every subtotal is
 representable whenever the total debit is representable. This is an existence
 result. A specified order or a fixed balanced tree need not do this.
@@ -35,26 +35,18 @@ private theorem odd_small {x : ℤ} (h : Word x) (odd : ¬ 2 ∣ x) : |x| ≤ 2^
   · simpa using hm
   · exact (odd ⟨m*2^e, by ring⟩).elim
 
-/-- For an exact large total either all ticks can be halved, or two odd
-terms can be paired. Their sum is even and uses at most one extra bit. -/
-theorem pair_exists (xs : Multiset ℤ) (card : 2 ≤ xs.card)
-    (ok : ∀ x ∈ xs, 0 ≤ x ∧ Word x) (total : Word xs.sum) :
+-- A zero can be combined with any other word. Otherwise pick a member
+-- to witness strict descent when all terms are divisible by two.
+private theorem choose_pair (xs : Multiset ℤ) (count : 2 ≤ xs.card)
+    (ok : ∀ x ∈ xs, Word x) (total : Word xs.sum) (z : ℤ) (hz : z ∈ xs) :
     ∃ a b rest, xs = a ::ₘ b ::ₘ rest ∧ Word (a+b) := by
-  by_cases short : xs.sum ≤ 2^53
-  · obtain ⟨a,ha⟩ := card_pos_iff_exists_mem.mp (show 0 < xs.card by omega)
-    obtain ⟨tail,rfl⟩ := exists_cons_of_mem ha
-    rw [card_cons] at card
+  by_cases zero : z = 0
+  · subst z
+    obtain ⟨tail,rfl⟩ := exists_cons_of_mem hz
+    rw [card_cons] at count
     obtain ⟨b,hb⟩ := card_pos_iff_exists_mem.mp (show 0 < tail.card by omega)
     obtain ⟨rest,rfl⟩ := exists_cons_of_mem hb
-    have ha' := (ok a (by simp)).1
-    have hb' := (ok b (by simp)).1
-    have hr : 0 ≤ rest.sum := sum_nonneg fun x hx => (ok x (by simp [hx])).1
-    rw [sum_cons,sum_cons] at short
-    exact ⟨a,b,rest,rfl,small (abs_le.mpr (by omega))⟩
-  have even : 2 ∣ xs.sum := by
-    by_contra h
-    have := abs_le.mp (odd_small total h)
-    omega
+    exact ⟨0,b,rest,rfl,by rw [zero_add]; exact ok b (by simp)⟩
   by_cases allEven : ∀ x ∈ xs, 2 ∣ x
   · let ys := xs.map (fun x => x/2)
     have recover : ys.map (fun x => 2*x) = xs := by
@@ -69,38 +61,61 @@ theorem pair_exists (xs : Multiset ℤ) (card : 2 ≤ xs.card)
       calc
         xs.sum = (ys.map (fun x => 2*x)).sum := congrArg sum recover.symm
         _ = 2 * ys.sum := by simpa using (sum_map_mul_left (s := ys) (f := id) (a := (2:ℤ)))
-    have hys : ∀ y ∈ ys, 0 ≤ y ∧ Word y := by
+    have hys : ∀ y ∈ ys, Word y := by
       intro y hy
       obtain ⟨x,hx,rfl⟩ := mem_map.mp hy
-      obtain ⟨hn,hw⟩ := ok x hx
-      exact ⟨by omega, half_word hw⟩
+      exact half_word (ok x hx)
     have hsum : Word ys.sum := by
       have h := half_word total
       rwa [balance, Int.mul_ediv_cancel_left _ (by decide : (2:ℤ) ≠ 0)] at h
-    obtain ⟨a,b,rest,hrest,h⟩ := pair_exists ys (by simpa [ys] using card) hys hsum
+    have half : z/2 ∈ ys := mem_map.mpr ⟨z,hz,rfl⟩
+    have dz := allEven z hz
+    obtain ⟨a,b,rest,hrest,h⟩ := choose_pair ys (by simpa [ys] using count) hys hsum (z/2) half
     rw [hrest,map_cons,map_cons] at recover
     exact ⟨2*a,2*b,_,recover.symm,by rw [← mul_add]; exact double_word h⟩
-  · push_neg at allEven
-    obtain ⟨a,ha,oa⟩ := allEven
-    have wa := odd_small (ok a ha).2 oa
-    obtain ⟨tail,rfl⟩ := exists_cons_of_mem ha
-    rw [sum_cons] at even
-    have oddTail : ¬ ∀ b ∈ tail, 2 ∣ b := fun all => by
-      have := dvd_sum all
-      omega
-    push_neg at oddTail
-    obtain ⟨b,hb,ob⟩ := oddTail
-    have wb := odd_small (ok b (by simp [hb])).2 ob
+  push_neg at allEven
+  obtain ⟨a,ha,oa⟩ := allEven
+  have wa := abs_le.mp (odd_small (ok a ha) oa)
+  obtain ⟨tail,rfl⟩ := exists_cons_of_mem ha
+  by_cases restEven : ∀ b ∈ tail, 2 ∣ b
+  · -- A lone odd input and the odd total each have at most 53 bits.
+    -- Their difference (the sum of all other terms) is even, hence fits.
+    have even := dvd_sum restEven
+    rw [sum_cons] at total
+    have wt := abs_le.mp (odd_small total (by omega))
+    have remaining : Word tail.sum :=
+      ⟨tail.sum/2,1,abs_le.mpr (by omega),by rw [pow_one]; omega⟩
+    rw [card_cons] at count
+    obtain ⟨x,hx⟩ := card_pos_iff_exists_mem.mp (show 0 < tail.card by omega)
+    by_cases last : tail.card = 1
+    · obtain ⟨b,rfl⟩ := card_eq_one.mp last
+      exact ⟨a,b,0,rfl,by simpa using total⟩
+    obtain ⟨b,c,rest,hr,h⟩ :=
+      choose_pair tail (by omega) (fun y hy => ok y (by simp [hy])) remaining x hx
+    refine ⟨b,c,a ::ₘ rest,?_,h⟩
+    rw [hr,cons_swap a b,cons_swap a c]
+  · -- Two odd words have an even sum, with at most one extra bit.
+    push_neg at restEven
+    obtain ⟨b,hb,ob⟩ := restEven
+    have wb := abs_le.mp (odd_small (ok b (by simp [hb])) ob)
     obtain ⟨rest,rfl⟩ := exists_cons_of_mem hb
-    refine ⟨a,b,rest,rfl,(a+b)/2,1,?_,?_⟩
-    · rw [abs_le] at wa wb ⊢
-      omega
-    · rw [pow_one]
-      omega
-termination_by xs.sum.toNat
+    exact ⟨a,b,rest,rfl,(a+b)/2,1,abs_le.mpr (by omega),by rw [pow_one]; omega⟩
+termination_by (xs.card,z.natAbs)
 decreasing_by
-  change ys.sum.toNat < xs.sum.toNat
-  omega
+  · rw [card_map]
+    apply Prod.Lex.right
+    omega
+  · apply Prod.Lex.left
+    simp_all only [card_cons]
+    omega
+
+/-- Two terms can be combined exactly whenever every signed term and the
+total are representable, provided there are at least two terms. -/
+theorem pair_exists (xs : Multiset ℤ) (count : 2 ≤ xs.card)
+    (ok : ∀ x ∈ xs, Word x) (total : Word xs.sum) :
+    ∃ a b rest, xs = a ::ₘ b ::ₘ rest ∧ Word (a+b) := by
+  obtain ⟨a,ha⟩ := card_pos_iff_exists_mem.mp (show 0 < xs.card by omega)
+  exact choose_pair xs count ok total a ha
 
 /-- Choose the next two debits freely. Every input and every intermediate
 sum in this plan must be one word on the original tick grid. -/
@@ -112,21 +127,21 @@ inductive Exact : Multiset ℤ → Prop
 
 /-- A representable total suffices for a tree of exact binary additions.
 The multiset retains repeated debits, including equal shares. -/
-theorem plan (xs : Multiset ℤ) (ok : ∀ x ∈ xs, 0 ≤ x ∧ Word x)
+theorem plan (xs : Multiset ℤ) (ok : ∀ x ∈ xs, Word x)
     (total : Word xs.sum) : Exact xs := by
   by_cases zero : xs.card = 0
   · rw [card_eq_zero.mp zero]
     exact .empty
   by_cases one : xs.card = 1
   · obtain ⟨a,rfl⟩ := card_eq_one.mp one
-    exact .single (ok a (by simp)).2
+    exact .single (ok a (by simp))
   obtain ⟨a,b,rest,rfl,h⟩ := pair_exists xs (by omega) ok total
   have ha := ok a (by simp)
   have hb := ok b (by simp)
-  refine .join ha.2 hb.2 h (plan ((a+b) ::ₘ rest) ?_ ?_)
+  refine .join ha hb h (plan ((a+b) ::ₘ rest) ?_ ?_)
   · intro y hy
     rcases mem_cons.mp hy with rfl | hm
-    · exact ⟨add_nonneg ha.1 hb.1,h⟩
+    · exact h
     · exact ok y (by simp [hm])
   · simpa only [sum_cons,add_assoc] using total
 termination_by xs.card
@@ -150,7 +165,7 @@ private theorem output_word {op : Arithmetic} {xs : Multiset ℤ} {v : ℤ}
   | single hx => exact hx
   | join _ _ _ ih => exact ih
 
-/-- An exact plan works on the actual negative postings, for every nearest
+/-- An exact plan works on the negated postings, for every nearest
 rounding rule. No assumption about how it breaks ties is needed. -/
 theorem post (op : Arithmetic) {xs : Multiset ℤ} (h : Exact xs) :
     Accumulates op (xs.map fun x => -x) (-xs.sum) := by
@@ -163,11 +178,11 @@ theorem post (op : Arithmetic) {xs : Multiset ℤ} (h : Exact xs) :
     rw [← neg_add,round_word op (opposite pair)]
     rwa [map_cons,sum_cons] at ih
 
-/-- With exact nonnegative debits and a target strictly between zero and
+/-- With exact signed debits and a target strictly between zero and
 half stock, some one-word pairing can recover the target if and only if
 the total debit is representable. -/
 theorem return_iff (op : Arithmetic) {s h : ℤ} (hs : Word s) (hh : Word h)
-    (half : s = 2*h) (xs : Multiset ℤ) (ok : ∀ x ∈ xs, 0 ≤ x ∧ Word x)
+    (half : s = 2*h) (xs : Multiset ℤ) (ok : ∀ x ∈ xs, Word x)
     (pos : 0 < s - xs.sum) (low : s - xs.sum < h) :
     (∃ v, Accumulates op (xs.map fun x => -x) v ∧ op.round (s+v) = s-xs.sum) ↔
       Word xs.sum := by
