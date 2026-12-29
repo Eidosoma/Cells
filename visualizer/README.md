@@ -47,7 +47,7 @@ visit a line under the bar says what the page is, with About, the source code an
 button; closed, it stays closed in that browser. On a window 760 px or wider it stands in
 the first band under the bar that covers no card, control or note and none of the view's
 names (it keeps from a name the clearance a name keeps from a card); elsewhere, and on
-every phone, it waits out of sight. Every check is a first visit (each run has a new
+every phone, upright or held sideways, it waits out of sight. Every check is a first visit (each run has a new
 browser profile), so the line stands in their pictures where it finds room.
 
 Three things are encoded, and kept apart:
@@ -1535,8 +1535,11 @@ Ideas kept for after the basics (the user, 14 November 2026):
   rail, playing or still; the hint gives way to a timeline; the atlas's caveat stands at
   the head of its legend; its trail never cuts a word (the steps in its middle, the count
   and the words at a step's end give way first); and the map of the stack says a shelf's
-  name when its bar is pressed. Two overlaps are meant: the open legend lies over the map
-  (and over a timeline), and the opened search over the folded card's line. Not right
+  name when its bar is pressed. Two overlaps are meant: the open legend lies over the map,
+  and the opened search over the folded card's line. A replay's timeline stands at the
+  very foot, and the opened card, the legend and the List all end above it, so that play,
+  the time and the speed are in reach whatever is open (`check_spatial.mjs` presses each
+  with a finger). Not right
   there yet: at 360 by 780 the opened origin card covers the picture's line "No law of
   Cells computes…" until it is folded (the example's mark stands in the opened card); at
   exactly 760 px the cards do not fold; under 360 px the bar wraps to two rows; on a wide
@@ -1628,6 +1631,12 @@ Ideas kept for after the basics (the user, 14 November 2026):
   open the view's card folds behind another; the legend's title and the look's switch then
   stand on the panel's top edge. The open legend is tall there and scrolls; a card that
   scrolls inside itself shows a shade along the edge that has more beyond it.
+- An upright tablet and a phone held sideways (761 to 1023 px wide, or up to 1279 px wide
+  and no taller than 540) have no room for a card at each side: with a panel open the
+  cards at the left fold behind the line a phone has for them, the timeline takes the
+  width they leave, and the bar keeps to one row, its stamp left to About. In a window so
+  low the tissue's lines leave the words on how each ended to the card, and its sheets the
+  words over them. A real tablet has not been tried.
 - On a phone every control is at least 44 px in its smaller dimension in the states that
   were measured (16 November 2026): the Cell view at rest and with its legend, rail, card
   or a panel open; a replay with its speed list and a cell's panel; the atlas's card. Not

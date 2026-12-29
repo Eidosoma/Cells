@@ -66,6 +66,8 @@ const SPECIES_IN_BAR = 1000;
 // In a wide window's left column, what is pinned at its foot (liftCards) is together at most this share of the column's
 // height, so that the card above is never wholly covered.
 const PINNED_MOST = 0.6;
+/** On a phone: how far under the bar and its row of buttons the picture's own words count as standing at its head, in pixels (placeSheet). */
+const WORDS_AT_HEAD = 90;
 
 /** A view's words of the page's address, taken away on the way back to the landing (writeAddress) and from a copied link before its own are set (linkAddress). */
 const VIEW_WORDS = Object.freeze(["run", "part", "example", "package", "body", "path", "field", "exchange", "trails", "population", "compare", "space", "opening", "centre", "runs", "time", "side", "record", "layers", "strength", "play", "picture"]);
@@ -82,6 +84,10 @@ const LOOK_ROOM = 132;
 // The least window, with no panel open, that shows the choice of a quality level as four words side by side; and
 // the widths between which the Cell view's names reach up into the right corner under the bar (graphicsPlace).
 const GRAPHICS_ROOM = { width: 1600, height: 900, low: 960, bar: 1240 };
+// A window with no room for a card at each side (styles.js has the same words): with a panel open its folded cards' line stands under the bar.
+const TIGHT = "(min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px)";
+// A window no taller than this is a phone held sideways (styles.js: the bar in one row, the Scale's strip under it).
+const SHORT = 540;
 
 // Whether the scene carries runs of the first replay path (src/lenses/replay.js) for the Experiments tab to show: a page
 // exported without that view keeps its runs, hidden, for the cell view's flux.
@@ -298,6 +304,7 @@ class CellsViewer extends HTMLElement {
       // On a phone the legend's sheet and a view's card never lie over each other: opening the one folds the other.
       if (this.state.legendOpen && this.clientWidth < 760 && this.state.viewOpen) this.toggleViewCard(false);
       this.renderLegend();
+      this.placeSheet();
       this.cardsMoved();
     });
   }
@@ -388,6 +395,8 @@ class CellsViewer extends HTMLElement {
       });
       // On a phone the panel is a sheet along the bottom: what stands on its top edge follows its height.
       observe(this.panel, () => this.placeSheet());
+      // And over a timeline at the foot, whatever its height: its words may take a second line.
+      observe(this.timeline, () => this.placeStrip());
       // And the rail's button stands under the bar, however many rows the bar takes (a longer first tab may wrap it).
       document.fonts?.ready.then(() => {
         if (signal.aborted) return;
@@ -1548,7 +1557,7 @@ class CellsViewer extends HTMLElement {
     this.caveat.hidden = !words;
     this.hint.hidden = Boolean(words) || Boolean(chrome.quiet) || !this.stage;
     // A phone is touched, not pointed at: its hint names the touch's own moves (the camera control takes a pinch).
-    this.hint.textContent = this.clientWidth < 760 ? "Drag to turn · pinch to zoom · tap a part" : "Drag to turn · scroll to zoom · click a part";
+    this.hint.textContent = this.offsetWidth < 760 || globalThis.matchMedia?.("(pointer: coarse)").matches ? "Drag to turn · pinch to zoom · tap a part" : "Drag to turn · scroll to zoom · click a part";
     this.caveat.textContent = words;
     this.caveat.classList.toggle("is-status", Boolean(chrome.status));
     // A view whose data has its own date says so in place of the map's.
@@ -1587,7 +1596,7 @@ class CellsViewer extends HTMLElement {
     this.bar.classList.toggle("tab-example", example);
     // A part of an example draws its pictures up to the bar, so its stamp never drops to a second row over them (styles.js).
     this.bar.classList.toggle("tab-part", example && Boolean(this.state.part));
-    this.stamp.title = example ? this.stamp.textContent : "";
+    this.stamp.title = modelCard ? this.stamp.textContent : "";
     this.frame.classList.toggle("model-card", modelCard);
     // A view whose picture reaches the page's top edge (the origin view's water) gives the bar's words a ground to stand on (styles.js).
     this.frame.classList.toggle("bar-ground", Boolean(this.current?.drawsUnderBar));
@@ -1757,9 +1766,9 @@ class CellsViewer extends HTMLElement {
     if (line.textContent !== full) this.viewToggle.setAttribute("aria-label", full);
   }
 
-  /** On a phone the protein atlas's caveat (not what a view is doing: loading, or why it could not) stands in the legend's sheet. */
+  /** On a phone the protein atlas's caveat, and held sideways every view's (not what a view is doing: loading, or why it could not), stands in the legend's sheet. */
   caveatInLegend(chrome) {
-    return this.clientWidth < 760 && this.state.lens === "proteins" && Boolean(chrome.caveat) && !chrome.status && !this.legend.hidden;
+    return (this.offsetWidth < 760 ? this.state.lens === "proteins" : this.offsetWidth < 1280 && this.offsetHeight <= SHORT) && Boolean(chrome.caveat) && !chrome.status && !this.legend.hidden;
   }
 
   /** Open or close the view's card, folded on a phone while a panel is open. */
@@ -2471,6 +2480,19 @@ class CellsViewer extends HTMLElement {
   }
 
   /**
+   * The height of the timeline at a phone's foot (--strip, styles.js): what stands over it, and what opens, ends there. The tallest
+   * it has been in this window while it shows: words that take a second line for a moment as a run plays do not move the rest.
+   */
+  placeStrip() {
+    const tall = this.timeline.offsetHeight, width = this.offsetWidth;
+    if (!tall || width !== this.strip?.width) this.strip = { width, tall: 0 };
+    if (tall <= this.strip.tall) return;
+    this.strip.tall = tall;
+    this.frame.style.setProperty("--strip", `${tall}px`);
+    if (width < 760) this.placeSheet();
+  }
+
+  /**
    * On a phone the panel is a sheet along the bottom. What stands on its top edge (the legend's
    * title, the look's switch, a replay's timeline) is placed by its height (--sheet, styles.js),
    * so that each can still be pressed with the panel open; and the legend, which opens upward,
@@ -2488,7 +2510,15 @@ class CellsViewer extends HTMLElement {
     const origin = this.getBoundingClientRect().top;
     // As far as the bar, or with a panel open as far as the folded card's button under it, which stands in front.
     const over = [this.bar, open && !this.viewToggle.hidden ? this.viewToggle : null, this.backButton.hidden ? null : this.backButton].filter(Boolean).map((element) => element.getBoundingClientRect()).filter((rect) => rect.height > 0);
-    const bottom = this.legend.getBoundingClientRect().bottom - origin, top = Math.max(...over.map((rect) => rect.bottom)) - origin + 8;
+    const bottom = this.legend.getBoundingClientRect().bottom - origin;
+    let top = Math.max(...over.map((rect) => rect.bottom)) - origin + 8;
+    // What the picture says of itself at its head (that a run is no judged one, that a body's form is an illustration) stays in sight over the opened legend.
+    if (this.state.legendOpen)
+      for (const label of this.labels?.labels ?? []) {
+        if (!label.shown || label.boost < 1000 || !label.element.matches(".label-note")) continue;
+        const rect = label.element.getBoundingClientRect();
+        if (rect.top - origin < top + WORDS_AT_HEAD && rect.bottom - origin + 8 < top + 2 * WORDS_AT_HEAD) top = Math.max(top, rect.bottom - origin + 8);
+      }
     this.legend.style.maxHeight = `${Math.max(56, Math.floor(bottom - top))}px`;
   }
 
@@ -2549,12 +2579,13 @@ class CellsViewer extends HTMLElement {
    * the strip of stages, and a name that must keep clear of a card is let go (24 December 2026: the loupe's, with the way out of it):
    * there it folds, "bar", under the bar. In a window of GRAPHICS_ROOM.low to .bar the Cell view's names reach up to the bar at the
    * right (in a narrower one they stand on the parts); with no panel it then stands beside the look's switch, "look", whose own room they keep clear of.
+   * On a phone held sideways it stands there too: under the bar it lay over the Scale's strip.
    */
   graphicsPlace() {
     const width = this.offsetWidth, panel = this.frame.classList.contains("has-panel");
     if (width < 760) return "words"; // a phone shows neither form (styles.js)
     if (!panel && width >= GRAPHICS_ROOM.width && this.offsetHeight >= GRAPHICS_ROOM.height) return "words";
-    return !panel && this.lookShown && width >= GRAPHICS_ROOM.low && width < GRAPHICS_ROOM.bar ? "look" : "bar";
+    return !panel && this.lookShown && width >= (this.offsetHeight <= SHORT ? 800 : GRAPHICS_ROOM.low) && width < GRAPHICS_ROOM.bar ? "look" : "bar";
   }
 
   /** The choice of a quality level, with what the page says of the one drawn; null where it is folded, and where the view shown has Standard alone. */
@@ -2696,7 +2727,9 @@ class CellsViewer extends HTMLElement {
     }
     // Whose reading these statuses are, and where the engine's own record of standing is (the overlay's `status_reading`):
     // the legend's opening words, wherever it lists the map's statuses.
-    if (this.model.raw.status_reading) base.lead = this.model.raw.status_reading;
+    // On a phone held sideways the view's caveat stands there, before them.
+    const full = this.withEntries(chrome), lead = [this.caveatInLegend(full) ? full.caveat : null, this.model.raw.status_reading].filter(Boolean).join(" ");
+    if (lead) base.lead = lead;
     // On a phone with a panel open the legend has little room above the panel: the Flux switch stands first there.
     this.legend.render({ ...base, title: "Status", items, filter, note, layers: chrome.flux || null, layersFirst: this.clientWidth < 760 && Boolean(this.state.selected) });
   }
@@ -2776,6 +2809,8 @@ class CellsViewer extends HTMLElement {
       // Where the cards on the left end, on a wide window, whether or not the view takes its room clear of them: what a
       // view's words over the picture keep clear of (spatial.js, fitNotes; the picture itself is not moved for them).
       this.stage.cardsLeft = narrow ? 0 : Math.max(0, ...[this.viewCard, this.legend].filter((element) => element && !element.hidden && element.getClientRects().length).map((element) => element.getBoundingClientRect().right - this.getBoundingClientRect().left + 12));
+      // The names keep out from under the bar, and from under the row of buttons below it where a panel folds the cards on the left.
+      this.labels.keepClear.top = open && globalThis.matchMedia?.(TIGHT).matches ? 112 : 56;
       this.current?.roomChanged?.();
     }
   }
