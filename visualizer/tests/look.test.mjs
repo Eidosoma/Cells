@@ -816,6 +816,23 @@ test("what three.js makes a lit surface's shader from is what it looks at itself
   ]));
 });
 
+test("every text of three.js's that a surface's hook looks for stands in the version the page is served with: a hook that finds nothing draws on without its change and says nothing", () => {
+  const files = readdirSync(path.join(ROOT, "src"), { recursive: true }).map(String).filter((name) => name.endsWith(".js") && !name.includes("settled")).map((name) => [name, read(path.join("src", name))]);
+  const theirs = [...Object.values(THREE.ShaderLib).flatMap((lib) => [lib.vertexShader, lib.fragmentShader]), ...Object.values(THREE.ShaderChunk)].join("\n");
+  // What is looked for: what `.replace` is given first, and the first of a pair in a list of such, where it is a shader's words.
+  const LOOKED = /(?:\.replace\(\s*|\[\s*(?=["'`]#include))("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\$]|\\.)*`)\s*,/g, SHADER = /#include|#ifdef|gl_|void main|\bvec[234]\b|[a-z]\w* = .*;|\w\(.*\);/;
+  const lookedFor = ([name, text]) => [...text.matchAll(LOOKED)].map((found) => ({ name, words: Function(`return ${found[1]}`)(), written: found[1] })).filter(({ words }) => SHADER.test(words));
+  // Or it is a text of our own, which another hook put there: then it stands in our files beside where it is looked for.
+  const all = files.flatMap(lookedFor), ours = files.map(([, text]) => text).join("\n"), times = (text, part) => text.split(part).length - 1;
+  const missing = (list) => list.filter(({ words }) => !theirs.includes(words) && times(ours, words) <= list.filter((other) => other.words === words).length).map(({ name, words }) => `${name}: ${words}`);
+  assert.ok(all.length > 60, `${all.length} looked for: the way they are found has gone`);
+  assert.deepEqual(missing(all), []);
+  // And each piece a shader of ours takes in by name is one of three.js's.
+  assert.deepEqual(files.flatMap(([name, text]) => [...text.matchAll(/#include <(\w+)>/g)].filter((found) => !(found[1] in THREE.ShaderChunk)).map((found) => `${name}: ${found[1]}`)), []);
+  // Planted: a name three.js gave up after 0.170.
+  assert.deepEqual(missing([...all, ...lookedFor(["planted.js", 'shader.fragmentShader.replace("#include <lightprobes_fragment>", more)'])]), ["planted.js: #include <lightprobes_fragment>"]);
+});
+
 test("what a view held on the card is let go with it, the copies' places and colours among it, and is sent again to whatever still draws with them", async () => {
   const { WebGLAttributes } = await import("three/src/renderers/webgl/WebGLAttributes.js"), { WebGLObjects } = await import("three/src/renderers/webgl/WebGLObjects.js");
   let held = 0;
