@@ -17,15 +17,17 @@
 
 import * as THREE from "../three.js";
 import { disposeTree, CURVES } from "../core/stage.js";
-import { heldByCard, shadersOf } from "../core/making.js";
+import { heldByCard, PIECES_MS, shadersOf } from "../core/making.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
 import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
-import { R, CUT, buildCell, buildMolecules } from "./cell_parts.js";
+import { R, CUT } from "./cell_parts.js";
+import { Hold } from "./cell_hold.js";
+import { CellSize } from "./cell_sizes.js";
 import { Sheet } from "./sheet_parts.js";
 import { SheetFinery } from "./sheet_levels.js";
 import { Part, cellContext, colourZone, makeZone, neutralOf, showZone, turns } from "./cell_dress.js";
-import { stopOf, CHANNEL, PUMP, TO_SCALE, RIBOSOME_RULE, enlargementOf } from "./cell_layout.js";
+import { stopOf, CHANNEL, PUMP, TO_SCALE, RIBOSOME_RULE, enlargementOf, whole } from "./cell_layout.js";
 import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_words.js";
 import { REF, cellAcross } from "./shapes.js";
 import { buildOutline } from "./outline_parts.js";
@@ -140,7 +142,8 @@ const dayWords = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB
 const sameView = (a, b) => Math.abs(a.distance / b.distance - 1) < 1e-4 && a.target.distanceTo(b.target) < 1e-4 * b.distance && Math.abs(Math.sin((a.azimuth - b.azimuth) / 2)) < 1e-4 && Math.abs(a.polar - b.polar) < 1e-4;
 
 export class CellLens {
-  constructor(stage, model, labels) {
+  /** `size`: the Sizes the view opens in, where the page's address names one. Nothing is drawn before the view is first shown (`activate`): until then the species, its stage and its cell type are only chosen. */
+  constructor(stage, model, labels, { size = null } = {}) {
     this.id = "cell";
     this.stage = stage;
     this.model = model;
@@ -154,7 +157,11 @@ export class CellLens {
     this.isolate = null;
     this.together = null;
     this.colourBy = "biology";
-    this.sizeMode = "schematic";
+    this.sizeMode = SIZE_MODES.includes(size) ? size : SIZE_MODES[0];
+    this.built = false; // whether anything is drawn
+    this.unmade = null; // the size of the cell not shown (cell_sizes.js), until all of it is drawn
+    this.sizeAhead = null; // how to call off its drawing (`aheadOfSize`), or null
+    this.held = null; // while the picture of the species before still stands (cell_hold.js), or null
     this.activeStop = "cell";
     this.dustFade = 1;
     // How the schematic picture sizes a ribosome the species' file measures (cell_layout.js, RIBOSOME_RULES): set and rebuild to compare.
@@ -228,7 +235,7 @@ export class CellLens {
     this.change = null;
     this.pictureWeight = 1;
     this.makeJourney();
-    this.rebuild();
+    this.rebuild({ hold: true });
   }
 
   // ------------------------------------------------------------ the species' life stages (schema/SPECIES_STAGES.md)
@@ -279,7 +286,7 @@ export class CellLens {
       // with the playhead still at the stage left behind: from the egg they read as the passage to the adult. Drawn
       // again now that the playhead is at this stage. (A stage entered at once, with no change played: the camera
       // set to move at once, or a visitor who asks for less motion.)
-      this.onChrome?.();
+      if (this.built) this.onChrome?.();
     }
   }
 
@@ -368,7 +375,7 @@ export class CellLens {
 
   /** The strip's playhead moved or stopped: a run's span plays, or the playhead came to rest on a stage. */
   stripMoved() {
-    if (!this.journey || this.settling || this.change) return;
+    if (!this.journey || this.settling || this.change || !this.built) return;
     const player = this.stagePlayer, time = player.time;
     if (player.playing) {
       this.stage.invalidate(); // the picture's frames keep coming, and with them the strip's ticks (update)
@@ -433,7 +440,7 @@ export class CellLens {
     const type = cellTypeOf(this.species, id);
     if (!type || type.id === this.cellType?.id) return;
     this.cellType = type;
-    this.rebuild();
+    this.rebuild({ hold: true });
   }
 
   /** The cell types of the species shown, its own first. */
@@ -441,20 +448,57 @@ export class CellLens {
     return cellTypesOf(this.species);
   }
 
-  /** Draw the species and cell type shown afresh, staying at the level the visitor was at where the cell has it. */
-  rebuild() {
-    const stop = this.activeStop;
+  /** Draw the species and cell type shown afresh, staying at the level the visitor was at where the cell has it. `hold`: from one whole picture to the other, where the picture is one that can wait (`mayHold`). */
+  rebuild({ hold = false } = {}) {
     this.plan();
+    if (!this.built) return; // drawn once the view is shown
+    this.draw(hold && (this.held || this.mayHold));
+    this.onChrome?.();
+  }
+
+  draw(hold = false) {
+    const stop = this.activeStop, opening = !this.built;
+    this.built = true;
+    this.letGo();
     this.clear();
     this.build();
-    this.applyPalette(this.stage.palette);
-    if (this.active) this.redress();
+    // A view that opens to scale has the schematic cell's beads as they are in a view that opens on them, and so the same rounder shapes for them.
+    if (opening && this.sizeMode !== this.modes[0]) this.unmade ? (this.unmade.moved = true) : this.animate(0, 0.35, this.cells[this.modes[0]]);
     // Stay at the same level where the species has it; else at its largest.
     const stops = this.currentStops;
     this.activeStop = (stops.find((item) => item.id === stop) || stops[stops.length - 1]).id;
     if (this.selected && !this.has(this.selected)) this.selected = null;
+    if (!hold) return this.show();
+    // Its surfaces are made over a cell that is coloured and stands as in its picture: `show` does the same for one drawn at once.
+    for (const zone of this.zones) colourZone(zone, this.stage.palette, this.colourBy);
+    this.pose();
+    this.held = new Hold(this.stage, this.finery.prepare(), (this.showNow ??= () => {
+      if (!this.held) return;
+      this.show();
+      this.refresh(); // what was chosen or pointed at meanwhile, its name too
+      this.onChrome?.();
+    }));
+  }
+
+  /** What was built is put into the picture, in the page's colours and the level's dress, with the camera at its stop and its names. */
+  show() {
+    const { activeStop } = this;
+    this.letGo();
+    this.applyPalette(this.stage.palette);
+    if (this.active) this.redress();
+    this.activeStop = activeStop; // the lines above went by the camera as it stood for what was drawn before
     if (this.active) this.enter();
-    this.onChrome?.();
+  }
+
+  /** Whether the picture that stands may stand on until all of the next one is made: above Standard, where that is more than a moment's work, at rest at the cell or in its close-up, and with nothing else on its way. */
+  get mayHold() {
+    const { stage, finery, machine } = this;
+    return Boolean(this.active && finery.row && !finery.due && ["cell", "molecule"].includes(this.activeStop) && !machine.open && !stage.rig.instant && !stage.rig.flight && ![stage.asked, stage.waiting, stage.cover, stage.warming].some(Boolean));
+  }
+
+  letGo() {
+    this.held?.end();
+    this.held = null;
   }
 
   /** What follows from the species and its cell type before anything is drawn: its levels, its cell's size and what has no place in it. */
@@ -507,6 +551,8 @@ export class CellLens {
     this.machine?.clear();
     this.flux.clear();
     this.leaveSheet();
+    this.leaveSize();
+    this.unmade = null;
     this.wayOut = null;
     this.sheetFinery?.clear();
     this.finery.clear();
@@ -538,20 +584,15 @@ export class CellLens {
   build() {
     const species = this.species, u = this.u;
     const notesOf = (level) => (level?.notes || []).map((item) => (typeof item === "string" ? { text: item } : item));
-    // The cell, in each size mode it is drawn in. It is built in its own frame and scaled to its size.
+    // The cell, in each size mode it is drawn in: at once in the one shown. It is built in its own frame and scaled to its size.
     const has = (part) => this.draws(part);
     const parts = this.cellType?.parts || species.cell.parts || {};
     const cell = { shape: this.levels.cell.shape, parts, has, neighbours: Boolean(this.levels.tissue), notes: notesOf(this.levels.cell), ribosomeRule: this.ribosomeRule };
-    const toWorld = (zones) => {
-      for (const zone of zones) for (const part of zone.parts) part.anchor?.multiplyScalar(u);
-    };
-    this.cells = {};
-    for (const mode of this.modes) {
-      const zones = [this.zone("cell", mode, u), this.zone("studs", mode, u), this.zone("molecules", mode, u)];
-      const handles = buildCell(this.context(zones[0]), this.context(zones[1]), mode, cell);
-      handles.molecule = buildMolecules(this.context(zones[2]), mode, handles.frame, has);
-      toWorld(zones);
-      this.cells[mode] = handles;
+    const sizes = this.modes.map((mode) => new CellSize(this, mode, cell));
+    this.cells = Object.fromEntries(sizes.map(({ mode, handles }) => [mode, handles]));
+    for (const size of sizes) {
+      if (size.mode === this.sizeMode) whole(size.drawing());
+      else this.unmade = Object.assign(size, { pieces: this.otherSize(size) });
     }
     // A sheet of the species' own cells, where it forms one.
     this.sheet = null;
@@ -562,7 +603,7 @@ export class CellLens {
       // Where it lies, how large it is and what a press meets; what is drawn of it is made later (`aheadOfSheet`), the finished cell in its middle among it.
       const inside = this.zones.find((item) => item.name === "cell" && item.mode === this.modes[0]), plainOf = (object) => ({ material: this.finery?.plainOf(object) ?? object.material, geometry: this.finery?.had.get(object)?.geometry ?? object.geometry });
       this.sheet = new Sheet(this.context(zone), { rings, height, beyond: tissue.shape.beyond, notes: notesOf(tissue), sides: cell.shape.kind === "prism" ? cell.shape.sides : 6, parts, frame: this.cells[this.modes[0]].frame, finished: { zone: inside, plainOf } });
-      toWorld([zone]);
+      for (const part of zone.parts) part.anchor?.multiplyScalar(u);
     }
     // The larger scales are placeholder outlines, from the species' shape files.
     this.outlines = {};
@@ -580,6 +621,53 @@ export class CellLens {
     this.flux.build();
   }
 
+  // ------------------------------------------------------------ the size not shown, made ahead
+
+  /** The size not shown in pieces (core/making.js): drawn, and then as the one shown is, in the page's colours and the level's dress. It shows nowhere: its zones have no strength. */
+  *otherSize(size) {
+    const { byEntity, modes, finery, stage } = this;
+    yield* size.drawing();
+    if (this.painted) {
+      for (const zone of size.zones) colourZone(zone, this.painted, this.colourBy);
+      if (size.moved) this.animate(0, 0.35, size.handles); // `draw`
+      yield;
+      if (finery) yield* finery.prepare(size.zones);
+    }
+    this.unmade = null;
+    if (finery?.row) finery.wear();
+    for (const zone of size.zones) if (zone.fade >= 0) showZone(zone, zone.fade, this.dustFade);
+    // A part's places in the order of the zones, whichever size was drawn first.
+    const place = (part) => (part.zone.mode ? modes.indexOf(part.zone.mode) : modes.length);
+    for (const parts of byEntity.values()) parts.sort((a, b) => place(a) - place(b));
+    stage.remake?.();
+  }
+
+  /** It is drawn once the page's picture stands, before anything else that is made ahead, a little in each frame (`meanwhile`, core/stage.js) and between two of them, so that a press on Sizes soon after finds it there. */
+  aheadOfSize() {
+    if (this.sizeAhead?.gone) this.sizeAhead = null; // the card was lost under it: gone on with
+    if (this.sizeAhead) return;
+    const { pieces } = this.unmade, ahead = (this.sizeAhead = this.stage.meanwhile(pieces)), wanted = () => this.sizeAhead === ahead && this.unmade?.pieces === pieces;
+    const between = (idle) => {
+      const until = idle.didTimeout ? performance.now() + PIECES_MS : 0; // the frames leave no time over
+      while (wanted() && (idle.timeRemaining() > 1 || performance.now() < until)) pieces.next();
+      later();
+    };
+    const later = () => wanted() && globalThis.requestIdleCallback?.(between, { timeout: PIECES_MS });
+    ahead.first?.();
+    later();
+  }
+
+  leaveSize() {
+    this.sizeAhead?.();
+    this.sizeAhead = null;
+  }
+
+  /** What is still to be drawn of it drawn at once: something of it is asked for. */
+  finishSize() {
+    if (this.unmade) whole(this.unmade.pieces);
+    this.leaveSize();
+  }
+
   // ------------------------------------------------------------ the sheet, made ahead
 
   get sheetZone() {
@@ -595,8 +683,9 @@ export class CellLens {
     return this.reachOf(this.cellZone);
   }
 
-  /** What the picture at `level` needs, in pieces (core/making.js): the cell's dress, and the sheet's and the figure's where they are in the picture. */
+  /** What the picture at `level` needs, in pieces (core/making.js): the cell's dress, and the sheet's and the figure's where they are in the picture. The other size comes first: a level chosen by hand holds back what is made ahead, and a press on Sizes is not to wait for the level. */
   *making(level) {
+    if (this.unmade) yield* this.unmade.pieces;
     yield* this.finery.making(level);
     if (this.sheetZone?.fade > 0.01) {
       if (!this.sheet.ready) yield* this.sheetPieces(false);
@@ -652,8 +741,10 @@ export class CellLens {
     this.sheetAhead = null;
   }
 
+  /** The sheet comes after both sizes of the cell, as it lies in the picture: of two clear things equally far away, the one made first is drawn first. */
   *sheetPieces(anew = true) {
     const { sheet, sheetZone, stage: { renderer, camera } } = this, shown = [];
+    if (this.unmade) yield* this.unmade.pieces;
     yield* (sheet.pieces ??= sheet.making());
     this.drawSheet(anew);
     sheetZone.root.traverse((object) => object.geometry && object.material.visible && shown.push(object));
@@ -686,6 +777,7 @@ export class CellLens {
   drawSheet(anew = true) {
     const { sheet, sheetZone, stage } = this;
     if (sheet.drawn) return;
+    this.finishSize();
     sheet.finish();
     sheet.drawn = true;
     colourZone(sheetZone, stage.palette, this.colourBy);
@@ -729,7 +821,7 @@ export class CellLens {
   makeStops(mode) {
     const u = this.u;
     const entity = (id) => this.model.get(id);
-    const cell = this.cells[mode], molecule = cell.molecule;
+    const cell = this.cells[mode], molecule = cell.closeUp;
     const out = molecule.outward, centre = molecule.centre.clone().multiplyScalar(u), view = molecule.view.map((value) => value * u);
     const stops = [
       { id: "molecule", level: "molecules", zone: "molecules", anchor: centre.clone().addScaledVector(out, view[1] * 0.3), size: view, target: centre.clone(), azimuth: molecule.fromInside ? Math.atan2(-out.x, -out.z) : Math.atan2(out.x, out.z), polar: molecule.fromInside ? 0.42 : 0.6 },
@@ -804,7 +896,9 @@ export class CellLens {
     // cell is framed at its middle, where its parts are; zooming out shows the whole of it.
     // A thread that stands out from the cell may be many times its length: the cell stays framed
     // as it is, and the camera may go out until the whole of the longest thread is in the picture.
-    this.maxDistance = Math.max(Math.max(...stops.map((stop) => stop.size[0]), this.cells[this.modes[0]].frame.long * 1.3 * u) * 4, (this.cells[this.modes[0]].reach || 0) * 3.5 * u);
+    // (In both sizes a cell has the same threads, or none: that is asked of the one shown, which is drawn.)
+    const { [this.modes[0]]: first, [this.sizeMode]: shown = first } = this.cells;
+    this.maxDistance = Math.max(Math.max(...stops.map((stop) => stop.size[0]), first.frame.long * 1.3 * u) * 4, (shown.reach && first.reach ? first.reach : 0) * 3.5 * u);
   }
 
   /** The camera view that frames a stop on the current screen. */
@@ -821,7 +915,7 @@ export class CellLens {
    * stop's place as it now is.
    */
   roomChanged() {
-    const { rig } = this.stage, { id, view } = this.stood ?? {}, stop = this.active && this.bodies.stops.some(({ name }) => name === id) && this.currentStops.find((one) => one.id === id);
+    const { rig } = this.stage, { id, view } = this.stood ?? {}, stop = this.active && !this.held && this.bodies.stops.some(({ name }) => name === id) && this.currentStops.find((one) => one.id === id);
     if (!stop) return;
     const next = this.stopView(stop), { flight } = rig;
     if (sameView(view, next) || !sameView(view, flight?.to ?? rig)) return;
@@ -918,10 +1012,12 @@ export class CellLens {
     if (entity.kind === "scale") {
       const level = this.levels[LEVELS.find((item) => item.entity === entity.id)?.id];
       // A bacterium's own cell: what each size mode draws of it, in full (the card links here).
-      const drawn = entity.id === "scale.cell" ? this.sizeWords()?.drawn : null;
+      const words = entity.id === "scale.cell" ? this.sizeWords() : null;
       const named = level && (level.label || level.note) ? { label: level.label || entity.label, note: [entity.note, level.note].filter(Boolean).join(" ") } : null;
-      if (!named && !drawn) return entity;
-      return { ...entity, ...named, ...(drawn ? { sections: [...(entity.sections || []), { title: "As drawn", items: drawn.map(([label, text]) => ({ label, lines: [text] })) }, ...(this.cells.real.crowd?.kinds ? [{ title: "Its proteins by job, estimated", items: proteinJobs(this.cells.real.crowd) }] : [])] } : {}) };
+      if (!named && !words) return entity;
+      const part = { ...entity, ...named };
+      // Written when its panel is opened: it tells of both sizes, and one may not be drawn yet.
+      return words ? Object.defineProperty(part, "sections", { configurable: true, enumerable: true, get: () => [...(entity.sections || []), { title: "As drawn", items: words.drawn.map(([label, text]) => ({ label, lines: [text] })) }, ...(this.cells.real.crowd?.kinds ? [{ title: "Its proteins by job, estimated", items: proteinJobs(this.cells.real.crowd) }] : [])] }) : part;
     }
     const said = (this.cellType?.capabilities || this.species.cell.capabilities)?.[entity.id];
     // In a cell type of its own file, a capability may carry its word in this cell, beside the map's status (schema/CELL_TYPES.md).
@@ -1123,36 +1219,14 @@ export class CellLens {
     if (!real?.scale?.fine || !schematic) return null;
     const { u } = this, membrane = real.scale.membraneNm, across = cellAcross(this.levels.cell.shape);
     const width = across >= 1 ? `${Number(across.toPrecision(1))} µm` : `${Number((across * 1000).toPrecision(1))} nm`;
-    const threads = (real.scenery || []).filter((item) => item.kind === "flagellum" || item.kind === "pilus").map((item) => item.label.toLowerCase());
-    const theirs = threads.length ? `, its ${threads.length > 1 ? `${threads.slice(0, -1).join(", ")} and ${threads.at(-1)}` : threads[0]} as its file gives them` : "";
-    // To scale.
-    const crowd = real.crowd, depth = crowd?.depth ?? TO_SCALE.slab;
-    const envelope = real.scale.envelope?.outer ? "its two membranes and its wall at the widths one paper measured" : `its membrane a textbook ${Number(membrane.toPrecision(2))} nm thick`;
-    const shapes = real.molecule?.pored ? `its channels ${CHANNEL.across} nm and its pumps ${PUMP.across} nm across` : `its pumps ${PUMP.across} nm across`;
     // The ribosome as the species' file measures it, or the picture's choice.
     const measured = (this.cellType?.parts || this.species.cell.parts || {}).ribosome;
-    const size = (values) => values.map((value) => Number(value.toPrecision(2))).join(" by ");
-    const ribosomes = measured
-      ? `its ribosomes ${measured.note ? `as the ribosome of ${measured.of}, ` : ""}as the viewer measured it from the Protein Data Bank's entry ${measured.entry}, about ${size(measured.across_nm)} nm`
-      : "its ribosomes a textbook 20 nm across";
-    const scale = `A cell about ${width} across: ${envelope}, ${shapes}, ${ribosomes}${theirs}. Ions and small molecules are dots, each standing for many. Other counts are the picture's choice.`;
-    const slab = crowd
-      ? `The crowd of proteins and the chromosome are drawn only in a slab ${depth} nm deep under the cut, as an electron tomogram shows a cell: of its ${crowd.count.toLocaleString("en-US")} protein molecules, ${(crowd.loose + crowd.held).toLocaleString("en-US")} stand there.`
-      : `The chromosome is drawn only in a slab ${depth} nm deep under the cut, as an electron tomogram shows a cell. No crowd of proteins is drawn, since the sources read for its file give no one count.`;
     // The schematic picture.
     const band = (0.5 * u * 1000) / membrane, protein = enlargementOf("schematic", u);
     const times = (factor) => (Math.round(factor) === 2 ? "about twice" : `about ${Math.round(factor)} times`);
     const thin = band < 1.6 && protein < 1.6;
     // The ribosomes in the schematic picture: enlarged with the proteins (and fewer), or at their own size (cell_layout.js, RIBOSOME_RULES).
     const ribosomeFactor = schematic.scale?.ribosome?.factor ?? 1, withProteins = measured && ribosomeFactor > 1.05;
-    const drawnRibosomes = !measured
-      ? "its ribosomes are drawn at a textbook 20 nm"
-      : withProteins
-        ? `its ribosomes enlarged as its proteins are, and so fewer, standing for the many: as many as fill the same share of the cell`
-        : "its ribosomes at their own measured size, all of those below the cut";
-    const enlarged = thin
-      ? `Parts are enlarged and few, so each can be seen. In a cell this thin its membrane, its membrane proteins and its ribosomes are drawn near their own size${theirs}; only ions and small molecules are enlarged. The two pictures differ mainly in the crowd of proteins and the small molecules.`
-      : `Parts are enlarged and few, so each can be seen: here the membrane is drawn ${times(band)} as thick as it is and its proteins ${times(protein)} their size, and ions and small molecules more; ${drawnRibosomes}${theirs}.`;
     // The card's line: what is enlarged, and the ribosomes with the proteins or not.
     const cardLine = thin
       ? "Enlarged to be seen: in a cell this thin, only the small molecules."
@@ -1165,12 +1239,40 @@ export class CellLens {
             : times(band) === times(protein)
               ? `Enlarged to be seen: membrane and proteins ${times(band)}, not ribosomes.`
               : `Enlarged to be seen: membrane ${times(band)}, proteins ${times(protein).replace(/ times$/, "")}, not ribosomes.`;
+    // In full: written when it is asked for, since it tells what each size drew.
+    const drawn = () => {
+      const threads = (real.scenery || []).filter((item) => item.kind === "flagellum" || item.kind === "pilus").map((item) => item.label.toLowerCase());
+      const theirs = threads.length ? `, its ${threads.length > 1 ? `${threads.slice(0, -1).join(", ")} and ${threads.at(-1)}` : threads[0]} as its file gives them` : "";
+      // To scale.
+      const crowd = real.crowd, depth = crowd?.depth ?? TO_SCALE.slab;
+      const envelope = real.scale.envelope?.outer ? "its two membranes and its wall at the widths one paper measured" : `its membrane a textbook ${Number(membrane.toPrecision(2))} nm thick`;
+      const shapes = real.molecule?.pored ? `its channels ${CHANNEL.across} nm and its pumps ${PUMP.across} nm across` : `its pumps ${PUMP.across} nm across`;
+      const size = (values) => values.map((value) => Number(value.toPrecision(2))).join(" by ");
+      const ribosomes = measured
+        ? `its ribosomes ${measured.note ? `as the ribosome of ${measured.of}, ` : ""}as the viewer measured it from the Protein Data Bank's entry ${measured.entry}, about ${size(measured.across_nm)} nm`
+        : "its ribosomes a textbook 20 nm across";
+      const scale = `A cell about ${width} across: ${envelope}, ${shapes}, ${ribosomes}${theirs}. Ions and small molecules are dots, each standing for many. Other counts are the picture's choice.`;
+      const slab = crowd
+        ? `The crowd of proteins and the chromosome are drawn only in a slab ${depth} nm deep under the cut, as an electron tomogram shows a cell: of its ${crowd.count.toLocaleString("en-US")} protein molecules, ${(crowd.loose + crowd.held).toLocaleString("en-US")} stand there.`
+        : `The chromosome is drawn only in a slab ${depth} nm deep under the cut, as an electron tomogram shows a cell. No crowd of proteins is drawn, since the sources read for its file give no one count.`;
+      const drawnRibosomes = !measured
+        ? "its ribosomes are drawn at a textbook 20 nm"
+        : withProteins
+          ? `its ribosomes enlarged as its proteins are, and so fewer, standing for the many: as many as fill the same share of the cell`
+          : "its ribosomes at their own measured size, all of those below the cut";
+      const enlarged = thin
+        ? `Parts are enlarged and few, so each can be seen. In a cell this thin its membrane, its membrane proteins and its ribosomes are drawn near their own size${theirs}; only ions and small molecules are enlarged. The two pictures differ mainly in the crowd of proteins and the small molecules.`
+        : `Parts are enlarged and few, so each can be seen: here the membrane is drawn ${times(band)} as thick as it is and its proteins ${times(protein)} their size, and ions and small molecules more; ${drawnRibosomes}${theirs}.`;
+      return [["Schematic", enlarged], ["To scale", scale], ...(crowd?.kinds ? proteinPanel(crowd, this.cellType?.parts || this.species.cell.parts) : [["In a slab under the cut, to scale", slab]])];
+    };
     return {
       card: {
         schematic: cardLine,
         real: `To scale, a cell about ${width} across; small molecules are dots.`,
       },
-      drawn: [["Schematic", enlarged], ["To scale", scale], ...(crowd?.kinds ? proteinPanel(crowd, this.cellType?.parts || this.species.cell.parts) : [["In a slab under the cut, to scale", slab]])],
+      get drawn() {
+        return drawn();
+      },
     };
   }
 
@@ -1205,11 +1307,12 @@ export class CellLens {
   }
 
   get pickRoots() {
-    return [this.root];
+    return this.held ? [] : [this.root];
   }
 
   activate() {
     const { stage } = this;
+    if (!this.built) this.draw();
     this.active = true;
     stage.scene.add(this.root);
     stage.sun.castShadow = false;
@@ -1241,8 +1344,8 @@ export class CellLens {
 
   /** The cell's dress above Standard put on or taken off as the level and the colours now have it, and the light that goes with it. */
   redress() {
-    // In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them.
-    this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
+    if (this.held) return this.showNow();
+    this.pose();
     this.finery.dress();
     if (this.sheet?.ready) this.leaveSheet(); // a dress on its way was for the look before
     this.sheetFinery.dress();
@@ -1252,6 +1355,11 @@ export class CellLens {
     this.light();
     this.stage.remake?.(); // what is made beforehand for a change that waits: of the cell as it now is
     this.onChrome?.();
+  }
+
+  /** In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them. */
+  pose() {
+    this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
   }
 
   reachNow() {
@@ -1289,6 +1397,7 @@ export class CellLens {
 
   /** Look closer at a machine of the species' cell (`id`, or its first): fetched, built at its foot, flown to. */
   lookCloser(id, options) {
+    this.showNow?.();
     return this.machine?.lookCloser(id, options);
   }
 
@@ -1353,6 +1462,7 @@ export class CellLens {
   }
 
   deactivate() {
+    this.showNow?.();
     this.active = false;
     this.stage.rig.scales = null;
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
@@ -1361,6 +1471,7 @@ export class CellLens {
     this.trial?.hide();
     this.stage.changeWhenMade?.(null);
     this.leaveSheet();
+    this.leaveSize();
     this.sheetFinery.strip();
     this.finery.strip();
     this.bodies.strip();
@@ -1451,6 +1562,7 @@ export class CellLens {
   }
 
   goToScale(id, immediate = false) {
+    this.showNow?.();
     if (id === MACHINE_STOP) {
       if (!this.machine?.open || this.machine?.leaving) this.machine?.lookCloser(null)?.then((shown) => shown && this.onShown?.(this.machine?.entry && `machine:${this.machine?.entry.id}`));
       return;
@@ -1499,6 +1611,7 @@ export class CellLens {
 
   /** "biology": each kind of part has its own colour. "status": colour shows status, as in the engine lens. */
   setColourBy(mode) {
+    this.showNow?.();
     const by = mode === "status" ? "status" : "biology";
     const change = () => {
       this.colourAsked = null;
@@ -1528,7 +1641,10 @@ export class CellLens {
 
   setSizeMode(mode) {
     if (!this.modes.includes(mode) || mode === this.sizeMode) return;
+    if (!this.built) return void (this.sizeMode = mode);
+    this.showNow?.();
     const atMolecule = this.activeStop === "molecule";
+    this.finishSize();
     this.sizeMode = mode;
     if (this.active) {
       this.redress();
@@ -1549,6 +1665,7 @@ export class CellLens {
   }
 
   refresh() {
+    if (this.held) return; // all of it is done as the new picture comes
     for (const [id, parts] of this.byEntity) {
       const lit = this.lit(parts[0].entity);
       const hot = id === this.selected || id === this.hovered;
@@ -1575,6 +1692,7 @@ export class CellLens {
   }
 
   focus(id) {
+    this.showNow?.();
     const entity = this.model.get(id);
     if (!entity) return;
     if (entity.kind === "scale") {
@@ -1602,6 +1720,7 @@ export class CellLens {
   }
 
   fades(force = false) {
+    if (this.held) return false;
     const rig = this.stage.rig;
     const distance = rig.distance, u = this.u;
     let changed = false;
@@ -1661,6 +1780,8 @@ export class CellLens {
   }
 
   update(dt, time, real = dt) {
+    if (this.held?.stands()) return false;
+    this.showNow?.();
     // A species' stages: the plain change under way, and a run's span playing on the strip.
     const staging = this.change ? this.stepChange(real) : false;
     const playing = this.stagePlayer?.playing ? this.stagePlayer.tick(real) : false;
@@ -1670,7 +1791,10 @@ export class CellLens {
     // A flux, a run or a machine's closer view began or ended. What says something comes at once; the look comes back once it is made.
     if (this.finery?.due && !this.finery.wanted) this.stage.fadeOver(() => this.redress());
     else if (this.finery?.due && !this.stage.asked) this.stage.changeWhenMade(() => this.redress());
-    else if (this.sheet) this.aheadOfSheet();
+    else {
+      if (this.unmade) this.aheadOfSize();
+      if (this.sheet) this.aheadOfSheet();
+    }
     if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the lines above, which begin a fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near) return changed || flowing;
@@ -1698,8 +1822,7 @@ export class CellLens {
    * motion is not here: the crowd's drift and the membrane's shimmer live in the materials
    * (core/materials.js) and have no direction.
    */
-  animate(time, resting = time) {
-    const cell = this.cells[this.sizeMode];
+  animate(time, resting = time, cell = this.cells[this.sizeMode]) {
     const rest = resting, water = !this.flux.takes("water"), leaving = !this.flux.takes("secretion"), crossing = !this.flux.takes("channels");
     for (const stream of cell.streams) {
       stream.drops.forEach((drop, index) => {
@@ -1725,6 +1848,8 @@ export class CellLens {
   }
 
   applyPalette(palette) {
+    if (this.held) return this.showNow();
+    this.painted = palette;
     this.machine?.applyPalette(palette);
     for (const zone of this.zones) colourZone(zone, palette, this.colourBy);
     this.bodies.tint(palette.dark);
@@ -1739,6 +1864,8 @@ export class CellLens {
     this.stopLook();
     this.stopLevel?.();
     this.leaveSheet();
+    this.leaveSize();
+    this.letGo();
     this.sheetFinery.strip();
     this.finery.strip();
     this.bodies.dispose();

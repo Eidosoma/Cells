@@ -243,9 +243,10 @@ export class CellFinery {
     this.spent = [];
   }
 
-  /** The cell's own zones, in both size modes. */
+  /** The cell's own zones, in both size modes: of a size still being drawn, none (cell_sizes.js). */
   get zones() {
-    return this.lens.zones.filter((zone) => DRESSED.includes(zone.name));
+    const { zones, unmade } = this.lens;
+    return zones.filter((zone) => DRESSED.includes(zone.name) && !unmade?.zones.includes(zone));
   }
 
   /**
@@ -263,9 +264,9 @@ export class CellFinery {
   }
 
   /** What of the cell a look dresses, each with its plain surface and shape: its lit parts, and in a gel its dots, lines and plain surfaces too. */
-  *things({ gel = null } = {}) {
+  *things({ gel = null } = {}, zones = this.zones) {
     const { lens } = this, bodies = new Set([...this.kits.values()].map((kit) => kit.gel?.body).filter(Boolean));
-    for (const zone of this.zones) {
+    for (const zone of zones) {
       const own = new Set(zone.parts.flatMap((part) => part.materials)), stops = lens.stops?.[zone.mode] ?? [], tall = (id) => stops.find((stop) => stop.id === id)?.size[1] ?? 1, found = [];
       // The close-up is looked at from so much nearer than the cell, and its shapes are as much larger on the screen.
       const near = zone.name === "molecules" ? tall("cell") / tall("molecule") : 1;
@@ -300,6 +301,18 @@ export class CellFinery {
       this.had.set(object, { material: plain, geometry });
       object.material = this.surfaceOf(this.kit, thing);
       object.geometry = this.shapeOf(this.kit, thing);
+    }
+  }
+
+  /** The surfaces and shapes that `zones`, drawn since the look was put on, are to wear, made in pieces: `wear` then has nothing more to make. */
+  *prepare(zones = this.zones) {
+    const { kit } = this;
+    for (const thing of kit ? this.things(kit, zones) : []) {
+      this.surfaceOf(kit, thing);
+      yield;
+      this.shapeOf(kit, thing);
+      yield;
+      if (kit !== this.kit) return yield* this.prepare(zones); // another look has been put on meanwhile
     }
   }
 

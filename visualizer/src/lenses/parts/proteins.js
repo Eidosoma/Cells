@@ -125,12 +125,13 @@ function measured(shape, nm, { position, turn }) {
  * The ribosomes the slab touches: of the cell's count, as many as have their middle within the slab or no farther from it than a
  * ribosome reaches. No two meet. One that would stand more than PROUD of its reach above the cut is set lower, among the rest.
  */
-export function ribosomesTouched(env, count, reach) {
+export function* ribosomesTouched(env, count, reach) {
   const { nm, slab, body, outline, inside, cut } = env, random = seeded(77), placed = [];
   const wanted = Math.round((count * body.section * (slab + 2 * reach)) / body.volume);
   for (let guard = 0; placed.length < wanted && guard < wanted * 4000; guard++) {
     const position = new THREE.Vector3((random() * 2 - 1) * outline.widest, cut + PROUD * reach - random() * (slab + (1 + PROUD) * reach), (random() * 2 - 1) * outline.apothem);
     if (inside(position) > reach + (env.membraneNm / 2) * nm && placed.every((other) => other.position.distanceTo(position) > 2 * reach)) placed.push({ position, turn: turned(random) });
+    if (guard % 100 === 0) yield;
   }
   return { placed, wanted };
 }
@@ -146,9 +147,9 @@ function inTheEdge({ has, outline, nm, cut }) {
 
 /**
  * The proteins of the slab: `{ kind, position, radius, turn }` each, `kind` a row of the file's `rows`. Drawn by lot, then placed
- * the largest first, since the ring of membrane is close to full. `clear` are the ribosomes' measures.
+ * the largest first, since the ring of membrane is close to full. `clear` are the ribosomes' measures. In pieces (core/making.js), one protein each.
  */
-export function proteinsByKind(env, kinds, clear, reach) {
+export function* proteinsByKind(env, kinds, clear, reach) {
   const { nm, slab, body, outline, inside, cut, membraneNm } = env, random = seeded(5101);
   const share = (body.section * slab) / body.volume, ring = (outline.length * slab) / body.area; // the slab's share of the cell, and of its membrane
   const side = kinds.columns.indexOf("side"), copies = kinds.columns.indexOf("copies"), length = kinds.columns.indexOf("length");
@@ -177,7 +178,10 @@ export function proteinsByKind(env, kinds, clear, reach) {
     return drawn.sort((a, b) => b[length] - a[length]);
   };
   const low = (radius) => cut - reach * radius - random() * Math.max(0, slab - 2 * reach * radius); // wholly in the slab
-  const held = lot(kinds.rows.filter((row) => inMembrane(row[side])), ring), loose = lot(kinds.rows.filter((row) => !inMembrane(row[side])), share);
+  const held = lot(kinds.rows.filter((row) => inMembrane(row[side])), ring);
+  yield;
+  const loose = lot(kinds.rows.filter((row) => !inMembrane(row[side])), share);
+  yield;
   const place = (row, tries, find) => {
     const radius = (acrossOf(row[length]) / 2) * nm;
     for (let guard = 0; guard < tries; guard++) {
@@ -188,15 +192,21 @@ export function proteinsByKind(env, kinds, clear, reach) {
   };
   // In the membrane, its middle at the membrane's; on its outer face, a little sunk into it. The outline is the cut's, and the
   // membrane runs a little outside it deeper in the slab: `inside` says how far.
-  for (const row of held) place(row, 6000, (radius) => {
-    const out = row[side] === "outside" ? (membraneNm / 2) * nm + radius * 0.6 : 0, s = random() * outline.length, y = low(radius), point = outline.spot(s, out, y);
-    return outline.spot(s, out + (inside(point) + out), y);
-  });
+  for (const row of held) {
+    place(row, 6000, (radius) => {
+      const out = row[side] === "outside" ? (membraneNm / 2) * nm + radius * 0.6 : 0, s = random() * outline.length, y = low(radius), point = outline.spot(s, out, y);
+      return outline.spot(s, out + (inside(point) + out), y);
+    });
+    yield;
+  }
   const inRing = placed.length;
-  for (const row of loose) place(row, 4000, (radius) => {
-    const point = new THREE.Vector3((random() * 2 - 1) * outline.widest, low(radius), (random() * 2 - 1) * outline.apothem);
-    return inside(point) > radius * reach + (membraneNm / 2) * nm ? point : null;
-  });
+  for (const row of loose) {
+    place(row, 4000, (radius) => {
+      const point = new THREE.Vector3((random() * 2 - 1) * outline.widest, low(radius), (random() * 2 - 1) * outline.apothem);
+      return inside(point) > radius * reach + (membraneNm / 2) * nm ? point : null;
+    });
+    yield;
+  }
   return { placed, inRing, wanted: held.length + loose.length, share, ring };
 }
 
@@ -215,10 +225,11 @@ export const jobsShow = (lens) => lens.colourBy === "biology" && !lens.flux?.flo
  * Draw the slab's proteins, and hand back what the page says of them. `env` is what the structures' builder knows of the cell
  * (cell_structures.js), `ribosomes` what ribosomesTouched gave.
  */
-export function drawProteins(env, ribosomes) {
+export function* drawProteins(env, ribosomes) {
   const { ctx, parts, nm, slab } = env, { count, membrane = 0, kinds } = parts.proteins;
   const shapes = globules(), reach = Math.max(...shapes.map(reachOf));
-  const crowd = proteinsByKind(env, kinds, ribosomes.placed.map((item) => measured(env.ribosome, nm, item)), reach);
+  yield;
+  const crowd = yield* proteinsByKind(env, kinds, ribosomes.placed.map((item) => measured(env.ribosome, nm, item)), reach);
   const job = kinds.columns.indexOf("job"), token = jobTokens(kinds);
   const part = ctx.proteins(shapes, crowd.placed.map((mark, index) => ({ ...mark, shape: index % shapes.length, held: index < crowd.inRing, token: token.get(mark.kind[job]) })));
   const drawn = new Set(crowd.placed.map((mark) => mark.kind));
