@@ -311,6 +311,24 @@ The [first identity](../CellsProofs/Chemistry/BindingPivot.lean#L31) explains wh
 
 For the [three-ligand example](../PROGRESS.md#d589-binding-pivot), bound the diagonal entries below by dᵢ > 0 and the magnitudes of the off-diagonal entries above by eᵢⱼ. If 4eᵢⱼ² < dᵢdⱼ for every distinct pair, [every symmetric matrix in these bounds is positive definite](../CellsProofs/Chemistry/BindingPivot.lean#L115). The proof splits twice the quadratic form into three terms, one for each pair. This test is sufficient. Where it fails, an explicit negative determinant can still settle the question.
 
+<a id="binding-scale"></a>
+
+**Can we bound the error in every direction?** Yes, for one binder with a base and one release per ligand. Let xᵢ > 0 be free concentrations, T ≥ 0 the binder concentration, p₀ the base fraction and pᵢ the release fractions. Choose w so that every release count kᵢ satisfies kᵢwᵢ = M > 0. The common change shifts all the releases equally. Only the base differs, so [its contribution to the variance](../CellsProofs/Chemistry/BindingScale.lean#L362) uses just p₀.
+
+```text
+S = Σᵢ xᵢwᵢ²
+wᵀHw = S + T M²p₀(1 − p₀)
+```
+
+When w replaces column j of the identity, call the resulting matrix B. For a coefficient vector z in this basis, put Q = zᵀBᵀHBz. Use a diagonal scale D with Dⱼ = S + T M²p₀ and Dᵢ = xᵢ + T kᵢ²pᵢ for i ≠ j. Write D(z) = Σᵢ Dᵢzᵢ². Two scalar tests suffice for any 0 < γ < 1.
+
+1. The [release fraction](../CellsProofs/Chemistry/BindingScale.lean#L63) pⱼ must be at least γ.
+2. The [free share](../CellsProofs/Chemistry/BindingScale.lean#L33) xⱼwⱼ²/S must be at least γ(2 − γ).
+
+Then [γ D(z) ≤ Q ≤ (2 − γ) D(z)](../CellsProofs/Chemistry/BindingScale.lean#L258). The proof subtracts the common shift from each form, leaving the chosen release at zero. Its probability bounds how much smaller the variance can be than the second moment. Completing the square gives the free part of the bound.
+
+If every entry error satisfies Eᵢₗ² ≤ ε² DᵢDₗ, the [relative error in Q](../CellsProofs/Chemistry/BindingScale.lean#L331) is at most nε/γ for n ligands and every nonzero z. At the [fixed three-ligand input](../PROGRESS.md#d589-binding-scale), column 3 allows γ = 0.94. These shares depend on the current concentrations, so other states need their own checks.
+
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
 <a id="binding-release-bounds"></a>

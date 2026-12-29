@@ -44,6 +44,20 @@ In a separate calculation we replaced one column of the identity by w = (99, 77,
 
 With column 1, lowering diagonal 2 or 3 alone by one step reversed the determinant sign. Columns 2 and 3 stayed positive definite even between the tested values. A separate 190-digit centered calculation reproduced the nearest entries. These counts describe the [sensitivity of one reference matrix](docs/CPU_REPLAYS.md#binding-pivot). They give neither a failure probability nor a convergence result for the engine.
 
+<a id="d589-binding-scale"></a>
+
+**How accurate is the response in other directions?** For a binder with mutually exclusive releases, [two shares](docs/EXAMPLES.md#binding-scale) determine a sufficient bound. We checked the hypotheses at the same three-ligand input using rational intervals. The table covers the complete range from each nearest entry’s lower neighbor to its upper neighbor. Entries may vary independently.
+
+| Replaced column | Release fraction | Share of free response along w | Chosen γ | Relative error bound in every direction |
+|---|---:|---:|---:|---:|
+| 1 | 3.65 × 10⁻²² | 0.0000704 | 3 × 10⁻²² | 4.45 × 10⁶, sign unresolved |
+| 2 | 0.00404 | 0.00303 | 0.0015 | 8.89 × 10⁻¹³ |
+| 3 | 0.996 | 0.99690 | 0.94 | 1.42 × 10⁻¹⁵ |
+
+These are upper bounds on the error of a quadratic form when we change the exact reference coordinates **before** rounding. In column 3 the exact response divided by its [diagonal scale](CellsProofs/Chemistry/BindingScale.lean#L258) lies between 0.94 and 1.06. A separate 190-digit calculation checked the bounds at all 64 symmetric corners per column. The [reader](docs/CPU_REPLAYS.md#binding-scale) also rejects a bound that requires more than the available release or free share.
+
+Using the stored D589 matrices instead, wᵀHw was −1.0434 × 10⁻⁸ mM for NumPy and −1.0455 × 10⁻⁸ mM for CPU JAX. The [reference along w](CellsProofs/Chemistry/BindingScale.lean#L362) is +1.94984 × 10⁻¹⁰ mM. The residual derivative gave +2.12588 × 10⁻¹⁰ mM, about 9% high. The earlier table uses a different direction, (0, 1/9, 1/11).
+
 [Replay commands](docs/CPU_REPLAYS.md#binding-curvature) · [Response claim](claims/binding-ligand-response.md)
 
 <a id="d589-weighted-release"></a>

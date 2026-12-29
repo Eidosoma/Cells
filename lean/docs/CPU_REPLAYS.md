@@ -147,6 +147,20 @@ python3 -B checks/binding_pivot.py "$curvature"
 
 Compare `positive_definite_of_729` with `symmetric_interval_certified`. The first counts discrete combinations. The second checks the [sufficient inequalities](EXAMPLES.md#binding-pivot) on the whole interval between neighbors, preserving symmetry. Column and diagonal numbers start at 1. Exit 0 means the diagnostic completed. It leaves the [original sign verdict](../PROGRESS.md#d589-binding-pivot) unchanged.
 
+<a id="binding-scale"></a>
+
+#### Bound the error in every direction
+
+Use the same `curvature` file as above. The [reader](https://github.com/Eidosoma/Cells/blob/b6b6d4cd49c99b3bd6873b3cb43cd4b360684195/lean/checks/binding_scale.py) imports both earlier readers from the same directory.
+
+```bash
+python3 -B checks/binding_scale.py "$curvature"
+```
+
+`stored` gives the exact response along (99, 77, 63) for each stored matrix and a lower bound on its relative error. `reference_mM` encloses that direction using the base fraction. To tighten the bounds the reader evaluates exp(u/2) and squares the interval. It checks that the result for the common direction lies inside the enclosure from individual entries.
+
+`before_rounding` checks the [release and free shares](EXAMPLES.md#binding-scale), then bounds the squared entry errors in diagonal units with ε = 2⁻⁵¹. The three values of γ are sufficient choices for this input. The field `relative_error_upper` gives 3ε/γ. A bound ≥ 1 leaves the sign unresolved. Exit 0 confirms the [reference bounds](../PROGRESS.md#d589-binding-scale) and leaves the engine verdict unchanged.
+
 ### Replaying the D588 checks
 
 Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.
