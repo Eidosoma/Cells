@@ -21,6 +21,7 @@ import { cellFrame } from "../src/lenses/shapes.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
 import { proteinsInMany } from "../src/lenses/parts/proteins_many.js";
+import { LIGHT } from "../src/lenses/parts/proteins_crowd.js";
 import { proteinKey, proteinNamed } from "../src/lenses/protein_words.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -51,7 +52,7 @@ function stand(zone, kept) {
     meshes.forEach((mesh) => keep(mesh, "proteins"));
     // Tens of thousands come as one mesh of their own (parts/proteins_crowd.js), added to the part.
     const add = (mesh) => keep(mesh, "proteins");
-    return { shapes, marks, meshes, add, worn: new THREE.MeshStandardMaterial(), jobs: true, dim: 0 };
+    return { shapes, marks, meshes, add, register: (surface) => surface, worn: new THREE.MeshStandardMaterial(), jobs: true, dim: 0 };
   };
   return { part, proteins, scale: part, known: (name) => capabilities.some((entity) => entity.part === name), neutral: (options = {}) => Object.assign(new THREE.MeshStandardMaterial(), { userData: { options, neutral: true } }), neutralPoints: () => new THREE.PointsMaterial(), neutralLine: () => new THREE.LineBasicMaterial(), illustrate: (object) => keep(object, "scenery"), scenery: (object, id) => keep(object, id), sprite: () => {} };
 }
@@ -72,7 +73,7 @@ function without(id) {
   return species;
 }
 const of = (kept, tag, zone = null) => kept.filter((entry) => entry.tag === tag && (!zone || entry.zone === zone)).map((entry) => entry.item);
-const triangles = (item) => ((item.geometry.index ? item.geometry.index.count : item.geometry.attributes.position.count) / 3) * (item.isInstancedMesh ? item.count : 1);
+const triangles = (item) => ((item.geometry.index ? item.geometry.index.count : item.geometry.attributes.position.count) / 3) * (item.isInstancedMesh ? item.count : (item.geometry.instanceCount ?? 1));
 /** What a frame of the cell's stop draws: the cell and its studs, not the close-up. */
 function cost(kept) {
   const drawn = kept.filter((entry) => entry.zone !== "molecules").map((entry) => entry.item);
@@ -390,6 +391,15 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     const named = proteinNamed(lens, { id: null, object: mesh }), topmost = Math.max(...Array.from(kind, (_, index) => (Math.hypot(at[4 * index] - over.x, at[4 * index + 2] - over.z) < at[4 * index + 3] ? at[4 * index + 1] + Math.sqrt(at[4 * index + 3] ** 2 - (at[4 * index] - over.x) ** 2 - (at[4 * index + 2] - over.z) ** 2) : -Infinity)));
     assert.ok(Math.abs(hits[0].point.y - topmost) < 1e-4 && named.name === kinds.rows[kind[mesh.userData.marks[0].index]][0], JSON.stringify(named.name));
     assert.ok(["Between the two membranes", "On the outer membrane's inner face"].includes(named.where), named.where);
+    // One triangle a protein, and in its own light a ball's mean colour over what the cell's stop sees of it, high and low in the slab alike, is near the key's.
+    assert.ok(mesh.geometry.instanceCount === count && mesh.geometry.attributes.position.count === 3 && mesh.geometry.attributes.ball.array === at, "one triangle each");
+    let seen = 0, tried = 0;
+    for (const sun = new THREE.Vector3(40, 90, 55).normalize(), eye = new THREE.Vector3(0.4, 0.75, 0.75).normalize(); tried < 20000; tried++) {
+      const facing = new THREE.Vector3(...[0.618034, 0.754878, 0.569840].map((step) => ((tried * step) % 1) * 2 - 1)), day = 0.5 + 0.5 * facing.normalize().dot(sun), turnedTo = facing.dot(eye);
+      if (turnedTo > 0) seen += turnedTo * (LIGHT.shade + (LIGHT.sunny - LIGHT.shade) * day * day);
+    }
+    const mean = ((seen * 4) / tried) * ((1 + LIGHT.deep) / 2);
+    assert.ok(mean > 0.9 && mean < 1.05, `a ball is ${mean} as bright as the key`);
     const key = proteinKey(lens);
     assert.equal(key.ribosomes.count, "about 28,500");
     assert.match(key.lead, /one K-12 BW25113 cell$/);
@@ -418,8 +428,8 @@ test("what a frame costs at the cell's stop: draw calls and triangles under a ce
   // The ceilings stand a little above what each draws on 17 November 2026; the human cell's own (about 125 draws, 0.39 million triangles) for scale.
   const CEILINGS = {
     "ecoli/schematic": { draws: 80, triangles: 850000, points: 0, segments: 1000 },
-    // Its proteins by kind are drawn as 20 triangles each for now (1.29 million): one each is the next step.
-    "ecoli/real": { draws: 100, triangles: 2700000, points: 12000, segments: 12000 },
+    // Its proteins by kind, one triangle each at every level and drawn twice (parts/proteins_crowd.js), are 129,000 of it; its ribosomes 330,000.
+    "ecoli/real": { draws: 105, triangles: 700000, points: 12000, segments: 12000 },
     "syn3a/schematic": { draws: 70, triangles: 200000, points: 0, segments: 1000 },
     // Its proteins by kind, 180 triangles each at Standard, are most of it (379,000), and the ribosomes among them about 100,000.
     "syn3a/real": { draws: 90, triangles: 620000, points: 12000, segments: 6000 },

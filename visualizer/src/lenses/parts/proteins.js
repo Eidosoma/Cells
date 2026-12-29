@@ -82,9 +82,12 @@ export const globules = (detail = GLOBULE) => [11, 12, 13].map((seed) => finerWi
 /**
  * A ribosome's two subunits as its species' file measures them (cell_structures.js, measuredSubunits), a little uneven so that
  * they do not stand smooth among the proteins: along each of its own three axes each is as wide as the measure to the last digit.
+ * `few`: with few faces, for hundreds of them.
  */
-export const unevenSubunits = (shape, scale, detail = SUBUNIT) =>
-  Object.fromEntries(["large", "small"].map((name, which) => [name, finerWith(subunit(shape[name], 31 + which, scale, detail), () => subunit(shape[name], 31 + which, scale, FINER.subunit))]));
+export function unevenSubunits(shape, scale, few = false) {
+  const [detail, fine] = few ? [GLOBULE, 3] : [SUBUNIT, FINER.subunit]; // 180 triangles, and 320 above Standard
+  return Object.fromEntries(["large", "small"].map((name, which) => [name, finerWith(subunit(shape[name], 31 + which, scale, detail), () => subunit(shape[name], 31 + which, scale, fine))]));
+}
 
 function subunit({ across_nm, axes, centre_nm }, seed, scale, detail) {
   const geometry = lumpy(seed, detail, { count: 70, high: 0.07, tight: 48, broad: 0.03 });
@@ -236,7 +239,7 @@ export const jobsShow = (lens) => lens.colourBy === "biology" && !lens.flux?.flo
 export function* drawProteins(env, ribosomes) {
   const { ctx, parts, nm, slab } = env, { count, membrane = 0, kinds } = parts.proteins;
   if (wantedIn(env, kinds) >= MANY) {
-    const made = yield* proteinsInMany(env, kinds, ribosomes, inTheEdge(env)), part = yield* crowdOn(ctx.proteins([], []), made, kinds), sum = (sides) => Object.values(sides).reduce((total, value) => total + value, 0);
+    const made = yield* proteinsInMany(env, kinds, ribosomes, inTheEdge(env)), part = yield* crowdOn(ctx.proteins([], []), made, kinds, env), sum = (sides) => Object.values(sides).reduce((total, value) => total + value, 0);
     return { part, ribosomes, count, inMembrane: membrane, kinds, depth: slab / nm, wanted: sum(made.wanted), loose: made.count, held: 0, kindsDrawn: new Set(made.kind).size, many: made };
   }
   const shapes = globules(), reach = Math.max(...shapes.map(reachOf));
