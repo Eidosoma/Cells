@@ -1116,12 +1116,12 @@ cells-trace { display: grid; gap: 4px; }
   .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 280px); transform: none; }
 }
 /* Between those and a wide window: a replay's bar keeps to one row too, its mark shortened (on two, List and About stood on the picture,
-   and under an open panel), and the scale bar stands over the timeline, whose end its words reached. */
+   and under an open panel), and the scale bar stands over the timeline, whose end its words reached (the strip of life stages ends before them). */
 @media (min-width: 1024px) and (max-width: 1279px) and (min-height: 541px) {
   .tab-example { flex-wrap: nowrap; }
   .tab-example .bar-end { flex: 0 1 auto; min-width: 0; max-width: none; }
   .tab-example :is(.switch, .brand, .pill-button) { flex: none; }
-  .frame.has-timeline:not(.has-panel) .scalebar { bottom: calc(26px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
+  .frame.has-timeline:not(.has-panel, .has-stages) .scalebar { bottom: calc(26px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
 }
 /* The list, opened, ends where the timeline starts, whose play button it covered; and over the timeline, where that has the whole width. */
 @media (min-width: 761px) and (max-width: 1279px) { .frame.has-timeline cells-index { width: 276px; } }
