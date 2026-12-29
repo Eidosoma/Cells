@@ -62,7 +62,7 @@ export const OWN_PACE = 1;
 
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const BLOCK_KEYS = new Set(["system", "times_after", "opens_on", "list", "spans"]);
-const LIFE_KEYS = new Set(["says", "ends", "lasts_s", "stops", "phases", "sources"]), STOP_KEYS = new Set(["id", "at_s", "short", "label", "index", "age", "known", "drawn", "sources"]);
+const LIFE_KEYS = new Set(["says", "ends", "modelled", "lasts_s", "stops", "phases", "sources"]), STOP_KEYS = new Set(["id", "at_s", "short", "label", "index", "age", "known", "drawn", "sources"]);
 const SYSTEM_KEYS = new Set(["id", "label", "short", "sources"]);
 const NAMING_KEYS = ["id", "order", "label", "short", "index", "time", "plain", "note", "sources"];
 const DRAWING_KEYS = ["levels", "ends_at", "no_further_levels", "cell", "capability_sources", "cell_type", "cell_types", "default_cell_type"];
@@ -792,10 +792,11 @@ export const drawnLife = (species, asked = lifeAsked()) => (asked && hasStages(s
  */
 export function lifeProblems(life, given = {}) {
   const out = [], wrong = (says) => (out.push(says), out);
-  if (!life || typeof life !== "object" || Array.isArray(life)) return wrong("a block: {says, ends, lasts_s, stops, phases, sources}");
+  if (!life || typeof life !== "object" || Array.isArray(life)) return wrong("a block: {says, ends, modelled, lasts_s, stops, phases, sources}");
   for (const key of Object.keys(life)) if (!LIFE_KEYS.has(key)) wrong(`it has a key the contract does not give: ${key}`);
   if (!text(life.says) || !/not a run/.test(life.says)) wrong("it says in its own words (says) that it is no run");
   if (!text(life.ends)) wrong("it says (ends) that nothing smaller is drawn between its ends");
+  if (!text(life.modelled) || !/not a run/.test(life.modelled)) wrong("it says (modelled) that nothing of it is modelled");
   if (!amount(life.lasts_s)) return wrong("lasts_s is how many seconds it plays");
   const sources = { ...given, ...(life.sources ?? {}) }, rises = (list, key) => Array.isArray(list) && list.length > 1 && list.every((item, i) => isNumber(item?.[key]) && (!i || item[key] > list[i - 1][key]));
   if (!rises(life.stops, "at_s") || life.stops[0].at_s !== 0 || life.stops.at(-1).at_s !== life.lasts_s) return wrong("its stops rise from 0 to lasts_s");
@@ -830,6 +831,8 @@ export function lifeClock(told) {
     ...clockLike({ start: 0, end, t, timeBase, events }), told, stops, phaseAt, read,
     placeOf: (id) => stops.find((stop) => stop.id === id)?.at_s ?? null,
     stopAt: (time) => stops.find((stop) => Math.abs(stop.at_s - time) < 1e-6) ?? null,
+    /** The stop nearest on the strip. */
+    nearest: (time) => stops[Math.round(place(time) * last)],
     /** The stop before or after a time. */
     beside: (time, direction) => (direction > 0 ? t.find((at) => at > time + 1e-6) : t.findLast((at) => at < time - 1e-6)),
   };

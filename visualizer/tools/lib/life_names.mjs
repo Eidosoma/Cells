@@ -3,9 +3,13 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const HERE = path.dirname(fileURLToPath(import.meta.url)), LENSES = path.resolve(HERE, "..", "..", "src", "lenses"), TOOL = path.join(HERE, "life_files.mjs");
-const LIVES = { names: ["xenopus-life"], bodies: path.resolve(HERE, "..", "..", "data", "species", "bodies") };
-const CODE = [TOOL, ...["life_forms.mjs", "life_track.mjs"].map((name) => path.join(HERE, name)), ...["life_file.js", "body_mesh.js", "body_field.js"].map((name) => path.join(LENSES, name))];
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".."), TOOL = path.join(ROOT, "tools", "lib", "life_files.mjs");
+const LIVES = { names: ["xenopus-life"], bodies: path.join(ROOT, "data", "species", "bodies") };
+/** What its file is made by: a change of any of these gives it another key. */
+const CODE = [
+  TOOL, path.join(ROOT, "tools", "lib", "life_cells.mjs"), path.join(ROOT, "tools", "lib", "life_forms.mjs"), path.join(ROOT, "tools", "lib", "life_track.mjs"),
+  path.join(ROOT, "src", "lenses", "life_file.js"), path.join(ROOT, "src", "lenses", "body_mesh.js"), path.join(ROOT, "src", "lenses", "body_field.js"),
+];
 
 /** The lives there are, where the figures asked for are the species' own (a test's folder of figures has none). */
 export const lifeGiven = ({ bodiesDir } = {}) => (!bodiesDir || path.resolve(bodiesDir) === LIVES.bodies ? LIVES.names : []);

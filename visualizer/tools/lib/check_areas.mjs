@@ -57,7 +57,7 @@ export const AREAS = [
     files: ["src/lenses/machine_view.js", "src/layers/machine_motion.js", "src/lenses/cell_structures.js"],
     scenarios: ["^machine-", "^catalogue-address$", "^cell-ecoli$"],
   },
-  { area: "the life stages", files: ["src/scene/life_stages.js", "src/ui/timeline.js"], scenarios: ["^stages-"] },
+  { area: "the life stages", files: ["src/scene/life_stages.js", "src/ui/timeline.js", "src/lenses/life_*.js", "tools/lib/life_*.mjs"], scenarios: ["^stages-"] },
   {
     area: "the species switch and the model systems",
     files: ["src/scene/entries.js", "src/ui/entry_views.js", "src/ui/model_views.js", "src/lenses/entry_card.js", "src/lenses/haloferax.js", "src/lenses/physarum.js",

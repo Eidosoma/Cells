@@ -8,7 +8,7 @@ import { FINISH, SHADOWS } from "./body_finish.js";
 import { Dress, inView, LAMPS } from "./body_parts.js";
 import { readLife } from "./life_file.js";
 import { Morph, weightsAt } from "./life_morph.js";
-import { cutsTexture, embryoSurface, skinUniforms } from "./life_skin.js";
+import { cutsTexture, embryoSurface, plainColours, plainSurface, skinUniforms } from "./life_skin.js";
 
 /** The nets as shapes on the card. */
 export class LifeShape {
@@ -89,6 +89,10 @@ export class LifeFigure {
       dress.group.add(dress.skin.mesh);
       dress.layers.push(dress.skin);
       dress.times = new Map([body, ...shape.pieces].map(({ geometry, from, to }) => [geometry, [from, to]]));
+      dress.plain = { material: plainSurface("net", {}), group: new THREE.Group() };
+      for (const { geometry, of } of [body, ...shape.pieces]) if (of !== "larva") dress.plain.group.add(Object.assign(new THREE.Mesh(geometry, dress.plain.material), { raycast: () => {} }));
+      dress.plain.group.visible = false;
+      dress.group.add(dress.plain.group);
       dress.tint(dark);
       dress.skin.material.color.set(0xffffff);
       this.group.add(dress.group);
@@ -96,7 +100,7 @@ export class LifeFigure {
     }
     const dress = this.dresses.get(key);
     if (dress.made) return dress;
-    yield* shadersOf(renderer, dress.layers.map(({ mesh }) => mesh), { scene, camera, toneMapping });
+    yield* shadersOf(renderer, [...dress.layers.map(({ mesh }) => mesh), dress.plain.group.children[0]], { scene, camera, toneMapping });
     if (FINISH[level].shadow) { this.casting(dress); yield* this.shade.making(); }
     if (dress.span) yield* dress.span.making(camera);
     dress.made = true;
@@ -125,15 +129,19 @@ export class LifeFigure {
     if (dress) dress.group.visible = true;
   }
 
-  /** What of it there is to see at a second of the life: `clear`, how far its skin has cleared; `larva`, how much of what lies within a tadpole. */
-  moment(s, { clear, larva }) {
+  /** What of it there is to see at a second of the life: `clear`, how far its skin has cleared; `larva`, how much of what lies within a tadpole;
+   *  `plain`: the page's palette, where only the form is to be seen. */
+  moment(s, { clear, larva, plain = null }) {
     const { worn } = this;
+    worn.plain.group.visible = this.plain = Boolean(plain);
     this.skin.uAge.value = s; this.skin.uClearing.value = clear; this.skin.uLift.value = 0.15 * Math.min(1, Math.max(0, (s - 24) / 4));
+    if (plain) { plainColours(worn.plain.material, plain); for (const mesh of worn.plain.group.children) { const [from, to] = worn.times.get(mesh.geometry); mesh.visible = mesh === worn.plain.group.children[0] ? clear < 1 : clear >= 1 && s > from && s < to; } }
     for (const layer of worn.layers) {
       const { mesh, material, kind, of } = layer, [from, to] = worn.times.get(layer.geometry);
+      if (plain) { mesh.visible = false; continue; }
       if (kind === "embryo") { mesh.visible = clear < 1; continue; }
       const much = of === "larva" ? larva : 1;
-      mesh.visible = clear > 0 && s > from && s < to && much > 0.004;
+      mesh.visible = (clear > 0 || (kind === "blade" && of === "body")) && s > from && s < to && much > 0.004; // its fins are clear from the first, round a skin still dark
       material.opacity = material.userData.base * much;
     }
   }
@@ -141,7 +149,7 @@ export class LifeFigure {
   /** Before each picture: the lamps as the eye has them, and what a level draws beside. `view`: from where it is seen; `shadows`: how much of the shadows there are. */
   before(camera, { sky, view, shadows = 1 }) {
     const { worn, shade, group } = this;
-    if (!worn || !group.visible) return;
+    if (!worn || !group.visible || this.plain) return;
     const { uKey, uFill, uSky, uNear, uOrgan } = worn.lamps;
     this.key.copy(inView(LAMPS.key, view)); this.back.copy(inView(LAMPS.behind, view));
     uKey.value.copy(this.key).transformDirection(camera.matrixWorldInverse);
@@ -160,5 +168,5 @@ export class LifeFigure {
 
   tint(dark) { for (const dress of this.dresses.values()) dress.tint(dark); }
 
-  dispose() { for (const dress of this.dresses.values()) dress.dispose(); this.dresses.clear(); this.shade?.dispose(); this.group.removeFromParent(); }
+  dispose() { for (const dress of this.dresses.values()) { dress.plain.material.dispose(); dress.dispose(); } this.dresses.clear(); this.shade?.dispose(); this.group.removeFromParent(); }
 }

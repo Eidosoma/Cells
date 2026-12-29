@@ -155,7 +155,8 @@ above and from what a run fills, and no run is ever shown by it.
 - **Its words** are `data/species/stages/lives.mjs`, by the species' id, held by `lifeProblems`
   (`src/scene/life_stages.js`) and the stages' tests. They are not in the species file, so the scene
   every visitor loads is as it was. `says` is what stands on the picture for as long as it moves or
-  shows a drawn moment, and must say that it is no run; `ends` is what the Scale card says there.
+  shows a drawn moment, and must say that it is no run; `ends` is what the Scale card says there,
+  and `modelled` what stands beside the species' name: that nothing of it is modelled.
 - **`stops`**: `{id, at_s, short, label, index, age, known, drawn, sources}`, where the strip stops.
   `at_s` is the second of the play, not a time of the animal's; the stops stand evenly on the strip.
   `known` is what papers say, and every stop but the adult (the species file's own) cites them;

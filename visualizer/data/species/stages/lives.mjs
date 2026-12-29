@@ -6,8 +6,9 @@
 
 export default {
   xenopus: {
-    says: "Illustration: not a run. Drawn after published descriptions; every outline, and the pace, is the picture's choice.",
+    says: "Illustration: not a run. Its shapes and its pace are the picture's, after published descriptions.",
     ends: "The picture ends at the animal here: nothing smaller is drawn for this stage.",
+    modelled: "Nothing of the frog between its egg and the adult is modelled. What is seen is an illustration, not a run.",
     lasts_s: 60,
     stops: [
       {"id": "egg", "at_s": 0, "short": "Egg", "label": "Fertilised egg", "index": "1", "known": ["One cell, about 1.2 mm across. Its dark half turns up within minutes of fertilisation and its pale, yolky half down."], "sources": ["zahn2022", "sato2025"]},

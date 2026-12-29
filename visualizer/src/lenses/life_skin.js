@@ -35,7 +35,7 @@ vec4 furrows(vec3 at, out vec2 shade) {
     name = mix(name, float(node), step(0.5, much));
   }
   float size = exp2(-many / 3.0) * mix(1.25, 0.78, smoothstep(-0.7, 0.6, up)), fine = smoothstep(3.0, 8.0, many), wide = mix(0.15, 0.27, fine) * size, high = mix(0.085, 0.15, fine) * size; vec4 sum = vec4(0.0);
-  for (int g = 0; g < last; g++) { float near = exp(-abs(off[g]) / wide) * open[g]; sum += vec4(-high * near, (high / wide) * near * way[g]); shade.x = max(shade.x, open[g] * exp(-abs(off[g]) / (mix(0.30, 0.42, fine) * wide))); }
+  for (int g = 0; g < last; g++) { float near = exp(-CREASE(off[g]) / wide) * open[g]; sum += vec4(-high * near, (high / wide) * near * way[g]); shade.x = max(shade.x, open[g] * exp(-abs(off[g]) / (mix(0.30, 0.42, fine) * wide))); }
   shade.y = name;
   return sum * uSunk;
 }
@@ -58,8 +58,11 @@ vec3 shadeOf(vec3 p, vec2 cell, float inside, out float lip) {
 }
 `;
 
+/** A crease as the light finds it is sharp; as the ball's own points lie it is blunt, by about their spacing, or their triangles would saw across it. */
+const CREASE = { sharp: "#define CREASE(d) abs(d)\n", blunt: (spacing) => `#define CREASE(d) sqrt((d) * (d) + ${(spacing * spacing).toFixed(6)})\n` };
+
 /** What every embryo skin on the page reads: one set of numbers. */
-export const skinUniforms = () => ({ uCuts: { value: null }, uAge: { value: 0 }, uWedge: { value: 0 }, uSunk: { value: 1 }, uTurn: { value: 0 }, uClearing: { value: 0 }, uLift: { value: 0 }, uHollow: { value: new THREE.Vector4(0.34, 0.47, 0.6, 0) }, uDark: { value: new THREE.Color(0x5a4f47) }, uPale: { value: new THREE.Color(0xe5dcc6) }, uYolk: { value: new THREE.Color(0xeae0cb) } });
+export const skinUniforms = () => ({ uCuts: { value: null }, uAge: { value: 0 }, uWedge: { value: 0 }, uSunk: { value: 1 }, uTurn: { value: 0 }, uClearing: { value: 0 }, uLift: { value: 0 }, uHollow: { value: new THREE.Vector4(0.34, 0.47, 0.6, 0) }, uDark: { value: new THREE.Color(0x56504a) }, uPale: { value: new THREE.Color(0xe5dcc6) }, uYolk: { value: new THREE.Color(0xeae0cb) } });
 
 export function cutsTexture(whole) {
   const side = 64, data = Float32Array.from(whole, (v) => v / 32000), texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.FloatType);
@@ -71,7 +74,7 @@ export function cutsTexture(whole) {
  * The surface at a level. `on`: "ball" (the egg's own ball, sunk at its furrows), "within" (the faces of the opened quarter and the hollow's wall) or "net" (the net
  * that follows it, which has its place on the egg as `birth`, and clears).
  */
-export function embryoSurface(level, { lamps, uniforms, on }) {
+export function embryoSurface(level, { lamps, uniforms, on, spacing = 0.02 }) {
   const [layer] = surfacesOf(level, { kind: "organ", of: "organ", lamps }), { material } = layer, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.side = on === "within" ? THREE.DoubleSide : THREE.FrontSide;
   if (on === "net") Object.assign(material, { depthWrite: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
@@ -79,8 +82,8 @@ export function embryoSurface(level, { lamps, uniforms, on }) {
   material.onBeforeCompile = (shader) => {
     before(shader);
     Object.assign(shader.uniforms, uniforms);
-    const head = `varying vec3 vBirth; varying vec3 vFacing; varying float vWithin;\n${CELLS}`;
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${head}\n${on === "net" ? "attribute vec3 birth; uniform float uLift;" : on === "within" ? "attribute float part; uniform float uTurn;" : ""}`).replace("#include <beginnormal_vertex>", {
+    const told = "varying vec3 vBirth; varying vec3 vFacing; varying float vWithin;", head = `${CREASE.sharp}${told}\n${CELLS}`;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${CREASE.blunt(spacing)}${told}\n${CELLS}\n${on === "net" ? "attribute vec3 birth; uniform float uLift;" : on === "within" ? "attribute float part; uniform float uTurn;" : ""}`).replace("#include <beginnormal_vertex>", {
       ball: "#include <beginnormal_vertex>\nvBirth = position; vFacing = position; vWithin = 0.0;",
       net: "#include <beginnormal_vertex>\nvBirth = birth; vFacing = normal; vWithin = 0.0;",
       // Two half discs that stand at the quarter's two sides, and the hollow's own wall.
@@ -104,6 +107,22 @@ ${on === "within" ? "if (vWithin > 2.5) diffuseColor.rgb *= 0.80;" : ""}`)
   material.customProgramCacheKey = () => `${key}|embryo ${on}`;
   return { ...layer, order: on === "net" ? 6 : 0 };
 }
+
+/**
+ * The form alone, matt and grey with its rim drawn: how it stands where the page's colours say a status, a flux shows or a saved run plays. No lamp, no glass, nothing
+ * within, and nothing that would look finished. `on`: "ball" (with its furrows) or "net".
+ */
+export function plainSurface(on, uniforms, spacing = 0.02) {
+  const ball = on === "ball", material = new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uFill: { value: new THREE.Color() }, uLine: { value: new THREE.Color() } }, toneMapped: false,
+    vertexShader: `varying vec3 vN, vV, vBirth;\n${ball ? `${CREASE.blunt(spacing)}${CELLS}` : ""}\nvoid main() { vec3 p = position; vBirth = position; ${ball ? "vec2 told; p *= 1.0 + furrows(position, told).x;" : ""} vec4 at = modelViewMatrix * vec4(p, 1.0); vN = normalMatrix * normal; vV = -at.xyz; gl_Position = projectionMatrix * at; }`,
+    fragmentShader: `uniform vec3 uFill, uLine; varying vec3 vN, vV, vBirth;\n${ball ? `${CREASE.sharp}${CELLS}` : ""}\nvoid main() { float nv = abs(dot(normalize(vN), normalize(vV))), line = 0.8 * (1.0 - smoothstep(0.08, 0.5, nv)); ${ball ? "vec2 told; furrows(vBirth, told); line = max(line, 0.7 * smoothstep(0.25, 0.8, told.x));" : ""} gl_FragColor = vec4(mix(uFill, uLine, line), 1.0);\n#include <colorspace_fragment>\n}`,
+  });
+  material.userData = { sketch: true, noContact: true };
+  return material;
+}
+/** Its two colours, from the page's own. */
+export function plainColours(material, palette) { const { uFill, uLine } = material.uniforms; uLine.value.set(palette.ghost); uFill.value.set(palette.bgRaised).lerp(uLine.value, 0.16); }
 
 /** The egg's ball, its triangles all about as large: six faces of a cube drawn out to a ball, `n` steps along each. */
 export function ballGeometry(n) {

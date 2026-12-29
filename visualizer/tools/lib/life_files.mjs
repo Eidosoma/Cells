@@ -7,7 +7,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { meshTubes, meshWeb } from "../../src/lenses/body_mesh.js";
+import { meshTubes, meshWeb, skinOf } from "../../src/lenses/body_mesh.js";
 import { COLUMNS, FACE, LIFE_FORMAT, MAGIC, MARK, beforeOf, readLife } from "../../src/lenses/life_file.js";
 import { packedCuts, cutsOf } from "./life_cells.mjs";
 import { AT, BALL, lifeOf } from "./life_forms.mjs";
@@ -134,14 +134,45 @@ function rounded({ position, normal, marks }) {
   for (let i = 0; i < marks.length; i += 2) (marks[i] = 1), (marks[i + 1] = 0.1);
 }
 
+/** How far a larva's parts stay under its skin, in the forms' units (less where the tail is thin). */
+const UNDER = 0.7;
+/** A net drawn in until it lies within the skin of its moment. */
+function within(net, skin) {
+  const P = net.position, e = 0.05;
+  for (let i = 0; i < P.length; i += 3) for (let turn = 0; turn < 5; turn++) {
+    const [x, y, z] = [P[i], P[i + 1], P[i + 2]], out = skin.at(x, y, z) + UNDER * (1 - 0.7 * smooth(120, 260, x));
+    if (out <= 0.01) break;
+    const g = [skin.at(x + e, y, z) - skin.at(x - e, y, z), skin.at(x, y + e, z) - skin.at(x, y - e, z), skin.at(x, y, z + e) - skin.at(x, y, z - e)], l = hypot(...g) || 1;
+    for (let k = 0; k < 3; k++) P[i + k] -= (g[k] / l) * out;
+  }
+  return net;
+}
+
+/** The way a skin's points face, as its own triangles lie: a skin with limbs' first beginnings under it is smooth, where its field is not. `much`: how far it goes by them. */
+function smoothed({ index, keys }, much) {
+  const beside = Array.from({ length: keys[0].position.length / 3 }, () => new Set());
+  for (let f = 0; f < index.length; f += 3) for (let k = 0; k < 3; k++) { beside[index[f + k]].add(index[f + ((k + 1) % 3)]); beside[index[f + ((k + 1) % 3)]].add(index[f + k]); }
+  for (const key of keys) {
+    const part = much(key.s); if (part <= 0) continue;
+    const { position: P } = key, own = facing(P, index), N = key.normal, middle = (n) => { for (let i = 2; i < n.length; i += 3) if (P[i] === 0) n[i] = 0; return n; };
+    middle(own); // the other half is this one's mirror
+    const round = middle(Float32Array.from(own));
+    beside.forEach((others, i) => { for (const j of others) for (let k = 0; k < 3; k++) round[3 * i + k] += own[3 * j + k] * (P[3 * i + 2] === 0 && k === 2 ? 0 : 1); });
+    for (let i = 0; i < N.length; i += 3) { const a = hypot(round[i], round[i + 1], round[i + 2]) || 1, v = [0, 1, 2].map((k) => (round[i + k] / a) * part + N[i + k] * (1 - part)), l = hypot(...v) || 1; for (let k = 0; k < 3; k++) N[i + k] = v[k] / l; }
+  }
+}
+
 /** Everything of the life at a grain: { sets: [{ name, keys, pieces: [{ name, kind, of, index, keys: [{ position, normal, marks }] }] }], sizes }. */
 export function lifeNets(adult, grainName, { log = null } = {}) {
   const life = lifeOf(adult), grain = GRAIN[grainName], every = [...new Set(Object.values(KEYS).flat())].sort((a, b) => a - b), at = new Map(every.map((s) => [s, life.at(s)]));
   const skin = (set, name, cells, spread = () => 0) => { const entry = life.at(life.first)[name], { index, keys } = followed((s) => life.at(s)[name], { made: MADE[set], keys: KEYS[set], cells, reach: entry.reach, through: entry.through, spread, log: (s, told) => log?.(`${set} ${name}`, s, told) }); return { index, keys }; };
   const embryo = { name: "embryo", kind: "embryo", of: "embryo", to: 32, ...skin("embryo", "body", grain.embryo, () => 60) };
+  smoothed(embryo, () => 1);
   rounded(embryo.keys[0]);
   const pieces = [{ name: "body", kind: "skin", of: "body", ...skin("animal", "body", grain.body, (s) => Math.round(24 * (1 - smooth(30, 36, s)))) }, { name: "foot", kind: "skin", of: "organ", from: AT.feeding, ...skin("animal", "foot", grain.foot) }];
-  for (const part of PARTS) { const nets = KEYS.animal.map((s) => part.net(at.get(s), grain)); pieces.push({ ...part, net: undefined, index: nets[0].index, keys: nets }); }
+  smoothed(pieces[0], (s) => 1 - smooth(34, 40, s));
+  const skins = KEYS.animal.map((s) => skinOf({ forms: at.get(s).body.forms, join: at.get(s).body.join }));
+  for (const part of PARTS) { const nets = KEYS.animal.map((s, k) => { const net = part.net(at.get(s), grain); return part.of === "larva" && s <= part.to ? within(net, skins[k]) : net; }); pieces.push({ ...part, net: undefined, index: nets[0].index, keys: nets }); }
   return { life, at, sets: [{ name: "embryo", keys: KEYS.embryo, pieces: [embryo] }, { name: "animal", keys: KEYS.animal, pieces }], sizes: every.map((s) => { const m = at.get(s); return { s, mm: m.mm, whole: m.whole }; }) };
 }
 
