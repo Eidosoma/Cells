@@ -146,9 +146,8 @@ try {
         level: lens?.built?.get?.(v.state.selected)?.level ?? null, query: lens?.query ?? null, mode: lens?.mode ?? null, cost: lens?.cost?.() ?? null };
     })()`);
   /** Where an item of the bench stands on the screen: its top's middle. */
-  // `part`: how far up it, its top unless said.
   const itemAt = (id) =>
-    evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const THREE_V = v.current.root.position.clone(); const p = THREE_V.set(item.x, item.y + item.h * ${part} + (v.current.lifts.get(item.id) || 0), item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
+    evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const THREE_V = v.current.root.position.clone(); const p = THREE_V.set(item.x, item.y + item.h + (v.current.lifts.get(item.id) || 0), item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
   const press = async (selector, wait) => {
     const at = await placeOf(`root.querySelector(${JSON.stringify(selector)})`);
     if (at) await click(at.x, at.y, wait);
