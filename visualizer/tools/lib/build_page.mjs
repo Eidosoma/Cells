@@ -1,7 +1,7 @@
 // Builds the one page that every delivery mode uses: the local server, the
 // standalone file and the artifact all get this same HTML.
 
-import { build } from "esbuild";
+import { build, transform, version as esbuildVersion } from "esbuild";
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -425,7 +425,7 @@ export async function bundle(entry, { three = THREE_CDN } = {}) {
     target: "es2022",
     write: false,
     minify: false,
-    legalComments: "none",
+    legalComments: "inline", // what a module says of its licence (`/*!`, `@license`) stays where it says it; none did on 28 December 2026
     // A checkout whose node_modules is a link to another folder's: a module is named by the path it is reached by, inside
     // this folder, never by the folder the link leads to. The bundler writes each module's path above it as a comment, and
     // by the link's target that comment held a path of the machine the page was built on (found on 19 November 2026).
@@ -445,6 +445,21 @@ export async function bundle(entry, { three = THREE_CDN } = {}) {
   if (outside) throw new Error(`the page's script names a file outside the folder it is built in: ${outside[0].slice(0, 200)}`);
   return text.replaceAll("</script", "<\\/script");
 }
+
+/**
+ * The page's script (`bundle`) as a visitor of the site gets it: the same code written short, a little over half the bytes. What it says stays as it is:
+ * its words, its shaders, and the names of what an object holds; only the names of variables, functions and classes go, and nothing in src/ goes
+ * by one (a surface's hook, which three.js knows by its own text where the surface gives no key, holds its shader's words). `notice` is
+ * put before it in a comment that stays: the licence of what it holds of others. The checks above are of the plain script,
+ * whose comments name each module; so this is made from a script that has passed them.
+ */
+export async function minified(script, { notice = "" } = {}) {
+  if (notice.includes("*/")) throw new Error("the notice before the page's script would end its own comment");
+  const { code } = await transform(script, { format: "esm", target: "es2022", minify: true, legalComments: "inline" });
+  return `${notice ? `/*!\n${notice.trim()}\n*/\n` : ""}${code}`.replaceAll("</script", "<\\/script");
+}
+/** The bundler that wrote a page's script, by its version: another may write the same code in other bytes. */
+export const BUNDLER = `esbuild ${esbuildVersion}`;
 
 /** The Laws library's list (schema/LAWS_LIBRARY.md), carried in the scene as `laws`: the view is offered only with it. */
 export const DEFAULT_LAWS = path.join(ROOT, "data", "laws", "pieces.json");
@@ -634,7 +649,9 @@ export function publishedReplays(index, scene, listing = null) {
  * packageParts); else it is read from `runsDir`, as `published` says.
  */
 export async function buildPage({ scenePath = DEFAULT_SCENE, preparedScene, three = THREE_CDN, runsDir = DEFAULT_RUNS, inlineRuns = false, published = false, hideExperiments = false, proteinsDir = DEFAULT_PROTEINS, membersDir = DEFAULT_MEMBERS, machinesDir = DEFAULT_MACHINES, lawsPath = DEFAULT_LAWS, lawPortPath = DEFAULT_LAW_PORT, cataloguePath = DEFAULT_CATALOGUE, aboutPath = DEFAULT_ABOUT, cardsPath = DEFAULT_CARDS, stillsDir = DEFAULT_STILLS, replays: made = undefined } = {}) {
-  const script = await bundle(path.join(ROOT, "src", "main.js"), { three });
+  const plain = await bundle(path.join(ROOT, "src", "main.js"), { three });
+  // CELLS_PAGE_SCRIPT=served: the script as the site's visitors get it, so that any check of the local page can be run on that (docs/HOSTING_AND_API.md, section 12).
+  const script = process.env.CELLS_PAGE_SCRIPT === "served" ? await minified(plain) : plain;
   const prepared = preparedScene ?? splitUnitEvidence(JSON.parse(await readFile(scenePath, "utf8")));
   const data = { ...prepared.scene };
   if (lawsPath && !data.laws && (await modified(lawsPath)) !== null) data.laws = JSON.parse(await readFile(lawsPath, "utf8"));

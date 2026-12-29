@@ -38,7 +38,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import { bodyFiles } from "../tools/lib/body_files.mjs";
-import { THREE_CDN, wrap } from "../tools/lib/build_page.mjs";
+import { THREE_CDN, minified, wrap } from "../tools/lib/build_page.mjs";
 import { COVER_WAIT, DESCRIPTION, FILES_FORMAT, SCENE_NAME, SCRIPT_NAME, NOSCRIPT_STYLE, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SITE, STORE_ADDRESS, TITLE, UNLISTED_POINTER, filesBlock, folderListing, inlineScripts, jpegSize, keyRefusal, moveUnlistedTo, movePointerTo, packageAddress, unlistedHead, pageColours, pageWords, retain, sharePicture, siteCover, siteHead, sitePolicy, siteStyle, siteText, stageRelease, storeAddress, storeReport, structuredData, verifyRelease } from "../tools/stage_site.mjs";
 import { HOST_DEFAULTS, UUID_V4, hostProfile, readHost, unlistedIdOf } from "../src/core/host.js";
 import { filesBlock as pageFilesBlock } from "../src/core/files.js";
@@ -148,16 +148,21 @@ test("a release holds the staged page but for the declared insertions and the tw
     const words = pageWords(page), share = await sharePicture();
     // The files block: each file the page fetches beside it, by the path it asks for it at, with its object's hash.
     const block = Object.fromEntries(Object.entries(BESIDE).map(([name, content]) => [name, hashOf(Buffer.from(content))]));
-    const head = siteHead("v1", words, { share, files: block }), text = siteText("v1", words);
-    // The page a shell: its module script, as the rewrites leave it, a file object named by <script type="module" src>; its
+    // The page a shell: its module script, as the rewrites leave it and written short, a file object named by <script type="module" src>; its
     // scene, as staged, a file object named by the viewer's element's src (the viewer fetches it where its element holds no
     // scene); nothing else of the page changed. Put back, they give the whole page as it was wrapped before the store.
     const [moduleWhole, moduleCode] = /<script type="module">([\s\S]*?)<\/script>/.exec(body);
-    const scriptAt = storeAddress(hashOf(moduleCode), SCRIPT_NAME), sceneAt = storeAddress(hashOf(SCENE()), SCENE_NAME);
+    const served = await minified(moduleCode, { notice: "This script holds add-on modules of three.js 0.170.0, under its licence:\n\nThe MIT License\n" });
+    const scriptAt = storeAddress(hashOf(served), SCRIPT_NAME), sceneAt = storeAddress(hashOf(SCENE()), SCENE_NAME);
+    const head = siteHead("v1", words, { share, files: block, first: { script: scriptAt, three: THREE_AT, scene: sceneAt } }), text = siteText("v1", words);
+    // The three files the first picture waits for, asked for by the head and each as the page asks for it, or the browser would fetch it twice.
+    assert.ok(head.includes(`<link rel="modulepreload" href="${scriptAt}"><link rel="modulepreload" href="${THREE_AT}"><link rel="preload" as="fetch" crossorigin="anonymous" href="${sceneAt}">`));
     assert.deepEqual([scriptAt, sceneAt].map((address) => address.split("/").pop()), ["viewer.js", "scene.json"]);
     const shell = body.replace(moduleWhole, `<script type="module" src="${scriptAt}"></script>`).replace('<cells-viewer id="cells-viewer">', `<cells-viewer id="cells-viewer" src="${sceneAt}">`).replace(`<script type="application/json">${SCENE()}</script>`, "");
     assert.equal(index, wrap(shell, { lang: "en", head, before: `${text}\n${siteCover(words)}` }), "the page is wrapped as the artifact host wraps it, with lang, the site's head, the text without script and the cover ahead of it, its script and scene named at their addresses, and nothing else");
-    assert.equal(await readFile(inStore(site, scriptAt), "utf8"), moduleCode, "the script, the page's own module as the rewrites leave it");
+    assert.equal(await readFile(inStore(site, scriptAt), "utf8"), served, "the script, the page's own module as the rewrites leave it, written short, three.js's licence before it");
+    assert.ok(served.startsWith("/*!\nThis script holds") && served.includes("The MIT License") && !/^\s*\/\/ /m.test(served));
+    assert.deepEqual([record.shell.plain_script.sha256, record.shell.first_files], [sha(moduleCode), [scriptAt, THREE_AT, sceneAt]]);
     assert.equal(await readFile(inStore(site, sceneAt), "utf8"), SCENE(), "the scene, the page's own JSON block as staged");
     assert.equal(index.replace(`<script type="module" src="${scriptAt}"></script>`, moduleWhole).replace(` src="${sceneAt}">`, `>`).replace('<p class="boot" id="cells-boot">Loading…</p>\n  \n', `<p class="boot" id="cells-boot">Loading…</p>\n  <script type="application/json">${SCENE()}</script>\n`), wrap(body, { lang: "en", head, before: `${text}\n${siteCover(words)}` }));
     assert.ok(!/<script type="module">|<script type="application\/json">\{"format":"cells\.visualizer\.scene/.test(index), "no inline module and no scene left in the page");
@@ -165,7 +170,7 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.deepEqual([record.shell.script, record.shell.scene, record.shell.pages["index.html"]], [scriptAt, sceneAt, Buffer.byteLength(index)]);
     // The head, in its order: the title, the description, the site's address as canonical, a link's preview (its picture the
     // release's own, 1200 by 630, no words over it), the structured data, the text's style, the host profile, the files block.
-    assert.deepEqual([...head.matchAll(/<(title|meta|link|script|style)\b([^>]*)>/g)].map((match) => (/(?:name|property|rel|type)="([^"]+)"/.exec(match[2])?.[1] || match[1])), ["title", "description", "canonical", "og:type", "og:site_name", "og:title", "og:description", "og:url", "og:image", "og:image:type", "og:image:width", "og:image:height", "og:image:alt", "twitter:card", "application/ld+json", "style", "style", "application/json", "application/json"]);
+    assert.deepEqual([...head.matchAll(/<(title|meta|link|script|style)\b([^>]*)>/g)].map((match) => (/(?:name|property|rel|type)="([^"]+)"/.exec(match[2])?.[1] || match[1])), ["title", "description", "canonical", "modulepreload", "modulepreload", "preload", "og:type", "og:site_name", "og:title", "og:description", "og:url", "og:image", "og:image:type", "og:image:width", "og:image:height", "og:image:alt", "twitter:card", "application/ld+json", "style", "style", "application/json", "application/json"]);
     // The files block, directly after the host profile and outside the viewer's element (whose first JSON block is its scene).
     const blockText = `<script type="application/json" id="cells-files">${JSON.stringify({ format: FILES_FORMAT, store: "/r/store/", files: Object.fromEntries(Object.entries(block).sort(([a], [b]) => (a < b ? -1 : 1))) })}</script>`;
     assert.equal(filesBlock(block), blockText);
@@ -213,8 +218,8 @@ test("a release holds the staged page but for the declared insertions and the tw
     assert.ok(PAGE_CSS.includes(':root:not([data-theme="light"]) {\n    --bg: #0b151e;') && PAGE_CSS.includes(':root[data-theme="dark"] {\n  --bg: #0b151e;'), "the page's sheet has the dark values under both rules, as the site's style does");
     assert.deepEqual(inlineScripts(index), inlineScripts(body).filter((script) => script.type === "classic"), "the site adds no script that runs (the content policy's hashes are the page's own); its module runs from its address in the store, which script-src 'self' allows");
     assert.ok(sitePolicy().includes("script-src 'self'") && sitePolicy({ unlisted: true }).includes("script-src 'self'"));
-    assert.equal(moduleCode.split(THREE_AT).length - 1, 2, "the script imports three.js at its address in the store");
-    assert.ok(!index.includes(THREE_AT), "the shell imports nothing");
+    assert.deepEqual([moduleCode, served].map((code) => code.split(THREE_AT).length - 1), [2, 2], "the script imports three.js at its address in the store");
+    assert.equal(index.split(THREE_AT).length, 2, "the shell imports nothing: it names three.js once, to have it asked for");
     assert.ok(!/cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|\.\/vendor\//.test(index), "no address of the two other parties is left, nor of a release's own vendor/");
     assert.deepEqual(record.rewrites.map((item) => [item.what, item.count, item.to]), [["three.js", 2, THREE_AT], ["fonts", 1, `${FONTS_AT()}fonts.css`]]);
     const root = await readFile(path.join(release, "root.html"), "utf8");
@@ -933,6 +938,14 @@ test("the deploy example sends the content policy the staging and the acceptance
   assert.match(compose, /source: \$\{CELLS_UNLISTED:\?[^}]*\}\n\s+target: \/srv\/unlisted\n\s+read_only: true/, "the folder of unlisted experiments is mounted read-only");
 });
 
+test("the page's script written short says and does what it did: words, licences and what an object holds keep their names", async () => {
+  const plain = '/*! @license Somebody */\n// src/a.js\nclass Field { static label = "A field"; read() { return `the ${this.name} of ${Field.label}, </${"script"}`; } }\nconst told = new Field();\ntold.name = "</script";\nexport const word = told.read();\n';
+  const short = await minified(plain, { notice: "Of others: see below" });
+  assert.equal((await import(`data:text/javascript,${encodeURIComponent(short)}`)).word, (await import(`data:text/javascript,${encodeURIComponent(plain)}`)).word);
+  assert.ok(short.startsWith("/*!\nOf others: see below\n*/\n") && short.includes("/*! @license Somebody */") && !short.includes("src/a.js") && !short.includes("</script") && !short.includes("class Field"), short);
+  await assert.rejects(minified(plain, { notice: "ends */ early" }), /end its own comment/);
+});
+
 test("an unlisted experiment: each release writes its page (no analytics, not to be indexed, no referrer), whose pointer moves by a step of its own; the owner's tool makes its folder and says whether the page would play what stands there", async () => {
   const { folder, staged, three, site } = await setUp();
   try {
@@ -941,7 +954,9 @@ test("an unlisted experiment: each release writes its page (no analytics, not to
     const page = await readFile(path.join(release, "unlisted.html"), "utf8"), index = await readFile(path.join(release, "index.html"), "utf8");
     const words = pageWords(await readFile(path.join(staged, "cells-architecture.html"), "utf8"));
     const files = Object.fromEntries(Object.keys(BESIDE).map((name) => [name, objectOf(record, name).address.split("/")[3]]));
-    assert.ok(page.includes(unlistedHead("v1", words, { files })), "its head, as the staging writes it, its files block the page's own files");
+    const [script, three_, scene] = record.shell.first_files;
+    assert.ok(page.includes(unlistedHead("v1", words, { files, first: { script, three: three_, scene } })), "its head, as the staging writes it, its files block the page's own files");
+    assert.ok(page.indexOf('content="no-referrer"') < page.indexOf('<link rel="modulepreload"') && page.includes(`<script type="module" src="${script}"></script>`), "nothing is asked for before the page has said that it sends no referrer; and its script is the public page's");
     assert.equal(page.slice(page.indexOf("</head>")), index.slice(index.indexOf("</head>")), "the same page after its head");
     for (const part of ['<base href="/r/v1/">', '<meta name="robots" content="noindex, nofollow">', '<meta name="referrer" content="no-referrer">']) assert.ok(page.includes(part), part);
     assert.ok(!page.includes(PLAUSIBLE_SCRIPT) && !page.includes("plausible.io") && !/rel="canonical"|og:|ld\+json/.test(page.slice(0, page.indexOf("</head>"))), "no analytics, no canonical address, no link preview");

@@ -11,9 +11,9 @@ import path from "node:path";
 import * as THREE from "three";
 import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE, WINDOW_MS, SETTLE_MS, WINDOW_LEAST, SETTLE_LEAST, stepFor } from "../src/core/look.js";
 import { soften, enrich, jostle, lookNumbers, TEXTURES } from "../src/core/materials.js";
-import { solid, Finish } from "../src/core/passes.js";
+import { solid, Finish, IN_SHADER } from "../src/core/passes.js";
 import { makeEnvironment, makeStudio } from "../src/core/environment.js";
-import { Stage } from "../src/core/stage.js";
+import { Stage, disposeTree } from "../src/core/stage.js";
 import { CellLens, LOOK } from "../src/lenses/cell.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -732,6 +732,13 @@ test("the extra pictures swap materials only for the while, and leave the scene 
   assert.equal(finish.contact.corners, false, "and at Standard as it was");
   assert.equal(first.during.clear, 0x7777ff);
   assert.equal(first.during.shadows, false, "the scene's shadows are not worked out again for it");
+  // The scene goes to three.js under another name, by which it keeps these pictures' lamps (none) apart from the page's picture's. It holds nothing of its own.
+  assert.ok(first.scene !== scene && first.scene.isScene && first.scene.children === scene.children);
+  scene.updateMatrixWorld();
+  first.scene.matrixWorldNeedsUpdate = true;
+  assert.deepEqual([scene.matrixWorldNeedsUpdate, Object.keys(first.scene)], [true, []], "what is written to it is written to the scene");
+  first.scene.updateMatrixWorld();
+  assert.equal(scene.matrixWorldNeedsUpdate, false);
   // Afterwards all is as it was.
   assert.deepEqual([solidPart, cutPart, glass, crowd, dots, hidden, bead].map((object) => object.material), own, "every part has its own material back");
   assert.equal(camera.layers.mask, mask);
@@ -746,9 +753,86 @@ test("the extra pictures swap materials only for the while, and leave the scene 
   finish.redraw(scene, camera, picture, 30, (object) => (finish.shines(object) ? true : object.isMesh && solid(object.material) ? finish.dark.for(object.material) : null), 0x000000, 0);
   const second = renderer.log.at(-1);
   assert.deepEqual(second.during.shown, [true, true, false, false, false, false, true], "the marked thing and the solid parts that may hide it");
+  assert.equal(second.scene, first.scene, "under the same other name each time");
   assert.ok(second.during.materials[0].isMeshBasicMaterial && second.during.materials[0].color.getHex() === 0, "a solid part hides the glow behind it, and gives none");
   assert.equal(second.during.materials[1], own[6], "the marked thing shines as itself");
   assert.deepEqual([solidPart, cutPart, glass, crowd, dots, hidden, bead].map((object) => object.material), own);
+});
+
+test("a lit surface whose shader is to be another is told of, whether or not the view says so, and no other is: three.js no longer sets every one up again in every picture", () => {
+  const renderer = recorder(), finish = new Finish(renderer), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100), box = new THREE.BoxGeometry(1, 1, 1);
+  const part = new THREE.MeshPhysicalMaterial(), other = new THREE.MeshStandardMaterial(), ink = new THREE.MeshBasicMaterial();
+  scene.add(new THREE.Mesh(box, part), new THREE.Mesh(box, [other, ink]));
+  finish.setContact(1);
+  /** How many times each was told of in the next picture, after `change`. */
+  const told = (change = () => {}) => {
+    change();
+    const had = [part, other, ink].map(({ version }) => version);
+    finish.before(scene, camera);
+    return [part, other, ink].map(({ version }, at) => version - had[at]);
+  };
+  assert.deepEqual(told(), [1, 1, 0], "the first time each lit one is, for nothing is known of it; what no lamp lights never was");
+  assert.deepEqual([told(), told(() => ((part.opacity = 0.5), part.color.set(0xff0000), (ink.transparent = true)))], [[0, 0, 0], [0, 0, 0]], "a picture like the last, or with other numbers: none");
+  // A view fades a part and does not say so (lenses/cell_dress.js, look): without this it would stay whole.
+  let word = "a";
+  const another = (value) => (typeof value === "function" ? () => {} : typeof value === "boolean" ? !value : typeof value === "number" ? value + 1 : "another"), each = (names, to) => names.map((name) => [name, () => (part[name] = to(part[name]))]);
+  for (const [name, change] of [
+    ...each(IN_SHADER.whole, another), ...each(IN_SHADER.maps, () => new THREE.Texture()), ["the same map by other places", () => (part.map.channel = 1)], ...each(IN_SHADER.above, () => 0.3), ...each(IN_SHADER.above, () => 0),
+    ["a define", () => (part.defines.NEW = 1)], ["and its value", () => (part.defines.NEW = 2)], ["a word of its own", () => (part.customProgramCacheKey = () => word)], ["the same function, another word", () => (word = "b")],
+  ])
+    assert.deepEqual([told(change), told()], [[1, 0, 0], [0, 0, 0]], name);
+  part.clearcoat = 0.3;
+  told();
+  assert.deepEqual([told(() => (part.clearcoat = 0.4)), told(() => (renderer.shadowMap.type = THREE.VSMShadowMap)), told()], [[0, 0, 0], [1, 1, 0], [0, 0, 0]], "another strength is a number; another kind of shadow is another shader for all");
+  // After a time without these passes, when three.js drew on with what it had, all are told of once.
+  finish.setContact(0);
+  finish.setContact(1);
+  assert.deepEqual([told(), told()], [[1, 1, 0], [0, 0, 0]]);
+  finish.dispose();
+});
+
+test("what three.js makes a lit surface's shader from is what it looks at itself and what the stage looks at for it, name by name: another version that reads another thing fails here", async () => {
+  const { THREE_VERSION } = await import("../tools/lib/build_page.mjs");
+  const text = readFileSync(path.join(ROOT, "node_modules", "three", "build", "three.module.js"), "utf8"), sorted = (names) => [...new Set(names)].sort();
+  const body = (name) => text.match(new RegExp(`\\n(\\t*)function ${name}\\(.*\\{\\n[\\s\\S]*?\\n\\1\\}`))?.[0] ?? assert.fail(`three.js has no ${name}`), read = (from, pattern) => sorted([...body(from).matchAll(pattern)].map((found) => found[1]));
+  assert.ok(THREE.REVISION === THREE_VERSION.split(".")[1] && JSON.parse(readFileSync(path.join(ROOT, "node_modules", "three", "package.json"), "utf8")).version === THREE_VERSION, "the text read is the version the page is served with");
+  // Of the surface. What is left out of the stage's list: fixed for its life; no lit surface has it (shown below); not in the shader's key, by which three.js finds a shader; or compared by three.js.
+  const FIXED = ["type", "isMeshStandardMaterial", "isRawShaderMaterial"], UNLIT = ["matcap", "sizeAttenuation", "depthPacking", "index0AttributeName", "extensions", "glslVersion"], KEYLESS = ["name"], COMPARED = ["toneMapped"], OWN = ["defines", "customProgramCacheKey"];
+  assert.deepEqual(read("getParameters", /\bmaterial\.(\w+)/g), sorted([...IN_SHADER.whole, ...IN_SHADER.maps, ...IN_SHADER.above, ...FIXED, ...UNLIT, ...KEYLESS, ...COMPARED, ...OWN].filter((name) => !["forceSinglePass", "clipIntersection", "onBeforeCompile"].includes(name))));
+  for (const Kind of [THREE.MeshStandardMaterial, THREE.MeshPhysicalMaterial, THREE.MeshLambertMaterial, THREE.MeshPhongMaterial, THREE.MeshToonMaterial, THREE.ShadowMaterial]) assert.deepEqual(UNLIT.filter((name) => name in new Kind()), []);
+  assert.deepEqual(read("materialNeedsLights", /\bmaterial\.(\w+)/g), ["isMeshLambertMaterial", "isMeshPhongMaterial", "isMeshStandardMaterial", "isMeshToonMaterial", "isShaderMaterial", "isShadowMaterial", "lights"]);
+  // Of the thing drawn, its shape, the scene, the lamps, the cuts and the picture drawn into: three.js compares each before it draws, or it is set once for the page. The kind of shadow is the stage's to look for.
+  assert.deepEqual(read("getParameters", /\b((?:object|geometry|scene|shadows|clipping|renderer)\.\w+)/g), ["clipping.numIntersection", "clipping.numPlanes", "geometry.attributes", "geometry.morphAttributes", "object.geometry", "object.instanceColor", "object.isBatchedMesh", "object.isInstancedMesh", "object.isPoints", "object.isSkinnedMesh", "object.morphTexture", "object._colorsTexture", "renderer.getRenderTarget", "renderer.outputColorSpace", "renderer.shadowMap", "renderer.state", "renderer.toneMapping", "scene.environment", "scene.fog", "shadows.length"].sort());
+  assert.deepEqual(read("setProgram", /materialProperties\.(\w+) [!=]==/g), ["batching", "batchingColor", "envMap", "fog", "instancing", "instancingColor", "instancingMorph", "lightsStateVersion", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClippingPlanes", "numIntersection", "outputColorSpace", "receiveShadow", "skinning", "toneMapping", "vertexAlphas", "vertexTangents"].sort());
+  // One row of numbers for the lamps of all scenes: the same scene under its other name (`bare`) never has the same.
+  assert.match(text, /^let nextVersion = 0;$/m);
+  assert.match(text, /state\.version = nextVersion \+\+;/);
+  // The shader's key: every word of it.
+  const key = ["getProgramCacheKey", "getProgramCacheKeyParameters", "getProgramCacheKeyBooleans"].flatMap((name) => read(name, /\bparameters\.(\w+)/g)), uvs = IN_SHADER.maps.filter((name) => !["envMap", "gradientMap"].includes(name)).map((name) => `${name}Uv`);
+  assert.deepEqual(sorted(key), sorted([
+    ...uvs, "alphaHash", "alphaTest", "alphaToCoverage", "anisotropy", "clearcoat", "combine", "customProgramCacheKey", "defines", "dispersion", "dithering", "doubleSided", "flatShading", "flipSided", "iridescence", "normalMapObjectSpace", "normalMapTangentSpace", "opaque", "precision", "premultipliedAlpha", "sheen", "shadowMapEnabled", "shadowMapType", "transmission", "useFog", "vertexColors", "vertexUv1s", "vertexUv2s", "vertexUv3s", // the stage's
+    "batching", "batchingColor", "envMap", "envMapCubeUVHeight", "envMapMode", "fog", "fogExp2", "instancing", "instancingColor", "instancingMorph", "morphAttributeCount", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClipIntersection", "numClippingPlanes", "outputColorSpace", "skinning", "toneMapping", "vertexAlphas", "vertexTangents", // three.js's
+    "numDirLights", "numPointLights", "numSpotLights", "numSpotLightMaps", "numHemiLights", "numRectAreaLights", "numDirLightShadows", "numPointLightShadows", "numSpotLightShadows", "numSpotLightShadowsWithMaps", "numLightProbes", // and by the lamps' count of changes
+    "customFragmentShaderID", "customVertexShaderID", "decodeVideoTexture", "decodeVideoTextureEmissive", "depthPacking", "isRawShaderMaterial", "logarithmicDepthBuffer", "matcap", "pointsUvs", "reverseDepthBuffer", "shaderID", "sizeAttenuation", "supportsVertexTextures", "useDepthPacking", // fixed, or no lit surface's here
+  ]));
+});
+
+test("what a view held on the card is let go with it, the copies' places and colours among it, and is sent again to whatever still draws with them", async () => {
+  const { WebGLAttributes } = await import("three/src/renderers/webgl/WebGLAttributes.js"), { WebGLObjects } = await import("three/src/renderers/webgl/WebGLObjects.js");
+  let held = 0;
+  const gl = { createBuffer: () => ((held += 1), {}), deleteBuffer: () => (held -= 1), bindBuffer() {}, bufferData() {}, FLOAT: 1 }, info = { render: { frame: 0 } };
+  const objects = WebGLObjects(gl, { get: (object, geometry) => geometry, update() {} }, WebGLAttributes(gl), info);
+  const draw = (...drawn) => ((info.render.frame += 1), drawn.forEach((object) => objects.update(object)));
+  const root = new THREE.Group(), copies = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3), caster = new THREE.InstancedMesh(copies.geometry, new THREE.MeshBasicMaterial(), 0);
+  copies.setColorAt(0, new THREE.Color());
+  root.add(new THREE.Group().add(copies));
+  caster.instanceMatrix = copies.instanceMatrix; // as what casts the key light's shadow does (core/key_shade.js)
+  draw(copies, caster);
+  assert.equal(held, 2);
+  disposeTree(root);
+  assert.equal(held, 0);
+  draw(caster);
+  assert.equal(held, 1);
 });
 
 test("one studio and one plain room for each renderer, whoever asks and however often; both made again when a lost context comes back", () => {

@@ -350,7 +350,9 @@ export class Stage {
       const idle = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200));
       idle(() => {
         this.meeting = false;
-        if (!this.disposed) this.quality.meet(this.quality.wondering ? this.facts() : null);
+        if (this.disposed) return;
+        const { wondering } = this.quality, facts = wondering ? this.facts() : null;
+        if (facts || !wondering) this.quality.meet(facts); // else the card is lost just now: it is asked after a frame drawn once it is back
       }, { timeout: 3000 });
     }
     const { camera, rig } = this, e = camera.projectionMatrix.elements;
@@ -539,12 +541,18 @@ export class Stage {
     this.invalidate();
   }
 
-  /** What the browser says of the machine (core/quality.js, ruledOut). Asked once, after the first picture, and only where the page is left to choose. */
+  /**
+   * What the browser says of the machine (core/quality.js, ruledOut). Asked once, after the first picture, and only where the page is left to choose.
+   * Null where the card is lost: what it says then (nothing, of its samples or its name) would be taken for a machine that lacks them.
+   */
   facts() {
-    const gl = this.renderer.getContext(), names = gl.getExtension("WEBGL_debug_renderer_info");
+    const gl = this.renderer.getContext();
+    if (gl.isContextLost()) return null;
+    const names = gl.getExtension("WEBGL_debug_renderer_info");
     // The browser's own word that WebGL would be slow here: it refuses a surface asked for on that condition.
     const trial = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
     trial?.getExtension("WEBGL_lose_context")?.loseContext();
+    if (gl.isContextLost()) return null; // lost while it was asked
     return {
       renderer: String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ""),
       slow: !trial,
@@ -826,6 +834,9 @@ export function metBy(raycaster, roots) {
 export function disposeTree(root) {
   root.traverse((object) => {
     object.geometry?.dispose?.();
+    // Where its copies stand and their colours are its own, not its geometry's. (Whatever else still draws with them, as what casts the key light's shadow
+    // does, core/key_shade.js, shares its geometry too, which was let go just now: three.js sends the card both again.)
+    if (object.isInstancedMesh) object.dispose();
     const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
     for (const material of materials) {
       material.map?.dispose?.();
