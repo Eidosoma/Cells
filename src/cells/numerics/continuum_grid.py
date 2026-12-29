@@ -2518,6 +2518,9 @@ def _canonical_scatter_add_1d(n_voxels: int, indices_flat, values_flat, *, xp):
     guaranteeing 0-ULP bitwise permutation invariance across all P! port declaration orders in
     both NumPy and compiled JAX (eliminating both sequential-origin rounding flips and
     port-enumeration addition-order drift).
+
+    Wraps the completed zero-buffer scatter in ``jax.lax.optimization_barrier`` under JAX so
+    XLA cannot fuse a downstream ``stock + delta`` (or ``1.0 - w``) into a stock-first scatter.
     """
     idx_c = xp.asarray(indices_flat, dtype=xp.int64)
     val_c = xp.where(values_flat == 0.0, 0.0, values_flat)
@@ -2529,7 +2532,8 @@ def _canonical_scatter_add_1d(n_voxels: int, indices_flat, values_flat, *, xp):
     import jax
 
     idx_s, _, val_s = jax.lax.sort((idx_c, xp.abs(val_c), val_c), dimension=0, num_keys=3)
-    return xp.zeros((n_voxels,), dtype=xp.float64).at[idx_s].add(val_s)
+    out = xp.zeros((n_voxels,), dtype=xp.float64).at[idx_s].add(val_s)
+    return jax.lax.optimization_barrier(out)
 
 
 def _canonical_scatter_add_batched(n_voxels: int, indices_flat, values_batched, *, xp):
@@ -2538,6 +2542,9 @@ def _canonical_scatter_add_batched(n_voxels: int, indices_flat, values_batched, 
 
     Sorts each species row independently by (voxel_index, abs(value), value) before accumulating
     into zero, guaranteeing 0-ULP bitwise permutation invariance across all P! port orders.
+
+    Wraps the completed zero-buffer scatter in ``jax.lax.optimization_barrier`` under JAX so
+    XLA cannot fuse a downstream ``stock + delta`` into a stock-first scatter.
     """
     s_g = values_batched.shape[0]
     idx_c = xp.asarray(indices_flat, dtype=xp.int64)
@@ -2554,7 +2561,8 @@ def _canonical_scatter_add_batched(n_voxels: int, indices_flat, values_batched, 
     idx_2d = xp.broadcast_to(idx_c[None, :], val_c.shape)
     idx_s, _, val_s = jax.lax.sort((idx_2d, xp.abs(val_c), val_c), dimension=-1, num_keys=3)
     s_idx = xp.arange(s_g, dtype=xp.int64)[:, None]
-    return xp.zeros((s_g, n_voxels), dtype=xp.float64).at[s_idx, idx_s].add(val_s)
+    out = xp.zeros((s_g, n_voxels), dtype=xp.float64).at[s_idx, idx_s].add(val_s)
+    return jax.lax.optimization_barrier(out)
 
 
 def _n_dst_phi_ratio(n_src, n_dst, *, xp):
