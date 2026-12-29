@@ -7667,6 +7667,41 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
                 ms_m = ec_m["motors_in"]
                 assert isinstance(ks_m, list) and isinstance(ms_m, list)
                 assert ms_m == [by_key_m[int(kv)] for kv in ks_m]
+            # B1 regression: len(index_groups) == 1 fast path (1-device & B == 1) MUST forward
+            # initial_motor_states and fail closed on invalid entries!
+            mg_w2b_1dev = MultiGpuFusedEngine(ir_full, devices=[0], toolchain=fake_tc)
+            try:
+                ext_calls.clear()
+                mg_w2b_1dev.run_trajectories(**w2b_run_kw)
+                assert len(ext_calls) == 1
+                assert ext_calls[0]["motors_in"] == rings_var4.tolist()
+                ext_calls.clear()
+                with pytest.raises(ValueError, match="initial_motor_states"):
+                    mg_w2b_1dev.run_trajectories(
+                        keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                        seconds=0.025, initial_motor_states=[2, 0, 0, 0, 0],
+                        tier="endpoint", record_events=False,
+                    )
+                assert ext_calls == []
+            finally:
+                mg_w2b_1dev.close()
+            ext_calls.clear()
+            mg_w2b.run_trajectories(
+                keys=k4[:1], signs=[0], policies=[PolicyMode.REVERSIBLE_MARK_SWITCH],
+                seconds=0.025,
+                initial_ring_states=rings_var4[:1],
+                initial_motor_states=rings_var4[:1],
+                tier="endpoint", record_events=False,
+            )
+            assert len(ext_calls) == 1 and ext_calls[0]["motors_in"] == rings_var4[:1].tolist()
+            ext_calls.clear()
+            with pytest.raises(ValueError, match="initial_motor_states"):
+                mg_w2b.run_trajectories(
+                    keys=k4[:1], signs=[0], policies=[PolicyMode.REVERSIBLE_MARK_SWITCH],
+                    seconds=0.025, initial_motor_states=[2, 0, 0, 0, 0],
+                    tier="endpoint", record_events=False,
+                )
+            assert ext_calls == []
             # Verify all-zero initial_motor_states accepted on baseline (no switch_rings)
             ext_calls.clear()
             eng_w2b_base.run_trajectories(

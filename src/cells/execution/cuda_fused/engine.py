@@ -5872,6 +5872,7 @@ class MultiGpuFusedEngine:
                 seed_x=seed_x,
                 seed_delta=seed_delta,
                 initial_ring_states=initial_ring_states,
+                initial_motor_states=initial_motor_states,
                 seed_jump_copies=seed_jump_copies,
                 imposed=imposed,
                 levels=levels,
