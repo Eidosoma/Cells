@@ -2063,7 +2063,7 @@ test("a bead is a token of a rate: how many ions one stands for, how many pass a
   assert.deepEqual(MARKS.beads.keys(1.8e7, 1e-6).map((item) => item.text.split(". ")[0]), ["One bead is 50 ions", "Slowed 1,000,000 times: one second here is one microsecond of the run"]);
 });
 
-test("names are measured all at once when the first size is asked for: a new one in its plain weight, one that is not laid out the next time", async () => {
+test("names are measured all at once when the first size is asked for: a new one in its plain weight, one that is not laid out the next time; and on a phone the chosen one steps below the cards at the head", async () => {
   const reads = [], laid = { out: true };
   const element = () => {
     const classes = new Set(), of = {
@@ -2093,6 +2093,20 @@ test("names are measured all at once when the first size is asked for: a new one
     assert.equal(one.width, 18, "measured again once it is laid out");
     two.width = 5;
     assert.equal(two.width, 5, "a view that sets a size keeps it");
+    // The chosen part's name on a phone steps down below the cards at the picture's head, its tick then pointing up; a card at its
+    // foot, and a wide window, leave it where it was. Planted: a phone taken for a wide window, where it lies under the card.
+    const at = ({ width, y, cards = [{ left: 16, top: 68, right: 260, bottom: 112 }] }) => {
+      Object.assign(layer, { stage: { width, height: 844 }, blocked: () => cards });
+      const style = {}, name = { ...one, element: Object.assign(element(), { style }), text: "Kv1.2", width: 40, height: 16, lift: 10, boost: 1000, depth: 1, x: 200, y };
+      name.element.classList.add("is-focus");
+      name.element.classList.toggle = (word, on) => name.element.classList[on ? "add" : "remove"](word);
+      layer.placeInPlace([name], []);
+      return [Number(/, (-?\d+)px/.exec(style.transform)?.[1] ?? NaN), name.element.classList.contains("is-below"), name.shown];
+    };
+    assert.deepEqual([at({ width: 390, y: 130 }), at({ width: 390, y: 40 })], [[114, true, true], [114, true, true]], "below the folded line, and from under the bar");
+    assert.deepEqual(at({ width: 390, y: 300 }), [274, false, true], "clear of them, over its part as ever");
+    assert.deepEqual(at({ width: 390, y: 700, cards: [{ left: 16, top: 640, right: 260, bottom: 760 }] }), [674, false, true], "a card at the foot is not stepped under");
+    assert.deepEqual(at({ width: 1280, y: 130 }), [104, false, true], "a wide window as it was: the planted one");
   } finally {
     globalThis.document = before;
   }

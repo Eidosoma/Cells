@@ -306,7 +306,8 @@ export class LabelLayer {
     const meets = (box, other) => box.left < other.right && box.right > other.left && box.top < other.bottom && box.bottom > other.top;
     // The chosen part's name does not lie over what else must stay (what the picture says of a layer): it steps down
     // below it, its tick then pointing up at its point. Other words that must stay (a close-up's) keep their places.
-    const kept = [];
+    // On a phone, where the view's folded line and its buttons stand across the picture's head, it steps down below them too.
+    const kept = [], heads = width < 760 ? [{ left: 0, top: -1e4, right: width, bottom: this.keepClear.top }, ...cards.filter((card) => card.bottom < this.stage.height / 2)] : [];
     for (const label of labels) {
       if (label.callout) {
         label.element.classList.remove("is-callout");
@@ -317,18 +318,20 @@ export class LabelLayer {
       const left = width > EDGE * 2 + label.width ? Math.max(EDGE, Math.min(middle, width - EDGE - label.width)) : middle;
       let top = Math.round(label.y - label.height - (typeof label.lift === "function" ? label.lift(label) : label.lift));
       const tick = forced ? Math.min(Math.max(label.x - left, 6), label.width - 6) : label.x - left;
-      if (top < this.keepClear.top || (!forced && (tick < 6 || tick > label.width - 6))) {
+      const chosen = forced && label.element.classList.contains("is-focus");
+      if ((top < this.keepClear.top && !(chosen && heads.length)) || (!forced && (tick < 6 || tick > label.width - 6))) {
         this.show(label, false);
         continue;
       }
       let box = { left: left - 3, top: top - 2, right: left + label.width + 3, bottom: top + label.height + 2 };
-      const chosen = forced && label.element.classList.contains("is-focus");
-      const under = chosen ? kept.filter((other) => meets(box, other)) : [];
-      if (under.length) {
-        top = Math.round(Math.max(...under.map((other) => other.bottom)) + 4);
+      const over = chosen ? [...kept, ...heads] : [];
+      let below = false;
+      for (let other = over.find((one) => meets(box, one)); other; other = over.find((one) => meets(box, one))) {
+        top = Math.round(other.bottom + 4);
         box = { left: left - 3, top: top - 2, right: left + label.width + 3, bottom: top + label.height + 2 };
+        below = true;
       }
-      if (chosen || label.element.classList.contains("is-below")) label.element.classList.toggle("is-below", under.length > 0);
+      if (chosen || label.element.classList.contains("is-below")) label.element.classList.toggle("is-below", below);
       const clash = !forced && (placed.some((other) => meets(box, other)) || cards.some((card) => meets(box, card)));
       if (clash) {
         this.show(label, false);
