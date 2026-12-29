@@ -60,6 +60,27 @@ The two-reservoir solve now has a proof of invertibility from positive volumes a
 
 **Could the compiler change the answer when both debits are exact?** Let each share end at 2⁻⁵⁴ fmol instead. Each debit is ½ − 2⁻⁵⁴. Adding the debits to zero and subtracting once leaves 2⁻⁵³. Posting the first directly to the voxel puts the remainder halfway between ½ and the next number above it. Rounding to even leaves ½. Subtracting the second leaves 2⁻⁵⁴. Both port orders give the same answer within either method. [The D586 comparison](../PROGRESS.md#d586-field-returns) checks the value as well as the permutation.
 
+<a id="one-word-return"></a>
+
+**Can eight exact debits leave the wrong stock?** Split 1 fmol into eight equal shares. Each starts at 2⁵³ ticks of 2⁻⁵⁶ fmol. Return the endpoints in the table by adding signed changes to a zero buffer in increasing order of debit size. The last column adds the starting stock of the first k shares to that rounded sum. It excludes the untouched shares.
+
+| k | Endpoint ticks | Exact cumulative ticks | Ticks retained after rounding |
+|---:|---:|---:|---:|
+| 1 | 11 | 11 | 11 |
+| 2 | 5 | 16 | 16 |
+| 3 | 5 | 21 | 20 |
+| 4 | 5 | 26 | 24 |
+| 5 | 3 | 29 | 24 |
+| 6 | 1 | 30 | 24 |
+| 7 | 1 | 31 | 24 |
+| 8 | 1 | 32 | 24 |
+
+Every individual change fits in binary64. So does the exact total change. [Lean proves](../CellsProofs/Tissue/RoundedReturns.lean#L162) that the sequential sum loses eight ticks regardless of the tie rule. This example separates three questions.
+
+- **Can one net debit reach the target?** Let the initial stock be S and the target R, with S and S/2 representable and 0 < R < S/2. Any successful debit lies between S/2 and S. [Sterbenz subtraction](../CellsProofs/Tissue/RoundedReturns.lean#L23) is exact there. The [only possible debit](../CellsProofs/Tissue/RoundedReturns.lean#L45) is S − R. Near 1 fmol the spacing immediately below S is eight of these ticks. A target of 32 ticks is reachable. A target of nine is impossible.
+- **Will sequential accumulation find it?** Count ticks on a shared binary grid. If positive postings total at most 2⁵³ ticks and the magnitude of negative postings is also at most 2⁵³, [every order](../CellsProofs/Tissue/RoundedReturns.lean#L118) is exact for a representable final stock. The table exceeds this sufficient budget.
+- **What if we retain the low word?** Starting at S, apply each representable signed change with the existing two-word addition. If all withdrawals together can be funded and S plus all deposits is below 2¹⁰⁶ ticks, [all orders](../CellsProofs/Tissue/RoundedReturns.lean#L222) preserve the exact sum in two words. This needs finite operations and exact addition residuals. It cannot repair a change that lost information before entry. [CPU controls](../PROGRESS.md#d588-returns)
+
 <a id="many-port-returns"></a>
 
 **Can a growing share spoil a sum whose endpoints both fit?** Count amounts in common binary ticks. Let r be the untouched stock, and sᵢ and fᵢ the staged and final shares. Remove sᵢ and credit fᵢ before moving on. Putting every growing share first gives the largest possible intermediate stock, **r + ∑ max(sᵢ, fᵢ)**. All paired orders stay below 2¹⁰⁶ ticks exactly when this maximum does. If every share shrinks, the initial stock suffices. Removing *all* shares before crediting any requires only the two endpoint bounds, even if the two passes visit ports in different orders.
@@ -206,9 +227,21 @@ At each scale, vary the initial n alone, holding the increment d and volume fixe
 
 For nonzero d the [CPU reader](CPU_REPLAYS.md#d586-increment-replay) instead starts from the endpoint energy difference. If μ₁ is the final chemical potential, then d Φ′ = μ₁ − Φ and d Φ″ = RT/(n+d) − 2Φ′. It evaluates these identities in decimal arithmetic before rounding to binary64. This isolates the derivative with respect to the signed change from the rule that chose the change.
 
+<a id="joint-curvature"></a>
+
+**Can the mean chemical potential curve upward when both inputs change?** At fixed volume and temperature perturb (n,d) by s(u,w). At position t on the segment the amount moves by s(u + tw). The [second derivative in s](../CellsProofs/Chemistry/JointPotential.lean#L179) at zero is
+
+$$
+Q = -RT \int_0^1 \frac{(u+tw)^2}{(n+td)^2}\,dt.
+$$
+
+The mean squared displacement per unit s² is M = (u + w/2)² + w²/12. Unless the direction vanishes, M is positive. Thus Φ is [strictly concave](../CellsProofs/Chemistry/JointPotential.lean#L206) wherever n and n+d are positive. At d = 0 and (u,w) = (1,−3), the segment starts by moving up and ends by moving down twice as fast. The signed displacement changes sign at one third of the segment. M is still one, so n²Q/RT must be **−1**. [CPU result](../PROGRESS.md#d588-curvature)
+
+For any d in the domain, −n²Q/RT lies between M times the two endpoint factors (n/max(n,n+d))² and (n/min(n,n+d))². The [CPU test](CPU_REPLAYS.md#d588-directions) checks both inequalities for all directions at each input by testing the two diagonal entries and determinant of each matrix difference. The [certificate](../CellsProofs/Chemistry/JointPotential.lean#L262) uses the symmetric part because Q cannot see an antisymmetric error. The [entrywise check](CPU_REPLAYS.md#d587-joint) still compares the two mixed entries separately.
+
 <a id="increment-series"></a>
 
-**How small is the error near zero change?** Write x = d/n. Differentiate the ideal potential averaged along n + td for 0 ≤ t ≤ 1. Either order of the [mixed derivative](../CellsProofs/Chemistry/IncrementSensitivity.lean#L249) gives the integral of −RT t/(n + td)². At d = 0 the answer is −RT/(2n²). The curvature in d instead integrates a numerator with t², giving −RT/(3n²).
+**How small is the error near zero change?** Write x = d/n. Differentiate the ideal potential averaged along n + td for 0 ≤ t ≤ 1. Either order of the [mixed derivative](../CellsProofs/Chemistry/IncrementSensitivity.lean#L248) gives the integral of −RT t/(n + td)². At d = 0 the answer is −RT/(2n²). The curvature in d instead integrates a numerator with t², giving −RT/(3n²).
 
 For |x| < 1 the [normalized series](../CellsProofs/Chemistry/IncrementSeries.lean#L79) use powers (−x)ʲ. Multiply the first derivatives by n/RT and the second by n²/RT.
 

@@ -2,6 +2,30 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d588-curvature"></a>
+
+## A curvature sign test at zero change
+
+For the ideal mean chemical potential, increasing the starting amount by s and changing the signed increment by −3s must give [negative curvature](docs/EXAMPLES.md#joint-curvature). With zero initial change, the normalized curvature n²Q/RT is exactly **−1**. On [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) compiled CPU JAX gave **+0.5** within rounding for every combination of four starting amounts and four differentiation orders. The [test for all directions](docs/CPU_REPLAYS.md#d588-directions) passed the other 192 of 208 matrices. This is a consequence of the [mixed and diagonal errors](#d587-splice) in the zero-change branch.
+
+<a id="d588-returns"></a>
+
+## Three ways to lose a positive remainder
+
+On D588 the [eight-port controls](docs/CPU_REPLAYS.md#d588-debits) use exact input changes throughout. The 80 cases span five sets of endpoints, two orders, neutral and buffered exchange, total and increment storage, and two CPU backends. All were accepted. A tick is 2⁻⁵⁶ fmol. These deliberately extreme amounts test arithmetic.
+
+| Endpoint set | Exact ticks | Sum debits from zero, subtract once | Subtract from stock one at a time |
+|---|---:|---:|---:|
+| Common eight-tick grid | 112 | 112 | 112 |
+| Outside the sufficient budget, exact result | 32 | 32 | 25 |
+| No representable net debit | 9 | 8 | 1 |
+| Loss without a tie | 32 | 24 | 37 |
+| Excess without a tie | 40 | 48 | 45 |
+
+NumPy matched the zero-buffer calculation in 40/40 rows and compiled CPU JAX in 16/40. All 24 discrepancies matched the last column. Only 26/80 stored the exact target. [The 32 → 24 example](docs/EXAMPLES.md#one-word-return) shows how even a representable total can be lost while summing the changes.
+
+In a separate control we applied the two-word addition primitive directly to the stock. In each backend **4,888/4,888** distinct orders recovered the exact target, including 3,360 with both signs. Every high and low word matched the integer prediction at each step. One additional four-port control per backend lost a tick per port before summation. Both words then finished at zero, as predicted. Retaining [separate endpoints](#d587-recovery) addresses that earlier loss.
+
 <a id="d587-splice"></a>
 
 ## Where the two mixed derivatives disagree
