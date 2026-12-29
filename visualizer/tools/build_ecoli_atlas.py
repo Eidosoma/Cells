@@ -177,13 +177,13 @@ SOUFI = {"file": "soufi2015_supplement.zip", "book": ("DataSheet1.ZIP", "Supplem
 # Data Bank entry gives them (data/catalogue/measures): those with a count for every chain of the piece. The entry's entities, as genes. Left out:
 # the ATP synthase and the efflux pump, for which the table has no count of a part that the whole does not stand without (the ring, AcrB).
 TOGETHER = [
-    {"id": "rna-polymerase", "label": "RNA polymerase", "plural": "RNA polymerases", "piece": "its two alpha chains, beta and beta'", "measure": "ecoli.rna-polymerase.json", "entry": "6P1K", "genes": {"1": "rpoA", "2": "rpoB", "3": "rpoC"}},
-    {"id": "chaperonin", "label": "GroEL with GroES", "plural": "chaperonins (GroEL with GroES)", "piece": "capped at both ends", "measure": "ecoli.chaperonin.json", "entry": "8BKZ", "genes": {"1": "groEL", "2": "groES"}},
+    {"id": "rna-polymerase", "label": "RNA polymerase", "plural": "RNA polymerases", "piece": "two alpha chains, beta and beta'", "measure": "ecoli.rna-polymerase.json", "entry": "6P1K", "genes": {"1": "rpoA", "2": "rpoB", "3": "rpoC"}},
+    {"id": "chaperonin", "label": "GroEL with GroES", "plural": "chaperonins of GroEL with GroES", "piece": "capped at both ends", "measure": "ecoli.chaperonin.json", "entry": "8BKZ", "genes": {"1": "groEL", "2": "groES"}},
     {"id": "clpxp", "label": "ClpXP protease", "plural": "ClpXP proteases", "piece": "one ring of ClpX", "measure": "ecoli.clpxp.json", "entry": "8E91", "genes": {"1": "clpX", "2": "clpP"}},
-    {"id": "dna-gyrase", "label": "DNA gyrase", "plural": "DNA gyrases", "piece": "without its DNA", "measure": "ecoli.dna-gyrase.json", "entry": "9GBV", "genes": {"1": "gyrA", "2": "gyrB"}},
-    {"id": "lon", "label": "Lon protease", "plural": "Lon proteases", "piece": "its ring of six", "measure": "ecoli.lon.json", "entry": "6U5Z", "genes": {"1": "lon"}},
-    {"id": "porin-f", "label": "OmpF porin", "plural": "OmpF porins", "piece": "its three barrels", "measure": "ecoli.porin.json", "entry": "2OMF-assembly1", "genes": {"1": "ompF"}, "up": [0, 0, 1]},
-    {"id": "porin-c", "label": "OmpC porin", "plural": "OmpC porins", "piece": "its three barrels", "measure": "ecoli.porin.json", "entry": "2J1N-assembly1", "genes": {"1": "ompC"}, "up": [0, 0, 1]},
+    {"id": "dna-gyrase", "label": "DNA gyrase", "plural": "DNA gyrases", "piece": "without DNA", "measure": "ecoli.dna-gyrase.json", "entry": "9GBV", "genes": {"1": "gyrA", "2": "gyrB"}},
+    {"id": "lon", "label": "Lon protease", "plural": "Lon proteases", "piece": "a ring of six", "measure": "ecoli.lon.json", "entry": "6U5Z", "genes": {"1": "lon"}},
+    {"id": "porin-f", "label": "OmpF porin", "plural": "OmpF porins", "piece": "three barrels", "measure": "ecoli.porin.json", "entry": "2OMF-assembly1", "genes": {"1": "ompF"}, "up": [0, 0, 1]},
+    {"id": "porin-c", "label": "OmpC porin", "plural": "OmpC porins", "piece": "three barrels", "measure": "ecoli.porin.json", "entry": "2J1N-assembly1", "genes": {"1": "ompC"}, "up": [0, 0, 1]},
 ]
 # Which side of the chromosome's region they keep to, as one paper saw it in growing cells.
 NUCLEOID = {"outside": ["ribosomes"], "inside": ["rna-polymerase"], "sources": ["zhu2020"]}

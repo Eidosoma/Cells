@@ -410,6 +410,11 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     const named = proteinNamed(lens, { id: null, object: mesh }), topmost = Math.max(...Array.from(kind, (_, index) => (Math.hypot(at[4 * index] - over.x, at[4 * index + 2] - over.z) < at[4 * index + 3] ? at[4 * index + 1] + Math.sqrt(at[4 * index + 3] ** 2 - (at[4 * index] - over.x) ** 2 - (at[4 * index + 2] - over.z) ** 2) : -Infinity)));
     assert.ok(Math.abs(hits[0].point.y - topmost) < 1e-4 && named.name === kinds.rows[kind[mesh.userData.marks[0].index]][0], JSON.stringify(named.name));
     assert.ok(["Between the two membranes", "On the outer membrane's inner face"].includes(named.where), named.where);
+    // The one that stands highest is a chain of a machine that stands whole: the page says which, and by whose structure.
+    const high = Array.from(kind, (_, index) => at[4 * index + 1] + at[4 * index + 3]).reduce((best, value, index, all) => (value > all[best] ? index : best), 0);
+    mesh.raycast(new THREE.Raycaster(new THREE.Vector3(at[4 * high], CUT + 1, at[4 * high + 2]), new THREE.Vector3(0, -1, 0)), []);
+    assert.match(proteinNamed(lens, { id: null, object: mesh }).stands, /^In one (GroEL with GroES|RNA polymerase|ClpXP protease|DNA gyrase|Lon protease) \(.*\), where Protein Data Bank entry [0-9A-Z]{4} has it$/);
+    assert.equal(named.stands, undefined, "one that stands singly says nothing of a machine");
     // One triangle a protein, and in its own light a ball's mean colour over what the cell's stop sees of it, high and low in the slab alike, is near the key's.
     assert.ok(mesh.geometry.instanceCount === count && mesh.geometry.attributes.position.count === 3 && mesh.geometry.attributes.ball.array === at, "one triangle each");
     let seen = 0, tried = 0;
@@ -492,7 +497,7 @@ test("the card says in a short line what each mode draws of a bacterium, its pan
   assert.match(said("ecoli")["Whose copies"], /one K-12 BW25113 cell of 3\.2 µm³, 3 by 1\.4 µm, grown in a minimal medium \(M9\) with 0\.5% glucose/);
   assert.match(said("ecoli")["Sources that differ"], /^Of the 7 studies .* this one counts the most: they give from about 95,000 to 11 million proteins in a cell.*So the slice may be drawn too full\. .*Arike and others \(2012\).*Wiśniewski and Rakus \(2014\)/);
   assert.match(said("ecoli")["Left out"], /^2,621 of the 4,403 kinds.* of the 2,291 that belong in the outer membrane found no room, standing singly\./);
-  assert.match(said("ecoli")["Machines that stand whole"], /\d+ RNA polymerases \(its two alpha chains, beta and beta'; entry 6P1K\).*As many as the scarcest of its chains makes up/);
+  assert.match(said("ecoli")["Machines that stand whole"], /\d+ RNA polymerases \(two alpha chains, beta and beta'; entry 6P1K\).*There are as many as the scarcest of its chains makes up/);
   assert.match(said("ecoli")["Round the chromosome"], /^The ribosomes stand outside the region that the chromosome fills, and the RNA polymerases inside it, as seen in growing cells \(Zhu, Mustafi and Weisshaar \(2020\)\)\./);
   assert.match(said("ecoli")["Ribosomes in the slice"], /about 28,500 copies in that cell, at the median of 52 of them\. The 6,800 of the species' file, from another source/);
   assert.match(said("syn3a")["To scale"], /its membrane a textbook 4\.5 nm thick, its pumps 8\.4 nm across/);

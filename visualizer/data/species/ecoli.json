@@ -2163,7 +2163,7 @@
        "id": "rna-polymerase",
        "label": "RNA polymerase",
        "plural": "RNA polymerases",
-       "piece": "its two alpha chains, beta and beta'",
+       "piece": "two alpha chains, beta and beta'",
        "entry": "6P1K",
        "copies": 8190,
        "chains": [
@@ -2199,7 +2199,7 @@
       {
        "id": "chaperonin",
        "label": "GroEL with GroES",
-       "plural": "chaperonins (GroEL with GroES)",
+       "plural": "chaperonins of GroEL with GroES",
        "piece": "capped at both ends",
        "entry": "8BKZ",
        "copies": 3750,
@@ -2514,7 +2514,7 @@
        "id": "dna-gyrase",
        "label": "DNA gyrase",
        "plural": "DNA gyrases",
-       "piece": "without its DNA",
+       "piece": "without DNA",
        "entry": "9GBV",
        "copies": 1235,
        "chains": [
@@ -2551,7 +2551,7 @@
        "id": "lon",
        "label": "Lon protease",
        "plural": "Lon proteases",
-       "piece": "its ring of six",
+       "piece": "a ring of six",
        "entry": "6U5Z",
        "copies": 640,
        "chains": [
@@ -2600,7 +2600,7 @@
        "id": "porin-f",
        "label": "OmpF porin",
        "plural": "OmpF porins",
-       "piece": "its three barrels",
+       "piece": "three barrels",
        "up": [
         0,
         0,
@@ -2636,7 +2636,7 @@
        "id": "porin-c",
        "label": "OmpC porin",
        "plural": "OmpC porins",
-       "piece": "its three barrels",
+       "piece": "three barrels",
        "up": [
         0,
         0,
