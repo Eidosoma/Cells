@@ -89,13 +89,14 @@ export function roundedSlab(w, d, radius, bevel = 0.07) {
   shape.quadraticCurveTo(x, z + d, x, z + d - r);
   shape.lineTo(x, z + r);
   shape.quadraticCurveTo(x, z, x + r, z);
-  const geometry = new THREE.ExtrudeGeometry(shape, {
+  // The outline comes back to its first point, which is left out here, at its start: three.js would leave it out at the end, and the slab's
+  // edges, and with them the dashes along them (lenses/stack.js), would begin at another corner.
+  const geometry = new THREE.ExtrudeGeometry(new THREE.Shape(shape.getPoints(6).slice(1)), {
     depth: 1 - 2 * bevel,
     bevelEnabled: bevel > 0,
     bevelThickness: bevel,
     bevelSize: bevel,
     bevelSegments: 2,
-    curveSegments: 6,
   });
   // Extrusion runs along +z; stand it up so height is +y, base at y = 0.
   geometry.rotateX(-Math.PI / 2);

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as THREE from "three";
 import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE, WINDOW_MS, SETTLE_MS, WINDOW_LEAST, SETTLE_LEAST, stepFor } from "../src/core/look.js";
-import { soften, enrich, jostle, lookNumbers, TEXTURES } from "../src/core/materials.js";
+import { soften, enrich, jostle, lookNumbers, roundedSlab, TEXTURES } from "../src/core/materials.js";
 import { solid, Finish, IN_SHADER } from "../src/core/passes.js";
 import { makeEnvironment, makeStudio } from "../src/core/environment.js";
 import { Stage, disposeTree } from "../src/core/stage.js";
@@ -831,6 +831,11 @@ test("every text of three.js's that a surface's hook looks for stands in the ver
   assert.deepEqual(files.flatMap(([name, text]) => [...text.matchAll(/#include <(\w+)>/g)].filter((found) => !(found[1] in THREE.ShaderChunk)).map((found) => `${name}: ${found[1]}`)), []);
   // Planted: a name three.js gave up after 0.170.
   assert.deepEqual(missing([...all, ...lookedFor(["planted.js", 'shader.fragmentShader.replace("#include <lightprobes_fragment>", more)'])]), ["planted.js: #include <lightprobes_fragment>"]);
+});
+
+test("a slab's edges begin at the corner they always began at: the dashes along them are counted from there", () => {
+  const edges = new THREE.EdgesGeometry(roundedSlab(6, 4, 0.6), 30).attributes.position.array;
+  assert.deepEqual([...edges.slice(0, 6)].map((value) => Number(value.toFixed(3))), [2.402, 0.021, 2.049, 2.594, 0.021, 2.032]);
 });
 
 test("what a view held on the card is let go with it, the copies' places and colours among it, and is sent again to whatever still draws with them", async () => {
