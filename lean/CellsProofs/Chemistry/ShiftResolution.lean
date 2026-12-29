@@ -170,5 +170,44 @@ theorem near_neg_twenty : Limit (-20 - 1/2^48) (-20) 3 (1/2^80) (-27) := by
     rw [abs_of_neg (by linarith only [u,lo]), abs_of_pos (by linarith only [l,hi])]
     linarith only [l,hi]
 
+private theorem lower_partial :
+    7475345497074586.34 < 3 * exp (-20) * 2^80 ∧
+    3 * exp (-20) * 2^80 < 7475345497074586.36 := by
+  obtain ⟨l,u⟩ := abs_le.mp exp_one_near_20
+  have low : 2.71828182845904523534 < exp 1 := by linarith only [l]
+  have high : exp 1 < 2.71828182845904523539 := by linarith only [u]
+  have h : exp 20 = exp 1 ^ 20 := by simpa using exp_nat_mul 1 20
+  rw [exp_neg, ← div_eq_mul_inv, div_mul_eq_mul_div]
+  constructor
+  · rw [lt_div_iff₀ (exp_pos _), h]
+    exact lt_of_le_of_lt
+      (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (exp_pos 1).le high.le 20) (by norm_num))
+      (by norm_num)
+  · rw [div_lt_iff₀ (exp_pos _), h]
+    exact lt_of_lt_of_le (by norm_num)
+      (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by norm_num) low.le 20) (by norm_num))
+
+private theorem nearest_integer {x : ℝ} {k : ℤ} (lo : (k:ℝ)-1/2 < x)
+    (hi : x < (k:ℝ)+1/2) : round x = k := by
+  rw [round_eq, Int.floor_eq_iff]
+  constructor <;> linarith
+
+/-- In the negative-log example, rounding each magnitude to nearest gives
+a different answer from rounding the derivative directly to the same grid.
+All three values avoid ties. Expressed in units of 2⁻⁸⁰ fmol/s. -/
+theorem separate_rounding :
+    let a := 3 * exp (-20 - 1/2^48) * 2^80
+    let b := 3 * exp (-20) * 2^80
+    round a - round b = -26 ∧ round (a-b) = -27 := by
+  obtain ⟨lo,hi⟩ := lower_partial
+  obtain ⟨l,u⟩ := abs_le.mp (change (-20) (-(1/2^48)) (by norm_num [abs_le]))
+  rw [signed_eq, ← sub_eq_add_neg] at l u
+  have ha : round (3 * exp (-20 - 1/2^48) * 2^80) = 7475345497074560 := by
+    apply nearest_integer <;> push_cast <;> linarith only [lo,hi,l,u]
+  have hb : round (3 * exp (-20) * 2^80) = 7475345497074586 := by
+    apply nearest_integer <;> push_cast <;> linarith only [lo,hi]
+  refine ⟨by rw [ha,hb]; norm_num, ?_⟩
+  apply nearest_integer <;> push_cast <;> linarith only [lo,hi,l,u]
+
 end
 end CellsProofs.Chemistry.ShiftResolution
