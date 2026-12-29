@@ -4281,6 +4281,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Passed **`done = 0`** in `34m 40s` on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `281 s` (`ruff` `0` issues, `12583 == 12583` IDs, `9/9` prelock files), `crossrev` **`11/11` identical** (`110 s`), Tiers 1+2 **`537/537` (`528` ran, `9` reused, `0` changed, `1411 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `278 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
   - Audited Heads `ab11631e5` (`rapid_binding.py`) and `3093030e8` (`continuum_grid.py`) — dropped only by transient VM-load `300 s` timeouts during the earlier stack pass (`0` test failures) — are queued next as a clean 2-head D590 stack.
 
+## D590: Lean D589 derivative-failure closures, joint-potential, shift-resolution, debit-pairing & rounded-returns proofs and replays (`dedfde46c` → `57bebcad4`) landed
+
+2026-12-29.
+
+- **Lean proofs, checks & D589 replay record (`lean-d589-signed-20261229`, `dedfde46cb3e` including `0ddfd3fb3` and `06f98aba3` → `57bebcad4`, `13` commits, `21` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `33` verified & axiom-checked proofs across `lean/CellsProofs/Chemistry/{IncrementSensitivity,JointPotential,ShiftResolution}.lean` and `lean/CellsProofs/Tissue/{DebitPairing,RoundedReturns}.lean`, updates `lean/checks/{divided_potential,field_depletion,flux_curvature}.py`, refreshes the two moved declaration line links in `lean/registry.json`, and updates claims, coverage, and replay docs.
+  - **Closes two D589 derivative failures** in the published Lean register from the D589 (`5be84c2a9`) CPU replay (`9/9` reports passing byte-for-byte: `208/208` joint curvature directions, `24/24` flux Hessians, `9/9` forward shifts, `9/9` & `36/36` standalone controls), while distinguishing rounded-debit parity from exact voxel stock recovery and logging signed-binding follow-ups for D591 (`> 256` primitive integer ray directions and centered PSD covariance for `rapid_binding.py`).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d589-signed-20261229/qualification`):**
+  - Exact-tip `lean-ready.sh` verified against D589 `origin/main` (`5be84c2a9`): **`GO`** (`gate done = 0` on `dedfde46cb3e`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `2492 s` (`prelock` `479 s` + `tiers` `2013 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `21` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `13` commits and messages).
+
+
 
 
 
