@@ -81,6 +81,20 @@ Every individual change fits in binary64. So does the exact total change. [Lean 
 - **Will sequential accumulation find it?** Count ticks on a shared binary grid. If positive postings total at most 2⁵³ ticks and the magnitude of negative postings is also at most 2⁵³, [every order](../CellsProofs/Tissue/RoundedReturns.lean#L118) is exact for a representable final stock. The table exceeds this sufficient budget.
 - **What if we retain the low word?** Starting at S, apply each representable signed change with the existing two-word addition. If all withdrawals together can be funded and S plus all deposits is below 2¹⁰⁶ ticks, [all orders](../CellsProofs/Tissue/RoundedReturns.lean#L222) preserve the exact sum in two words. This needs finite operations and exact addition residuals. It cannot repair a change that lost information before entry. [CPU controls](../PROGRESS.md#d588-returns)
 
+<a id="debit-pairing"></a>
+
+**Can regrouping the additions fix the result?** Suppose each of the eight shares ends at three ticks. Summing the eight identical debits one at a time leaves 16 ticks instead of 24. Changing the order does nothing. Pairing equal values for three rounds doubles a binary number at each step. That leaves 24 ticks exactly.
+
+A fixed balanced tree can fail on other inputs. Take endpoints of 8, 4, 4, 3, 2, 1, 1 and 1 ticks. Pair adjacent debits. Relative to the starting stock of each pair, the rounded sums leave 12, 8, 4 and 2 ticks. The next level leaves 20 and 8. At the last tie the result rounds to 32 instead of 24. Summing these debits one at a time in the given order leaves 24.
+
+[Lean proves](../CellsProofs/Tissue/DebitPairing.lean#L130) that some grouping makes every addition exact whenever each **signed debit** and the total fit in one word. This includes simultaneous withdrawals and deposits.
+
+Start with all the terms on a common binary grid. A zero can be added to any term. Otherwise remove the common factors of two. Two odd words add exactly because the sum has at most one extra bit and is even. If only one term is odd, leave it until last. The total is then odd too. Each of those two odd values fits in 53 bits, so their difference is even and fits after removing a factor of two. That difference is the total of the remaining terms. Group those first, then add the lone odd term.
+
+For example, a one-tick debit vanishes if added to either +2⁵⁴ or −2⁵⁴ first. Combining those two large terms first leaves zero. Adding the one tick now works.
+
+For a positive target below half the stock the [converse](../CellsProofs/Tissue/DebitPairing.lean#L184) holds too. The stock and its half must be representable, and every operation must have enough exponent range and use nearest rounding. No grouping can produce an unrepresentable net debit. The [CPU comparison](../PROGRESS.md#d589-pairing) separates the engine’s actual result from the alternative groupings.
+
 <a id="many-port-returns"></a>
 
 **Can a growing share spoil a sum whose endpoints both fit?** Count amounts in common binary ticks. Let r be the untouched stock, and sᵢ and fᵢ the staged and final shares. Remove sᵢ and credit fᵢ before moving on. Putting every growing share first gives the largest possible intermediate stock, **r + ∑ max(sᵢ, fᵢ)**. All paired orders stay below 2¹⁰⁶ ticks exactly when this maximum does. If every share shrinks, the initial stock suffices. Removing *all* shares before crediting any requires only the two endpoint bounds, even if the two passes visit ports in different orders.
@@ -308,7 +322,7 @@ An unresolved mode or an insensitive detector can also give zero. The [two bindi
 
 **Can the flux be zero and the slope nonzero?** For A ⇌ B with unit scale and no bias the flux is A − B. At A = B = 1, increasing A still has slope one. Both standalone helpers gave zero on [D577](../PROGRESS.md#d577-flux). On [D580](../PROGRESS.md#d580-flux) they give one in compiled CPU JAX, agreeing with the passive operator and centered differences to within 10⁻⁹. [Proof in both input conventions](../claims/ideal-flux-sensitivity.md) · [Check all four inputs](CPU_REPLAYS.md#replaying-the-d580-checks)
 
-**What survives when a zero rate is squared?** Set B = 1 and A = 1 + t. Then J = t and J² = t². At t = 0 the squared rate and its first derivative both vanish, while its second derivative is 2. [D583](../PROGRESS.md#d583-curvature) returned 0 in the unit example. [General curvature identity](../claims/ideal-flux-curvature.md) · [Replay the Hessians](CPU_REPLAYS.md#replaying-the-d583-checks)
+**What survives when a zero rate is squared?** Set B = 1 and A = 1 + t. Then J = t and J² = t². At t = 0 the squared rate and its first derivative both vanish, while its second derivative is 2. [D583](../PROGRESS.md#d583-curvature) returned 0 in the unit example. [D589](../PROGRESS.md#d589-derivatives) returned 2. [General curvature identity](../claims/ideal-flux-curvature.md) · [Replay the Hessians](CPU_REPLAYS.md#replaying-the-d583-checks)
 
 <a id="common-shift-resolution"></a>
 
@@ -324,7 +338,7 @@ Take s = 3 fmol/s, F = 2⁻⁵⁵ and R = 0. Both partial magnitudes are near 3,
 
 Exchanging F and R reverses the signs. For all six cases [Lean proves](../CellsProofs/Chemistry/ShiftResolution.lean) that even exact subtraction misses by **more than 1%** if the separate magnitudes have at most 53 significant bits and each is within q of its true value. A direct common-shift calculation can preserve J before that information is lost. The [CPU comparison](../claims/ideal-flux-curvature.md#numerical-comparison) reports the reverse sum separately. Its value alone cannot identify the compiler’s evaluation order.
 
-In the last row the exact partial magnitudes, in ticks of q, are about 7,475,345,497,074,559.79 and 7,475,345,497,074,586.35. Rounding each to the nearest integer and subtracting gives −26. Subtracting first gives about −26.56, which rounds to −27. [Lean verifies both roundings](../CellsProofs/Chemistry/ShiftResolution.lean#L198) using bounds on the real exponential. Neither result involves a tie.
+In the last row the exact partial magnitudes, in ticks of q, are about 7,475,345,497,074,559.79 and 7,475,345,497,074,586.35. Rounding each to the nearest integer and subtracting gives −26. Subtracting first gives about −26.56, which rounds to −27. [Lean verifies both roundings](../CellsProofs/Chemistry/ShiftResolution.lean#L198) using bounds on the real exponential. Neither result involves a tie. The reverse sum went from −26 on [D588](../PROGRESS.md#d588-resolution) to −27 on [D589](../PROGRESS.md#d589-derivatives), while one partial moved farther from its true value.
 
 [D569 collective sensors](../PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](../PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](../PROGRESS.md#d569-sensor-input) exposed loss during addition. [D575](../PROGRESS.md#d575-sensor) preserved all three supplies and matched all 34 amount probes. [Lean transfer bounds](../claims/collective-team-score.md) · [Sensor studies](../PROGRESS.md#d564-receptors) · [Replay commands](CPU_REPLAYS.md#replaying-the-d569-checks)
 

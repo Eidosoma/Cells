@@ -2,6 +2,46 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d589-derivatives"></a>
+
+## D589 restores the missing derivatives
+
+On [D589](https://github.com/Eidosoma/Cells/tree/5be84c2a9b3f6055d79599f62f6f25fb72609867), the [mean chemical potential](claims/divided-potential.md#numerical-comparison) and [squared reaction rate](claims/ideal-flux-curvature.md#numerical-comparison) pass their numerical checks. All nine [CPU reports](docs/CPU_REPLAYS.md#d589-derivatives) matched the earlier trial byte for byte. The tolerances and the distinction between scored and diagnostic rows stayed the same.
+
+| Compiled CPU JAX check | D588 | D589 |
+|---|---:|---:|
+| Potential and initial slope | 13/13 | 13/13 |
+| Initial-amount curvature | 5/10 | 10/10 |
+| Signed change at fixed initial amount | 2/23 | 23/23 |
+| Ordering of adjacent changes | 11/22 | 22/22 |
+| Joint derivatives in all four modes | 48/52 | 52/52 |
+| Order on separated intervals | 28/32 | 32/32 |
+| Bounds in every direction for each Hessian | 192/208 | 208/208 |
+| Hessians of J and J² | 16/24 | 24/24 |
+| First and second forward derivatives under a common shift | 3/9 | 9/9 |
+
+At zero change the [direction (1, −3)](#d588-curvature) now gives −0.9999999999999998 against −1 at all four amounts and in all four modes. At unit equilibrium the first diagonal of the Hessian of J² is **2**, up from zero. All [nine slope checks and 36 four-input controls](claims/ideal-flux-sensitivity.md#numerical-comparison) also passed. Three curvature references outside the normal range and 16 narrow intervals remain unscored.
+
+**Reverse sums remain diagnostic at 3/9.** For all six [small shifts](docs/EXAMPLES.md#common-shift-resolution) the reverse derivative now equals the nearest multiple of the partials’ spacing. For F = −20 − 2⁻⁴⁸ and R = −20 the sum moved from −26 to −27 spacings against −26.558. The partial at −20 moved one spacing, increasing its absolute error from 0.348 to 0.652 spacings. Swapping the logs gives the same tradeoff. Ten of twelve partials individually rounded to nearest, down from twelve. The direct forward derivatives resolve all six shifts.
+
+<a id="d589-pairing"></a>
+
+## Equal debits isolate the effect of grouping
+
+For eight equal shares of 1 fmol, one tick is 2⁻⁵⁶ fmol. Even when every debit and the total fit, sorting cannot repair a left-to-right sum of eight identical numbers. The engine accepted all 24 [D589 returns](docs/CPU_REPLAYS.md#d589-pairing). Each row below covers neutral and buffered exchange in total and increment storage on NumPy and compiled CPU JAX.
+
+| Final ticks per share | Exact stock | Sequential from zero | Fixed balanced tree | Stored on D589 |
+|---|---:|---:|---:|---|
+| 3 each | 24 | 16 | 24 | 16 in 5 cases, 15 in 3 |
+| 5 each | 40 | 48 | 40 | 48 in 5 cases, 49 in 3 |
+| 8, 4, 4, 3, 2, 1, 1, 1 | 24 | 24 | 32 | 24 in 5 cases, 17 in 3 |
+
+NumPy matched the sequential calculation in all 12 cases. Compiled JAX matched in the three neutral increment cases. The other nine results agreed with subtracting from the initial stock one debit at a time. In total **15/24** matched the sequential calculation and **5/24** recovered the exact stock. These are arithmetic tests at extreme depletion.
+
+The [pairing theorem](docs/EXAMPLES.md#debit-pairing) covers signed postings when the individual debits and their total are representable. Across these and the five [D588 inputs](#d588-returns), the reader verified seven sets of seven exact additions. No single net debit can reach the nine-tick target. The reader also checked two signed examples, one mixing withdrawals and deposits on eight ports and one isolating a single tick after cancellation. The alternative trees are integer calculations outside the engine.
+
+The [original eight-port check](#d588-returns) again gave 56/80 sequential matches and 26/80 exact returns. The isolated two-word control repeated all 4,889 predictions per backend. The [two- and four-port check](#d586-field-returns) repeated 64/80 matches.
+
 <a id="d588-resolution"></a>
 
 ## When two rounded derivatives lose a small rate
