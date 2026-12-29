@@ -281,4 +281,50 @@ theorem last_tick {x : ℝ} (hx : 0 < x) (credit : ℝ) :
   dsimp only
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> linarith
 
+/-- Independent of amplitude and probe orientation, two positions in an
+instantaneous parabolic profile cannot have strictly opposite velocities.
+The arguments are enclosed area fractions. -/
+theorem profile_sign (peak : ℝ) {s t : ℝ} (hs : s ≤ 1) (ht : t ≤ 1) :
+    0 ≤ (peak * (1-s)) * (peak * (1-t)) := by
+  rw [mul_mul_mul_comm, ← sq]
+  exact mul_nonneg (sq_nonneg _) (mul_nonneg (sub_nonneg.mpr hs) (sub_nonneg.mpr ht))
+
+/-- Allow simultaneous axial flows u and v in opposite directions. The
+signed net rate alone omits min(u,v) from each end's gross debit. The
+quantities can be volumes per step or rates in the same units. -/
+theorem gross_from_net (u v : ℝ) :
+    min u v + max (u-v) 0 = u ∧ min u v + max (-(u-v)) 0 = v := by
+  rcases le_total u v with h | h
+  · rw [min_eq_left h, max_eq_right (sub_nonpos.mpr h),
+      max_eq_left (neg_nonneg.mpr (sub_nonpos.mpr h))]
+    constructor <;> ring
+  · rw [min_eq_right h, max_eq_left (sub_nonneg.mpr h),
+      max_eq_right (neg_nonpos.mpr (sub_nonneg.mpr h))]
+    constructor <;> ring
+
+/-- For one old concentration at each end, counterflow has the same
+tracer packet as net flow with a symmetric exchange of min(u,v).
+This is an accounting identity, with no molecular diffusion assumed. -/
+theorem counterflow_packet {u v : ℝ} (hu : 0 ≤ u) (hv : 0 ≤ v) (a b : ℝ) :
+    packet u 0 a b + packet (-v) 0 a b = packet (u-v) (min u v) a b := by
+  obtain ⟨l, r⟩ := gross_from_net u v
+  unfold packet
+  rw [l, r, max_eq_left hu, max_eq_right (neg_nonpos.mpr hu),
+    max_eq_right (neg_nonpos.mpr hv), neg_neg, max_eq_left hv]
+  ring
+
+/-- Even with fixed stock and cap, a decision based only on net volume
+cannot check the outgoing reserve for arbitrary counterflows. Both
+witnesses return the same volume and differ in the outward withdrawal. -/
+theorem reserve_not_from_net {stock cap : ℝ} (hs : 0 < stock) (hc : 0 ≤ cap) :
+    ¬ ∃ admit : ℝ → Prop, ∀ u v : ℝ, 0 ≤ u → 0 ≤ v →
+      (admit (u-v) ↔ u ≤ cap * stock) := by
+  rintro ⟨admit, rule⟩
+  have ha : 0 ≤ cap * stock := mul_nonneg hc hs.le
+  have yes := (rule 0 0 le_rfl le_rfl).mpr ha
+  have h := (add_pos_of_nonneg_of_pos ha hs).le
+  have no := rule _ _ h h
+  rw [sub_self] at yes no
+  exact (not_le.mpr (lt_add_of_pos_right _ hs)) (no.mp yes)
+
 end CellsProofs.Tissue.TubeTransport

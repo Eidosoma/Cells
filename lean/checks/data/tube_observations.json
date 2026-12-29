@@ -299,6 +299,55 @@
       "context": "The apparatus uses 10 mm of flexible silicone tubing. For each capillary length, four normalized pressure curves nearly coincide. The marked times for a 63% drop are about 1.9, 3.8 and 7.7 s. Figure 3 and the Results label the bursts in nL. One Methods sentence gives µL. The length comparison uses only the normalized times and capillary lengths.",
       "uncertainty": "Each curve is the median of three repeats. The paper supplies no uncertainty for the three vertical markers. An allowance of 0.2 s is about two pixels on the 0–60 s figure, a reading sensitivity only.",
       "assessment": "Assuming resistance varies affinely with length at common bore, viscosity, compliance and drag, the first two times predict 7.6 s at 200 mm. This retrospective comparison cannot separate common resistance from wall drag or test an independently calibrated absolute time."
+    },
+    {
+      "id": "francesio1993_standpipe@1",
+      "citation": "Francesio (1993)",
+      "url": "https://www.aifmantova.it/biblioteca/pubblicazioni/1993-4-Francesio-M-Svuotamento-serbatoio-acqua.pdf#page=7",
+      "locator": "Tables 2 and 3, pp. 195 and 197, Figs. 4–7. The early pages and archive give 1993. Later running headers say 1992.",
+      "system": "Water draining from a cylindrical standpipe through a horizontal plastic capillary to air",
+      "columns": ["dimension", "dimension_half_width", "half_time_min", "time_half_width_min"],
+      "length_cm_and_half_time_min": [
+        [20, 0.5, 3.24, 0.01],
+        [40, 0.5, 6.29, 0.06],
+        [60, 0.5, 9.68, 0.01],
+        [80, 0.5, 13.01, 0.01],
+        [100, 0.5, 15.52, 0.06],
+        [120, 0.5, 18.83, 0.01]
+      ],
+      "diameter_mm_and_half_time_min": [
+        [4.0, 0.1, 5.16, 0.01],
+        [6.02, 0.03, 11.45, 0.01],
+        [7.68, 0.03, 18.83, 0.01],
+        [9.50, 0.03, 29.21, 0.03],
+        [13.50, 0.03, 59.09, 0.03]
+      ],
+      "context": "At about 23 °C the head half-time rose from 3.24 to 18.83 min across six outlet lengths. A second series at about 24 °C varied standpipe diameter with a 120 cm outlet. Both tables list 18.83 min at their common nominal geometry. Treat them as two series from one study.",
+      "uncertainty": "The calculation varies the printed ± values independently. No coverage probability, repeat count or covariance for these intervals is assumed. The 18.84 min time constant in §3 is a different quantity for an 80 cm outlet.",
+      "assessment": "A line with nonnegative slope and intercept requires widening each printed time interval on both sides. The minimum common allowance is about 10.45 s for length and 5.81 s for squared diameter. These are retrospective sensitivity calculations. No independent steady resistance or wall heat was measured."
+    },
+    {
+      "id": "wietsma2008_packed_column@1",
+      "citation": "Wietsma et al. (2008)",
+      "url": "https://api.mountainscholar.org/server/api/core/bitstreams/1693a7a8-18df-476f-8055-9bddbac133c6/content#page=7",
+      "locator": "Hydrology Days 2008, Eqs. 1–2, Figs. 1, 4–5 and the Results table labeled Table 1 on p. 7, 20/30 mesh.",
+      "system": "A water standpipe and a saturated sand column of equal cross section",
+      "length_cm": 20,
+      "diameter_cm": 5.08,
+      "conductivity_cm_per_min": {"constant_head": 16.1, "falling_head": 12.9},
+      "context": "A 20 cm constant head and collected outflow gave 16.1 cm/min hydraulic conductivity. Falling head in the same apparatus gave 12.9 cm/min. The standpipe and column both have diameter 5.08 cm. The two methods use separate transducers.",
+      "uncertainty": "The table averages three packings and three repeats and gives no spread. The equivalent times use the two group means. Fig. 4 is an example, with no pairing to an individual constant-head run.",
+      "assessment": "With a fixed outlet reference and equal areas the two conductivities imply 74.5 and 93.0 s respectively. The authors mention possible extra apparatus resistance in the falling-head measurement. This porous outlet is a hydraulic comparison outside the smooth capillary series."
+    },
+    {
+      "id": "poelma2011_pulsatile@1",
+      "citation": "Poelma et al. (2011)",
+      "doi": "10.1007/s00348-009-0781-8",
+      "locator": "§4.3, Fig. 6, p. 782, measured markers at phase t/T = 0.76 in the straight tube.",
+      "system": "Ultrasound particle image velocimetry in pulsating water flow",
+      "context": "The measured axial velocities near the center and near both walls have opposite signs at the same phase. Reversing the probe orientation preserves this sign contrast. The dashed theoretical profiles do not enter the comparison.",
+      "uncertainty": "The authors combine eight frames and advance by four frames per estimate. The figure supplies no pointwise errors. The comparison uses only the direction of the plotted velocities.",
+      "assessment": "An instantaneous parabola cannot give those signs. Local velocities alone do not establish the sign of either integrated annular flow. No paired solute inventories or transfer rates were reported for that profile."
     }
   ]
 }
