@@ -29,7 +29,7 @@ const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t
 export const LASTS = 60, BALL_ENDS = 20, OPENS = [15.6, 17.0, 18.2, 19.4];
 /** Until here only the egg is needed, whole and uncut; from here to the ball's end its cuts too, and then the nets. */
 const UNCUT = 2.3;
-const CLEARS = [29, 31.8], EMPTIES = [48, 51.5];
+const CLEARS = [28.4, 32.4], EMPTIES = [48, 51.5];
 /** How long a way along the strip takes: so many seconds at least, and more for a long way, but never long. */
 const WAY = { least: 1.1, each: 0.07, most: 4.6 };
 /** What the eye keeps of a visitor's own zoom while the life plays: between these; beyond them it comes back, by half in so many seconds. */
@@ -38,9 +38,11 @@ const KEEPS = [0.5, 2.2], HALF = 0.28;
 const WAITS = 1500;
 /** How near the egg gives way to its cell, in shares of the way it is seen from. */
 const INTO = [0.5, 0.78];
+/** How far the fertilised egg lies over at first, and how the ball stands with its dark half up. */
+const LAID = 0.38, UPRIGHT = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2);
 /** Where it is seen from: seconds, turned so far round, tilted so far from above (radians), and how much of the room it takes. Where the last falls or rises beside its size, the eye stands still and the animal grows. */
 const SEEN = [
-  [0, 1.28, 1.08, 0.62], [2.3, 1.28, 1.06, 0.62], [4.4, 1.2, 0.98, 0.62], [7.2, 0.78, 0.84, 0.64], [11, 0.46, 0.96, 0.66], [15, 0.36, 1.06, 0.68], [17.6, 0.3, 1.12, 0.72], [20, 0.26, 1.0, 0.66], [23, 0.2, 0.72, 0.62], [25.6, 0.16, 0.74, 0.62],
+  [0, 1.28, 1.36, 0.62], [2.3, 1.28, 1.2, 0.62], [4.4, 1.2, 1.04, 0.62], [7.2, 0.78, 0.84, 0.64], [11, 0.46, 0.96, 0.66], [15, 0.36, 1.06, 0.68], [17.6, 0.3, 1.12, 0.72], [20, 0.26, 1.0, 0.66], [23, 0.2, 0.72, 0.62], [25.6, 0.16, 0.74, 0.62],
   [27.5, 0.2, 1.12, 0.64], [29.5, 0.24, 1.3, 0.66], [34, 0.26, 1.34, 0.68], [36, 0.24, 1.32, 0.42], [38.8, 0.2, 1.24, 0.72], [42.5, 0.14, 1.0, 0.7], [45.2, 0.08, 0.76, 0.66], [48, 0.02, 0.56, 0.66], [51, 0, 0.5, 0.64], [54, 0, 0.5, 0.62], [55.4, 0, 0.5, 0.26], [60, 0, 0.5, 0.66],
 ];
 const slopes = SEEN.map((row, i) => row.map((v, c) => { if (!i || i === SEEN.length - 1) return 0; const [a, b] = [SEEN[i - 1], SEEN[i + 1]]; return (v - a[c]) * (b[c] - v) <= 0 ? 0 : (b[c] - a[c]) / (b[0] - a[0]); }));
@@ -85,6 +87,7 @@ export class Life {
       this.state = null;
       this.way = null;
       this.chosen = performance.now();
+      this.placed = false;
       this.come = 0;
       this.hidden();
       // The speeds offered are one list for every Player (src/replay/player.js): loading this one leaves another view's as it was.
@@ -143,14 +146,17 @@ export class Life {
 
   /** Whether the eye stands where the page put it. A view nobody has turned goes over to the life's own; a turned one stays turned. */
   get untouched() {
-    const { rig } = this.stage, { view } = this.lens.stood ?? {};
-    return Boolean(view && Math.abs(view.distance / rig.distance - 1) < 0.01 && Math.abs(view.azimuth - rig.azimuth) + Math.abs(view.polar - rig.polar) < 0.02);
+    const { rig } = this.stage, at = (view) => Boolean(view && Math.abs(view.distance / rig.distance - 1) < 0.01 && Math.abs(view.azimuth - rig.azimuth) + Math.abs(view.polar - rig.polar) < 0.02);
+    return at(this.lens.stood?.view) || (this.state === "egg" && at(this.base(0))) || Boolean(this.own && this.own === rig.flight);
   }
 
   /** The lens's own picture gives way to the life's figure, which stands where it stood. */
   leave() {
     if (this.state === "between") return;
+    const { rig } = this.stage;
     if (!this.moves) this.free = !this.untouched; // drawn along by the strip
+    if (this.own && this.own === rig.flight) rig.setView(rig.view()); // the life's own way home is broken off where it is
+    this.own = null;
     if (this.lens.flux.on) this.lens.flux.setOn(false); // a flux is the cell's, and the cell is left
     if (this.state === "adult") this.home.copy(this.adultAt() ?? this.home); else this.home.set(0, 0, 0);
     this.state = "between";
@@ -191,7 +197,7 @@ export class Life {
     this.home.copy(to ?? this.home);
     lens.enter();
     // The world is another, the picture the same: the eye is moved as the animal is, and goes to the stop's own place from there.
-    if (to) { view.target.add(to).sub(this.was ?? to); rig.setView(view); if (this.still) rig.setView(at); else if (this.neutral) rig.flyTo(at, 700); }
+    if (to) { view.target.add(to).sub(this.was ?? to); rig.setView(view); if (this.still) rig.setView(at); else if (this.neutral) { rig.flyTo(at, 700); this.own = rig.flight; } }
     this.hidden();
     this.tell();
   }
@@ -203,11 +209,14 @@ export class Life {
 
   /** Fetch what the level is drawn with: ahead, once the page has nothing else to do, or at once where it is waited for. */
   fetch(wanted) {
-    const { stage, lens } = this, grain = [grainOf(stage.waiting ?? stage.level), "standard", "fine"].find((one) => lifePath(lens.file.id, one)), key = `${lens.file.id} ${grain}`;
+    // Before the page has looked at the machine it stands at Standard, whatever was asked for: the smaller shapes would be fetched for nothing.
+    const { stage, lens } = this, { met, choice } = stage.quality, grain = [grainOf(stage.waiting ?? (met || choice === "auto" ? stage.level : choice)), "standard", "fine"].find((one) => lifePath(lens.file.id, one)), key = `${lens.file.id} ${grain}`;
     let file = this.shapes.get(key);
+    // Lost on the way: asked for again where somebody waits for it, after a while and not for ever.
+    if (file?.failed && wanted && this.lost < 5 && performance.now() - file.failed > 3000 * this.lost) { this.shapes.delete(key); file = null; }
     if (!file && (wanted || (this.idle && !(this.spare ??= sparing())))) {
       this.shapes.set(key, (file = { shape: null, bytes: null, failed: false, job: waits.begin("the shapes of a life", { ahead: !wanted }) }));
-      loadBeside(lifePath(lens.file.id, grain), { as: "bytes", job: file.job }).then((bytes) => { file.bytes = bytes; }, (error) => { file.failed = true; file.job = file.job?.end() ?? null; console.warn("the shapes of a life could not be read:", error?.message ?? error); }).then(() => this.make());
+      loadBeside(lifePath(lens.file.id, grain), { as: "bytes", job: file.job }).then((bytes) => { file.bytes = bytes; }, (error) => { file.failed = performance.now(); this.lost = (this.lost ?? 0) + 1; file.job = file.job?.end() ?? null; console.warn("the shapes of a life could not be read:", error?.message ?? error); }).then(() => this.make());
     }
     if (wanted) file?.job?.wanted?.();
     return file;
@@ -250,6 +259,8 @@ export class Life {
   update(real) {
     const { lens, stage } = this, { rig } = stage;
     if (!this.on || !lens.active) return false;
+    // The egg is first seen from where its two halves show, unless the address or a hand has the eye elsewhere.
+    if (!this.placed && this.state === "egg" && this.egg?.worn) { this.placed = true; if (!rig.flight && this.untouched) rig.setView(this.base(0)); }
     if (!this.idle && !this.asked) { this.asked = true; const later = globalThis.requestIdleCallback ?? ((done) => setTimeout(done, 400)); later(() => { this.idle = true; this.make(); }, { timeout: 2500 }); }
     if (!this.work) this.make();
     if (this.moves) {
@@ -373,6 +384,8 @@ export class Life {
       skin.uAge.value = at; skin.uSunk.value = 1;
       skin.uStand.value = 1 - smooth(18.4, BALL_ENDS, at); // its furrows are only light by the time the net, which has none in its form, takes over
       egg.group.scale.setScalar(600); egg.group.position.copy(this.home);
+      // Laid aslant, its pale half toward the eye; it turns upright before it divides, as a fertilised egg does within minutes.
+      const { azimuth } = seenAt(0); egg.group.quaternion.setFromAxisAngle(this.side.set(Math.cos(azimuth), 0, -Math.sin(azimuth)), -LAID * (1 - smooth(0.2, 2.1, at))).multiply(UPRIGHT);
       skin.uWedge.value = 0.86 * open; skin.uTurn.value = Math.PI / 2 - (seenAt(17.6).azimuth + 0.12); // toward the eye
       egg.before(stage.camera, { sky, view, open, much: (1 - this.weight) * this.come, plain });
       return;
@@ -382,9 +395,9 @@ export class Life {
     this.beat = ((this.beat ?? 0) + clamp((performance.now() - (this.drew ?? 0)) / 1000, 0, 0.05) * 7) % (2 * Math.PI);
     this.drew = performance.now();
     shape.lay(s, swims > 0 ? [swims * 3.2e-4, 0.030, this.beat, 84] : null);
-    skin.uAge.value = s; skin.uSunk.value = 1 - 0.80 * smooth(BALL_ENDS, 23, s) - 0.10 * smooth(24, 28, s); // its cells stay to be guessed at in the skin
-    figure.moment(s, { clear: smooth(...CLEARS, s), larva: 1 - smooth(...EMPTIES, s), plain });
+    skin.uAge.value = s; skin.uSunk.value = 1 - 0.86 * smooth(BALL_ENDS, 22.6, s) - 0.14 * smooth(22.6, 25.2, s); // its cells grow too small to be seen
     figure.whole = shape.sizeAt(s).whole;
+    figure.moment(s, { clear: smooth(...CLEARS, s), larva: 1 - smooth(...EMPTIES, s), plain });
     figure.group.scale.setScalar(u); figure.group.rotation.z = spun;
     figure.group.position.set(...middle).multiplyScalar(-u).applyAxisAngle(Z, spun).add(this.home);
     figure.size = long; figure.middle.copy(this.home);

@@ -134,7 +134,7 @@ export class LifeFigure {
   moment(s, { clear, larva, plain = null }) {
     const { worn } = this;
     worn.plain.group.visible = this.plain = Boolean(plain);
-    this.skin.uAge.value = s; this.skin.uClearing.value = clear; this.skin.uLift.value = 0.15 * Math.min(1, Math.max(0, (s - 24) / 4));
+    this.skin.uAge.value = s; this.skin.uClearing.value = clear; this.skin.uLong.value = this.whole ?? 121; this.skin.uLift.value = 0.45 * Math.min(1, Math.max(0, (s - 24) / 4));
     if (plain) { plainColours(worn.plain.material, plain); for (const mesh of worn.plain.group.children) { const [from, to] = worn.times.get(mesh.geometry); mesh.visible = mesh === worn.plain.group.children[0] ? clear < 1 : clear >= 1 && s > from && s < to; } }
     for (const layer of worn.layers) {
       const { mesh, material, kind, of } = layer, [from, to] = worn.times.get(layer.geometry);
