@@ -350,7 +350,9 @@ export class Stage {
       const idle = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 200));
       idle(() => {
         this.meeting = false;
-        if (!this.disposed) this.quality.meet(this.quality.wondering ? this.facts() : null);
+        if (this.disposed) return;
+        const { wondering } = this.quality, facts = wondering ? this.facts() : null;
+        if (facts || !wondering) this.quality.meet(facts); // else the card is lost just now: it is asked after a frame drawn once it is back
       }, { timeout: 3000 });
     }
     const { camera, rig } = this, e = camera.projectionMatrix.elements;
@@ -359,10 +361,10 @@ export class Stage {
     this.place = place;
     // The first touch ends the fade: the new picture stands. A flight the page itself flies goes on under it.
     if (!still && this.cover && !rig.flight) this.uncover();
-    // What the visitor asked for and waits for comes before what is made ahead; a level the page goes to by itself, after it.
+    // What the visitor asked for and waits for comes before what is made ahead; a level the page goes to by itself, after it. A list with a share of its own is waited for too, and longest.
     if (this.aside?.size && this.renderer.getContext().isContextLost()) return false; // nothing can be made: its coming back asks for a frame (`onRestored`)
-    const [aside] = this.aside ?? [], ahead = aside && !this.asked && !(this.waiting && this.quality.choice !== "auto");
-    if (ahead && !this.warming && this.work(aside)) this.aside.delete(aside);
+    const [aside] = this.aside ?? [], ahead = aside && (aside.share || (!this.asked && !(this.waiting && this.quality.choice !== "auto")));
+    if (ahead && !this.warming && this.work(aside, aside.share)) this.aside.delete(aside);
     if (!this.waiting && !this.asked) return Boolean(this.aside?.size);
     if (this.warming) return true; // one change stands before the next is begun
     this.stillFor = still ? this.stillFor + gap : 0;
@@ -404,7 +406,8 @@ export class Stage {
    * Has `pieces` (core/making.js) made in the page's own time: what a later picture of the shown view needs, while nobody waits for it. Lists are taken one
    * at a time, in the order they came, and however many there are a frame has the same few milliseconds for them, also while the camera moves. A list may
    * wait for the card (LATER), and the others wait with it: one that needs a file is handed over once the file is there. Returns how to call it off;
-   * and, as that function's `first`, how to have it go before the others where it is needed soon. Either does nothing once it is made.
+   * and, as that function's `first`, how to have it go before the others where it is needed soon, and with more milliseconds of each frame (`share`) where somebody
+   * has come to wait for it. Either does nothing once it is made.
    * `gone` tells that it is no longer on the list: where that was not the caller's doing the card was lost, and what is still needed is to be asked for again.
    */
   meanwhile(pieces) {
@@ -414,16 +417,16 @@ export class Stage {
     })();
     this.aside.add(list);
     this.invalidate();
-    const off = Object.assign(() => this.aside.delete(list), { first: () => this.aside.has(list) && (this.aside = new Set([list, ...this.aside])) });
+    const off = Object.assign(() => this.aside.delete(list), { first: (share) => this.aside.has(list) && ((list.share = share), (this.aside = new Set([list, ...this.aside]))) });
     return Object.defineProperty(off, "gone", { get: () => !this.aside.has(list) });
   }
 
   /** As many of the pieces as one frame has room for. Returns whether the last of them is made. */
-  work(pieces) {
+  work(pieces, share = PIECES_MS) {
     let made = false;
     this.busy = true;
     drawGuarded(() => {
-      const until = performance.now() + PIECES_MS;
+      const until = performance.now() + share;
       do {
         const { done, value } = pieces.next();
         if (done) made = true;
@@ -539,12 +542,18 @@ export class Stage {
     this.invalidate();
   }
 
-  /** What the browser says of the machine (core/quality.js, ruledOut). Asked once, after the first picture, and only where the page is left to choose. */
+  /**
+   * What the browser says of the machine (core/quality.js, ruledOut). Asked once, after the first picture, and only where the page is left to choose.
+   * Null where the card is lost: what it says then (nothing, of its samples or its name) would be taken for a machine that lacks them.
+   */
   facts() {
-    const gl = this.renderer.getContext(), names = gl.getExtension("WEBGL_debug_renderer_info");
+    const gl = this.renderer.getContext();
+    if (gl.isContextLost()) return null;
+    const names = gl.getExtension("WEBGL_debug_renderer_info");
     // The browser's own word that WebGL would be slow here: it refuses a surface asked for on that condition.
     const trial = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
     trial?.getExtension("WEBGL_lose_context")?.loseContext();
+    if (gl.isContextLost()) return null; // lost while it was asked
     return {
       renderer: String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || ""),
       slow: !trial,
@@ -826,6 +835,9 @@ export function metBy(raycaster, roots) {
 export function disposeTree(root) {
   root.traverse((object) => {
     object.geometry?.dispose?.();
+    // Where its copies stand and their colours are its own, not its geometry's. (Whatever else still draws with them, as what casts the key light's shadow
+    // does, core/key_shade.js, shares its geometry too, which was let go just now: three.js sends the card both again.)
+    if (object.isInstancedMesh) object.dispose();
     const materials = Array.isArray(object.material) ? object.material : object.material ? [object.material] : [];
     for (const material of materials) {
       material.map?.dispose?.();

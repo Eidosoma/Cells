@@ -6,17 +6,14 @@
 //
 // Motion at speed (schema/ASSEMBLY_RUN.md, rule 4): a molecule flies in only molecule by molecule.
 // At any step of fissions a second it appears at its place with a short glow, and no more than
-// GLOW_CAP glow at once; at FAST_GLOW fissions a second and faster none glows, so the assembly
-// reads as an assembly at every speed. With less motion asked for nothing eases or glows.
-
-import * as THREE from "../three.js";
+// GLOW_CAP glow at once, so the assembly reads as an assembly at every speed. With less motion
+// asked for nothing eases or glows. This module says where the beads stand and draws none.
 
 /** How the assembly may be packed, the picture's choice: a protocell (the view opens with it), a micelle, a loose cluster. BeadLayout draws the last two; the protocell is LipidLayout's (src/lenses/lipid_assembly.js). */
 export const SHAPES = ["protocell", "micelle", "cluster"];
 export const FLIGHT_S = 0.45; // seconds a molecule takes to fly in or out, molecule by molecule
 export const GLOW_S = 0.55;   // seconds a molecule's glow lasts where it appears
 export const GLOW_CAP = 10;   // glows shown at once, at most
-export const FAST_GLOW = 2;   // from this many fissions a second, nothing glows
 
 /** A small stream of numbers that is the same everywhere: where beads first stand. */
 function stream(seed) {
@@ -212,100 +209,4 @@ export class BeadLayout {
  */
 export function arrivalMode({ still }) {
   return still ? "still" : "flight";
-}
-
-/** The beads' meshes: one set of instances for each shape, and the tails as one set of lines. */
-export class BeadMeshes {
-  constructor(parent, materials, capacity = 200) {
-    this.capacity = capacity;
-    // The three leading types: a diamond, a cube, a tetrahedron; every other type a sphere.
-    const shapes = [new THREE.OctahedronGeometry(0.11), new THREE.BoxGeometry(0.135, 0.135, 0.135), new THREE.TetrahedronGeometry(0.12), new THREE.SphereGeometry(0.07, 10, 8)];
-    this.meshes = shapes.map((geometry, slot) => {
-      const mesh = new THREE.InstancedMesh(geometry, slot < 3 ? materials.lead : materials.other, capacity);
-      mesh.count = 0;
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3).fill(1), 3);
-      mesh.frustumCulled = false;
-      mesh.userData.slot = slot;
-      parent.add(mesh);
-      return mesh;
-    });
-    const tails = new THREE.BufferGeometry();
-    tails.setAttribute("position", new THREE.BufferAttribute(new Float32Array(capacity * 6), 3));
-    tails.setAttribute("color", new THREE.BufferAttribute(new Float32Array(capacity * 6), 3));
-    this.tails = new THREE.LineSegments(tails, materials.tail);
-    this.tails.frustumCulled = false;
-    this.tails.userData.unpickable = true;
-    parent.add(this.tails);
-    // The glows: one sprite each, drawn where a molecule has just taken its place.
-    const glows = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 12, 8), materials.glow, GLOW_CAP);
-    glows.count = 0;
-    glows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    glows.userData.unpickable = true;
-    glows.frustumCulled = false;
-    parent.add(glows);
-    this.glows = glows;
-    this.dummy = new THREE.Object3D();
-    this.colour = new THREE.Color();
-    this.lists = [[], [], [], []];
-  }
-
-  /** Draw the layout's beads: `slotOf(type)` gives a leading type's slot (0 to 2) or -1. */
-  draw(layout, { slotOf, colours, chosen = null }) {
-    const { dummy, colour } = this;
-    const counts = [0, 0, 0, 0];
-    this.lists = [[], [], [], []];
-    const positions = this.tails.geometry.attributes.position.array, tint = this.tails.geometry.attributes.color.array;
-    let tails = 0, glows = 0;
-    for (const bead of layout.beads) {
-      if (!bead.pos) continue;
-      const slot = slotOf(bead.type) >= 0 ? slotOf(bead.type) : 3;
-      const index = counts[slot]++;
-      if (index >= this.capacity) continue;
-      this.lists[slot][index] = bead;
-      const fade = bead.side === 1 ? 0.75 * layout.fade : 0;
-      dummy.position.set(bead.pos[0], bead.pos[1], bead.pos[2]);
-      dummy.scale.setScalar(Math.max(1e-3, bead.scale * (bead === chosen ? 1.35 : 1)));
-      dummy.rotation.set(bead.dir[1] * 2, bead.dir[0] * 3, 0);
-      dummy.updateMatrix();
-      this.meshes[slot].setMatrixAt(index, dummy.matrix);
-      colour.copy(slot < 3 ? colours.lead[slot] : colours.other).lerp(colours.stage, fade);
-      if (bead === chosen) colour.copy(colours.chosen);
-      this.meshes[slot].setColorAt(index, colour);
-      if (bead.tail && tails < this.capacity) {
-        positions.set([bead.pos[0], bead.pos[1], bead.pos[2], bead.tail[0], bead.tail[1], bead.tail[2]], tails * 6);
-        colour.copy(colours.tail).lerp(colours.stage, fade);
-        tint.set([colour.r, colour.g, colour.b, colour.r, colour.g, colour.b], tails * 6);
-        tails++;
-      }
-      if (bead.glow > 0 && glows < GLOW_CAP) {
-        dummy.position.set(bead.pos[0], bead.pos[1], bead.pos[2]);
-        dummy.scale.setScalar(0.6 + 1.4 * (1 - bead.glow / GLOW_S));
-        dummy.updateMatrix();
-        this.glows.setMatrixAt(glows++, dummy.matrix);
-      }
-    }
-    this.meshes.forEach((mesh, slot) => {
-      mesh.count = Math.min(this.capacity, counts[slot]);
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.computeBoundingSphere();
-    });
-    this.tails.geometry.setDrawRange(0, tails * 2);
-    this.tails.geometry.attributes.position.needsUpdate = true;
-    this.tails.geometry.attributes.color.needsUpdate = true;
-    this.glows.count = glows;
-    this.glows.instanceMatrix.needsUpdate = true;
-  }
-
-  /** The bead a picking ray hit. */
-  beadOf(hit) {
-    const slot = hit.object.userData.slot;
-    return slot === undefined ? null : this.lists[slot][hit.instanceId] || null;
-  }
-
-  dispose() {
-    for (const mesh of [...this.meshes, this.glows]) mesh.geometry.dispose();
-    this.tails.geometry.dispose();
-  }
 }

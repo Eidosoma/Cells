@@ -9,7 +9,7 @@
 //                 sizes of each size mode (STYLE);
 //   the tests     inside, inCut, inCytoplasm: how far inside the cell, or above the cut, a point
 //                 is, and whether it lies free in the cytoplasm;
-//   the finders   scatter (places free in the cytoplasm), seat (a home moved clear of the
+//   the finders   scatter (places free in the cytoplasm; `scattering`, in pieces), seat (a home moved clear of the
 //                 sides, or pressed against them beside a vacuole), onSkin (places on the
 //                 cell's sides and base) and skinAt;
 //   the claims    what more than one part reads: what stands in the cut edge (taken), whether
@@ -30,6 +30,15 @@ import { vacuoleOf } from "./cell_scenery.js";
 import { seeded, radial, band, surfaceSampler } from "./parts/geometry.js";
 
 export const CUT = REF.cut; // the cell is opened by one flat cut at this height
+/** How many places are tried in one piece of work (core/making.js), where thousands are looked for: about a millisecond's. */
+export const AT_ONCE = 500;
+/** Takes a list of pieces to its end at once, and gives what it gives. */
+export function whole(pieces) {
+  for (;;) {
+    const { done, value } = pieces.next();
+    if (done) return value;
+  }
+}
 export const LATTICE = REF.radius * Math.sqrt(3); // from one cell's centre to the next
 
 // Where things sit on the cut edge, as angles round the cell's centre. The sides face the six
@@ -230,15 +239,18 @@ export function makeLayout(mode, cell) {
       ? inside(point) > Math.min(wall, vacuole.inset * 0.3) && point.y < CUT + 0.2 && !vacuole.holds(point) && (!parts.nucleus || point.distanceTo(NUCLEUS) > style.nucleusRadius + clear)
       : inside(point) > wall && point.y < CUT + 0.2 && (!parts.nucleus || point.distanceTo(NUCLEUS) > style.nucleusRadius + clear);
   const widest = frame.equator.widest;
-  const scatter = (count, test = inCytoplasm) => {
+  // Places free in the cytoplasm: in pieces (core/making.js), for thousands of them, or at once.
+  const scattering = function* (count, test = inCytoplasm) {
     const found = [];
     let guard = 0;
     while (found.length < count && guard++ < count * 60) {
       const point = new THREE.Vector3((random() * 2 - 1) * widest, BASE + random() * (CUT + 0.2 - BASE), (random() * 2 - 1) * widest);
       if (test(point)) found.push(point);
+      if (guard % AT_ONCE === 0) yield;
     }
     return found;
   };
+  const scatter = (count, test) => whole(scattering(count, test));
   // The layout is shared by both modes: a spot too near a side is moved toward the middle until it is clear.
   const seat = (point, margin) => {
     const seated = point.clone();
@@ -303,7 +315,7 @@ export function makeLayout(mode, cell) {
     mode, real, style, cell, has, parts, organelle,
     nm, pixel, seen, fine, envelope, membraneNm, body, slab: TO_SCALE.slab * nm, enlarge, ribosome, ribosomeFactor, byKind,
     frame, outline, TOP, BASE, BEVEL, prism,
-    random, inCut, inside, vacuole, inCytoplasm, scatter, seat, skinAt, onSkin,
+    random, inCut, inside, vacuole, inCytoplasm, scatter, scattering, seat, skinAt, onSkin,
     NUCLEUS, ER_FACING, GOLGI, CENTROSOME,
     junction, junctionAt, edgeLine, edgeBand,
     taken, pack, neighbours, cells, cagesAt, machineAt,

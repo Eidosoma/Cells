@@ -17,7 +17,7 @@ import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
-import { LATER, shadersOf } from "../src/core/making.js";
+import { LATER, PIECES_MS, shadersOf } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
@@ -317,10 +317,14 @@ test("a browser that a program drives stays at Standard unless its address says 
     assert.equal(asked.level, level, word);
   }
   // Chrome says it is driven where it is started headless or with a debugging port of its own choosing (MDN, Navigator.webdriver).
+  // The tools start theirs in one place (tools/lib/browser_page.mjs); the one other start lets Chrome take the picture itself.
   const files = ["tools", "tools/lib"].flatMap((folder) => readdirSync(path.join(ROOT, folder)).filter((name) => name.endsWith(".mjs")).map((name) => `${folder}/${name}`));
   const starts = files.filter((file) => /google-chrome/.test(text(file)) && /spawn\(/.test(text(file)));
-  assert.ok(starts.length >= 15, `${starts.length} tools start a browser`);
-  for (const file of starts) assert.ok(/"--headless=new"/.test(text(file)), `${file} must start its browser headless, or name a level in its address`);
+  assert.deepEqual(starts, ["tools/screenshot.mjs", "tools/lib/browser_page.mjs"], "a tool that needs a browser asks tools/lib/browser_page.mjs for one");
+  for (const file of starts) assert.ok(/^ +"--headless=new",/m.test(text(file)), `${file} must start its browser headless, or name a level in its address`);
+  const users = files.filter((file) => /acquireBrowser\(/.test(text(file)) && file !== "tools/lib/browser_lock.mjs" && !starts.includes(file));
+  assert.ok(users.length >= 21, `${users.length} tools use a browser`);
+  for (const file of users) assert.ok(/launchPage\(\{/.test(text(file)), `${file} takes a browser's place and starts its browser another way`);
 });
 
 test("every view's table of levels keeps within the budget of its level, and no table offers what Standard is", () => {
@@ -383,6 +387,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
     globalThis.document = { createElement: () => ({ getContext: () => pen }) };
     try {
       lens.build();
+      otherSizeWaits(id, lens);
     } finally {
       if (had === undefined) delete globalThis.document;
       else globalThis.document = had;
@@ -499,6 +504,12 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       assert.ok(finery.zone.mode === "real" && finery.wall && frame() === lamps + sides);
       lens.sizeMode = "schematic";
       dress();
+      // Of a cell just built, all that it is to wear is made in pieces; putting it on then makes nothing (cell_hold.js).
+      finery.clear();
+      const pieces = [...finery.prepare()].length, all = () => [...finery.worn.values(), ...finery.kit.smooth.values()], ahead = all();
+      assert.ok(pieces > 60 && ahead.length > 60 && !finery.had.size, `${id}: ${pieces} pieces`);
+      dress();
+      assert.ok(all().length === ahead.length && all().every((one) => ahead.includes(one)), `${id} at ${level}: ${all().length} where ${ahead.length} were made`);
       stage.palette = palette(!stage.palette.dark);
       finery.light();
     }
@@ -513,6 +524,38 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
     if (lens.sheet) sheetDressed(id, lens, finery, drawn);
   }
 });
+
+/** Of the cell's two Sizes the one shown is drawn, and the other as soon as anything of it is asked for (cell_sizes.js); half drawn, it takes no dress; and it is then what it is where it is drawn first. */
+function otherSizeWaits(id, lens) {
+  const parts = (one) => [...one.byEntity].map(([entity, list]) => [entity, list.map(({ zone, anchor }) => [zone.name, zone.mode, anchor?.toArray()])]);
+  const waiting = (one, mode) => one.unmade?.mode === mode && one.unmade.zones.every((zone) => !zone.parts.length && !zone.root.children.length);
+  const { zones, stage } = lens, dressed = new CellFinery(lens), stops = JSON.stringify(lens.stops), far = lens.maxDistance, known = Object.keys(lens.cells.real).sort();
+  assert.ok(waiting(lens, "real") && lens.closestApproach() > 0 && lens.sizeNote.call({ ...lens, sizeWords: lens.sizeWords, sizeMode: "real" }) !== undefined && waiting(lens, "real"), `${id}: its stops, its ranges and the card's words ask for nothing of it`);
+  // Made in the time the frames leave over too, for as long as the view is shown.
+  const idle = [], had = globalThis.requestIdleCallback, spare = (pieces) => idle.shift()({ timeRemaining: () => (pieces-- > 0 ? 9 : 0) });
+  globalThis.requestIdleCallback = (callback) => idle.push(callback);
+  Object.assign(stage, { meanwhile: () => () => {} });
+  lens.aheadOfSize();
+  spare(1);
+  assert.equal(idle.length, 1);
+  lens.leaveSize();
+  spare(1e3);
+  assert.ok(lens.unmade && !idle.length, id);
+  globalThis.requestIdleCallback = had;
+  assert.ok(lens.unmade.zones.some((zone) => zone.parts.length) && dressed.zones.every(({ mode }) => mode === "schematic") && dressed.zones.length === 3, `${id}: half drawn, nothing is put on it`);
+  // Opened to scale: the other way round, with the same stops, the same reach and every part in the same order.
+  const turned = Object.assign(Object.create(CellLens.prototype), lens, { sizeMode: "real", root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map() });
+  turned.bodies = new Bodies(turned);
+  turned.build();
+  assert.ok(turned.unmade ? waiting(turned, "schematic") : id === "ecoli", id); // its threads are as long as each size draws them, and the camera goes as far out as they reach
+  assert.ok(turned.maxDistance === far && JSON.stringify(turned.stops) === stops, id);
+  turned.finery = { *prepare() {}, *making() { yield assert.ok(!turned.unmade, `${id}: a level on its way makes it first`); } };
+  for (const making = turned.making("high"); turned.unmade && !making.next().done; );
+  assert.ok(lens.cells.real.probes.nucleus && !lens.unmade && !turned.unmade, `${id}: asked for a place in it, all of it is there`);
+  assert.deepEqual([zones.map(({ parts }) => parts.length), parts(lens)], [turned.zones.map(({ parts }) => parts.length), parts(turned)], id);
+  assert.deepEqual(Object.keys(lens.cells.real).sort(), known, `${id}: all that a cell hands on can be asked for before it is drawn`);
+  for (const { cells } of [lens, turned]) for (const cell of Object.values(cells)) assert.ok(Object.values(Object.getOwnPropertyDescriptors(cell)).every(({ get }) => !get), `${id}: nothing of a cell that is drawn is still to come`);
+}
 
 /** The same of the cell's tissue (sheet_levels.js), whose dress is made in pieces and put on whole: what stands where, how large and how clear is Standard's, and its finer shapes wait until the finished cell has gone. */
 function sheetDressed(id, lens, finery, drawn) {
@@ -611,13 +654,111 @@ function sheetDressed(id, lens, finery, drawn) {
   assert.ok(same() && !sheetFinery.kits.size, `${id}: taken off`);
 }
 
+test("a change of species above Standard goes from one whole picture to the other: the old one stands until all the new one wears is made, and anybody who cannot wait meets the new one", () => {
+  const done = [], timers = [], touched = new Map(), had = { set: globalThis.setTimeout, clear: globalThis.clearTimeout, add: globalThis.addEventListener, remove: globalThis.removeEventListener };
+  Object.assign(globalThis, { setTimeout: (step) => timers.push(step), clearTimeout() {}, addEventListener: (name, over) => touched.set(name, over), removeEventListener: (name) => touched.delete(name) });
+  try {
+    const say = (name) => () => void done.push(name), domElement = { width: 1440, height: 900 };
+    const stage = { renderer: { domElement }, rig: {}, beforeDraw: new Set([say("gel")]), palette: {} };
+    const lens = Object.assign(Object.create(CellLens.prototype), {
+      active: true, built: true, activeStop: "cell", stage, machine: { open: false }, stops: { schematic: [{ id: "cell" }, { id: "tissue" }] }, sizeMode: "schematic", modes: ["schematic", "real"], root: "the cell",
+      zones: [{ parts: [{ colour: say("coloured") }], neutrals: [] }], dress() {}, light() {}, sheetFinery: { dress() {} },
+      finery: { row: {}, due: false, dress: say("worn"), *prepare() { for (let piece = 0; piece < 3; piece++) yield void done.push("a piece"); } },
+      ...Object.fromEntries(["plan", "clear", "build", "pose", "applyPalette", "enter", "onChrome"].map((name) => [name, say(name)])),
+      refresh() { return this.held ? CellLens.prototype.refresh.call(this) : void done.push("what is chosen"); },
+    });
+    const change = () => ((done.length = timers.length = 0), (stage.needsRender = true), lens.rebuild({ hold: true }), done.splice(0).join()), told = () => [done.splice(0).join(), Boolean(lens.held), stage.beforeDraw.size, touched.size, waits.waiting];
+    const making = "plan,clear,build,coloured,pose,onChrome", shown = "applyPalette,pose,worn,onChrome,enter,what is chosen,onChrome", over = [shown, false, 1, 0, false];
+    // Made a little at a time; until then no frame is drawn, and nothing under the pointer is the new cell's.
+    assert.equal(change(), making);
+    assert.deepEqual([lens.update(16, 0), stage.needsRender, lens.pickRoots, lens.fades(), lens.refresh(), ...told()], [false, false, [], false, undefined, "", true, 2, 3, false]);
+    timers.shift()();
+    assert.deepEqual(told(), [`a piece,a piece,a piece,${shown}`, ...over.slice(1)], "all at once, when the last piece is made");
+    // Another choice while it waits: the first is never seen. And the page's bar is told only of a wait that is a long one.
+    change();
+    assert.equal(change(), making);
+    assert.deepEqual(told(), ["", true, 2, 3, false]);
+    const { wait } = lens.held, bar = [], off = waits.onChange(() => bar.push(waits.waiting));
+    wait.since -= 1e3;
+    timers.pop()();
+    off();
+    assert.deepEqual(bar, [true, false]);
+    // A press, a key, a turn of the wheel; a call from the page; a canvas of another size, which is empty.
+    const press = (name) => () => touched.get(name)();
+    for (const end of [press("pointerdown"), press("keydown"), press("wheel"), () => lens.redress(), () => CellLens.prototype.applyPalette.call(lens, {}), () => { domElement.width += 1; assert.equal(lens.held.stands(), false); lens.showNow(); }]) {
+      change();
+      end();
+      assert.deepEqual(told(), over, String(end));
+    }
+    // A picture drawn all the same: of the new cell, with what is done before every picture done for it.
+    change();
+    for (const callback of stage.beforeDraw) callback();
+    assert.deepEqual(told(), [`gel,${shown},gel`, ...over.slice(1)]);
+    // At once, as ever: at Standard, with transitions off, while the camera flies or another change is on its way, and away from the cell.
+    for (const [on, off] of [[() => (lens.finery.row = null), () => (lens.finery.row = {})], [() => (stage.rig.instant = true), () => (stage.rig.instant = false)], [() => (stage.rig.flight = {}), () => (stage.rig.flight = null)], [() => (stage.asked = () => {}), () => (stage.asked = null)], [() => (lens.activeStop = "tissue"), () => (lens.activeStop = "cell")]]) {
+      on();
+      assert.equal(change(), `plan,clear,build,${shown.replace("what is chosen,", "")}`, String(on)); // the page tells it what is chosen after this
+      off();
+    }
+    assert.ok(!lens.held && !waits.waiting);
+    // Opened to scale, where both sizes are drawn at once (E. coli): the schematic cell's beads stand as in a view that opens on them, before any shape is made for them.
+    Object.assign(lens, { built: false, sizeMode: "real", stops: { real: lens.stops.schematic }, cells: { schematic: "the schematic cell" }, animate: (...at) => done.push(at.join(" ")) });
+    lens.draw();
+    assert.equal(done.splice(0).join(), "clear,build,0 0.35 the schematic cell,applyPalette,pose,worn,onChrome,enter");
+  } finally {
+    Object.assign(globalThis, { setTimeout: had.set, clearTimeout: had.clear, addEventListener: had.add, removeEventListener: had.remove });
+  }
+});
+
+test("a size chosen before it is drawn: the one shown stands and moves on until it is, the switch says at once what was chosen, and what is chosen next is met by it", () => {
+  const done = [], shares = [], say = (name) => () => void done.push(name);
+  const lens = Object.assign(Object.create(CellLens.prototype), {
+    active: true, built: true, activeStop: "cell", machine: null, modes: ["schematic", "real"], stops: { schematic: [{ id: "cell" }], real: [{ id: "cell" }] }, zones: [], cells: { schematic: {}, real: {} }, sheet: null, flux: { frame: () => false }, finery: { due: false }, model: { get: () => null },
+    stage: { rig: {}, invalidate: say("a frame"), meanwhile: () => Object.assign(() => {}, { first: (share) => shares.push(share) }) }, sizeWords: () => ({ card: { schematic: "enlarged", real: "to scale" } }),
+    ...Object.fromEntries(["redress", "buildLabels", "refresh", "clear", "build", "show", "onChrome"].map((name) => [name, say(name)])), fades: () => (done.push("fades"), false),
+  });
+  const pressed = (mode = "real") => {
+    lens.leaveSize();
+    Object.assign(lens, { sizeMode: "schematic", unmade: { mode: "real", pieces: (function* () { yield; yield; lens.unmade = null; })() } });
+    lens.update(16, 0);
+    lens.setSizeMode(mode);
+    done.length = 0;
+  };
+  const now = () => [lens.sizeMode, lens.sizeAsked ?? null, Boolean(lens.unmade), waits.waiting], made = "redress,buildLabels,fades,refresh,onChrome";
+  pressed();
+  lens.update(16, 0);
+  assert.deepEqual([now(), lens.sizeNote().text, done.splice(0).join(), shares.length, shares[0], shares[1] > PIECES_MS], [["schematic", "real", true, false], "to scale", "fades", 2, undefined, true], "no block: the picture goes on, and more of each frame is the size's");
+  lens.unmade.pieces.next();
+  lens.sizeWait.since -= 1e3;
+  lens.update(16, 0);
+  assert.deepEqual(now(), ["schematic", "real", true, true], "the page's bar is told of a long wait");
+  while (!lens.unmade.pieces.next().done && lens.unmade);
+  done.length = 0;
+  lens.update(16, 0);
+  assert.deepEqual([now(), done.splice(0).join()], [["real", null, false, false], `${made},fades`], "there in the frame after its last piece");
+  // Back before it was there: called off, and drawn in its own time.
+  pressed();
+  lens.setSizeMode("schematic");
+  assert.deepEqual([now(), done.splice(0).join(), shares.at(-1), lens.sizeNote().text], [["schematic", null, true, false], "onChrome", undefined, "enlarged"]);
+  for (let at = 0; at < 3; at++) lens.unmade?.pieces.next(), lens.update(16, 0);
+  assert.deepEqual(now(), ["schematic", null, false, false]);
+  // Another cell chosen meanwhile is drawn in it; an act that goes by the places in it, and a picture without transitions, have it at once.
+  for (const [act, then] of [[() => lens.draw(), "real,true"], [() => lens.focus("a part"), "real,false"], [() => (pressed("schematic"), (lens.stage.rig.instant = true), lens.setSizeMode("real")), "real,false"]]) {
+    pressed();
+    act();
+    const [size, asked, unmade, waiting] = now();
+    assert.deepEqual([`${size},${unmade}`, asked, waiting], [then, null, false], String(act));
+  }
+  assert.ok(!waits.waiting);
+});
+
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {
   const { quality } = made(), calls = [], table = { high: {} };
   const camera = new THREE.PerspectiveCamera();
   const stage = Object.assign(Object.create(Stage.prototype), {
     look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set([(level) => calls.push(level)]), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null,
     camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; }, *making() {} }, numbers: lookNumbers(), afterRender: new Set(),
-    renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; } }, invalidate() {}, facts: () => CARD,
+    renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; }, getContext: () => ({ isContextLost: () => true, getExtension: () => null, getParameter: () => null }) }, invalidate() {},
   });
   stage.look.onChange(() => stage.applyLook());
   quality.onChange(() => stage.applyLook());
@@ -631,6 +772,11 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     stage.watchLevel(16);
     assert.equal(idle, null, "a view with Standard alone: the machine is not looked at");
     stage.dress({ rich: true }, table);
+    stage.watchLevel(16);
+    // The card is lost in the page's first seconds: it says nothing of itself then, and is asked again once it is back. (It was held to be one that lacks what High needs, for as long as the page was open.)
+    idle();
+    assert.deepEqual([quality.met, quality.out, quality.level], [false, null, "standard"]);
+    stage.facts = () => CARD;
     stage.watchLevel(16);
     idle();
     assert.deepEqual([quality.level, stage.level, stage.waiting, stage.settled], ["high", "standard", "high", false]);
@@ -716,13 +862,12 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     }
     const said = (level) => level === "high" && done.push(level);
     stage.levelListeners.add(said);
-    // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before.
-    for (const [ask, order] of [[() => quality.reach("high"), "ddhigh"], [() => { quality.choice = "high"; quality.reach("high"); }, "highdd"], [() => stage.changeWhenMade(() => done.push("own")), "owndd"]]) {
+    // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before; and what somebody has come to wait for, before those.
+    for (const [ask, order] of [[() => quality.reach("high"), "ddhigh"], [() => { quality.choice = "high"; quality.reach("high"); }, "highdd"], [() => stage.changeWhenMade(() => done.push("own")), "owndd"], [(ahead) => { ahead.first(40); quality.choice = "high"; quality.reach("high"); }, "ddhigh"]]) {
       quality.reach("standard");
       while (stage.watchLevel(16)) assert.ok(renderer);
       [done.length, calls.length] = [0, 0];
-      stage.meanwhile(list("d", 2));
-      ask();
+      ask(stage.meanwhile(list("d", 2)));
       for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 60);
       while (stage.aside.size) stage.watchLevel(16);
       assert.equal(done.join(""), order);

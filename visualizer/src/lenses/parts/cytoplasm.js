@@ -6,15 +6,18 @@
 // It takes from the layout's one stream of chance, in the builder's fixed order.
 
 import * as THREE from "../../three.js";
-import { CUT, TO_SCALE } from "../cell_layout.js";
+import { AT_ONCE, CUT, TO_SCALE, whole } from "../cell_layout.js";
 import { instanced, dots, fan, band, seeded } from "./geometry.js";
 
 export default {
   kind: "cytoplasm",
   draws: ["cytoplasm"],
   build(env) {
+    return whole(this.pieces(env));
+  },
+  *pieces(env) {
     const { ctx } = env;
-    const { real, style, parts, frame, outline, random, vacuole, inCytoplasm, scatter, seat, NUCLEUS, fine, nm, slab, body, inside, membraneNm, byKind } = env.layout;
+    const { real, style, parts, frame, outline, random, vacuole, inCytoplasm, scatter, scattering, seat, NUCLEUS, fine, nm, slab, body, inside, membraneNm, byKind } = env.layout;
     const chemistry = ctx.part("cytoplasm", outline.point(Math.atan2(-7.4, -3.9), -1.45, CUT + 0.15));
     const gelEdge = outline.ring(real ? -0.003 : -style.band * 0.72, real ? CUT - 0.0006 : CUT - 0.02, 16);
     const gel = new THREE.Mesh(
@@ -35,7 +38,7 @@ export default {
       specks.instanceColor.needsUpdate = true;
       chemistry.add(specks);
     } else {
-      chemistry.add(dots(scatter(7000), chemistry.points({ hue: "bioCyto", shade: -0.35, size: 1.3, opacity: 0.5, drift: 0.1 })));
+      chemistry.add(dots(yield* scattering(7000), chemistry.points({ hue: "bioCyto", shade: -0.35, size: 1.3, opacity: 0.5, drift: 0.1 })));
     }
     // The crowd of proteins, for a cell drawn to scale whose file counts them (schema/SPECIES_SHAPES.md, `proteins`):
     // only in a slab under the cut, as an electron tomogram shows a cell, since drawn whole they would hide it (Syn3A's
@@ -43,7 +46,7 @@ export default {
     // the cell's volume holds; of the membrane's share, what the slab's ring of membrane holds. Each a mark about 5 nm
     // across: neutral scenery, which cannot be chosen. Placed from a stream of chance of its own. Where the file names the
     // proteins by kind they stand there as themselves, among the ribosomes (structures.js, proteins.js).
-    const crowd = fine && parts.proteins && !byKind ? proteinSlab(env, { parts, outline, nm, slab, body, inside, membraneNm }) : null;
+    const crowd = fine && parts.proteins && !byKind ? yield* proteinSlab(env, { parts, outline, nm, slab, body, inside, membraneNm }) : null;
     // Vesicles: scenery, so neutral glass. They belong to a cell with inner membranes.
     if (parts.nucleus) {
       const bubbles = real
@@ -56,7 +59,7 @@ export default {
 };
 
 /** The crowd of proteins in the slab under the cut, drawn as neutral marks. Returns how many of how many, for the words. */
-function proteinSlab(env, { parts, outline, nm, slab, body, inside, membraneNm }) {
+function* proteinSlab(env, { parts, outline, nm, slab, body, inside, membraneNm }) {
   const { ctx } = env;
   const random = seeded(5101);
   const count = parts.proteins.count, inMembrane = parts.proteins.membrane || 0;
@@ -69,6 +72,7 @@ function proteinSlab(env, { parts, outline, nm, slab, body, inside, membraneNm }
   for (let guard = 0; marks.length < loose && guard < loose * 60; guard++) {
     const point = new THREE.Vector3((random() * 2 - 1) * outline.widest, bottom + random() * (top - bottom), (random() * 2 - 1) * across);
     if (inside(point) > radius + (membraneNm * nm) / 2) marks.push({ position: point, scale: 0.8 + random() * 0.4 });
+    if (guard % AT_ONCE === 0) yield;
   }
   const placedLoose = marks.length;
   for (let index = 0; index < held; index++) {

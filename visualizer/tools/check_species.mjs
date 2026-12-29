@@ -13,9 +13,9 @@
 // One browser at a time: it takes the lock in tools/lib/browser_lock.mjs, whose profile
 // folder is on disk and removed afterwards.
 
-import { spawn } from "node:child_process";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { seenRow } from "./lib/seen_text.mjs";
 
@@ -30,52 +30,14 @@ const release = await acquireBrowser();
 const server = createServer({ offline: true, scene: process.argv[2] || DEFAULT_SCENE, log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const chrome = spawn(process.env.CHROME || "google-chrome", ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", `--window-size=${process.env.WIDTH || 1280},800`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-const endpoint = await new Promise((resolve, reject) => {
-  let text = "";
-  chrome.stderr.on("data", (chunk) => {
-    text += chunk;
-    const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-    if (match) resolve(match[1]);
-  });
-  setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 20000);
-});
-const socket = new WebSocket(endpoint);
-await new Promise((resolve, reject) => {
-  socket.onopen = resolve;
-  socket.onerror = reject;
-});
-let nextId = 1;
-const waiting = new Map();
-socket.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  const entry = waiting.get(message.id);
-  if (!entry) return;
-  waiting.delete(message.id);
-  if (message.error) entry.reject(new Error(message.error.message));
-  else entry.resolve(message.result);
-};
-const send = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    const id = nextId++;
-    waiting.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-const page = (method, params) => send(method, params, sessionId);
+const WIDTH = Number(process.env.WIDTH || 1280);
+const browser = await launchPage({ profile: release.profile, width: WIDTH, height: 800, emulate: {} });
+const { page, evaluate } = browser;
 if (process.env.NOFONTS) {
   await page("Network.enable");
   await page("Network.setBlockedURLs", { urls: ["*fonts.googleapis.com*", "*fonts.gstatic.com*"] });
 }
 const size = (width, height) => page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-const WIDTH = Number(process.env.WIDTH || 1280);
-await size(WIDTH, 800);
-const evaluate = async (expression) => {
-  const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-  return reply.result.value;
-};
 const V = "document.querySelector('cells-viewer')";
 const open = async (query) => {
   await page("Page.navigate", { url: `${base}?${query}&still=1` });
@@ -262,8 +224,7 @@ if (process.env.PICTURES) {
     await openList();
     await shot("dropdown-open-in-atlas-light");
   } finally {
-    socket.close();
-    { const closed = new Promise((resolve) => chrome.once("close", resolve)); chrome.kill(); await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 4000))]); if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL"); await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 2000))]); }
+    await browser.end();
     server.close();
     release();
   }
@@ -612,8 +573,7 @@ if (process.env.CASE === "model") {
     for (const line of pageLog) console.log(line);
     console.log(`note  the page's own font: ${await evaluate(`document.fonts.status === "loaded" && ["Inter", "Space Grotesk"].every((family) => [...document.fonts].some((face) => face.family.includes(family) && face.status === "loaded")) ? "arrived" : "not arrived: the stand-in was shown, whose words run longer"`).catch(() => "not known")}`);
     check("no script errors or blocked loads were reported by the page", pageLog.length === 0, `${pageLog.length} messages`);
-    socket.close();
-    { const closed = new Promise((resolve) => chrome.once("close", resolve)); chrome.kill(); await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 4000))]); if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL"); await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 2000))]); }
+    await browser.end();
     server.close();
     release();
   }
@@ -1015,8 +975,7 @@ try {
   // taller, and a miss is read against that.
   console.log(`note  the page's own font: ${await evaluate(`document.fonts.status === "loaded" && ["Inter", "Space Grotesk"].every((family) => [...document.fonts].some((face) => face.family.includes(family) && face.status === "loaded")) ? "arrived" : "not arrived: the stand-in was shown, whose words run longer"`).catch(() => "not known")}`);
   check("no script errors or blocked loads were reported by the page", pageLog.length === 0, `${pageLog.length} messages`);
-  socket.close();
-  { const closed = new Promise((resolve) => chrome.once("close", resolve)); chrome.kill(); await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 4000))]); if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL"); await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 2000))]); }
+  await browser.end();
   server.close();
   release();
 }

@@ -84,10 +84,6 @@ export class LineageSpine {
     for (const line of [this.solid, this.thin, this.stems]) line.geometry.attributes.position.needsUpdate = true;
   }
 
-  nodeAt(k) {
-    return new THREE.Vector3(this.xOf(k), this.y, this.z);
-  }
-
   dispose() {
     for (const object of [this.nodes, this.breaks, this.stubs, this.solid, this.thin, this.stems]) object.geometry.dispose();
   }

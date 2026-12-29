@@ -72,6 +72,8 @@ function ask(renderer, thing, { scene, camera, target, toneMapping, shadows }) {
   // whatever was drawn last, and made again, rightly, at the first picture. So a thing with nothing in it and the same cuts is drawn first.
   drawNowhere(renderer, camera, { cuts: thing.material });
   renderer.compile({ traverse: (callback) => callback(thing), traverseVisible() {} }, camera, scene); // the lights are the scene's
+  // It draws with the shader asked for last while the same lamps shine, and does not see that this one was for another kind of shadow: a lit surface is set up again when it is next drawn.
+  if (renderer.properties.get(thing.material).needsLights) thing.material.needsUpdate = true;
   renderer.toneMapping = kept[1];
   if (shadows !== undefined) renderer.shadowMap.type = kept[2];
   if (target !== undefined) renderer.setRenderTarget(kept[0]);

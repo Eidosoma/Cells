@@ -17,12 +17,13 @@
 // After making them, set each card's `replay.still` in data/replays/cards.source.json to the files the record names
 // ({ light, dark, width, height }) and make the cards again (python3 tools/build_cards.py).
 
-import { spawn, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { hasChanges } from "./lib/git_state.mjs";
 import { createServer } from "./serve.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE, withModelDoors } from "./lib/build_page.mjs";
@@ -54,48 +55,25 @@ const server = createServer({ offline: true, runs: RUNS, log: () => {} });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
 const release = await acquireBrowser({ wait: 60 * 60 * 1000 });
-const chrome = spawn(process.env.CHROME || "google-chrome", ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${VIEW.width},${VIEW.height}`, "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-const made = [], renderers = new Set(), problems = [];
+const made = [], renderers = new Set(), problems = [], errors = [];
+let browser = null;
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => {
-      text += chunk;
-      const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) resolve(match[1]);
-    });
-    setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 120000);
+  browser = await launchPage({
+    profile: release.profile,
+    width: VIEW.width,
+    height: VIEW.height,
+    within: 120000,
+    hideScrollbars: true,
+    patience: 8000,
+    force: false,
+    emulate: {},
+    onMessage: (message) => {
+      if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
+    },
   });
-  const socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  let nextId = 1;
-  const waiting = new Map(), errors = [];
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
-    const entry = waiting.get(message.id);
-    if (!entry) return;
-    waiting.delete(message.id);
-    if (message.error) entry.reject(new Error(message.error.message));
-    else entry.resolve(message.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      waiting.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const page = (method, params) => send(method, params, sessionId);
-  await page("Emulation.setDeviceMetricsOverride", { width: VIEW.width, height: VIEW.height, deviceScaleFactor: 1, mobile: false });
+  const { page, evaluate } = browser;
   await page("Page.enable");
   await page("Runtime.enable");
-  const evaluate = async (expression) => {
-    const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')";
   const until = async (expression, ms) => {
     const start = Date.now();
@@ -149,11 +127,7 @@ try {
     }
   }
 } finally {
-  chrome.kill("SIGTERM");
-  await new Promise((resolve) => {
-    chrome.once("exit", resolve);
-    setTimeout(resolve, 8000);
-  });
+  await browser?.end();
   release();
   server.close();
 }

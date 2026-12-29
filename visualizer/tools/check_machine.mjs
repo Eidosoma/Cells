@@ -29,11 +29,11 @@
 // calls and triangles the renderer counted for the cell alone, the motor turning sharp and the
 // motor swept. One browser at a time: it takes the lock in tools/lib/browser_lock.mjs.
 
-import { spawn } from "node:child_process";
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { sharpness as sharpnessAt } from "../src/layers/machine_motion.js";
 
@@ -55,58 +55,15 @@ const release = await acquireBrowser({ wait: Number(process.env.WAIT_MINUTES || 
 const server = createServer({ offline: true, scene: DEFAULT_SCENE, runs: DEFAULT_RUNS, log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const chrome = spawn(
-  process.env.CHROME || "google-chrome",
-  ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
-  { stdio: ["ignore", "ignore", "pipe"] }
-);
-let failed = null, socket = null;
+let failed = null, browser = null;
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => {
-      text += chunk;
-      const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) resolve(match[1]);
-    });
-    setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 30000);
-  });
-  socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  let nextId = 1;
-  const waiting = new Map();
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    const entry = waiting.get(message.id);
-    if (!entry) return;
-    waiting.delete(message.id);
-    if (message.error) entry.reject(new Error(message.error.message));
-    else entry.resolve(message.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      waiting.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const page = (method, params) => send(method, params, sessionId);
-  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: PHONE });
-  const media = [];
-  if (process.env.THEME === "dark") media.push({ name: "prefers-color-scheme", value: "dark" });
-  if (CASE === "reduced") media.push({ name: "prefers-reduced-motion", value: "reduce" });
-  if (media.length) await page("Emulation.setEmulatedMedia", { features: media });
+  browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 30000, hideScrollbars: true, emulate: { mobile: PHONE, theme: process.env.THEME === "dark" ? "dark" : null, lessMotion: CASE === "reduced" } });
+  const { page, evaluate } = browser;
   // The page's own errors, and the frames it draws, are kept on the page for the checks to read.
   await page("Page.enable");
   await page("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__pageErrors = []; addEventListener("error", (event) => __pageErrors.push(String(event.error?.stack || event.message))); addEventListener("unhandledrejection", (event) => __pageErrors.push("rejection: " + String(event.reason?.stack || event.reason)));`,
   });
-  const evaluate = async (expression) => {
-    const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')", L = `${V}.current`, M = `${L}.machine`;
   const mouse = (type, x, y, extra = {}) => page("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: 1, clickCount: 1, ...extra });
   const click = async (x, y, wait = 500) => {
@@ -513,12 +470,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  socket?.close();
-  const closed = new Promise((resolve) => chrome.once("close", resolve));
-  chrome.kill();
-  await Promise.race([closed, sleep(4000)]);
-  if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
-  await Promise.race([closed, sleep(2000)]);
+  await browser?.end();
   server.close();
   release();
 }

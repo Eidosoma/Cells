@@ -21,6 +21,7 @@
 
 import * as THREE from "../three.js";
 import STRUCTURES from "../../data/parts/structures.json" with { type: "json" };
+import { AT_ONCE, whole } from "./cell_layout.js";
 import { tube, tubes } from "./parts/geometry.js";
 import { ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
 
@@ -99,23 +100,22 @@ export function structureDoors(entity, species, summary) {
 
 /** One geometry from several, each with positions and normals (and an index, or none). */
 function merged(list) {
-  const positions = [], normals = [], index = [];
-  let offset = 0;
+  const sum = (of) => list.reduce((all, geometry) => all + of(geometry).count, 0), points = sum(({ attributes }) => attributes.position), corners = sum(({ index, attributes }) => index ?? attributes.position);
+  const positions = new Float32Array(3 * points), normals = new Float32Array(3 * points), index = new (points > 65535 ? Uint32Array : Uint16Array)(corners);
+  let offset = 0, corner = 0;
   for (const geometry of list) {
-    const position = geometry.attributes.position, normal = geometry.attributes.normal;
-    for (let at = 0; at < position.count; at++) {
-      positions.push(position.getX(at), position.getY(at), position.getZ(at));
-      normals.push(normal.getX(at), normal.getY(at), normal.getZ(at));
-    }
-    if (geometry.index) for (let at = 0; at < geometry.index.count; at++) index.push(geometry.index.getX(at) + offset);
-    else for (let at = 0; at < position.count; at++) index.push(at + offset);
+    const { attributes: { position, normal }, index: own } = geometry;
+    positions.set(position.array, 3 * offset);
+    normals.set(normal.array, 3 * offset);
+    const count = (own ?? position).count;
+    for (let at = 0; at < count; at++) index[corner++] = (own ? own.array[at] : at) + offset;
     offset += position.count;
     geometry.dispose();
   }
   const out = new THREE.BufferGeometry();
-  out.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  out.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  out.setIndex(index);
+  out.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  out.setAttribute("normal", new THREE.BufferAttribute(normals, 3));
+  out.setIndex(new THREE.BufferAttribute(index, 1));
   return out;
 }
 
@@ -212,15 +212,19 @@ function walk(random, start, steps, step, inBall) {
  * nucleus, the ER and the Golgi stand, and how to test a place. Returns the anchors and
  * probes the lens needs, and what the panel says was drawn of each part.
  */
-export function buildStructures(env) {
+export const buildStructures = (env) => whole(structurePieces(env));
+
+/** The same in pieces (core/making.js): each step takes from the stream of chance in the one order, however they are spread over the frames. */
+export function* structurePieces(env) {
   const { ctx, real, parts } = env;
   const known = (name) => Boolean(ctx.known?.(name));
   const random = env.random;
   const out = { drawn: {}, studs: [] };
   const chromatinPart = known("chromatin") ? "chromatin" : "nucleus";
   if (parts.nucleus) {
-    out.nucleus = nucleus(env, random, chromatinPart);
+    out.nucleus = yield* nucleus(env, random, chromatinPart);
     out.drawn[out.nucleus.part] = out.nucleus.said;
+    yield;
   } else if (parts.chromosome_kbp) {
     out.chromosome = chromosome(env, random, chromatinPart);
     out.drawn[chromatinPart] = out.chromosome.said;
@@ -228,25 +232,27 @@ export function buildStructures(env) {
   // An animal cell's Golgi stands beside the nucleus, round its centrosome (cell_layout.js): its ER leaves it a window.
   if (env.organelle("golgi") && env.nucleusAt && env.centrosomeAt) env.golgiWindow = golgiWindow(env);
   if (env.organelle("er")) {
-    const er = reticulum(env, random);
+    const er = yield* reticulum(env, random);
     out.studs = er.studs;
     out.drawn.er = er.said;
+    yield;
   }
   if (env.organelle("golgi")) {
-    const golgi = golgiOf(env, random);
+    const golgi = yield* golgiOf(env, random);
     out.drawn.golgi = golgi.said;
+    yield;
     // An animal cell's centrosome, drawn as scenery that can be chosen: the scenery part lists it (parts/scenery.js).
     if (golgi.centrosome) out.scenery = [golgi.centrosome];
     if (known("vesicles") && env.has("vesicles")) out.drawn.vesicles = carriers(env, random, golgi);
   }
-  const made = ribosomes(env, random, out, known("ribosomes") && env.has("ribosomes"));
+  const made = yield* ribosomes(env, random, out, known("ribosomes") && env.has("ribosomes"));
   if (made) out.drawn.ribosomes = made;
-  if (out.touched) out.crowd = drawProteins(env, out.touched);
+  if (out.touched) out.crowd = yield* drawProteins(env, out.touched);
   return out;
 }
 
 /** The nucleus: its double envelope opened at one corner, its pores, its nucleolus and its chromatin. */
-function nucleus(env, random, chromatinPart) {
+function* nucleus(env, random, chromatinPart) {
   const { ctx, real, style, frame } = env;
   const c = env.nucleusAt, R = style.nucleusRadius, u = frame.u;
   // The space between the two membranes is about 40 nm; drawn to scale it is that, and wider where parts are enlarged.
@@ -335,6 +341,7 @@ function nucleus(env, random, chromatinPart) {
     between.renderOrder = 4;
     envelope.add(section, between);
   }
+  yield;
   // The pores: rings set in the envelope, all over what the cut leaves, and across each face of the cut.
   const pores = [];
   for (let tries = 0; pores.length < (real ? 1500 : 110) && tries < 6000; tries++) {
@@ -390,11 +397,13 @@ function nucleus(env, random, chromatinPart) {
     const knots = walk(random, start, real ? 40 : 30, core * (real ? 0.07 : 0.1), inBall);
     if (knots.length < 4) continue;
     strands.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(knots, false, "catmullrom", 0.5), knots.length * 4, real ? 0.018 : 0.062, 6, false));
+    yield;
   }
   const tangle = new THREE.Mesh(merged(strands), strandMaterial);
   tangle.userData.pickFilter = notOpened;
   tangle.renderOrder = 1;
   chromatin.add(tangle);
+  yield;
   // Where the cut passes through the chromatin: its strands cut across, as specks on each face, most of them by the envelope.
   const specks = [];
   faces.forEach(([first, second, from, to], index) => {
@@ -486,7 +495,7 @@ function chromosome(env, random, partName) {
  * the carriers that leave it) and what the panel says was drawn. To scale, tubules reach on
  * through the cell.
  */
-function reticulum(env, random) {
+function* reticulum(env, random) {
   const { ctx, real, style, frame } = env;
   const c = env.nucleusAt, shape = style.er, facing = env.erFacing;
   const spans = Array.from({ length: shape.layers }, (_, layer) => Math.max(0.9, shape.span - layer * shape.shrink));
@@ -525,6 +534,7 @@ function reticulum(env, random) {
     wall.position.y = y;
     er.add(wall);
     sheets.push(...own);
+    yield;
   }
   // Ribosomes on both faces of each sheet: they make it rough.
   const studs = [];
@@ -538,6 +548,7 @@ function reticulum(env, random) {
       const out = radial(angle).multiplyScalar(side);
       studs.push({ position: c.clone().addScaledVector(radial(angle), one.radius + side * (half + (real ? 0.012 : 0.05))).setY(y + lift * shape.height * 0.5), direction: out });
     }
+    yield;
   }
   if (real) {
     // The network reaches on through the cell as tubules.
@@ -552,6 +563,7 @@ function reticulum(env, random) {
         tubes.push(point.x, point.y, point.z, next.x, next.y, next.z);
         point.copy(next);
       }
+      yield;
     }
     const web = new THREE.BufferGeometry();
     web.setAttribute("position", new THREE.Float32BufferAttribute(tubes, 3));
@@ -592,12 +604,12 @@ function golgiWindow(env) {
  * Returns the stack the carriers leave from (its cis and trans faces), what the panel says was
  * drawn, and the centrosome as an item of scenery that can be chosen, where there is one.
  */
-function golgiOf(env, random) {
+function* golgiOf(env, random) {
   const { real, frame } = env;
   const g = env.style.golgi;
   const depth = (g.count - 1) * g.gap + g.half * (real ? 1.6 : 1.9);
   const um = (units) => Number((units * frame.u).toPrecision(2)).toLocaleString("en-US");
-  if (env.vacuole) return dispersed(env, random, depth, um);
+  if (env.vacuole) return yield* dispersed(env, random, depth, um);
   const c = env.nucleusAt, at = env.golgiAt;
   if (!c) {
     // A cell that names a Golgi and no nucleus: one stack where the layout puts it, facing the cell's middle.
@@ -609,7 +621,11 @@ function golgiOf(env, random) {
   // To scale, a ribbon of four stacks side by side along the nucleus, each about a micrometre across.
   const ribbon = real ? RIBBON : null;
   const angles = ribbon ? Array.from({ length: ribbon.count }, (_, index) => facing + ((index - (ribbon.count - 1) / 2) * (ribbon.width + ribbon.gap)) / reach) : [facing];
-  const pieces = angles.map((angle) => stackPieces(env, random, { at: c.clone().addScaledVector(radial(angle), reach).setY(at.y), facing: angle }));
+  const pieces = [];
+  for (const angle of angles) {
+    pieces.push(stackPieces(env, random, { at: c.clone().addScaledVector(radial(angle), reach).setY(at.y), facing: angle }));
+    yield;
+  }
   const made = drawStacks(env, pieces, at);
   const centrosome = env.centrosomeAt ? drawCentrosome(env, facing) : null;
   // The cis face's own surface: the cis point lies half a cisterna's thickness inside it.
@@ -623,7 +639,7 @@ function golgiOf(env, random) {
 }
 
 /** A plant cell's Golgi: many small stacks in the thin cytoplasm by the membrane. The first stands by the nucleus, where carriers from the ER reach it. */
-function dispersed(env, random, depth, um) {
+function* dispersed(env, random, depth, um) {
   const { real, frame, style } = env;
   const count = real ? 40 : 14, scale = real ? 0.38 : 0.4, apart = real ? 1.2 : 2.4;
   const c = env.nucleusAt, places = [];
@@ -641,7 +657,11 @@ function dispersed(env, random, depth, um) {
     if (!env.inCytoplasm(at, 0.3, 0.25) || places.some((other) => other.at.distanceTo(at) < apart)) continue;
     places.push({ at, facing: Math.atan2(at.z, at.x) + (random() - 0.5) * 1.2 }); // lying along the wall, more or less
   }
-  const pieces = places.map(({ at, facing }) => stackPieces(env, random, { at, facing, scale, y: at.y, lean: true }));
+  const pieces = [];
+  for (const { at, facing } of places) {
+    pieces.push(stackPieces(env, random, { at, facing, scale, y: at.y, lean: true }));
+    yield;
+  }
   const made = drawStacks(env, pieces, places[0].at);
   const across = um(Math.max(...pieces[0].widths));
   return { ...made, said: [["Drawn", `${pieces.length} small stacks, each about ${across} µm across${real ? "" : ", enlarged"}, spread through the thin cytoplasm by the membrane: a plant cell's Golgi is many separate stacks, with no ribbon and no centrosome. Their number and size are the picture's choice, since the species' file gives none.`]] };
@@ -849,7 +869,7 @@ function chromosomeInSlab(env, random, thread) {
  * kept below the cut; else the number is the picture's choice. To scale in a large cell they
  * are dots. With no capability in the scene they are neutral scenery, as they were.
  */
-function ribosomes(env, random, built, bound) {
+function* ribosomes(env, random, built, bound) {
   const { ctx, real, frame, parts } = env;
   const given = parts.ribosomes;
   const own = bound ? ctx.part("ribosomes", null) : null;
@@ -863,11 +883,12 @@ function ribosomes(env, random, built, bound) {
     add(env.instanced(large, tone(shade), placements));
     add(env.instanced(small, tone(shade + 0.38), placements));
   };
-  const scatterIn = (count, test, bounds) => {
+  const scatterIn = function* (count, test, bounds) {
     const found = [];
     for (let guard = 0; found.length < count && guard < count * 80; guard++) {
       const point = new THREE.Vector3((random() * 2 - 1) * bounds.wide, bounds.low + random() * (bounds.high - bounds.low), (random() * 2 - 1) * bounds.wide);
       if (test(point)) found.push(point);
+      if (guard % AT_ONCE === 0) yield;
     }
     return found;
   };
@@ -895,7 +916,7 @@ function ribosomes(env, random, built, bound) {
   const shape = given && !parts.nucleus ? env.ribosome : null, factor = shape ? env.ribosomeFactor ?? 1 : 1;
   if (env.byKind) {
     // The slab is filled with the cell's own proteins (parts/proteins.js): of the ribosomes, those that it touches.
-    const made = measuredSubunits(shape, env.nm), touched = ribosomesTouched(env, given, made.reach);
+    const made = measuredSubunits(shape, env.nm), touched = yield* ribosomesTouched(env, given, made.reach);
     built.touched = touched;
     free = touched.placed;
     drawShapes(free, 0, 0, false, unevenSubunits(shape, env.nm));
@@ -917,19 +938,19 @@ function ribosomes(env, random, built, bound) {
     const below = (point, clear, rise) => env.inside(point) > clear && point.y < env.cut - rise;
     const string = Math.hypot(3.1 * step, 1.7 * step) + reach;
     const high = Math.min(env.cut, frame.top); // up to the cut, or to the cell's top where it is drawn whole
-    const centres = scatterIn(strung / 5, (point) => below(point, string + 0.3, string), { wide, low: frame.base, high });
+    const centres = yield* scatterIn(strung / 5, (point) => below(point, string + 0.3, string), { wide, low: frame.base, high });
     for (const centre of centres) onStrings.push(...polysome(centre, 5, step));
     polysomes = centres.length;
     spacing = (2.3 * step) / env.nm / factor; // nanometres of the ribosome's own size between a string's neighbours
-    free = scatterIn(total - onStrings.length, (point) => below(point, reach + 0.25, reach), { wide, low: frame.base, high }).map((position) => ({ position, turn: turned(random), ...(made ? {} : { scale: 0.85 + random() * 0.3 }) }));
+    free = (yield* scatterIn(total - onStrings.length, (point) => below(point, reach + 0.25, reach), { wide, low: frame.base, high })).map((position) => ({ position, turn: turned(random), ...(made ? {} : { scale: 0.85 + random() * 0.3 }) }));
     drawShapes([...free, ...onStrings], radius * 0.95, 0, true, made);
     anchor = (centres[0] || free[0]?.position || env.core.at).clone();
   } else if (!real) {
     // A large cell, parts enlarged: a few hundred, the number the picture's choice.
     radius = 0.08;
     const near = (point) => env.inCytoplasm(point, 0.45) && point.y > env.cut - 2.4 && point.y < env.cut - 0.05;
-    free = scatterIn(130, near, { wide, low: env.cut - 2.4, high: env.cut }).map((position) => ({ position, turn: turned(random), scale: 0.85 + random() * 0.3 }));
-    const centres = scatterIn(9, (point) => env.inCytoplasm(point, 1.2) && point.y > env.cut - 1.2 && point.y < env.cut - 0.35, { wide, low: env.cut - 1.2, high: env.cut });
+    free = (yield* scatterIn(130, near, { wide, low: env.cut - 2.4, high: env.cut })).map((position) => ({ position, turn: turned(random), scale: 0.85 + random() * 0.3 }));
+    const centres = yield* scatterIn(9, (point) => env.inCytoplasm(point, 1.2) && point.y > env.cut - 1.2 && point.y < env.cut - 0.35, { wide, low: env.cut - 1.2, high: env.cut });
     for (const centre of centres) onStrings.push(...polysome(centre, 7, radius));
     polysomes = centres.length;
     const studs = built.studs.map((stud) => ({ position: stud.position, direction: stud.direction, scale: 0.85 }));
@@ -938,7 +959,7 @@ function ribosomes(env, random, built, bound) {
   } else {
     // To scale in a large cell a ribosome is about 25 nm: dots, free and on the rough ER.
     const dust = own ? own.points({ hue: "bioRibosome", size: 1.1, opacity: 0.4, drift: 0.1 }) : ctx.neutralPoints({ size: 1.1, opacity: 0.35, drift: 0.1 });
-    free = scatterIn(6000, (point) => env.inCytoplasm(point), { wide, low: frame.base, high: env.cut + 0.2 }).map((position) => ({ position }));
+    free = (yield* scatterIn(6000, (point) => env.inCytoplasm(point), { wide, low: frame.base, high: env.cut + 0.2 })).map((position) => ({ position }));
     const studDots = own ? own.points({ hue: "bioRibosome", shade: -0.15, size: 1.3, opacity: 0.8 }) : ctx.neutralPoints({ size: 1.3, opacity: 0.8 });
     const add = (object) => (own ? own.add(object) : ctx.illustrate(object));
     add(env.dots(free.map((item) => item.position), dust));

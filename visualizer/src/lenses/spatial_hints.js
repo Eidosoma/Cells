@@ -50,10 +50,6 @@ import { PresetCamera, presetsOf } from "./spatial_presets.js";
 
 /** The address's word for the viewer's own opening (`opening=viewer`), as `body=shapes` is for the run's own shapes. */
 export const OWN_OPENING = "viewer";
-/** The address's words that state the camera (src/ui/viewer.js applies them once the package is read). */
-export const CAMERA_WORDS = Object.freeze(["azimuth", "polar", "distance", "target", "up"]);
-/** What of a hint each of the address's words keeps from being applied, by the hint's item. */
-export const ADDRESS_WORDS = Object.freeze({ runs: ["compare", "runs"], time: ["time", "side"], preset: CAMERA_WORDS, colour: ["colour"], field: ["field"], exchange: ["exchange"], trails: ["trails"], select: ["select"], charts: ["charts"], centre: ["centre"] });
 /**
  * How a hint's trails are drawn (`trails_of`): the viewer's own way, never the hint's (a trail's length is not a hint's):
  * the last stretch before the playhead, as long as the exchange's stretch (a quarter of the run unless the visitor sets it).
@@ -85,13 +81,13 @@ export class HintChoice {
     this.found = null; // pkg.hint(), once read
     this.declined = null; // "address" (opening=viewer) or "press" (the card's): the viewer's own opening was asked for
     this.unknown = null; // a word of the address's `opening` this viewer does not read
-    this.cameraAsked = false; // the address states the camera (CAMERA_WORDS)
+    this.cameraAsked = false; // the address states the camera (src/ui/viewer.js, CAMERA_WORDS)
     this.selectAsked = false; // the address chooses a part (`select`): the page chooses it once the runs are read
     this.asked = null; // what the address asked of the view before the hint was read: { compare, time, colour, field, charts, camera }
     this.spent = false; // the hint's one chance: the first build of the arms the package opens on
     this.part = null; // the part the hint chose (its card open), by its page id: it writes no address by itself
     this.applied = null; // what was applied: { runs, time, preset, centre, colour, field, exchange, trails, select, charts } (each its words, or null)
-    this.kept = []; // the hint's items the address kept from being applied (ADDRESS_WORDS' keys)
+    this.kept = []; // the hint's items the address kept from being applied, by the names of `applied`
     this.left = []; // what a run shown cannot give: [{ run, says }] (run: its label, or null for the opening as a whole)
     this.listed = []; // what of the charts and the fields is listed and not opened, in words
     this.camera = new PresetCamera(view, () => (this.found?.status === "read" ? this.found.presets : []));

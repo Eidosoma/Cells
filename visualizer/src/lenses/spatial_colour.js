@@ -23,7 +23,6 @@ import * as T from "../three.js";
 import { Ramp, parse } from "../replay/ramp.js";
 import { hasEnds } from "../spatial/range.js";
 import { TISSUE_COLOURS } from "../ui/tissue_styles.js";
-import { BLANK } from "./spatial_finish.js";
 import { kindOf } from "./spatial_kinds.js";
 import { number } from "./spatial_words.js";
 
@@ -212,9 +211,6 @@ export function scaleOf(track, ranges, { dark = false, palette = null, arms = []
     legend: { label, unit, gradient: ramp.css(), ticks: flat ? [{ at: 0.5, text: number(low) }] : [{ at: 0, text: number(low) }, { at: 1, text: number(high) }], marks: [], said: [flat ? `Every saved sample of ${many} is ${number(low)}${unit ? ` ${unit}` : ""}.` : `From the least to the most saved sample of ${many}: ${span}.`, behind, ...lacking].filter(Boolean).join(" ") },
   };
 }
-
-/** The tones of the look of no value, for the legend's swatch. */
-export const blankTones = (dark) => BLANK[dark ? "dark" : "light"];
 
 /**
  * One rule for everything that takes a quantity's colour from an entity's own value: a shape and a sheet's faces in an

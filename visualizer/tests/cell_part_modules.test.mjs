@@ -58,9 +58,9 @@ test("each part module asks only for the map's names it declares, on every path,
         const asked = [];
         const watched = CELL_PARTS.map((module) => ({
           ...module,
-          build(env) {
+          *pieces(env) {
             asked.length = 0;
-            const out = module.build(env);
+            const out = module.pieces ? yield* module.pieces(env) : module.build(env);
             const strange = asked.filter((name) => !module.draws.includes(name));
             assert.deepEqual(strange, [], `${file.id}, ${mode}, ${neighbours ? "in a layer" : "alone"}: ${module.kind} asked for names it does not declare`);
             return out;
