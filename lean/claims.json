@@ -42,6 +42,32 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d585-cooperative-ring": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8",
+      "record_revision": "e6bf53fe0135af40d3cb2256de8cc063f2420e9d",
+      "sources": {
+        "Four reversible ring pairs": "src/cells/execution/cuda_fused/hooks.py#L2791-L2808",
+        "Secant reservoir": "src/cells/execution/cuda_fused/hooks.py#L2738-L2761",
+        "Cooperative log difference": "src/cells/execution/cuda_fused/hooks.py#L4683-L4711",
+        "Site quantization": "src/cells/execution/cuda_fused/hooks.py#L4714-L4751",
+        "Proposal rates and occupancy guards": "src/cells/execution/cuda_fused/hooks.py#L4784-L4872",
+        "Site, cofactor and port updates": "src/cells/execution/cuda_fused/hooks.py#L4875-L5148",
+        "Five-shaft test fixture": "tests/unit/test_cuda_fused_backend.py#L2508"
+      },
+      "record_inputs": {
+        "Cooperative ring identities": "lean/CellsProofs/Transport/CooperativeRing.lean",
+        "Factorial site energy": "lean/CellsProofs/Chemistry/DiscreteJump.lean",
+        "Acceptance probability": "lean/CellsProofs/Transport/SwitchRing.lean",
+        "Base fixture": "lean/checks/discrete_jump.py#L164",
+        "Motor fluorescence observations": "lean/checks/data/cooperative_ring.json"
+      },
+      "driver": "lean/checks/cooperative_ring.py",
+      "record": "lean/PROGRESS.md#d585-ring"
+    },
     "d585-binding-budget": {
       "kind": "engine",
       "models": [],
@@ -9458,9 +9484,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d585-cooperative-ring",
           "d582-cooperative-ring"
         ],
-        "result": "On the [D582 CPU reference](../PROGRESS.md#d582-ring) all 40 channels fired and reversed. All 15 channels with rejection sampling also rejected a controlled offer without changing any inventory or extent. Each of the two paths used one ligand and one water and restored every ring count. All five shafts refused fractional sites and excessive support, and the ten depletion checks disabled their channels."
+        "result": "[D585 on CPU](../PROGRESS.md#d585-ring) reproduced the complete D582 output byte for byte, including the channel counts, rejected offers and two closed paths.\n\nOn the [D582 CPU reference](../PROGRESS.md#d582-ring) all 40 channels fired and reversed. All 15 channels with rejection sampling also rejected a controlled offer without changing any inventory or extent. Each of the two paths used one ligand and one water and restored every ring count. All five shafts refused fractional sites and excessive support, and the ten depletion checks disabled their channels."
       },
       "biology": {
         "status": "open",
@@ -9591,9 +9618,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d585-cooperative-ring",
           "d582-cooperative-ring"
         ],
-        "result": "The [D582 CPU reference](../PROGRESS.md#d582-ring) matched all 41,630 enabled forward and reverse pairs to within 8.89 × 10⁻¹⁶ in log units. Across 195 offers the largest absolute heat error was about 6.66 × 10⁻¹⁵ kBT. Both paths had zero cooperative heat and 2.3711331 kBT total. The comparison used a 2⁴⁰ table offset and detected all three types of planted error."
+        "result": "[D585 on CPU](../PROGRESS.md#d585-ring) reproduced the complete D582 output byte for byte, including the 41,630 reversible pairs, 195 offers and three planted error counts.\n\nThe [D582 CPU reference](../PROGRESS.md#d582-ring) matched all 41,630 enabled forward and reverse pairs to within 8.89 × 10⁻¹⁶ in log units. Across 195 offers the largest absolute heat error was about 6.66 × 10⁻¹⁵ kBT. Both paths had zero cooperative heat and 2.3711331 kBT total. The comparison used a 2⁴⁰ table offset and detected all three types of planted error."
       },
       "biology": {
         "status": "open",
@@ -12997,7 +13025,7 @@
           "Local proof of indistinguishable rounded debits and a one-tick remainder": "https://github.com/Eidosoma/Cells/blob/2cf9601ff2408368736532b7cdfd20a633a690e6/lean/CellsProofs/Tissue/TubeTransport.lean#L260",
           "Imported Mathlib List.sum_map_mul_left and List.sum_map_mul_right for scaled packet sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/List.lean#L77",
           "Imported Mathlib Int.cast_list_sum for exact conversion of the total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L346",
-          "Local gross withdrawal reconstruction and impossibility of a test using only net flow": "https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/CellsProofs/Tissue/TubeTransport.lean#L295"
+          "Local gross withdrawal reconstruction and impossibility of a test using only net flow": "https://github.com/Eidosoma/Cells/blob/e6bf53fe0135af40d3cb2256de8cc063f2420e9d/lean/CellsProofs/Tissue/TubeTransport.lean#L295"
         }
       },
       "numerical": {
