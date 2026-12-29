@@ -281,7 +281,7 @@ export class Lipids {
 
 export class Near {
   constructor(lens, cell, zone) {
-    Object.assign(this, { lens, cell, zone, kinds: [], dots: [], crowds: {}, much: 0 }); // `dots`: some more of the picture's own, which hang in the cell; `crowds`: of a kind, all its dots, which give way where the things themselves are drawn
+    Object.assign(this, { lens, cell, zone, kinds: [], dots: [], crowds: {}, much: 0 }); // `dots`: some more of the picture's own, which hang in the cell; `crowds`: of a kind, all its dots, which give way where the things themselves are drawn; `much`: how far the proteins themselves are there, at their full number
     this.group = new THREE.Group();
     this.group.userData.unpickable = true;
   }
@@ -365,7 +365,7 @@ export class Near {
       const [from, to, across] = SEEN[name], much = cell * smooth(from, to, (across * NM) / perPixel), { uniforms, mesh } = balls;
       if (crowd) crowd.zone.fade = much;
       share[name] = much;
-      this.much = Math.max(this.much, much);
+      if (name === "protein") this.much = much;
       mesh.visible = much > 0.01;
       if (!mesh.visible) continue;
       uniforms.uMuch.value = much * (source?.part?.dim ? 0.3 : 1);
