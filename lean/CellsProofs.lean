@@ -9,6 +9,7 @@ import CellsProofs.Chemistry.BindingReference
 import CellsProofs.Chemistry.BindingDirections
 import CellsProofs.Chemistry.BindingReleaseBounds
 import CellsProofs.Chemistry.BindingMultiplicity
+import CellsProofs.Chemistry.BindingMargin
 import CellsProofs.Chemistry.BindingProjection
 import CellsProofs.Chemistry.BindingResponse
 import CellsProofs.Chemistry.BindingCurvature
