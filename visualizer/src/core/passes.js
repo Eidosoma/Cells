@@ -39,15 +39,23 @@ import { asIf, shadersOf } from "./making.js";
 const SOLIDS = 29, GLOW = 30;
 const NO_CUT = {}; // the key for materials that are not cut
 
-// What of a surface is written into its shader, and three.js does not look at before it draws with the shader it has: a view that changes one of them
-// is to say so (`needsUpdate`). As they are; those of which only counts whether they are above nothing; and what may change within.
-const IN_SHADER = [
-  "transparent", "side", "forceSinglePass", "blending", "alphaToCoverage", "alphaHash", "premultipliedAlpha", "dithering", "vertexColors", "flatShading", "fog", "clipIntersection", "combine", "normalMapType",
-  "envMap", "map", "alphaMap", "lightMap", "aoMap", "bumpMap", "normalMap", "displacementMap", "emissiveMap", "metalnessMap", "roughnessMap", "specularMap", "specularColorMap", "specularIntensityMap", "gradientMap",
-  "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "iridescenceMap", "iridescenceThicknessMap", "sheenColorMap", "sheenRoughnessMap", "transmissionMap", "thicknessMap", "anisotropyMap",
-  "vertexShader", "fragmentShader", "onBeforeCompile", "customProgramCacheKey",
-];
-const IN_SHADER_ABOVE_NOTHING = ["alphaTest", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion"];
+// What of a lit surface three.js writes into its shader (WebGLPrograms, getParameters and getProgramCacheKey) and does not look at before it draws with the
+// shader it has (WebGLRenderer, setProgram): a view that changes one of them is to say so (`needsUpdate`), or `tellChanged` finds it. What three.js does look
+// at itself (lamps, cuts, fog, surroundings, light's curve, colours out, copies, colours and bends of the shape) is not here. tests/look.test.mjs reads
+// three.js's own text and fails where another version reads another thing.
+export const IN_SHADER = {
+  /** Compared as they are. */
+  whole: ["transparent", "side", "forceSinglePass", "blending", "alphaToCoverage", "alphaHash", "premultipliedAlpha", "dithering", "vertexColors", "flatShading", "fog", "clipIntersection", "combine", "normalMapType", "precision", "vertexShader", "fragmentShader", "onBeforeCompile"],
+  /** Pictures laid on it: which one, and by which of the shape's places. */
+  maps: [
+    "envMap", "map", "alphaMap", "lightMap", "aoMap", "bumpMap", "normalMap", "displacementMap", "emissiveMap", "metalnessMap", "roughnessMap", "specularMap", "specularColorMap", "specularIntensityMap", "gradientMap",
+    "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "iridescenceMap", "iridescenceThicknessMap", "sheenColorMap", "sheenRoughnessMap", "transmissionMap", "thicknessMap", "anisotropyMap",
+  ],
+  /** Numbers of which only counts whether they are above nothing. */
+  above: ["alphaTest", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion"],
+};
+/** The word three.js tells a surface's own shader by where the surface gives none: the text of `onBeforeCompile`, which is compared as it is. */
+const NO_WORD = THREE.Material.prototype.customProgramCacheKey;
 /** Whether the scene's lamps fall on a surface: three.js's own list (WebGLRenderer, materialNeedsLights). */
 const lit = (material) => material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial || material.isMeshToonMaterial || material.isShadowMaterial || (material.isShaderMaterial && material.lights === true);
 
@@ -165,7 +173,8 @@ export class Finish {
    * and when they are others than at the last drawing it sets up every lit surface again, one by one, before it draws with it. Drawn under its own
    * name both ways, without its lamps and then with them, the scene had this done to all of it in every picture (28 December 2026: 77
    * surfaces of the human cell, about 1 ms of the processor's time of 4 to 7). Under two names it stays set up. It holds nothing of its own: what is read from it, and the one
-   * thing three.js writes to it, are the scene's.
+   * thing three.js writes to it, are the scene's. A lit thing that is marked to glow is drawn under both names: three.js numbers the changes of all scenes' lamps
+   * in one row, so it sees each time that they are others, and wires that thing anew as it always did.
    */
   bare(scene) {
     if (!this.bares.has(scene)) {
@@ -192,8 +201,14 @@ export class Finish {
       };
       now(type);
       now(enabled);
-      for (const name of IN_SHADER) now(material[name]);
-      for (const name of IN_SHADER_ABOVE_NOTHING) now(material[name] > 0);
+      for (const name of IN_SHADER.whole) now(material[name]);
+      for (const name of IN_SHADER.maps) {
+        const map = material[name];
+        now(map);
+        now(map?.channel);
+      }
+      for (const name of IN_SHADER.above) now(material[name] > 0);
+      now(material.customProgramCacheKey === NO_WORD ? null : material.customProgramCacheKey());
       let defines = "";
       for (const name in material.defines) defines += `${name}=${material.defines[name]} `;
       now(defines);
