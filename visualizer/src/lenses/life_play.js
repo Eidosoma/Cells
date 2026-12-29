@@ -107,10 +107,15 @@ export class Life {
     const s = this.on ? this.clock.placeOf(id) : null;
     if (s === null) return false;
     this.stopped = id;
+    // An address, before anything is drawn: at its two ends the lens opens there by itself, as it does without a life.
+    if (!this.lens.built && ["egg", "adult"].includes(id)) { this.player.seek(s); this.state = id; return false; }
     if (s === this.at && !this.way) return true;
     this.player.pause();
     this.way = null;
     this.leave();
+    this.free = false; // nobody has turned this view: the eye stands at once where it stands at that moment
+    this.last = null;
+    this.hand = { azimuth: 0, polar: 0, near: 1, off: new THREE.Vector3() };
     this.player.seek(s);
     this.lens.onStage?.(id);
     return true;
@@ -150,8 +155,11 @@ export class Life {
     if (this.state === "adult") this.home.copy(this.adultAt() ?? this.home); else this.home.set(0, 0, 0);
     this.state = "between";
     this.hand = null;
-    this.lens.onChrome?.();
+    this.tell();
   }
+
+  /** The page's words are to be read again: once there is a picture for them. */
+  tell() { if (this.lens.stops) this.lens.onChrome?.(); }
 
   /** The middle of the adult's own figure in the world, where that stands. */
   adultAt() {
@@ -185,7 +193,7 @@ export class Life {
     // The world is another, the picture the same: the eye is moved as the animal is, and goes to the stop's own place from there.
     if (to) { view.target.add(to).sub(this.was ?? to); rig.setView(view); if (this.still) rig.setView(at); else if (this.neutral) rig.flyTo(at, 700); }
     this.hidden();
-    lens.onChrome?.();
+    this.tell();
   }
 
   /** Whether the eye is where the life put it, and not where a hand did. */
@@ -252,13 +260,13 @@ export class Life {
         this.moving = true;
         if (this.way) this.along(real / 1000); else this.player.tick(real);
         this.moving = false;
-        if (!this.moves) lens.onChrome?.();
+        if (!this.moves) this.tell();
       }
     } else if (this.state !== "between" && this.at !== this.clock.placeOf(this.state)) this.leave(); // the strip was drawn along
     this.arrive();
     if (this.state === "between") this.camera(real / 1000);
     const says = `${this.here} ${this.state === "between" ? this.clock.phaseAt(this.at).now : ""} ${this.swims() > 0}`;
-    if (says !== this.said) (this.said = says), lens.onChrome?.();
+    if (says !== this.said) (this.said = says), this.tell();
     return this.shows(real) || this.moves || this.swims() > 0 || (this.state === "between" && !this.free && !this.neutral); // the eye is still going over to its place
   }
 
@@ -286,9 +294,9 @@ export class Life {
     return true;
   }
 
-  shown() { this.weight = this.lens.pictureWeight = 0; this.lens.fades(true); }
+  shown() { this.weight = this.lens.pictureWeight = 0; if (this.lens.stops) this.lens.fades(true); }
   /** Nothing of it is drawn, and the lens's own picture is whole. */
-  hidden() { if (this.figure) this.figure.group.visible = this.egg.group.visible = false; if (this.weight !== 1) { this.weight = this.lens.pictureWeight = 1; if (this.lens.built) this.lens.fades(true); } }
+  hidden() { if (this.figure) this.figure.group.visible = this.egg.group.visible = false; if (this.weight !== 1) { this.weight = this.lens.pictureWeight = 1; if (this.lens.stops) this.lens.fades(true); } }
 
   /** The ground behind it: the one the page's own bodies stand on at a level. Whether it said one. */
   ground() {
@@ -363,6 +371,7 @@ export class Life {
     if (egg.group.visible) {
       const at = this.ready(s) ? s : Math.min(s, UNCUT), open = smooth(OPENS[0], OPENS[1], at) * (1 - smooth(OPENS[2], OPENS[3], at));
       skin.uAge.value = at; skin.uSunk.value = 1;
+      skin.uStand.value = 1 - smooth(18.4, BALL_ENDS, at); // its furrows are only light by the time the net, which has none in its form, takes over
       egg.group.scale.setScalar(600); egg.group.position.copy(this.home);
       skin.uWedge.value = 0.86 * open; skin.uTurn.value = Math.PI / 2 - (seenAt(17.6).azimuth + 0.12); // toward the eye
       egg.before(stage.camera, { sky, view, open, much: (1 - this.weight) * this.come, plain });

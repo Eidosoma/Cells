@@ -62,7 +62,7 @@ vec3 shadeOf(vec3 p, vec2 cell, float inside, out float lip) {
 const CREASE = { sharp: "#define CREASE(d) abs(d)\n", blunt: (spacing) => `#define CREASE(d) sqrt((d) * (d) + ${(spacing * spacing).toFixed(6)})\n` };
 
 /** What every embryo skin on the page reads: one set of numbers. */
-export const skinUniforms = () => ({ uCuts: { value: null }, uAge: { value: 0 }, uWedge: { value: 0 }, uSunk: { value: 1 }, uTurn: { value: 0 }, uClearing: { value: 0 }, uLift: { value: 0 }, uHollow: { value: new THREE.Vector4(0.34, 0.47, 0.6, 0) }, uDark: { value: new THREE.Color(0x56504a) }, uPale: { value: new THREE.Color(0xe5dcc6) }, uYolk: { value: new THREE.Color(0xeae0cb) } });
+export const skinUniforms = () => ({ uCuts: { value: null }, uAge: { value: 0 }, uWedge: { value: 0 }, uSunk: { value: 1 }, uStand: { value: 1 }, uTurn: { value: 0 }, uClearing: { value: 0 }, uLift: { value: 0 }, uHollow: { value: new THREE.Vector4(0.34, 0.47, 0.6, 0) }, uDark: { value: new THREE.Color(0x56504a) }, uPale: { value: new THREE.Color(0xe5dcc6) }, uYolk: { value: new THREE.Color(0xeae0cb) } });
 
 export function cutsTexture(whole) {
   const side = 64, data = Float32Array.from(whole, (v) => v / 32000), texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.FloatType);
@@ -79,11 +79,13 @@ export function embryoSurface(level, { lamps, uniforms, on, spacing = 0.02 }) {
   material.side = on === "within" ? THREE.DoubleSide : THREE.FrontSide;
   if (on === "net") Object.assign(material, { depthWrite: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   material.userData.noContact = on === "within";
+  // Cut yolk is matt: the glaze, and the cold room it mirrors, are the outer skin's alone.
+  if (on === "within") Object.assign(material, { clearcoat: 0, sheen: 0, specularIntensity: 0.25, roughness: 0.92 });
   material.onBeforeCompile = (shader) => {
     before(shader);
     Object.assign(shader.uniforms, uniforms);
     const told = "varying vec3 vBirth; varying vec3 vFacing; varying float vWithin;", head = `${CREASE.sharp}${told}\n${CELLS}`;
-    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${CREASE.blunt(spacing)}${told}\n${CELLS}\n${on === "net" ? "attribute vec3 birth; uniform float uLift;" : on === "within" ? "attribute float part; uniform float uTurn;" : ""}`).replace("#include <beginnormal_vertex>", {
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${CREASE.blunt(spacing)}${told}\n${CELLS}\n${on === "net" ? "attribute vec3 birth; uniform float uLift;" : on === "within" ? "attribute float part; uniform float uTurn;" : "uniform float uStand;"}`).replace("#include <beginnormal_vertex>", {
       ball: "#include <beginnormal_vertex>\nvBirth = position; vFacing = position; vWithin = 0.0;",
       net: "#include <beginnormal_vertex>\nvBirth = birth; vFacing = normal; vWithin = 0.0;",
       // Two half discs that stand at the quarter's two sides, and the hollow's own wall.
@@ -91,7 +93,7 @@ export function embryoSurface(level, { lamps, uniforms, on, spacing = 0.02 }) {
 if (part < 1.5) { float a = uTurn + (part < 0.5 ? 1.0 : -1.0) * uWedge; placed = vec3(position.x, position.y * cos(a), position.y * sin(a)); objectNormal = vec3(0.0, -sin(a), cos(a)) * (part < 0.5 ? -1.0 : 1.0); }
 else { placed = vec3(-uHollow.x - position.x * uHollow.y, position.yz * uHollow.z); objectNormal = normalize(vec3(position.x / uHollow.y, -position.yz / uHollow.z)); }
 vBirth = placed; vFacing = objectNormal; vWithin = part + 1.0;`,
-    }[on]).replace("#include <begin_vertex>", (text) => `${text}\n${on === "ball" ? "{ vec2 told; transformed = position * (1.0 + furrows(position, told).x); }" : on === "within" ? "transformed = placed;" : "transformed += normal * uLift;"}`);
+    }[on]).replace("#include <begin_vertex>", (text) => `${text}\n${on === "ball" ? "{ vec2 told; transformed = position * (1.0 + uStand * furrows(position, told).x); }" : on === "within" ? "transformed = placed;" : "transformed += normal * uLift;"}`);
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${head}\n${PIGMENT}\nuniform mat3 normalMatrix; uniform float uTurn, uClearing;`)
       .replace("float veinHere = VEIN;", `float veinHere = VEIN;
 vec2 cell; float lip; float within = step(0.5, vWithin);
@@ -100,6 +102,8 @@ ${on === "net" ? "" : `{ float a = atan(vBirth.z, vBirth.y) - uTurn; a = abs(ata
 vec4 sunk = furrows(vBirth, cell); float rind = within * (1.0 - smoothstep(0.955, 0.985, length(vBirth)));
 diffuseColor.rgb = shadeOf(normalize(vBirth), cell, rind, lip);
 ${on === "within" ? "if (vWithin > 2.5) diffuseColor.rgb *= 0.80;" : ""}`)
+      // The two faces of the opening light each other, warm, as pale walls do: least at the bottom of the fold and in the hollow.
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>${on === "within" ? "\ntotalEmissiveRadiance += diffuseColor.rgb * diffuseColor.rgb * (vWithin > 2.5 ? 0.10 : 0.34 * smoothstep(-0.1, 0.8, length(vBirth.yz)));" : ""}`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
 { vec3 face = normalize(vFacing), slope = sunk.yzw * ${on === "within" ? "1.35" : "1.0"}; slope -= dot(slope, face) * face; vec3 turned = normalize(face - slope); normal = normalize(normalMatrix * turned) * ${on === "within" ? "(gl_FrontFacing ? 1.0 : 1.0)" : "1.0"}; nonPerturbedNormal = normal; }`);
     if (on === "net") shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `{ float nv = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); diffuseColor.a = opacity * (1.0 - smoothstep(0.0, 1.0, uClearing * 1.6 - 0.6 * (1.0 - nv))); }\n#include <opaque_fragment>`);
@@ -115,7 +119,7 @@ ${on === "within" ? "if (vWithin > 2.5) diffuseColor.rgb *= 0.80;" : ""}`)
 export function plainSurface(on, uniforms, spacing = 0.02) {
   const ball = on === "ball", material = new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uFill: { value: new THREE.Color() }, uLine: { value: new THREE.Color() } }, toneMapped: false,
-    vertexShader: `varying vec3 vN, vV, vBirth;\n${ball ? `${CREASE.blunt(spacing)}${CELLS}` : ""}\nvoid main() { vec3 p = position; vBirth = position; ${ball ? "vec2 told; p *= 1.0 + furrows(position, told).x;" : ""} vec4 at = modelViewMatrix * vec4(p, 1.0); vN = normalMatrix * normal; vV = -at.xyz; gl_Position = projectionMatrix * at; }`,
+    vertexShader: `varying vec3 vN, vV, vBirth;\n${ball ? `uniform float uStand;\n${CREASE.blunt(spacing)}${CELLS}` : ""}\nvoid main() { vec3 p = position; vBirth = position; ${ball ? "vec2 told; p *= 1.0 + uStand * furrows(position, told).x;" : ""} vec4 at = modelViewMatrix * vec4(p, 1.0); vN = normalMatrix * normal; vV = -at.xyz; gl_Position = projectionMatrix * at; }`,
     fragmentShader: `uniform vec3 uFill, uLine; varying vec3 vN, vV, vBirth;\n${ball ? `${CREASE.sharp}${CELLS}` : ""}\nvoid main() { float nv = abs(dot(normalize(vN), normalize(vV))), line = 0.8 * (1.0 - smoothstep(0.08, 0.5, nv)); ${ball ? "vec2 told; furrows(vBirth, told); line = max(line, 0.7 * smoothstep(0.25, 0.8, told.x));" : ""} gl_FragColor = vec4(mix(uFill, uLine, line), 1.0);\n#include <colorspace_fragment>\n}`,
   });
   material.userData = { sketch: true, noContact: true };
