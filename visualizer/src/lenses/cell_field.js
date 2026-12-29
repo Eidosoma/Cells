@@ -1,13 +1,14 @@
 // The field of cells: what is seen on the way between an organ and the sheet of cells in a living cell's view, where else nothing but the sheet's ring is drawn. A layer of cells like the sheet's, at
-// their true size, goes on round the sheet in the ring's own plane, a few millimetres of it: from far off a pale speck in the ring, nearer by a patch that comes apart into cells. It is scenery and
+// their true size, goes on round the sheet, in its plane and farther off in the ring's, a few millimetres of it: from far off a pale speck in the ring, nearer by a patch that comes apart into cells. It is scenery and
 // says so: no name, no press, nothing modelled, and it is gone at every stop. One flat mesh and one shader, in which each cell is worked out where it is seen; as the cells fall below a few of the page's
 // pixels, it goes over into their mean.
 
 import * as THREE from "../three.js";
+import { shadersOf } from "../core/making.js";
 import { quiet } from "./cell_levels.js";
 
 /** How far the field goes on from the sheet's middle, in micrometres, and how much it hides at the most. */
-const FAR = 4200, SOLID = 0.86;
+const FAR = 4200, SOLID = 0.9;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 const vertexShader = /* glsl */ `
@@ -80,11 +81,11 @@ void main() {
   float tone = 0.9 + 0.2 * lot[own].z, wide = 0.2 + 0.05 * lot[own].x;
   float core = 1.0 - smoothstep(wide - 0.05, wide + 0.02, length(at[own] + 0.14 * (lot[own].yz - 0.5)));
   float dark = 1.0 - smoothstep(0.0, 0.085, seam);
-  vec3 near_ = mix(mix(uColour * tone, uCore, 0.36 * core), uSeam, 0.55 * dark) * lit + vec3(1.0, 0.98, 0.94) * (0.2 * uGlow * glint + 0.08 * aslant);
+  vec3 near_ = mix(mix(uColour * tone, uCore, 0.24 * core), uSeam, 0.44 * dark) * lit + vec3(1.0, 0.98, 0.94) * (0.12 * uGlow * glint + 0.08 * aslant);
   vec3 far_ = mix(uColour, uSeam, 0.12) * (0.62 + 0.46 * max(dot(uFace, uSun), 0.0)) + 0.01;
   // Of cells too small to be told apart a grain is left, a few of the page's pixels wide at any distance: handfuls of them, a little lighter or darker.
   float step_ = log2(max(4.0 / pixels, 1.0)), low = floor(step_), grain = mix(grainAt(p / exp2(low)), grainAt(p / exp2(low + 1.0) + 17.0), step_ - low) - 0.5;
-  vec3 colour = mix(far_ * (1.0 + 0.2 * grain), near_, seen);
+  vec3 colour = mix(far_ * (1.1 + 0.34 * grain), near_, seen);
   // It ends cell by cell, or grain by grain, and begins where the sheet's own paler cells end.
   float rag = out_ / uFar + 0.34 * mix(grain, lot[own].z - 0.5, seen) * smoothstep(0.2, 0.7, out_ / uFar), edge = 1.0 - smoothstep(0.4, 0.86, rag);
   float inner = mix(smoothstep(uNear, uOuter, out_), 1.0, uGone);
@@ -99,6 +100,14 @@ export class Field {
     this.lens = lens;
     this.much = 0; // how much of it is there now: 0 at every stop
     this.mesh = null;
+    this.said = false;
+    this.ahead = null; // how to call off its making, once begun
+  }
+
+  *making() {
+    if (!this.mesh) this.make();
+    yield;
+    yield* shadersOf(this.lens.stage.renderer, [this.mesh], this.lens.drawnHow);
   }
 
   /** Where nothing is drawn: from where the sheet begins to go to where the organ has come. Null for a species that has no sheet or nothing larger. */
@@ -121,6 +130,11 @@ export class Field {
     const { lens } = this, { stage, sheet } = lens, { rig } = stage, shows = own && !lens.held && quiet(lens);
     this.much = shows ? this.shareAt(rig.distance) * (lens.pictureWeight ?? 1) * (1 - (lens.machine?.fade ?? 0)) : 0;
     const there = this.much > 0.004;
+    if (there !== this.said) {
+      this.said = there; // the page says that it is scenery, for as long as it is seen
+      if (own) lens.onChrome?.();
+    }
+    if (own && !this.mesh && !this.ahead && this.stretch) this.ahead = lens.stage.meanwhile?.(this.making()) ?? null; // before anybody is on that way
     if (there && !this.mesh) this.make();
     if (this.mesh) this.mesh.visible = there;
     if (!there) return;
@@ -130,6 +144,9 @@ export class Field {
     if (ring) FACE.crossVectors(c.sub(a), b.sub(a)).normalize();
     if (!ring || !(FACE.lengthSq() > 0.5)) FACE.set(0, 1, 0);
     if (FACE.y < 0) FACE.negate();
+    // As long as the sheet itself is seen, in the sheet's.
+    const { out } = this.stretch;
+    FACE.lerp(SKY.set(0, 1, 0), 1 - smooth(Math.log(out[1]), Math.log(4 * out[1]), Math.log(rig.distance))).normalize();
     RIGHT.set(1, 0, 0).addScaledVector(FACE, -FACE.x).normalize();
     UP.crossVectors(RIGHT, FACE); // the plane's own second way: the sheet's z
     this.mesh.matrix.makeBasis(RIGHT, UP, SKY.copy(FACE).negate()).setPosition(MID.copy(FACE).multiplyScalar((sheet.heights.lid + 1) * u));
@@ -161,7 +178,7 @@ export class Field {
       uniforms: Object.fromEntries([...["uPitch", "uMuch", "uNear", "uOuter", "uGone", "uGlow"].map((name) => [name, { value: 0 }]), ["uFar", { value: FAR }], ...["uColour", "uCore", "uSeam"].map((name) => [name, { value: new THREE.Color() }]), ...["uSun", "uRight", "uUp", "uFace"].map((name) => [name, { value: new THREE.Vector3() }])]),
     });
     material.userData.noContact = true;
-    this.mesh = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), { renderOrder: -5, frustumCulled: false, matrixAutoUpdate: false, raycast() {} });
+    this.mesh = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), { visible: false, renderOrder: -5, frustumCulled: false, matrixAutoUpdate: false, raycast() {} });
     this.mesh.userData.unpickable = true;
     lens.root.add(this.mesh);
   }

@@ -41,7 +41,7 @@ const MOST_STEPS = 24;
  *   turns    how fast they turn: the same for turning, in radians squared a second (0: they do not)
  *   reach    how long a step may be on an axis at most (its standard deviation): a part of the narrowest wall it could otherwise step over
  *   room     what they walk in: `at(x, y, z, k)` names the room of a place for walker k, 0 where it cannot be; `crosses(x, y, z, x2, y2, z2)`, where there is one, whether
- *            something thin lies between two places; `taken(k, x, y, z)`, where there is one, is told of each step taken. A walker stays in the room it began in. None: they walk free
+ *            something thin lies between two places; `taken(k, x, y, z)`, where there is one, is told of each step taken; `among(far)`, where walkers turn one another back, how much longer their steps are for that. A walker stays in the room it began in. None: they walk free
  *   faces    which way each is turned at the start, as quaternions
  */
 export class Walkers {
@@ -71,7 +71,7 @@ export class Walkers {
   step(dt, first = 0, each = 1) {
     const { at, own, room, pace, chance, only } = this, count = only ? only.length : this.count;
     if (!own || !(dt > 0)) return;
-    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps), told = Boolean(room?.taken);
+    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), bare = Math.sqrt((2 * pace * dt) / steps), far = room?.among ? room.among(bare) : bare, told = Boolean(room?.taken);
     for (let m = first; m < count; m += each) {
       const k = only ? only[m] : m, i = 3 * k;
       if (!own[k]) continue;

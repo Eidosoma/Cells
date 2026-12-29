@@ -189,6 +189,7 @@ A level of a species file may also give:
 | `label_um` | Where the level's name is written, from its centre |
 | `sheet_mark` | `{"note", "roomy"}`: the words beside the ring that marks the sheet at this level. They find their own place, with a line to the ring (`note_at_um` and `band` are no longer read) |
 | `fade_in_um`, `fade_out_um` | The camera distances between which the level appears and gives way |
+| `kept` | The cell level only: `{"celsius", "protein_um2_s", "sources"}`, how warm the cell drawn is kept, which is the picture's choice, and how fast a protein goes about in its cytoplasm where a study of such a cell gives it, with its `sources`. The paces of what is loose in the picture follow from it (`src/lenses/cell_living.js`). Left out: 37 °C |
 
 Left out, each is worked out from the sizes of the shapes, so a species needs only its
 shapes to be drawn: the camera frames the level's own parts, and one level gives way to

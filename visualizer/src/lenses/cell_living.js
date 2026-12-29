@@ -11,6 +11,7 @@
 // 0.07 µm²/s for grains of 1.3 to 0.5 µm: 2014, 10.1371/journal.pone.0086847), the chromatin, the ER, the Golgi, channels and pumps, machines, and the ribosomes on a thread or on the ER.
 
 import * as THREE from "../three.js";
+import { shadersOf } from "../core/making.js";
 import { quiet } from "./cell_levels.js";
 import { Field } from "./cell_field.js";
 import { Road } from "./cell_road.js";
@@ -50,13 +51,13 @@ const MOST = 500;
  */
 export const PACES = { protein: 27, atp: 230, ion: 1150, inside: 950, water: 840, signal: 87, ribosome: 0.25, vesicle: 0.06, lipid: 5.4 };
 /**
- * The same for a species. Those figures are of warm cells; in one kept cooler all goes slower, for water is thicker there and heat drives less: worked out from water's own thickness (0.69 mPa s at
- * 37 °C), not measured. A plant's proteins have a figure of their own: in tobacco cells green fluorescent protein went about half as fast as in water (2000, 10.1242/jcs.113.22.3921).
+ * The same in a cell `kept` as its species' file says (schema/SPECIES_SHAPES.md). Those figures are of warm cells; in one kept cooler all goes slower, for water is thicker there and heat drives
+ * less: worked out from how thick water is at each warmth, not measured. A figure of such a cell's own goes before.
  */
-const KEPT = { planarian: [20, 1.0], fruitfly: [25, 0.89], thalecress: [22, 0.955] };
-export function pacesOf(species) {
-  const [degrees, thick] = KEPT[species] ?? [37, 0.69], slower = ((degrees + 273) / 310) * (0.69 / thick), all = Object.fromEntries(Object.entries(PACES).map(([kind, pace]) => [kind, pace * slower]));
-  return species === "thalecress" ? { ...all, protein: 43 } : all;
+const thickness = (kelvin) => 10 ** (247.8 / (kelvin - 140)); // of water, but for a factor: within 1 % of its measured one from 0 to 100 °C
+export function pacesOf({ celsius = 37, protein_um2_s: protein } = {}) {
+  const kelvin = celsius + 273.15, slower = (kelvin / 310.15) * (thickness(310.15) / thickness(kelvin)), all = Object.fromEntries(Object.entries(PACES).map(([kind, pace]) => [kind, pace * slower]));
+  return protein ? { ...all, protein } : all;
 }
 /** How fast a round thing turns that goes at `pace`, in radians squared a second: heat turns it as it moves it, by a law in its radius alone (3 D / 4 r², for a ball in a thin liquid). Worked out, not measured. */
 export const turnsOf = (pace, radius) => (3 * pace) / (4 * radius * radius);
@@ -328,18 +329,29 @@ export class Living {
     if (this.says && this.on && this.told !== (this.told = this.words())) this.says.textContent = this.told;
   }
 
+  /** How the cell shown is kept, by its species' file. */
+  get kept() {
+    return this.lens.species?.levels?.find(({ id }) => id === "cell")?.kept;
+  }
+
+  /** Where the paces are from, and what of the picture is its own choice. */
+  get sources() {
+    const { celsius, protein_um2_s: protein } = this.kept ?? {}, paces = pacesOf(this.kept);
+    return celsius === undefined ? SOURCES : `${SOURCES} Those are of warm cells. This one is taken to be kept at ${celsius} °C, which is the picture's choice, and there all goes slower: ${Number((PACES.atp / paces.atp).toPrecision(2))} times, worked out from how thick water is.${protein ? ` Its proteins go at ${protein}, half as fast as in water, as in tobacco cells (10.1242/jcs.113.22.3921).` : ""}`;
+  }
+
   /** The sentences on the page. */
   words() {
     const { lens } = this, close = lens.sizeMode === "schematic" && lens.zones?.find(({ name, mode }) => name === "molecules" && mode === "schematic")?.fade > 0.5, larger = close ? enlargementOf("schematic", lens.u) : 1;
     // A thing drawn larger than it is goes as much farther on the page, so in the same picture its time is slower by the square of that.
-    return `1 second here is ${timeWords(this.clock / larger ** 2)} ${close ? `at the membrane, drawn some ${Number(larger.toPrecision(1))} times too large` : "in the cell"}. What is loose goes about by chance, at measured paces: an illustration, not a run.`;
+    return `1 second here is ${timeWords(this.clock / larger ** 2)} ${close ? `at the membrane, drawn some ${Number(larger.toPrecision(1))} times too large` : "in the cell"}. What is loose goes about by chance, at measured paces: an illustration, not a run.${this.nearest?.much > 0.5 ? NEARBY : ""}`;
   }
 
   /** The same as a piece of the page that keeps up with the zoom; null while nothing moves. */
   note() {
     if (!this.on) return null;
     this.says ??= document.createElement("span");
-    this.says.title = SOURCES;
+    this.says.title = this.sources;
     this.says.textContent = this.told = this.words();
     return this.says;
   }
@@ -393,7 +405,7 @@ export class Living {
 
   /** What is loose in one size of the cell: its rooms and its walkers, in pieces (core/making.js). */
   *making(cell, set) {
-    const { lens } = this, { walls, frame } = cell, { layout } = walls, { u } = frame, reach = 1.6 * frame.equator.widest + 4, crowds = [], paces = Object.fromEntries(Object.entries(pacesOf(this.species)).map(([kind, pace]) => [kind, pace / u ** 2]));
+    const { lens } = this, { walls, frame } = cell, { layout } = walls, { u } = frame, reach = 1.6 * frame.equator.widest + 4, crowds = [], paces = Object.fromEntries(Object.entries(pacesOf(this.kept)).map(([kind, pace]) => [kind, pace / u ** 2]));
     const rooms = new Cytoplasm(walls);
     yield* rooms.making();
     const zone = lens.zones.find(({ name, mode }) => name === "cell" && mode === layout.mode), close = lens.zones.find(({ name, mode }) => name === "molecules" && mode === layout.mode);
@@ -438,6 +450,7 @@ export class Living {
     }
     yield* this.tokens({ cell, layout, paces, add, zone, close, rooms, seed: seed + 1 });
     if (real && cell.molecule.lipids) yield* this.nearby({ cell, set, found, rooms, paces, add, zone, close, reach, seed: seed + 20 });
+    if (set.near && lens.stage.renderer) yield* shadersOf(lens.stage.renderer, [...set.near.dots, ...set.near.group.children], lens.drawnHow);
     Object.assign(set, { crowds, rooms, ready: true });
     lens.stage.invalidate?.();
   }
@@ -462,6 +475,9 @@ export class Living {
       const walkers = new Walkers(places, { pace: paces[kind], reach: 0.1, seed: (seed += 1), room });
       yield* add(walkers, new Dots(walkers, dots, reach));
     }
+    Object.assign(near.crowds, Object.fromEntries(["protein", "ribosome", "atp"].map((kind) => [kind, found.filter((one) => one.kind === kind && one.object.isPoints).map(({ object }) => object)])));
+    near.crowds.protein.push(near.dots[0]);
+    near.crowds.atp.push(near.dots[1]);
     set.near = near;
     yield* near.making({ rooms, paces, turnsOf, sources, toward, seed, add: (crowd) => add(crowd.walkers, crowd, crowd.zone) });
   }
@@ -503,4 +519,5 @@ export class Living {
   }
 }
 
-const SOURCES = "Brownian motion: each loose thing takes steps by chance alone, with the diffusion coefficient measured for its kind, in µm²/s. A protein in the cytoplasm 27, and 87 in water (doi 10.1016/S0006-3495(97)78835-0). ATP 230: half of 464 in water (10.1016/0304-4165(96)00053-0, 10.1126/science.166.3910.1297). Sodium between cells 1,150 and water in them 840 (10.1002/mrm.20444). A lipid 5.4 (10.1083/jcb.200202050). Ribosomes 0.1 to 0.4 (10.7554/eLife.10415); how they turn follows from their size. Vesicles 0.06, in a nerve's ending (10.7554/eLife.15133). Each is one study: an indication. Organelles (0.03 to 0.07, 10.1371/journal.pone.0086847), chromatin, the ER, the Golgi, channels and pumps would move less than a pixel in a second, and stand. Walls turn the walkers back; they do not push one another. Where only a part of a crowd is drawn, one that leaves is replaced by one that comes in.";
+const SOURCES = "Brownian motion: each loose thing takes steps by chance alone, with the diffusion coefficient measured for its kind, in µm²/s. A protein in the cytoplasm 27, and 87 in water (doi 10.1016/S0006-3495(97)78835-0). ATP 230: half of 464 in water (10.1016/0304-4165(96)00053-0, 10.1126/science.166.3910.1297). Sodium between cells 1,150 and water in them 840 (10.1002/mrm.20444). A lipid 5.4 (10.1083/jcb.200202050). Ribosomes 0.1 to 0.4 (10.7554/eLife.10415); how they turn follows from their size. Vesicles 0.06, in a nerve's ending (10.7554/eLife.15133). Each is one study: an indication. Organelles (0.03 to 0.07, 10.1371/journal.pone.0086847), chromatin, the ER, the Golgi, channels and pumps would move less than a pixel in a second, and stand. Walls turn the walkers back. They do not push one another, but for the proteins at true size near the membrane, which turn one another back and still get on at the measured pace. Where only a part of a crowd is drawn, one that leaves is replaced by one that comes in. At true size: 900 ribosomes to a cubic micrometre, as in a HeLa cell with 3 million (10.1016/j.cell.2018.05.042) if it holds 3,300; 3 million proteins (10.1002/bies.201300066); ATP 3.2 mM (10.1007/BF00928361); of ions at 150 mM one in twenty.";
+const NEARBY = " Near by all is at true size and as dense as in a cell, but of ions one in 20; the shapes are the picture's choice.";

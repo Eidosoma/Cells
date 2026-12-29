@@ -30,9 +30,18 @@ const SHAPES = {
   lipid: [[0, 0, 0, 0.4]],
 };
 /** How large on the page, in its pixels, a kind must be drawn to come in, and to be there whole; and the way across it in nanometres. */
-const SEEN = { ribosome: [1.8, 3.4, 27], protein: [3.4, 6.5, 5], atp: [2.2, 4.5, 1.6], ion: [2.4, 4.5, 0.44], lipid: [1.6, 3, 0.8] };
-/** How much faster than the measured pace a protein's own small steps go, so that among its neighbours it gets on at that pace over ways longer than itself (tests/cell_walk.test.mjs). */
-export const AMONG = 2.1;
+const SEEN = { ribosome: [1.8, 3.4, 27], protein: [5, 9, 5], atp: [2.2, 4.5, 1.6], ion: [2.4, 4.5, 0.44], lipid: [1.6, 3, 0.8] };
+/**
+ * How much longer than by the measured pace a protein's own steps are, so that among its neighbours, which turn many of them back, it gets on at that pace over ways longer than itself. Of steps of
+ * `far` nanometres so large a part of the pace is left: measured on this crowd from 0.08 to 0.9 (tests/cell_walk.test.mjs), and the length asked for is the one with which the measured pace comes out.
+ */
+const left = (far) => 0.72 - 0.41 * far;
+export function among(bare) {
+  const own = Math.min(bare, 0.45);
+  let far = own;
+  for (let k = 0; k < 8; k++) far = own / Math.sqrt(left(far));
+  return far;
+}
 /** How far a lipid is held to its place, in nanometres, and how far one place is from the next. */
 const HELD = 0.12, APART = 0.85;
 
@@ -143,17 +152,19 @@ class BallCrowd extends Crowd {
  * The slice of cytoplasm in front of the membrane's close-up, in lengths along the membrane, up, and out of the cell; `solid`: what stands in it (along, out, radius), held off by `clear`. `apart(k, n)`: how
  * near two walkers may come, or none. Its other edges are open: what goes out there is replaced by what comes in.
  */
+const MOST_NEAR = 24; // more proteins than find room in one square, and an empty place
 export class Slice {
-  constructor({ along, heights, out, solid = [], clear = 0, radii = null, touch = 1 }) {
+  constructor({ along, heights, out, solid = [], clear = 0, radii = null, touch = 1, nm = NM }) {
     Object.assign(this, { along, heights, out, solid, clear, radii, touch });
     if (radii) {
       this.wide = 2 * touch * radii.reduce((most, one) => Math.max(most, one), 0);
       this.size = [Math.ceil((2 * along) / this.wide) + 1, Math.ceil((out[1] - out[0]) / this.wide) + 1];
-      this.bins = Array.from({ length: this.size[0] * this.size[1] }, () => []);
+      this.bins = new Int32Array(MOST_NEAR * this.size[0] * this.size[1]).fill(-1); // of each square of the slice, who is in it: the first empty place ends its list
       this.where = new Int32Array(radii.length).fill(-1);
       this.at_ = new Float64Array(3 * radii.length);
     }
     this.at = (x, y, z, k) => (this.open(x, y, z) && (!radii || this.free(x, y, z, k)) ? 1 : 0);
+    if (radii) this.among = (far) => among(far / nm) * nm;
     if (radii) this.taken = (k, x, y, z) => this.put(k, x, y, z);
   }
 
@@ -170,11 +181,13 @@ export class Slice {
 
   /** Whether walker k has room there among the others. */
   free(x, y, z, k) {
-    const { bins, size, radii, at_: at, touch } = this, home = this.bin(x, z), column = home % size[0];
-    for (let row = -size[0]; row <= size[0]; row += size[0]) for (let side = -1; side <= 1; side++) {
-      const bin = bins[home + row + side];
-      if (!bin || column + side < 0 || column + side >= size[0]) continue;
-      for (const n of bin) if (n !== k && (x - at[3 * n]) ** 2 + (y - at[3 * n + 1]) ** 2 + (z - at[3 * n + 2]) ** 2 < (touch * (radii[k] + radii[n])) ** 2) return false;
+    const { bins, size: [across, deep], radii, at_: at, touch, wide, along, out } = this, i = Math.floor((x + along) / wide), j = Math.floor((z - out[0]) / wide), own = radii[k];
+    for (let b = Math.max(0, j - 1), last = Math.min(deep - 1, j + 1); b <= last; b++) for (let a = Math.max(0, i - 1), end = Math.min(across - 1, i + 1); a <= end; a++) {
+      for (let p = MOST_NEAR * (b * across + a), n = bins[p]; n >= 0; n = bins[++p]) {
+        if (n === k) continue;
+        const dx = x - at[3 * n], dy = y - at[3 * n + 1], dz = z - at[3 * n + 2], room = touch * (own + radii[n]);
+        if (dx * dx + dy * dy + dz * dz < room * room) return false;
+      }
     }
     return true;
   }
@@ -185,8 +198,15 @@ export class Slice {
     this.at_[3 * k + 1] = y;
     this.at_[3 * k + 2] = z;
     if (bin === had) return;
-    if (had >= 0) bins[had].splice(bins[had].indexOf(k), 1);
-    bins[bin].push(k);
+    let p, end;
+    if (had >= 0) {
+      for (p = MOST_NEAR * had; bins[p] !== k; p++);
+      for (end = p; bins[end + 1] >= 0; end++);
+      bins[p] = bins[end];
+      bins[end] = -1;
+    }
+    for (p = MOST_NEAR * bin; bins[p] >= 0; p++);
+    bins[p] = k;
     where[k] = bin;
   }
 
@@ -261,7 +281,7 @@ export class Lipids {
 
 export class Near {
   constructor(lens, cell, zone) {
-    Object.assign(this, { lens, cell, zone, kinds: [], dots: [] }); // `dots`: some more of the picture's own, which hang in the cell
+    Object.assign(this, { lens, cell, zone, kinds: [], dots: [], crowds: {}, much: 0 }); // `dots`: some more of the picture's own, which hang in the cell; `crowds`: of a kind, all its dots, which give way where the things themselves are drawn
     this.group = new THREE.Group();
     this.group.userData.unpickable = true;
   }
@@ -298,9 +318,9 @@ export class Near {
     // Before the membrane: the proteins, each by its own size, then the fuel and the ions between them.
     const skin = 2.4 * nm, stands = [[0, 0, (CHANNEL.length / 2) * nm], [24 * nm, -PUMP.lobes[1][0] * nm, PUMP.lobes[1][1] * nm], [24 * nm, 0, PUMP.lobes[0][1] * nm], [24 * nm, -PUMP.lobes[2][0] * nm, PUMP.lobes[2][1] * nm]], middle = patch.clone().setY(CUT);
     {
-      const along = 240 * nm, out = [-330 * nm, -skin - 2.6 * nm], heights = [CUT + 2.7 * nm, CUT + 10.5 * nm], count = Math.round(COUNTS.protein * (2 * along * (out[1] - out[0]) * 10 * nm) * u ** 3);
-      const sizes = Float32Array.from({ length: count }, () => 0.72 + 0.62 * random() ** 1.7), room = new Slice({ along, heights, out, solid: stands, clear: 2.5 * nm, radii: sizes.map((size) => 2.5 * nm * size), touch: 0.92 }), places = yield* room.places(count, random);
-      yield* add(kind("protein", places, { pace: AMONG * paces.protein, turns: 1 / (6 * 36e-9), reach: 0.5 * nm, room, place: strip, middle, thin: 250 * nm, heights: lying(10.5), sizes }));
+      const along = 180 * nm, out = [-245 * nm, -skin - 2.6 * nm], heights = [CUT + 2.7 * nm, CUT + 10.5 * nm], count = Math.round(COUNTS.protein * (2 * along * (out[1] - out[0]) * 10 * nm) * u ** 3);
+      const sizes = Float32Array.from({ length: count }, () => 0.72 + 0.62 * random() ** 1.7), room = new Slice({ along, heights, out, solid: stands, clear: 2.5 * nm, radii: sizes.map((size) => 2.5 * nm * size), touch: 0.92, nm }), places = yield* room.places(count, random);
+      yield* add(kind("protein", places, { pace: paces.protein, turns: 1 / (6 * 36e-9), reach: 0.4 * nm, room, place: strip, middle, thin: 200 * nm, heights: lying(10.5), sizes }));
     }
     for (const [name, along, deep, thick, pace] of [["atp", 90, 110, 9, paces.atp], ["ion", 66, 62, 6, paces.inside]]) {
       const size = SEEN[name][2] / 2, heights = [CUT + (0.4 + size) * nm, CUT + thick * nm], out = [-deep * nm, -skin - size * nm], room = new Slice({ along: along * nm, heights, out, solid: stands, clear: size * nm });
@@ -336,12 +356,16 @@ export class Near {
   follow(shows) {
     const { lens } = this, { stage } = lens, { camera, rig } = stage, perPixel = (2 * rig.distance * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, stage.height), cell = this.zone.fade;
     this.group.visible = shows;
+    this.much = 0;
     for (const dots of this.dots) dots.visible = shows;
-    if (!shows) return;
+    if (!shows) return this.giveWay({});
+    const share = {};
     VIEW.setFromMatrix4(camera.matrixWorldInverse);
     for (const { name, crowd, balls, source } of this.kinds) {
       const [from, to, across] = SEEN[name], much = cell * smooth(from, to, (across * NM) / perPixel), { uniforms, mesh } = balls;
       if (crowd) crowd.zone.fade = much;
+      share[name] = much;
+      this.much = Math.max(this.much, much);
       mesh.visible = much > 0.01;
       if (!mesh.visible) continue;
       uniforms.uMuch.value = much * (source?.part?.dim ? 0.3 : 1);
@@ -351,6 +375,12 @@ export class Near {
       uniforms.uSun.value.copy(stage.sun.position).normalize().applyMatrix3(VIEW);
       uniforms.uSky.value.set(0, 1, 0).applyMatrix3(VIEW);
     }
+    this.giveWay(share);
+  }
+
+  /** The dots that stand for many of a kind go, one after another, as the things themselves come: nothing is there twice. */
+  giveWay(share) {
+    for (const [kind, crowd] of Object.entries(this.crowds)) for (const { geometry } of crowd) geometry.setDrawRange(0, share[kind] ? Math.round((1 - share[kind]) * geometry.attributes.position.count) : Infinity);
   }
 }
 const VIEW = new THREE.Matrix3(), WHITE = new THREE.Color(0xffffff), PALER = { ribosome: 0.2, protein: 0.12 };
