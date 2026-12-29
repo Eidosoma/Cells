@@ -1115,6 +1115,8 @@ cells-trace { display: grid; gap: 4px; }
   /* And the words on how to turn it start where the cards at the left end, clear of that choice. */
   .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 280px); transform: none; }
 }
+/* With a panel open the words on how to turn the picture stand in the middle of what it leaves: they ran under it. */
+@media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) { .frame.has-panel .hint { left: calc(50% - 188px); transform: translateX(-50%); } }
 /* Between those and a wide window: a replay's bar keeps to one row too, its mark shortened (on two, List and About stood on the picture,
    and under an open panel), and the scale bar stands over the timeline, whose end its words reached (the strip of life stages ends before them). */
 @media (min-width: 1024px) and (max-width: 1279px) and (min-height: 541px) {
