@@ -22,6 +22,8 @@ The strict margin agreed with the exact test in **25/30** cases. The kernel repo
 
 The [reference change](claims/binding-reference-shift.md#numerical-comparison) still passed 5/11 signed cases and 8/16 tissue controls. The [unit releases](claims/binding-shared-release.md#numerical-comparison) passed 14/22 complete cases. Their separate inventory check certified two returned vectors, ruled out one, and counted five refusals with a positive root and 14 correct refusals. The unequal counts exercise the signed kernel directly. No tissue with negative ligand amounts was run.
 
+The [rounded direction diagnostic](docs/CPU_REPLAYS.md#binding-products) found that both the 257 and 271 normalized direction vectors would give a strictly positive margin at the boundary even with exact dot products. The [bounds on concentration error](docs/EXAMPLES.md#binding-projection) require an accepted trial. D589 refused both higher neighbors on each backend, so its four rows supply no such test.
+
 [Commands and scoring](docs/CPU_REPLAYS.md#d589-weighted-release) · [Existence criterion](claims/binding-equilibrium-feasibility.md) · [Concentration bounds](docs/EXAMPLES.md#weighted-release)
 
 <a id="d589-derivatives"></a>

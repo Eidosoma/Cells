@@ -92,6 +92,19 @@ The [unequal-count test](../PROGRESS.md#d589-weighted-release) compares seven ex
 
 Read `margin_ok` for the strict sign and `native.valid` for the solver decision. This check evaluates the returned log concentrations as binary64 concentrations in mM. On a positive return, the [fractional bounds](EXAMPLES.md#weighted-release) must certify every component at relative tolerance 10⁻¹¹. The `real_valued_pass` field requires a return for every positive mathematical root. The `passed` field requires refusal when `below_binary64` proves a component rounds to zero. Both fields require the correct strict margin.
 
+<a id="binding-products"></a>
+
+#### Check the projected balance on saved trials
+
+Set `rays` to a fresh path. The second command uses only the standard library and reads the first command’s JSON, even when the first command exits 1.
+
+```bash
+(set -C && "$cells_python" -B checks/binding_reference.py --rays > "${rays:?set an unused output path}")
+python3 -IB checks/binding_projection.py "$rays"
+```
+
+The [diagnostic](https://github.com/Eidosoma/Cells/blob/b73412ada16c8de2a90bb0a997ad7575c2a68bde/lean/checks/binding_projection.py) selects the 257 and 271 higher neighbors on both backends. It reconstructs the base and form concentrations as exact rational numbers from the saved free concentrations. It then evaluates the [two inequalities](EXAMPLES.md#binding-projection) using independently rounded directions and products. Exit 1 means at least one trial meets both hypotheses and therefore misses the accuracy bound. Exit 0 means no contradiction was established. On D589 all four trials were refused. Neither a refusal nor a return outside these hypotheses certifies an accurate solution.
+
 ### Replaying the D588 checks
 
 Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.

@@ -324,6 +324,26 @@ To certify a trial, [bracket the true base](../CellsProofs/Chemistry/BindingMult
 
 [Five examples near the feasibility boundary](../PROGRESS.md#d589-weighted-release)
 
+<a id="binding-projection"></a>
+
+**Does a more accurate sum recover the boundary?** Consider [the same mixture](#weighted-release) with Tᵢ = −kᵢrᵢ, rᵢ > 0 and Σ rᵢ = 1. For a direction v, put H = maxᵢ kᵢvᵢ. The margin at the boundary is
+
+```text
+H + Σ vᵢ Tᵢ = Σ (H − kᵢvᵢ) rᵢ.
+```
+
+Every term on the right is nonnegative. [The margin is positive](../CellsProofs/Chemistry/BindingProjection.lean#L31) if even one product falls below H. The exact limiting direction makes all products equal. Rounding its normalized weights can break that tie before any summation. For counts (7, 9, 13), the integer weights (117, 91, 63) give three products of 819. Normalizing by 271 before storing the weights changes their ratios slightly.
+
+**What if the form products are also rounded?** Let hᵢ be the supplied product and take H = maxᵢ hᵢ. For positive trial y, base c and form concentrations pᵢ, the projected stock becomes
+
+```text
+Σ vᵢyᵢ + Hc + Σ (H − hᵢ)pᵢ.
+```
+
+Keeping H fixed, the [change in stock](../CellsProofs/Chemistry/BindingProjection.lean#L65) is Σ (kᵢvᵢ − hᵢ)pᵢ. A small absolute change can matter when the margin is tiny. Require |yᵢ − kᵢpᵢ − Tᵢ| ≤ τ kᵢ and projected stock at most (1 + τ)(H + Σ vᵢTᵢ). The first inequality gives pᵢ ≥ −Tᵢ/kᵢ − τ. Inserting those floors in the second leaves [an upper bound](../CellsProofs/Chemistry/BindingProjection.lean#L74) on the weighted free sum. If it falls below the [necessary lower bound](../CellsProofs/Chemistry/BindingProjection.lean#L95) at the desired accuracy, at least one component must miss.
+
+Take τ = 10⁻⁹ and the higher neighbors from [D589](../PROGRESS.md#d589-weighted-release). Use normalized binary64 directions and products rounded once to binary64. Lean uses the exact stored coefficients multiplied by common powers of two so the constants are integers. Under the two inequalities, a component error must exceed [5.7% for denominator 257](../CellsProofs/Chemistry/BindingProjection.lean#L113) and [40% for 271](../CellsProofs/Chemistry/BindingProjection.lean#L137). These are conditional bounds. Whether the solver returns a trial and whether it meets the hypotheses are [separate checks](CPU_REPLAYS.md#binding-products).
+
 **Can a change of reference matter?** Writing the same two forms relative to the other form changes the numerical target. [Lean proves](../claims/binding-reference-shift.md) that a consistent translation preserves the residual, free equilibrium and descent decisions in exact arithmetic. Only [five of eleven examples](../PROGRESS.md#d583-binding) passed in both representations on both CPU backends.
 
 **Can reordering identical binders change a verdict?** In the [signed H example](../PROGRESS.md#d582-release), a total of −1.7 mM and three binder totals of 0.5, 0.6 and 0.6 mM leave exactly zero. Changing their order flips the verdict on both CPU paths. The exact criterion is a strict sign test. Even an accepted solution with a positive margin can have a large relative concentration error near this floor.
