@@ -16,6 +16,20 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 ## Fluid flow and periodic fields
 
+<a id="tube-certificate"></a>
+
+**Why can a sealed wall fail the rate test?** Consider a component whose prescribed pressures are exact. Recompute the residual of each free row at the reported pressures using the original wall loads. Let P and N be the sums of the positive and negative residual parts, both as magnitudes. Sum the error equations over the nodes with positive pressure error. Internal flows cancel and every cut flow is outward. The [total positive rate correction](../CellsProofs/Tissue/TubeCertificate.lean#L38) is at most P. Negating the errors gives the bound N. Thus each trial rate t encloses the exact rate in [t−N, t+P].
+
+In a closed component with [only one wall and no pressure port](../CellsProofs/Tissue/TubeCertificate.lean#L103), the rate equals the sum of injections. In particular it is zero for an isolated wall without a source. With zero drag and pressure rounding error ε, the interval still extends 2C|ε|/h from zero at step size h. A shorter step makes this **rate** test harder even though the exact wall volume stays fixed. The [bench-scale example](../PROGRESS.md#tube-certificate) uses 1.35 mL/kPa compliance, or 1,350,000 pL/Pa.
+
+**Can a discrete pressure decay be read as an exact exponential?** For a passive wall let τ = C(R + η) with hydraulic resistance R and wall drag η. Put x = h/(2τ) in (0, 1). The [midpoint multiplier](../CellsProofs/Tissue/TubeNetwork.lean#L169) is (1−x)/(1+x). For the remaining fraction f after n equal steps, [Cauchy’s mean value theorem gives](../CellsProofs/Tissue/TubeDecay.lean#L74)
+
+```text
+x²/3 < −τ log(f)/(n h) − 1 < x²/(3(1−x²)).
+```
+
+The fitted decay rate is high and the fitted time constant is low. These bounds apply to numerical steps, independently of the [experimental timing comparison](../PROGRESS.md#fr67-readouts).
+
 **What if two cubes nearly touch?** Two 0.5 µm cubes sit 0.525 µm apart, center to center. With a background just below the independently calculated threshold, the [D583 CPU offer](../PROGRESS.md#d583-gap) came back positive. A translation check alone could miss that error. [D585](../PROGRESS.md#d585-gap) correctly refused this case and accepted the neighboring positive offer. [Replay both sides of the threshold](CPU_REPLAYS.md#replaying-the-d585-checks)
 
 **Does crossing a periodic boundary change what a moving cell senses?** All 48 translated pairs agreed on three revisions. Both positions gave the wrong decision in 12 pairs on [D576](../PROGRESS.md#d576-moving-offers), three on [D577](../PROGRESS.md#d577-contact) and none on [D580](../PROGRESS.md#d580-contact). On D580 each of 51 error bounds also leaves enough room for the two neighboring decisions. [Repeat the calculation](CPU_REPLAYS.md#replaying-the-d580-checks)
@@ -356,7 +370,43 @@ Cⱼ = M² r/K ≤ Dⱼ
 Cᵢ = −tᵢ kᵢ ≤ Dᵢ      for i ≠ j
 ```
 
-Choose 0 ≤ ρ ≤ minᵢ Cᵢ and 0 < q ≤ dⱼ. Each [squared entry](../CellsProofs/Chemistry/BindingDemand.lean#L310) of R is bounded by the product of its two scales. Hence for ε ≥ 0, if a stored matrix A satisfies |Aᵢₗ − Rᵢₗ| ≤ ε max(ρ, |Rᵢₗ|) in every entry, [the relative error](../CellsProofs/Chemistry/BindingDemand.lean#L327) in every nonzero quadratic response is at most 4nε/q. The [five examples](../PROGRESS.md#d589-binding-demand) use q = 0.49, ρ = 10⁻¹³ mM and ε = 2⁻⁵¹. The bound uses equilibrium balance. At a trial iterate one would have to [check the concentration and probability inequalities](../CellsProofs/Chemistry/BindingDemand.lean#L56) separately.
+Choose 0 ≤ ρ ≤ minᵢ Cᵢ and 0 < q ≤ dⱼ. Each [squared entry](../CellsProofs/Chemistry/BindingDemand.lean#L310) of R is bounded by the product of its two scales. Hence for ε ≥ 0, if a stored matrix A satisfies |Aᵢₗ − Rᵢₗ| ≤ ε max(ρ, |Rᵢₗ|) in every entry, [the relative error](../CellsProofs/Chemistry/BindingDemand.lean#L327) in every nonzero quadratic response is at most 4nε/q. The [five examples](../PROGRESS.md#d589-binding-demand) use q = 0.49, ρ = 10⁻¹³ mM and ε = 2⁻⁵¹. The bound uses equilibrium balance. The [next example](#binding-direction) handles a point before balance.
+
+<a id="binding-direction"></a>
+
+#### Can we certify the next step before equilibrium?
+
+For a trial vector x, let eᵢ = xᵢ − T kᵢ pᵢ − tᵢ. This trial is in balance at totals t + e. For individual demands it suffices to bound eᵢ above by bᵢ, with tᵢ + bᵢ ≤ 0. For the common direction use the [projected identity](../CellsProofs/Chemistry/BindingTrial.lean#L32)
+
+```text
+T + Σ (tᵢ + eᵢ)/kᵢ = T p₀ + Σ xᵢ/kᵢ.
+```
+
+The right side sums positive terms. It can stay well resolved even if independent, symmetric errors on eᵢ make the lower bound on the left negative. In the [entry test](#binding-demand) replace each retained deficit by −(tᵢ + bᵢ) and use a lower bound on the right side for the common scale. Then θ = 4nε/q bounds the relative error in the trial quadratic form.
+
+For a proposed step d = Bz and the stored response A, check the signed defect zᵀ(Az + Bᵀe) ≤ η zᵀAz. With θ, η < 1 and positive Q = dᵀHd, [the slope satisfies](../CellsProofs/Chemistry/BindingTrial.lean#L95)
+
+```text
+eᵀd ≤ −(1−η)(1−θ) Q < 0.
+```
+
+For each binder form f with signed counts nᶠ, its log weight changes at speed nᶠ⋅d. A common change cancels in the fractions. If both |h dᵢ| and the **range** of h nᶠ⋅d within every binder are at most one, the [objective increase](../CellsProofs/Chemistry/BindingArmijo.lean#L154) is at most h eᵀd + ¾ h² Q.
+
+- **Full step.** With max |dᵢ| ≤ ¼, every form range ≤ 1 and Q ≤ −1.25 eᵀd, h = 1 satisfies the Armijo test at coefficient 10⁻⁴. The [65-form example](../PROGRESS.md#d591-binding-ladder) shows why checking only the ligand step is insufficient.
+- **Tenth trial.** With a cap c in (0, 1], max |c dᵢ| ≤ 4 and at most 64 copies per form counting absolute multiplicities, the range at h = c/512 is at most one. A factor (1−η)(1−θ) ≥ ½ [suffices for decrease](../CellsProofs/Chemistry/BindingArmijo.lean#L246). This is an exact-arithmetic guarantee for a proposed step. Rounding the objective or taking another step can change the outcome.
+
+<a id="binding-start"></a>
+
+#### A starting point for mutually exclusive releases
+
+For the unit binder in the [signed examples](#weighted-release), all form constants are one in the mM frame. Set sᵢ = −tᵢ/kᵢ > 0 and compute the spare R = 1 − Σsᵢ > 0 before rounding. Use unnormalized weights b for the base and sᵢ for the release forms. In log concentration units take
+
+```text
+log b = min(log R, minᵢ [log sᵢ + kᵢ log(kᵢ R)])
+uᵢ    = (log b − log sᵢ) / kᵢ.
+```
+
+This choice keeps each exp(uᵢ)/kᵢ and b at most R. One limit is attained, so [the projected spare](../CellsProofs/Chemistry/BindingStart.lean#L103) lies in [R, (n+1)R]. The [residual](../CellsProofs/Chemistry/BindingStart.lean#L144) obeys |eᵢ| ≤ kᵢ R. Using logarithms avoids forming a tiny power. It cannot make every final concentration representable. [Five trial results](../PROGRESS.md#d591-binding-trial)
 
 <a id="binding-margin"></a>
 

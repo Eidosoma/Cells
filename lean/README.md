@@ -42,6 +42,7 @@ These examples show what an independent reference can catch.
 - [Moving contacts](PROGRESS.md#d580-contact) agreed across a periodic boundary on three revisions. Against the independent integral, correct decisions rose from 72/96 to 90/96 to 96/96. [D583](PROGRESS.md#d583-gap) exposed a different problem. At a 0.025 µm gap the CPU admitted a negative reference offer. [D585](PROGRESS.md#d585-gap) refused it and accepted the positive neighbor at both quadrature orders.
 - [At equilibrium](PROGRESS.md#d580-flux), a reaction can have zero net flux and a nonzero slope. D580 recovered that slope in both standalone functions while preserving the [coupled operator’s two relaxation rates](PROGRESS.md#d577-relaxation). [D583](PROGRESS.md#d583-curvature) missed the curvature of the squared flux at equilibrium. For the [mean chemical potential](docs/EXAMPLES.md#joint-curvature), varying two amounts together exposed a sign reversal. In one direction at zero change, [D588](PROGRESS.md#d588-curvature) gave +0.5 where the normalized curvature must be −1. [D589](PROGRESS.md#d589-derivatives) recovered both curvatures.
 - [Two reaction derivatives](docs/EXAMPLES.md#common-shift-resolution) can each round to the nearest binary64 value and still cancel to zero. [On D588](PROGRESS.md#d588-resolution) this happened for a nonzero rate. [D589](PROGRESS.md#d589-derivatives) resolves all six small shifts in forward mode. Even exact addition of the separately stored partials loses more than 1% in each case.
+- [A 65-form binder](PROGRESS.md#d591-binding-ladder) has a unique equilibrium, yet D591 refused it. A small change in ligand concentration can change the ratio of two form weights many times over. The [step bound](docs/EXAMPLES.md#binding-direction) checks both effects.
 - [Binding response](PROGRESS.md#d589-binding-curvature) can pass every entry check and still have the wrong sign along a joint concentration change. With two competing releases, both CPU implementations returned a negative response where [the proof requires a positive one](docs/EXAMPLES.md#binding-curvature). At lower concentrations even [rounding the exact entries to nearest](docs/EXAMPLES.md#binding-resolution) loses the entire response. For five signed equilibria, [the totals tell us which column to replace](docs/EXAMPLES.md#binding-demand) before rounding. That choice kept the [reference response positive in every direction](PROGRESS.md#d589-binding-demand), even where one free concentration is too small to store in binary64.
 - [Three ligands sharing one binder](PROGRESS.md#d583-joint) illustrate why the feasibility test and the computed concentrations need separate checks. On D585 one accepted result [required 29.15 times the available inventory](PROGRESS.md#d585-binding-budget). [Two interval refinements](docs/EXAMPLES.md#binding-release-bounds) identify the rounded reference. [A separate test](docs/EXAMPLES.md#binding-trial-check) can certify the returned values without solving again. For unequal releases, [weight the inventory by copy count](docs/EXAMPLES.md#weighted-release) and [normalize every direction](docs/EXAMPLES.md#binding-margin) before comparing margins. A sign check alone can miss 8 mM in place of 3.90 mM.
 
@@ -148,15 +149,17 @@ bash checks/physlib/binding.sh
 
 The [CPU replay guide](docs/CPU_REPLAYS.md) groups commands by engine revision and physical question. Start with the [CPU environment](docs/CPU_REPLAYS.md#environment) in the [Cells checkout](../README.md#get-started). The driver records are separate from `lake build`.
 
-With just Python’s standard library, recompute the [tube measurements](PROGRESS.md#fr67-rigid), [timing bounds](PROGRESS.md#fr67-readouts) and [profile bounds](PROGRESS.md#d586-tube-profile). Look under `pulsatile_bands` to see which velocity signs survive a change in the assumed radius. Running the network itself, including the [counterflow check](PROGRESS.md#fr67-counterflow), requires the FR-67 host modules.
+With just Python’s standard library, recompute the [tube measurements](PROGRESS.md#fr67-rigid), [timing bounds](PROGRESS.md#fr67-readouts) and [profile bounds](PROGRESS.md#d586-tube-profile). Look under `pulsatile_bands` to see which velocity signs survive a change in the assumed radius. The second command gives a [lower bound on gross withdrawals](PROGRESS.md#tube-observed) from phase exchange. Running the [sealed-wall check](PROGRESS.md#tube-certificate) or other network calculations requires the FR-67 host modules.
 
 ```bash
 python3 -I -B checks/tube_network.py bench
+python3 -B checks/tube_bench.py reference
 ```
 
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D591 binding step size, feasible refusal and signed trial bounds](docs/CPU_REPLAYS.md#replaying-the-d591-checks)
 - [D589 binding response, unequal releases, derivative repairs and field grouping](docs/CPU_REPLAYS.md#replaying-the-d589-checks)
 - [D588 joint curvature, exact field debits and two-word controls](docs/CPU_REPLAYS.md#replaying-the-d588-checks)
 - [D587 joint derivatives, two-word returns and caffeine transfer](docs/CPU_REPLAYS.md#replaying-the-d587-checks)

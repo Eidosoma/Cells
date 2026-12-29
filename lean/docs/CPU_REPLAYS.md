@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,18 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D591 checks
+
+Use the [D591 engine](https://github.com/Eidosoma/Cells/tree/ade52d638607669530408355dfb4a07a3f0d5420) with the [CPU environment](#environment). Run the commands separately.
+
+```bash
+"$cells_python" -B checks/binding_ladder.py
+"$cells_python" -B checks/binding_trial.py
+```
+
+- **Ladder.** [This reader](https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/checks/binding_ladder.py) sets log weights at 1 mM to 0 for the base, −8 for counts 1 through 63 and 6.5 for count 64. The root must be valid and match within 10⁻¹¹ relative error, or 10⁻⁹ after tissue reconstruction. Exit 1 on D591 reproduces [the middle refusal](../PROGRESS.md#d591-binding-ladder). The rational signs and bounds use the mathematical objective. The negative trial tests the comparison in the uphill direction.
+- **Trial.** [This reader](https://github.com/Eidosoma/Cells/blob/303108cd18ea98bf387d22dc0ab8a9e5b5a21aec/lean/checks/binding_trial.py) uses the feasible neighbor in each signed triple at iteration counts 0, 1, 8, 16, 24, 32, 40 and 48. Read `finite`, `engine_valid` and `eligible` separately. Only eligible vectors undergo the reference solve, with q = 0.49, ρ = 10⁻¹³ mM, ε = 2⁻⁵¹ and η = ⅛. It encloses transformed matrix entries before rounding, checks adjacent values and bounds the signed solve defect by rational arithmetic. A separate 100-digit evaluation compares the tenth trial with the opposite step. Exit 0 verifies these checks and the [five reference starts](../PROGRESS.md#d591-binding-trial). It gives no success verdict for a production solve.
 
 ### Replaying the D589 checks
 
@@ -690,6 +702,23 @@ Run the [injected input check](../PROGRESS.md#d569-sensor-input) separately. It 
 For both `--trajectory` and `--formation`, omit `--binary64` to recover the historical stored-pair target. Those commands exit 1 on D569 with 16/20 and 24/34 respectively.
 
 ### Checking tube flow and storage
+
+<a id="tube-bench"></a>
+
+#### Bench measurements and host controls
+
+```bash
+python3 -B checks/tube_bench.py reference
+"$cells_python" -B checks/tube_bench.py host
+"$cells_python" -B checks/tube_bench.py sealed
+```
+
+The first command needs only Python’s standard library. Read [the physical observations](../checks/data/tube_observations.json) separately from the artificial step, reserve and pressure controls. The last two commands require the FR-67 host on `PYTHONPATH`. They exit 2 when the modules are absent.
+
+- `host` checks seven reduced resistances, one static wall, eight discharges, two layer transfers and 36 stock decisions. The discharges use two capillary resistances and a pooled compliance to set the time scales. The numerical references use exact midpoint factors for 1, 2, 8 and 32 steps per time constant. The comparisons include normalized heat and bounds on the apparent decay rate. The [phase test](../PROGRESS.md#tube-observed) uses a separate old stock on each side, testing the cap and both adjacent stocks. A further return flow keeps the same measured phase net and makes the withdrawals larger.
+- `sealed` requires zero rate and unchanged volume in both sealed layouts. The [historical interval calculation](../PROGRESS.md#tube-certificate) predicts the refusal boundary independently. The driver compares the solver against balance, so resolving an unnecessary refusal can pass. It also checks a pressure port, two walls, a supplied wall and exact depletion.
+
+#### Other tube replays
 
 Run `python3 -I -B checks/tube_network.py bench` to reproduce the [measurement arithmetic](../PROGRESS.md#fr67-rigid) from the [published values](../checks/data/tube_observations.json). It uses only the Python standard library. For [the pulsatile profile](../PROGRESS.md#d586-tube-profile), inspect `pulsatile_bands`. The input is the recorded marker coordinates, so no plot, network access or image library is needed. The signed pixel bounds are conditional on the [range assumptions](EXAMPLES.md#tube-area-bounds).
 
