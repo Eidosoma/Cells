@@ -1713,18 +1713,19 @@ try {
       };
       // The unlisted page taking its package from a word of its address.
       const plantedWord = path.join(plants, "unlisted-word.html");
-      const ownBase = "const base = `/experiments/${id}/package`;";
-      if (!scriptText.includes(ownBase)) check("planted: the unlisted page's own address line is found in the page's script, to plant its fault", false, ownBase);
-      await writeFile(plantedWord, await withScript(unlistedHtml, "word", scriptText.replace(ownBase, () => 'const base = new URLSearchParams(location.search).get("package") ? "packages/" + new URLSearchParams(location.search).get("package") : `/experiments/${id}/package`;')));
+      // The script is served written short (docs/HOSTING_AND_API.md, section 12): the line is known by its words and by what it reads, with whatever name its variable has.
+      const ownBase = /`\/experiments\/\$\{[\w$]+\}\/package`/;
+      if ([...scriptText.matchAll(new RegExp(ownBase, "g"))].length !== 1) check("planted: the unlisted page's own address is found once in the page's script, to plant its fault", false, String(ownBase));
+      await writeFile(plantedWord, await withScript(unlistedHtml, "word", scriptText.replace(ownBase, (own) => `(new URLSearchParams(location.search).get("package") ? "packages/" + new URLSearchParams(location.search).get("package") : ${own})`)));
       unlistedPageOverride = plantedWord;
       const wordTaken = await visitUnlisted(`${unlistedPath(unlistedA)}?lens=experiments&package=${encodeURIComponent(first.id)}`);
       check("planted: the unlisted page opening a package named by a word of its address is caught (it fetched the release's package)", !takesNoWord(wordTaken), JSON.stringify({ state: wordTaken.state, rows: wordTaken.end.filter((row) => row.path.includes("package")).slice(0, 2).map((row) => row.path) }));
       unlistedPageOverride = null;
       // A public page that plays a private manifest: the root page with its reader's refusal taken out, asked for the private package put into packages/.
-      const refusalLine = 'const refused = this.local || this.unlisted ? null : stagingRefusal(this.pkg.manifest, "This package");';
+      const refusalLine = /this\.local\s*\|\|\s*this\.unlisted\s*\?\s*null\s*:\s*[\w$]+\(this\.pkg\.manifest,\s*"This package"\)/;
       const plantedRoot = path.join(plants, "root-no-refusal.html");
-      if (!scriptText.includes(refusalLine)) check("planted: the public page's refusal line is found in the page's script, to plant its fault", false, refusalLine);
-      await writeFile(plantedRoot, await withScript(rootHtml, "no-refusal", scriptText.replace(refusalLine, () => "const refused = null;")));
+      if ([...scriptText.matchAll(new RegExp(refusalLine, "g"))].length !== 1) check("planted: the public page's refusal is found once in the page's script, to plant its fault", false, String(refusalLine));
+      await writeFile(plantedRoot, await withScript(rootHtml, "no-refusal", scriptText.replace(refusalLine, () => "null")));
       rootPageOverride = plantedRoot;
       const playedPrivate = await openPackage("/?lens=experiments&package=kept");
       const refusesPrivate = (state) => Boolean(state?.failed) && /is marked private/.test(state.failed) && !state.built;
