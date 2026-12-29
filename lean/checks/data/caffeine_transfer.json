@@ -1,0 +1,73 @@
+{
+  "nisisako2012_caffeine_droplets@1": {
+    "citation": "Nisisako, Portonovo & Schmidt (2012)",
+    "url": "https://cbmsociety.org/conference/proceedings_archive.html",
+    "archive": "https://cbmsociety.org/archive/uTAS2012.zip",
+    "entry": "uTAS2012/pdf/1.C3-2.pdf",
+    "locator": "Microfluidic passive permeability assay using arrayed droplet interface membranes, p. 90, Fig. 5 and text. Portonovo’s UCLA dissertation, Fig. 6-9, reproduces the same record.",
+    "open_copy": "https://escholarship.org/content/qt8sr1v0w3/qt8sr1v0w3.pdf#page=98",
+    "related_journal_doi": "10.1039/C3AN01314F",
+    "preparation": "Two aqueous droplets at pH 7.4 separated by a lipid bilayer. UV absorbance measured alternately inside each droplet.",
+    "start_mM": {
+      "donor": 10,
+      "receiver": 0
+    },
+    "nominal_nL": {
+      "donor": 5.9,
+      "receiver": 4.8
+    },
+    "plotted_donor": {
+      "time_s": 394,
+      "approx_mM": 4.1
+    },
+    "plotted_receiver": {
+      "approx_s": [
+        379,
+        417
+      ],
+      "approx_mM": [
+        4.25,
+        4.25
+      ]
+    },
+    "illustrative_upper_mM": 4.5,
+    "reading": "Donor square at the fourth spectral time and the bracketing receiver circles in panel b. On the plotted 0–600 s and 0–10 mM scales, the receiver markers are slightly above 4 mM. The common upper value is a sensitivity assumption for the two bulk concentrations at 394 s.",
+    "uncertainty": "One illustrated record, no pointwise uncertainty or end volumes. Neither interpolation nor bulk uniformity is measured. Initial volumes are approximate. The later article and its supplement are not independent repeats."
+  },
+  "frison2026_caffeine_insert@1": {
+    "citation": "Frison et al. (2026)",
+    "doi": "10.1021/acs.analchem.6c01297",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13261619/",
+    "locator": "Methods p. 16400 and Fig. 5a–c p. 16404. Donor circles in the top part of b and filled receiver circles in c.",
+    "preparation": "An artificial membrane insert separates two aqueous compartments. Interleaved proton NMR of 1 mm slices centred 9 mm above and below the membrane, calibrated against TMSP. Spectra at 20 min intervals.",
+    "start_mM": {
+      "donor": 10.7,
+      "receiver": 0
+    },
+    "donor_uL": 300,
+    "approximate_profile": [
+      {
+        "time_h": 6,
+        "donor_mM": 9.6,
+        "receiver_mM": 0.4
+      },
+      {
+        "time_h": 12,
+        "donor_mM": 9.3,
+        "receiver_mM": 0.7
+      },
+      {
+        "time_h": 18,
+        "donor_mM": 8.9,
+        "receiver_mM": 1
+      },
+      {
+        "time_h": 24,
+        "donor_mM": 8.4,
+        "receiver_mM": 1.3
+      }
+    ],
+    "reading": "Read to about 0.1 mM near six-hour intervals. In the 1375 × 1722 pixel published panel, donor marker rows near 108, 115, 125 and 140 use 0 and 12 mM ticks at rows 366.5 and 42. The separate receiver axis in c has 0 and 1.5 mM ticks near rows 1535 and 1120. The Results text says 1 mM at 6 h. The graph is used here.",
+    "uncertainty": "Graph readings of one illustrated series. No pointwise errors. Timing differences, calibration, mixing, initial concentration errors and changes of volume are not bounded. The initial receiver volume was measured by subtraction but its value is not stated in the cited method. The 600 µL fill precedes removal of excess liquid."
+  }
+}

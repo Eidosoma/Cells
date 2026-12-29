@@ -153,6 +153,7 @@ import CellsProofs.Transport.SwitchSquare
 import CellsProofs.Transport.DirectionSwitch
 import CellsProofs.Transport.MixedMembrane
 import CellsProofs.Transport.NeutralPermeation
+import CellsProofs.Transport.FiniteBathReadout
 import CellsProofs.Transport.OsmoticWater
 import CellsProofs.Transport.PotassiumAnionSymport
 import CellsProofs.Transport.ProtonLeak
