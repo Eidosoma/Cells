@@ -126,10 +126,10 @@ export class Field {
     return smooth(Math.log(from), Math.log(to), Math.log(distance)) * (1 - smooth(Math.log(stretch.in[0]), Math.log(stretch.in[1]), Math.log(distance)));
   }
 
-  /** How much of it is in the picture now. The body's glass stands back for it (body_stops.js): from so near it was a large shape with a hard edge, the far side of the body's own skin. */
+  /** How much of it is in the picture now: none while the sheet it grows out of is still being made. The body's glass stands back for it (body_stops.js): from so near it was a large shape with a hard edge, the far side of the body's own skin. */
   get weight() {
     const { lens } = this;
-    return this.own && !lens.held && quiet(lens) ? this.shareAt(lens.stage.rig.distance) * (lens.pictureWeight ?? 1) * (1 - (lens.machine?.fade ?? 0)) : 0;
+    return this.own && !lens.held && !lens.late && quiet(lens) ? this.shareAt(lens.stage.rig.distance) * (lens.pictureWeight ?? 1) * (1 - (lens.machine?.fade ?? 0)) : 0;
   }
 
   /** Before each picture (cell_living.js, `follow`); `there`: whether this is the species that has it, and in view. */

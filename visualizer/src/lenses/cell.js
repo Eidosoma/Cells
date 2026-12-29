@@ -203,6 +203,7 @@ export class CellLens {
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
     this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
+    this.hurried = null; // that same, once it has been put before the rest
     this.arrival = null; // the change to the sheet that a visitor waits for there, or null
     this.wayOut = null; // the picture of the finished cell whose way out is made ready (`holdWay`), or null
     this.maker = (level) => this.making(level);
@@ -756,6 +757,7 @@ export class CellLens {
     } else if (this.living && this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay()); // the sheet's dress is waited for with the picture standing; the cell's shaders would hold the page up
     else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
     else if (this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay());
+    if (this.living && this.late && this.hurried !== this.sheetAhead) (this.hurried = this.sheetAhead)?.first(); // somebody waits for the sheet: before all else that is made ahead
   }
 
   /** Whether the visitor is at the sheet before it is made: until it is, the finished cell stands as it did (`fades`). */
