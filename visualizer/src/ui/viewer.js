@@ -2854,7 +2854,7 @@ class CellsViewer extends HTMLElement {
     canvas.addEventListener("pointerup", (event) => {
       const label = this.pressedLabel;
       this.pressedLabel = null;
-      if (this.stage.rig.dragged || event.button > 0) return;
+      if (this.stage.rig.dragged || event.button > 0 || label === "") return;
       if (label) {
         if (!this.current.openOnMap?.(label)) this.select(label);
         return;
@@ -2869,9 +2869,11 @@ class CellsViewer extends HTMLElement {
     // captures the pointer on the canvas: a drag turns the view, a plain click selects the label.
     const labels = this.labelBox;
     labels.addEventListener("pointerdown", (event) => {
+      // Words that stand for no part turn the view too (on a small phone with a panel open they cover all the picture left), and a plain
+      // press on them chooses nothing (""); what is pressed in its own right, a link or a button among them, keeps its press.
       const button = event.target.closest("[data-label]");
-      if (!button || event.button > 0) return;
-      this.pressedLabel = button.dataset.label;
+      if (event.button > 0 || (!button && event.target.closest("a, button, input, select, summary, svg, [role], [tabindex]"))) return;
+      this.pressedLabel = button ? button.dataset.label : "";
       this.hint.classList.add("is-off");
       this.stage.rig.down(event);
       event.preventDefault();

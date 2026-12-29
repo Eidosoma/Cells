@@ -528,6 +528,14 @@ try {
     const colours = await drawn(lineSamples);
     check("the colours as drawn are the scale's colours of the stated values, in the dark page's tokens", allClose(colours, 8), JSON.stringify(colours.filter((c) => !close(c)).slice(0, 3)));
     await shot("line");
+    // On a small phone with a panel open these words cover all the picture that is left: a finger that starts on them moves it.
+    const moved = await evaluate(`(() => { const { position } = ${V}.stage.camera, r = ${V}.shadowRoot.querySelector(".label-tissue-question").getBoundingClientRect(); return { at: position.toArray(), x: r.left + 40, y: r.top + 10 }; })()`);
+    for (const [type, dx] of [["mousePressed", 0], ["mouseMoved", 20], ["mouseMoved", 60], ["mouseReleased", 60]]) await page("Input.dispatchMouseEvent", { type, x: moved.x + dx, y: moved.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await settled({ moving: "auto" });
+    const after = await evaluate(`({ at: ${V}.stage.camera.position.toArray(), chosen: ${V}.state.selected })`);
+    check("on a phone a drag that starts on the question's words moves the picture, as one on a part's name does, and chooses nothing", Math.hypot(...after.at.map((value, k) => value - moved.at[k])) > 1e-3 && !after.chosen, JSON.stringify([moved, after]));
+    await evaluate(`(${V}.stage.rig.setView(${L}.home), true)`);
+    await settled({ moving: "auto" });
     const unfold = async () => {
       if (await evaluate(`${V}.state.viewOpen`)) return true;
       const fold = await placeOf(`root.querySelector(".view-toggle")`);
