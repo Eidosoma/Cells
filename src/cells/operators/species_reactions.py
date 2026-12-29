@@ -4254,7 +4254,340 @@ def _chemical_energy_subnormal_safe(safe_n, safe_change, volume, temperature, st
     )
 
 
-def _divided_potential_subnormal_safe_impl(n, dn, vol, rt, standard_pJ, *, xp):
+def _pow2_f64_jax(exp_i64):
+    """Exact IEEE-754 float64 power of two ``2**exp_i64`` for ``exp_i64 in [-1022, 1023]``."""
+    bits = (
+        (jnp.asarray(exp_i64, dtype=jnp.int64) + jnp.int64(1023)).astype(jnp.uint64)
+        << jnp.uint64(52)
+    )
+    return _bits_to_float64(bits, xp=jnp)
+
+
+def _norm_mant_exp_jax(x):
+    """Decompose finite binary64 ``x`` into ``(mant, exp_i64)`` with ``|mant| in [1, 2)`` (or
+    ``(0.0, 0)`` for zero/nonfinite) purely via integer bit ops, immune to DAZ/FTZ."""
+    u0 = jnp.uint64(0)
+    u52 = jnp.uint64(52)
+    u_sign = jnp.uint64(_F64_SIGN_MASK)
+    u_mag = jnp.uint64(_F64_MAG_MASK)
+    u_frac = jnp.uint64((1 << 52) - 1)
+    u_exp1023 = jnp.uint64(1023 << 52)
+    u_min = jnp.uint64(_F64_NORMAL_MIN_BITS)
+    u_inf = jnp.uint64(_F64_INF_BITS)
+    raw = _float64_raw_bits(x, xp=jnp)
+    mag = raw & u_mag
+    is_sub = (mag != u0) & (mag < u_min)
+    is_fin_nz = (mag != u0) & (mag < u_inf)
+    sub_f = jnp.where(is_sub, mag, jnp.uint64(1)).astype(jnp.float64)
+    sub_raw = _float64_raw_bits(sub_f, xp=jnp)
+    frac_bits = jnp.where(is_sub, sub_raw & u_frac, raw & u_frac)
+    mant_bits = (raw & u_sign) | u_exp1023 | frac_bits
+    mant = jnp.where(is_fin_nz, _bits_to_float64(mant_bits, xp=jnp), 0.0)
+    exp_norm = (mag >> u52).astype(jnp.int64) - jnp.int64(1023)
+    exp_sub = (sub_raw >> u52).astype(jnp.int64) - jnp.int64(2097)
+    exp_out = jnp.where(is_fin_nz, jnp.where(is_sub, exp_sub, exp_norm), jnp.int64(0))
+    return mant, exp_out
+
+
+def _scale_mul_pow2_3step_jax(val, mant, exp_i64):
+    """Linearly compute ``val * mant * 2**exp_i64`` across ``exp_i64 in [-1536, 1536]`` with
+    three finite power-of-two steps around ``mant``, keeping both ``jacfwd`` and ``jacrev``
+    strictly normal and free of ``0 * inf = NaN``."""
+    i512 = jnp.int64(512)
+    e1 = jnp.clip(exp_i64 // jnp.int64(3), -i512, i512)
+    rem = exp_i64 - e1
+    e2 = jnp.clip(rem // jnp.int64(2), -i512, i512)
+    e3 = jnp.clip(rem - e2, -i512, i512)
+    t1 = jax.lax.optimization_barrier(val * _pow2_f64_jax(e1))
+    t2 = jax.lax.optimization_barrier((t1 * mant) * _pow2_f64_jax(e2))
+    return t2 * _pow2_f64_jax(e3)
+
+
+def _dp_slopes_norm_impl_jax(n, dn, rt):
+    """Normalized ``(sn_m, sn_e, sdn_m, sdn_e)`` with ``slope = m * 2**e`` and
+    ``|m| in [2^-64, 2^-63)`` (zero/invalid -> ``(0.0, 0)``). A 64-bit exponent pad keeps
+    ``d(m)/d(n, dn)`` finite even at ``n = 2^-1074``, preventing ``0 * inf = NaN`` in 2nd AD."""
+    u0 = jnp.uint64(0)
+    u_thresh = jnp.uint64(_F64_LOW_ADD_THRESH_BITS)
+    u_n_cap = jnp.uint64(600 << 52)
+    u_inf = jnp.uint64(_F64_INF_BITS)
+    log_256 = _F64_QUAD_SCALE_EXP * math.log(2.0)
+    pad_e = jnp.int64(64)
+    pad_scale = jnp.float64(math.ldexp(1.0, -64))
+    raw_n = _float64_raw_bits(n, xp=jnp)
+    raw_dn = _float64_raw_bits(dn, xp=jnp)
+    low_n_big_dn = (raw_n != u0) & (raw_n < u_thresh) & (raw_dn >= u_n_cap) & (raw_dn < u_inf)
+    (n_sc_big,) = _scale_f64_256_vals_jax((jnp.where(low_n_big_dn, n, 0.0),))
+    n_ord = jnp.where(low_n_big_dn, 1.0, n)
+    dn_ord = jnp.where(low_n_big_dn, 0.0, dn)
+    x_p = _div_subnormal_safe_jax(dn_ord, n_ord)
+    x_ovf = (~low_n_big_dn) & (dn_ord > 0.0) & (~jnp.isfinite(x_p))
+    neg_depl = (~low_n_big_dn) & (dn_ord < -0.5 * n_ord) & ((n_ord + dn_ord) > 0.0)
+    small = (~low_n_big_dn) & (~x_ovf) & (~neg_depl) & (jnp.abs(x_p) < SERIES_BELOW)
+    xs = jnp.where(small, x_p, 0.0)
+    xb = jnp.where((~low_n_big_dn) & (~x_ovf) & (~neg_depl) & (~small), x_p, 1.0)
+    ln_n_ord = jnp.log(n_ord)
+    ln_dn_nz = jnp.log(jnp.where(x_ovf | low_n_big_dn, dn, 1.0))
+    n_end_depl = jnp.where(neg_depl, n_ord + dn_ord, 1.0)
+    safe_dn_depl = jnp.where(neg_depl, dn_ord, -1.0)
+    ln_n_asymp = jnp.log(jnp.where(low_n_big_dn, n_sc_big, 1.0)) - log_256
+    lx_depl = jnp.log(n_end_depl) - ln_n_ord
+    lx_big = jnp.log1p(xb)
+
+    num_n = jnp.where(
+        low_n_big_dn,
+        ln_dn_nz - ln_n_asymp,
+        jnp.where(
+            small,
+            1.0 - xs / 2.0 + (xs * xs) / 3.0,
+            jnp.where(
+                neg_depl,
+                lx_depl,
+                jnp.where(x_ovf, ln_dn_nz - ln_n_ord, lx_big),
+            ),
+        ),
+    )
+    num_dn = jnp.where(
+        low_n_big_dn | x_ovf,
+        1.0,
+        jnp.where(
+            small,
+            0.5 - xs / 3.0 + (xs * xs) / 4.0,
+            jnp.where(
+                neg_depl,
+                1.0 - _safe_div_jax(n_ord, safe_dn_depl) * lx_depl,
+                1.0 - _safe_div_jax(lx_big, xb),
+            ),
+        ),
+    )
+    denom = jnp.where(small, n_ord, jnp.where(low_n_big_dn, dn, dn_ord))
+    mrt, ert = _norm_mant_exp_jax(rt)
+    md, ed = _norm_mant_exp_jax(denom)
+
+    m_nn, e_nn = _norm_mant_exp_jax(num_n)
+    v_n = (mrt != 0.0) & (m_nn != 0.0) & (md != 0.0)
+    q_n = jnp.where(v_n, (mrt * m_nn) / jnp.where(v_n, md, 1.0), 0.0)
+    qn_m, qn_e = _norm_mant_exp_jax(q_n)
+    sn_m = jnp.where(v_n & (qn_m != 0.0), qn_m * pad_scale, 0.0)
+    sn_e = jnp.where(v_n & (qn_m != 0.0), ert + e_nn - ed + qn_e + pad_e, jnp.int64(0))
+
+    m_ndn, e_ndn = _norm_mant_exp_jax(num_dn)
+    v_dn = (mrt != 0.0) & (m_ndn != 0.0) & (md != 0.0)
+    q_dn = jnp.where(v_dn, (mrt * m_ndn) / jnp.where(v_dn, md, 1.0), 0.0)
+    qdn_m, qdn_e = _norm_mant_exp_jax(q_dn)
+    sdn_m = jnp.where(v_dn & (qdn_m != 0.0), qdn_m * pad_scale, 0.0)
+    sdn_e = jnp.where(v_dn & (qdn_m != 0.0), ert + e_ndn - ed + qdn_e + pad_e, jnp.int64(0))
+    return sn_m, sn_e, sdn_m, sdn_e
+
+
+@jax.custom_jvp
+def _dp_slopes_norm_jax(n, dn, rt):
+    return _dp_slopes_norm_impl_jax(n, dn, rt)
+
+
+@_dp_slopes_norm_jax.defjvp
+def _dp_slopes_norm_jax_jvp(primals, tangents):
+    n, dn, rt = primals
+    dn_t, ddn_t, drt_t = tangents
+    sn_m, sn_e, sdn_m, sdn_e = _dp_slopes_norm_jax(n, dn, rt)
+
+    u0 = jnp.uint64(0)
+    u_thresh = jnp.uint64(_F64_LOW_ADD_THRESH_BITS)
+    u_n_cap = jnp.uint64(600 << 52)
+    u_inf = jnp.uint64(_F64_INF_BITS)
+    log_256 = _F64_QUAD_SCALE_EXP * math.log(2.0)
+    raw_n = _float64_raw_bits(n, xp=jnp)
+    raw_dn = _float64_raw_bits(dn, xp=jnp)
+    low_n_big_dn = (raw_n != u0) & (raw_n < u_thresh) & (raw_dn >= u_n_cap) & (raw_dn < u_inf)
+    (n_sc_big,) = _scale_f64_256_vals_jax((jnp.where(low_n_big_dn, n, 0.0),))
+    n_ord = jnp.where(low_n_big_dn, 1.0, n)
+    dn_ord = jnp.where(low_n_big_dn, 0.0, dn)
+    x_p = _div_subnormal_safe_jax(dn_ord, n_ord)
+    x_ovf = (~low_n_big_dn) & (dn_ord > 0.0) & (~jnp.isfinite(x_p))
+    neg_depl = (~low_n_big_dn) & (dn_ord < -0.5 * n_ord) & ((n_ord + dn_ord) > 0.0)
+    small = (~low_n_big_dn) & (~x_ovf) & (~neg_depl) & (jnp.abs(x_p) < SERIES_BELOW)
+    small_h = (~low_n_big_dn) & (~x_ovf) & (~neg_depl) & (jnp.abs(x_p) < 1e-2)
+
+    s_dn_512 = jnp.float64(math.ldexp(1.0, -512))
+    big_sum = jnp.maximum(jnp.abs(n), jnp.abs(dn)) > jnp.float64(math.ldexp(1.0, 512))
+    m_raw = jnp.where(
+        low_n_big_dn,
+        dn,
+        jnp.where(big_sum, n * s_dn_512 + dn * s_dn_512, n + dn),
+    )
+    mn, en = _norm_mant_exp_jax(n)
+    mm, em_raw = _norm_mant_exp_jax(m_raw)
+    em = em_raw + jnp.where((~low_n_big_dn) & big_sum, jnp.int64(512), jnp.int64(0))
+    mrt, ert = _norm_mant_exp_jax(rt)
+
+    # 1. Exact d(sn_m)/dn = (-RT / (n * (n + dn))) * 2**(-sn_e).
+    valid_nn = (mn != 0.0) & (mm != 0.0) & (mrt != 0.0)
+    q_nn = jnp.where(valid_nn, -mrt / jnp.where(valid_nn, mn * mm, 1.0), 0.0)
+    ds_n_n = _scale_mul_pow2_3step_jax(
+        dn_t, q_nn, jnp.where(valid_nn, ert - en - em - sn_e, jnp.int64(0))
+    )
+
+    # 2. Exact mixed partial d(slope_n)/d(dn) == d(slope_dn)/dn and d(slope_dn)/d(dn).
+    xs = jnp.where(small, x_p, 0.0)
+    xh = jnp.where(small_h, x_p, 0.0)
+    xb = jnp.where((~low_n_big_dn) & (~x_ovf) & (~neg_depl) & (~small), x_p, 1.0)
+    xb_h = jnp.where((~low_n_big_dn) & (~x_ovf) & (~neg_depl) & (~small_h), x_p, 1.0)
+    ln_n_ord = jnp.log(n_ord)
+    ln_dn_nz = jnp.log(jnp.where(x_ovf | low_n_big_dn, dn, 1.0))
+    n_end_depl = jnp.where(neg_depl, n_ord + dn_ord, 1.0)
+    safe_dn_depl = jnp.where(neg_depl, dn_ord, -1.0)
+    ln_n_asymp = jnp.log(jnp.where(low_n_big_dn, n_sc_big, 1.0)) - log_256
+    lx_depl = jnp.log(n_end_depl) - ln_n_ord
+    lx_big = jnp.log1p(xb)
+    lx_big_h = jnp.log1p(xb_h)
+
+    h1_big = jnp.where(
+        low_n_big_dn,
+        1.0 - (ln_dn_nz - ln_n_asymp),
+        jnp.where(
+            neg_depl,
+            _safe_div_jax(dn_ord, n_end_depl) - lx_depl,
+            jnp.where(
+                x_ovf,
+                1.0 - (ln_dn_nz - ln_n_ord),
+                _safe_div_jax(xb_h, 1.0 + xb_h) - lx_big_h,
+            ),
+        ),
+    )
+    h1_small = -(
+        0.5
+        - (
+            (2.0 / 3.0)
+            - (
+                0.75
+                - (
+                    0.8
+                    - (
+                        (5.0 / 6.0)
+                        - ((6.0 / 7.0) - (0.875 - (8.0 / 9.0) * xh) * xh) * xh
+                    )
+                    * xh
+                )
+                * xh
+            )
+            * xh
+        )
+        * xh
+    )
+    h2_big = jnp.where(
+        low_n_big_dn | x_ovf,
+        -1.0,
+        jnp.where(
+            neg_depl,
+            -1.0
+            - _safe_div_jax(n_ord, n_end_depl)
+            + 2.0 * _safe_div_jax(n_ord, safe_dn_depl) * lx_depl,
+            -1.0 - _safe_div_jax(1.0, 1.0 + xb_h) + 2.0 * _safe_div_jax(lx_big_h, xb_h),
+        ),
+    )
+    h2_small = -(
+        (1.0 / 3.0)
+        - (
+            0.5
+            - (
+                0.6
+                - (
+                    (2.0 / 3.0)
+                    - (
+                        (5.0 / 7.0)
+                        - (0.75 - ((7.0 / 9.0) - 0.8 * xh) * xh) * xh
+                    )
+                    * xh
+                )
+                * xh
+            )
+            * xh
+        )
+        * xh
+    )
+
+    safe_dn_nz_h = jnp.where(small_h, 1.0, dn)
+    mdn_h, edn_h = _norm_mant_exp_jax(safe_dn_nz_h)
+    den2_m = jnp.where(small_h, mn * mn, mdn_h * mdn_h)
+    den2_e = jnp.where(small_h, jnp.int64(2) * en, jnp.int64(2) * edn_h)
+
+    mh1, eh1 = _norm_mant_exp_jax(jnp.where(small_h, h1_small, h1_big))
+    valid_h1 = (mrt != 0.0) & (mh1 != 0.0) & (den2_m != 0.0)
+    q_h1 = jnp.where(valid_h1, (mrt * mh1) / jnp.where(valid_h1, den2_m, 1.0), 0.0)
+    e_h1 = ert + eh1 - den2_e
+    ds_n_dn = _scale_mul_pow2_3step_jax(
+        ddn_t, q_h1, jnp.where(valid_h1, e_h1 - sn_e, jnp.int64(0))
+    )
+    ds_dn_n = _scale_mul_pow2_3step_jax(
+        dn_t, q_h1, jnp.where(valid_h1, e_h1 - sdn_e, jnp.int64(0))
+    )
+
+    mh2, eh2 = _norm_mant_exp_jax(jnp.where(small_h, h2_small, h2_big))
+    valid_h2 = (mrt != 0.0) & (mh2 != 0.0) & (den2_m != 0.0)
+    q_h2 = jnp.where(valid_h2, (mrt * mh2) / jnp.where(valid_h2, den2_m, 1.0), 0.0)
+    ds_dn_dn = _scale_mul_pow2_3step_jax(
+        ddn_t, q_h2, jnp.where(valid_h2, ert + eh2 - den2_e - sdn_e, jnp.int64(0))
+    )
+
+    # 3. Exact d(sn_m)/d(RT) and d(sdn_m)/d(RT).
+    num_n_rt = jnp.where(
+        low_n_big_dn,
+        ln_dn_nz - ln_n_asymp,
+        jnp.where(
+            small,
+            1.0 - xs / 2.0 + (xs * xs) / 3.0,
+            jnp.where(
+                neg_depl,
+                lx_depl,
+                jnp.where(x_ovf, ln_dn_nz - ln_n_ord, lx_big),
+            ),
+        ),
+    )
+    num_dn_rt = jnp.where(
+        low_n_big_dn | x_ovf,
+        1.0,
+        jnp.where(
+            small,
+            0.5 - xs / 3.0 + (xs * xs) / 4.0,
+            jnp.where(
+                neg_depl,
+                1.0 - _safe_div_jax(n_ord, safe_dn_depl) * lx_depl,
+                1.0 - _safe_div_jax(lx_big, xb),
+            ),
+        ),
+    )
+    safe_dn_nz = jnp.where(small, 1.0, dn)
+    mdn, edn = _norm_mant_exp_jax(safe_dn_nz)
+    den_m = jnp.where(small, mn, mdn)
+    den_e = jnp.where(small, en, edn)
+
+    mn_rt, en_rt = _norm_mant_exp_jax(num_n_rt)
+    valid_n_rt = (mn_rt != 0.0) & (den_m != 0.0)
+    q_n_rt = jnp.where(valid_n_rt, mn_rt / jnp.where(valid_n_rt, den_m, 1.0), 0.0)
+    ds_n_rt = _scale_mul_pow2_3step_jax(
+        drt_t, q_n_rt, jnp.where(valid_n_rt, en_rt - den_e - sn_e, jnp.int64(0))
+    )
+
+    mdn_rt, edn_rt = _norm_mant_exp_jax(num_dn_rt)
+    valid_dn_rt = (mdn_rt != 0.0) & (den_m != 0.0)
+    q_dn_rt = jnp.where(valid_dn_rt, mdn_rt / jnp.where(valid_dn_rt, den_m, 1.0), 0.0)
+    ds_dn_rt = _scale_mul_pow2_3step_jax(
+        drt_t, q_dn_rt, jnp.where(valid_dn_rt, edn_rt - den_e - sdn_e, jnp.int64(0))
+    )
+
+    z_e_n = jnp.zeros(sn_e.shape, jax.dtypes.float0)
+    z_e_dn = jnp.zeros(sdn_e.shape, jax.dtypes.float0)
+    return (sn_m, sn_e, sdn_m, sdn_e), (
+        ds_n_n + ds_n_dn + ds_n_rt,
+        z_e_n,
+        ds_dn_n + ds_dn_dn + ds_dn_rt,
+        z_e_dn,
+    )
+
+
+def _divided_potential_subnormal_safe_impl(
+    n, dn, vol, rt, standard_pJ, *, xp, return_mean_scaled=False
+):
     u0 = xp.uint64(0)
     u_mag = xp.uint64(_F64_MAG_MASK)
     u_inf = xp.uint64(_F64_INF_BITS)
@@ -4290,20 +4623,29 @@ def _divided_potential_subnormal_safe_impl(n, dn, vol, rt, standard_pJ, *, xp):
     else:
         x_p = _div_subnormal_safe_impl(dn_pair, n_pair, xp=xp)
     x_ovf = use_pair & (dn_pair > 0.0) & (~xp.isfinite(x_p))
-    p_valid = use_pair & ((xp.isfinite(x_p) & (x_p > -1.0)) | x_ovf)
-    safe_x = xp.where(p_valid & (~x_ovf), x_p, 0.0)
-    small = p_valid & (~x_ovf) & (xp.abs(safe_x) < SERIES_BELOW)
-    big = p_valid & (~x_ovf) & (~small)
+    # Near-empty withdrawal (dn < -0.5 * n): Sterbenz's lemma makes n_end = n + dn bit-exact,
+    # avoiding log1p(dn / n) rounding loss near x = -1.
+    neg_depl = use_pair & (dn_pair < -0.5 * n_pair) & ((n_pair + dn_pair) > 0.0)
+    p_valid = use_pair & (neg_depl | (xp.isfinite(x_p) & (x_p > -1.0)) | x_ovf)
+    safe_x = xp.where(p_valid & (~x_ovf) & (~neg_depl), x_p, 0.0)
+    small = p_valid & (~x_ovf) & (~neg_depl) & (xp.abs(safe_x) < SERIES_BELOW)
+    big = p_valid & (~x_ovf) & (~neg_depl) & (~small)
     xs = xp.where(small, safe_x, 0.0)
     xb = xp.where(big, safe_x, 1.0)
+    n_end_depl = xp.where(neg_depl, n_pair + dn_pair, 1.0)
+    safe_dn_depl = xp.where(neg_depl, dn_pair, -1.0)
     ln_n_p = xp.log(n_pair)
     mean_pair = xp.where(
         small,
         ln_n_p + (1.0 + xs / 2.0 - (xs * xs) / 6.0),
         xp.where(
-            big,
-            ln_n_p + ((1.0 + xb) / xb) * xp.log1p(xb),
-            xp.where(x_ovf, xp.log(xp.where(x_ovf, dn_pair, 1.0)), xp.nan),
+            neg_depl,
+            ln_n_p + (n_end_depl / safe_dn_depl) * (xp.log(n_end_depl) - ln_n_p),
+            xp.where(
+                big,
+                ln_n_p + ((1.0 + xb) / xb) * xp.log1p(xb),
+                xp.where(x_ovf, xp.log(xp.where(x_ovf, dn_pair, 1.0)), xp.nan),
+            ),
         ),
     ) - xp.where(low_both, log_256, 0.0)
     mean_big = xp.log(xp.where(low_n_big_dn, dn, 1.0))
@@ -4315,35 +4657,36 @@ def _divided_potential_subnormal_safe_impl(n, dn, vol, rt, standard_pJ, *, xp):
         rt * mean + standard_pJ[:, None],
         xp.where((raw_n == u_inf) & dn_fin & vol_ok, xp.inf, xp.nan),
     )
-    return jax.lax.optimization_barrier(out) if xp is jnp else out
+    out = jax.lax.optimization_barrier(out) if xp is jnp else out
+    if return_mean_scaled:
+        ok_all = p_valid | low_n_big_dn
+        mean_scaled = xp.where(ok_all, mean * math.ldexp(1.0, -64), 0.0)
+        return out, mean_scaled
+    return out
 
 
 @jax.custom_jvp
-def _divided_potential_subnormal_safe_jax(n, dn, vol, rt, standard_pJ):
-    return _divided_potential_subnormal_safe_impl(n, dn, vol, rt, standard_pJ, xp=jnp)
+def _dp_out_and_mean_jax(n, dn, vol, rt, standard_pJ):
+    return _divided_potential_subnormal_safe_impl(
+        n, dn, vol, rt, standard_pJ, xp=jnp, return_mean_scaled=True
+    )
 
 
-@_divided_potential_subnormal_safe_jax.defjvp
-def _divided_potential_subnormal_safe_jax_jvp(primals, tangents):
+@_dp_out_and_mean_jax.defjvp
+def _dp_out_and_mean_jax_jvp(primals, tangents):
     n, dn, vol, rt, standard_pJ = primals
     n_dot, dn_dot, v_dot, rt_dot, std_dot = tangents
-    out = _divided_potential_subnormal_safe_jax(n, dn, vol, rt, standard_pJ)
+    out, mean_scaled = _dp_out_and_mean_jax(n, dn, vol, rt, standard_pJ)
     u0 = jnp.uint64(0)
     u_mag = jnp.uint64(_F64_MAG_MASK)
     u_inf = jnp.uint64(_F64_INF_BITS)
     u_thresh = jnp.uint64(_F64_LOW_ADD_THRESH_BITS)
     u_n_cap = jnp.uint64(600 << 52)
-    log_256 = _F64_QUAD_SCALE_EXP * math.log(2.0)
     s256 = jnp.float64(math.ldexp(1.0, _F64_QUAD_SCALE_EXP))
 
-    raw_n, raw_dn, raw_v = _mod_barrier(
-        (
-            _float64_raw_bits(n, xp=jnp),
-            _float64_raw_bits(dn, xp=jnp),
-            _float64_raw_bits(vol, xp=jnp),
-        ),
-        jnp,
-    )
+    raw_n = _float64_raw_bits(n, xp=jnp)
+    raw_dn = _float64_raw_bits(dn, xp=jnp)
+    raw_v = _float64_raw_bits(vol, xp=jnp)
     mag_dn = raw_dn & u_mag
     n_pos = (raw_n != u0) & (raw_n < u_inf)
     dn_fin = mag_dn < u_inf
@@ -4354,92 +4697,33 @@ def _divided_potential_subnormal_safe_jax_jvp(primals, tangents):
     )
     use_ord = n_pos & dn_fin & vol_ok & (~low_both) & (~low_n_big_dn) & (raw_n >= u_thresh)
     use_pair = low_both | use_ord
-    n_sc_b, dn_sc_b, n_sc_big = _scale_f64_256_vals_jax(
-        (
-            jnp.where(low_both, n, 0.0),
-            jnp.where(low_both, dn, 0.0),
-            jnp.where(low_n_big_dn, n, 0.0),
-        )
+    n_sc_b, dn_sc_b = _scale_f64_256_vals_jax(
+        (jnp.where(low_both, n, 0.0), jnp.where(low_both, dn, 0.0))
     )
     n_pair = jnp.where(low_both, n_sc_b, jnp.where(use_ord, n, 1.0))
     dn_pair = jnp.where(low_both, dn_sc_b, jnp.where(use_ord, dn, 0.0))
     x_p = _div_subnormal_safe_jax(dn_pair, n_pair)
     x_ovf = use_pair & (dn_pair > 0.0) & (~jnp.isfinite(x_p))
-    p_valid = use_pair & ((jnp.isfinite(x_p) & (x_p > -1.0)) | x_ovf)
-    safe_x = jnp.where(p_valid & (~x_ovf), x_p, 0.0)
-    small = p_valid & (~x_ovf) & (jnp.abs(safe_x) < SERIES_BELOW)
-    big = p_valid & (~x_ovf) & (~small)
-    xs = jnp.where(small, safe_x, 0.0)
-    xb = jnp.where(big, safe_x, 1.0)
-    safe_dn_big = jnp.where(big, dn_pair, 1.0)
-    safe_dn_ovf = jnp.where(x_ovf, dn_pair, 1.0)
-    ln_n_p = jnp.log(n_pair)
-    lx_big = jnp.log1p(xb)
-    ln_dn_ovf = jnp.log(safe_dn_ovf)
-    mean_pair = jnp.where(
-        small,
-        ln_n_p + (1.0 + xs / 2.0 - (xs * xs) / 6.0),
-        jnp.where(
-            big,
-            ln_n_p + _safe_div_jax(1.0 + xb, xb) * lx_big,
-            jnp.where(x_ovf, ln_dn_ovf, jnp.nan),
-        ),
-    ) - jnp.where(low_both, log_256, 0.0)
-
-    safe_dn_asymp = jnp.where(low_n_big_dn, dn, 1.0)
-    ln_dn_asymp = jnp.log(safe_dn_asymp)
-    ln_n_asymp = jnp.log(jnp.where(low_n_big_dn, n_sc_big, 1.0)) - log_256
+    neg_depl = use_pair & (dn_pair < -0.5 * n_pair) & ((n_pair + dn_pair) > 0.0)
+    p_valid = use_pair & (neg_depl | (jnp.isfinite(x_p) & (x_p > -1.0)) | x_ovf)
     safe_vol = jnp.where(vol_ok, vol, 1.0)
-    ln_v = jnp.where(vol_ok, jnp.log(safe_vol), jnp.nan)
-    mean_raw = jnp.where(use_pair, mean_pair, jnp.where(low_n_big_dn, ln_dn_asymp, jnp.nan))
-    mean = mean_raw - ln_v - 1.0
 
-    # Analytic JVP: scale tangents by s256 on low_both with barrier so finite c_n * s256 never
-    # folds into inf * 0 = NaN; use FTZ-safe non-squaring _safe_div_jax so both huge (>= 2^1022)
-    # and tiny (<= 2^-512) denominators stay exact in 1st- and 2nd-order AD.
+    # Single-recursion JVP: reuse normalized (sn_m, sn_e, sdn_m, sdn_e) for both dout and
+    # d(mean_scaled), avoiding 2nd-order graph duplication while keeping all 4 AD modes exact.
     ok_all = p_valid | low_n_big_dn
-    rt_over_np = _safe_div_jax(rt, n_pair)
-    rt_over_dn_big = _safe_div_jax(rt, safe_dn_big)
-    rt_over_dn_ovf = _safe_div_jax(rt, safe_dn_ovf)
-    rt_over_dn_asymp = _safe_div_jax(rt, safe_dn_asymp)
-    rt_c_n_pair = jnp.where(
-        small,
-        (1.0 - xs / 2.0 + (xs * xs) / 3.0) * rt_over_np,
-        jnp.where(
-            big,
-            lx_big * rt_over_dn_big,
-            jnp.where(x_ovf, (ln_dn_ovf - ln_n_p) * rt_over_dn_ovf, 0.0),
-        ),
-    )
-    rt_c_dn_pair = jnp.where(
-        small,
-        (0.5 - xs / 3.0) * rt_over_np,
-        jnp.where(
-            big,
-            (1.0 - _safe_div_jax(lx_big, xb)) * rt_over_dn_big,
-            jnp.where(x_ovf, rt_over_dn_ovf, 0.0),
-        ),
-    )
-    rt_c_n = jnp.where(
-        p_valid,
-        rt_c_n_pair,
-        jnp.where(low_n_big_dn, (ln_dn_asymp - ln_n_asymp) * rt_over_dn_asymp, 0.0),
-    )
-    rt_c_dn = jnp.where(p_valid, rt_c_dn_pair, jnp.where(low_n_big_dn, rt_over_dn_asymp, 0.0))
+    n_slope_in = jnp.where(low_both, n_sc_b, jnp.where(ok_all, n, 1.0))
+    dn_slope_in = jnp.where(low_both, dn_sc_b, jnp.where(ok_all, dn, 0.0))
+    sn_m, sn_e, sdn_m, sdn_e = _dp_slopes_norm_jax(n_slope_in, dn_slope_in, rt)
     n_dot_eff = jnp.where(low_both, jax.lax.optimization_barrier(n_dot * s256), n_dot)
     dn_dot_eff = jnp.where(low_both, jax.lax.optimization_barrier(dn_dot * s256), dn_dot)
-    cn_ovf = ok_all & (~jnp.isfinite(rt_c_n))
-    cdn_ovf = ok_all & (~jnp.isfinite(rt_c_dn))
-    dout_n = jnp.where(
-        cn_ovf,
-        _ovf_mul_jax(n_dot_eff),
-        jnp.where(ok_all & (~cn_ovf), rt_c_n, 0.0) * n_dot_eff,
-    )
-    dout_dn = jnp.where(
-        cdn_ovf,
-        _ovf_mul_jax(dn_dot_eff),
-        jnp.where(ok_all & (~cdn_ovf), rt_c_dn, 0.0) * dn_dot_eff,
-    )
+    n_dot_ok = jnp.where(ok_all, n_dot_eff, 0.0)
+    dn_dot_ok = jnp.where(ok_all, dn_dot_eff, 0.0)
+    sn_m_ok = jnp.where(ok_all, sn_m, 0.0)
+    sn_e_ok = jnp.where(ok_all, sn_e, jnp.int64(0))
+    sdn_m_ok = jnp.where(ok_all, sdn_m, 0.0)
+    sdn_e_ok = jnp.where(ok_all, sdn_e, jnp.int64(0))
+    dout_n = _scale_mul_pow2_3step_jax(n_dot_ok, sn_m_ok, sn_e_ok)
+    dout_dn = _scale_mul_pow2_3step_jax(dn_dot_ok, sdn_m_ok, sdn_e_ok)
     rt_over_v = _safe_div_jax(rt, safe_vol)
     rt_v_ovf = ok_all & (~jnp.isfinite(rt_over_v))
     dout_v = jnp.where(
@@ -4451,10 +4735,32 @@ def _divided_potential_subnormal_safe_jax_jvp(primals, tangents):
         dout_n
         + dout_dn
         + dout_v
-        + jnp.where(ok_all, mean, 0.0) * rt_dot
+        + _scale_mul_pow2_3step_jax(
+            jnp.where(ok_all, rt_dot, 0.0),
+            jnp.where(ok_all, mean_scaled, 0.0),
+            jnp.int64(64),
+        )
         + jnp.where(ok_all, 1.0, 0.0) * std_dot[:, None]
     )
-    return out, dout
+    mrt, ert = _norm_mant_exp_jax(rt)
+    rt_nz = mrt != 0.0
+    inv_mrt = jnp.where(rt_nz, 1.0 / jnp.where(rt_nz, mrt, 1.0), 0.0)
+    i64 = jnp.int64(64)
+    dmean_n = _scale_mul_pow2_3step_jax(
+        n_dot_ok, sn_m_ok * inv_mrt, jnp.where(ok_all & rt_nz, sn_e_ok - ert - i64, jnp.int64(0))
+    )
+    dmean_dn = _scale_mul_pow2_3step_jax(
+        dn_dot_ok,
+        sdn_m_ok * inv_mrt,
+        jnp.where(ok_all & rt_nz, sdn_e_ok - ert - i64, jnp.int64(0)),
+    )
+    inv_v_sc = _safe_div_jax(jnp.float64(math.ldexp(1.0, -64)), safe_vol)
+    dmean_v = -jnp.where(ok_all, inv_v_sc, 0.0) * v_dot
+    return (out, mean_scaled), (dout, dmean_n + dmean_dn + dmean_v)
+
+
+def _divided_potential_subnormal_safe_jax(n, dn, vol, rt, standard_pJ):
+    return _dp_out_and_mean_jax(n, dn, vol, rt, standard_pJ)[0]
 
 
 def _has_collective_teams(p) -> bool:
