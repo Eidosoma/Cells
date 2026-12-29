@@ -405,6 +405,31 @@
       "context": "At three quarters of the cycle in run 10 the center travels forward while markers near both walls travel backward. The observations average 50 flow realizations at one phase and then average along the tube.",
       "uncertainty": "Wall reflections reduce resolution. Point errors and the inter-marker profile are unknown. The nominal half-frame radius, 200–215 pixel range and two-pixel vertical allowance are sensitivity choices on the image, without statistical calibration.",
       "assessment": "Point signs conflict with an instantaneous parabola in this pulsatile regime. Estimating half-area means also assumes axisymmetry, a stationary no-slip wall and a profile confined to neighboring readings within an allowance. The plotted total flow is derived from the profile. There is no separate layer collection."
+    },
+    {
+      "id": "beckett2011_exchange@1",
+      "citation": "Beckett et al. (2011)",
+      "doi": "10.1017/jfm.2011.264",
+      "locator": "Eq. 2.1 and the volume method on p. 658, Tables 2–3, Fig. 3a, experiment 20.",
+      "system": "Two syrup solutions exchanging through a vertical 1 m pipe of 38.4 mm bore",
+      "phase_rate_m3_s": 1.85e-07,
+      "relative_error_pct": 15,
+      "context": "The upper reservoir lost dense liquid at a reported rate of 1.85 × 10⁻⁷ m³/s. Equal opposite phase flux follows from the zero net volume condition. The velocity profile shows some lighter fluid returning downward near the interface.",
+      "uncertainty": "Table 3 reports ±15% from volume and timing errors for this run. Using that range as an interval is a sensitivity calculation. The profile and reservoir measurement need not be simultaneous.",
+      "assessment": "The dense phase net gives a lower limit on the gross discharge in either direction at zero total net. Return flow can raise both withdrawals. The experiment gives no upper limit from that net alone and no donor step or threshold."
+    },
+    {
+      "id": "jamadarkhani2025_tank@1",
+      "citation": "Jamadarkhani et al. (2025)",
+      "doi": "10.3389/frwa.2025.1586916",
+      "locator": "§3.1, Figs. 4 and 5g–h, Table 2, experiment 3.",
+      "system": "100 L water tank with continuous inflow and a change of outlet valve position",
+      "outlet_L": 18.98,
+      "predefined_L": 18.32,
+      "dynamic_L": 18.65,
+      "context": "While the inlet stayed open the outlet went from half to fully open. The outlet meter recorded 18.98 L over the experiment. The predefined and dynamic methods estimated 18.32 and 18.65 L respectively.",
+      "uncertainty": "There is one cumulative value for this run, without a reported interval in Table 2. Both estimates concern the same metered discharge.",
+      "assessment": "The instrumented tank separates outflow from net level change. The table does not give the simultaneous inlet integral and starting stock for each step. A storage calculation using the outlet total must specify those inputs separately."
     }
   ]
 }
