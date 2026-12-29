@@ -40,7 +40,12 @@ def down(value):
 def report(rows):
     first = pivot.report(rows)
     assert all(k * w == M for k, w in zip(K, W, strict=True))
-    xlo, xhi = zip(*(pivot.exponential(u) for u in pivot.LOGS), strict=True)
+    # Halving the log first tightens the share bounds even for the
+    # smallest concentration. The power is applied to exact fractions.
+    xlo, xhi = zip(*(pivot.exponential(u / 2) for u in pivot.LOGS), strict=True)
+    xlo = tuple(x * x for x in xlo)
+    xhi = tuple(x * x for x in xhi)
+    partition_lo = 1 + sum(x**-k for x, k in zip(xhi, K, strict=True))
     partition_hi = 1 + sum(x**-k for x, k in zip(xlo, K, strict=True))
     p_lo = [x**-k / partition_hi for x, k in zip(xhi, K, strict=True)]
     free_lo, free_hi = ([x * w**2 for x, w in zip(xs, W, strict=True)] for xs in (xlo, xhi))
@@ -82,8 +87,12 @@ def report(rows):
     def common(a):
         return sum(a[i][j] * W[i] * W[j] for i in pivot.INDEX for j in pivot.INDEX)
 
-    lower, upper = common(hlo), common(hhi)
-    assert 0 < lower <= upper
+    # All released forms have the same projected count. Only the
+    # base differs. This expression avoids subtracting large moments.
+    lower = sum(free_lo) + M**2 * (1 - 1 / partition_lo) / partition_hi
+    upper = sum(free_hi) + M**2 * (1 - 1 / partition_hi) / partition_lo
+    if not 0 < common(hlo) <= lower <= upper <= common(hhi):
+        raise ArithmeticError("projected and entry bounds disagree")
     stored = {}
     for r in rows:
         if tuple(r["release_counts"]) == K:

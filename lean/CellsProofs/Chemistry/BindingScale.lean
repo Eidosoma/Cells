@@ -356,5 +356,19 @@ theorem relative_error {x : I → ℝ} (hx : ∀ i, 0 ≤ x i) {T : ℝ} (hT : 0
       ring
     _ ≤ _ := mul_le_mul_of_nonneg_left lower (by positivity)
 
+/-- Along the common direction the only count that differs is the base.
+This expression retains the small free contribution without subtracting
+two large matrix terms. -/
+theorem common_response (x : I → ℝ) (T : ℝ) (a : Option I → ℝ) (k : I → ℕ)
+    (w : I → ℝ) (M : ℝ) (common : ∀ i, (k i : ℝ) * w i = M) :
+    dotProduct w (hessian x T a k *ᵥ w) =
+      mass x w + T * (M^2 * fraction a none * (1 - fraction a none)) := by
+  have eq := exclusive x T a k 0 w M 1 common
+  simp only [Pi.zero_apply, mul_one, zero_add] at eq
+  rw [eq]
+  congr 2
+  simp [mass, offset]
+  ring
+
 end
 end CellsProofs.Chemistry.BindingScale
