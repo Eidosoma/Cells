@@ -16,44 +16,43 @@ open Real Set MeasureTheory DividedPotential
 open scoped Topology
 noncomputable section
 
-private theorem along {n d t : ℝ} (hn : 0 < n) (he : 0 < n + d) (ht : t ∈ Icc (0:ℝ) 1) :
+/-- A segment with positive endpoints stays positive. -/
+theorem along {n d t : ℝ} (hn : 0 < n) (he : 0 < n + d) (ht : t ∈ Icc (0:ℝ) 1) :
     0 < n + t * d := by
   by_cases h : 0 ≤ d
   · exact add_pos_of_pos_of_nonneg hn (mul_nonneg ht.1 h)
   · nlinarith [mul_nonneg (sub_nonneg.mpr ht.2) (neg_nonneg.mpr (le_of_not_ge h))]
 
-private theorem segment_deriv {n d : ℝ} (he : 0 < n + d) (f g : ℝ → ℝ → ℝ)
-    (hf : ∀ z, 0 < n + z → ContinuousOn (f z) (Icc 0 1))
-    (hg : ∀ s : Set (ℝ × ℝ), (∀ p ∈ s, 0 < n + p.1 ∧ p.2 ∈ Icc 0 1) →
+/-- Differentiate a segment average on any neighborhood where the physical
+domain holds. Compactness supplies one local bound for all segment positions. -/
+theorem mean_deriv {safe : Set ℝ} {d : ℝ} (hs : safe ∈ 𝓝 d) (f g : ℝ → ℝ → ℝ)
+    (hf : ∀ z ∈ safe, ContinuousOn (f z) (Icc 0 1))
+    (hg : ∀ s : Set (ℝ × ℝ), (∀ p ∈ s, p.1 ∈ safe ∧ p.2 ∈ Icc 0 1) →
       ContinuousOn (fun p => g p.1 p.2) s)
-    (hd : ∀ z, 0 < n + z → ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun x => f x t) (g z t) z) :
+    (hd : ∀ z ∈ safe, ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun x => f x t) (g z t) z) :
     HasDerivAt (fun z => ∫ t in (0:ℝ)..1, f z t) (∫ t in (0:ℝ)..1, g d t) d := by
-  let r := (n + d) / 2
-  have hr : 0 < r := half_pos he
-  have edge : ∀ z ∈ Icc (d-r) (d+r), 0 < n + z := by
-    intro z hz
-    dsimp [r] at hz
-    linarith [hz.1]
-  have incl {z : ℝ} (h : z ∈ Metric.ball d r) : z ∈ Icc (d-r) (d+r) := by
-    rw [Metric.mem_ball, Real.dist_eq, abs_lt] at h
-    constructor <;> linarith
-  let s := Icc (d-r) (d+r) ×ˢ Icc (0:ℝ) 1
+  obtain ⟨r, hr, sub⟩ := Metric.nhds_basis_closedBall.mem_iff.mp hs
+  have edge : ∀ z ∈ Metric.closedBall d r, z ∈ safe := fun _ hz => sub hz
+  let s := Metric.closedBall d r ×ˢ Icc (0:ℝ) 1
   have hc := hg s (fun p hp => ⟨edge _ hp.1, hp.2⟩)
-  obtain ⟨M,hM⟩ := (isCompact_Icc.prod isCompact_Icc).exists_bound_of_continuousOn hc
+  obtain ⟨M,hM⟩ := ((isCompact_closedBall d r).prod isCompact_Icc).exists_bound_of_continuousOn hc
   have gc : ContinuousOn (g d) (Icc 0 1) :=
-    hc.comp (f := fun t => (d,t)) (by fun_prop) fun _ ht => ⟨incl (Metric.mem_ball_self hr), ht⟩
+    hc.comp (f := fun t => (d,t)) (by fun_prop) fun _ ht => ⟨Metric.mem_closedBall_self hr.le, ht⟩
   have ints {u : ℝ → ℝ} (hu : ContinuousOn u (Icc 0 1)) : IntegrableOn u (Ioc 0 1) volume :=
     hu.integrableOn_Icc.mono_set Ioc_subset_Icc_self
   simp_rw [intervalIntegral.integral_of_le zero_le_one]
   refine (hasDerivAt_integral_of_dominated_loc_of_deriv_le (F := f) (F' := g)
-    (bound := fun _ => M) hr ?_ (ints (hf d he)) (ints gc).aestronglyMeasurable ?_
+    (bound := fun _ => M) hr ?_ (ints (hf d (mem_of_mem_nhds hs))) (ints gc).aestronglyMeasurable ?_
     (ints continuousOn_const) ?_).2
-  · filter_upwards [lt_mem_nhds (show -n < d by linarith)] with z hz
-    exact (ints (hf z (by linarith))).aestronglyMeasurable
+  · filter_upwards [hs] with z hz
+    exact (ints (hf z hz)).aestronglyMeasurable
   · filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht z hz
-    exact hM (z,t) ⟨incl hz, Ioc_subset_Icc_self ht⟩
+    exact hM (z,t) ⟨Metric.ball_subset_closedBall hz, Ioc_subset_Icc_self ht⟩
   · filter_upwards [ae_restrict_mem measurableSet_Ioc] with t ht z hz
-    exact hd z (edge z (incl hz)) t (Ioc_subset_Icc_self ht)
+    exact hd z (edge z (Metric.ball_subset_closedBall hz)) t (Ioc_subset_Icc_self ht)
+
+private theorem positive_end {n d : ℝ} (he : 0 < n + d) : {z | 0 < n + z} ∈ 𝓝 d :=
+  (isOpen_lt continuous_const (continuous_const.add continuous_id)).mem_nhds he
 
 private def level (rt μ v n d t : ℝ) := μ + rt * log ((n + t * d) / v)
 private def first (rt n d t : ℝ) := rt * t / (n + t * d)
@@ -107,7 +106,7 @@ theorem potential_mean (rt μ : ℝ) {v n d : ℝ} (hv : 0 < v) (hn : 0 < n) (he
 theorem increment_derivative (rt μ : ℝ) {v n d : ℝ} (hv : 0 < v) (hn : 0 < n) (he : 0 < n + d) :
     HasDerivAt (fun z => potential rt μ v z n) (incrementSlope rt n d) d := by
   have h : HasDerivAt (fun z => ∫ t in (0:ℝ)..1, level rt μ v n z t) (incrementSlope rt n d) d := by
-    apply segment_deriv he (level rt μ v n) (first rt n) (fun _ => level_cont rt μ hv hn)
+    apply mean_deriv (positive_end he) (level rt μ v n) (first rt n) (fun _ => level_cont rt μ hv hn)
     · intro s hs
       unfold first
       exact ContinuousOn.div (by fun_prop) (by fun_prop) fun p hp =>
@@ -125,7 +124,7 @@ theorem increment_derivative (rt μ : ℝ) {v n d : ℝ} (hv : 0 < v) (hn : 0 < 
 /-- Curvature when varying d, with a nonsingular definition at d = 0. -/
 theorem slope_derivative (rt : ℝ) {n d : ℝ} (hn : 0 < n) (he : 0 < n + d) :
     HasDerivAt (incrementSlope rt n) (incrementCurvature rt n d) d := by
-  apply segment_deriv he (first rt n) (second rt n) (fun _ => first_cont rt hn)
+  apply mean_deriv (positive_end he) (first rt n) (second rt n) (fun _ => first_cont rt hn)
   · intro s hs
     unfold second
     exact ContinuousOn.div (by fun_prop) (by fun_prop) fun p hp =>
@@ -252,7 +251,7 @@ def mixed (rt n d : ℝ) := ∫ t in (0:ℝ)..1, -rt*t / (n+t*d)^2
 theorem initial_then_change (rt : ℝ) {n d : ℝ} (hn : 0 < n) (he : 0 < n+d) :
     HasDerivAt (fun z => sensitivity rt z n) (mixed rt n d) d := by
   have h : HasDerivAt (fun z => ∫ t in (0:ℝ)..1, rt / (n+t*z)) (mixed rt n d) d := by
-    apply segment_deriv he (fun z t => rt / (n+t*z)) (fun z t => -rt*t / (n+t*z)^2)
+    apply mean_deriv (positive_end he) (fun z t => rt / (n+t*z)) (fun z t => -rt*t / (n+t*z)^2)
     · intro z hz
       exact ContinuousOn.div (by fun_prop) (by fun_prop) fun _ ht => (along hn hz ht).ne'
     · intro s hs

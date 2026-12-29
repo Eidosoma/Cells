@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,84 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D589 checks
+
+Use the [D589 engine](https://github.com/Eidosoma/Cells/tree/5be84c2a9b3f6055d79599f62f6f25fb72609867) and the readers pinned on the claim pages. Run each command separately.
+
+<a id="d589-derivatives"></a>
+
+#### Potential and reaction derivatives
+
+```bash
+"$cells_python" -B checks/divided_potential.py
+"$cells_python" -B checks/divided_potential.py --curvature
+"$cells_python" -B checks/divided_potential.py --increment
+"$cells_python" -B checks/divided_potential.py --splice
+"$cells_python" -B checks/divided_potential.py --directions
+"$cells_python" -B checks/flux_curvature.py
+"$cells_python" -B checks/flux_curvature.py --resolution
+"$cells_python" -B checks/ideal_reaction_limits.py flux
+"$cells_python" -B checks/ideal_reaction_limits.py columns
+```
+
+Expect exit 0 from all nine. The [comparison with D588](../PROGRESS.md#d589-derivatives) separates the joint derivative tests from the 208 [directional bounds](#d588-directions). For `--resolution`, all six rows have `within_one_tick`, `reverse_matches_sum` and `reverse_nearest` true. None meets the [reverse tolerance](#d588-resolution). The default rate score uses the Hessians and forward derivatives.
+
+<a id="d589-pairing"></a>
+
+#### Returning eight shares to one voxel
+
+```bash
+"$cells_python" -B checks/field_depletion.py --pairing
+"$cells_python" -B checks/field_depletion.py --debits
+"$cells_python" -B checks/field_depletion.py --compensated
+"$cells_python" -B checks/field_depletion.py
+```
+
+On [D589](../PROGRESS.md#d589-pairing) expect exits 1, 1, 0 and 1. The first two commands require both sequential agreement and exact recovery. The third tests a separate two-word primitive. The last checks the sequential rule for two and four ports.
+
+`--pairing` runs three eight-port inputs in one declaration order on two backends, two storage modes and two chemistries. It also gives integer controls for these and the [five earlier inputs](#d588-debits). In `references`, `remaining_prefix_ticks` tracks the sequential calculation. `balanced_ticks` pairs neighboring debits in sorted order and repeats on adjacent subtotals. `exact_pairs_ticks` lists a different set of binary additions with exact subtotals, or null if the net debit cannot fit. Each pair uses decimal strings to preserve all tick counts. The two `signed_controls` exercise the same grouping rule on the mixed case from `--compensated` and on one tick alongside two opposite large terms. Only `stored_ticks` in the 24 rows comes from reading back the voxel.
+
+### Replaying the D588 checks
+
+Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.
+
+<a id="d588-resolution"></a>
+
+#### Recovering a derivative from two partials
+
+```bash
+"$cells_python" -B checks/flux_curvature.py
+"$cells_python" -B checks/flux_curvature.py --resolution
+```
+
+The default command checks the Hessians and forward shifts. On [D588](../PROGRESS.md#d588-resolution) expect 16/24 and 3/9 respectively, exit 1. Reverse sums are diagnostic.
+
+`--resolution` takes six of the nine shifts, computes the two log partials in a separate compilation and compares their integer sum in [local spacings](EXAMPLES.md#common-shift-resolution) with the reverse derivative of one common offset. For each pair the driver checks the closest multiple against an 80-digit reference. On D588 expect all six rows to have `within_one_tick` and `reverse_matches_sum` true, four with `reverse_nearest` true and none with `reverse_close` true. The relative tolerance is 2 × 10⁻¹³ with no absolute slack. Exit 0 requires valid reference checks, partials on the expected grids and finite reverse sums. Read the error and agreement fields separately.
+
+<a id="d588-directions"></a>
+
+#### Bounding every direction of a Hessian
+
+```bash
+"$cells_python" -B checks/divided_potential.py --directions
+```
+
+The [52 inputs](#d587-joint) give 208 matrices from four combinations of forward and reverse differentiation. For each one take A = −n²(H + Hᵀ)/(2RT). The [moment matrix](EXAMPLES.md#joint-curvature) G has diagonal entries 1 and ⅓ and off-diagonal ½. Let lo and hi be the smaller and larger of 1 and (n/(n+d))², widened outward by 10⁻¹² each. Both A − lo G and hi G − A must have nonnegative diagonals and determinant. We also require A to be positive definite. Signs and determinants use exact fractions of the binary64 inputs and outputs. A missing cross term can preserve the sign while breaking the bounds. An oversized one can reverse it. The reader checks both planted errors.
+
+On D588 expect [192/208 matrices](../PROGRESS.md#d588-curvature) and exit 1. The four entries under `hessian_hex` are nn, nd, dn and dd in pJ/fmol³. The separate `--splice` command checks the entries against endpoint derivatives.
+
+<a id="d588-debits"></a>
+
+#### Eight shares, two distinct checks
+
+```bash
+"$cells_python" -B checks/field_depletion.py --debits
+"$cells_python" -B checks/field_depletion.py --compensated
+```
+
+- `--debits` runs four live return kernels on one voxel, with no binder change and zero baseline in increment mode. It compares the stored amount both to the rounded zero-buffer rule and to the [integer endpoint sum](EXAMPLES.md#one-word-return). Both checks are required for exit 0. On D588 expect [56/80 rounded and 26/80 exact](../PROGRESS.md#d588-returns), exit 1.
+- `--compensated` applies `pair_add` directly to the initial stock and one signed change per port. It enumerates distinct posting orders and checks both words after every addition, including a mixed uptake and secretion case. It expects full recovery when inputs are exact and a specific loss when four one-tick endpoints vanish on forming the debits. On D588 expect 4,889/4,889 predictions on each backend and exit 0. [The earlier control](#d587-returns) supplies staged and final shares separately.
 
 ### Replaying the D587 checks
 

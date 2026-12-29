@@ -29,6 +29,7 @@ import CellsProofs.Chemistry.SupplyRead
 import CellsProofs.Chemistry.DiscreteJump
 import CellsProofs.Chemistry.IdealFluxDerivative
 import CellsProofs.Chemistry.FluxCurvature
+import CellsProofs.Chemistry.ShiftResolution
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter
@@ -58,6 +59,7 @@ import CellsProofs.Chemistry.ReleaseEnergy
 import CellsProofs.Chemistry.DividedPotential
 import CellsProofs.Chemistry.IncrementSensitivity
 import CellsProofs.Chemistry.IncrementSeries
+import CellsProofs.Chemistry.JointPotential
 import CellsProofs.Chemistry.PopulationUnits
 import CellsProofs.Chemistry.PrescribedShell
 import CellsProofs.Chemistry.ShellEquilibrium
@@ -101,6 +103,8 @@ import CellsProofs.Tissue.MovingPortInventory
 import CellsProofs.Tissue.FieldClock
 import CellsProofs.Tissue.FieldDepletion
 import CellsProofs.Tissue.PortReturns
+import CellsProofs.Tissue.RoundedReturns
+import CellsProofs.Tissue.DebitPairing
 import CellsProofs.Tissue.FieldIncrement
 import CellsProofs.Tissue.CellGrowth
 import CellsProofs.Tissue.GroundedCapacitor

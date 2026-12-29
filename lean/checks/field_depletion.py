@@ -5,11 +5,15 @@ zero-buffer reduction. --trajectory N uses the public window runner with N movin
 nearest ports. No checkpoint edits are made. A deep residual is a numerical probe,
 not a molecular concentration claim. --recovery tests the existing compensated
 addition primitive with synthetic shares, independently of either runner.
+--debits requires exact final stock as well as rounded agreement for eight ports.
+--compensated applies the existing two-word primitive directly to those postings.
+--pairing distinguishes regrouping from changing the order of equal postings.
 """
 
 import argparse
 import copy
 import json
+import math
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from itertools import accumulate, permutations
@@ -68,7 +72,7 @@ def matches(record, expected):
     return record["accepted"] and record["stored_fmol"] == expected
 
 
-def kernel_cases():
+def kernel_cases(cases=CASES, *, reverse=True):
     """One active voxel. Buffered cases transfer H with no change to total binder."""
     bp = buffered_host()
     jbp = bp._replace(**{k: jnp.asarray(getattr(bp, k)) for k in bp._fields if k != "is_general"})
@@ -87,9 +91,12 @@ def kernel_cases():
             return kernel(*args, 1.0, 310.0, *closure, xp=xp)
 
         compiled = jax.jit(lambda *args, fn=evaluate: fn(*args, xp=jnp))
-        for name, ticks in CASES.items():
+        for name, ticks in cases.items():
             n = len(ticks)
-            for order in (list(range(n)), list(reversed(range(n)))):
+            orderings = [list(range(n))]
+            if reverse:
+                orderings.append(list(reversed(range(n))))
+            for order in orderings:
                 ends = np.array(ticks)[order] * TICK
                 ref = ledger(ends)
                 final = ends[None, :]
@@ -428,18 +435,8 @@ def recovery_inputs():
         assert seen == peak
 
 
-def recovery():
-    """Exercise the existing compensated primitive separately from the field scatter."""
+def pair_traces(initial, updates):
     from cells.numerics.compensated_sum import pair_add
-
-    plans = list(recovery_inputs())
-    width = max(len(p[5]) for p in plans)
-    updates = np.zeros((width, len(plans)))
-    reference = np.zeros((width + 1, 2, len(plans)))
-    for i, (_, _, _, _, exponent, moves, pairs, _, _) in enumerate(plans):
-        updates[: len(moves), i] = np.ldexp(np.asarray(moves, dtype=float), exponent)
-        reference[: len(pairs), :, i] = np.ldexp(np.asarray(pairs), exponent)
-        reference[len(pairs) :, :, i] = reference[len(pairs) - 1, :, i]
 
     def fold(start, moves, xp):
         current = (start[0], start[1])
@@ -450,10 +447,24 @@ def recovery():
         return xp.stack(history)
 
     native = jax.jit(lambda start, moves: fold(start, moves, jnp))
-    outputs = {
-        "numpy": fold(reference[0], updates, np),
-        "jax_cpu": np.asarray(native(reference[0], updates)),
+    return {
+        "numpy": fold(initial, updates, np),
+        "jax_cpu": np.asarray(native(initial, updates)),
     }
+
+
+def recovery():
+    """Exercise the existing compensated primitive separately from the field scatter."""
+    plans = list(recovery_inputs())
+    width = max(len(p[5]) for p in plans)
+    updates = np.zeros((width, len(plans)))
+    reference = np.zeros((width + 1, 2, len(plans)))
+    for i, (_, _, _, _, exponent, moves, pairs, _, _) in enumerate(plans):
+        updates[: len(moves), i] = np.ldexp(np.asarray(moves, dtype=float), exponent)
+        reference[: len(pairs), :, i] = np.ldexp(np.asarray(pairs), exponent)
+        reference[len(pairs) :, :, i] = reference[len(pairs) - 1, :, i]
+
+    outputs = pair_traces(reference[0], updates)
     rows = []
     for backend, output in outputs.items():
         # Exact high and low words at every posting, ignoring the sign of zero.
@@ -494,9 +505,250 @@ def recovery():
     )
 
 
+# In this grid each share is 2^53 ticks. Even the smallest endpoint
+# survives subtraction in both storage modes. Every debit is exact.
+EIGHTHS = {
+    "aligned": (32, 24, 16, 8, 8, 8, 8, 8),
+    "outside_budget_exact": (25, 1, 1, 1, 1, 1, 1, 1),
+    "gap_unreachable": (2, 1, 1, 1, 1, 1, 1, 1),
+    "loss_without_tie": (11, 5, 5, 5, 3, 1, 1, 1),
+    "excess_without_tie": (9, 5, 5, 5, 5, 5, 5, 1),
+}
+
+
+def round_ticks(x):
+    """Nearest-even rounding of a nonnegative integer using integer operations."""
+    assert x >= 0
+    step = 1 << max(x.bit_length() - 53, 0)
+    base, rest = divmod(x, step)
+    tie = 2 * rest == step
+    return (base + int(2 * rest > step or (tie and base % 2))) * step, tie
+
+
+def prefix_record(ticks):
+    stock = 2**56
+    assert len(ticks) == 8 and all(0 < x < 2**53 for x in ticks)
+    debits = sorted(2**53 - x for x in ticks)
+    target = sum(ticks)
+    assert target < stock // 2 and all(round_ticks(x)[0] == x for x in debits)
+    assert round_ticks(target)[0] == target
+    quantum = math.gcd(stock, *debits)
+    budget = sum(debits) // quantum <= 2**53
+    reachable = round_ticks(stock - target)[0] == stock - target
+    running, ties, prefixes = 0, 0, []
+    for i, debit in enumerate(debits, 1):
+        running, tie = round_ticks(running + debit)
+        ties += tie
+        prefixes.append(i * 2**53 - running)
+    assert running >= stock // 2 and round_ticks(stock - running)[0] == stock - running
+    assert not budget or prefixes[-1] == target
+    assert reachable or prefixes[-1] != target
+    return dict(
+        target_ticks=target,
+        debit_quantum_ticks=quantum,
+        within_budget=budget,
+        reachable=reachable,
+        ties=ties,
+        remaining_prefix_ticks=prefixes,
+    )
+
+
+def debit_report():
+    """Judge physical closure separately from agreement with the summation rule."""
+    refs = {key: prefix_record(ticks) for key, ticks in EIGHTHS.items()}
+    for key, target, recorded in (("loss_without_tie", 32, 24), ("excess_without_tie", 40, 48)):
+        ref = refs[key]
+        assert ref["reachable"] and ref["ties"] == 0
+        assert (ref["target_ticks"], ref["remaining_prefix_ticks"][-1]) == (target, recorded)
+    return measured_debits(EIGHTHS, refs, pairing=False)
+
+
+# Equal rows remove ordering as an explanation. The last row tests whether
+# a fixed balanced tree always suffices when the exact net debit fits.
+PAIRING = {
+    "equal_three": (3,) * 8,
+    "equal_five": (5,) * 8,
+    "fixed_tree": (8, 4, 4, 3, 2, 1, 1, 1),
+}
+
+
+MIXED = (2**53 + 16, 2**53 + 8, 11, 5, 5, 5, 3, 3)
+
+
+def exact_pairs(debits):
+    """Record one exact grouping of signed integer words, when it exists."""
+    terms = sorted(debits)
+    assert terms and all(round_ticks(abs(x))[0] == abs(x) for x in terms)
+    total = sum(terms)
+    if round_ticks(abs(total))[0] != abs(total):
+        return None
+
+    plan = []
+
+    def join(xs):
+        if len(xs) == 1:
+            return xs[0]
+        # Divide out a common power of two conceptually. Two odd words
+        # sum exactly. With only one odd word, finish the rest first.
+        a, b, *rest = sorted(xs, key=lambda x: x & -x)
+        if a and (a & -a) != (b & -b):
+            b = join([b, *rest])
+            rest = []
+        assert round_ticks(abs(a + b))[0] == abs(a + b)
+        plan.append([str(a), str(b)])
+        return join([a + b, *rest])
+
+    result = join(terms)
+    assert result == total and len(plan) == len(terms) - 1
+    return plan
+
+
+def pairing_record(ticks):
+    """Compare binary addition plans on integer ticks, outside the engine."""
+    ref = prefix_record(ticks)
+    terms = sorted(2**53 - t for t in ticks)
+    level = terms
+    ties = 0
+    while len(level) > 1:
+        pairs = zip(level[::2], level[1::2], strict=True)
+        rounded = [round_ticks(a + b) for a, b in pairs]
+        level = [x for x, _ in rounded]
+        ties += sum(tie for _, tie in rounded)
+
+    plan = exact_pairs(terms)
+    assert (plan is not None) == ref["reachable"]
+    return dict(
+        **ref,
+        balanced_ticks=2**56 - level[0],
+        balanced_ties=ties,
+        exact_pairs_ticks=plan,
+    )
+
+
+def pairing_report():
+    """Keep the fixed-tree control separate from the stored voxel amount."""
+    plans = {key: pairing_record(ticks) for key, ticks in {**EIGHTHS, **PAIRING}.items()}
+    for name, target, observed in (("equal_three", 24, 16), ("equal_five", 40, 48)):
+        plan = plans[name]
+        assert plan["target_ticks"] == plan["balanced_ticks"] == target
+        assert plan["ties"] == plan["balanced_ties"] == 0
+        assert plan["remaining_prefix_ticks"][-1] == observed
+    fixed = plans["fixed_tree"]
+    assert fixed["remaining_prefix_ticks"][-1] == fixed["target_ticks"] == 24
+    assert fixed["balanced_ticks"] == 32 and fixed["balanced_ties"] > 0
+    assert plans["gap_unreachable"]["exact_pairs_ticks"] is None
+    # Pure integer controls, separate from the 24 kernel comparisons.
+    # A lone tick added to either large term first would disappear.
+    cancel = (1, 2**54, -(2**54))
+    assert all(round_ticks(abs(1 + x))[0] != abs(1 + x) for x in cancel[1:])
+    mixed = tuple(2**53 - t for t in MIXED)
+    assert 0 < 2**56 - sum(mixed) < 2**55 and min(mixed) < 0 < max(mixed)
+    report = measured_debits(PAIRING, plans, pairing=True)
+    report["signed_controls"] = {
+        key: dict(debits_ticks=list(map(str, terms)), exact_pairs_ticks=exact_pairs(terms))
+        for key, terms in (("cancellation", cancel), ("mixed", mixed))
+    }
+    assert all(row["exact_pairs_ticks"] for row in report["signed_controls"].values())
+    return report
+
+
+def measured_debits(cases, refs, *, pairing):
+    rows = []
+    for row in kernel_cases(cases, reverse=not pairing):
+        ref = refs[row["case"]]
+        assert row["individual_stages_positive"]
+        assert row["zero_buffer_fmol"] == ref["remaining_prefix_ticks"][-1] * TICK
+        stored = row["stored_fmol"] / TICK if row["accepted"] else None
+        rows.append(
+            dict(
+                **row,
+                **({} if pairing else ref),
+                stored_ticks=stored,
+                recovered=stored == ref["target_ticks"],
+            )
+        )
+    assert len(rows) == (8 if pairing else 16) * len(cases)
+    return dict(
+        operator=field.LAW_ID,
+        test="one_word_pairing" if pairing else "eight_exact_debits",
+        **({"references": refs} if pairing else {}),
+        tick_fmol=TICK,
+        count=len(rows),
+        rounded_matches=sum(row["matches_zero_buffer"] for row in rows),
+        exact_matches=sum(row["recovered"] for row in rows),
+        rows=rows,
+        passed=all(row["matches_zero_buffer"] and row["recovered"] for row in rows),
+    )
+
+
+def compensated_report():
+    """Control with one exact signed posting per port and no net-debit collapse."""
+    stock = 2**56
+    # Exercise both signs. Add one negative control where the four
+    # one-tick endpoints disappear on forming quarter-share debits.
+    cases = {
+        **EIGHTHS,
+        "mixed": MIXED,
+        "input_loss": (1, 1, 1, 1),
+    }
+    orders, groups = [], {}
+    for key, ends in cases.items():
+        ideal = tuple(x - stock // len(ends) for x in ends)
+        moves = tuple((1 if x >= 0 else -1) * round_ticks(abs(x))[0] for x in ideal)
+        assert (moves == ideal) == (key != "input_loss")
+        assert stock + sum(min(x, 0) for x in moves) >= 0
+        assert stock + sum(max(x, 0) for x in moves) < 2**106
+        start = len(orders)
+        unique = sorted(set(permutations(moves)))
+        orders.extend([p + (0,) * (8 - len(p)) for p in unique])
+        groups[key] = slice(start, len(orders))
+
+    # Compare both words at every prefix to the exact integer sum.
+    ticks = np.array(orders, dtype=np.int64).T
+    expected = stock + np.cumsum(ticks, axis=0, dtype=np.int64)
+    assert expected.min() >= 0 and expected.max() < 2**57
+    high = expected.astype(float)
+    low = expected - high.astype(np.int64)
+    reference = np.stack((high, low), axis=1) * TICK
+    initial = np.zeros((2, len(orders)))
+    initial[0] = 1.0
+    rows = []
+    for backend, out in pair_traces(initial, ticks * TICK).items():
+        ok = (out == reference).all(axis=(0, 1))
+        for key, part in groups.items():
+            count = part.stop - part.start
+            target = sum(cases[key])
+            assert int(float(target)) == target
+            recovered = (out[-1, 0, part] == target * TICK) & (out[-1, 1, part] == 0)
+            matched = int(ok[part].sum())
+            restored = int(recovered.sum())
+            rows.append(
+                dict(
+                    backend=backend,
+                    case=key,
+                    count=count,
+                    matched=matched,
+                    exact_returns=restored,
+                    requested_ticks=str(target),
+                    posted_target_ticks=str(expected[-1, part.start]),
+                    passed=matched == count and restored == (0 if key == "input_loss" else count),
+                )
+            )
+    return dict(
+        test="pair_add on the stock with signed slot changes, outside the field kernels",
+        tick_fmol=TICK,
+        orders_per_backend=len(orders),
+        rows=rows,
+        passed=all(row["passed"] for row in rows),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--compensated", action="store_true", help="retain both stock words")
+    modes.add_argument("--pairing", action="store_true", help="compare sequential and paired sums")
+    modes.add_argument("--debits", action="store_true", help="test eight exact debits")
     modes.add_argument("--recovery", action="store_true", help="check both posting orders")
     modes.add_argument(
         "--trajectory",
@@ -506,8 +758,13 @@ def main():
     )
     args = parser.parse_args()
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
-    if args.recovery:
-        report = recovery()
+    if args.recovery or args.debits or args.compensated or args.pairing:
+        if args.pairing:
+            report = pairing_report()
+        elif args.compensated:
+            report = compensated_report()
+        else:
+            report = recovery() if args.recovery else debit_report()
         print(json.dumps(report, indent=2, allow_nan=False))
         return int(not report["passed"])
     n = args.trajectory

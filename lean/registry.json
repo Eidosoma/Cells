@@ -89,7 +89,7 @@
     "cells.operator.isopotential_partition@1": "src/cells/operators/partition.py#L1116",
     "cells.operator.k_anion_symport_mass_action@1": "src/cells/operators/k_anion_symport.py#L208",
     "cells.operator.liquid_routing@1": "src/cells/operators/liquid_routing.py#L2311",
-    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L5495",
+    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L5912",
     "cells.operator.membrane_entity_state@1": "src/cells/operators/membrane_state.py#L193",
     "cells.operator.moving_slot_division@1": "src/cells/operators/moving_slot_division.py#L2734",
     "cells.operator.neutral_arrival_labels@1": "src/cells/operators/species_labels.py#L2437",
@@ -119,5 +119,5 @@
     "cells.operator.tension_hold@1": "src/cells/models/assembly_lineages_v2/tension_hold.py#L172",
     "cells.operator.volume_surface_exchange@1": "src/cells/operators/volume_surface_exchange.py#L1898"
   },
-  "revision": "ea9040afd404c935ef3c24cddf1cbad74b2341b2"
+  "revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867"
 }

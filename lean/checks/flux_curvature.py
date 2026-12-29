@@ -5,6 +5,7 @@ different first two input coordinates. Each Hessian is checked in its own
 coordinates, in all four compositions of forward and reverse AD.
 """
 
+import argparse
 import json
 import math
 from decimal import Decimal as D
@@ -158,10 +159,82 @@ def shifts():
         )
 
 
+def resolution():
+    """Diagnostic for the six common shifts covered by ShiftResolution.lean.
+
+    Materialize the two partials in a separate compilation. Their sum and
+    the reverse derivative of the scalar shift are different observations.
+    One can agree with the other without sharing its evaluation order.
+    """
+    # In this orientation the real derivative is closest to k ticks.
+    cases = (
+        (2.0**-55, 0.0, 2.0**-51, 0),
+        (20.0 + 2.0**-48, 20.0, 2.0**-22, 22),
+        (-20.0 - 2.0**-48, -20.0, 2.0**-80, -27),
+    )
+    pairs = [(a, b, q, k) for f, r, q, i in cases for a, b, k in ((f, r, i), (r, f, -i))]
+    actual = {row["inputs"]: row for row in shifts()}
+    inputs = [(a, b, 0.0, 3.0) for a, b, _, _ in pairs]
+    partials = np.asarray(jax.jit(jax.vmap(jax.grad(entries)))(jnp.asarray(inputs)))
+    rows = []
+    for x, (_, _, q, k), grad in zip(inputs, pairs, partials, strict=True):
+        f, r, _, s = map(D.from_float, x)
+        tick = D.from_float(q)
+        exact = (s * f.exp(), -s * r.exp())
+        ref = sum(exact) / tick
+        # Check the orientation and spacing against the high-precision oracle.
+        assert abs(ref - k) < D("0.5") and abs(ref - k) * 100 > abs(ref)
+        row = actual[x]
+        assert float(sum(exact)) == row["reference"]
+        values = grad[:2]
+        valid = bool(np.isfinite(values).all())
+        sizes = [float(v) / q for v in values] if valid else []
+        on_grid = (
+            valid
+            and sizes[0] > 0 > sizes[1]
+            and all(t.is_integer() and 2**52 < abs(t) < 2**53 for t in sizes)
+        )
+        errors = (
+            [abs(D.from_float(float(v)) - z) / tick for v, z in zip(values, exact, strict=True)]
+            if valid
+            else []
+        )
+        total = sum(map(int, sizes)) if on_grid else None
+        if on_grid:
+            assert abs(D(total) - ref) >= abs(D(k) - ref)
+        rows.append(
+            dict(
+                inputs=x,
+                tick_fmol_per_s=q,
+                reference_ticks=float(ref),
+                nearest_ticks=k,
+                separate_partials=finite(values),
+                absolute_errors_ticks=list(map(float, errors)) if valid else None,
+                within_one_tick=valid and max(errors) <= 1,
+                on_grid=on_grid,
+                exact_sum_ticks=total,
+                reverse_sum=row["reverse_sum"],
+                reverse_nearest=row["reverse_sum"] == k * q,
+                reverse_matches_sum=on_grid and row["reverse_sum"] == total * q,
+                reverse_close=row["reverse_close"],
+            )
+        )
+    return dict(rows=rows, reverse_rtol=SHIFT_RTOL)
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--resolution", action="store_true", help="inspect the separate partials")
+    args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
         ctx.prec = 80
+        if args.resolution:
+            report = resolution()
+            print(json.dumps(report, indent=2, allow_nan=False))
+            raise SystemExit(
+                int(any(not r["on_grid"] or r["reverse_sum"] is None for r in report["rows"]))
+            )
         hessian = [row for read in (dense, entries) for row in curvature(read)]
         shift = list(shifts())
     passed = all(x["passed"] for x in hessian + shift)

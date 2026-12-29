@@ -33,9 +33,19 @@ Proof sources [Mathlib exponential of a logarithm, specialized at positive activ
 
 ## Numerical comparison
 
-**Checked.** [D580, compiled CPU JAX](../PROGRESS.md#d580-flux) matched all nine unit-scale slopes and all 36 four-input cases. Both standalone functions and the passive operator reproduced the equilibrium derivative. Forward and reverse differentiation agreed with the analytic gradients within 7 × 10⁻¹⁷, and all 144 centered differences agreed within 5.83 × 10⁻¹¹.
+**Checked.** [D589](../PROGRESS.md#d589-derivatives) repeated all 9 unit-scale and 36 four-input checks. The largest absolute gradient error was 6.94 × 10⁻¹⁷ in either differentiation mode. The 144 centered differences agreed within 5.83 × 10⁻¹¹.
+
+[D580, compiled CPU JAX](../PROGRESS.md#d580-flux) matched all nine unit-scale slopes and all 36 four-input cases. Both standalone functions and the passive operator reproduced the equilibrium derivative. Forward and reverse differentiation agreed with the analytic gradients within 7 × 10⁻¹⁷, and all 144 centered differences agreed within 5.83 × 10⁻¹¹.
 
 [D577 CPU](../PROGRESS.md#d577-flux) matched 7/9 unit-scale slopes and 28/36 four-input rows. Forward and reverse differentiation of both standalone functions gave zero gradients at all four equilibria. The passive operator, all off-equilibrium rows and all 144 centered differences passed. On D512 and D513 both standalone mass-action helpers give a compiled derivative of zero at equilibrium while the passive operator gives one. All values and both off-equilibrium slopes pass. Centered differences give one within 10⁻⁹ in all nine cases.
+
+**Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Signed rate](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/laws/reactions/mass_action.py#L21) · [JAX differential](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/laws/reactions/mass_action.py#L38-L102) · [Dense activities](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/laws/reactions/mass_action.py#L118) · [Entry logs](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/laws/reactions/mass_action.py#L132) · [Passive operator](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/operators/species_reactions.py#L4855) · [Three-stage half-step](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/src/cells/operators/species_reactions.py#L5291) · [Species fixture](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/validation/tissue/species_reactions_fixtures.py#L50) · [Exact comparison](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Chemistry/IdealReactionLimits.lean) · [Derivative at reversal](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/CellsProofs/Chemistry/IdealFluxDerivative.lean) · [Half-step heat control](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/checks/data/saturable_reaction.json) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/checks/ideal_reaction_limits.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/d95b0226168aee78f73514e8b53a79ceb3c238ed/lean/PROGRESS.md#d589-derivatives)
+
+[Tested engine 5be84c2a9b3f](https://github.com/Eidosoma/Cells/commit/5be84c2a9b3f6055d79599f62f6f25fb72609867) · [Evidence checkpoint d95b0226168a](https://github.com/Eidosoma/Cells/commit/d95b0226168aee78f73514e8b53a79ceb3c238ed)
 
 **Engine** `cells.model.resolved_pump_composite@1`, `cells.species_reaction.ideal_detailed_balance_mass_action@1`
 
