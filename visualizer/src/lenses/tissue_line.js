@@ -754,19 +754,28 @@ export class TissueLineLens {
       tags.made = tags.made.filter((label) => !dropped.includes(label));
       tags.ended = tags.ended.filter(({ tag }) => !dropped.includes(tag));
     }
-    // Held sideways, a phone has no height for the lines one above the other, each with its words: the words on how each ended are left to
-    // the card (each arm's row there gives them), and the lines stand one or two to a row, whichever draws the cells larger.
-    if (low && !sheets.length && !found.fits) {
-      const lines = blocks.filter((block) => block.lined && block.role === "main"), dropped = lines.flatMap((block) => block.rows.map((row) => row.end)).filter(Boolean);
+    // A low phone, upright or held sideways, has no height for the lines one above the other, each with its words. The key gives way first
+    // (the legend holds it), then the words on how each line ended (each arm's row in the card gives them); held sideways the lines then
+    // stand one or two to a row, whichever draws the cells larger.
+    const lines = (narrow || low) && !sheets.length ? blocks.filter((block) => block.lined && block.role === "main") : [];
+    const drop = (dropped) => {
+      for (const label of dropped) this.labels.remove(label);
+      tags.made = tags.made.filter((label) => !dropped.includes(label));
+      tags.ended = tags.ended.filter(({ tag }) => !dropped.includes(tag));
+    };
+    if (lines.some((block) => block.key) && !found.fits) {
+      drop(lines.map((block) => block.key).filter(Boolean));
+      for (const block of lines) block.key = null;
+      found = { ...found, ...searched() };
+    }
+    if (lines.length && !found.fits) {
+      drop(lines.flatMap((block) => block.rows.map((row) => row.end)).filter(Boolean));
       for (const block of lines) for (const row of block.rows) {
         if (row.end) this.leftToLegend.push(row.early);
         row.end = null;
       }
-      for (const label of dropped) this.labels.remove(label);
-      tags.made = tags.made.filter((label) => !dropped.includes(label));
-      tags.ended = tags.ended.filter(({ tag }) => !dropped.includes(tag));
       const set = (columns) => lines.forEach((block) => (block.lineColumns = columns));
-      const ways = [1, 2].map((columns) => (set(columns), { columns, ...searched() })).sort((a, b) => Number(b.fits) - Number(a.fits) || b.scale - a.scale);
+      const ways = (narrow ? [1] : [1, 2]).map((columns) => (set(columns), { columns, ...searched() })).sort((a, b) => Number(b.fits) - Number(a.fits) || b.scale - a.scale);
       set(ways[0].columns);
       found = { ...found, scale: ways[0].scale, fits: ways[0].fits };
     }

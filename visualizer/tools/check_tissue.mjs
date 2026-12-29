@@ -698,6 +698,10 @@ try {
         if (only && name === "the sheet") check(`${tag}: each of the ${c.sizes.sheets} sheets is 84 px across or more (${c.sizes.sheet} px)`, c.sizes.sheets === 3 && c.sizes.sheet >= 84, JSON.stringify(c.sizes));
         // What gave way to the sheets there is still said: that past its record's end each shows its last record.
         if (only && name === "the sheet") check(`${tag}: that each sheet past its record's end shows its last record is said, on the picture or in the legend`, await evaluate(`[${V}.legend, ...${V}.shadowRoot.querySelectorAll(".label-tissue-over")].some((place) => place?.textContent.includes("each sheet shows its last record"))`));
+        if (only && name === "the line") {
+          const said = await evaluate(`(() => { const root = ${V}.shadowRoot, el = root.querySelector(".label-tissue-door .tissue-standing"), r = el?.getBoundingClientRect(); return Boolean(r?.width) && el.contains(root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`);
+          check(`${tag}: \"Development work, not judged.\" stands on the picture under nothing, and every cell clear of the cards`, said && c.covered === 0, JSON.stringify([said, c.covered]));
+        }
         if (only && name === "the line") check(`${tag}: a line's cell is drawn 8 px across or more (${c.sizes.line} px)`, c.sizes.line >= 8, JSON.stringify(c.sizes));
         // The way back to the networks, on a wide window: whole and above the card's fold, on one line, as the card opens.
         if (width >= 760 && (name === "the line" || name === "the sheet")) {
