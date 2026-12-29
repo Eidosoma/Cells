@@ -161,6 +161,20 @@ python3 -B checks/binding_scale.py "$curvature"
 
 `before_rounding` checks the [release and free shares](EXAMPLES.md#binding-scale), then bounds the squared entry errors in diagonal units with ε = 2⁻⁵¹. The three values of γ are sufficient choices for this input. The field `relative_error_upper` gives 3ε/γ. A bound ≥ 1 leaves the sign unresolved. Exit 0 confirms the [reference bounds](../PROGRESS.md#d589-binding-scale) and leaves the engine verdict unchanged.
 
+<a id="binding-margin"></a>
+
+#### Value of the normalized binding margin
+
+Run the [margin reader](https://github.com/Eidosoma/Cells/blob/dc3bd8ecb6ed8d066c12a6ecd6daed8697bfe7bc/lean/checks/binding_margin.py) with its sibling checks against [D589](https://github.com/Eidosoma/Cells/tree/5be84c2a9b3f6055d79599f62f6f25fb72609867).
+
+```bash
+"$cells_python" -B checks/binding_margin.py
+```
+
+The reader uses the five count triples from `binding_reference.py --rays`. Its eight inputs per triple cover one, two or three active ligands, an exact tie, negative and zero margins and binder totals of 0.5 and 2 mM alongside 1 mM. It solves the [inventory equation](EXAMPLES.md#binding-margin) by sorting the targets and cross-checks the minimum and a minimizing direction against rational plane intersections. NumPy and compiled CPU JAX each receive the network’s own directions.
+
+The [C4 bound](https://github.com/Eidosoma/Cells/blob/5be84c2a9b3f6055d79599f62f6f25fb72609867/tests/unit/test_rapid_binding_kernel.py#L175-L179) applies in mM. The positive decision must also agree when the exact magnitude exceeds that bound. `positive_matches` reports every decision, including zero. `nearest` records rounding separately. `late_scaling_control_mM` lists every possible result of the deliberately reversed order, including ties. Only `observed_mM` comes from the engine. Expect [exit 0 on D589](../PROGRESS.md#d589-binding-margin).
+
 ### Replaying the D588 checks
 
 Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.

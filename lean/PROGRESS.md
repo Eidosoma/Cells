@@ -60,6 +60,16 @@ Using the stored D589 matrices instead, wᵀHw was −1.0434 × 10⁻⁸ mM for 
 
 [Replay commands](docs/CPU_REPLAYS.md#binding-curvature) · [Response claim](claims/binding-ligand-response.md)
 
+<a id="d589-binding-margin"></a>
+
+## D589 gives the right margin on eight controls per binder
+
+For each of five binders we compared [the value of the margin](docs/EXAMPLES.md#binding-margin) with the exact inventory calculation. All **80/80** readings met the C4 bound across NumPy and compiled CPU JAX. The maximum absolute error was approximately 4.70 × 10⁻¹⁶ mM. All strict decisions agreed, including ten cases with exactly zero margin. Of the 80 values, 68 were nearest binary64.
+
+A deliberately incorrect calculation chose the smallest integer projection before dividing by its scale. It preserved the strict decision in all 80 comparisons but missed the value in 50. With counts (7, 9, 11) and all four totals at 1 mM, that calculation gave 8 mM. Both D589 readings gave the nearest value to 932/239 mM. The [near-boundary discrepancies](#d589-weighted-release) below remain open. This check calls the margin function alone.
+
+[Replay and controls](docs/CPU_REPLAYS.md#binding-margin) · [Feasibility claim](claims/binding-equilibrium-feasibility.md)
+
 <a id="d589-weighted-release"></a>
 
 ## D589 and the smallest possible free concentration

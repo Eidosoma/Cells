@@ -329,6 +329,18 @@ Then [γ D(z) ≤ Q ≤ (2 − γ) D(z)](../CellsProofs/Chemistry/BindingScale.l
 
 If every entry error satisfies Eᵢₗ² ≤ ε² DᵢDₗ, the [relative error in Q](../CellsProofs/Chemistry/BindingScale.lean#L331) is at most nε/γ for n ligands and every nonzero z. At the [fixed three-ligand input](../PROGRESS.md#d589-binding-scale), column 3 allows γ = 0.94. These shares depend on the current concentrations, so other states need their own checks.
 
+<a id="binding-margin"></a>
+
+**Can a sign check miss the wrong margin?** Yes. Consider a binder at concentration B > 0 with a base form and one alternative for each ligand. Alternative i releases kᵢ > 0 copies. Starting at a signed total tᵢ below a proposed level h, the amount of binder needed to reach that level is (h − tᵢ)/kᵢ. A ligand already at or above h needs none. In mM the [unique level](../CellsProofs/Chemistry/BindingMargin.lean#L156) that uses the whole inventory solves
+
+```text
+Σᵢ max(h − tᵢ, 0) / kᵢ = B.
+```
+
+Lean proves that h is the [minimum over all normalized directions](../CellsProofs/Chemistry/BindingMargin.lean#L149). Give weight 1/kᵢ to each ligand below h and zero to the rest, then divide by the sum of those weights. This [direction attains h](../CellsProofs/Chemistry/BindingMargin.lean#L119). A positive equilibrium exists [exactly when h > 0](../CellsProofs/Chemistry/BindingMargin.lean#L163). The level measures the room left by the constraints. Actual free concentrations also depend on the binding weights.
+
+Take B = 1, all tᵢ = 1 and counts (7, 9, 11). For the integer direction (99, 77, 63), the projection is 239 + 693 = 932. Dividing by 239 gives [the minimum 932/239 mM](../CellsProofs/Chemistry/BindingMargin.lean#L183). Choosing the smallest **unnormalized** projection instead selects a unit vector with [value 8 mM](../CellsProofs/Chemistry/BindingMargin.lean#L229). Both values are positive. Each direction needs its own divisor before taking the minimum. [D589 control results](../PROGRESS.md#d589-binding-margin)
+
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
 <a id="binding-release-bounds"></a>
