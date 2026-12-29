@@ -8,6 +8,7 @@ import CellsProofs.Chemistry.BindingFeasibility
 import CellsProofs.Chemistry.BindingReference
 import CellsProofs.Chemistry.BindingDirections
 import CellsProofs.Chemistry.BindingReleaseBounds
+import CellsProofs.Chemistry.BindingMultiplicity
 import CellsProofs.Chemistry.BindingResponse
 import CellsProofs.Chemistry.BindingVertices
 import CellsProofs.Chemistry.Enzyme

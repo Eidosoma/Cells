@@ -425,11 +425,20 @@ def ray_rows(release):
             target = min(bv.exact_margin(d, shapes, t, [1]) for d in exact)
             assert target == common * room / den
             assert expected == (col == 2)
+            # A unit release obeys b = x(x-t) > x(-t). If even the base
+            # cap forces x below half a subnormal, require a correct
+            # positive margin and a refusal. Retain the real-valued test.
+            cap = min((k * room) ** k for k in release) if expected else None
+            below_range = expected and any(
+                k == 1 and cap <= -v / 2**1075 for k, v in zip(release, t, strict=True)
+            )
             results = []
             for margins, u, ok in (native, control):
                 valid = bool(ok[col])
                 free = [math.exp(float(v)) for v in u[:, col]] if valid else None
-                budget = ray_budget(release, t, room, free) if valid and expected else None
+                budget = None
+                if valid and expected and min(free) > 0:
+                    budget = ray_budget(release, t, room, free)
                 results.append(
                     dict(
                         margin_positive=bool(margins[col] > 0),
@@ -439,9 +448,10 @@ def ray_rows(release):
                     )
                 )
             prod, alt = results
-            passed = prod["margin_positive"] == expected and prod["valid"] == expected
+            margin_ok = prod["margin_positive"] == expected
+            raw = margin_ok and prod["valid"] == expected
             if expected and prod["valid"]:
-                passed = passed and prod["budget"]["certified"]
+                raw = raw and prod["budget"] is not None and prod["budget"]["certified"]
             yield dict(
                 counts=release,
                 weights=weights,
@@ -454,7 +464,10 @@ def ray_rows(release):
                 margin_mM=float(native[0][col]),
                 native=prod,
                 integer_control=alt,
-                passed=passed,
+                margin_ok=margin_ok,
+                real_valued_pass=raw,
+                below_binary64=below_range,
+                passed=(margin_ok and not prod["valid"]) if below_range else raw,
             )
 
 
