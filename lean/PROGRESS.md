@@ -2,6 +2,30 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d589-binding-curvature"></a>
+
+## D589 loses a positive direction in the binding response
+
+[Increasing two free log concentrations together](docs/EXAMPLES.md#binding-curvature) exposed a failure that the standard entry checks missed. The [D589 engine](https://github.com/Eidosoma/Cells/tree/5be84c2a9b3f6055d79599f62f6f25fb72609867) and the derivative of its conservation residual still matched all 303 reference entries in the 80 existing S1–S7 states. The standard output, including the Mg comparison, was byte-identical before and after adding the new command.
+
+The new command evaluates seven fixed inputs. Each nonzero test direction v must give vᵀHv > 0. We used exact fractions of the stored matrix entries to determine the sign. The table gives the common-direction response in mM. The first five rows use 1 mM of binder and two alternatives that each release one copy. The sixth removes the binder. The last row uses counts (7, 9, 11) and direction (0, 1/9, 1/11).
+
+| Log concentrations relative to 1 mM | 80-digit reference | NumPy Hessian | CPU JAX Hessian | CPU JAX residual derivative |
+|---|---:|---:|---:|---:|
+| −2, −3 | 0.219 | 0.219 | 0.219 | 0.219 |
+| −34, −35 | 2.81 × 10⁻¹⁵ | 3.89 × 10⁻¹⁶ | 3.89 × 10⁻¹⁶ | 2.80 × 10⁻¹⁵ |
+| −36, −37 | 3.80 × 10⁻¹⁶ | −1.67 × 10⁻¹⁵ | −1.67 × 10⁻¹⁵ | 4.16 × 10⁻¹⁶ |
+| −40, −41 | 6.95 × 10⁻¹⁸ | −1.97 × 10⁻¹⁵ | −1.97 × 10⁻¹⁵ | 0 |
+| −40, −40 | 1.06 × 10⁻¹⁷ | 1.89 × 10⁻¹⁵ | 1.89 × 10⁻¹⁵ | 0 |
+| −40, −41 without binder | 5.81 × 10⁻¹⁸ | 5.81 × 10⁻¹⁸ | 5.81 × 10⁻¹⁸ | 5.81 × 10⁻¹⁸ |
+| [Three held ligands](https://github.com/Eidosoma/Cells/blob/fba08bd82c600d98e76e3a263b0b1d370fe30e0e/lean/checks/binding_response.py#L171-L186) | 4.06 × 10⁻¹⁶ | −2.17 × 10⁻¹⁴ | −2.18 × 10⁻¹⁴ | 4.43 × 10⁻¹⁶ |
+
+**13 of 21** directional tests were positive. The two Hessians each gave three negative values. The differentiated residual gave two exact zeros. All 18 two-ligand matrices passed the existing entry tolerance, including six that failed the strict sign test. Each three-ligand matrix also missed the entry tolerance. A second calculation using 140-digit centered covariance confirmed all reference signs.
+
+At (−36, −37) the [four entries sum to −15/2⁵³ mM](CellsProofs/Chemistry/BindingCurvature.lean#L79) on both Hessian paths. In separate form evaluations the two dominant probabilities alone exceeded one by 9/2⁵². This is large enough to reverse the sign in the [raw moment calculation](docs/EXAMPLES.md#binding-curvature). The sign test needs only the exported matrix. These are direct kernel inputs with fixed positive free concentrations. There is no Newton solve or tissue trajectory in this comparison.
+
+[Replay commands](docs/CPU_REPLAYS.md#binding-curvature) · [Response claim](claims/binding-ligand-response.md)
+
 <a id="d589-weighted-release"></a>
 
 ## D589 and the smallest possible free concentration

@@ -36,12 +36,13 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates the distinction. At the tested dose, Lean gives a channel availability of 0.60. Near the smallest normal binary64 value, [compiled CPU JAX read 0.50 on D571](PROGRESS.md#d571-supply-read). [On D575](PROGRESS.md#d575-sensor), both CPU readings round to 0.60 and differ by one binary64 step. Each path matched the potassium transfer in its preloaded control. This closes the numerical comparison. The biological question remains open.
 
-Five examples show what an independent reference can catch.
+These examples show what an independent reference can catch.
 
 - [Eight exact debits](docs/EXAMPLES.md#one-word-return) can leave 24 ticks when 32 should remain, even though the exact total debit fits. The [D589 equal-share examples](PROGRESS.md#d589-pairing) show when [regrouping](docs/EXAMPLES.md#debit-pairing) can help. A [two-word control](docs/CPU_REPLAYS.md#d588-debits) separates accumulation errors from information lost earlier.
 - [Moving contacts](PROGRESS.md#d580-contact) agreed across a periodic boundary on three revisions. Against the independent integral, correct decisions rose from 72/96 to 90/96 to 96/96. [D583](PROGRESS.md#d583-gap) exposed a different problem. At a 0.025 µm gap the CPU admitted a negative reference offer. [D585](PROGRESS.md#d585-gap) refused it and accepted the positive neighbor at both quadrature orders.
 - [At equilibrium](PROGRESS.md#d580-flux), a reaction can have zero net flux and a nonzero slope. D580 recovered that slope in both standalone functions while preserving the [coupled operator’s two relaxation rates](PROGRESS.md#d577-relaxation). [D583](PROGRESS.md#d583-curvature) missed the curvature of the squared flux at equilibrium. For the [mean chemical potential](docs/EXAMPLES.md#joint-curvature), varying two amounts together exposed a sign reversal. In one direction at zero change, [D588](PROGRESS.md#d588-curvature) gave +0.5 where the normalized curvature must be −1. [D589](PROGRESS.md#d589-derivatives) recovered both curvatures.
 - [Two reaction derivatives](docs/EXAMPLES.md#common-shift-resolution) can each round to the nearest binary64 value and still cancel to zero. [On D588](PROGRESS.md#d588-resolution) this happened for a nonzero rate. [D589](PROGRESS.md#d589-derivatives) resolves all six small shifts in forward mode. Even exact addition of the separately stored partials loses more than 1% in each case.
+- [Binding response](PROGRESS.md#d589-binding-curvature) can pass every entry check and still have the wrong sign along a joint concentration change. With two competing releases, both CPU implementations returned a negative response where [the proof requires a positive one](docs/EXAMPLES.md#binding-curvature).
 - [Three ligands sharing one binder](PROGRESS.md#d583-joint) illustrate why the feasibility test and the computed concentrations need separate checks. On D585 one accepted result [required 29.15 times the available inventory](PROGRESS.md#d585-binding-budget). [Two interval refinements](docs/EXAMPLES.md#binding-release-bounds) identify the rounded reference. [A separate test](docs/EXAMPLES.md#binding-trial-check) can certify the returned values without solving again. When each form releases a different number of copies, [divide by the release counts](docs/EXAMPLES.md#weighted-release) before checking what remains.
 
 For a worked example, [four readings](docs/EXAMPLES.md#four-relaxation-readings) show when a single relaxation rate can be ruled out. For a comparison with experiments, see [which features of a tube cycle have independent measurements](PROGRESS.md#fr67-cycle-evidence). The [withdrawal check](PROGRESS.md#tube-remainders) tests the arithmetic of the remaining stock separately.
@@ -156,7 +157,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
-- [D589 unequal release counts, derivative repairs and field grouping](docs/CPU_REPLAYS.md#replaying-the-d589-checks)
+- [D589 binding response, unequal releases, derivative repairs and field grouping](docs/CPU_REPLAYS.md#replaying-the-d589-checks)
 - [D588 joint curvature, exact field debits and two-word controls](docs/CPU_REPLAYS.md#replaying-the-d588-checks)
 - [D587 joint derivatives, two-word returns and caffeine transfer](docs/CPU_REPLAYS.md#replaying-the-d587-checks)
 - [D586 passive field returns and signed-increment derivatives](docs/CPU_REPLAYS.md#replaying-the-d586-checks)

@@ -105,6 +105,21 @@ python3 -IB checks/binding_projection.py "$rays"
 
 The [diagnostic](https://github.com/Eidosoma/Cells/blob/b73412ada16c8de2a90bb0a997ad7575c2a68bde/lean/checks/binding_projection.py) selects the 257 and 271 higher neighbors on both backends. It reconstructs the base and form concentrations as exact rational numbers from the saved free concentrations. It then evaluates the [two inequalities](EXAMPLES.md#binding-projection) using independently rounded directions and products. Exit 1 means at least one trial meets both hypotheses and therefore misses the accuracy bound. Exit 0 means no contradiction was established. On D589 all four trials were refused. Neither a refusal nor a return outside these hypotheses certifies an accurate solution.
 
+<a id="binding-curvature"></a>
+
+#### Positive response along a joint change
+
+With the [D589 response reader](https://github.com/Eidosoma/Cells/blob/fba08bd82c600d98e76e3a263b0b1d370fe30e0e/lean/checks/binding_response.py), run the standard cases and the fixed directions separately.
+
+```bash
+"$cells_python" -B checks/binding_response.py
+"$cells_python" -B checks/binding_response.py --curvature
+```
+
+[D589](../PROGRESS.md#d589-binding-curvature) gives exits 0 and 1. The second command requires every `quadratic_mM` to be strictly positive. This field is the exact rational value of vᵀHv from the stored entries. The reference uses 80-digit arithmetic and computes the probability outside the two selected forms directly. The derivative column comes from JAX forward differentiation of the conservation residual.
+
+`entries_within_tolerance` uses the original 128 machine epsilons times the uncentered term scale per entry. `separate_form_excess` reports the last two probabilities’ sum minus one from a separate form call on each Hessian backend. Neither diagnostic enters the strict sign decision.
+
 ### Replaying the D588 checks
 
 Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.

@@ -268,6 +268,24 @@ For |x| < 1 the [normalized series](../CellsProofs/Chemistry/IncrementSeries.lea
 
 All four coefficient magnitudes are at most one. Suppose the computed ratio z satisfies |z| ≤ ⅛ and |z − x| ≤ 2⁻⁵⁵. With a = ⅛ + 2⁻⁵⁵ the discarded tail is at most a¹⁹/(1 − a) < 8 × 10⁻¹⁸. If storage of coefficients, products and sums incurs at most 2⁻⁵² absolute error on inputs of magnitude at most two, the [degree-18 calculation](../CellsProofs/Chemistry/IncrementSeries.lean#L288) has total normalized error below 10⁻¹⁵. A gap of at least 2 × 10⁻¹⁵ between exact normalized answers therefore preserves strict order. Final rescaling, the outer branch and ordering arbitrary adjacent inputs require separate checks. [D587 comparison](../PROGRESS.md#d587-splice)
 
+<a id="binding-curvature"></a>
+
+**How can four accurate entries give a negative response?** Suppose one binder can release either of two ligands. Its concentration is 1 mM. Raise both free log concentrations by the same amount. The base form has projected count zero, and the two releases both have projected count −1. If their probabilities sum to s and the free concentrations are x and y in mM, the [response along (1, 1)](../CellsProofs/Chemistry/BindingCurvature.lean#L64) is
+
+```text
+x + y + s(1 − s).
+```
+
+The normalized probabilities give 0 ≤ s ≤ 1, so this is strictly positive. When s is close to one, the positive terms can be much smaller than individual matrix entries. [On D589](../PROGRESS.md#d589-binding-curvature) the four entries were approximately ±0.197 mM. Each met the entry tolerance, yet their exact sum was negative.
+
+One way the sign can change is through the probability sum. For any projected counts g and weights p, put m = Σ pᵢgᵢ. [Lean gives the exact correction](../CellsProofs/Chemistry/BindingCurvature.lean#L19)
+
+```text
+Σ pᵢgᵢ² − m² = Σ pᵢ(gᵢ − m)² + (1 − Σ pᵢ)m².
+```
+
+Even with exact arithmetic after storing the weights, [s > 1 + x + y](../CellsProofs/Chemistry/BindingCurvature.lean#L72) forces a negative result for these two releases. Rounding the matrix entries can cause further loss. A positive result on one direction checks a necessary condition. It leaves all other directions untested.
+
 **Can one binder cover three ligand deficits?** When each molecule can release at most one ligand, the three deficits draw on [one pool](../claims/binding-shared-release.md). For totals of −1/16, −1/16 and −7/8 mM and 1 mM of binder, the deficits use the entire pool. There is no room for positive free concentrations. Moving the last total one floating-point step toward zero leaves 2⁻⁵³ mM. On [D583](../PROGRESS.md#d583-joint) NumPy accepted a free concentration larger than that.
 
 <a id="binding-release-bounds"></a>
