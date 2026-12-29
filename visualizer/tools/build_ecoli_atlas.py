@@ -128,6 +128,7 @@ PAPERS = {
     "milo2013": {"pmc": "PMC3910158", "doi": "10.1002/bies.201300066", "licence": "CC BY",
                  "holds": [r"we estimate a range of 2–4 million proteins per cubic micron \(i\.e\. 1 fL\) in bacteria, yeast, and mammalian cells"]},
     "dolgalev2023": {"pmc": "PMC9916689", "doi": "10.3390/ijms24032081", "licence": "CC BY",
+                     "text": "Dolgalev GV, Safonov TA, Arzumanian VA, Kiseleva OI, Poverennaya EV (2023) Estimating total quantitative protein content in Escherichia coli and in cells of two other kinds (the title shortened here; doi:10.3390/ijms24032081). International journal of molecular sciences 24:2081.",
                      "holds": [r"with 7 studies for each model organism", r"cells contain from one to three million protein molecules per µm ?3"]},
     "urich2008": {
         "pmc": "PMC2424134", "doi": "10.1371/journal.pone.0002527", "licence": "CC BY",
