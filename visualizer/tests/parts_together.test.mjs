@@ -7,14 +7,15 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { syntheticRun } from "./helpers/synthetic_replay.mjs";
 import { openReplay, loadPart } from "../src/replay/source.js";
 import { validatePart, validateParts, PARTS_FORMAT, PART_FORMAT } from "../src/replay/run.js";
-import { cutInOrder, packageParts, partsTogether, publishedReplays, readReplays, RUN_FILE_LIMIT, DEFAULT_RUNS } from "../tools/lib/build_page.mjs";
+import { cutInOrder, packageParts, partsTogether, RUN_FILE_LIMIT, DEFAULT_RUNS } from "../tools/lib/build_page.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const scratch = mkdtempSync(path.join(os.tmpdir(), "cells-parts-together-"));
@@ -177,16 +178,29 @@ test("the shapes of a part file and of a file of several are checked", () => {
   assert.deepEqual(validateParts(part, "r"), [`the file is ${PART_FORMAT}, not ${PARTS_FORMAT}`]);
 });
 
-// The runs folder on this machine, where it is there: with every experiment listed, the page stays within what one version of
-// an artifact holds (511 files, the page among them), every published file of a run under the limit.
-const RUNS = DEFAULT_RUNS;
-test("with every experiment listed, the published page holds fewer than 511 files", { skip: existsSync(path.join(RUNS, "index.json")) ? false : "no runs folder here" }, async () => {
-  const index = await readReplays(RUNS);
-  const all = publishedReplays({ ...index, experiments: index.experiments.map((item) => (item.part_of ? item : { ...item, listed: true })) }, {});
-  const overlay = JSON.parse(readFileSync(path.join(ROOT, "data", "replays", "overlay.json"), "utf8"));
-  const { replays, files } = await packageParts(all, { runsDir: RUNS, together: partsTogether(overlay) });
-  const published = new Set(replays.runs.flatMap((run) => [run.file, ...(run.parts || []).map((part) => part.file)]));
-  for (const file of files) assert.ok(Buffer.byteLength(file.text) < RUN_FILE_LIMIT, `${file.path} is under the limit`);
-  // The page, the runs' files, and some 102 files that are no run (proteins, machines, shapes, benches, model systems): kept under the limit with room.
-  assert.ok(published.size + 1 + 102 < 511 - 20, `${published.size} files of runs`);
+// What a real staging holds, counted by the export itself (tools/export_page.mjs: 3 s, since it builds the page and writes its
+// files): the page and every file of its list, against what one version of an artifact holds (tools/stage_publish.py). Every
+// run is in the count: the runs folder is never committed, so one that is not here, or holds a part of the runs, counts as
+// the RUN_FILES of a staging. 29 December 2026: 71 packs of shapes passed here, where 102 files were taken for all that is
+// no run (they were 194), and the staging then held 521 of 511.
+const RUN_FILES = 326; // the 112 runs', at the stagings of 29 December 2026
+const RUNS = process.env.RUNS ? path.resolve(process.env.RUNS) : DEFAULT_RUNS;
+test("the page with every run and every file beside it is within what one version of an artifact holds", () => {
+  const limit = Number(/^VERSION_FILES, VERSION_BYTES = (\d+),/m.exec(readFileSync(path.join(ROOT, "tools", "stage_publish.py"), "utf8"))[1]);
+  mkdirSync(path.join(ROOT, "out", "tests"), { recursive: true });
+  const out = mkdtempSync(path.join(ROOT, "out", "tests", "export-"));
+  try {
+    // With no runs folder, a made-up run: the landing's cards and stills are beside the page only where there are runs.
+    const madeUp = existsSync(path.join(RUNS, "index.json")) ? null : folderOf("no-runs-here"), runs = madeUp?.runs ?? RUNS;
+    if (madeUp) writeFileSync(path.join(runs, "index.json"), JSON.stringify(madeUp.catalogue));
+    const made = spawnSync(process.execPath, [path.join(ROOT, "tools", "export_page.mjs"), "--runs", runs, "--out", path.join(out, "cells-architecture.html")], { cwd: ROOT, encoding: "utf8" });
+    assert.equal(made.status, 0, made.stderr);
+    const listed = JSON.parse(readFileSync(path.join(out, "cells-architecture.files.json"), "utf8"));
+    const ofRuns = Object.keys(listed).filter((name) => name.startsWith("runs/")), others = Object.keys(listed).length - ofRuns.length;
+    for (const name of ofRuns) assert.ok(statSync(path.resolve(ROOT, listed[name])).size < RUN_FILE_LIMIT, `${name} is under the limit`);
+    assert.ok(ofRuns.length <= RUN_FILES, `the runs take ${ofRuns.length} files, more than the ${RUN_FILES} counted here: say the new number`);
+    assert.ok(1 + others + RUN_FILES <= limit, `the page, ${others} files that are no run and ${RUN_FILES} of runs: ${1 + others + RUN_FILES} files of at most ${limit}`);
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
 });
