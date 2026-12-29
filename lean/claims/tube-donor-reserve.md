@@ -6,7 +6,7 @@ In exact arithmetic, changing the order of withdrawal packets preserves the rese
 
 The product and ratio guards are equivalent in exact arithmetic. With the binary64 inputs called 2.7, 3 and 0.9, the debit exceeds the allowed product by 2⁻⁵³. With a common integer denominator, the guard and final stock can use unrounded integer numerators. If x − t, x and x + t round to x, that rounded debit alone cannot distinguish a legal remainder from exact depletion or an overdraft.
 
-A reserve rule that sees only u − v cannot decide the gross debit for arbitrary opposing withdrawals. Restoring min(u,v) to each one-way part recovers both withdrawals.
+A reserve rule that sees only u − v cannot decide the gross debit for arbitrary opposing withdrawals. Restoring min(u,v) to each one-way part recovers both withdrawals. If a phase net in [l, u] is observed with absolute whole-pipe net at most δ ≤ l, the common exchange can be any rate at least l−δ. For some compatible withdrawals to pass both caps the minimum required debits are h l and h(l−δ) respectively.
 
 ## Assumptions
 
@@ -16,6 +16,7 @@ A reserve rule that sees only u − v cannot decide the gross debit for arbitrar
 - The ratio form requires positive stock. The product witness uses the exact rational values of the three binary64 inputs.
 - Use the same positive denominator for step, rates, cap and stock. Compare products before rounding. In the last-tick example x > 0, t = x/2⁵⁴, the cap is one and the credit is fixed. The collision result assumes equality of the rounded gross amounts. Each packet and each legal final balance is separately representable in the replay.
 - For the indistinguishable net flows, fix positive stock and a nonnegative cap. Opposing packets may vary independently, even when their net is zero. The cap is applied before any incoming credit.
+- Orient the phase net downwards. Use four nonnegative one-way rates, two for each liquid group, at one section over the same interval. Assume 0 ≤ δ ≤ l ≤ u. No profile, phase purity, or bound on return flow is imposed. Passing the two minimum tests only establishes possibility.
 
 ## Lean proof
 
@@ -34,19 +35,46 @@ A reserve rule that sees only u − v cannot decide the gross debit for arbitrar
 - [CellsProofs.Tissue.TubeTransport.last_tick](../CellsProofs/Tissue/TubeTransport.lean#L276)
 - [CellsProofs.Tissue.TubeTransport.gross_from_net](../CellsProofs/Tissue/TubeTransport.lean#L344)
 - [CellsProofs.Tissue.TubeTransport.reserve_not_from_net](../CellsProofs/Tissue/TubeTransport.lean#L368)
+- [CellsProofs.Tissue.TubeObserved.region](../CellsProofs/Tissue/TubeObserved.lean#L21)
+- [CellsProofs.Tissue.TubeObserved.common_exchange](../CellsProofs/Tissue/TubeObserved.lean#L32)
+- [CellsProofs.Tissue.TubeObserved.exchange_range](../CellsProofs/Tissue/TubeObserved.lean#L41)
+- [CellsProofs.Tissue.TubeObserved.possible_reserve](../CellsProofs/Tissue/TubeObserved.lean#L55)
+- [CellsProofs.Tissue.TubeObserved.unbounded](../CellsProofs/Tissue/TubeObserved.lean#L71)
 
-Proof sources [Imported Mathlib List.Perm.sum_eq via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242) · [Cells finite transfer cancellation](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Accounting/Transfer.lean#L53) · [Local donor bound](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L95) · [Local proof of exact cap and a rounded product witness](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L164) · [Imported Mathlib div_le_iff₀ for the positive stock ratio](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072) · [Local proof of integer reserve and settlement rules](https://github.com/Eidosoma/Cells/blob/2cf9601ff2408368736532b7cdfd20a633a690e6/lean/CellsProofs/Tissue/TubeTransport.lean#L220) · [Local proof of indistinguishable rounded debits and a one-tick remainder](https://github.com/Eidosoma/Cells/blob/2cf9601ff2408368736532b7cdfd20a633a690e6/lean/CellsProofs/Tissue/TubeTransport.lean#L260) · [Imported Mathlib List.sum_map_mul_left and List.sum_map_mul_right for scaled packet sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/List.lean#L77) · [Imported Mathlib Int.cast_list_sum for exact conversion of the total](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L346) · [Local gross withdrawal reconstruction and impossibility of a test using only net flow](https://github.com/Eidosoma/Cells/blob/e6bf53fe0135af40d3cb2256de8cc063f2420e9d/lean/CellsProofs/Tissue/TubeTransport.lean#L295)
+Proof sources [Imported Mathlib List.Perm.sum_eq via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/List/Basic.lean#L242) · [Cells finite transfer cancellation](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Accounting/Transfer.lean#L53) · [Local donor bound](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L95) · [Local proof of exact cap and a rounded product witness](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L164) · [Imported Mathlib div_le_iff₀ for the positive stock ratio](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1072) · [Local proof of integer reserve and settlement rules](https://github.com/Eidosoma/Cells/blob/2cf9601ff2408368736532b7cdfd20a633a690e6/lean/CellsProofs/Tissue/TubeTransport.lean#L220) · [Local proof of indistinguishable rounded debits and a one-tick remainder](https://github.com/Eidosoma/Cells/blob/2cf9601ff2408368736532b7cdfd20a633a690e6/lean/CellsProofs/Tissue/TubeTransport.lean#L260) · [Imported Mathlib List.sum_map_mul_left and List.sum_map_mul_right for scaled packet sums](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/List.lean#L77) · [Imported Mathlib Int.cast_list_sum for exact conversion of the total](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L346) · [Local gross withdrawal reconstruction and impossibility of a test using only net flow](https://github.com/Eidosoma/Cells/blob/e6bf53fe0135af40d3cb2256de8cc063f2420e9d/lean/CellsProofs/Tissue/TubeTransport.lean#L295) · [Local identification region, sharp exchange range and reserve conditions](https://github.com/Eidosoma/Cells/blob/fb470247080822db03ad8a0eac927acaad89e33e/lean/CellsProofs/Tissue/TubeObserved.lean#L21-L81) · [Mathlib mul_le_mul_of_nonneg_left, imported to turn rate bounds into debits for a nonnegative interval](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L196)
 
 Uses [Only boundary transfers change a region’s inventory during transport](transfer-inventory.md)
 
 ## Numerical comparison
 
-**Open.** The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending. The [products check](../PROGRESS.md#fr67-cycle) tests both the reaction and axial paths on either side of the exact product. The [remainder check](../PROGRESS.md#tube-remainders) compares every pool after admission and requires refusal before credit for a one-tick overdraft. Development runs do not close the published comparison. The [counterflow check](../PROGRESS.md#fr67-counterflow) keeps net volume fixed on either side of the half-volume cap, including with zero tracer.
+**Open.** The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending. The [products check](../PROGRESS.md#fr67-cycle) tests both the reaction and axial paths on either side of the exact product. The [remainder check](../PROGRESS.md#tube-remainders) compares every pool after admission and requires refusal before credit for a one-tick overdraft. Development runs do not close the published comparison. The [counterflow check](../PROGRESS.md#fr67-counterflow) keeps net volume fixed on either side of the half-volume cap, including with zero tracer. At [three phase transfer scales](../PROGRESS.md#tube-observed), 36 development decisions matched the old-stock reference, including same-net returns and unlabelled controls.
 
 ## Biological evidence
 
 **Open.** The numerical cap is a step safeguard. Physical transport would require simultaneous observations of old stock and gross outflow, with credits recorded separately.
 
-**Unit** pL or amol
+One phase net bounds gross withdrawal from below. The tank records a separate outlet total. Neither measurement gives all pre-step stocks and gross packets at both ends.
+
+**Unit** pL or amol for stock, m³/s for measured phase flow and L for collected outlet volume
+
+### beckett2011_exchange@1
+
+The upper reservoir lost dense liquid at a reported rate of 1.85 × 10⁻⁷ m³/s. Equal opposite phase flux follows from the zero net volume condition. The velocity profile shows some lighter fluid returning downward near the interface. Eq. 2.1 and the volume method on p. 658, Tables 2–3, Fig. 3a, experiment 20. [Beckett et al. (2011)](https://doi.org/10.1017/jfm.2011.264)
+
+- **Evidence role** descriptive
+
+Table 3 reports ±15% from volume and timing errors for this run. Using that range as an interval is a sensitivity calculation. The profile and reservoir measurement need not be simultaneous.
+
+The dense phase net gives a lower limit on the gross discharge in either direction at zero total net. Return flow can raise both withdrawals. The experiment gives no upper limit from that net alone and no donor step or threshold. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#tube-observed)
+
+### jamadarkhani2025_tank@1
+
+While the inlet stayed open the outlet went from half to fully open. The outlet meter recorded 18.98 L over the experiment. The predefined and dynamic methods estimated 18.32 and 18.65 L respectively. §3.1, Figs. 4 and 5g–h, Table 2, experiment 3. [Jamadarkhani et al. (2025)](https://doi.org/10.3389/frwa.2025.1586916)
+
+- **Evidence role** descriptive
+
+There is one cumulative value for this run, without a reported interval in Table 2. Both estimates concern the same metered discharge.
+
+The instrumented tank separates outflow from net level change. The table does not give the simultaneous inlet integral and starting stock for each step. A storage calculation using the outlet total must specify those inputs separately. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#tube-observed)
 
 [Claim index](../README.md#proof-index) · [Editable register](../claims.json)

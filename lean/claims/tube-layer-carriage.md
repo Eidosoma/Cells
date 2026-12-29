@@ -49,7 +49,7 @@ Uses [Pressure solvability, unique edge flows and liquid power](tube-pressure-fl
 
 ## Numerical comparison
 
-**Open.** The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) measures tracer export after the liquid volume returns. The [counterflow check](../PROGRESS.md#fr67-counterflow) compares a net discharge and a symmetric exchange with the two independent withdrawals. It prescribes both rates.
+**Open.** The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) measures tracer export after the liquid volume returns. The [counterflow check](../PROGRESS.md#fr67-counterflow) compares a net discharge and a symmetric exchange with the two independent withdrawals. It prescribes both rates. The [bench-scale check](../docs/CPU_REPLAYS.md#tube-bench) also tests both directions at the nominal pump flow with an artificial uniform tracer. The measured speed does not identify the layer discharges.
 
 ## Biological evidence
 
