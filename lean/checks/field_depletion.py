@@ -6,6 +6,7 @@ nearest ports. No checkpoint edits are made. A deep residual is a numerical prob
 not a molecular concentration claim. --recovery tests the existing compensated
 addition primitive with synthetic shares, independently of either runner.
 --debits requires exact final stock as well as rounded agreement for eight ports.
+--compensated applies the existing two-word primitive directly to those postings.
 """
 
 import argparse
@@ -430,18 +431,8 @@ def recovery_inputs():
         assert seen == peak
 
 
-def recovery():
-    """Exercise the existing compensated primitive separately from the field scatter."""
+def pair_traces(initial, updates):
     from cells.numerics.compensated_sum import pair_add
-
-    plans = list(recovery_inputs())
-    width = max(len(p[5]) for p in plans)
-    updates = np.zeros((width, len(plans)))
-    reference = np.zeros((width + 1, 2, len(plans)))
-    for i, (_, _, _, _, exponent, moves, pairs, _, _) in enumerate(plans):
-        updates[: len(moves), i] = np.ldexp(np.asarray(moves, dtype=float), exponent)
-        reference[: len(pairs), :, i] = np.ldexp(np.asarray(pairs), exponent)
-        reference[len(pairs) :, :, i] = reference[len(pairs) - 1, :, i]
 
     def fold(start, moves, xp):
         current = (start[0], start[1])
@@ -452,10 +443,24 @@ def recovery():
         return xp.stack(history)
 
     native = jax.jit(lambda start, moves: fold(start, moves, jnp))
-    outputs = {
-        "numpy": fold(reference[0], updates, np),
-        "jax_cpu": np.asarray(native(reference[0], updates)),
+    return {
+        "numpy": fold(initial, updates, np),
+        "jax_cpu": np.asarray(native(initial, updates)),
     }
+
+
+def recovery():
+    """Exercise the existing compensated primitive separately from the field scatter."""
+    plans = list(recovery_inputs())
+    width = max(len(p[5]) for p in plans)
+    updates = np.zeros((width, len(plans)))
+    reference = np.zeros((width + 1, 2, len(plans)))
+    for i, (_, _, _, _, exponent, moves, pairs, _, _) in enumerate(plans):
+        updates[: len(moves), i] = np.ldexp(np.asarray(moves, dtype=float), exponent)
+        reference[: len(pairs), :, i] = np.ldexp(np.asarray(pairs), exponent)
+        reference[len(pairs) :, :, i] = reference[len(pairs) - 1, :, i]
+
+    outputs = pair_traces(reference[0], updates)
     rows = []
     for backend, output in outputs.items():
         # Exact high and low words at every posting, ignoring the sign of zero.
@@ -573,9 +578,72 @@ def debit_report():
     )
 
 
+def compensated_report():
+    """Control with one exact signed posting per port and no net-debit collapse."""
+    stock = 2**56
+    # Exercise both signs. Add one negative control where the four
+    # one-tick endpoints disappear on forming quarter-share debits.
+    cases = {
+        **EIGHTHS,
+        "mixed": (2**53 + 16, 2**53 + 8, 11, 5, 5, 5, 3, 3),
+        "input_loss": (1, 1, 1, 1),
+    }
+    orders, groups = [], {}
+    for key, ends in cases.items():
+        ideal = tuple(x - stock // len(ends) for x in ends)
+        moves = tuple((1 if x >= 0 else -1) * round_ticks(abs(x))[0] for x in ideal)
+        assert (moves == ideal) == (key != "input_loss")
+        assert stock + sum(min(x, 0) for x in moves) >= 0
+        assert stock + sum(max(x, 0) for x in moves) < 2**106
+        start = len(orders)
+        unique = sorted(set(permutations(moves)))
+        orders.extend([p + (0,) * (8 - len(p)) for p in unique])
+        groups[key] = slice(start, len(orders))
+
+    # Compare both words at every prefix to the exact integer sum.
+    ticks = np.array(orders, dtype=np.int64).T
+    expected = stock + np.cumsum(ticks, axis=0, dtype=np.int64)
+    assert expected.min() >= 0 and expected.max() < 2**57
+    high = expected.astype(float)
+    low = expected - high.astype(np.int64)
+    reference = np.stack((high, low), axis=1) * TICK
+    initial = np.zeros((2, len(orders)))
+    initial[0] = 1.0
+    rows = []
+    for backend, out in pair_traces(initial, ticks * TICK).items():
+        ok = (out == reference).all(axis=(0, 1))
+        for key, part in groups.items():
+            count = part.stop - part.start
+            target = sum(cases[key])
+            assert int(float(target)) == target
+            recovered = (out[-1, 0, part] == target * TICK) & (out[-1, 1, part] == 0)
+            matched = int(ok[part].sum())
+            restored = int(recovered.sum())
+            rows.append(
+                dict(
+                    backend=backend,
+                    case=key,
+                    count=count,
+                    matched=matched,
+                    exact_returns=restored,
+                    requested_ticks=str(target),
+                    posted_target_ticks=str(expected[-1, part.start]),
+                    passed=matched == count and restored == (0 if key == "input_loss" else count),
+                )
+            )
+    return dict(
+        test="pair_add on the stock with signed slot changes, outside the field kernels",
+        tick_fmol=TICK,
+        orders_per_backend=len(orders),
+        rows=rows,
+        passed=all(row["passed"] for row in rows),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--compensated", action="store_true", help="retain both stock words")
     modes.add_argument("--debits", action="store_true", help="test eight exact debits")
     modes.add_argument("--recovery", action="store_true", help="check both posting orders")
     modes.add_argument(
@@ -586,8 +654,11 @@ def main():
     )
     args = parser.parse_args()
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
-    if args.recovery or args.debits:
-        report = recovery() if args.recovery else debit_report()
+    if args.recovery or args.debits or args.compensated:
+        if args.compensated:
+            report = compensated_report()
+        else:
+            report = recovery() if args.recovery else debit_report()
         print(json.dumps(report, indent=2, allow_nan=False))
         return int(not report["passed"])
     n = args.trajectory

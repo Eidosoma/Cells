@@ -10,7 +10,7 @@ what is possible with one final word from what sequential sums deliver.
 The results concern stock arithmetic before any additional safety checks. -/
 
 namespace CellsProofs.Tissue.RoundedReturns
-open CellsProofs.Chemistry.GardCache (Arithmetic Word round_word)
+open CellsProofs.Chemistry.GardCache (Arithmetic Word round_word Admissible InBudget fold_exact cache add)
 
 private theorem small {x : ℤ} (h : |x| ≤ 2^53) : Word x := ⟨x, 0, h, by simp⟩
 
@@ -204,5 +204,38 @@ theorem eight_shares (op : Arithmetic) :
     a,b,c,d,h1,h2,h3,h4,h5,h6,h7,h8]
   rw [round_word op (small (by norm_num))]
   norm_num
+
+private theorem safe_prefixes {s : ℤ} {xs : List ℤ} (letters : ∀ x ∈ xs, Word x)
+    (floor : loss xs ≤ s) (ceiling : s + gain xs < 2^106) : Admissible s xs := by
+  induction xs generalizing s with
+  | nil => exact .nil s (by simpa [InBudget,loss,gain] using And.intro floor ceiling)
+  | cons x xs ih =>
+    have nn := nonneg xs
+    simp only [gain,loss,List.map_cons,List.sum_cons] at nn floor ceiling
+    exact .cons (by unfold InBudget; omega) (letters x List.mem_cons_self)
+      (ih (fun y hy => letters y (List.mem_cons_of_mem x hy)) (by unfold loss; omega)
+        (by unfold gain; omega))
+
+/-- Control using the existing two-word primitive directly on the stock.
+The positive and negative posting budgets cover every intermediate stock.
+Each posting must already be exact. There is no single net debit here. -/
+theorem compensated (op : Arithmetic) {s : ℤ} {xs ys : List ℤ}
+    (letters : ∀ x ∈ xs, Word x) (floor : loss xs ≤ s) (ceiling : s + gain xs < 2^106)
+    (perm : ys.Perm xs) :
+    ys.foldl (add op) (cache op s) = cache op (s + xs.sum) := by
+  have gy : gain ys = gain xs := (perm.map _).sum_eq
+  have ly : loss ys = loss xs := (perm.map _).sum_eq
+  have ok : Admissible s ys :=
+    safe_prefixes (fun x hx => letters x (perm.mem_iff.mp hx)) (by omega) (by omega)
+  rw [fold_exact op ok, perm.sum_eq]
+
+/-- Keeping the extra word through the last addition suffices to return
+the 32 ticks in any posting order. -/
+theorem eight_recovered (op : Arithmetic) {ys : List ℤ} (perm : ys.Perm eighths) :
+    ys.foldl (add op) (cache op (2^56)) = (32,0) := by
+  obtain ⟨letters,_,target,_⟩ := eight_shares op
+  rw [compensated op letters (by norm_num [eighths,loss,max_def])
+    (by norm_num [eighths,gain,max_def]) perm, target, cache, round_word op (small (by norm_num))]
+  simp
 
 end CellsProofs.Tissue.RoundedReturns
