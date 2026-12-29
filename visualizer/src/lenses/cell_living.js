@@ -340,7 +340,8 @@ export class Living {
     const { lens } = this, own = lens.active && lens.living === this, set = own && lens.cells[lens.sizeMode] ? this.loose() : null, near = set?.ready ? set.near : null;
     this.field.follow(own);
     if (this.nearest !== near) this.nearest?.follow(false);
-    (this.nearest = near)?.follow(this.dressed);
+    if (near) near.follow(this.dressed, smooth(0.9, 0.5, lens.stage.rig.distance / this.road().marks.find(({ id }) => id === "cell").distance));
+    this.nearest = near;
     if (this.says && this.on && this.told !== (this.told = this.words())) this.says.textContent = this.told;
   }
 

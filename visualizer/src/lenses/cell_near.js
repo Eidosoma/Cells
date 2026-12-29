@@ -282,7 +282,7 @@ export class Lipids {
 
 export class Near {
   constructor(lens, cell, zone) {
-    Object.assign(this, { lens, cell, zone, kinds: [], dots: [], crowds: {}, much: 0 }); // `dots`: some more of the picture's own, which hang in the cell; `crowds`: of a kind, all its dots, which give way where the things themselves are drawn; `much`: how far the proteins themselves are there, at their full number
+    Object.assign(this, { lens, cell, zone, kinds: [], dots: [], crowds: {}, much: 0, on: 0 }); // `dots`: some more of the picture's own, which hang in the cell; `crowds`: of a kind, all its dots, which give way where the things themselves are drawn; `much`: how far the proteins themselves are there, at their full number
     this.group = new THREE.Group();
     this.group.userData.unpickable = true;
   }
@@ -353,12 +353,13 @@ export class Near {
     yield;
   }
 
-  /** Before each picture: how much of each kind is there, by how large it is on the page, and its colours. */
-  follow(shows) {
+  /** Before each picture: how much of each kind is there, by how large it is on the page, and its colours. `on`: how far the way in is begun, 0 at the cell's own stop, where the dots for that way are not there yet. */
+  follow(shows, on = 0) {
     const { lens } = this, { stage } = lens, { camera, rig } = stage, perPixel = (2 * rig.distance * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, stage.height), cell = this.zone.fade;
     this.group.visible = shows;
     this.much = 0;
-    for (const dots of this.dots) dots.visible = shows;
+    for (const dots of this.dots) dots.visible = shows && on > 0;
+    this.on = shows ? on : 0;
     if (!shows) return this.giveWay({});
     const share = {};
     VIEW.setFromMatrix4(camera.matrixWorldInverse);
@@ -381,7 +382,10 @@ export class Near {
 
   /** The dots that stand for many of a kind go, one after another, as the things themselves come: nothing is there twice. */
   giveWay(share) {
-    for (const [kind, crowd] of Object.entries(this.crowds)) for (const { geometry } of crowd) geometry.setDrawRange(0, share[kind] ? Math.round((1 - share[kind]) * geometry.attributes.position.count) : Infinity);
+    for (const [kind, crowd] of Object.entries(this.crowds)) for (const dots of crowd) {
+      const there = (1 - (share[kind] ?? 0)) * (this.dots.includes(dots) ? this.on : 1);
+      dots.geometry.setDrawRange(0, there < 1 ? Math.round(there * dots.geometry.attributes.position.count) : Infinity);
+    }
   }
 }
 const VIEW = new THREE.Matrix3(), WHITE = new THREE.Color(0xffffff), PALER = { ribosome: 0.2, protein: 0.12 };
