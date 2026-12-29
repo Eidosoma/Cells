@@ -2,6 +2,42 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d588-resolution"></a>
+
+## When two rounded derivatives lose a small rate
+
+Increasing both log activities by the same amount gives a derivative equal to the net reaction rate. On [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651), compiled CPU JAX returned zero for this derivative in reverse mode at F = 2⁻⁵⁵, R = 0 and scale 3 fmol/s. The target is about 8.33 × 10⁻¹⁷ fmol/s, only 0.1875 of the spacing between neighboring numbers near either partial derivative.
+
+The [six cases](docs/EXAMPLES.md#common-shift-resolution) use three pairs of logs in both orders. All twelve partials individually rounded to the nearest binary64 value. The largest error was 0.348 of one local spacing. The reverse derivative agreed in every case with the exact sum of the separately computed partials. In four cases that sum was the nearest multiple of their spacing to the target. At F = −20 − 2⁻⁴⁸ and R = −20, the sum was **−26** spacings, while the nearest multiple was **−27**. Swapping the logs reversed both signs.
+
+[Lean proves](CellsProofs/Chemistry/ShiftResolution.lean#L64) that even the closest such multiple misses by more than 1% in all six cases. This limit applies to adding separately stored partials. A calculation that retains the net rate can avoid the loss. Agreement between two compiled results does not establish their evaluation order.
+
+The [D588 replay](docs/CPU_REPLAYS.md#d588-resolution) repeated the [D583 result](#d583-curvature) of 16/24 Hessian cases and 3/9 forward shifts. The reverse sums met the same tolerance in 3/9 as a separate diagnostic. The [numerical verdict](claims/ideal-flux-curvature.md#numerical-comparison) still depends on the Hessians and forward shifts.
+
+<a id="d588-curvature"></a>
+
+## A curvature sign test at zero change
+
+For the ideal mean chemical potential, increasing the starting amount by s and changing the signed increment by −3s must give [negative curvature](docs/EXAMPLES.md#joint-curvature). With zero initial change, the normalized curvature n²Q/RT is exactly **−1**. On [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) compiled CPU JAX gave **+0.5** within rounding for every combination of four starting amounts and four differentiation orders. The [test for all directions](docs/CPU_REPLAYS.md#d588-directions) passed the other 192 of 208 matrices. This is a consequence of the [mixed and diagonal errors](#d587-splice) in the zero-change branch.
+
+<a id="d588-returns"></a>
+
+## Three ways to lose a positive remainder
+
+On D588 the [eight-port controls](docs/CPU_REPLAYS.md#d588-debits) use exact input changes throughout. The 80 cases span five sets of endpoints, two orders, neutral and buffered exchange, total and increment storage, and two CPU backends. All were accepted. A tick is 2⁻⁵⁶ fmol. These deliberately extreme amounts test arithmetic.
+
+| Endpoint set | Exact ticks | Sum debits from zero, subtract once | Subtract from stock one at a time |
+|---|---:|---:|---:|
+| Common eight-tick grid | 112 | 112 | 112 |
+| Outside the sufficient budget, exact result | 32 | 32 | 25 |
+| No representable net debit | 9 | 8 | 1 |
+| Loss without a tie | 32 | 24 | 37 |
+| Excess without a tie | 40 | 48 | 45 |
+
+NumPy matched the zero-buffer calculation in 40/40 rows and compiled CPU JAX in 16/40. All 24 discrepancies matched the last column. Only 26/80 stored the exact target. [The 32 → 24 example](docs/EXAMPLES.md#one-word-return) shows how even a representable total can be lost while summing the changes.
+
+In a separate control we applied the two-word addition primitive directly to the stock. In each backend **4,888/4,888** distinct orders recovered the exact target, including 3,360 with both signs. Every high and low word matched the integer prediction at each step. One additional four-port control per backend lost a tick per port before summation. Both words then finished at zero, as predicted. Retaining [separate endpoints](#d587-recovery) addresses that earlier loss.
+
 <a id="d587-splice"></a>
 
 ## Where the two mixed derivatives disagree

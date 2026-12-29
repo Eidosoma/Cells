@@ -60,6 +60,27 @@ The two-reservoir solve now has a proof of invertibility from positive volumes a
 
 **Could the compiler change the answer when both debits are exact?** Let each share end at 2⁻⁵⁴ fmol instead. Each debit is ½ − 2⁻⁵⁴. Adding the debits to zero and subtracting once leaves 2⁻⁵³. Posting the first directly to the voxel puts the remainder halfway between ½ and the next number above it. Rounding to even leaves ½. Subtracting the second leaves 2⁻⁵⁴. Both port orders give the same answer within either method. [The D586 comparison](../PROGRESS.md#d586-field-returns) checks the value as well as the permutation.
 
+<a id="one-word-return"></a>
+
+**Can eight exact debits leave the wrong stock?** Split 1 fmol into eight equal shares. Each starts at 2⁵³ ticks of 2⁻⁵⁶ fmol. Return the endpoints in the table by adding signed changes to a zero buffer in increasing order of debit size. The last column adds the starting stock of the first k shares to that rounded sum. It excludes the untouched shares.
+
+| k | Endpoint ticks | Exact cumulative ticks | Ticks retained after rounding |
+|---:|---:|---:|---:|
+| 1 | 11 | 11 | 11 |
+| 2 | 5 | 16 | 16 |
+| 3 | 5 | 21 | 20 |
+| 4 | 5 | 26 | 24 |
+| 5 | 3 | 29 | 24 |
+| 6 | 1 | 30 | 24 |
+| 7 | 1 | 31 | 24 |
+| 8 | 1 | 32 | 24 |
+
+Every individual change fits in binary64. So does the exact total change. [Lean proves](../CellsProofs/Tissue/RoundedReturns.lean#L162) that the sequential sum loses eight ticks regardless of the tie rule. This example separates three questions.
+
+- **Can one net debit reach the target?** Let the initial stock be S and the target R, with S and S/2 representable and 0 < R < S/2. Any successful debit lies between S/2 and S. [Sterbenz subtraction](../CellsProofs/Tissue/RoundedReturns.lean#L23) is exact there. The [only possible debit](../CellsProofs/Tissue/RoundedReturns.lean#L45) is S − R. Near 1 fmol the spacing immediately below S is eight of these ticks. A target of 32 ticks is reachable. A target of nine is impossible.
+- **Will sequential accumulation find it?** Count ticks on a shared binary grid. If positive postings total at most 2⁵³ ticks and the magnitude of negative postings is also at most 2⁵³, [every order](../CellsProofs/Tissue/RoundedReturns.lean#L118) is exact for a representable final stock. The table exceeds this sufficient budget.
+- **What if we retain the low word?** Starting at S, apply each representable signed change with the existing two-word addition. If all withdrawals together can be funded and S plus all deposits is below 2¹⁰⁶ ticks, [all orders](../CellsProofs/Tissue/RoundedReturns.lean#L222) preserve the exact sum in two words. This needs finite operations and exact addition residuals. It cannot repair a change that lost information before entry. [CPU controls](../PROGRESS.md#d588-returns)
+
 <a id="many-port-returns"></a>
 
 **Can a growing share spoil a sum whose endpoints both fit?** Count amounts in common binary ticks. Let r be the untouched stock, and sᵢ and fᵢ the staged and final shares. Remove sᵢ and credit fᵢ before moving on. Putting every growing share first gives the largest possible intermediate stock, **r + ∑ max(sᵢ, fᵢ)**. All paired orders stay below 2¹⁰⁶ ticks exactly when this maximum does. If every share shrinks, the initial stock suffices. Removing *all* shares before crediting any requires only the two endpoint bounds, even if the two passes visit ports in different orders.
@@ -206,9 +227,21 @@ At each scale, vary the initial n alone, holding the increment d and volume fixe
 
 For nonzero d the [CPU reader](CPU_REPLAYS.md#d586-increment-replay) instead starts from the endpoint energy difference. If μ₁ is the final chemical potential, then d Φ′ = μ₁ − Φ and d Φ″ = RT/(n+d) − 2Φ′. It evaluates these identities in decimal arithmetic before rounding to binary64. This isolates the derivative with respect to the signed change from the rule that chose the change.
 
+<a id="joint-curvature"></a>
+
+**Can the mean chemical potential curve upward when both inputs change?** At fixed volume and temperature perturb (n,d) by s(u,w). At position t on the segment the amount moves by s(u + tw). The [second derivative in s](../CellsProofs/Chemistry/JointPotential.lean#L179) at zero is
+
+$$
+Q = -RT \int_0^1 \frac{(u+tw)^2}{(n+td)^2}\,dt.
+$$
+
+The mean squared displacement per unit s² is M = (u + w/2)² + w²/12. Unless the direction vanishes, M is positive. Thus Φ is [strictly concave](../CellsProofs/Chemistry/JointPotential.lean#L206) wherever n and n+d are positive. At d = 0 and (u,w) = (1,−3), the segment starts by moving up and ends by moving down twice as fast. The signed displacement changes sign at one third of the segment. M is still one, so n²Q/RT must be **−1**. [CPU result](../PROGRESS.md#d588-curvature)
+
+For any d in the domain, −n²Q/RT lies between M times the two endpoint factors (n/max(n,n+d))² and (n/min(n,n+d))². The [CPU test](CPU_REPLAYS.md#d588-directions) checks both inequalities for all directions at each input by testing the two diagonal entries and determinant of each matrix difference. The [certificate](../CellsProofs/Chemistry/JointPotential.lean#L262) uses the symmetric part because Q cannot see an antisymmetric error. The [entrywise check](CPU_REPLAYS.md#d587-joint) still compares the two mixed entries separately.
+
 <a id="increment-series"></a>
 
-**How small is the error near zero change?** Write x = d/n. Differentiate the ideal potential averaged along n + td for 0 ≤ t ≤ 1. Either order of the [mixed derivative](../CellsProofs/Chemistry/IncrementSensitivity.lean#L249) gives the integral of −RT t/(n + td)². At d = 0 the answer is −RT/(2n²). The curvature in d instead integrates a numerator with t², giving −RT/(3n²).
+**How small is the error near zero change?** Write x = d/n. Differentiate the ideal potential averaged along n + td for 0 ≤ t ≤ 1. Either order of the [mixed derivative](../CellsProofs/Chemistry/IncrementSensitivity.lean#L248) gives the integral of −RT t/(n + td)². At d = 0 the answer is −RT/(2n²). The curvature in d instead integrates a numerator with t², giving −RT/(3n²).
 
 For |x| < 1 the [normalized series](../CellsProofs/Chemistry/IncrementSeries.lean#L79) use powers (−x)ʲ. Multiply the first derivatives by n/RT and the second by n²/RT.
 
@@ -276,6 +309,22 @@ An unresolved mode or an insensitive detector can also give zero. The [two bindi
 **Can the flux be zero and the slope nonzero?** For A ⇌ B with unit scale and no bias the flux is A − B. At A = B = 1, increasing A still has slope one. Both standalone helpers gave zero on [D577](../PROGRESS.md#d577-flux). On [D580](../PROGRESS.md#d580-flux) they give one in compiled CPU JAX, agreeing with the passive operator and centered differences to within 10⁻⁹. [Proof in both input conventions](../claims/ideal-flux-sensitivity.md) · [Check all four inputs](CPU_REPLAYS.md#replaying-the-d580-checks)
 
 **What survives when a zero rate is squared?** Set B = 1 and A = 1 + t. Then J = t and J² = t². At t = 0 the squared rate and its first derivative both vanish, while its second derivative is 2. [D583](../PROGRESS.md#d583-curvature) returned 0 in the unit example. [General curvature identity](../claims/ideal-flux-curvature.md) · [Replay the Hessians](CPU_REPLAYS.md#replaying-the-d583-checks)
+
+<a id="common-shift-resolution"></a>
+
+**How can a derivative vanish when the rate is nonzero?** Add the same number t to both log activities F and R. The rate J = s(exp F − exp R) becomes exp(t) J. At zero shift the first and second derivatives both equal J. The two separate partial derivatives are s exp F and −s exp R.
+
+Take s = 3 fmol/s, F = 2⁻⁵⁵ and R = 0. Both partial magnitudes are near 3, where adjacent binary64 numbers are q = 2⁻⁵¹ fmol/s apart. The target derivative is about 0.1875 q. Subtracting two separately stored magnitudes from this range gives an integer multiple of q. Zero is the closest multiple.
+
+| F | R | Spacing q in fmol/s | J/q, approximate | Closest integer to J/q |
+| --- | --- | --- | ---: | ---: |
+| 2⁻⁵⁵ | 0 | 2⁻⁵¹ | 0.1875 | 0 |
+| 20 + 2⁻⁴⁸ | 20 | 2⁻²² | 21.689 | 22 |
+| −20 − 2⁻⁴⁸ | −20 | 2⁻⁸⁰ | −26.558 | −27 |
+
+Exchanging F and R reverses the signs. For all six cases [Lean proves](../CellsProofs/Chemistry/ShiftResolution.lean) that even exact subtraction misses by **more than 1%** if the separate magnitudes have at most 53 significant bits and each is within q of its true value. A direct common-shift calculation can preserve J before that information is lost. The [CPU comparison](../claims/ideal-flux-curvature.md#numerical-comparison) reports the reverse sum separately. Its value alone cannot identify the compiler’s evaluation order.
+
+In the last row the exact partial magnitudes, in ticks of q, are about 7,475,345,497,074,559.79 and 7,475,345,497,074,586.35. Rounding each to the nearest integer and subtracting gives −26. Subtracting first gives about −26.56, which rounds to −27. [Lean verifies both roundings](../CellsProofs/Chemistry/ShiftResolution.lean#L198) using bounds on the real exponential. Neither result involves a tie.
 
 [D569 collective sensors](../PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](../PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](../PROGRESS.md#d569-sensor-input) exposed loss during addition. [D575](../PROGRESS.md#d575-sensor) preserved all three supplies and matched all 34 amount probes. [Lean transfer bounds](../claims/collective-team-score.md) · [Sensor studies](../PROGRESS.md#d564-receptors) · [Replay commands](CPU_REPLAYS.md#replaying-the-d569-checks)
 
