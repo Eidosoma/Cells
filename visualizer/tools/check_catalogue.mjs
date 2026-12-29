@@ -146,8 +146,9 @@ try {
         level: lens?.built?.get?.(v.state.selected)?.level ?? null, query: lens?.query ?? null, mode: lens?.mode ?? null, cost: lens?.cost?.() ?? null };
     })()`);
   /** Where an item of the bench stands on the screen: its top's middle. */
-  const itemAt = (id) =>
-    evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const THREE_V = v.current.root.position.clone(); const p = THREE_V.set(item.x, item.y + item.h + (v.current.lifts.get(item.id) || 0), item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
+  // `part`: how far up it, its top unless said.
+  const itemAt = (id, part = 1) =>
+    evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const THREE_V = v.current.root.position.clone(); const p = THREE_V.set(item.x, item.y + item.h * ${part} + (v.current.lifts.get(item.id) || 0), item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
   const press = async (selector, wait) => {
     const at = await placeOf(`root.querySelector(${JSON.stringify(selector)})`);
     if (at) await click(at.x, at.y, wait);
@@ -185,7 +186,7 @@ try {
     const restored = await evaluate(benchFacts);
     check("a planted card on E. coli's bench (the porin's size taken away in the page) is caught: not every machine is drawn, and the card mark comes back; put back, the bench is whole again", !allDrawn(planted) && planted.cards === 1 && planted.legend.includes("mach-card") && cardMarkHeld(planted) && allDrawn(restored) && !restored.legend.includes("mach-card"), JSON.stringify([planted.cards, planted.legend, restored.cards, restored.legend]));
     // A real press on a machine drawn to scale (the bench has no card since 13 December 2026; the thale cress's below).
-    const card = await itemAt("machine:rna-polymerase");
+    const card = await itemAt("machine:rna-polymerase", 0.8); // on its body: at the very top edge only its name can be pressed
     if (card) await click(card.x, card.y, 1500);
     s = await state();
     // The record's words are read from the catalogue the page carries, not written here.
@@ -318,7 +319,7 @@ try {
     await evaluate(`${V}.setSpecies("thalecress")`);
     await sleep(1500);
     const plant = { ...(await evaluate(benchFacts)), notice: await evaluate(`${L}.chrome().card.notice`) };
-    check("the thale cress's bench: 35 machines and four units drawn to scale, five cards, and the card mark held in the legend", plant.shapes.length === 39 && ["machine:actin-filament", "machine:microtubule", "machine:ribosome", "machine:photosystem-ii", "machine:rubisco", "machine:nuclear-pore", "unit.U40", "unit.U41", "unit.U44", "unit.U45"].every((id) => plant.shapes.includes(id)) && plant.cards === 5 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
+    check("the thale cress's bench: 40 machines and four units drawn to scale, five cards, and the card mark held in the legend", plant.shapes.length === 44 && ["machine:nucleosome", "machine:resistosome"].every((id) => plant.shapes.includes(id)) && ["machine:actin-filament", "machine:microtubule", "machine:ribosome", "machine:photosystem-ii", "machine:rubisco", "machine:nuclear-pore", "unit.U40", "unit.U41", "unit.U44", "unit.U45"].every((id) => plant.shapes.includes(id)) && plant.cards === 5 && plant.legend.includes("mach-card") && cardMarkHeld(plant) && !plant.notice, JSON.stringify(plant));
     // A real press on one of its cards.
     const plantCard = await itemAt("machine:tom-complex");
     if (plantCard) await click(plantCard.x, plantCard.y, 1500);
@@ -333,10 +334,10 @@ try {
     // Since 13 December 2026 its machines by family take a relative's size (the overlay's borrowed_sizes), and eighteen more
     // units a structure of the human protein they name; since 16 December 2026 the nuclear pore is a ring with an opening and
     // the axonemal dynein an outer arm on a strip of its doublet (a relative's, 7KZM), and its two filaments stretches of their
-    // repeats: all 34 of its machines. Since 22 December 2026 all 39 of its units are drawn too, sixteen at a relative's structure
+    // repeats: all 34 of its machines (43 since 29 December 2026). Since 22 December 2026 all 39 of its units are drawn too, sixteen at a relative's structure
     // that stands in for a unit with none of its own protein, and no card is left.
     const drawn = (prefix) => layout.shapes.filter((id) => id.startsWith(prefix)).length;
-    check("the planarian's bench: all 34 of its machines drawn to scale at a relative's size (the nuclear pore a ring, the axonemal dynein an arm on a strip of its doublet, the microtubule and the actin filament stretches of their repeats) and all 39 of its units, no card, all their outlines one instanced mesh, and the scale bar", layout.sized === 73 && layout.shapes.length === 73 && drawn("machine:") === 34 && ["machine:microtubule", "machine:actin-filament"].every((id) => layout.shapes.includes(id)) && drawn("unit.") === 39 && layout.cards.length === 0 && ["machine:nuclear-pore", "machine:axonemal-dynein"].every((id) => layout.shapes.includes(id)) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
+    check("the planarian's bench: all 43 of its machines drawn to scale at a relative's size (the nuclear pore a ring, the axonemal dynein an arm on a strip of its doublet, the microtubule and the actin filament stretches of their repeats) and all 39 of its units, no card, all their outlines one instanced mesh, and the scale bar", layout.sized === 82 && layout.shapes.length === 82 && drawn("machine:") === 43 && ["machine:microtubule", "machine:actin-filament"].every((id) => layout.shapes.includes(id)) && drawn("unit.") === 39 && layout.cards.length === 0 && ["machine:nuclear-pore", "machine:axonemal-dynein"].every((id) => layout.shapes.includes(id)) && ["machine:ribosome", "machine:vault", "machine:proteasome", "unit.U06", "unit.U36", "unit.U39", "unit.U41", "unit.U43"].every((id) => layout.shapes.includes(id)) && layout.scale && layout.outlines >= 6, JSON.stringify(layout));
     await shot(`${NAME}-bench`);
     // A real press on a unit's outline, at a point of its box that the page shows uncovered and where the unit is the nearest
     // thing (the middle of its box first): the bench's instanced outlines are picked by their instance. Since 16 December 2026
