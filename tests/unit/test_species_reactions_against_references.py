@@ -310,3 +310,442 @@ def test_both_worlds_run_every_law_order_and_factor_kind():
     assert {(rfx.PASSIVE, None), ("catalysed", True), ("catalysed", False)} <= laws
     assert {("factor", "hill_activation"), ("factor", "hill_inhibition")} <= laws
     assert copy.deepcopy(VOLUMES) == VOLUMES and C0 != 1.0 and math.isfinite(C0)
+
+    # D586 + R1 + R2 + D587 divided_potential 1st/2nd/3rd-order JAX AD regressions in ONE
+    # merged vmapped 4-var Hessian JIT (DAZ/FTZ slopes, 4-mode curvatures, near-empty Sterbenz
+    # withdrawal, symmetric H[rt, n/dn/vol] on large dn/vol/rt==0/5e305/2^-1022/2^-1050/low_both,
+    # subnormal vol=2^-1050 valid & masked, and D587 |x|<=0.125 degree-18 Horner monotonicity),
+    # plus standalone D582 #4a/#4c mass_action 2nd-order equilibrium & shift regressions.
+    from collections import namedtuple
+
+    import jax
+    import jax.numpy as jnp
+
+    from cells.laws.reactions.mass_action import reversible_flux, reversible_flux_entries
+
+    t_min = math.ldexp(1.0, -1022)
+    DpNet = namedtuple("DpNet", ("volume", "RT", "standard_pJ"))
+    r_si_dec = Decimal("6.02214076e23") * Decimal("1.380649e-23")
+    rt_dec = Decimal("1e-3") * r_si_dec * Decimal("310")
+    dp_rt = float(rt_dec)
+    dp_dn_edge = math.ldexp(dp_rt, 1022)
+
+    def _dp_scalar(n_v, dn_v, vol_v, rt_v, std_v):
+        return sr.divided_potential(
+            jnp.array([[n_v]]),
+            jnp.array([[dn_v]]),
+            DpNet(jnp.array([vol_v]), rt_v, jnp.array([std_v])),
+            xp=jnp,
+            subnormal_safe=True,
+        )[0, 0]
+
+    def _dp_4v(x4, std_v):
+        return _dp_scalar(x4[0], x4[1], x4[2], x4[3], std_v)
+
+    # Single vmapped 4-var Hessian JIT covering D586 (10), R1 (4), R2-A/B (7), and D587 (10).
+    dp_rows = [
+        # D586 fixed-increment slopes, 4-mode curvatures, and near-empty Sterbenz withdrawal:
+        ("large_control", 1.0, 5e307, 1.0, dp_rt, 10.0),
+        ("last_normal_factor", 1.0, dp_dn_edge, 1.0, dp_rt, 10.0),
+        ("next_increment", 1.0, math.nextafter(dp_dn_edge, math.inf), 1.0, dp_rt, 10.0),
+        ("large_increment", 1.0, math.ldexp(1.5, 1023), 1.0, dp_rt, 10.0),
+        ("overflowing_ratio", 0.5, math.ldexp(1.5, 1023), 1.0, dp_rt, 10.0),
+        ("small_start", math.ldexp(1.0, -1000), math.ldexp(1.5, 1023), 1.0, dp_rt, 10.0),
+        (
+            "same_conc_1018",
+            math.ldexp(1.0, 1018),
+            math.ldexp(1.5, 1023),
+            math.ldexp(1.0, 1022),
+            dp_rt,
+            0.0,
+        ),
+        ("near_empty", 1.5, -1.5 + math.ldexp(1.0, -52), 1.0, dp_rt, 0.0),
+        ("boundary_neg_half", 1.5, -0.75, 1.0, dp_rt, 0.0),
+        ("huge_ratio_finite_hnn", math.ldexp(1.0, -400), math.ldexp(1.0, 300), 1.0, dp_rt, 10.0),
+        # R1 Blocker 2 symmetric mixed partials H[rt, n/dn/vol] on large dn/vol & rt==0:
+        ("dn_1e290", 1.0, 1e290, 1.0, dp_rt, 10.0),
+        ("vol_1e290", 1.0, 1.0, 1e290, dp_rt, 10.0),
+        ("vol_4e307", 1.0, 1.0, 4e307, dp_rt, 10.0),
+        ("rt_zero", 1.0, 0.5, 1.0, 0.0, 10.0),
+        # R2-A / R2-B low_both, extreme/subnormal rt, vol=1e-300/rt=5e305, subnormal vol=2^-1050:
+        ("low_both_2m1000", math.ldexp(1.0, -1000), math.ldexp(1.0, -1000), 2.0, dp_rt, 0.0),
+        ("rt_5e305", 1.0, 0.5, 2.0, 5e305, 0.0),
+        ("rt_2m1022", 1.0, 0.5, 2.0, t_min, 0.0),
+        ("rt_2m1050_sub", 1.0, 0.5, 2.0, math.ldexp(1.0, -1050), 0.0),
+        ("vol_1e_300_rt_5e305", 1.0, 0.5, 1e-300, 5e305, 0.0),
+        ("m899_rt_5e305", math.ldexp(1.0, -899), math.ldexp(1.0, -899), 1.0, 5e305, 0.0),
+        ("vol_2m1050_sub", 1.0, 0.5, math.ldexp(1.0, -1050), dp_rt, 0.0),
+    ]
+    inc_dns = (
+        -0.125000000001,
+        -0.125,
+        -0.010000000004,
+        -0.01,
+        -1e-6,
+        0.0,
+        1e-6,
+        0.01,
+        0.010000000004,
+        0.125,
+        0.125000000001,
+    )
+    inc_start = len(dp_rows)
+    for k_inc, dnv in enumerate(inc_dns):
+        dp_rows.append((f"inc_{k_inc}", 1.0, dnv, 1.0, dp_rt, 0.0))
+
+    _dp_4v_batch = jax.jit(
+        jax.vmap(
+            lambda x4, sv: (
+                _dp_4v(x4, sv),
+                jax.jacfwd(_dp_4v, 0)(x4, sv),
+                jax.jacrev(_dp_4v, 0)(x4, sv),
+                jax.jacfwd(jax.jacfwd(_dp_4v, 0), 0)(x4, sv),
+                jax.jacfwd(jax.jacrev(_dp_4v, 0), 0)(x4, sv),
+                jax.jacrev(jax.jacfwd(_dp_4v, 0), 0)(x4, sv),
+                jax.jacrev(jax.jacrev(_dp_4v, 0), 0)(x4, sv),
+            )
+        )
+    )
+    vals_b, g4f_b, g4r_b, h4_ff, h4_fr, h4_rf, h4_rr = [
+        np.asarray(arr)
+        for arr in _dp_4v_batch(
+            jnp.array([[r[1], r[2], r[3], r[4]] for r in dp_rows], dtype=jnp.float64),
+            jnp.array([r[5] for r in dp_rows], dtype=jnp.float64),
+        )
+    ]
+
+    def _dec_f64(val_d):
+        if val_d == 0:
+            return 0.0
+        try:
+            return float(val_d)
+        except OverflowError:
+            return math.copysign(math.inf, val_d)
+
+    def _check_dp_entry(got, expected, rtol, tag):
+        assert math.isnan(got) == math.isnan(expected), (tag, got, expected)
+        if math.isinf(expected) or math.isinf(got):
+            assert got == expected, (tag, got, expected)
+        elif expected == 0.0:
+            assert got == 0.0, (tag, got, expected)
+        elif abs(expected) < t_min:
+            assert got == 0.0 or math.isclose(got, expected, rel_tol=rtol, abs_tol=0.0), (
+                tag,
+                got,
+                expected,
+            )
+        else:
+            assert math.isclose(got, expected, rel_tol=rtol, abs_tol=0.0), (tag, got, expected)
+
+    with localcontext() as ctx:
+        ctx.prec = 1200
+        for idx, (label, nv, dnv, vv, rtv, sv) in enumerate(dp_rows):
+            nd, dnd, vd, rtd, sd = map(Decimal.from_float, (nv, dnv, vv, rtv, sv))
+            if dnd == 0:
+                mean_ndn = nd.ln()
+                sn_d = Decimal(1) / nd
+                sdn_d = Decimal(1) / (Decimal(2) * nd)
+                hnn_d = -Decimal(1) / (nd * nd)
+                hndn_d = -Decimal(1) / (Decimal(2) * nd * nd)
+                hdndn_d = -Decimal(1) / (Decimal(3) * nd * nd)
+            else:
+                n1 = nd + dnd
+                lx = n1.ln() - nd.ln()
+                mean_ndn = (n1 * n1.ln() - nd * nd.ln()) / dnd - Decimal(1)
+                sn_d = lx / dnd
+                sdn_d = (Decimal(1) - nd * lx / dnd) / dnd
+                hnn_d = -Decimal(1) / (nd * n1)
+                hndn_d = (dnd / n1 - lx) / (dnd * dnd)
+                hdndn_d = (-Decimal(1) - nd / n1 + Decimal(2) * nd * lx / dnd) / (dnd * dnd)
+            mean_d = mean_ndn - vd.ln()
+            exp_val = _dec_f64(rtd * mean_d + sd)
+            if math.isfinite(exp_val):
+                assert math.isclose(
+                    float(vals_b[idx]), exp_val, rel_tol=1e-12, abs_tol=2e-12
+                ), label
+            else:
+                assert float(vals_b[idx]) == exp_val, label
+            g_ref = [
+                _dec_f64(rtd * sn_d),
+                _dec_f64(rtd * sdn_d),
+                _dec_f64(-rtd / vd),
+                _dec_f64(mean_d),
+            ]
+            for j in range(4):
+                if j == 3:
+                    assert math.isclose(
+                        float(g4f_b[idx, j]), g_ref[j], rel_tol=1e-12, abs_tol=1e-12
+                    ), (label, "jf", j)
+                    assert math.isclose(
+                        float(g4r_b[idx, j]), g_ref[j], rel_tol=1e-12, abs_tol=1e-12
+                    ), (label, "jr", j)
+                else:
+                    _check_dp_entry(float(g4f_b[idx, j]), g_ref[j], 1e-13, (label, "jf", j))
+                    _check_dp_entry(float(g4r_b[idx, j]), g_ref[j], 1e-13, (label, "jr", j))
+            h_ref = [
+                [_dec_f64(rtd * hnn_d), _dec_f64(rtd * hndn_d), 0.0, _dec_f64(sn_d)],
+                [_dec_f64(rtd * hndn_d), _dec_f64(rtd * hdndn_d), 0.0, _dec_f64(sdn_d)],
+                [0.0, 0.0, _dec_f64(rtd / (vd * vd)), _dec_f64(-Decimal(1) / vd)],
+                [_dec_f64(sn_d), _dec_f64(sdn_d), _dec_f64(-Decimal(1) / vd), 0.0],
+            ]
+            for m_tag, h_arr in (("ff", h4_ff), ("fr", h4_fr), ("rf", h4_rf), ("rr", h4_rr)):
+                for i_r in range(4):
+                    for j_c in range(4):
+                        _check_dp_entry(
+                            float(h_arr[idx, i_r, j_c]),
+                            h_ref[i_r][j_c],
+                            1e-12,
+                            (label, m_tag, i_r, j_c),
+                        )
+
+    # D587 strict monotonicity across adjacent dn increments (including +-1e-6, +-0.01, +-0.125):
+    for k_inc in range(len(inc_dns) - 1):
+        i0, i1 = inc_start + k_inc, inc_start + k_inc + 1
+        assert float(g4f_b[i0, 1]) > float(g4f_b[i1, 1]) > 0.0
+        assert float(g4r_b[i0, 1]) > float(g4r_b[i1, 1]) > 0.0
+        for h_arr in (h4_ff, h4_fr, h4_rf, h4_rr):
+            assert float(h_arr[i0, 1, 1]) < float(h_arr[i1, 1, 1]) < 0.0
+
+    # NumPy parity on near-empty Sterbenz withdrawal & subnormal vol=2^-1050:
+    ne_np = float(
+        sr.divided_potential(
+            np.array([[1.5]]),
+            np.array([[-1.5 + math.ldexp(1.0, -52)]]),
+            DpNet(np.array([1.0]), dp_rt, np.array([0.0])),
+            xp=np,
+            subnormal_safe=True,
+        )[0, 0]
+    )
+    assert math.isclose(ne_np, float(vals_b[7]), rel_tol=0.0, abs_tol=2e-12)
+    subvol_np = float(
+        sr.divided_potential(
+            np.array([[1.0]]),
+            np.array([[0.5]]),
+            DpNet(np.array([math.ldexp(1.0, -1050)]), dp_rt, np.array([0.0])),
+            xp=np,
+            subnormal_safe=True,
+        )[0, 0]
+    )
+    assert math.isclose(subvol_np, float(vals_b[20]), rel_tol=1e-13, abs_tol=2e-12)
+
+    # R1 5-step scaling + u*2^+-1000 + 3rd-order d^3/(d(rt)^2 dn)==0 + R2 masked subnormal vol:
+    def _dp_masked_subvol(xm):
+        out = sr.divided_potential(
+            jnp.array([[xm[0], xm[1]]]),
+            jnp.array([[xm[2], xm[3]]]),
+            DpNet(jnp.array([xm[4], xm[5]]), xm[6], jnp.array([0.0])),
+            xp=jnp,
+            subnormal_safe=True,
+        )
+        return jnp.where(jnp.array([[True, False]]), out, 0.0).sum()
+
+    b1_sc = jnp.array(
+        [math.ldexp(1.0, -899), math.ldexp(1.0, -1000), math.ldexp(1.0, 1000)], dtype=jnp.float64
+    )
+    b1_rt = jnp.array([5e305, 5e305, math.ldexp(1.0, -1000)], dtype=jnp.float64)
+    (
+        s5_vals,
+        b1_g1,
+        b1_g2,
+        dp5_ff2,
+        dp5_rr2,
+        d3_vals,
+        mv_ff,
+        mv_fr,
+        mv_rf,
+        mv_rr,
+    ) = jax.jit(
+        lambda sc_a, rt_a, d3_rts, xm: (
+            jnp.array(
+                [
+                    sr._scale_mul_pow2_5step_jax(
+                        jnp.float64(math.ldexp(1.0, -900)), jnp.float64(1.5), jnp.int64(1537)
+                    ),
+                    sr._scale_mul_pow2_5step_jax(
+                        jnp.float64(math.ldexp(1.0, -1000)), jnp.float64(1.5), jnp.int64(2000)
+                    ),
+                    sr._scale_mul_pow2_5step_jax(
+                        jnp.float64(math.ldexp(1.0, 1000)), jnp.float64(1.5), jnp.int64(-2000)
+                    ),
+                    sr._scale_mul_pow2_5step_jax(
+                        jnp.float64(0.0), jnp.float64(1.5), jnp.int64(4096)
+                    ),
+                    sr._scale_mul_pow2_5step_jax(
+                        jnp.float64(t_min), jnp.float64(1.0), jnp.int64(4096)
+                    ),
+                ]
+            ),
+            jax.vmap(
+                lambda sc, rtv: jax.jacfwd(
+                    lambda u: _dp_scalar(u * sc, sc, jnp.float64(1.0), rtv, 10.0)
+                )(jnp.float64(1.0))
+            )(sc_a, rt_a),
+            jax.vmap(
+                lambda sc, rtv: jax.jacfwd(
+                    jax.jacfwd(lambda u: _dp_scalar(u * sc, sc, jnp.float64(1.0), rtv, 10.0))
+                )(jnp.float64(1.0))
+            )(sc_a, rt_a),
+            jax.jacfwd(jax.jacfwd(lambda t: _dp_scalar(1.0, t * 5e307, 1.0, dp_rt, 10.0)))(
+                jnp.float64(1.0)
+            ),
+            jax.jacrev(jax.jacrev(lambda t: _dp_scalar(1.0, t * 5e307, 1.0, dp_rt, 10.0)))(
+                jnp.float64(1.0)
+            ),
+            jax.vmap(
+                lambda rtv: jax.jacfwd(
+                    jax.jacfwd(
+                        jax.jacfwd(lambda n, r: _dp_scalar(n, 0.5, 1.0, r, 10.0), 0), 1
+                    ),
+                    1,
+                )(jnp.float64(1.0), rtv)
+            )(d3_rts),
+            jax.jacfwd(jax.jacfwd(_dp_masked_subvol))(xm),
+            jax.jacfwd(jax.jacrev(_dp_masked_subvol))(xm),
+            jax.jacrev(jax.jacfwd(_dp_masked_subvol))(xm),
+            jax.jacrev(jax.jacrev(_dp_masked_subvol))(xm),
+        )
+    )(
+        b1_sc,
+        b1_rt,
+        jnp.array([dp_rt, 0.0, 5e305, math.ldexp(1.0, -1050)], dtype=jnp.float64),
+        jnp.array([1.5, 0.0, 0.3, math.nan, 2.0, math.ldexp(1.0, -1050), dp_rt]),
+    )
+    s5_arr = np.asarray(s5_vals)
+    assert float(s5_arr[0]) == math.ldexp(1.5, 637)
+    assert float(s5_arr[1]) == math.ldexp(1.5, 1000)
+    assert float(s5_arr[2]) == math.ldexp(1.5, -1000)
+    assert float(s5_arr[3]) == 0.0 and float(s5_arr[4]) == math.inf
+    np.testing.assert_allclose(np.asarray(b1_g1), np.asarray(b1_rt) * math.log(2.0), rtol=1e-13)
+    np.testing.assert_allclose(np.asarray(b1_g2), -0.5 * np.asarray(b1_rt), rtol=1e-13)
+    assert math.isclose(float(dp5_ff2), -dp_rt, rel_tol=1e-12)
+    assert math.isclose(float(dp5_rr2), -dp_rt, rel_tol=1e-12)
+    assert np.all(np.asarray(d3_vals) == 0.0)
+    for mh in (mv_ff, mv_fr, mv_rf, mv_rr):
+        mh_np = np.asarray(mh)
+        assert np.all(np.isfinite(mh_np))
+        for bad_idx in (1, 3, 5):
+            assert np.all(mh_np[bad_idx, :] == 0.0) and np.all(mh_np[:, bad_idx] == 0.0)
+
+    # D582 #4a/#4c: mass_action 2nd-order AD of composed J^2 at equilibrium (dense & sparse),
+    # k=20 common log-activity shifts, huge asymmetric gap (100, -100, 1), and masked Hessian.
+    alpha2 = jnp.array([1.0, 0.0], dtype=jnp.float64)
+    beta2 = jnp.array([0.0, 1.0], dtype=jnp.float64)
+    mask2 = jnp.array([True, False])
+
+    def _ma_dense_scalar(x4):
+        return reversible_flux(
+            jnp.array([[x4[0]], [x4[1]]]),
+            alpha2[:, None],
+            beta2[:, None],
+            jnp.array([x4[2]]),
+            jnp.array([x4[3]]),
+        )[0][0]
+
+    def _ma_entries_scalar(x4):
+        return reversible_flux_entries(x4[:2], alpha2, beta2, x4[2], x4[3])[0]
+
+    def _ma_dense_sq_1d(x_s):
+        return (
+            reversible_flux(
+                jnp.array([[x_s], [1.0]]),
+                alpha2[:, None],
+                beta2[:, None],
+                jnp.array([0.0]),
+                jnp.array([1.0]),
+            )[0][0]
+            ** 2
+        )
+
+    def _ma_entries_sq_1d(x_s):
+        return (
+            reversible_flux_entries(
+                jnp.array([jnp.log(x_s), 0.0]), alpha2, beta2, jnp.float64(0.0), jnp.float64(1.0)
+            )[0]
+            ** 2
+        )
+
+    def _ma_shift_flux(t_s, eps_a, sc_v):
+        return reversible_flux_entries(
+            jnp.stack((eps_a + t_s, jnp.broadcast_to(t_s, eps_a.shape)), axis=-1),
+            alpha2,
+            beta2,
+            jnp.zeros_like(eps_a),
+            sc_v,
+        )[0]
+
+    def _ma_gap_scalar(x_g):
+        return reversible_flux_entries(x_g[:2], alpha2, beta2, jnp.float64(0.0), x_g[2])[0]
+
+    def _ma_masked_sq_loss(x_m):
+        n_v, a_v = reversible_flux_entries(
+            x_m[:, :2], alpha2, beta2, jnp.zeros_like(x_m[:, 0]), x_m[:, 2]
+        )
+        return jnp.sum(jnp.where(mask2, n_v, 0.0) ** 2 + jnp.where(mask2, a_v, 0.0))
+
+    (
+        hess_d_sq,
+        hess_e_sq,
+        sq1d_d_ff,
+        sq1d_d_rr,
+        sq1d_e_ff,
+        sq1d_e_rr,
+        mh_bad,
+        sh_d1,
+        sh_d2,
+        gap_f,
+        gap_r,
+        gap_h,
+    ) = jax.jit(
+        lambda p_d, p_e, x_m, sh_e, sh_s, x_g: (
+            jax.hessian(lambda q: _ma_dense_scalar(q) ** 2)(p_d),
+            jax.hessian(lambda q: _ma_entries_scalar(q) ** 2)(p_e),
+            jax.jacfwd(jax.jacfwd(_ma_dense_sq_1d))(jnp.float64(1.0)),
+            jax.jacrev(jax.jacrev(_ma_dense_sq_1d))(jnp.float64(1.0)),
+            jax.jacfwd(jax.jacfwd(_ma_entries_sq_1d))(jnp.float64(1.0)),
+            jax.jacrev(jax.jacrev(_ma_entries_sq_1d))(jnp.float64(1.0)),
+            jax.hessian(_ma_masked_sq_loss)(x_m),
+            jax.jacfwd(_ma_shift_flux)(jnp.float64(0.0), sh_e, sh_s),
+            jax.jacfwd(jax.jacfwd(_ma_shift_flux))(jnp.float64(0.0), sh_e, sh_s),
+            jax.jacfwd(_ma_gap_scalar)(x_g),
+            jax.jacrev(_ma_gap_scalar)(x_g),
+            jax.hessian(_ma_gap_scalar)(x_g),
+        )
+    )(
+        jnp.array([2.0, 1.0, math.log(2.0), 3.0]),
+        jnp.array([math.log(2.0), 0.0, math.log(2.0), 3.0]),
+        jnp.array([[math.log(2.0), math.log(2.0), 3.0], [1000.0, math.nan, math.inf]]),
+        jnp.array([1e-20, 1e-20, -1e-20, -1e-20]),
+        jnp.array([1e20, -1e20, 1e20, -1e20]),
+        jnp.array([100.0, -100.0, 1.0]),
+    )
+    for sq_val in (sq1d_d_ff, sq1d_d_rr, sq1d_e_ff, sq1d_e_rr):
+        assert math.isclose(float(sq_val), 2.0, abs_tol=1e-14, rel_tol=0.0)
+    gd_eq = np.array([3.0, -6.0, -6.0, 0.0])
+    ge_eq = np.array([6.0, -6.0, -6.0, 0.0])
+    np.testing.assert_allclose(
+        np.asarray(hess_d_sq), 2.0 * np.outer(gd_eq, gd_eq), atol=1e-13, rtol=0
+    )
+    np.testing.assert_allclose(
+        np.asarray(hess_e_sq), 2.0 * np.outer(ge_eq, ge_eq), atol=1e-13, rtol=0
+    )
+    np.testing.assert_allclose(
+        np.asarray(sh_d1), np.array([1.0, -1.0, -1.0, 1.0]), rtol=1e-14, atol=0
+    )
+    np.testing.assert_allclose(
+        np.asarray(sh_d2), np.array([1.0, -1.0, -1.0, 1.0]), rtol=1e-14, atol=0
+    )
+    gap_f, gap_r, gap_h = np.asarray(gap_f), np.asarray(gap_r), np.asarray(gap_h)
+    exp_neg100 = math.exp(-100.0)
+    assert math.isclose(float(gap_f[1]), -exp_neg100, rel_tol=1e-14, abs_tol=0.0)
+    assert math.isclose(float(gap_r[1]), -exp_neg100, rel_tol=1e-14, abs_tol=0.0)
+    assert math.isclose(float(gap_h[1, 1]), -exp_neg100, rel_tol=1e-14, abs_tol=0.0)
+    assert math.isclose(float(gap_h[1, 2]), -exp_neg100, rel_tol=1e-14, abs_tol=0.0)
+    mh_bad = np.asarray(mh_bad)
+    assert np.all(np.isfinite(mh_bad))
+    assert np.all(mh_bad[1, :, :, :] == 0.0) and np.all(mh_bad[:, :, 1, :] == 0.0)
+    np.testing.assert_allclose(
+        mh_bad[0, :, 0, :],
+        2.0 * np.outer([6.0, -6.0, 0.0], [6.0, -6.0, 0.0]),
+        atol=1e-12,
+        rtol=0.0,
+    )
