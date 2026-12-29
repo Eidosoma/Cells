@@ -3024,3 +3024,407 @@ def test_fr89_all_six_constitutive_modifiers_individual_composed_db_and_jax():
     a_inl = sigmoid(-0.4 + 1.5 * (1.2 * (0.8 / 1.0 - 0.5)))
     exp_inl = a_inl * ((0.3 + 0.4) / (0.3 + a_inl)) * (2.4 / (0.6 + 1.5 * 0.8 * 0.6))
     assert float(r_inl.rate[1]) == pytest.approx(float(r_inl.rate[0]) * exp_inl, rel=1e-13)
+
+    # 7. D582 #4b + Audit R1 (Blocker 1 & NB2): 2nd-order JAX AD across all 12 @jax.custom_jvp
+    #    subnormal helpers (low-exp 2^-980, subnormal 0.5*t/0.75*t, subnormal _mul Hessian, masked
+    #    2nd-order Hessian, >= 2^1022 / 5e307 FTZ-safe quotients, huge 1e250 tangents on low-exp
+    #    _div) and 2-JIT 5 ms collective-team A -> B squared 2nd-order AD across all 7 observables.
+    from collections import namedtuple
+
+    t_min = math.ldexp(1.0, -1022)
+    c_lo2 = math.ldexp(1.0, -980)
+    DpNet = namedtuple("DpNet", ("volume", "RT", "standard_pJ"))
+    dp_rt = float(RT_PJ)
+    std_j = jnp.array([10.0], dtype=jnp.float64)
+
+    def _helpers_2nd(t_v):
+        x_v = 2.0 * t_v
+        y_v = -3.0 * t_v
+        a_lo = t_v * c_lo2
+        b_lo = (1.0 + t_v) * c_lo2
+        (sc_x,) = sr._scale_f64_256_vals((x_v,), xp=jnp)
+        unsc_b = sr._unscale_f64_pow2(sc_x, jnp.uint64(256), xp=jnp, _barrier_in=True)
+        unsc_nb = sr._unscale_f64_pow2(sc_x, jnp.uint64(256), xp=jnp, _barrier_in=False)
+        div_lo = sr._div_subnormal_safe(a_lo, b_lo, xp=jnp)
+        log_lo = sr._log_pos_subnormal_safe(b_lo, xp=jnp)
+        dp_lo = sr.divided_potential(
+            jnp.array([[b_lo]]),
+            jnp.array([[a_lo]]),
+            DpNet(jnp.array([2.0]), dp_rt, std_j),
+            xp=jnp,
+            subnormal_safe=True,
+        )[0, 0]
+        ce_lo = sr._chemical_energy_subnormal_safe(
+            jnp.array([[t_v]]),
+            jnp.array([[0.25 * t_v]]),
+            jnp.array([2.0]),
+            310.0,
+            std_j,
+            xp=jnp,
+        )
+        a_sub = sr._add_subnormal_zero_safe(0.5 * t_min, (t_v - 1.0) * t_min, xp=jnp)
+        b_sub = sr._add_subnormal_zero_safe(0.75 * t_min, (t_v - 1.0) * t_min, xp=jnp)
+        div_sub = sr._div_subnormal_safe(a_sub, b_sub, xp=jnp)
+        log_sub = sr._log_pos_subnormal_safe(b_sub, xp=jnp)
+        ce_sub = sr._chemical_energy_subnormal_safe(
+            jnp.array([[b_sub]]),
+            jnp.array([[a_sub]]),
+            jnp.array([2.0]),
+            310.0,
+            std_j,
+            xp=jnp,
+        )
+        return jnp.array(
+            [
+                sr._add_subnormal_zero_safe(x_v, 1.0, xp=jnp) ** 2,
+                sc_x**2 * math.ldexp(1.0, -512),
+                unsc_b**2,
+                unsc_nb**2,
+                sr._abs_subnormal_safe(y_v, xp=jnp) ** 2,
+                sr._pos_part_subnormal_safe(x_v, xp=jnp) ** 2,
+                sr._neg_part_subnormal_safe(y_v, xp=jnp) ** 2,
+                sr._mul_subnormal_safe(x_v, y_v, xp=jnp) ** 2,
+                div_lo,
+                div_lo**2,
+                log_lo,
+                dp_lo,
+                ce_lo[0][0, 0] ** 2,
+                ce_lo[1][0, 0] ** 2,
+                div_sub,
+                div_sub**2,
+                log_sub,
+                ce_sub[0][0, 0] * math.ldexp(1.0, 1000),
+                ce_sub[1][0, 0] * math.ldexp(1.0, 1000),
+            ]
+        )
+
+    def _helpers_2nd_ref(t_v):
+        b_r, a_r = 1.0 + t_v, t_v
+        dp_r = (
+            dp_rt
+            * (
+                jnp.log(b_r)
+                + ((b_r + a_r) / a_r) * jnp.log((b_r + a_r) / b_r)
+                - jnp.log(2.0)
+                - 1.0
+            )
+            + 10.0
+        )
+        n_r, dn_r = t_v, 0.25 * t_v
+        t1_r = dn_r * (jnp.log(n_r / 2.0) - 1.0)
+        t2_r = (n_r + dn_r) * jnp.log1p(dn_r / n_r)
+        a_s = (0.5 + (t_v - 1.0)) * math.ldexp(1.0, -22)
+        b_s = (0.75 + (t_v - 1.0)) * math.ldexp(1.0, -22)
+        ln_cs = jnp.log(0.75 + (t_v - 1.0)) - 1023.0 * math.log(2.0)
+        t1_s = a_s * (ln_cs - 1.0)
+        t2_s = (b_s + a_s) * jnp.log1p(a_s / b_s)
+        return jnp.array(
+            [
+                dp_r,
+                (dp_rt * (t1_r + t2_r)) ** 2,
+                (dp_rt * (jnp.abs(t1_r) + jnp.abs(t2_r))) ** 2,
+                dp_rt * (t1_s + t2_s),
+                dp_rt * (jnp.abs(t1_s) + jnp.abs(t2_s)),
+            ]
+        )
+
+    def _dp_sub_2nd(t_v):
+        a_sub = sr._add_subnormal_zero_safe(0.5 * t_min, (t_v - 1.0) * t_min, xp=jnp)
+        b_sub = sr._add_subnormal_zero_safe(0.75 * t_min, (t_v - 1.0) * t_min, xp=jnp)
+        return sr.divided_potential(
+            jnp.array([[b_sub]]),
+            jnp.array([[a_sub]]),
+            DpNet(jnp.array([2.0]), dp_rt, std_j),
+            xp=jnp,
+            subnormal_safe=True,
+        )[0, 0]
+
+    mask_ce2 = jnp.array([[True, False]])
+
+    def _masked_ce_dp_sq(x_m):
+        n_m, dn_m = x_m[:, 0:1].T, x_m[:, 1:2].T
+        v_m = jnp.array([2.0, 0.0])
+        c_m, m_m, s_m = sr._chemical_energy_subnormal_safe(
+            n_m, dn_m, v_m, 310.0, std_j, xp=jnp
+        )
+        dp_m = sr.divided_potential(
+            n_m, dn_m, DpNet(v_m, dp_rt, std_j), xp=jnp, subnormal_safe=True
+        )
+        return jnp.sum(
+            jnp.where(mask_ce2, c_m, 0.0) ** 2
+            + jnp.where(mask_ce2, m_m, 0.0) ** 2
+            + jnp.where(mask_ce2, s_m, 0.0) ** 2
+            + jnp.where(mask_ce2, dp_m, 0.0) ** 2
+        )
+
+    def _dp_5e307(n_v, dn_v, vol_v, rt_v):
+        return sr.divided_potential(
+            jnp.array([[n_v]]),
+            jnp.array([[dn_v]]),
+            DpNet(jnp.array([vol_v]), rt_v, std_j),
+            xp=jnp,
+            subnormal_safe=True,
+        )[0, 0]
+
+    def _ce_5e307(n_v, dn_v, vol_v, temp_v):
+        return sr._chemical_energy_subnormal_safe(
+            jnp.array([[n_v]]),
+            jnp.array([[dn_v]]),
+            jnp.array([vol_v]),
+            temp_v,
+            std_j,
+            xp=jnp,
+        )[0][0, 0]
+
+    h2_ff, h2_ref, dp_sub_ff, div_huge_j = jax.jit(
+        lambda t1: (
+            jax.jacfwd(jax.jacfwd(_helpers_2nd))(t1),
+            jax.jacfwd(jax.jacfwd(_helpers_2nd_ref))(t1),
+            jax.jacfwd(jax.jacfwd(_dp_sub_2nd))(t1),
+            jax.jvp(
+                lambda x, y: sr._div_subnormal_safe(x, y, xp=jnp),
+                (
+                    jnp.array([math.ldexp(1.0, -965), 0.5 * t_min]),
+                    jnp.array([math.ldexp(1.0, -965), 0.5 * t_min]),
+                ),
+                (jnp.array([1e250, 1e250]), jnp.array([1e250, 1e250])),
+            )[1],
+        )
+    )(jnp.float64(1.0))
+    h2_rr, hmul_sub, h_ce_mask = jax.jit(
+        lambda t1, xm: (
+            jax.jacrev(jax.jacrev(_helpers_2nd))(t1),
+            jax.hessian(lambda p_m: sr._mul_subnormal_safe(p_m[0], p_m[1], xp=jnp))(
+                jnp.array([0.5 * t_min, 0.25 * t_min])
+            ),
+            jax.hessian(_masked_ce_dp_sq)(xm),
+        )
+    )(jnp.float64(1.0), jnp.array([[1.5, 0.3], [0.0, math.nan]]))
+    dp5_f, dp5_r, dp5_ff2, dp5_rr2 = jax.jit(
+        lambda: (
+            jax.jacfwd(_dp_5e307, argnums=(0, 1, 2, 3))(
+                jnp.float64(1.0), jnp.float64(5e307), jnp.float64(1.0), jnp.float64(dp_rt)
+            ),
+            jax.jacrev(_dp_5e307, argnums=(0, 1, 2, 3))(
+                jnp.float64(1.0), jnp.float64(5e307), jnp.float64(1.0), jnp.float64(dp_rt)
+            ),
+            jax.jacfwd(jax.jacfwd(lambda t: _dp_5e307(1.0, t * 5e307, 1.0, dp_rt)))(
+                jnp.float64(1.0)
+            ),
+            jax.jacrev(jax.jacrev(lambda t: _dp_5e307(1.0, t * 5e307, 1.0, dp_rt)))(
+                jnp.float64(1.0)
+            ),
+        )
+    )()
+    cev5_f, cev5_r, cet5_f, cet5_r, cet5_ff2 = jax.jit(
+        lambda: (
+            jax.jacfwd(_ce_5e307, argnums=2)(
+                jnp.float64(5e307), jnp.float64(5e307), jnp.float64(5e307), jnp.float64(310.0)
+            ),
+            jax.jacrev(_ce_5e307, argnums=2)(
+                jnp.float64(5e307), jnp.float64(5e307), jnp.float64(5e307), jnp.float64(310.0)
+            ),
+            jax.jacfwd(_ce_5e307, argnums=3)(
+                jnp.float64(1.0), jnp.float64(1e-300), jnp.float64(2.0), jnp.float64(5e307)
+            ),
+            jax.jacrev(_ce_5e307, argnums=3)(
+                jnp.float64(1.0), jnp.float64(1e-300), jnp.float64(2.0), jnp.float64(5e307)
+            ),
+            jax.jacfwd(jax.jacfwd(lambda t: _ce_5e307(1.0, 1e-300, 2.0, t)))(jnp.float64(5e307)),
+        )
+    )()
+    exp_dp5_drt = math.log1p(5e307) - 1.0
+    assert math.isclose(float(dp5_f[3]), exp_dp5_drt, rel_tol=1e-13)
+    assert math.isclose(float(dp5_r[3]), exp_dp5_drt, rel_tol=1e-13)
+    assert math.isclose(float(dp5_f[1]), dp_rt / 5e307, rel_tol=1e-13)
+    assert math.isclose(float(dp5_r[1]), dp_rt / 5e307, rel_tol=1e-13)
+    assert math.isclose(float(dp5_ff2), -dp_rt, rel_tol=1e-12)
+    assert math.isclose(float(dp5_rr2), -dp_rt, rel_tol=1e-12)
+    assert math.isclose(float(cev5_f), -dp_rt, rel_tol=1e-13)
+    assert math.isclose(float(cev5_r), -dp_rt, rel_tol=1e-13)
+    exp_cet5 = 1e-3 * float(R_SI) * 1e-300 * (
+        math.log(0.5) - 1.0 + (1.0 + 1e-300) * math.log1p(1e-300) / 1e-300
+    )
+    assert math.isclose(float(cet5_f), exp_cet5, rel_tol=1e-12)
+    assert math.isclose(float(cet5_r), exp_cet5, rel_tol=1e-12)
+    assert float(cet5_ff2) == 0.0
+    assert np.all(np.asarray(div_huge_j) == 0.0)
+    h2_ff, h2_rr, h2_ref = np.asarray(h2_ff), np.asarray(h2_rr), np.asarray(h2_ref)
+    assert np.all(np.isfinite(h2_ff)) and np.all(np.isfinite(h2_rr))
+    assert np.allclose(h2_ff, h2_rr, rtol=1e-12, atol=1e-12)
+    h2_exp = np.array(
+        [
+            8.0,
+            8.0,
+            8.0,
+            8.0,
+            18.0,
+            8.0,
+            18.0,
+            432.0,
+            -0.25,
+            -0.125,
+            -0.25,
+            h2_ref[0],
+            h2_ref[1],
+            h2_ref[2],
+            -32.0 / 27.0,
+            -32.0 / 27.0,
+            -16.0 / 9.0,
+            h2_ref[3],
+            h2_ref[4],
+        ]
+    )
+    assert np.allclose(h2_ff, h2_exp, rtol=1e-12, atol=1e-12)
+    assert math.isfinite(float(dp_sub_ff)) and float(dp_sub_ff) < -5.0
+    assert np.allclose(np.asarray(hmul_sub), [[0.0, 1.0], [1.0, 0.0]], atol=1e-14, rtol=0.0)
+    h_ce_mask = np.asarray(h_ce_mask)
+    assert np.all(np.isfinite(h_ce_mask))
+    assert np.all(h_ce_mask[1] == 0.0) and np.all(h_ce_mask[:, :, 1, :] == 0.0)
+
+    # Full 5 ms collective-team A -> B (cell + outside) 2-JIT 1st- and 2nd-order AD across all 7
+    # observables (nested jvp(jvp) for (val, jf1, sq_ff2) & jvp(jacrev(y**2)) for (sq_jr1, sq_fr2)).
+    raw_ad = rfx.species_world(
+        ("A", "B"),
+        nodes=(("ecs_0", 1.0),),
+        faces=False,
+        dt=0.005,
+        end=0.01,
+        profile={"A": {"cell_0": 2.0, "ecs_0": 1.8}, "B": {"cell_0": 0.5, "ecs_0": 0.4}},
+    )
+    raw_ad["model"]["cells"][0]["volume_pL"] = 1.0
+    raw_ad["model"]["cells"][0]["initial_amount_fmol"].update({"A": 2.0, "B": 0.5})
+    ext_ad = raw_ad["model"]["extracellular"]
+    out_ad = next(nd for nd in ext_ad if not nd.get("reservoir", False))
+    out_ad_idx = ext_ad.index(out_ad)
+    out_ad["volume_pL"] = 1.0
+    out_ad["initial_amount_fmol"].update({"A": 1.8, "B": 0.4})
+    listed_ad = [
+        rfx.species("A", moieties={"m": 1}, mu=1.2),
+        rfx.species("B", moieties={"m": 1}, mu=-0.8),
+    ]
+    rxn_ad_cell = {
+        "id": "r_ad_c",
+        "sites": {"cells": ["cell_0"]},
+        "reactants": {"A": 1},
+        "products": {"B": 1},
+        "law": sr.PASSIVE_SATURABLE_LAW,
+        "catalyst": None,
+        "max_rate_mM_per_s": 0.5,
+        "saturation_mM": {"A": 1.0, "B": 1.0},
+        "denominator": "common_modular",
+        "affinity_share": 1,
+        "factors": [],
+        "modifiers": [{"kind": "collective_team_activity", "channel": "t0", "mode": "active"}],
+    }
+    rxn_ad_out = {
+        **rxn_ad_cell,
+        "id": "r_ad_o",
+        "sites": {"outside": [out_ad["id"]]},
+        "max_rate_mM_per_s": 0.4,
+    }
+    doc_ad = rfx.with_reactions(
+        raw_ad,
+        listed_ad,
+        [rxn_ad_cell, rxn_ad_out],
+        [("r_ad_c", None, [(0.0, 1.0)]), ("r_ad_o", None, [(0.0, 1.0)])],
+        c0=1.0,
+    )
+    doc_ad["model"]["operators"][0]["collective_teams"] = [
+        {
+            "id": "ens_ad",
+            "team_gain": 1.0,
+            "mixture": [[1.0]],
+            "teams": [
+                {
+                    "id": "t0",
+                    "abundance": 1.0,
+                    "rest_logit": 0.0,
+                    "site_logit": 1.0,
+                    "setpoint": 0.0,
+                    "total_scale_mM": 1.0,
+                    "species_weights": {"A": 1.0},
+                }
+            ],
+        }
+    ]
+    sp_ad = parse_spec(doc_ad)
+    m_ad = get_model(sp_ad.model)
+    op_ad = m_ad.operators[0]
+    st_ad, p_ad = m_ad.initial_values(sp_ad)
+    st_ad_j = type(st_ad)(*(jnp.asarray(v) for v in st_ad))
+    p_ad_j = type(p_ad)(*(jnp.asarray(v) for v in p_ad))
+    ad_ids = list(sp_ad.model.species_ids)
+    ad_a, ad_b = ad_ids.index("A"), ad_ids.index("B")
+
+    def _ad_step_vec(mult_s):
+        ctrl_ad = SimpleNamespace(reaction_multiplier=jnp.array([mult_s, mult_s]))
+        ns, _ = op_ad.half_step(st_ad_j, jnp.float64(0.005), ctrl_ad, p_ad_j, xp=jnp)
+        return jnp.array(
+            [
+                ns.reaction_extent_fmol[0],
+                -ns.amount_increment[ad_a, 0],
+                ns.reaction_produced_fmol[ad_b, 0],
+                ns.reaction_consumed_fmol[ad_a, 0],
+                ns.reaction_outside_consumed_fmol[ad_a, out_ad_idx],
+                ns.reaction_energy_magnitude_pJ[0],
+                ns.reaction_outside_energy_magnitude_pJ[out_ad_idx],
+            ]
+        )
+
+    def _ad_step_np(mult_s):
+        ctrl_ad = SimpleNamespace(reaction_multiplier=np.array([mult_s, mult_s], dtype=np.float64))
+        ns, _ = op_ad.half_step(st_ad, 0.005, ctrl_ad, p_ad, xp=np)
+        return np.array(
+            [
+                ns.reaction_extent_fmol[0],
+                -ns.amount_increment[ad_a, 0],
+                ns.reaction_produced_fmol[ad_b, 0],
+                ns.reaction_consumed_fmol[ad_a, 0],
+                ns.reaction_outside_consumed_fmol[ad_a, out_ad_idx],
+                ns.reaction_energy_magnitude_pJ[0],
+                ns.reaction_outside_energy_magnitude_pJ[out_ad_idx],
+            ],
+            dtype=np.float64,
+        )
+
+    eps_fd = 1e-6
+    ad_fd = (_ad_step_np(1.0 + eps_fd) - _ad_step_np(1.0 - eps_fd)) / (2.0 * eps_fd)
+    eps_fd2 = 1e-4
+    ad_sq_fd2 = (
+        _ad_step_np(1.0 + eps_fd2) ** 2
+        - 2.0 * _ad_step_np(1.0) ** 2
+        + _ad_step_np(1.0 - eps_fd2) ** 2
+    ) / (eps_fd2**2)
+
+    def _ad_val_and_sq(mult_s):
+        v = _ad_step_vec(mult_s)
+        return v, v**2
+
+    ad_val_j, ad_jf_j, ad_sq_ff2_j = jax.jit(
+        lambda m: (
+            lambda p1, t1: (p1[0][0], p1[1][0], t1[1][1])
+        )(
+            *jax.jvp(
+                lambda x: jax.jvp(_ad_val_and_sq, (x,), (jnp.float64(1.0),)),
+                (m,),
+                (jnp.float64(1.0),),
+            )
+        )
+    )(jnp.float64(1.0))
+    ad_sq_jr1_j, ad_sq_fr2_j = jax.jit(
+        lambda m: jax.jvp(
+            jax.jacrev(lambda x: _ad_step_vec(x) ** 2), (m,), (jnp.float64(1.0),)
+        )
+    )(jnp.float64(1.0))
+    ad_val, ad_jf, ad_sq_ff2 = np.asarray(ad_val_j), np.asarray(ad_jf_j), np.asarray(ad_sq_ff2_j)
+    ad_jr = np.asarray(ad_sq_jr1_j) / (2.0 * ad_val)
+    ad_sq_fr2 = np.asarray(ad_sq_fr2_j)
+    assert np.all(np.abs(ad_fd) > 1e-6)
+    assert np.allclose(ad_jf, ad_fd, rtol=1e-8, atol=0.0)
+    assert np.allclose(ad_jr, ad_fd, rtol=1e-8, atol=0.0)
+    assert np.allclose(ad_jf, ad_jr, rtol=1e-13, atol=0.0)
+    assert np.all(ad_sq_fd2 > 0.0)
+    assert np.allclose(ad_sq_ff2, ad_sq_fd2, rtol=1e-6, atol=0.0)
+    assert np.allclose(ad_sq_fr2, ad_sq_fd2, rtol=1e-6, atol=0.0)
+    assert np.allclose(ad_sq_ff2, ad_sq_fr2, rtol=1e-12, atol=0.0)
