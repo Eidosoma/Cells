@@ -51,6 +51,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from lib import protein_copies as COPIES  # noqa: E402  the rows of the cell's proteins by kind, written one to a line
 from lib import ribosome as RIBOSOME  # noqa: E402  the ribosome's size: E. coli's, the viewer's own measure of two PDB entries (schema/SPECIES_SHAPES.md)
 
 HERE = Path(__file__).resolve().parent
@@ -1919,27 +1920,14 @@ def build_shelves(c, rows):
     }
 
 
-def dump_rows(data, rows, put, name):
-    """Data as text with its `rows` one to a line, so that a change shows as the lines it touches: `put` gives the data with a mark where they stand."""
-    text = json.dumps(put("@rows@"), indent=1, ensure_ascii=False)
-    if text.count('"@rows@"') != 1:
-        raise SystemExit(f"the {name} cannot be written one row to a line")
-    head, tail = text.split('"@rows@"')
-    pad = " " * (len(head.rsplit("\n", 1)[-1]) - len(head.rsplit("\n", 1)[-1].lstrip()))
-    text = head + "[\n" + ",\n".join(pad + " " + json.dumps(row, ensure_ascii=False, separators=(",", ":")) for row in rows) + "\n" + pad + "]" + tail + "\n"
-    if json.loads(text) != json.loads(json.dumps(data)):
-        raise SystemExit(f"the {name} were not written as they were built")
-    return text
-
-
 def dump_shelves(shelves):
-    return dump_rows(shelves, shelves["proteins"], lambda mark: {**shelves, "proteins": mark}, "shelves")
+    return COPIES.dump_rows(shelves, shelves["proteins"], lambda mark: {**shelves, "proteins": mark}, "shelves")
 
 
 def dump_species(species):
     cell, parts = species["cell"], species["cell"]["parts"]
     proteins, kinds = parts["proteins"], parts["proteins"]["kinds"]
-    return dump_rows(species, kinds["rows"], lambda mark: {**species, "cell": {**cell, "parts": {**parts, "proteins": {**proteins, "kinds": {**kinds, "rows": mark}}}}}, "species' kinds of protein")
+    return COPIES.dump_rows(species, kinds["rows"], lambda mark: {**species, "cell": {**cell, "parts": {**parts, "proteins": {**proteins, "kinds": {**kinds, "rows": mark}}}}}, "species' kinds of protein")
 
 
 def build(evidence_folder, datasets_folder, snapshot):
