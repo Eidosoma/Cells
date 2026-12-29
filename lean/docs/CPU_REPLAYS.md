@@ -40,7 +40,7 @@ For an engine in a different clean checkout or frozen snapshot, point `PYTHONPAT
 
 ### Replaying the D585 checks
 
-The [published D585 checkout](https://github.com/Eidosoma/Cells/tree/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8) contains the D584 engine and the same [CPU readers](https://github.com/Eidosoma/Cells/tree/c10d14f3c073d74d645d4a816aa35d7515e09803/lean/checks) used for this replay. Use the [environment above](#environment) with assertions enabled. Both commands should exit 0.
+The [published D585 checkout](https://github.com/Eidosoma/Cells/tree/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8) contains the D584 engine and the same [contact readers](https://github.com/Eidosoma/Cells/tree/c10d14f3c073d74d645d4a816aa35d7515e09803/lean/checks) used for this replay. Use the [environment above](#environment) with assertions enabled. Both contact commands should exit 0.
 
 ```bash
 "$cells_python" -B checks/periodic_gap.py
@@ -50,6 +50,21 @@ The [published D585 checkout](https://github.com/Eidosoma/Cells/tree/3c8e93528dd
 The [gap check](../PROGRESS.md#d585-gap) keeps the [D583 tolerances](#replaying-the-d583-checks). Look for 66 coefficients followed by four offer rows. At each order the negative offset should give a refusal (`offers_uM` is null) and the positive offset should return two values within 10⁻¹² µM of the offset.
 
 The checkpoint check covers seven cases for each of `double_double`, `auto` and `fp64`. Check exact continuation at fixed precision, preservation on import across an explicit policy change, and an unchanged destination after refusal. To repeat the 538 earlier cases and the 51 two-word bounds, run the [D580 contact commands](#replaying-the-d580-checks) against D585, including the separate assertions for `--series`.
+
+<a id="d585-binding-replay"></a>
+
+#### Checking saved free concentrations
+
+Use the D585 engine with [these two readers](https://github.com/Eidosoma/Cells/tree/02b68b7915b70c7a444fd9aede0cdfa576cbbd22/lean/checks). From the reader’s `lean/` directory, set `joint` to a new JSON path in the run directory. Run the lines separately. Each prints JSON and exits 1 on D585. The second command needs only the Python standard library.
+
+```bash
+(set -C && "$cells_python" -B checks/binding_reference.py --joint > "${joint:?set an unused output path}")
+python3 -I -B checks/binding_budget.py "$joint"
+```
+
+The first reader checks the margin, solver verdict and root against bisection. The second requires all 11 inputs on each backend and evaluates [independent inequalities](EXAMPLES.md#binding-trial-check) with exact fractions of the saved binary64 values. It exits 0 only when every feasible row is certified and every infeasible row refused. A wide certificate alone gives `unresolved`. Incomplete or inconsistent input gives exit 2.
+
+On [D585](../PROGRESS.md#d585-binding-budget), expect 14 correct refusals, two certified roots, one contradicted root and five positive-inventory refusals. For the control, use `reference_free_mM` in place of `returned_free_mM` in a separate copy and set `valid` according to whether that field is non-null. This should yield eight certified roots and 14 correct refusals. Keep the original output unchanged.
 
 ### Replaying the D583 checks
 

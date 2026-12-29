@@ -2,6 +2,23 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d585-binding-budget"></a>
+
+## 29 December 2026 · Checking a binding result without solving for the root again
+
+The [D585 engine](https://github.com/Eidosoma/Cells/commit/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8) returned the same 22 [three-ligand records](#d583-joint) as D583, byte for byte. The [additional reader](https://github.com/Eidosoma/Cells/blob/02b68b7915b70c7a444fd9aede0cdfa576cbbd22/lean/checks/binding_budget.py) uses the signed targets and the solver’s returned concentrations or refusal. It ignores the reported margin, the reference roots and the original scores.
+
+Here M is the remaining inventory. The original reader requires a correct margin as well, so its 14/22 complete passes and the six problems below refer to different tests of the same rows.
+
+| Direct CPU solver | Correct refusal, M ≤ 0 | Certified root | Contradicted root | Refusal with M > 0 |
+| --- | ---: | ---: | ---: | ---: |
+| NumPy | 7 | 1 | 1 | 2 |
+| Compiled JAX | 7 | 1 | 0 | 3 |
+
+For H = (−1/16, −1/16, −7/8 + 2⁻⁵³) mM the remaining inventory M is 2⁻⁵³ mM. NumPy’s three concentrations imply compatible estimates of the base form when examined individually. **Together with the base form they require 29.146 times M.** This rules out the requested 10⁻¹¹ relative accuracy. The two certified returns at H = (−¼, −¼, −¼) mM have relative error at most 1.09 × 10⁻¹⁴ per concentration.
+
+As a control, substituting the rounded bisection roots certified all eight feasible rows across the two backends. Swapping the first and third free concentrations of the positive neighbor preserved the inventory exactly but failed the per-form test. The [bounds](docs/EXAMPLES.md#binding-trial-check) also allow an unresolved result. These signed targets go directly to the kernel. They bypass tissue initialization. [Replay both checks](docs/CPU_REPLAYS.md#d585-binding-replay)
+
 <a id="fr67-readouts"></a>
 
 ## 29 December 2026 · How precisely does a tube predict a pressure drop?

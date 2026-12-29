@@ -203,6 +203,16 @@ M rᵢ / (1 + Σ Rⱼ)  ≤  xᵢ  ≤  M Rᵢ / (1 + Σ rⱼ).
 
 In the [D583 example](../PROGRESS.md#d583-joint), set all three weights to one. Only the base form contributes above the minimum. The returned free concentrations alone total 28.29 times the remaining inventory, so no base concentration can close the balance.
 
+<a id="binding-trial-check"></a>
+
+**Can the reported concentrations certify themselves?** For one 1 mM binder, unit release coefficients and negative targets Hᵢ, put M = 1 + Σ Hᵢ. Use numerical concentrations in mM. A positive trial y gives one estimate of the base concentration from the remaining stock, M − Σ yᵢ, and another from each ligand, qᵢ = yᵢ(yᵢ − Hᵢ).
+
+1. **Certify.** Let l and h be the smallest and largest of these estimates. The [exact base lies between them](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L255). If l > 0, the relative error of every yᵢ is [at most h/l − 1](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L287).
+2. **Rule out.** For relative errors at most ε < 1, the [reconstructed inventory](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L355), Σ yᵢ + 1/(1 + Σ 1/yᵢ), must agree with M to the same relative tolerance. Also [each qᵢ](../CellsProofs/Chemistry/BindingReleaseBounds.lean#L310) must lie between (1 − ε)² C and (1 + ε)² C for one common base C. Swapping two components preserves the inventory and can still break this second condition.
+3. **Leave open.** When both necessary checks hold but the sufficient bound exceeds ε, use a tighter reference. For example, increasing each rounded reference concentration in the [positive neighbor](../PROGRESS.md#d585-binding-budget) by a factor of 1 + 10⁻¹² leaves the 10⁻¹¹ test unresolved.
+
+The [saved-output check](CPU_REPLAYS.md#d585-binding-replay) treats refusal, accuracy and unresolved bounds separately. The original reader still tests the margin.
+
 **Can a change of reference matter?** Writing the same two forms relative to the other form changes the numerical target. [Lean proves](../claims/binding-reference-shift.md) that a consistent translation preserves the residual, free equilibrium and descent decisions in exact arithmetic. Only [five of eleven examples](../PROGRESS.md#d583-binding) passed in both representations on both CPU backends.
 
 **Can reordering identical binders change a verdict?** In the [signed H example](../PROGRESS.md#d582-release), a total of −1.7 mM and three binder totals of 0.5, 0.6 and 0.6 mM leave exactly zero. Changing their order flips the verdict on both CPU paths. The exact criterion is a strict sign test. Even an accepted solution with a positive margin can have a large relative concentration error near this floor.
