@@ -38,6 +38,7 @@ export const GROUP_HUE = { proteins: "bioRibosome", genes: "bioNucleus", dna: "b
 /** What each role of a machine file's part wears (as its closer view, machine_view.js, dresses it). */
 const ROLE_HUE = { membrane: ["bioMembrane", 0.32, true], wall: ["ghost", 0.36, true], rotor: ["bioProtein", 1], stator: ["bioMito", 1], bearing: ["edge", 1], export: ["bioIon", 1], mark: ["fg", 1], swept: ["fg", 0.3, true], arrow: ["fg", 1] };
 const VIEW = { azimuth: 0.12, polar: 0.98 };
+const EVERY_CELL = new Set(["machine:ribosome", "machine:rna-polymerase", "machine:atp-synthase"]);
 const LIFT = 0.7; // how far a chosen machine rises from its tray
 const SCALE_BAR = { foot: 148, high: 28 }; // the page's scale bar on a phone: its foot above the window's, and its height with its words, in pixels (ui/styles.js, .scalebar)
 const MACHINE_SCALE = 1000 / UNIT_NM; // a machine file is drawn in micrometres; here one unit is ten nanometres
@@ -1595,7 +1596,8 @@ export class MachinesLens {
     this.shelfAbove(labels);
     for (const { entry } of this.shapeMeshes?.values() || []) {
       if (this.benchChoice() && entry.id !== this.selected) continue; // while one is chosen, only its name is on the picture
-      labels.add({ id: entry.id, text: entry.item.label, anchor: new THREE.Vector3(entry.x, entry.y + entry.h + 0.6 + (this.lifts.get(entry.id) || 0), entry.z), priority: 700, kind: "part", lift: 2 });
+      // Where two names meet, one of the machines that every cell has keeps its own; else the nearer.
+      labels.add({ id: entry.id, text: entry.item.label, anchor: new THREE.Vector3(entry.x, entry.y + entry.h + 0.6 + (this.lifts.get(entry.id) || 0), entry.z), priority: EVERY_CELL.has(entry.id) ? 701 : 700, kind: "part", lift: 2 });
     }
     const chosen = this.cardList?.find((entry) => entry.id === this.selected);
     if (chosen) labels.add({ id: chosen.id, text: chosen.item.label, anchor: new THREE.Vector3(chosen.x, chosen.y + LIFT + 0.8, chosen.z), priority: 2000, kind: "part", lift: 10 });

@@ -147,7 +147,7 @@ try {
     })()`);
   /** Where an item of the bench stands on the screen: its top's middle. */
   // `part`: how far up it, its top unless said.
-  const itemAt = (id, part = 1) =>
+  const itemAt = (id) =>
     evaluate(`(() => { const v = ${V}, item = v.current.layout.items.find((value) => value.id === ${JSON.stringify(id)}); if (!item) return null; const THREE_V = v.current.root.position.clone(); const p = THREE_V.set(item.x, item.y + item.h * ${part} + (v.current.lifts.get(item.id) || 0), item.z); const q = v.stage.project(p, p.clone()); const r = v.canvas.getBoundingClientRect(); return { x: r.left + q.x, y: r.top + q.y }; })()`);
   const press = async (selector, wait) => {
     const at = await placeOf(`root.querySelector(${JSON.stringify(selector)})`);
@@ -186,7 +186,7 @@ try {
     const restored = await evaluate(benchFacts);
     check("a planted card on E. coli's bench (the porin's size taken away in the page) is caught: not every machine is drawn, and the card mark comes back; put back, the bench is whole again", !allDrawn(planted) && planted.cards === 1 && planted.legend.includes("mach-card") && cardMarkHeld(planted) && allDrawn(restored) && !restored.legend.includes("mach-card"), JSON.stringify([planted.cards, planted.legend, restored.cards, restored.legend]));
     // A real press on a machine drawn to scale (the bench has no card since 13 December 2026; the thale cress's below).
-    const card = await itemAt("machine:rna-polymerase", 0.8); // on its body: at the very top edge only its name can be pressed
+    const card = await itemAt("machine:rna-polymerase");
     if (card) await click(card.x, card.y, 1500);
     s = await state();
     // The record's words are read from the catalogue the page carries, not written here.
