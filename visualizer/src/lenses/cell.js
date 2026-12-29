@@ -18,11 +18,12 @@
 import * as THREE from "../three.js";
 import { disposeTree, CURVES } from "../core/stage.js";
 import { heldByCard, PIECES_MS, shadersOf } from "../core/making.js";
+import { waits } from "../core/waits.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
 import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
 import { R, CUT } from "./cell_parts.js";
-import { Hold } from "./cell_hold.js";
+import { Hold, patience } from "./cell_hold.js";
 import { CellSize } from "./cell_sizes.js";
 import { Sheet } from "./sheet_parts.js";
 import { SheetFinery } from "./sheet_levels.js";
@@ -81,6 +82,12 @@ const GENERIC = {
 export const LOOK = { reach: 0.7, reachToScale: 0.3, reachOnScreen: 0.016, shade: 0.65, exposure: 1.08 };
 // The camera's half view on a wide screen, for working out where one level gives way to the next.
 const HALF_VIEW = Math.tan((34 * Math.PI) / 360);
+/**
+ * How long in each frame a size is made that the visitor waits for, in milliseconds: six times what is taken while nobody waits. Measured 29 December 2026, a press at the first
+ * picture, the middle of nine: counted from the page's opening it stands 0.2 s sooner than when both sizes were made before that picture (from the press, 0.5 s later), and the longest
+ * time without a frame is about what it was for the change itself (0.2 to 0.3 s). With three times it came 0.1 s later; with eight hardly sooner, and frames grew longer.
+ */
+const ASKED_MS = 6 * PIECES_MS;
 const nominal = (size) => Math.max(size[1] / (2 * HALF_VIEW), size[0] / (2 * HALF_VIEW * 1.5));
 
 /**
@@ -161,6 +168,8 @@ export class CellLens {
     this.built = false; // whether anything is drawn
     this.unmade = null; // the size of the cell not shown (cell_sizes.js), until all of it is drawn
     this.sizeAhead = null; // how to call off its drawing (`aheadOfSize`), or null
+    this.sizeAsked = null; // that size, where the visitor chose it before it was drawn (`askSize`), or null
+    this.sizeWait = null; // and what the page's bar is told of it (core/waits.js)
     this.held = null; // while the picture of the species before still stands (cell_hold.js), or null
     this.activeStop = "cell";
     this.dustFade = 1;
@@ -460,6 +469,8 @@ export class CellLens {
     const stop = this.activeStop, opening = !this.built;
     this.built = true;
     this.letGo();
+    if (this.sizeAsked) this.sizeMode = this.sizeAsked; // chosen for the cell before, and not there yet: this one is drawn in it
+    this.askSize(null);
     this.clear();
     this.build();
     // A view that opens to scale has the schematic cell's beads as they are in a view that opens on them, and so the same rounder shapes for them.
@@ -640,6 +651,7 @@ export class CellLens {
     const place = (part) => (part.zone.mode ? modes.indexOf(part.zone.mode) : modes.length);
     for (const parts of byEntity.values()) parts.sort((a, b) => place(a) - place(b));
     stage.remake?.();
+    if (this.sizeAsked) stage.invalidate(); // the frame that shows it
   }
 
   /** It is drawn once the page's picture stands, before anything else that is made ahead, a little in each frame (`meanwhile`, core/stage.js) and between two of them, so that a press on Sizes soon after finds it there. */
@@ -653,8 +665,28 @@ export class CellLens {
       later();
     };
     const later = () => wanted() && globalThis.requestIdleCallback?.(between, { timeout: PIECES_MS });
-    ahead.first?.();
+    ahead.first?.(this.sizeAsked ? ASKED_MS : undefined);
     later();
+  }
+
+  /**
+   * A size chosen before it is drawn (null: none is, any more). The one shown stands and moves on, the page's switch says at once what was chosen, and what is still
+   * to be drawn has more of each frame than while nobody waits (ASKED_MS). `settleSize` puts it there.
+   */
+  askSize(mode) {
+    this.sizeAsked = mode;
+    this.sizeWait?.end();
+    this.sizeWait = mode && waits.begin("the picture", { ahead: true });
+    this.sizeAhead?.first?.(mode ? ASKED_MS : undefined);
+  }
+
+  /** At each frame: the size that was chosen, once all of it is drawn. `now`: at once, for an act that goes by the places in it. */
+  settleSize(now = false) {
+    const mode = this.sizeAsked;
+    if (!mode) return;
+    if (this.unmade && !now) return void patience(this.sizeWait);
+    this.askSize(null);
+    this.takeSize(mode);
   }
 
   leaveSize() {
@@ -1074,7 +1106,7 @@ export class CellLens {
       flux: this.flux.legend(), // the Flux switch and what it shows, for the legend
       view: {
         colour: this.colourAsked ?? this.colourBy,
-        size: this.sizeMode,
+        size: this.sizeAsked ?? this.sizeMode,
         sizes: this.modes,
         look: this.lookChrome(),
         machine: this.machine?.chrome(), // while the closer view is open: its detail switch and what the card says of it
@@ -1178,14 +1210,14 @@ export class CellLens {
    * for three lines of them at 1280 by 800 (tools/check_species.mjs holds that they show whole, with no scrolling).
    */
   sizeNote() {
-    const said = this.sizeWords();
-    if (said) return { text: said.card[this.sizeMode], more: "What each mode draws", open: "scale.cell" };
+    const said = this.sizeWords(), size = this.sizeAsked ?? this.sizeMode;
+    if (said) return { text: said.card[size], more: "What each mode draws", open: "scale.cell" };
     // The sheet has one picture in both Sizes: its cells have their size, and what is seen in them is the schematic cell's.
-    if (this.sizeMode === "real" && this.sheet && this.activeStop === "tissue") return { text: "The sheet's cells are to scale. What is seen in them is not: it is enlarged, as in Schematic." };
+    if (size === "real" && this.sheet && this.activeStop === "tissue") return { text: "The sheet's cells are to scale. What is seen in them is not: it is enlarged, as in Schematic." };
     // A cell many times the reference's size (LARGE_CELL): to scale, its outline is; its parts are the reference cell's
     // (shapes.js, REF), enlarged with it, since at their own size they would be too small to see beside it. The card says
     // so in one line, short enough to show whole at 1280 by 720.
-    if (this.sizeMode === "real" && this.u > LARGE_CELL) {
+    if (size === "real" && this.u > LARGE_CELL) {
       const across = cellAcross(this.levels.cell.shape);
       const width = across >= 1000 ? `${Number((across / 1000).toPrecision(2))} mm` : `${Number(across.toPrecision(2))} µm`;
       return { text: `A cell about ${width} across: its outline is to scale, its parts are enlarged about ${Math.round(this.u)} times.` };
@@ -1398,6 +1430,7 @@ export class CellLens {
   /** Look closer at a machine of the species' cell (`id`, or its first): fetched, built at its foot, flown to. */
   lookCloser(id, options) {
     this.showNow?.();
+    this.settleSize(true);
     return this.machine?.lookCloser(id, options);
   }
 
@@ -1472,6 +1505,7 @@ export class CellLens {
     this.stage.changeWhenMade?.(null);
     this.leaveSheet();
     this.leaveSize();
+    this.sizeWait?.end(); // what was chosen is drawn when the visitor is back, and then shown
     this.sheetFinery.strip();
     this.finery.strip();
     this.bodies.strip();
@@ -1563,6 +1597,7 @@ export class CellLens {
 
   goToScale(id, immediate = false) {
     this.showNow?.();
+    this.settleSize(true);
     if (id === MACHINE_STOP) {
       if (!this.machine?.open || this.machine?.leaving) this.machine?.lookCloser(null)?.then((shown) => shown && this.onShown?.(this.machine?.entry && `machine:${this.machine?.entry.id}`));
       return;
@@ -1640,9 +1675,16 @@ export class CellLens {
   }
 
   setSizeMode(mode) {
-    if (!this.modes.includes(mode) || mode === this.sizeMode) return;
+    if (!this.modes.includes(mode) || mode === (this.sizeAsked ?? this.sizeMode)) return;
     if (!this.built) return void (this.sizeMode = mode);
     this.showNow?.();
+    const back = mode === this.sizeMode; // before the other was there: the picture that stands is the one
+    if (!back && !(this.unmade && this.active && !this.stage.rig.instant)) return this.takeSize(mode);
+    this.askSize(back ? null : mode);
+    this.onChrome?.();
+  }
+
+  takeSize(mode) {
     const atMolecule = this.activeStop === "molecule";
     this.finishSize();
     this.sizeMode = mode;
@@ -1693,6 +1735,7 @@ export class CellLens {
 
   focus(id) {
     this.showNow?.();
+    this.settleSize(true);
     const entity = this.model.get(id);
     if (!entity) return;
     if (entity.kind === "scale") {
@@ -1782,6 +1825,7 @@ export class CellLens {
   update(dt, time, real = dt) {
     if (this.held?.stands()) return false;
     this.showNow?.();
+    if (this.sizeAsked) this.settleSize();
     // A species' stages: the plain change under way, and a run's span playing on the strip.
     const staging = this.change ? this.stepChange(real) : false;
     const playing = this.stagePlayer?.playing ? this.stagePlayer.tick(real) : false;
@@ -1865,6 +1909,7 @@ export class CellLens {
     this.stopLevel?.();
     this.leaveSheet();
     this.leaveSize();
+    this.sizeWait?.end();
     this.letGo();
     this.sheetFinery.strip();
     this.finery.strip();

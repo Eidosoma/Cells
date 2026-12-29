@@ -17,7 +17,7 @@ import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
-import { LATER, shadersOf } from "../src/core/making.js";
+import { LATER, PIECES_MS, shadersOf } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
@@ -710,6 +710,48 @@ test("a change of species above Standard goes from one whole picture to the othe
   }
 });
 
+test("a size chosen before it is drawn: the one shown stands and moves on until it is, the switch says at once what was chosen, and what is chosen next is met by it", () => {
+  const done = [], shares = [], say = (name) => () => void done.push(name);
+  const lens = Object.assign(Object.create(CellLens.prototype), {
+    active: true, built: true, activeStop: "cell", machine: null, modes: ["schematic", "real"], stops: { schematic: [{ id: "cell" }], real: [{ id: "cell" }] }, zones: [], cells: { schematic: {}, real: {} }, sheet: null, flux: { frame: () => false }, finery: { due: false }, model: { get: () => null },
+    stage: { rig: {}, invalidate: say("a frame"), meanwhile: () => Object.assign(() => {}, { first: (share) => shares.push(share) }) }, sizeWords: () => ({ card: { schematic: "enlarged", real: "to scale" } }),
+    ...Object.fromEntries(["redress", "buildLabels", "refresh", "clear", "build", "show", "onChrome"].map((name) => [name, say(name)])), fades: () => (done.push("fades"), false),
+  });
+  const pressed = (mode = "real") => {
+    lens.leaveSize();
+    Object.assign(lens, { sizeMode: "schematic", unmade: { mode: "real", pieces: (function* () { yield; yield; lens.unmade = null; })() } });
+    lens.update(16, 0);
+    lens.setSizeMode(mode);
+    done.length = 0;
+  };
+  const now = () => [lens.sizeMode, lens.sizeAsked ?? null, Boolean(lens.unmade), waits.waiting], made = "redress,buildLabels,fades,refresh,onChrome";
+  pressed();
+  lens.update(16, 0);
+  assert.deepEqual([now(), lens.sizeNote().text, done.splice(0).join(), shares.length, shares[0], shares[1] > PIECES_MS], [["schematic", "real", true, false], "to scale", "fades", 2, undefined, true], "no block: the picture goes on, and more of each frame is the size's");
+  lens.unmade.pieces.next();
+  lens.sizeWait.since -= 1e3;
+  lens.update(16, 0);
+  assert.deepEqual(now(), ["schematic", "real", true, true], "the page's bar is told of a long wait");
+  while (!lens.unmade.pieces.next().done && lens.unmade);
+  done.length = 0;
+  lens.update(16, 0);
+  assert.deepEqual([now(), done.splice(0).join()], [["real", null, false, false], `${made},fades`], "there in the frame after its last piece");
+  // Back before it was there: called off, and drawn in its own time.
+  pressed();
+  lens.setSizeMode("schematic");
+  assert.deepEqual([now(), done.splice(0).join(), shares.at(-1), lens.sizeNote().text], [["schematic", null, true, false], "onChrome", undefined, "enlarged"]);
+  for (let at = 0; at < 3; at++) lens.unmade?.pieces.next(), lens.update(16, 0);
+  assert.deepEqual(now(), ["schematic", null, false, false]);
+  // Another cell chosen meanwhile is drawn in it; an act that goes by the places in it, and a picture without transitions, have it at once.
+  for (const [act, then] of [[() => lens.draw(), "real,true"], [() => lens.focus("a part"), "real,false"], [() => (pressed("schematic"), (lens.stage.rig.instant = true), lens.setSizeMode("real")), "real,false"]]) {
+    pressed();
+    act();
+    const [size, asked, unmade, waiting] = now();
+    assert.deepEqual([`${size},${unmade}`, asked, waiting], [then, null, false], String(act));
+  }
+  assert.ok(!waits.waiting);
+});
+
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {
   const { quality } = made(), calls = [], table = { high: {} };
   const camera = new THREE.PerspectiveCamera();
@@ -820,13 +862,12 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     }
     const said = (level) => level === "high" && done.push(level);
     stage.levelListeners.add(said);
-    // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before.
-    for (const [ask, order] of [[() => quality.reach("high"), "ddhigh"], [() => { quality.choice = "high"; quality.reach("high"); }, "highdd"], [() => stage.changeWhenMade(() => done.push("own")), "owndd"]]) {
+    // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before; and what somebody has come to wait for, before those.
+    for (const [ask, order] of [[() => quality.reach("high"), "ddhigh"], [() => { quality.choice = "high"; quality.reach("high"); }, "highdd"], [() => stage.changeWhenMade(() => done.push("own")), "owndd"], [(ahead) => { ahead.first(40); quality.choice = "high"; quality.reach("high"); }, "ddhigh"]]) {
       quality.reach("standard");
       while (stage.watchLevel(16)) assert.ok(renderer);
       [done.length, calls.length] = [0, 0];
-      stage.meanwhile(list("d", 2));
-      ask();
+      ask(stage.meanwhile(list("d", 2)));
       for (count = 0; stage.watchLevel(16); ) assert.ok((count += 1) < 60);
       while (stage.aside.size) stage.watchLevel(16);
       assert.equal(done.join(""), order);
