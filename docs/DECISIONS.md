@@ -4247,6 +4247,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-d585-contact-tubes-20261229/qualification`):**
   - Exact-tip `lean-ready.sh` verified against `origin/main` (`ecc4c687d`, Viewer Head 33): **`GO`** (`gate done = 0` on `fec56a24765a` against D585 `3c8e93528`, `113/113` selected files — `106` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `825 s` (`prelock` `151 s` + `tiers` `674 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `22` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `9` commits and messages).
 
+## D587: Lean field-depletion, increment-sensitivity & tube-annular-mean proofs and D586 replays (`96f535418` → `559fd45b6`) landed
+
+2026-12-29.
+
+- **Lean proofs, checks & D586 replay record (`lean-d586-field-depletion-20261229`, `96f5354182dd` → `559fd45b6`, `6` commits, `21` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `26` compiled & axiom-checked theorems across `lean/CellsProofs/Chemistry/IncrementSensitivity.lean`, `lean/CellsProofs/Tissue/FieldDepletion.lean`, and `lean/CellsProofs/Tissue/TubeTransport.lean`, plus `lean/checks/field_depletion.py`, `lean/checks/data/continuum_field_release.json`, `--increment` mode in `lean/checks/divided_potential.py`, and updated `lean/checks/tube_network.py`, `tube_observations.json`, claims, coverage, and docs (`221` proved claims, `75/75` laws, `40/40` operators; `209` checked, `8` failed, `4` open; all `375` earlier records preserved).
+  - **Two engine follow-up findings logged from D586 replays:** (1) FR-84 `continuum_grid.py` compiled CPU JAX scatter order differs from NumPy on `16/80` rows (`4` acceptance flips on sub-molecule endpoints; `field_depletion.py` & `--trajectory 4`), recoverable in reduced expression by isolating scatter with `jax.lax.optimization_barrier` before adding stock; (2) `divided_potential.py --increment` signed-change slope/curvature order reversals near the `1e-6` / `1e-2` polynomial cutovers in `species_reactions.py`, recoverable for `|x| <= 1/8` via degree-18 Horner series (`< 8e-18` truncation before scaling).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d586-field-depletion-20261229/qualification-v2`):**
+  - Exact-tip `lean-ready.sh` verified against D586 `origin/main` (`8a1c1eb21`): **`GO`** (`gate done = 0` on `96f5354182dd`, `113/113` selected files — `106` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1197 s` (`prelock` `225 s` + `tiers` `972 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `21` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `6` commits and messages).
+
+
 
 
 
