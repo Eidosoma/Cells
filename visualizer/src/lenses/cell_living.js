@@ -242,6 +242,12 @@ export class Living {
     return !this.still && this.dressed;
   }
 
+  /** Whether nothing moves by itself, the look's own slow shimmer and jostling with it: the switch is off, a still picture was asked for, or the picture says a status, a flux or a saved run. */
+  get stands() {
+    const { lens } = this;
+    return !this.wanted || this.still || lens.colourBy !== "biology" || lens.flux.flowing || Boolean(lens.stagePlayer?.playing);
+  }
+
   /** Whether it moves now, or is about to. */
   get on() {
     return this.wanted && this.free;
@@ -259,8 +265,8 @@ export class Living {
   enter() {
     const { decoration, beforeDraw } = this.lens.stage;
     beforeDraw?.add(this.drawing);
-    if (this.wanted) decoration.resume("motion");
-    else decoration.pause("motion");
+    if ((this.stood = this.stands)) decoration.pause("motion");
+    else decoration.resume("motion");
   }
   leave() {
     const { decoration, beforeDraw } = this.lens.stage;
@@ -278,7 +284,7 @@ export class Living {
       if (page > 0 && this.wanted) this.sight(set, cell.frame.u);
       for (const crowd of set.crowds) if (crowd.zone.fade > 0.01 && crowd.object?.geometry.drawRange.count !== 0) crowd.step(dt, page, this.shutter, least); // what is not drawn stands meanwhile
     }
-    return !this.wanted;
+    return this.stands;
   }
 
   /** What is loose in the size shown: made while nobody waits, and until then all of it stands. A picture that stands has it too, for what is seen near the eye. */
@@ -339,6 +345,7 @@ export class Living {
   follow() {
     const { lens } = this, own = lens.active && lens.living === this, set = own && lens.cells[lens.sizeMode] ? this.loose() : null, near = set?.ready ? set.near : null;
     this.field.follow(own);
+    if (own && this.stood !== this.stands) this.enter();
     if (this.nearest !== near) this.nearest?.follow(false);
     if (near) near.follow(this.dressed, smooth(0.9, 0.5, lens.stage.rig.distance / this.road().marks.find(({ id }) => id === "cell").distance));
     this.nearest = near;

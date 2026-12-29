@@ -1489,7 +1489,7 @@ export class CellLens {
    */
   lookChrome() {
     const look = this.stage.look, still = this.stage.decoration.still, near = ["cell", "molecule"].includes(this.activeStop) ? this.living : null, trembling = near?.note() ?? null;
-    const drifts = !still && !trembling && near?.wanted !== false, shimmers = !still && near?.wanted !== false;
+    const drifts = !still && !trembling && !near?.stands, shimmers = !still && !near?.stands;
     const notes = [];
     if (look.rich) {
       const { row, gel } = this.finery ?? {};
@@ -1882,7 +1882,10 @@ export class CellLens {
       this.animate(0.35);
       return changed;
     }
-    if (this.living?.step(real)) return changed || flowing; // its motion is switched off: all of it stands, and the page rests
+    if (this.living?.step(real)) {
+      this.animate(this.clock, this.resting ?? 0.35); // nothing moves by itself: all of it stands, and the page rests
+      return changed || flowing;
+    }
     this.clock += dt / 1000;
     // The cell's own tokens keep a clock of their own: it runs at rest, and holds while any flux shows or the picture
     // is a still one, so that nothing jumps when a part is chosen and they move on from where they stood.
