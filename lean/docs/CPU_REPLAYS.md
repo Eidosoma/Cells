@@ -40,7 +40,20 @@ For an engine in a different clean checkout or frozen snapshot, point `PYTHONPAT
 
 ### Replaying the D588 checks
 
-Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from [the potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.
+Use [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651) for the engine and test fixtures and the readers linked from the [rate](../claims/ideal-flux-curvature.md#numerical-comparison), [potential](../claims/divided-potential.md#numerical-comparison) and [overlap](../claims/overlapping-field-exchange.md#numerical-comparison) claims for the D588 comparisons. Include the engine root on `PYTHONPATH` alongside `src`. Run each command separately.
+
+<a id="d588-resolution"></a>
+
+#### Recovering a derivative from two partials
+
+```bash
+"$cells_python" -B checks/flux_curvature.py
+"$cells_python" -B checks/flux_curvature.py --resolution
+```
+
+The default command checks the Hessians and forward shifts. On [D588](../PROGRESS.md#d588-resolution) expect 16/24 and 3/9 respectively, exit 1. Reverse sums are diagnostic.
+
+`--resolution` takes six of the nine shifts, computes the two log partials in a separate compilation and compares their integer sum in [local spacings](EXAMPLES.md#common-shift-resolution) with the reverse derivative of one common offset. For each pair the driver checks the closest multiple against an 80-digit reference. On D588 expect all six rows to have `within_one_tick` and `reverse_matches_sum` true, four with `reverse_nearest` true and none with `reverse_close` true. The relative tolerance is 2 × 10⁻¹³ with no absolute slack. Exit 0 requires valid reference checks, partials on the expected grids and finite reverse sums. Read the error and agreement fields separately.
 
 <a id="d588-directions"></a>
 

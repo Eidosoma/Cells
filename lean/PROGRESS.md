@@ -2,6 +2,18 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d588-resolution"></a>
+
+## When two rounded derivatives lose a small rate
+
+Increasing both log activities by the same amount gives a derivative equal to the net reaction rate. On [D588](https://github.com/Eidosoma/Cells/tree/2eeba261f99186a700566d57694b5276d7f62651), compiled CPU JAX returned zero for this derivative in reverse mode at F = 2⁻⁵⁵, R = 0 and scale 3 fmol/s. The target is about 8.33 × 10⁻¹⁷ fmol/s, only 0.1875 of the spacing between neighboring numbers near either partial derivative.
+
+The [six cases](docs/EXAMPLES.md#common-shift-resolution) use three pairs of logs in both orders. All twelve partials individually rounded to the nearest binary64 value. The largest error was 0.348 of one local spacing. The reverse derivative agreed in every case with the exact sum of the separately computed partials. In four cases that sum was the nearest multiple of their spacing to the target. At F = −20 − 2⁻⁴⁸ and R = −20, the sum was **−26** spacings, while the nearest multiple was **−27**. Swapping the logs reversed both signs.
+
+[Lean proves](CellsProofs/Chemistry/ShiftResolution.lean#L64) that even the closest such multiple misses by more than 1% in all six cases. This limit applies to adding separately stored partials. A calculation that retains the net rate can avoid the loss. Agreement between two compiled results does not establish their evaluation order.
+
+The [D588 replay](docs/CPU_REPLAYS.md#d588-resolution) repeated the [D583 result](#d583-curvature) of 16/24 Hessian cases and 3/9 forward shifts. The reverse sums met the same tolerance in 3/9 as a separate diagnostic. The [numerical verdict](claims/ideal-flux-curvature.md#numerical-comparison) still depends on the Hessians and forward shifts.
+
 <a id="d588-curvature"></a>
 
 ## A curvature sign test at zero change
