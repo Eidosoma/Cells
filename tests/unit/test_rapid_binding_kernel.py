@@ -399,6 +399,49 @@ def test_two_forms_below_base_in_different_ligands_meet_the_joint_margin():
                                         vertices=net_odd["margin_vertices"], xp=np)  # fmt: skip
     assert ok_odd.tolist() == [False, False, True]
 
+    # D591 Bug 1: continued-fraction denominator clearing above 256 (denom 239, 256, 257, 271)
+    # and Bug 2: centered PSD Hessian + modified Cholesky on denom=239 & u=(-36, -37).
+    for rel_counts, exp_pos_valid in (
+        ((7, 9, 11), True),    # denom 239 (previously Cholesky NaN)
+        ((1, 18, 26), False),  # denom 256 (true free X below binary64 subnormal)
+        ((7, 10, 11), True),   # denom 257 (above old 256 cap)
+        ((7, 9, 13), True),    # denom 271 (above old 256 cap)
+    ):
+        a_c, b_c, c_c = rel_counts
+        f_r = (("base", (), 0.0),) + tuple(
+            (f"rel{s}", ((s, -k_c),), 0.0) for s, k_c in zip(lig3, rel_counts, strict=True)
+        )
+        net_r = kernel.network(lig3, (("choice", f_r, 1.0, tuple((s, 1.0) for s in lig3)),))
+        edge = -c_c / 2.0
+        tl_r = np.array(
+            [[-a_c / 4.0, -b_c / 4.0, math.nextafter(edge, z)] for z in (-math.inf, edge, math.inf)]
+        ).T.copy()
+        tb_r = np.ones((1, 3))
+        h_r, cl_r, cb_r = masks(net_r, 3)
+        m_r = kernel.joint_margin(tl_r, tb_r, net_r["counts"], net_r["present"],
+                                  net_r["margin_vertices"], h_r, xp=np)
+        assert m_r[0] < 0.0 and m_r[1] == 0.0 and m_r[2] > 0.0, rel_counts
+        with np.errstate(all="ignore"):
+            u_r, ok_r = kernel.free_ligands(tl_r, tb_r, net_r["log_beta"], net_r["counts"],
+                                            net_r["present"], h_r, cl_r, cb_r,
+                                            vertices=net_r["margin_vertices"], xp=np)  # fmt: skip
+        assert ok_r.tolist() == [False, False, exp_pos_valid], rel_counts
+        if exp_pos_valid:
+            x_r = np.exp(u_r[:, 2])
+            room_r = (tl_r[2, 2] - edge) / c_c
+            weighted_share = sum(float(x_r[j]) / rel_counts[j] for j in range(3)) / room_r
+            assert abs(weighted_share - 1.0) <= 1e-11, (rel_counts, weighted_share)
+
+    # D591 Bug 2 minimal reproducer: 2-unit-release Hessian at u = (-36, -37) must stay SPD.
+    f2_psd = (("base", (), 0.0), ("rx", (("X", -1),), 0.0), ("ry", (("Y", -1),), 0.0))
+    net_psd = kernel.network(("X", "Y"), (("b", f2_psd, 1.0, (("X", 1.0), ("Y", 1.0))),))
+    h_psd = kernel._hessian(np.array([[-36.0], [-37.0]]), np.ones((1, 1)), net_psd["log_beta"],
+                            net_psd["counts"], net_psd["present"], np.ones((2, 1), dtype=bool),
+                            xp=np)[:, :, 0]
+    v_psd = np.array([1.0, 1.0])
+    quad_psd = float(v_psd @ h_psd @ v_psd)
+    assert np.all(np.linalg.eigvalsh(h_psd) > 0.0) and abs(quad_psd / 3.796643e-16 - 1.0) < 0.1
+
 
 def test_the_margins_enumeration_is_refused_past_its_caps():
     """A network whose arrangement has more vertices than the cap is refused (planted: a cap of
@@ -988,6 +1031,47 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     ):
         in_loop, out_loop = barrier_counts(jax.make_jaxpr(fn_trace)(x_in, b_in).jaxpr)
         assert in_loop == 0 and out_loop > 0
+
+    # D591: compiled JAX parity for denominator > 256 (denom 271) and SPD Hessian at u=(-36, -37).
+    f271 = (("base", (), 0.0), ("rx", (("X", -7),), 0.0), ("ry", (("Y", -9),), 0.0),
+            ("rz", (("Z", -13),), 0.0))
+    net271 = kernel.network(lig3, (("choice", f271, 1.0, tuple((s, 1.0) for s in lig3)),))
+    tl271 = np.array([
+        [-7 / 4, -7 / 4, -7 / 4],
+        [-9 / 4, -9 / 4, -9 / 4],
+        [math.nextafter(-13 / 2, -math.inf), -13 / 2, math.nextafter(-13 / 2, math.inf)],
+    ])
+    tb271 = np.ones((1, 3))
+    h271, cl271, cb271 = masks(net271, 3)
+    j271_args = [jnp.asarray(a) for a in (net271["log_beta"], net271["counts"], net271["present"],
+                                          h271, cl271, cb271)]
+    j271_v = jnp.asarray(net271["margin_vertices"])
+    m271_d, u271_d, ok271_d = jax.jit(
+        lambda a, b: (
+            kernel.joint_margin(a, b, j271_args[1], j271_args[2], j271_v, j271_args[3], xp=jnp),
+            *kernel.free_ligands(a, b, *j271_args, vertices=j271_v, xp=jnp),
+        )
+    )(jnp.asarray(tl271), jnp.asarray(tb271))
+    m271_np = np.asarray(m271_d)
+    assert m271_np[0] < 0.0 and m271_np[1] == 0.0 and m271_np[2] > 0.0
+    assert np.asarray(ok271_d).tolist() == [False, False, True]
+    x271 = np.exp(np.asarray(u271_d)[:, 2])
+    room271 = (tl271[2, 2] - (-13 / 2)) / 13.0
+    assert abs((x271[0] / 7.0 + x271[1] / 9.0 + x271[2] / 13.0) / room271 - 1.0) <= 1e-11
+    f2_psd = (("base", (), 0.0), ("rx", (("X", -1),), 0.0), ("ry", (("Y", -1),), 0.0))
+    net_psd = kernel.network(("X", "Y"), (("b", f2_psd, 1.0, (("X", 1.0), ("Y", 1.0))),))
+    h_psd_d = np.asarray(
+        jax.jit(
+            lambda uu: kernel._hessian(
+                uu, jnp.ones((1, 1)), jnp.asarray(net_psd["log_beta"]),
+                jnp.asarray(net_psd["counts"]), jnp.asarray(net_psd["present"]),
+                jnp.ones((2, 1), dtype=bool), xp=jnp,
+            )
+        )(jnp.array([[-36.0], [-37.0]]))
+    )[:, :, 0]
+    v_psd = np.array([1.0, 1.0])
+    assert np.all(np.linalg.eigvalsh(h_psd_d) > 0.0)
+    assert abs(float(v_psd @ h_psd_d @ v_psd) / 3.796643e-16 - 1.0) < 0.1
 
 
 # ------------------------------------------------------------------ Phase A0 buffered_volume_gauge

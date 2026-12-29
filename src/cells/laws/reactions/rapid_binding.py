@@ -89,7 +89,9 @@ SMALL_FORM_TAIL = 1e-8  # Below this, log1p and shifted Cov avoid 1 + s cancella
 RAY_CANCEL_RATIO = 0.05  # Below this M/G on a multi-ligand ray, adapt Newton to the ray.
 _EPS64 = float(np.finfo(np.float64).eps)
 _VELTKAMP_SPLIT = float((1 << 27) + 1)
-_VERTEX_DENOM_CAP = 256  # Largest denominator cleared on rational margin vertices.
+_CF_STEPS = 34  # Guarantees all continued-fraction convergents with q <= 2^20 (F_31 > 2^20).
+_CF_MAX_Q = float(1 << 20)
+_EXACT_INT_CAP = float(1 << 44)  # Keeps cleared_v * counts exact in IEEE-754 float64.
 LAG_BUDGET_PX = b4.LAG_BUDGET_PH  # 1e-3 in log10 units of every free ligand, B4's budget.
 LN10 = math.log(10.0)
 
@@ -213,21 +215,97 @@ def _ligand_room(total_ligand, total_binder, lowest, *, xp):
     return _exact_sum_axis0(terms, xp=xp)
 
 
+def _vec_gcd(a, b, *, xp):
+    """Vectorized Euclidean GCD on exact nonnegative float64 integers (min(a, b) <= 2^20)."""
+
+    def body(_, state):
+        x, y = state
+        nz = y > 0.0
+        sy = xp.where(nz, y, 1.0)
+        rem = xp.where(nz, x - sy * xp.floor(x / sy), 0.0)
+        return xp.where(nz, y, x), rem
+
+    loop = _jax_loop(xp)
+    if loop is None:
+        state = (a, b)
+        for i in range(_CF_STEPS):
+            state = body(i, state)
+        return state[0]
+    return loop(0, _CF_STEPS, body, (a, b))[0]
+
+
 def _clear_vertex_denominators(vertices, *, xp):
-    """(cleared [V, L], scale [V]): clear small integer denominators on rational vertex rows so
-    exact-sum margins never pick up binary64 rounding from normalized simplex weights like 1/3."""
-    ds = xp.arange(1, _VERTEX_DENOM_CAP + 1, dtype=vertices.dtype)
-    finite = xp.isfinite(vertices)
+    """(cleared [V, L], scale [V]): reconstruct exact primitive integer rays on rational vertex
+    rows via fixed-step continued fractions (q <= 2^20) and row-wise integer LCM, so exact-sum
+    margins never pick up binary64 rounding from normalized simplex weights like 1/3 or 117/271."""
+    finite = xp.isfinite(vertices) & (vertices >= 0.0)
     safe_v = xp.where(finite, vertices, 0.0)
-    scaled = safe_v[:, None, :] * ds[None, :, None]
-    rounded = xp.rint(scaled)
-    tol = 4.0 * _EPS64 * xp.maximum(1.0, xp.abs(rounded))
-    same_zero = (rounded == 0.0) == (safe_v[:, None, :] == 0.0)
-    hits = xp.all(finite[:, None, :] & same_zero & (xp.abs(scaled - rounded) <= tol), axis=2)
-    found = xp.any(hits, axis=1)
-    idx = xp.argmax(hits, axis=1)
-    scale = xp.where(found, ds[idx], 1.0)
-    cleared = xp.where(found[:, None], xp.rint(safe_v * scale[:, None]), vertices)
+    shape = safe_v.shape
+    dtype = vertices.dtype
+
+    # Exact integer entries (e.g. unnormalized rays) bypass the denominator search cleanly.
+    r0 = xp.rint(safe_v)
+    is_int = finite & (r0 <= _EXACT_INT_CAP) & (safe_v == r0)
+
+    p0 = xp.zeros(shape, dtype=dtype)
+    p1 = xp.ones(shape, dtype=dtype)
+    q0 = xp.ones(shape, dtype=dtype)
+    q1 = xp.zeros(shape, dtype=dtype)
+    rem = xp.where(is_int, 0.0, safe_v)
+    best_p = xp.where(is_int, r0, 0.0)
+    best_q = xp.ones(shape, dtype=dtype)
+    found = is_int
+    dead = is_int | ~finite
+
+    def cf_step(_, state):
+        p0, p1, q0, q1, rem, best_p, best_q, found, dead = state
+        active = ~found & ~dead
+        a = xp.where(active, xp.floor(xp.minimum(rem, _CF_MAX_Q + 1.0)), 0.0)
+        p2 = a * p1 + p0
+        q2 = a * q1 + q0
+        within = active & (q2 >= 1.0) & (q2 <= _CF_MAX_Q) & (p2 <= _EXACT_INT_CAP)
+        tol = 4.0 * _EPS64 * xp.maximum(1.0, p2)
+        same_zero = (p2 == 0.0) == (safe_v == 0.0)
+        hit = within & same_zero & (xp.abs(safe_v * q2 - p2) <= tol)
+        best_p = xp.where(hit, p2, best_p)
+        best_q = xp.where(hit, q2, best_q)
+        found = found | hit
+        frac = xp.where(within & ~hit, rem - a, 0.0)
+        keep = within & ~hit & (frac > 0.0)
+        safe_frac = xp.where(keep, frac, 1.0)
+        rem_next = xp.where(keep, 1.0 / safe_frac, 0.0)
+        dead = dead | (active & ~hit & ~keep)
+        p0 = xp.where(keep, p1, p0)
+        p1 = xp.where(keep, p2, p1)
+        q0 = xp.where(keep, q1, q0)
+        q1 = xp.where(keep, q2, q1)
+        return p0, p1, q0, q1, rem_next, best_p, best_q, found, dead
+
+    init = (p0, p1, q0, q1, rem, best_p, best_q, found, dead)
+    loop = _jax_loop(xp)
+    if loop is None:
+        st = init
+        for i in range(_CF_STEPS):
+            st = cf_step(i, st)
+    else:
+        st = loop(0, _CF_STEPS, cf_step, init)
+    _, _, _, _, _, p, q, ok_entry, _ = st
+
+    row_ok = xp.all(ok_entry, axis=1)
+    nl = vertices.shape[1]
+    denom = xp.where(row_ok, q[:, 0], 1.0)
+    ok_lcm = row_ok
+    for j in range(1, nl):
+        qj = xp.where(ok_lcm, q[:, j], 1.0)
+        g = _vec_gcd(denom, qj, xp=xp)
+        d_next = (denom / xp.maximum(g, 1.0)) * qj
+        ok_lcm = ok_lcm & (d_next <= _EXACT_INT_CAP)
+        denom = xp.where(ok_lcm, d_next, 1.0)
+    mult = xp.where(ok_lcm[:, None], xp.rint(denom[:, None] / xp.maximum(q, 1.0)), 1.0)
+    cleared_cand = p * mult
+    use = ok_lcm & (denom >= 1.0) & xp.all(cleared_cand <= _EXACT_INT_CAP, axis=1)
+    scale = xp.where(use, denom, 1.0)
+    cleared = xp.where(use[:, None], cleared_cand, vertices)
     return cleared, scale
 
 
@@ -282,14 +360,17 @@ def _log_partition(a, mask, *, xp):
     rest = xp.sum(xp.where(other, xp.exp(shifted), 0.0), axis=1)
     small = rest < SMALL_FORM_TAIL
     log_offset = xp.log1p(xp.where(small, rest, 0.0))
-    log_p_std = top + xp.log(xp.sum(xp.exp(a - top[:, None]), axis=1))
+    shifted_all = a - top[:, None]
+    w = xp.exp(shifted_all)
+    z = xp.sum(w, axis=1)
+    log_p_std = top + xp.log(z)
     log_p = xp.where(small, top + log_offset, log_p_std)
     p = xp.where(
         mask,
         xp.where(
             small[:, None],
-            xp.exp((a - top[:, None]) - log_offset[:, None]),
-            xp.exp(a - log_p[:, None]),
+            xp.exp(shifted_all - log_offset[:, None]),
+            w / z[:, None],
         ),
         0.0,
     )
@@ -308,42 +389,36 @@ def _forms(u, log_beta, counts, present, *, xp):
 
 
 def _moments(p, counts, *, xp):
-    """(<n> [B, L, ...], <|n|> [B, L, ...], Cov [B, L, L, ...]) of each binder's form fractions."""
+    """(<n> [B, L, ...], <|n|> [B, L, ...], Cov [B, L, L, ...]) of each binder's form fractions.
+
+    Cov is formed in anchor-centered sum-of-squares form sum_f p_f (dc_f - dmean)(dc_f - dmean)^T
+    so rounding drift in sum_f p_f cannot make the binder Hessian indefinite.
+    """
     mean = xp.einsum("bf...,bfl->bl...", p, counts)
     absolute = xp.einsum("bf...,bfl->bl...", p, xp.abs(counts))
-    second = xp.einsum("bf...,bfl,bfm->blm...", p, counts, counts)
-    cov_std = second - mean[:, :, None] * mean[:, None, :]
     shape = (1,) * (p.ndim - 2)
     idx = xp.argmax(p, axis=1)
     anchor = xp.arange(p.shape[1]).reshape((1, p.shape[1]) + shape) == idx[:, None]
-    rest_p = xp.sum(xp.where(~anchor, p, 0.0), axis=1)
-    extreme = rest_p < SMALL_FORM_TAIL
     center = xp.einsum("bf...,bfl->bl...", anchor.astype(p.dtype), counts)
     dc = counts.reshape(counts.shape + shape) - center[:, None]
     dmean = xp.einsum("bf...,bfl...->bl...", p, dc)
-    dsecond = xp.einsum("bf...,bfl...,bfm...->blm...", p, dc, dc)
-    cov_ext = dsecond - dmean[:, :, None] * dmean[:, None, :]
-    cov = xp.where(extreme[:, None, None], cov_ext, cov_std)
+    diff = dc - dmean[:, None]
+    cov = xp.einsum("bf...,bfl...,bfm...->blm...", p, diff, diff)
     return mean, absolute, cov
 
 
 def _moments_general(p, n_tilde, *, xp):
     """(<n_tilde> [B, L, ...], Cov [B, L, L, ...], anchor [B, F, ...]) for node-dependent
-    transformed counts n_tilde [B, F, L, ...]."""
+    transformed counts n_tilde [B, F, L, ...], with anchor-centered PSD Cov."""
     mean = xp.einsum("bf...,bfl...->bl...", p, n_tilde)
-    second = xp.einsum("bf...,bfl...,bfm...->blm...", p, n_tilde, n_tilde)
-    cov_std = second - mean[:, :, None] * mean[:, None, :]
     shape = (1,) * (p.ndim - 2)
     idx = xp.argmax(p, axis=1)
     anchor = xp.arange(p.shape[1]).reshape((1, p.shape[1]) + shape) == idx[:, None]
-    rest_p = xp.sum(xp.where(~anchor, p, 0.0), axis=1)
-    extreme = rest_p < SMALL_FORM_TAIL
     center = xp.einsum("bf...,bfl...->bl...", anchor.astype(p.dtype), n_tilde)
     dc = n_tilde - center[:, None]
     dmean = xp.einsum("bf...,bfl...->bl...", p, dc)
-    dsecond = xp.einsum("bf...,bfl...,bfm...->blm...", p, dc, dc)
-    cov_ext = dsecond - dmean[:, :, None] * dmean[:, None, :]
-    cov = xp.where(extreme[:, None, None], cov_ext, cov_std)
+    diff = dc - dmean[:, None]
+    cov = xp.einsum("bf...,bfl...,bfm...->blm...", p, diff, diff)
     return mean, cov, anchor
 
 
@@ -415,7 +490,9 @@ def _hessian(u, total_binder, log_beta, counts, present, held, *, xp):
 
 def _spd_solve(hess, rhs, *, xp):
     """hess^-1 rhs for a static n x n symmetric positive definite hess [n, n, ...], unrolled
-    (Cholesky, no pivoting: a block-diagonal system solves blockwise, exactly as its blocks)."""
+    (Cholesky, no pivoting: a block-diagonal system solves blockwise, exactly as its blocks).
+    Applies a tiny Gill-Murray diagonal floor only when rounding in a near-singular Schur
+    complement drives a finite pivot below eps * |hess[i, i]|."""
     n = rhs.shape[0]
     low = [[None] * n for _ in range(n)]
     for i in range(n):
@@ -423,7 +500,12 @@ def _spd_solve(hess, rhs, *, xp):
             s = hess[i, j]
             for k in range(j):
                 s = s - low[i][k] * low[j][k]
-            low[i][j] = xp.sqrt(s) if i == j else s / low[j][j]
+            if i == j:
+                floor = _EPS64 * xp.abs(hess[i, i])
+                s = xp.where(xp.isfinite(s) & (floor > 0.0) & (s <= floor), floor, s)
+                low[i][j] = xp.sqrt(s)
+            else:
+                low[i][j] = s / low[j][j]
     y = []
     for i in range(n):
         s = rhs[i]
