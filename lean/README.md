@@ -146,7 +146,7 @@ bash checks/physlib/binding.sh
 
 The [CPU replay guide](docs/CPU_REPLAYS.md) groups commands by engine revision and physical question. Start with the [CPU environment](docs/CPU_REPLAYS.md#environment) in the [Cells checkout](../README.md#get-started). The driver records are separate from `lake build`.
 
-For a short example that needs only Python's standard library, recompute the [tube measurements](PROGRESS.md#fr67-rigid) and [timing bounds](PROGRESS.md#fr67-readouts). Running the network itself, including the [counterflow check](PROGRESS.md#fr67-counterflow), requires the FR-67 host modules.
+With just Python’s standard library, recompute the [tube measurements](PROGRESS.md#fr67-rigid), [timing bounds](PROGRESS.md#fr67-readouts) and [profile bounds](PROGRESS.md#d586-tube-profile). Look under `pulsatile_bands` to see which velocity signs survive a change in the assumed radius. Running the network itself, including the [counterflow check](PROGRESS.md#fr67-counterflow), requires the FR-67 host modules.
 
 ```bash
 python3 -I -B checks/tube_network.py bench
@@ -155,6 +155,7 @@ python3 -I -B checks/tube_network.py bench
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D586 passive field returns and signed-increment derivatives](docs/CPU_REPLAYS.md#replaying-the-d586-checks)
 - [D585 periodic gaps, offer signs and checkpoint precision](docs/CPU_REPLAYS.md#replaying-the-d585-checks)
 - [D583 binding coordinates, joint margins, flux curvature and periodic gaps](docs/CPU_REPLAYS.md#replaying-the-d583-checks)
 - [D582 cooperative ring jumps and signed binding margins](docs/CPU_REPLAYS.md#replaying-the-d582-checks)
