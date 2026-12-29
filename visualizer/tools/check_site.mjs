@@ -117,7 +117,6 @@
 // One browser: it takes a place of the lock in tools/lib/browser_lock.mjs. Start Chrome through tools/chrome_gpu.sh
 // (CHROME=$PWD/tools/chrome_gpu.sh), as every browser run here; the first page of the fresh browser is not judged.
 
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync } from "node:fs";
 import { chmod, constants, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -125,6 +124,7 @@ import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { ROOT } from "./lib/build_page.mjs";
 import { COMPRESSIBLE, TEXTUAL, COVER_WAIT, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, UNLISTED_PAGE, UNLISTED_ROBOTS, contentType, jpegSize, packageAddress, pageColours, sitePolicy, verifyRelease } from "./stage_site.mjs";
 import { UUID_V4 } from "../src/core/host.js";
@@ -673,31 +673,14 @@ if (carried.length && everyRow) {
 
 // ---------------------------------------------------------------- the browser
 const release = await acquireBrowser({ wait: Number(process.env.WAIT_MINUTES || 30) * 60 * 1000 });
-const chrome = spawn(
-  process.env.CHROME || "google-chrome",
-  ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
-  { stdio: ["ignore", "ignore", "pipe"] }
-);
 const record = { format: "cells.visualizer.site_check@1", site: path.basename(SITE_DIR), release: ID, pictures: savePictures, policy: sitePolicy(), said, store: storeRecord, visits: [], text: [], packages: packagesRecord };
 // Every request the page made in the browser while the site was served as staged (no fault planted): the rows of where
 // each file was asked for are held over all of them.
 const browserRows = [];
 const planting = () => serving !== SITE_DIR || rootPageOverride !== null || unlistedPageOverride !== null || unlistedNaive;
-let failed = null, socket = null;
+let failed = null, browser = null;
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => {
-      text += chunk;
-      const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) resolve(match[1]);
-    });
-    setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 60000);
-  });
-  socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  let nextId = 1;
-  const waiting = new Map(), hosts = [], outside = [], errors = [];
+  const hosts = [], outside = [], errors = [];
   // When the interception held each request, and what the event says of who asked (for the package rows' records): its
   // Referer, the frame, the resource type and the network's id.
   const paused = [];
@@ -710,8 +693,7 @@ try {
   // The network's own id of each request it said it sent, by the request's address: for a held request the interception
   // gave no network id, so that the network's word that it ended can end it on the record.
   const sentBy = new Map(); // network id -> path
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
+  const hear = (message) => {
     if (message.method === "Page.frameNavigated" && !message.params.frame?.parentId) addresses.push({ url: message.params.frame.url, at: Date.now() });
     if (message.method === "Page.navigatedWithinDocument") addresses.push({ url: message.params.url, at: Date.now() });
     if (message.method === "Network.requestWillBeSent" && /^https?:/.test(message.params.request?.url || "")) {
@@ -750,41 +732,22 @@ try {
       if (/^https?:/.test(request.url)) hosts.push(new URL(request.url).host);
       if (!own && /^https?:/.test(request.url)) outside.push(request.url);
       if (request.url === PLAUSIBLE_SCRIPT && request.method === "GET") {
-        letOn.set(nextId, requestId);
-        socket.send(JSON.stringify({ id: nextId++, method: "Fetch.fulfillRequest", params: { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: "" }, sessionId: message.sessionId }));
+        letOn.set(browser.tell("Fetch.fulfillRequest", { requestId, responseCode: 200, responseHeaders: [{ name: "Content-Type", value: "text/javascript" }], body: "" }, message.sessionId), requestId);
         return;
       }
-      letOn.set(nextId, requestId);
-      socket.send(JSON.stringify({ id: nextId++, method: own || !/^https?:/.test(request.url) ? "Fetch.continueRequest" : "Fetch.failRequest", params: own || !/^https?:/.test(request.url) ? { requestId } : { requestId, errorReason: "BlockedByClient" }, sessionId: message.sessionId }));
+      const through = own || !/^https?:/.test(request.url);
+      letOn.set(browser.tell(through ? "Fetch.continueRequest" : "Fetch.failRequest", through ? { requestId } : { requestId, errorReason: "BlockedByClient" }, message.sessionId), requestId);
       return;
     }
     if (message.method === "Runtime.exceptionThrown") errors.push(`exception: ${String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300)}`);
     if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(`console: ${message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ").slice(0, 300)}`);
     if (message.method === "Log.entryAdded" && message.params.entry.level === "error") errors.push(`${message.params.entry.source}: ${String(message.params.entry.text).slice(0, 300)}${message.params.entry.url ? ` (${message.params.entry.url})` : ""}`);
-    const entry = waiting.get(message.id);
-    if (!entry) return;
-    waiting.delete(message.id);
-    if (message.error) entry.reject(new Error(message.error.message));
-    else entry.resolve(message.result);
   };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      waiting.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const tab = (method, params) => send(method, params, sessionId);
-  await tab("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 60000, hideScrollbars: true, emulate: {}, onMessage: hear });
+  const { page: tab, evaluate } = browser;
   for (const domain of ["Page", "Runtime", "Network", "Log"]) await tab(`${domain}.enable`);
   await tab("Network.setCacheDisabled", { cacheDisabled: true });
   await tab("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-  const evaluate = async (expression) => {
-    const reply = await tab("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')";
   /** Open an address cold and wait until it has settled: its view ready, nothing fetching, and the page quiet. */
   const open = async (address) => {
@@ -1752,14 +1715,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  try {
-    socket?.close();
-  } catch {}
-  chrome.kill("SIGTERM");
-  await new Promise((resolve) => {
-    chrome.once("exit", resolve);
-    setTimeout(resolve, 8000);
-  });
+  await browser?.end({ patience: 8000, force: false });
   release();
   server.close();
   // The planted copies (links to the release's files, and the few files planted): the check's own, removed.
