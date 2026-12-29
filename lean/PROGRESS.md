@@ -2,6 +2,24 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d585-gap"></a>
+
+## 29 December 2026 · The CPU now distinguishes both sides of the contact threshold
+
+[On D585](https://github.com/Eidosoma/Cells/commit/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8), orders 40/12 and 80/24 both refused the negative offer that [D583](#d583-gap) admitted at order 40/12. The cubes are 0.5 µm wide, with a 0.025 µm gap. The [same reader](https://github.com/Eidosoma/Cells/blob/c10d14f3c073d74d645d4a816aa35d7515e09803/lean/checks/periodic_gap.py) perturbs the reference background of 0.03730536745679149 µM by ±7.31 × 10⁻⁹ µM.
+
+| CPU check | D583 | D585 |
+| --- | ---: | ---: |
+| Short-lag coefficients | 32/66 | 66/66 |
+| Offer decisions and positive values | 1/4 | 4/4 |
+| Checkpoint compatibility | 5/21 | 21/21 |
+
+On the positive side, the two orders returned 7.310111 and 7.310000 × 10⁻⁹ µM respectively. The largest relative coefficient error was 6.14 × 10⁻¹¹ at order 40/12 and lag zero, below the 10⁻¹⁰ limit. For the other settings the largest error was 1.36 × 10⁻¹³ against a 10⁻¹² limit. Two time integration rules shared the spatial reference. Their agreement to 1.39 × 10⁻¹⁴ relatively is a cross-check, with no certified integration error bound.
+
+With unchanged precision, all three policies reproduced the next step and exported state byte for byte. Explicit changes preserved imported numerical state. Subsequent arithmetic can differ. Rejected packets left the destination unchanged. Nine of the D583 cases required an option that version lacked.
+
+All [538 earlier contact cases](#d580-contact) also passed. The two-word calculation covered both neighboring decisions in 51/51 settings. Keeping only the leading words preserved both signs in 48/51. These results apply to the CPU path. [Replay commands and limits](docs/CPU_REPLAYS.md#replaying-the-d585-checks)
+
 <a id="d583-divided-potential"></a>
 
 ## 29 December 2026 · A correct chemical potential and slope can hide the wrong curvature

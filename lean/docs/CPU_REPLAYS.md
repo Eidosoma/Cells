@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,19 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D585 checks
+
+The [published D585 checkout](https://github.com/Eidosoma/Cells/tree/3c8e93528dd3332cd253f05f4fd1df4c9acfe6c8) contains the D584 engine and the same [CPU readers](https://github.com/Eidosoma/Cells/tree/c10d14f3c073d74d645d4a816aa35d7515e09803/lean/checks) used for this replay. Use the [environment above](#environment) with assertions enabled. Both commands should exit 0.
+
+```bash
+"$cells_python" -B checks/periodic_gap.py
+"$cells_python" -B checks/periodic_gap.py --restart
+```
+
+The [gap check](../PROGRESS.md#d585-gap) keeps the [D583 tolerances](#replaying-the-d583-checks). Look for 66 coefficients followed by four offer rows. At each order the negative offset should give a refusal (`offers_uM` is null) and the positive offset should return two values within 10⁻¹² µM of the offset.
+
+The checkpoint check covers seven cases for each of `double_double`, `auto` and `fp64`. Check exact continuation at fixed precision, preservation on import across an explicit policy change, and an unchanged destination after refusal. To repeat the 538 earlier cases and the 51 two-word bounds, run the [D580 contact commands](#replaying-the-d580-checks) against D585, including the separate assertions for `--series`.
 
 ### Replaying the D583 checks
 
