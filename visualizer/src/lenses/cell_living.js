@@ -7,11 +7,11 @@
 // and how soon it has crossed it follows from how fast things of its size were measured to diffuse, slowed by one factor for them all.
 // A thing twice as near is seen to go twice as far, so on the way in the factor grows with the square of how much nearer the eye is, as a bar of
 // scale changes with the zoom, and the words say what it is now. The figures, each from one study or a few, and so an indication:
-//   27 µm²/s     a protein (green fluorescent protein) in the cytoplasm: 87 in water, 3.2 times slower there. Swaminathan and others 1997, 10.1016/S0006-3495(97)78835-0
-//   0.1 to 0.4   ribosomes. Katz and others 2016, 10.7554/eLife.10415
-//   0.071        an organelle half a micrometre across, 0.030 one of 1.3 µm: the larger, the slower. Bandyopadhyay and others 2014, 10.1371/journal.pone.0086847
-// What is held: chromatin stays about its place, with jumps of some 0.15 µm (Levi and others 2005, 10.1529/biophysj.105.066670), and what is drawn as
-// lying still in the cytoplasm is shaken at random by the cell's motors, more than by heat (Guo and others 2014, 10.1016/j.cell.2014.06.051).
+//   27 µm²/s     a protein (green fluorescent protein) in the cytoplasm: 87 in water, 3.2 times slower there (1997, 10.1016/S0006-3495(97)78835-0)
+//   0.1 to 0.4   ribosomes (2016, 10.7554/eLife.10415)
+//   0.071        an organelle half a micrometre across, 0.030 one of 1.3 µm: the larger, the slower (2014, 10.1371/journal.pone.0086847)
+// What is held: chromatin stays about its place, with jumps of some 0.15 µm (2005, 10.1529/biophysj.105.066670), and what is drawn as
+// lying still in the cytoplasm is shaken at random by the cell's motors, more than by heat (2014, 10.1016/j.cell.2014.06.051).
 // What is smaller than a protein (an ion) would go faster still: it is given a protein's pace, or it would only flicker.
 
 import * as THREE from "../three.js";
@@ -29,11 +29,11 @@ export const ORGANELLE = "organelle";
 export const LIVING = ["human"];
 
 /** How many times slower than measured the loose things go, seen from the cell's stop. */
-const SLOWER = 300;
+const SLOWER = 500;
 /** The loose kinds (`userData.moves` of what a builder drew, or what `kindOf` tells it by): micrometres squared a second, and how far from their place they are at most times, in micrometres. */
 export const LOOSE = {
   protein: { pace: 27, spread: 0.34 },
-  ion: { pace: 27, spread: 0.1 },
+  ion: { pace: 27, spread: 0.3 },
   ribosome: { pace: 0.25, spread: 0.05 },
   vesicle: { pace: 0.071, spread: 0.045 },
 };
@@ -43,6 +43,8 @@ const HELD = { pace: 0.071, spread: 0.038, edge: 0.3 };
 const STOP = 29;
 /** How long it takes to begin and to come to rest, in milliseconds. */
 const COMES = 700;
+/** Where a sine's turn begins, for each of the four waves of the sway: over the place, and over the time. */
+const BEGINS = [0, 1, 2, 3].map((k) => [1.7 * k + 0.4, 2.1 * k]);
 
 // ------------------------------------------------------------ the walk, on the card and here
 
@@ -54,7 +56,7 @@ const SEEDS = [[[12.9898, 78.233, 37.719], [39.346, 11.135, 83.155], [73.156, 52
 const PACES = [[7.31, 3.17, 5.53], [4.79, 8.23, 2.91], [6.13, 2.37, 9.41], [3.67, 9.77, 6.89]];
 const n = (value) => Number(value).toFixed(4), v3 = (list) => `vec3(${list.map(n).join(", ")})`;
 
-// The common sway: standing waves, long ones and a few short ones by which a long thread bends. Each stands where it is and swells and sinks, so nothing runs through the cell; and each moves things level, as the cut is: what is held a hair under the cut's clear face (the floor of an opened mitochondrion) never comes through it.
+// The common sway: standing waves, long ones and a few short ones by which a long thread bends. Each stands where it is and swells and sinks, so nothing runs through the cell; and each moves things level, as the cut is, so that nothing held comes through the cut's clear face. (What lies at the very height of that face, the floor of an opened mitochondrion, stays under it by a hair of depth: `over`.)
 const WAVES = [
   { way: [0.42, 0.11, 0.24], move: [0.45, 0, -0.89], much: 0.85, share: 0.9 },
   { way: [-0.23, 0.17, 0.47], move: [0.85, 0, 0.53], much: 0.8, share: 1.7 },
@@ -71,7 +73,7 @@ vec3 livSway(vec3 p) {
   if (uLivRoom.z > 0.5) { far = 0.0; for (int k = 0; k < 3; k++) if (float(k) < uLivRoom.z) far = max(far, abs(dot(p.xz, uLivSides[k]))); }
   float within = 1.0 - smoothstep(0.78, 0.98, max(far / uLivRoom.x, -p.y / uLivRoom.y)), t = uLivClock * uLivPace;
   vec3 sum = vec3(0.0);
-${WAVES.map(({ way, move, much, share }, k) => `  sum += ${v3(move.map((x) => x * much))} * sin(dot(p, ${v3(way)}) + ${n(1.7 * k + 0.4)}) * sin(t * ${n(share)} + ${n(2.1 * k)});`).join("\n")}
+${WAVES.map(({ way, move, much, share }, k) => `  sum += ${v3(move.map((x) => x * much))} * sin(dot(p, ${v3(way)}) + ${n(BEGINS[k][0])}) * sin(t * ${n(share)} + ${n(BEGINS[k][1])});`).join("\n")}
   return sum * mix(uLivRoom.w, 1.0, within);
 }
 #ifdef LIVING_LOOSE
@@ -108,6 +110,9 @@ if (uLivLoose + uLivHeld > 0.0) {
   if (uLivHeld > 0.0) livMove += livSway((modelMatrix * livAt).xyz) * uLivHeld;
   mvPosition.xyz += (viewMatrix * vec4(livMove, 0.0)).xyz;
   gl_Position = projectionMatrix * mvPosition;
+  #ifdef LIVING_OVER
+  if (uLivHeld > 0.0) gl_Position.z -= 3.0e-6 * gl_Position.w; // a few of the least steps of depth there are
+  #endif
 }
 `;
 
@@ -126,6 +131,18 @@ export function walkOf(seed, clock, pace, out = new THREE.Vector3()) {
   const t = clock * pace, at = [seed.x, seed.y, seed.z];
   const axis = (i) => SEEDS.reduce((sum, rows, k) => sum + MUCH[k] * Math.sin(t * SHARES[k] * (0.85 + 0.3 * fract(at[i] * PACES[k][i])) + 6.28319 * fract(dot(seed, rows[i]))), 0);
   return out.set(axis(0), axis(1), axis(2));
+}
+
+/** How far what is held at `p` sways then, before the amount there is of it: what the card works out (`livSway`). */
+export function swayOf(p, { uLivClock, uLivPace, uLivRoom: { value: room }, uLivSides: { value: sides } }, out = new THREE.Vector3()) {
+  const far = room.z > 0.5 ? Math.max(...sides.slice(0, room.z).map((side) => Math.abs(p.x * side.x + p.z * side.y))) : Math.hypot(p.x, p.z);
+  const within = 1 - THREE.MathUtils.smoothstep(Math.max(far / room.x, -p.y / room.y), 0.78, 0.98), t = uLivClock.value * uLivPace.value;
+  out.set(0, 0, 0);
+  WAVES.forEach(({ way, move, much, share }, k) => {
+    const by = much * Math.sin(dot(p, way) + BEGINS[k][0]) * Math.sin(t * share + BEGINS[k][1]);
+    out.set(out.x + move[0] * by, out.y + move[1] * by, out.z + move[2] * by);
+  });
+  return out.multiplyScalar(room.w + (1 - room.w) * within);
 }
 
 /** To one figure, for the words: 300, 4,000, 80 million. */
@@ -293,7 +310,7 @@ export class Living {
 
   /** The word a surface's shader is told by, beside its own. */
   key(plain) {
-    return `living-${this.kindOf(plain) ? (plain.isPointsMaterial ? "dots" : "loose") : "held"}`;
+    return `living-${this.kindOf(plain) ? (plain.isPointsMaterial ? "dots" : "loose") : plain.userData.over ? "over" : "held"}`;
   }
 
   /** What a surface's shader is given (`CellFinery.shaded`). */
@@ -302,24 +319,26 @@ export class Living {
     Object.assign(shader.uniforms, this.uniforms);
     if (shader.uniforms.uLookDrift) shader.uniforms.uLookDrift = this.drift;
     if (kind) shader.uniforms.uLivOwn = { value: new THREE.Vector3(kind.spread, kind.pace / (this.slower * kind.spread ** 2), this.free.get(plain) ?? 1e6) };
-    shader.vertexShader = moving(shader.vertexShader, kind ? `#define LIVING_LOOSE\n${plain.isPointsMaterial ? "#define LIVING_DOTS\n" : ""}` : "");
+    shader.vertexShader = moving(shader.vertexShader, kind ? `#define LIVING_LOOSE\n${plain.isPointsMaterial ? "#define LIVING_DOTS\n" : ""}` : plain.userData.over ? "#define LIVING_OVER\n" : "");
   }
 
-  /** One of the things that wear the look: of a crowd with threads in it only those that stand alone are loose, and a press finds each copy where it is drawn. */
+  /** One of the things that wear the look: of a crowd with threads in it only those that stand alone are loose, and a press finds each copy where it is drawn, the common sway with it. */
   take({ object, plain }) {
     const name = this.kindOf(plain), kind = LOOSE[name];
     if (!kind || !object.isInstancedMesh || object.userData.trembles) return;
     if (name === "ribosome") this.free.set(plain, standAlone(object));
-    const free = this.free.get(plain) ?? Infinity, meet = object.raycast, off = new THREE.Vector3(), home = new THREE.Vector3(), { u } = this.lens;
+    const free = this.free.get(plain) ?? Infinity, meet = object.raycast, off = new THREE.Vector3(), home = new THREE.Vector3(), sway = new THREE.Vector3(), { u } = this.lens, { uniforms } = this;
     Object.defineProperty(object.userData, "trembles", { value: true, enumerable: false });
     object.raycast = (raycaster, hits) => {
-      const much = this.lens.finery?.row ? this.uniforms.uLivLoose.value * kind.spread : 0;
+      const much = this.lens.finery?.row ? uniforms.uLivLoose.value * kind.spread : 0;
       if (!much) return meet.call(object, raycaster, hits);
       const { getMatrixAt } = object, had = object.boundingSphere;
       object.getMatrixAt = (index, matrix) => {
         getMatrixAt.call(object, index, matrix);
-        if (index >= free) return;
-        walkOf(home.setFromMatrixPosition(matrix), this.clock, kind.pace / (this.slower * kind.spread ** 2), off).multiplyScalar(much / u);
+        home.setFromMatrixPosition(matrix);
+        if (index < free) walkOf(home, uniforms.uLivClock.value, kind.pace / (this.slower * kind.spread ** 2), off).multiplyScalar(much / u);
+        else off.set(0, 0, 0);
+        if (uniforms.uLivHeld.value) off.addScaledVector(swayOf(home.applyMatrix4(object.matrixWorld), uniforms, sway), uniforms.uLivHeld.value / u);
         matrix.elements[12] += off.x, (matrix.elements[13] += off.y), (matrix.elements[14] += off.z);
       };
       object.boundingSphere = null; // worked out anew round the copies as they are now
