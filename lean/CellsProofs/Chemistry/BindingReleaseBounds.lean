@@ -234,6 +234,154 @@ theorem projected_limit (T : B → ℝ) (hT : ∀ b, 0 ≤ T b)
 
 end Projection
 
+section Trials
+
+/-! An a posteriori check for a single binder. A candidate excess y gives
+one estimate of the base concentration from the budget and one from each
+ligand. If all estimates lie in a short positive interval, the interval
+certifies the accuracy of every component. No iterate or bisection history
+enters the test. -/
+
+variable {y : L → ℝ} {lo hi : ℝ}
+
+private theorem excess_order {u v g : ℝ} (hg : 0 < g) (hu : 0 ≤ u) (hv : 0 ≤ v)
+    (h : u * (g + u) ≤ v * (g + v)) : u ≤ v := by
+  by_contra! h'
+  exact (not_lt_of_ge h) <| (mul_le_mul_of_nonneg_left (add_le_add le_rfl h'.le) hv).trans_lt
+    (mul_lt_mul_of_pos_right h' (add_pos_of_pos_of_nonneg hg hu))
+
+/-- If the budget estimate M − Σ y and all the estimates yᵢ(dᵢ+yᵢ)/kᵢ
+lie between lo and hi, then so does the exact base concentration. -/
+theorem trial_base_interval (b : Balance d k M c x) (hy : ∀ i, 0 ≤ y i)
+    (pool : M - ∑ i, y i ∈ Set.Icc lo hi)
+    (forms : ∀ i, y i * (d i + y i) / k i ∈ Set.Icc lo hi) :
+    c ∈ Set.Icc lo hi := by
+  constructor
+  · by_contra! h
+    have hsum : (∑ i, x i) ≤ ∑ i, y i := by
+      refine Finset.sum_le_sum fun i _ => excess_order (b.gap i) (b.excess i) (hy i) ?_
+      rw [b.quadratic]
+      exact (le_div_iff₀ (b.weight i)).mp (h.le.trans (forms i).1)
+    linarith only [pool.1, b.budget, h, hsum]
+  · by_contra! h
+    have hsum : (∑ i, y i) ≤ ∑ i, x i := by
+      refine Finset.sum_le_sum fun i _ => excess_order (b.gap i) (hy i) (b.excess i) ?_
+      rw [b.quadratic]
+      exact (div_le_iff₀ (b.weight i)).mp ((forms i).2.trans h.le)
+    linarith only [pool.2, b.budget, h, hsum]
+
+private theorem compare_excess {u v g w : ℝ} (hw : 0 < w)
+    (hu : 0 ≤ u) (hv : 0 ≤ v) (hlo : 0 < lo) (h : lo ≤ hi)
+    (lower : lo ≤ u * (g + u) / w) (upper : v * (g + v) / w ≤ hi) :
+    lo * v ≤ hi * u := by
+  rcases le_total v u with le | le
+  · exact mul_le_mul h le hv (hlo.le.trans h)
+  have l : lo * w ≤ u * (g + v) := ((le_div_iff₀ hw).mp lower).trans
+    (mul_le_mul_of_nonneg_left (add_le_add le_rfl le) hu)
+  apply le_of_mul_le_mul_right _ hw
+  linarith only [mul_le_mul_of_nonneg_right l hv,
+    mul_le_mul_of_nonneg_right ((div_le_iff₀ hw).mp upper) hu]
+
+/-- Sufficient test. A positive interval with hi ≤ (1+ε)lo certifies
+relative error at most ε on every excess, even when M is tiny. -/
+theorem trial_relative_error (b : Balance d k M c x) (hy : ∀ i, 0 ≤ y i)
+    (pool : M - ∑ i, y i ∈ Set.Icc lo hi)
+    (forms : ∀ i, y i * (d i + y i) / k i ∈ Set.Icc lo hi)
+    {ε : ℝ} (hlo : 0 < lo) (he : 0 ≤ ε) (narrow : hi ≤ (1 + ε) * lo) (j : L) :
+    |y j - x j| ≤ ε * x j := by
+  have exact_form : x j * (d j + x j) / k j ∈ Set.Icc lo hi := by
+    rw [b.quadratic, mul_div_cancel_right₀ _ (b.weight j).ne']
+    exact trial_base_interval b hy pool forms
+  have h := pool.1.trans pool.2
+  rcases le_total (x j) (y j) with hxy | hyx
+  · rw [abs_of_nonneg (sub_nonneg.mpr hxy)]
+    apply le_of_mul_le_mul_left _ hlo
+    linarith only [compare_excess (b.weight j) (b.excess j) (hy j) hlo h
+      exact_form.1 (forms j).2, mul_le_mul_of_nonneg_right narrow (b.excess j)]
+  · rw [abs_of_nonpos (sub_nonpos.mpr hyx)]
+    refine le_trans ?_ (mul_le_mul_of_nonneg_left hyx he)
+    apply le_of_mul_le_mul_left _ hlo
+    linarith only [compare_excess (b.weight j) (hy j) (b.excess j) hlo h
+      (forms j).1 exact_form.2, mul_le_mul_of_nonneg_right narrow (hy j)]
+
+/-- A necessary test even when the trial has exactly the right inventory.
+A relative error ε on xᵢ perturbs each of the two positive factors of
+xᵢ(dᵢ + xᵢ) by at most ε. All resulting intervals must allow the same c. -/
+theorem trial_form_bounds (b : Balance d k M c x) {ε : ℝ} (he : ε ∈ Set.Icc (0 : ℝ) 1)
+    (close : ∀ i, |y i - x i| ≤ ε * x i) (i : L) :
+    y i * (d i + y i) / k i ∈ Set.Icc ((1 - ε)^2 * c) ((1 + ε)^2 * c) := by
+  have h := abs_le.mp (close i)
+  have hl : (1 - ε) * x i ≤ y i := by linarith only [h.1]
+  have hu : y i ≤ (1 + ε) * x i := by linarith only [h.2]
+  have hy := (mul_nonneg (sub_nonneg.mpr he.2) (b.excess i)).trans hl
+  have he' := mul_nonneg he.1 (b.gap i).le
+  constructor
+  · rw [le_div_iff₀ (b.weight i), mul_assoc, ← b.quadratic, sq, mul_mul_mul_comm]
+    exact mul_le_mul hl (by linarith only [hl, he'])
+      (mul_nonneg (sub_nonneg.mpr he.2) (add_nonneg (b.gap i).le (b.excess i))) hy
+  · rw [div_le_iff₀ (b.weight i), mul_assoc, ← b.quadratic, sq, mul_mul_mul_comm]
+    exact mul_le_mul hu (by linarith only [hu, he'])
+      (add_nonneg (b.gap i).le hy) (hy.trans hu)
+
+/-- For negative targets, B is total binder, and the excess is the free
+concentration. Recompute the base fraction from that free vector. -/
+def inventory (B : ℝ) (k y : L → ℝ) : ℝ :=
+  B / (1 + ∑ i, k i / y i) + ∑ i, y i
+
+private theorem inventory_scale {B α β : ℝ} (hB : 0 ≤ B)
+    (hk : ∀ i, 0 < k i) (hx : ∀ i, 0 < x i) (hy : ∀ i, 0 < y i)
+    (h : α ≤ β) (xy : ∀ i, α * x i ≤ β * y i) :
+    α * inventory B k x ≤ β * inventory B k y := by
+  have pos (z : L → ℝ) (hz : ∀ i, 0 < z i) : 0 < 1 + ∑ i, k i / z i :=
+    add_pos_of_pos_of_nonneg one_pos (Finset.sum_nonneg fun i _ =>
+      (div_pos (hk i) (hz i)).le)
+  unfold inventory
+  rw [mul_add, mul_add]
+  apply add_le_add
+  · have aux : α * (1 + ∑ i, k i / y i) ≤ β * (1 + ∑ i, k i / x i) := by
+      rw [mul_add, mul_add, mul_one, mul_one, Finset.mul_sum, Finset.mul_sum]
+      refine add_le_add h (Finset.sum_le_sum fun i _ => ?_)
+      rw [← mul_div_assoc, ← mul_div_assoc, div_le_div_iff₀ (hy i) (hx i)]
+      simpa only [mul_right_comm α (k i) (x i), mul_right_comm β (k i) (y i)] using
+        mul_le_mul_of_nonneg_right (xy i) (hk i).le
+    rw [← mul_div_assoc, ← mul_div_assoc, div_le_div_iff₀ (pos x hx) (pos y hy)]
+    linarith only [mul_le_mul_of_nonneg_right aux hB]
+  · rw [Finset.mul_sum, Finset.mul_sum]
+    exact Finset.sum_le_sum fun i _ => xy i
+
+/-- Necessary test. If each free concentration is correct to relative
+error ε, the base plus the free concentrations must also match the pool
+to relative error ε. For all-negative targets B = M + Σ |Hᵢ|. -/
+theorem trial_inventory (b : Balance d k M c x) (hy : ∀ i, 0 < y i)
+    {ε : ℝ} (he : 0 ≤ ε) (close : ∀ i, |y i - x i| ≤ ε * x i) :
+    |inventory (M + ∑ i, d i) k y - M| ≤ ε * M := by
+  have hx (i : L) : 0 < x i := by
+    have pos := mul_pos b.base (b.weight i)
+    rw [← b.quadratic] at pos
+    exact (mul_pos_iff_of_pos_right (add_pos_of_pos_of_nonneg (b.gap i) (b.excess i))).mp pos
+  have hB : 0 ≤ M + ∑ i, d i := by
+    rw [← b.budget]
+    exact add_nonneg (add_nonneg b.base.le (Finset.sum_nonneg fun i _ => b.excess i))
+      (Finset.sum_nonneg fun i _ => (b.gap i).le)
+  have correct : inventory (M + ∑ i, d i) k x = M := by
+    have baseeq : (M + ∑ i, d i) / (1 + ∑ i, k i / x i) = c := by
+      apply (div_eq_iff (add_pos_of_pos_of_nonneg one_pos
+        (Finset.sum_nonneg fun i _ => (div_pos (b.weight i) (hx i)).le)).ne').mpr
+      have term (i : L) : c * (k i / x i) = d i + x i := by
+        rw [← mul_div_assoc, ← b.quadratic, mul_div_cancel_left₀ _ (hx i).ne']
+      rw [← b.budget, mul_add, mul_one, Finset.mul_sum]
+      simp_rw [term, Finset.sum_add_distrib]
+      ring
+    rw [inventory, baseeq, b.budget]
+  have upper := inventory_scale hB b.weight hy hx (show (1 : ℝ) ≤ 1 + ε by linarith)
+    (fun i => by linarith only [(abs_le.mp (close i)).2])
+  have lower := inventory_scale hB b.weight hx hy (show 1 - ε ≤ 1 by linarith)
+    (fun i => by linarith only [(abs_le.mp (close i)).1])
+  rw [correct] at upper lower
+  exact abs_le.mpr ⟨by linarith only [lower], by linarith only [upper]⟩
+
+end Trials
+
 end
 
 end CellsProofs.Chemistry.BindingReleaseBounds
