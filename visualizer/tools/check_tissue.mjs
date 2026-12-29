@@ -36,12 +36,13 @@
 // case unless set), NAME (the pictures' prefix), EVIDENCE (the folder that holds the evidence folders). Chrome is what
 // CHROME names (tools/chrome_gpu.sh for the graphics card), in a place taken through tools/lib/browser_lock.mjs.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { createServer } from "./serve.mjs";
 import { lineOf } from "../src/replay/tissue_line.js";
 import { clock } from "../src/replay/format.js";
@@ -137,44 +138,28 @@ const release = await acquireBrowser({ wait: 60 * 60 * 1000 });
 const server = createServer({ offline: true, runs, log: () => {} });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const chrome = spawn(process.env.CHROME || "google-chrome", ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-let failed = null;
+let failed = null, browser = null;
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => { text += chunk; const m = text.match(/DevTools listening on (ws:\/\/\S+)/); if (m) resolve(m[1]); });
-    setTimeout(() => reject(new Error("no DevTools address")), 120000);
-  });
-  const socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  let nextId = 1;
-  const waiting = new Map();
   // What the page fetched of the runs' files, by file: the bytes that came over the wire.
   const fetched = new Map(), urls = new Map();
-  socket.onmessage = (event) => {
-    const m = JSON.parse(event.data);
-    if (m.method === "Network.responseReceived") urls.set(m.params.requestId, m.params.response.url);
-    if (m.method === "Network.loadingFinished") { const url = urls.get(m.params.requestId); if (url && /\/runs\/[^/]+\.json$/.test(url)) fetched.set(path.basename(new URL(url).pathname), m.params.encodedDataLength); }
-    const w = waiting.get(m.id); if (!w) return; waiting.delete(m.id); if (m.error) w.reject(new Error(m.error.message)); else w.resolve(m.result);
-  };
-  const send = (method, params = {}, sessionId) => new Promise((resolve, reject) => { const id = nextId++; waiting.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params, sessionId })); });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const page = (method, params) => send(method, params, sessionId);
+  browser = await launchPage({
+    profile: release.profile,
+    width: WIDTH,
+    height: HEIGHT,
+    within: 120000,
+    hideScrollbars: true,
+    emulate: { mobile: WIDTH < 760, theme: THEME, lessMotion: REDUCED },
+    onMessage: (m) => {
+      if (m.method === "Network.responseReceived") urls.set(m.params.requestId, m.params.response.url);
+      if (m.method === "Network.loadingFinished") { const url = urls.get(m.params.requestId); if (url && /\/runs\/[^/]+\.json$/.test(url)) fetched.set(path.basename(new URL(url).pathname), m.params.encodedDataLength); }
+    },
+  });
+  const { page, evaluate } = browser;
   await page("Runtime.enable");
   await page("Page.enable");
   await page("Network.enable");
   await page("Network.setCacheDisabled", { cacheDisabled: true });
   await page("Page.addScriptToEvaluateOnNewDocument", { source: `window.__pageErrors = []; addEventListener("error", (event) => __pageErrors.push(String(event.error?.stack || event.message)));` });
-  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: WIDTH < 760 });
-  const media = [{ name: "prefers-color-scheme", value: THEME }];
-  if (REDUCED) media.push({ name: "prefers-reduced-motion", value: "reduce" });
-  await page("Emulation.setEmulatedMedia", { features: media });
-  const evaluate = async (expression) => {
-    const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')", L = `${V}.current`;
   // Before a reading or a press, the page at rest by its own word (its busy(), src/core/busy.js), never a fixed time; a pause
   // kept is a window a check watches over, said where it stands (tools/lib/page_waits.mjs).
@@ -800,12 +785,10 @@ try {
   }
   const font = await evaluate(`document.fonts.check('12px Inter') ? "the page's font" : "a stand-in font"`).catch(() => "unknown");
   note(`drawn with ${font}`);
-  socket.close();
 } catch (error) {
   failed = error;
 } finally {
-  chrome.kill("SIGTERM");
-  await new Promise((resolve) => { chrome.once("exit", resolve); setTimeout(resolve, 8000); });
+  await browser?.end({ patience: 8000, force: false });
   await release();
   server.close();
 }
