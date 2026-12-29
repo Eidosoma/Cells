@@ -54,11 +54,11 @@ test("they turn by the same law: after a time t a direction still points its way
   for (let i = 0; i < walkers.turn.length; i += 4) mean += 1 - 2 * (walkers.turn[i] ** 2 + walkers.turn[i + 2] ** 2); // how much of its upright way is upright still
   assert.ok(Math.abs(mean / 6000 - Math.exp(-2 * D * t)) < 0.03, `${mean / 6000} against ${Math.exp(-2 * D * t)}`);
   assert.ok(D > 1150 && D < 1250, `${D} radians squared a second`);
-  // By halves as well, as a large crowd is drawn: each half by its own time, and no more.
-  const crowd = new Crowd(ready(new Walkers(nowhere(6000), { pace: 1e-9, turns: D, seed: 12 }))), upright = (half) => { let sum = 0; for (let k = half; k < 6000; k += 2) sum += 1 - 2 * (crowd.walkers.turn[4 * k] ** 2 + crowd.walkers.turn[4 * k + 2] ** 2); return sum / 3000; };
+  // A part at a time as well, as a large crowd is drawn: each by its own time, and no more.
+  const crowd = new Crowd(ready(new Walkers(nowhere(6000), { pace: 1e-9, turns: D, seed: 12 }))), upright = (part) => { let sum = 0; for (let k = part; k < 6000; k += 4) sum += 1 - 2 * (crowd.walkers.turn[4 * k] ** 2 + crowd.walkers.turn[4 * k + 2] ** 2); return sum / 1500; };
   crowd.write = () => {};
   for (let n = 0; n < 40; n++) crowd.step(t / 40, 1 / 60, 0.25, 0);
-  for (const half of [0, 1]) assert.ok(Math.abs(upright(half) - Math.exp(-2 * D * t)) < 0.05, `half ${half}: ${upright(half)}`);
+  for (const [part, gone] of [37, 38, 39, 40].entries()) assert.ok(Math.abs(upright(part) - Math.exp((-2 * D * t * gone) / 40)) < 0.06, `part ${part}: ${upright(part)}`);
 });
 
 test("what is walled stays in, leaps no wall on a long picture, and a crowd spread evenly stays so", () => {
@@ -103,14 +103,14 @@ test("in a cleft narrower than a step the law holds along it, and at a gate alon
   assert.ok(Math.abs(along(true) - 1) < 0.035 && along(false) < 0.94, `${along(true)} and ${along(false)}`);
 });
 
-test("a large crowd of any kind of walker that goes on by halves, as a crowd is drawn, keeps the law, and its dots their place in the order of drawing", () => {
+test("a large crowd of any kind of walker that goes on a part at a time, as a crowd is drawn, keeps the law, and its dots their place in the order of drawing", () => {
   const [real, dt] = PICTURES[0], pace = PACES.protein, open = { ends: [-50, 50], width: () => 1 }, lane = { spans: [[-0.2, 0.2], [-0.02, 0.02]], stretch: () => 1 };
   for (const [walkers, axes] of [[new Walkers(nowhere(4000), { pace, seed: 23 })], [new LaneWalkers(nowhere(4000), { pace, seed: 29, ...lane }), 1], [new GateWalkers(nowhere(4000), { pace, seed: 31, ...open }), 1]]) {
     const crowd = new Crowd(ready(walkers));
     crowd.write = () => {};
     for (let n = 0; n < 121; n++) crowd.step(dt, real, 0.25, 0);
-    const [one, other] = [0, 1].map((half) => { const at = crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 2 === half); return judged({ at, home: nowhere(2000), count: 2000 }, pace, (half ? 121 : 120) * dt, axes); });
-    assert.deepEqual([one, other], [[], []], walkers.constructor.name);
+    // A quarter in each short picture: the last of 121 took the first quarter along, and the others stand where they were one to three pictures before.
+    assert.deepEqual([121, 118, 119, 120].map((gone, part) => judged({ at: crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 4 === part), home: nowhere(1000), count: 1000 }, pace, gone * dt, axes)), [[], [], [], []], walkers.constructor.name);
   }
   // The dots it carries are drawn in the order of their spheres' centres: a sphere grows about its own centre, and never moves to the middle of the cell.
   const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([4, 0, 0, 6, 0, 0]), 3)));

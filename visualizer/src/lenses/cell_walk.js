@@ -184,16 +184,16 @@ export class GateWalkers extends Walkers {
 
 // ------------------------------------------------------------ a crowd, as it is drawn
 
-/** From how many walkers on a crowd goes on by halves. */
-const HALVED = 1000;
+/** From how many walkers on a crowd goes on a part at a time, and in how many parts. */
+const LARGE = 1000, QUARTERS = 4;
 
 /** Walkers and the drawn things they carry: dots, copies of a shape (or of two that go together), or shapes of their own. */
 export class Crowd {
   constructor(walkers) {
     this.walkers = walkers;
     this.waits = 0; // time of the cell that has gone by and is still to be walked
-    this.turn = 0; // which half goes next, of a large crowd, and what each is owed
-    this.owed = [0, 0];
+    this.turn = 0; // which part goes next, of a large crowd, and the time each is owed
+    this.owed = new Array(QUARTERS).fill(0);
     this.shown = Float64Array.from(walkers.home);
   }
 
@@ -201,12 +201,14 @@ export class Crowd {
   step(dt, real, shutter, least) {
     const { walkers } = this, all = (this.waits += dt);
     if (2 * walkers.pace * all < least * least && 2 * walkers.turns * all < 1e-3) return;
-    if (walkers.count > HALVED && shutter > 2 * real) {
-      // A large crowd goes on by halves, in turn, each by the time that has gone by since it went last: what is shown is smoothed over longer than that.
-      this.turn ^= 1;
-      walkers.step(all + this.owed[this.turn], this.turn, 2);
-      this.owed[this.turn] = 0;
-      this.owed[this.turn ^ 1] += all;
+    if (walkers.count > LARGE) {
+      // A large crowd goes on a part at a time, each by the time that has gone by since it went last, and each at least once in the time over which what is shown is smoothed: a quarter in a short picture, all in a long one.
+      const now = shutter > 0 ? Math.min(QUARTERS, Math.ceil((QUARTERS * real) / shutter)) : QUARTERS;
+      for (let part = 0; part < QUARTERS; part++) this.owed[part] += all;
+      for (let n = 0; n < now; n++, this.turn = (this.turn + 1) % QUARTERS) {
+        walkers.step(this.owed[this.turn], this.turn, QUARTERS);
+        this.owed[this.turn] = 0;
+      }
     } else walkers.step(all);
     this.waits = 0;
     if (all > 1.5 * dt) this.shown.set(walkers.at); // slower than any shutter
@@ -218,6 +220,7 @@ export class Crowd {
     this.walkers.reset();
     this.waits = 0;
     this.owed.fill(0);
+    this.turn = 0;
     this.shown.set(this.walkers.home);
   }
 }
