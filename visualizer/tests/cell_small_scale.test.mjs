@@ -16,10 +16,11 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as THREE from "three";
 import { buildCell, buildMolecules, CUT } from "../src/lenses/cell_parts.js";
-import { stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
+import { makeLayout, stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
 import { cellFrame } from "../src/lenses/shapes.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
+import { proteinsInMany } from "../src/lenses/parts/proteins_many.js";
 import { proteinKey, proteinNamed } from "../src/lenses/protein_words.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -348,6 +349,18 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     const outerAt = envelope.membrane_nm / 2 + envelope.between_nm + envelope.outer_nm / 2, sides = ["in", "outer", "on outer", "between", "outside", "inside", "not known"], sideOf = kinds.rows.map((row) => row[4]);
     assert.ok(count > 60000 && at.length === 4 * count && kind.length === count, `${count} stand`);
     assert.ok(steps < 10 * count, `${steps} places tried`); // and it ends: a page that looked for room without end would stand still
+    // In pieces, however long one looks for room: no more than some 2,000 places in one, each asked of the cell at most three times.
+    {
+      const species = scene.species.find((item) => item.id === "ecoli"), layout = makeLayout("real", { shape: species.levels[1].shape, parts, has: () => true, neighbours: false, notes: [] });
+      let asked = 0, most = 0;
+      const env = { ...layout, cut: CUT, inside: (spot) => (asked++, layout.inside(spot)) }, list = proteinsInMany(env, kinds, crowd.ribosomes);
+      for (let step = list.next(); ; step = list.next()) {
+        most = Math.max(most, asked);
+        asked = 0;
+        if (step.done) break;
+      }
+      assert.ok(most <= 6100, `${most} questions in one piece`);
+    }
     // As dense inside as the cell that was counted: its copies over its volume, less what its envelope takes (some 11 in a hundred).
     const inner = (where) => kinds.rows.reduce((sum, row) => sum + (where.includes(row[4]) ? row[1] : 0), 0), ring = frame.outline.ring(0, CUT, 16), area = Math.abs(ring.reduce((sum, a, i) => { const b = ring[(i + 1) % ring.length]; return sum + a.x * b.z - b.x * a.z; }, 0)) / 2 / nm ** 2;
     const dense = (wanted.inside + wanted["not known"]) / (area * 10 * 1e-9), counted = inner(["inside", "not known"]) / grown.volume_um3;

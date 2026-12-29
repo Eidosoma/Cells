@@ -53,7 +53,7 @@ export function wantedIn(env, kinds) {
 /** The order they are placed in: what has the least room first. */
 const ORDER = ["in", "outer", "on outer", "between", "outside", "inside", "not known"];
 const TRIES = { in: 400, outer: 400 }, ELSE = 120; // a protein is given up after so many places were taken: said, not hidden
-const PIECE = 400; // proteins placed between two pieces of work (core/making.js)
+const PIECE = 2000; // places tried between two pieces of work (core/making.js): by what is tried, since a kind that finds no more room tries the longest
 
 /** How far, about, a point is from an ellipsoid (0 or less within it), the point in its own axes: the first step of the way there, close enough for a neighbour's room. */
 function off(x, y, z, a, b, c) {
@@ -157,7 +157,7 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
       const radius = radii[index];
       for (let one = 0; one < many; one++) {
         for (let guard = 0; guard < tries; guard++) {
-          steps++;
+          if (++steps % PIECE === 0) yield;
           const y = cut - radius - random() * Math.max(0, slab - 2 * radius);
           if (away) {
             // The outline is the cut's; the membrane runs a little outside it deeper in the slab, and leans: `inside` says how far off it a point is, and the second step meets it.
@@ -174,7 +174,6 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
           kind[count++] = index;
           break;
         }
-        if (one % PIECE === PIECE - 1) yield;
       }
       yield;
     }

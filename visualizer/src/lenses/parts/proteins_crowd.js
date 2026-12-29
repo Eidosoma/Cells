@@ -6,7 +6,8 @@ import * as THREE from "../../three.js";
 import { jobTokens, jobsShow } from "./proteins.js";
 
 const WHITE = new THREE.Color(0xffffff);
-const HELD = new Set(["in", "outer", "on outer", "outside"]); // the sides that belong to a membrane: a press there chooses the membrane
+// What a press on one chooses, by its side: the cell's inside, or else the membrane, whose envelope holds all that stands beyond it. (The page names only what can be chosen.)
+const INSIDE = new Set(["inside", "not known"]);
 
 /** The colour a token of the page's palette (src/page.css) has now. */
 const toned = (palette, token) => new THREE.Color(palette[token.replace(/-(.)/g, (_, letter) => letter.toUpperCase())]);
@@ -52,7 +53,7 @@ export function* crowdOn(part, made, kinds) {
     if (distance < raycaster.near || distance > raycaster.far) return;
     if (mesh.userData.marks[0]?.index !== met) {
       const row = kinds.rows[kind[met]];
-      mesh.userData.marks[0] = { index: met, kind: row, token: names[tokenOf[kind[met]]], held: HELD.has(row[side]), position: new THREE.Vector3().fromArray(at, 4 * met), radius: at[4 * met + 3] };
+      mesh.userData.marks[0] = { index: met, kind: row, token: names[tokenOf[kind[met]]], held: !INSIDE.has(row[side]), position: new THREE.Vector3().fromArray(at, 4 * met), radius: at[4 * met + 3] };
     }
     mesh.userData.met = 0;
     hits.push({ distance, point, object: mesh, instanceId: met });
