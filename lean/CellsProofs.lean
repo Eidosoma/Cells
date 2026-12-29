@@ -97,6 +97,7 @@ import CellsProofs.Tissue.PeriodicShortLag
 import CellsProofs.Tissue.PartialProfile
 import CellsProofs.Tissue.MovingPortInventory
 import CellsProofs.Tissue.FieldClock
+import CellsProofs.Tissue.FieldDepletion
 import CellsProofs.Tissue.FieldIncrement
 import CellsProofs.Tissue.CellGrowth
 import CellsProofs.Tissue.GroundedCapacitor
