@@ -79,7 +79,7 @@ export class FetchWaits {
     this.listeners = new Set();
     this.onOnline = () => this.retry();
     this.listening = null;
-    this.fetch = (url, init) => this.get(url, init);
+    this.fetch = (url, init, what) => this.get(url, init, what);
   }
 
   /** A file's path inside the package, from its address. */
@@ -145,11 +145,14 @@ export class FetchWaits {
     }
   }
 
-  /** The page's fetch: an answer handed on (as `fetch` gives it), or a wait until one arrives. */
-  async get(url, init = {}) {
+  /**
+   * The page's fetch: an answer handed on (as `fetch` gives it), or a wait until one arrives. `what` names a file that is
+   * not the package's own (the page's list of its packages, which is read before any file of one), for the words of its wait.
+   */
+  async get(url, init = {}, what = null) {
     const signal = init.signal ?? null;
     if (signal?.aborted) throw abortOf(signal);
-    const one = new Fetching(this, url, init);
+    const one = new Fetching(this, url, init, what);
     try {
       const response = await one.answer();
       if (!response.ok || response.body === null) {
@@ -166,7 +169,7 @@ export class FetchWaits {
   // ---- the waits, kept by Fetching
 
   begin(one) {
-    const wait = { path: one.path, tries: 0, reason: null, reasons: [], state: "trying", due: null, since: this.now(), go: null, stop: null, cut: null };
+    const wait = { path: one.path, what: one.what, tries: 0, reason: null, reasons: [], state: "trying", due: null, since: this.now(), go: null, stop: null, cut: null };
     this.waits.add(wait);
     this.made += 1;
     const online = this.online ?? globalThis.window ?? null;
@@ -196,10 +199,11 @@ export class FetchWaits {
 
 /** One fetch of one file: its tries, its wait once it has not arrived, and its body read as the resolver reads it. */
 class Fetching {
-  constructor(waits, url, init) {
+  constructor(waits, url, init, what) {
     this.waits = waits;
     this.url = url;
     this.path = waits.pathOf(url);
+    this.what = what;
     this.signal = init.signal ?? null;
     // A redirect is refused by the resolver (`redirect: "error"`), and fetch then rejects as it does for a fetch that did not
     // arrive: asked for by hand, it is told apart, and refused at once.
@@ -379,7 +383,7 @@ class Arriving extends Response {
 export function fetchWords(list, now) {
   if (!list.length) return "";
   const first = list[0], several = list.length > 1;
-  const what = several ? `${list.length} files of the package could not be fetched (the first, ${first.path}: ${first.reason})` : `A file of the package could not be fetched (${first.path}: ${first.reason})`;
+  const what = several ? `${list.length} files of the package could not be fetched (the first, ${first.path}: ${first.reason})` : `${first.what ?? "A file of the package"} could not be fetched (${first.path}: ${first.reason})`;
   const tried = `tried ${first.tries} ${first.tries === 1 ? "time" : "times"}`;
   const paused = list.filter((wait) => wait.state === "paused").map((wait) => wait.due);
   const state = list.some((wait) => wait.state === "trying")

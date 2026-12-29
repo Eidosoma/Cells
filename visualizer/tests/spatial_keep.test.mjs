@@ -33,6 +33,7 @@ import { httpResolver } from "../src/spatial/resolver.js";
 import { ArrayStore, sha256 } from "../src/spatial/arrays.js";
 import { readFileSync } from "node:fs";
 import { KEEP_FORMAT, KEEP_MOST, KEEP_PREFIX, Kept, LOCK, LOCK_WAIT, Ledger, OLD_PREFIX, PACKAGE_MOST, ROOM_SHARE, forgetKept, keepStorage, keptNow, packageKeep } from "../src/lenses/spatial_keep.js";
+import { fetchWords } from "../src/lenses/spatial_fetch.js";
 import { AboutPart, KEPT_WORDS, aboutOf } from "../src/ui/about.js";
 
 /**
@@ -657,7 +658,8 @@ test("a site's public page: its package fetched from the store, a data file read
   assert.deepEqual([first.pack.keep.account().stored, first.pack.keep.account().found], [2, 2]);
   assert.deepEqual([second.pack.keep.account().found, second.pack.keep.account().stored], [2, 0]);
   // The card names a file by its path inside the package: the waits' own counts are by that path.
-  assert.deepEqual([...first.pack.fetches.asked.keys()], Object.keys(data));
+  // The page's list, which says that the release carries the package, is asked for through the same waits, before any file of it.
+  assert.deepEqual([...first.pack.fetches.asked.keys()], ["packages/index.json", ...Object.keys(data)]);
   assert.ok([...first.pack.fetches.asked.values()].every((count) => count === 1));
   // Planted: the page's resolver as it was before this head, which hands on `kind` and `read` alone.
   const before = await publicVisits({ plant: "before" });
@@ -718,6 +720,102 @@ test("nothing is kept on the unlisted page, on a local page, on the artifact's p
   // Planted: a keep given on every page. The local page keeps, and the row finds it.
   const planted = await twice("local", { plant: true });
   assert.ok(planted.keeps && planted.opened > 0 && planted.fetched.length < 4, `the planted keep on the local page is found: ${JSON.stringify(planted.fetched)}`);
+});
+
+/**
+ * A public page's package asked for its first data file while the page's list is answered as `steps` say, one step an ask:
+ * "drop" (the browser's own failure, a TypeError), "cut" (a body that stops part way), a status, or "list" (the list; so is
+ * every ask past the steps). `fn` is given the page, the package, the read, and what was asked for.
+ */
+async function listAnswered(steps, fn, { id = "demo", plant = null } = {}) {
+  const { fetch: whole, block, asked, data } = site(), name = Object.keys(data)[0];
+  const fetch = async (url, init) => {
+    const step = String(url) === "packages/index.json" ? (steps.shift() ?? "list") : "list";
+    if (step === "list") return whole(url, init);
+    asked.push(String(url));
+    if (step === "drop") throw new TypeError("Failed to fetch");
+    if (step === "cut") {
+      let pulls = 0;
+      return new Response(new ReadableStream({ pull: (controller) => (pulls++ ? controller.error(new TypeError("network error")) : controller.enqueue(new TextEncoder().encode('{"format"'))) }), { status: 200 });
+    }
+    return new Response("not the list", { status: step });
+  };
+  return inPage({ caches: cacheStorage(new Map()), fetch }, async () => {
+    const page = pageOf("public", block);
+    // Planted: the list asked for once, through no waits, as before this head.
+    if (plant === "asked once") page.pagePackagesRead = () => Viewer.prototype.pagePackagesRead.call(page);
+    const pack = page.pagePackage(id), read = { settled: false, value: null, error: null };
+    read.promise = pack.resolver.read(name).then((value) => Object.assign(read, { settled: true, value }), (error) => Object.assign(read, { settled: true, error }));
+    await turns();
+    return fn({ page, pack, read, asked, bytes: data[name], name });
+  });
+}
+const turns = async () => {
+  for (let k = 0; k < 25; k += 1) await new Promise((resolve) => setImmediate(resolve));
+};
+const listAsks = (asked) => asked.filter((url) => url === "packages/index.json").length;
+
+test("a public page's list of its packages that did not arrive is asked for again, and the package read once it has: dropped, cut off part way, a 503 and a 429 (planted: the list asked for once)", async () => {
+  const arrives = (step, plant) =>
+    listAnswered([step], async ({ page, pack, read, asked, bytes }) => {
+      const wait = pack.fetches.list()[0] ?? null, waited = { settled: read.settled, state: wait?.state, words: fetchWords(pack.fetches.list(), wait?.due - 1000), asked: [...asked] };
+      pack.fetches.retry(); // its pause of a second, cut short
+      await read.promise;
+      const before = asked.length;
+      await page.pagePackages();
+      return { waited, value: read.value && [...new Uint8Array(read.value)], bytes: [...bytes], error: read.error, asks: listAsks(asked), again: asked.length - before, size: pack.fetches.size };
+    }, { plant });
+  for (const [step, reason] of [["drop", "Failed to fetch"], ["cut", "its bytes stopped arriving (network error)"], [503, "the server answered 503"], [429, "the server answered 429"]]) {
+    const found = await arrives(step);
+    assert.deepEqual(found.waited, { settled: false, state: "paused", words: `The page's list of replays could not be fetched (packages/index.json: ${reason}): tried 1 time; tried again in 1 s. Nothing is refused for it while it is waited for.`, asked: ["packages/index.json"] }, `${step}: waited for, nothing of the package asked for before it`);
+    assert.equal(found.error, null, `${step}`);
+    assert.deepEqual(found.value, found.bytes);
+    assert.deepEqual([found.asks, found.again, found.size], [2, 0, 0], `${step}: asked twice, then kept for the page's life`);
+  }
+  const planted = await arrives("drop", "asked once");
+  assert.match(planted.error?.says ?? "", /could not be read, so “demo” is not opened/, "the planted single ask is found: the package refused for a list that only failed to arrive");
+});
+
+test("a list dropped at every try is waited for and never refused; let go of meanwhile, it ends in an abort, and the next package asks afresh", async () => {
+  await listAnswered(["drop", "drop", "drop", "drop", "drop"], async ({ page, pack, read, asked, bytes, name }) => {
+    for (let k = 0; k < 3; k += 1) {
+      pack.fetches.retry();
+      await turns();
+    }
+    assert.deepEqual([read.settled, pack.fetches.held, pack.fetches.list()[0].tries], [false, true, 4], "past its pauses it waits for the visitor");
+    // A second read of the package meanwhile waits on the same ask.
+    const second = pack.resolver.read(name).catch((error) => error);
+    await turns();
+    assert.equal(listAsks(asked), 4);
+    pack.fetches.end(); // the package's view let go (src/lenses/spatial.js, dispose)
+    await read.promise;
+    assert.equal(read.error?.name, "AbortError", "an abort, never a list that is not there");
+    assert.equal((await second).name, "AbortError");
+    // The next package has waits of its own: one drop more, then the list.
+    const next = page.pagePackage("demo"), again = next.resolver.read(name);
+    await turns();
+    assert.equal(next.fetches.size, 1);
+    next.fetches.retry();
+    assert.deepEqual([...new Uint8Array(await again)], [...bytes]);
+    assert.equal(listAsks(asked), 6);
+  });
+});
+
+test("a list that is not there or is no list refuses the package at once, asked for once; a package it does not name is refused unread after a wait too", async () => {
+  await listAnswered([404], async ({ pack, read, asked }) => {
+    assert.match(read.error?.says ?? "", /could not be read, so “demo” is not opened: load the page again/);
+    assert.deepEqual([read.error.code, pack.fetches.made, asked], ["path.missing", 0, ["packages/index.json"]]);
+  });
+  await listAnswered([200], async ({ pack, read, asked }) => {
+    assert.match(read.error?.says ?? "", /could not be read/);
+    assert.deepEqual([pack.fetches.made, asked], [0, ["packages/index.json"]]);
+  });
+  await listAnswered(["drop"], async ({ pack, read, asked }) => {
+    pack.fetches.retry();
+    await read.promise;
+    assert.match(read.error?.says ?? "", /carries no package “other”/);
+    assert.deepEqual(asked, ["packages/index.json", "packages/index.json"], "nothing of it fetched");
+  }, { id: "other" });
 });
 
 // ---- About's part on what this browser keeps (src/ui/about.js, KeptPart)

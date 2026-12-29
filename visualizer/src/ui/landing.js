@@ -17,6 +17,7 @@
 
 import { h, svg, statusSwatch, formatDate } from "./dom.js";
 import { loadBeside } from "../lenses/protein_shelves.js";
+import { FetchWaits } from "../lenses/spatial_fetch.js";
 import { addressOf, readFiles } from "../core/files.js";
 import { CARDS_FILE, DETAILS_FILE, CARD, cardsProblems, detailsProblems, landingOf, faceOf, detailOf, opensOf, partNameOf, stillOf, openFirst, bandHolding, controlOf, readKept, writeKept } from "../replay/landing.js";
 import { experimentPaper } from "./experiment_paper.js";
@@ -42,8 +43,8 @@ export class LandingLens {
    * `sourceUrl(source)` and `door(part)` are the scene's, for the detail; `statuses` the map's status ids.
    * `local` is given only on a page its own server serves, never on a published one: the spatial replay's play
    * packages that server keeps (`list()`, `open(item)`) and a folder of this machine (`folder(files)`, `show(pack)`).
-   * `staged` is given only on a site's release that carries play packages: those packages (`list()`, `open(item)`), and
-   * nothing else to open (docs/HOSTING_AND_API.md, section 11). Never both. `unlisted` is given only on an unlisted
+   * `staged` is given only on a site's release that carries play packages: those packages (`list(waits)`, asked for through
+   * the landing's own waits, and `open(item)`), and nothing else to open (docs/HOSTING_AND_API.md, section 11). Never both. `unlisted` is given only on an unlisted
    * experiment's page: what it is, and the one experiment at its own address (`open()`, none where its address names
    * none); it lists nothing.
    * `cards` false: the page carries none of the experiments the cards are of, so none is fetched or drawn (a local page
@@ -221,12 +222,20 @@ export class LandingLens {
    * What a site's release carries of the spatial replay: the play packages published with it, each by its own title and,
    * where its manifest says it is an example, its words of that; a package its list gives as not listed is left out
    * (listedPackages), and plays by its address alone. Nothing else is offered: no folder of this machine and no package
-   * by an address (the published page plays only what was staged with it, SPECIFICATION.md, section 13.1).
+   * by an address (the published page plays only what was staged with it, SPECIFICATION.md, section 13.1). A list that did
+   * not arrive is asked for again by itself, and past that waits for “Try again” or the browser online again
+   * (src/lenses/spatial_fetch.js), said here meanwhile.
    */
   stagedSection() {
     const list = h("div", { class: "landing-staged-list" });
     const note = h("p", { class: "landing-note", role: "status" }, "Reading the list of replays…");
-    this.staged.list().then((all) => {
+    const waits = (this.listWaits = new FetchWaits());
+    const again = h("button", { class: "pill-button landing-staged-again", type: "button", hidden: true, onclick: () => waits.retry() }, "Try again");
+    waits.listen(() => {
+      again.hidden = !waits.size || (again.hidden && !waits.held); // it stays while its press is tried: the keyboard keeps its place
+      if (waits.size) note.textContent = waits.held ? "The list of replays did not arrive." : "The list of replays did not arrive. Asking for it again…";
+    });
+    this.staged.list(waits).then((all) => {
       const items = listedPackages(all);
       list.replaceChildren(
         ...items.map((item) =>
@@ -235,14 +244,15 @@ export class LandingLens {
       );
       note.textContent = items.length ? "" : all.length ? "No replay is listed here." : "The list of replays could not be read.";
       note.hidden = Boolean(items.length);
-    });
+    }, () => {}); // let go of while it was waited for (dispose)
     return h(
       "section",
       { class: "landing-staged", "aria-label": "Replays in 3D" },
       h("h2", { class: "landing-staged-title" }, "Replays in 3D"),
       h("p", { class: "landing-staged-words" }, "Runs recorded for the spatial replay and published with this page. Each opens in 3D, and the page checks every file of it as it plays."),
       list,
-      note
+      note,
+      again
     );
   }
 
@@ -528,6 +538,7 @@ export class LandingLens {
     else bring();
   }
   dispose() {
+    this.listWaits?.end("The page's landing was let go.");
     this.observer?.disconnect();
     this.box.remove();
   }
@@ -621,7 +632,7 @@ export const LANDING_CSS = /* css */ `
 @media (max-width: 760px) {
   .landing-inner { gap: 22px; }
   .landing-band.is-first .landing-grid, .landing-grid { grid-template-columns: minmax(0, 1fr); }
-  .landing-more, .landing-again, .landing-not-run .link-button, .landing-fold { min-height: 44px; }
+  .landing-more, .landing-again, .landing-staged-again, .landing-not-run .link-button, .landing-fold { min-height: 44px; }
   .landing-open { min-height: 44px; }
 }
 `;

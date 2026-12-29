@@ -1230,10 +1230,14 @@ holds them too:
   on no more of it (the marks of what moved, every body's trail and a body's card only where the hint names them);
   `bodies-in-medium` opens on all four by its hint alone. The bytes and requests to the first picture and to the
   check's end are recorded.
+- **The page's list of its packages dropped by the browser**, as a connection lost. Dropped once, a package's link opens
+  all the same: the page asks again by itself. Dropped at every try, the package's card and the landing each say that it
+  did not arrive, and “Try again” brings it.
 - **Faults planted, each caught.**
 
   | Planted | Caught by |
   | --- | --- |
+  | The list's ask that did not arrive handed on at once, as before the thirty-fourth head | The row of a package's link: the package is refused |
   | A package marked private, among the packages to stage | The staging (`sitePackages`), by name and reason |
   | A package that states no licence | The staging, by name and reason |
   | A package over the cap (the cap given one byte less than the package) | The staging, with its bytes and the cap |
