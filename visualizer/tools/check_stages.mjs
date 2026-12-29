@@ -19,11 +19,12 @@
 //
 // One browser, through the browser lock (tools/lib/browser_lock.mjs). The first page of the fresh browser is not pictured.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { DEFAULT_SCENE, ROOT } from "./lib/build_page.mjs";
 import { seenRow } from "./lib/seen_text.mjs";
 import { syntheticIndex, syntheticRun } from "../tests/helpers/synthetic_replay.mjs";
@@ -82,45 +83,8 @@ const release = await acquireBrowser();
 const server = createServer({ offline: true, scene: sceneFile, runs: path.join(HERE, "runs"), log: () => {} });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const chrome = spawn(process.env.CHROME || "google-chrome", ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=0", `--window-size=${WIDTH},${HEIGHT}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-const endpoint = await new Promise((resolve, reject) => {
-  let text = "";
-  chrome.stderr.on("data", (chunk) => {
-    text += chunk;
-    const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-    if (match) resolve(match[1]);
-  });
-  setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 30000);
-});
-const socket = new WebSocket(endpoint);
-await new Promise((resolve, reject) => {
-  socket.onopen = resolve;
-  socket.onerror = reject;
-});
-let nextId = 1;
-const waiting = new Map();
-socket.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  const entry = waiting.get(message.id);
-  if (!entry) return;
-  waiting.delete(message.id);
-  if (message.error) entry.reject(new Error(message.error.message));
-  else entry.resolve(message.result);
-};
-const send = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    const id = nextId++;
-    waiting.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-const page = (method, params) => send(method, params, sessionId);
-const evaluate = async (expression) => {
-  const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-  return reply.result.value;
-};
+const browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 30000, hideScrollbars: true });
+const { page, evaluate } = browser;
 const V = "document.querySelector('cells-viewer')";
 const L = `${V}.lenses.get("cell")`;
 /** Wait, on the page's own state, until `expression` holds (at most `ms`): its value, or null. */
@@ -285,11 +249,7 @@ try {
 } catch (error) {
   check("the check ran to its end", false, error.message);
 } finally {
-  socket.close();
-  const closed = new Promise((resolve) => chrome.once("close", resolve));
-  chrome.kill();
-  await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 4000))]);
-  if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
+  await browser.end();
   server.close();
   release();
 }

@@ -31,11 +31,11 @@
 // card draws the look. It never waits on a frame rate. Where it compares two pictures, the
 // page is held still (it asks for reduced motion), so that they differ only by what was changed.
 
-import { spawn } from "node:child_process";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { distance, leastDeficient, THRESHOLDS } from "./lib/colour_vision.mjs";
 import { seenRow } from "./lib/seen_text.mjs";
@@ -67,55 +67,22 @@ const base = `http://127.0.0.1:${server.address().port}/`;
 // A check's window is small, since each picture is drawn in software; it is still wide enough for
 // the labels' columns, and for the species switch to stand in the bar and not in the view's card.
 const WIDTH = Number(process.env.WIDTH || (looking ? 1440 : 1040)), HEIGHT = Number(process.env.HEIGHT || (looking ? 900 : 640));
-const chrome = spawn(
-  process.env.CHROME || "google-chrome",
-  ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
-  { stdio: ["ignore", "ignore", "pipe"] }
-);
-const endpoint = await new Promise((resolve, reject) => {
-  let text = "";
-  chrome.stderr.on("data", (chunk) => {
-    text += chunk;
-    const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-    if (match) resolve(match[1]);
-  });
-  setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 120000);
-});
-const socket = new WebSocket(endpoint);
-await new Promise((resolve, reject) => {
-  socket.onopen = resolve;
-  socket.onerror = reject;
-});
-let nextId = 1;
-const waiting = new Map();
 // What the page's own console calls an error: a shader that does not compile is said there, and nowhere else.
 const consoleErrors = [];
-socket.onmessage = (event) => {
-  const message = JSON.parse(event.data);
-  if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") consoleErrors.push(message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ").slice(0, 600));
-  if (message.method === "Runtime.exceptionThrown") consoleErrors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 600));
-  const entry = waiting.get(message.id);
-  if (!entry) return;
-  waiting.delete(message.id);
-  if (message.error) entry.reject(new Error(message.error.message));
-  else entry.resolve(message.result);
-};
-const send = (method, params = {}, sessionId) =>
-  new Promise((resolve, reject) => {
-    const id = nextId++;
-    waiting.set(id, { resolve, reject });
-    socket.send(JSON.stringify({ id, method, params, sessionId }));
-  });
-const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-const page = (method, params) => send(method, params, sessionId);
+const browser = await launchPage({
+  profile: release.profile,
+  width: WIDTH,
+  height: HEIGHT,
+  within: 120000,
+  hideScrollbars: true,
+  emulate: {},
+  onMessage: (message) => {
+    if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") consoleErrors.push(message.params.args.map((arg) => arg.value ?? arg.description ?? "").join(" ").slice(0, 600));
+    if (message.method === "Runtime.exceptionThrown") consoleErrors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 600));
+  },
+});
+const { page, evaluate } = browser;
 await page("Runtime.enable");
-await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
-const evaluate = async (expression) => {
-  const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-  if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-  return reply.result.value;
-};
 const V = "document.querySelector('cells-viewer')";
 const S = `${V}.stage`;
 /** Whether the page asks for less motion. Asked before a load, the page starts still: nothing in it moves by itself. */
@@ -673,7 +640,7 @@ try {
     check("every view draws", second.every((seen) => seen.lit > 0), JSON.stringify(second.map((seen) => seen.lit)));
     const steady = walk.map((_, index) => alike(first[index], second[index]));
     check("walking the views twice gives the same pictures, so a third walk can be compared", steady.every(Boolean), JSON.stringify(walk.map(([name], index) => [name, first[index].light, second[index].light])));
-    await send("Browser.crashGpuProcess", {});
+    await browser.send("Browser.crashGpuProcess", {});
     await sleep(6000);
     let back = false;
     for (let tries = 0; tries < 60 && !back; tries++) {
@@ -1097,14 +1064,7 @@ try {
     check("no script errors or blocked loads were reported by the page", pageLog.length === 0, `${pageLog.length} messages`);
     check("the page's console reported no error (a shader that does not compile is said there)", consoleErrors.length === 0, `${consoleErrors.length} errors`);
   }
-  socket.close();
-  {
-    const closed = new Promise((resolve) => chrome.once("close", resolve));
-    chrome.kill();
-    await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 4000))]);
-    if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
-    await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 2000))]);
-  }
+  await browser.end();
   server.close();
   release();
 }
