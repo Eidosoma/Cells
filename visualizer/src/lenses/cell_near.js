@@ -30,7 +30,7 @@ const SHAPES = {
   lipid: [[0, 0, 0, 0.4]],
 };
 /** How large on the page, in its pixels, a kind must be drawn to come in, and to be there whole; and the way across it in nanometres. */
-const SEEN = { ribosome: [1.8, 3.4, 27], protein: [5, 9, 5], atp: [2.2, 4.5, 1.6], ion: [2.4, 4.5, 0.44], lipid: [1.6, 3, 0.8] };
+const SEEN = { ribosome: [1.8, 3.4, 27], protein: [8, 14, 5], atp: [2.2, 4.5, 1.6], ion: [2.4, 4.5, 0.44], lipid: [1.6, 3, 0.8] };
 /**
  * How much longer than by the measured pace a protein's own steps are, so that among its neighbours, which turn many of them back, it gets on at that pace over ways longer than itself. Of steps of
  * `far` nanometres so large a part of the pace is left: measured on this crowd from 0.08 to 0.9 (tests/cell_walk.test.mjs), and the length asked for is the one with which the measured pace comes out.

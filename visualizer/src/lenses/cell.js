@@ -753,7 +753,8 @@ export class CellLens {
     } else if (!sheet.ready) {
       sheet.coming = true;
       this.sheetAhead ??= stage.meanwhile(this.holdSheet());
-    } else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
+    } else if (this.living && this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay()); // the sheet's dress is waited for with the picture standing; the cell's shaders would hold the page up
+    else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
     else if (this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay());
   }
 
@@ -780,7 +781,13 @@ export class CellLens {
   *holdSheet() {
     yield* this.sheetPieces();
     this.sheet.ready = true;
+    this.heldNext();
+  }
+
+  /** One list is made. The next is begun from a frame, and a page at rest has none: the living page asks for one. */
+  heldNext() {
     this.sheetAhead = null;
+    if (this.living) this.stage.invalidate();
   }
 
   /** The sheet comes after both sizes of the cell, as it lies in the picture: of two clear things equally far away, the one made first is drawn first. */
@@ -796,17 +803,23 @@ export class CellLens {
 
   /** A solid part has another shader as soon as it is seen through: without this the page stands still for all of them at the first step out, or in where it opened farther out. */
   *holdWay() {
-    const { pictured } = this, shown = [];
-    for (const child of this.cellZone?.root.children ?? []) child.traverseVisible((object) => object.material && !Array.isArray(object.material) && shown.push(object));
-    yield* shadersOf(this.stage.renderer, shown, this.drawnHow);
+    const { pictured, living, stage: { renderer, camera, finish } } = this, shown = [];
+    for (const { root } of living ? this.zones.filter((zone) => zone !== this.sheetZone && this.shows(zone)) : [this.cellZone].filter(Boolean))
+      for (const child of root.children) child.traverseVisible((object) => object.material && !Array.isArray(object.material) && shown.push(object));
+    if (living) {
+      // Somebody who comes in from outside sees it whole first, with its contact shade; what is hidden still is made for no picture before that.
+      yield* shadersOf(renderer, shown, { ...this.drawnHow, turns: undefined });
+      if (finish) yield* finish.making({ traverseVisible: (each) => shown.forEach(each) }, camera, finish.contact);
+    }
+    yield* shadersOf(renderer, shown, this.drawnHow);
     this.wayOut = pictured;
-    this.sheetAhead = null;
+    this.heldNext();
   }
 
   *dressSheet() {
     yield* this.sheetFinery.making(this.stage.level);
     this.sheetFinery.dress();
-    this.sheetAhead = null;
+    this.heldNext();
   }
 
   /** What a shader made ahead depends on, beside its surface (`shadersOf`, core/making.js). */
