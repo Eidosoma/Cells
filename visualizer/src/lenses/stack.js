@@ -5,11 +5,13 @@
 import * as THREE from "../three.js";
 import { StatusMaterials, STATUS_ORDER, formOf, roundedSlab, linkCurve, glyphSprite } from "../core/materials.js";
 import { disposeTree } from "../core/stage.js";
+import { fitView } from "./shelves_view.js";
 import { paintedTexture } from "../core/painted.js";
 
 const NODE = { w: 3.7, d: 2.4, gapX: 0.85, gapZ: 0.95 };
 const PLATE_PAD = 1.5;
 const LEVEL = 8.6;
+const NAMES_BESIDE = 40; // how far a layer's name reaches out at the left of its plate, in pixels
 const SEMANTIC_KINDS = new Set(["requires", "writes", "provides", "reads", "conflicts", "scoped_conflict", "wraps", "couples", "binds", "runs", "compared_with", "runs_on", "extends", "delivers", "operator_of"]);
 const KIND_TOKEN = {
   requires: "kindRequires", reads: "kindRequires", uses: "kindRequires", operator_of: "kindRequires", wraps: "kindRequires", couples: "kindRequires", binds: "kindRequires", runs_on: "kindRequires",
@@ -344,7 +346,7 @@ export class StackLens {
     stage.sun.position.set(tower.width * 0.9, tower.height + 60, tower.depth * 3 + 30);
     stage.sun.target.position.set(0, tower.height / 2, 0);
     stage.rig.limits = { minDistance: 10, maxDistance: 520, minPolar: 0.25, maxPolar: Math.PI / 2 - 0.03 };
-    stage.rig.setView(this.homeView());
+    this.goHome();
     this.buildLabels();
     this.refresh();
   }
@@ -352,6 +354,24 @@ export class StackLens {
   deactivate() {
     this.stage.scene.remove(this.root);
     this.labels.clear();
+  }
+
+  goHome() {
+    const { rig } = this.stage;
+    rig.setView(this.homeView());
+    this.home = { distance: rig.distance, target: rig.target.clone() };
+  }
+
+  /** Whether the window has little room beside its cards or under its bar: an upright tablet, a phone held sideways (styles.js has the same widths). */
+  tight() {
+    const { width, height } = this.stage;
+    return height <= 540 ? width >= 640 && width < 1280 : width > 760 && width < 1024;
+  }
+
+  /** The page has laid out its cards, which it does after the view opens: in a tight window the stack is framed again in what they leave, unless it has been moved since. */
+  roomChanged() {
+    const { rig } = this.stage, { home } = this;
+    if (home && this.tight() && !rig.flight && rig.distance === home.distance && rig.target.equals(home.target)) this.goHome();
   }
 
   homeView() {
@@ -362,6 +382,14 @@ export class StackLens {
     const right = narrow ? tower.width / 2 + 2 : (this.ladderInfo?.x ?? tower.width / 2) + 4;
     const spanX = right - left, spanY = tower.height + 9;
     const half = Math.tan((stage.camera.fov * Math.PI) / 360);
+    if (this.tight()) {
+      // Framed in the room itself: over the whole window its upper layers stood under the bar, and their names behind the card at the left.
+      const points = [], beside = (stage.insets?.right || 0) / 2, { width, height, cardsLeft = 0 } = stage;
+      for (const x of [left, right]) for (const y of [0, tower.height + 3]) for (const z of [-tower.depth / 2, tower.depth / 2]) points.push(new THREE.Vector3(x, y, z));
+      const azimuth = narrow ? 0.42 : 0.5, free = { left: (cardsLeft + NAMES_BESIDE + beside) / width, right: (16 + beside) / width, top: 72 / height, bottom: 16 / height };
+      const { target, distance } = fitView(stage, points, { polar: 1.2, azimuth, free });
+      return { target, distance, azimuth, polar: 1.2 };
+    }
     const distance = Math.max(spanY / (2 * half), spanX / (2 * half * stage.camera.aspect)) * 1.06 + tower.depth * 0.6;
     return {
       target: new THREE.Vector3((left + right) / 2, tower.height / 2 + 0.5, 0),

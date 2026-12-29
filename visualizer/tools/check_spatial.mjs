@@ -1922,6 +1922,16 @@ try {
     await picture("spatial-body-legend-narrow-dark");
     await page("Emulation.setEmulatedMedia", { features: [] });
     await atRest();
+    // Engine's stack on an upright tablet: the name of each of its layers stands in the picture, none under the card or the bar.
+    await page("Emulation.setDeviceMetricsOverride", { width: 768, height: 1024, deviceScaleFactor: 1, mobile: false });
+    await open(`${base}?lens=engine&still=1`);
+    await until(`${VIEWER}.current?.id === "engine"`, 60000);
+    await settled({ moving: "auto" });
+    const layers = () => evaluate(`(() => { const { labels } = ${LENS}, names = labels.labels.filter((label) => label.kind === "layer"); return { all: names.length, off: names.filter((label) => !label.shown).map((label) => label.element.textContent) }; })()`);
+    const named = await layers();
+    await picture("spatial-engine-tablet");
+    check("on an upright tablet each layer of Engine has its name in the picture", named.all > 6 && named.off.length <= 2, JSON.stringify(named));
+    await caught("Engine's names on a tablet, read with the stack framed for the whole window", async () => (await layers()).off.length <= 2, `(() => { const lens = ${LENS}; lens.tight = () => false; lens.goHome(); })()`, `(() => { const lens = ${LENS}; delete lens.tight; lens.goHome(); })()`);
     const keyNarrowLight = await keyWhole();
     check("on a phone's window, with the legend opened, the model's key is read whole without scrolling inside the legend, in the dark theme and in the light one; and the picture's own words of the model lie inside the window, with none of the page's controls over them", keyNarrowDark && keyNarrowLight && wordsNarrowClear, JSON.stringify({ dark: keyNarrowDarkRead, light: await keyRead(), words: wordsNarrow }));
     // On the narrowest phone the words take three lines, and on the widest window of this kind one: the legend folded, they stand under the controls at both.
