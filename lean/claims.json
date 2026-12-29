@@ -42,6 +42,35 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d589-binding-projection": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "13dd408d35384f6b507a182dccc4dbd6cbf73e95",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Direction enumeration": "src/cells/laws/reactions/rapid_binding.py#L279-L339",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py",
+        "Reciprocal weights and trial certificates": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L47-L232",
+        "Two neighboring binary64 inputs and the range limit": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L236-L254",
+        "Independent check of returned concentrations": "lean/checks/binding_projection.py",
+        "Projection and two error certificates": "lean/CellsProofs/Chemistry/BindingProjection.lean#L31-L156"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d589-weighted-release"
+    },
     "d589-weighted-release": {
       "kind": "engine",
       "models": [],
@@ -24415,7 +24444,7 @@
       "id": "binding-shared-release",
       "category": "reactions-and-binding",
       "title": "Several ligands compete for one release budget",
-      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.\n\nGiven a trial vector, the exact base concentration lies between the smallest and largest estimates obtained from the remaining stock and the individual release equations. A narrow positive interval certifies each excess. For negative targets, a relative tolerance on all free concentrations also constrains the reconstructed inventory and the spread of the individual base estimates.\n\nWhen form i releases kᵢ copies, one binder with unit concentration and zero log weights has a unique positive equilibrium for negative targets exactly when R = 1 + Σ Hᵢ/kᵢ > 0. The base concentration plus Σ xᵢ/kᵢ equals R, where xᵢ is free ligand i. The weighted sum can disprove an accuracy claim. A common bracket for the base concentration can certify all components.",
+      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.\n\nGiven a trial vector, the exact base concentration lies between the smallest and largest estimates obtained from the remaining stock and the individual release equations. A narrow positive interval certifies each excess. For negative targets, a relative tolerance on all free concentrations also constrains the reconstructed inventory and the spread of the individual base estimates.\n\nWhen form i releases kᵢ copies, one binder with unit concentration and zero log weights has a unique positive equilibrium for negative targets exactly when R = 1 + Σ Hᵢ/kᵢ > 0. The base concentration plus Σ xᵢ/kᵢ equals R, where xᵢ is free ligand i. The weighted sum can disprove an accuracy claim. A common bracket for the base concentration can certify all components.\n\nAt a boundary with strictly negative targets, a direction detects zero exactly when all products of its weights and release counts are equal. With separately rounded products there are cases where even relaxed projected and component balances force a large error in at least one free concentration.",
       "uses": [
         "binding-reference-shift",
         "binding-margin-vertices"
@@ -24427,7 +24456,8 @@
         "The [interval calculation](../docs/EXAMPLES.md#binding-release-bounds) starts at zero excess over max(Hⱼ, 0). It requires nonzero targets and positive release coefficients. The existence test itself allows zero targets.",
         "The [projected balance](../docs/EXAMPLES.md#projected-binding-balance) also holds for arbitrary finite form sets. Where the directional margin is positive, a relative error allowance on that balance implies a necessary upper bound on projected free concentration.",
         "The [saved-output test](../docs/EXAMPLES.md#binding-trial-check) uses one binder, positive release coefficients, strictly negative targets and positive concentrations. Free concentration then equals excess. The numerical example uses 1 mM of binder, three unit coefficients and relative tolerance 10⁻¹¹. A wide interval alone leaves the result unresolved.",
-        "The [unequal release counts](../docs/EXAMPLES.md#weighted-release) are positive integers. Each alternative releases just one ligand species. Concentrations are numerical values in mM, the standard concentration is 1 mM and the signed totals are strictly negative. The component certificate uses a positive trial and a base upper bound smaller than R. The binary64 range example assumes rounding to nearest."
+        "The [unequal release counts](../docs/EXAMPLES.md#weighted-release) are positive integers. Each alternative releases just one ligand species. Concentrations are numerical values in mM, the standard concentration is 1 mM and the signed totals are strictly negative. The component certificate uses a positive trial and a base upper bound smaller than R. The binary64 range example assumes rounding to nearest.",
+        "The [projection bounds](../docs/EXAMPLES.md#binding-projection) take the direction and its products as separate inputs. The examples use the two specified triples of dyadic coefficients, nonnegative free and base concentrations, component residuals at most 10⁻⁹ mM after division by the release counts, and the corresponding one-sided relative allowance on projected stock. These are real inequalities on a trial. Floating-point execution is checked separately."
       ],
       "formal": {
         "status": "proved",
@@ -24462,7 +24492,14 @@
           "CellsProofs.Chemistry.BindingMultiplicity.bracket": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
           "CellsProofs.Chemistry.BindingMultiplicity.certify": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
           "CellsProofs.Chemistry.BindingMultiplicity.room_three": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
-          "CellsProofs.Chemistry.BindingMultiplicity.underflow": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean"
+          "CellsProofs.Chemistry.BindingMultiplicity.underflow": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean",
+          "CellsProofs.Chemistry.BindingProjection.boundary": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.form_floor": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.product_error": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.projected_cap": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.incompatible": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.forces_error_257": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingProjection.forces_error_271": "lean/CellsProofs/Chemistry/BindingProjection.lean"
         },
         "sources": {
           "Mathlib mapping a finite infimum, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L893-L895",
@@ -24485,18 +24522,23 @@
           "Cells specializes the signed existence theorem for unequal release counts and proves the bounds locally": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L89-L115",
           "Mathlib Real.exp_nat_mul, imported for the form powers": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L221",
           "Mathlib Finset.sum_lt_sum_of_nonempty, imported for the weighted comparisons": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L404-L407",
-          "Mathlib pow_le_pow_left₀, imported for the base upper bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L445"
+          "Mathlib pow_le_pow_left₀, imported for the base upper bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L445",
+          "Cells derives the tie test and component error bounds locally": "lean/CellsProofs/Chemistry/BindingProjection.lean#L31-L107",
+          "Mathlib Finset.sum_eq_zero_iff_of_nonneg, imported to characterize a zero margin": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145-L152",
+          "Mathlib Finset.sum_le_sum, imported to bound both parts of the projected inventory": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104-L107",
+          "Mathlib Finset.mul_sum, imported to expand a weighted total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51-L52"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d589-binding-projection",
           "d589-weighted-release",
           "d589-binding-budget",
           "d583-shared-release",
           "d585-binding-budget"
         ],
-        "result": "[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
+        "result": "[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. The [projection diagnostic](../docs/CPU_REPLAYS.md#binding-products) used exact rational arithmetic on normalized binary64 weights. At the 257 and 271 boundaries both directions missed zero. D589 refused all four corresponding higher-neighbor cases, so the conditional bounds have no returned concentrations to score there. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
       },
       "biology": {
         "status": "open",
