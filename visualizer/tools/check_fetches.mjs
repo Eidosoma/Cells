@@ -26,12 +26,13 @@
 // One browser: it takes a place of the lock in tools/lib/browser_lock.mjs. Start Chrome through tools/chrome_gpu.sh
 // (CHROME=$PWD/tools/chrome_gpu.sh), as every browser run here.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { ROOT, DEFAULT_RUNS, THREE_CDN, THREE_LOCAL, contentSecurityPolicy, wrap } from "./lib/build_page.mjs";
 import { addressesOf, judge, tableProblems } from "./lib/fetch_budget.mjs";
 
@@ -125,64 +126,36 @@ const base = `http://127.0.0.1:${server.address().port}/`;
 
 // ---------------------------------------------------------------- the browser
 const release = await acquireBrowser({ wait: Number(process.env.WAIT_MINUTES || 30) * 60 * 1000 });
-const chrome = spawn(
-  process.env.CHROME || "google-chrome",
-  ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
-  { stdio: ["ignore", "ignore", "pipe"] }
-);
 const record = { format: "cells.visualizer.fetch_record@1", case: CASE, page_bytes: pageBytes, published_files: sources.size + 1, published_bytes: pageBytes + besideBytes, addresses: [] };
-let failed = null, socket = null;
+let failed = null, browser = null;
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => {
-      text += chunk;
-      const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) resolve(match[1]);
-    });
-    setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 60000);
+  const outside = [], errors = [];
+  browser = await launchPage({
+    profile: release.profile,
+    width: WIDTH,
+    height: HEIGHT,
+    within: 60000,
+    hideScrollbars: true,
+    patience: 8000,
+    force: false,
+    emulate: {},
+    onMessage: (message) => {
+      // Every request is held as it starts: one to this server goes on, any other is refused here and said, never fetched.
+      if (message.method === "Fetch.requestPaused") {
+        const { requestId, request } = message.params;
+        const local = request.url.startsWith(base) || !/^https?:/.test(request.url);
+        if (!local) outside.push(request.url);
+        browser.tell(local ? "Fetch.continueRequest" : "Fetch.failRequest", local ? { requestId } : { requestId, errorReason: "BlockedByClient" }, message.sessionId);
+      }
+      if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
+    },
   });
-  socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  let nextId = 1;
-  const waiting = new Map(), outside = [], errors = [];
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    // Every request is held as it starts: one to this server goes on, any other is refused here and said, never fetched.
-    if (message.method === "Fetch.requestPaused") {
-      const { requestId, request } = message.params;
-      const local = request.url.startsWith(base) || !/^https?:/.test(request.url);
-      if (!local) outside.push(request.url);
-      socket.send(JSON.stringify({ id: nextId++, method: local ? "Fetch.continueRequest" : "Fetch.failRequest", params: local ? { requestId } : { requestId, errorReason: "BlockedByClient" }, sessionId: message.sessionId }));
-      return;
-    }
-    if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
-    const entry = waiting.get(message.id);
-    if (!entry) return;
-    waiting.delete(message.id);
-    if (message.error) entry.reject(new Error(message.error.message));
-    else entry.resolve(message.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      waiting.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const tab = (method, params) => send(method, params, sessionId);
-  await tab("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  const { page: tab, evaluate } = browser;
   await tab("Page.enable");
   await tab("Runtime.enable");
   await tab("Network.enable");
   await tab("Network.setCacheDisabled", { cacheDisabled: true });
   await tab("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-  const evaluate = async (expression) => {
-    const reply = await tab("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')";
   /** Open an address cold and wait until it has settled: its view ready, nothing fetching, and the page quiet. */
   const open = async (query) => {
@@ -228,14 +201,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  try {
-    socket?.close();
-  } catch {}
-  chrome.kill("SIGTERM");
-  await new Promise((resolve) => {
-    chrome.once("exit", resolve);
-    setTimeout(resolve, 8000);
-  });
+  await browser?.end();
   release();
   server.close();
 }

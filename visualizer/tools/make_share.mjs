@@ -14,11 +14,12 @@
 // CHROME (tools/chrome_gpu.sh); its first page is never pictured. Into DIR go <name>.jpg and share-candidates.json (each
 // picture's address, theme, quality, bytes, SHA-256, and the renderer that drew them all). Nothing is fetched from outside.
 
-import { spawn, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { createServer } from "./serve.mjs";
 import { ROOT } from "./lib/build_page.mjs";
 import { hasChanges } from "./lib/git_state.mjs";
@@ -37,49 +38,26 @@ const server = createServer({ offline: true, log: () => {} });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
 const release = await acquireBrowser({ wait: 60 * 60 * 1000 });
-const chrome = spawn(process.env.CHROME || "google-chrome", ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${SHARE.width},${SHARE.height}`, "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-const made = [], renderers = new Set(), problems = [];
+const made = [], renderers = new Set(), problems = [], errors = [];
+let browser = null;
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => {
-      text += chunk;
-      const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) resolve(match[1]);
-    });
-    setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 120000);
-  });
-  const socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  let nextId = 1;
-  const waiting = new Map(), errors = [];
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
-    const entry = waiting.get(message.id);
-    if (!entry) return;
-    waiting.delete(message.id);
-    if (message.error) entry.reject(new Error(message.error.message));
-    else entry.resolve(message.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      waiting.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const page = (method, params) => send(method, params, sessionId);
   // Drawn at twice the picture's size, and scaled down to it: the edges come out smooth.
-  await page("Emulation.setDeviceMetricsOverride", { width: SHARE.width, height: SHARE.height, deviceScaleFactor: 2, mobile: false });
+  browser = await launchPage({
+    profile: release.profile,
+    width: SHARE.width,
+    height: SHARE.height,
+    within: 120000,
+    hideScrollbars: true,
+    patience: 8000,
+    force: false,
+    emulate: { scale: 2 },
+    onMessage: (message) => {
+      if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
+    },
+  });
+  const { page, evaluate } = browser;
   await page("Page.enable");
   await page("Runtime.enable");
-  const evaluate = async (expression) => {
-    const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')";
   const until = async (expression, ms) => {
     const start = Date.now();
@@ -143,11 +121,7 @@ try {
     console.log(`${file}: ${shotBytes.length} bytes, quality ${quality}, ${put.sprites} sprites put away, camera ${JSON.stringify(state.camera)}, ${shot.address} (${theme})`);
   }
 } finally {
-  chrome.kill("SIGTERM");
-  await new Promise((resolve) => {
-    chrome.once("exit", resolve);
-    setTimeout(resolve, 8000);
-  });
+  await browser?.end();
   release();
   server.close();
 }

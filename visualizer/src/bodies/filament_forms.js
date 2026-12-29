@@ -30,8 +30,6 @@
 const TURN = 2 * Math.PI;
 /** How many earlier changes of sense a thread's state is worked out from at most (beyond them every change has settled, or the picture takes it as settled). */
 const LOOK_BACK = 64;
-/** How many forms a thread is drawn with at once along its length: three, with two fronts between them (section 19.3). */
-export const ZONES = 3;
 
 const middle = (value) => (Array.isArray(value) ? (value[0] + value[1]) / 2 : value);
 

@@ -33,11 +33,11 @@
 // Set by the environment: CASE (main unless set), THEME (dark), NAME (what the pictures are
 // called), WIDTH and HEIGHT. One browser at a time: it takes the lock in tools/lib/browser_lock.mjs.
 
-import { spawn } from "node:child_process";
 import { writeFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { DEFAULT_LAWS, DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { Library } from "../src/lenses/laws_data.js";
 import { machineStanding, signWords, standingOf } from "../src/lenses/laws_standing.js";
@@ -75,59 +75,29 @@ server.on("request", (request, response) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const chrome = spawn(
-  process.env.CHROME || "google-chrome",
-  ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", ...(CASE === "text" ? ["--disable-webgl", "--disable-3d-apis"] : []), `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
-  { stdio: ["ignore", "ignore", "pipe"] }
-);
-let failed = null, socket = null;
+let failed = null, browser = null;
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => {
-      text += chunk;
-      const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) resolve(match[1]);
-    });
-    setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 30000);
-  });
-  socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  let nextId = 1;
-  const waiting = new Map();
   // The protocol's events, for the steps that listen for one (the benches case's planted fault).
   const listeners = new Set();
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    if (message.method) for (const listener of listeners) listener(message);
-    const entry = waiting.get(message.id);
-    if (!entry) return;
-    waiting.delete(message.id);
-    if (message.error) entry.reject(new Error(message.error.message));
-    else entry.resolve(message.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      waiting.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const page = (method, params) => send(method, params, sessionId);
+  browser = await launchPage({
+    profile: release.profile,
+    width: WIDTH,
+    height: HEIGHT,
+    within: 30000,
+    hideScrollbars: true,
+    webgl: CASE !== "text",
+    emulate: { mobile: WIDTH < 760, theme: process.env.THEME === "dark" ? "dark" : "light" },
+    onMessage: (message) => {
+      if (message.method) for (const listener of listeners) listener(message);
+    },
+  });
+  const { page, evaluate, sessionId } = browser;
   const size = (width, height) => page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 760 });
-  await size(WIDTH, HEIGHT);
   const media = (features) => page("Emulation.setEmulatedMedia", { features });
-  await media([{ name: "prefers-color-scheme", value: process.env.THEME === "dark" ? "dark" : "light" }]);
   await page("Page.enable");
   await page("Page.addScriptToEvaluateOnNewDocument", {
     source: `window.__pageErrors = []; addEventListener("error", (event) => __pageErrors.push(String(event.error?.stack || event.message))); addEventListener("unhandledrejection", (event) => __pageErrors.push("rejection: " + String(event.reason?.stack || event.reason)));`,
   });
-  const evaluate = async (expression) => {
-    const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')", L = `${V}.current`;
   // The page's own word that it is at rest (src/core/busy.js): what a readiness wait waits on, where it stands.
   const waits = pageWaits({ evaluate, viewer: V });
@@ -1349,12 +1319,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  socket?.close();
-  const closed = new Promise((resolve) => chrome.once("close", resolve));
-  chrome.kill();
-  await Promise.race([closed, sleep(4000)]);
-  if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
-  await Promise.race([closed, sleep(2000)]);
+  await browser?.end();
   server.close();
   release();
 }

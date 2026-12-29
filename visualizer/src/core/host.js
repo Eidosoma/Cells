@@ -18,8 +18,6 @@ export const HOST_ELEMENT = "cells-host";
 /** What a page with no profile has: as on the artifact. */
 export const HOST_DEFAULTS = Object.freeze({ format: null, release: null, links: "hash", api: null, packages: null, kind: null, problem: null });
 const KINDS = new Set(["public", "unlisted"]);
-/** Where an unlisted experiment's page stands on the site, and its package beside it (the page's own address alone). */
-export const UNLISTED_PREFIX = "/experiments/";
 /** A version 4 UUID, in lower case: the one form an unlisted experiment's id has. */
 export const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 /** The id of the unlisted experiment a page's path names (`/experiments/<UUID>/`, exactly), or null. */

@@ -7,7 +7,7 @@
 //   applying              the entries that apply to a part, each with why: the reader's for its entity
 //                         (RunView.modelledBy), and those that name the part's other tracks and shapes
 //   fieldsOf              every field of an entry the contract holds, each under its own name, in the run's own words
-//   modelledOf            what a part's card says of how it is modelled: an illustration first where its shape is one,
+//   partOf                what a part's card says of how it is modelled: an illustration first where its shape is one,
 //                         each entry that applies with its pieces, its numbers and what it reads and sets, or that the
 //                         package states nothing of it
 //   libraryOf, pieceOf    the viewer's own Laws library and Engine map, from the page's scene; a piece resolved there
@@ -350,9 +350,6 @@ export function partOf(run, part, { label, illustration = null, library = null, 
   const stated = found.map(({ kept }) => ({ id: kept.id, name: nameOf(kept), ...statedOf(run, kept, { library, part: who }) }));
   return { modelled: { illustration, entries, none: entries.length ? null : `The package states nothing of how ${label} is modelled.` }, stated };
 }
-
-/** What a part's card says of how it is modelled, in the run's own words alone: partOf's `modelled`. */
-export const modelledOf = (run, part, options = {}) => partOf(run, part, options).modelled;
 
 /** What an entry applies to, in words and counts, from its `applies_to` alone: "The whole run", or parts, tracks and shapes. */
 export function appliesWords(run, entry) {

@@ -317,10 +317,14 @@ test("a browser that a program drives stays at Standard unless its address says 
     assert.equal(asked.level, level, word);
   }
   // Chrome says it is driven where it is started headless or with a debugging port of its own choosing (MDN, Navigator.webdriver).
+  // The tools start theirs in one place (tools/lib/browser_page.mjs); the one other start lets Chrome take the picture itself.
   const files = ["tools", "tools/lib"].flatMap((folder) => readdirSync(path.join(ROOT, folder)).filter((name) => name.endsWith(".mjs")).map((name) => `${folder}/${name}`));
   const starts = files.filter((file) => /google-chrome/.test(text(file)) && /spawn\(/.test(text(file)));
-  assert.ok(starts.length >= 15, `${starts.length} tools start a browser`);
-  for (const file of starts) assert.ok(/"--headless=new"/.test(text(file)), `${file} must start its browser headless, or name a level in its address`);
+  assert.deepEqual(starts, ["tools/screenshot.mjs", "tools/lib/browser_page.mjs"], "a tool that needs a browser asks tools/lib/browser_page.mjs for one");
+  for (const file of starts) assert.ok(/^ +"--headless=new",/m.test(text(file)), `${file} must start its browser headless, or name a level in its address`);
+  const users = files.filter((file) => /acquireBrowser\(/.test(text(file)) && file !== "tools/lib/browser_lock.mjs" && !starts.includes(file));
+  assert.ok(users.length >= 21, `${users.length} tools use a browser`);
+  for (const file of users) assert.ok(/launchPage\(\{/.test(text(file)), `${file} takes a browser's place and starts its browser another way`);
 });
 
 test("every view's table of levels keeps within the budget of its level, and no table offers what Standard is", () => {

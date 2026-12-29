@@ -24,11 +24,11 @@
 // it takes the lock in tools/lib/browser_lock.mjs, whose profile folder is on disk and
 // removed afterwards. One call is one short hold of the browser.
 
-import { spawn } from "node:child_process";
 import { writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { createServer } from "./serve.mjs";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { DEFAULT_RUNS, DEFAULT_SCENE } from "./lib/build_page.mjs";
 import { within } from "./lib/measures.mjs";
 import { seenRow } from "./lib/seen_text.mjs";
@@ -52,60 +52,26 @@ const release = await acquireBrowser({ wait: Number(process.env.WAIT_MINUTES || 
 const server = createServer({ offline: true, scene: process.env.SCENE ? path.resolve(process.env.SCENE) : DEFAULT_SCENE, runs: process.env.RUNS ? path.resolve(process.env.RUNS) : DEFAULT_RUNS, log: (line) => pageLog.push(line) });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const chrome = spawn(
-  process.env.CHROME || "google-chrome",
-  ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"],
-  { stdio: ["ignore", "ignore", "pipe"] }
-);
-let failed = null, socket = null;
+let failed = null, browser = null;
 const failedLoads = [];
 // Whether the page's own font had arrived by the end, once the page can be asked.
 let fontOf = async () => "not known";
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => {
-      text += chunk;
-      const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) resolve(match[1]);
-    });
-    setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 30000);
+  browser = await launchPage({
+    profile: release.profile,
+    width: WIDTH,
+    height: HEIGHT,
+    within: 30000,
+    hideScrollbars: true,
+    emulate: { theme: process.env.THEME === "dark" ? "dark" : null },
+    onMessage: (message) => {
+      // A load the page asked for that failed in the network (with LOOP=1, where the page fetches the species' run).
+      if (message.method === "Network.loadingFailed") failedLoads.push(message.params);
+      if (message.method === "Network.requestWillBeSent" && /\/runs\//.test(message.params.request?.url || "")) failedLoads.push({ asked: message.params.request.url, at: message.params.timestamp });
+    },
   });
-  socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => {
-    socket.onopen = resolve;
-    socket.onerror = reject;
-  });
-  let nextId = 1;
-  const waiting = new Map();
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    // A load the page asked for that failed in the network (with LOOP=1, where the page fetches the species' run).
-    if (message.method === "Network.loadingFailed") failedLoads.push(message.params);
-    if (message.method === "Network.requestWillBeSent" && /\/runs\//.test(message.params.request?.url || "")) failedLoads.push({ asked: message.params.request.url, at: message.params.timestamp });
-    const entry = waiting.get(message.id);
-    if (!entry) return;
-    waiting.delete(message.id);
-    if (message.error) entry.reject(new Error(message.error.message));
-    else entry.resolve(message.result);
-  };
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      waiting.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
-  const page = (method, params) => send(method, params, sessionId);
-  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  const { page, evaluate } = browser;
   if (process.env.LOOP === "1") await page("Network.enable");
-  if (process.env.THEME === "dark") await page("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-  const evaluate = async (expression) => {
-    const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')";
   const L = `${V}.current`;
   fontOf = () => evaluate(`document.fonts.status === "loaded" && ["Inter", "Space Grotesk"].every((family) => [...document.fonts].some((face) => face.family.includes(family) && face.status === "loaded")) ? "arrived" : "not arrived: the stand-in was shown, whose words run longer"`);
@@ -519,13 +485,7 @@ try {
   // Whether the page's own font had arrived by the end: with the stand-in, words run longer and cards stand
   // taller, and a miss is read against that.
   note(`the page's own font: ${await fontOf().catch(() => "not known")}`);
-  socket?.close();
-  // The browser is gone before the lock is given back, so that its profile folder can be removed.
-  const closed = new Promise((resolve) => chrome.once("close", resolve));
-  chrome.kill();
-  await Promise.race([closed, sleep(4000)]);
-  if (chrome.exitCode === null && chrome.signalCode === null) chrome.kill("SIGKILL");
-  await Promise.race([closed, sleep(2000)]);
+  await browser?.end();
   server.close();
   release();
 }

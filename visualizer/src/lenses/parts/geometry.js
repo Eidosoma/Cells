@@ -218,16 +218,6 @@ export function dots(points, material) {
   return new THREE.Points(geometry, material);
 }
 
-/** A flat ring-shaped arc standing as a wall: radius, arc length, thickness and height. */
-export function arcWall(radius, start, span, thickness, height) {
-  const geometry = new THREE.TorusGeometry(radius, thickness / 2, 8, Math.max(24, Math.round(span * 26)), span);
-  geometry.scale(1, 1, height / thickness);
-  const mesh = new THREE.Mesh(geometry);
-  // Lay the arc flat (its plane becomes horizontal), then turn it to its start angle.
-  mesh.quaternion.copy(turnY(-start)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2));
-  return mesh;
-}
-
 /** A flat shape filling a closed loop of points that lie level, facing up. */
 export function fan(points) {
   const centre = points.reduce((sum, point) => sum.add(point), new THREE.Vector3()).multiplyScalar(1 / points.length);

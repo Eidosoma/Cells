@@ -47,11 +47,11 @@
 // (the pictures' prefix). Chrome is what CHROME names (tools/chrome_gpu.sh for the graphics card), in a place taken
 // through tools/lib/browser_lock.mjs.
 
-import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { launchPage } from "./lib/browser_page.mjs";
 import { createServer } from "./serve.mjs";
 import { DEFAULT_RUNS } from "./lib/build_page.mjs";
 import { seenRow } from "./lib/seen_text.mjs";
@@ -99,66 +99,40 @@ const beside = (from = 0) => asked.slice(from).filter((one) => one !== "/" && !o
 const stillsAsked = (from = 0) => beside(from).filter((one) => one.startsWith("/stills/"));
 
 const release = await acquireBrowser({ wait: 60 * 60 * 1000 });
-const chrome = spawn(process.env.CHROME || "google-chrome", ["--headless=new", `--user-data-dir=${release.profile}`, "--disable-breakpad", "--no-first-run", "--no-sandbox", "--mute-audio", "--hide-scrollbars", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", `--window-size=${WIDTH},${HEIGHT}`, "--remote-debugging-port=0", "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
-let failed = null;
+let failed = null, browser = null;
 try {
-  const endpoint = await new Promise((resolve, reject) => {
-    let text = "";
-    chrome.stderr.on("data", (chunk) => {
-      text += chunk;
-      const match = text.match(/DevTools listening on (ws:\/\/\S+)/);
-      if (match) resolve(match[1]);
-    });
-    setTimeout(() => reject(new Error("Chrome did not report a DevTools address")), 120000);
-  });
-  const socket = new WebSocket(endpoint);
-  await new Promise((resolve, reject) => ((socket.onopen = resolve), (socket.onerror = reject)));
-  let nextId = 1;
-  const waiting = new Map(), errors = [];
+  const errors = [];
   let hold = null; // what to do with a request for the cards' file: null (let it through), "wait" or "refuse"
   const held = [];
-  const send = (method, params = {}, sessionId) =>
-    new Promise((resolve, reject) => {
-      const id = nextId++;
-      waiting.set(id, { resolve, reject });
-      socket.send(JSON.stringify({ id, method, params, sessionId }));
-    });
-  let session = null;
-  socket.onmessage = (event) => {
-    const message = JSON.parse(event.data);
-    if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
-    if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args.map((arg) => arg.value ?? arg.description).join(" ").slice(0, 300));
-    if (message.method === "Log.entryAdded" && message.params.entry.level === "error" && !/favicon/.test(message.params.entry.url || "")) errors.push(`${message.params.entry.text} ${message.params.entry.url || ""}`.slice(0, 300));
-    if (message.method === "Fetch.requestPaused") {
-      const { requestId, request } = message.params;
-      const cardsFile = new URL(request.url).pathname === "/cards.json";
-      if (cardsFile && hold === "refuse") send("Fetch.fulfillRequest", { requestId, responseCode: 503, responseHeaders: [{ name: "content-type", value: "text/plain" }], body: Buffer.from("held back by the check").toString("base64") }, session);
-      else if (cardsFile && hold === "wait") held.push(requestId);
-      else send("Fetch.continueRequest", { requestId }, session);
-      return;
-    }
-    const entry = waiting.get(message.id);
-    if (!entry) return;
-    waiting.delete(message.id);
-    if (message.error) entry.reject(new Error(message.error.message));
-    else entry.resolve(message.result);
-  };
-  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
-  ({ sessionId: session } = await send("Target.attachToTarget", { targetId, flatten: true }));
-  const page = (method, params) => send(method, params, session);
-  await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: PHONE });
-  if (PHONE) await page("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+  browser = await launchPage({
+    profile: release.profile,
+    width: WIDTH,
+    height: HEIGHT,
+    within: 120000,
+    hideScrollbars: true,
+    patience: 8000,
+    force: false,
+    emulate: { mobile: PHONE, touch: PHONE },
+    onMessage: (message) => {
+      if (message.method === "Runtime.exceptionThrown") errors.push(String(message.params.exceptionDetails?.exception?.description || message.params.exceptionDetails?.text).slice(0, 300));
+      if (message.method === "Runtime.consoleAPICalled" && message.params.type === "error") errors.push(message.params.args.map((arg) => arg.value ?? arg.description).join(" ").slice(0, 300));
+      if (message.method === "Log.entryAdded" && message.params.entry.level === "error" && !/favicon/.test(message.params.entry.url || "")) errors.push(`${message.params.entry.text} ${message.params.entry.url || ""}`.slice(0, 300));
+      if (message.method === "Fetch.requestPaused") {
+        const { requestId, request } = message.params;
+        const cardsFile = new URL(request.url).pathname === "/cards.json";
+        if (cardsFile && hold === "refuse") page("Fetch.fulfillRequest", { requestId, responseCode: 503, responseHeaders: [{ name: "content-type", value: "text/plain" }], body: Buffer.from("held back by the check").toString("base64") });
+        else if (cardsFile && hold === "wait") held.push(requestId);
+        else page("Fetch.continueRequest", { requestId });
+      }
+    },
+  });
+  const { page, evaluate } = browser;
   await page("Page.enable");
   await page("Runtime.enable");
   await page("Log.enable");
   await page("Network.enable");
   await page("Network.setCacheDisabled", { cacheDisabled: true });
   await page("Fetch.enable", { patterns: [{ urlPattern: "*cards.json*" }] });
-  const evaluate = async (expression) => {
-    const reply = await page("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
-    if (reply.exceptionDetails) throw new Error(reply.exceptionDetails.exception?.description || reply.exceptionDetails.text);
-    return reply.result.value;
-  };
   const V = "document.querySelector('cells-viewer')";
   const R = `${V}.shadowRoot`;
   const until = async (expression, ms = 30000) => {
@@ -858,11 +832,7 @@ try {
 } catch (error) {
   failed = error;
 } finally {
-  chrome.kill("SIGTERM");
-  await new Promise((resolve) => {
-    chrome.once("exit", resolve);
-    setTimeout(resolve, 8000);
-  });
+  await browser?.end();
   release();
   server.close();
 }

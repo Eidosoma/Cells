@@ -4026,7 +4026,7 @@ the schema or the fixtures.
 
 | What | Where |
 | --- | --- |
-| The four applied once, each in the viewer's one form; the address's words that keep them; what each run shown cannot give, said; the card's head | `src/lenses/spatial_hints.js` (`HintChoice.settle`, `given`, `read`, `ask`; `ADDRESS_WORDS`, `TRAIL_MODE`) |
+| The four applied once, each in the viewer's one form; the address's words that keep them; what each run shown cannot give, said; the card's head | `src/lenses/spatial_hints.js` (`HintChoice.settle`, `given`, `read`, `ask`; `TRAIL_MODE`) |
 | What of a hint fell back or was left out, said where the field's, the exchange's and the trails' lines stand | `src/lenses/spatial_field.js`, `spatial_exchange.js`, `spatial_trails.js` (`hinted`, let go at the next choice), `src/lenses/spatial_card.js` (`hintNotes`) |
 | The part's card opened as the page opens any; the address's `select` told to the lens before the package is read | `src/ui/viewer.js` (`onSelect`, `packageWords`), `src/lenses/spatial.js` (`setOpening`) |
 | What the measuring tool records of what a hint opened | `tools/measure_spatial.mjs` (`hinted`) |
@@ -4753,7 +4753,7 @@ address opened cold, and what stands compared (1440 by 813; `medium-compared`, `
 2. **The part kept in the middle, by the address** (`centre=<entity id>`, a member of a population as
    `<population>:<number>` as a chart's series names one; `centre=origin`, the card's "The run's own origin", for none:
    `src/lenses/spatial_link.js`, `centreFor`; `spatial.js`, `setCentre`, `settleCentre`). Read as the package opens, after a
-   body model's own choice and before the hint, it keeps the hint's `centre_on` from being applied (`ADDRESS_WORDS.centre`).
+   body model's own choice and before the hint, it keeps the hint's `centre_on` from being applied (`spatial_hints.js`, `settle`).
    An id no run shown declares, or one with no frame of its own, is said under the choices in words and not applied (nor
    the hint's in its place, as a refused field still keeps the hint's). Written where the visitor chooses one, and, as for
    every item of a hint, the hint's own once the visitor's first change writes the address; `origin` only where none is
