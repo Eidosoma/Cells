@@ -68,7 +68,7 @@ export function wantedIn(env, kinds) {
 /** The order they are placed in: what has the least room first. */
 const ORDER = ["in", "outer", "on outer", "between", "outside", "inside", "not known"];
 const TRIES = { in: 400, outer: 400 }, ELSE = 120; // a protein is given up after so many places were taken: said, not hidden
-const FARTHER = 1.1; // two places in the outer membrane are at most so many times as far apart as their steps along the outline and in depth say (a rod's round ends: 1.07)
+const FARTHER = 1.1; // two places in the outer membrane are taken to be at most so many times as far apart as their steps along the outline and in depth say: by trial, the least that moves no ball of E. coli's (1.08 moved some; held by tests/cell-build/numbers.json)
 const PIECE = 2000; // places tried between two pieces of work (core/making.js): by what is tried, since a kind that finds no more room tries the longest
 
 /** How far, about, a point is from an ellipsoid (0 or less within it), the point in its own axes: the first step of the way there, close enough for a neighbour's room. */

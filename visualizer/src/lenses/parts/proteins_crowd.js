@@ -148,7 +148,7 @@ export function* crowdOn(part, made, kinds, { cut, slab }) {
     [balls.blendSrc, balls.blendDst] = whole ? [THREE.OneFactor, THREE.ZeroFactor] : [THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor];
   };
   part.register(balls, { base: 1, full: 1, hue: null, shade: 0, emissive: 0, sketch: false });
-  balls.toneMapped = false;
+  balls.toneMapped = again.material.toneMapped = false; // on both, or they are two programs
   part.meshes = [mesh];
   part.add(mesh, again);
   return part;
