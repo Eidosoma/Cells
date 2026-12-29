@@ -70,29 +70,32 @@ yields two exact real-space integrals:
   $$K_{\text{lag1}}(\mathbf{x}_i, \mathbf{x}_j) = \int_0^1 s\, K_{\text{cube}}(\mathbf{x}_i - \mathbf{x}_j; s\,\Delta t)\,ds + \int_1^2 (2 - s)\, K_{\text{cube}}(\mathbf{x}_i - \mathbf{x}_j; s\,\Delta t)\,ds.$$
 
 On $s \in [0, 1]$, the short-lag time integral (removing the $t \to 0^+$
-diffusive singularity) is evaluated with a **composite multi-panel
-Gauss-Legendre rule** using double-double Newton-refined nodes and weights
-split around the characteristic error-function turn-on scale $\ell / 6$
-($\ell = \min(W, \min(L) - W)$):
-- **Standard cube-in-box regime** ($W \ge 0.25\,b_{\max}$ and $W \le \min(L)/2$):
-  quartic $v$-space mapping $b = b_{\max} v^2$ ($s = v^4$, $ds = 4 v^3\,dv$)
-  split at $v_0 = \sqrt{W / (6 b_{\max})}$, clustering nodes toward $b = 0$ so
-  both self-contact and overlapping cube pairs ($0 < d < W$, e.g. $W = 2\,\mu\text{m}$
-  in `(40, 40, 25)` and `(20, 20, 16)` boxes) achieve `< 1e-12` accuracy at
-  default `40 + 12 = 52` nodes.
-- **Wide-cube regime** ($W > \min(L)/2$ and $\ell \ge 0.25\,b_{\max}$):
-  linear-in-$u$ panels ($b = b_{\max} u$, $s = u^2$, $ds = 2 u\,du$) with a
-  four-node minimum on the near-polynomial $[0, u_0]$ panel—for example, a
-  $7/8\,\mu\text{m}$ cube in a $1\,\mu\text{m}$ box at $D = 1\,\mu\text{m}^2/\text{s}$
-  uses six nodes at $12\text{–}16\,\text{ms}$ and five at $20\,\text{ms}$—freeing
-  extra resolution for the transition panel $[u_0, u_{\text{mid}}]$.
-- **Small-cube and ultra-wide-cube regimes** ($\ell < 0.25\,b_{\max}$):
-  logarithmic-knee panels (with log-tail handling for anisotropic boxes),
-  preserving the exact `40 + 12 = 52` default node count (`< 1e-12` relative
-  quadrature error across cubic boxes from $W = 0.005\,\mu\text{m}$ up to
-  $W = 0.99\,L$, and `~1e-10` to `< 1e-12` across $W = 0.05\text{–}2.0\,\mu\text{m}$
-  on anisotropic `(5, 20, 100)` boxes, including `< 1e-12` at
-  $W = 0.5, 1.0, 2.0\,\mu\text{m}$).
+diffusive singularity) is evaluated with double-double Newton-refined
+Gauss-Legendre nodes and weights across two geometry regimes:
+- **Cube-in-box regime** ($W \le \min(L)/2$): unsplit smooth analytic map
+  evaluated in 44-digit `Decimal` to 106-bit `(nodes_hi, nodes_lo)` precision
+  (`u(t) = u_s * sinh(t)` with $u_s = \min(0.10\,W/b_{\max}, 0.10)$ for
+  $20 \le n_{\text{in}} < 60$, and `u(t) = u_s * (cosh(t) - 1)` with
+  $u_s = \min(0.12\,W/b_{\max}, 0.12)$ for $n_{\text{in}} \ge 60$, with
+  quartic $v$-space fallback when $n_{\text{in}} < 20$ or $2 T > n_{\text{in}}$).
+  Removing panel breaks eliminates the narrow-gap Panel-0 bottleneck across all
+  separations $d \ge 0$ (self-contact, overlapping pairs, and narrow
+  nonoverlapping gaps $|d - W| \ll W$: e.g., `< 1e-11` at $W = 0.5\,\mu\text{m}$,
+  $d = 0.525\,\mu\text{m}$ with default `40 + 12 = 52` nodes, `~3e-16` at
+  `(80, 24)`, and `< 2e-13` uniformly down to $W = 0.01\,\mu\text{m}$ at
+  `(80, 24)`). For focal self-contact (`off_diagonal=False`) at extreme
+  $b_{\max}/W > 60$ and $n_{\text{in}} < 60$, logarithmic-knee panels preserve
+  `< 1e-12` self-contact error down to $W = 0.005\,\mu\text{m}$ at `(40, 12)`.
+  `spec.estimated_short_lag_quadrature_tol` exposes an $O(1)$ Bernstein-strip
+  margin estimate $\exp(-\pi n_{\text{in}} / T)$ (excluded from `spec.sha256`).
+- **Wide-cube regime** ($W > \min(L)/2$ and $\ell \ge 0.25\,b_{\max}$,
+  $\ell = \min(L) - W$): linear-in-$u$ panels ($b = b_{\max} u$, $s = u^2$,
+  $ds = 2 u\,du$) with a four-node minimum on the near-polynomial $[0, u_0]$
+  panel—for example, a $7/8\,\mu\text{m}$ cube in a $1\,\mu\text{m}$ box at
+  $D = 1\,\mu\text{m}^2/\text{s}$ uses six nodes at $12\text{–}16\,\text{ms}$
+  and five at $20\,\text{ms}$—freeing extra resolution for the transition panel
+  $[u_0, u_{\text{mid}}]$ (with logarithmic-knee panels when
+  $\ell < 0.25\,b_{\max}$).
 
 Both high and low double-double words (`nodes[n_nodes, 3]` and
 `nodes_lo[n_nodes, 3]`) are retained for all three columns `(b, w_lag0, w_lag1)`
@@ -214,7 +217,14 @@ own total uptake) or may be supplied explicitly via `matched_totals`.
   checkpoint $k = 0$ mode is exact). `PeriodicCubeContactCpu.export_state()` /
   `import_state()` is the full-state bitwise checkpoint API, preserving sub-ULP
   compensation words and lag-1 buffers for guaranteed `0-ULP` mid-trajectory
-  resumption across all modes.
+  resumption across all modes. Both `PeriodicCubeContactCpu` and
+  `PeriodicCubeContactGpu` align `solver.spec` with any constructor
+  `short_lag_precision` override; `export_state()` records the effective
+  `"short_lag_precision"` alongside `"spec_sha256"`, and
+  `import_state(..., allow_precision_change=False)` rejects cross-precision
+  restoration by default while permitting explicit opt-in migration
+  (`allow_precision_change=True`) after verifying all physical and quadrature
+  parameters still match.
 
 ---
 
