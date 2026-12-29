@@ -33,12 +33,13 @@ import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_w
 import { REF, cellAcross } from "./shapes.js";
 import { buildOutline } from "./outline_parts.js";
 import { Bodies } from "./body_stops.js";
+import { Life } from "./life_play.js";
 import { middle, words } from "./cell_scenery.js";
 import { structureAbsence, structureDoors } from "./cell_structures.js";
 import { CellFlux, FLUX_SWITCH } from "../layers/cellflux.js";
 import { LEAST_DISTANCE, MachineView, MACHINE_STOP } from "./machine_view.js";
 import { MODELLED, cellTypeOf, cellTypesOf, notInEngine } from "../scene/entries.js";
-import { HOLD, ILLUSTRATION_SECONDS, hasStages, illustration, journeyOf, openingStage, passagesOf, readStages, recordsPlayer, speciesAt, stripOf } from "../scene/life_stages.js";
+import { HOLD, ILLUSTRATION_SECONDS, hasStages, illustration, journeyOf, openingStage, passagesOf, lifeAsked, readStages, recordsPlayer, speciesAt, stripOf } from "../scene/life_stages.js";
 import { Player, SPEEDS } from "../replay/player.js";
 import { loadRun } from "../replay/source.js";
 
@@ -203,6 +204,7 @@ export class CellLens {
     this.maker = (level) => this.making(level);
     // The way out past the sheet: the organ and the body as figures, where there are any, and the ring that says where the sheet lies (body_stops.js).
     this.bodies = new Bodies(this);
+    this.life = lifeAsked() ? new Life(this) : null; // the frog's life as one changing form (life_play.js), only where the address asks for it
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
     this.fill.position.set(-70, 25, -40);
     this.root.add(this.fill);
@@ -257,6 +259,7 @@ export class CellLens {
    */
   setStage(id, { change = false } = {}) {
     if (!id || !hasStages(this.file)) return false;
+    if (this.life?.put(id)) return true; // a life drawn as one changing form goes to its own stops (life_play.js)
     const next = speciesAt(this.file, id);
     if (!next) return false;
     if (id === this.stageId && !this.change) return true;
@@ -280,7 +283,7 @@ export class CellLens {
 
   /** The stage shown, or the one a plain change under way is going to. */
   get stageShown() {
-    return this.change?.to ?? this.stageId;
+    return this.life?.stop ?? this.change?.to ?? this.stageId;
   }
 
   /** Build the species at a stage now, keeping the visitor's cell type where the stage has it; `seek`: the strip's playhead goes there too. */
@@ -1088,7 +1091,7 @@ export class CellLens {
     const species = this.species;
     // What has no place in this species' cell, in the map's own names, each with the species' reason.
     const absent = [...this.absent].map(([id, why]) => ({ entity: this.model.get(id), why })).filter((item) => item.entity?.kind === "capability").map((item) => ({ label: item.entity.label, why: item.why }));
-    return {
+    const said = {
       // Of a species (or a cell type of its own file) that is proposed, planned or designed, nothing is in the engine
       // (the ladder's meaning of those words, schema/ENTRIES.md), so the picture says that in place of the map's caveat about runs.
       // A species' life stages: the strip is the page's one timeline, bound to its journey; while a stage gives way to
@@ -1129,16 +1132,19 @@ export class CellLens {
           : null,
       },
     };
+    return this.life?.chrome(said) ?? said; // between the ends of a drawn life the page speaks of that alone
   }
 
   /** What the strip's timeline is bound with: the journey's Player, its stops and words, and play only where a run fills a span. */
   stripChrome() {
+    if (this.life?.on) return this.life.strip();
     const player = this.stagePlayer, journey = this.journey;
     return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: player.playing || journey.stretchEnd(player.time) !== null, read: (time) => journey.read(time), onStop: (event) => this.pressStage(event) };
   }
 
   /** The words that stand on the picture while one stage gives way to another, a run's span plays, or the playhead rests on a stage not drawn. */
   stageWords() {
+    if (this.life?.here) return this.life.words();
     if (this.change) return this.change.player.says;
     const journey = this.journey, time = this.stagePlayer.time;
     if (!journey || (!this.stagePlayer.playing && time === journey.placeOf(this.stageId))) return null;
@@ -1180,6 +1186,8 @@ export class CellLens {
 
   /** A stage of the species as a panel (`stage:<species>.<stage>`): what is known of it, and for a stage named and not drawn, what is missing. */
   stagePanel(id) {
+    const living = this.life?.panel(id);
+    if (living) return living;
     if (typeof id !== "string" || !id.startsWith("stage:") || !this.file?.id) return null;
     const [speciesId, stageId] = id.slice("stage:".length).split(".");
     const read = speciesId === this.file.id ? readStages(this.file) : null;
@@ -1310,6 +1318,8 @@ export class CellLens {
 
   /** What the scale bar may say: micrometres per unit, or why no bar applies here. */
   scaleInfo() {
+    const living = this.life?.scale();
+    if (living) return living;
     const distance = this.stage.rig.distance, u = this.u;
     if (this.machine?.fade > 0.5) return { micronsPerUnit: 1, note: "drawn to scale from published sizes; simple shapes, not structures" };
     if (this.sizeMode === "schematic" && distance < 13 * u) return { note: "Close-up not to scale" };
@@ -1596,6 +1606,7 @@ export class CellLens {
   }
 
   goToScale(id, immediate = false) {
+    if (this.life?.frame(id)) return;
     this.showNow?.();
     this.settleSize(true);
     if (id === MACHINE_STOP) {
@@ -1787,7 +1798,7 @@ export class CellLens {
       for (const label of zone.labels) label.hidden = fade < 0.55 || !zone.root.visible;
     }
     this.bodies.fades();
-    if (this.active) this.finery.ground();
+    if (this.active && !this.life?.ground()) this.finery.ground();
     this.machine?.watch(distance); // zoomed or flown out far enough, the closer view ends
     // Which stop are we nearest to, on a log scale?
     let nearest = this.activeStop, best = Infinity;
@@ -1829,7 +1840,8 @@ export class CellLens {
     // A species' stages: the plain change under way, and a run's span playing on the strip.
     const staging = this.change ? this.stepChange(real) : false;
     const playing = this.stagePlayer?.playing ? this.stagePlayer.tick(real) : false;
-    const changed = this.fades() || (this.bodies?.update(real) ?? false) || staging || playing;
+    const living = this.life?.update(real) ?? false;
+    const changed = this.fades() || (this.bodies?.update(real) ?? false) || staging || playing || living;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
     const flowing = this.flux.frame() || turning; // beads keep their own time
     // A flux, a run or a machine's closer view began or ended. What says something comes at once; the look comes back once it is made.
@@ -1914,6 +1926,7 @@ export class CellLens {
     this.sheetFinery.strip();
     this.finery.strip();
     this.bodies.dispose();
+    this.life?.dispose();
     this.trial?.dispose();
     disposeTree(this.root);
   }

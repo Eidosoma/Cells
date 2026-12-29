@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import { BODY_FORMAT, FACING, GRAINS, MAGIC, PLACES, readBody } from "../../src/lenses/body_file.js";
 import { meshesOf, veinPicture } from "../../src/lenses/body_mesh.js";
 import { evened, thinned } from "./thin_mesh.mjs";
+import { lifeGiven, lifeMaker } from "./life_names.mjs"; // an animal's life goes the same way as its figure: asked for, kept and staged by its name
 
 const HERE = fileURLToPath(import.meta.url), ROOT = path.resolve(path.dirname(HERE), "..", "..");
 export const DEFAULT_BODIES = path.join(ROOT, "data", "species", "bodies");
@@ -34,14 +35,14 @@ export async function bodyNames({ bodiesDir = DEFAULT_BODIES } = {}) {
 }
 
 export async function bodyKey(name, grain, { bodiesDir = DEFAULT_BODIES } = {}) {
-  const hash = createHash("sha256").update(`${BODY_FORMAT} ${name} ${grain}\n`);
-  for (const file of [path.join(bodiesDir, `${name}.json`), ...CODE]) hash.update(await readFile(file)).update("\n");
+  const life = lifeMaker(name), hash = createHash("sha256").update(`${BODY_FORMAT} ${name} ${grain}\n`);
+  for (const file of life ? [path.join(bodiesDir, `${life.of}.json`), ...life.code] : [path.join(bodiesDir, `${name}.json`), ...CODE]) hash.update(await readFile(file)).update("\n");
   return hash.digest("hex").slice(0, 32);
 }
 
 /** What the files block of a page says of them (core/files.js): each by the path the page asks for, with its key. */
 export async function bodyKeys(options = {}) {
-  const names = await bodyNames(options), keys = {};
+  const names = [...(await bodyNames(options)), ...lifeGiven(options)], keys = {};
   for (const name of names) for (const grain of GRAINS) keys[`bodies/${name}.${grain}.bin`] = await bodyKey(name, grain, options);
   return keys;
 }
@@ -56,7 +57,8 @@ export function bodyFile(name, grain, { bodiesDir = DEFAULT_BODIES, madeDir = DE
       await mkdir(folder, { recursive: true });
       const own = `${file}.${process.pid}-${Date.now()}`; // written whole under another name: another server may make the same
       try {
-        await run([HERE, path.join(bodiesDir, `${name}.json`), grain, own]);
+        const life = lifeMaker(name);
+        await run([life?.tool ?? HERE, path.join(bodiesDir, `${life?.of ?? name}.json`), grain, own]);
         await rename(own, file);
       } finally {
         await rm(own, { force: true });
@@ -80,7 +82,7 @@ const run = (args) => new Promise((resolve, reject) => {
 
 /** Every figure at every grain, made where it is not there yet, a few at a time. */
 export async function bodyFiles({ abreast = Math.max(1, Math.min(4, os.availableParallelism() - 1)), ...options } = {}) {
-  const wanted = (await bodyNames(options)).flatMap((name) => GRAINS.map((grain) => ({ name, grain }))), files = [], problems = [];
+  const wanted = [...(await bodyNames(options)), ...lifeGiven(options)].flatMap((name) => GRAINS.map((grain) => ({ name, grain }))), files = [], problems = [];
   await Promise.all(Array.from({ length: abreast }, async () => {
     for (let one = wanted.shift(); one; one = wanted.shift()) {
       const at = `bodies/${one.name}.${one.grain}.bin`;

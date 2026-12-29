@@ -1,0 +1,134 @@
+// The embryo's skin: the page's porcelain with the shades of the egg on it, dark above and pale below, and the furrows of its cells. The egg's ball and the net that
+// follows it through life (life_figure.js) wear the same, read from the same thing, the place a point had on the egg; so one takes the other's place unseen.
+//
+// The cells are a tree of cuts (tools/lib/life_cells.mjs), each opening in its turn, from above downward: the shader finds the cell a place is in and how near its
+// walls are, and sinks and turns the skin there. No cell is a mesh, so one cell and four thousand cost the same.
+
+import * as THREE from "../three.js";
+import { surfacesOf } from "./body_finish.js";
+
+export const DIVISIONS = 12;
+/** When each division begins, in seconds of the life as it plays, and how long it takes; after the first and the second it rests a while, whole, for the strip's stops. The real first is about 90 minutes after fertilisation at 23 degrees and the next follow by 20 to 30 (Zahn 2022). */
+export const DIVIDES = [2.3, 4.6, 7.7, 9.0, 10.0, 10.8, 11.5, 12.1, 12.65, 13.15, 13.6, 14.05], TAKES = [1.1, 1.1, 1.0, 0.95, 0.9, 0.8, 0.75, 0.7, 0.65, 0.6, 0.6, 0.6];
+const float = (v) => v.toFixed(4), list = (name, values) => `const float ${name}[${values.length}] = float[${values.length}](${values.map(float).join(", ")});`;
+
+const CELLS = /* glsl */ `
+uniform highp sampler2D uCuts; uniform float uAge, uWedge, uSunk; uniform vec4 uHollow; uniform vec3 uDark, uPale, uYolk;
+${list("DIVIDES", DIVIDES)}
+${list("TAKES", TAKES)}
+float hashed(float n) { return fract(sin(n * 78.233) * 43758.5453); }
+/** The furrows' ways bent a little, as living ones are; and the smaller the cells about them, the more they wind between them. */
+vec3 bent(vec3 p, float fine) {
+  p += 0.030 * sin(4.1 * p.yzx + vec3(0.4, 1.9, 3.1)) + 0.013 * sin(9.7 * p.zxy + vec3(2.2, 0.3, 4.4));
+  return p + fine * (0.011 * sin(19.0 * p.yzx + vec3(1.2, 4.0, 2.6)) + 0.0075 * sin(37.0 * p.zxy + vec3(5.1, 0.7, 3.3)));
+}
+/** How deep the skin lies under the round egg (x), its slope (yzw); how dark the furrow is there and the cell's own number, by "shade". */
+vec4 furrows(vec3 at, out vec2 shade) {
+  vec3 p = bent(at, smoothstep(8.5, 13.0, uAge)); float up = -at.x, open[12], off[12], many = 0.0, name = 1.0; vec3 way[12]; int node = 1, last = 0;
+  shade = vec2(0.0);
+  for (int g = 0; g < 12; g++) {
+    vec4 cut = texelFetch(uCuts, ivec2(node & 63, node >> 6), 0);
+    float by = DIVIDES[g] + 0.34 * TAKES[g] * (1.0 - up) + (g > 5 ? 0.9 * hashed(float(node)) * TAKES[g] : 0.0), much = smoothstep(by, by + TAKES[g], uAge);
+    if (much <= 0.0) break;
+    float d = dot(p, cut.xyz) - cut.w; int side = d > 0.0 ? 1 : 0;
+    open[g] = much; off[g] = d; way[g] = side == 1 ? cut.xyz : -cut.xyz; many += much; node = 2 * node + side; last = g + 1;
+    name = mix(name, float(node), step(0.5, much));
+  }
+  float size = exp2(-many / 3.0) * mix(1.25, 0.78, smoothstep(-0.7, 0.6, up)), fine = smoothstep(3.0, 8.0, many), wide = mix(0.15, 0.27, fine) * size, high = mix(0.085, 0.15, fine) * size; vec4 sum = vec4(0.0);
+  for (int g = 0; g < last; g++) { float near = exp(-abs(off[g]) / wide) * open[g]; sum += vec4(-high * near, (high / wide) * near * way[g]); shade.x = max(shade.x, open[g] * exp(-abs(off[g]) / (mix(0.30, 0.42, fine) * wide))); }
+  shade.y = name;
+  return sum * uSunk;
+}
+float edged(vec3 p) { return 0.05 * sin(3.1 * p.y + 1.7 * p.z) + 0.04 * sin(5.3 * p.z - 2.2 * p.y) + 0.02 * sin(11.0 * p.y + 7.0 * p.z); }
+`;
+/** Where the pale of the egg has got to: it stands still until the dark skin closes over it (NF 10 to 12.5), the back's side first. */
+const PIGMENT = /* glsl */ `
+vec3 shadeOf(vec3 p, vec2 cell, float inside, out float lip) {
+  float over = smoothstep(20.0, 23.0, uAge), up = -p.x + edged(p) * (1.0 - 0.7 * over) + 0.30 * over * p.y * (1.0 - over), edge = mix(0.04, -1.16, over), dark = smoothstep(edge - mix(0.2, 0.05, over), edge + mix(0.2, 0.05, over), up);
+  lip = smoothstep(20.2, 21.0, uAge) * (1.0 - smoothstep(22.6, 23.4, uAge)) * smoothstep(-0.8 + 1.8 * (1.0 - smoothstep(20.2, 21.6, uAge)), 0.2 + 1.8 * (1.0 - smoothstep(20.2, 21.6, uAge)), p.y) * exp(-pow((up - edge) / 0.05, 2.0));
+  vec3 skin = mix(uPale, uDark, dark); float own = hashed(cell.y) - 0.5;
+  skin *= 1.0 + 0.16 * own * smoothstep(2.0, 40.0, cell.y);
+  skin = mix(skin, uYolk * (1.0 + 0.12 * own), inside);
+  // Pigment lies in grains, and the closed embryo is paler beneath than above: the picture's shades, by descriptions.
+  float grain = hashed(dot(floor(p * 90.0), vec3(1.0, 57.0, 113.0))) - 0.5; skin *= 1.0 + 0.10 * grain * dark;
+  skin = mix(skin, mix(uDark, uPale, 0.42), smoothstep(22.5, 26.0, uAge) * (1.0 - smoothstep(-0.8, 0.35, normalize(vFacing).y)) * 0.85);
+  // A furrow is new skin, paler than the old while it is cut, and shut from the light.
+  skin = mix(skin, mix(skin, uPale, 0.22) * 0.55, clamp(cell.x, 0.0, 1.0) * uSunk);
+  return skin * (1.0 - 0.6 * lip);
+}
+`;
+
+/** What every embryo skin on the page reads: one set of numbers. */
+export const skinUniforms = () => ({ uCuts: { value: null }, uAge: { value: 0 }, uWedge: { value: 0 }, uSunk: { value: 1 }, uTurn: { value: 0 }, uClearing: { value: 0 }, uLift: { value: 0 }, uHollow: { value: new THREE.Vector4(0.34, 0.47, 0.6, 0) }, uDark: { value: new THREE.Color(0x5a4f47) }, uPale: { value: new THREE.Color(0xe5dcc6) }, uYolk: { value: new THREE.Color(0xeae0cb) } });
+
+export function cutsTexture(whole) {
+  const side = 64, data = Float32Array.from(whole, (v) => v / 32000), texture = new THREE.DataTexture(data, side, side, THREE.RGBAFormat, THREE.FloatType);
+  Object.assign(texture, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, needsUpdate: true });
+  return texture;
+}
+
+/**
+ * The surface at a level. `on`: "ball" (the egg's own ball, sunk at its furrows), "within" (the faces of the opened quarter and the hollow's wall) or "net" (the net
+ * that follows it, which has its place on the egg as `birth`, and clears).
+ */
+export function embryoSurface(level, { lamps, uniforms, on }) {
+  const [layer] = surfacesOf(level, { kind: "organ", of: "organ", lamps }), { material } = layer, before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  material.side = on === "within" ? THREE.DoubleSide : THREE.FrontSide;
+  if (on === "net") Object.assign(material, { depthWrite: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  material.userData.noContact = on === "within";
+  material.onBeforeCompile = (shader) => {
+    before(shader);
+    Object.assign(shader.uniforms, uniforms);
+    const head = `varying vec3 vBirth; varying vec3 vFacing; varying float vWithin;\n${CELLS}`;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${head}\n${on === "net" ? "attribute vec3 birth; uniform float uLift;" : on === "within" ? "attribute float part; uniform float uTurn;" : ""}`).replace("#include <beginnormal_vertex>", {
+      ball: "#include <beginnormal_vertex>\nvBirth = position; vFacing = position; vWithin = 0.0;",
+      net: "#include <beginnormal_vertex>\nvBirth = birth; vFacing = normal; vWithin = 0.0;",
+      // Two half discs that stand at the quarter's two sides, and the hollow's own wall.
+      within: `vec3 objectNormal = normal; vec3 placed = position;
+if (part < 1.5) { float a = uTurn + (part < 0.5 ? 1.0 : -1.0) * uWedge; placed = vec3(position.x, position.y * cos(a), position.y * sin(a)); objectNormal = vec3(0.0, -sin(a), cos(a)) * (part < 0.5 ? -1.0 : 1.0); }
+else { placed = vec3(-uHollow.x - position.x * uHollow.y, position.yz * uHollow.z); objectNormal = normalize(vec3(position.x / uHollow.y, -position.yz / uHollow.z)); }
+vBirth = placed; vFacing = objectNormal; vWithin = part + 1.0;`,
+    }[on]).replace("#include <begin_vertex>", (text) => `${text}\n${on === "ball" ? "{ vec2 told; transformed = position * (1.0 + furrows(position, told).x); }" : on === "within" ? "transformed = placed;" : "transformed += normal * uLift;"}`);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\n${head}\n${PIGMENT}\nuniform mat3 normalMatrix; uniform float uTurn, uClearing;`)
+      .replace("float veinHere = VEIN;", `float veinHere = VEIN;
+vec2 cell; float lip; float within = step(0.5, vWithin);
+${on === "net" ? "" : `{ float a = atan(vBirth.z, vBirth.y) - uTurn; a = abs(atan(sin(a), cos(a))); vec3 h = vec3((-vBirth.x - uHollow.x) / uHollow.y, vBirth.yz / uHollow.z);
+  ${on === "ball" ? "if (a < uWedge) discard;" : "if (uWedge < 0.002 || (vWithin < 2.5 && dot(h, h) < 1.0) || (vWithin > 2.5 && (a < uWedge || dot(vBirth, vBirth) > 0.999))) discard;"} }`}
+vec4 sunk = furrows(vBirth, cell); float rind = within * (1.0 - smoothstep(0.955, 0.985, length(vBirth)));
+diffuseColor.rgb = shadeOf(normalize(vBirth), cell, rind, lip);
+${on === "within" ? "if (vWithin > 2.5) diffuseColor.rgb *= 0.80;" : ""}`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+{ vec3 face = normalize(vFacing), slope = sunk.yzw * ${on === "within" ? "1.35" : "1.0"}; slope -= dot(slope, face) * face; vec3 turned = normalize(face - slope); normal = normalize(normalMatrix * turned) * ${on === "within" ? "(gl_FrontFacing ? 1.0 : 1.0)" : "1.0"}; nonPerturbedNormal = normal; }`);
+    if (on === "net") shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `{ float nv = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0); diffuseColor.a = opacity * (1.0 - smoothstep(0.0, 1.0, uClearing * 1.6 - 0.6 * (1.0 - nv))); }\n#include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey = () => `${key}|embryo ${on}`;
+  return { ...layer, order: on === "net" ? 6 : 0 };
+}
+
+/** The egg's ball, its triangles all about as large: six faces of a cube drawn out to a ball, `n` steps along each. */
+export function ballGeometry(n) {
+  const one = (n + 1) ** 2, position = new Float32Array(18 * one), marks = new Float32Array(24 * one), index = new Uint32Array(36 * n * n); let v = 0, f = 0;
+  for (let side = 0; side < 6; side++) {
+    const axis = side >> 1, sign = side & 1 ? 1 : -1, first = v;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+      const a = Math.tan(((2 * i) / n - 1) * (Math.PI / 4)), b = Math.tan(((2 * j) / n - 1) * (Math.PI / 4)), p = [0, 0, 0]; p[axis] = sign; p[(axis + 1) % 3] = a; p[(axis + 2) % 3] = b;
+      const l = Math.hypot(...p); position.set([p[0] / l, p[1] / l, p[2] / l], 3 * v); marks.set([1, 0.1, 0, 0], 4 * v); v++;
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = first + i * (n + 1) + j, b = a + 1, c = a + n + 1, d = c + 1; index.set(sign > 0 ? [a, c, b, b, c, d] : [a, b, c, b, d, c], f); f += 6; }
+  }
+  const geometry = new THREE.BufferGeometry(), places = new THREE.BufferAttribute(position, 3);
+  geometry.setAttribute("position", places); geometry.setAttribute("normal", places); geometry.setAttribute("marks", new THREE.BufferAttribute(marks, 4)); geometry.setIndex(new THREE.BufferAttribute(index, 1));
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.05);
+  return geometry;
+}
+
+/** What is within: the two faces of the opened quarter, and the wall of the hollow. */
+export function withinGeometry(n) {
+  const position = [], normal = [], part = [], index = [], marks = [];
+  for (const side of [0, 1]) { const first = position.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const r = 0.999 * (i / n), a = (Math.PI * j) / n; position.push(-r * Math.cos(a), r * Math.sin(a), 0); normal.push(0, 0, 1); part.push(side); marks.push(1, 0.1, 0, 0); if (i && j) { const p = first + i * (n + 1) + j; index.push(p, p - 1, p - n - 2, p, p - n - 2, p - n - 1); } } }
+  { const first = position.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= 2 * n; j++) { const a = (Math.PI * i) / n, b = (Math.PI * j) / n; position.push(Math.cos(a), Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b)); normal.push(0, 0, 1); part.push(2); marks.push(0.75, 0.1, 0, 0); if (i && j) { const p = first + i * (2 * n + 1) + j; index.push(p, p - 1, p - 2 * n - 2, p, p - 2 * n - 2, p - 2 * n - 1); } } }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3)); geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); geometry.setAttribute("part", new THREE.Float32BufferAttribute(part, 1)); geometry.setAttribute("marks", new THREE.Float32BufferAttribute(marks, 4)); geometry.setIndex(index);
+  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.05);
+  return geometry;
+}
