@@ -1824,7 +1824,7 @@ export class CellLens {
   update(dt, time, real = dt) {
     if (this.held?.stands()) return false;
     this.showNow?.();
-    this.settleSize();
+    if (this.sizeAsked) this.settleSize();
     // A species' stages: the plain change under way, and a run's span playing on the strip.
     const staging = this.change ? this.stepChange(real) : false;
     const playing = this.stagePlayer?.playing ? this.stagePlayer.tick(real) : false;
