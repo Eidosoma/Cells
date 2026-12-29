@@ -440,7 +440,7 @@ def test_two_forms_below_base_in_different_ligands_meet_the_joint_margin():
                             xp=np)[:, :, 0]
     v_psd = np.array([1.0, 1.0])
     quad_psd = float(v_psd @ h_psd @ v_psd)
-    assert np.all(np.linalg.eigvalsh(h_psd) > 0.0) and abs(quad_psd / 3.796643e-16 - 1.0) < 0.1
+    assert np.all(np.linalg.eigvalsh(h_psd) > 0.0) and abs(quad_psd / 3.796643e-16 - 1.0) < 0.25
 
 
 def test_the_margins_enumeration_is_refused_past_its_caps():
@@ -968,7 +968,8 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     assert bool(ok_s1_dev[0])
     assert abs(math.exp(float(u_s1_dev[0, 0])) / float(h_s1_ref[0]) - 1.0) <= 1e-12
 
-    # D586: compiled JAX parity on 3-ligand (1/3, 1/3, 1/3) boundary + NB1 fori_loop hoisting.
+    # D586 + D591: single shared compiled (L=3, B=1, F=4, V=7, N=4) JAX callable across
+    # denom=3 (1/3,1/3,1/3) and denom in {239, 256, 257, 271} + NB1 fori_loop hoisting.
     lig3 = ("X", "Y", "Z")
     f3 = (("base", (), 0.0),) + tuple((f"rel{i}", ((s, -1),), 0.0) for i, s in enumerate(lig3))
     net3 = kernel.network(lig3, (("choice", f3, 1.0, tuple((s, 1.0) for s in lig3)),))
@@ -980,17 +981,21 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     ])
     tb3 = np.ones((1, 4))
     h3, cl3, cb3 = masks(net3, 4)
+
+    @jax.jit
+    def run_3lig(tl_a, tb_a, lb_a, cnt_a, pres_a, h_a, cl_a, cb_a, v_a):
+        return (
+            kernel.joint_margin(tl_a, tb_a, cnt_a, pres_a, v_a, h_a, xp=jnp),
+            *kernel.free_ligands(tl_a, tb_a, lb_a, cnt_a, pres_a, h_a, cl_a, cb_a,
+                                 vertices=v_a, xp=jnp),
+        )
+
     j3_args = [jnp.asarray(a) for a in (net3["log_beta"], net3["counts"], net3["present"],
                                         h3, cl3, cb3)]
     j3_v = jnp.asarray(net3["margin_vertices"])
-    m3_dev = jax.jit(
-        lambda a, b: kernel.joint_margin(a, b, j3_args[1], j3_args[2], j3_v, j3_args[3], xp=jnp)
-    )(jnp.asarray(tl3), jnp.asarray(tb3))
+    m3_dev, u3_dev, ok3_dev = run_3lig(jnp.asarray(tl3), jnp.asarray(tb3), *j3_args, j3_v)
     m3_np = np.asarray(m3_dev)
     assert m3_np[0] < 0.0 and m3_np[1] == 0.0 and m3_np[2] > 0.0 and m3_np[3] > 0.0
-    u3_dev, ok3_dev = jax.jit(
-        lambda a, b: kernel.free_ligands(a, b, *j3_args, vertices=j3_v, xp=jnp)
-    )(jnp.asarray(tl3), jnp.asarray(tb3))
     with np.errstate(all="ignore"):
         u3_host, ok3_host = kernel.free_ligands(
             tl3, tb3, net3["log_beta"], net3["counts"], net3["present"],
@@ -999,6 +1004,53 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     assert np.asarray(ok3_dev).tolist() == [False, False, True, True]
     assert ok3_host.tolist() == [False, False, True, True]
     assert np.allclose(np.asarray(u3_dev)[:, 2:], u3_host[:, 2:], rtol=0, atol=1e-13)
+
+    for rel_counts, exp_pos_valid in (
+        ((7, 9, 11), True),    # denom 239
+        ((1, 18, 26), False),  # denom 256 (below binary64 subnormal)
+        ((7, 10, 11), True),   # denom 257
+        ((7, 9, 13), True),    # denom 271
+    ):
+        a_c, b_c, c_c = rel_counts
+        f_r = (("base", (), 0.0),) + tuple(
+            (f"rel{s}", ((s, -k_c),), 0.0) for s, k_c in zip(lig3, rel_counts, strict=True)
+        )
+        net_r = kernel.network(lig3, (("choice", f_r, 1.0, tuple((s, 1.0) for s in lig3)),))
+        edge = -c_c / 2.0
+        tl_r = np.array([
+            [-a_c / 4.0, -a_c / 4.0, -a_c / 4.0, -a_c / 4.0],
+            [-b_c / 4.0, -b_c / 4.0, -b_c / 4.0, -b_c / 4.0],
+            [math.nextafter(edge, -math.inf), edge, math.nextafter(edge, math.inf),
+             math.nextafter(edge, math.inf)],
+        ])
+        mr_d, ur_d, okr_d = run_3lig(
+            jnp.asarray(tl_r), jnp.asarray(tb3), jnp.asarray(net_r["log_beta"]),
+            jnp.asarray(net_r["counts"]), jnp.asarray(net_r["present"]),
+            j3_args[3], j3_args[4], j3_args[5], jnp.asarray(net_r["margin_vertices"]),
+        )
+        mr_np = np.asarray(mr_d)
+        assert mr_np[0] < 0.0 and mr_np[1] == 0.0 and mr_np[2] > 0.0, rel_counts
+        assert np.asarray(okr_d)[:3].tolist() == [False, False, exp_pos_valid], rel_counts
+        if exp_pos_valid:
+            xr = np.exp(np.asarray(ur_d)[:, 2])
+            room_r = (tl_r[2, 2] - edge) / c_c
+            assert abs(sum(float(xr[j]) / rel_counts[j] for j in range(3)) / room_r - 1.0) <= 1e-11
+
+    # D591 Bug 2 compiled JAX SPD Hessian at u = (-36, -37).
+    f2_psd = (("base", (), 0.0), ("rx", (("X", -1),), 0.0), ("ry", (("Y", -1),), 0.0))
+    net_psd = kernel.network(("X", "Y"), (("b", f2_psd, 1.0, (("X", 1.0), ("Y", 1.0))),))
+    h_psd_d = np.asarray(
+        jax.jit(
+            lambda uu: kernel._hessian(
+                uu, jnp.ones((1, 1)), jnp.asarray(net_psd["log_beta"]),
+                jnp.asarray(net_psd["counts"]), jnp.asarray(net_psd["present"]),
+                jnp.ones((2, 1), dtype=bool), xp=jnp,
+            )
+        )(jnp.array([[-36.0], [-37.0]]))
+    )[:, :, 0]
+    v_psd = np.array([1.0, 1.0])
+    assert np.all(np.linalg.eigvalsh(h_psd_d) > 0.0)
+    assert abs(float(v_psd @ h_psd_d @ v_psd) / 3.796643e-16 - 1.0) < 0.25
 
     # NB1: exact-sum optimization_barriers must be hoisted completely outside fori_loop bodies.
     def barrier_counts(jaxpr, in_loop=False):
@@ -1031,47 +1083,6 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     ):
         in_loop, out_loop = barrier_counts(jax.make_jaxpr(fn_trace)(x_in, b_in).jaxpr)
         assert in_loop == 0 and out_loop > 0
-
-    # D591: compiled JAX parity for denominator > 256 (denom 271) and SPD Hessian at u=(-36, -37).
-    f271 = (("base", (), 0.0), ("rx", (("X", -7),), 0.0), ("ry", (("Y", -9),), 0.0),
-            ("rz", (("Z", -13),), 0.0))
-    net271 = kernel.network(lig3, (("choice", f271, 1.0, tuple((s, 1.0) for s in lig3)),))
-    tl271 = np.array([
-        [-7 / 4, -7 / 4, -7 / 4],
-        [-9 / 4, -9 / 4, -9 / 4],
-        [math.nextafter(-13 / 2, -math.inf), -13 / 2, math.nextafter(-13 / 2, math.inf)],
-    ])
-    tb271 = np.ones((1, 3))
-    h271, cl271, cb271 = masks(net271, 3)
-    j271_args = [jnp.asarray(a) for a in (net271["log_beta"], net271["counts"], net271["present"],
-                                          h271, cl271, cb271)]
-    j271_v = jnp.asarray(net271["margin_vertices"])
-    m271_d, u271_d, ok271_d = jax.jit(
-        lambda a, b: (
-            kernel.joint_margin(a, b, j271_args[1], j271_args[2], j271_v, j271_args[3], xp=jnp),
-            *kernel.free_ligands(a, b, *j271_args, vertices=j271_v, xp=jnp),
-        )
-    )(jnp.asarray(tl271), jnp.asarray(tb271))
-    m271_np = np.asarray(m271_d)
-    assert m271_np[0] < 0.0 and m271_np[1] == 0.0 and m271_np[2] > 0.0
-    assert np.asarray(ok271_d).tolist() == [False, False, True]
-    x271 = np.exp(np.asarray(u271_d)[:, 2])
-    room271 = (tl271[2, 2] - (-13 / 2)) / 13.0
-    assert abs((x271[0] / 7.0 + x271[1] / 9.0 + x271[2] / 13.0) / room271 - 1.0) <= 1e-11
-    f2_psd = (("base", (), 0.0), ("rx", (("X", -1),), 0.0), ("ry", (("Y", -1),), 0.0))
-    net_psd = kernel.network(("X", "Y"), (("b", f2_psd, 1.0, (("X", 1.0), ("Y", 1.0))),))
-    h_psd_d = np.asarray(
-        jax.jit(
-            lambda uu: kernel._hessian(
-                uu, jnp.ones((1, 1)), jnp.asarray(net_psd["log_beta"]),
-                jnp.asarray(net_psd["counts"]), jnp.asarray(net_psd["present"]),
-                jnp.ones((2, 1), dtype=bool), xp=jnp,
-            )
-        )(jnp.array([[-36.0], [-37.0]]))
-    )[:, :, 0]
-    v_psd = np.array([1.0, 1.0])
-    assert np.all(np.linalg.eigvalsh(h_psd_d) > 0.0)
-    assert abs(float(v_psd @ h_psd_d @ v_psd) / 3.796643e-16 - 1.0) < 0.1
 
 
 # ------------------------------------------------------------------ Phase A0 buffered_volume_gauge

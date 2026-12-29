@@ -88,6 +88,7 @@ TINY_mM = 1e-300  # The start's floor for a free ligand, mM.
 SMALL_FORM_TAIL = 1e-8  # Below this, log1p and shifted Cov avoid 1 + s cancellation.
 RAY_CANCEL_RATIO = 0.05  # Below this M/G on a multi-ligand ray, adapt Newton to the ray.
 _EPS64 = float(np.finfo(np.float64).eps)
+_NORM_DRIFT_TOL = 8.0 * _EPS64  # Past this |sum(p) - 1| drift, switch to w/z and PSD Cov.
 _VELTKAMP_SPLIT = float((1 << 27) + 1)
 _CF_STEPS = 34  # Guarantees all continued-fraction convergents with q <= 2^20 (F_31 > 2^20).
 _CF_MAX_Q = float(1 << 20)
@@ -230,6 +231,8 @@ def _vec_gcd(a, b, *, xp):
         state = (a, b)
         for i in range(_CF_STEPS):
             state = body(i, state)
+            if bool(np.all(state[1] == 0.0)):
+                break
         return state[0]
     return loop(0, _CF_STEPS, body, (a, b))[0]
 
@@ -287,6 +290,8 @@ def _clear_vertex_denominators(vertices, *, xp):
         st = init
         for i in range(_CF_STEPS):
             st = cf_step(i, st)
+            if bool(np.all(st[7] | st[8])):
+                break
     else:
         st = loop(0, _CF_STEPS, cf_step, init)
     _, _, _, _, _, p, q, ok_entry, _ = st
@@ -365,12 +370,16 @@ def _log_partition(a, mask, *, xp):
     z = xp.sum(w, axis=1)
     log_p_std = top + xp.log(z)
     log_p = xp.where(small, top + log_offset, log_p_std)
+    p_exp = xp.where(mask, xp.exp(a - log_p[:, None]), 0.0)
+    drift = xp.abs(xp.sum(p_exp, axis=1) - 1.0)
+    renorm = ~xp.isfinite(log_p) | (drift > _NORM_DRIFT_TOL)
+    p_std = xp.where(renorm[:, None], w / z[:, None], p_exp)
     p = xp.where(
         mask,
         xp.where(
             small[:, None],
             xp.exp(shifted_all - log_offset[:, None]),
-            w / z[:, None],
+            p_std,
         ),
         0.0,
     )
@@ -388,22 +397,70 @@ def _forms(u, log_beta, counts, present, *, xp):
     return a, log_p, p
 
 
+def _cov_ldl_unsafe(cov, *, xp):
+    """[B, ...]: True where symmetric raw covariance [B, L, L, ...] fails Sylvester's LDL^T PSD
+    criterion (negative/non-finite pivot or nonzero off-diagonal on a zero pivot)."""
+    nl = cov.shape[1]
+    bad = xp.zeros(cov.shape[0:1] + cov.shape[3:], dtype=bool)
+    diag = []
+    low = [[None] * nl for _ in range(nl)]
+    for i in range(nl):
+        for j in range(i):
+            s = cov[:, i, j]
+            for k in range(j):
+                s = s - low[i][k] * low[j][k] * diag[k]
+            zero_d = diag[j] <= 0.0
+            bad = bad | (zero_d & (s != 0.0))
+            low[i][j] = xp.where(zero_d, 0.0, s / xp.where(zero_d, 1.0, diag[j]))
+        s = cov[:, i, i]
+        for k in range(i):
+            s = s - low[i][k] * low[i][k] * diag[k]
+        bad = bad | ~xp.isfinite(s) | (s < 0.0)
+        diag.append(xp.where(s > 0.0, s, 0.0))
+    return bad
+
+
 def _moments(p, counts, *, xp):
     """(<n> [B, L, ...], <|n|> [B, L, ...], Cov [B, L, L, ...]) of each binder's form fractions.
 
-    Cov is formed in anchor-centered sum-of-squares form sum_f p_f (dc_f - dmean)(dc_f - dmean)^T
-    so rounding drift in sum_f p_f cannot make the binder Hessian indefinite.
+    Preserves the raw second-moment covariance on well-conditioned ordinary states (0-ULP D148
+    parity) and switches to anchor-centered PSD sum-of-squares form whenever a form dominates
+    (rest_p < SMALL_FORM_TAIL), sum(p) drifts past _NORM_DRIFT_TOL, or raw Cov fails LDL^T PSD.
     """
     mean = xp.einsum("bf...,bfl->bl...", p, counts)
     absolute = xp.einsum("bf...,bfl->bl...", p, xp.abs(counts))
+    second = xp.einsum("bf...,bfl,bfm->blm...", p, counts, counts)
+    cov_raw = second - mean[:, :, None] * mean[:, None, :]
     shape = (1,) * (p.ndim - 2)
     idx = xp.argmax(p, axis=1)
     anchor = xp.arange(p.shape[1]).reshape((1, p.shape[1]) + shape) == idx[:, None]
-    center = xp.einsum("bf...,bfl->bl...", anchor.astype(p.dtype), counts)
-    dc = counts.reshape(counts.shape + shape) - center[:, None]
-    dmean = xp.einsum("bf...,bfl...->bl...", p, dc)
-    diff = dc - dmean[:, None]
-    cov = xp.einsum("bf...,bfl...,bfm...->blm...", p, diff, diff)
+    rest_p = xp.sum(xp.where(~anchor, p, 0.0), axis=1)
+    extreme = rest_p < SMALL_FORM_TAIL
+    drift_bad = xp.abs(xp.sum(p, axis=1) - 1.0) > _NORM_DRIFT_TOL
+    use_psd = extreme | drift_bad | _cov_ldl_unsafe(cov_raw, xp=xp)
+
+    def make_psd(p_in):
+        center = xp.einsum("bf...,bfl->bl...", anchor.astype(p_in.dtype), counts)
+        dc = counts.reshape(counts.shape + shape) - center[:, None]
+        dmean = xp.einsum("bf...,bfl...->bl...", p_in, dc)
+        diff = dc - dmean[:, None]
+        return xp.einsum("bf...,bfl...,bfm...->blm...", p_in, diff, diff)
+
+    if xp is np:
+        cov = (
+            np.where(use_psd[:, None, None], make_psd(p), cov_raw)
+            if bool(np.any(use_psd))
+            else cov_raw
+        )
+    else:
+        import jax
+
+        cov = jax.lax.cond(
+            xp.any(use_psd),
+            lambda args: xp.where(use_psd[:, None, None], make_psd(args[0]), args[1]),
+            lambda args: args[1],
+            (p, cov_raw),
+        )
     return mean, absolute, cov
 
 
