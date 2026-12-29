@@ -3246,6 +3246,44 @@ def _safe_inv_jax_jvp(primals, tangents):
 
 
 @jax.custom_jvp
+def _safe_div_jax(a, b):
+    # Prevent XLA CPU constant-divisor reciprocal rewrite (a / C -> a * (1 / C)) from flushing
+    # 1 / C to 0.0 under FTZ whenever |b| > 2^512 (exact 0-ULP power-of-two exponent shift).
+    abs_b = jnp.abs(b)
+    big_b = abs_b > jnp.float64(math.ldexp(1.0, 512))
+    s_dn = jnp.float64(math.ldexp(1.0, -512))
+    a_s = jax.lax.optimization_barrier(jnp.where(big_b, a * s_dn, a))
+    b_s = jax.lax.optimization_barrier(jnp.where(big_b, b * s_dn, b))
+    return a_s / b_s
+
+
+@_safe_div_jax.defjvp
+def _safe_div_jax_jvp(primals, tangents):
+    a, b = primals
+    da, db = tangents
+    q = _safe_div_jax(a, b)
+    t = jax.lax.optimization_barrier(q * db)
+    diff = da - t
+    abs_b = jnp.abs(b)
+    big_b = abs_b > jnp.float64(math.ldexp(1.0, 512))
+    tiny_b = (abs_b > 0.0) & (abs_b < jnp.float64(math.ldexp(1.0, -512)))
+    s_dn = jnp.float64(math.ldexp(1.0, -512))
+    s_up = jnp.float64(math.ldexp(1.0, 512))
+    b_s = jnp.where(big_b, b * s_dn, jnp.where(tiny_b, b * s_up, b))
+    inv_bs = _safe_inv_jax(b_s)
+    dq = jnp.where(
+        big_b,
+        jax.lax.optimization_barrier(jnp.where(big_b, diff, 0.0) * s_dn) * inv_bs,
+        jnp.where(
+            tiny_b,
+            jax.lax.optimization_barrier(jnp.where(tiny_b, diff, 0.0) * inv_bs) * s_up,
+            jnp.where(big_b | tiny_b, 0.0, diff) * inv_bs,
+        ),
+    )
+    return q, dq
+
+
+@jax.custom_jvp
 def _log_pos_subnormal_safe_jax(x):
     return _log_pos_subnormal_safe_impl(x, xp=jnp)
 
@@ -3261,15 +3299,23 @@ def _log_pos_subnormal_safe_jax_jvp(primals, tangents):
     raw = _float64_raw_bits_barrier(x, xp=jnp)
     is_pos_sub = (raw != u0) & (raw < u_min)
     is_pos_norm = (raw >= u_min) & (raw < u_inf)
+    big_x = is_pos_norm & (x > jnp.float64(math.ldexp(1.0, 512)))
+    s_dn = jnp.float64(math.ldexp(1.0, -512))
     (x_sc,) = _scale_f64_256_vals_jax((jnp.where(is_pos_sub, x, 0.0),))
     x_s = jnp.where(is_pos_sub, x_sc, 1.0)
     inv_xs = jnp.where(is_pos_sub, _safe_inv_jax(x_s), 0.0)
-    inv_xn = jnp.where(is_pos_norm, _safe_inv_jax(jnp.where(is_pos_norm, x, 1.0)), 0.0)
+    x_norm_s = jnp.where(big_x, x * s_dn, jnp.where(is_pos_norm, x, 1.0))
+    inv_xn = jnp.where(is_pos_norm, _safe_inv_jax(x_norm_s), 0.0)
     scale256 = jnp.float64(2.0**_F64_QUAD_SCALE_EXP)
+    dout_norm = jnp.where(
+        big_x,
+        jax.lax.optimization_barrier(jnp.where(big_x, dx, 0.0) * s_dn) * inv_xn,
+        jnp.where(is_pos_norm & (~big_x), dx, 0.0) * inv_xn,
+    )
     dout = jnp.where(
         is_pos_sub,
-        jax.lax.optimization_barrier(dx * inv_xs) * scale256,
-        jnp.where(is_pos_norm, dx * inv_xn, 0.0),
+        jax.lax.optimization_barrier(jnp.where(is_pos_sub, dx, 0.0) * inv_xs) * scale256,
+        jnp.where(is_pos_norm, dout_norm, 0.0),
     )
     return out, dout
 
@@ -3566,25 +3612,39 @@ def _div_subnormal_safe_jax_jvp(primals, tangents):
     e_q = mag_q >> u52
     low_d = (e_d < u61) & (mag_d != u0)
     norm_d = (e_d >= u61) & (e_d < u2047)
+    big_d = norm_d & (jnp.abs(den) > jnp.float64(math.ldexp(1.0, 512)))
     sub_q = (e_q == u0) & (mag_q != u0)
     fin_q = e_q < u2047
     d_low_s, q_sub_s = _scale_f64_256_vals_jax(
         (jnp.where(low_d, den, 0.0), jnp.where(sub_q, q, 0.0))
     )
-    scale256 = jnp.float64(2.0**_F64_QUAD_SCALE_EXP)
+    scale64 = jnp.float64(math.ldexp(1.0, 64))
+    scale192 = jnp.float64(math.ldexp(1.0, _F64_QUAD_SCALE_EXP - 64))
     scale_inv = jnp.float64(2.0 ** (-_F64_QUAD_SCALE_EXP))
+    s_dn = jnp.float64(math.ldexp(1.0, -512))
     safe_q = jnp.where(fin_q, q, 0.0)
-    # On low-exponent denominators (|den| < 2^-962), scale tangents by 2^256 BEFORE forming
-    # dnum - q * dden so subnormal-adjacent products like (2/3) * 2^-1022 never flush under FTZ.
-    dnum_s = jax.lax.optimization_barrier(dnum * scale256)
-    dden_s = jax.lax.optimization_barrier(dden * scale256)
-    q_dden_low = jnp.where(sub_q, (dden_s * q_sub_s) * scale_inv, dden_s * safe_q)
-    diff_low = dnum_s - q_dden_low
-    q_dden_norm = jnp.where(sub_q, (dden * q_sub_s) * scale_inv, dden * safe_q)
-    diff_norm = dnum - q_dden_norm
+    # On low-exponent denominators (|den| < 2^-962), lift tangents linearly by 2^64 before
+    # forming dnum - q * dden (preventing FTZ flush on subnormal-adjacent products like
+    # (2/3) * 2^-1022 while keeping huge tangents up to ~9.7e288 overflow-free), then apply
+    # the remaining 2^192 factor after multiplying by 1 / (den * 2^256).
+    dnum_64 = jax.lax.optimization_barrier(jnp.where(low_d, dnum, 0.0) * scale64)
+    dden_64 = jax.lax.optimization_barrier(jnp.where(low_d, dden, 0.0) * scale64)
+    q_dden_low = jnp.where(sub_q, (dden_64 * q_sub_s) * scale_inv, dden_64 * safe_q)
+    diff_low = dnum_64 - q_dden_low
+    dnum_n = jnp.where(norm_d, dnum, 0.0)
+    dden_n = jnp.where(norm_d, dden, 0.0)
+    q_dden_norm = jnp.where(sub_q, (dden_n * q_sub_s) * scale_inv, dden_n * safe_q)
+    diff_norm = dnum_n - q_dden_norm
     inv_ds = jnp.where(low_d, _safe_inv_jax(jnp.where(low_d, d_low_s, 1.0)), 0.0)
-    inv_dn = jnp.where(norm_d, _safe_inv_jax(jnp.where(norm_d, den, 1.0)), 0.0)
-    dq = jnp.where(low_d, diff_low * inv_ds, jnp.where(norm_d, diff_norm * inv_dn, 0.0))
+    den_n_s = jnp.where(big_d, den * s_dn, jnp.where(norm_d, den, 1.0))
+    inv_dn = jnp.where(norm_d, _safe_inv_jax(den_n_s), 0.0)
+    dq_low = jax.lax.optimization_barrier(diff_low * inv_ds) * scale192
+    dq_norm = jnp.where(
+        big_d,
+        jax.lax.optimization_barrier(jnp.where(big_d, diff_norm, 0.0) * s_dn) * inv_dn,
+        jnp.where(norm_d & (~big_d), diff_norm, 0.0) * inv_dn,
+    )
+    dq = jnp.where(low_d, dq_low, jnp.where(norm_d, dq_norm, 0.0))
     return q, dq
 
 
@@ -3987,13 +4047,12 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
     )
     rt = 1e-3 * R * temperature
     safe_vol = jnp.where(vol_ok, volume, 1.0)
-    inv_vol = _safe_inv_jax(safe_vol)
     safe_ln_v = jnp.where(vol_ok, jnp.log(safe_vol), 0.0)
 
     # Fallback (normal) regime
     n_fb = jnp.where(fb_ok, safe_n, 1.0)
     dn_fb = jnp.where(fb_ok, safe_change, 0.0)
-    c_ratio = n_fb * inv_vol
+    c_ratio = _safe_div_jax(n_fb, safe_vol)
     c_use_sub = (~jnp.isfinite(c_ratio)) | (c_ratio <= 0.0)
     ln_n_fb = jnp.log(n_fb)
     ln_c_fb = jnp.where(
@@ -4061,7 +4120,7 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
     s_sum = jnp.where(tsum_sgn_src < 0.0, -1.0, 1.0)
 
     # d/dn coefficients (scaled-free for low_both; unscaled after *rt for low_dn_only)
-    dn_n_o_sc = rt * (dn_s_only * _safe_inv_jax(safe_n_only))
+    dn_n_o_sc = rt * _safe_div_jax(dn_s_only, safe_n_only)
     c_n_o = _unscale_f64_pow2_jax_b(dn_n_o_sc, u_shift)
     c_sum_n = jnp.where(
         both_ok,
@@ -4091,11 +4150,11 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
 
     # d/dv term: -rt * (dn / vol), overflow-safe on unscaled regimes and DAZ-safe on scaled regimes
     dn_sc_v = jnp.where(both_ok, dn_s_both, jnp.where(low_dn_only, dn_s_only, 0.0))
-    rt_dnv_sc = rt * (dn_sc_v * inv_vol)
+    rt_dnv_sc = rt * _safe_div_jax(dn_sc_v, safe_vol)
     dnv_sc_ovf = (both_ok | low_dn_only) & (~jnp.isfinite(rt_dnv_sc))
     c_v_sc = _unscale_f64_pow2_jax_b(jnp.where(dnv_sc_ovf, 0.0, rt_dnv_sc), u_shift)
     dn_unsc = jnp.where(low_n_big_dn, dn_big, jnp.where(fb_valid, dn_fb, 0.0))
-    rt_dnv_unsc = rt * (dn_unsc * inv_vol)
+    rt_dnv_unsc = rt * _safe_div_jax(dn_unsc, safe_vol)
     dnv_unsc_ovf = (low_n_big_dn | fb_valid) & (~jnp.isfinite(rt_dnv_unsc))
     dnv_ovf = dnv_sc_ovf | dnv_unsc_ovf
     c_v_fin = jnp.where(
@@ -4109,16 +4168,17 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
     dchem_v = jnp.where(dnv_ovf, -sgn_dn_v * _ovf_mul_jax(v_dot), -c_v_fin * v_dot)
 
     safe_temp = jnp.where(jnp.isfinite(temperature) & (temperature > 0.0), temperature, 1.0)
-    inv_temp = _safe_inv_jax(safe_temp)
-    c_chem_t = chem_out * inv_temp
-    chem_t_ovf = ok_all & (~jnp.isfinite(c_chem_t))
+    chem_fin_ok = ok_all & jnp.isfinite(chem_out)
+    c_chem_t = _safe_div_jax(jnp.where(chem_fin_ok, chem_out, 0.0), safe_temp)
+    chem_t_ovf = ok_all & ((~jnp.isfinite(chem_out)) | (~jnp.isfinite(c_chem_t)))
     dchem_t = jnp.where(
         chem_t_ovf,
         jnp.where(chem_out < 0.0, -1.0, 1.0) * _ovf_mul_jax(t_dot),
         jnp.where(ok_all & (~chem_t_ovf), c_chem_t, 0.0) * t_dot,
     )
-    c_mag_t = mag_out * inv_temp
-    mag_t_ovf = ok_all & (~jnp.isfinite(c_mag_t))
+    mag_fin_ok = ok_all & jnp.isfinite(mag_out)
+    c_mag_t = _safe_div_jax(jnp.where(mag_fin_ok, mag_out, 0.0), safe_temp)
+    mag_t_ovf = ok_all & ((~jnp.isfinite(mag_out)) | (~jnp.isfinite(c_mag_t)))
     dmag_t = jnp.where(
         mag_t_ovf,
         _ovf_mul_jax(t_dot),
@@ -4316,22 +4376,17 @@ def _divided_potential_subnormal_safe_jax_jvp(primals, tangents):
     ln_n_p = jnp.log(n_pair)
     lx_big = jnp.log1p(xb)
     ln_dn_ovf = jnp.log(safe_dn_ovf)
-    inv_np = _safe_inv_jax(n_pair)
-    inv_dn_big = _safe_inv_jax(safe_dn_big)
-    inv_dn_ovf = _safe_inv_jax(safe_dn_ovf)
-    inv_xb = _safe_inv_jax(xb)
     mean_pair = jnp.where(
         small,
         ln_n_p + (1.0 + xs / 2.0 - (xs * xs) / 6.0),
         jnp.where(
             big,
-            ln_n_p + ((1.0 + xb) * inv_xb) * lx_big,
+            ln_n_p + _safe_div_jax(1.0 + xb, xb) * lx_big,
             jnp.where(x_ovf, ln_dn_ovf, jnp.nan),
         ),
     ) - jnp.where(low_both, log_256, 0.0)
 
     safe_dn_asymp = jnp.where(low_n_big_dn, dn, 1.0)
-    inv_dn_asymp = _safe_inv_jax(safe_dn_asymp)
     ln_dn_asymp = jnp.log(safe_dn_asymp)
     ln_n_asymp = jnp.log(jnp.where(low_n_big_dn, n_sc_big, 1.0)) - log_256
     safe_vol = jnp.where(vol_ok, vol, 1.0)
@@ -4340,40 +4395,62 @@ def _divided_potential_subnormal_safe_jax_jvp(primals, tangents):
     mean = mean_raw - ln_v - 1.0
 
     # Analytic JVP: scale tangents by s256 on low_both with barrier so finite c_n * s256 never
-    # folds into inf * 0 = NaN; use non-squaring _safe_inv_jax so 2nd-order AD stays finite.
+    # folds into inf * 0 = NaN; use FTZ-safe non-squaring _safe_div_jax so both huge (>= 2^1022)
+    # and tiny (<= 2^-512) denominators stay exact in 1st- and 2nd-order AD.
     ok_all = p_valid | low_n_big_dn
-    c_n_pair = jnp.where(
+    rt_over_np = _safe_div_jax(rt, n_pair)
+    rt_over_dn_big = _safe_div_jax(rt, safe_dn_big)
+    rt_over_dn_ovf = _safe_div_jax(rt, safe_dn_ovf)
+    rt_over_dn_asymp = _safe_div_jax(rt, safe_dn_asymp)
+    rt_c_n_pair = jnp.where(
         small,
-        (1.0 - xs / 2.0 + (xs * xs) / 3.0) * inv_np,
+        (1.0 - xs / 2.0 + (xs * xs) / 3.0) * rt_over_np,
         jnp.where(
             big,
-            lx_big * inv_dn_big,
-            jnp.where(x_ovf, (ln_dn_ovf - ln_n_p) * inv_dn_ovf, 0.0),
+            lx_big * rt_over_dn_big,
+            jnp.where(x_ovf, (ln_dn_ovf - ln_n_p) * rt_over_dn_ovf, 0.0),
         ),
     )
-    c_dn_pair = jnp.where(
+    rt_c_dn_pair = jnp.where(
         small,
-        (0.5 - xs / 3.0) * inv_np,
+        (0.5 - xs / 3.0) * rt_over_np,
         jnp.where(
             big,
-            (1.0 - lx_big * inv_xb) * inv_dn_big,
-            jnp.where(x_ovf, inv_dn_ovf, 0.0),
+            (1.0 - _safe_div_jax(lx_big, xb)) * rt_over_dn_big,
+            jnp.where(x_ovf, rt_over_dn_ovf, 0.0),
         ),
     )
-    c_n = jnp.where(
-        p_valid, c_n_pair, jnp.where(low_n_big_dn, (ln_dn_asymp - ln_n_asymp) * inv_dn_asymp, 0.0)
+    rt_c_n = jnp.where(
+        p_valid,
+        rt_c_n_pair,
+        jnp.where(low_n_big_dn, (ln_dn_asymp - ln_n_asymp) * rt_over_dn_asymp, 0.0),
     )
-    c_dn = jnp.where(p_valid, c_dn_pair, jnp.where(low_n_big_dn, inv_dn_asymp, 0.0))
+    rt_c_dn = jnp.where(p_valid, rt_c_dn_pair, jnp.where(low_n_big_dn, rt_over_dn_asymp, 0.0))
     n_dot_eff = jnp.where(low_both, jax.lax.optimization_barrier(n_dot * s256), n_dot)
     dn_dot_eff = jnp.where(low_both, jax.lax.optimization_barrier(dn_dot * s256), dn_dot)
-    inv_v = _safe_inv_jax(safe_vol)
-    inv_v_ovf = ok_all & (~jnp.isfinite(inv_v))
-    dmean_v = jnp.where(
-        inv_v_ovf, -_ovf_mul_jax(v_dot), -jnp.where(ok_all, inv_v, 0.0) * v_dot
+    cn_ovf = ok_all & (~jnp.isfinite(rt_c_n))
+    cdn_ovf = ok_all & (~jnp.isfinite(rt_c_dn))
+    dout_n = jnp.where(
+        cn_ovf,
+        _ovf_mul_jax(n_dot_eff),
+        jnp.where(ok_all & (~cn_ovf), rt_c_n, 0.0) * n_dot_eff,
     )
-    dmean = c_n * n_dot_eff + c_dn * dn_dot_eff + dmean_v
+    dout_dn = jnp.where(
+        cdn_ovf,
+        _ovf_mul_jax(dn_dot_eff),
+        jnp.where(ok_all & (~cdn_ovf), rt_c_dn, 0.0) * dn_dot_eff,
+    )
+    rt_over_v = _safe_div_jax(rt, safe_vol)
+    rt_v_ovf = ok_all & (~jnp.isfinite(rt_over_v))
+    dout_v = jnp.where(
+        rt_v_ovf,
+        -_ovf_mul_jax(v_dot),
+        -jnp.where(ok_all & (~rt_v_ovf), rt_over_v, 0.0) * v_dot,
+    )
     dout = (
-        rt * dmean
+        dout_n
+        + dout_dn
+        + dout_v
         + jnp.where(ok_all, mean, 0.0) * rt_dot
         + jnp.where(ok_all, 1.0, 0.0) * std_dot[:, None]
     )
