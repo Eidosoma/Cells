@@ -1815,6 +1815,13 @@ try {
       await sleep(300);
     }
     check("on a phone, with a replay's card open, its legend, or the List: play, a drag of the playhead and the speed each take a finger's press, 44 pixels tall", Object.values(used).every((now) => now.reach && now.played && now.dragged && now.speeds), JSON.stringify(used));
+    // A phone's keyboard over the List's search (its height told as a phone tells it): the List ends above it, and comes back when it goes.
+    const keyboard = (tall) => evaluate(`(() => { ${tall ? `Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - ${tall} });` : "delete visualViewport.height;"} visualViewport.dispatchEvent(new Event("resize")); return ${VIEWER}.shadowRoot.querySelector("cells-index").getBoundingClientRect().bottom; })()`);
+    await pressIf(".bar-end .pill-button:not(.about-button)");
+    await sleep(300);
+    const without = await keyboard(0), covered = await keyboard(320), after = await keyboard(0);
+    await pressIf(".bar-end .pill-button:not(.about-button)");
+    check("on a phone, with the keyboard up over its search, the List ends above the keyboard, and comes back when it goes", without > 844 - 320 && covered <= 844 - 320 && after === without, JSON.stringify({ without, covered, after }));
     await pressIf(".view-toggle");
     await caught("the timeline in reach on a phone with the card open, read with the card as tall as it was", async () => inReach(await reach(), ["play", "slider", "speed"]), `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = ".card-folds.view-open .view { max-height: calc(100% - 122px) !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
     for (const [width, height, what] of [[768, 1024, "an upright tablet"], [844, 390, "a phone held sideways"]]) {

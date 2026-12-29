@@ -803,6 +803,9 @@ cells-trace { display: grid; gap: 4px; }
 /* A phone's browser enlarges the page when a field with smaller words than 16 px is pressed, and leaves it so. */
 @media (pointer: coarse) { .frame:not(#any) input:is([type="search"], [type="number"], [type="text"]) { font-size: 16px; } }
 @supports (-webkit-touch-callout: none) { .frame:not(#any) select { font-size: 16px; } }
+/* And its keyboard lies over the page's foot (--keys, viewer.js placeKeys): what a search finds ends above it. */
+.frame.has-keys cells-index { bottom: calc(var(--keys, 0px) + 8px); }
+.frame.has-keys .atlas-results { max-height: calc(100dvh - var(--keys, 0px) - 224px); }
 
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 760px) {

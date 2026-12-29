@@ -397,6 +397,8 @@ class CellsViewer extends HTMLElement {
       observe(this.panel, () => this.placeSheet());
       // And over a timeline at the foot, whatever its height: its words may take a second line.
       observe(this.timeline, () => this.placeStrip());
+      // The part of the page a phone's keyboard leaves in sight (it covers the page, and the page is not told in any other way).
+      for (const said of ["resize", "scroll"]) globalThis.visualViewport?.addEventListener(said, () => this.placeKeys(), { signal });
       // And the rail's button stands under the bar, however many rows the bar takes (a longer first tab may wrap it).
       document.fonts?.ready.then(() => {
         if (signal.aborted) return;
@@ -2490,6 +2492,17 @@ class CellsViewer extends HTMLElement {
     this.strip.tall = tall;
     this.frame.style.setProperty("--strip", `${tall}px`);
     if (width < 760) this.placeSheet();
+  }
+
+  /**
+   * How much of the page's foot a phone's keyboard covers (--keys, styles.js), so that what a search finds ends above it. A page brought
+   * nearer by a pinch shows less of itself too, and a browser's own bars come and go: neither is a keyboard.
+   */
+  placeKeys() {
+    const sight = globalThis.visualViewport, near = Math.abs((sight?.scale ?? 1) - 1) > 0.01;
+    const covered = sight && !near ? Math.round(this.getBoundingClientRect().bottom - sight.offsetTop - sight.height) : 0, keys = covered > 120;
+    this.frame.classList.toggle("has-keys", keys);
+    this.frame.style.setProperty("--keys", keys ? `${covered}px` : "0px");
   }
 
   /**
