@@ -2,7 +2,7 @@
 // in a cell, in the neighbourhood of the way from a mitochondrion to the membrane's close-up. They lie on the cut face, as a thin slice of the cytoplasm would.
 //
 //   dots        some of the proteins and of the fuel, for the way between: each stands for many
-//   ribosomes   every one in a slice 100 nm thick: 900 to a cubic micrometre, as in a HeLa cell with its 3 million (2018, 10.1016/j.cell.2018.05.042) if its volume is about 3,300 µm³
+//   ribosomes   every one in a slice 100 nm thick: 900 to a cubic micrometre, as in a human cell line with its 3 million (2018, 10.1016/j.cell.2018.05.042) if its volume is about 3,300 µm³
 //   proteins    every one in a slice 10 nm thick: 3 million to a cubic micrometre (2013, 10.1002/bies.201300066: 2 to 4 million). Here they turn one another back, for they take up a sixth of the room
 //   fuel        ATP, every one: 3.2 mM, the mean of many studies of mammals' cells (1994, 10.1007/BF00928361)
 //   ions        one in twenty of the 150 mM on either side of the membrane
