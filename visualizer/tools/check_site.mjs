@@ -47,6 +47,7 @@
 //     Pictures of each look go to DIR/pictures (the root page also on a phone of 360 px, and with script off).
 //     --no-pictures keeps every check and clock threshold when a software screenshot stalls the next sample.
 //     --rows cover runs the cover's rows alone (and what the site says of itself), for a change to them.
+//     --rows scene runs those and the rows of the page's data file that did not arrive.
 //   - the root files, served as --release will put them at the root (the release's own, before the pointer moves):
 //     robots.txt lets every reader read everything and never closes /r/, and names the sitemap; the sitemap lists the
 //     root; llms.txt names the release's files, its cards, the contracts and the source.
@@ -144,9 +145,10 @@ const savePictures = !args.includes("--no-pictures");
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 // --rows cover: the cover's rows alone (with what the site says of itself, which needs no browser), for a change to them
 // to be held without the whole check; the site's check is every row, as before, unless it is given.
+// --rows scene: with those, the rows of the page's data file that did not arrive.
 const ROWS = value("--rows", null);
-if (ROWS !== null && ROWS !== "cover") {
-  console.error(`--rows names the rows run alone: cover (not ${JSON.stringify(ROWS)})`);
+if (ROWS !== null && ROWS !== "cover" && ROWS !== "scene") {
+  console.error(`--rows names the rows run alone: cover or scene (not ${JSON.stringify(ROWS)})`);
   process.exit(2);
 }
 const everyRow = ROWS === null;
@@ -1152,6 +1154,40 @@ try {
     check(`${which}, with script: the page put the text away once it had drawn`, ready && away.present && away.hidden && away.drawn, JSON.stringify(away));
     record.text.push({ page: which, address: at, without_script: text, with_script: away });
   }
+  // ---------------------------------------------------------------- the page's data file, not arrived
+  // The page's data file, its scene, that did not arrive: the page asks again by itself; dropped at every try, it says so
+  // and offers “Try again”, which opens it. An ordinary opening asks for it once.
+  if (everyRow || ROWS === "scene") {
+    const asksFrom = (from) => paused.slice(from).filter((row) => row.path.endsWith("/scene.json")).length;
+    // The asks of the page's own, over the browser's (the head's preload is the first, handed to the page as it ended).
+    const tried = () => evaluate(`[...${V}.sceneWaits.asked.values()].join()`).catch(() => null);
+    const said = () => evaluate(`(() => { const box = ${V}?.fallback, again = box?.querySelector(".fallback-again"); return { open: Boolean(${V}?.model && ${V}.current), words: box && !box.hidden ? box.firstElementChild?.textContent ?? box.textContent : "", again: Boolean(again && !again.hidden) }; })()`).catch(() => null);
+    try {
+      let from = paused.length;
+      await open("/");
+      const plain = asksFrom(from);
+      from = paused.length;
+      dropping = { times: 1, at: "scene.json" };
+      const ready = await open("/"), once = await said(), twice = await tried();
+      check("the page's data file dropped once by the browser: the page opens all the same, the file asked for again by itself, and says nothing of it once it is open; an ordinary opening asks for it once", plain === 1 && ready && once?.open && once.words === "" && !once.again && asksFrom(from) === 2 && twice === "2", JSON.stringify({ plain, tried: twice, asks: asksFrom(from), ...once }));
+      from = paused.length;
+      dropping = { times: 5, at: "scene.json" };
+      const visit = open("/");
+      let held = null;
+      for (let k = 0; k < 100 && !held?.again; k++) {
+        await sleep(250);
+        held = await said();
+      }
+      await picture("scene-dropped");
+      // The site's cover, which stands until the page has drawn, does not lie over the words and the button.
+      const over = await evaluate(`(() => { const r = ${V}.fallback.querySelector(".fallback-again").getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.tagName ?? null; })()`).catch(() => null);
+      dropping = null;
+      const tries = asksFrom(from), pressed = await press(".fallback-again"), opened = await visit, after = await said();
+      check("the page's data file dropped at every try: the page says that it did not arrive, with no cover over it, and “Try again” opens it", over === "CELLS-VIEWER" && held?.again && !held.open && held.words === "The map's data did not arrive." && pressed && opened && after?.open && after.words === "" && asksFrom(from) === tries + 1, JSON.stringify({ held, over, tries, pressed, after, asks: asksFrom(from) }));
+    } finally {
+      dropping = null;
+    }
+  }
   // ---------------------------------------------------------------- the play packages, in the browser
   if (carried.length && everyRow) {
     const LENS = `${V}.current`;
@@ -1281,36 +1317,6 @@ try {
         drop?.();
         const refused = await planted;
         check("planted, the list's ask that did not arrive handed on at once, as before: the package is refused, which the rows above find", set === "hand on" && Boolean(refused.state?.failed) && /could not be read, so “/.test(refused.state.problems.join(" ")) && !refused.state.built && asksFrom(from) === 1, JSON.stringify({ set, asks: asksFrom(from), ...refused.state }));
-      } finally {
-        dropping = null;
-      }
-    }
-
-    // The page's data file, its scene, that did not arrive: the page asks again by itself; dropped at every try, it says so
-    // and offers “Try again”, which opens it. An ordinary opening asks for it once.
-    {
-      const asksFrom = (from) => paused.slice(from).filter((row) => row.path.endsWith("/scene.json")).length;
-      const said = () => evaluate(`(() => { const box = ${V}?.fallback, again = box?.querySelector(".fallback-again"); return { open: Boolean(${V}?.model && ${V}.current), words: box && !box.hidden ? box.firstElementChild?.textContent ?? box.textContent : "", again: Boolean(again && !again.hidden) }; })()`).catch(() => null);
-      try {
-        let from = paused.length;
-        await open("/");
-        const plain = asksFrom(from);
-        from = paused.length;
-        dropping = { times: 1, at: "scene.json" };
-        const ready = await open("/"), once = await said();
-        check("the page's data file dropped once by the browser: the page opens all the same, the file asked for again by itself, and says nothing of it once it is open; an ordinary opening asks for it once", plain === 1 && ready && once?.open && once.words === "" && !once.again && asksFrom(from) === 2, JSON.stringify({ plain, asks: asksFrom(from), ...once }));
-        from = paused.length;
-        dropping = { times: 5, at: "scene.json" };
-        const visit = open("/");
-        let held = null;
-        for (let k = 0; k < 100 && !held?.again; k++) {
-          await sleep(250);
-          held = await said();
-        }
-        await picture("scene-dropped");
-        dropping = null;
-        const tries = asksFrom(from), pressed = await press(".fallback-again"), opened = await visit, after = await said();
-        check("the page's data file dropped at every try: the page says that it did not arrive, and “Try again” opens it", held?.again && !held.open && held.words === "The map's data did not arrive." && pressed && opened && after?.open && after.words === "" && asksFrom(from) === tries + 1, JSON.stringify({ held, tries, pressed, after, asks: asksFrom(from) }));
       } finally {
         dropping = null;
       }

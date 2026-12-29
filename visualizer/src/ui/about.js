@@ -220,23 +220,24 @@ export class AboutPart {
     this.placed = null;
   }
 
+  /** The site's text and cover put away: once the page has drawn, and as soon as it has something to say before that (viewer.js, sayScene and fail). */
+  uncover() {
+    for (const id of [TEXT_ELEMENT, COVER_ELEMENT]) this.viewer.ownerDocument?.getElementById?.(id)?.setAttribute("hidden", "");
+  }
+
   /** Once the scene is in: the words, the line on a first visit, `#about` in the address, and the site's text put away. */
   start() {
     const viewer = this.viewer;
     this.about = aboutOf(viewer.model?.raw);
-    const document_ = viewer.ownerDocument;
-    const putAway = () => {
-      for (const id of [TEXT_ELEMENT, COVER_ELEMENT]) document_?.getElementById?.(id)?.setAttribute("hidden", "");
-    };
     // The site's cover (and, after its wait, the text) stands until the page has drawn: its first frame, or at once where
     // no 3D can be drawn. On the artifact's page neither element is there, and nothing is done.
     if (viewer.stage) {
       const once = () => {
-        putAway();
+        this.uncover();
         viewer.stage.afterRender.delete?.(once);
       };
       viewer.stage.afterRender.add(once);
-    } else putAway();
+    } else this.uncover();
     if (!this.about) return;
     this.button.hidden = false;
     // The bar was fitted without the button: fitted again with it (the tabs' row, the species switch's place, the squeeze),

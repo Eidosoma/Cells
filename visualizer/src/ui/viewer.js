@@ -183,7 +183,10 @@ class CellsViewer extends HTMLElement {
     waits.listen(() => {
       const waiting = waits.size > 0;
       again.hidden = !waiting || (again.hidden && !waits.held); // it stays while its press is tried: the keyboard keeps its place
-      if (waiting && this.fallback.hidden) this.fallback.replaceChildren(words, again);
+      if (waiting && this.fallback.hidden) {
+        this.fallback.replaceChildren(words, again);
+        this.about.uncover(); // the site's cover stands over the page until it has drawn, over these words too
+      }
       words.textContent = !waiting ? "" : waits.held ? "The map's data did not arrive." : "The map's data did not arrive. Asking for it again…";
       this.fallback.hidden = !waiting;
       this.hint.hidden = waiting;
@@ -559,6 +562,7 @@ class CellsViewer extends HTMLElement {
   fail(message) {
     this.fallback.hidden = false;
     this.fallback.textContent = message;
+    this.about.uncover();
     this.hint.hidden = true;
   }
 

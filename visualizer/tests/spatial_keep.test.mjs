@@ -831,7 +831,8 @@ async function sceneAnswered(steps, fn, { plant = null } = {}) {
     return step === "scene" ? new Response(JSON.stringify({ meta: { of: "the map" } }), { status: 200 }) : new Response("", { status: step });
   };
   return inPage({ caches: cacheStorage(new Map()), fetch }, () => withDocument(async () => {
-    const page = Object.assign(Object.create(Viewer.prototype), { querySelector: () => null, getAttribute: () => "scene.json" });
+    const page = Object.assign(Object.create(Viewer.prototype), { querySelector: () => null, getAttribute: () => "scene.json", uncovered: 0 });
+    page.about = { uncover: () => (page.uncovered += 1) }; // the site's cover, which stands over the page until it is put away
     for (const name of ["fallback", "hint"]) page[name] = Object.assign(document.createElement("p"), { hidden: name === "fallback", replaceChildren(...nodes) { this.children = nodes; } });
     const stop = new AbortController(), read = { scene: null, error: null };
     // Planted: asked for once, as before this head.
@@ -845,10 +846,10 @@ async function sceneAnswered(steps, fn, { plant = null } = {}) {
 
 test("the page's data: an ordinary opening asks for it once and says nothing; dropped once, or cut part way, it is asked for again by itself; dropped every time, the page says so and “Try again” brings it; a file not there, and an abort, are what they were (planted: asked for once)", async () => {
   const scene = { meta: { of: "the map" } }, lost = "The map's data did not arrive.";
-  await sceneAnswered([], ({ page, read, asked, says }) => assert.deepEqual([read.scene, asked, says(), page.hint.hidden, page.fallback.children.length], [scene, ["scene.json"], "", false, 0]));
+  await sceneAnswered([], ({ page, read, asked, says }) => assert.deepEqual([read.scene, asked, says(), page.hint.hidden, page.uncovered], [scene, ["scene.json"], "", false, 0]));
   for (const step of ["drop", "cut", 503])
     await sceneAnswered([step], async ({ page, read, asked, says, offered }) => {
-      assert.deepEqual([read.scene, says(), offered(), page.hint.hidden], [null, `${lost} Asking for it again…`, false, true], String(step));
+      assert.deepEqual([read.scene, says(), offered(), page.hint.hidden, page.uncovered], [null, `${lost} Asking for it again…`, false, true, 1], String(step));
       page.sceneWaits.retry(); // the pause cut short
       await read.promise;
       assert.deepEqual([read.scene, asked.length, says(), page.hint.hidden], [scene, 2, "", false], String(step));
@@ -862,6 +863,11 @@ test("the page's data: an ordinary opening asks for it once and says nothing; dr
     press();
     await read.promise;
     assert.deepEqual([read.scene, asked.length, says()], [scene, 5, ""]);
+    // Its work done, it says nothing more: words the page puts in the note later stay.
+    Object.assign(page.fallback, { hidden: false }).replaceChildren(document.createTextNode("another's words"));
+    page.sceneWaits.retry();
+    page.sceneWaits.end();
+    assert.deepEqual([says(), page.sceneWaits.listening], ["another's words", null]);
   });
   await sceneAnswered([404], ({ read, asked, says }) => assert.deepEqual([read.error?.message, asked.length, says()], ["scene.json: 404", 1, ""]));
   await sceneAnswered(["drop"], async ({ page, read, asked, stop }) => {

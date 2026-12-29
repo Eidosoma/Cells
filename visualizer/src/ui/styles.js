@@ -345,6 +345,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .fallback { pointer-events: none; }
 .fallback-again { display: block; margin-top: 10px; min-height: 44px; pointer-events: auto; }
 .fallback-again[hidden] { display: none; }
+cells-legend:empty, .switch:empty { display: none; } /* before the page's data is in: no empty cards beside those words */
 
 /* ---------------------------------------------------------------- replay: the run's card */
 .run-card { width: 268px; gap: 7px; }
