@@ -289,6 +289,55 @@ theorem profile_sign (peak : ℝ) {s t : ℝ} (hs : s ≤ 1) (ht : t ≤ 1) :
   rw [mul_mul_mul_comm, ← sq]
   exact mul_nonneg (sq_nonneg _) (mul_nonneg (sub_nonneg.mpr hs) (sub_nonneg.mpr ht))
 
+/-- Conditional readout on a band in enclosed area s = (r/R)². The
+neighboring sample range must cover the entire interval up to ε. If the
+band boundary cuts an interval, keep both original range limits on each
+piece. This assumption does not follow from the sample values. -/
+theorem band_bounds {m : ℕ} {x lo hi : ℕ → ℝ} {c : ℝ → ℝ} {ε : ℝ}
+    (hc : Continuous c) (hx : ∀ i < m, x i ≤ x (i+1))
+    (cover : ∀ i < m, ∀ s ∈ Set.Icc (x i) (x (i+1)),
+      lo i - ε ≤ c s ∧ c s ≤ hi i + ε) :
+    (∑ i ∈ Finset.range m, lo i * (x (i+1) - x i)) - ε * (x m - x 0) ≤
+        (∫ s in (x 0)..(x m), c s) ∧
+      (∫ s in (x 0)..(x m), c s) ≤
+        (∑ i ∈ Finset.range m, hi i * (x (i+1) - x i)) + ε * (x m - x 0) := by
+  have split : (∑ i ∈ Finset.range m, ∫ s in (x i)..(x (i+1)), c s) =
+      (∫ s in (x 0)..(x m), c s) :=
+    intervalIntegral.sum_integral_adjacent_intervals fun _ _ => hc.intervalIntegrable _ _
+  rw [← split, ← Finset.sum_range_sub x m, Finset.mul_sum, ← Finset.sum_sub_distrib,
+      ← Finset.sum_add_distrib]
+  constructor
+  · refine Finset.sum_le_sum fun i hi' => ?_
+    have k := Finset.mem_range.mp hi'
+    have low := intervalIntegral.integral_mono_on (μ := MeasureTheory.volume) (hx i k)
+      (intervalIntegrable_const (c := lo i - ε)) (hc.intervalIntegrable _ _)
+      fun s hs => (cover i k s hs).1
+    rw [intervalIntegral.integral_const, smul_eq_mul, mul_comm, sub_mul] at low
+    exact low
+  · refine Finset.sum_le_sum fun i hi' => ?_
+    have k := Finset.mem_range.mp hi'
+    have high := intervalIntegral.integral_mono_on (μ := MeasureTheory.volume) (hx i k)
+      (hc.intervalIntegrable _ _) (intervalIntegrable_const (c := hi i + ε))
+      fun s hs => (cover i k s hs).2
+    rw [intervalIntegral.integral_const, smul_eq_mul, mul_comm, add_mul] at high
+    exact high
+
+/-- A negative rim bound and a separate lower bound on total discharge
+would certify the sign of the core and a minimum opposing rate. -/
+theorem rim_and_total {core rim u error : ℝ} (h : rim ≤ -u)
+    (net : -error ≤ core + rim) (he : 0 ≤ error) (hu : error < u) :
+    0 < core ∧ rim < 0 ∧ u - error ≤ min core (-rim) := by
+  refine ⟨by linarith, by linarith, le_min ?_ ?_⟩ <;> linarith
+
+/-- Between consecutive cut crossings a band bound is affine in 1/R².
+A common upper bound at both ends of any such interval suffices throughout.
+Apply the same result to the negative for a lower bound. -/
+theorem radius_extremum {s t z a b cap : ℝ} (hs : s ≤ z) (ht : z ≤ t)
+    (lo : a*s + b ≤ cap) (hi : a*t + b ≤ cap) : a*z + b ≤ cap := by
+  rcases le_total 0 a with ha | ha
+  · exact (add_le_add_right (mul_le_mul_of_nonneg_left ht ha) b).trans hi
+  · exact (add_le_add_right (mul_le_mul_of_nonpos_left hs ha) b).trans lo
+
 /-- Allow simultaneous axial flows u and v in opposite directions. The
 signed net rate alone omits min(u,v) from each end's gross debit. The
 quantities can be volumes per step or rates in the same units. -/

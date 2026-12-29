@@ -8,6 +8,8 @@ After m upwind steps of spacing d in each direction, a pulse returns to its orig
 
 The instantaneous parabola cannot have opposite axial signs at two radii. For two mixed ends, opposing flows u and v carry the same signed tracer packet as upwind flow u − v plus symmetric exchange of min(u,v).
 
+Bounds on velocity between consecutive samples give bounds on the area integral over each band. If the outer signed flow is at most −u and total flow is at least −δ with 0 ≤ δ < u, at least u − δ flows in each direction.
+
 ## Assumptions
 
 - Area fraction is squared radial distance divided by squared tube radius. The speed profile is linear in this fraction and vanishes at the wall.
@@ -16,6 +18,7 @@ The instantaneous parabola cannot have opposite axial signs at two radii. For tw
 - The pulse has constant spacing, fixed volumes and no physical diffusion, radial exchange or external source. Each step moves a fixed fraction p between 0 and 1 by one cell. The return takes equally many opposite steps. Moments use unwrapped coordinates.
 - Both layers start at concentration c > 0 in a chamber of volume V > 0. Admissible strokes use x > 0, the old donor concentration, no chemistry or diffusion and no extra mixing between strokes.
 - Compare axial signs at one time with a common orientation and nonnegative profile factors. In the separate packet identity u and v are nonnegative prescribed rates, with one old concentration at each end. The equivalent exchange coefficient is an algebraic representation of the opposing flows.
+- For the band estimate use a continuous axisymmetric profile in enclosed area s = (r/R)². On each span require a specified velocity range widened by an allowance. Clipping a span at the half-area boundary preserves its original limits. The separate radius argument assumes the resulting bound is affine in 1/R² between successive crossings.
 
 ## Lean proof
 
@@ -35,9 +38,12 @@ The instantaneous parabola cannot have opposite axial signs at two radii. For tw
 - [CellsProofs.Tissue.TubeCycle.synchronous_profile](../CellsProofs/Tissue/TubeCycle.lean#L133)
 - [CellsProofs.Tissue.TubeCycle.layer_wash](../CellsProofs/Tissue/TubeCycle.lean#L143)
 - [CellsProofs.Tissue.TubeTransport.profile_sign](../CellsProofs/Tissue/TubeTransport.lean#L287)
-- [CellsProofs.Tissue.TubeTransport.counterflow_packet](../CellsProofs/Tissue/TubeTransport.lean#L308)
+- [CellsProofs.Tissue.TubeTransport.counterflow_packet](../CellsProofs/Tissue/TubeTransport.lean#L357)
+- [CellsProofs.Tissue.TubeTransport.band_bounds](../CellsProofs/Tissue/TubeTransport.lean#L296)
+- [CellsProofs.Tissue.TubeTransport.rim_and_total](../CellsProofs/Tissue/TubeTransport.lean#L327)
+- [CellsProofs.Tissue.TubeTransport.radius_extremum](../CellsProofs/Tissue/TubeTransport.lean#L335)
 
-Proof sources [Local core and rim integrals and transport](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L55) · [Local donor bounds and reversal of the pulse](https://github.com/Eidosoma/Cells/blob/b08b2cf27b968f6cafbe4038ab7b9250a353cda8/lean/CellsProofs/Tissue/TubeTransport.lean#L115) · [Imported Mathlib Finset.sum_le_sum via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104) · [Imported Mathlib Fintype.sum_equiv via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L651) · [Imported Mathlib Function.iterate_succ_apply'](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L163) · [Imported Mathlib Function.Commute.comp_iterate](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L134) · [Imported Mathlib interval integral of a derivative](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local proof of profile reversal and layer wash](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L132) · [Local sign and two-way tracer identities](https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/CellsProofs/Tissue/TubeTransport.lean#L287) · [Imported Mathlib sq_nonneg for the common velocity amplitude](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685) · [Imported Mathlib mul_mul_mul_comm to collect the two amplitude factors](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Group/Basic.lean#L122)
+Proof sources [Local core and rim integrals and transport](https://github.com/Eidosoma/Cells/blob/01fa72152ac68ed3e4cb1cef4c7e5faed5f2bc09/lean/CellsProofs/Tissue/TubeTransport.lean#L55) · [Local donor bounds and reversal of the pulse](https://github.com/Eidosoma/Cells/blob/b08b2cf27b968f6cafbe4038ab7b9250a353cda8/lean/CellsProofs/Tissue/TubeTransport.lean#L115) · [Imported Mathlib Finset.sum_le_sum via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104) · [Imported Mathlib Fintype.sum_equiv via to_additive](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Defs.lean#L651) · [Imported Mathlib Function.iterate_succ_apply'](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L163) · [Imported Mathlib Function.Commute.comp_iterate](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Logic/Function/Iterate.lean#L134) · [Imported Mathlib interval integral of a derivative](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/FundThmCalculus.lean#L1134) · [Local proof of profile reversal and layer wash](https://github.com/Eidosoma/Cells/blob/3c465b0cffc4684d7f770d09139bd2ce213b094e/lean/CellsProofs/Tissue/TubeCycle.lean#L132) · [Local sign and two-way tracer identities](https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/CellsProofs/Tissue/TubeTransport.lean#L287) · [Imported Mathlib sq_nonneg for the common velocity amplitude](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685) · [Imported Mathlib mul_mul_mul_comm to collect the two amplitude factors](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Group/Basic.lean#L122) · [Mathlib integral over adjacent intervals, imported for the clipped area bands](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L922) · [Mathlib order of integrals, specialized to upper and lower velocity bounds](https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1169)
 
 Uses [Pressure solvability, unique edge flows and liquid power](tube-pressure-flow.md)
 
@@ -52,7 +58,7 @@ Uses [Pressure solvability, unique edge flows and liquid power](tube-pressure-fl
 - [The central velocity profile in steady laminar round-tube flow is approximately parabolic.](../WET_LAB_EVIDENCE.md#pair-tube-central-profile) · Supported by both studies
 - [One instantaneous parabolic axial profile describes the whole cross section through oscillatory or pulsatile reversal.](../WET_LAB_EVIDENCE.md#pair-tube-profile-reversal) · Challenged by both studies
 
-Two steady central velocity profiles support the parabolic approximation under the reported optical conditions. In unsteady flow one team found a near-wall phase lead and another measured opposite simultaneous signs. Living network data give reversal timing and speed. The signed layer discharges and tracer inventories remain unresolved.
+Two steady central velocity profiles support the parabolic approximation under the reported optical conditions. In unsteady flow one team found a near-wall phase lead and another measured opposite simultaneous signs. Living network data give reversal timing and speed. The signed layer discharges and tracer inventories remain unresolved. An additional pulsatile profile has opposite local signs. Its outer half remains negative under the trial image bounds, while the inner mean can include zero. Both radial readings come from one image.
 
 **Unit** mm/s for speed, pL/s for flow and amol for solute
 
@@ -105,5 +111,15 @@ The measured axial velocities near the center and near both walls have opposite 
 The authors combine eight frames and advance by four frames per estimate. The figure supplies no pointwise errors. The comparison uses only the direction of the plotted velocities.
 
 An instantaneous parabola cannot give those signs. Local velocities alone do not establish the sign of either integrated annular flow. No paired solute inventories or transfer rates were reported for that profile. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#fr67-counterflow)
+
+### avrahami2016_pulsatile@1
+
+At three quarters of the cycle in run 10 the center travels forward while markers near both walls travel backward. The observations average 50 flow realizations at one phase and then average along the tube. Fig. 2, run 10, t/T = 0.75, purple round symbols. Fig. 4a uses the same velocity field. [Avrahami, Kersh and Liberzon (2016)](https://doi.org/10.1371/journal.pone.0166426)
+
+- **Evidence role** descriptive
+
+Wall reflections reduce resolution. Point errors and the inter-marker profile are unknown. The nominal half-frame radius, 200–215 pixel range and two-pixel vertical allowance are sensitivity choices on the image, without statistical calibration.
+
+Point signs conflict with an instantaneous parabola in this pulsatile regime. Estimating half-area means also assumes axisymmetry, a stationary no-slip wall and a profile confined to neighboring readings within an allowance. The plotted total flow is derived from the profile. There is no separate layer collection. [Dataset manifest](../checks/data/tube_observations.json) · [Comparison verdict](../PROGRESS.md#d586-tube-profile)
 
 [Claim index](../README.md#proof-index) · [Editable register](../claims.json)

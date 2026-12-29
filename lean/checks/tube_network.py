@@ -8,7 +8,7 @@ import argparse
 import json
 import math
 from fractions import Fraction
-from itertools import combinations, permutations, product
+from itertools import combinations, pairwise, permutations, product
 from pathlib import Path
 
 
@@ -1158,6 +1158,63 @@ def timing_allowance(data, power):
     )
 
 
+def band_sensitivity(row):
+    """Conditional half-area means in signed vertical plot pixels, one radius at a time."""
+    center = row["center_px"]
+    zero = Fraction(str(row["zero_row_px"]))
+    nominal = row["nominal_radius_px"]
+    low, high = row["trial_radius_range_px"]
+    eps = row["trial_height_allowance_px"]
+    half = Fraction(1, 2)
+    assert 0 < low <= nominal <= high and eps >= 0
+    result = {}
+    for side, markers in row["markers"].items():
+        points = [((x - center) ** 2, zero - y) for x, y in markers]
+        assert points[0][0] == 0 and points[-1][0] < low**2
+        assert all(p < q for (p, _), (q, _) in pairwise(points))
+        # A marker enters the inner half at R² = 2r². Between consecutive
+        # cuts, each clipped area width is affine in 1/R². Endpoints thus
+        # suffice for extrema over a continuous interval of trial radii.
+        cuts = {low**2, nominal**2, high**2}
+        cuts.update(2 * r2 for r2, _ in points if low**2 < 2 * r2 < high**2)
+        bands = {}
+        for name, a, b in (("core", 0, half), ("rim", half, 1)):
+            values = {}
+            for square in sorted(cuts):
+                knots = [(Fraction(r2, square), u) for r2, u in points] + [(1, 0)]
+                width = lower = upper = Fraction(0)
+                for (s, p), (t, q) in pairwise(knots):
+                    # Clip the span at 1/2 but keep both original heights.
+                    w = max(0, min(b, t) - max(a, s))
+                    lower += w * min(p, q)
+                    upper += w * max(p, q)
+                    width += w
+                assert width == half and lower <= upper
+                values[square] = (lower / width, upper / width)
+            u, v = values[nominal**2]
+            bands[name] = dict(
+                nominal_px=[float(u), float(v)],
+                nominal_allowance_px=[float(u - eps), float(v + eps)],
+                radius_and_allowance_px=[
+                    float(min(pair[0] for pair in values.values()) - eps),
+                    float(max(pair[1] for pair in values.values()) + eps),
+                ],
+            )
+        result[side] = dict(
+            markers=len(markers), radius_squared_breaks_px2=sorted(cuts), bands=bands
+        )
+    return {
+        "scope": (
+            "Fixed marker coordinates and no-slip wall. Neighbor ranges plus allowance. "
+            "Both sides belong to one profile."
+        ),
+        "nominal_radius_px": nominal,
+        "radius_range_px": [low, high],
+        "allowance_px": eps,
+        "sides": result,
+    }
+
+
 def bench():
     """Rescale published observations. No engine call or acceptance threshold."""
     path = Path(__file__).with_name("data") / "tube_observations.json"
@@ -1253,6 +1310,7 @@ def bench():
         ],
         "vinyl_step_vs_integration_pct": 100
         * (vinyl["step_fit_nL_per_mmHg_mm"] / vinyl["integration_nL_per_mmHg_mm"] - 1),
+        "pulsatile_bands": band_sensitivity(rows["avrahami2016_pulsatile@1"]),
         "near_wall_lead_approx_cycles": oscillation["near_wall_lead_degrees_approx"] / 360,
         "pooled_calibration_ratio_uL_per_Pa": (
             capillary["static_uL_per_pixel"] / capillary["static_Pa_per_pixel"]

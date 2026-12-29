@@ -1,9 +1,10 @@
-"""Fixed-increment derivative of the ideal chemical potential secant on CPU.
+"""Derivatives of the ideal chemical potential secant on CPU.
 
 n and dn are in fmol, V in pL and standard in pJ/fmol. The independent
 reference differences endpoint energies and endpoint chemical potentials.
-For each input both AD modes vary only the initial amount. The optional
-curvature check tests their four compositions against the exact derivative.
+By default and with --curvature the starting amount varies at fixed increment.
+Use --increment to vary only the signed increment and check both derivative
+orders and their ordering at the two small-ratio switches.
 """
 
 import argparse
@@ -170,13 +171,131 @@ def first_derivatives():
     )
 
 
+# These are direct probes of a different coordinate of the same function.
+# Hold n, V and μ° fixed in the compiled program. Use explicit decimal
+# literals to keep the samples independent of how a loop constructs a grid.
+INCREMENTS = (
+    0.999999e-6,
+    1e-6,
+    1.000001e-6,
+    1.000002e-6,
+    0.009999999999,
+    0.01,
+    0.010000000004,
+    0.010000000005,
+    0.010000000006,
+    0.010000000007,
+    0.5,
+)
+
+
+def unit_row(dn):
+    return potential(jnp.asarray(1.0), dn, jnp.asarray(1.0), jnp.asarray(0.0))
+
+
+@jax.jit
+def varying_increment(dn):
+    return (
+        jnp.stack([diff(unit_row)(dn) for diff in MODES.values()]),
+        jnp.stack([MODES[a](MODES[b](unit_row))(dn) for a, b in PAIRS]),
+    )
+
+
+def endpoint_derivatives(dn):
+    # n = V = 1, μ° = 0. For nonzero d, differentiate d Φ = E(1+d) − E(1)
+    # twice, with E' = RT ln(n/V). At d = 0 use the two exact segment moments.
+    d, rt = D.from_float(dn), D.from_float(RT)
+    end = 1 + d
+    assert end > 0
+    if d == 0:
+        return float(rt / 2), float(-rt / 3)
+    last = rt * end.ln()
+    mean = (end * (last - rt) + rt) / d
+    slope = (last - mean) / d
+    return float(slope), float((rt / end - 2 * slope) / d)
+
+
+def increment_report():
+    samples = [-x for x in reversed(INCREMENTS)] + [0.0, *INCREMENTS]
+    rows, comparisons = [], []
+    for dn in samples:
+        slope, curvature_ref = endpoint_derivatives(dn)
+        first, hess = varying_increment(dn)
+        expected = {"slope": slope, "curvature": curvature_ref}
+        vals = {
+            "slope": dict(zip(MODES, map(float, first), strict=True)),
+            "curvature": dict(zip(PAIRS, map(float, hess), strict=True)),
+        }
+        errors = {
+            k: {mode: finite(abs(x / expected[k] - 1)) for mode, x in values.items()}
+            for k, values in vals.items()
+        }
+        ok = {
+            k: all(x is not None and x <= tol for x in errors[k].values())
+            for k, tol in (("slope", SLOPE_RTOL), ("curvature", CURVATURE_RTOL))
+        }
+        actual = {k: {m: finite(x) for m, x in v.items()} for k, v in vals.items()}
+        if rows:
+            prev = rows[-1]
+            # Strict separations hold even after rounding these references.
+            assert prev["reference"]["slope"] > slope > 0
+            assert prev["reference"]["curvature"] < curvature_ref < 0
+            ordering = {}
+            for k, sign in (("slope", -1), ("curvature", 1)):
+                ordering[k] = {}
+                for m, y in actual[k].items():
+                    x = prev["observed"][k][m]
+                    ordering[k][m] = x is not None and y is not None and sign * (y - x) > 0
+            comparisons.append(
+                dict(
+                    start_fmol=prev["dn_fmol"],
+                    end_fmol=dn,
+                    ordered=ordering,
+                    passed=all(all(m.values()) for m in ordering.values()),
+                )
+            )
+        rows.append(
+            dict(
+                dn_fmol=dn,
+                dn_hex=dn.hex(),
+                reference=expected,
+                observed=actual,
+                relative_errors=errors,
+                within=ok,
+                passed=all(ok.values()),
+            )
+        )
+    assert len(rows) == 23 and len(comparisons) == 22
+    return dict(
+        rt_pJ_per_fmol=RT,
+        n_fmol=1.0,
+        volume_pL=1.0,
+        standard_pJ_per_fmol=0.0,
+        variable="dn_fmol",
+        mode_order="outer transform first",
+        slope_unit="pJ/fmol^2",
+        curvature_unit="pJ/fmol^3",
+        slope_rtol=SLOPE_RTOL,
+        curvature_rtol=CURVATURE_RTOL,
+        atol=0.0,
+        rows=rows,
+        adjacent=comparisons,
+        passed=all(r["passed"] for r in rows + comparisons),
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--curvature", action="store_true", help="compare four second derivatives")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--increment", action="store_true", help="vary the signed change at n = 1")
+    modes.add_argument("--curvature", action="store_true", help="compare four second derivatives")
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
         ctx.prec = 800
-        result = curvature() if args.curvature else first_derivatives()
+        if args.increment:
+            result = increment_report()
+        else:
+            result = curvature() if args.curvature else first_derivatives()
     print(json.dumps(result, indent=2, allow_nan=False))
     raise SystemExit(0 if result["passed"] else 1)

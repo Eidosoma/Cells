@@ -2,6 +2,74 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d586-field-returns"></a>
+
+## 29 December 2026 · A moving contact can change the CPU acceptance decision
+
+On [D586](https://github.com/Eidosoma/Cells/commit/8a1c1eb217c6f027c6742c6245bf76dde93b32bd), four passive cells drew from one 1 fmol voxel. The public runner completed 2,047 steps without a checkpoint edit. It refused the final interval [7.99609375, 8] s. With identical inputs to the last return, **NumPy stored 2⁻⁵³ fmol and compiled CPU JAX refused and restored the full incoming state**. The four positive stage endpoints summed to 1.05818 × 10⁻¹⁶ fmol. This is less than one molecule. The result concerns arithmetic and the domain guard.
+
+The [reader](https://github.com/Eidosoma/Cells/blob/c7ffebf257c617a26d3bef786fc75acf0eae1c3c/lean/checks/field_depletion.py) separates three quantities. The physical target sums the final port amounts. The arithmetic reference rounds each debit, adds the sorted debits to zero, then subtracts once from the stock. A diagnostic subtracts the same rounded words from the stock one at a time. The table scores the arithmetic reference.
+
+| Prescribed returns | NumPy | Compiled CPU JAX |
+| --- | ---: | ---: |
+| Neutral total | 10/10 | 4/10 |
+| Buffered total | 10/10 | 4/10 |
+| Neutral increment | 10/10 | 10/10 |
+| Buffered increment | 10/10 | 6/10 |
+
+Five cases in forward and reversed declaration order give **64/80 matches**. Twelve differences concern the stored amount and four concern admission. Neither order changes the verdict. The compiled differences follow the sequential subtraction diagnostic. Increments here have zero baseline. If subtracting an individual debit leaves no positive slot amount, the increment check expects refusal before summing.
+
+- Two equal shares ending at 2⁻⁵⁴ fmol each have representable debits and sum. The neutral total paths return 2⁻⁵³ (NumPy) and 2⁻⁵⁴ (compiled). With four equal shares ending at 2⁻⁵⁵ each, the returns are 2⁻⁵³ and 2⁻⁵⁵.
+- Four equal shares ending at (1, 1, 2, 4) × 2⁻⁵⁶ fmol separate admission from refusal. Both total kernels accept on NumPy and refuse on compiled CPU. The [two addition orders](CellsProofs/Tissue/FieldDepletion.lean#L117) explain how this can occur.
+
+**Public histories.** The [passive model](docs/CPU_REPLAYS.md#d586-field-replay) uses the resolved pump composite, neutral permeation, ARS(2,2,2) and continuum field exchange. Three histories per port count match the compiled decision on all nine last returns. For accepted runs, the voxel and endpoint amounts also match. Rollback was checked on the isolated return. An exception from the runner exposes no post-refusal state.
+
+| Ports | Both backends match the arithmetic reference | Example |
+| --- | ---: | --- |
+| 1 | 3/3 | A positive 1.47451 × 10⁻¹⁷ fmol endpoint produces zero after the rounded debit. Both refuse. |
+| 2 | 1/3 | For a 7.19910 × 10⁻¹⁷ fmol target, NumPy stores 2⁻⁵³ and compiled CPU stores 2⁻⁵⁴. |
+| 4 | 0/3 | The case above changes admission. In the ordinary control both accept near 0.00097949 fmol and differ by 8.33 × 10⁻¹⁷ fmol. |
+
+**A separate limit remains even in the prescribed order.** The [single-port replay](#d502-total-depletion) reproduced seven ordinary cases. All nine depletion controls followed the rounded calculation, yet only three attained the requested endpoint. Five refused and one doubled its target. Both backends again refused the shared 3 × 2⁻⁵⁵ fmol target in both orders. A [single debit word](docs/EXAMPLES.md#field-debit-spacing) cannot recover it. Keeping both words of a bounded sum can, provided the individual endpoints are still available. This is a proved alternative, with no change to the runtime.
+
+<a id="d586-increment"></a>
+
+## 29 December 2026 · Which argument of the chemical potential changes?
+
+At fixed starting amount, increasing the signed change d **decreases the slope in d and increases the curvature in d**. For the [ideal row](docs/EXAMPLES.md#increment-sensitivity) this holds through d = 0. The [D586 CPU check](docs/CPU_REPLAYS.md#d586-increment-replay) uses 1 fmol, 1 pL, zero standard potential and 310 K.
+
+| Variable | First derivative, both modes | Second derivative, all four modes |
+| --- | ---: | ---: |
+| Initial n, d held fixed | 13/13 | 5/10 scored, three non-normal references excluded |
+| Change d, n held fixed | 15/23 | 2/23 |
+
+For d = 0 all four second derivatives in d returned zero. The reference is −RT/(3n²) ≈ −0.859161 pJ/fmol³. From d = 10⁻⁶ to 1.000001 × 10⁻⁶ fmol the forward slope rose from 1.288740846375 to 1.288740846776 pJ/fmol². The reference fell by about 8.59 × 10⁻¹³. Across 22 neighboring pairs, both modes preserved slope order on 20, all four modes preserved curvature order on 12 and both tests passed on 11. The sample focuses on formula changes. It does not estimate failure prevalence. The [fixed-d comparison](#d583-divided-potential) remains distinct.
+
+<a id="d586-tube-profile"></a>
+
+## 29 December 2026 · From two velocity signs to a layer flow
+
+[Avrahami, Kersh and Liberzon, Fig. 2](https://doi.org/10.1371/journal.pone.0166426.g002) show a forward center and reverse outer flow at t/T = 0.75 in run 10. The purple circles are measured particle velocities, averaged over 50 realizations per phase and along the tube. The dashed curves are model predictions. The two sides of the figure are views of one profile. [Fig. 4a](https://doi.org/10.1371/journal.pone.0166426.g004) integrates the same data.
+
+We read 16 and 15 markers, sharing the center. With the [conditional bounds](docs/EXAMPLES.md#tube-area-bounds), the following are signed mean heights above the zero line in **plot pixels**, rounded outward to 0.01 pixel. Position and scale errors are not calibrated. The radius and ordinate trials illustrate sensitivity.
+
+| Side | Half-area band | R = 213 px, no allowance | R = 200–215 px, ±2 px allowance |
+| --- | --- | ---: | ---: |
+| Left | Core | [0.20, 5.58] | [−2.11, 10.10] |
+| Right | Core | [0.59, 8.98] | [−1.73, 13.86] |
+| Left | Rim | [−15.44, −8.82] | [−18.61, −6.40] |
+| Right | Rim | [−17.99, −9.44] | [−20.46, −7.03] |
+
+The rim stays negative in this exercise. Either core interval admits zero after the perturbation. The local signs limit the instantaneous parabolic approximation through reversal. Neither layer discharge nor an exchanged tracer amount was measured independently. [Recompute from the figure readings](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage)
+
+<a id="d586-dialysis"></a>
+
+## 29 December 2026 · What remained in the donor?
+
+In [Tian et al., Fig. 1A](https://www.frontiersin.org/journals/physiology/articles/10.3389/fphys.2022.838001/full#F1), copper sulfate inside a 50 mL bag fell from a nominal 100 mM to roughly 5 mM by 23 h. The 1 L bath was also near 5 mM. Complete mixing at unchanged volumes would give 100/21 mM. The plotted squares do not resolve equality. [Song et al., §3.5](https://doi.org/10.3390/foods15214004) found 1.93 ± 0.03 and 0.02 ± 0.01 mg/mL tannic acid inside a protein-free control bag before and after 24 h with three water changes (three preparations, mean ± SD).
+
+Both independent teams report a positive residual concentration below the start. Neither series closes the donor and recipient inventories with measured final volumes and an established low-end quantitation limit. These readings cannot test a binary64 refusal, a shared release rate or the exchange heat. [Paired evidence](WET_LAB_EVIDENCE.md#pair-dialysis-residual) · [Observations](checks/data/continuum_field_release.json)
+
 <a id="d585-binding-budget"></a>
 
 ## 29 December 2026 · Checking a binding result without solving for the root again

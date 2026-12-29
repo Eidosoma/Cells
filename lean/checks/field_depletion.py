@@ -1,0 +1,401 @@
+"""Stress the FR-84 return from positive endpoints, with and without a passive history.
+
+The default compares the material actually posted with a correctly rounded, sorted
+zero-buffer reduction. --trajectory N uses the public window runner with N moving
+nearest ports. No checkpoint edits are made. A deep residual is a numerical probe,
+not a molecular concentration claim.
+"""
+
+import argparse
+import copy
+import json
+from decimal import Decimal, localcontext
+from fractions import Fraction
+
+import jax
+import jax.numpy as jnp
+import numpy as np
+from buffered_field_mixing import buffered_host
+
+from cells.definitions.pump_composite_spec import control_values
+from cells.definitions.specs import parse_spec
+from cells.execution.errors import NumericalError
+from cells.execution.windows import WindowPolicy, iter_windows
+from cells.kinds import passive_routes
+from cells.numerics import continuum_grid as grid
+from cells.numerics.surface_imex import ARS222_ID
+from cells.operators import continuum_field_exchange as field
+from cells.registry.models import get_model
+from tests.unit.test_species_exchange import _fr84_raw
+
+# Amounts in ticks of 2^-56 fmol, on a 1 fmol voxel. Two and four equal shares
+# are exact. The two tied quarter-shares round their individual debits up.
+TICK = 2.0**-56
+CASES = {
+    "two_exact": (4, 4),
+    "four_exact": (2, 2, 2, 2),
+    "four_mixed": (1, 1, 2, 4),
+    "four_ties": (1, 1, 1, 1),
+    "ordinary": (2**50,) * 4,
+}
+
+
+def ledger(ends):
+    """Round once per specified addition. Keep the physical target separate."""
+    origin = Fraction(1, len(ends))
+    stocks = [Fraction(float(x)) for x in ends]
+    assert all(0 < x <= origin for x in stocks)
+    debits = [float(origin - x) for x in stocks]
+    total, sequential = 0.0, 1.0
+    for debit in sorted(debits):
+        total = float(Fraction(total) + Fraction(debit))
+        sequential = float(Fraction(sequential) - Fraction(debit))
+    return {
+        "endpoints_fmol": list(map(float, ends)),
+        "exact_sum_fmol": str(sum(stocks)),
+        "target_fmol": float(sum(stocks)),
+        "slot_debits_hex": [x.hex() for x in debits],
+        "zero_buffer_fmol": float(1 - Fraction(total)),
+        "stock_first_fmol": sequential,
+    }
+
+
+def matches(record, expected):
+    if expected <= 0:
+        return not record["accepted"] and record["restored"]
+    return record["accepted"] and record["stored_fmol"] == expected
+
+
+def kernel_cases():
+    """One active voxel. Buffered cases transfer H with no change to total binder."""
+    bp = buffered_host()
+    jbp = bp._replace(**{k: jnp.asarray(getattr(bp, k)) for k in bp._fields if k != "is_general"})
+    for storage, chemistry, kernel in [
+        ("total", "neutral", grid.unstage_ports_overlapping),
+        ("total", "buffered", grid.unstage_ports_buffered),
+        ("increment", "neutral", grid.unstage_ports_overlapping_increment),
+        ("increment", "buffered", grid.unstage_ports_buffered_increment),
+    ]:
+        buffered = chemistry == "buffered"
+        inc = storage == "increment"
+
+        # Capture only the closure constants, mirroring the native buffered reader.
+        def evaluate(*args, xp, kernel=kernel, buffered=buffered):
+            closure = ((bp if xp is np else jbp),) if buffered else ()
+            return kernel(*args, 1.0, 310.0, *closure, xp=xp)
+
+        compiled = jax.jit(lambda *args, fn=evaluate: fn(*args, xp=jnp))
+        for name, ticks in CASES.items():
+            n = len(ticks)
+            for order in (list(range(n)), list(reversed(range(n)))):
+                ends = np.array(ticks)[order] * TICK
+                ref = ledger(ends)
+                final = ends[None, :]
+                if buffered:
+                    final = np.vstack((final, np.full(n, 1 / n)))
+                starts = np.full_like(final, 1 / n)
+                stock = np.ones((len(starts), 1, 1, n + 1))
+                base = (np.zeros(len(starts)),) if inc else ()
+                indices = np.ones((n, 1), dtype=np.int64)
+                change = starts - final
+                args = (
+                    stock,
+                    *base,
+                    indices,
+                    np.ones((n, 1)),
+                    np.full(n, 1 / n),
+                    starts,
+                    change if inc else final,
+                )
+                # With a debit-only input a vanished individual stage endpoint
+                # is already outside the kernel domain before any scatter.
+                eligible = not inc or bool(np.all(starts - change > 0))
+                expected = ref["zero_buffer_fmol"] if eligible else 0.0
+                for backend, values in (
+                    ("numpy", evaluate(*args, xp=np)),
+                    ("jax_cpu", compiled(*args)),
+                ):
+                    out, heat, _, _, debit, ok = map(np.asarray, values)
+                    stored = float(out.ravel()[1])
+                    fixed = stock.copy()
+                    fixed.ravel()[1] = stored
+                    assert np.array_equal(out, fixed)
+                    if ok:
+                        assert np.array_equal(debit[:, :, 0], change)
+                        assert np.isfinite(heat).all() and np.all(heat >= 0)
+                    result = {
+                        "accepted": bool(ok),
+                        "stored_fmol": stored,
+                        "restored": None
+                        if ok
+                        else bool(np.array_equal(out, stock) and not debit.any()),
+                    }
+                    yield {
+                        "case": name,
+                        "order": order,
+                        "storage": storage,
+                        "chemistry": chemistry,
+                        "backend": backend,
+                        "individual_stages_positive": eligible,
+                        **ref,
+                        **result,
+                        "matches_zero_buffer": matches(result, expected),
+                    }
+
+
+# A second membrane connects each 1 pL receiver to a fixed bath. None of
+# these settings is fitted to an experimental observation.
+DT, BLOCK, RAMP = 2.0**-8, 1024, 128
+LOW = 2.0**-8
+TRAJECTORIES = {
+    1: [(0.105,)],
+    2: [(0.068,) * 2],
+    4: [(0.050, 0.050, 0.048, 0.0475), (0.048,) * 4],
+}
+
+
+def world(rates, bath):
+    """Two field intervals. Rest in separate voxels, then share voxel 1."""
+    n = len(rates)
+    width = max(4, n + 1)
+    spacing = [1e-4, 1e-5, 1e-6]
+
+    def position(i):
+        return [(i + 0.5) * spacing[0], spacing[1] / 2, spacing[2] / 2]
+
+    def motion(i):
+        return [
+            {"time": 0.0, "position_m": position(i)},
+            {"time": BLOCK * DT, "position_m": position(1)},
+        ]
+
+    raw = _fr84_raw(
+        c_cell=LOW,
+        grid_shape=(width, 1, 1),
+        spacing_m=spacing,
+        bc_x="neumann",
+        bc_y="neumann",
+        bc_z="neumann",
+        diffusivity=0.0,
+        footprint="nearest",
+        k_exch=BLOCK,
+        dt=DT,
+        end=2 * BLOCK * DT,
+        init_pos=position(0),
+        waypoints=motion(0),
+        solver=ARS222_ID,
+        c_grid_init={
+            "form": "explicit_array",
+            "concentration_mM": [LOW, 1.0] + [LOW] * (width - 2),
+        },
+        extra_ports=[
+            {
+                "id": f"p{i}",
+                "outside_node": f"port_{i}",
+                "footprint": {"law": "nearest"},
+                "exchange_interval_steps": BLOCK,
+                "initial_position_m": position(i + 1),
+                "waypoints": motion(i + 1),
+            }
+            for i in range(1, n)
+        ],
+    )
+    model = raw["model"]
+    if n > 1:
+        model["operators"][0]["overlap_mode"] = field.OVERLAP_PARTITIONED
+    model["closure"]["gauge_reference"] = None
+    external = copy.deepcopy(model["extracellular"][0])
+    external.update(id="drain", reservoir=True)
+    external["initial_amount_fmol"]["S"] = bath
+    model["extracellular"].append(external)
+    raw["execution"].update(capacity=n, extracellular_capacity=n + 1, membrane_capacity=2 * n)
+    routes = model[passive_routes.MODEL_KEY]
+    template = routes.pop()
+    membranes = model["membranes"]
+    for i in range(1, n):
+        cell = copy.deepcopy(model["cells"][0])
+        cell["id"] = f"cell_{i}"
+        model["cells"].append(cell)
+        membranes[i]["inside"] = cell["id"]
+    for i in range(n):
+        other = copy.deepcopy(membranes[i])
+        other.update(id=f"bath_{i}", outside="drain")
+        membranes.append(other)
+    controls = []
+    for j, mem in enumerate(membranes):
+        assert mem["area_m2"] == 1e-10
+        # r = P A dt / (1 pL), with P in m/s.
+        routes.append(
+            dict(
+                template,
+                id=f"route_{j}",
+                patch=mem["id"],
+                permeability_m_per_s=rates[j % n] / 1e5 / DT,
+            )
+        )
+        schedule = [{"time": 0.0, "availability": 0.0}] + [
+            {"time": (BLOCK + i) * DT, "availability": (i + 1) / RAMP} for i in range(RAMP)
+        ]
+        controls.append({"membrane_id": mem["id"], "schedule": schedule})
+    raw["experiment"]["membrane_controls"] = controls
+    return parse_spec(raw)
+
+
+def passive_reference(n, rate, bath):
+    """Independent affine ARS polynomial via the two-Euler average in FieldDepletion."""
+    with localcontext() as ctx:
+        ctx.prec = 72
+        b = Decimal(bath)
+        x, y = Decimal(1), Decimal(LOW)
+        for j in range(BLOCK):
+            a = Decimal(rate) * min(j + 1, RAMP) / RAMP
+            assert 0 <= n * a <= 1 and 2 * a <= 1
+            u, v = x, y
+            for _ in range(2):
+                u, v = u + a * n * (v - u), v + a * (u + b - 2 * v)
+            x, y = (x + u) / 2, (y + v) / 2
+            assert x >= b and y >= b
+        return float(x / n)
+
+
+def port_stocks(state, p):
+    row = int(p.field_species_rows[0])
+    ids = p.field_port_outside_slots
+    stocks = (
+        p.extracellular_amount_reference[row, ids] + state.extracellular_amount_increment[row, ids]
+    )
+    return np.asarray(stocks).tolist()
+
+
+def last_input(spec, checkpoint):
+    """Reconstruct the last public half-step input from a checked prefix, in NumPy."""
+    model = get_model(spec.model)
+    (op,) = model.operators
+    p, before = jax.tree.map(np.asarray, (checkpoint.layout, checkpoint.state))
+    controls = control_values(spec, [checkpoint.time])
+    control = type(controls)(*(a[0] for a in controls))
+    current, event_ok = op.event(before, control, p, xp=np)
+    first, first_ok = model._half_step(op, current, DT / 2, control, p, xp=np)
+    inner, inner_ok = model.inner.imex_step(
+        model.inner.inner_state(first),
+        DT,
+        model.control_view(control, first, p, xp=np),
+        model.view(p, first, xp=np),
+        xp=np,
+    )
+    assert event_ok and first_ok and inner_ok
+    return op, first._replace(**inner._asdict()), control, p
+
+
+def boundary_record(before, result, p, ref):
+    after, ok = result
+    restored = None
+    if ok:
+        np.testing.assert_array_equal(port_stocks(after, p), ref["endpoints_fmol"])
+        recorded = np.asarray(after.field_last_interval_uptake_fmol).ravel()
+        assert [float(x).hex() for x in recorded] == ref["slot_debits_hex"]
+    else:
+        restored = all(
+            np.asarray(x).tobytes() == np.asarray(y).tobytes()
+            for x, y in zip(jax.tree.leaves(before), jax.tree.leaves(after), strict=True)
+        )
+    return {
+        "accepted": bool(ok),
+        "stored_fmol": float(np.asarray(after.field_amount_fmol).ravel()[1]),
+        "restored": restored,
+    }
+
+
+def trajectory(rates, bath, compiled):
+    n = len(rates)
+    spec = world(rates, bath)
+    windows = iter_windows(spec, WindowPolicy(window_steps=2 * BLOCK - 1))
+    cp = next(windows).final
+    assert cp.step_index == 2 * BLOCK - 1 and cp.time == (2 * BLOCK - 1) * DT
+    op, last, ctrl, p = last_input(spec, cp)
+    assert p.field_voxel_volume_pL == 1 and np.all(last.field_anchored_voxels == 1)
+    assert (
+        np.all(last.field_stage_in_amount_fmol == 1 / n) and last.field_amount_fmol.ravel()[1] == 1
+    )
+    ends = port_stocks(last, p)
+    ref = ledger(ends)
+    predicted = [passive_reference(n, r, bath) for r in rates]
+    # Never use the reference trajectory to compute the actual boundary debit.
+    # Score the two backends with exactly the same post-transport inputs.
+    inputs = (last, ctrl, p)
+    host = boundary_record(last, op.half_step(last, DT / 2, ctrl, p, xp=np), p, ref)
+    device = boundary_record(last, compiled(op, *jax.tree.map(jnp.asarray, inputs)), p, ref)
+    try:
+        final = next(windows).final
+    except NumericalError as exc:
+        msg = str(exc)
+        if f"domain failure on [{cp.time}, {2 * BLOCK * DT}]" not in msg:
+            raise
+        public = {"accepted": False, "error": msg}
+    else:
+        assert final.step_index == 2 * BLOCK and final.time == 2 * BLOCK * DT
+        assert next(windows, None) is None
+        public = {
+            "accepted": True,
+            "stored_fmol": float(final.state.field_amount_fmol.ravel()[1]),
+            "endpoints_fmol": port_stocks(final.state, final.layout),
+        }
+    same = public["accepted"] == device["accepted"] and (
+        not public["accepted"]
+        or (public["stored_fmol"] == device["stored_fmol"] and public["endpoints_fmol"] == ends)
+    )
+    expected = ref["zero_buffer_fmol"]
+    return {
+        "rate_dt": rates,
+        "bath_mM": bath,
+        "prefix_steps": cp.step_index,
+        "reference_port_fmol": predicted,
+        **ref,
+        "numpy": host,
+        "jax_cpu": device,
+        "checked_run": public,
+        "run_agrees_with_boundary": same,
+        "matches_zero_buffer": same and matches(host, expected) and matches(device, expected),
+    }
+
+
+def histories(n):
+    compiled = jax.jit(lambda op, s, c, p: op.half_step(s, DT / 2, c, p, xp=jnp), static_argnums=0)
+    yield trajectory((2**-6,) * n, 2**-10, compiled)
+    if n < 4:
+        yield trajectory(TRAJECTORIES[n][0], 2**-54, compiled)
+    for rates in TRAJECTORIES[n]:
+        yield trajectory(rates, 2**-64, compiled)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--trajectory",
+        type=int,
+        choices=(1, 2, 4),
+        help="Run the passive history for this number of ports.",
+    )
+    n = parser.parse_args().trajectory
+    assert jax.default_backend() == "cpu" and jax.config.x64_enabled
+    rows = list(histories(n) if n else kernel_cases())
+    matched = sum(row["matches_zero_buffer"] for row in rows)
+    print(
+        json.dumps(
+            {
+                "operator": field.LAW_ID,
+                "test": "trajectory" if n else "kernels",
+                "ports": n,
+                "count": len(rows),
+                "matched": matched,
+                "rows": rows,
+            },
+            indent=2,
+            allow_nan=False,
+        )
+    )
+    return int(matched != len(rows))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

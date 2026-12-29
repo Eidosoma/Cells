@@ -56,6 +56,7 @@ import CellsProofs.Chemistry.ProducerReplacement
 import CellsProofs.Chemistry.TerminalRelease
 import CellsProofs.Chemistry.ReleaseEnergy
 import CellsProofs.Chemistry.DividedPotential
+import CellsProofs.Chemistry.IncrementSensitivity
 import CellsProofs.Chemistry.PopulationUnits
 import CellsProofs.Chemistry.PrescribedShell
 import CellsProofs.Chemistry.ShellEquilibrium
@@ -97,6 +98,7 @@ import CellsProofs.Tissue.PeriodicShortLag
 import CellsProofs.Tissue.PartialProfile
 import CellsProofs.Tissue.MovingPortInventory
 import CellsProofs.Tissue.FieldClock
+import CellsProofs.Tissue.FieldDepletion
 import CellsProofs.Tissue.FieldIncrement
 import CellsProofs.Tissue.CellGrowth
 import CellsProofs.Tissue.GroundedCapacitor

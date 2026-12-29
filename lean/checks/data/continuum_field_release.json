@@ -8,5 +8,39 @@
     "concentration_uncertainty_mg_per_L_approx": 2.0,
     "concentration_detection_limit_mg_per_L_approx": 3.5,
     "scope": "Bubble outlines and liquid fields were imaged in the same series. Geometry is a proxy for the gas inventory. The field integral assumes spatial symmetry and excludes an obscured sector and concentrations below detection. No heat was measured."
+  },
+  "tian2022_copper_dialysis@1": {
+    "citation": "Tian et al. (2022)",
+    "doi": "10.3389/fphys.2022.838001",
+    "locator": "§2.2 and Fig. 1A, measured squares for the two compartments.",
+    "preparation": "Copper sulfate solution in a cellulose bag in one finite water bath.",
+    "initial_mL": 50,
+    "bath_mL": 1000,
+    "initial_mM": 100,
+    "endpoint_h": 23,
+    "inside_approx_mM": 5,
+    "outside_approx_mM": 5,
+    "context": "The nominal 100 mM donor fell to roughly 5 mM after 23 h. The bath reading was also near 5 mM. Both sides were assayed against an optical calibration at 800 nm.",
+    "uncertainty": "Two replicates per membrane and flow setting. The plotted setting, point errors, final bag volume and low-end quantitation limit are unclear. The graph does not resolve equality.",
+    "assessment": "The measured residual is positive at figure resolution. At fixed volumes, complete mixing would give 100/21 mM. This ionic tracer and the absence of a closed sorption and sampling budget limit transfer to neutral field exchange."
+  },
+  "song2026_tannic_dialysis@1": {
+    "citation": "Song et al. (2026)",
+    "doi": "10.3390/foods15214004",
+    "locator": "§§2.2, 2.5 and 3.5, protein-free tannic acid control.",
+    "preparation": "Tannic acid alone in a dialysis bag with three changes of distilled water at 4 °C.",
+    "endpoint_h": 24,
+    "n": 3,
+    "initial_mg_per_mL": {
+      "mean": 1.93,
+      "sd": 0.03
+    },
+    "residual_mg_per_mL": {
+      "mean": 0.02,
+      "sd": 0.01
+    },
+    "context": "The calibrated concentration in the bag fell from 1.93 ± 0.03 to 0.02 ± 0.01 mg/mL after 24 h. The recovery measurements for the protein complexes belong to other samples.",
+    "uncertainty": "Three independent control preparations. The paper uses mean ± SD. No final bag volume or numerical low-end quantitation limit was verified.",
+    "assessment": "This is a small positive reported mean. Removal is calculated from concentration. Water changes and the missing control bath inventory prevent a closed two-compartment comparison."
   }
 }
