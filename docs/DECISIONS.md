@@ -4226,6 +4226,18 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Passed **`done = 0`** in `32m 38s` on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `222 s` (`ruff` `0` issues, `12583 == 12583` IDs, `9/9` prelock files), `crossrev` **`11/11` identical** (`240 s`), Tiers 1+2 **`537/537` (`528` ran, `9` reused, `0` changed, `1299 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `197 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
   - The initial 3-head stack gate held Head 3 (`reactions-binding-d584-integrated-20261229`, `e7b6245ba`) via auto-restack after 3 overnight load timeouts (which Lean confirmed passed in isolation) and Lean's trial diagnostics on `divided_potential.py` and `binding_reference.py --joint`; Head 3 is retained for follow-up refinement in D586.
 
+## D585: Lean divided-potential, flux-curvature, binding-release-bounds & periodic-gap proofs and D583 replays (`c10d14f3c` → `e92220089`) landed
+
+2026-12-29.
+
+- **Lean proofs, checks & D583 replay record (`lean-divided-potential-20261229`, `c10d14f3c073` including `3f3039951` and `c6218aa14` → `e92220089`, `13` commits, `23` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `46` verified theorems across `lean/CellsProofs/Chemistry/{BindingDirections,BindingReference,BindingReleaseBounds,DividedPotential,FluxCurvature}.lean` and `BindingFeasibility.lean`, `4` new claim documents (`binding-reference-shift.md`, `binding-shared-release.md`, `divided-potential.md`, `ideal-flux-curvature.md`), `4` CPU verification drivers (`lean/checks/{binding_reference,divided_potential,flux_curvature,periodic_gap}.py`), and `5` D583 comparisons alongside register/coverage/doc updates.
+  - Formal catalogue now stands at **`221` proved claims**, **`1,524` distinct theorems**, **`75/75` laws**, and **`40/40` operators** (`208` numerically checked, `9` failed, `4` open; all `367` earlier records and wet-lab dispositions intact).
+  - Records D583 baseline diagnostics and trial findings on held D584 Head 3 (`e7b6245ba`) that guide D586 refinement: `divided_potential.py` fixed-increment slope scaling under DAZ/FTZ and curvature/near-empty-withdrawal behavior in `species_reactions.py`, plus `binding_reference.py --joint` common-denominator clearing and unbound-binder shared-balance checks in `rapid_binding.py`.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-divided-potential-20261229/qualification-retry2`):**
+  - Exact-tip `lean-ready.sh` reconfirmed against D584 `origin/main` (`d72844acb`): **`GO`** (`gate done = 0` on `c10d14f3c073`, `61/61` automatically selected files after the `20261229` D583 nightly refreshed the scope map — `54` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `998 s` (`prelock` `173 s` + `tiers` `825 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `23` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `13` commits and messages).
+
+
 
 
 
