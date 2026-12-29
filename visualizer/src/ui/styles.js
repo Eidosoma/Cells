@@ -1101,6 +1101,7 @@ cells-trace { display: grid; gap: 4px; }
 @media (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
   .frame .rail { top: 64px; transform: none; gap: 0; padding: 4px 6px; max-height: calc(100% - 64px - 56px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
   .frame.has-timeline .rail { max-height: calc(100% - 64px - 24px - env(safe-area-inset-bottom, 0px) - var(--strip, 74px)); }
+  .frame.has-stages .rail { max-height: calc(100% - 64px - 76px - env(safe-area-inset-bottom, 0px) - var(--strip, 74px)); } /* over the scale bar too, which stands on the strip of life stages */
   .frame .scalebar { grid-template-columns: auto auto; column-gap: 14px; align-items: end; }
   .frame .look-box { grid-area: 1 / 1 / 3 / 2; margin-bottom: 0; }
   .frame .scalebar-line { grid-area: 1 / 2; }
@@ -1129,6 +1130,8 @@ cells-trace { display: grid; gap: 4px; }
 }
 /* The way back to all experiments is taller for a finger: the cards start under it. */
 @media (min-width: 761px) and (pointer: coarse) { .frame.has-back .cards-left { top: 116px; } }
+/* And so is the strip of life stages, whose top edge the picture's words stood under. */
+@media (min-width: 761px) and (pointer: coarse) { .frame.has-stages .caveat { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); } }
 /* ---------------------------------------------------------------- the origin-of-life view, a phone's third pass (17 November 2026)
    A view whose picture reaches the page's top edge (the origin view's water and free molecules: lineage.js drawsUnderBar) gives
    the bar's words a ground at every width: a fade of the page's own ground inside the bar's box, solid behind the words and gone

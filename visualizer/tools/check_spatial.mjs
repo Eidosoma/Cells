@@ -1889,6 +1889,18 @@ try {
     const openCard = await scope();
     await picture("spatial-scope-low-phone");
     check("on a low phone Scope's card folds behind a line that names the species, and a press opens it on its choices", foldedCard.line === "Human" && !foldedCard.card && openCard.card && openCard.picks === 1, JSON.stringify([foldedCard, openCard]));
+    // A species with a strip of life stages, by touch: on a tablet the picture's words stand over the strip, which is taller for a finger; on a phone held sideways the Scale's card ends over the scale bar.
+    for (const [width, height, over, under, old] of [[768, 1024, ".caveat", "cells-timeline", ".caveat { bottom: 96px !important; }"], [844, 390, ".rail", ".scalebar-line", ".rail { max-height: calc(100% - 88px - var(--strip)) !important; }"]]) {
+      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+      await open(`${base}?lens=cell&species=xenopus&still=1`);
+      await until(`${VIEWER}.current?.id === "cell" && ${VIEWER}.shadowRoot.querySelector(".tl-stop")`, 60000);
+      await settled({ moving: "auto" });
+      const stood = () => evaluate(`(() => { const box = (name) => ${VIEWER}.shadowRoot.querySelector(name).getBoundingClientRect(), a = box("${over}"), b = box("${under}"); return { foot: a.bottom, top: b.top, clear: a.height > 0 && b.width > 0 && a.bottom <= b.top }; })()`);
+      const stands = await stood();
+      await picture(`spatial-stages-${width}`);
+      check(`at ${width} by ${height} with a strip of life stages, ${over} ends over ${under}`, stands.clear, JSON.stringify(stands));
+      await caught(`${over} over ${under}, read where it ended before`, async () => (await stood()).clear, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "${old}"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+    }
     await page("Emulation.setTouchEmulationEnabled", { enabled: false });
     await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     // On the phone's window the legend is folded; opened, the model's key is read whole there too, in the dark theme and in the light one.
