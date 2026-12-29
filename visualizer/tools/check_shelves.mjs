@@ -953,8 +953,8 @@ try {
     const marked = () => evaluate(`(() => { const view = ${L}.mounted, m = view.caps?.instanceMatrix.array ?? [], full = view.forms.map((form, at) => Math.hypot(m[16 * at], m[16 * at + 1], m[16 * at + 2]) > 0.1); return { forms: view.forms.length, drawn: view.forms.filter((form) => form.group.visible).length, filled: full.filter(Boolean).length, one: view.forms.every((form, at) => form.group.visible !== full[at]) }; })()`);
     const marks = await marked();
     check("over the whole stack every unit's place is told by its filled ring", marks.forms > 0 && marks.drawn === 0 && marks.filled === marks.forms && marks.one, JSON.stringify(marks));
-    // The files that arrived: a Chrome that has just started may drop what is on its way, and the page asks for it again.
-    const files = await evaluate(`performance.getEntriesByType("resource").filter((entry) => /proteins\\/(?:${id}|units)\\//.test(entry.name) && entry.decodedBodySize > 0).map((entry) => [entry.name.split("/").pop(), entry.decodedBodySize])`);
+    // Every request by its name. A Chrome that has just started may drop what is on its way (0 bytes), and the page asks for it again.
+    const files = await evaluate(`performance.getEntriesByType("resource").filter((entry) => /proteins\\/(?:${id}|units)\\//.test(entry.name)).map((entry) => [entry.name.split("/").pop(), entry.decodedBodySize])`);
     const several = await evaluate(`${L}.mounted.shelves.several`);
     if (several) {
       await evaluate(`${L}.mounted.focusOn(${L}.mounted.frames[0].id)`);
@@ -1015,7 +1015,7 @@ try {
     // The bodies dealt out again for where the camera stands. That asks for a frame of its own: it is drawn before the next rows read.
     await evaluate(`(() => { const view = ${L}.mounted; view.dealt = null; view.look(); })()`);
     await still();
-    const extra = files.filter(([name]) => !["shelves.json", "names.json"].includes(name)), added = files.find(([name]) => name === "shelves.json")[1] - Buffer.byteLength(source);
+    const extra = files.filter(([name]) => !["shelves.json", "names.json"].includes(name)), added = Math.max(...files.filter(([name]) => name === "shelves.json").map(([, bytes]) => bytes)) - Buffer.byteLength(source);
     check("what the bodies add to the shelves' own file is under 90 KB, and no other file is fetched for them, nor the units' shapes", extra.length === 0 && (shipped.member_columns ? added >= 2 * total && added < 90_000 : added === 0), `${added} bytes; ${JSON.stringify(files)}`);
     // At rest nothing is drawn, and nothing is written to the card; the reader is tried with a frame asked for.
     const resting = (plant) => evaluate(`(async () => { const { stage } = ${V}, { info } = stage.renderer, from = info.render.frame, began = performance.now(), wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)); ${plant ? "stage.invalidate(); while (info.render.frame === from && performance.now() - began < 15000) await wait(50);" : "await wait(1500);"} return { frames: info.render.frame - from, running: stage.running }; })()`);
