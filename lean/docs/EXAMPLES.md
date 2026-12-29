@@ -310,6 +310,20 @@ An unresolved mode or an insensitive detector can also give zero. The [two bindi
 
 **What survives when a zero rate is squared?** Set B = 1 and A = 1 + t. Then J = t and J² = t². At t = 0 the squared rate and its first derivative both vanish, while its second derivative is 2. [D583](../PROGRESS.md#d583-curvature) returned 0 in the unit example. [General curvature identity](../claims/ideal-flux-curvature.md) · [Replay the Hessians](CPU_REPLAYS.md#replaying-the-d583-checks)
 
+<a id="common-shift-resolution"></a>
+
+**How can a derivative vanish when the rate is nonzero?** Add the same number t to both log activities F and R. The rate J = s(exp F − exp R) becomes exp(t) J. At zero shift the first and second derivatives both equal J. The two separate partial derivatives are s exp F and −s exp R.
+
+Take s = 3 fmol/s, F = 2⁻⁵⁵ and R = 0. Both partial magnitudes are near 3, where adjacent binary64 numbers are q = 2⁻⁵¹ fmol/s apart. The target derivative is about 0.1875 q. Subtracting two separately stored magnitudes from this range gives an integer multiple of q. Zero is the closest multiple.
+
+| F | R | Spacing q in fmol/s | J/q, approximate | Closest integer to J/q |
+| --- | --- | --- | ---: | ---: |
+| 2⁻⁵⁵ | 0 | 2⁻⁵¹ | 0.1875 | 0 |
+| 20 + 2⁻⁴⁸ | 20 | 2⁻²² | 21.689 | 22 |
+| −20 − 2⁻⁴⁸ | −20 | 2⁻⁸⁰ | −26.558 | −27 |
+
+Exchanging F and R reverses the signs. For all six cases [Lean proves](../CellsProofs/Chemistry/ShiftResolution.lean) that even exact subtraction misses by **more than 1%** if the separate magnitudes have at most 53 significant bits and each is within q of its true value. A direct common-shift calculation can preserve J before that information is lost. The [CPU comparison](../claims/ideal-flux-curvature.md#numerical-comparison) reports the reverse sum separately. Its value alone cannot identify the compiler’s evaluation order.
+
 [D569 collective sensors](../PROGRESS.md#d569-quad-replay) passed the seven precision checks and the original 20 scheduled transfers. A [separate supply test](../PROGRESS.md#d569-source-boundary) found that a CPU JAX run booked zero supply in three cells near the normal threshold. The response agreed with the stored input in all 36 cases. [Four injected states](../PROGRESS.md#d569-sensor-input) exposed loss during addition. [D575](../PROGRESS.md#d575-sensor) preserved all three supplies and matched all 34 amount probes. [Lean transfer bounds](../claims/collective-team-score.md) · [Sensor studies](../PROGRESS.md#d564-receptors) · [Replay commands](CPU_REPLAYS.md#replaying-the-d569-checks)
 
 Five independently located reaction-rate zeros closed two passive cycles. In the wash replay, release from occupied sites raised free ligand about 50-fold in 10 ms after complete liquid replacement. [Cycle results](../PROGRESS.md#passive-cycle-roots) · [Wash results](../PROGRESS.md#division-and-wash) · [Surface and intracellular label](../WET_LAB_EVIDENCE.md#pair-wash-transferrin-pools)

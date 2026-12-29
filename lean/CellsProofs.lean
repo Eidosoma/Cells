@@ -29,6 +29,7 @@ import CellsProofs.Chemistry.SupplyRead
 import CellsProofs.Chemistry.DiscreteJump
 import CellsProofs.Chemistry.IdealFluxDerivative
 import CellsProofs.Chemistry.FluxCurvature
+import CellsProofs.Chemistry.ShiftResolution
 import CellsProofs.Chemistry.IdealReactionLimits
 import CellsProofs.Chemistry.RosenbrockInventory
 import CellsProofs.Chemistry.SharedWriter
