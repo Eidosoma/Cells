@@ -50,7 +50,7 @@ void main() {
   gl_Position = projectionMatrix * vec4(vAt, 1.0);
 }`;
 const FRAGMENT = /* glsl */ `
-uniform mat4 projectionMatrix; uniform vec3 uSun; uniform float opacity;
+uniform mat4 projectionMatrix; uniform vec3 uSun; uniform float opacity; uniform float uFirm;
 flat varying vec4 vBall; flat varying vec3 vTone; varying vec3 vAt;
 void main() {
   vec3 way = normalize(vAt), middle = vBall.xyz;

@@ -417,6 +417,8 @@ test("a cell whose file names its proteins by kind: each kind by its copies, siz
     assert.equal(named.stands, undefined, "one that stands singly says nothing of a machine");
     // One triangle a protein, and in its own light a ball's mean colour over what the cell's stop sees of it, high and low in the slab alike, is near the key's.
     assert.ok(mesh.geometry.instanceCount === count && mesh.geometry.attributes.position.count === 3 && mesh.geometry.attributes.ball.array === at, "one triangle each");
+    const { uniforms, vertexShader, fragmentShader } = mesh.material;
+    for (const name of Object.keys(uniforms)) assert.match(vertexShader + fragmentShader, new RegExp(`uniform \\w+ ${name}\\b`), `${name} is declared: else no ball is drawn, and only the page's log says so`);
     let seen = 0, tried = 0;
     for (const sun = new THREE.Vector3(40, 90, 55).normalize(), eye = new THREE.Vector3(0.4, 0.75, 0.75).normalize(); tried < 20000; tried++) {
       const facing = new THREE.Vector3(...[0.618034, 0.754878, 0.569840].map((step) => ((tried * step) % 1) * 2 - 1)), day = 0.5 + 0.5 * facing.normalize().dot(sun), turnedTo = facing.dot(eye);
