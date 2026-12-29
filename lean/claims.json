@@ -42,6 +42,33 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d589-binding-scale": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867",
+      "record_revision": "b4104e390f940fc8b9e89d26a912b25ccc07f7a6",
+      "sources": {
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546"
+      },
+      "record_inputs": {
+        "Stored three-ligand matrices": "lean/checks/binding_response.py",
+        "Nearest entry test": "lean/checks/binding_resolution.py",
+        "Positive definite response": "lean/CellsProofs/Chemistry/BindingResponse.lean#L147-L158",
+        "Coordinate choice and interval test": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+        "Reference intervals and bases": "lean/checks/binding_pivot.py",
+        "Exclusive form counts": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L36-L40",
+        "Covariance under a common shift": "lean/CellsProofs/Chemistry/BindingReference.lean#L54-L59",
+        "Diagonal scaling and error bound": "lean/CellsProofs/Chemistry/BindingScale.lean"
+      },
+      "driver": "lean/checks/binding_scale.py",
+      "record": "lean/PROGRESS.md#d589-binding-scale"
+    },
     "d589-binding-pivot": {
       "kind": "engine",
       "models": [],
@@ -24136,7 +24163,7 @@
       "id": "binding-ligand-response",
       "category": "reactions-and-binding",
       "title": "Total ligand increases with its own free concentration",
-      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.\n\nEvery nonzero direction v must give vᵀHv > 0. For a 1 mM binder with a base form and two alternatives that each release one ligand, the response along (1, 1) in mM is x + y + s(1 − s), where x and y are free concentrations in mM and s is the sum of the two release probabilities. When both logs are at most −40 in this unit-weight example, any four binary64 entries with magnitudes above 1/8 mM give at least 100% relative error in their exact sum. At (−40, −40) and (−40, −41) individually nearest entries sum to zero. Replacing column j of the identity by a fixed nonzero direction w maximizes the transformed determinant divided by the product of its diagonal entries precisely when wⱼ²Hⱼⱼ is maximal.",
+      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.\n\nEvery nonzero direction v must give vᵀHv > 0. For a 1 mM binder with a base form and two alternatives that each release one ligand, the response along (1, 1) in mM is x + y + s(1 − s), where x and y are free concentrations in mM and s is the sum of the two release probabilities. When both logs are at most −40 in this unit-weight example, any four binary64 entries with magnitudes above 1/8 mM give at least 100% relative error in their exact sum. At (−40, −40) and (−40, −41) individually nearest entries sum to zero. Replacing column j of the identity by a fixed nonzero direction w maximizes the transformed determinant divided by the product of its diagonal entries precisely when wⱼ²Hⱼⱼ is maximal. For exclusive releases, two share bounds give an interval for the quadratic response in every direction and a relative error bound from scaled entry errors.",
       "uses": [
         "binding-form-ensemble"
       ],
@@ -24145,7 +24172,8 @@
         "Free concentrations are positive and binder totals are nonnegative. The derivative varies one free log concentration while holding the other free concentrations fixed. The formula uses exact real arithmetic.",
         "The [normalization identity](../docs/EXAMPLES.md#binding-curvature) also allows weights whose sum differs from one. If m = Σ pᵢgᵢ for projected counts g, then Σ pᵢgᵢ² − m² = Σ pᵢ(gᵢ − m)² + (1 − Σ pᵢ)m². The stored matrix example treats the four binary64 entries as exact fractions. The proof makes no assumption about intermediate rounding.",
         "The [storage limit](../docs/EXAMPLES.md#binding-resolution) uses weights 1, 1/x and 1/y for free concentrations relative to 1 mM. The signed 53-bit word model allows any integer exponent. The result concerns the exact sum after storing four entries. A direct calculation along the chosen direction can retain more information.",
-        "The [coordinate comparison](../docs/EXAMPLES.md#binding-pivot) uses BᵀHB for a positive definite response H and an invertible basis B. It orders normalized determinants in exact arithmetic. The separate interval test requires symmetry, three coordinates and strict pairwise inequalities."
+        "The [coordinate comparison](../docs/EXAMPLES.md#binding-pivot) uses BᵀHB for a positive definite response H and an invertible basis B. It orders normalized determinants in exact arithmetic. The separate interval test requires symmetry, three coordinates and strict pairwise inequalities.",
+        "For the [all-direction error bound](../docs/EXAMPLES.md#binding-scale), one binder has a base and one release per ligand. The products kᵢwᵢ equal M > 0. For 0 < γ < 1 the replaced ligand needs release probability at least γ and free share at least γ(2 − γ). Entry errors squared must be at most ε² times the product of their two scale coefficients. Then nε/γ bounds the relative error for every nonzero direction in n dimensions at this state."
       ],
       "formal": {
         "status": "proved",
@@ -24186,7 +24214,21 @@
           "CellsProofs.Chemistry.BindingPivot.ratio_inBasis": "lean/CellsProofs/Chemistry/BindingPivot.lean",
           "CellsProofs.Chemistry.BindingPivot.compare": "lean/CellsProofs/Chemistry/BindingPivot.lean",
           "CellsProofs.Chemistry.BindingPivot.binding": "lean/CellsProofs/Chemistry/BindingPivot.lean",
-          "CellsProofs.Chemistry.BindingPivot.interval_posDef": "lean/CellsProofs/Chemistry/BindingPivot.lean"
+          "CellsProofs.Chemistry.BindingPivot.interval_posDef": "lean/CellsProofs/Chemistry/BindingPivot.lean",
+          "CellsProofs.Chemistry.BindingScale.free_lower": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.free_upper": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.variance_lower": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.project": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.diagonal": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.exclusive": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.bounds": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.move": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.scale_pos": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.inBasis": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.scale_eq": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.entry_error": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.relative_error": "lean/CellsProofs/Chemistry/BindingScale.lean",
+          "CellsProofs.Chemistry.BindingScale.common_response": "lean/CellsProofs/Chemistry/BindingScale.lean"
         },
         "sources": {
           "Mathlib positive definite diagonal, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L362-L370",
@@ -24209,7 +24251,13 @@
           "Mathlib Matrix.det_transpose, imported for the transposed basis": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/Determinant/Basic.lean#L200",
           "Mathlib Matrix.PosDef.det_pos, imported to compare the normalized determinants": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L478-L481",
           "Mathlib Finset.mul_prod_erase, imported to separate the replaced diagonal": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L724-L726",
-          "Mathlib Fin.sum_univ_three, imported to expand the quadratic form. The interval test is local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Fin.lean#L126-L128"
+          "Mathlib Fin.sum_univ_three, imported to expand the quadratic form. The interval test is local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Fin.lean#L126-L128",
+          "Mathlib Finset.single_le_sum, imported to retain the chosen free and released contributions": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L165",
+          "Mathlib Fintype.sum_option, imported to separate the base form": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Fintype/BigOperators.lean#L97-L99",
+          "Mathlib Matrix.updateCol_apply, imported to relate the new coordinate to its column": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Matrix/RowCol.lean#L267-L271",
+          "Mathlib Matrix.dotProduct_mulVec, imported to project onto the new basis": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Matrix/Mul.lean#L662-L665",
+          "Mathlib sq_le_sq₀, imported for the scaled error of an entry": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L669",
+          "Mathlib Finset.abs_sum_le_sum_abs, imported to combine entry bounds. The two share tests and their response bound are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234-L237"
         }
       },
       "numerical": {
@@ -24218,10 +24266,11 @@
           "d589-binding-curvature",
           "d589-binding-resolution",
           "d589-binding-pivot",
+          "d589-binding-scale",
           "binding-ligand-response",
           "binding-finite-increment"
         ],
-        "result": "[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. This fixed input leaves solver convergence open.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
+        "result": "[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
       },
       "biology": {
         "status": "open",
