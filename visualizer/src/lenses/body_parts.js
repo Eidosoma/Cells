@@ -11,7 +11,7 @@ import { shadersOf } from "../core/making.js";
 import { FINISH, SHADOWS, lampsOf, surfacesOf } from "./body_finish.js";
 
 /** The colour of the lamps, the one that lights a figure and the one behind it, at a level. */
-const TINTED = { standard: [0xffffff, 0xeaf6ff], high: [0xfff6ea, 0xdcf0ff], film: [0xffeed8, 0xa9d8f5] };
+export const TINTED = { standard: [0xffffff, 0xeaf6ff], high: [0xfff6ea, 0xdcf0ff], film: [0xffeed8, 0xa9d8f5] };
 
 /** A figure's file as shapes on the card: `file` as `readBody` gives it. */
 export class BodyShape {
@@ -119,7 +119,7 @@ class Span {
 }
 
 /** A shape in the finish of a level: a group of meshes, shown or not as one. */
-class Dress {
+export class Dress {
   constructor(shape, level, { renderer, shade }) {
     Object.assign(this, { shape, level, renderer, shade, made: false, faded: null, dark: null });
     this.finish = FINISH[level];
@@ -184,9 +184,9 @@ class Dress {
  * seen to be; and a weak one across from it. They keep their place while the figure is turned at a stop. Where the camera goes round it on the way from the organ to
  * the whole body, they go with it, so that both stops are lit from the same side.
  */
-const LAMPS = { key: [-0.72, 0.52, 0.46], behind: [0.72, 0.1, -0.68] };
+export const LAMPS = { key: [-0.72, 0.52, 0.46], behind: [0.72, 0.1, -0.68] };
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-const inView = ([x, y, z], { azimuth: a, polar: p }) => new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(x).addScaledVector(new THREE.Vector3(-Math.cos(p) * Math.sin(a), Math.sin(p), -Math.cos(p) * Math.cos(a)), y).addScaledVector(new THREE.Vector3(Math.sin(p) * Math.sin(a), Math.cos(p), Math.sin(p) * Math.cos(a)), z).normalize();
+export const inView = ([x, y, z], { azimuth: a, polar: p }) => new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)).multiplyScalar(x).addScaledVector(new THREE.Vector3(-Math.cos(p) * Math.sin(a), Math.sin(p), -Math.cos(p) * Math.cos(a)), y).addScaledVector(new THREE.Vector3(Math.sin(p) * Math.sin(a), Math.cos(p), Math.sin(p) * Math.cos(a)), z).normalize();
 
 /** One species' figure: its group stands in the world where the sheet of cells rests on it. */
 export class Figure {

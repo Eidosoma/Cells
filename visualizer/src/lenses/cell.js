@@ -35,6 +35,7 @@ import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_w
 import { REF, cellAcross } from "./shapes.js";
 import { buildOutline } from "./outline_parts.js";
 import { Bodies } from "./body_stops.js";
+import { lifetimeOf } from "./life_play.js";
 import { middle, words } from "./cell_scenery.js";
 import { structureAbsence, structureDoors } from "./cell_structures.js";
 import { CellFlux, FLUX_SWITCH } from "../layers/cellflux.js";
@@ -209,6 +210,7 @@ export class CellLens {
     this.maker = (level) => this.making(level);
     // The way out past the sheet: the organ and the body as figures, where there are any, and the ring that says where the sheet lies (body_stops.js).
     this.bodies = new Bodies(this);
+    this.lifetime = lifetimeOf(this); // the frog's life as one changing form, only where the address asks for it: it answers for the lens where it has an answer (life_play.js, `speaks`)
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
     this.fill.position.set(-70, 25, -40);
     this.root.add(this.fill);
@@ -1110,7 +1112,7 @@ export class CellLens {
     const species = this.species;
     // What has no place in this species' cell, in the map's own names, each with the species' reason.
     const absent = [...this.absent].map(([id, why]) => ({ entity: this.model.get(id), why })).filter((item) => item.entity?.kind === "capability").map((item) => ({ label: item.entity.label, why: item.why }));
-    return {
+    const said = {
       // Of a species (or a cell type of its own file) that is proposed, planned or designed, nothing is in the engine
       // (the ladder's meaning of those words, schema/ENTRIES.md), so the picture says that in place of the map's caveat about runs.
       // A species' life stages: the strip is the page's one timeline, bound to its journey; while a stage gives way to
@@ -1153,6 +1155,7 @@ export class CellLens {
           : null,
       },
     };
+    return this.lifetime?.chrome(said) ?? said;
   }
 
   /** What the strip's timeline is bound with: the journey's Player, its stops and words, and play only where a run fills a span. */
@@ -1864,7 +1867,7 @@ export class CellLens {
     this.showNow?.();
     if (this.sizeAsked) this.settleSize();
     // A species' stages: the plain change under way, and a run's span playing on the strip.
-    const staging = this.change ? this.stepChange(real) : false;
+    const staging = this.change ? this.stepChange(real) : (this.lifetime?.update(real) ?? false);
     const playing = this.stagePlayer?.playing ? this.stagePlayer.tick(real) : false;
     const changed = this.fades() || (this.bodies?.update(real) ?? false) || staging || playing;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
@@ -1949,6 +1952,7 @@ export class CellLens {
     this.flux.dispose();
     this.stopLook();
     this.stopLevel?.();
+    this.lifetime?.dispose();
     this.leaveSheet();
     this.leaveSize();
     this.sizeWait?.end();

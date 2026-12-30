@@ -581,6 +581,46 @@ cells-timeline.is-choosing { z-index: 4; }
 .tl-speed-step:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
 .tl-speed-step[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .tl-speed-step[aria-pressed="true"] span { color: var(--fg); }
+/* The strip's read-out with a button after it, where a view gives one (timeline.js, onRead): the card of where the playhead stands. */
+.tl-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.tl-line .tl-read { min-width: 0; }
+.tl-about { flex: none; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent-text, var(--accent)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.tl-about[hidden] { display: none; }
+/* A drawn life (has-about, set where its view gives onRead) has more stops than the strips that only stand: where their names would meet, the one shown keeps its own. */
+@container (max-width: 440px) { cells-timeline.is-stages.has-about .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
+@media (min-width: 761px) { .has-panel cells-timeline.is-stages.has-about { right: 392px; } } /* an open card is wider than the look's note */
+/* In a narrow window, or beside an open card, the words need the room of the previous and the next: the stops are pressed themselves. */
+@media (max-width: 1120px) { cells-timeline.is-stages.has-about .tl-step { display: none; } cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
+@media (max-width: 1500px) { .has-panel cells-timeline.is-stages.has-about .tl-step { display: none; } .has-panel cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
+/* Where the words and their button need more than one line, the name under the dot, which the words begin with, gives its line to them: the age is not cut off. */
+@media (min-width: 980px) and (max-width: 1270px) {
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-stop-name { display: none; }
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-track { margin-bottom: 0; }
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-line { display: block; line-height: 1.3; font-size: 12px; }
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-read { display: inline; white-space: normal; }
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-read::after { content: "\\00a0  "; }
+}
+@media (min-width: 1100px) and (max-width: 1340px) {
+  .has-panel cells-timeline.is-stages.has-about .tl-stop-name { display: none; }
+  .has-panel cells-timeline.is-stages.has-about .tl-track { margin-bottom: 0; }
+  .has-panel cells-timeline.is-stages.has-about .tl-line { display: block; line-height: 1.3; font-size: 12px; }
+  .has-panel cells-timeline.is-stages.has-about .tl-read { display: inline; white-space: normal; }
+  .has-panel cells-timeline.is-stages.has-about .tl-read::after { content: "\\00a0  "; }
+}
+/* On a phone it takes the strip's whole width for the track, so that each stop has its 44 px, and the buttons and the words stand below it. The picture's words and the scale bar stand that much higher. */
+@media (max-width: 760px) {
+  .tl-about { padding: 14px 6px; margin: -14px -6px; }
+  cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; }
+  cells-timeline.is-stages.has-about .tl-body { display: contents; }
+  cells-timeline.is-stages.has-about .tl-track { grid-column: 1 / -1; grid-row: 1; margin: 0 14px; }
+  cells-timeline.is-stages.has-about .tl-line { display: block; min-height: 47px; align-content: center; font-size: 12px; line-height: 1.3; }
+  cells-timeline.is-stages.has-about .tl-read { display: inline; }
+  cells-timeline.is-stages.has-about .tl-read::after { content: "\\00a0  "; }
+  cells-timeline.is-stages.has-about .tl-about { display: inline-block; margin: -14px 0; padding: 14px 0; }
+  cells-timeline.is-stages.has-about .tl-about[hidden] { display: none; }
+  .has-stages:has(cells-timeline.has-about):not(.has-panel) .caveat { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
+  .has-stages:has(cells-timeline.has-about):not(.has-panel) .scalebar { bottom: calc(246px + env(safe-area-inset-bottom, 0px)); }
+}
 .has-timeline.has-panel .scalebar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .label-read { font-variant-numeric: tabular-nums; pointer-events: none; }
 .label-region { font-style: normal; font-weight: 600; color: var(--fg); padding: var(--label-px) calc(7 * var(--label-px)); border-radius: 5px; background: color-mix(in srgb, var(--bg) 66%, transparent); }

@@ -27,7 +27,8 @@
 // plays, `named: true` writes each stop's short name under it (the one shown alone where they would meet: styles.js),
 // and `onStop(event)` is called when a stop is pressed (or Page Up and Page Down reach one) in place of moving
 // there. A stop whose event says `enterable: false` (a stage named and not drawn) is hollow, says so, and Page Up and
-// Page Down pass over it.
+// Page Down pass over it. `onRead()`, where given, is called by a button after the read-out, "What is known": the card
+// of where the playhead stands.
 
 import { h, svg } from "./dom.js";
 import { clock, duration } from "../replay/format.js";
@@ -54,13 +55,14 @@ class CellsTimeline extends HTMLElement {
     this.range = h("input", { id: "cells-timeline-range", class: "tl-range", type: "range", step: "any", "aria-label": "Time in the run" });
     this.now = h("b", {});
     this.rest = h("span", {});
+    this.aboutButton = h("button", { class: "tl-about", type: "button", hidden: true, onclick: () => this.onRead?.() }, "What is known");
     this.speedButton = h("button", { class: "tl-speed", type: "button", "aria-haspopup": "true", "aria-expanded": "false", "aria-controls": "cells-timeline-speeds", onclick: () => this.showSpeeds(this.speedList.hidden) });
     this.speedList = h("div", { id: "cells-timeline-speeds", class: "tl-speeds", role: "group", "aria-label": "Speed of the replay", hidden: true });
     this.append(
       this.playButton,
       this.previousButton,
       this.nextButton,
-      h("div", { class: "tl-body" }, h("div", { class: "tl-track" }, h("div", { class: "tl-rail" }, this.fill), this.marks, this.flag, this.range, this.stops), h("p", { class: "tl-read" }, this.now, this.rest)),
+      h("div", { class: "tl-body" }, h("div", { class: "tl-track" }, h("div", { class: "tl-rail" }, this.fill), this.marks, this.flag, this.range, this.stops), h("div", { class: "tl-line" }, h("p", { class: "tl-read" }, this.now, this.rest), this.aboutButton)),
       this.speedButton,
       this.speedList
     );
@@ -108,7 +110,7 @@ class CellsTimeline extends HTMLElement {
   }
 
   /** Follow a player. `words` names the run's events ("replacement"). */
-  bind(player, { eventWord = "event", stops = false, play = true, label = RANGE_LABEL, read = null, onStop = null, named = false, slack = 1e-3, marks = null } = {}) {
+  bind(player, { eventWord = "event", stops = false, play = true, label = RANGE_LABEL, read = null, onRead = null, onStop = null, named = false, slack = 1e-3, marks = null } = {}) {
     // How far past the playhead an event must lie to be the next one. A spatial replay gives 0: its times are compared exactly.
     this.slack = slack;
     // Marks a view adds that are no events of the run (the spatial view's epochs of a field shown): [{ time, title }],
@@ -118,7 +120,10 @@ class CellsTimeline extends HTMLElement {
     const same = this.player === player && this.eventWord === eventWord && this.run === player.run && this.withStops === stops;
     const looks = `${play}|${label}|${named}|${this.extra.map((mark) => `${mark.time} ${mark.title}`).join("\n")}`;
     this.read = read;
+    this.onRead = onRead;
     this.onStop = onStop;
+    this.classList.toggle("has-about", Boolean(onRead)); // a life drawn as one form (styles.js)
+    if (this.built) this.aboutButton.hidden = !onRead;
     if (same && looks === this.looks) return;
     this.canPlay = play;
     this.label = label;
@@ -173,6 +178,7 @@ class CellsTimeline extends HTMLElement {
       button.setAttribute("aria-label", `Go to the ${which} ${word}`);
       button.title = `The ${which} ${word}`;
     }
+    this.aboutButton.hidden = !this.onRead;
     this.playButton.hidden = this.canPlay === false;
     this.classList.toggle("no-play", this.canPlay === false); // its column goes with it (styles.js)
     this.classList.toggle("is-stages", Boolean(this.onStop)); // a strip of stages: dots, not ticks (styles.js)

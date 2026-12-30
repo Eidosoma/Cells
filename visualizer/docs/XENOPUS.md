@@ -81,6 +81,34 @@ a word on any other stage, any other word on the egg, and any other record.
   that each name and number rests on, and stops if one is gone or the block gives another number.
   The papers' records are Europe PMC's, from the gathering round's searches.
 
+## Its life as one changing form
+
+With `life=1` in the address the strip plays the frog's life in about a minute as one form that
+changes: egg, twelve divisions, a hollow ball, folds, tail, a swimming tadpole, legs, tail in, frog.
+It is an illustration and says so on the picture. `schema/SPECIES_STAGES.md`, "A drawn life", is its
+contract; `data/species/stages/lives.mjs` holds its words. What was taken from papers (all CC BY by
+the articles' own text) and one public data set:
+
+| What the picture keeps to | Source |
+| --- | --- |
+| An egg of 1.2 mm; dark half up, pale half down; no growth while it divides; first division at about 90 min, the next each 20 to 30 min, at 23 °C; the third plane level; rows of eight at 32 cells; blastula after twelve divisions | Zahn 2022; Sato 2025 |
+| About 4,000 cells after twelve divisions | Nguyen 2022 (doi:10.1038/s41467-022-33429-z) |
+| Still 1.2 mm across as gastrulation begins | Shook 2018 (doi:10.7554/eLife.26944) |
+| Folds at NF 13 to 19, tail bud NF 22 to 28, eye black and swimming at NF 35-36, feeding from NF 45, hind buds at NF 46, front legs out at NF 58 (about 44 days), limbs formed at NF 61 | Zahn 2022 |
+| About 5 mm long and two days old at NF 37/38 | Li 2007 (doi:10.1186/1749-8104-2-17); Ferrario 2021 (doi:10.1371/journal.pcbi.1009654) |
+| Snout to vent 16.7 mm at NF 54 and 24.5 mm at about NF 57 (NF 56 to 64): averages over 53 control groups, worked out for this page | U.S. EPA, control groups of the amphibian metamorphosis assay (doi:10.23719/1531896): United States public domain by the agency's licence for its data. The set compiles companies' studies and has no statement of its own, so only averages are taken |
+| Tail gone at NF 66, about 58 days | Colombo 2015 (doi:10.3389/fimmu.2015.00111), a review |
+| A froglet about 1.5 cm long two weeks after that | De Vidts 2019 (doi:10.1242/bio.042960) |
+| The adult | Böswald 2022, as before |
+
+**The picture's own:** every outline between; the pace; the colours; how large the hollow is and where
+each cell lies; how far the egg lies over before its dark half turns up; the number and size of the
+blocks along the embryo's side, and of the swellings of its eyes and gills; the places and shapes of the heart, gut, notochord, brain, gills and muscle blocks
+in the tadpole, none of which Cells models; its clear skin, which in the animal comes some stages
+later, and which here comes from the tail forward; its beating tail. **Not used:** the standard table's drawings (CC BY-NC) and every
+photograph; nothing was traced or measured from a picture. The six papers beside the species' own
+are not read by the species' build, which checks only its own.
+
 ## The proteome, and the eight rules
 
 UniProt's reference proteome UP000186698 (release 2026_04, strain J_2021) holds 62,048 entries
@@ -226,8 +254,9 @@ named and counted. Nothing was downloaded from these but a statement of terms, a
 
 - Which of two unreviewed twins with no reviewed entry is the better one: no record read here says.
 - Any frog cell's size or shape, and the foot's: the cell and the foot are the picture's choice.
-- The size of the frog at any stage but the egg and the adult, and the times of stages 3 to 66
-  after fertilisation, under usable terms: the four named stages are not drawn.
+- The size of the frog at most stages between the egg and the adult under usable terms: the four
+  named stages of the block are not drawn. The drawn life (above) rests on the few lengths and ages
+  its table lists; between them its sizes are the picture's.
 
 ## How to rebuild
 

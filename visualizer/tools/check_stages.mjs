@@ -17,6 +17,10 @@
 // Protein atlas says it is the organism's; an address's stage opens it, a named one its card, an unknown one the
 // opening stage; a species without stages shows no strip. Every wait is on the page's own state.
 //
+// And of a drawn life (`life=1`, the repository's own frog): its stops, its words, a hand on the strip before anything is made, each stop's own link,
+// the way from stop to stop with something drawn at every moment, its plain form under "Colour: Status", and its arrival at the adult's own picture.
+// The server makes the life's shapes at their first asking (two minutes, or several on a busy machine); they are kept, and a second run does not wait for them.
+//
 // One browser, through the browser lock (tools/lib/browser_lock.mjs). The first page of the fresh browser is not pictured.
 
 import { spawnSync } from "node:child_process";
@@ -83,7 +87,8 @@ const release = await acquireBrowser();
 const server = createServer({ offline: true, scene: sceneFile, runs: path.join(HERE, "runs"), log: () => {} });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 30000, hideScrollbars: true });
+const thrown = [];
+const browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 30000, hideScrollbars: true, onMessage: (message) => message.method === "Runtime.exceptionThrown" && thrown.push(message.params.exceptionDetails?.exception?.description?.split("\n").slice(0, 2).join(" ") ?? "an error") });
 const { page, evaluate } = browser;
 const V = "document.querySelector('cells-viewer')";
 const L = `${V}.lenses.get("cell")`;
@@ -246,6 +251,53 @@ try {
   // Every number on the picture of the egg comes from its stage: the cell a millimetre across.
   s = await strip();
   check("the egg is drawn at its own size (a millimetre: about 54 units of the reference cell)", Math.abs(s.u - 1000 / 18.3597385602301) < 1e-6, String(s.u));
+
+  // A drawn life: one form from the egg to the adult, where the address asks for it.
+  const LIFE = "egg two-cell four-cell hollow-ball tadpole legs froglet adult", F = `${L}.lifetime`;
+  const drawnNow = `Boolean(${F}.egg?.group.visible || ${F}.figure?.group.visible)`;
+  check("without its word in the address the frog has no drawn life", (await open("entry=xenopus&lens=cell")) && (await evaluate(`${F} === null`)) && !(await strip()).stops.some((stop) => stop.stage === "legs"));
+  await page("Runtime.enable");
+  await page("Page.enable"); // without it the hand below is taken and never comes
+  thrown.length = 0;
+  // A hand on the strip in the first moment there is one: nothing is made yet.
+  const { identifier } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { let n = 0; const go = () => { const life = document.querySelector("cells-viewer")?.current?.lifetime; if (life?.on && !life.figure?.worn) { window.early = (window.early ?? 0) + 1; life.player.seek(3 + (n++ % 40)); } if (n < 60) requestAnimationFrame(go); }; requestAnimationFrame(go); })()` });
+  check("the frog's life opens, and a hand on its strip before anything is made stops nothing", (await open("entry=xenopus&lens=cell&life=1")) && (await waitFor(`window.early > 0 && Boolean(${F}.figure?.worn)`, 600000)) && !thrown.length, thrown[0] ?? "");
+  await page("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  check("it opens on its egg, whole", (await open("entry=xenopus&lens=cell&life=1")) && (await waitFor(`${F}.state === "egg" && Boolean(${F}.egg?.worn) && ${L}.pictureWeight < 0.01`, 20000)));
+  s = await strip();
+  check("its strip has the life's stops, none of them hollow, and play", s.stops.map((stop) => stop.stage).join(" ") === LIFE && !s.stops.some((stop) => stop.named) && s.play, JSON.stringify(s.stops.map((stop) => stop.stage)));
+  check("its words stand on the picture: it is no run", /^Illustration: not a run/.test(s.caveat ?? ""), s.caveat);
+  await shot("life-egg");
+  await seenRow({ check, evaluate, where: "the strip of a drawn life, at its egg", plant: false });
+  for (const stage of LIFE.split(" ").slice(1, -1)) {
+    const opened = (await open(`entry=xenopus&lens=cell&life=1&stage=${stage}`)) && (await waitFor(`${F}.stop === "${stage}" && ${F}.state === "between" && ${drawnNow} && Boolean(${F}.figure?.worn)`, 60000));
+    s = await strip();
+    check(`stage=${stage} opens there: the animal alone is drawn, its words on it, the rail at the animal`, opened && !thrown.length && s.weight === 0 && /^Illustration: not a run/.test(s.caveat ?? "") && new RegExp(`stage=${stage}`).test(s.address), thrown[0] ?? JSON.stringify([s.weight, s.address]));
+    await shot(`life-${stage}`);
+  }
+  // From one stop to a far one: through all that lies between, and never an empty picture.
+  await open("entry=xenopus&lens=cell&life=1&stage=tadpole");
+  await waitFor(`Boolean(${F}.figure?.worn)`, 60000);
+  await evaluate(`(() => { const seen = (window.seen = []); const go = () => { seen.push([${F}.at, Boolean(${drawnNow})]); if (seen.length < 4000) requestAnimationFrame(go); }; go(); })()`);
+  await pressStop("froglet");
+  const there = await waitFor(`!${F}.way && ${F}.at === 54`, 20000), seen = await evaluate("window.seen");
+  check("a press on a far stop goes through what lies between, forward all the way, with something drawn at every moment", there && seen.some(([at]) => at > 42 && at < 50) && seen.every(([at, any], i) => any && (!i || at >= seen[i - 1][0])), JSON.stringify([seen.length, seen.at(-1)]));
+  // Its card, from the strip's own button.
+  await evaluate(`${V}.shadowRoot.querySelector("cells-timeline .tl-about").click()`);
+  check("what is known of the stop opens as its card, with its papers", await waitFor(`${V}.state.selected === "stage:xenopus.froglet" && /doi\.org|epa\.gov/.test(${V}.shadowRoot.querySelector("cells-panel").innerHTML)`, 6000));
+  await shot("life-card");
+  await evaluate(`${V}.select(null)`);
+  // Colour: Status. The form alone, plain; nothing of it looks finished.
+  await evaluate(`${V}.current.setColourBy("status")`);
+  check("by status only its plain form shows", await waitFor(`${F}.figure.worn.plain.group.visible && ${F}.figure.worn.layers.every((layer) => !layer.mesh.visible)`, 10000));
+  await shot("life-status");
+  await evaluate(`${V}.current.setColourBy("biology")`);
+  // Play carries it to the adult, and there the page's own picture stands again.
+  await evaluate(`${F}.player.seek(57)`);
+  await evaluate(`${V}.shadowRoot.querySelector("cells-timeline .tl-play").click()`);
+  check("play carries it to the adult's own picture, with every level of its file", await waitFor(`${F}.state === "adult" && !${F}.player.playing && ${L}.pictureWeight === 1 && ${L}.stageId === "adult" && ${L}.bodies.stands && !${drawnNow}`, 40000), JSON.stringify(await evaluate(`[${F}.state, ${F}.at, ${L}.pictureWeight, ${L}.stageId]`)));
+  check("nothing threw while the life was drawn", !thrown.length, thrown[0] ?? "");
+  await shot("life-adult");
 } catch (error) {
   check("the check ran to its end", false, error.message);
 } finally {
