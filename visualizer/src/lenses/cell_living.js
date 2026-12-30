@@ -62,6 +62,8 @@ export function pacesOf({ celsius = 37 } = {}) {
 }
 /** How fast a round thing turns that goes at `pace`, in radians squared a second: heat turns it as it moves it, by a law in its radius alone (3 D / 4 r², for a ball in a thin liquid). Worked out, not measured. */
 export const turnsOf = (pace, radius) => (3 * pace) / (4 * radius * radius);
+/** How long a step of the fuel may be, in the cell's own units: to scale there are so many that half as long ones would cost four times as much. */
+export const FUEL_STEP = { schematic: 0.125, real: 0.25 };
 /** A ribosome's own radius, whatever it is enlarged to, in micrometres. */
 const RIBOSOME = 0.0125;
 
@@ -492,7 +494,7 @@ export class Living {
         // Some keep to the picture's own part of the cytoplasm that bears their name.
         const places = placesOf(object), name = new THREE.Vector3(-0.9, CUT + 0.2, 7.3), marked = real ? [] : Array.from({ length: places.length / 3 }, (_, k) => P.fromArray(places, 3 * k).distanceTo(name) < 2.6);
         const room = rooms.room(real ? { clear: 0.01, high: CUT + 0.2 } : { clear: 0.15, low: CUT - 1.6, high: CUT + 0.45, stay: { at: name, within: 2.6, one: (k) => marked[k] } });
-        const walkers = new Walkers(places, { pace: paces.atp, reach: real ? 0.25 : 0.125, seed, room }); // to scale so many that half the way at a time would cost four times as much; a wall that thin is still met (`crosses`)
+        const walkers = new Walkers(places, { pace: paces.atp, reach: FUEL_STEP[layout.mode], seed, room });
         yield* add(walkers, object.isPoints ? new Dots(walkers, object, reach) : new Copies(walkers, [object], reach));
       } else if (kind === "ribosome" && object.isPoints) {
         const walkers = new Walkers(placesOf(object), { pace: paces.ribosome, reach: 0.12, seed, room: rooms.room({ clear: 0.012 }) });

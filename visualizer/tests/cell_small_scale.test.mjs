@@ -18,7 +18,9 @@ import * as THREE from "three";
 import { buildCell, buildMolecules, CUT } from "../src/lenses/cell_parts.js";
 import { stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
 import { cellFrame } from "../src/lenses/shapes.js";
-import { gapsRoom } from "../src/lenses/cell_rooms.js";
+import { Cytoplasm, gapsRoom } from "../src/lenses/cell_rooms.js";
+import { FUEL_STEP, PACES } from "../src/lenses/cell_living.js";
+import { Walkers } from "../src/lenses/cell_walk.js";
 import { seeded } from "../src/lenses/parts/geometry.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
@@ -506,4 +508,21 @@ test("between the cells, where a loose ion may be is looked up by squares, and i
     for (const place of places) all.set(at(...place), (all.get(at(...place)) ?? 0) + 1);
     assert.deepEqual([wrong.length, all.has(1), all.has(2)], [0, true, true], `${id}, ${mode}: ${wrong.slice(0, 3).join(" | ")}`);
   }
+});
+
+test("to scale, the fuel's steps lead through no sheet of the ER or the Golgi unseen", () => {
+  const { handles: { walls, frame }, kept } = built("human", "real"), { item } = kept.find((one) => one.item.isPoints && one.item.material.userData.moves === "atp"), rooms = new Cytoplasm(walls);
+  for (const _ of rooms.making());
+  const room = rooms.room({ clear: 0.01, high: CUT + 0.2 }), walkers = new Walkers(item.geometry.attributes.position.array, { pace: PACES.atp / frame.u ** 2, reach: FUEL_STEP.real, seed: 2, room }), { crosses } = room, met = [0, 0];
+  for (const _ of walkers.settle());
+  // Each step is also put to every sheet, near or not: that is what the room is held to.
+  room.crosses = (...way) => {
+    const turned = crosses(...way), { asked } = rooms;
+    rooms.asked = 255;
+    if (rooms.crosses(...way)) met[turned ? 0 : 1] += 1;
+    rooms.asked = asked;
+    return turned;
+  };
+  for (let n = 0; n < 800; n++) walkers.step(2e-4, n % 8, 8);
+  assert.ok(met[0] > 200 && met[1] === 0, `${met[0]} turned back, ${met[1]} went through`);
 });
