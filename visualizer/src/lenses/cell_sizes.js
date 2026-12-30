@@ -21,10 +21,16 @@ export class CellSize {
     Object.assign(this, { lens, mode, cell, layout, handles, zones: ["cell", "studs", "molecules"].map((name) => lens.zone(name, mode, lens.u)) });
   }
 
-  /** All of it drawn, in pieces (core/making.js). */
-  *drawing() {
+  /** `key` as another size has it, until this one is drawn: near enough for a moment, and asking it draws nothing. */
+  borrow(key, { [key]: value }) {
+    Object.defineProperty(this.handles, key, { configurable: true, enumerable: true, value });
+    this.borrowed = true;
+  }
+
+  /** All of it drawn, in pieces (core/making.js); `later`: all but what the page's first picture need not wait for (`handles.crowd.coming`, parts/proteins.js). */
+  *drawing(later = false) {
     const { lens, mode, cell, layout, handles, zones } = this, [inside, studs, molecules] = zones.map((zone) => lens.context(zone));
-    const drawn = yield* cellPieces(inside, studs, mode, cell, undefined, layout);
+    const drawn = yield* cellPieces(inside, studs, mode, cell, undefined, layout, later);
     drawn.molecule = buildMolecules(molecules, mode, layout.frame, cell.has);
     for (const zone of zones) for (const part of zone.parts) part.anchor?.multiplyScalar(lens.u);
     for (const [key, value] of Object.entries(drawn)) Object.defineProperty(handles, key, { configurable: true, enumerable: true, writable: true, value });

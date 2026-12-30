@@ -69,14 +69,15 @@ export const buildCell = (ctx, studsCtx, mode, cell, modules) => whole(cellPiece
 
 /**
  * The same in pieces (core/making.js), so that it can be built a little in each frame: a part each, and a part that takes long
- * (`pieces`, beside its `build`) in pieces of its own. `layout` is the cell's, where the caller has it already.
+ * (`pieces`, beside its `build`) in pieces of its own. `layout` is the cell's, where the caller has it already; `later` leaves out what
+ * the page's first picture need not wait for (parts/proteins.js, `drawProteins`).
  */
-export function* cellPieces(ctx, studsCtx, mode, cell, modules = CELL_PARTS, layout = makeLayout(mode, cell)) {
+export function* cellPieces(ctx, studsCtx, mode, cell, modules = CELL_PARTS, layout = makeLayout(mode, cell), later = false) {
   const { style, frame, outline, parts, NUCLEUS, junction, coreAt, coreRadius, uncutSide } = layout;
   const handles = { cages: [], frame, streams: [], signals: [], signalPath: () => new THREE.Vector3() };
   // What a part hands on for those after it and for the builder: the shells' distances, the structures built, the scenery.
   const built = {};
-  const env = { ctx, studsCtx, layout, handles, built };
+  const env = { ctx, studsCtx, layout, handles, built, later };
   for (const part of modules) {
     Object.assign(built, part.pieces ? yield* part.pieces(env) : part.build(env));
     yield;

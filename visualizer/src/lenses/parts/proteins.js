@@ -236,13 +236,23 @@ export const jobsShow = (lens) => lens.colourBy === "biology" && !lens.flux?.flo
 
 /**
  * Draw the slab's proteins, and hand back what the page says of them. `env` is what the structures' builder knows of the cell
- * (cell_structures.js), `ribosomes` what ribosomesTouched gave.
+ * (cell_structures.js), `ribosomes` what ribosomesTouched gave. Where there are tens of thousands and `env.later` says so, they are left out of what is
+ * drawn now: `coming` then holds the pieces (core/making.js) that place them and say how many stand; it is gone once they do.
  */
 export function* drawProteins(env, ribosomes) {
   const { ctx, parts, nm, slab } = env, { count, membrane = 0, kinds } = parts.proteins;
   if (wantedIn(env, kinds) >= MANY) {
-    const made = yield* proteinsInMany(env, kinds, ribosomes, inTheEdge(env)), part = yield* crowdOn(ctx.proteins([], []), made, kinds, env), sum = (sides) => Object.values(sides).reduce((total, value) => total + value, 0);
-    return { part, ribosomes, count, inMembrane: membrane, kinds, depth: slab / nm, wanted: sum(made.wanted), loose: made.count, held: 0, kindsDrawn: new Set(made.kind).size, many: made };
+    const part = crowdOn(ctx.proteins([], []), kinds, env), crowd = { part, ribosomes, count, inMembrane: membrane, kinds, depth: slab / nm, held: 0, many: { machines: kinds.together ?? [] } };
+    const placing = (function* () {
+      const made = yield* proteinsInMany(env, kinds, ribosomes, inTheEdge(env));
+      yield* part.fill(made);
+      delete crowd.coming;
+      Object.assign(crowd, { wanted: Object.values(made.wanted).reduce((total, value) => total + value, 0), loose: made.count, kindsDrawn: new Set(made.kind).size, many: made });
+    })();
+    if (env.later) return Object.assign(crowd, { coming: placing });
+    yield* placing;
+    part.grow(true);
+    return crowd;
   }
   const shapes = globules(), reach = Math.max(...shapes.map(reachOf));
   yield;
