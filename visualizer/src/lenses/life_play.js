@@ -336,8 +336,9 @@ export class Lifetime {
     const { level } = stage, file = this.fetch(this.needs);
     if (!this.figure) { this.figure = new LifeFigure(stage.renderer); this.egg = new LifeEgg(stage.renderer, this.figure.skin); lens.root.add(this.figure.group, this.egg.group); this.hidden(); }
     if (this.egg.worn?.level !== level) this.work = stage.meanwhile(this.making(level, null));
+    else if (this.levelComes && !this.figure.worn) return; // it is made once, for the level that comes
     else if (file && (file.shape || file.bytes) && (this.figure.worn?.level !== level || this.figure.worn.shape !== file.shape)) this.work = stage.meanwhile(this.making(level, file));
-    if ((this.begins || this.moves) && !this.levelComes) this.work?.first(PIECES_MS); // somebody waits for it: before what the page makes ahead
+    if ((this.begins || this.moves) && (!this.levelComes || stage.quality.choice === "auto")) this.work?.first(PIECES_MS); // somebody waits for it: before what the page makes ahead
   }
 
   /** The card was lost and is back. The shapes live on the card alone and went with it: they are fetched and made again, as when the page opened. */
@@ -370,8 +371,12 @@ export class Lifetime {
 
   /** Whether the moment can be drawn: whole, the egg needs nothing but itself, and divided, no more than its cuts, which are there before the nets that follow it are dressed. */
   ready(s) { return Boolean(this.egg?.worn && (s <= UNCUT || this.figure.worn || (s < BALL_ENDS && this.figure.skin.uCuts.value))); }
-  /** A level the visitor chose is on its way. It comes only to a picture that rests (core/stage.js, `watchLevel`): the film stands still for it, or would play to its end without it. */
-  get levelComes() { const { waiting, quality } = this.stage; return Boolean(waiting && quality.choice !== "auto"); }
+  /**
+   * A level is on its way that the film stands still for. It comes only to a picture that rests (core/stage.js, `watchLevel`), and the film would play to its end without it:
+   * one the visitor chose, and the page's own first step up from Standard, also while the page has yet to look at the machine. That one comes once, as the page opens: who presses
+   * Play at once has the egg before them a little longer. A step the page takes later by itself, to Film, waits for the end.
+   */
+  get levelComes() { const { waiting, quality, level, levels } = this.stage; return quality.choice !== "auto" ? Boolean(waiting) : level === "standard" && Boolean(waiting || (levels && quality.wondering)); }
   get needs() { return this.moves || Boolean(this.begins) || (this.state === "between" && this.at > UNCUT); }
 
   // ------------------------------------------------------------ frame by frame

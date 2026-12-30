@@ -330,6 +330,13 @@ try {
   await evaluate(`${V}.stage.quality.choose("high")`);
   const came = await waitFor(`${V}.stage.level === "high"`, 25000), then = await evaluate(`${F}.at`);
   check("a level chosen while it plays comes, and the film goes on", came && (await waitFor(`${F}.player.playing && ${F}.at > ${then} + 0.3`, 20000)), await now());
+  // And for the page's own first step up, where Play is pressed before it: the film would else run to its end at Standard. (A machine the page keeps at Standard plays it there.)
+  await leave();
+  await waitFor(stands("adult"), 10000);
+  await evaluate(`(() => { const own = ${V}.stage.quality; own.facts = null; own.choose("auto"); own.named = true; })()`);
+  const low = await evaluate(`${V}.stage.level === "standard" && ${V}.stage.quality.wondering`), early = await control(".tl-play");
+  const begun = await waitFor(`${F}?.on && ${F}.at > 0.3 && [${V}.stage.level, ${V}.stage.quality.out ?? null, ${F}.at]`, 30000);
+  check("Play pressed before the page's own step up from Standard has the film in that level from its start", low && early && Boolean(begun) && (begun[0] !== "standard" || Boolean(begun[1])), `${JSON.stringify([low, early, begun])} ${await now()}`);
   await evaluate(`${V}.stage.quality.choose("standard")`);
   await waitFor(`${V}.stage.level === "standard"`, 25000);
   await evaluate(`${V}.setEntry("mouse", { user: true })`);
