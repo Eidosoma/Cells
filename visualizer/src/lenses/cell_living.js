@@ -65,10 +65,10 @@ export const turnsOf = (pace, radius) => (3 * pace) / (4 * radius * radius);
 /** A ribosome's own radius, whatever it is enlarged to, in micrometres. */
 const RIBOSOME = 0.0125;
 
-/** A time in words, to one figure: "2 milliseconds", "300 microseconds", "1 nanosecond". */
+/** A time in words: "2 milliseconds", "250 microseconds", "1 nanosecond". To one figure, or to two where one would be off by more than a tenth. */
 export function timeWords(seconds) {
   let units = [["second", 1], ["millisecond", 1e-3], ["microsecond", 1e-6], ["nanosecond", 1e-9], ["picosecond", 1e-12]], [name, size] = units.find(([, one]) => seconds >= 0.95 * one) ?? units.at(-1), count = seconds / size;
-  const ten = 10 ** Math.floor(Math.log10(Math.max(count, 1e-9))), round = Number((Math.round(count / ten) * ten).toPrecision(1));
+  const ten = 10 ** Math.floor(Math.log10(Math.max(count, 1e-9))), one = Number((Math.round(count / ten) * ten).toPrecision(1)), round = Math.abs(one - count) > 0.1 * count ? Number(count.toPrecision(2)) : one;
   return `${round.toLocaleString("en-US")} ${name}${round === 1 ? "" : "s"}`;
 }
 
