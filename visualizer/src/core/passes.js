@@ -428,7 +428,8 @@ export class Finish {
         this.contact.deep &&= object.material.depthWrite;
         return this.facing.for(object.material, this.contact.corners);
       }, 0x7777ff, 1);
-      pass.render(renderer, null, null);
+      if (pass === this.contact.fine) pass.render(renderer, this.contact.strength);
+      else pass.render(renderer, null, null);
       this.ready.contact = pass;
     }
     if (this.bloom.strength > 0 && this.sources.size) {
@@ -454,7 +455,7 @@ export class Finish {
     const auto = renderer.autoClear;
     renderer.setRenderTarget(null);
     renderer.autoClear = false;
-    if (this.ready.contact === this.contact.fine && this.ready.contact) this.contact.fine.lay(renderer, this.contact.strength, this.contact.deep);
+    if (this.ready.contact === this.contact.fine && this.ready.contact) this.contact.fine.lay(renderer, this.contact.deep);
     else if (this.ready.contact) {
       const pass = this.contact.pass;
       // The pass's own way of laying its shade over a picture: the picture times the shade, its cover kept.

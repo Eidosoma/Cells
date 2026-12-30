@@ -257,10 +257,11 @@ export class FineShade {
     this.smoothing = this.surface(smooth);
     this.bySteps = new Map(); // what works the shade out, for each number of steps asked for: its shader is kept with it
     this.shading = null; // the one now used
+    this.apart = false; // whether the shade was laid on in a picture of its own
     // Laid on, it is the picture times the shade, its cover kept.
     const { DstColorFactor, ZeroFactor, DstAlphaFactor, AddEquation, CustomBlending } = THREE;
-    const over = { depthFunc: THREE.GreaterDepth, transparent: true, blending: CustomBlending, blendSrc: DstColorFactor, blendDst: ZeroFactor, blendEquation: AddEquation, blendSrcAlpha: DstAlphaFactor, blendDstAlpha: ZeroFactor, blendEquationAlpha: AddEquation };
-    this.laying = this.surface(lay, 1, over);
+    const over = { transparent: true, blending: CustomBlending, blendSrc: DstColorFactor, blendDst: ZeroFactor, blendEquation: AddEquation, blendSrcAlpha: DstAlphaFactor, blendDstAlpha: ZeroFactor, blendEquationAlpha: AddEquation };
+    this.laying = this.surface(lay, 1, { depthFunc: THREE.GreaterDepth, ...over });
     this.layingApart = this.surface(lay);
     this.stretching = this.surface(stretch, 1, over);
     this.quad = new FullScreenQuad(null);
@@ -319,15 +320,23 @@ export class FineShade {
     this.quad.render(renderer);
   }
 
-  /** Works the shade out, from the solids' picture as it now is. */
-  render(renderer) {
+  /** Works the shade out, from the solids' picture as it now is, as dark as `strength` says. All that needs a picture of its own is drawn here, before the page's canvas is begun: a card that draws in tiles would have to put the canvas by and fetch it again. */
+  render(renderer, strength) {
     const auto = renderer.autoClear, u = this.uniforms;
+    u.uStrength.value = strength;
     renderer.autoClear = false; // each covers its whole picture
     this.draw(renderer, this.sizing, this.sizes);
     this.draw(renderer, this.shading, this.points);
     u.tShade.value = this.points.texture;
     this.draw(renderer, this.smoothing, this.smoothed);
     u.tShade.value = this.smoothed.texture;
+    this.apart = this.coarser(renderer);
+    if (this.apart) {
+      const { x: width, y: height } = u.uWhole.value;
+      this.laid.setSize(width, height);
+      u.uPicture.value.set(width, height); // laid on for the pixels of the solids' own picture
+      this.draw(renderer, this.layingApart, this.laid);
+    }
     renderer.autoClear = auto;
   }
 
@@ -337,20 +346,11 @@ export class FineShade {
     return width < x - 1 || height < y - 1;
   }
 
-  /** Lays it over the picture on the page's own canvas, as dark as `strength` says. `deep`: whether every solid part has left its depth there, so that the card may pass over the empty ground by itself. */
-  lay(renderer, strength, deep = false) {
-    const u = this.uniforms, canvas = u.uPicture.value, { x: width, y: height } = u.uWhole.value;
-    u.uStrength.value = strength;
-    this.laying.depthTest = this.stretching.depthTest = deep;
-    if (!this.coarser(renderer)) {
-      this.draw(renderer, this.laying, null);
-      return;
-    }
-    this.laid.setSize(width, height);
-    canvas.set(width, height); // laid on for the pixels of the solids' own picture
-    this.draw(renderer, this.layingApart, this.laid);
-    renderer.getDrawingBufferSize(canvas);
-    this.draw(renderer, this.stretching, null);
+  /** Lays it over the picture on the page's own canvas. `deep`: whether every solid part has left its depth there, so that the card may pass over the empty ground by itself (of no use to the stretch, which reads one place for each pixel). */
+  lay(renderer, deep = false) {
+    renderer.getDrawingBufferSize(this.uniforms.uPicture.value);
+    this.laying.depthTest = deep;
+    this.draw(renderer, this.apart ? this.stretching : this.laying, null);
   }
 
   dispose() {

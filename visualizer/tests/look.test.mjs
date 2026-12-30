@@ -989,10 +989,14 @@ test("above Standard the shade is worked out for as many points as Standard has,
   // On a canvas finer than the solids' picture (High on a screen of two pixels for one) the shade is laid on in a picture of that size, and stretched softly: else each rim has steps.
   const { renderer } = finish;
   renderer.getDrawingBufferSize = (into) => into.set(1923, 1443);
+  // That picture is drawn before the canvas is begun, with the others: a card that draws in tiles would have to put the canvas by for it.
   renderer.log.length = 0;
+  finish.before(scene, camera);
+  assert.deepEqual(renderer.log.splice(0).map((entry) => entry.target), [picture, fine.sizes, fine.points, fine.smoothed, fine.laid]);
   finish.after();
-  assert.deepEqual(renderer.log.map((entry) => entry.target), [fine.laid, null]);
-  assert.deepEqual([fine.laid.width, fine.laid.height, fine.laid.texture.magFilter, fine.layingApart.blending, fine.layingApart.depthTest, fine.stretching.blendDst, fine.stretching.depthTest], [1282, 962, THREE.LinearFilter, THREE.NoBlending, false, THREE.ZeroFactor, true]);
+  assert.deepEqual(renderer.log.map((entry) => entry.target), [null]);
+  assert.equal(fine.quad.material, fine.stretching);
+  assert.deepEqual([fine.laid.width, fine.laid.height, fine.laid.texture.magFilter, fine.layingApart.blending, fine.layingApart.depthTest, fine.stretching.blendDst, fine.stretching.depthTest], [1282, 962, THREE.LinearFilter, THREE.NoBlending, false, THREE.ZeroFactor, false]);
   assert.deepEqual([...u.uPicture.value], [1923, 1443]);
   finish.dispose();
   for (const [able, asked] of [[false, { points: 1 }], [true, { points: null }], [true, {}]]) {
