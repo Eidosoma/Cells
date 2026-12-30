@@ -4339,6 +4339,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full `src/` Gate (`/mnt/workspaces/Cells/stack-d594-continuum-grid-20261230/out`):**
   - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `210 s` (`ruff` `0` issues, `12583 == 12583` IDs, `8/8` prelock files), `crossrev` **`11/11` identical** (`168 s`), Tiers 1+2 **`537/537` (`529` ran, `8` reused, `0` changed, `1257 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `174 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
 
+## D595: Lean binding guard/anchor/contrast and split-endpoint return proofs and controls (`42b01aea0` → `cbb96ff85`) landed
+
+2026-12-30.
+
+- **Lean proofs, checks & D591 controls (`lean-endpoint-returns-20261230`, `42b01aea07f0` including `8497d07d2` over D593 `1919a954a` → `cbb96ff85`, `7` commits, `17` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `25` verified & axiom-checked theorems (`11` in `8497d07d2` + `14` in `42b01aea0`) across `lean/CellsProofs/Chemistry/{BindingAnchor,BindingContrast,BindingGuard}.lean` and `lean/CellsProofs/Tissue/SplitReturns.lean`, plus `lean/checks/{binding_contrast,binding_guard}.py`, `--split` mode in `lean/checks/field_depletion.py`, and updated claims, coverage, and docs (preserving the original D591 failure verdicts; all `75` law and `40` operator IDs match; `0` broken links).
+  - Formally specifies the three engine follow-up mechanisms: (1) keeping the small-step Newton shortcut only when `max |d_i| <= 1/4` and each binder's physical log-weight shift span is `<= 1` after the basis transform (`BindingGuard.lean`); (2) preserving product rounding errors through anchor subtraction for the mixed `(Y, Z)` binding response (`BindingContrast.lean`) and projecting counts before variance (`BindingAnchor.lean`); and (3) one-voxel withdrawal-first `pair_add` posting of `TwoSum(endpoint, -staged_share)` (`SplitReturns.lean`, noting spatial scattering and heat remain open).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-endpoint-returns-20261230/qualification`):**
+  - Re-verified exact-tip `lean-ready.sh` against D594 `origin/main` (`850af0d0b`): **`GO`** (`gate done = 0` on `42b01aea07f0`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1178 s` (`prelock` `106 s` + `tiers` `1072 s`), `ruff` `0` issues, `jax_cache_entries: 0`, empty patch, clean trial merge, `17` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `7` commits and messages).
+
 
 
 
