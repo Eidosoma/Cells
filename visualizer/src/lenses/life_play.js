@@ -336,7 +336,7 @@ export class Lifetime {
     const { level } = stage, file = this.fetch(this.needs);
     if (!this.figure) { this.figure = new LifeFigure(stage.renderer); this.egg = new LifeEgg(stage.renderer, this.figure.skin); lens.root.add(this.figure.group, this.egg.group); this.hidden(); }
     if (this.egg.worn?.level !== level) this.work = stage.meanwhile(this.making(level, null));
-    else if (this.levelComes && !this.figure.worn) return; // it is made once, for the level that comes
+    else if (this.levelComes && !this.figure.worn && (this.begins || this.moves) && this.at <= UNCUT) return; // the film stands on its whole egg: what follows is made once, for the level that comes
     else if (file && (file.shape || file.bytes) && (this.figure.worn?.level !== level || this.figure.worn.shape !== file.shape)) this.work = stage.meanwhile(this.making(level, file));
     if ((this.begins || this.moves) && (!this.levelComes || stage.quality.choice === "auto")) this.work?.first(PIECES_MS); // somebody waits for it: before what the page makes ahead
   }

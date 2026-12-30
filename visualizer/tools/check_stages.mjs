@@ -333,9 +333,9 @@ try {
   // And for the page's own first step up, where Play is pressed before it: the film would else run to its end at Standard. (A machine the page keeps at Standard plays it there.)
   await leave();
   await waitFor(stands("adult"), 10000);
-  await evaluate(`(() => { const own = ${V}.stage.quality; own.facts = null; own.choose("auto"); own.named = true; })()`);
+  await evaluate(`(() => { const own = ${V}.stage.quality; own.facts = own.out = null; own.choose("auto"); own.named = true; })()`);
   const low = await evaluate(`${V}.stage.level === "standard" && ${V}.stage.quality.wondering`), early = await control(".tl-play");
-  const begun = await waitFor(`${F}?.on && ${F}.at > 0.3 && [${V}.stage.level, ${V}.stage.quality.out ?? null, ${F}.at]`, 30000);
+  const begun = await waitFor(`${F}?.on && ${F}.at > 0.3 && ${V}.stage.quality.met && [${V}.stage.level, ${V}.stage.quality.out ?? null, ${F}.at]`, 30000);
   check("Play pressed before the page's own step up from Standard has the film in that level from its start", low && early && Boolean(begun) && (begun[0] !== "standard" || Boolean(begun[1])), `${JSON.stringify([low, early, begun])} ${await now()}`);
   await evaluate(`${V}.stage.quality.choose("standard")`);
   await waitFor(`${V}.stage.level === "standard"`, 25000);
@@ -343,6 +343,12 @@ try {
   const other = await waitFor(`${L}.file.id === "mouse" && !/life=1/.test(location.search) && ${L}.pictureWeight === 1`, 10000);
   await evaluate(`${V}.setEntry("xenopus", { user: true })`);
   check("another species ends it, and the frog chosen again opens as ever", other && (await waitFor(stands("egg"), 10000)), await now());
+  // A link to a later stop shows its form as soon as it can, at Standard, and does not wait for the page's own step up. Written down frame by frame, as the step can come before `open` is back.
+  const { identifier: watch } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const look = () => { const worn = document.querySelector("cells-viewer")?.current?.lifetime?.figure?.worn; if (worn) window.form = worn.level; else requestAnimationFrame(look); }; requestAnimationFrame(look); })()` });
+  await open("entry=xenopus&lens=cell&life=1&stage=tadpole&quality=auto");
+  const form = await waitFor("window.form", 30000);
+  await page("Page.removeScriptToEvaluateOnNewDocument", { identifier: watch });
+  check("a link to the tadpole has its form before the page's own step up from Standard", form === "standard", JSON.stringify(form));
   check("nothing threw while the life was drawn", !thrown.length, thrown[0] ?? "");
   // The wait for its shapes ends with what it was for: the level changed or the frog left while they are on their way, and the card lost while they are made and once more at rest.
   const { identifier: slow } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const own = window.fetch; window.fetch = async (...asked) => { if (/xenopus-life/.test(asked[0])) await new Promise((r) => setTimeout(r, 2500)); return own(...asked); }; })()` });
