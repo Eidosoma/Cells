@@ -4360,6 +4360,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Independent Adversarial Audit **`APPROVE`** (`0` blockers; `55 passed, 10 skipped` across `test_cuda_fused_backend.py`, `test_gpu_swimmer_gates.py`, and `test_gpu_zero_overhead_replay.py`; `ruff` `0` issues).
   - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `209 s` (`ruff` `0` issues, `12583 == 12583` IDs, `8/8` prelock files), `crossrev` **`11/11` identical** (`119 s`), Tiers 1+2 **`537/537` (`529` ran, `8` reused, `0` changed, `1688 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `264 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
 
+## D597: Equilibrium-gated `mass_action` JVP curvature fix and secondary `species_reactions` curvature edge cases (`c052752b3` → `bd133e752`) landed
+
+2026-12-30.
+
+- **Scope (`ad-d595-curvature-regression-20261230`, `c052752b3f18` → `bd133e75286f`, `3` files: `src/cells/laws/reactions/mass_action.py`, `src/cells/operators/species_reactions.py`, `tests/unit/test_species_reactions_against_references.py`, `+0` pytest IDs: `12583 == 12583`):**
+  - **`mass_action.py` (`_flux_from_logs_jax_jvp`, closing D595 review #5):** Gates the coupled `expm1` differential strictly on `near_eq = ok & (jnp.abs(affinity) < one)` with both one-way rates finite (`c_net_ok = near_eq & cs_fin & jnp.isfinite(c_net_raw) & cf_ok & cr_ok`), falling back to the separable differential `s * exp_f * dforward - s * exp_r * dreverse` whenever `|affinity| >= 1.0` (while retaining `dnet_both_ovf` for simultaneous overflow). Eliminates the D589 coupled-branch mixed-partial asymmetry (`H[F, R] == H[R, F] == 0.0` at `(709, 0, 1)`, `(700, -50, 1)`, `(2, 1, 3)`, `(500, 0, 1e200)`) and the `4` `NaN` Hessian entries at overflowing equilibrium `(500, 500, 1e200)`, while preserving `0-ULP` forward primals, `(J^2)'' = 2` (dense & sparse), and `1e20` common log-shift slopes across all 4 AD modes (`ff/fr/rf/rr`).
+  - **`species_reactions.py` (3 secondary curvature edge cases):** Guards `rt == 0.0` in `_trilinear_pow2_jax` / `_dp_out_and_mean_jax_jvp` (`stop_gradient(b)` + tiny-`c` `use_bc` pre-scaling) for tiny/subnormal `n` and `vol`, extends `_dp_slopes_norm_impl_jax` `need_pad` to `raw_n_end < u_sub_pad` for near-empty subnormal withdrawals (`n = 2^-1014, n + dn = 2^-1050`), and restores `+ c_n_o` (with `|rt| > 2^260` pre-scaling) in `_chemical_energy_subnormal_safe_jax_jvp` `low_dn_only` so `∂²/∂dn² == RT / n` across all 4 AD modes.
+- **Independent audit & full `src/` Gate (`/mnt/workspaces/Cells/stack-d597-ad-curvature-20261230/out`):**
+  - Independent Adversarial Audit **`APPROVE`** (`0` blockers; **`12/12`** Lean reaction/potential CPU checks pass; `36/36` `species_reactions_crossrev` jaxpr texts & constants identical; `0-ULP` forward primal parity; cold single-core `test_species_reactions_against_references.py` `5 passed in 140.49 s`).
+  - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `480 s` (`ruff` `0` issues, `12583 == 12583` IDs, `8/8` prelock files), `crossrev` **`11/11` identical** (`159 s`), Tiers 1+2 **`537/537` (`529` ran, `8` reused, `0` changed, `1300 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `173 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
+
 
 
 
