@@ -42,6 +42,60 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d591-binding-guard": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "ade52d638607669530408355dfb4a07a3f0d5420",
+      "record_revision": "de051815dce73c2435de859bd87e8dcbb457829a",
+      "sources": {
+        "Form weights and covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and response": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Iteration and residual limits": "src/cells/laws/reactions/rapid_binding.py#L80-L87",
+        "Linear solve and potential": "src/cells/laws/reactions/rapid_binding.py#L145-L178",
+        "Production line search for comparison": "src/cells/laws/reactions/rapid_binding.py#L186-L221",
+        "Connected sets": "src/cells/laws/reactions/rapid_binding.py#L605-L637"
+      },
+      "record_inputs": {
+        "Rational exponential enclosure": "lean/checks/binding_pivot.py#L24-L36",
+        "Logarithm and weight bounds": "lean/checks/binding_ladder.py#L25-L77",
+        "Independent root": "lean/checks/binding_ladder.py#L103-L128",
+        "Root tolerance": "lean/checks/binding_reference.py#L30-L46",
+        "Reference displacement bound": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+        "Stored step and partition test": "lean/CellsProofs/Chemistry/BindingGuard.lean"
+      },
+      "driver": "lean/checks/binding_guard.py",
+      "record": "lean/PROGRESS.md#d591-binding-guard"
+    },
+    "d591-binding-contrast": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "ade52d638607669530408355dfb4a07a3f0d5420",
+      "record_revision": "de051815dce73c2435de859bd87e8dcbb457829a",
+      "sources": {
+        "Form weights and covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and response": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Network layout": "src/cells/laws/reactions/rapid_binding.py#L546-L602"
+      },
+      "record_inputs": {
+        "Rational exponential enclosure": "lean/checks/binding_pivot.py#L24-L36",
+        "Logarithm and weight bounds": "lean/checks/binding_ladder.py#L25-L77",
+        "Matrix readers, scale and original state": "lean/checks/binding_response.py#L17-L185",
+        "Long exponent ranges": "lean/checks/binding_trial.py#L55-L68",
+        "Unique rounded reference": "lean/checks/binding_resolution.py#L23-L27",
+        "Word grid": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+        "Disjoint response intervals": "lean/CellsProofs/Chemistry/BindingContrast.lean"
+      },
+      "driver": "lean/checks/binding_contrast.py",
+      "record": "lean/PROGRESS.md#d591-binding-contrast"
+    },
     "d591-binding-ladder": {
       "kind": "engine",
       "models": [
@@ -24346,7 +24400,7 @@
       "id": "binding-ligand-response",
       "category": "reactions-and-binding",
       "title": "Total ligand increases with its own free concentration",
-      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.\n\nEvery nonzero direction v must give vᵀHv > 0. For a 1 mM binder with a base form and two alternatives that each release one ligand, the response along (1, 1) in mM is x + y + s(1 − s), where x and y are free concentrations in mM and s is the sum of the two release probabilities. When both logs are at most −40 in this unit-weight example, any four binary64 entries with magnitudes above 1/8 mM give at least 100% relative error in their exact sum. At (−40, −40) and (−40, −41) individually nearest entries sum to zero. Replacing column j of the identity by a fixed nonzero direction w maximizes the transformed determinant divided by the product of its diagonal entries precisely when wⱼ²Hⱼⱼ is maximal. For exclusive releases, two share bounds give an interval for the quadratic response in every direction and a relative error bound from scaled entry errors. At a positive equilibrium with nonpositive signed totals, the largest required binder fraction gives a sufficient lower bound using only the inputs to select the column. Before equilibrium, a projected residual bound can certify the response in the same coordinates. An upper bound on the signed linear-solve defect then guarantees descent and a sufficient step size.",
+      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.\n\nEvery nonzero direction v must give vᵀHv > 0. For a 1 mM binder with a base form and two alternatives that each release one ligand, the response along (1, 1) in mM is x + y + s(1 − s), where x and y are free concentrations in mM and s is the sum of the two release probabilities. When both logs are at most −40 in this unit-weight example, any four binary64 entries with magnitudes above 1/8 mM give at least 100% relative error in their exact sum. At (−40, −40) and (−40, −41) individually nearest entries sum to zero. Replacing column j of the identity by a fixed nonzero direction w maximizes the transformed determinant divided by the product of its diagonal entries precisely when wⱼ²Hⱼⱼ is maximal. For exclusive releases, two share bounds give an interval for the quadratic response in every direction and a relative error bound from scaled entry errors. At a positive equilibrium with nonpositive signed totals, the largest required binder fraction gives a sufficient lower bound using only the inputs to select the column. Before equilibrium, a projected residual bound can certify the response in the same coordinates. An upper bound on the signed linear-solve defect then guarantees descent and a sufficient step size.\n\nFor two adjacent log inputs to three exclusive releases, the absolute log weights round to identical values. No single mixed response then meets the 128-epsilon entry tolerance at both, even if the reference has up to one epsilon of relative rounding error.",
       "uses": [
         "binding-form-ensemble"
       ],
@@ -24359,7 +24413,8 @@
         "For the [all-direction error bound](../docs/EXAMPLES.md#binding-scale), one binder has a base and one release per ligand. The products kᵢwᵢ equal M > 0. For 0 < γ < 1 the replaced ligand needs release probability at least γ and free share at least γ(2 − γ). Entry errors squared must be at most ε² times the product of their two scale coefficients. Then nε/γ bounds the relative error for every nonzero direction in n dimensions at this state.",
         "For the [choice by signed totals](../docs/EXAMPLES.md#binding-demand), one binder of concentration T > 0 has a base and n exclusive releases with positive integer counts kᵢ. Each total tᵢ ≤ 0. Choose j with dⱼ = −tⱼ/(T kⱼ) ≥ q > 0 and a common direction kᵢwᵢ = M > 0. If every input scale bound reaches ρ ≥ 0 and entry errors are at most ε max(ρ, |Rᵢₗ|) in this basis, the relative error in any nonzero quadratic response is at most 4nε/q. This uses equilibrium balance.",
         "For a [trial](../docs/EXAMPLES.md#binding-direction) with residual e = inventory − target, use upper bounds bᵢ ≥ eᵢ with tᵢ + bᵢ ≤ 0 and a separate lower bound on T p₀ + Σ xᵢ/kᵢ. Apply the preceding scale limits with those bounds. The stored quadratic error θ and signed solve defect η must be below one.",
-        "For the tenth trial require (1−η)(1−θ) ≥ ½, positive exact directional curvature, cap c in (0, 1], maximum capped log change 4 and total absolute count at most 64 per form. For an undamped step require negative slope, curvature at most 1.25 times its magnitude, maximum log step ¼ and range of log-weight changes at most one for each binder. The Armijo coefficient is 10⁻⁴. These are sufficient real-arithmetic conditions on a single step."
+        "For the tenth trial require (1−η)(1−θ) ≥ ½, positive exact directional curvature, cap c in (0, 1], maximum capped log change 4 and total absolute count at most 64 per form. For an undamped step require negative slope, curvature at most 1.25 times its magnitude, maximum log step ¼ and range of log-weight changes at most one for each binder. The Armijo coefficient is 10⁻⁴. These are sufficient real-arithmetic conditions on a single step.",
+        "For the [score collision](../docs/EXAMPLES.md#binding-contrast) use a 1 mM binder, a zero-count base and three mutually exclusive forms releasing 7, 9 and 11 copies of X, Y and Z. All four log weights vanish at unit free concentrations. The logs are −41, −62 and −50 − j × 2⁻⁴⁷ for j = 1 or 2. Scores round to nearest on the signed 53-bit grid. Only methods relying on the rounded scores and identical remaining inputs face the impossibility result."
       ],
       "formal": {
         "status": "proved",
@@ -24440,7 +24495,13 @@
           "CellsProofs.Chemistry.BindingArmijo.increment": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
           "CellsProofs.Chemistry.BindingArmijo.tenth": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
           "CellsProofs.Chemistry.BindingArmijo.full_step": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
-          "CellsProofs.Chemistry.BindingArmijo.inexact": "lean/CellsProofs/Chemistry/BindingArmijo.lean"
+          "CellsProofs.Chemistry.BindingArmijo.inexact": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+          "CellsProofs.Chemistry.BindingContrast.product": "lean/CellsProofs/Chemistry/BindingContrast.lean",
+          "CellsProofs.Chemistry.BindingContrast.shifted": "lean/CellsProofs/Chemistry/BindingContrast.lean",
+          "CellsProofs.Chemistry.BindingContrast.collision": "lean/CellsProofs/Chemistry/BindingContrast.lean",
+          "CellsProofs.Chemistry.BindingContrast.disjoint": "lean/CellsProofs/Chemistry/BindingContrast.lean",
+          "CellsProofs.Chemistry.BindingContrast.obstruction": "lean/CellsProofs/Chemistry/BindingContrast.lean",
+          "CellsProofs.Chemistry.BindingContrast.rounded_obstruction": "lean/CellsProofs/Chemistry/BindingContrast.lean"
         },
         "sources": {
           "Mathlib positive definite diagonal, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L362-L370",
@@ -24481,12 +24542,16 @@
           "Mathlib Real.exp_approx_end, specialized to a quadratic remainder for log changes of magnitude at most one": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L574-L578",
           "Mathlib Real.log_le_sub_one_of_pos, imported to bound the log partition increment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L288",
           "Local trial scale, projected spare and descent estimates": "https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/CellsProofs/Chemistry/BindingTrial.lean#L25-L106",
-          "Local variance bound and sufficient conditions for the full and tenth steps": "https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/CellsProofs/Chemistry/BindingArmijo.lean#L154-L273"
+          "Local variance bound and sufficient conditions for the full and tenth steps": "https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/CellsProofs/Chemistry/BindingArmijo.lean#L154-L273",
+          "Mathlib Real.exp_neg_one_lt_d9, imported to bound the small relative weight": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L44",
+          "Mathlib Real.add_one_le_exp, imported to enclose the change of weight": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L641",
+          "Local specialization of the word grid and the disjoint response bounds": "https://github.com/Eidosoma/Cells/blob/b153a1939f1aefa02e0edc894afb14e13dcb549b/lean/CellsProofs/Chemistry/BindingContrast.lean#L30-L175"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d591-binding-contrast",
           "d591-binding-trial",
           "d589-binding-curvature",
           "d589-binding-resolution",
@@ -24496,7 +24561,7 @@
           "binding-ligand-response",
           "binding-finite-increment"
         ],
-        "result": "At [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
+        "result": "[On D591](../PROGRESS.md#d591-binding-contrast) the two adjacent inputs gave an identical mixed entry within each method. All three methods missed the first input and met the second. In a separate control the form and moment helpers passed 12/12 when given the score differences rounded once, versus 0/12 after first rounding the absolute scores.\n\nAt [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
       },
       "biology": {
         "status": "open",
@@ -24653,7 +24718,7 @@
       "id": "binding-equilibrium-feasibility",
       "category": "reactions-and-binding",
       "title": "Which ligand totals admit a positive binding equilibrium?",
-      "statement": "A finite binding ensemble has exactly one positive equilibrium if and only if every normalized nonnegative weighting of the held ligands leaves strictly positive room above the lowest projected binder inventories. Fixing the unheld activities gives the same criterion on the held rows. Positive held totals guarantee feasibility whenever each binder has a zero-count base form. For a single binder with mutually exclusive releases, filling each ligand deficit to a common level gives the exact normalized margin. With counts 0 through 64, the given positive totals admit a unique equilibrium. A small-step rule can still trap Newton in two disjoint intervals.",
+      "statement": "A finite binding ensemble has exactly one positive equilibrium if and only if every normalized nonnegative weighting of the held ligands leaves strictly positive room above the lowest projected binder inventories. Fixing the unheld activities gives the same criterion on the held rows. Positive held totals guarantee feasibility whenever each binder has a zero-count base form. For a single binder with mutually exclusive releases, filling each ligand deficit to a common level gives the exact normalized margin. With counts 0 through 64, the given positive totals admit a unique equilibrium. A small-step rule can still trap Newton in two disjoint intervals. For a stored trial endpoint, a bound on the form log-weight range and two bounds on descent and curvature suffice for objective decrease. For a single ligand at unit total the same comparison can be made with a ratio of partition sums.",
       "uses": [
         "binding-equilibrium-unique"
       ],
@@ -24663,7 +24728,8 @@
         "The existence proof uses every nonnegative direction in the unit simplex. The finite vertex claim proves the reduction for one and two ligands and for common lowest forms in any dimension. Engine enumeration and the finite Newton budget receive separate implementation checks.",
         "For the signed release example each binder has a zero-count form and a −1 form. The strict test uses exact integer ticks of one common unit. The concentration bracket also assumes a common release weight K and a nonpositive total H.",
         "The [level formula](../docs/EXAMPLES.md#binding-margin) uses a nonempty finite set of held ligands, one positive binder inventory, a base form and one form per ligand that releases a positive integer number of copies of that ligand alone. Totals may be signed and form log weights may be any finite reals.",
-        "The [65-form witness](../PROGRESS.md#d591-binding-ladder) has ligand total 1 mM, binder total 3/1024 mM and log weights 0, −8 for counts 1 through 63, then 6.5 at 1 mM. The alternation theorem assumes the reader’s interval inclusions, residual bounds and an undamped update when the log step is at most ¼. The rational enclosure runs outside Lean."
+        "The [65-form witness](../PROGRESS.md#d591-binding-ladder) has ligand total 1 mM, binder total 3/1024 mM and log weights 0, −8 for counts 1 through 63, then 6.5 at 1 mM. The alternation theorem assumes the reader’s interval inclusions, residual bounds and an undamped update when the log step is at most ¼. The rational enclosure runs outside Lean.",
+        "For the [stored-step bound](../docs/EXAMPLES.md#binding-guard), let w be the exact difference of stored log vectors and s < 0 the predicted slope times the trial length. Every |wᵢ| and the range of projected changes among present forms of each binder are at most one. The real residual e and response H satisfy eᵀw ≤ s/2 and wᵀHw ≤ −5 eᵀw/4. The scalar partition test uses a positive binder total. Neither proof assumes the solver selected such a step."
       ],
       "formal": {
         "status": "proved",
@@ -24693,7 +24759,12 @@
           "CellsProofs.Chemistry.BindingMargin.raw_axis": "lean/CellsProofs/Chemistry/BindingMargin.lean",
           "CellsProofs.Chemistry.BindingMargin.raw_minimizer": "lean/CellsProofs/Chemistry/BindingMargin.lean",
           "CellsProofs.Chemistry.BindingArmijo.ladder_equilibrium": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
-          "CellsProofs.Chemistry.BindingArmijo.trapped": "lean/CellsProofs/Chemistry/BindingArmijo.lean"
+          "CellsProofs.Chemistry.BindingArmijo.trapped": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+          "CellsProofs.Chemistry.BindingGuard.spread_le": "lean/CellsProofs/Chemistry/BindingGuard.lean",
+          "CellsProofs.Chemistry.BindingGuard.rebase": "lean/CellsProofs/Chemistry/BindingGuard.lean",
+          "CellsProofs.Chemistry.BindingGuard.ladder_range": "lean/CellsProofs/Chemistry/BindingGuard.lean",
+          "CellsProofs.Chemistry.BindingGuard.stored_step": "lean/CellsProofs/Chemistry/BindingGuard.lean",
+          "CellsProofs.Chemistry.BindingGuard.partition_test": "lean/CellsProofs/Chemistry/BindingGuard.lean"
         },
         "sources": {
           "Mathlib compactness of the ligand simplex, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Convex/Topology.lean#L74-L79",
@@ -24708,12 +24779,16 @@
           "Mathlib Finset.single_le_sum, imported to bound the required inventory from below by one term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L165",
           "Mathlib Finset.le_inf' and Finset.inf'_le, imported for the projected form bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L864-L868",
           "Mathlib IsLeast.unique, imported for level uniqueness. The normalized minimizer and scaling counterexample are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Order/Bounds/Basic.lean#L861-L862",
-          "Local specialization of positive-total feasibility and conditional iteration of the two intervals": "https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/CellsProofs/Chemistry/BindingArmijo.lean#L276-L313"
+          "Local specialization of positive-total feasibility and conditional iteration of the two intervals": "https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/CellsProofs/Chemistry/BindingArmijo.lean#L276-L313",
+          "Mathlib Finset.exists_mem_eq_sup' and Finset.exists_mem_eq_inf', imported to attain both extrema": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L1075-L1088",
+          "Mathlib Real.log_le_iff_le_exp, imported for the scalar partition comparison": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L152",
+          "Local range, rounded displacement and partition proofs": "https://github.com/Eidosoma/Cells/blob/3c1525d8d1ed94488b6385a2483c9909f1e4bdc4/lean/CellsProofs/Chemistry/BindingGuard.lean#L29-L116"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d591-binding-guard",
           "d591-binding-ladder",
           "d589-weighted-release",
           "d589-binding-margin",
@@ -24724,7 +24799,7 @@
           "d582-binding-feasibility",
           "binding-equilibrium-feasibility"
         ],
-        "result": "For the [D591 binder with all 65 counts present](../PROGRESS.md#d591-binding-ladder), both CPU paths returned invalid after 48 iterations and the tissue parser refused a positive root of 0.9041023217 mM. All three paths passed the two flanking controls.\n\nOn [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
+        "result": "[External selection on D591](../PROGRESS.md#d591-binding-guard) reached the three roots in 4, 5 and 5 steps on both backends. A separate near-root input passed all ten exact partition tests and failed all ten rounded objective comparisons. The selection runs outside the solver.\n\nFor the [D591 binder with all 65 counts present](../PROGRESS.md#d591-binding-ladder), both CPU paths returned invalid after 48 iterations and the tissue parser refused a positive root of 0.9041023217 mM. All three paths passed the two flanking controls.\n\nOn [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
       },
       "biology": {
         "status": "open",
