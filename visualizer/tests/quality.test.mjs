@@ -343,10 +343,10 @@ test("every view's table of levels keeps within the budget of its level, and no 
   assert.equal(contactFor("standard", 1, 9999, 9999), 1);
   assert.equal(contactFor("standard", 0.5, 9999, 9999), 0.5);
   assert.equal(contactFor("film", 0, 1400, 900), 0, "off stays off");
-  // The shade is worked out nowhere coarser than at Standard, and from no picture finer than the one it is laid over.
+  // The shade is worked out nowhere coarser than at Standard, and in no picture finer than the one it is laid over.
   for (const level of ["high", "film"]) for (const [ratio, width, height] of [[1, 1512, 860], [2, 1512, 860], [1, 2560, 1440], [2, 2560, 1440], [3, 400, 800], [1, 5120, 2880]]) {
     const pixels = pixelsFor(level, ratio, width, height), size = contactFor(level, 1, width, height);
-    assert.ok(size >= 1 && size <= pixels && GRADES[level].contact.points === 1, `${level} ${ratio} ${width}`);
+    assert.ok(size >= 1 && size <= pixels, `${level} ${ratio} ${width}`);
   }
 });
 
@@ -795,17 +795,25 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     while (stage.watchLevel(16)) assert.ok((count += 1) < 40);
     assert.ok(count >= 10);
     assert.deepEqual([stage.level, stage.waiting, stage.renderer.ratio, stage.settled, calls], ["high", null, GRADES.high.pixels.least, true, ["high"]]);
-    assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples, stage.finish.asked.points], [true, GRADES.high.contact.samples, GRADES.high.contact.points]);
-    // While something glows the shade has Standard's size (it is the glow's too), and Standard's way with it: its shaders are made meanwhile, in the page's own time.
+    assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [true, GRADES.high.contact.samples]);
+    const { levels } = stage;
+    // Neighbours work the shade out between them where the view's level has lamps that cast shadows, and not while something glows: its size is Standard's then, and the glow's too.
+    for (const [lamps, strength, shared] of [[false, 0, false], [true, 0, true], [true, 0.6, false], [false, 0.6, false]]) {
+      Object.assign(stage, { levels: { high: lamps ? { shadow: { lamps: 1 } } : {} } }).finish.bloom.strength = strength;
+      stage.applyLook();
+      assert.equal(stage.finish.asked.shared, shared, `${lamps} ${strength}`);
+    }
+    // What flux needs is made meanwhile, in the page's own time, and only where the shade at rest is the other one.
+    assert.equal(stage.aside.size, 0);
+    Object.assign(stage, { levels: { high: { shadow: { lamps: 1 } } } }).finish.bloom.strength = 0;
+    stage.takeLevel("high");
     assert.equal(stage.aside.size, 1);
     for (const pieces of stage.aside) for (const _ of pieces);
     assert.equal(stage.finish.pass.samples, GRADES.high.contact.samples);
     stage.aside.clear();
-    for (const [strength, points] of [[0.6, null], [0, GRADES.high.contact.points]]) {
-      stage.finish.bloom.strength = strength;
-      stage.applyLook();
-      assert.equal(stage.finish.asked.points, points);
-    }
+    calls.length = 1;
+    stage.levels = levels;
+    stage.applyLook();
     // Film reached where the view has no Film: it stays at the highest it has.
     quality.reach("film");
     assert.deepEqual([stage.level, stage.waiting], ["high", null]);

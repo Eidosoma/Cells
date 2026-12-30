@@ -15,8 +15,12 @@ import { asIf, LATER, PIECES_MS, shadersOf } from "./making.js";
 import { drawGuarded } from "./frame_guard.js";
 import { waits } from "./waits.js";
 
-/** What a level asks of contact shade (core/quality.js, GRADES), as the passes take it. While something glows (flux) the shade has Standard's size, and then Standard's way of working it out too: the other gains nothing there. */
-const asked = (level, { bloom }) => ({ samples: GRADES[level].contact.samples, points: bloom.strength > 0 ? null : GRADES[level].contact.points ?? null });
+/**
+ * What a level asks of contact shade, as the passes take it: its samples (core/quality.js, GRADES), and whether neighbours work it out between them
+ * (core/fine_shade.js). They do where the view's level has lamps that cast shadows, as things on a table have: solid things fill the picture there, and
+ * the shade was most of what it cost. Elsewhere it stays as it was, and so it does while something glows (flux), when it has Standard's size.
+ */
+const asked = (level, { bloom }, levels) => ({ samples: GRADES[level].contact.samples, shared: Boolean(levels?.[level]?.shadow) && !(bloom.strength > 0) });
 
 // What a view that asks for nothing gets of the look at rest: nothing (see dress()).
 const FIT = { rich: false, filmic: true, exposure: 1.08, contact: true, reach: 1, shade: 0.6 };
@@ -341,7 +345,7 @@ export class Stage {
     this.look.restart();
     if (!this.dressing) for (const callback of this.levelListeners) callback(level);
     // What the shade needs once something glows (`asked`) is made now, in the page's own time: flux comes on without waiting for it.
-    if (this.finish && asked(level, this.finish).points) this.meanwhile(this.finish.makingPass(this.camera, { samples: GRADES[level].contact.samples, shadows: this.levels?.[level]?.shadow?.kind }));
+    if (this.finish && asked(level, this.finish, this.levels).shared) this.meanwhile(this.finish.makingPass(this.camera, { samples: GRADES[level].contact.samples, shadows: this.levels?.[level]?.shadow?.kind }));
     this.invalidate();
   }
 
@@ -458,7 +462,7 @@ export class Stage {
 
   *pieces(level) {
     if (this.maker) yield* this.maker(level);
-    if (this.finish) yield* this.finish.making(this.scene, this.camera, { ...asked(level, this.finish), corners: level !== "standard", shadows: this.levels?.[level]?.shadow?.kind });
+    if (this.finish) yield* this.finish.making(this.scene, this.camera, { ...asked(level, this.finish, this.levels), corners: level !== "standard", shadows: this.levels?.[level]?.shadow?.kind });
   }
 
   /** Whether the picture stands at the level reached, with nothing on its way (what a check waits for). */
@@ -636,7 +640,7 @@ export class Stage {
       const { level = "standard" } = this;
       // The bloom takes its pictures' size from contact shade's, and glows wider or narrower with it: with flux on, Standard's size.
       const drawn = this.finish.bloom.strength > 0 ? size : contactFor(level, size, this.width, this.height);
-      this.finish.setContact(drawn, { reach: fit.reach, strength: fit.shade, ...asked(level, this.finish), corners: level !== "standard" });
+      this.finish.setContact(drawn, { reach: fit.reach, strength: fit.shade, ...asked(level, this.finish, this.levels), corners: level !== "standard" });
     }
     this.invalidate();
   }

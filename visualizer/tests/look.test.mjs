@@ -955,7 +955,7 @@ test("a frame with the passes: contact shade is worked out first, then laid over
   finish.dispose();
 });
 
-test("above Standard the shade is worked out for as many points as Standard has, from a picture of the finer one's size, and laid on in the picture's own pass; a browser that cannot draw it has Standard's way", () => {
+test("the shade neighbours work out between them has a point for every pixel of the solids' picture, and is laid on in the picture's own pass; a browser that cannot draw it has Standard's way", () => {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 4 / 3, 0.1, 100), box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), Object.assign(new THREE.MeshStandardMaterial(), { userData: { solidDepth: true } }));
   scene.add(box);
   const drawn = (able, asked) => {
@@ -969,9 +969,9 @@ test("above Standard the shade is worked out for as many points as Standard has,
     assert.deepEqual([renderer.log.length, renderer.log[0].target, renderer.autoClear], [1, null, true]);
     return { finish, targets };
   };
-  const { finish, targets } = drawn(true, { points: 1 }), { fine, picture } = finish.contact, u = fine.uniforms;
-  assert.deepEqual(targets, [picture, fine.sizes, fine.points, fine.smoothed]);
-  assert.deepEqual([picture.width, picture.height, fine.points.width, fine.points.height, fine.shading.defines.STEPS], [1282, 962, 641, 481, 8]);
+  const { finish, targets } = drawn(true, { shared: true }), { fine, picture } = finish.contact, u = fine.uniforms;
+  assert.deepEqual(targets, [picture, fine.sizes, fine.shade]);
+  assert.deepEqual([picture.width, picture.height, fine.shade.width, fine.shade.height, fine.shading.defines.STEPS], [1282, 962, 1282, 962, 8]);
   assert.deepEqual([fine.laying.blendSrc, fine.laying.blendDst, fine.laying.blendSrcAlpha, u.uStrength.value], [THREE.DstColorFactor, THREE.ZeroFactor, THREE.DstAlphaFactor, 0.6]);
   assert.equal(finish.contact.pass, null, "Standard's own pass is not made for it");
   // Each smaller size of the depth has a place of its own in their one picture, with a texel for every place of the whole.
@@ -992,14 +992,14 @@ test("above Standard the shade is worked out for as many points as Standard has,
   // That picture is drawn before the canvas is begun, with the others: a card that draws in tiles would have to put the canvas by for it.
   renderer.log.length = 0;
   finish.before(scene, camera);
-  assert.deepEqual(renderer.log.splice(0).map((entry) => entry.target), [picture, fine.sizes, fine.points, fine.smoothed, fine.laid]);
+  assert.deepEqual(renderer.log.splice(0).map((entry) => entry.target), [picture, fine.sizes, fine.shade, fine.laid]);
   finish.after();
   assert.deepEqual(renderer.log.map((entry) => entry.target), [null]);
   assert.equal(fine.quad.material, fine.stretching);
   assert.deepEqual([fine.laid.width, fine.laid.height, fine.laid.texture.magFilter, fine.layingApart.blending, fine.layingApart.depthTest, fine.stretching.blendDst, fine.stretching.depthTest], [1282, 962, THREE.LinearFilter, THREE.NoBlending, false, THREE.ZeroFactor, false]);
   assert.deepEqual([...u.uPicture.value], [1923, 1443]);
   finish.dispose();
-  for (const [able, asked] of [[false, { points: 1 }], [true, { points: null }], [true, {}]]) {
+  for (const [able, asked] of [[false, { shared: true }], [true, { shared: false }], [true, {}]]) {
     const { finish: plain, targets: three } = drawn(able, asked);
     assert.deepEqual([three.length, three[1] === plain.contact.pass.gtaoRenderTarget, plain.contact.fine], [3, true, null]);
     plain.dispose();

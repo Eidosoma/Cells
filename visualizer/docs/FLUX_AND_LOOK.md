@@ -554,17 +554,22 @@ surfaces in a picture where it was 77, the sheet 8 for 43, *E. coli* 8 for 34, a
 three.js sets up twice itself. No change of the 3D picture was found (29 December 2026): 112 views at each of the three levels, held still, have every
 pixel of it as before, but for the last step of one fade, which ends in one of two ways before and after. The tables below are from before it.
 
-**Contact shade above Standard, and the lamps' shadows, ask far less of the card** (30 December 2026; `src/core/fine_shade.js`,
-`src/core/shadow_patches.js`). On a bench at Film contact shade took three quarters of a frame. Every pixel looked at 48 places round it, and those lay
-up to 90 pixels off, where a card finds few of them in its texture memory: the same reads took 1.9 ms from a small picture and 4.5 from the whole one.
-Now the shade is worked out for as many points as Standard has, at no level for fewer; places 32 pixels off and farther are read from smaller sizes of the depth; and
-each pixel takes the shade of the points round it on its own surface, by depth and by facing. At a rim it asks the sixteen nearest points, and
-where none of them lies on its surface it takes that of those nearest to it in depth. Where the solid parts' picture is coarser than the page's
-canvas (High on a screen of two pixels for one) the shade is laid on in a picture of that size and stretched softly, for laid on at once it gave
-every rim steps and light specks. With flux on the shade has Standard's size at every level, and is worked out as at Standard too. The formula, the reach and the strength are the same, Standard keeps
-its own pass to the pixel, and a browser that cannot draw into such pictures has the old way at every level.
-A lit surface looked 17 times into the shadow of each lamp, 136 times at Film. It now looks once at the nearest and farthest depth round the place, and 17 times only
-along a shadow's edge. No pixel of any picture is changed by that.
+**Contact shade on the benches and shelves above Standard, and their lamps' shadows, ask far less of the card** (30 December 2026;
+`src/core/fine_shade.js`, `src/core/shadow_patches.js`). On a bench at Film contact shade took three quarters of a frame. Every pixel looked at 48 places
+round it, and those lay up to 90 pixels off, where a card finds few of them in its texture memory: the same reads took 1.9 ms from a small picture and 4.5
+from the whole one. Now places 32 pixels off and farther are read from smaller sizes of the depth; each pixel looks along two lines for three, but sixteen
+neighbours look along lines of their own; and the mean of those on one surface, by depth and by facing, is taken while the shade is laid on, with no pass of
+its own. Where the solid parts' picture is coarser than the page's canvas (High on a screen of two pixels for one) the shade is laid on in a picture of that
+size and stretched softly, for laid on at once it gave every rim steps and light specks. The formula, the reach, the strength and the steps along a line are
+the same.
+
+- It is so where a level's row has lamps that cast shadows (`shadow` in the view's table: the benches, the shelves, Proteins). There solid things fill the
+  picture. In the cells, the tissue and the body the shade costs little, and stays as it was; so does Standard, to the pixel, and a page with flux on. A view
+  has one or the other whatever the zoom and the window, so nothing changes over while it moves.
+- The shade is worked out for every pixel. One point for four pixels cost a third less again, and still pictures were not to be told apart; but folds one
+  pixel wide went dark and light while the camera moved (`fine_shade.js` says why). Such a thing shows only in pictures slid by a part of a pixel.
+- A lit surface looked 17 times into the shadow of each lamp, 136 times at Film. It now looks once at the nearest and farthest depth round the place, and 17
+  times only along a shadow's edge. No pixel of any picture is changed by that.
 
 Measured on 24 December 2026, before that, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
 frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 40 on 32), and the card

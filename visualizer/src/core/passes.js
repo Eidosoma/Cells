@@ -114,8 +114,8 @@ export class Finish {
     // another part in front, not a part touching. `strength` is how much of the shade is laid
     // over the picture (0 to 1), `power` how much the shade is deepened first (1 is as worked out).
     // `samples` is how many places round a point are looked at, and how many the smoothing after it takes. `corners`: whether
-    // a part cut by a corner is cut by it here too (StandIns).
-    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, samples: 12, points: null, corners: false, pass: null, fine: null, picture: null, deep: false, sized: "" };
+    // a part cut by a corner is cut by it here too (StandIns). `shared`: worked out by neighbours between them (core/fine_shade.js), where this browser can.
+    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, samples: 12, shared: false, corners: false, pass: null, fine: null, picture: null, deep: false, sized: "" };
     // Bloom. Off at 0. `radius` and `floor` are the pass's own: how wide the glow spreads,
     // and how bright a marked thing must be to shine at all.
     // `shared`: draw the marked things over the contact shade's depth where it is on (false draws the solid parts
@@ -142,13 +142,13 @@ export class Finish {
   }
 
   /** Contact shade at this size (1, 0.5, or 0 for off), reaching this far in the scene's units. */
-  setContact(size, { reach, strength, power, samples, points, corners } = {}) {
+  setContact(size, { reach, strength, power, samples, shared, corners } = {}) {
     this.contact.size = size > 0 ? size : 0;
     if (reach !== undefined) this.contact.reach = reach;
     if (strength !== undefined) this.contact.strength = strength;
     if (power !== undefined) this.contact.power = power;
     if (samples !== undefined) this.contact.samples = samples;
-    if (points !== undefined) this.contact.points = points;
+    if (shared !== undefined) this.contact.shared = shared;
     if (corners !== undefined) this.contact.corners = corners;
     if (!this.active) this.known = new WeakMap();
   }
@@ -272,14 +272,14 @@ export class Finish {
     return contact.picture;
   }
 
-  /** The shade of the levels above Standard (core/fine_shade.js), where this browser can draw it. */
+  /** The shade worked out by neighbours between them (core/fine_shade.js). */
   finePass(camera) {
     const { contact } = this, side = (length) => Math.max(2, Math.round(length * contact.size)), width = side(this.width), height = side(this.height);
-    const picture = this.solids(width, height), part = Math.max(1, contact.size / contact.points), sized = `${width}x${height}/${part}`;
+    const picture = this.solids(width, height), sized = `${width}x${height} shared`;
     contact.fine ??= new FineShade(picture);
     if (contact.sized !== sized) {
       picture.setSize(width, height);
-      contact.fine.setSize(width, height, part);
+      contact.fine.setSize(width, height);
       contact.sized = sized;
     }
     contact.fine.set(camera, contact);
@@ -319,13 +319,13 @@ export class Finish {
    * What contact shade needs at another level, as pieces (core/making.js): its shaders for so many samples, and those for the parts a corner
    * cuts. Only where it is on already: else it is made with its first picture.
    */
-  *making(scene, camera, { samples, points, corners, shadows }) {
+  *making(scene, camera, { samples, shared, corners, shadows }) {
     const { renderer, contact } = this, { picture } = contact;
     if (!picture || !(contact.size > 0)) return;
     const solids = [];
     scene.traverseVisible((object) => object.isMesh && solid(object.material) && solids.push(asIf(object, this.facing.for(object.material, corners))));
     yield* shadersOf(renderer, solids, { scene: new THREE.Scene(), camera, target: picture, shadows }); // no light falls on them there (`redraw`)
-    if (points && FineShade.can(renderer)) yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
+    if (shared && FineShade.can(renderer)) yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
     else yield* this.makingPass(camera, { samples, shadows });
   }
 
@@ -421,7 +421,7 @@ export class Finish {
     if (this.contact.size > 0 || (this.bloom.strength > 0 && this.sources.size)) this.tellChanged(scene);
     else this.known = new WeakMap(); // the picture is drawn alone: what its surfaces were told by then is not known here
     if (this.contact.size > 0) {
-      const pass = this.contact.points && FineShade.can(renderer) ? this.finePass(camera) : this.contactPass(scene, camera);
+      const pass = this.contact.shared && FineShade.can(renderer) ? this.finePass(camera) : this.contactPass(scene, camera);
       this.contact.deep = true;
       this.redraw(scene, camera, this.contact.picture, SOLIDS, (object) => {
         if (!object.isMesh || !solid(object.material)) return null;
