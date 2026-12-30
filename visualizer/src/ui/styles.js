@@ -1202,6 +1202,9 @@ cells-trace { display: grid; gap: 4px; }
   .frame.has-timeline .sp-bench-axis { position: static; }
   .frame.has-panel.has-timeline .sp-bench { right: var(--side); }
 }
+/* A strip of life stages on a phone this low: the picture's words, for which the scale bar and the look's switch leave a line over the strip, stand in the
+   legend here, so the two stand on the strip itself, beside the legend's title. The taller strip of a drawn life had put them up to the bar. */
+@media (max-width: 759px) and (max-height: 540px) { .frame.has-stages.caveat-in-legend:not(.has-panel) .scalebar { bottom: calc(var(--foot) + 4px); } }
 /* Lower still, where the browser's own bar takes of the window: beside an open panel a replay's words need the room of the legend's title. */
 @media (min-width: 640px) and (max-width: 759px) and (max-height: 350px) { .frame.has-panel.has-timeline:not(.has-stages) cells-legend { display: none; } }
 /* The way back to all experiments is taller for a finger: the cards start under it. */

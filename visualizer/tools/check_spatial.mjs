@@ -1919,16 +1919,22 @@ try {
     await picture("spatial-scope-low-phone");
     check("on a low phone Scope's card folds behind a line that names the species, and a press opens it on its choices", foldedCard.line === "Human" && !foldedCard.card && openCard.card && openCard.picks === 1, JSON.stringify([foldedCard, openCard]));
     // A species with a strip of life stages, by touch: on a tablet the picture's words stand over the strip, which is taller for a finger; on a phone held sideways the Scale's card ends over the scale bar.
-    for (const [width, height, over, under, old] of [[768, 1024, ".caveat", "cells-timeline", ".caveat { bottom: 96px !important; }"], [844, 390, ".rail", ".scalebar-line", ".rail { max-height: calc(100% - 88px - var(--strip)) !important; }"], [1024, 768, "cells-timeline", ".scalebar", ".scalebar { bottom: calc(26px + var(--strip)) !important; }"]]) {
-      const beside = width === 1024; // there the scale bar stands in the strip's own row, off the names over it
-      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-      await open(`${base}?lens=cell&species=xenopus&still=1`);
-      await until(`${VIEWER}.current?.id === "cell" && ${VIEWER}.shadowRoot.querySelector(".tl-stop")`, 60000);
-      await settled({ moving: "auto" });
-      const stood = () => evaluate(`(() => { const box = (name) => ${VIEWER}.shadowRoot.querySelector(name).getBoundingClientRect(), a = box("${over}"), b = box("${under}"); return { foot: a.bottom, top: b.top, clear: a.height > 0 && b.width > 0 && (${beside} ? a.right <= b.left && Math.abs(a.bottom - b.bottom) < 8 : a.bottom <= b.top) }; })()`);
+    // Then what a drawn life and a living cell add to a phone held sideways: the taller strip, the Scale's card behind its button, and the words on how much time goes by, which stand in the legend there.
+    let openHere = "";
+    for (const [width, height, over, under, old, species = "xenopus&still=1"] of [[768, 1024, ".caveat", "cells-timeline", ".caveat { bottom: 96px !important; }"], [844, 390, ".rail", ".scalebar-line", ".rail { max-height: calc(100% - 88px - var(--strip)) !important; }"], [1024, 768, "cells-timeline", ".scalebar", ".scalebar { bottom: calc(26px + var(--strip)) !important; }"],
+      [667, 375, ".rail-toggle", ".look-switch", ".has-stages .scalebar { bottom: calc(var(--over) + 58px) !important; }", "xenopus&life=1&still=1"]]) {
+      const beside = width === 1024, living = species.startsWith("human"); // at 1024 the scale bar stands in the strip's own row, off the names over it
+      if (openHere !== `${width} ${species}`) {
+        await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await open(`${base}?lens=cell&species=${species}`);
+        await until(`${VIEWER}.current?.id === "cell" && ${VIEWER}.shadowRoot.querySelector("${living ? ".rail.has-road" : ".tl-stop"}")`, 60000);
+        await settled({ moving: "auto" });
+        openHere = `${width} ${species}`;
+      }
+      const stood = () => evaluate(`(() => { const box = (name) => ${VIEWER}.shadowRoot.querySelector(name)?.getBoundingClientRect() ?? { width: 0, height: 0 }, a = box("${over}"), b = box("${under}"); return { foot: a.bottom, top: b.top, clear: a.height > 0 && b.width > 0 && (${beside} ? a.right <= b.left && Math.abs(a.bottom - b.bottom) < 8 : a.bottom <= b.top) }; })()`);
       const stands = await stood();
-      await picture(`spatial-stages-${width}`);
-      check(`at ${width} by ${height} with a strip of life stages, ${over} ends ${beside ? "beside" : "over"} ${under}`, stands.clear, JSON.stringify(stands));
+      await picture(`spatial-stages-${width}${living ? "-living" : species.includes("life=1") ? "-life" : ""}`);
+      check(`at ${width} by ${height} with ${living ? "a living cell" : "a strip of life stages"}, ${over} ends ${beside ? "beside" : "over"} ${under}`, stands.clear, JSON.stringify(stands));
       await caught(`${over} ${beside ? "beside" : "over"} ${under}, read where it ended before`, async () => (await stood()).clear, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "${old}"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
     }
     // Engine's stack on an upright tablet: the name of each of its layers stands in the picture, none under the card or the bar.

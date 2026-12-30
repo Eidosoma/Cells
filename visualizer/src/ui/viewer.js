@@ -2690,7 +2690,9 @@ class CellsViewer extends HTMLElement {
     // look, LOOK_ROOM above the foot of its box (the switch and its notes), so that the names stand the same
     // whichever look draws the picture, and none runs under a note below the switch.
     const lookBox = look && origin.width > 760 ? this.lookBox.getBoundingClientRect() : null;
-    return [this.switchBox, this.speciesBox, this.indexButton.parentElement, this.legend, this.viewCard, this.viewToggle, this.backButton, this.rail, this.railToggle, this.graphicsToggle, this.panel, this.index, this.timeline, look, graphics, this.proteins?.toggle, this.proteins?.body, this.atlasNav?.trail, this.atlasNav?.map]
+    // On a small phone held sideways a strip of life stages has the scale bar beside it at the foot, where the picture's lowest names stand.
+    const scale = this.offsetWidth < 760 && this.offsetHeight <= SHORT && this.frame.classList.contains("has-stages") ? this.scaleText : null;
+    return [this.switchBox, this.speciesBox, this.indexButton.parentElement, this.legend, this.viewCard, this.viewToggle, this.backButton, this.rail, this.railToggle, this.graphicsToggle, this.panel, this.index, this.timeline, look, graphics, scale, this.proteins?.toggle, this.proteins?.body, this.atlasNav?.trail, this.atlasNav?.map]
       .filter((element) => element && !element.hidden)
       .map((element) => ({ element, rect: element.getBoundingClientRect(), right: inColumn(element) ? column.right : null }))
       .filter(({ rect }) => rect.width && rect.height)
