@@ -592,6 +592,21 @@ cells-timeline.is-choosing { z-index: 4; }
 /* In a narrow window, or beside an open card, the words need the room of the previous and the next: the stops are pressed themselves. */
 @media (max-width: 1120px) { cells-timeline.is-stages.has-about .tl-step { display: none; } cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
 @media (max-width: 1500px) { .has-panel cells-timeline.is-stages.has-about .tl-step { display: none; } .has-panel cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
+/* Where the words and their button need more than one line, the name under the dot, which the words begin with, gives its line to them: the age is not cut off. */
+@media (min-width: 980px) and (max-width: 1270px) {
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-stop-name { display: none; }
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-track { margin-bottom: 0; }
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-line { display: block; line-height: 1.3; font-size: 12px; }
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-read { display: inline; white-space: normal; }
+  .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-read::after { content: "\\00a0  "; }
+}
+@media (min-width: 1100px) and (max-width: 1340px) {
+  .has-panel cells-timeline.is-stages.has-about .tl-stop-name { display: none; }
+  .has-panel cells-timeline.is-stages.has-about .tl-track { margin-bottom: 0; }
+  .has-panel cells-timeline.is-stages.has-about .tl-line { display: block; line-height: 1.3; font-size: 12px; }
+  .has-panel cells-timeline.is-stages.has-about .tl-read { display: inline; white-space: normal; }
+  .has-panel cells-timeline.is-stages.has-about .tl-read::after { content: "\\00a0  "; }
+}
 /* On a phone it takes the strip's whole width for the track, so that each stop has its 44 px, and the buttons and the words stand below it. The picture's words and the scale bar stand that much higher. */
 @media (max-width: 760px) {
   .tl-about { padding: 14px 6px; margin: -14px -6px; }
