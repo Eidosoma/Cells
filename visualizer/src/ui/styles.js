@@ -606,6 +606,7 @@ cells-timeline.is-choosing { z-index: 4; }
   cells-timeline.has-about .tl-speed { justify-self: end; }
 }
 @media (max-width: 760px), (pointer: coarse) { .tl-leave { display: none; } }
+@media (min-width: 761px) and (pointer: coarse) { .tl-about { padding: 13px 6px 14px; margin: -13px -6px -14px; } }
 /* A drawn life (has-about, set where its view gives onRead) has more stops than the strips that only stand: where their names would meet, the one shown keeps its own. */
 @container (max-width: 440px) { cells-timeline.is-stages.has-about .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
 @media (min-width: 761px) { .has-panel cells-timeline.is-stages.has-about { right: 392px; } } /* an open card is wider than the look's note */
@@ -613,7 +614,7 @@ cells-timeline.is-choosing { z-index: 4; }
 @media (max-width: 1120px) { cells-timeline.is-stages.has-about .tl-step { display: none; } cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
 @media (max-width: 1500px) { .has-panel cells-timeline.is-stages.has-about .tl-step { display: none; } .has-panel cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
 /* Where the words and their button need more than one line, the name under the dot, which the words begin with, gives its line to them: the age is not cut off. */
-@media (min-width: 980px) and (max-width: 1300px) {
+@media (min-width: 761px) and (max-width: 1300px) {
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-stop-name { display: none; }
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-track { margin-bottom: 0; }
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-line { display: block; line-height: 1.3; font-size: 12px; }
