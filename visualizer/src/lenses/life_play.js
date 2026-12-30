@@ -337,7 +337,7 @@ export class Lifetime {
     if (!this.figure) { this.figure = new LifeFigure(stage.renderer); this.egg = new LifeEgg(stage.renderer, this.figure.skin); lens.root.add(this.figure.group, this.egg.group); this.hidden(); }
     if (this.egg.worn?.level !== level) this.work = stage.meanwhile(this.making(level, null));
     else if (file && (file.shape || file.bytes) && (this.figure.worn?.level !== level || this.figure.worn.shape !== file.shape)) this.work = stage.meanwhile(this.making(level, file));
-    if (this.begins || this.moves) this.work?.first(PIECES_MS); // somebody waits for it: before a level that was chosen and is still on its way
+    if ((this.begins || this.moves) && !this.levelComes) this.work?.first(PIECES_MS); // somebody waits for it: before what the page makes ahead
   }
 
   /** The card was lost and is back. The shapes live on the card alone and went with it: they are fetched and made again, as when the page opened. */
@@ -370,6 +370,8 @@ export class Lifetime {
 
   /** Whether the moment can be drawn: whole, the egg needs nothing but itself, and divided, no more than its cuts, which are there before the nets that follow it are dressed. */
   ready(s) { return Boolean(this.egg?.worn && (s <= UNCUT || this.figure.worn || (s < BALL_ENDS && this.figure.skin.uCuts.value))); }
+  /** A level the visitor chose is on its way. It comes only to a picture that rests (core/stage.js, `watchLevel`): the film stands still for it, or would play to its end without it. */
+  get levelComes() { const { waiting, quality } = this.stage; return Boolean(waiting && quality.choice !== "auto"); }
   get needs() { return this.moves || Boolean(this.begins) || (this.state === "between" && this.at > UNCUT); }
 
   // ------------------------------------------------------------ frame by frame
@@ -393,7 +395,7 @@ export class Lifetime {
       if (this.out && rig.flight) return true;
       this.out = false;
       this.leave();
-      if (this.ready(this.next(0.05))) {
+      if (!this.levelComes && this.ready(this.next(0.05))) {
         this.moving = true;
         if (this.way) this.along(real / 1000); else this.player.tick(real);
         this.moving = false;

@@ -326,6 +326,12 @@ try {
   check("the strip's own way out leads back to the stage it was begun from", (await leave()) && (await waitFor(stands("adult"), 10000)) && (await strip()).play, await now());
   await control(".tl-play");
   await waitFor(plays, 20000);
+  // A level comes to a picture that rests: the film stands still for one that is chosen, and goes on.
+  await evaluate(`${V}.stage.quality.choose("high")`);
+  const came = await waitFor(`${V}.stage.level === "high"`, 25000), then = await evaluate(`${F}.at`);
+  check("a level chosen while it plays comes, and the film goes on", came && (await waitFor(`${F}.player.playing && ${F}.at > ${then} + 0.3`, 20000)), await now());
+  await evaluate(`${V}.stage.quality.choose("standard")`);
+  await waitFor(`${V}.stage.level === "standard"`, 25000);
   await evaluate(`${V}.setEntry("mouse", { user: true })`);
   const other = await waitFor(`${L}.file.id === "mouse" && !/life=1/.test(location.search) && ${L}.pictureWeight === 1`, 10000);
   await evaluate(`${V}.setEntry("xenopus", { user: true })`);
