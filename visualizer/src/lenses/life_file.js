@@ -40,14 +40,16 @@ export function beforeOf(index, n) {
 
 /**
  * A file read, as pieces of work (core/making.js). It yields after every few milliseconds; `onKey(set, k, bytes)` is given each key of each set of nets as soon as it is read, as the
- * card takes it. Returns { told, cuts: the tree of the egg's cuts (life_skin.js), sets: [[{ ...told, index }]] }.
+ * card takes it, and `onCuts(tree)` the egg's cuts, which come first. Returns { told, cuts: the tree of the egg's cuts (life_skin.js), sets: [[{ ...told, index }]] }.
  */
-export function* readLife(buffer, onKey) {
+export function* readLife(buffer, onKey, onCuts = null) {
   const { told, from } = toldOf(buffer), bytes = new Uint8Array(buffer);
   let at = from, since = 0;
   const sets = [], { cuts } = told, tree = new Int16Array(4 * cuts), halves = new Uint8Array(tree.buffer);
   for (let k = 0; k < 4; k++) for (let i = 0; i < cuts; i++) { halves[2 * (4 * i + k)] = bytes[at + 2 * k * cuts + i]; halves[2 * (4 * i + k) + 1] = bytes[at + (2 * k + 1) * cuts + i]; }
   at += 8 * cuts;
+  onCuts?.(tree);
+  yield;
   for (let which = 0; which < told.sets.length; which++) {
     const set = told.sets[which], pieces = [], total = set.points;
     for (const piece of set.pieces) {

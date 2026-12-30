@@ -1,4 +1,5 @@
-// The frog's life as one changing form (address word `life=1`): from the egg to the adult's own figure, played, or drawn along by the strip.
+// The frog's life as one changing form: from the egg to the adult's own figure, played, or drawn along by the strip. Asked for by Play on the strip of stages
+// (cell.js, `film`; viewer.js, `showLife`) or by the address word `life=1`; until then nothing of it is made.
 //
 // An illustration: nothing here is a run, and every outline between is the picture's choice (docs/XENOPUS.md). At its two ends stand the page's own pictures, the
 // egg's cell and the adult's body: the cell comes as the eye goes into the egg, and the body takes the figure's place where that has become it. Between them one
@@ -21,6 +22,7 @@ import { toldOf } from "./life_file.js";
 import { cutsTexture } from "./life_skin.js";
 import { loadBeside } from "./protein_shelves.js";
 
+const GRAINS = ["standard", "fine"];
 const lifePath = (species, grain) => { const path = `bodies/${species}-life.${grain}.bin`; return readFiles(globalThis.document).files?.has(path) ? path : null; };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -62,8 +64,11 @@ class LifePlayer extends Player {
 
 const Z = new THREE.Vector3(0, 0, 1);
 
-/** The life of a lens's species, where the address asks for one (`life=1`); null without the word, and then the page is as it is without this file. */
+/** The life of a lens's species, where the address the page opened with asks for one (`life=1`); null without the word, and then the lens makes it at the first press (`setLife`). */
 export const lifetimeOf = (lens) => (lifeAsked() ? new Lifetime(lens) : null);
+
+/** Whether a species has a life to draw and the page its shapes, asked for or not. */
+export const hasLife = (file) => Boolean(file && drawnLife(file, true) && GRAINS.some((grain) => lifePath(file.id, grain)));
 
 export class Lifetime {
   constructor(lens) {
@@ -72,7 +77,7 @@ export class Lifetime {
     this.player = new LifePlayer();
     this.player.goes = (s) => this.go(s);
     this.player.addEventListener("time", () => { if (!this.moving) this.way = null; this.stage.invalidate(); });
-    this.player.addEventListener("state", () => { if (this.player.playing) this.start(); this.stage.invalidate(); });
+    this.player.addEventListener("state", () => { if (this.player.playing) { if (this.at === 0 && this.state !== "egg") this.fresh(); else this.start(); } this.stage.invalidate(); });
     this.drawing = () => this.before();
     lens.stage.beforeDraw?.add(this.drawing);
     this.back = () => this.anew();
@@ -98,13 +103,14 @@ export class Lifetime {
 
   // ------------------------------------------------------------ which species, and where in its life
 
-  /** Whether the species shown has a life to draw, and the page its shapes. A species chosen anew begins where the lens has put it. */
+  /** Whether the life is asked for, the species shown has one to draw, and the page its shapes. A species chosen anew begins where the lens has put it. */
   get on() {
-    const { file } = this.lens;
-    if (file !== this.species) {
-      this.species = file;
+    const { file } = this.lens, word = lifeAsked();
+    if (file !== this.species || word !== this.word) {
+      Object.assign(this, { species: file, word, begins: null, hand: null, last: null, ends: null, own: null });
+      this.home.set(0, 0, 0);
       this.unasked();
-      const told = file && drawnLife(file), there = told && ["standard", "fine"].some((grain) => lifePath(file.id, grain));
+      const told = file && drawnLife(file), there = told && hasLife(file);
       this.clock = there ? lifeClock(told) : null;
       this.state = null;
       this.way = null;
@@ -156,6 +162,63 @@ export class Lifetime {
     this.stage.invalidate();
   }
 
+  // ------------------------------------------------------------ begun and left on the page
+
+  /** Shown at one of its stops, a second of it, or its egg, where another picture stands: `play`, and it plays from there. */
+  begin(at = null, play = false) {
+    if (!this.on) return;
+    const { lens } = this, s = typeof at === "number" ? at : (this.clock.placeOf(at) ?? 0);
+    if (!play && (s === 0 || s === LASTS)) return void this.dissolve(() => { // as its address opens there
+      lens.setPlace({ stage: s ? "adult" : "egg", stop: s ? "organism" : "cell" });
+      this.species = null;
+      if (this.on && !s && lens.active) { this.placed = true; this.come = this.egg?.worn ? 1 : 0; this.stage.rig.setView((this.stood = this.base(0))); }
+      this.tell();
+    });
+    this.stopped = this.clock.stopAt(s)?.id ?? null;
+    this.fresh();
+    this.player.seek(s);
+    if (play) this.player.play();
+    this.tell();
+  }
+
+  /** What stands stays until the life can be drawn where its strip is, and then gives way to it (`update`): today's picture, or the grown frog where it plays again. */
+  fresh() {
+    if (this.begins) return;
+    this.begins = { held: this.state === "between" ? LASTS : null, over: false };
+    if (this.state !== "between") this.state = "waits";
+    this.lens.change = null; // one stage was giving way to another: it stops where it is
+  }
+
+  /** The life's own first picture, under the copy of the one before it. */
+  first() {
+    const { lens, stage: { rig } } = this;
+    if (lens.machine?.open) lens.machine.leave(null);
+    if (lens.flux.on) lens.flux.setOn(false); // a flux is the cell's, and the cell is left
+    Object.assign(this, { state: "between", stood: null, ends: null, own: null, free: false, placed: true, come: 1, last: null, hand: { azimuth: 0, polar: 0, near: 1, off: new THREE.Vector3() } });
+    this.begins.over = true;
+    this.home.set(0, 0, 0);
+    this.shown();
+    const view = this.base(this.at);
+    this.rein(view);
+    rig.setView(view);
+    this.tell();
+  }
+
+  /** Given up for the lens's own picture, as it stood at `place` (cell.js). The grown frog's own picture is that already, where it rests there. */
+  leaveFor(place) {
+    const { lens } = this, stays = this.state === "adult" && !place;
+    this.player.pause();
+    const change = () => { this.on; if (!stays) lens.setPlace(place ?? this.from ?? {}); lens.onChrome?.(); };
+    if (stays) change(); else this.dissolve(change);
+  }
+
+  /** From the picture that stands to another, the eye elsewhere too: the stage takes the copy off where the eye moves without a flight, so it has one, to where it is. */
+  dissolve(change) {
+    const { stage } = this, { rig } = stage;
+    if (!this.lens.active) return void change(); // another view is shown
+    stage.fadeOver(() => { change(); if (!this.still) rig.flyTo(rig.view(), 300); });
+  }
+
   /** It is to move. From deep in the adult's body, or in the egg's cell, the eye goes out to the whole of it first. */
   start() {
     const { rig } = this.stage;
@@ -168,10 +231,12 @@ export class Lifetime {
 
   /** Whether the eye stands where the page put it. A view nobody has turned goes over to the life's own; a turned one stays turned. */
   get untouched() {
-    const { rig } = this.stage, at = (view) => Boolean(view && Math.abs(view.distance / rig.distance - 1) < 0.01 && Math.abs(view.azimuth - rig.azimuth) + Math.abs(view.polar - rig.polar) < 0.02);
-    return at(this.lens.stood?.view) || (this.state === "egg" && (at(this.stood) || at(this.base(0)))) // the page's cards may have changed their width since it was put there
+    const { rig } = this.stage;
+    return this.isAt(this.lens.stood?.view) || (this.state === "egg" && (this.isAt(this.stood) || this.isAt(this.base(0)))) // the page's cards may have changed their width since it was put there
       || Boolean(this.own && this.own === rig.flight);
   }
+
+  isAt(view) { const { rig } = this.stage; return Boolean(view && Math.abs(view.distance / rig.distance - 1) < 0.01 && Math.abs(view.azimuth - rig.azimuth) + Math.abs(view.polar - rig.polar) < 0.02); }
 
   /** The lens's own picture gives way to the life's figure, which stands where it stood. */
   leave() {
@@ -246,7 +311,7 @@ export class Lifetime {
   /** Fetch what the level is drawn with: ahead, once the page has nothing else to do, or at once where it is waited for. */
   fetch(wanted) {
     // Before the page has looked at the machine it stands at Standard, whatever was asked for: the smaller shapes would be fetched for nothing.
-    const { stage, lens } = this, { met, choice } = stage.quality, grain = [grainOf(stage.waiting ?? (met || choice === "auto" ? stage.level : choice)), "standard", "fine"].find((one) => lifePath(lens.file.id, one)), key = `${lens.file.id} ${grain}`;
+    const { stage, lens } = this, { met, choice } = stage.quality, grain = [grainOf(stage.waiting ?? (met || choice === "auto" ? stage.level : choice)), ...GRAINS].find((one) => lifePath(lens.file.id, one)), key = `${lens.file.id} ${grain}`;
     let file = this.shapes.get(key);
     // Lost on the way: asked for again where somebody waits for it, after a while and not for ever.
     if (file?.failed && wanted && this.lost < 5 && performance.now() - file.failed > 3000 * this.lost) { this.shapes.delete(key); file = null; }
@@ -289,8 +354,9 @@ export class Lifetime {
     const { stage, figure, egg } = this;
     if (!file) { egg.wear(yield* egg.making(level, this.how())); stage.invalidate(); yield* egg.after(egg.worn, this.how()); }
     else {
-      if (!file.shape) { file.shape = yield* shapeOf(stage.renderer, file.bytes, toldOf(file.bytes).told); file.bytes = null; }
-      figure.skin.uCuts.value = this.cuts ??= cutsTexture(file.shape.cuts);
+      const cut = (tree) => { figure.skin.uCuts.value = this.cuts ??= cutsTexture(tree); stage.invalidate(); };
+      if (!file.shape) { file.shape = yield* shapeOf(stage.renderer, file.bytes, toldOf(file.bytes).told, cut); file.bytes = null; }
+      cut(file.shape.cuts);
       yield;
       figure.wear(yield* figure.making(file.shape, level, this.how()));
       file.job = file.job?.end() ?? null;
@@ -300,9 +366,9 @@ export class Lifetime {
     this.make();
   }
 
-  /** Whether the moment can be drawn: whole, the egg needs nothing but itself. */
-  ready(s) { return Boolean(s <= UNCUT ? this.egg?.worn : this.egg?.worn && this.figure.worn); }
-  get needs() { return this.moves || (this.state === "between" && this.at > UNCUT); }
+  /** Whether the moment can be drawn: whole, the egg needs nothing but itself, and divided, no more than its cuts, which are there before the nets that follow it are dressed. */
+  ready(s) { return Boolean(this.egg?.worn && (s <= UNCUT || this.figure.worn || (s < BALL_ENDS && this.figure.skin.uCuts.value))); }
+  get needs() { return this.moves || Boolean(this.begins) || (this.state === "between" && this.at > UNCUT); }
 
   // ------------------------------------------------------------ frame by frame
 
@@ -311,8 +377,15 @@ export class Lifetime {
     if (!this.on || !lens.active) return false;
     // The egg is first seen from where its two halves show, unless the address or a hand has the eye elsewhere.
     if (!this.placed && this.state === "egg" && this.egg?.worn) { this.placed = true; if (!rig.flight && this.untouched) rig.setView((this.stood = this.base(0))); }
+    // On a phone a card that opens or shuts leaves the resting egg another room: it goes with it, unless a hand has the eye.
+    else if (this.state === "egg" && this.stood && stage.width < 760 && !rig.flight && this.isAt(this.stood)) { const next = this.base(0); if (!this.isAt(next) || next.target.distanceTo(this.stood.target) > 1e-3 * next.distance) (rig.limits.maxDistance = Math.max(rig.limits.maxDistance, next.distance)), rig.setView((this.stood = next)); }
     if (!this.idle && !this.asked) { this.asked = true; const later = globalThis.requestIdleCallback ?? ((done) => setTimeout(done, 400)); later(() => { this.idle = true; this.make(); }, { timeout: 2500 }); }
     if (!this.work || this.work.gone) this.make(); // gone: the card was lost under it, and it is begun anew
+    if (this.begins) {
+      if (stage.cover || stage.warming) return true;
+      if (!this.begins.over) { if (this.ready(this.at)) this.dissolve(() => this.first()); return true; }
+      this.begins = null;
+    }
     this.settle();
     if (this.moves) {
       if (this.out && rig.flight) return true;
@@ -377,9 +450,13 @@ export class Lifetime {
 
   /** The part of the window that the page's cards leave the picture, in pixels: how wide and tall, and how far its middle lies to the right of the window's and above it. */
   room() {
-    const { width, height, insets, cardsLeft = 0 } = this.stage, wide = width >= 760, left = wide ? Math.max(cardsLeft, insets?.left ?? 0) + 16 : 10, right = wide ? Math.max(insets?.right ?? 0, 178) + 12 : 10, low = Math.max(insets?.bottom ?? 0, wide ? 150 : 320), top = wide ? 70 : low > 320 ? 120 : 250; // on a phone below the species' card and above the foot
+    const { width, height, insets, cardsLeft = 0 } = this.stage, wide = width >= 760, { right: beside = 0, bottom: under = 0, left: held = 0 } = insets ?? {};
+    let left = 10, right = 10, top = 250, low = 320; // on a phone below the species' card and above the foot
+    if (wide) (left = Math.max(cardsLeft, held) + 16), (right = Math.max(beside, 178) + 12), (top = 70), (low = Math.max(under, 150));
+    else if (beside || under) (right += beside), (top = 112), (low = under + top); // a card is open: the middle is the page's own, between the folded card's button and what stands over the strip (viewer.js, `setInsets`)
+    else if (height <= 540) (right = 202), (top = 60), (low = 118); // held sideways: under the bar, over the strip, and left of the look's switch
     // The stage has moved its picture for an open card already (core/stage.js, `applyInsets`): that much is not moved again.
-    return { wide: Math.max(120, width - left - right), tall: Math.max(120, height - top - low), x: (left - right - (insets?.left ?? 0) + (insets?.right ?? 0)) / 2, y: (low - top - (insets?.bottom ?? 0)) / 2 };
+    return { wide: Math.max(120, width - left - right), tall: Math.max(!wide && (beside || under) ? 64 : 120, height - top - low), x: (left - right - held + beside) / 2, y: (low - top - under) / 2 };
   }
 
   /** The place the eye has of itself at a second. */
@@ -404,13 +481,15 @@ export class Lifetime {
     const back = this.still ? 0 : 0.5 ** (seconds / HALF);
     if (!this.free) { hand.azimuth *= back; hand.polar *= back; hand.near **= back; hand.off.multiplyScalar(back); }
     else if (this.moves) { const near = clamp(hand.near, ...KEEPS); hand.near = near * (hand.near / near) ** back; hand.off.multiplyScalar(back); }
-    rig.limits = { minDistance: 0.12 * base.distance, maxDistance: 6 * base.distance, minPolar: 0.1, maxPolar: 2.6 };
+    this.rein(base);
     const azimuth = base.azimuth + hand.azimuth, polar = clamp(base.polar + hand.polar, 0.1, 2.6), distance = base.distance * hand.near, half = Math.tan((this.stage.camera.fov * Math.PI) / 360);
     const target = this.aside(this.home, azimuth, polar, distance, this.room(), half).addScaledVector(hand.off, distance), next = { azimuth, polar, distance, target };
     const same = had && Math.abs(azimuth - rig.azimuth) + Math.abs(polar - rig.polar) + Math.abs(distance / rig.distance - 1) < 1e-6 && target.distanceTo(rig.target) < 1e-6 * distance;
     if (!same) { const { velocity } = rig, kept = { ...velocity }; rig.setView(next); if (!this.moves) Object.assign(velocity, kept); }
     this.last = rig.view();
   }
+
+  rein({ distance }) { this.stage.rig.limits = { minDistance: 0.12 * distance, maxDistance: 6 * distance, minPolar: 0.1, maxPolar: 2.6 }; }
 
   /** How the eye stands now beside where it would stand of itself. */
   held(base) {
@@ -423,7 +502,7 @@ export class Lifetime {
   swims() { return this.state === "between" && !this.still && quiet(this.lens) && this.figure?.worn && !this.stage.decoration?.still ? smooth(30.5, 33, this.at) * (1 - smooth(47, 50.5, this.at)) : 0; }
 
   before() {
-    const { figure, egg, stage, lens, at: s } = this;
+    const { figure, egg, stage, lens } = this, s = this.begins?.held ?? this.at;
     if (!lens.active) this.unasked(); // another view is shown
     if (!figure) return;
     const drawn = this.weight < 0.999 && lens.active && Boolean(this.clock), ball = s <= BALL_ENDS;
@@ -465,7 +544,7 @@ export class Lifetime {
 
   strip() {
     const { clock, player } = this;
-    return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: true, read: (time) => clock.read(time), onStop: (event) => this.go(event.time), onRead: () => this.lens.onShown?.(`stage:${this.lens.file.id}.${clock.nearest(this.at).id}`) };
+    return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: true, read: (time) => clock.read(time), onStop: (event) => this.go(event.time), onRead: () => this.lens.onShown?.(`stage:${this.lens.file.id}.${clock.nearest(this.at).id}`), onLeave: this.lens.onLife && (() => this.lens.onLife(false)) };
   }
 
   /** The card of a stop (`stage:<species>.<stop>`): what is known of it, each with its paper, and what of the picture is only the picture's. Null for any other. */
@@ -477,7 +556,7 @@ export class Lifetime {
     return {
       id, kind: "stage", group: "biology", label: stop.label, eyebrow: `A moment of the ${file.label.toLowerCase()}'s life`,
       chips: [...(stop.index ? [{ label: `NF ${stop.index}`, title: system?.label ?? "" }] : []), { label: "Illustration" }],
-      plain: stop.known[0], note: told.says,
+      plain: stop.known[0], note: told.says, doors: this.lens.onLife ? [{ label: "Back to stages", life: false }] : [],
       sections: [
         { title: "What is known of it", items: [...(stop.age ? [{ label: "Age", detail: stop.age }] : []), { label: "From the papers", lines: stop.known.slice(1), links: links(stop.sources) }, ...(stop.index ? [{ label: system.label, detail: stop.index, links: links(system.sources) }] : [])] },
         { title: "What is the picture's", items: [{ label: "Drawn, not measured", lines: [stop.drawn ?? "Its outline, its colours and how it comes to look like this are drawn after published descriptions."] }] },

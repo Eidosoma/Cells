@@ -18,7 +18,7 @@
 //   recordsPlayer(run, ...)      a saved run's records as the player of a span;
 //   journeyOf(species, ...)      the strip's one clock, for the page's one Player (src/replay/player.js);
 //   drawnLife(species), lifeClock(told)  the species' whole life drawn as one changing form (data/species/stages/lives.mjs,
-//                                the address word `life=1`), and its strip's clock;
+//                                asked for by its strip's Play or the address word `life=1`: lifeAsked, askLife), and its strip's clock;
 //   openingStage, stageFromAddress, stageToAddress, writeStage: the stage a species opens on, and `stage=`.
 //
 // The span's players keep the contract of the Experiments tab's Player: a clock with a start, an end and a
@@ -780,10 +780,14 @@ export function journeyOf(species, passages = passagesOf(species), { plays = PLA
 
 // ------------------------------------------------------------------ a whole life, drawn as one changing form
 
-/** Whether the address asks for the frog's life as one changing form. */
-export const lifeAsked = () => typeof location !== "undefined" && new URLSearchParams(location.search).get("life") === "1";
+/** Whether an address's words (`location.search`) ask for the frog's life as one changing form. */
+export const lifeIn = (search) => new URLSearchParams(search).get("life") === "1";
+let asked = typeof location !== "undefined" && lifeIn(location.search);
+/** Whether that life is asked for: by the address the page was opened with, and from a press or a step of its history on by the page's own word, which a frame that keeps its address has too. */
+export const lifeAsked = () => asked;
+export const askLife = (on) => void (asked = Boolean(on));
 
-/** What a species says of its drawn life, where the address asks for it and the species has one; else null. */
+/** What a species says of its drawn life, where it is asked for and the species has one; else null. */
 export const drawnLife = (species, asked = lifeAsked()) => (asked && hasStages(species) ? LIVES[species.id] ?? null : null);
 
 /**
