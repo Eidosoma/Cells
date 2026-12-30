@@ -375,6 +375,18 @@ def test_both_worlds_run_every_law_order_and_factor_kind():
         ("vol_1e_300_rt_5e305", 1.0, 0.5, 1e-300, 5e305, 0.0),
         ("m899_rt_5e305", math.ldexp(1.0, -899), math.ldexp(1.0, -899), 1.0, 5e305, 0.0),
         ("vol_2m1050_sub", 1.0, 0.5, math.ldexp(1.0, -1050), dp_rt, 0.0),
+        # D595 Finding #5 secondary: rt==0 with tiny/subnormal n/vol & near-empty 2^-1014->2^-1050:
+        ("rt_zero_n_2m700", math.ldexp(1.0, -700), 0.0, 1.0, 0.0, 0.0),
+        ("rt_zero_vol_2m700", 1.0, 0.0, math.ldexp(1.0, -700), 0.0, 0.0),
+        ("rt_zero_sub_nv", math.ldexp(1.0, -1050), 0.0, math.ldexp(1.0, -1050), 0.0, 0.0),
+        (
+            "near_empty_2m1014_sub",
+            math.ldexp(1.0, -1014),
+            -math.ldexp(1.0, -1014) + math.ldexp(1.0, -1050),
+            1.0,
+            math.ldexp(1.0, -1050),
+            0.0,
+        ),
     ]
     inc_dns = (
         -0.125000000001,
@@ -749,3 +761,142 @@ def test_both_worlds_run_every_law_order_and_factor_kind():
         atol=1e-12,
         rtol=0.0,
     )
+    # D595 Finding #5: exact separable curvature away from equilibrium & NaN-free overflow eq.
+    ma_curv_rows = jnp.array(
+        [
+            [709.0, 0.0, 1.0],
+            [0.0, 709.0, 1.0],
+            [700.0, -50.0, 1.0],
+            [2.0, 1.0, 3.0],
+            [500.0, 0.0, 1e200],
+            [800.0, 0.0, 1.0],
+            [800.0, 0.0, 0.0],
+            [500.0, 500.0, 1e200],
+            [500.5, 500.0, 1e91],
+        ],
+        dtype=jnp.float64,
+    )
+    ma_dense_700 = jnp.array([math.exp(700.0), 1.0, -50.0, 1.0], dtype=jnp.float64)
+    sh_eq_d1, sh_eq_d2 = jax.jit(
+        lambda t0: (
+            jax.jacfwd(lambda t: _ma_gap_scalar(jnp.array([500.0 + t, 500.0 + t, 1e200])))(t0),
+            jax.jacfwd(
+                jax.jacfwd(lambda t: _ma_gap_scalar(jnp.array([500.0 + t, 500.0 + t, 1e200])))
+            )(t0),
+        )
+    )(jnp.float64(0.0))
+    assert float(sh_eq_d1) == 0.0 and float(sh_eq_d2) == 0.0
+    e709, e700, em50 = math.exp(709.0), math.exp(700.0), math.exp(-50.0)
+    e500, e500p5 = math.exp(500.0), math.exp(500.5)
+    e2, e1 = math.exp(2.0), math.exp(1.0)
+    mc_expected = [
+        [[e709, 0.0, e709], [0.0, -1.0, -1.0], [e709, -1.0, 0.0]],
+        [[1.0, 0.0, 1.0], [0.0, -e709, -e709], [1.0, -e709, 0.0]],
+        [[e700, 0.0, e700], [0.0, -em50, -em50], [e700, -em50, 0.0]],
+        [[3.0 * e2, 0.0, e2], [0.0, -3.0 * e1, -e1], [e2, -e1, 0.0]],
+        [[0.0, 0.0, 0.0], [0.0, -1e200, -1.0], [e500, -1.0, 0.0]],
+        [[0.0, 0.0, 0.0], [0.0, -1.0, -1.0], [0.0, 0.0, 0.0]],
+        [[0.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 0.0, 0.0]],
+        [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [e500, -e500, 0.0]],
+        [[0.0, 0.0, 0.0], [0.0, -1e91 * e500, -e500], [e500p5, -e500, 0.0]],
+    ]
+    for m_tag, mc_fn in (
+        ("ff", jax.jit(jax.vmap(jax.jacfwd(jax.jacfwd(_ma_gap_scalar))))),
+        ("fr", jax.jit(jax.vmap(jax.jacfwd(jax.jacrev(_ma_gap_scalar))))),
+        ("rf", jax.jit(jax.vmap(jax.jacrev(jax.jacfwd(_ma_gap_scalar))))),
+        ("rr", jax.jit(jax.vmap(jax.jacrev(jax.jacrev(_ma_gap_scalar))))),
+    ):
+        mc_np = np.asarray(mc_fn(ma_curv_rows))
+        assert np.all(np.isfinite(mc_np)), m_tag
+        for r_i, exp_mat in enumerate(mc_expected):
+            for i_r in range(3):
+                for j_c in range(3):
+                    got_v, exp_v = float(mc_np[r_i, i_r, j_c]), float(exp_mat[i_r][j_c])
+                    if exp_v == 0.0:
+                        assert got_v == 0.0, (m_tag, r_i, i_r, j_c, got_v)
+                    else:
+                        assert math.isclose(got_v, exp_v, rel_tol=1e-13, abs_tol=0.0), (
+                            m_tag,
+                            r_i,
+                            i_r,
+                            j_c,
+                            got_v,
+                            exp_v,
+                        )
+    md700_exp = np.array(
+        [
+            [0.0, 0.0, 0.0, 1.0],
+            [0.0, 0.0, -em50, -em50],
+            [0.0, -em50, -em50, -em50],
+            [1.0, -em50, -em50, 0.0],
+        ]
+    )
+    for m_tag, md_fn in (
+        ("ff", jax.jit(jax.jacfwd(jax.jacfwd(_ma_dense_scalar)))),
+        ("fr", jax.jit(jax.jacfwd(jax.jacrev(_ma_dense_scalar)))),
+        ("rf", jax.jit(jax.jacrev(jax.jacfwd(_ma_dense_scalar)))),
+        ("rr", jax.jit(jax.jacrev(jax.jacrev(_ma_dense_scalar)))),
+    ):
+        md_np = np.asarray(md_fn(ma_dense_700))
+        assert np.all(np.isfinite(md_np)), m_tag
+        for i_r in range(4):
+            for j_c in range(4):
+                got_v, exp_v = float(md_np[i_r, j_c]), float(md700_exp[i_r, j_c])
+                if exp_v == 0.0:
+                    assert abs(got_v) <= 1e-13, (m_tag, i_r, j_c, got_v)
+                else:
+                    assert math.isclose(got_v, exp_v, rel_tol=1e-13, abs_tol=0.0), (
+                        m_tag,
+                        i_r,
+                        j_c,
+                        got_v,
+                        exp_v,
+                    )
+        assert float(md_np[0, 1]) == 0.0 and float(md_np[1, 0]) == 0.0
+
+    # D595 Finding #5 secondary: _chemical_energy_subnormal_safe low_dn_only d^2/d(dn)^2 == RT/n
+    # across all 4 AD modes (chem on dn=1e-300, subnormal 2^-1050, T=5e307, plus mag on 1e-300),
+    # kept as separate single-output 1D scalar JITs so XLA dead-code-eliminates unused branches.
+    std_j1 = jnp.array([10.0], dtype=jnp.float64)
+
+    def _ce_low_dn(dn_v, temp_v):
+        return sr._chemical_energy_subnormal_safe(
+            jnp.array([[1.0]]),
+            jnp.array([[dn_v]]),
+            jnp.array([2.0]),
+            temp_v,
+            std_j1,
+            xp=jnp,
+        )[0][0, 0]
+
+    def _mag_low_dn(dn_v):
+        return sr._chemical_energy_subnormal_safe(
+            jnp.array([[1.0]]),
+            jnp.array([[dn_v]]),
+            jnp.array([2.0]),
+            jnp.float64(310.0),
+            std_j1,
+            xp=jnp,
+        )[1][0, 0]
+
+    lo_dns = jnp.array([1e-300, math.ldexp(1.0, -1050), 1e-300], dtype=jnp.float64)
+    lo_ts = jnp.array([310.0, 310.0, 5e307], dtype=jnp.float64)
+    rt_5e307 = 1e-3 * float(r_si_dec) * 5e307
+    lo_exp = (dp_rt, dp_rt, rt_5e307)
+    for m_tag, ce_fn in (
+        ("ff", jax.jit(jax.vmap(jax.jacfwd(jax.jacfwd(_ce_low_dn, 0), 0)))),
+        ("fr", jax.jit(jax.vmap(jax.jacfwd(jax.grad(_ce_low_dn, 0), 0)))),
+        ("rf", jax.jit(jax.vmap(jax.grad(jax.jacfwd(_ce_low_dn, 0), 0)))),
+        ("rr", jax.jit(jax.vmap(jax.grad(jax.grad(_ce_low_dn, 0), 0)))),
+    ):
+        ce_np = np.asarray(ce_fn(lo_dns, lo_ts))
+        assert np.all(np.isfinite(ce_np)), m_tag
+        for r_i, exp_rt in enumerate(lo_exp):
+            assert math.isclose(float(ce_np[r_i]), exp_rt, rel_tol=1e-12, abs_tol=0.0), (
+                m_tag,
+                r_i,
+                float(ce_np[r_i]),
+                exp_rt,
+            )
+    mag_lo_ff = float(jax.jit(jax.jacfwd(jax.jacfwd(_mag_low_dn)))(jnp.float64(1e-300)))
+    assert math.isclose(mag_lo_ff, dp_rt, rel_tol=1e-12, abs_tol=0.0)
