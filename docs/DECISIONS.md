@@ -4301,6 +4301,20 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-binding-demand-20261229/qualification`):**
   - Exact-tip `lean-ready.sh` verified against D590 `origin/main` (`b36ac02a1`): **`GO`** (`gate done = 0` on `16ee0e6ebaa2`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes, all `222` cycle tests passed — on physical cores `8–11` under the Lane B lock in `1863 s` (`prelock` `139 s` + `tiers` `1724 s`), `jax_cache_entries: 0`, empty patch, clean trial merge, `27` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `29` commits and messages).
 
+## D592: Signed `rapid_binding` release-guard order invariance (margins & decisions), positive trace `log1p` stability, continued-fraction primitive ray recovery, Sylvester `LDL^T` PSD covariance gating & `fori_loop` hoisting (`a2549431f` → `de92d450c`) landed
+
+2026-12-30.
+
+- **Scope (`rapid-binding-d584-signed-trace-20261228`, `a2549431fbf4` → `de92d450c50a`, `2` files: `src/cells/laws/reactions/rapid_binding.py`, `tests/unit/test_rapid_binding_kernel.py`, `+0` pytest IDs: `12583 == 12583`):**
+  - Fixes signed `rapid_binding` release-guard permutation sensitivity on margins and acceptance decisions (`216/216` order-invariant margins & decisions across `(0.5, 0.6, 0.6)` permutations; compiled CPU JAX exhibits a `1 ULP` `log H` difference on one permutation within root tolerance, so the order-invariance claim is explicitly scoped to margins and decisions), tiny-margin cancellation, and positive trace `log1p` stability.
+  - Replaces the fixed `_VERTEX_DENOM_CAP = 256` with vectorized continued-fraction primitive integer ray recovery (`_CF_STEPS = 34`, `_CF_MAX_Q = 2^20`, `_EXACT_INT_CAP = 2^44`, with host early-exit `break`), adds ray-adapted Newton & projected shared-balance checks (`BindingReleaseBounds`), adds exact Sylvester `LDL^T` PSD covariance gating (`_cov_ldl_unsafe`) plus shifted `_log_partition` gating (`|sum(p_exp) - 1| > 8*eps`) preserving `0-ULP` ordinary `S1`–`S7` & `5/5` `stage_read` parity vs `97eba0c05`, adds a Gill-Murray pivot floor, and hoists `fori_loop` setup out of loop bodies (`0` loop-body `optimization_barrier`s).
+- **Independent audit & Lean trial verification:**
+  - Independent Audit Round 3 **`APPROVE`** (`0` blockers; cold single-core `test_rapid_binding_kernel.py` `91 passed` in `56.1–61.2 s`; `0-ULP` ordinary `S1`–`S7` and `5/5` `stage_read` parity).
+  - Lean independently verified `de92d450c` across all `18` binding reports byte-for-byte (`orders` `216/216` margins & decisions, `reference` `11/11` signed & `16/16` positive, `rays` `30/30` incl. two below-range refusals, `budget` `8` certified + `14` refusals, `margin` `80/80`, `curvature` `15/21` positive / `6` zero / `0` negative with strict `(7, 9, 11)` entry-tolerance test retained, `projection`, `demand`, `pivot`, `scale`, `resolution`). Two non-blocking items remain open as separate follow-ups: the strict `(7, 9, 11)` curvature entry-tolerance test and Lean's newly reported `65`-form binder refusal (`lean/checks/binding_ladder.py`) in the undamped small-step Newton override.
+- **Full `src/` Gate (`/mnt/workspaces/Cells/stack-d592-binding-field-20261229/out/restack`):**
+  - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `190 s` (`12583 == 12583` IDs, `8/8` prelock files), `crossrev` **`11/11` identical** (`183 s`), Tiers 1+2 **`537/537` (`529` ran, `8` reused, `0` changed, `1293 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `167 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
+  - Audited Head 2 (`continuum-grid-d588-scatter-barrier-20261229` @ `3093030e8539`) — dropped from the initial 2-head pass only by a transient `300.81 s` timeout on `test_exchangeable_labels_cycles.py` (`0` test failures; independently confirmed cold-passing in `170.62 s` with `0` calls to either changed scatter helper) — is queued next for a clean standalone gate after Lean D593.
+
 
 
 
