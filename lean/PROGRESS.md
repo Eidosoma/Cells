@@ -2,6 +2,35 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d597-binding-inverse"></a>
+
+## D597 loses the response to opposite ligand changes
+
+A node of volume 1 pL has 0.5 mM of each ligand and 1 mM of a binder that accepts either one. Both bound forms have the same log weight at 1 mM. The [exact derivative](docs/EXAMPLES.md#binding-inverse) of the free logs along (1, −1) is (2, −2) per fmol for either weight setting. NumPy and compiled CPU JAX x64 gave the same results at a prescribed free log.
+
+| Log weight | Nearest exact inverse entries in row 1, per fmol | D597 row 1, per fmol | Stored action | Raw solve |
+| --- | --- | --- | --- | --- |
+| 0 | 2.17082, 0.17082 | 2.17082, 0.17082 | (2, −2) | ≈(2, −2) |
+| 80 | N, N | 18014398509481956, 18014398509481952 | (4, 0) | (4, 0) |
+
+N = 117692633418510000. The [entry check](docs/CPU_REPLAYS.md#d597-binding) passed **2/4** backend and weight combinations. At 80, two effects matter. D597 underestimated the entries. Even with each entry rounded to nearest, spacing 16 erases a difference of 2. The rounded Hessian has determinant zero. The raw solve assumes a positive definite input, so its output here serves only as a diagnostic.
+
+<a id="d597-binding-lag"></a>
+
+## D597 accepts the concentrations and loses the lag even at rest
+
+The [lag check](docs/CPU_REPLAYS.md#d597-binding) uses the engine's accepted free logs. At each weight the two backends tested zero drive and both signs of an opposite drive. Both passed all three ordinary cases. At log weight 80, NumPy raised `LinAlgError: Singular matrix` at the conservation solve and compiled CPU JAX returned two NaNs in all three cases. The expected lag was zero at rest and ±(1.33385632, −1.33385632) for the two driven cases.
+
+| Input to the lag calculation | Log weight 0 | Log weight 80 |
+| --- | ---: | ---: |
+| Accepted logs, native conservation rows | 6/6 | 0/6 |
+| Prescribed logs, native rows | 6/6 | 0/6 |
+| Accepted logs, [equivalent rows](docs/EXAMPLES.md#binding-lag) before multiplication | 6/6 | 6/6 |
+
+Only the first row sets the numerical verdict. Prescribing the reference log leaves the failure in place. The last row isolates loss of the small free amounts when forming the conservation matrix.
+
+At 80 the exact free concentration is about 2.12418 × 10⁻¹⁸ mM. NumPy and JAX returned 0.6463 and 19.6186 times this value. Recomputing the relative total residual at each accepted log gives 3.83 × 10⁻¹⁸ and 8.31 × 10⁻¹⁷, both below 10⁻¹³. [Even a twentyfold error](CellsProofs/Chemistry/BindingInverse.lean#L326) can meet that tolerance. The test uses synthetic inputs. Accuracy in biological preparations remains open.
+
 <a id="d597-mixed"></a>
 
 ## D597 restores both mixed derivatives at large log differences

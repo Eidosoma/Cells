@@ -344,7 +344,44 @@ Q = (x + y)(1 + xy/D²).
 
 Because 4xy ≤ (x + y)², Q lies between x + y and 1.25(x + y). When both log concentrations are at most −40, [Q is less than 2⁻⁵⁶](../CellsProofs/Chemistry/BindingResolution.lean#L49). Every finite binary64 entry of magnitude above 1/8 is a multiple of 2⁻⁵⁵. So is the exact sum of four such entries. Zero loses the whole response, and [a positive sum exceeds 2Q](../CellsProofs/Chemistry/BindingResolution.lean#L95).
 
-For [equal logs of −40](../CellsProofs/Chemistry/BindingResolution.lean#L222) the four nearest entries are ±1/4. For [−40 and −41](../CellsProofs/Chemistry/BindingResolution.lean#L230) their magnitudes are 7083691434263444/2⁵⁵. Both matrices have two positive diagonal entries and two negative cross entries, so both give zero. Evaluating the grouped expression for Q avoids this particular subtraction. [D589 results](../PROGRESS.md#d589-binding-resolution)
+For [equal logs of −40](../CellsProofs/Chemistry/BindingResolution.lean#L224) the four nearest entries are ±1/4. For [−40 and −41](../CellsProofs/Chemistry/BindingResolution.lean#L232) their magnitudes are 7083691434263444/2⁵⁵. Both matrices have two positive diagonal entries and two negative cross entries, so both give zero. Evaluating the grouped expression for Q avoids this particular subtraction. [D589 results](../PROGRESS.md#d589-binding-resolution)
+
+<a id="binding-inverse"></a>
+
+#### Can accurate inverse entries erase a response?
+
+Consider a 1 mM binder with one empty form and two mutually exclusive bound forms. Their weights are 1, Kx and Ky, with free concentrations x and y expressed in mM. Set both ligand totals to 0.5 mM. The [unique positive solution](../CellsProofs/Chemistry/BindingInverse.lean#L41) has x = y = 1/(1 + √(1 + 4K)). Each bound amount per unit volume is p = 1/2 − x and the free binder concentration is b = 2x.
+
+At fixed binder total, the derivative H of ligand totals with respect to free logs has diagonal 1/2 − p² and off-diagonal −p². This gives two independent responses.
+
+| Free-log direction | Eigenvalue of H in mM | Eigenvalue of H⁻¹ in mM⁻¹ |
+| --- | ---: | ---: |
+| Both rise together (1, 1) | 2x(1 − x) | 1/[2x(1 − x)] |
+| One rises and one falls (1, −1) | 1/2 | 2 |
+
+In a 1 pL node the second row gives (2, −2) per fmol. In ordinary coordinates the [first inverse row](../CellsProofs/Chemistry/BindingInverse.lean#L68) is (z + 1, z − 1) for z = 1/[4x(1 − x)]. At K = exp(80), [Lean places z](../CellsProofs/Chemistry/BindingInverse.lean#L117) strictly between N − 7 and N − 6, with N = 117692633418510000. Both entries are within half a 16-unit step of N. Their stored difference is zero. [Even choosing different nearby words](../CellsProofs/Chemistry/BindingInverse.lean#L197) gives an absolute error of at least 2 in that difference.
+
+[Inverse claim](../claims/binding-inverse-resolution.md) · [D597 results](../PROGRESS.md#d597-binding-inverse)
+
+<a id="binding-lag"></a>
+
+#### Why can zero drive give a singular lag calculation?
+
+The lag calculation constrains changes in ligand and binder totals. Let M contain those three conservation rows. In the order free X, free Y, base, BX, BY, the concentrations are c = (x, x, b, p, p). The [matrix for the constraints](../CellsProofs/Chemistry/BindingInverse.lean#L222) is
+
+```text
+                 ⎛ x+p   0     p    ⎞
+M diag(c) Mᵀ  =  ⎜  0   x+p    p    ⎟
+                 ⎝  p    p    b+2p  ⎠
+```
+
+Its determinant is (x + p)(xb + bp + 2xp) > 0. At the same log weight of 80 the diagonal is exactly (1/2, 1/2, 1) and the four copies of p round to 1/2. [Rounding alone](../CellsProofs/Chemistry/BindingInverse.lean#L248) makes the third row the sum of the first two, even before a solver sees the right-hand side.
+
+For a control, add the first two rows of **M** and subtract the third, then use that difference as row three. This gives (1, 1, −1, 0, 0). The new diagonal term 2x + b retains only free species. The [last pivot](../CellsProofs/Chemistry/BindingInverse.lean#L304) is b + 2xp/(x + p). The same change applied after the matrix loses those terms cannot recover them.
+
+For opposite drives (t, −t), symmetry gives opposite free lags (y, −y), zero base lag and opposite bound lags (w, −w). Conservation gives xy + pw = 0. A one-way flux J > 0 gives J(y − w) = t − xt/(x + p). [Solving together](../CellsProofs/Chemistry/BindingInverse.lean#L283) yields y = t[p/(x + p)]²/J. This supplies a finite reference even when the stored constraints are singular.
+
+[Lag claim](../claims/binding-lag-conservation.md) · [D597 controls](../PROGRESS.md#d597-binding-lag) · [CPU commands](CPU_REPLAYS.md#d597-binding)
 
 <a id="binding-pivot"></a>
 
