@@ -2,6 +2,34 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d591-split-returns"></a>
+
+## Keep the subtraction error when returning shares
+
+For four quarter-shares of 1 fmol with one tick left at each port, rounding each change discards all four ticks. A [separate arithmetic control](https://github.com/Eidosoma/Cells/blob/27b26b0aec1513b4db1a3c1e822df9dc818a0b72/lean/checks/field_depletion.py#L748-L868) used D591's TwoSum at subtraction and posted each part to the two-word stock. One tick in this example is 2⁻⁵⁶ fmol.
+
+| Order of posting | Exact final stocks per CPU mode |
+| --- | ---: |
+| Withdrawals first, both parts | 22/22 |
+| Credits first, both parts | 21/22 |
+| Withdrawals first, subtraction errors discarded | 17/22 |
+
+NumPy and compiled CPU JAX with supplied and captured inputs gave the same results. Posting withdrawals first recovered all 352 intermediate sums per mode, including padding. Each sum was checked in integer ticks. [Lean proves](CellsProofs/Tissue/SplitReturns.lean#L121) recovery in this order from just the initial and final stock budgets when the endpoint shares are representable and the unassigned reserve is nonnegative.
+
+The credit-first miss used two ports with no reserve and ticks of 2⁻¹⁰⁵ fmol. The staged shares were 1 and 2¹⁰⁵ ticks. The first port ended with 2¹⁰⁵ + 2⁵³ ticks and the second with one. Both stocks fit the budget, but the credit-first peak reached 2¹⁰⁶ + 2⁵³ + 2 ticks. The final stock was two ticks short. This checks posting arithmetic for one voxel. The [production scatter failure](#d589-pairing) stands.
+
+[Example](docs/EXAMPLES.md#split-returns) · [CPU command](docs/CPU_REPLAYS.md#d591-split-returns) · [Claim](claims/overlapping-field-exchange.md)
+
+<a id="d591-binding-anchor"></a>
+
+## Project the binding counts before computing a variance
+
+The [seven fixed inputs](#d589-binding-curvature) gave 13/21 positive responses from the stored matrices on D591. At (−40, −40) all three scalar calculations found about 1.06 × 10⁻¹⁷ mM. The closest matrix entries sum to zero.
+
+The [scalar control](https://github.com/Eidosoma/Cells/blob/27b26b0aec1513b4db1a3c1e822df9dc818a0b72/lean/checks/binding_contrast.py#L153) used D591's form fractions in two variance calculations (NumPy and compiled CPU JAX) and one CPU JAX derivative of the projected balance. **All 21 responses were positive**, with relative error below 5 × 10⁻¹⁶ against rational enclosures from pairs of forms. The reader also checked the [anchor bound](docs/EXAMPLES.md#binding-anchor) on the exact stored probabilities. The [original matrix check](#d589-binding-curvature) and [mixed-entry check](#d591-binding-contrast) still fail. Neither control solves for an equilibrium.
+
+[CPU command](docs/CPU_REPLAYS.md#d591-binding-anchor) · [Claim](claims/binding-ligand-response.md)
+
 <a id="d591-binding-contrast"></a>
 
 ## Two inputs that one rounded binding score cannot distinguish
