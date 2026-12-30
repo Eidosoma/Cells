@@ -261,6 +261,12 @@ try {
     }
   };
 
+  /** The star atlas's buttons stand clear over what is under them: on a phone the legend's title, elsewhere the words on how to turn it (planted: at the height they had). */
+  const starButtons = async () => {
+    const under = (bottom) => evaluate(`(() => { const root = ${V}.shadowRoot, box = root.querySelector(".star-overlay"); box.style.bottom = ${JSON.stringify(bottom)}; const foot = root.querySelector(".star-console").getBoundingClientRect().bottom, top = root.querySelector(${JSON.stringify(PHONE ? ".legend-toggle" : ".hint")}).getBoundingClientRect().top; box.style.bottom = ""; return { foot, top, clear: top > 0 && foot <= top }; })()`);
+    const stand = await under(""), lower = await under(PHONE ? "62px" : "28px");
+    check(`the star atlas's buttons stand clear over ${PHONE ? "the legend's title" : "the words on how to turn it"}; at the height they had they lay on it`, stand.clear && !lower.clear, JSON.stringify([stand, lower]));
+  };
   if (STARS) {
     const root = V + ".shadowRoot";
     const press = async (selector) => {
@@ -273,6 +279,7 @@ try {
     await open("lens=laws");
     check("every catalogue piece has a star at its own address", await evaluate(`${L}.map.stars.size===${L}.library.pieces.length && ${L}.light.root.parent===${V}.stage.scene`));
     await shot(NAME+"-overview");
+    await starButtons();
     const position = await state();
     await choose("model","cells.model.resolved_pump_composite@1");
     check("model membership lights the catalogue in place", await evaluate(`${L}.overviewCount().pieces===${L}.graph.members.get(${L}.primary).size`) &&
@@ -826,6 +833,18 @@ try {
     await shot(`${NAME}-piece`);
     // The claim of finding 10 on a phone: its recorded result whole, inside the sheet.
     await reviewedCard();
+    // The star atlas, as a shared link opens it.
+    await page("Page.navigate", { url: `${process.env.CHECK_BASE || base}?lens=laws&still=1` });
+    await until(`Boolean(${V}?.shadowRoot.querySelector(".star-overlay .star-console button"))`, 240);
+    await sleep(1500);
+    await starButtons();
+    // Held sideways, a small phone has them beside that title, at the foot, not in the middle of the atlas.
+    await page("Emulation.setDeviceMetricsOverride", { width: 667, height: 375, deviceScaleFactor: 1, mobile: true });
+    await sleep(600);
+    const footed = (bottom) => evaluate(`(() => { const root = ${V}.shadowRoot, over = root.querySelector(".star-overlay"); over.style.bottom = ${JSON.stringify(bottom)}; const box = root.querySelector(".star-console").getBoundingClientRect(), title = root.querySelector(".legend-toggle").getBoundingClientRect(); over.style.bottom = ""; return { left: box.left, title: title.right, top: box.top, clear: title.width > 0 && box.left >= title.right && box.top > 280 && box.bottom <= innerHeight }; })()`);
+    const atFoot = await footed(""), before = await footed("82px");
+    check("on a small phone held sideways the star atlas's buttons stand at the foot, beside the legend's title; at the height an upright phone has they stood in the atlas", atFoot.clear && !before.clear, JSON.stringify([atFoot, before]));
+    await shot(`${NAME}-sideways`);
   }
   const errors = pageLog.filter((line) => /error|exception|rejection|blocked/i.test(line));
   check("the page logged no error", errors.length === 0, errors.slice(0, 3).join(" / "));

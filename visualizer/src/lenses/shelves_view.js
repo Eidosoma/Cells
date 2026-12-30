@@ -75,9 +75,11 @@ function ground(width, depth, radius) {
  * The view from a given direction that shows all of some points in the middle of the part of the screen that is free. `free`
  * gives, as shares of the screen, what is covered at each edge. `lean`: how far over to the right what is shown leans on the
  * curve; the camera then goes over with it, so that it is seen level and from straight before it, as what stands on the curve's
- * top is. The view's `up` is the camera's own up there, and `aside` how far round it went for that.
+ * top is. The view's `up` is the camera's own up there, and `aside` how far round it went for that. `rows`: the points of the
+ * whole stack these are of, on a phone: the view is then moved to the stack's head or its end, as a page is scrolled there, so that
+ * no room stays empty at one edge while rows lie past the other, and no row in it is cut at its ends.
  */
-export function fitView(stage, points, { polar, azimuth = 0, lean = 0, free }) {
+export function fitView(stage, points, { polar, azimuth = 0, lean = 0, free, rows = null }) {
   const half = Math.tan((stage.camera.fov * Math.PI) / 360), aspect = stage.camera.aspect;
   const away = new THREE.Vector3(Math.sin(polar) * Math.sin(azimuth), Math.cos(polar), Math.sin(polar) * Math.cos(azimuth)).applyAxisAngle(ALONG, -lean); // from the target to the camera
   const right = new THREE.Vector3(Math.cos(azimuth), 0, -Math.sin(azimuth)).applyAxisAngle(ALONG, -lean);
@@ -103,6 +105,22 @@ export function fitView(stage, points, { polar, azimuth = 0, lean = 0, free }) {
     target.addScaledVector(right, ((minX + maxX) / 2 - (left + rightEdge) / 2) * distance * half * aspect);
     target.addScaledVector(up, ((minY + maxY) / 2 - (bottom + top) / 2) * distance * half);
   }
+  if (rows) {
+    const wide = 2 - 2 * (free.left + free.right) + 32 / stage.width; // to 6 pixels from the window's edge and from the map
+    for (let pass = 0; pass < 4; pass++) {
+      let minX = 0, maxX = 0, minY = Infinity, maxY = -Infinity;
+      for (const point of rows) {
+        offset.subVectors(point, target);
+        const depth = Math.max(1e-3, distance - offset.dot(away)), x = offset.dot(right) / (depth * half * aspect), y = offset.dot(up) / (depth * half);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+        if (Math.abs(y) < 1) (minX = Math.min(minX, x)), (maxX = Math.max(maxX, x)); // the rows in the picture
+      }
+      if (pass < 2) distance *= Math.min(1.15, Math.max(1, (maxX - minX) / wide));
+      const spare = maxY < top ? Math.max(0, Math.min(top - maxY, bottom - minY)) : -Math.max(0, Math.min(minY - bottom, maxY - top));
+      target.addScaledVector(up, -spare * distance * half);
+    }
+  }
   const round = Math.atan2(away.x, away.z);
   return { target, distance, azimuth: round, polar: Math.acos(away.y), up: UP.clone().applyAxisAngle(ALONG, -lean), aside: round - azimuth };
 }
@@ -119,7 +137,7 @@ export function freeOf(stage, { panel = false, trail = true, map = false } = {})
   // The trail of the species' own proteins stands under the bar (src/ui/atlas_nav.js): on a phone the card stands under it.
   // (`trail: false` gives the room as it was before the trail: the stack's shape is chosen from it, so that its layout stays.)
   const band = trail ? 52 : 0;
-  if (width < 760) return below ? { left: 22 / width, right: 22 / width, top: (64 + band + below) / height, bottom: (12 + below) / height } : { left: 22 / width, right: (map ? 66 : 22) / width, top: Math.min(0.42 + band / 1000, ((trail ? 140 : 292) + band) / height), bottom: Math.min(0.24, 124 / height) };
+  if (width < 760) return below || beside ? { left: (22 + beside) / width, right: (22 + beside) / width, top: (64 + band + below) / height, bottom: (12 + below) / height } : { left: 22 / width, right: (map ? 66 : 22) / width, top: Math.min(0.42 + band / 1000, ((trail ? 140 : 292) + band) / height), bottom: Math.min(0.24, 124 / height) };
   // Of several shelves, the map of the stack stands at the right edge, a column of bars.
   return { left: Math.min(0.34, 304 / width) + beside / width, right: (20 + beside + (map ? 64 : 0)) / width, top: (78 + (trail ? 40 : 0)) / height, bottom: 100 / height };
 }
@@ -1507,7 +1525,7 @@ export class ShelvesView {
       view = fitView(stage, this.here.points, { polar: narrow ? 1.0 : 1.18, lean: this.here.lean, free });
     } else if (of === "shelf" && this.focusFrame()) {
       // In the middle, and level: a shelf beside the curve's top is faced as one on it is.
-      view = fitView(stage, this.focusFrame().points, { polar: narrow ? 0.75 : 0.96, lean: this.lean(this.focusFrame().origin.x), free });
+      view = fitView(stage, this.focusFrame().points, { polar: narrow ? 0.75 : 0.96, lean: this.lean(this.focusFrame().origin.x), free, rows: narrow && this.shelves.several && !stage.insets?.bottom ? this.points : null });
     } else {
       of = "home";
       view = fitView(stage, this.points, { polar: narrow ? 0.7 : 0.86, free });

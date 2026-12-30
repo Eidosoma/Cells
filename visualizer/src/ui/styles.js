@@ -13,6 +13,8 @@ ul { padding: 0; list-style: none; }
 .stage { position: absolute; inset: 0; background: radial-gradient(ellipse 75% 70% at 50% 46%, var(--bg-glow), var(--bg) 78%); }
 /* A darker ground behind the picture, above the Standard quality level (core/quality.js, GROUNDS; the colours in page.css): the
    words that stand on it without a card of their own take the full ink, so that they read as they did. */
+/* What the phone itself covers of the window's edges (its camera at a side, the line at the foot), for the page's own sums: left, right, foot (viewer.js, readEdges). */
+.frame { --edges: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px); }
 .frame[data-ground="mist"] { --ground: var(--ground-mist); --ground-glow: var(--ground-mist-glow); }
 .frame[data-ground="slate"] { --ground: var(--ground-slate); --ground-glow: var(--ground-slate-glow); }
 .frame[data-ground="dusk"] { --ground: var(--ground-dusk); --ground-glow: var(--ground-dusk-glow); }
@@ -82,6 +84,8 @@ canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
 .label-part.is-dim { opacity: .38; }
 .label-part.is-focus { background: var(--fg); color: var(--bg); font-weight: 600; opacity: 1; }
 .label-layer { font-family: var(--font-display); font-size: calc(12 * var(--label-px)); font-weight: 600; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
+/* In a window under a laptop's the layers' names come to lie over the blocks of the stack: they stand on a plate, as a part's name does. */
+@media (max-width: 1279px) { .label-layer { --plate: color-mix(in srgb, var(--bg) 74%, transparent); color: var(--fg); background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 3px; } }
 .label-district { font-size: max(var(--label-least), calc(11 * var(--label-px))); color: var(--fg); padding: var(--label-px) calc(7 * var(--label-px)); border-radius: 5px; background: color-mix(in srgb, var(--bg) 58%, transparent); }
 :where(.labels:not(.is-large)) .label-district { padding: 0 4px; }
 button.label-district { pointer-events: auto; cursor: pointer; }
@@ -158,7 +162,7 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
   .frame .cards-left .legend-note.is-marked.is-held { margin-bottom: 0; padding-bottom: 6px; }
   .frame .cards-left > [hidden] { display: none; }
   /* A replay's timeline starts past the column, whose card (268 pixels and its scroll bar) may now reach the foot. */
-  .frame cells-timeline { left: 300px; }
+  .frame cells-timeline { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 284px); }
 }
 .legend-toggle { display: none; width: 100%; justify-content: space-between; align-items: center; padding: 6px 8px; font-family: var(--font-display); font-weight: 600; }
 .legend-toggle-status { display: block; margin-top: 2px; font-family: var(--font-body, inherit); font-size: 12px; font-weight: 500; line-height: 1.3; text-align: left; }
@@ -340,8 +344,12 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
 .look-note { max-width: 250px; font-size: 12px; line-height: 1.4; text-align: right; color: var(--muted); background: color-mix(in srgb, var(--bg) 78%, transparent); padding: 1px 6px; border-radius: 5px; }
 .fallback { position: absolute; inset: 64px 0 0 0; padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); color: var(--muted); }
 /* The note lies over the whole picture, the panel's place included, and stands after the panel: it lets a press through, so
-   that a part's panel and About's can be pressed where no 3D is drawn. Nothing in the note is pressed. */
+   that a part's panel and About's can be pressed where no 3D is drawn. Nothing in the note is pressed but its "Try again"
+   (the page's data did not arrive: viewer.js, sayScene). */
 .fallback { pointer-events: none; }
+.fallback-again { display: block; margin-top: 10px; min-height: 44px; pointer-events: auto; }
+.fallback-again[hidden] { display: none; }
+cells-legend:empty, .switch:empty { display: none; } /* before the page's data is in: no empty cards beside those words */
 
 /* ---------------------------------------------------------------- replay: the run's card */
 .run-card { width: 268px; gap: 7px; }
@@ -558,7 +566,7 @@ cells-timeline.is-stages.has-names .tl-track { margin-bottom: 12px; container-ty
 @media (max-width: 760px) { cells-timeline.is-stages .tl-stop { width: 44px; height: 44px; top: -6px; margin-left: -22px; } cells-timeline.is-stages .tl-stop::before { left: 17px; top: 17px; } cells-timeline.is-stages .tl-stop:hover::before, cells-timeline.is-stages .tl-stop:focus-visible::before { left: 16px; top: 16px; } }
 /* On a phone the strip takes the foot: the picture's words stand just above it and the scale bar above them, and the look's own notes
    fold while the strip shows, so that the foot is about as tall as it is without a strip (the legend keeps what moves at rest and what is scenery). */
-@media (max-width: 760px) { .has-stages .caveat { bottom: calc(160px + env(safe-area-inset-bottom, 0px)); } .has-stages .look-note { display: none; } .has-stages .scalebar { bottom: calc(216px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 760px) { .has-stages .caveat { bottom: calc(var(--over) + 2px); } .has-stages .look-note { display: none; } .has-stages .scalebar { bottom: calc(var(--over) + 58px); } }
 .tl-judged { stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .tl-invalid { fill: var(--st-unstated); }
 .tl-flag { position: absolute; top: -3px; transform: translateX(-50%); padding: 0 4px; border-radius: 4px; font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--fg); background: color-mix(in srgb, var(--bg-raised) 90%, transparent); pointer-events: none; white-space: nowrap; }
@@ -727,7 +735,10 @@ cells-trace { display: grid; gap: 4px; }
 /* A model system shown in the Experiments tab's place: its stamp is shortened clear of the card at the left. On a phone no
    stamp is shown, and the bar's end holds only the List, which stays whole. */
 @media (min-width: 760px) { .tab-example .bar-end { max-width: calc(100% - 300px); overflow: hidden; } }
-.tab-example .stamp { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* The same line in the first tab's place (a model system shown in the Cell view's): in a window too narrow for both it pushed the List and
+   About past the window's edge. Those two keep their room, and the line is shortened, in every view. */
+@media (min-width: 760px) { .bar-end { max-width: calc(100% - 300px); } .bar-end > .pill-button { flex: none; } }
+.tab-example .stamp, .bar-end > .stamp { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* Over an example's picture, which may be dark where the bar stands (a replay's field), the stamp stands on the plate the
    page's other words over the picture have (.label-region), so that it can be read. */
 .tab-example .stamp:not(:empty) { color: var(--fg); background: color-mix(in srgb, var(--bg) 66%, transparent); padding: 1px 7px; border-radius: 5px; }
@@ -799,6 +810,45 @@ cells-trace { display: grid; gap: 4px; }
 .label-hot { z-index: 2; background: var(--fg); color: var(--bg); font-weight: 600; pointer-events: none; }
 .label-hot::after { background: var(--fg); opacity: 1; }
 
+/* ---------------------------------------------------------------- a finger's press */
+/* On a phone, and on any screen pressed with a finger (a tablet, a phone on its side), a thing to press is at least 44 px in its
+   smaller dimension. The names on the picture are the exception: they stand for their parts, and the List gives every part as a row to press. */
+@media (max-width: 760px), (pointer: coarse) {
+  .switch { padding: 0; }
+  .switch button { min-height: 44px; }
+  .pill-button, .icon-button, .legend-toggle, .rail-toggle, .view-toggle, .species-pick, .species-state, .run-select, .index-search, .atlas-find, .tl-speed, .tl-speed-step, .legend-item, .rail button, .run-row, .exp-row, .index-row { min-height: 44px; }
+  .seg { padding: 0; }
+  .seg button, .layer-seg button { min-height: 44px; }
+  .icon-button { width: 44px; height: 44px; margin: -8px -8px 0 0; }
+  .species-state { display: inline-flex; align-items: center; }
+  .panel-body summary, .legend-keys summary, .legend-fold > summary, .legend-note-more > summary, .view details summary { min-height: 44px; padding-block: 12px; }
+  .panel-body .link-button, .layer-more .link-button { min-height: 44px; align-items: center; }
+  /* A replay's card: its ticks and its sliders take the whole row. */
+  .view .sp-check-choice { min-height: 44px; }
+  .view .sp-check-choice input { width: 20px; height: 20px; }
+  .view input[type="range"] { height: 44px; }
+  .tl-play { width: 44px; height: 44px; }
+  .tl-step { position: relative; }
+  .tl-step::before { content: ""; position: absolute; inset: -7px -4px; }
+  /* The playhead is pressed and dragged over the full 44 px of its row. A run's events are marks there, not things to press: a finger that
+     began on one of them could not drag the playhead (the two buttons beside go to each); a species' stages stay buttons, 44 px each. */
+  .tl-track { height: 44px; }
+  cells-timeline:not(.is-stages) .tl-stop { pointer-events: none; }
+  .tl-rail { top: 20px; }
+  .tl-marks { top: 10px; }
+  .tl-flag { top: -4px; }
+  .tl-range { top: 0; height: 44px; }
+  .tl-range::-webkit-slider-runnable-track { height: 44px; }
+  .tl-range::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: 13px; }
+  .tl-range::-moz-range-track { height: 44px; }
+}
+/* A phone's browser enlarges the page when a field with smaller words than 16 px is pressed, and leaves it so. */
+@media (pointer: coarse) { .frame:not(#any) input:is([type="search"], [type="number"], [type="text"]) { font-size: 16px; } }
+@supports (-webkit-touch-callout: none) { .frame:not(#any) select { font-size: 16px; } }
+/* And its keyboard lies over the page's foot (--keys, viewer.js placeKeys): what a search finds ends above it. */
+.frame.has-keys cells-index { bottom: calc(var(--keys, 0px) + 8px); }
+.frame.has-keys .atlas-results { max-height: calc(100dvh - var(--keys, 0px) - 224px); }
+
 /* ---------------------------------------------------------------- narrow screens */
 @media (max-width: 760px) {
   .card-notice { font-size: 12px; padding: 4px 7px; }
@@ -806,18 +856,8 @@ cells-trace { display: grid; gap: 4px; }
   .card-marks { display: none; }
   .seg.seg-wide button { padding: 4px 3px; font-size: 12px; }
   .stamp { display: none; }
-  .bar { gap: 8px 10px; padding-block: 8px; }
-  /* A thing to press is at least 44 px in its smaller dimension on a phone. The names on the picture are
-     the exception: they stand for their parts, and the List gives every part as a row to press. */
-  .switch { padding: 0; }
-  .switch button { min-height: 44px; padding: 6px 11px; }
-  .pill-button, .icon-button, .legend-toggle, .rail-toggle, .view-toggle, .species-pick, .species-state, .run-select, .index-search, .tl-speed, .tl-speed-step, .legend-item, .rail button, .run-row, .exp-row, .index-row { min-height: 44px; }
-  .seg { padding: 0; }
-  .seg button, .layer-seg button { min-height: 44px; }
-  .icon-button { width: 44px; height: 44px; margin: -8px -8px 0 0; }
-  .species-state { display: inline-flex; align-items: center; }
-  .panel-body summary, .legend-keys summary, .legend-fold > summary, .legend-note-more > summary, .view details summary { min-height: 44px; padding-block: 12px; }
-  .panel-body .link-button, .layer-more .link-button { min-height: 44px; align-items: center; }
+  .bar { gap: 8px 10px; padding-block: max(8px, env(safe-area-inset-top, 0px)) 8px; }
+  .switch button { padding: 6px 11px; }
   /* A door into another view is a button of its own, its words wrapping inside it. */
   .panel-door .link-button { display: flex; width: 100%; padding: 8px 12px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; text-wrap: pretty; }
   .panel-door .link-button:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
@@ -830,14 +870,29 @@ cells-trace { display: grid; gap: 4px; }
   .view-card:not(.run-card) { max-height: min(40%, 260px); }
   .stat b { font-size: 17px; }
   .hint { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
-  cells-legend { width: auto; right: auto; max-width: calc(100% - 32px); }
+  /* What stands at a phone's foot, from the foot up: a replay's timeline (or a species' stages), where a thumb reaches it, and the
+     legend's title over it, with the scale bar beside it. With a panel open they stand on its sheet. Everything that opens (the
+     view's card, the legend, the List) ends above the timeline, so that play, the time and the speed stay in reach.
+       --low    where the lowest of them stands
+       --foot   the timeline's top edge with its gap (as --low where there is none); --strip is the timeline's height as measured
+       --over   the legend's title's top edge with its gap: where an opened card ends
+       --under  where a card under the bar and its row of buttons begins */
+  .frame { --low: calc(16px + env(safe-area-inset-bottom, 0px)); --foot: var(--low); --over: calc(var(--foot) + 64px); --under: max(118px, calc(var(--bar-height, 0px) + 58px)); }
+  .frame.has-timeline { --low: calc(12px + env(safe-area-inset-bottom, 0px)); --foot: calc(var(--low) + var(--strip, 74px) + 8px); }
+  .frame.has-panel { --low: calc(var(--sheet, 56%) + 8px); }
+  cells-legend { width: auto; right: auto; max-width: calc(100% - 32px); bottom: var(--foot); }
   .legend-toggle { display: flex; gap: 14px; }
   cells-legend:not(.is-open) .legend-body { display: none; }
+  /* The held note over the scrolling keys, to the card's edges. A trace of its ground lets through: over a wholly opaque one that
+     sticks, Chrome leaves out the picture where the note would lie unstuck, as a pale block above the card. */
+  .legend-note.is-marked { margin-inline: -6px; padding-inline: 14px; background: color-mix(in srgb, var(--bg-raised) 99.5%, transparent); }
   cells-panel { top: auto; left: 0; right: 0; bottom: 0; width: 100%; max-height: 56%; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); z-index: 3; }
   cells-index { top: 68px; }
-  /* The List opened over a detail ends above its sheet, as the view's card does: every row of it scrolls into reach. */
-  .has-panel cells-index { bottom: calc(var(--sheet, 56%) + 8px); }
-  .view { top: 68px; width: 208px; max-height: calc(100% - 68px - 160px); padding: 6px 8px; gap: 4px; }
+  /* The List opened over a detail ends above its sheet, and over a replay above its timeline, as the view's card does: every row of it scrolls into reach. */
+  .has-panel cells-index, .has-timeline cells-index { bottom: var(--foot); }
+  /* And under the row of buttons below the bar, where there is one: a card's folded line lay over the List's search. */
+  .frame:is(.has-panel, .has-back, .card-folds) cells-index { top: var(--under); }
+  .view { top: 68px; width: 208px; max-height: calc(100% - 68px - max(160px, var(--over))); padding: 6px 8px; gap: 4px; }
   .view-note { display: none; }
   .seg-row { grid-template-columns: 46px 1fr; }
   /* With a panel open the view's card folds behind one button under the bar; a press opens it over the picture. */
@@ -845,7 +900,7 @@ cells-trace { display: grid; gap: 4px; }
   .has-panel .view-toggle { display: flex; position: absolute; top: 68px; left: max(16px, env(safe-area-inset-left, 0px)); align-items: center; gap: 12px; padding: 0 14px; font-weight: 500; z-index: 4; }
   .view-toggle .chevron { transform: rotate(45deg); margin-top: -4px; }
   .view-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; }
-  .has-panel.view-open .view { top: 118px; max-height: calc(100% - var(--sheet, 56%) - 126px); z-index: 4; }
+  .has-panel.view-open .view { top: var(--under); max-height: calc(100% - var(--under) - var(--foot)); z-index: 4; }
   .has-panel.view-open .view-notice { display: block; margin: 0 0 2px; }
   /* Clear of a caveat that wraps to three lines, as it does where the page's own font did not arrive (and lifted further where it would still meet it: viewer.js). */
   .scalebar { bottom: calc(148px + env(safe-area-inset-bottom, 0px)); }
@@ -863,9 +918,9 @@ cells-trace { display: grid; gap: 4px; }
   .rail button { padding: 5px 12px 5px 8px; font-size: 12.5px; }
   .has-panel .caveat { display: none; }
   /* With a panel open the switches of the foot stand on its top edge: the legend's title at the left, the look's switch
-     at the right, a replay's timeline over them. The sheet's height is the viewer's (--sheet). */
-  .has-panel cells-legend { bottom: calc(var(--sheet, 56%) + 8px); z-index: 3; }
-  .has-panel .scalebar { right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--sheet, 56%) + 8px); }
+     at the right, over a replay's timeline. The sheet's height is the viewer's (--sheet). */
+  .has-panel cells-legend { z-index: 3; }
+  .has-panel .scalebar, .has-panel.has-timeline .scalebar { right: max(16px, env(safe-area-inset-right, 0px)); bottom: var(--foot); }
   .has-panel .scalebar-line, .has-panel .scalebar-text, .has-panel .look-note { display: none; }
   .has-panel .look-box { margin-bottom: 0; }
   /* A phone's page stays at Standard by itself, and its foot has no room for another switch: a level is asked for in the address. */
@@ -875,22 +930,19 @@ cells-trace { display: grid; gap: 4px; }
   .run-row { padding: 4px 7px; align-content: center; }
   .run-card .run-select { font-size: 12px; padding: 6px 4px; }
   .exp-row { align-content: center; }
-  cells-timeline { left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(80px + env(safe-area-inset-bottom, 0px)); max-width: none; gap: 8px; padding: 5px 9px 6px; }
-  .has-panel cells-timeline { right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(var(--sheet, 56%) + 72px); }
-  .has-timeline .scalebar { bottom: calc(168px + env(safe-area-inset-bottom, 0px)); }
-  .tl-play { width: 44px; height: 44px; }
+  cells-timeline { left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: var(--low); max-width: none; gap: 8px; padding: 5px 9px 6px; }
+  .has-panel cells-timeline { right: max(12px, env(safe-area-inset-right, 0px)); }
+  .has-timeline .scalebar { bottom: calc(var(--over) + 10px); }
+  .has-timeline .caveat { bottom: calc(var(--over) + 2px); }
   .tl-speed { min-width: 52px; }
   /* The read-out wraps to a second line rather than being cut where the row is narrow. */
   .tl-read { white-space: normal; line-height: 1.3; }
-  /* The playhead is pressed and dragged over the full 44 px of its row. */
-  .tl-track { height: 44px; }
-  .tl-rail { top: 20px; }
-  .tl-marks { top: 10px; }
-  .tl-flag { top: -4px; }
-  .tl-range { top: 0; height: 44px; }
-  .tl-range::-webkit-slider-runnable-track { height: 44px; }
-  .tl-range::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: 13px; }
-  .tl-range::-moz-range-track { height: 44px; }
+}
+/* A low phone, or one whose browser keeps its bars in sight: a panel over a replay leaves the picture and its words their room, and the
+   look's few words are left to a taller one. */
+@media (max-width: 760px) and (max-height: 700px) {
+  .has-timeline cells-panel { max-height: 45%; }
+  .frame .look-note { display: none; }
 }
 @media (max-width: 440px) {
   .bar { gap: 8px; }
@@ -996,7 +1048,7 @@ cells-trace { display: grid; gap: 4px; }
   .has-trail .view, .has-trail cells-index { top: 116px; }
   /* The legend, open, reaches up to the bar: over the trail, which it hides while it is open. */
   .has-trail cells-legend.is-open { z-index: 5; }
-  .has-trail .view { max-height: calc(100% - 116px - 160px); }
+  .has-trail .view { max-height: calc(100% - 116px - max(160px, var(--over))); }
   .has-trail.has-panel .view-toggle { top: 116px; }
   .has-trail.has-panel.view-open .view { top: 166px; max-height: calc(100% - var(--sheet, 56%) - 174px); }
   .atlas-map { right: 8px; left: auto; bottom: auto; top: 172px; width: 46px; padding: 4px; gap: 4px; }
@@ -1041,12 +1093,10 @@ cells-trace { display: grid; gap: 4px; }
   .card-folds.has-map .view-toggle { max-width: calc(100% - 96px); }
   .card-folds .view-toggle > span:first-child { white-space: nowrap; overflow: hidden; }
   .card-folds.has-trail .view-toggle { top: max(116px, calc(var(--bar-height, 0px) + 56px)); }
-  .card-folds.view-open .view { top: max(118px, calc(var(--bar-height, 0px) + 58px)); max-height: calc(100% - 118px - 96px); z-index: 4; }
+  .card-folds.view-open .view { top: var(--under); max-height: calc(100% - var(--under) - var(--over)); z-index: 4; }
   /* An example's mark stands in the opened card too: the card may cover the mark on the picture. */
   .card-folds.view-open .view-notice { display: block; margin: 0 0 6px; }
-  .card-folds.has-trail.view-open .view { top: max(166px, calc(var(--bar-height, 0px) + 106px)); max-height: calc(100% - 166px - 96px); }
-  .card-folds.has-panel.view-open .view { max-height: calc(100% - var(--sheet, 56%) - 126px); }
-  .card-folds.has-trail.has-panel.view-open .view { max-height: calc(100% - var(--sheet, 56%) - 174px); }
+  .card-folds.has-trail { --under: max(166px, calc(var(--bar-height, 0px) + 106px)); }
   /* The trail never cuts a word: the steps in its middle give way to "…", then words from a step's end (atlas_nav.js). */
   .atlas-crumbs li:not(.is-here):not(:nth-last-child(2)):not([hidden]) { display: flex; }
   .atlas-crumbs li:nth-last-child(2) { max-width: none; }
@@ -1054,8 +1104,6 @@ cells-trace { display: grid; gap: 4px; }
   .atlas-crumbs li:nth-last-child(2) .swatch { display: inline-block; }
   .atlas-crumbs li:first-child::before, .atlas-crumbs li.is-lead::before { display: none; }
   .atlas-crumb, .is-here .atlas-crumb { max-width: none; text-overflow: clip; }
-  /* The atlas's caveat stands at the head of the legend's sheet, not over the picture (viewer.js renderLegend). */
-  .caveat-in-legend .caveat { display: none; }
   /* Links in a card's or a panel's lists (sources, a protein's databases) are pressed as often as buttons: a line of 44 px. */
   .view details li a, .item-links a, .sources a { display: inline-block; min-width: 44px; min-height: 44px; line-height: 44px; }
   /* The hint (drag, zoom, choose) would lie under a panel's sheet. */
@@ -1066,9 +1114,100 @@ cells-trace { display: grid; gap: 4px; }
   .atlas-say { display: flex; align-items: center; position: absolute; right: calc(max(8px, env(safe-area-inset-right, 0px)) + 58px); transform: translateY(-50%); z-index: 4; max-width: calc(100% - 96px); min-height: 36px; margin: 0; padding: 0 12px; border-radius: 8px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line), 0 8px 20px -12px rgb(0 0 0 / .45); font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; }
   .atlas-say[hidden] { display: none; }
 }
-/* The legend's opening words, where a view gives them (on a phone, the protein atlas's caveat). */
+/* The legend's opening words, where a view gives them (on a phone, the protein atlas's caveat; held sideways, every view's: viewer.js, caveatInLegend), which then do not stand over the picture. */
+.caveat-in-legend .caveat { display: none; }
 .legend-lead { margin: 0 0 2px; padding: 2px 8px 6px; font-size: 12.5px; line-height: 1.3; color: var(--muted); border-bottom: 1px solid var(--line); }
 
+/* ---------------------------------------------------------------- a window with no room for a card at each side
+   An upright tablet, and a phone held sideways. The bar keeps to one row: its mark is said by About and by the picture. The timeline
+   takes what the cards at the left leave, with the scale bar over it. With a panel open those cards fold behind the line a phone has
+   for them, and the timeline takes their room too: beside both it kept its play button alone. */
+@media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
+  .frame .bar .stamp { display: none; }
+  .frame cells-timeline { right: max(16px, env(safe-area-inset-right, 0px)); max-width: none; }
+  .frame.has-timeline:not(.has-panel) .scalebar { bottom: calc(26px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
+  .frame.has-panel cells-timeline { left: max(16px, env(safe-area-inset-left, 0px)); right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); }
+  .frame.has-panel:not(.view-open) .cards-left { display: none; }
+  .frame.has-panel .view-toggle:not([hidden]) { display: flex; position: absolute; top: 64px; left: max(16px, env(safe-area-inset-left, 0px)); max-width: calc(100% - 376px - max(16px, env(safe-area-inset-left, 0px)) - max(16px, env(safe-area-inset-right, 0px))); align-items: center; gap: 12px; padding: 0 14px; font-weight: 500; z-index: 4; }
+  .frame .view-toggle .chevron { transform: rotate(45deg); margin-top: -4px; flex: none; }
+  .frame .view-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; }
+  .frame.has-panel .view-toggle > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frame.has-panel.has-back .view-toggle { left: calc(max(16px, env(safe-area-inset-left, 0px)) + var(--back-width, 0px) + 8px); max-width: calc(100% - 384px - max(16px, env(safe-area-inset-left, 0px)) - max(16px, env(safe-area-inset-right, 0px)) - var(--back-width, 0px)); }
+  .frame.has-panel.view-open .cards-left { top: 116px; z-index: 3; }
+  .frame.has-panel.has-timeline.view-open .cards-left { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
+}
+/* A phone held sideways: the Scale's strip starts under the bar and scrolls where it is the longer, and the look's switch stands
+   beside the scale bar, not between it and the strip; its few words are left to a taller window. */
+@media (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
+  .frame .rail { top: 64px; transform: none; gap: 0; padding: 4px 6px; max-height: calc(100% - 64px - 56px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
+  .frame.has-timeline .rail { max-height: calc(100% - 64px - 24px - env(safe-area-inset-bottom, 0px) - var(--strip, 74px)); }
+  .frame.has-stages .rail { max-height: calc(100% - 64px - 76px - env(safe-area-inset-bottom, 0px) - var(--strip, 74px)); } /* over the scale bar too, which stands on the strip of life stages */
+  .frame .scalebar { grid-template-columns: auto auto; column-gap: 14px; align-items: end; }
+  .frame .look-box { grid-area: 1 / 1 / 3 / 2; margin-bottom: 0; }
+  .frame .scalebar-line { grid-area: 1 / 2; }
+  .frame .scalebar-text { grid-area: 2 / 2; }
+  .frame .look-note { display: none; }
+  /* The choice of a quality level, where the view has no look's switch for it to stand beside: at the foot, not over the strip. */
+  .frame:not(.has-panel) .picks { top: auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); right: calc(max(16px, env(safe-area-inset-right, 0px)) + 156px); }
+  .picks .graphics-list { top: auto; bottom: calc(100% + 6px); }
+  /* Where a camera at the side takes its share, the choice shows its level alone; its name is still read out. */
+  .frame.is-edged .graphics-toggle .seg-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* And the words on how to turn it start where the cards at the left end, clear of that choice. */
+  .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 280px); transform: none; }
+}
+/* With a panel open the words on how to turn the picture stand in the middle of what it leaves: they ran under it. */
+@media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) { .frame.has-panel .hint { left: calc(50% - 188px); transform: translateX(-50%); } }
+/* Between those and a wide window: a replay's bar keeps to one row too, its mark shortened (on two, List and About stood on the picture,
+   and under an open panel), and the scale bar stands over the timeline, whose end its words reached (the strip of life stages ends before them). */
+@media (min-width: 1024px) and (max-width: 1279px) and (min-height: 541px) {
+  .tab-example { flex-wrap: nowrap; }
+  .tab-example .bar-end { flex: 0 1 auto; min-width: 0; max-width: none; }
+  .tab-example :is(.switch, .brand, .pill-button) { flex: none; }
+  .frame.has-timeline:not(.has-panel, .has-stages) .scalebar { bottom: calc(26px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
+}
+/* The list, opened, ends where the timeline starts, whose play button it covered; and over the timeline, where that has the whole width. */
+@media (min-width: 761px) and (max-width: 1279px) { .frame.has-timeline cells-index { width: 276px; } }
+@media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
+  .frame.has-panel.has-timeline cells-index { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
+}
+/* ---------------------------------------------------------------- a small phone held sideways
+   Under 761 px a window folds its cards behind lines, as a phone does; held sideways it is too low for a panel over its foot. The panel
+   is a column at its right, --side what it takes, and what stood on the sheet's top edge stands at the left of it, at the foot. With no
+   panel the legend's title stands in a replay's own row, beside its timeline. (viewer.js, sidePanel, has the same widths.) */
+@media (min-width: 640px) and (max-width: 759px) and (max-height: 540px) {
+  .frame.has-panel { --low: calc(12px + env(safe-area-inset-bottom, 0px)); --column: clamp(272px, 44%, 340px); --side: calc(var(--column) + max(12px, env(safe-area-inset-right, 0px)) + 8px); }
+  .frame cells-panel { top: calc(var(--bar-height, 56px) + 8px); left: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: var(--column); max-height: none; border-radius: 12px; padding-bottom: 0; }
+  .frame.has-panel :is(cells-timeline, .scalebar, .atlas-trail, .landing) { right: var(--side); }
+  .frame:not(.has-stages) cells-timeline .tl-body > p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frame.has-panel .view-toggle { max-width: calc(100% - max(16px, env(safe-area-inset-left, 0px)) - var(--side)); }
+  .frame.has-panel.has-back .view-toggle { max-width: calc(100% - max(16px, env(safe-area-inset-left, 0px)) - 8px - var(--back-width, 0px) - var(--side)); }
+  .frame.has-panel .view-toggle > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .frame cells-legend.is-open { width: 340px; }
+  /* Opened over a replay it is a column too, down to the foot, the timeline beside it. */
+  .frame.has-timeline:not(.has-panel, .has-stages) cells-legend.is-open { width: 300px; bottom: var(--low); }
+  .frame.has-panel cells-legend { max-width: calc(100% - max(16px, env(safe-area-inset-left, 0px)) - var(--side)); }
+  .frame.has-timeline:not(.has-panel, .has-stages) { --over: var(--foot); }
+  .frame.has-timeline:not(.has-panel, .has-stages) cells-timeline { right: calc(max(12px, env(safe-area-inset-right, 0px)) + 172px); }
+  .frame.has-timeline:not(.has-panel, .has-stages):has(cells-legend.is-open) cells-timeline { right: calc(max(12px, env(safe-area-inset-right, 0px)) + 308px); }
+  .frame.has-timeline:not(.has-panel, .has-stages) cells-legend { left: auto; right: max(12px, env(safe-area-inset-right, 0px)); }
+  .frame.has-timeline:not(.has-panel, .has-stages) cells-legend:not(.is-open) { width: 164px; bottom: var(--low); }
+  .frame.has-timeline:not(.has-panel, .has-stages) .scalebar { bottom: calc(var(--foot) + 4px); }
+  .frame:not(.has-panel, .has-timeline) .scalebar { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  /* The words on how to turn it, at the foot between the legend's title and the scale bar, off the picture's names. */
+  .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 216px); right: calc(max(16px, env(safe-area-inset-right, 0px)) + 180px); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: none; white-space: normal; text-align: center; }
+  .frame .rail { max-height: calc(100% - 130px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
+  /* A replay's charts, from the bar down to the timeline: over the folded card's line, which closing them brings back. */
+  .frame.has-timeline .sp-bench { top: calc(var(--bar-height, 56px) + 4px); bottom: calc(var(--foot) + 2px); z-index: 5; overflow: hidden auto; overscroll-behavior: contain; }
+  .frame.has-timeline .sp-bench-scroll { flex: none; overflow: visible; }
+  .frame.has-timeline .sp-bench-axis { position: static; }
+  .frame.has-panel.has-timeline .sp-bench { right: var(--side); }
+}
+/* Lower still, where the browser's own bar takes of the window: beside an open panel a replay's words need the room of the legend's title. */
+@media (min-width: 640px) and (max-width: 759px) and (max-height: 350px) { .frame.has-panel.has-timeline:not(.has-stages) cells-legend { display: none; } }
+/* The way back to all experiments is taller for a finger: the cards start under it. */
+@media (min-width: 761px) and (pointer: coarse) { .frame.has-back .cards-left { top: 116px; } }
+/* And so is the strip of life stages, whose top edge the picture's words stood under. */
+@media (min-width: 761px) and (pointer: coarse) { .frame.has-stages .caveat { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); } }
 /* ---------------------------------------------------------------- the origin-of-life view, a phone's third pass (17 November 2026)
    A view whose picture reaches the page's top edge (the origin view's water and free molecules: lineage.js drawsUnderBar) gives
    the bar's words a ground at every width: a fade of the page's own ground inside the bar's box, solid behind the words and gone
@@ -1085,7 +1224,7 @@ cells-trace { display: grid; gap: 4px; }
   /* Where the folded line and the rail's button would meet, the button steps under the line, and its levels and the opened card
      under it (viewer.js fitFolded). */
   .card-folds.rail-under .rail-toggle { top: max(116px, calc(var(--bar-height, 0px) + 56px)); }
-  .card-folds.rail-under .rail, .card-folds.rail-under.view-open .view { top: max(166px, calc(var(--bar-height, 0px) + 106px)); }
-  .card-folds.rail-under.view-open .view { max-height: calc(100% - 166px - 96px); }
+  .card-folds.rail-under { --under: max(166px, calc(var(--bar-height, 0px) + 106px)); }
+  .card-folds.rail-under .rail { top: var(--under); }
 }
 `;

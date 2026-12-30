@@ -23,7 +23,7 @@
 //            sheet's own bracket, x2 named as the line's wherever a place is, the line beside it as the record the
 //            threshold comes from, no heading that reads it as the preprint's; what it fetches; and on a phone.
 //
-//   layout   at 1280 by 720, 1024 by 768, 1440 by 900, 400 by 860 and 360 by 780: in every state a press reaches (the
+//   layout   at 1280 by 720, 1024 by 768, 1440 by 900, 400 by 860 and 360 by 780 (and the two opening states at 360 by 640, 844 by 390, 667 by 375, 640 by 360 and 667 by 320): in every state a press reaches (the
 //            line; at a change; a pressed cell; the sheet; the sheet at a change; the sheet with every arm; playing at a
 //            change) no two names on the picture meet, no name but a change's or a chosen cell's lies on a cell, every
 //            name is inside the window, as the view opens and zoomed out as far as it goes; and the tissues are large enough (a line's cell 28 px at 1280 by 720 and 36 at 1440
@@ -528,6 +528,14 @@ try {
     const colours = await drawn(lineSamples);
     check("the colours as drawn are the scale's colours of the stated values, in the dark page's tokens", allClose(colours, 8), JSON.stringify(colours.filter((c) => !close(c)).slice(0, 3)));
     await shot("line");
+    // On a small phone with a panel open these words cover all the picture that is left: a finger that starts on them moves it.
+    const moved = await evaluate(`(() => { const { position } = ${V}.stage.camera, r = ${V}.shadowRoot.querySelector(".label-tissue-question").getBoundingClientRect(); return { at: position.toArray(), x: r.left + 40, y: r.top + 10 }; })()`);
+    for (const [type, dx] of [["mousePressed", 0], ["mouseMoved", 20], ["mouseMoved", 60], ["mouseReleased", 60]]) await page("Input.dispatchMouseEvent", { type, x: moved.x + dx, y: moved.y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await settled({ moving: "auto" });
+    const after = await evaluate(`({ at: ${V}.stage.camera.position.toArray(), chosen: ${V}.state.selected })`);
+    check("on a phone a drag that starts on the question's words moves the picture, as one on a part's name does, and chooses nothing", Math.hypot(...after.at.map((value, k) => value - moved.at[k])) > 1e-3 && !after.chosen, JSON.stringify([moved, after]));
+    await evaluate(`(${V}.stage.rig.setView(${L}.home), true)`);
+    await settled({ moving: "auto" });
     const unfold = async () => {
       if (await evaluate(`${V}.state.viewOpen`)) return true;
       const fold = await placeOf(`root.querySelector(".view-toggle")`);
@@ -629,7 +637,7 @@ try {
      * stood, came in and went, as shares of the whole picture's distance, and the farthest the view allows.
      */
     const wheelOut = async () => {
-      const at = await evaluate(`(() => { const v = ${V}, canvas = v.stage.renderer.domElement, box = v.getBoundingClientRect(); for (let y = 0.3; y < 0.8; y += 0.04) for (let x = 0.3; x < 0.95; x += 0.05) { const p = [box.left + x * box.width, box.top + y * box.height]; if (v.shadowRoot.elementFromPoint(...p) === canvas) return p; } return null; })()`);
+      const at = await evaluate(`(() => { const v = ${V}, canvas = v.stage.renderer.domElement, box = v.getBoundingClientRect(); for (const y of [...Array.from({ length: 13 }, (_, k) => 0.3 + 0.04 * k), 0.26, 0.22]) for (let x = 0.3; x < 0.95; x += 0.05) { const p = [box.left + x * box.width, box.top + y * box.height]; const at = v.shadowRoot.elementFromPoint(...p); if (at === canvas || (at?.closest(".labels .label") && !at.closest("a, button"))) return p; } return null; })()`); // the bare picture, or words over it: both turn it
       if (!at) return null;
       const share = () => evaluate(`${V}.stage.rig.distance / ${L}.home.distance`);
       const turn = async (deltaY, times) => {
@@ -649,9 +657,12 @@ try {
       ["the sheet with every arm", `lens=experiments&still=1&part=${SHEET}`, "all"],
       ["playing at a change", `lens=experiments&part=${PART}`, "play"],
     ];
-    for (const [width, height] of [[1280, 720], [1024, 768], [1440, 900], [400, 860], [360, 780]]) {
+    // And the two opening states on a low phone and on a phone held sideways, where the words once left the cells no room.
+    const low = [[360, 640, ["the line", "the sheet"]], [844, 390, ["the line", "the sheet"]], [667, 375, ["the line", "the line at a change", "the sheet", "a pressed cell"]], [640, 360, ["the line", "the line at a change", "the sheet", "a pressed cell"]], [667, 320, ["the line", "the sheet", "a pressed cell"]]];
+    for (const [width, height, only] of [[1280, 720], [1024, 768], [1440, 900], [400, 860], [360, 780], ...low]) {
       await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 760 });
       for (const [name, query, then] of states) {
+        if (only && !only.includes(name)) continue;
         await page("Page.navigate", { url: `${base}?${query}` });
         const part = query.includes(SHEET) ? SHEET : PART;
         await until(shownPart(part), 240);
@@ -684,12 +695,33 @@ try {
         if (width === 1440 && name === "the line") check(`${tag}: a line's cell is drawn 36 px across or more (${c.sizes.line} px)`, c.sizes.line >= 36, JSON.stringify(c.sizes));
         if (width === 1280 && name === "the sheet") check(`${tag}: each of the ${c.sizes.sheets} sheets is 200 px across or more (${c.sizes.sheet} px)`, c.sizes.sheets === 3 && c.sizes.sheet >= 200, JSON.stringify(c.sizes));
         if (width === 1280 && name === "the sheet with every arm") check(`${tag}: each of the ${c.sizes.sheets} sheets is 130 px across or more (${c.sizes.sheet} px)`, c.sizes.sheets === 6 && c.sizes.sheet >= 130, JSON.stringify(c.sizes));
+        const across = width > 600 && width < 760 ? 40 : 84; // a small phone held sideways has the lines under its bar too
+        if (only && name === "the sheet") check(`${tag}: each of the ${c.sizes.sheets} sheets is ${across} px across or more (${c.sizes.sheet} px)`, c.sizes.sheets === 3 && c.sizes.sheet >= across, JSON.stringify(c.sizes));
+        // What gave way to the sheets there is still said: that past its record's end each shows its last record.
+        if (only && name === "the sheet") check(`${tag}: that each sheet past its record's end shows its last record is said, on the picture or in the legend`, await evaluate(`[${V}.legend, ...${V}.shadowRoot.querySelectorAll(".label-tissue-over")].some((place) => place?.textContent.includes("each sheet shows its last record"))`));
+        // Beside its panel on a small phone held sideways, a pressed cell's tissue stands alone, and whole; every arm there left the cells specks.
+        if (only && name === "a pressed cell") {
+          const stands = async () => { const now = await crowd(); return now.sizes.line >= 7 && !now.pairs.length && (await evaluate(`(() => { const v = ${V}, lens = v.current, left = v.shadowRoot.querySelector("cells-panel").getBoundingClientRect().left, at = lens.root.position.clone(); return left > 0 && [...lens.pieces.values()].every((piece) => !piece.item || piece.sheet.cells.every((cell) => v.stage.project(piece.group.localToWorld(at.clone().set(cell.centre[0], piece.thick, cell.centre[1])), at.clone()).x < left)); })()`)); };
+          const whole = await stands();
+          await evaluate(`(() => { const lens = ${L}; lens.alone = () => null; lens.roomChanged(); return true; })()`);
+          await settled({ moving: "auto" });
+          const crowded = await stands();
+          await evaluate(`(() => { const lens = ${L}; delete lens.alone; lens.roomChanged(); return true; })()`);
+          await settled({ moving: "auto" });
+          check(`${tag}: its tissue stands alone beside the panel, each cell 7 px across or more (${c.sizes.line} px) and none under it; with every arm laid out some were`, whole && !crowded, JSON.stringify([c, crowded]));
+        }
+        if (only && name === "the line") {
+          const said = await evaluate(`(() => { const root = ${V}.shadowRoot, el = root.querySelector(".label-tissue-door .tissue-standing"), r = el?.getBoundingClientRect(); return Boolean(r?.width) && el.contains(root.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })()`);
+          check(`${tag}: \"Development work, not judged.\" stands on the picture under nothing, and every cell clear of the cards`, said && c.covered === 0, JSON.stringify([said, c.covered]));
+        }
+        const least = height > 350 ? 8 : 7;
+        if (only && name === "the line") check(`${tag}: a line's cell is drawn ${least} px across or more (${c.sizes.line} px)`, c.sizes.line >= least, JSON.stringify(c.sizes));
         // The way back to the networks, on a wide window: whole and above the card's fold, on one line, as the card opens.
         if (width >= 760 && (name === "the line" || name === "the sheet")) {
           const way = await evaluate(`(() => { const root = ${V}.shadowRoot, card = root.querySelector(".view"), button = card?.querySelector(".tissue-way-back"); if (!card || !button) return null; const c = card.getBoundingClientRect(), b = button.getBoundingClientRect(); return { card: [Math.round(c.top), Math.round(c.bottom)], button: [Math.round(b.top), Math.round(b.bottom)], height: Math.round(b.height), scrolled: card.scrollTop }; })()`);
           check(`${tag}: the way back to the networks stands whole above the card's fold, on one line`, Boolean(way) && way.button[0] >= way.card[0] && way.button[1] <= way.card[1] && way.height <= 34 && way.scrolled === 0, JSON.stringify(way));
         }
-        if ((width === 1280 || width === 360) && /line$|sheet$|every arm|pressed/.test(name)) await shot(`${width}-${name.replace(/[^a-z]+/gi, "-")}`);
+        if ((width === 1280 || (width === 360 && !only)) && /line$|sheet$|every arm|pressed/.test(name)) await shot(`${width}-${name.replace(/[^a-z]+/gi, "-")}`);
       }
     }
     await sleep(1200); // (b) a window: "the page logged no error" watches the case through it (the last picture's pause was it until 19 November 2026)

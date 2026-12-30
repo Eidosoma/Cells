@@ -77,6 +77,9 @@
   color-scheme: dark;
 }
 html, body { height: 100%; }
+/* The document around the page keeps the foot of a phone's screen free of it, and the page keeps its own things clear of that foot itself:
+   the picture reaches the window's end, and the room is not taken twice. */
+:root { padding-bottom: 0; }
 body { background: var(--bg); color: var(--fg); font-family: var(--font-body); overflow: hidden; }
 cells-viewer { display: block; height: 100%; }
 .boot {

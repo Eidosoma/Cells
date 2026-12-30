@@ -12,8 +12,8 @@
 //   nothing can be kept, it shows again on the next visit). Opening About closes it too. On a wide window it takes the
 //   first band under the bar where it covers nothing the page has put over the picture and none of the names the view
 //   shows (placeIntro): it yields to them, never they to it, so every view draws what it drew without it. It stands under
-//   every card and every name, and waits out of sight where no band is free, on a window narrower than 760 px (a phone
-//   has no such band under its bar), where no 3D is drawn, and while a panel or a sheet is open.
+//   every card and every name, and waits out of sight where no band is free, on a window narrower than 760 px or a phone's
+//   held sideways (a phone has no such band under its bar), where no 3D is drawn, and while a panel or a sheet is open.
 // - **The site's text without script** (tools/stage_site.mjs, the element `cells-text`) and **its cover** (`cells-cover`,
 //   what a visitor with script sees while the page loads) are put away once the page has drawn.
 //
@@ -220,23 +220,24 @@ export class AboutPart {
     this.placed = null;
   }
 
+  /** The site's text and cover put away: once the page has drawn, and as soon as it has something to say before that (viewer.js, sayScene and fail). */
+  uncover() {
+    for (const id of [TEXT_ELEMENT, COVER_ELEMENT]) this.viewer.ownerDocument?.getElementById?.(id)?.setAttribute("hidden", "");
+  }
+
   /** Once the scene is in: the words, the line on a first visit, `#about` in the address, and the site's text put away. */
   start() {
     const viewer = this.viewer;
     this.about = aboutOf(viewer.model?.raw);
-    const document_ = viewer.ownerDocument;
-    const putAway = () => {
-      for (const id of [TEXT_ELEMENT, COVER_ELEMENT]) document_?.getElementById?.(id)?.setAttribute("hidden", "");
-    };
     // The site's cover (and, after its wait, the text) stands until the page has drawn: its first frame, or at once where
     // no 3D can be drawn. On the artifact's page neither element is there, and nothing is done.
     if (viewer.stage) {
       const once = () => {
-        putAway();
+        this.uncover();
         viewer.stage.afterRender.delete?.(once);
       };
       viewer.stage.afterRender.add(once);
-    } else putAway();
+    } else this.uncover();
     if (!this.about) return;
     this.button.hidden = false;
     // The bar was fitted without the button: fitted again with it (the tabs' row, the species switch's place, the squeeze),
@@ -326,8 +327,10 @@ export class AboutPart {
     if (!this.lineOpen) return;
     const viewer = this.viewer, line = this.line;
     // A phone has no band under its bar that is not a card's or a view's own: there the line waits (the bar's About is the way
-    // in). So it does where no 3D is drawn: the page's note on that lies over the whole picture and would take its presses.
-    const open = Boolean(viewer.state.selected) || Boolean(viewer.state.about) || viewer.clientWidth < 760 || !viewer.stage;
+    // in), nor has a phone held sideways, where the band found was the picture itself. So it does where no 3D is drawn: the page's note
+    // on that lies over the whole picture and would take its presses.
+    const phone = viewer.offsetWidth < 760 || (viewer.offsetWidth < 1280 && viewer.offsetHeight <= 540);
+    const open = Boolean(viewer.state.selected) || Boolean(viewer.state.about) || phone || !viewer.stage;
     let spot = null;
     if (!open) {
       const frame = viewer.frame.getBoundingClientRect();
