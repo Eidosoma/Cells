@@ -42,6 +42,8 @@ export function among(bare) {
   for (let k = 0; k < 8; k++) far = own / Math.sqrt(left(far));
   return far;
 }
+/** So far, in micrometres, round the line from the channel to the pump no ribosome is drawn that would stand between them and the eye: at the clock of that stop one would hang there for minutes. */
+const HOLE = 0.01;
 /** How far a lipid is held to its place, in nanometres (the picture's choice: small beside the way to the next), and how far one place is from the next (as the close-up draws them). */
 const HELD = 0.12, APART = 0.85;
 
@@ -51,12 +53,19 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 const vertexShader = /* glsl */ `
 attribute vec3 iAt; attribute vec4 iTurn; attribute vec3 iLook;
-uniform vec4 uBalls[BALLS]; uniform float uRound, uPixel, uThin; uniform vec3 uMiddle;
+uniform vec4 uBalls[BALLS]; uniform float uRound, uPixel, uThin, uHole; uniform vec3 uMiddle, uBefore[2];
 varying vec2 vSpot; varying vec3 vBall[BALLS]; varying vec3 vView; varying float vSize, vTone, vMuch, vLow;
 void main() {
   float size = iLook.x, much = 1.0 - smoothstep(0.55, 1.0, length(iAt - uMiddle) / uThin);
   much *= step(iLook.z, much * 1.02);
   vec4 middle = modelViewMatrix * vec4(iAt, 1.0);
+  if (uHole > 0.0) { // what would stand right before the channel and the pump, nearer to the eye than they are, is left out, as from any cut
+    vec4 one = modelViewMatrix * vec4(uBefore[0], 1.0), other = modelViewMatrix * vec4(uBefore[1], 1.0);
+    float near_ = one.z / middle.z, hole = uHole * (1.0 - smoothstep(0.2, 0.45, -one.z));
+    vec2 way = other.xy - one.xy, off = middle.xy * near_ - one.xy;
+    float gap = length(off - way * clamp(dot(off, way) / dot(way, way), 0.0, 1.0)) - uRound * size * near_;
+    much *= max(smoothstep(0.7 * hole, hole + 1e-5, gap), smoothstep(0.98, 1.02, middle.z / one.z));
+  }
   float round_ = uRound * size, least = 0.75 * uPixel * -middle.z; // never less than a pixel and a half across
   for (int k = 0; k < BALLS; k++) {
     vec3 b = uBalls[k].xyz, t = 2.0 * cross(iTurn.xyz, b);
@@ -100,7 +109,7 @@ void main() {
 
 /** One kind, drawn: `count` of them, each a few balls, whose sizes are in micrometres whatever the cell's own unit is. `middle`, `thin`: round where and how far out they thin out to nothing, in the cell's frame. */
 class Balls {
-  constructor(shape, count, { middle, thin, heights, order, seed, sizes = null }) {
+  constructor(shape, count, { middle, thin, heights, order, seed, sizes = null, before = null }) {
     const quad = new THREE.PlaneGeometry(2, 2), geometry = new THREE.InstancedBufferGeometry(), random = seeded(seed), look = new Float32Array(3 * count), turn = new Float32Array(4 * count);
     geometry.index = quad.index;
     geometry.setAttribute("position", quad.attributes.position);
@@ -115,7 +124,7 @@ class Balls {
     own("iLook", look, 3);
     geometry.instanceCount = count;
     const balls = SHAPES[shape].map(([x, y, z, r]) => new THREE.Vector4(x, y, z, r).multiplyScalar(NM));
-    this.uniforms = { uBalls: { value: balls }, uRound: { value: Math.max(...balls.map((one) => Math.hypot(one.x, one.y, one.z) + one.w)) }, uPixel: { value: 0 }, uThin: { value: thin }, uMiddle: { value: middle }, uMuch: { value: 0 }, uHeights: { value: new THREE.Vector2(...heights) }, ...Object.fromEntries(["uColour", "uFloor"].map((name) => [name, { value: new THREE.Color() }])), uSun: { value: new THREE.Vector3() }, uSky: { value: new THREE.Vector3() } };
+    this.uniforms = { uBalls: { value: balls }, uRound: { value: Math.max(...balls.map((one) => Math.hypot(one.x, one.y, one.z) + one.w)) }, uPixel: { value: 0 }, uThin: { value: thin }, uMiddle: { value: middle }, uHole: { value: before ? HOLE : 0 }, uBefore: { value: before ?? [middle, middle] }, uMuch: { value: 0 }, uHeights: { value: new THREE.Vector2(...heights) }, ...Object.fromEntries(["uColour", "uFloor"].map((name) => [name, { value: new THREE.Color() }])), uSun: { value: new THREE.Vector3() }, uSky: { value: new THREE.Vector3() } };
     const material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader, fragmentShader, defines: { BALLS: balls.length }, transparent: true, depthWrite: true });
     material.userData.noContact = true;
     this.turns = turn;
@@ -291,8 +300,8 @@ export class Near {
   *making({ rooms, paces, turnsOf, add, sources, toward, seed }) {
     const { lens, cell } = this, { frame, walls: { layout } } = cell, { outline } = frame, { u } = frame, nm = NM / u, angle = closeUpAngle((id) => lens.capabilityByPart.has(id)), here = outline.reach(angle), patch = outline.point(angle);
     const strip = (x, y, z, into, i) => { const at = outline.spot(here + x, z, y); into[i] = at.x, (into[i + 1] = at.y), (into[i + 2] = at.z); };
-    const kind = (name, places, { place = null, middle, thin, heights, sizes, order = 5, ...walk }) => {
-      const balls = new Balls(name, places.length / 3, { middle, thin, heights, order, seed: (seed += 1), sizes }), source = sources[name];
+    const kind = (name, places, { place = null, middle, thin, heights, sizes, before, order = 5, ...walk }) => {
+      const balls = new Balls(name, places.length / 3, { middle, thin, heights, order, seed: (seed += 1), sizes, before }), source = sources[name];
       const crowd = new BallCrowd(new Walkers(places, { ...walk, seed: (seed += 1), faces: walk.turns ? balls.turns : null }), balls, place);
       this.kinds.push({ name, crowd, balls, source });
       this.group.add(balls.mesh);
@@ -313,7 +322,7 @@ export class Near {
     };
     {
       const room = rooms.room({ clear: 0.014 / u, low: CUT, high: CUT + 113 * nm }), places = yield* scattered(Math.round(COUNTS.ribosome * 0.087 * (2 * wide * u) ** 2), room);
-      yield* add(kind("ribosome", places, { pace: paces.ribosome, turns: turnsOf(0.25, 0.0125), reach: 0.12, room, middle: mid, thin: wide, heights: [CUT - 60 * nm, CUT + 100 * nm], order: 4 }));
+      yield* add(kind("ribosome", places, { pace: paces.ribosome, turns: turnsOf(0.25, 0.0125), reach: 0.12, room, middle: mid, thin: wide, heights: [CUT - 60 * nm, CUT + 100 * nm], before: [0, 24 * nm].map((x) => { const at = []; strip(x, CUT, 0, at, 0); return new THREE.Vector3(...at); }), order: 4 }));
     }
 
     // Before the membrane: the proteins, each by its own size, then the fuel and the ions between them.
