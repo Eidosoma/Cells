@@ -1249,6 +1249,30 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     assert np.all(np.isfinite(d_740_j))
     assert abs(float(d_740_j[0, 0, 0]) / ref_740 - 1.0) <= 1e-12
 
+    # Round-2 audit B1/NB1: _safe_total_b rejects negatives/zeros/inf/nan identically on NumPy
+    # and JAX, and jacrev through _spd_solve_checked stays finite on a zero-diagonal Hessian.
+    bad_bf = np.array([[-1.0, -5e-324, -0.0, 0.0, math.inf, -math.inf, math.nan]])
+    bad_mem = np.ones_like(bad_bf, dtype=bool)
+    safe_tb_j = jax.jit(lambda bf, lp: kernel._safe_total_b(bf, lp, jnp.asarray(bad_mem), xp=jnp))
+    for lp_val in (0.0, 740.0):
+        lp_arr = np.full_like(bad_bf, lp_val)
+        got_np = kernel._safe_total_b(bad_bf, lp_arr, bad_mem, xp=np)
+        got_jx = np.asarray(safe_tb_j(jnp.asarray(bad_bf), jnp.asarray(lp_arr)))
+        assert np.array_equal(got_np, np.zeros_like(bad_bf)) and np.array_equal(got_jx, got_np)
+    u_800_j = jnp.array([[-800.0 / k_i] for k_i in (1, 18, 26)])
+    jr_800 = np.asarray(
+        jax.jit(
+            jax.jacrev(
+                lambda uu: kernel.free_log_sensitivity_block(
+                    uu, jnp.zeros((1, 1)), jnp.zeros((1, 4)), c_26_j, jnp.ones((1, 4), dtype=bool),
+                    jnp.ones((3, 1), dtype=bool), jnp.ones((1, 1), dtype=bool), jnp.array([1.0]),
+                    jnp.arange(4), 4, xp=jnp,
+                )[0]
+            )
+        )(u_800_j)
+    )
+    assert np.all(np.isfinite(jr_800))
+
     # NB1: exact-sum optimization_barriers must be hoisted completely outside fori_loop bodies.
     def barrier_counts(jaxpr, in_loop=False):
         in_l, out_l = 0, 0

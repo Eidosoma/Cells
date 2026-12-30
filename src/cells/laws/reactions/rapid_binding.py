@@ -702,7 +702,8 @@ def _spd_solve_checked(hess, rhs, *, xp):
                 ill = ill | ~xp.isfinite(s) | (s <= _CHOL_ILL_COND * diag_abs)
                 floor = _EPS64 * diag_abs
                 s = xp.where(xp.isfinite(s) & (floor > 0.0) & (s <= floor), floor, s)
-                low[i][j] = xp.sqrt(xp.maximum(s, 0.0))
+                pos_s = s > 0.0
+                low[i][j] = xp.where(pos_s, xp.sqrt(xp.where(pos_s, s, 1.0)), 0.0)
             else:
                 pos_j = low[j][j] > 0.0
                 low[i][j] = xp.where(pos_j, s / xp.where(pos_j, low[j][j], 1.0), 0.0)
@@ -726,21 +727,21 @@ def _spd_solve_checked(hess, rhs, *, xp):
 def _safe_total_b(base_free, log_p, member, *, xp):
     """Reconstruct T_B = base_free * exp(log_p) without 0 * inf = NaN or XLA subnormal flush."""
     if xp is np:
-        pos = member & (base_free > 0.0)
+        pos = member & np.isfinite(base_free) & (base_free > 0.0)
         direct = pos & (np.abs(log_p) <= 600.0)
         safe_lp = np.where(direct, log_p, 0.0)
         safe_bf = np.where(pos, base_free, 1.0)
         with np.errstate(over="ignore", under="ignore"):
             log_tb = np.where(pos & ~direct, np.log(safe_bf) + log_p, 0.0)
             return np.where(
-                direct, base_free * np.exp(safe_lp), np.where(pos, np.exp(log_tb), 0.0)
+                direct, safe_bf * np.exp(safe_lp), np.where(pos, np.exp(log_tb), 0.0)
             )
     import jax
 
     bits = jax.lax.bitcast_convert_type(_stop_grad(base_free, xp), xp.uint64)
     exp_bits = (bits >> xp.uint64(52)) & xp.uint64(0x7FF)
     mant = bits & xp.uint64((1 << 52) - 1)
-    is_pos_fin = (bits > xp.uint64(0)) & (exp_bits < xp.uint64(0x7FF))
+    is_pos_fin = (bits > xp.uint64(0)) & (bits < xp.uint64(0x7FF0000000000000))
     pos = member & is_pos_fin
     is_sub = pos & (exp_bits == xp.uint64(0))
     direct = pos & ~is_sub & (xp.abs(log_p) <= 600.0)
@@ -749,7 +750,7 @@ def _safe_total_b(base_free, log_p, member, *, xp):
     safe_mant = xp.where(is_sub, mant.astype(base_free.dtype), 1.0)
     log_bf = xp.where(is_sub, xp.log(safe_mant) - 1074.0 * math.log(2.0), xp.log(safe_norm))
     log_tb = xp.where(pos & ~direct, log_bf + log_p, 0.0)
-    return xp.where(direct, base_free * xp.exp(safe_lp), xp.where(pos, xp.exp(log_tb), 0.0))
+    return xp.where(direct, safe_norm * xp.exp(safe_lp), xp.where(pos, xp.exp(log_tb), 0.0))
 
 
 def _congruence_basis(x_held, total_b, p, counts, present, held, *, xp):
