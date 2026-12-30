@@ -317,15 +317,18 @@ export class Finish {
 
   /**
    * What contact shade needs at another level, as pieces (core/making.js): its shaders for so many samples, and those for the parts a corner
-   * cuts. Only where it is on already: else it is made with its first picture.
+   * cuts. Only where it is on already: else it is made with its first picture. A page opened at one level may never have drawn the shade another
+   * level has: whichever is asked for is begun here.
    */
   *making(scene, camera, { samples, shared, corners, shadows }) {
-    const { renderer, contact, spares } = this, { pass, picture } = contact;
-    if (!pass || !(contact.size > 0)) return;
+    const { renderer, contact, spares } = this, { picture } = contact;
+    if (!picture || !(contact.size > 0)) return;
     const solids = [];
     scene.traverseVisible((object) => object.isMesh && solid(object.material) && solids.push(asIf(object, this.facing.for(object.material, corners))));
     yield* shadersOf(renderer, solids, { scene: new THREE.Scene(), camera, target: picture, shadows }); // no light falls on them there (`redraw`)
     if (shared && FineShade.can(renderer)) return yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
+    const had = contact.pass, pass = had ?? this.contactPass(scene, camera), over = (surface) => new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface);
+    if (!had) yield* shadersOf(renderer, [over(pass.blendMaterial)], { scene: over(pass.blendMaterial), camera, target: null, shadows });
     const places = { SAMPLE_VECTORS: generatePdSamplePointInitializer(samples, pass.pdRings, pass.pdRadiusExponent) }; // where the smoothing looks, written into its shader
     for (const [name, own, target, more] of [["shade", pass.gtaoMaterial, pass.gtaoRenderTarget], ["smoothing", pass.pdMaterial, pass.pdRenderTarget, places]]) {
       const key = `${name} ${samples}`;
@@ -333,7 +336,7 @@ export class Finish {
       const { uniforms, vertexShader, fragmentShader, blending, depthTest, depthWrite } = own, spare = new THREE.ShaderMaterial({ defines: { ...own.defines, SAMPLES: samples, ...more }, vertexShader, fragmentShader, blending, depthTest, depthWrite });
       spare.uniforms = uniforms; // the pass's own: nothing is drawn with this surface
       spares.set(key, spare);
-      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), spare);
+      const quad = over(spare);
       yield* shadersOf(renderer, [quad], { scene: quad, camera, target, shadows });
     }
   }

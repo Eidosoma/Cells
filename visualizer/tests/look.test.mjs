@@ -974,6 +974,15 @@ test("the shade neighbours work out between them has a point for every pixel of 
   assert.deepEqual([picture.width, picture.height, fine.shade.width, fine.shade.height, fine.shading.defines.STEPS], [1282, 962, 1282, 962, 8]);
   assert.deepEqual([fine.laying.blendSrc, fine.laying.blendDst, fine.laying.blendSrcAlpha, u.uStrength.value], [THREE.DstColorFactor, THREE.ZeroFactor, THREE.DstAlphaFactor, 0.6]);
   assert.equal(finish.contact.pass, null, "Standard's own pass is not made for it");
+  // A page opened here, and another level pressed: what that one's shade is drawn with is asked for beforehand, whichever of the two it is.
+  const asks = [], made = { properties: { get: () => ({}) }, info: { programs: [] }, getContext: () => ({ isContextLost: () => true }), getRenderTarget: () => null, compile: ({ traverse }) => traverse(({ material }) => asks.push(material)) };
+  const ahead = (samples, shared) => ([...Object.assign(Object.create(finish), { renderer: Object.assign(Object.create(finish.renderer), made) }).making(scene, camera, { samples, shared })], asks.splice(0).filter((surface) => surface.isShaderMaterial));
+  assert.deepEqual(ahead(16, true), [fine.sizing, fine.shadingFor(16), fine.laying, fine.layingApart, fine.stretching]);
+  assert.equal(finish.contact.pass, null);
+  const plainly = ahead(12, false), { pass } = finish.contact;
+  assert.deepEqual([plainly[0] === pass.blendMaterial, ...plainly.slice(1).map(({ defines }) => defines.SAMPLES)], [true, 12, 12]);
+  finish.before(scene, camera);
+  assert.equal(finish.ready.contact, fine, "and the shade that stands is still its own");
   // Each smaller size of the depth has a place of its own in their one picture, with a texel for every place of the whole.
   const boxes = [0, 1, 2].map((k) => [...u.uSizes.value.slice(4 * k, 4 * k + 4)]);
   for (const [k, [x, y, w, h]] of boxes.entries()) {
