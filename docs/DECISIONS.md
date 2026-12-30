@@ -4315,6 +4315,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `190 s` (`12583 == 12583` IDs, `8/8` prelock files), `crossrev` **`11/11` identical** (`183 s`), Tiers 1+2 **`537/537` (`529` ran, `8` reused, `0` changed, `1293 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `167 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
   - Audited Head 2 (`continuum-grid-d588-scatter-barrier-20261229` @ `3093030e8539`) — dropped from the initial 2-head pass only by a transient `300.81 s` timeout on `test_exchangeable_labels_cycles.py` (`0` test failures; independently confirmed cold-passing in `170.62 s` with `0` calls to either changed scatter helper) — is queued next for a clean standalone gate after Lean D593.
 
+## D593: Lean binding trial/Armijo/start and tube certificate/decay/observed proofs and D591 replays (`1919a954a` → `9d2deaf6c`) landed
+
+2026-12-30.
+
+- **Lean proofs, checks & D591 replay record (`lean-binding-trials-tubes-20261229`, `1919a954ac49` → `9d2deaf6c`, `6` commits, `25` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `33` verified & axiom-checked theorems across `lean/CellsProofs/Chemistry/{BindingArmijo,BindingStart,BindingTrial}.lean` and `lean/CellsProofs/Tissue/{TubeCertificate,TubeDecay,TubeObserved}.lean`, plus `3` new CPU check drivers (`lean/checks/{binding_ladder,binding_trial,tube_bench}.py`), updated `lean/checks/data/tube_observations.json`, and updated claims, coverage, wet-lab evidence, and replay docs (`221` proved claims, `404` comparisons, `0` broken links; law and operator counts stay `75` and `40`).
+  - Records D591 binding refusal findings (`binding_ladder.py`: `65`-form binder oscillation in the undamped small-step Newton override; sufficient descent condition proved in `BindingArmijo.lean` requiring per-binder span `<= 1` across present forms with response quadratic `<= 1.25 * (-slope)`) and tube pressure-residual, midpoint-decay, and phase-exchange bounds from observed volumes.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-binding-trials-tubes-20261229/qualification`):**
+  - Re-verified exact-tip `lean-ready.sh` against D592 `origin/main` (`c6941ec63`): **`GO`** (`gate done = 0` on `1919a954ac49`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1752 s` (`prelock` `168 s` + `tiers` `1584 s`), `ruff` `0` issues, `jax_cache_entries: 0`, empty patch, clean trial merge, `25` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `6` commits and messages).
+
 
 
 
