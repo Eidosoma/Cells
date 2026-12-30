@@ -669,17 +669,19 @@ export class CellLens {
   }
 
   /**
-   * At each frame until they stand: first they are made, before all else that is made ahead, one piece in the frame itself and the most between two of them, so that neither takes long; then they grow
+   * At each frame until they stand: first they are made, before all else that is made ahead, in the frames and between them; then they grow
    * into the picture (`grow`, parts/proteins_crowd.js). The page is not at rest before that, and its bar says so. Returns whether they grow.
    */
   aheadOfCrowd() {
     const { crowdDue: due, stage } = this;
     this.crowdWait ??= waits.begin("the cell's proteins");
     if (due.pieces) {
-      if (this.crowdAhead && !this.crowdAhead.gone) return false;
-      const ahead = (this.crowdAhead = stage.meanwhile(due.pieces));
-      ahead.first(globalThis.requestIdleCallback ? 1 : 2 * PIECES_MS); // a browser that tells of no time left over (Safari) does all of it in the frames
-      this.between(due.pieces, () => this.crowdAhead === ahead && Boolean(due.pieces));
+      if (!this.crowdAhead || this.crowdAhead.gone) {
+        const ahead = (this.crowdAhead = stage.meanwhile(due.pieces));
+        this.between(due.pieces, () => this.crowdAhead === ahead && Boolean(due.pieces));
+      }
+      // A frame that draws nothing has time for them. One that draws would be long with them: there the time between two frames has to do, where the browser tells of it (Safari does not).
+      this.crowdAhead.first(globalThis.requestIdleCallback && (stage.moving || stage.needsRender) ? 1 : 2 * PIECES_MS);
       return false;
     }
     if (due.crowd.part.grow(stage.reducedMotion || stage.rig.instant)) return true;
