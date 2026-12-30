@@ -114,7 +114,9 @@ theorem resolution {u v : ℝ} (hu : u ≤ -40) (hv : v ≤ -40)
 def nearest (a b : ℝ) : Prop :=
   single b ∧ ∀ c, single c → |a-b| ≤ |a-c|
 
-private theorem unique_entry {k : ℤ} {a : ℝ} (hk : |k| ≤ 2^53)
+/-- Within half a tick of a representable grid point, the closest word is unique.
+The lower bound on the magnitude keeps all competitors on the same grid. -/
+theorem unique_entry {k : ℤ} {a : ℝ} (hk : |k| ≤ 2^53)
     (large : 3/16 ≤ |(k:ℝ) / 2^55|)
     (close : |a - (k:ℝ)/2^55| < 1/2^56) (b : ℝ) :
     nearest a b ↔ b = (k:ℝ)/2^55 := by
