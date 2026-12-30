@@ -406,8 +406,15 @@ export class Living {
         if (object.isGroup) places.push({ at: object.position.clone(), size: 1.95 });
         else if (object.isInstancedMesh && !object.material.userData.look) for (let k = 0; k < object.count; k++) places.push({ at: new THREE.Vector3().setFromMatrixPosition((object.getMatrixAt(k, M), M)), size: 0.9 }); // to scale: so near that a ribosome beside it is seen to have two parts, and to go about
       }
-      // The nearest, and of those the higher, for the cut opens it.
-      const far = ({ at }) => at.distanceTo(close) + 2 * Math.abs(at.y * u - close.y), best = places.length ? places.reduce((one, other) => (far(other) < far(one) ? other : one)) : null;
+      // The nearest, and of those the higher, for the cut opens it; one that runs into a larger body (a leaf's green ones, which wear their colour in life) only where there is no other.
+      const bodies = [];
+      lens.zones.find(({ name, mode }) => name === "cell" && mode === lens.sizeMode).root.traverse((object) => {
+        if (!object.isInstancedMesh || !(lens.finery?.plainOf(object) ?? object.material)?.userData?.natural) return;
+        if (!object.geometry.boundingBox) object.geometry.computeBoundingBox();
+        for (let k = 0; k < object.count; k++) bodies.push({ half: object.geometry.boundingBox.max, to: (object.getMatrixAt(k, M), M.clone().invert()) });
+      });
+      const crossed = ({ at, size }) => bodies.some(({ half, to }) => (P.copy(at).applyMatrix4(to), (P.x / (half.x + size)) ** 2 + (P.y / (half.y + size)) ** 2 + (P.z / (half.z + size)) ** 2 < 1));
+      const far = (one) => (one.far ??= one.at.distanceTo(close) + 2 * Math.abs(one.at.y * u - close.y) + (crossed(one) ? 1e6 : 0)), best = places.length ? places.reduce((one, other) => (far(other) < far(one) ? other : one)) : null;
       const stop = best && { id: ORGANELLE, zone: "cell", label: entity.label, entity, size: [5.5 * best.size * u, 3.7 * best.size * u], target: best.at.multiplyScalar(u), azimuth: 0.52, polar: 0.74 };
       this.found = { stops, stop };
     }
