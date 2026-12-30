@@ -4119,9 +4119,19 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
     s2 = jnp.where(t2_all < 0.0, -1.0, 1.0)
     s_sum = jnp.where(tsum_sgn_src < 0.0, -1.0, 1.0)
 
-    # d/dn coefficients (scaled-free for low_both; unscaled after *rt for low_dn_only)
-    dn_n_o_sc = rt * _safe_div_jax(dn_s_only, safe_n_only)
-    c_n_o = _unscale_f64_pow2_jax_b(dn_n_o_sc, u_shift)
+    # d/dn coefficients (scaled-free for low_both; unscaled after *rt for low_dn_only, with
+    # pre-scaled rt when |rt| > 2^260 so d(c_n_o)/d(dn) never overflows rt * 2^256).
+    rt_o = jnp.where(low_dn_only & jnp.isfinite(rt), rt, 0.0)
+    rt_o_big = jnp.abs(rt_o) > math.ldexp(1.0, 260)
+    rt_o_sc = jnp.where(rt_o_big, rt_o * math.ldexp(1.0, -256), 0.0)
+    c_n_o = jnp.where(
+        rt_o_big,
+        _safe_div_jax(rt_o_sc * dn_s_only, safe_n_only),
+        _unscale_f64_pow2_jax_b(
+            jnp.where(rt_o_big, 0.0, rt_o) * _safe_div_jax(dn_s_only, safe_n_only),
+            u_shift,
+        ),
+    )
     c_sum_n = jnp.where(
         both_ok,
         rt * lx_b,
@@ -4139,7 +4149,7 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
         rt * (ln_c_b + lx_b),
         jnp.where(
             low_dn_only,
-            rt * ln_c_o,
+            rt * ln_c_o + c_n_o,
             jnp.where(
                 low_n_big_dn,
                 rt * (ln_dn_big - safe_ln_v),
@@ -4150,9 +4160,17 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
 
     # d/dv term: -rt * (dn / vol), overflow-safe on unscaled regimes and DAZ-safe on scaled regimes
     dn_sc_v = jnp.where(both_ok, dn_s_both, jnp.where(low_dn_only, dn_s_only, 0.0))
-    rt_dnv_sc = rt * _safe_div_jax(dn_sc_v, safe_vol)
+    rt_v_big = (both_ok | low_dn_only) & jnp.isfinite(rt) & (jnp.abs(rt) > math.ldexp(1.0, 260))
+    rt_v_sc = jnp.where(rt_v_big, rt * math.ldexp(1.0, -256), 0.0)
+    rt_dnv_sc_big = _safe_div_jax(rt_v_sc * dn_sc_v, safe_vol)
+    rt_dnv_sc_std = jnp.where(rt_v_big, 0.0, rt) * _safe_div_jax(dn_sc_v, safe_vol)
+    rt_dnv_sc = jnp.where(rt_v_big, rt_dnv_sc_big, rt_dnv_sc_std)
     dnv_sc_ovf = (both_ok | low_dn_only) & (~jnp.isfinite(rt_dnv_sc))
-    c_v_sc = _unscale_f64_pow2_jax_b(jnp.where(dnv_sc_ovf, 0.0, rt_dnv_sc), u_shift)
+    c_v_sc = jnp.where(
+        rt_v_big,
+        jnp.where(dnv_sc_ovf, 0.0, rt_dnv_sc_big),
+        _unscale_f64_pow2_jax_b(jnp.where(dnv_sc_ovf, 0.0, rt_dnv_sc_std), u_shift),
+    )
     dn_unsc = jnp.where(low_n_big_dn, dn_big, jnp.where(fb_valid, dn_fb, 0.0))
     rt_dnv_unsc = rt * _safe_div_jax(dn_unsc, safe_vol)
     dnv_unsc_ovf = (low_n_big_dn | fb_valid) & (~jnp.isfinite(rt_dnv_unsc))
@@ -4216,7 +4234,7 @@ def _chemical_energy_subnormal_safe_jax_jvp(primals, tangents):
         rt * (s1 * (ln_c_b - 1.0) + s2 * (lx_b + 1.0)),
         jnp.where(
             low_dn_only,
-            rt * (s1 * (ln_c_o - 1.0) + s2),
+            rt * (s1 * (ln_c_o - 1.0) + s2) + s2 * c_n_o,
             jnp.where(
                 low_n_big_dn,
                 rt * (s1 * (ln_n_big - safe_ln_v - 1.0) + s2 * (lx_big + 1.0)),
@@ -4309,38 +4327,67 @@ def _scale_mul_pow2_5step_jax(val, mant, exp_i64):
     return jax.lax.optimization_barrier(t4 * mant) * _pow2_f64_jax(e5)
 
 
-def _trilinear_pow2_jax(a, b, c, exp_i64, c_exp_i64):
+def _trilinear_pow2_jax(a, b, c, exp_i64, c_exp_i64, ert_shift=None):
     """Compute ``(a * b * c) * 2**exp_i64`` safely across all four 2nd-order AD compositions
     (``ff``, ``fr``, ``rf``, ``rr``) for ``|a| <= 1``, ``|b| <= 2``, and ``c`` with binary
-    exponent ``c_exp_i64``. First cancels opposite-sign ``(exp_i64, c_exp_i64)`` into ``e_out``
-    and splits the remainder evenly, clamping ``e_out`` so ``e_out + c_exp_i64 in [-1022, 1020]``
-    (keeping reverse-mode ``2**e_out * c`` finite and normal, never ``0 * inf = NaN`` or FTZ)
-    while keeping ``e_a in [-1020, 1020]`` and never scaling ``b`` up."""
+    exponent ``c_exp_i64`` (and derivative scale ``2**(-ert_shift)`` when subnormal-scaled).
+    When ``exp_i64 > 0`` and ``c_exp_i64 < 0``, pre-scales ``c`` into ``|c_s| < 1`` (within
+    ``dc`` headroom) and groups ``a_s * (b_eff * c_s)`` so padded tiny ``|b| ~ 2^-64`` attenuates
+    ``dc`` before ``2^e_out`` in ``fr`` while ``db * c_s`` never overflows. Otherwise cancels
+    opposite-sign ``(exp_i64, c_exp_i64)`` into ``e_out`` and splits the remainder evenly,
+    clamping ``e_out`` so ``e_out + c_exp_i64 in [-1022, 1020]`` while keeping ``e_a`` finite."""
     i0 = jnp.int64(0)
+    i1 = jnp.int64(1)
     i1020 = jnp.int64(1020)
     i1022 = jnp.int64(1022)
+    ert_s = i0 if ert_shift is None else jnp.asarray(ert_shift, dtype=jnp.int64)
+    b_eff = jnp.where(c == 0.0, jax.lax.stop_gradient(b), b)
+
+    use_bc = (exp_i64 > i0) & (c_exp_i64 < i0)
+    e_c = jnp.where(
+        use_bc,
+        jnp.clip(jnp.minimum(exp_i64, -c_exp_i64 - i1), i0, i1020 + ert_s),
+        i0,
+    )
+    rem_bc = jnp.where(use_bc, exp_i64 - e_c, i0)
+    e_out_bc = jnp.clip(rem_bc // jnp.int64(2), -i1020, i1020)
+    e_a_bc = jnp.clip(rem_bc - e_out_bc, -i1022, i1022)
+
     lo_out = jnp.maximum(-i1020, -i1022 - c_exp_i64)
     hi_out = jnp.minimum(i1020, i1020 - c_exp_i64)
     cancel = jnp.where(
-        (exp_i64 > i0) & (c_exp_i64 < i0),
-        jnp.minimum(exp_i64, -c_exp_i64),
-        jnp.where(
-            (exp_i64 < i0) & (c_exp_i64 > i0),
-            jnp.maximum(exp_i64, -c_exp_i64),
-            i0,
-        ),
+        (exp_i64 < i0) & (c_exp_i64 > i0),
+        jnp.maximum(exp_i64, -c_exp_i64),
+        i0,
     )
     target_out = cancel + (exp_i64 - cancel) // jnp.int64(2)
-    e_out = jnp.clip(target_out, lo_out, hi_out)
-    e_a = jnp.clip(exp_i64 - e_out, -i1022, i1022)
+    e_out_ab = jnp.clip(target_out, lo_out, hi_out)
+    e_a_ab = jnp.clip(exp_i64 - e_out_ab, -i1022, i1022)
+
+    e_a = jnp.where(use_bc, e_a_bc, e_a_ab)
+    e_out = jnp.where(use_bc, e_out_bc, e_out_ab)
     ea1 = e_a // jnp.int64(2)
     ea2 = e_a - ea1
     ec1 = e_out // jnp.int64(2)
     ec2 = e_out - ec1
+    ecs1 = e_c // jnp.int64(2)
+    ecs2 = e_c - ecs1
+
     a_s = jax.lax.optimization_barrier(
         jax.lax.optimization_barrier(a * _pow2_f64_jax(ea1)) * _pow2_f64_jax(ea2)
     )
-    p = jax.lax.optimization_barrier(jax.lax.optimization_barrier(a_s * b) * c)
+    c_bc = jnp.where(use_bc, c, 0.0)
+    c_s = jax.lax.optimization_barrier(
+        jax.lax.optimization_barrier(c_bc * _pow2_f64_jax(ecs1)) * _pow2_f64_jax(ecs2)
+    )
+    p_bc = jax.lax.optimization_barrier(
+        jnp.where(use_bc, a_s, 0.0) * jax.lax.optimization_barrier(b_eff * c_s)
+    )
+    p_ab = jax.lax.optimization_barrier(
+        jax.lax.optimization_barrier(jnp.where(use_bc, 0.0, a_s) * b_eff)
+        * jnp.where(use_bc, 0.0, c)
+    )
+    p = jnp.where(use_bc, p_bc, p_ab)
     return jax.lax.optimization_barrier(p * _pow2_f64_jax(ec1)) * _pow2_f64_jax(ec2)
 
 
@@ -4441,9 +4488,9 @@ def _horner_neg_x(x, coeffs):
 def _dp_slopes_norm_impl_jax(n, dn):
     """Normalized ``rt``-free slopes ``(mn_m, mn_e, mdn_m, mdn_e)`` of ``mean(n, dn)`` with
     ``slope = m * 2**e`` (zero/invalid -> ``(0.0, 0)``). A 64-bit exponent pad is applied only
-    on ``low_n_big_dn`` or subnormal-origin ``n`` (``< 2^-1015`` -> scaled ``< 2^-759``) so
-    ``d(m)/d(n, dn)`` stays finite at subnormal ``n`` without perturbing ``low_both`` or
-    ordinary exponents."""
+    on ``low_n_big_dn`` or subnormal-origin ``n`` or ``n + dn`` (``< 2^-1015`` -> scaled
+    ``< 2^-759``) so ``d(m)/d(n, dn)`` stays finite at subnormal endpoints without perturbing
+    ordinary ``low_both`` or normal exponents."""
     u0 = jnp.uint64(0)
     u_thresh = jnp.uint64(_F64_LOW_ADD_THRESH_BITS)
     u_sub_pad = jnp.uint64(264 << 52)
@@ -4453,12 +4500,20 @@ def _dp_slopes_norm_impl_jax(n, dn):
     raw_n = _float64_raw_bits(n, xp=jnp)
     raw_dn = _float64_raw_bits(dn, xp=jnp)
     low_n_big_dn = (raw_n != u0) & (raw_n < u_thresh) & (raw_dn >= u_n_cap) & (raw_dn < u_inf)
-    need_pad = low_n_big_dn | ((raw_n != u0) & (raw_n < u_sub_pad))
+    n_ord = jnp.where(low_n_big_dn, 1.0, n)
+    dn_ord = jnp.where(low_n_big_dn, 0.0, dn)
+    n_end_neg = jnp.where(
+        (~low_n_big_dn) & (dn_ord < 0.0) & ((n_ord + dn_ord) > 0.0), n_ord + dn_ord, 1.0
+    )
+    raw_n_end = _float64_raw_bits(n_end_neg, xp=jnp)
+    need_pad = (
+        low_n_big_dn
+        | ((raw_n != u0) & (raw_n < u_sub_pad))
+        | ((raw_n_end != u0) & (raw_n_end < u_sub_pad))
+    )
     pad_e = jnp.where(need_pad, jnp.int64(64), jnp.int64(0))
     pad_scale = jnp.where(need_pad, jnp.float64(math.ldexp(1.0, -64)), jnp.float64(1.0))
     (n_sc_big,) = _scale_f64_256_vals_jax((jnp.where(low_n_big_dn, n, 0.0),))
-    n_ord = jnp.where(low_n_big_dn, 1.0, n)
-    dn_ord = jnp.where(low_n_big_dn, 0.0, dn)
     x_p = _div_subnormal_safe_jax(dn_ord, n_ord)
     x_ovf = (~low_n_big_dn) & (dn_ord > 0.0) & (~jnp.isfinite(x_p))
     neg_depl = (~low_n_big_dn) & (dn_ord < -0.5 * n_ord) & ((n_ord + dn_ord) > 0.0)
@@ -4784,7 +4839,12 @@ def _dp_out_and_mean_jax_jvp(primals, tangents):
     ln_v_sc, lv_e = _log_vol_scaled_jax(safe_vol_ok)
 
     dout_n = _trilinear_pow2_jax(
-        n_dot_ok, mn_m_ok, rt_eff, jnp.where(ok_all, mn_e_ok + ert_shift, jnp.int64(0)), e_rt_eff
+        n_dot_ok,
+        mn_m_ok,
+        rt_eff,
+        jnp.where(ok_all, mn_e_ok + ert_shift, jnp.int64(0)),
+        e_rt_eff,
+        ert_shift,
     )
     dout_dn = _trilinear_pow2_jax(
         dn_dot_ok,
@@ -4792,9 +4852,15 @@ def _dp_out_and_mean_jax_jvp(primals, tangents):
         rt_eff,
         jnp.where(ok_all, mdn_e_ok + ert_shift, jnp.int64(0)),
         e_rt_eff,
+        ert_shift,
     )
     dout_v = _trilinear_pow2_jax(
-        v_dot_ok, -inv_vm, rt_eff, jnp.where(ok_all, inv_ve + ert_shift, jnp.int64(0)), e_rt_eff
+        v_dot_ok,
+        -inv_vm,
+        rt_eff,
+        jnp.where(ok_all, inv_ve + ert_shift, jnp.int64(0)),
+        e_rt_eff,
+        ert_shift,
     )
 
     mean_e = jnp.where(low_both, jnp.int64(64), jnp.int64(0))
