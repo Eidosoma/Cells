@@ -9,6 +9,7 @@
 
 import * as THREE from "../three.js";
 import { readFiles } from "../core/files.js";
+import { PIECES_MS } from "../core/making.js";
 import { CURVES } from "../core/stage.js";
 import { waits } from "../core/waits.js";
 import { Player, SPEEDS } from "../replay/player.js";
@@ -336,6 +337,7 @@ export class Lifetime {
     if (!this.figure) { this.figure = new LifeFigure(stage.renderer); this.egg = new LifeEgg(stage.renderer, this.figure.skin); lens.root.add(this.figure.group, this.egg.group); this.hidden(); }
     if (this.egg.worn?.level !== level) this.work = stage.meanwhile(this.making(level, null));
     else if (file && (file.shape || file.bytes) && (this.figure.worn?.level !== level || this.figure.worn.shape !== file.shape)) this.work = stage.meanwhile(this.making(level, file));
+    if (this.begins || this.moves) this.work?.first(PIECES_MS); // somebody waits for it: before a level that was chosen and is still on its way
   }
 
   /** The card was lost and is back. The shapes live on the card alone and went with it: they are fetched and made again, as when the page opened. */
