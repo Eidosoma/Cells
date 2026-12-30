@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import { Crowd, GateWalkers, LaneWalkers, Walkers, chanceOf, mirrored, seen } from "../src/lenses/cell_walk.js";
 import * as THREE from "../src/three.js";
 import { PACES, pacesOf, turnsOf, within } from "../src/lenses/cell_living.js";
-import { Lipids, Slice } from "../src/lenses/cell_near.js";
+import { CUT } from "../src/lenses/cell_layout.js";
+import { Lipids, Near, Slice } from "../src/lenses/cell_near.js";
 import { seeded } from "../src/lenses/parts/geometry.js";
 
 /** The time of the cell that a picture of the page takes: at the cell's stop, at 60 pictures a second and at 10. */
@@ -182,4 +183,13 @@ test("drawn to scale near the membrane, proteins turn one another back and still
   assert.ok(Math.abs(lipids.swaps - due) < 4.5 * Math.sqrt(due), `${lipids.swaps} changes of place, ${due} due`);
   lipids.home();
   assert.ok(heads.instanceMatrix.array[16 + 12] === Math.fround(0.85 * nm) && heads.instanceMatrix.array[13] === 0);
+});
+
+test("near the eye, to scale, no ribosome is drawn right before the channel and the pump: its picture is told where the two stand", () => {
+  const spot = (along, y, out) => new THREE.Vector3(5 + out, y, along), at = (x, z, y) => spot(x, y, z), outline = { reach: () => 0, point: () => spot(0, 0, 0), spot: at }, u = 1, lens = { capabilityByPart: new Map() };
+  const near = new Near(lens, { frame: { outline, u }, walls: { layout: {} } }, {}), making = near.making({ rooms: { room: () => ({ at: () => 1, within: () => true }) }, paces: pacesOf(), turnsOf, add: function* () {}, sources: {}, toward: spot(0, 0, -4), seed: 1 });
+  while (!near.kinds.length && !making.next().done);
+  const [{ name, balls: { uniforms: { uHole, uBefore } } }] = near.kinds;
+  assert.ok(name === "ribosome" && uHole.value > 0);
+  assert.deepEqual(uBefore.value.map((one) => one.toArray()), [spot(0, CUT, 0), spot(0.024, CUT, 0)].map((one) => one.toArray()));
 });
