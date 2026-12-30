@@ -120,6 +120,7 @@ export class Stage {
     this.shownAbove = new WeakSet(); // the views' tables already drawn above Standard in this page
     this.quality.onChange(() => this.applyLook());
     this.finish = null; // the finishing passes (core/passes.js), made when first asked for
+    this.patches = new ShadowPatches(this.renderer); // what one look tells of a lamp's shadow (core/shadow_patches.js)
     this.moving = false;
     this.look.onChange(() => this.applyLook());
     // A visitor may ask for less motion while the page is open: what the page says of the look follows.
@@ -245,6 +246,7 @@ export class Stage {
       // A level taken after the draw gave the canvas other pixels and so emptied it: drawn again before the browser shows it, or in the next
       // frame where the old picture's copy lies over it.
       if (this.level !== level && !this.warming && !this.cover) drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
+      if (!this.warming && this.patches?.owes()) this.needsRender = true; // one more, also at rest: the first turn then finds all of it made
       // A frame asked for within this one, after its picture was drawn (a level taken, the old picture let go), is given too: `invalidate`
       // asks the browser for none while a frame runs, so it would be owed for good.
       more = !this.disposed && (animating || this.needsRender) && document.visibilityState === "visible";
@@ -257,7 +259,7 @@ export class Stage {
   /** One picture: the scene as it always was drawn, with the finishing passes over it where a view asked for them. */
   draw() {
     if (this.beforeDraw) for (const callback of this.beforeDraw) callback();
-    (this.patches ??= new ShadowPatches(this.renderer)).update(this.scene, this.camera);
+    this.patches?.update(this.scene, this.camera);
     const finish = this.finish?.active ? this.finish : null;
     if (!finish) {
       this.renderer.render(this.scene, this.camera);
@@ -460,6 +462,7 @@ export class Stage {
 
   *pieces(level) {
     if (this.maker) yield* this.maker(level);
+    if (this.levels?.[level]?.shadow) yield* this.patches.making(this.camera);
     if (this.finish) yield* this.finish.making(this.scene, this.camera, { ...asked(level, this.levels), corners: level !== "standard", shadows: this.levels?.[level]?.shadow?.kind });
   }
 
@@ -815,7 +818,7 @@ export class Stage {
     this.uncover();
     this.motion.removeEventListener("change", this.onMotion);
     this.finish?.dispose();
-    this.patches?.dispose();
+    this.patches.dispose();
     this.rig.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

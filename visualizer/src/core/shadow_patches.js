@@ -4,11 +4,12 @@
 // the farthest depth in it and in the patches round it. A place nearer to the lamp than all of that is lit whatever it looks at, one farther than all of it
 // is dark, and only where neither holds, along a shadow's edge, does it look seventeen times. What comes out is the same number.
 //
-// The small picture is made when a shadow has been drawn, with the next picture of the scene: turning the camera draws none. While a shadow is
-// about to be drawn anew its patches are blank, which the surfaces read as "not known", and they look as they always did.
+// The small picture is made when a shadow has been drawn, with the next picture of the scene, which is asked for at once (`owes`): turning the camera
+// draws none. While a shadow is about to be drawn anew its patches are blank, which the surfaces read as "not known", and they look as they always did.
 
 import * as THREE from "../three.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { shadersOf } from "./making.js";
 import { PATCH, PATCHES, PATCHES_ACROSS } from "./settled/light.js";
 
 const pass = (uniforms, body) => new THREE.ShaderMaterial({ uniforms, vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: body, blending: THREE.NoBlending, depthTest: false, depthWrite: false, toneMapped: false });
@@ -18,6 +19,7 @@ export class ShadowPatches {
     this.renderer = renderer;
     this.tiles = []; // for each lamp, in three.js's order, whose shadow its patches are of, or null where they are blank
     this.drawn = new WeakMap(); // how often each lamp's shadow has been drawn
+    this.renewed = []; // the shadows that are kept, and that the last picture drew anew
     this.side = 0; // of one lamp's patches
     const tile = { value: new THREE.Vector2() }, side = { value: 0 }; // where in the picture the lamp's patches stand
     this.rough = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
@@ -53,16 +55,35 @@ void main() {
     return this.drawn.get(shadow).times;
   }
 
+  /** Whether patches can be told of a shadow as it stands. */
+  tells({ map, mapSize, radius }) {
+    return Boolean(map?.depthTexture) && this.renderer.shadowMap.type === THREE.BasicShadowMap && radius <= PATCH && mapSize.x === mapSize.y && mapSize.x === map.width;
+  }
+
+  /** After a picture: whether the next one will make patches of a shadow this one drew. At rest no other picture would come, and the first turn would make them. Said once for each time a shadow is drawn. */
+  owes() {
+    return this.renewed.splice(0).some((shadow) => !shadow.needsUpdate && this.tells(shadow));
+  }
+
+  /** The pieces that make its two shaders ready (core/making.js). */
+  *making(camera) {
+    for (const [surface, target] of [[this.seen, this.rough], [this.round, PATCHES]]) {
+      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface);
+      yield* shadersOf(this.renderer, [quad], { scene: quad, camera, target });
+    }
+  }
+
   /** Before a picture of the scene: the patches of the shadows drawn since are made, and those of the ones this picture will draw anew are blanked. */
   update(scene, camera) {
     const { shadowMap } = this.renderer, lamps = [];
+    this.renewed.length = 0;
     if (!shadowMap?.enabled || !this.renderer.extensions.has("EXT_color_buffer_float")) return;
     scene.traverseVisible((object) => object.isDirectionalLight && object.castShadow && object.layers.test(camera.layers) && lamps.push(object));
     const anew = shadowMap.autoUpdate || shadowMap.needsUpdate, side = Math.max(0, ...lamps.map(({ shadow }) => shadow.mapSize.x)) / PATCH;
     for (const [k, { shadow }] of lamps.entries()) {
-      const { map, mapSize } = shadow, times = this.timesDrawn(shadow), had = this.tiles[k] ?? null;
-      const known = map?.depthTexture && !(anew && (shadow.autoUpdate || shadow.needsUpdate)) && shadowMap.type === THREE.BasicShadowMap && shadow.radius <= PATCH && mapSize.x === mapSize.y && mapSize.x === map.width && mapSize.x / PATCH === side;
-      if (!known) {
+      const { map, mapSize } = shadow, times = this.timesDrawn(shadow), had = this.tiles[k] ?? null, drawn = anew && (shadow.autoUpdate || shadow.needsUpdate);
+      if (drawn && !shadow.autoUpdate) this.renewed.push(shadow);
+      if (drawn || !this.tells(shadow) || mapSize.x / PATCH !== side) {
         if (had) this.draw(k, null);
         this.tiles[k] = null;
       } else if (had?.map !== map || had.times !== times || this.side !== side) {

@@ -1025,8 +1025,16 @@ test("one look before seventeen: a lamp's patches are known only while its shado
   renderer.shadowMap.needsUpdate = true;
   lamps[0].shadow.autoUpdate = false; // the picture that comes will draw the second's alone
   assert.deepEqual([update(), draws()], ["true,false", 1], "blank");
+  assert.equal(patches.owes(), false, "one drawn in every picture is waited for by none");
+  // One that is kept is drawn anew: the picture after it is asked for, once, or the first turn at rest would make its patches.
+  lamps[1].shadow.autoUpdate = false;
+  assert.deepEqual([lamps[0].shadow.needsUpdate = true, update(), patches.owes()], [true, "false,true", false], "not drawn yet");
+  update();
+  lamps[0].shadow.needsUpdate = false; // three.js, once it is drawn
+  assert.deepEqual([patches.owes(), patches.owes(), update(), patches.owes()], [true, false, "true,true", false]);
+  draws();
   renderer.shadowMap.needsUpdate = false;
   lamps[0].shadow.radius = PATCH + 1; // looks farther than the patches round its own reach
-  assert.deepEqual([update(), draws()], ["false,true", 3]);
+  assert.deepEqual([update(), draws()], ["false,true", 1]);
   patches.dispose();
 });
