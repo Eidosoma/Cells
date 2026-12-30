@@ -139,24 +139,32 @@ test("smoothed as a slow eye sees it, what is shown goes the same way a moment l
 
 test("drawn to scale near the membrane, proteins turn one another back and still get on at their measured pace over ways longer than themselves; a lipid stays by its place, and changes places as often as makes its pace", () => {
   const nm = 1e-3, random = seeded(3), along = 90 * nm, out = [-120 * nm, -5 * nm], heights = [2.7 * nm, 10.5 * nm], count = Math.round(3e6 * 2 * along * (out[1] - out[0]) * 10 * nm), radii = Float32Array.from({ length: count }, () => 2.5 * nm * (0.72 + 0.62 * random() ** 1.7));
-  /** The pace they get on at, of its measured one, in steps of `dt` for `seconds`; `alike`: with steps made no longer for one another. */
-  const paceOf = (dt, seconds, alike = false) => {
+  /** The pace they are seen to get on at, of its measured one, by somebody who looks on for 20 seconds, `looks` times over, in steps of `dt` at so many a second; `watched`: the time their steps are made right for. */
+  const paceOf = (dt, rate, looks, watched = 20 * rate * dt) => {
     const room = new Slice({ along, heights, out, radii, touch: 0.92 }), making = room.places(count, random);
     let made;
     do made = making.next(); while (!made.done);
-    if (alike) room.among = null;
-    const walkers = ready(new Walkers(made.value, { pace: PACES.protein, reach: 0.4 * nm, seed: 5, room })), way = [0, 2];
+    const walkers = ready(new Walkers(made.value, { pace: PACES.protein, reach: 0.4 * nm, seed: 5, room })), seconds = 20 * rate * dt, far = 2.5 * Math.sqrt(2 * PACES.protein * seconds);
     assert.deepEqual([walkers.count, walkers.lost], [count, 0]);
-    run(walkers, dt, seconds);
-    let near = 0;
+    walkers.watched = watched;
+    let sum = 0, many = 0, near = 0;
+    for (let look = 0; look < looks; look++) {
+      const from = walkers.at.slice();
+      run(walkers, dt, seconds);
+      for (let k = 0; k < count; k++) for (const [d, low, high] of [[0, -along, along], [2, ...out]]) {
+        if (from[3 * k + d] - low < far || high - from[3 * k + d] < far) continue; // the slice's own edges would hold it
+        sum += (walkers.at[3 * k + d] - from[3 * k + d]) ** 2;
+        many++;
+      }
+    }
     for (let k = 0; k < count; k++) for (let n = 0; n < k; n++) if (Math.hypot(...[0, 1, 2].map((d) => walkers.at[3 * k + d] - walkers.at[3 * n + d])) < 0.919 * (radii[k] + radii[n])) near++;
     assert.equal(near, 0); // none in another
-    return way.reduce((sum, d) => sum + walkers.at.reduce((all, x, i) => all + (i % 3 === d ? (x - walkers.home[i]) ** 2 : 0), 0), 0) / count / 4 / seconds / PACES.protein;
+    return sum / many / 2 / seconds / PACES.protein;
   };
-  // At the page's own steps: a sixtieth of a second at the molecules' stop, a little farther off, farther still, and a tenth of a second where the crowd comes in. Then, planted, a crowd nobody hastens.
-  const paces = [[5.5e-11, 2.5e-7], [3.3e-10, 6e-7], [5e-9, 1e-6], [6e-8, 1.2e-6]].map(([dt, seconds]) => paceOf(dt, seconds));
-  for (const pace of paces) assert.ok(Math.abs(pace - 1) < 0.18, `${paces.map((one) => one.toFixed(2))} of the measured pace`);
-  assert.ok(paceOf(5e-9, 1e-6, true) < 0.75);
+  // At the page's own steps: at the molecules' stop, a little farther off in long pictures, and where the crowd comes in. Then, planted, steps made right for ever and not for the time somebody looks on.
+  const paces = [[5.5e-11, 60, 4], [3.3e-10, 10, 24], [1.8e-8, 10, 4]].map((one) => paceOf(...one));
+  for (const pace of paces) assert.ok(Math.abs(pace - 1) < 0.08, `${paces.map((one) => one.toFixed(3))} of the measured pace`);
+  assert.ok(paceOf(5.5e-11, 60, 4, Infinity) > 1.1);
   // Lipids: 60 places in a row, 0.85 nm apart, each with its tail.
   const heads = { count: 60, instanceMatrix: { array: new Float32Array(16 * 60) } }, tails = { array: new Float32Array(6 * 60) };
   for (let k = 0; k < 60; k++) heads.instanceMatrix.array[16 * k + 12] = 0.85 * nm * k;

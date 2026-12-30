@@ -41,7 +41,7 @@ const MOST_STEPS = 24;
  *   turns    how fast they turn: the same for turning, in radians squared a second (0: they do not)
  *   reach    how long a step may be on an axis at most (its standard deviation): a part of the narrowest wall it could otherwise step over
  *   room     what they walk in: `at(x, y, z, k)` names the room of a place for walker k, 0 where it cannot be; `crosses(x, y, z, x2, y2, z2)`, where there is one, whether
- *            something thin lies between two places; `taken(k, x, y, z)`, where there is one, is told of each step taken; `among(far)`, where walkers turn one another back, how much longer their steps are for that. `flat`: the heights of a floor and a lid that turn back as mirrors do. A walker stays in the room it began in. None: they walk free
+ *            something thin lies between two places; `taken(k, x, y, z)`, where there is one, is told of each step taken; `among(far, way)`, where walkers turn one another back, how long their steps of `far` are for that, `way` being how far one alone goes while somebody looks on. `flat`: the heights of a floor and a lid that turn back as mirrors do. A walker stays in the room it began in. None: they walk free
  *   faces    which way each is turned at the start, as quaternions
  */
 export class Walkers {
@@ -50,6 +50,7 @@ export class Walkers {
     this.home = Float64Array.from(places);
     this.at = Float64Array.from(places);
     this.own = null; // which room each is in, once it has been looked for (`settle`)
+    this.watched = Infinity; // how much of their time goes by while somebody looks on
     this.only = null; // which of them go on now, where the rest are out of sight; null: all
     this.turn = turns ? Float64Array.from(faces ?? { length: 4 * this.count }, (own, k) => (faces ? own : k % 4 === 3 ? 1 : 0)) : null; // quaternions
   }
@@ -71,7 +72,7 @@ export class Walkers {
   step(dt, first = 0, each = 1) {
     const { at, own, room, pace, chance, only } = this, count = only ? only.length : this.count;
     if (!own || !(dt > 0)) return;
-    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), bare = Math.sqrt((2 * pace * dt) / steps), far = room?.among ? room.among(bare) : bare, told = Boolean(room?.taken), flat = room?.flat ?? null;
+    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), bare = Math.sqrt((2 * pace * dt) / steps), far = room?.among ? room.among(bare, Math.sqrt(2 * pace * this.watched)) : bare, told = Boolean(room?.taken), flat = room?.flat ?? null;
     for (let m = first; m < count; m += each) {
       const k = only ? only[m] : m, i = 3 * k;
       if (!own[k]) continue;
@@ -184,6 +185,8 @@ export class GateWalkers extends Walkers {
 
 // ------------------------------------------------------------ a crowd, as it is drawn
 
+/** So many seconds of the page somebody is taken to look on. */
+const WATCHED = 20;
 /** From how many walkers on a crowd goes on a part at a time, and in how many parts. */
 const LARGE = 1000, QUARTERS = 4;
 
@@ -201,6 +204,7 @@ export class Crowd {
   step(dt, real, shutter, least, hurried = false) {
     const { walkers } = this, all = (this.waits += dt);
     if (2 * walkers.pace * all < least * least && 2 * walkers.turns * all < 1e-3) return;
+    if (real > 0) walkers.watched = (WATCHED * dt) / real;
     if (walkers.count > LARGE) {
       // A large crowd goes on a part at a time, each by the time that has gone by since it went last, and each at least once in the time over which what is shown is smoothed: a quarter in a short picture, all in a long one. While the eye is on its way (`hurried`) a quarter in any: a long picture would else make the next one longer.
       const now = hurried ? 1 : shutter > 0 ? Math.min(QUARTERS, Math.ceil((QUARTERS * real) / shutter)) : QUARTERS;

@@ -32,14 +32,15 @@ const SHAPES = {
 /** How large on the page, in its pixels, a kind must be drawn to come in, and to be there whole; and the way across it in nanometres. */
 const SEEN = { ribosome: [1.8, 3.4, 27], protein: [8, 14, 5], atp: [2.2, 4.5, 1.6], ion: [2.4, 4.5, 0.44], lipid: [1.6, 3, 0.8] };
 /**
- * How much longer than by the measured pace a protein's own steps are, so that among its neighbours, which turn many of them back, it gets on at that pace over ways longer than itself. Of steps of
- * `far` nanometres so large a part of the pace is left: measured on this crowd from 0.08 to 0.9 (tests/cell_walk.test.mjs), and the length asked for is the one with which the measured pace comes out.
+ * How much longer than by the measured pace a protein's own steps are, so that among its neighbours, which turn many of them back, it gets on at that pace. In a crowd one goes farther at first, before it
+ * has met its neighbours, than it keeps up; so the pace is made right for the time somebody looks on (WATCHED, cell_walk.js), in which one alone would go `way` nanometres. Of steps of `far` nanometres so large
+ * a part of the pace is left: measured on this crowd for steps of 0.05 to 0.55 and ways of 1.3 to 20 (tests/cell_walk.test.mjs), and the length asked for is the one with which the measured pace comes out.
  */
-const left = (far) => 0.72 - 0.41 * far;
-export function among(bare) {
+const left = (far, way) => 0.71 + 0.23 / (way + 0.2) - 0.4 * far;
+export function among(bare, way = Infinity) {
   const own = Math.min(bare, 0.45);
   let far = own;
-  for (let k = 0; k < 8; k++) far = own / Math.sqrt(left(far));
+  for (let k = 0; k < 8; k++) far = own / Math.sqrt(left(far, way));
   return far;
 }
 /** So far, in micrometres, round the line from the channel to the pump no ribosome is drawn that would stand between them and the eye: at the clock of that stop one would hang there for minutes. */
@@ -174,7 +175,7 @@ export class Slice {
     }
     this.at = (x, y, z, k) => (this.open(x, y, z) && (!radii || this.free(x, y, z, k)) ? 1 : 0);
     this.flat = radii ? null : heights; // a floor and a lid turn back what comes to them as a mirror does, so that nothing is lost of its way along them
-    if (radii) this.among = (far) => among(far / nm) * nm;
+    if (radii) this.among = (far, way) => among(far / nm, way / nm) * nm;
     if (radii) this.taken = (k, x, y, z) => this.put(k, x, y, z);
   }
 
